@@ -1,4 +1,17 @@
+
+
 # TODO
+
+## 0. Fix & Foundation
+- [ ] Replace runtime-invalid `NewType` checks with runtime-distinguishable operand types or a serializer that does not rely on `isinstance()`.
+- [ ] Define dedicated operand types (e.g. `Address`, `Value`) and instruction-specific constraints.
+- [ ] Model memory operands correctly, including numeric indices, quoted processor-variable keys, and the special `"strings"` source.
+- [ ] Quote and escape string literals during MLOG serialization.
+- [ ] Audit instruction serializers and route every operand through the appropriate serializer.
+- [ ] Include supported content types (`Item`, `Liquid`, `Unit`, `Team`, etc.) in the operand model where appropriate.
+- [ ] Remove `keyword` from `Op.__slots__`; it is a class-level `ClassVar`.
+- [ ] Complete package exports in `__init__.py` files.
+- [ ] Add tests for instruction serialization and invalid operands.
 
 ## 1. Instruction Coverage
 - [ ] Implement Lookup instructions.
@@ -17,7 +30,7 @@
 ## 4. Semantic Analysis
 - [ ] Implement symbol table and scope management.
 - [ ] Implement name resolution.
-- [ ] Implement type checking.
+- [ ] Implement type checking and operand validation.
 
 ## 5. Optimization
 - [ ] Implement compiler optimization passes.
