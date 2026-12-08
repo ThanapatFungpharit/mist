@@ -1,7 +1,13 @@
 from mist.instructions.common import Instruction
 from mist.instructions.flow.model import Jump
-from mist.instructions.types import Mlog, Value
-from mist.instructions.utils import serialize_value
+from mist.instructions.operands import (
+    Address,
+    Label,
+    Mlog,
+    Value,
+    serialize,
+    serialize_address,
+)
 
 
 class NotEqual(Jump):
@@ -50,9 +56,29 @@ class StrictEqual(Jump):
 
 
 class Always(Jump):
-    """Unconditionally jump to the target instruction."""
+    """Unconditionally jump to the target instruction: ``jump <address> always``."""
 
     keyword = "always"
+
+    def __init__(self, address: Address):
+        super().__init__(address, 0, 0)
+
+    def to_mlog(self) -> Mlog:
+        return f"jump {serialize_address(self.address)} always"
+
+
+class LabelDef(Instruction):
+    """Define a jump label: ``name:``. It is not counted as an instruction line."""
+
+    __slots__ = ("label",)
+
+    def __init__(self, label: Label):
+        if not isinstance(label, Label):
+            raise TypeError(f"Expected a Label, got {label!r}")
+        self.label = label
+
+    def to_mlog(self) -> Mlog:
+        return f"{self.label.name}:"
 
 
 class Wait(Instruction):
@@ -67,10 +93,11 @@ class Wait(Instruction):
     __slots__ = ("duration",)
 
     def __init__(self, duration: Value):
+        serialize(duration)
         self.duration = duration
 
     def to_mlog(self) -> Mlog:
-        return f"wait {serialize_value(self.duration)}"
+        return f"wait {serialize(self.duration)}"
 
 
 class Stop(Instruction):
@@ -99,10 +126,11 @@ class SetRate(Instruction):
     __slots__ = ("rate",)
 
     def __init__(self, rate: Value):
+        serialize(rate)
         self.rate = rate
 
     def to_mlog(self) -> Mlog:
-        return f"setrate {serialize_value(self.rate)}"
+        return f"setrate {serialize(self.rate)}"
 
 
 class End(Instruction):

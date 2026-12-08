@@ -1,51 +1,123 @@
-
-
 # TODO
 
-## 0. Fix & Foundation
-- [ ] Replace runtime-invalid `NewType` checks with runtime-distinguishable operand types or a serializer that does not rely on `isinstance()`.
-- [ ] Define dedicated operand types (e.g. `Address`, `Value`) and instruction-specific constraints.
-- [ ] Model memory operands correctly, including numeric indices, quoted processor-variable keys, and the special `"strings"` source.
-- [ ] Quote and escape string literals during MLOG serialization.
-- [ ] Audit instruction serializers and route every operand through the appropriate serializer.
-- [ ] Include supported content types (`Item`, `Liquid`, `Unit`, `Team`, etc.) in the operand model where appropriate.
-- [ ] Remove `keyword` from `Op.__slots__`; it is a class-level `ClassVar`.
-- [ ] Complete package exports in `__init__.py` files.
-- [ ] Add tests for instruction serialization and invalid operands.
+Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
+
+## 0. Fix & Foundation (MLOG instruction layer)
+- [x] Replace runtime-invalid `NewType` checks with runtime-distinguishable operand types or a serializer that does not rely on `isinstance()`.
+- [x] Define dedicated operand types matching the IR distinctions in §7.2: values, addresses, memory operands, processor-variable operands, dynamic variable keys.
+- [x] Model memory operands correctly: numeric indices for memory blocks, `@this` as a target, and string keys (literal or variable) for dynamically keyed processor variables (§5.5).
+- [x] Quote and escape string literals during MLOG serialization.
+- [x] Audit instruction serializers and route every operand through the appropriate serializer.
+- [x] Include Mindustry content types (`Item`, `Liquid`, `Unit`, `Team`, `Block`, `Building`) in the operand model (§3.2).
+- [x] Remove `keyword` from `Op.__slots__`; it is a class-level `ClassVar`.
+- [x] Complete package exports in `__init__.py` files.
+- [x] Add tests for instruction serialization and invalid operands.
 
 ## 1. Instruction Coverage
-- [ ] Implement Lookup instructions.
-- [ ] Implement Block Control instructions.
-- [ ] Implement Unit Control instructions.
+- [x] Implement Lookup instructions (needed for content-derived keys, §5.5).
+- [x] Implement Block Control instructions.
+- [x] Implement Unit Control instructions.
+- [x] Ensure `draw` (incl. `triangle`/`scale`), `sensor @name`, `read`/`write`, `set @counter`, and `stop` are supported; codegen relies on them (§5.5, §7.3).
 
-## 2. Language Design
-- [ ] Design and define language syntax.
-- [ ] Define language keywords, operators, and data types.
+## 2. Language Syntax (§2)
+- [ ] Write a formal grammar for the syntax in §2.
+- [ ] Functions: `func`, parameters, `-> T` return types, implicit final-expression return, explicit `return`, `inline` modifier.
+- [ ] Bindings: `let`, `let mut`, declarations without initialization (`let x: bool`).
+- [ ] Visibility: `public`.
+- [ ] Expressions: `if … then { } else { }` as an expression, blocks as expressions.
+- [ ] Loops: `while … do { }`, `repeat { } until …`, `for … in … do { }`.
+- [ ] `match` with literal and `_` patterns.
+- [ ] Types: `number`, `bool`, `str`, Mindustry types, `&T`, `&mut T`, `Array<T, N>`.
+- [ ] User-defined types: `type` structs and enums (§3.3).
+- [ ] Dereference (`*value`) and borrow expressions.
 
-## 3. Compiler Frontend
+## 3. Compiler Frontend (§7.1 steps 1–3)
 - [ ] Implement lexer/tokenizer.
 - [ ] Implement parser.
 - [ ] Define Abstract Syntax Tree (AST).
 
-## 4. Semantic Analysis
-- [ ] Implement symbol table and scope management.
-- [ ] Implement name resolution.
-- [ ] Implement type checking and operand validation.
+## 4. Semantic Analysis (§7.1 steps 4–6)
+- [ ] Symbol table, lexical scopes, and shadowing (§5.1).
+- [ ] Name resolution (call-by-name only; no function values, §2.1).
+- [ ] Type checking for primitive, Mindustry, user-defined, reference, and array types (§3).
+- [ ] Mutability checking (`let` vs `let mut`).
+- [ ] `match` exhaustiveness checking (§2.6).
+- [ ] Ownership analysis: moves and single owner (§4.1).
+- [ ] Borrow checking: shared `&T` vs exclusive `&mut T` (§4.2–4.3).
+- [ ] Report an error for `inline` on a recursive function (§7.3).
 
-## 5. Optimization
-- [ ] Implement compiler optimization passes.
-- [ ] Add constant folding and propagation.
-- [ ] Add dead code elimination.
-- [ ] Add jump optimization.
+## 5. Intermediate Representation (§7.2)
+- [ ] Define an IR independent of MLOG instruction sequences.
+- [ ] Distinguish values, addresses, memory operands, processor-variable operands, dynamic keys, control flow, and Mindustry operations.
+- [ ] Represent optimization metadata (numeric ranges).
+- [ ] Model a dynamically keyed element access as one logical operation, so the key is not separated from its index (§5.5 "Important indexing detail").
+- [ ] Lower AST to IR.
 
-## 6. Code Generation
-- [ ] Implement AST-to-MLOG code generation.
-- [ ] Implement temporary variable allocation.
-- [ ] Implement label generation and resolution.
-- [ ] Generate and serialize MLOG output.
+## 6. Optimization (§8)
+- [ ] Constant folding and propagation.
+- [ ] Dead-code elimination.
+- [ ] Common subexpression elimination.
+- [ ] Copy propagation.
+- [ ] Control-flow / jump simplification.
+- [ ] Loop optimization and strength reduction.
+- [ ] Load/store elimination, using borrow/aliasing information (§4.4).
+- [ ] Dynamic-key reuse.
+- [ ] Numeric range analysis.
 
-## 7. Testing
-- [ ] Add lexer and parser tests.
-- [ ] Add semantic analysis tests.
-- [ ] Add code generation tests.
-- [ ] Validate generated MLOG programs.
+## 7. Storage Model (§5, §8.3)
+- [ ] Map source bindings to generated MLOG names; never emit source names as-is (§5.1).
+- [ ] Reuse processor variables where safe (register-like allocation).
+- [ ] Arrays: scalarized processor variables strategy.
+- [ ] Arrays: Memory Cell / Memory Bank strategy (numbers only; 64 / 512 capacity).
+- [ ] Arrays: dynamically keyed processor variables strategy (§5.5):
+  - [ ] Declare every possible key via `draw` operands (up to 6 per `draw triangle`).
+  - [ ] Derive keys with `lookup` + `sensor @name`.
+  - [ ] Load per-category index-to-name tables from the target game version, not hard-coded.
+  - [ ] Share a category between *k* arrays via `index = k·i + j`.
+  - [ ] Account for `draw` side effects on the draw buffer / `drawflush`.
+- [ ] Cost model to choose a strategy per array (index range, element type, access pattern, init cost, read/write cost, capacity, total instructions).
+- [ ] Struct representation as one variable per field.
+
+## 8. Call Lowering (§7.3)
+- [ ] Build the call graph and detect cycles (incl. mutual recursion).
+- [ ] Inline `inline` functions; handle `return` inside inlined bodies.
+- [ ] Auto-inline when `k·B ≤ B + 1 + k·(p + 2)`.
+- [ ] Call by address with static frames (params, locals, result, return address) and `set @counter` returns.
+- [ ] Tail calls: forward the caller's return address.
+- [ ] Copy-in / copy-out for `&T` / `&mut T` parameters; reuse the computed key for dynamically keyed elements.
+- [ ] Stack strategy for recursive functions: push/pop only live values; recursive tail calls become loops.
+- [ ] Stack storage: memory block via `--stack <block>` for numbers, dynamically keyed variables for non-numbers.
+- [ ] Error naming the recursive functions when a stack is needed but no storage is available.
+- [ ] Overflow check with `stop` unless depth is provably bounded.
+
+## 9. Code Generation & Validation (§7.1 steps 10–12, §7.4)
+- [ ] Resource and instruction-cost analysis.
+- [ ] IR-to-MLOG code generation.
+- [ ] Temporary variable allocation.
+- [ ] Label generation and resolution to line numbers.
+- [ ] Enforce the 1,000-instruction limit; on failure report the largest functions and their inline counts.
+- [ ] Respect target limits from §6 (text/draw buffers, message block, unit binding).
+- [ ] Final validation and MLOG serialization.
+
+## 10. Standard Library / Mindustry Integration (§10)
+- [ ] APIs for unit control, building control, item/liquid handling, radar/locate, displays, sensors, processor communication.
+- [ ] Domain types that prevent invalid value/operation combinations.
+
+## 11. Testing
+- [ ] Lexer and parser tests.
+- [ ] Semantic analysis tests (types, ownership, borrowing, exhaustiveness).
+- [ ] IR and optimization tests.
+- [ ] Storage-strategy tests.
+- [ ] Call-lowering tests (inline, by address, tail calls, stack).
+- [ ] Code generation tests.
+- [ ] Validate generated MLOG programs (in game or with a simulator).
+
+## Open Design Decisions (§11)
+- [ ] String ownership and representation.
+- [ ] Generics and trait system.
+- [ ] Dynamic collection (`Vec`) allocation strategy.
+- [ ] Module and package system.
+- [ ] Fixed-size array representation.
+- [ ] Dynamically keyed array capacity and key domains.
+- [ ] Formal verification scope (Lean, §9.1).
+- [ ] Optimization behavior under the 1,000-instruction limit.

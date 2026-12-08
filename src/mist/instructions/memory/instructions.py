@@ -1,80 +1,81 @@
-from mist.instructions.memory.model import MemoryInstruction
-from mist.instructions.types import Block, Mlog, Number, Value, Var
-from mist.instructions.utils import serialize_value
+from mist.instructions.common import Instruction
+from mist.instructions.operands import (
+    Dest,
+    MemoryAddress,
+    MemoryTarget,
+    Mlog,
+    Value,
+    serialize,
+    serialize_dest,
+    serialize_memory_address,
+    serialize_target,
+)
 
 
-class Read(MemoryInstruction):
-    """Read a value from a memory block or another supported source.
+class Read(Instruction):
+    """Read a value from a memory block or a processor variable.
 
     Args:
-        dest: Variable that receives the read value.
-        memory: Source building or special source identifier.
-        addr: Address or key identifying the value to read.
+        dest: Variable that receives the value.
+        target: A memory block (``cell1``), a variable holding a building,
+            or ``@this`` (:data:`~mist.instructions.operands.THIS`).
+        address: A numeric index for memory blocks, or a string key
+            (literal or variable) naming a processor variable.
 
-    Supported sources:
-
-    - **Memory cells and banks:** Read a value at the specified numeric
-      address. Memory cells have 64 addresses (0-63). Memory bank have 512 addresses (0-511).
-    - **Other processors:** Read a variable from another processor by
-      specifying its name as a string in `addr`.
-    - **Strings:** Read a character from the special `"strings"` source.
-      The address specifies the character index, and the result is its
-      UTF-16 decimal code unit.
+    - **Memory cells and banks:** numeric addresses 0-63 (cell) or 0-511 (bank).
+    - **Processors:** a string key reads the processor variable with that name.
+      With ``@this``, a processor reads its own variables by name (DOCS.md §5.5).
+      Only variables that appear as an operand somewhere in the program exist.
 
     Example:
-        `read result cell1 0` reads the value at address 0 of `cell1`.
-        `read result processor1 "that_variable"` reads a variable from
-        another processor.
-        `read result "strings" 0` reads the first character's UTF-16
-        code unit from the string source.
+        ``read result cell1 0``, ``read result @this "hello"``, ``read result @this key``
     """
 
-    __slots__ = ("dest",)
+    __slots__ = ("address", "dest", "target")
 
-    def __init__(
-        self,
-        dest: Var,
-        memory: Block,
-        addr: Number = 0,
-    ):
-        super().__init__(memory, addr)
+    def __init__(self, dest: Dest, target: MemoryTarget, address: MemoryAddress):
+        serialize_dest(dest)
+        serialize_target(target)
+        serialize_memory_address(target, address)
         self.dest = dest
+        self.target = target
+        self.address = address
 
     def to_mlog(self) -> Mlog:
-        return f"read {self.dest} {self.memory} {self.addr}"
+        return (
+            f"read {serialize_dest(self.dest)} {serialize_target(self.target)} "
+            f"{serialize_memory_address(self.target, self.address)}"
+        )
 
 
-class Write(MemoryInstruction):
-    """Write a value to a memory block or another processor.
+class Write(Instruction):
+    """Write a value to a memory block or a processor variable.
 
     Args:
-        value: Value to write.
-        memory: Destination building or processor.
-        addr: Address or variable name identifying where to write.
+        value: Value to write. Memory blocks store numbers only.
+        target: A memory block, a variable holding a building, or ``@this``.
+        address: A numeric index for memory blocks, or a string key
+            (literal or variable) naming a processor variable.
 
-    Supported destinations:
-
-    - **Memory cells and banks:** Write the value to the specified numeric
-      address. Memory cells have 64 addresses (0-63). Memory bank have 512 addresses (0-511).
-    - **Other processors:** Update a variable in another processor by
-      specifying its name as a string in `addr`.
+    A write to a processor variable name that does not appear anywhere in
+    the target program is silently dropped (DOCS.md §5.5).
 
     Example:
-        `write 10 cell1 0` writes 10 to address 0 of `cell1`.
-        `write value processor1 "that_variable"` updates
-        `that_variable` in `processor1` with the value of `value`.
+        ``write 10 cell1 0``, ``write 10 @this "hello"``, ``write 67 @this kk``
     """
 
-    __slots__ = ("value",)
+    __slots__ = ("address", "target", "value")
 
-    def __init__(
-        self,
-        value: Value,
-        memory: Block,
-        addr: Number = 0,
-    ):
-        super().__init__(memory, addr)
+    def __init__(self, value: Value, target: MemoryTarget, address: MemoryAddress):
+        serialize(value)
+        serialize_target(target)
+        serialize_memory_address(target, address)
         self.value = value
+        self.target = target
+        self.address = address
 
     def to_mlog(self) -> Mlog:
-        return f"write {serialize_value(self.value)} {self.memory} {self.addr}"
+        return (
+            f"write {serialize(self.value)} {serialize_target(self.target)} "
+            f"{serialize_memory_address(self.target, self.address)}"
+        )

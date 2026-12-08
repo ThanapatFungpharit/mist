@@ -1,6 +1,5 @@
 from mist.instructions.common import Instruction
-from mist.instructions.types import Mlog, Value
-from mist.instructions.utils import serialize_value
+from mist.instructions.operands import Mlog, Value, serialize
 
 
 class Print(Instruction):
@@ -20,10 +19,11 @@ class Print(Instruction):
     __slots__ = ("value",)
 
     def __init__(self, value: Value):
+        serialize(value)
         self.value = value
 
     def to_mlog(self) -> Mlog:
-        return f"print {serialize_value(self.value)}"
+        return f"print {serialize(self.value)}"
 
 
 class PrintChar(Instruction):
@@ -42,10 +42,11 @@ class PrintChar(Instruction):
     __slots__ = ("value",)
 
     def __init__(self, value: Value):
+        serialize(value)
         self.value = value
 
     def to_mlog(self) -> Mlog:
-        return f"printchar {serialize_value(self.value)}"
+        return f"printchar {serialize(self.value)}"
 
 
 class Format(Instruction):
@@ -66,7 +67,8 @@ class Format(Instruction):
     __slots__ = ("value",)
 
     def __init__(self, value: Value):
+        serialize(value)
         self.value = value
 
     def to_mlog(self) -> Mlog:
-        return f"format {serialize_value(self.value)}"
+        return f"format {serialize(self.value)}"
