@@ -2,6 +2,8 @@
 
 from mist.syntax import ast
 from mist.syntax.lexer import tokenize
+from mist.syntax.parser import parse, parse_expr
+from mist.syntax.printer import sexpr
 from mist.syntax.tokens import MistSyntaxError, Span, Token, TokenKind
 
 __all__ = (
@@ -10,5 +12,8 @@ __all__ = (
     "Token",
     "TokenKind",
     "ast",
+    "parse",
+    "parse_expr",
+    "sexpr",
     "tokenize",
 )
