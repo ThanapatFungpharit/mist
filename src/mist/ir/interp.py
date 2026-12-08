@@ -17,9 +17,11 @@ import math
 from dataclasses import dataclass, field
 
 from mist.ir.nodes import (
+    Address,
     Array,
     Branch,
     Call,
+    Check,
     Const,
     Copy,
     CopyArray,
@@ -27,13 +29,18 @@ from mist.ir.nodes import (
     End,
     Function,
     Jump,
+    Key,
+    Keyed,
     Load,
+    Memory,
     Mindustry,
     Op,
     Operand,
     OpKind,
     Program,
     Return,
+    Scalar,
+    Slot,
     Store,
     Symbol,
     Undef,
@@ -41,7 +48,7 @@ from mist.ir.nodes import (
     Value,
 )
 from mist.ir.printer import format_number
-from mist.semantics.types import NUMBER
+from mist.semantics.types import BOOL, NUMBER, EnumType, Type
 
 EQUAL_TOLERANCE = 1e-6
 """Approximately MLOG's; programs under test stay far from the boundary."""
@@ -59,6 +66,16 @@ class StepLimit(Exception):
 class ElemRef:
     storage: dict
     key: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class Place:
+    """After storage selection: a processor variable (``kind`` "var") or a
+    number in a memory block (``kind`` "mem")."""
+
+    kind: str
+    name: str
+    offset: int = 0
 
 
 @dataclass
@@ -184,6 +201,11 @@ class _Interpreter:
         self.program = program
         self.steps = steps
         self.printed: list[str] = []
+        # After storage selection, arrays live in processor variables and
+        # memory blocks, shared by every function.
+        self.physical = program.storage is not None
+        self.variables: dict[str, object] = {}
+        self.memory: dict[str, dict[int, float]] = {}
 
     def tick(self) -> None:
         self.steps -= 1
@@ -203,6 +225,8 @@ class _Interpreter:
     def call(self, f: Function, args: list[object]) -> list[object]:
         frame = _Frame()
         for p, a in zip(f.params, args, strict=True):
+            if isinstance(p, Array) and self.physical:
+                continue
             if isinstance(p, Array):
                 assert isinstance(a, dict)
                 frame.arrays[p] = a  # by reference: the caller's storage
@@ -228,7 +252,9 @@ class _Interpreter:
                     block = self.take(term.then if taken else term.otherwise, frame)
                 case Return(values=values):
                     return [
-                        self.storage(v, frame)
+                        None
+                        if isinstance(v, Array) and self.physical
+                        else self.storage(v, frame)
                         if isinstance(v, Array)
                         else self.get(v, frame)
                         for v in values
@@ -261,6 +287,74 @@ class _Interpreter:
                 return None
         raise AssertionError(x)
 
+    # Physical storage, after storage selection (STORAGE.md).
+
+    def content(self, category: str) -> tuple[str, ...]:
+        assert self.program.storage is not None
+        return self.program.storage.content.get(category, ())
+
+    def place(self, a: Array, leading: list[int], k: int) -> Place:
+        """Element ``k`` of the sub-array of ``a`` selected by ``leading``."""
+        for n, size in enumerate(a.dims[: len(leading)]):
+            assert 0 <= leading[n] < size, "copy_array index out of range"
+        flat = 0
+        for n, size in enumerate(a.dims[: len(leading)]):
+            flat = flat * size + leading[n]
+        flat = flat * math.prod(a.dims[len(leading) :]) + k
+        match a.layout:
+            case Scalar(id=n):
+                return Place("var", f"_a{n}_{flat}")
+            case Memory(block=block, base=base):
+                return Place("mem", block, base + flat)
+            case Keyed(category=c, stride=stride, phase=phase):
+                return Place("var", self.content(c)[stride * flat + phase])
+        raise AssertionError(f"array without a layout: {a.hint}")
+
+    def declared(self, name: str) -> bool:
+        assert self.program.storage is not None
+        return name.startswith("_a") or name in self.program.storage.declared
+
+    def read_place(self, place: Place, t: Type) -> object:
+        if place.kind == "var":
+            # An undeclared name can't be reached: it reads as null.
+            return self.variables.get(place.name) if self.declared(place.name) else None
+        capacity = self._capacity(place.name)
+        assert 0 <= place.offset < capacity, f"read past {place.name}: {place.offset}"
+        raw = self.memory.get(place.name, {}).get(place.offset, 0.0)
+        return self._decode(raw, t)
+
+    def write_place(self, place: Place, value: object, t: Type) -> None:
+        if place.kind == "var":
+            # A write to an undeclared name is lost (DOCS §5.5).
+            if self.declared(place.name):
+                self.variables[place.name] = value
+            return
+        capacity = self._capacity(place.name)
+        assert 0 <= place.offset < capacity, f"write past {place.name}: {place.offset}"
+        self.memory.setdefault(place.name, {})[place.offset] = self._encode(value, t)
+
+    def _capacity(self, block: str) -> int:
+        assert self.program.storage is not None
+        return self.program.storage.memory[block]
+
+    def _encode(self, value: object, t: Type) -> float:
+        """Memory holds numbers (IR.md I2): bools as 1 or 0, enums as their
+        variant index. Storage selection never puts null there (§5.2)."""
+        if t == BOOL:
+            assert isinstance(value, bool)
+            return 1.0 if value else 0.0
+        if isinstance(t, EnumType):
+            return float(self.program.enums[t.name].index(str(value)))
+        assert isinstance(value, float), f"memory can't hold {value!r}"
+        return value
+
+    def _decode(self, raw: float, t: Type) -> object:
+        if t == BOOL:
+            return raw != 0
+        if isinstance(t, EnumType):
+            return self.program.enums[t.name][int(raw)]
+        return raw
+
     def storage(self, a: Array, frame: _Frame) -> dict:
         if a not in frame.arrays:
             frame.arrays[a] = {}
@@ -283,6 +377,44 @@ class _Interpreter:
                         raise Stopped
                     key.append(i)
                 frame.values[d] = ElemRef(self.storage(a, frame), tuple(key))
+            case Check(index=index, size=size):
+                if not 0 <= math.trunc(_num(self.get(index, frame))) < size:
+                    raise Stopped
+            case Slot(dest=d, array=a, index=k):
+                assert isinstance(a.layout, Scalar)
+                frame.values[d] = Place("var", f"_a{a.layout.id}_{k}")
+            case Address(dest=d, block=block, offset=o):
+                frame.values[d] = Place(
+                    "mem", block, math.trunc(_num(self.get(o, frame)))
+                )
+            case Key(dest=d, name=name):
+                frame.values[d] = Place("var", str(self.get(name, frame)))
+            case Load(dest=d, elem=e) if self.physical:
+                place = frame.values[e]
+                assert isinstance(place, Place)
+                frame.values[d] = self.read_place(place, d.type)
+            case Store(elem=e, value=v) if self.physical:
+                place = frame.values[e]
+                assert isinstance(place, Place)
+                self.write_place(place, self.get(v, frame), _type_of(v))
+            case CopyArray(dest=d, dest_indices=di, src=s, src_indices=si) if (
+                self.physical
+            ):
+                dk = [math.trunc(_num(self.get(i, frame))) for i in di]
+                sk = [math.trunc(_num(self.get(i, frame))) for i in si]
+                n = math.prod(s.dims[len(sk) :])
+                values = [
+                    self.read_place(self.place(s, sk, k), s.element) for k in range(n)
+                ]
+                for k, value in enumerate(values):
+                    self.write_place(self.place(d, dk, k), value, d.element)
+            case Mindustry(dests=[d], name="lookup", args=[category, index]):
+                names = self.content(str(self.get(category, frame)))
+                k = math.trunc(_num(self.get(index, frame)))
+                frame.values[d] = f"@{names[k]}" if 0 <= k < len(names) else None
+            case Mindustry(dests=[d], name="sensor", args=[c, Symbol(name="name")]):
+                content = self.get(c, frame)
+                frame.values[d] = content[1:] if isinstance(content, str) else None
             case Load(dest=d, elem=e):
                 ref = frame.values[e]
                 assert isinstance(ref, ElemRef)
@@ -308,13 +440,17 @@ class _Interpreter:
             case Call(dests=dests, function=name, args=args):
                 callee = self.program.functions[name]
                 values = [
-                    self.storage(a, frame)
+                    None
+                    if isinstance(a, Array) and self.physical
+                    else self.storage(a, frame)
                     if isinstance(a, Array)
                     else self.get(a, frame)
                     for a in args
                 ]
                 results = self.call(callee, values)
                 for d, r in zip(dests, results, strict=True):
+                    if isinstance(d, Array) and self.physical:
+                        continue
                     if isinstance(d, Array):
                         assert isinstance(r, dict)
                         frame.arrays[d] = dict(r)
@@ -327,6 +463,10 @@ class _Interpreter:
                 frame.values[d] = 1.0 if d.type == NUMBER else f"<{name}>"
             case _:
                 raise AssertionError(instr)
+
+
+def _type_of(x: Operand) -> Type:
+    return x.type
 
 
 def _check_range(v: Value, x: object) -> None:

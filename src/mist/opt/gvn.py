@@ -22,16 +22,19 @@ from __future__ import annotations
 from collections.abc import Hashable
 
 from mist.ir.nodes import (
+    Address,
     Block,
     Const,
     Effect,
     Elem,
     Function,
     Instr,
+    Key,
     Mindustry,
     Op,
     Operand,
     OpKind,
+    Slot,
     Symbol,
     Undef,
     Value,
@@ -74,6 +77,12 @@ def key(i: Instr) -> Hashable | None:
             return ("op", kind, tuple(ordered))
         case Elem(array=array, indices=indices):
             return ("elem", array, tuple(indices))
+        case Slot(array=array, index=index):
+            return ("slot", array, index)
+        case Address(block=block, offset=offset):
+            return ("address", block, offset)
+        case Key(name=name):
+            return ("key", name)
         case Mindustry(name=name, args=args, effect=Effect.PURE):
             return ("mindustry", name, tuple(args), len(i.dests))
     return None

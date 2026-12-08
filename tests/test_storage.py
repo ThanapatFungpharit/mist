@@ -1,0 +1,344 @@
+"""Storage selection (STORAGE.md)."""
+
+import re
+import textwrap
+
+import pytest
+from test_behavior import PROGRAMS
+from test_ir import VALID
+
+from mist.ir import IRError, lower_source, print_function, verify
+from mist.ir.interp import run
+from mist.ir.nodes import Array, CopyArray, Elem, Keyed, Memory, Scalar
+from mist.opt import optimize
+from mist.storage import Options, StorageError, load, select_storage
+from mist.storage.moves import eliminate_moves
+
+DEFAULT = Options()
+
+
+def selected(source, options=DEFAULT, name="main"):
+    """The program after selection, the text of function ``name``, and its
+    arrays by source name, found before the ``elem``s are rewritten."""
+    program = lower_source(source)
+    optimize(program, check=True)
+    found = arrays(program)
+    select_storage(program, options)
+    verify(program)
+    f = program.main if name == "main" else program.functions[name]
+    return program, print_function(f), found
+
+
+def arrays(program):
+    found = {}
+    for f in [*program.functions.values(), program.main]:
+        for p in f.params:
+            if isinstance(p, Array):
+                found[p.hint] = p
+        for b in f.blocks:
+            for i in b.instrs:
+                for a in (
+                    getattr(i, "array", None),
+                    getattr(i, "dest", None),
+                    getattr(i, "src", None),
+                ):
+                    if isinstance(a, Array) and a.hint:
+                        found.setdefault(a.hint, a)
+    return found
+
+
+def golden(text):
+    return textwrap.dedent(text).strip()
+
+
+DYNAMIC = "func f(i: number) -> number { i } "
+
+
+# Behavior is kept, whatever the strategy (M3–M5).
+
+CONFIGS = [
+    Options(),
+    Options(memory=("cell1", "bank1")),
+    Options(prefer="scalar"),
+    Options(memory=("cell1", "bank1"), prefer="memory"),
+    Options(prefer="keyed"),
+]
+
+
+@pytest.mark.parametrize(
+    "options", CONFIGS, ids=lambda o: f"{o.prefer}-{len(o.memory)}"
+)
+@pytest.mark.parametrize("source", PROGRAMS + VALID)
+def test_storage_keeps_behavior(source, options):
+    program = lower_source(source)
+    before = run(program)
+    optimize(program, check=True)
+    select_storage(program, options)
+    verify(program)
+    assert run(program) == before
+
+
+# Content tables (M5).
+
+
+def test_content_table():
+    table = load()
+    assert table.categories["item"][:3] == ("copper", "lead", "metaglass")
+    assert "water" in table.categories["liquid"]
+    assert not table.confirmed
+    assert "copper" in table.names()
+
+
+def test_unknown_game_version():
+    with pytest.raises(ValueError, match="no content table for game version"):
+        load("0")
+
+
+# Moves (M1).
+
+
+def test_whole_array_move_is_merged():
+    program = lower_source(
+        "let a = [1, 2, 3]; let mut b = a; b[0] = 9; print(b[0] + b[1]);"
+    )
+    main = program.main
+    assert any(isinstance(i, CopyArray) for b in main.blocks for i in b.instrs)
+    before = run(program)
+    assert eliminate_moves(main)
+    assert not any(isinstance(i, CopyArray) for b in main.blocks for i in b.instrs)
+    assert run(program) == before
+
+
+def test_sub_array_copy_is_retargeted():
+    program = lower_source(
+        DYNAMIC
+        + "let mut g = [[1, 2], [3, 4]]; let i = f(1); g[i] = [5, 6]; print(g[1][0]);"
+    )
+    optimize(program)
+    before = run(program)
+    eliminate_moves(program.main)
+    text = print_function(program.main)
+    assert "copy_array" not in text
+    assert re.search(r"elem g\.a\d+\[i\.\d+, 0\]", text)
+    assert run(program) == before
+
+
+# Choosing a strategy (M6).
+
+
+def test_constant_indices_are_scalarized():
+    _program, text, found = selected(
+        "func bump(a: &mut Array<number, 3>) { a[0] += 1; a[2] += 1; } "
+        "let mut a = [1, 2, 3]; bump(&mut a); bump(&mut a); print(a[0] + a[2]);"
+    )
+    assert isinstance(found["a"].layout, Scalar)
+    assert "slot a.a0, 2" in text
+    assert "elem" not in text
+
+
+def test_memory_is_used_when_given():
+    _program, text, found = selected(
+        DYNAMIC + "let mut a = [0; 3]; a[f(1)] = 5; print(a[f(2)]);",
+        Options(memory=("cell1",)),
+    )
+    assert found["a"].layout == Memory("cell1", 0)
+    assert "address cell1" in text
+
+
+def test_keyed_without_memory():
+    _program, text, found = selected(
+        DYNAMIC + "let mut a = [0; 3]; a[f(1)] = 5; print(a[f(2)]);"
+    )
+    assert isinstance(found["a"].layout, Keyed)
+    assert 'key "copper"' in text  # a[0] = 0 with a constant index
+    assert "mindustry lookup(" in text
+    assert "mindustry sensor(" in text
+
+
+def test_value_that_may_be_null_stays_out_of_memory():
+    _program, _, found = selected(
+        DYNAMIC + "let mut a = [0; 3]; a[f(1)] = 1 / f(0); print(a[f(1)]);",
+        Options(memory=("cell1",)),
+    )
+    assert isinstance(found["a"].layout, Keyed)
+
+
+def test_bools_and_enums_go_in_memory():
+    _program, _, found = selected(
+        DYNAMIC + "enum E { A, B } let mut e = [E::A; 2]; let mut b = [true; 2]; "
+        "e[f(1)] = E::B; b[f(0)] = false; print(e[f(1)] == E::B); print(b[f(0)]);",
+        Options(memory=("cell1",)),
+    )
+    layouts = {a.layout for a in found.values()}
+    assert layouts == {Memory("cell1", 0), Memory("cell1", 2)}
+
+
+def test_memory_is_packed_and_overflows_to_keys():
+    _program, _, found = selected(
+        DYNAMIC + "let mut a = [0; 40]; let mut b = [1; 20]; let mut c = [2; 10]; "
+        "a[f(1)] = 1; b[f(1)] = 2; c[f(1)] = 3; print(a[f(1)] + b[f(1)] + c[f(1)]);",
+        Options(memory=("cell1",)),
+    )
+    assert found["a"].layout == Memory("cell1", 0)
+    assert found["b"].layout == Memory("cell1", 40)
+    assert isinstance(found["c"].layout, Keyed)
+
+
+def test_keyed_arrays_share_a_category_when_they_run_out():
+    program, _, found = selected(
+        DYNAMIC + "let mut a = [1; 4]; let mut b = [2; 4]; let mut c = [3; 4]; "
+        "let i = f(3); a[i] = 10; b[i] = 20; c[i] = 30; print(a[f(0)] + b[f(1)] + c[f(2)]);"
+    )
+    layouts = sorted(
+        (a.layout for a in found.values() if isinstance(a.layout, Keyed)),
+        key=lambda k: (k.category, k.phase),
+    )
+    assert layouts == [Keyed("item", 2, 0), Keyed("item", 2, 1), Keyed("liquid", 1, 0)]
+    assert len(program.storage.declared) == 12
+
+
+def test_array_that_is_only_checked_needs_no_storage():
+    _program, text, _found = selected(
+        "func f(i: number) { let mut a = [0; 30]; a[i] = 1; print(a[i]); } f(3);",
+        name="f",
+    )
+    assert text == golden("""
+        func f(i.0: number) -> () effects {
+        b0:
+          check i.0, 30
+          mindustry print(1) writes
+          return
+        }
+    """)
+
+
+def test_index_is_truncated_unless_it_is_an_integer():
+    _, text, _ = selected(
+        DYNAMIC + "let mut a = [0; 3]; a[f(1)] = 5; print(a[f(2)]);",
+        Options(memory=("cell1",)),
+    )
+    assert "or " in text
+    _, text, _ = selected(
+        "let mut a = [0; 4]; for i in 0..4 do { a[i] = i; } print(a[2]);",
+        Options(memory=("cell1",)),
+    )
+    assert "or " not in text
+    assert "check" not in text
+
+
+@pytest.mark.parametrize(
+    ("source", "options", "message"),
+    [
+        (
+            (
+                "func f(i: number) { let mut a = [0; 30]; a[i] = 1; print(a[i]); } "
+                "f(3); func g(i: number) -> number { let mut b = [0; 30]; b[i] = i; b[0] }"
+            ),
+            Options(),
+            "no storage fits array 'b'.*more keys than a content category has",
+        ),
+        (
+            "func g(i: number) -> number { let mut b = [0; 100]; b[i] = i; b[0] }",
+            Options(memory=("cell1",)),
+            "100 elements don't fit a memory block",
+        ),
+        (
+            (
+                "func f(i: number) -> number { let a = [1, 2]; "
+                "if i > 0 then { f(i - 1) } else { a[i] } }"
+            ),
+            Options(),
+            "'f' is recursive and has local arrays",
+        ),
+        (
+            (
+                "func f(a: &Array<number, 2>, b: &Array<number, 2>, n: number) -> number "
+                "{ if n > 0 then { f(b, a, n - 1) } else { a[0] } } "
+                "let x = [1, 2]; let y = [3, 4]; print(f(&x, &y, 3));"
+            ),
+            Options(),
+            "'f' is recursive and is passed different arrays",
+        ),
+        ("print(1);", Options(memory=("switch1",)), "must start with 'cell'"),
+    ],
+)
+def test_storage_errors(source, options, message):
+    program = lower_source(source)
+    optimize(program)
+    with pytest.raises(StorageError, match=message):
+        select_storage(program, options)
+
+
+# Arrays across calls (M2).
+
+
+def test_parameter_with_one_argument_shares_its_layout():
+    _program, text, found = selected(
+        DYNAMIC + "func inc(a: &mut Array<number, 2>, i: number) { a[i] += 1; } "
+        "let mut x = [1, 2]; inc(&mut x, f(0)); print(x[0]);"
+    )
+    assert found["a"].layout == found["x"].layout
+    assert "copy_array" not in text
+
+
+def test_parameter_with_several_arguments_copies_in_and_out():
+    _, text, _ = selected(
+        DYNAMIC + "func inc(a: &mut Array<number, 2>, i: number) { a[i] += 1; } "
+        "let mut x = [1, 2]; let mut y = [3, 4]; inc(&mut x, f(0)); inc(&mut y, f(1)); "
+        "print(x[0] + y[1]);"
+    )
+    assert len(re.findall(r"copy_array a\.a\d+\[\], [xy]\.", text)) == 2
+    assert len(re.findall(r"copy_array [xy]\.a\d+\[\], a\.", text)) == 2
+
+
+def test_read_only_parameter_isnt_copied_out():
+    _, text, _ = selected(
+        "func sum(a: &Array<number, 2>) -> number { a[0] + a[1] } "
+        "let x = [1, 2]; let y = [5, 6]; print(sum(&x) + sum(&y));"
+    )
+    assert len(re.findall(r"copy_array a\.a\d+\[\], [xy]\.", text)) == 2
+    assert not re.search(r"copy_array [xy]\.a\d+\[\], a\.", text)
+
+
+# The IR after selection (M3).
+
+
+def test_verifier_rejects_elem_after_selection():
+    program, _, found = selected(
+        DYNAMIC + "let mut a = [0; 3]; a[f(1)] = 5; print(a[f(2)]);"
+    )
+    program.main.blocks[0].instrs.insert(0, Elem(*_any_elem(found)))
+    with pytest.raises(IRError, match="elem after storage selection"):
+        verify(program)
+
+
+def _any_elem(found):
+    from mist.ir.nodes import ELEM_REF, Const, Value
+    from mist.semantics.types import NUMBER
+
+    a = found["a"]
+    return Value(ELEM_REF), a, [Const(0, NUMBER)]
+
+
+def test_selection_runs_once():
+    program, _, _found = selected("print(1);")
+    with pytest.raises(ValueError, match="already selected"):
+        select_storage(program)
+
+
+def test_undeclared_key_is_unreachable():
+    # A write to a name the program doesn't declare is lost (DOCS §5.5).
+    from mist.ir.nodes import ELEM_REF, Const, Key, Load, Mindustry, Store, Value
+    from mist.ir.nodes import Effect as E
+    from mist.semantics.types import NUMBER, STR
+
+    program, _, _found = selected("print(1);")
+    main = program.main
+    e, x = Value(ELEM_REF), Value(NUMBER)
+    main.blocks[0].instrs[:0] = [
+        Key(e, Const("sand", STR)),
+        Store(e, Const(7, NUMBER)),
+        Load(x, e),
+        Mindustry([], "print", [x], E.WRITES),
+    ]
+    assert run(program).printed == ["null", "1"]

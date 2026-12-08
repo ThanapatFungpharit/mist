@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from mist.ir.nodes import (
     Array,
     Call,
+    Check,
     CopyArray,
     Elem,
     Function,
@@ -88,6 +89,8 @@ def _summarize(f: Function, summaries: dict[str, Summary]) -> Summary:
                     if summaries.get(i.function, UNKNOWN).may_stop:
                         may_stop = True
                 case Elem() if not known_in_bounds(i):
+                    may_stop = True
+                case Check():
                     may_stop = True
     if loops(Dominators(f)):
         may_stop = True

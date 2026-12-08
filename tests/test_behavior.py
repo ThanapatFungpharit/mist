@@ -183,6 +183,45 @@ PROGRAMS = [
     "for i in 2..7 do { print(i * -2); }",
     "let mut i = 0; while i <= 9 do { print(i * 4); i += 3; }",
     "for i in 0..4 do { print(i * 3); print(i); }",
+    # Storage: arrays across calls, results, encodings, shared categories.
+    (
+        "func inc(a: &mut Array<number, 2>, i: number) { a[i] += 1; } "
+        "let mut x = [1, 2]; let mut y = [5, 6]; inc(&mut x, 0); inc(&mut y, 1); "
+        "inc(&mut x, 0); print(x[0]); print(y[1]); print(x[1] + y[0]);"
+    ),
+    (
+        "func sum(a: &Array<number, 2>) -> number { a[0] + a[1] } "
+        "let x = [1, 2]; let y = [5, 6]; print(sum(&x) + sum(&y));"
+    ),
+    (
+        "func pick(c: bool, a: Array<number, 2>, b: Array<number, 2>) -> Array<number, 2> "
+        "{ if c then { a } else { b } } let r = pick(false, [1, 2], [3, 4]); "
+        "let s = pick(true, [5, 6], [7, 8]); print(r[0] + s[1]); print(r[1]);"
+    ),
+    (
+        "enum E { A, B, C } func f(i: number) -> number { i } "
+        "let mut es = [E::A; 3]; let mut bs = [false; 3]; let k = f(2); "
+        "es[k] = E::C; bs[k] = true; print(es[k] == E::C); print(es[k]); "
+        "print(bs[f(1)]); print(bs[k]);"
+    ),
+    (
+        "let mut a = [0; 5]; for i in 0..5 do { a[i] = i * i; } "
+        "let mut s = 0; for x in a do { s += x; } print(s);"
+    ),
+    (
+        "func f(i: number) -> number { i } let mut a = [1; 4]; let mut b = [2; 4]; "
+        "let mut c = [3; 4]; let i = f(3); a[i] = 10; b[i] = 20; c[i] = 30; "
+        "print(a[i] + b[f(2)] + c[i]); print(a[f(0)] + c[f(1)]);"
+    ),
+    (
+        "func f(i: number) -> number { i } let mut g = [[0, 0, 0], [0, 0, 0]]; "
+        "for r in 0..2 do { for c in 0..3 do { g[r][c] = r * 10 + c; } } "
+        "print(g[f(1)][f(2)]); print(g[f(0)][1]);"
+    ),
+    (
+        "func f(i: number) -> number { i } let mut a = [0; 3]; a[f(1)] = 1 / 0; "
+        "print(a[1]); print(a[f(0)]);"
+    ),
     # A sub-array index out of range stops the program.
     "func f(i: number) { let mut g = [[1, 2], [3, 4]]; g[i] = [5, 6]; print(1); } f(7);",
     "func f(i: number) { let mut g = [[1, 2], [3, 4]]; g[i] = [5, 6]; } f(9); print(2);",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from mist.ir.nodes import (
+    Address,
     Array,
     Branch,
     Call,
@@ -11,11 +12,13 @@ from mist.ir.nodes import (
     Elem,
     Function,
     Instr,
+    Key,
     Load,
     Mindustry,
     Op,
     Operand,
     Return,
+    Slot,
     Value,
 )
 from mist.opt.summary import UNKNOWN, Summary
@@ -40,7 +43,7 @@ def copy_propagation(f: Function) -> bool:
 def _removable(i: Instr, summaries: dict[str, Summary] | None = None) -> bool:
     """Whether ``i`` may be removed when its results are unused."""
     match i:
-        case Op() | Copy() | Load():
+        case Op() | Copy() | Load() | Slot() | Address() | Key():
             return True
         case Elem():
             return known_in_bounds(i)

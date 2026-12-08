@@ -8,23 +8,28 @@ from __future__ import annotations
 
 from mist.ir.nodes import (
     ELEM_REF,
+    Address,
     Array,
     ArrayShape,
     Block,
     Call,
+    Check,
     CopyArray,
     Elem,
     End,
     Function,
+    Key,
     Load,
     Program,
     Return,
+    Scalar,
+    Slot,
     Store,
     Unreachable,
     Value,
 )
 from mist.ir.printer import print_function
-from mist.semantics.types import NUMBER, Type
+from mist.semantics.types import NUMBER, STR, Type
 
 
 class IRError(Exception):
@@ -142,6 +147,8 @@ class _Verifier:
 
     def check_instr(self, instr, b: Block, index) -> None:
         where = f"b{index[b]}"
+        if self.program is not None and self.program.storage is not None:
+            self.check_storage(instr, where)
         match instr:
             case Elem(dest=d, array=a, indices=indices):
                 if d.type != ELEM_REF:
@@ -177,6 +184,29 @@ class _Verifier:
                     self.error(f"{where}: call to '{name}' has wrong arguments")
                 if [_shape_of(d) for d in dests] != callee.results:
                     self.error(f"{where}: call to '{name}' has wrong results")
+
+    def check_storage(self, instr, where: str) -> None:
+        """After storage selection (STORAGE.md M3)."""
+        match instr:
+            case Elem():
+                self.error(f"{where}: elem after storage selection")
+            case Check(index=i):
+                if i.type != NUMBER:
+                    self.error(f"{where}: check of a non-number")
+            case Slot(dest=d, array=a, index=k):
+                if not isinstance(a.layout, Scalar) or not 0 <= k < a.size:
+                    self.error(f"{where}: slot of an array that isn't scalarized")
+                if d.type != ELEM_REF:
+                    self.error(f"{where}: slot defines a non-elemref value")
+            case Address(dest=d, offset=o):
+                if o.type != NUMBER or d.type != ELEM_REF:
+                    self.error(f"{where}: malformed address")
+            case Key(dest=d, name=name):
+                if name.type != STR or d.type != ELEM_REF:
+                    self.error(f"{where}: malformed key")
+            case CopyArray(dest=d, src=s):
+                if d.layout is None or s.layout is None:
+                    self.error(f"{where}: copy_array of an array without a layout")
 
     def check_terminator(self, b: Block, index) -> None:
         where = f"b{index[b]}"

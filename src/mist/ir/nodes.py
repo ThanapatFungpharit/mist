@@ -87,6 +87,36 @@ class Undef:
 type Operand = Value | Const | Symbol | Undef
 
 
+@dataclass(frozen=True, slots=True)
+class Scalar:
+    """Storage: one processor variable per element (STORAGE.md §5.1)."""
+
+    id: int
+    """The number in the elements' names."""
+
+
+@dataclass(frozen=True, slots=True)
+class Memory:
+    """Storage: numbers ``base`` to ``base + size - 1`` of a memory block
+    (STORAGE.md §5.2)."""
+
+    block: str
+    base: int
+
+
+@dataclass(frozen=True, slots=True)
+class Keyed:
+    """Storage: element ``i`` is the processor variable named after content
+    ``stride * i + phase`` of a ``lookup`` category (STORAGE.md §5.3)."""
+
+    category: str
+    stride: int = 1
+    phase: int = 0
+
+
+type Layout = Scalar | Memory | Keyed
+
+
 @dataclass(eq=False)
 class Array:
     """An array object: storage, not an SSA value (I4)."""
@@ -94,6 +124,15 @@ class Array:
     element: Type
     dims: tuple[int, ...]
     hint: str = ""
+    layout: Layout | None = None
+    """Where the array lives, once storage selection has chosen."""
+
+    @property
+    def size(self) -> int:
+        n = 1
+        for d in self.dims:
+            n *= d
+        return n
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,6 +276,67 @@ class Elem(Instr):
 
     def replace_uses(self, sub: dict[Value, Operand]) -> None:
         self.indices = [_sub(i, sub) for i in self.indices]
+
+
+@dataclass(eq=False)
+class Check(Instr):
+    """Stop the program unless ``0 <= trunc(index) < size`` (STORAGE.md M3)."""
+
+    index: Operand
+    size: int
+
+    def uses(self) -> list[Operand]:
+        return [self.index]
+
+    def replace_uses(self, sub: dict[Value, Operand]) -> None:
+        self.index = _sub(self.index, sub)
+
+
+@dataclass(eq=False)
+class Slot(Instr):
+    """Element ``index`` of a scalarized array: its own variable."""
+
+    dest: Value
+    array: Array
+    index: int
+
+    def defs(self) -> list[Value]:
+        return [self.dest]
+
+
+@dataclass(eq=False)
+class Address(Instr):
+    """Number ``offset`` of memory block ``block``."""
+
+    dest: Value
+    block: str
+    offset: Operand
+
+    def defs(self) -> list[Value]:
+        return [self.dest]
+
+    def uses(self) -> list[Operand]:
+        return [self.offset]
+
+    def replace_uses(self, sub: dict[Value, Operand]) -> None:
+        self.offset = _sub(self.offset, sub)
+
+
+@dataclass(eq=False)
+class Key(Instr):
+    """The processor variable named by the string ``name``."""
+
+    dest: Value
+    name: Operand
+
+    def defs(self) -> list[Value]:
+        return [self.dest]
+
+    def uses(self) -> list[Operand]:
+        return [self.name]
+
+    def replace_uses(self, sub: dict[Value, Operand]) -> None:
+        self.name = _sub(self.name, sub)
 
 
 @dataclass(eq=False)
@@ -435,8 +535,26 @@ class Function:
         return self.blocks[0]
 
 
+@dataclass
+class StorageInfo:
+    """What storage selection decided for the whole program (STORAGE.md)."""
+
+    content: dict[str, tuple[str, ...]]
+    """The content names of each ``lookup`` category, in order."""
+    declared: frozenset[str] = frozenset()
+    """The key names the program declares for keyed arrays."""
+    memory: dict[str, int] = field(default_factory=dict)
+    """The capacity of each memory block in use."""
+
+
 @dataclass(eq=False)
 class Program:
     functions: dict[str, Function]
     main: Function
     """The entry point: the top-level statements, ending in ``end``."""
+    enums: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    """Each enum's variants, in order: their encoding as numbers (I2)."""
+    storage: StorageInfo | None = None
+    """Set by storage selection. From then on no ``elem`` is left, and data
+    moves only through ``load``, ``store``, ``copy_array`` and layouts
+    shared between arrays: a call's array arguments and results are shapes."""

@@ -20,17 +20,27 @@ from mist.opt.summary import Summary, summarize
 type Pass = Callable[[Function], bool]
 
 
-def pipeline(summaries: dict[str, Summary] | None = None) -> tuple[Pass, ...]:
+def pipeline(
+    summaries: dict[str, Summary] | None = None, storage: bool = False
+) -> tuple[Pass, ...]:
     """The passes, in order; the list runs until none changes anything (O3).
     ``summaries`` (O6) say what each callee writes; without them, a call may
-    write every array passed to it and is never removed."""
+    write every array passed to it and is never removed.
+
+    With ``storage``, for a program after storage selection, load and store
+    elimination is left out: it reasons about arrays one function at a time,
+    and after selection an array's storage is static and may be shared with
+    other functions (STORAGE.md §3)."""
+    array_passes: tuple[Pass, ...] = (
+        () if storage else (partial(lse, summaries=summaries),)
+    )
     return (
         sccp,
         range_analysis,
         peephole,
         copy_propagation,
         gvn,
-        partial(lse, summaries=summaries),
+        *array_passes,
         licm,
         strength_reduction,
         partial(dead_code, summaries=summaries),
@@ -57,7 +67,10 @@ def optimize_function(
     """Optimize one function in place. With ``check``, verify after each pass.
     Without ``passes``, the pipeline uses the summaries of ``program``."""
     if passes is None:
-        passes = pipeline(summarize(program) if program is not None else None)
+        if program is None:
+            passes = pipeline()
+        else:
+            passes = pipeline(summarize(program), program.storage is not None)
     for _ in range(MAX_ROUNDS):
         changed = False
         for p in passes:
