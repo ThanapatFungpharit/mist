@@ -48,13 +48,20 @@ def builtins(program: Program) -> dict[str, object]:
     return found
 
 
-def emulated(program: Program, text: str):
+def restarts(program: Program) -> bool:
+    """Whether a jump to line 0 starts a new run in ``program``'s MLOG."""
+    return generate(program, check_limit=False).restarts_at_zero
+
+
+def emulated(program: Program, text: str, runs: int = 1):
     assert program.storage is not None
     return emulate(
         text,
+        runs=runs,
         content=program.storage.content,
         builtins=builtins(program),
         keeps_null=program.storage.keeps_null,
+        restarts_at_zero=restarts(program),
     )
 
 
@@ -92,13 +99,7 @@ def test_the_second_run_prints_the_same(source, setup):
     if once.ending != "end":
         return
     assert program.storage is not None
-    twice = emulate(
-        text,
-        runs=2,
-        content=program.storage.content,
-        builtins=builtins(program),
-        keeps_null=program.storage.keeps_null,
-    )
+    twice = emulated(program, text, runs=2)
     assert twice.ending == "end"
     assert twice.printed == once.printed * 2
 
@@ -141,6 +142,28 @@ def test_keyed_stack_overflow_stops():
     assert got.ending == "stop"
 
 
+def test_a_final_end_is_left_out_and_jumps_to_it_restart():
+    program = planned("let x = @tick; if x > 5 then { print(1); } else { print(2); }")
+    output = generate(program)
+    lines = output.text.splitlines()
+    assert lines[-1] != "end"
+    assert output.restarts_at_zero
+    assert any(x.startswith("jump 0 ") for x in lines)
+    # @tick stands in as 1: the else branch, then a jump to line 0.
+    assert emulated(program, output.text, runs=3).printed == ["2"] * 3
+
+
+def test_a_loop_at_line_0_keeps_the_final_end():
+    # The loop jumps back to line 0, so a jump there can't also mean
+    # "start over": the end stays.
+    program = planned("repeat { print(@tick); } until @time > 5;")
+    output = generate(program)
+    lines = output.text.splitlines()
+    assert lines[-2].startswith("jump 0 ")
+    assert lines[-1] == "end"
+    assert not output.restarts_at_zero
+
+
 def test_uncalled_functions_emit_nothing():
     body = " ".join(f"print(x + {k});" for k in range(10))
     program = planned(
@@ -150,7 +173,7 @@ def test_uncalled_functions_emit_nothing():
     assert "big" in program.functions
     output = generate(program)
     assert set(output.sizes) == {""}
-    assert output.text == "print 1\nend\n"
+    assert output.text == "print 1\n"  # past the last line, MLOG starts over
 
 
 def test_tail_call_forwards_the_return_address():
@@ -206,9 +229,7 @@ def test_declarations_come_first_or_after_the_program():
     assert first.sizes["(declarations)"] == 6
     assert emulated(program, first.text).printed == ["9"]
     assert program.storage is not None
-    twice = emulate(
-        first.text, runs=2, content=program.storage.content, builtins=builtins(program)
-    )
+    twice = emulated(program, first.text, runs=2)
     assert twice.printed == ["9", "9"]
     assert twice.log == []
     program = planned(source, Options(prefer="keyed"))

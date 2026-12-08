@@ -33,7 +33,10 @@ class Emulator:
         content: dict[str, tuple[str, ...]] | None = None,
         builtins: dict[str, object] | None = None,
         keeps_null: bool = False,
+        restarts_at_zero: bool = False,
     ):
+        self.restarts_at_zero = restarts_at_zero
+        """A jump to line 0 starts a new run (``Output.restarts_at_zero``)."""
         self.lines = [tokens(x) for x in text.splitlines() if x.strip()]
         self.content = content or {}
         self.builtins = builtins or {}
@@ -104,6 +107,8 @@ class Emulator:
         match t[0]:
             case "set":
                 self.set(t[1], v(t[2]))
+                if t[1] == "@counter" and self.counter == 0 and self.restarts_at_zero:
+                    return "end"
             case "op":
                 args = [v(x) for x in t[3:]]
                 kind = OpKind(t[1])
@@ -117,6 +122,8 @@ class Emulator:
                 target = int(t[1])
                 if t[2] == "always" or evaluate(OpKind(t[2]), [v(t[3]), v(t[4])]):
                     self.counter = target
+                    if target == 0 and self.restarts_at_zero:
+                        return "end"
             case "print":
                 self.printed.append(show(v(t[1])))
             case "end":

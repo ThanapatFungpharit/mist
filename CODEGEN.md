@@ -110,6 +110,8 @@ The offset or key is read when the `load` or `store` runs, as the interpreter mo
 - `end` emits `end`.
 - `unreachable` emits nothing.
 
+**Decision G8: no final `end`.** Past its last line, MLOG starts the program over, just as `end` does. So when the last line is an `end`, it is left out, and every jump to it goes to line 0 instead. A `jump 0` stays inside the program, so the logic editor keeps it when it reads the code back; a jump past the last line might not survive that. The exception: when something already jumps to line 0, such as a loop whose header is line 0, the `end` stays. Otherwise a `jump 0` could mean either a loop or a fresh run, and the emulator, which counts runs, couldn't tell them apart (`Output.restarts_at_zero`). In the game the two are the same.
+
 ### 4.1 Calls (call by address)
 
 DOCS §7.3, with CALLS.md C4 and C5:
@@ -173,7 +175,7 @@ Inlining records `Program.inlined`: for each inlined function, its call sites an
 
 Every name in `StorageInfo.declared` (STORAGE.md M5, and the keyed stack of CALLS.md C6) is declared with `draw triangle`, six names each.
 
-**Decision G7: declarations come first by default.** Until STORAGE.md §8.3 confirms that an instruction that never runs still declares its names, the declarations run at the start of the program, before line 0 of the entry function. They run again each time the program starts over, which costs their count in instructions per run and leaves zero-area triangles in the draw buffer (STORAGE.md M5). An option, `declare_unreached`, puts them after the program's last instruction instead, where they never run.
+**Decision G7: declarations come first by default.** Until STORAGE.md §8.3 confirms that an instruction that never runs still declares its names, the declarations run at the start of the program, before line 0 of the entry function. They run on the first run only, behind a `_decl` guard (MINDUSTRY.md §6): later runs would draw the previous run's values. An option, `declare_unreached`, puts them after the program's last instruction instead, where they never run.
 
 A content name with a dash (`phase-fabric`) is written as it is (STORAGE.md §8.2). It isn't a valid name for the instruction layer's `Var`, so declarations use an operand of their own that accepts content names; a constant key is a string literal and needs nothing special.
 
@@ -216,6 +218,7 @@ The emulator's arithmetic is the interpreter's (`mist.ir.interp.evaluate`), so t
 | G4 | Layout                | Entry function first, only reachable functions, blocks in reverse postorder, fall-through jumps left out |
 | G5 | Copies                | Parallel copies, cycles broken through a temporary; temporaries per instruction |
 | G6 | Size                  | Lines counted; over 1,000 is an error listing functions and inlining         |
-| G7 | Declarations          | `draw triangle` at the start until STORAGE.md §8.3 is confirmed              |
+| G7 | Declarations          | `draw triangle` at the start until STORAGE.md §8.3 is confirmed, first run only |
+| G8 | Final `end`           | Left out, jumps to it go to line 0, unless something already jumps to line 0 |
 
 Printing a `bool` as `1`/`0` and an enum as its index is how MLOG prints them; IR.md I2 leaves the choice to TODO §10, which may lower `print` differently. v1 has no `printflush` either (TODO §10), so in the game the text buffer a program prints into is never shown.
