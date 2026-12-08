@@ -14,30 +14,12 @@ import re
 
 from mist.ir.interp import Outcome, _num, evaluate, show
 from mist.ir.nodes import OpKind
+from mist.world import World, tokens
 
 _NUMBER = re.compile(r"-?\d+(\.\d+)?")
+_BLOCK = re.compile(r"[a-z][a-zA-Z]*\d+")
+"""A linked block's name. Generated variables start with ``_``."""
 _STRING_ESCAPES = {"n": "\n", '"': '"', "\\": "\\"}
-
-
-def tokens(line: str) -> list[str]:
-    """Split a line on spaces, keeping string literals whole."""
-    out: list[str] = []
-    k = 0
-    while k < len(line):
-        if line[k] == " ":
-            k += 1
-        elif line[k] == '"':
-            j = k + 1
-            while line[j] != '"':
-                j += 2 if line[j] == "\\" else 1
-            out.append(line[k : j + 1])
-            k = j + 1
-        else:
-            j = line.find(" ", k)
-            j = len(line) if j < 0 else j
-            out.append(line[k:j])
-            k = j
-    return out
 
 
 def _unescape(s: str) -> str:
@@ -59,7 +41,7 @@ class Emulator:
         # A variable exists only if its name appears in the program (DOCS §5.5).
         self.exists = {t for line in self.lines for t in line[1:]}
         self.variables: dict[str, object] = {}
-        self.memory: dict[str, list[object]] = {}
+        self.world = World(keeps_null)
         self.printed: list[str] = []
 
     def value(self, token: str) -> object:
@@ -77,7 +59,11 @@ class Emulator:
         if token.startswith("@"):
             if token == "@counter":
                 return float(self.counter)
+            if token == "@unit":
+                return self.world.bound
             return self.builtins.get(token[1:], token)
+        if token not in self.variables and _BLOCK.fullmatch(token):
+            return f"<{token}>"  # a linked block (MINDUSTRY.md W1)
         return self.variables.get(token)
 
     def set(self, name: str, value: object) -> None:
@@ -86,11 +72,9 @@ class Emulator:
         else:
             self.variables[name] = value
 
-    def block(self, name: str) -> list[object]:
-        if name not in self.memory:
-            size = 512 if name.startswith("bank") else 64
-            self.memory[name] = [0.0] * size
-        return self.memory[name]
+    @property
+    def memory(self) -> dict[str, list[object]]:
+        return self.world.memory
 
     def run(self, steps: int = 2_000_000, runs: int = 1) -> Outcome:
         """Run from line 0. MLOG starts the program over at ``end`` or past
@@ -101,11 +85,11 @@ class Emulator:
             if self.counter >= len(self.lines):
                 runs -= 1
                 if runs == 0:
-                    return Outcome(self.printed, "end")
+                    return Outcome(self.printed, "end", self.world.log)
                 self.counter = 0
             steps -= 1
             if steps < 0:
-                return Outcome(self.printed, "timeout")
+                return Outcome(self.printed, "timeout", self.world.log)
             line = self.lines[self.counter]
             self.counter += 1
             ending = self.execute(line)
@@ -113,7 +97,7 @@ class Emulator:
                 runs -= 1
                 self.counter = 0
             elif ending:
-                return Outcome(self.printed, ending)
+                return Outcome(self.printed, ending, self.world.log)
 
     def execute(self, t: list[str]) -> str | None:
         v = self.value
@@ -139,42 +123,28 @@ class Emulator:
                 return "end"
             case "stop":
                 return "stop"
-            case "read":
-                self.set(t[1], self.read(t[2], v(t[3])))
-            case "write":
-                self.write(v(t[1]), t[2], v(t[3]))
+            case "read" if t[2] == "@this":
+                self.set(t[1], self.read_self(v(t[3])))
+            case "write" if t[2] == "@this":
+                self.write_self(v(t[1]), v(t[3]))
             case "lookup":
                 names = self.content.get(t[1], ())
                 k = math.trunc(_num(v(t[3])))
                 self.set(t[2], f"@{names[k]}" if 0 <= k < len(names) else None)
-            case "sensor":
-                assert t[3] == "@name", t
-                c = v(t[2])
-                self.set(t[1], c[1:] if isinstance(c, str) else None)
-            case "draw":
-                pass  # declares its operands; nothing is drawn here
+            case _ if self.world.execute(t, v, self.set):
+                pass
             case _:
                 raise AssertionError(f"the emulator can't run {' '.join(t)!r}")
         return None
 
-    def read(self, target: str, address: object) -> object:
-        if target == "@this":
-            if isinstance(address, str) and address in self.exists:
-                return self.variables.get(address)
-            return None
-        cells = self.block(target)
-        k = math.trunc(_num(address))
-        return cells[k] if 0 <= k < len(cells) else 0.0
+    def read_self(self, address: object) -> object:
+        if isinstance(address, str) and address in self.exists:
+            return self.variables.get(address)
+        return None
 
-    def write(self, value: object, target: str, address: object) -> None:
-        if target == "@this":
-            if isinstance(address, str) and address in self.exists:
-                self.variables[address] = value
-            return
-        cells = self.block(target)
-        k = math.trunc(_num(address))
-        if 0 <= k < len(cells):
-            cells[k] = value if value is None and self.keeps_null else _num(value)
+    def write_self(self, value: object, address: object) -> None:
+        if isinstance(address, str) and address in self.exists:
+            self.variables[address] = value
 
 
 def emulate(text: str, steps: int = 2_000_000, runs: int = 1, **options) -> Outcome:

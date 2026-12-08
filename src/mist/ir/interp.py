@@ -50,6 +50,7 @@ from mist.ir.nodes import (
     Value,
 )
 from mist.ir.printer import format_number
+from mist.semantics.mindustry import OPERATIONS, Operation
 from mist.semantics.types import BOOL, NUMBER, EnumType, Type
 
 EQUAL_TOLERANCE = 1e-6
@@ -85,6 +86,9 @@ class Outcome:
     printed: list[str]
     ending: str
     """``"end"``, ``"stop"`` or ``"timeout"``."""
+    log: list[str] = field(default_factory=list)
+    """World changes, as MLOG instruction text with values (MINDUSTRY.md
+    §5.1)."""
     overflow: bool = field(default=False, compare=False)
     """Whether the stop was a full stack's (CALLS.md C6). Not part of the
     behavior compared: in MLOG it is a ``stop`` like any other."""
@@ -243,6 +247,10 @@ class _Interpreter:
         self.physical = program.storage is not None
         self.variables: dict[str, object] = {}
         self.memory: dict[str, dict[int, float | None]] = {}
+        from mist.world import World
+
+        keeps_null = program.storage is not None and program.storage.keeps_null
+        self.world = World(keeps_null)
 
     def tick(self) -> None:
         self.steps -= 1
@@ -259,7 +267,7 @@ class _Interpreter:
             overflow = bool(e.args) and e.args[0] == "overflow"
         except StepLimit:
             ending = "timeout"
-        return Outcome(self.printed, ending, overflow)
+        return Outcome(self.printed, ending, self.world.log, overflow)
 
     def call(self, f: Function, args: list[object]) -> list[object]:
         frame = _Frame()
@@ -329,6 +337,51 @@ class _Interpreter:
             case Undef():
                 return None
         raise AssertionError(x)
+
+    # The world (MINDUSTRY.md §5.1).
+
+    def operation(
+        self, op: Operation, dests: list[Value], args: list[Operand], frame: _Frame
+    ) -> None:
+        """Run a Mindustry operation through the shared world model, as the
+        MLOG it generates: its operands are given by placeholder names."""
+        from mist.instructions.operands import Var
+        from mist.world import tokens
+
+        given: dict[str, object] = {}
+        operands: list[object] = []
+        for k, a in enumerate(args):
+            if isinstance(a, Const) and isinstance(a.type, EnumType):
+                operands.append(str(a.value))
+                continue
+            x = self.get(a, frame)
+            if isinstance(x, bool):
+                x = 1.0 if x else 0.0
+            given[f"_o{k}"] = x
+            operands.append(Var(f"_o{k}"))
+        out: dict[str, object] = {}
+
+        def get(token: str) -> object:
+            if token in given:
+                return given[token]
+            if token in out:
+                return out[token]
+            if token == "@unit":
+                return self.world.bound
+            return token if token.startswith("@") else None
+
+        names = [Var(f"_d{k}") for k in range(1 + op.temps)]
+        if op.binds:
+            # A unit method controls its unit (MINDUSTRY.md W5).
+            self.world.execute(["ubind", "_o0"], get, out.__setitem__)
+        for instruction in op.build(names, operands):
+            t = tokens(instruction.to_mlog())
+            if t[0] == "set":
+                out[t[1]] = get(t[2])
+            else:
+                assert self.world.execute(t, get, out.__setitem__), t
+        for k, d in enumerate(dests):
+            frame.values[d] = out.get(f"_d{k}")
 
     # Physical storage, after storage selection (STORAGE.md).
 
@@ -548,9 +601,15 @@ class _Interpreter:
                 elif self.mlog_print and value is not None and isinstance(t, EnumType):
                     value = float(self.program.enums[t.name].index(str(value)))
                 self.printed.append(show(value))
+            case Mindustry(dests=[d], name="builtin", args=[Symbol(name="unit")]):
+                frame.values[d] = self.world.bound
             case Mindustry(dests=[d], name="builtin", args=[Symbol(name=name)]):
                 # A fixed stand-in: the world isn't simulated.
                 frame.values[d] = 1.0 if d.type == NUMBER else f"<{name}>"
+            case Mindustry(dests=[d], name="link", args=[Const(value=block)]):
+                frame.values[d] = f"<{block}>"
+            case Mindustry(dests=dests, name=name, args=args) if name in OPERATIONS:
+                self.operation(OPERATIONS[name], dests, args, frame)
             case _:
                 raise AssertionError(instr)
 

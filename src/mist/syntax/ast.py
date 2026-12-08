@@ -359,7 +359,16 @@ class Enum(Node):
     public: bool = False
 
 
-type Item = Function | Struct | Enum
+@_node
+class Link(Node):
+    """``link name = block1;``: a block linked to the processor
+    (MINDUSTRY.md W1)."""
+
+    name: str
+    block: str
+
+
+type Item = Function | Struct | Enum | Link
 
 
 @_node

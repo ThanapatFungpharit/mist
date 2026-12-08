@@ -47,8 +47,10 @@ from mist.ir.nodes import (
     Value,
 )
 from mist.semantics.checker import Analysis, Binding, FunctionSig
+from mist.semantics.mindustry import Operation
 from mist.semantics.types import (
     BOOL,
+    BUILDING,
     CONTENT_TYPES,
     NUMBER,
     STR,
@@ -652,6 +654,13 @@ class _Lowerer:
                 return [v]
             case ast.EnumVariant(enum=enum, variant=variant):
                 return [Const(variant, EnumType(enum))]
+            case ast.Name() if self.link(expr) is not None:
+                # A link is its block (MINDUSTRY.md W1); code generation
+                # writes the block's name.
+                v = Value(BUILDING, expr.name)
+                block = Const(self.analysis.links[expr.name], STR)
+                self.emit(Mindustry([v], "link", [block], Effect.PURE))
+                return [v]
             case ast.Name() | ast.FieldAccess() | ast.Index():
                 return [self.read(a) for a in self.resolve(self.place(expr))]
             case ast.Unary(op=UnaryOp.DEREF):
@@ -955,7 +964,49 @@ class _Lowerer:
 
     # Calls (I6).
 
+    def link(self, expr: ast.Name) -> str | None:
+        binding = self.analysis.names.get(id(expr))
+        if isinstance(binding, Binding) and binding.kind == "link":
+            return self.analysis.links[binding.name]
+        return None
+
+    def operation(self, expr: ast.Call, op: Operation) -> list[Item]:
+        """A Mindustry operation (MINDUSTRY.md §5): one ``mindustry``
+        instruction, its receiver first."""
+        operands: list[Operand] = []
+        if op.receiver is not None:
+            assert isinstance(expr.callee, ast.FieldAccess)
+            operands.append(self.scalar(expr.callee.target))
+        if op.method == "sensor":
+            (arg,) = expr.args
+            assert isinstance(arg, ast.ConstantLit)
+            operands.append(Symbol(arg.name, self.type_of(arg)))
+        else:
+            for arg, (_, t) in zip(expr.args, op.params, strict=True):
+                if isinstance(t, EnumType):
+                    assert isinstance(arg, ast.EnumVariant)
+                    operands.append(Const(arg.variant, t))
+                else:
+                    operands.append(self.scalar(arg))
+        effect = Effect.WRITES if op.writes else Effect.READS
+        returns = self.type_of(expr)
+        if returns == UNIT:
+            self.emit(Mindustry([], op.name, operands, effect))
+            return []
+        # MLOG gives a bool as 1 or 0, or null for a null unit or building:
+        # `!= 0` makes it a bool (MINDUSTRY.md W3).
+        normalize = returns == BOOL
+        result = Value(NUMBER if normalize else returns)
+        temps = [Value(NUMBER) for _ in range(op.temps)]
+        self.emit(Mindustry([result, *temps], op.name, operands, effect))
+        if normalize:
+            return [self.op(OpKind.NOT_EQUAL, BOOL, result, Const(0, NUMBER))]
+        return [result]
+
     def call(self, expr: ast.Call) -> list[Item]:
+        op = self.analysis.operations.get(id(expr))
+        if op is not None:
+            return self.operation(expr, op)
         assert isinstance(expr.callee, ast.Name)
         sig = self.analysis.names[id(expr.callee)]
         assert isinstance(sig, FunctionSig)
@@ -1067,6 +1118,7 @@ def lower(analysis: Analysis) -> Program:
     main = lowerer.main([n for n in analysis.program.body if isinstance(n, ast.Stmt)])
     enums = {name: info.variants for name, info in analysis.enums.items()}
     program = Program(functions, main, enums)
+    program.links = tuple(analysis.links.values())
     _mark_effects(program)
     return program
 

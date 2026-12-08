@@ -132,6 +132,8 @@ def sexpr(node: ast.Node) -> str:
         case ast.Enum(name=name, variants=variants, public=public):
             body = "".join(" " + v for v in variants)
             return f"({'public ' if public else ''}enum {name}{body})"
+        case ast.Link(name=name, block=block):
+            return f"(link {name} {block})"
         case ast.Program(body=body):
             return "\n".join(sexpr(n) for n in body)
     raise TypeError(f"cannot print {type(node).__name__}")

@@ -1,0 +1,423 @@
+"""The Mindustry operations Mist offers (MINDUSTRY.md): one table, read by the
+checker, lowering, the interpreter and code generation.
+
+Each operation says how to build its MLOG instructions from the instruction
+layer (``mist.instructions``), given its destinations and operands: the
+receiver first, then the arguments. An enum argument is given as its
+variant's name, which the builder turns into MLOG's keyword.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from mist.instructions import draw, flow, memory
+from mist.instructions.block import (
+    ControlConfig,
+    ControlEnabled,
+    ControlShoot,
+    ControlShootP,
+    GetLink,
+    PrintFlush,
+    Radar,
+    Sensor,
+)
+from mist.instructions.block.model import RadarSort, RadarTarget
+from mist.instructions.common import Instruction
+from mist.instructions.operands import UNIT as UNIT_VAR
+from mist.instructions.set import Set
+from mist.instructions.unit import instructions as unit
+from mist.instructions.unit.model import BlockFlag
+from mist.semantics.types import (
+    BOOL,
+    BUILDING,
+    ITEM,
+    NUMBER,
+    STR,
+    TEAM,
+    UNIT,
+    UNIT_REF,
+    UNIT_TYPE,
+    EnumType,
+    Prim,
+    Type,
+)
+
+PROPERTY = Prim("Property")
+"""The type of ``@health`` and the other properties ``sensor`` reads."""
+
+TARGET = EnumType("Target")
+SORT = EnumType("Sort")
+GROUP = EnumType("Group")
+
+BUILTIN_ENUMS: dict[str, tuple[str, ...]] = {
+    "Target": (
+        "Any",
+        "Enemy",
+        "Ally",
+        "Player",
+        "Attacker",
+        "Flying",
+        "Boss",
+        "Ground",
+    ),
+    "Sort": ("Distance", "Health", "Shield", "Armor", "MaxHealth"),
+    "Group": (
+        "Core",
+        "Storage",
+        "Generator",
+        "Turret",
+        "Factory",
+        "Repair",
+        "Battery",
+        "Reactor",
+    ),
+}
+"""Predeclared enums (MINDUSTRY.md W4)."""
+
+_NUMBERS = [
+    "totalItems",
+    "totalLiquids",
+    "totalPower",
+    "itemCapacity",
+    "liquidCapacity",
+    "powerCapacity",
+    "powerNetStored",
+    "powerNetCapacity",
+    "powerNetIn",
+    "powerNetOut",
+    "ammo",
+    "ammoCapacity",
+    "health",
+    "maxHealth",
+    "heat",
+    "efficiency",
+    "progress",
+    "timescale",
+    "rotation",
+    "x",
+    "y",
+    "shootX",
+    "shootY",
+    "size",
+    "range",
+    "mineX",
+    "mineY",
+    "flag",
+    "speed",
+    "payloadCount",
+]
+_BOOLS = ["dead", "shooting", "boosting", "mining", "enabled", "controlled"]
+
+PROPERTIES: dict[str, Type] = {
+    **dict.fromkeys(_NUMBERS, NUMBER),
+    **dict.fromkeys(_BOOLS, BOOL),
+    "firstItem": ITEM,
+    "team": TEAM,
+    "name": STR,
+}
+"""What ``sensor`` gives for each property (MINDUSTRY.md W3)."""
+
+
+def keyword(variant: str) -> str:
+    """MLOG's keyword for a built-in enum variant: ``MaxHealth`` is
+    ``maxHealth``."""
+    return variant[0].lower() + variant[1:]
+
+
+type Build = Callable[[list, list], list[Instruction]]
+
+
+@dataclass(frozen=True)
+class Operation:
+    name: str
+    """The IR name: ``Building.sensor``, ``Unit.move``, ``ubind``."""
+    receiver: Type | None
+    params: tuple[tuple[str, Type], ...]
+    returns: Type
+    writes: bool
+    """Whether it changes the world (MINDUSTRY.md §5); otherwise it reads."""
+    build: Build
+    """Instructions from destinations and operands (receiver first)."""
+    temps: int = 0
+    """Destinations beyond the result, which nothing reads."""
+    binds: bool = False
+    """A unit method: binds its receiver first (MINDUSTRY.md W5)."""
+
+    @property
+    def method(self) -> str:
+        return self.name.split(".")[-1]
+
+
+def _op(
+    name: str,
+    receiver: Type | None,
+    params: str,
+    returns: Type,
+    writes: bool,
+    build: Build,
+    temps: int = 0,
+) -> Operation:
+    types = {
+        "n": NUMBER,
+        "b": BOOL,
+        "s": STR,
+        "u": UNIT_REF,
+        "B": BUILDING,
+        "i": ITEM,
+        "t": UNIT_TYPE,
+        "T": TARGET,
+        "S": SORT,
+        "G": GROUP,
+    }
+    parsed = tuple(
+        (p.split(":")[0], types[p.split(":")[1]]) for p in params.split() if p
+    )
+    return Operation(
+        name,
+        receiver,
+        parsed,
+        returns,
+        writes,
+        build,
+        temps,
+        binds=receiver == UNIT_REF and name != "Unit.sensor",
+    )
+
+
+def _radar_args(o: list) -> tuple:
+    return (
+        RadarTarget(keyword(o[0])),
+        RadarTarget(keyword(o[1])),
+        RadarTarget(keyword(o[2])),
+        RadarSort(keyword(o[3])),
+        o[4],
+    )
+
+
+_B, _U = BUILDING, UNIT_REF
+
+_TABLE = [
+    # Buildings (MINDUSTRY.md §2.1).
+    _op(
+        "Building.sensor",
+        _B,
+        "p:n",
+        NUMBER,
+        False,
+        lambda d, o: [Sensor(d[0], o[0], o[1])],
+    ),
+    _op("Building.printflush", _B, "", UNIT, True, lambda d, o: [PrintFlush(o[0])]),
+    _op("Building.drawflush", _B, "", UNIT, True, lambda d, o: [draw.DrawFlush(o[0])]),
+    _op(
+        "Building.enable",
+        _B,
+        "on:b",
+        UNIT,
+        True,
+        lambda d, o: [ControlEnabled(o[0], o[1])],
+    ),
+    _op(
+        "Building.shoot",
+        _B,
+        "x:n y:n fire:b",
+        UNIT,
+        True,
+        lambda d, o: [ControlShoot(o[0], o[1], o[2], o[3])],
+    ),
+    _op(
+        "Building.shoot_at",
+        _B,
+        "unit:u fire:b",
+        UNIT,
+        True,
+        lambda d, o: [ControlShootP(o[0], o[1], o[2])],
+    ),
+    _op(
+        "Building.configure",
+        _B,
+        "item:i",
+        UNIT,
+        True,
+        lambda d, o: [ControlConfig(o[0], o[1])],
+    ),
+    _op(
+        "Building.read",
+        _B,
+        "i:n",
+        NUMBER,
+        False,
+        lambda d, o: [memory.Read(d[0], o[0], o[1])],
+    ),
+    _op(
+        "Building.write",
+        _B,
+        "i:n v:n",
+        UNIT,
+        True,
+        lambda d, o: [memory.Write(o[2], o[0], o[1])],
+    ),
+    _op(
+        "Building.read_var",
+        _B,
+        "name:s",
+        NUMBER,
+        False,
+        lambda d, o: [memory.Read(d[0], o[0], o[1])],
+    ),
+    _op(
+        "Building.write_var",
+        _B,
+        "name:s v:n",
+        UNIT,
+        True,
+        lambda d, o: [memory.Write(o[2], o[0], o[1])],
+    ),
+    _op(
+        "Building.radar",
+        _B,
+        "t1:T t2:T t3:T sort:S order:n",
+        UNIT_REF,
+        False,
+        lambda d, o: [Radar(d[0], o[0], *_radar_args(o[1:]))],
+    ),
+    # Units (§2.2). Each but `sensor` binds its unit first (W5).
+    _op(
+        "Unit.sensor", _U, "p:n", NUMBER, False, lambda d, o: [Sensor(d[0], o[0], o[1])]
+    ),
+    _op("Unit.move", _U, "x:n y:n", UNIT, True, lambda d, o: [unit.Move(o[1], o[2])]),
+    _op(
+        "Unit.approach",
+        _U,
+        "x:n y:n radius:n",
+        UNIT,
+        True,
+        lambda d, o: [unit.Approach(o[1], o[2], o[3])],
+    ),
+    _op(
+        "Unit.pathfind",
+        _U,
+        "x:n y:n",
+        UNIT,
+        True,
+        lambda d, o: [unit.Pathfind(o[1], o[2])],
+    ),
+    _op("Unit.stop", _U, "", UNIT, True, lambda d, o: [unit.Stop()]),
+    _op("Unit.idle", _U, "", UNIT, True, lambda d, o: [unit.Idle()]),
+    _op("Unit.boost", _U, "on:b", UNIT, True, lambda d, o: [unit.Boost(o[1])]),
+    _op(
+        "Unit.target",
+        _U,
+        "x:n y:n fire:b",
+        UNIT,
+        True,
+        lambda d, o: [unit.Target(o[1], o[2], o[3])],
+    ),
+    _op(
+        "Unit.target_unit",
+        _U,
+        "unit:u fire:b",
+        UNIT,
+        True,
+        lambda d, o: [unit.TargetP(o[1], o[2])],
+    ),
+    _op(
+        "Unit.item_drop",
+        _U,
+        "to:B amount:n",
+        UNIT,
+        True,
+        lambda d, o: [unit.ItemDrop(o[1], o[2])],
+    ),
+    _op(
+        "Unit.item_take",
+        _U,
+        "source:B item:i amount:n",
+        UNIT,
+        True,
+        lambda d, o: [unit.ItemTake(o[1], o[2], o[3])],
+    ),
+    _op("Unit.pay_drop", _U, "", UNIT, True, lambda d, o: [unit.PayDrop()]),
+    _op("Unit.pay_take", _U, "units:b", UNIT, True, lambda d, o: [unit.PayTake(o[1])]),
+    _op("Unit.mine", _U, "x:n y:n", UNIT, True, lambda d, o: [unit.Mine(o[1], o[2])]),
+    _op("Unit.flag", _U, "v:n", UNIT, True, lambda d, o: [unit.Flag(o[1])]),
+    _op("Unit.unbind", _U, "", UNIT, True, lambda d, o: [unit.Unbind()]),
+    _op(
+        "Unit.within",
+        _U,
+        "x:n y:n radius:n",
+        BOOL,
+        True,
+        lambda d, o: [unit.Within(o[1], o[2], o[3], d[0])],
+    ),
+    _op(
+        "Unit.radar",
+        _U,
+        "t1:T t2:T t3:T sort:S order:n",
+        UNIT_REF,
+        True,
+        lambda d, o: [unit.URadar(d[0], *_radar_args(o[1:]))],
+    ),
+    _op(
+        "Unit.locate",
+        _U,
+        "group:G enemy:b",
+        BUILDING,
+        True,
+        lambda d, o: [
+            unit.ULocateBuilding(BlockFlag(keyword(o[1])), o[2], d[1], d[2], d[3], d[0])
+        ],
+        temps=3,
+    ),
+    # Functions (§2.3).
+    _op(
+        "ubind",
+        None,
+        "type:t",
+        UNIT_REF,
+        True,
+        lambda d, o: [unit.UBind(o[0]), Set(d[0], UNIT_VAR)],
+    ),
+    _op("getlink", None, "i:n", BUILDING, False, lambda d, o: [GetLink(d[0], o[0])]),
+    _op("wait", None, "seconds:n", UNIT, True, lambda d, o: [flow.Wait(o[0])]),
+    _op("draw_clear", None, "r:n g:n b:n", UNIT, True, lambda d, o: [draw.Clear(*o)]),
+    _op(
+        "draw_color", None, "r:n g:n b:n a:n", UNIT, True, lambda d, o: [draw.Color(*o)]
+    ),
+    _op("draw_stroke", None, "width:n", UNIT, True, lambda d, o: [draw.Stroke(*o)]),
+    _op(
+        "draw_line", None, "x:n y:n x2:n y2:n", UNIT, True, lambda d, o: [draw.Line(*o)]
+    ),
+    _op("draw_rect", None, "x:n y:n w:n h:n", UNIT, True, lambda d, o: [draw.Rect(*o)]),
+    _op(
+        "draw_line_rect",
+        None,
+        "x:n y:n w:n h:n",
+        UNIT,
+        True,
+        lambda d, o: [draw.LineRect(*o)],
+    ),
+    _op(
+        "draw_poly",
+        None,
+        "x:n y:n sides:n radius:n angle:n",
+        UNIT,
+        True,
+        lambda d, o: [draw.Poly(*o)],
+    ),
+    _op(
+        "draw_triangle",
+        None,
+        "x:n y:n x2:n y2:n x3:n y3:n",
+        UNIT,
+        True,
+        lambda d, o: [draw.Triangle(*o)],
+    ),
+]
+
+OPERATIONS: dict[str, Operation] = {op.name: op for op in _TABLE}
+METHODS: dict[tuple[Type, str], Operation] = {
+    (op.receiver, op.method): op for op in _TABLE if op.receiver is not None
+}
+FUNCTIONS: dict[str, Operation] = {op.name: op for op in _TABLE if op.receiver is None}

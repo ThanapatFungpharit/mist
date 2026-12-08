@@ -55,6 +55,7 @@ class TokenKind(StrEnum):
     IN = "in"
     INLINE = "inline"
     LET = "let"
+    LINK = "link"
     MATCH = "match"
     MUT = "mut"
     NOT = "not"

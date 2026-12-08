@@ -1,0 +1,160 @@
+"""A stand-in for the game world, shared by the reference interpreter and the
+MLOG emulator (MINDUSTRY.md §5.1).
+
+It runs the MLOG instructions that touch the world, given as tokens. An
+instruction that changes the world is logged, with the values of its
+operands; one that reads it gives a stand-in made from its operands. Memory
+blocks hold numbers, and processors hold variables by name.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable
+
+from mist.ir.interp import _num, show
+from mist.semantics.mindustry import PROPERTIES
+from mist.semantics.types import BOOL, ITEM, NUMBER, STR, TEAM
+
+type Get = Callable[[str], object]
+type Put = Callable[[str, object], None]
+
+_STAND_INS: dict[object, object] = {
+    NUMBER: 1.0,
+    BOOL: 1.0,
+    ITEM: "@copper",
+    TEAM: "@sharded",
+    STR: "name",
+}
+
+
+def tokens(line: str) -> list[str]:
+    """Split a line on spaces, keeping string literals whole."""
+    out: list[str] = []
+    k = 0
+    while k < len(line):
+        if line[k] == " ":
+            k += 1
+        elif line[k] == '"':
+            j = k + 1
+            while line[j] != '"':
+                j += 2 if line[j] == "\\" else 1
+            out.append(line[k : j + 1])
+            k = j + 1
+        else:
+            j = line.find(" ", k)
+            j = len(line) if j < 0 else j
+            out.append(line[k:j])
+            k = j
+    return out
+
+
+def block_name(x: object) -> str | None:
+    """The block a building value stands for: ``"<cell1>"`` is ``cell1``."""
+    if isinstance(x, str) and x.startswith("<") and x.endswith(">"):
+        return x[1:-1]
+    return None
+
+
+def capacity(block: str) -> int:
+    return 512 if block.startswith("bank") else 64
+
+
+class World:
+    def __init__(self, keeps_null: bool = False):
+        self.bound: object = "<unit>"
+        """The unit bound to the processor: ``@unit``."""
+        self.log: list[str] = []
+        self.memory: dict[str, list[object]] = {}
+        self.processors: dict[str, dict[str, object]] = {}
+        self.keeps_null = keeps_null
+
+    def cells(self, block: str) -> list[object]:
+        if block not in self.memory:
+            self.memory[block] = [0.0] * capacity(block)
+        return self.memory[block]
+
+    def target(self, token: str, get: Get) -> str:
+        """The block a ``read``/``write`` target names: a variable holding a
+        building, or the block's own name."""
+        return block_name(get(token)) or token
+
+    def read(self, block: str, address: object) -> object:
+        if isinstance(address, str):
+            return self.processors.get(block, {}).get(address)
+        cells = self.cells(block)
+        k = math.trunc(_num(address))
+        return cells[k] if 0 <= k < len(cells) else 0.0
+
+    def write(self, value: object, block: str, address: object) -> None:
+        if isinstance(address, str):
+            self.processors.setdefault(block, {})[address] = value
+            return
+        cells = self.cells(block)
+        k = math.trunc(_num(address))
+        if 0 <= k < len(cells):
+            cells[k] = value if value is None and self.keeps_null else _num(value)
+
+    def logged(self, *parts: object) -> None:
+        self.log.append(" ".join(str(p) for p in parts))
+
+    def execute(self, t: list[str], get: Get, put: Put) -> bool:
+        """Run one instruction that touches the world. Returns whether it
+        was one."""
+
+        def values(tokens: list[str]) -> list[str]:
+            return [show(get(x)) for x in tokens]
+
+        match t[0]:
+            case "ubind":
+                x = get(t[1])
+                if isinstance(x, str) and x.startswith("@"):
+                    x = f"<{x[1:]}>"  # the next unit of that type
+                self.bound = x
+            case "ucontrol" if t[1] == "within":
+                put(t[5], None if self.bound is None else 1.0)
+            case "ucontrol":
+                self.logged("ucontrol", t[1], show(self.bound), *values(t[2:]))
+            case "uradar":
+                found = None if self.bound is None else f"<uradar {show(self.bound)}>"
+                put(t[-1], found)
+            case "radar":
+                put(t[-1], f"<radar {self.target(t[5], get)}>")
+            case "ulocate":
+                put(t[5], 1.0)
+                put(t[6], 1.0)
+                put(t[7], 1.0)
+                put(t[8], f"<{t[2]}>")
+            case "sensor":
+                thing = get(t[2])
+                prop = t[3] if t[3].startswith("@") else get(t[3])
+                assert isinstance(prop, str), prop
+                if thing is None:
+                    put(t[1], None)
+                elif isinstance(thing, str) and thing.startswith("@"):
+                    # Content: only its name (SEMANTICS.md).
+                    put(t[1], thing[1:] if prop == "@name" else None)
+                elif prop[1:] in PROPERTIES:
+                    put(t[1], _STAND_INS[PROPERTIES[prop[1:]]])
+                else:
+                    put(t[1], 1.0)  # an amount of an item or liquid
+            case "getlink":
+                put(t[1], f"<link{math.trunc(_num(get(t[2])))}>")
+            case "control":
+                self.logged("control", t[1], *values(t[2:]))
+            case "printflush" | "drawflush" | "wait":
+                self.logged(t[0], *values(t[1:]))
+            case "draw":
+                operands = [get(x) for x in t[2:]]
+                # A triangle with every corner at 0 draws nothing: so are the
+                # declarations (CODEGEN.md G6).
+                if t[1] == "triangle" and all(x is None or x == 0 for x in operands):
+                    return True
+                self.logged("draw", t[1], *values(t[2:]))
+            case "read":
+                put(t[1], self.read(self.target(t[2], get), get(t[3])))
+            case "write":
+                self.write(get(t[1]), self.target(t[2], get), get(t[3]))
+            case _:
+                return False
+        return True

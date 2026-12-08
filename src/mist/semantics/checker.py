@@ -16,14 +16,26 @@ import json
 from dataclasses import dataclass, field
 from importlib import resources
 
+from mist.semantics.mindustry import (
+    BUILTIN_ENUMS,
+    FUNCTIONS,
+    METHODS,
+    PROPERTIES,
+    PROPERTY,
+    Operation,
+)
 from mist.semantics.types import (
     BOOL,
+    BUILDING,
     BUILTIN_TYPES,
     ERROR,
+    ITEM,
+    LIQUID,
     NEVER,
     NUMBER,
     STR,
     UNIT,
+    UNIT_REF,
     ArrayType,
     EnumType,
     ErrorType,
@@ -53,7 +65,7 @@ class Binding:
     name: str
     type: Type
     kind: str
-    """``"let"``, ``"param"`` or ``"for"``."""
+    """``"let"``, ``"param"``, ``"for"`` or ``"link"``."""
     mutable: bool
     declared_without_value: bool
     node: ast.Node
@@ -108,6 +120,11 @@ class Analysis:
     enums: dict[str, EnumInfo] = field(default_factory=dict)
     recursive: frozenset[str] = frozenset()
     """Functions that are part of a call-graph cycle (DOCS.md §7.3)."""
+    operations: dict[int, Operation] = field(default_factory=dict)
+    """The Mindustry operation each call of one performs, by ``id(call)``
+    (MINDUSTRY.md)."""
+    links: dict[str, str] = field(default_factory=dict)
+    """Each link's block, by link name (MINDUSTRY.md W1)."""
 
     @property
     def ok(self) -> bool:
@@ -212,6 +229,8 @@ class Checker:
         self.scopes: list[dict[str, Binding]] = []
         self.ctx = _Context(None)
         self.call_graph: dict[str, set[str]] = {}
+        self.links: dict[str, Binding] = {}
+        """Links, visible in every function (MINDUSTRY.md W1)."""
 
     # Diagnostics.
 
@@ -229,7 +248,7 @@ class Checker:
         # Top-level statements: the entry point (GRAMMAR D6). Functions can't
         # see these bindings (SEMANTICS.md S2).
         self.ctx = _Context(None)
-        self.scopes = [{}]
+        self.scopes = [dict(self.links), {}]
         for node in self.program.body:
             if isinstance(node, ast.Stmt):
                 self._statement(node)
@@ -247,9 +266,28 @@ class Checker:
     def _collect_declarations(self) -> None:
         r = self.result
         type_names: dict[str, ast.Node] = {}
+        for name, variants in BUILTIN_ENUMS.items():
+            node = ast.Enum(name=name, variants=variants, span=self.program.span)
+            r.enums[name] = EnumInfo(name, variants, node)
+        blocks: set[str] = set()
+        for node in self.program.body:
+            if not isinstance(node, ast.Link):
+                continue
+            if node.name in self.links:
+                self.error(f"link '{node.name}' is already declared", node.span)
+            elif node.block in blocks:
+                self.error(f"block '{node.block}' is already linked", node.span)
+            else:
+                blocks.add(node.block)
+                self.links[node.name] = Binding(
+                    node.name, BUILDING, "link", False, False, node
+                )
+                r.links[node.name] = node.block
         for node in self.program.body:
             if isinstance(node, (ast.Struct, ast.Enum)):
-                if node.name in BUILTIN_TYPES or node.name == "Array":
+                if node.name in BUILTIN_ENUMS:
+                    self.error(f"'{node.name}' is a built-in enum", node.span)
+                elif node.name in BUILTIN_TYPES or node.name == "Array":
                     self.error(f"'{node.name}' is a built-in type", node.span)
                 elif node.name in type_names:
                     self.error(f"type '{node.name}' is already declared", node.span)
@@ -303,7 +341,7 @@ class Checker:
                     node.return_type, allow_ref=False, what="return"
                 )
             )
-            if node.name in BUILTIN_FUNCTIONS:
+            if node.name in BUILTIN_FUNCTIONS or node.name in FUNCTIONS:
                 self.error(f"'{node.name}' is a built-in function", node.span)
             elif node.name in r.functions:
                 self.error(f"function '{node.name}' is already declared", node.span)
@@ -393,7 +431,7 @@ class Checker:
         if sig is None or sig.node is not node:
             sig = FunctionSig(node.name, (), UNIT, node)  # duplicate: still check body
         self.ctx = _Context(sig)
-        self.scopes = [{}]
+        self.scopes = [dict(self.links), {}]
         for p, (_, t) in zip(node.params, sig.params, strict=False):
             binding = Binding(p.name, t, "param", False, False, p)
             self.result.bindings[id(p)] = binding
@@ -741,6 +779,15 @@ class Checker:
                 return BOOL
             case ast.UnitLit():
                 return UNIT
+            case ast.ConstantLit(name=name) if (
+                name not in CONSTANTS and name in PROPERTIES
+            ):
+                self.error(
+                    f"'@{name}' is a property: it can only be sensed, as in "
+                    f"'b.sensor(@{name})'",
+                    expr.span,
+                )
+                return ERROR
             case ast.ConstantLit(name=name):
                 if name not in CONSTANTS:
                     self.error(f"unknown constant '@{name}'", expr.span)
@@ -1024,8 +1071,75 @@ class Checker:
 
     # Calls and borrowing (§3.5, §7, §9).
 
+    def _operation(self, expr: ast.Call, op: Operation, receiver: Type | None) -> Type:
+        """Check a call of a Mindustry operation (MINDUSTRY.md §2)."""
+        self.result.operations[id(expr)] = op
+        if len(expr.args) != len(op.params):
+            self.error(
+                f"'{op.method}' takes {len(op.params)} argument(s), "
+                f"but {len(expr.args)} were given",
+                expr.span,
+            )
+        if op.method == "sensor":
+            return self._sensed(expr)
+        for arg, (_, expected) in zip(expr.args, op.params, strict=False):
+            # Radar filters and the like are MLOG keywords: constants.
+            if isinstance(expected, EnumType) and not (
+                isinstance(arg, ast.EnumVariant) and arg.enum == expected.name
+            ):
+                self.error(f"expected a constant {expected.name}::… variant", arg.span)
+                self._expr(arg)
+                continue
+            t = self._value(arg)
+            self._expect_type(t, expected, arg.span)
+        for arg in expr.args[len(op.params) :]:
+            self._expr(arg)
+        return op.returns
+
+    def _sensed(self, expr: ast.Call) -> Type:
+        """``sensor`` takes a constant, which sets the type (MINDUSTRY.md W3)."""
+        if len(expr.args) != 1:
+            return ERROR
+        (arg,) = expr.args
+        if isinstance(arg, ast.ConstantLit) and arg.name in PROPERTIES:
+            self._record(arg, PROPERTY)
+            return PROPERTIES[arg.name]
+        if isinstance(arg, ast.ConstantLit) and CONSTANTS.get(arg.name) in (
+            ITEM,
+            LIQUID,
+        ):
+            self._expr(arg)
+            return NUMBER
+        self.error(
+            "'sensor' takes an item, a liquid or a property constant, "
+            "such as @copper or @health",
+            arg.span,
+        )
+        self._expr(arg)
+        return ERROR
+
     def _call(self, expr: ast.Call) -> Type:
         callee = expr.callee
+        if isinstance(callee, ast.FieldAccess):
+            receiver = self._value(callee.target)
+            op = METHODS.get((receiver, callee.name))
+            if op is None:
+                if receiver in (BUILDING, UNIT_REF):
+                    self.error(
+                        f"{_a(receiver)} has no method '{callee.name}'", callee.span
+                    )
+                elif not is_lenient(receiver):
+                    self.error("only named functions can be called", callee.span)
+                for arg in expr.args:
+                    self._expr(arg)
+                return ERROR
+            return self._operation(expr, op, receiver)
+        if (
+            isinstance(callee, ast.Name)
+            and callee.name in FUNCTIONS
+            and callee.name not in self.result.functions
+        ):
+            return self._operation(expr, FUNCTIONS[callee.name], None)
         if not isinstance(callee, ast.Name):
             self.error("only named functions can be called", callee.span)
             for arg in expr.args:

@@ -34,6 +34,7 @@ from mist.instructions.operands import (
     Operand as MlogOperand,
 )
 from mist.instructions.set import Set
+from mist.instructions.unit.instructions import UBind
 from mist.ir.nodes import (
     Address,
     Array,
@@ -70,6 +71,7 @@ from mist.ir.nodes import (
     Value,
 )
 from mist.opt.dom import Dominators, loops
+from mist.semantics.mindustry import OPERATIONS, Operation
 from mist.semantics.types import EnumType
 from mist.storage.names import Names, element_name, name_values
 
@@ -196,6 +198,18 @@ class _Emitter:
         self.stop = Label("_lstop")
         self.stop_used = False
         self.temps = 0
+        self.bound: object = None
+        """The variable that names the unit ``@unit`` holds, in this block
+        (MINDUSTRY.md W5)."""
+        self.links: dict[Value, str] = {
+            i.dests[0]: str(i.args[0].value)
+            for f in [program.main, *program.functions.values()]
+            for b in f.blocks
+            for i in b.instrs
+            if isinstance(i, Mindustry)
+            and i.name == "link"
+            and isinstance(i.args[0], Const)
+        }
 
     # Small helpers.
 
@@ -218,6 +232,8 @@ class _Emitter:
 
     def operand(self, x: Operand) -> MValue:
         match x:
+            case Value() if x in self.links:
+                return Var(self.links[x])
             case Value():
                 return self.var(x)
             case Const(value=value, type=t):
@@ -297,10 +313,16 @@ class _Emitter:
             self.executed += lines * 10 ** depth[b]
 
     def block(self, b: Block) -> None:
+        self.bound = None
         for i in b.instrs:
             self.temps = 0
             if self.instr(i):
                 return  # a tail call: the rest is never reached
+            if isinstance(i, (Call, Save, Restore)) or (
+                not isinstance(i, Mindustry)
+                and any(self.named(d) and self.var(d) == self.bound for d in i.defs())
+            ):
+                self.bound = None
         self.temps = 0
         self.terminator(b)
 
@@ -606,6 +628,29 @@ class _Emitter:
 
     # Mindustry operations.
 
+    def operation(self, op: Operation, dests: list[Value], args: list) -> None:
+        """MINDUSTRY.md §5: the table builds the instructions. A unit method
+        binds its unit first, unless the block already bound it (W5)."""
+        operands: list[object] = []
+        for a in args:
+            if isinstance(a, Const) and isinstance(a.type, EnumType):
+                operands.append(str(a.value))
+            else:
+                operands.append(self.operand(a))
+        names = [self.var(d) if self.named(d) else self.temp() for d in dests]
+        names += [self.temp() for _ in range(1 + op.temps - len(names))]
+        if op.binds:
+            unit = operands[0]
+            if unit is None or unit != self.bound:
+                self.emit(UBind(cast(MValue, unit)))
+            self.bound = unit
+        for instruction in op.build(names, operands):
+            self.emit(instruction)
+        if op.name == "ubind":
+            self.bound = names[0] if self.named(dests[0]) else None
+        elif op.method == "unbind" or self.bound in names:
+            self.bound = None
+
     def mindustry(self, i: Mindustry) -> None:
         match i:
             case Mindustry(name="print", args=[x]):
@@ -623,6 +668,10 @@ class _Emitter:
             case Mindustry(dests=[d], name="sensor", args=[c, Symbol(name=prop)]):
                 if self.named(d):
                     self.emit(Sensor(self.var(d), self.operand(c), At(prop)))
+            case Mindustry(name="link"):
+                pass  # its uses name the block (MINDUSTRY.md W1)
+            case Mindustry(dests=dests, name=name, args=args) if name in OPERATIONS:
+                self.operation(OPERATIONS[name], dests, args)
             case _:
                 raise CodegenError(f"no code for {i.name}")
 
