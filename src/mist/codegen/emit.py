@@ -71,6 +71,7 @@ from mist.ir.nodes import (
     Value,
 )
 from mist.opt.dom import Dominators, loops
+from mist.opt.util import predecessors
 from mist.semantics.mindustry import OPERATIONS, Operation
 from mist.semantics.types import EnumType
 from mist.storage.names import Names, element_name, name_values
@@ -296,6 +297,8 @@ class _Emitter:
 
     def function(self, f: Function) -> None:
         self.f = f
+        self.preds = predecessors(f)
+        self.bound_at_end: dict[Block, object] = {}
         self.elems: dict[Value, Slot | Address | Key] = {
             i.dest: i
             for b in f.blocks
@@ -318,8 +321,23 @@ class _Emitter:
             lines = sum(1 for i in self.out[start:] if not isinstance(i, flow.LabelDef))
             self.executed += lines * 10 ** depth[b]
 
+    def inherited_bound(self, b: Block) -> object:
+        """The unit still bound on entry to ``b`` (MINDUSTRY.md W5): its only
+        predecessor's, unless the edge's copies write that variable."""
+        preds = set(self.preds.get(b, []))
+        if len(preds) != 1:
+            return None
+        (p,) = preds
+        bound = self.bound_at_end.get(p)
+        if bound is None or p.terminator is None:
+            return None
+        for e in p.terminator.edges():
+            if e.target is b and any(d == bound for d, _ in self.edge_copies(e)):
+                return None
+        return bound
+
     def block(self, b: Block) -> None:
-        self.bound = None
+        self.bound = self.inherited_bound(b)
         for i in b.instrs:
             self.temps = 0
             if self.instr(i):
@@ -329,6 +347,7 @@ class _Emitter:
                 and any(self.named(d) and self.var(d) == self.bound for d in i.defs())
             ):
                 self.bound = None
+        self.bound_at_end[b] = self.bound
         self.temps = 0
         self.terminator(b)
 
