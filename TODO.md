@@ -70,7 +70,7 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 ## 7. Storage Model (§5, §8.3)
 Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confirm in game.
 - [x] Map source bindings to generated MLOG names; never emit source names as-is (§5.1).
-- [ ] Reuse processor variables where safe (register-like allocation). Done within a function (STORAGE.md M7); across functions it needs the static frames of §8.
+- [x] Reuse processor variables where safe (register-like allocation): within a function, and across functions that can't be active together (STORAGE.md M7).
 - [x] Array move elimination, so copies don't distort the cost model (STORAGE.md M1).
 - [x] Arrays across calls: shared layouts, or copy-in/copy-out (STORAGE.md M2).
 - [x] Arrays: scalarized processor variables strategy.

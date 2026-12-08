@@ -1,7 +1,7 @@
 """MLOG variable names for IR values (STORAGE.md §7, M7; DOCS §5.1).
 
 Source names are never emitted. Each SSA value gets a generated name
-``_f<function>_<slot>``, and within a function two values share a slot when
+``_v<slot>``, and within a function two values share a slot when
 they are never live at the same time. Values are named in a preorder walk of
 the dominator tree, each taking the lowest slot not held by a value live
 just after its definition. On SSA this colors the interference graph with
@@ -14,8 +14,8 @@ name: at run time a ``load`` or ``store`` reads the offset or key operand of
 the ``address`` or ``key`` that made the reference, so a use of a reference
 counts as a use of that operand, which stays live until the last use.
 
-Names are not reused across functions: that needs the static frames of call
-lowering (TODO §8).
+Across functions, slots are shared by functions that can't be active at the
+same time (``name_values``).
 """
 
 from __future__ import annotations
@@ -200,13 +200,51 @@ class Names:
         return self.values[v]
 
 
+def _active_with(program: Program) -> dict[str, set[str]]:
+    """For each function, the functions that can be active while it runs:
+    those it can be reached from in the call graph. The entry function is
+    ``""``."""
+    from mist.calls.graph import call_graph
+
+    edges = call_graph(program).edges
+    reached: dict[str, set[str]] = {}
+    for root in edges:
+        seen: set[str] = set()
+        work = list(edges[root])
+        while work:
+            g = work.pop()
+            if g not in seen:
+                seen.add(g)
+                work.extend(edges[g])
+        reached[root] = seen
+    return {f: {a for a in edges if f in reached[a] and a != f} for f in edges}
+
+
 def name_values(program: Program) -> Names:
-    """A generated MLOG name for every named value of ``program``. The entry
-    function is number 0, the others follow in order."""
+    """A generated MLOG name ``_v<k>`` for every named value of ``program``.
+
+    Within a function, values share a slot when they are never live at the
+    same time (``color``). Across functions, two functions share slots when
+    neither can be active while the other runs, because neither can be
+    reached from the other in the call graph (STORAGE.md M7). Each function
+    gets a base above every function that can be active with it; callers are
+    placed before callees, and a recursive function's cycle is placed one
+    function after another, since each can be active with the others."""
+    from mist.calls.graph import call_graph
+
+    functions = {"": program.main, **program.functions}
+    colors = {name: color(f) for name, f in functions.items()}
+    count = {name: max(c.values(), default=-1) + 1 for name, c in colors.items()}
+    active = _active_with(program)
+    base: dict[str, int] = {}
+    for name in ["", *reversed(call_graph(program).postorder)]:
+        base[name] = max(
+            (base[a] + count[a] for a in active[name] if a in base), default=0
+        )
     names: dict[Value, str] = {}
-    for n, f in enumerate([program.main, *program.functions.values()]):
-        for v, s in color(f).items():
-            names[v] = f"{PREFIX}f{n}_{s}"
+    for name, c in colors.items():
+        for v, s in c.items():
+            names[v] = f"{PREFIX}v{base[name] + s}"
     return Names(names)
 
 
