@@ -58,7 +58,7 @@ Array elements are not SSA values. They live in arrays (§4) and are read and wr
 
 **Operands.** An instruction operand is either:
 
-- a **constant**: a number, a string, `null`, a content or team constant (`@copper`) or a built-in (`@this`, `@unit`, …); or
+- a **constant**: a number, a string, a `bool`, an enum variant, a content or team constant (`@copper`), or one of the built-ins that can't change while the processor runs (`@this`, `@thisx`, `@thisy`, `@ipt`); or
 - an **SSA value**; or
 - `undef`, where a block parameter has an incoming path on which the source assigned nothing. Definite assignment (SEMANTICS S10) guarantees an `undef` is never read.
 
@@ -185,7 +185,10 @@ A Mindustry operation with effect `reads` or `writes` (below) has world effects 
 | `reads`  | Reads world state; can't be moved past a write  | `sensor`       |
 | `writes` | Changes world state or a buffer                 | `print`        |
 
-Dead-code elimination may remove `pure` and `reads` operations whose results are unused. Common subexpression elimination may merge `pure` ones. v1 needs only `print` (S13). `idiv` is an ordinary `op`. TODO §10 adds the rest.
+Dead-code elimination may remove `pure` and `reads` operations whose results are unused. Common subexpression elimination may merge `pure` ones. `idiv` is an ordinary `op`. v1 has two Mindustry operations; TODO §10 adds the rest:
+
+- `print(x)`, effect `writes` (S13).
+- `v = builtin(@x)`, effect `reads`: reads a built-in variable that can change while the program runs, such as `@unit` (changed by `ubind`), `@time` or `@tick`. A source expression `@unit` lowers to one such read, so `let u = @unit;` keeps the unit it read even after a later `ubind`. Only the built-ins listed as constants in §3 are used directly as operands.
 
 ---
 
@@ -194,7 +197,7 @@ Dead-code elimination may remove `pure` and `reads` operations whose results are
 **Decision I8: numeric ranges as optional annotations.** Any `number` SSA value may carry a range: lower and upper bounds, and whether it is always an integer. Because values are SSA, one range per value holds everywhere the value is used.
 
 - Ranges are for `number` values. `bool` and enum values don't need them, because their type already says what they can be (I2).
-- Lowering seeds the ranges it knows for free: a `for i in a..b` counter is in `[a, b − 1]`, and is an integer when `a` is; the hidden counter of `for x in arr` is an integer in `[0, N − 1]`.
+- Lowering seeds the ranges it knows for free: the counter of `for i in a..b`, when `a` is an integer constant and `b` a constant. The range is on the loop header's counter, which also takes the value that ends the loop, so it is `[a, a + ⌈b − a⌉]`: `0..4` gives `[0, 4]` and `0..2.5` gives `[0, 3]`. The tighter range inside the body, `[0, 3]` for `0..4`, comes from the branch condition, through the range query of OPTIMIZE.md O10. The hidden counter of `for x in arr` gets `[0, N]` the same way.
 - Range analysis (TODO §6) fills in the rest. Storage selection and the bounds checks of §4.2 read them.
 
 ---

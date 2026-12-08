@@ -354,3 +354,13 @@ def test_fixed_constants_stay_operands():
     text = function("let c = @copper; let t = @this; print(c); print(t);")
     assert "print(@copper)" in text
     assert "print(@this)" in text
+
+
+def test_for_range_with_a_fractional_bound():
+    # The counter reaches 3 at the header before 3 < 2.5 ends the loop.
+    assert "i.0: number int [0, 3]" in function("for i in 0..2.5 do { print(i); }")
+
+
+def test_for_array_counter_range():
+    text = function("let a = [1, 2, 3]; for x in a do { print(x); }")
+    assert re.search(r"x\.\d+: number int \[0, 3\]", text), text
