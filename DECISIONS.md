@@ -50,7 +50,7 @@ The size report lists the resources each needs.
 
 ## V6. Keyed array capacity and key domains
 
-**Decision.** A keyed array's capacity is limited by the content category whose names it uses. For example, `item` has 22 names in the seeded table (STORAGE.md §5.3, §8.1). A key is an integer index, range-checked like any array index, and it stops the program when out of range. No other key types exist in v1. The category tables are unconfirmed until tested in game (STORAGE.md §8).
+**Decision.** A keyed array's capacity is limited by the content category whose names it uses. In the default v8 table, read in game, `item` has 20 names, `liquid` 11, `unit` 56 and `block` 262 (STORAGE.md §5.3, §8.1). A key is an integer index, range-checked like any array index, and it stops the program when out of range. No other key types exist in v1.
 
 **Why.** `lookup` turns an index into a content name, and that name is the variable's key. So the number of distinct keys is the number of names in the category.
 

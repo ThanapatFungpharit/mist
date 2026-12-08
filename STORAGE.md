@@ -152,7 +152,11 @@ The decisions above rest on these behaviors. Each can be checked with one progra
 
 ### 8.1 `lookup` order and names (M5)
 
-The content tables are seeded from SEMANTICS.md's provisional constants, which nothing confirms to be in `lookup` order. This prints every item name in order, and the same with `liquid`:
+**Confirmed for a v8 build.** The default table, `content/v8.json`, was read in game with the program below, for all four categories: `item` has 20 names, `liquid` 11, `unit` 56 and `block` 262. The game build is still to be named: the file is called `v8` until it is. The seeded `146.json` stays as it was, unconfirmed. Against the real data it had two extra items (`fissile-matter`, `dormant-cyst`), its liquids were out of order, and it had no blocks or units. The checker's constants (`constants.json`) now follow the v8 table, and they include the blocks.
+
+With `block` the largest category, keyed arrays and the keyed stack go there first (§6, CALLS.md C6). A keyed stack whose depth is proved bounded declares only the names it can reach. Any other keyed stack declares all 262, which costs 44 declaration lines.
+
+The program, for `item`; change the category, and start `i` higher for long categories, since a message holds about 400 characters:
 
 ```mlog
 set i 0

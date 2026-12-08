@@ -248,7 +248,7 @@ PROGRAMS = [
     ),
     (
         "func depth(n: number) -> number { if n <= 0 then { 0 } else "
-        "{ 1 + depth(n - 1) } } print(depth(3)); print(depth(200));"
+        "{ 1 + depth(n - 1) } } print(depth(3)); print(depth(300));"
     ),
     (
         "inline func sq(x: number) -> number { x * x } "

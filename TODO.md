@@ -75,10 +75,10 @@ Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confir
 - [x] Arrays across calls: shared layouts, or copy-in/copy-out (STORAGE.md M2).
 - [x] Arrays: scalarized processor variables strategy.
 - [x] Arrays: Memory Cell / Memory Bank strategy (numbers only; 64 / 512 capacity).
-- [ ] Arrays: dynamically keyed processor variables strategy (§5.5):
+- [x] Arrays: dynamically keyed processor variables strategy (§5.5):
   - [x] Declare every possible key via `draw` operands (up to 6 per `draw triangle`), emitted by code generation (CODEGEN.md §8).
   - [x] Derive keys with `lookup` + `sensor @name`.
-  - [ ] Load per-category index-to-name tables from the target game version, not hard-coded. The loader and a seeded table exist; the table is unconfirmed and has no blocks or unit types yet (STORAGE.md §8.1).
+  - [x] Load per-category index-to-name tables from the target game version, not hard-coded. `content/v8.json`, read in game, is the default: items, liquids, units and blocks (STORAGE.md §8.1). Its build number is still to be named.
   - [x] Share a category between *k* arrays via `index = k·i + j`.
   - [x] Account for `draw` side effects on the draw buffer / `drawflush`. The declarations run on the first run only, when every corner is `null` (MINDUSTRY.md §6).
 - [x] Cost model to choose a strategy per array (index range, element type, access pattern, init cost, read/write cost, capacity, total instructions).
