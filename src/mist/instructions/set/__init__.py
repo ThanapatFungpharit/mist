@@ -9,6 +9,7 @@ from mist.instructions.set.instructions import (
     Set,
     StrictEqual,
 )
+from mist.instructions.set.model import Select
 
 __all__ = (
     "Always",
@@ -18,6 +19,7 @@ __all__ = (
     "LessThan",
     "LessThanEq",
     "NotEqual",
+    "Select",
     "Set",
     "StrictEqual",
 )

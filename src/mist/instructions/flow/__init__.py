@@ -4,6 +4,7 @@ from mist.instructions.flow.instructions import (
     Equal,
     GreaterThan,
     GreaterThanEq,
+    LabelDef,
     LessThan,
     LessThanEq,
     NotEqual,
@@ -12,6 +13,7 @@ from mist.instructions.flow.instructions import (
     StrictEqual,
     Wait,
 )
+from mist.instructions.flow.model import Jump
 
 __all__ = (
     "Always",
@@ -19,6 +21,8 @@ __all__ = (
     "Equal",
     "GreaterThan",
     "GreaterThanEq",
+    "Jump",
+    "LabelDef",
     "LessThan",
     "LessThanEq",
     "NotEqual",

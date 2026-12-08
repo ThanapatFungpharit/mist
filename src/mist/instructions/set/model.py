@@ -1,12 +1,15 @@
 from typing import ClassVar
 
 from mist.instructions.common import Instruction
-from mist.instructions.types import Mlog, Value, Var
-from mist.instructions.utils import serialize_value
+from mist.instructions.operands import Dest, Mlog, Value, serialize, serialize_dest
 
 
 class Select(Instruction):
-    """Base class for conditional value selection."""
+    """Base class for conditional value selection.
+
+    ``select dest <kw> x y a b`` sets ``dest`` to ``a`` if the comparison of
+    ``x`` and ``y`` holds, otherwise to ``b``.
+    """
 
     __slots__ = ("dest", "false_value", "true_value", "x", "y")
 
@@ -14,12 +17,15 @@ class Select(Instruction):
 
     def __init__(
         self,
-        dest: Var,
+        dest: Dest,
         x: Value,
         y: Value,
         true_value: Value,
         false_value: Value,
     ):
+        serialize_dest(dest)
+        for value in (x, y, true_value, false_value):
+            serialize(value)
         self.dest = dest
         self.x = x
         self.y = y
@@ -28,9 +34,7 @@ class Select(Instruction):
 
     def to_mlog(self) -> Mlog:
         return (
-            f"select {self.dest} {self.keyword} "
-            f"{serialize_value(self.x)} "
-            f"{serialize_value(self.y)} "
-            f"{serialize_value(self.true_value)} "
-            f"{serialize_value(self.false_value)}"
+            f"select {serialize_dest(self.dest)} {self.keyword} "
+            f"{serialize(self.x)} {serialize(self.y)} "
+            f"{serialize(self.true_value)} {serialize(self.false_value)}"
         )
