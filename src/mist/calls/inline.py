@@ -157,6 +157,23 @@ class _Cloner:
         return new
 
 
+def has_local_arrays(f: Function) -> bool:
+    """Whether ``f`` uses an array that isn't one of its parameters."""
+    params = {p for p in f.params if isinstance(p, Array)}
+    for b in f.blocks:
+        for i in b.instrs:
+            match i:
+                case Elem(array=a) if a not in params:
+                    return True
+                case CopyArray(dest=d, src=s) if d not in params or s not in params:
+                    return True
+                case Call(dests=ds, args=args) if any(
+                    isinstance(a, Array) and a not in params for a in [*ds, *args]
+                ):
+                    return True
+    return False
+
+
 def inline_call(caller: Function, block: Block, call: Call, callee: Function) -> None:
     """Replace ``call`` in ``block`` of ``caller`` by a copy of ``callee``."""
     n = block.instrs.index(call)
@@ -196,13 +213,21 @@ def inline_calls(program: Program) -> bool:
         p = max(copies(c) for _, _, c in sites)
         if not worth_inlining(callee, len(sites), p):
             continue
+        # Local arrays would become the recursive caller's, which need a
+        # stack to hold whole arrays (CALLS.md §6): keep those calls.
+        local = has_local_arrays(callee)
+        kept = False
         for f, b, c in sites:
+            if local and f is not program.main and f.name in graph.recursive:
+                kept = True
+                continue
             # An earlier site in the same block moved later ones.
             block = next(x for x in f.blocks if c in x.instrs)
             inline_call(f, block, c, callee)
-        del program.functions[name]
-        every.remove(callee)
-        changed = True
+            changed = True
+        if not kept:
+            del program.functions[name]
+            every.remove(callee)
     return changed
 
 

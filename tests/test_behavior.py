@@ -255,6 +255,15 @@ PROGRAMS = [
         "func twice(x: number) -> number { sq(x) + sq(x + 1) } "
         "print(twice(2)); print(twice(3)); print(twice(4));"
     ),
+    (
+        "func get(i: number) -> number { let a = [10, 20, 30]; a[i] } "
+        "func rec(n: number) -> number { if n <= 0 then { 0 } else "
+        "{ get(n % 3) + rec(n - 1) } } print(rec(5));"
+    ),
+    (
+        "func a(n: number) -> number { if n > 0 then { 1 + b(n - 1) } else { 0 } } "
+        "func b(n: number) -> number { 2 + a(n) } print(a(4));"
+    ),
     # A sub-array index out of range stops the program.
     "func f(i: number) { let mut g = [[1, 2], [3, 4]]; g[i] = [5, 6]; print(1); } f(7);",
     "func f(i: number) { let mut g = [[1, 2], [3, 4]]; g[i] = [5, 6]; } f(9); print(2);",

@@ -85,6 +85,9 @@ class Outcome:
     printed: list[str]
     ending: str
     """``"end"``, ``"stop"`` or ``"timeout"``."""
+    overflow: bool = field(default=False, compare=False)
+    """Whether the stop was a full stack's (CALLS.md C6). Not part of the
+    behavior compared: in MLOG it is a ``stop`` like any other."""
 
 
 class _Named(dict):
@@ -246,14 +249,16 @@ class _Interpreter:
             raise StepLimit
 
     def run(self) -> Outcome:
+        overflow = False
         try:
             self.call(self.program.main, [])
             ending = "end"
-        except Stopped:
+        except Stopped as e:
             ending = "stop"
+            overflow = bool(e.args) and e.args[0] == "overflow"
         except StepLimit:
             ending = "timeout"
-        return Outcome(self.printed, ending)
+        return Outcome(self.printed, ending, overflow)
 
     def call(self, f: Function, args: list[object]) -> list[object]:
         frame = _Frame()
@@ -441,7 +446,7 @@ class _Interpreter:
                 stack = self.program.stack
                 assert stack is not None, "save without a planned stack"
                 if self.stack_used + instr.slots > stack.capacity:
-                    raise Stopped  # the overflow check (CALLS.md C6)
+                    raise Stopped("overflow")  # the overflow check (CALLS.md C6)
                 saved = [frame.values[v] for v in values]
                 if isinstance(stack.layout, Memory):
                     storage = self.program.storage

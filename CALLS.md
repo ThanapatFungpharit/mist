@@ -38,6 +38,8 @@ The entry function is never called, so it is never recursive.
 
 Functions are inlined callees first, in a postorder of the call graph, so a body is inlined after its own calls have been. A function that is no longer called after inlining is removed. As built, a function that was never called is kept: removing unused functions is left to code generation's size report.
 
+**Not into recursion when the callee has local arrays.** Its arrays would become the recursive caller's local arrays, which need a stack that holds whole arrays (§6, left open), so storage selection would reject a program that compiles with the call kept. Such call sites keep the call, and the function stays when any does.
+
 Inlining copies the callee's value ranges and its unchecked `elem` marks into the caller. That is sound: they were proven without any facts about the callee's parameters, and the optimization that follows can only tighten them.
 
 **How a call is inlined.** The block with the call is split after the call; the rest becomes a **continuation block** whose parameters are the call's scalar results. The callee's blocks are copied with fresh values. Its scalar parameters become the call's arguments, and its array parameters the caller's arrays, which is the same storage as passing them by reference (IR.md I6). Its local arrays get fresh copies per call site. Each `return` becomes a jump to the continuation, passing the returned values; a returned array is copied into the call's destination array first, and move elimination (STORAGE.md M1) usually merges it away. The caller has world effects if either function had them.
@@ -68,6 +70,7 @@ A tail call to another function is only marked (§5): code generation passes the
 
 - A function is either **by address** (non-recursive) or **stack** (recursive). Both use a static frame: fixed variables for its parameters, its values and its return address (DOCS §7.3). The values are named as in STORAGE.md M7, so the frame is the function's `_f<n>_…` names.
 - A call is a **tail call** when it is followed directly by a `return` of its results, in order. Code generation then forwards the caller's return address and jumps, instead of storing a new one.
+- **Results are passed in shared variables**, one for each result position (`_r0`, `_r1`, …), the same for every function, and read right after the call returns. That is what makes forwarding valid: when `f` tail-calls `g`, `g` returns straight to `f`'s caller, which reads `g`'s results where it expects `f`'s. With a result variable per function (`f_result`), `f`'s caller would read the wrong variable, and a tail call could not be forwarded or skip saving the return address. The interpreter passes results itself, so this rule is checked only by code generation's own tests.
 
 ---
 
@@ -99,7 +102,7 @@ The reference interpreter (IR.md §8) can run a program **with static frames**: 
 
 **For code generation.** Copying arguments into the callee's frame is a parallel copy, as the copies on a jump's edge are (STORAGE.md M7): `f(b, a)` called from inside `f` with its own parameters swapped must not write `a` before reading it. The interpreter reads every argument before writing any parameter, so it can't catch a code generator that gets this wrong.
 
-**As built**, the behavior tests run every program through inlining, storage selection and planning, with static frames, twice: with `--stack bank1` and memory taken to keep `null`, where every program must print what it printed before optimization; and with the defaults, where the stack is keyed with 22 slots and a program may instead stop on overflow, as `depth(200)` does. A test removes the `save`s and `restore`s from `fib` and checks that its output changes.
+**As built**, the behavior tests run every program through inlining, storage selection and planning, with static frames, twice: with `--stack bank1` and memory taken to keep `null`, where every program must print what it printed before optimization; and with the defaults, where the stack is keyed with 22 slots and a program may instead stop on overflow, as `depth(200)` does: the interpreter records that the stop was the overflow check's, and what was printed before it must match. Mutual recursion that isn't a tail call is among the programs, so saves between two functions run with static frames. A test removes the `save`s and `restore`s from `fib` and checks that its output changes.
 
 ---
 
@@ -108,8 +111,8 @@ The reference interpreter (IR.md §8) can run a program **with static frames**: 
 | #  | Topic                  | Proposal                                                                     |
 |----|------------------------|------------------------------------------------------------------------------|
 | C1 | Order                  | Inline and turn recursive tail calls into loops before storage selection; plan strategies and the stack after it |
-| C2 | Inlining               | `inline` functions always; others when `k·B ≤ B + 1 + k·(p + 2)`, `B` in IR instructions, `p` scalar arguments only; callees first |
+| C2 | Inlining               | `inline` functions always; others when `k·B ≤ B + 1 + k·(p + 2)`, `B` in IR instructions, `p` scalar arguments only; callees first; never a callee with local arrays into a recursive function |
 | C3 | Recursive tail calls   | A self-call followed by `return` of its results becomes a loop               |
-| C4 | Strategies             | By address for non-recursive functions, stack for recursive ones; tail calls marked for return-address forwarding |
+| C4 | Strategies             | By address for non-recursive functions, stack for recursive ones; tail calls marked for return-address forwarding; results in shared per-position variables `_r<k>` |
 | C5 | Saving                 | Around each call into the caller's own cycle, save the values live after it and the return address; `save`/`restore` added last |
 | C6 | Stack storage          | `--stack` block when every saved value is a non-`null` number (any number once memory is known to keep `null`), else keyed in a free category; error naming the recursive functions otherwise; every push checked |
