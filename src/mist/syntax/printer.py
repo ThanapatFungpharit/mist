@@ -68,6 +68,10 @@ def sexpr(node: ast.Node) -> str:
         case ast.StructLit(name=name, fields=fields):
             inits = "".join(f" ({f.name} {sexpr(f.value)})" for f in fields)
             return f"(struct {name}{inits})"
+        case ast.ArrayLit(elements=elements):
+            return "(array" + "".join(" " + sexpr(e) for e in elements) + ")"
+        case ast.ArrayRepeat(value=value, count=count):
+            return f"(array-repeat {sexpr(value)} {count})"
         case ast.Unary(op=op, operand=operand):
             return f"({op.value} {sexpr(operand)})"
         case ast.Binary(op=op, left=left, right=right):

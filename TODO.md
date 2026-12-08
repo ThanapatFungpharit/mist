@@ -30,6 +30,7 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [x] Types: `number`, `bool`, `str`, Mindustry types, `&T`, `&mut T`, `Array<T, N>`.
 - [x] User-defined types: `struct` and `enum` declarations (§3.3).
 - [x] Dereference (`*value`) and borrow expressions.
+- [x] Array literals: `[a, b, c]` and `[e; N]` (GRAMMAR D15).
 
 ## 3. Compiler Frontend (§7.1 steps 1–3)
 - [x] Implement lexer/tokenizer.
