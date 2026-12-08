@@ -144,6 +144,8 @@ _OPS: dict[str, type] = {
 type MValue = MlogOperand | int | float | None
 
 
+UNIT_AT = At("unit")
+
 DECLARED = Var("_decl")
 """Set once the keyed declarations have run (MINDUSTRY.md §6)."""
 
@@ -167,6 +169,9 @@ class Output:
     categories for keyed arrays, the stack."""
     warnings: list[str] = field(default_factory=list)
     """Buffers that may overflow (MINDUSTRY.md §6)."""
+    restarts_at_zero: bool = False
+    """Whether the final ``end`` was left out: every jump to line 0 then
+    starts the program over (CODEGEN.md G8)."""
 
     @property
     def text(self) -> str:
@@ -241,6 +246,10 @@ class _Emitter:
         match x:
             case Value() if x in self.links:
                 return Var(self.links[x])
+            case Value() if (
+                self.bound is not None and self.named(x) and self.var(x) == self.bound
+            ):
+                return UNIT_AT  # the bound unit itself (MINDUSTRY.md W5)
             case Value():
                 return self.var(x)
             case Const(value=value, type=t):
@@ -312,14 +321,52 @@ class _Emitter:
             for b in loop.blocks:
                 depth[b] += 1
         self.block_labels = {b: self.label("b") for b in order}
-        self.executed = 0
+        first = len(self.out)
         for n, b in enumerate(order):
             self.next = order[n + 1] if n + 1 < len(order) else None
             self.emit(flow.LabelDef(self.block_labels[b]))
-            start = len(self.out)
             self.block(b)
-            lines = sum(1 for i in self.out[start:] if not isinstance(i, flow.LabelDef))
-            self.executed += lines * 10 ** depth[b]
+        self.prune_unit_copies(first)
+        # Each line weighs 10^d at loop depth d (Output.executed).
+        weights = {self.block_labels[b]: 10 ** depth[b] for b in order}
+        self.executed = 0
+        weight = 1
+        for i in self.out[first:]:
+            if isinstance(i, flow.LabelDef):
+                weight = weights.get(i.label, weight)
+            else:
+                self.executed += weight
+
+    def prune_unit_copies(self, first: int) -> None:
+        """Leave out ``set v @unit`` when nothing reads ``v``: every use read
+        ``@unit`` while the unit was still bound (MINDUSTRY.md W5). A value
+        is local to its function, so only this function's lines are read."""
+
+        def mentioned(i: Instruction) -> list[str]:
+            if isinstance(i, SetLabel):
+                return [i.dest.name]
+            return i.to_mlog().split()[1:]
+
+        region = self.out[first:]
+        copies = [
+            i
+            for i in region
+            if isinstance(i, Set)
+            and isinstance(i.dest, Var)
+            and i.to_mlog().endswith(" @unit")
+        ]
+        if not copies:
+            return
+        used: set[str] = set()
+        for i in region:
+            if isinstance(i, flow.LabelDef) or i in copies:
+                continue
+            used.update(mentioned(i))
+        self.out[first:] = [
+            i
+            for i in region
+            if not (i in copies and isinstance(i, Set) and i.dest.name not in used)
+        ]
 
     def inherited_bound(self, b: Block) -> object:
         """The unit still bound on entry to ``b`` (MINDUSTRY.md W5): its only
@@ -656,6 +703,16 @@ class _Emitter:
     def operation(self, op: Operation, dests: list[Value], args: list) -> None:
         """MINDUSTRY.md §5: the table builds the instructions. A unit method
         binds its unit first, unless the block already bound it (W5)."""
+        if op.binds:
+            receiver = args[0]
+            unit = (
+                self.var(receiver)
+                if isinstance(receiver, Value) and self.named(receiver)
+                else self.operand(receiver)
+            )
+            if unit is None or unit != self.bound:
+                self.emit(UBind(unit))
+            self.bound = unit
         operands: list[object] = []
         for a in args:
             if isinstance(a, Const) and isinstance(a.type, EnumType):
@@ -664,11 +721,6 @@ class _Emitter:
                 operands.append(self.operand(a))
         names = [self.var(d) if self.named(d) else self.temp() for d in dests]
         names += [self.temp() for _ in range(1 + op.temps - len(names))]
-        if op.binds:
-            unit = operands[0]
-            if unit is None or unit != self.bound:
-                self.emit(UBind(cast(MValue, unit)))
-            self.bound = unit
         for instruction in op.build(names, operands):
             self.emit(instruction)
         if op.name == "ubind":
@@ -839,6 +891,28 @@ def _reachable(program: Program) -> list[Function]:
     return [f for name, f in program.functions.items() if name in seen]
 
 
+def _drop_final_end(out: list[Instruction]) -> bool:
+    """Leave out a final ``end``: past the last line, MLOG starts over just
+    the same. A jump to it goes to line 0 instead, unless something already
+    jumps to line 0, which would then be ambiguous (CODEGEN.md G8)."""
+    if len(out) < 2 or not isinstance(out[-1], flow.End):
+        return False
+    if any(
+        (isinstance(i, flow.Jump) and i.address == 0)
+        or (isinstance(i, SetLabel) and i.line == 0)
+        for i in out
+    ):
+        return False
+    last = len(out) - 1
+    for i in out:
+        if isinstance(i, flow.Jump) and i.address == last:
+            i.address = 0
+        elif isinstance(i, SetLabel) and i.line == last:
+            i.line = 0
+    out.pop()
+    return True
+
+
 def _resolve(items: list[Instruction | flow.LabelDef]) -> list[Instruction]:
     lines: dict[Label, int] = {}
     out: list[Instruction] = []
@@ -896,13 +970,19 @@ def generate(
     if declarations and declare_unreached:
         em.out.extend(declarations)
         sizes["(declarations)"] = len(declarations)
+    instructions = _resolve(em.out)
+    restarts = _drop_final_end(instructions)
+    if restarts:
+        sizes[""] -= 1
+        executed[""] -= 1
     output = Output(
-        _resolve(em.out),
+        instructions,
         sizes,
         dict(program.inlined),
         executed,
         _resources(program),
         _warnings(program),
+        restarts,
     )
     for i in output.instructions:
         i.to_mlog()  # final validation: every operand serializes

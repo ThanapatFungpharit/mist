@@ -178,9 +178,9 @@ def mlog(source: str) -> list[str]:
 
 def test_a_unit_is_bound_once_in_a_block():
     lines = mlog("let u = ubind(@poly); u.move(1, 2); u.boost(true); u.stop();")
-    assert lines[:5] == [
+    # Every use reads @unit while it is bound: no copy (MINDUSTRY.md W5).
+    assert lines[:4] == [
         "ubind @poly",
-        "set _v0 @unit",
         "ucontrol move 1 2",
         "ucontrol boost 1",
         "ucontrol stop",
