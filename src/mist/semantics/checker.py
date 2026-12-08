@@ -233,6 +233,10 @@ class Checker:
                 self._statement(node)
 
         self._check_recursion()
+
+        from mist.semantics.flow import check_flow
+
+        self.result.errors.extend(check_flow(self.result))
         self.result.errors.sort(key=lambda d: (d.span.start, d.message))
         return self.result
 
