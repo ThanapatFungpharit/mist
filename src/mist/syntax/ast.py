@@ -156,6 +156,21 @@ class StructLit(Expr):
 
 
 @_node
+class ArrayLit(Expr):
+    """``[a, b, c]``: at least one element."""
+
+    elements: tuple[Expr, ...]
+
+
+@_node
+class ArrayRepeat(Expr):
+    """``[value; count]``: ``count`` copies of ``value``."""
+
+    value: Expr
+    count: int
+
+
+@_node
 class Unary(Expr):
     op: UnaryOp
     operand: Expr
@@ -221,7 +236,7 @@ class For(Expr):
     body: Block
 
 
-# Patterns (GRAMMAR.md §6.6).
+# Patterns (GRAMMAR.md §6.7).
 
 
 @_node
