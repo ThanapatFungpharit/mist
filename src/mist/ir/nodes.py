@@ -447,6 +447,9 @@ class Save(Instr):
     arrays: list[Array] = field(default_factory=list)
     """Whole arrays local to the function, saved element by element after
     ``values`` (CALLS.md §6)."""
+    checked: bool = True
+    """Whether code generation checks for room first; cleared when the
+    recursion depth is proved bounded (CALLS.md §6)."""
 
     def uses(self) -> list[Operand]:
         return list(self.values)

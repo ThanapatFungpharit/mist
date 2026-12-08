@@ -284,6 +284,54 @@ def test_mutual_tail_calls_are_marked_and_save_nothing():
     assert static_run(program) == before
 
 
+def saves_checked(program):
+    return [
+        i.checked
+        for f in program.functions.values()
+        for b in f.blocks
+        for i in b.instrs
+        if isinstance(i, Save)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("calls", "stack", "checked"),
+    [
+        # Each frame saves only the return address. The bound counts
+        # depth(n) as n + 1 frames, one more than it is.
+        ("print(depth(21));", None, False),  # 22 slots fit the 22 of `item`
+        ("print(depth(22));", None, True),
+        ("print(depth(63));", "cell1", False),  # 64 fit cell1
+        ("print(depth(64));", "cell1", True),
+        ("print(depth(@tick));", "cell1", True),  # no bound on the argument
+    ],
+)
+def test_bounded_recursion_needs_no_overflow_check(calls, stack, checked):
+    source = (
+        "func depth(n: number) -> number { if n <= 0 then { 0 } else "
+        "{ 1 + depth(n - 1) } } " + calls
+    )
+    program, before = compiled(source, Options(memory_keeps_null=True), stack)
+    assert set(saves_checked(program)) == {checked}
+    assert static_run(program) == before  # an unchecked save asserts it fits
+
+
+def test_fib_fits_a_keyed_stack_unchecked():
+    program, before = compiled(FIB)
+    assert saves_checked(program) == [False, False]
+    assert static_run(program) == before
+
+
+def test_no_bound_when_the_argument_can_grow():
+    program, _ = compiled(
+        "func up(n: number) -> number { if n >= 5 then { 0 } else "
+        "{ 1 + up(n + 1) } } print(up(3));",
+        Options(memory_keeps_null=True),
+        "bank1",
+    )
+    assert saves_checked(program) == [True]
+
+
 def test_stack_is_keyed_when_a_saved_value_may_be_null():
     program, _ = compiled(FIB, Options(), stack="bank1")
     assert program.stack is not None
