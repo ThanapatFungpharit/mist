@@ -1,20 +1,25 @@
 from mist.instructions.common import Instruction
+from mist.instructions.operands import Dest, Mlog, Value, serialize, serialize_dest
 from mist.instructions.set.model import Select
-from mist.instructions.types import Mlog, Value, Var
-from mist.instructions.utils import serialize_value
 
 
 class Set(Instruction):
-    """Assign a value to a variable."""
+    """Assign a value to a variable.
 
-    __slots__ = ("name", "value")
+    ``Set(COUNTER, ...)`` writes ``@counter``, which jumps to that line. This
+    is how calls return (DOCS.md §7.3).
+    """
 
-    def __init__(self, name: Var, value: Value):
-        self.name = name
+    __slots__ = ("dest", "value")
+
+    def __init__(self, dest: Dest, value: Value):
+        serialize_dest(dest)
+        serialize(value)
+        self.dest = dest
         self.value = value
 
     def to_mlog(self) -> Mlog:
-        return f"set {self.name} {serialize_value(self.value)}"
+        return f"set {serialize_dest(self.dest)} {serialize(self.value)}"
 
 
 class Equal(Select):

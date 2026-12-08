@@ -1,24 +1,32 @@
 from typing import ClassVar
 
 from mist.instructions.common import Instruction
-from mist.instructions.types import Mlog, Value
-from mist.instructions.utils import serialize_value
+from mist.instructions.operands import (
+    Address,
+    Mlog,
+    Value,
+    serialize,
+    serialize_address,
+)
 
 
 class Jump(Instruction):
-    """Base class for conditional jumps."""
+    """Base class for conditional jumps: ``jump <address> <kw> x y``."""
 
     __slots__ = ("address", "x", "y")
 
     keyword: ClassVar[str]
 
-    def __init__(self, address: Value, x: Value, y: Value):
+    def __init__(self, address: Address, x: Value, y: Value):
+        serialize_address(address)
+        serialize(x)
+        serialize(y)
         self.address = address
         self.x = x
         self.y = y
 
     def to_mlog(self) -> Mlog:
         return (
-            f"jump {serialize_value(self.address)} {self.keyword} "
-            f"{serialize_value(self.x)} {serialize_value(self.y)}"
+            f"jump {serialize_address(self.address)} {self.keyword} "
+            f"{serialize(self.x)} {serialize(self.y)}"
         )

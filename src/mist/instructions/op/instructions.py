@@ -26,13 +26,13 @@ class Div(BinaryOp):
 
 
 class IDiv(BinaryOp):
-    """Perform integer division of the first value by the second."""
+    """Divide and floor the result (integer division)."""
 
     keyword = "idiv"
 
 
 class Mod(BinaryOp):
-    """Calculate the remainder of dividing the first value by the second."""
+    """Remainder of dividing the first value by the second (sign follows the dividend)."""
 
     keyword = "mod"
 
@@ -44,79 +44,79 @@ class Pow(BinaryOp):
 
 
 class Equal(BinaryOp):
-    """Compare two values for equality."""
+    """1 if the values are equal (with type coercion), else 0."""
 
     keyword = "equal"
 
 
 class NotEqual(BinaryOp):
-    """Compare two values for inequality."""
+    """1 if the values are not equal, else 0."""
 
     keyword = "notEqual"
 
 
-class StrictEqual(BinaryOp):
-    """Compare two values using strict equality."""
+class Land(BinaryOp):
+    """Logical AND: 1 if both values are truthy, else 0."""
 
-    keyword = "strictEqual"
+    keyword = "land"
 
 
 class LessThan(BinaryOp):
-    """Check whether the first value is less than the second."""
+    """1 if the first value is less than the second, else 0."""
 
     keyword = "lessThan"
 
 
 class LessThanEq(BinaryOp):
-    """Check whether the first value is less than or equal to the second."""
+    """1 if the first value is less than or equal to the second, else 0."""
 
     keyword = "lessThanEq"
 
 
 class GreaterThan(BinaryOp):
-    """Check whether the first value is greater than the second."""
+    """1 if the first value is greater than the second, else 0."""
 
     keyword = "greaterThan"
 
 
 class GreaterThanEq(BinaryOp):
-    """Check whether the first value is greater than or equal to the second."""
+    """1 if the first value is greater than or equal to the second, else 0."""
 
     keyword = "greaterThanEq"
 
 
-class Land(BinaryOp):
-    """Perform a logical AND operation on two values."""
+class StrictEqual(BinaryOp):
+    """1 if the values are equal without type coercion, else 0."""
 
-    keyword = "land"
+    keyword = "strictEqual"
 
 
 class Shl(BinaryOp):
-    """Shift the first value's bits to the left by the second value."""
+    """Shift the first value's bits left by the second value."""
 
     keyword = "shl"
 
 
 class Shr(BinaryOp):
-    """Shift the first value's bits to the right by the second value."""
+    """Arithmetic shift of the first value's bits right by the second value."""
 
     keyword = "shr"
 
 
 class BitOr(BinaryOp):
-    """Perform a bitwise OR operation on two values."""
+    """Bitwise OR."""
 
     keyword = "or"
 
 
 class BitAnd(BinaryOp):
-    """Perform a bitwise AND operation on two values."""
+    """Bitwise AND."""
 
     keyword = "and"
 
 
 class BitXor(BinaryOp):
-    """Perform a bitwise XOR operation on two values."""
+    """Bitwise XOR."""
 
     keyword = "xor"
 
