@@ -80,7 +80,7 @@ Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confir
   - [x] Derive keys with `lookup` + `sensor @name`.
   - [ ] Load per-category index-to-name tables from the target game version, not hard-coded. The loader and a seeded table exist; the table is unconfirmed and has no blocks or unit types yet (STORAGE.md §8.1).
   - [x] Share a category between *k* arrays via `index = k·i + j`.
-  - [ ] Account for `draw` side effects on the draw buffer / `drawflush`. Depends on STORAGE.md §8.3.
+  - [x] Account for `draw` side effects on the draw buffer / `drawflush`. The declarations run on the first run only, when every corner is `null` (MINDUSTRY.md §6).
 - [x] Cost model to choose a strategy per array (index range, element type, access pattern, init cost, read/write cost, capacity, total instructions).
 - [x] Struct representation as one variable per field (IR.md I3, I4).
 - [x] Arrays local to recursive functions, saved whole on the stack around re-entering calls (CALLS.md §6).
@@ -105,13 +105,13 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [x] Temporary variable allocation.
 - [x] Label generation and resolution to line numbers.
 - [x] Enforce the 1,000-instruction limit; on failure report the largest functions and their inline counts.
-- [ ] Respect target limits from §6 (text/draw buffers, message block, unit binding). Needs the operations of §10 (`printflush`, `drawflush`, `ubind`); v1 only has `print`.
+- [x] Respect target limits from §6 (text/draw buffers, message block, unit binding). Warnings for draw loops without `drawflush` and for long constant text; unit binding by W5 (MINDUSTRY.md §6).
 - [x] Final validation and MLOG serialization.
 - [x] The `mist` command: `mist file.mist [-o out.mlog] [--memory cell1 …] [--stack bank1]`.
 
 ## 10. Standard Library / Mindustry Integration (§10)
-- [ ] APIs for unit control, building control, item/liquid handling, radar/locate, displays, sensors, processor communication.
-- [ ] Domain types that prevent invalid value/operation combinations.
+- [x] APIs for unit control, building control, item/liquid handling, radar/locate, displays, sensors, processor communication (MINDUSTRY.md).
+- [x] Domain types that prevent invalid value/operation combinations: methods only on `Building` and `Unit`, constant properties and radar filters, `sensor` typed by its property.
 
 ## 11. Testing
 - [x] Lexer and parser tests.

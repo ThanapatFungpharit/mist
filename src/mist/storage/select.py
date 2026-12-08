@@ -654,6 +654,11 @@ def select_storage(program: Program, options: Options = Options()) -> Program:
         raise ValueError("storage is already selected")
     for m in options.memory:
         block_capacity(m)
+        if m in program.links:
+            raise StorageError(
+                f"'{m}' is linked in the program, so it can't also hold arrays "
+                "(MINDUSTRY.md W1)"
+            )
     for f in _functions(program):
         eliminate_moves(f)
     s = _Selector(program, options)

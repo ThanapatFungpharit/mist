@@ -206,6 +206,11 @@ def plan_calls(program: Program, stack: str | None = None) -> Program:
     Runs after storage selection, and nothing optimizes afterwards."""
     if program.storage is None:
         raise ValueError("call planning runs after storage selection")
+    if stack is not None and stack in program.links:
+        raise StorageError(
+            f"'{stack}' is linked in the program, so it can't also hold the "
+            "stack (MINDUSTRY.md W1)"
+        )
     graph = call_graph(program)
     saved: list[Value] = []
     saved_arrays: list[Array] = []

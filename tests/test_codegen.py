@@ -197,10 +197,20 @@ def test_declarations_come_first_or_after_the_program():
     )
     program = planned(source, Options(prefer="keyed"))
     first = generate(program)
-    assert first.text.startswith("draw triangle copper lead")
+    lines = first.text.splitlines()
+    # The first run only (MINDUSTRY.md §6).
+    assert lines[0] == "jump 6 notEqual _decl 0"
+    assert lines[1].startswith("draw triangle copper lead")
+    assert lines[5] == "set _decl 1"
     assert "phase-fabric" in first.text
-    assert first.sizes["(declarations)"] == 4
+    assert first.sizes["(declarations)"] == 6
     assert emulated(program, first.text).printed == ["9"]
+    assert program.storage is not None
+    twice = emulate(
+        first.text, runs=2, content=program.storage.content, builtins=builtins(program)
+    )
+    assert twice.printed == ["9", "9"]
+    assert twice.log == []
     program = planned(source, Options(prefer="keyed"))
     last = generate(program, declare_unreached=True)
     assert last.text.splitlines()[-1].startswith("draw triangle")

@@ -57,6 +57,8 @@ def main(argv: list[str] | None = None) -> int:
             f.write(output.text)
     else:
         sys.stdout.write(output.text)
+    for warning in output.warnings:
+        print(f"mist: warning: {warning}", file=sys.stderr)
     if args.report:
         print(output.report(), file=sys.stderr)
     return 0
