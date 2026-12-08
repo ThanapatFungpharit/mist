@@ -44,8 +44,8 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [x] Type checking for primitive, Mindustry, user-defined, reference, and array types (§3).
 - [x] Mutability checking (`let` vs `let mut`).
 - [x] `match` exhaustiveness checking (§2.6).
-- [ ] Definite assignment: `let x: T;` assigned before use, immutable bindings assigned once (SEMANTICS S10).
-- [ ] Ownership analysis: moves and single owner (§4.1).
+- [x] Definite assignment: `let x: T;` assigned before use, immutable bindings assigned once (SEMANTICS S10).
+- [x] Ownership analysis: moves and single owner (§4.1).
 - [x] Borrow checking: shared `&T` vs exclusive `&mut T` (§4.2–4.3).
 - [x] Report an error for `inline` on a recursive function (§7.3).
 
