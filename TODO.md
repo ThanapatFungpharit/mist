@@ -21,20 +21,20 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 
 ## 2. Language Syntax (§2)
 - [x] Write a formal grammar for the syntax in §2 ([GRAMMAR.md](GRAMMAR.md)).
-- [ ] Functions: `func`, parameters, `-> T` return types, implicit final-expression return, explicit `return`, `inline` modifier.
-- [ ] Bindings: `let`, `let mut`, declarations without initialization (`let x: bool`).
-- [ ] Visibility: `public`.
-- [ ] Expressions: `if … then { } else { }` as an expression, blocks as expressions.
-- [ ] Loops: `while … do { }`, `repeat { } until …`, `for … in … do { }`.
-- [ ] `match` with literal and `_` patterns.
-- [ ] Types: `number`, `bool`, `str`, Mindustry types, `&T`, `&mut T`, `Array<T, N>`.
-- [ ] User-defined types: `type` structs and enums (§3.3).
-- [ ] Dereference (`*value`) and borrow expressions.
+- [x] Functions: `func`, parameters, `-> T` return types, implicit final-expression return, explicit `return`, `inline` modifier.
+- [x] Bindings: `let`, `let mut`, declarations without initialization (`let x: bool`).
+- [x] Visibility: `public`.
+- [x] Expressions: `if … then { } else { }` as an expression, blocks as expressions.
+- [x] Loops: `while … do { }`, `repeat { } until …`, `for … in … do { }`.
+- [x] `match` with literal and `_` patterns.
+- [x] Types: `number`, `bool`, `str`, Mindustry types, `&T`, `&mut T`, `Array<T, N>`.
+- [x] User-defined types: `struct` and `enum` declarations (§3.3).
+- [x] Dereference (`*value`) and borrow expressions.
 
 ## 3. Compiler Frontend (§7.1 steps 1–3)
-- [ ] Implement lexer/tokenizer.
-- [ ] Implement parser.
-- [ ] Define Abstract Syntax Tree (AST).
+- [x] Implement lexer/tokenizer.
+- [x] Implement parser.
+- [x] Define Abstract Syntax Tree (AST).
 
 ## 4. Semantic Analysis (§7.1 steps 4–6)
 - [ ] Symbol table, lexical scopes, and shadowing (§5.1).
@@ -104,7 +104,7 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [ ] Domain types that prevent invalid value/operation combinations.
 
 ## 11. Testing
-- [ ] Lexer and parser tests.
+- [x] Lexer and parser tests.
 - [ ] Semantic analysis tests (types, ownership, borrowing, exhaustiveness).
 - [ ] IR and optimization tests.
 - [ ] Storage-strategy tests.
