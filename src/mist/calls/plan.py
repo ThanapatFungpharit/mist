@@ -25,6 +25,7 @@ from mist.ir.nodes import (
     Keyed,
     Load,
     Memory,
+    Mindustry,
     Program,
     Restore,
     Return,
@@ -109,6 +110,13 @@ def _saves(f: Function, re_entering: set[int]) -> int:
     dom = Dominators(f)
     live = liveness(f, dom)
     arrays_live = _local_arrays_live(f)
+    # A link is its block's name in MLOG: nothing to save (MINDUSTRY.md W1).
+    links = {
+        i.dests[0]
+        for b in f.blocks
+        for i in b.instrs
+        if isinstance(i, Mindustry) and i.name == "link"
+    }
     most = 0
     for b in dom.rpo:
         after_each = _live_after(b, live.live_out[b], live.carriers)
@@ -120,7 +128,11 @@ def _saves(f: Function, re_entering: set[int]) -> int:
             assert isinstance(i, Call)
             dests = set(i.defs())
             keep = sorted(
-                (v for v in after if v not in dests and v.type != ELEM_REF),
+                (
+                    v
+                    for v in after
+                    if v not in dests and v.type != ELEM_REF and v not in links
+                ),
                 key=lambda v: (v.hint, id(v)),
             )
             arrays = arrays_live[(id(b), k)]

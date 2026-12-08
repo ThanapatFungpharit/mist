@@ -43,7 +43,7 @@ _LEFT_LEVELS: list[dict[TokenKind, BinaryOp]] = [
 
 _BLOCK_LIKE_STARTS = {K.LBRACE, K.IF, K.MATCH, K.WHILE, K.FOR}
 
-_ITEM_STARTS = {K.PUBLIC, K.INLINE, K.FUNC, K.STRUCT, K.ENUM}
+_ITEM_STARTS = {K.PUBLIC, K.INLINE, K.FUNC, K.STRUCT, K.ENUM, K.LINK}
 
 
 def _is_place(expr: ast.Expr) -> bool:
@@ -127,7 +127,7 @@ class Parser:
 
     def program(self) -> ast.Program:
         start = self.tok.span
-        body: list[ast.Function | ast.Struct | ast.Enum | ast.Stmt] = []
+        body: list[ast.Function | ast.Struct | ast.Enum | ast.Link | ast.Stmt] = []
         while not self._at(K.EOF):
             if self._eat(K.SEMICOLON):
                 continue
@@ -139,8 +139,19 @@ class Parser:
                 body.append(stmt)
         return ast.Program(body=tuple(body), span=self._span(start))
 
-    def _item(self) -> ast.Function | ast.Struct | ast.Enum:
+    def _item(self) -> ast.Function | ast.Struct | ast.Enum | ast.Link:
         start = self.tok.span
+        if self._eat(K.LINK):
+            name = self._ident("for the link name").text
+            self._expect(K.EQ, "after the link name")
+            block = self._ident("for the linked block, such as 'message1'")
+            if not block.text[-1].isdigit():
+                raise self._error(
+                    f"'{block.text}' isn't a linked block name: those end in a "
+                    "number, such as 'message1'"
+                )
+            self._expect(K.SEMICOLON, "after the link")
+            return ast.Link(name=name, block=block.text, span=self._span(start))
         public = self._eat(K.PUBLIC) is not None
         if self._eat(K.INLINE):
             if not self._at(K.FUNC):
