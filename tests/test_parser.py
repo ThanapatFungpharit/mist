@@ -77,6 +77,12 @@ def test_precedence(source, expected):
         ("a +", "expected an expression"),
         ("(a", "expected ')'"),
         ("f(a b)", "expected ')'"),
+        ("[]", "at least one element"),
+        ("[0; 0]", "at least 1"),
+        ("[0; 1.5]", "whole number"),
+        ("[0; n]", "expected 'number' for the array length"),
+        ("[1, 2", "expected ']'"),
+        ("[1 2]", "expected ']'"),
     ],
 )
 def test_expression_errors(source, message):
@@ -103,6 +109,13 @@ def test_expression_errors(source, message):
         ("{ f(); 1 }", "(block (expr (call f)) (tail 1))"),
         ("{ f(); }", "(block (expr (call f)))"),
         ("{}", "(block)"),
+        ("[1, 2, 3]", "(array 1 2 3)"),
+        ("[x,]", "(array x)"),
+        ("[@copper, @lead]", "(array @copper @lead)"),
+        ("[0; 4]", "(array-repeat 0 4)"),
+        ("[a + 1; 2][0]", "(index (array-repeat (+ a 1) 2) 0)"),
+        ("[[0; 2]; 3]", "(array-repeat (array-repeat 0 2) 3)"),
+        ("[P { x: 1 }]", "(array (struct P (x 1)))"),
     ],
 )
 def test_primary_expressions(source, expected):
@@ -191,6 +204,12 @@ def test_match_errors(source, message):
         ("let v: Array<number, 4>= x;", "(let v : Array<number, 4> = x)"),
         ("let r: &mut &number;", "(let r : &mut &number)"),
         ("let u: ();", "(let u : ())"),
+        (
+            "let mut v: Array<number, 4> = [0; 4];",
+            "(let mut v : Array<number, 4> = (array-repeat 0 4))",
+        ),
+        ("[1, 2][0];", "(expr (index (array 1 2) 0))"),
+        ("match [1][0] { _ => 1 }", "(expr (match (index (array 1) 0) (_ 1)))"),
         ("x = 1;", "(= x 1)"),
         ("*p = *p + 1;", "(= (* p) (+ (* p) 1))"),
         ("p.x += 1;", "(+= (. p x) 1)"),

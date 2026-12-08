@@ -30,6 +30,7 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [x] Types: `number`, `bool`, `str`, Mindustry types, `&T`, `&mut T`, `Array<T, N>`.
 - [x] User-defined types: `struct` and `enum` declarations (§3.3).
 - [x] Dereference (`*value`) and borrow expressions.
+- [x] Array literals: `[a, b, c]` and `[e; N]` (GRAMMAR D15).
 
 ## 3. Compiler Frontend (§7.1 steps 1–3)
 - [x] Implement lexer/tokenizer.
@@ -37,14 +38,16 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [x] Define Abstract Syntax Tree (AST).
 
 ## 4. Semantic Analysis (§7.1 steps 4–6)
-- [ ] Symbol table, lexical scopes, and shadowing (§5.1).
-- [ ] Name resolution (call-by-name only; no function values, §2.1).
-- [ ] Type checking for primitive, Mindustry, user-defined, reference, and array types (§3).
-- [ ] Mutability checking (`let` vs `let mut`).
-- [ ] `match` exhaustiveness checking (§2.6).
+- [x] Specify the static semantics ([SEMANTICS.md](SEMANTICS.md)).
+- [x] Symbol table, lexical scopes, and shadowing (§5.1).
+- [x] Name resolution (call-by-name only; no function values, §2.1).
+- [x] Type checking for primitive, Mindustry, user-defined, reference, and array types (§3).
+- [x] Mutability checking (`let` vs `let mut`).
+- [x] `match` exhaustiveness checking (§2.6).
+- [ ] Definite assignment: `let x: T;` assigned before use, immutable bindings assigned once (SEMANTICS S10).
 - [ ] Ownership analysis: moves and single owner (§4.1).
-- [ ] Borrow checking: shared `&T` vs exclusive `&mut T` (§4.2–4.3).
-- [ ] Report an error for `inline` on a recursive function (§7.3).
+- [x] Borrow checking: shared `&T` vs exclusive `&mut T` (§4.2–4.3).
+- [x] Report an error for `inline` on a recursive function (§7.3).
 
 ## 5. Intermediate Representation (§7.2)
 - [ ] Define an IR independent of MLOG instruction sequences.
