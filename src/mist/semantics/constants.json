@@ -1,0 +1,19 @@
+{
+  "_comment": "Provisional constant table (SEMANTICS.md S4). To be replaced by per-version content tables (TODO §7, §10).",
+  "Item": [
+    "copper", "lead", "metaglass", "graphite", "sand", "coal", "titanium",
+    "thorium", "scrap", "silicon", "plastanium", "phase-fabric", "surge-alloy",
+    "spore-pod", "blast-compound", "pyratite", "beryllium", "tungsten",
+    "oxide", "carbide", "fissile-matter", "dormant-cyst"
+  ],
+  "Liquid": [
+    "water", "slag", "oil", "cryofluid", "neoplasm", "arkycite", "gallium",
+    "ozone", "hydrogen", "nitrogen", "cyanogen"
+  ],
+  "Team": ["derelict", "sharded", "crux", "malis", "green", "blue"],
+  "number": [
+    "time", "tick", "second", "minute", "ipt", "links", "thisx", "thisy"
+  ],
+  "Unit": ["unit"],
+  "Building": ["this"]
+}
