@@ -114,7 +114,11 @@ def is_copy(t: Type) -> bool:
 
 def is_equatable(t: Type) -> bool:
     """Types that ``==`` and ``!=`` accept (SEMANTICS.md S5)."""
-    return t in (NUMBER, BOOL, STR) or t in CONTENT_TYPES or isinstance(t, EnumType)
+    return (
+        t in (NUMBER, BOOL, STR, UNIT_REF, BUILDING)
+        or t in CONTENT_TYPES
+        or isinstance(t, EnumType)
+    )
 
 
 def is_lenient(t: Type) -> bool:

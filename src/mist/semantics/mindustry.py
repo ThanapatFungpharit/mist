@@ -30,6 +30,7 @@ from mist.instructions.set import Set
 from mist.instructions.unit import instructions as unit
 from mist.instructions.unit.model import BlockFlag
 from mist.semantics.types import (
+    BLOCK,
     BOOL,
     BUILDING,
     ITEM,
@@ -41,11 +42,19 @@ from mist.semantics.types import (
     UNIT_TYPE,
     EnumType,
     Prim,
+    StructType,
     Type,
 )
 
 PROPERTY = Prim("Property")
 """The type of ``@health`` and the other properties ``sensor`` reads."""
+
+SPOT = StructType("Spot")
+BUILTIN_STRUCTS: dict[str, dict[str, Type]] = {
+    "Spot": {"found": BOOL, "x": NUMBER, "y": NUMBER},
+}
+"""Predeclared structs: ``Spot`` is what ``locate_ore`` and
+``locate_damaged`` find (MINDUSTRY.md §2.2)."""
 
 TARGET = EnumType("Target")
 SORT = EnumType("Sort")
@@ -120,6 +129,30 @@ PROPERTIES: dict[str, Type] = {
 """What ``sensor`` gives for each property (MINDUSTRY.md W3)."""
 
 
+MATH_FUNCTIONS: dict[str, int] = {
+    **dict.fromkeys(("min", "max", "angle", "len"), 2),
+    **dict.fromkeys(
+        (
+            "abs",
+            "floor",
+            "ceil",
+            "sqrt",
+            "sin",
+            "cos",
+            "tan",
+            "asin",
+            "acos",
+            "atan",
+            "log",
+            "log10",
+        ),
+        1,
+    ),
+}
+"""Math functions and how many numbers each takes: MLOG's ``op`` of the
+same name, angles in degrees (SEMANTICS.md S18)."""
+
+
 def keyword(variant: str) -> str:
     """MLOG's keyword for a built-in enum variant: ``MaxHealth`` is
     ``maxHealth``."""
@@ -165,6 +198,7 @@ def _op(
         "s": STR,
         "u": UNIT_REF,
         "B": BUILDING,
+        "k": BLOCK,
         "i": ITEM,
         "t": UNIT_TYPE,
         "T": TARGET,
@@ -337,6 +371,49 @@ _TABLE = [
         UNIT,
         True,
         lambda d, o: [unit.ItemTake(o[1], o[2], o[3])],
+    ),
+    _op(
+        "Unit.locate_ore",
+        _U,
+        "ore:i",
+        SPOT,
+        True,
+        lambda d, o: [unit.ULocateOre(o[1], d[1], d[2], d[0])],
+    ),
+    _op(
+        "Unit.locate_damaged",
+        _U,
+        "",
+        SPOT,
+        True,
+        lambda d, o: [unit.ULocateDamaged(d[1], d[2], d[0], d[3])],
+        temps=1,
+    ),
+    _op(
+        "Unit.get_block",
+        _U,
+        "x:n y:n",
+        BLOCK,
+        True,
+        lambda d, o: [unit.GetBlock(o[1], o[2], d[0], d[1], d[2])],
+        temps=2,
+    ),
+    _op(
+        "Unit.get_building",
+        _U,
+        "x:n y:n",
+        BUILDING,
+        True,
+        lambda d, o: [unit.GetBlock(o[1], o[2], d[1], d[0], d[2])],
+        temps=2,
+    ),
+    _op(
+        "Unit.build",
+        _U,
+        "x:n y:n block:k rotation:n",
+        UNIT,
+        True,
+        lambda d, o: [unit.Build(o[1], o[2], o[3], o[4], 0)],
     ),
     _op("Unit.pay_drop", _U, "", UNIT, True, lambda d, o: [unit.PayDrop()]),
     _op("Unit.pay_take", _U, "units:b", UNIT, True, lambda d, o: [unit.PayTake(o[1])]),

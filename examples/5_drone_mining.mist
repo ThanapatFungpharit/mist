@@ -1,0 +1,25 @@
+// Autonomous drone mining.
+//
+// A poly mines the nearest ore of one item. When it is full, it flies to
+// a linked container and empties itself, then goes back to mining.
+
+link box = container1;
+
+let ore = @copper;     // polys can mine copper, lead, sand, coal and scrap
+
+ubind @poly as u {
+    let carried = u.sensor(@totalItems);
+    if carried >= u.sensor(@itemCapacity) then {
+        // Full: deliver.
+        let x = box.sensor(@x);
+        let y = box.sensor(@y);
+        u.approach(x, y, 2);
+        if u.within(x, y, 3) then { u.item_drop(box, carried); }
+    } else {
+        let spot = u.locate_ore(ore);
+        if spot.found then {
+            u.approach(spot.x, spot.y, 2);
+            u.mine(spot.x, spot.y);
+        }
+    }
+}

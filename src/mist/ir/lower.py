@@ -47,7 +47,7 @@ from mist.ir.nodes import (
     Value,
 )
 from mist.semantics.checker import Analysis, Binding, FunctionSig
-from mist.semantics.mindustry import Operation
+from mist.semantics.mindustry import MATH_FUNCTIONS, Operation
 from mist.semantics.types import (
     BOOL,
     BUILDING,
@@ -1042,9 +1042,14 @@ class _Lowerer:
             return []
         # MLOG gives a bool as 1 or 0, or null for a null unit or building:
         # `!= 0` makes it a bool (MINDUSTRY.md W3).
+        temps = [Value(NUMBER) for _ in range(op.temps)]
+        if isinstance(returns, StructType):
+            # One destination per field: `Spot` (MINDUSTRY.md §2.2).
+            fields = [Value(leaf.type) for leaf in self.leaves(returns)]
+            self.emit(Mindustry([*fields, *temps], op.name, operands, effect))
+            return list(fields)
         normalize = returns == BOOL and op.method != "within"
         result = Value(NUMBER if normalize else returns)
-        temps = [Value(NUMBER) for _ in range(op.temps)]
         self.emit(Mindustry([result, *temps], op.name, operands, effect))
         if normalize:
             return [self.op(OpKind.NOT_EQUAL, BOOL, result, Const(0, NUMBER))]
@@ -1111,6 +1116,9 @@ class _Lowerer:
         if name == "idiv":
             a, b = (self.scalar(x) for x in expr.args)
             return [self.op(OpKind.IDIV, NUMBER, a, b)]
+        if name in MATH_FUNCTIONS:
+            args = [self.scalar(x) for x in expr.args]
+            return [self.op(OpKind(name), NUMBER, *args)]
         raise LoweringError(f"built-in '{name}' can't be lowered yet")
 
 

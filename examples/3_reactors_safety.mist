@@ -1,0 +1,24 @@
+// Safety controller for many reactors.
+//
+// Goes through every linked block; each thorium reactor among them runs
+// only while its cryofluid tank is at least half full. Link as many
+// reactors as you like: nothing in the program names them.
+
+let minimum = 0.5;     // the least fraction of the cryofluid tank to run on
+
+let mut stopped = 0;
+let mut reactors = 0;
+for i in 0..@links do {
+    let b = getlink(i);
+    if b.sensor(@type) == @thorium-reactor then {
+        reactors += 1;
+        let safe = b.sensor(@cryofluid) >= b.sensor(@liquidCapacity) * minimum;
+        b.enable(safe);
+        if not safe then { stopped += 1; }
+    }
+}
+
+print(reactors);
+print(" reactors, ");
+print(stopped);
+print(" stopped for low cryofluid");

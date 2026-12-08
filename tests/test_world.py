@@ -488,3 +488,23 @@ def test_out_of_scope_is_reported_only_in_the_same_body():
     source = "func f() { ubind @poly as u { u.stop(); } } func g() { print(u); }"
     (error,) = check_source(source).errors
     assert "unknown name 'u'" in error.message
+
+
+def test_new_operations_check():
+    ok = """
+    link r = reactor1;
+    let t: Block = r.sensor(@type);
+    ubind @poly as u {
+        let k: UnitType = u.sensor(@type);
+        let s: Spot = u.locate_ore(@copper);
+        let d = u.locate_damaged();
+        if s.found and d.found and u == u and r != r then { u.move(s.x, d.y); }
+        let b: Building = u.get_building(1, 2);
+        if u.get_block(1, 2) == @conveyor then { u.build(1, 2, @titanium-conveyor, 0); }
+    }
+    """
+    assert check_source(ok).errors == []
+    (error,) = check_source("struct Spot { x: number }").errors
+    assert "built-in struct" in error.message
+    (error,) = check_source("let x = sin(1, 2);").errors
+    assert "takes 1 argument" in error.message

@@ -1,0 +1,25 @@
+// Building repair patrol.
+//
+// A poly circles a linked building. When a damaged building is within
+// reach of the patrol, the poly flies to it and shoots it with its
+// healing bolts until it is repaired, then goes back to circling.
+
+link post = vault1;    // the building to guard: link any building
+
+let radius = 8;        // patrol ring, in tiles
+let reach = 25;        // repair buildings this close to the post
+let speed = 30;        // patrol speed, degrees per second
+
+ubind @poly as u {
+    let px = post.sensor(@x);
+    let py = post.sensor(@y);
+    let damaged = u.locate_damaged();
+    if damaged.found and len(damaged.x - px, damaged.y - py) <= reach then {
+        u.approach(damaged.x, damaged.y, 4);
+        u.target(damaged.x, damaged.y, true);
+    } else {
+        u.target(px, py, false);
+        let a = @time / 1000 * speed;
+        u.move(px + radius * cos(a), py + radius * sin(a));
+    }
+}

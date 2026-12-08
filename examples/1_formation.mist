@@ -1,0 +1,37 @@
+// Multi-unit formation controller.
+//
+// Every poly circles the processor, evenly spaced on one ring that turns
+// slowly. `ubind @poly` hands out the polys in turn, so the program first
+// counts them (until the first comes round again), then places each.
+
+let radius = 6;        // tiles from the processor
+let speed = 20;        // degrees per second
+let most = 16;         // never take more than this many units
+
+// Count the polys: bind until the first one comes back.
+let mut count = 0;
+let mut first = @unit;
+let mut counting = true;
+while counting and count < most do {
+    ubind @poly as u {
+        if count > 0 and u == first then {
+            counting = false;
+        } else {
+            if count == 0 then { first = u; }
+            count += 1;
+        }
+    } else {
+        counting = false;   // no polys at all
+    }
+}
+
+// The first poly is bound again now, so the next bind gives the second:
+// it takes slot 1, and the first poly takes slot 0 last.
+let turn = @time / 1000 * speed;
+for i in 1..count + 1 do {
+    ubind @poly as u {
+        let slot = i % count;
+        let a = slot * 360 / count + turn;
+        u.move(@thisx + radius * cos(a), @thisy + radius * sin(a));
+    }
+}

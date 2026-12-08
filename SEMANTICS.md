@@ -97,7 +97,7 @@ Unit types and block types are added when the version tables arrive. An `@name` 
 | `not`                             | `bool`              | `bool`   |
 | `..`                              | `number`, `number`  | only in a `for` header (§3.4) |
 
-**Decision S5: equality.** `==` and `!=` require both operands to have the same type, which must be `number`, `bool`, `str`, an enum or a content type. Structs, arrays, `()` and references can't be compared in v1.
+**Decision S5: equality.** `==` and `!=` require both operands to have the same type, which must be `number`, `bool`, `str`, an enum, a content type, `Unit` or `Building`. Two units or buildings are equal when they are the same one, as MLOG's `equal` compares objects. Structs, arrays, `()` and references can't be compared in v1.
 
 `and` and `or` short-circuit: the right operand is evaluated only when needed.
 
@@ -253,6 +253,20 @@ Rules:
 
 `print` is the only function whose parameter accepts more than one type.
 
+**Decision S18: math functions.** Each is MLOG's `op` of the same name, one instruction, and takes and returns `number`s:
+
+| Function | MLOG |
+|----------|------|
+| `min(a, b)`, `max(a, b)` | `op min r a b`, `op max r a b` |
+| `angle(x, y)` | `op angle r x y`: the direction of (x, y), in degrees from 0 to 360 |
+| `len(x, y)` | `op len r x y`: the length of (x, y) |
+| `abs(x)`, `floor(x)`, `ceil(x)`, `sqrt(x)` | `op abs r x` and so on |
+| `sin(x)`, `cos(x)`, `tan(x)` | angles in degrees, as in MLOG |
+| `asin(x)`, `acos(x)`, `atan(x)` | results in degrees |
+| `log(x)`, `log10(x)` | natural and base-10 logarithms |
+
+A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding computes only `min`, `max`, `abs`, `floor`, `ceil` and `sqrt`, which are exact in Java's doubles. The game computes `angle` and `len` in floats, and the rest is left to run time too.
+
 ---
 
 ## 10. `match`
@@ -296,6 +310,7 @@ Rules:
 | S15 | Diagnostics                 | All errors, sorted by position, with cascades suppressed |
 | S16 | `public`                    | Accepted, no effect until modules exist |
 | S17 | Iterated arrays             | `for x in a` reads `a` in place, without a copy; changing `a` in the loop is an error |
+| S18 | Math functions              | `min`, `max`, `angle`, `len`, `abs`, `floor`, `ceil`, `sqrt`, trigonometry in degrees, `log`, `log10` |
 
 Not decisions, because DOCS.md specifies them:
 

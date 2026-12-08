@@ -177,6 +177,24 @@ class OpKind(StrEnum):
     NOT = "lnot"
     """Logical negation of a ``bool``. MLOG has no such ``op``; code
     generation chooses its encoding (I2)."""
+    # Math functions (SEMANTICS.md S18): MLOG's `op` of the same name.
+    # Angles are in degrees, as in MLOG.
+    MIN = "min"
+    MAX = "max"
+    ANGLE = "angle"
+    LEN = "len"
+    ABS = "abs"
+    FLOOR = "floor"
+    CEIL = "ceil"
+    SQRT = "sqrt"
+    SIN = "sin"
+    COS = "cos"
+    TAN = "tan"
+    ASIN = "asin"
+    ACOS = "acos"
+    ATAN = "atan"
+    LOG = "log"
+    LOG10 = "log10"
 
 
 class Cmp(StrEnum):

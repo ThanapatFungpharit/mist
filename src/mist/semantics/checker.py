@@ -18,13 +18,16 @@ from importlib import resources
 
 from mist.semantics.mindustry import (
     BUILTIN_ENUMS,
+    BUILTIN_STRUCTS,
     FUNCTIONS,
+    MATH_FUNCTIONS,
     METHODS,
     PROPERTIES,
     PROPERTY,
     Operation,
 )
 from mist.semantics.types import (
+    BLOCK,
     BOOL,
     BUILDING,
     BUILTIN_TYPES,
@@ -152,6 +155,15 @@ BUILTIN_FUNCTIONS: dict[str, FunctionSig] = {
     # `print` accepts any printable type; its parameter is checked specially.
     PRINT: FunctionSig(PRINT, (("value", ERROR),), UNIT, None),
     "idiv": FunctionSig("idiv", (("a", NUMBER), ("b", NUMBER)), NUMBER, None),
+    **{
+        name: FunctionSig(
+            name,
+            (("a", NUMBER), ("b", NUMBER)) if arity == 2 else (("x", NUMBER),),
+            NUMBER,
+            None,
+        )
+        for name, arity in MATH_FUNCTIONS.items()
+    },
 }
 
 _ARITHMETIC = {
@@ -294,6 +306,9 @@ class Checker:
         for name, variants in BUILTIN_ENUMS.items():
             node = ast.Enum(name=name, variants=variants, span=self.program.span)
             r.enums[name] = EnumInfo(name, variants, node)
+        for name, fields in BUILTIN_STRUCTS.items():
+            node = ast.Struct(name=name, span=self.program.span)
+            r.structs[name] = StructInfo(name, dict(fields), node)
         blocks: set[str] = set()
         for node in self.program.body:
             if not isinstance(node, ast.Link):
@@ -312,6 +327,8 @@ class Checker:
             if isinstance(node, (ast.Struct, ast.Enum)):
                 if node.name in BUILTIN_ENUMS:
                     self.error(f"'{node.name}' is a built-in enum", node.span)
+                elif node.name in BUILTIN_STRUCTS:
+                    self.error(f"'{node.name}' is a built-in struct", node.span)
                 elif node.name in BUILTIN_TYPES or node.name == "Array":
                     self.error(f"'{node.name}' is a built-in type", node.span)
                 elif node.name in type_names:
@@ -1242,7 +1259,7 @@ class Checker:
                 expr.span,
             )
         if op.method == "sensor":
-            return self._sensed(expr)
+            return self._sensed(expr, receiver)
         for arg, (_, expected) in zip(expr.args, op.params, strict=False):
             # Radar filters and the like are MLOG keywords: constants.
             if isinstance(expected, EnumType) and not (
@@ -1257,11 +1274,15 @@ class Checker:
             self._expr(arg)
         return op.returns
 
-    def _sensed(self, expr: ast.Call) -> Type:
+    def _sensed(self, expr: ast.Call, receiver: Type | None) -> Type:
         """``sensor`` takes a constant, which sets the type (MINDUSTRY.md W3)."""
         if len(expr.args) != 1:
             return ERROR
         (arg,) = expr.args
+        if isinstance(arg, ast.ConstantLit) and arg.name == "type":
+            # A building's block, or a unit's type.
+            self._record(arg, PROPERTY)
+            return UNIT_TYPE if receiver == UNIT_REF else BLOCK
         if isinstance(arg, ast.ConstantLit) and arg.name in PROPERTIES:
             self._record(arg, PROPERTY)
             return PROPERTIES[arg.name]

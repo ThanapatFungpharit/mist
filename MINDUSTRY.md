@@ -67,8 +67,13 @@ Every operation compiles to the MLOG instruction it names, so its cost stays vis
 | `u.within(x, y, radius)`                       | `ucontrol within x y radius r`                 | `bool`  |
 | `u.radar(t1, t2, t3: Target, s: Sort, order)`  | `uradar t1 t2 t3 s 0 order r`                  | `Unit`  |
 | `u.locate(g: Group, enemy: bool)`              | `ulocate building g enemy @copper x y found r` | `Building` |
+| `u.locate_ore(ore: Item)`                      | `ulocate ore core true ore x y found building` | `Spot`  |
+| `u.locate_damaged()`                           | `ulocate damaged core true @copper x y found b` | `Spot` |
+| `u.get_block(x, y)`                            | `ucontrol getBlock x y r b floor`              | `Block` |
+| `u.get_building(x, y)`                         | `ucontrol getBlock x y type r floor`           | `Building` |
+| `u.build(x, y, block: Block, rotation)`        | `ucontrol build x y block rotation 0`          | `()`    |
 
-`number` parameters are left untyped above. `locate` gives `null` when nothing is found; finding ore and spawn points, whose answer is a position, waits for tuples or built-in structs.
+`number` parameters are left untyped above. `locate` gives `null` when nothing is found. A position is a predeclared struct, `struct Spot { found: bool, x: number, y: number }`, in tiles: `found` is false when nothing was found. `get_block` and `build` work only near the unit, as in the game.
 
 Every unit method except `sensor` binds its unit (§4), which changes `@unit`, so even `within`, `radar` and `locate` count as **writing** the world: optimization must neither remove nor reorder them.
 
@@ -102,6 +107,7 @@ Drawing commands go to the processor's one draw buffer, not to a display; `scree
 | `@firstItem`                                                 | `Item`      |
 | `@team`                                                      | `Team`      |
 | `@name`                                                      | `str`       |
+| `@type`                                                      | `Block` for a building, `UnitType` for a unit |
 
 A `bool` property reads MLOG's 1 or 0, which is how `bool` is encoded (IR.md I2), but sensing a `null` unit or building gives `null`, and a `bool` must be true or false. So a `bool` `sensor` is followed by `op notEqual r r 0`, which makes `null` false. Properties are constants of their own type, `Property`, usable only as `sensor`'s argument.
 
