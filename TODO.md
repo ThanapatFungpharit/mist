@@ -76,7 +76,7 @@ Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confir
 - [x] Arrays: scalarized processor variables strategy.
 - [x] Arrays: Memory Cell / Memory Bank strategy (numbers only; 64 / 512 capacity).
 - [ ] Arrays: dynamically keyed processor variables strategy (§5.5):
-  - [ ] Declare every possible key via `draw` operands (up to 6 per `draw triangle`). The names are computed; emitting the `draw`s is code generation (§9).
+  - [x] Declare every possible key via `draw` operands (up to 6 per `draw triangle`), emitted by code generation (CODEGEN.md §8).
   - [x] Derive keys with `lookup` + `sensor @name`.
   - [ ] Load per-category index-to-name tables from the target game version, not hard-coded. The loader and a seeded table exist; the table is unconfirmed and has no blocks or unit types yet (STORAGE.md §8.1).
   - [x] Share a category between *k* arrays via `index = k·i + j`.
@@ -100,7 +100,7 @@ Spec: [CALLS.md](CALLS.md).
 
 ## 9. Code Generation & Validation (§7.1 steps 10–12, §7.4)
 Spec: [CODEGEN.md](CODEGEN.md).
-- [ ] Resource and instruction-cost analysis. The report gives lines per function, inlining, memory blocks, content categories and the stack (CODEGEN.md G6); an estimate of instructions executed is still missing.
+- [x] Resource and instruction-cost analysis. The report gives lines and an estimate of instructions executed per function, inlining, memory blocks, content categories and the stack (CODEGEN.md G6).
 - [x] IR-to-MLOG code generation.
 - [x] Temporary variable allocation.
 - [x] Label generation and resolution to line numbers.
@@ -115,12 +115,12 @@ Spec: [CODEGEN.md](CODEGEN.md).
 
 ## 11. Testing
 - [x] Lexer and parser tests.
-- [ ] Semantic analysis tests (types, ownership, borrowing, exhaustiveness).
-- [ ] IR and optimization tests.
-- [ ] Storage-strategy tests.
-- [ ] Call-lowering tests (inline, by address, tail calls, stack).
-- [ ] Code generation tests.
-- [ ] Validate generated MLOG programs (in game or with a simulator).
+- [x] Semantic analysis tests (types, ownership, borrowing, exhaustiveness).
+- [x] IR and optimization tests.
+- [x] Storage-strategy tests.
+- [x] Call-lowering tests (inline, by address, tail calls, stack).
+- [x] Code generation tests.
+- [x] Validate generated MLOG programs (in game or with a simulator). With the emulator (CODEGEN.md §9); the in-game behaviors it assumes are listed in STORAGE.md §8 and CODEGEN.md §9.1.
 
 ## Open Design Decisions (§11)
 - [ ] String ownership and representation.
