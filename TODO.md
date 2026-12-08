@@ -59,13 +59,13 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 ## 6. Optimization (§8)
 - [x] Constant folding and propagation.
 - [x] Dead-code elimination.
-- [ ] Common subexpression elimination.
+- [x] Common subexpression elimination.
 - [x] Copy propagation.
 - [x] Control-flow / jump simplification.
-- [ ] Loop optimization and strength reduction.
-- [ ] Load/store elimination, using borrow/aliasing information (§4.4).
-- [ ] Dynamic-key reuse.
-- [ ] Numeric range analysis.
+- [x] Loop optimization and strength reduction.
+- [x] Load/store elimination, using borrow/aliasing information (§4.4).
+- [x] Dynamic-key reuse.
+- [x] Numeric range analysis.
 
 ## 7. Storage Model (§5, §8.3)
 - [ ] Map source bindings to generated MLOG names; never emit source names as-is (§5.1).

@@ -83,8 +83,8 @@ These work on SSA values and are standard. The IR's SSA form (I1) makes each one
 
 - **Sparse conditional constant propagation** (Wegman and Zadeck) combines constant propagation and folding with branch folding. A branch whose condition becomes constant loses its dead edge, and code reachable only through dead edges is never considered, so a constant computed on one side of an `if` doesn't block folding on the other.
 - **Copy propagation** replaces each `v = copy x` by `x` and removes trivial block parameters, the same cleanup lowering does once (IR.md §8).
-- **Global value numbering** finds pure operations computed twice, where the first dominates the second, and reuses the first result. It covers `op` and `pure` Mindustry operations, and `elem` (§4.3).
-- **Dead-code elimination** removes instructions whose results are unused and that have no other effect: `copy`, `op`, `elem`, `load`, `pure` and `reads` Mindustry operations, and calls to functions without world effects that change no array (§4.2). Unused block parameters are removed with their jump arguments.
+- **Global value numbering** finds pure operations computed twice, where the first dominates the second, and reuses the first result. It covers `op` (with the operands of commutative operators in a fixed order), `pure` Mindustry operations, and `elem` (§4.3). It never merges a `load`, a `reads` operation such as `builtin(@unit)`, or a call. The merged value keeps the range of the first definition: the second one's range may rest on branch conditions that only hold where it was computed (§7).
+- **Dead-code elimination** removes instructions whose results are unused and that have no other effect: `copy`, `op`, `elem` proven in range, `load`, `pure` and `reads` Mindustry operations, and calls whose summary (§4.2) says the callee has no world effects, changes no array and always comes back. Unused block parameters are removed with their jump arguments.
 
 ---
 
@@ -99,9 +99,15 @@ The aliasing rules of IR.md §4.1 decide when two accesses touch the same elemen
 - **Store-to-load forwarding.** A `load` that must read what a dominating `store` wrote, with no possibly aliasing store or call in between, is replaced by the stored value.
 - **Redundant loads.** A second `load` of an element that must hold the same value as at a dominating `load` reuses that load's result.
 - **Dead stores.** A `store` that is overwritten before anything could read it is removed.
-- **Dead arrays.** An array that is never read, returned, copied from or passed to a call has all its stores removed.
+- **Dead arrays.** An array that is never read, returned, copied from or passed to a call, and isn't a parameter, has all its stores removed.
 
-Across control flow, these use a forward data-flow analysis of "available element values", killed by stores that may alias and by calls that may write the array (§4.2).
+Forwarding and redundant loads use a forward data-flow analysis of "available element values", killed by stores that may alias, by a `copy_array` into the array, and by calls that may write the array (§4.2). An element is named by its array and its indices, constants truncated, so two `elem`s that select the same element agree even when neither dominates the other. Two indices are known to differ when they are different constants or their ranges (§7) don't overlap once truncated. Where control flow joins, an element stays available only with the same value on every incoming path; no block parameter is added to merge different values, since that would add a `set` per edge.
+
+As built, **dead stores are found within a block**: a store followed in its block by a store to the same element, with no load that may alias, no `copy_array` from the array and no call given the array in between. Block merging (§6) makes blocks long, so this covers straight-line code. A store whose only overwrite is in another block is kept.
+
+A removed `store` leaves its `elem` behind, so its bounds check still runs; dead-code elimination removes the `elem` only if it is proven in range.
+
+**For storage selection (TODO §7).** Forwarding relies on IR.md §4.1: a `load` sees exactly the value stored. A `number` element may hold `null`, for example after `a[0] = 1 / 0`, and the forwarded value prints `null`. If a Memory Cell reads a stored `null` back as `0` (not confirmed in game), an array that may hold `null` must not be put in a memory block, or every load would have to come from storage.
 
 ### 4.2 Calls
 
@@ -109,10 +115,15 @@ A call reads and writes only what its arguments give it (IR.md §6, exclusivity)
 
 **Decision O6: per-function summaries, computed from the bodies.** Before optimizing, each function gets a summary:
 
-- which of its array parameters it may write: by a `store`, a `copy_array` into it, or by passing it to a call that may write it; and
-- whether it has world effects (already recorded, IR.md I6).
+- which of its array parameters it may write: by a `store`, a `copy_array` into it, or by passing it to a call that may write it;
+- whether it has world effects (already recorded, IR.md I6); and
+- **whether a call to it might not come back normally**: it contains an `elem` not proven in range, which may `stop` the program (IR.md §4.2), or a loop, which may run forever, or it calls a function that might not come back, itself included.
 
-Summaries are computed bottom-up over the call graph, iterating to a fixed point for recursive functions. A call kills available values only for the arrays its callee may write. This is more precise than the declared `&` or `&mut`: a function that takes `&mut a` but only reads it doesn't kill anything.
+Summaries are computed over the call graph to a fixed point. The written parameters start empty and grow; "might not come back" starts true and shrinks, so a function on a cycle of the call graph keeps it, since recursion might never end. A call kills available values only for the arrays its callee may write. This is more precise than the declared `&` or `&mut`: a function that takes `&mut a` but only reads it doesn't kill anything.
+
+**Decision O11: a call is removed only if it surely comes back.** A call whose results are unused, to a function with no world effects that writes no array, may still `stop` the program or never return. Removing it would let the code after it run, such as a `print`. So dead-code elimination removes a call only when its summary also says it comes back.
+
+Each function is optimized with the summaries of the others as they are at that point. A summary from unoptimized code is still sound, only less precise: optimization removes stores and proves indices in range, it never adds them.
 
 ### 4.3 Dynamic-key reuse
 
@@ -127,16 +138,25 @@ Two points keep this sound:
 
 ## 5. Loops
 
-Loops are found from the dominator tree: a back edge is a jump to a block that dominates its source. Each loop gets a **preheader**, a block that is the loop header's only predecessor from outside the loop, created if needed. Creating it adds a block, not an instruction.
+Loops are found from the dominator tree: a back edge is a jump to a block that dominates its source. A loop's **preheader** is the loop header's only predecessor from outside the loop, ending in a `jump` to the header.
+
+As built, **a preheader is never created**: a loop without one is left alone. `while` and `for` lowering always produce one. A preheader created with nothing to move into it would be an empty block that only jumps on, which control-flow simplification (§6) removes, and the next round would create it again: the passes would never reach a fixed point (O3).
 
 **Decision O7: loop-invariant code motion with care for traps.** An instruction whose operands are all defined outside the loop is moved to the preheader when:
 
 - it is pure (`op`, `copy`, `pure` Mindustry operation); or
-- it is an `elem` or a `load`, and either it runs on every iteration that reaches the loop's exits (it dominates them) or range analysis proves its indices in bounds. An `elem` may `stop` the program when its index is out of range (IR.md §4.2), so it can't be moved to a place where it runs although the loop body wouldn't have run it. A `load` can't move above a `store` or call in the loop that may write the same array.
+- it is an `elem` whose indices range analysis proves in bounds **at the preheader**; or
+- it is a `load` of an `elem` defined outside the loop or moved out of it, and no `store`, `copy_array` or call in the loop may write the array.
+
+An `elem` may `stop` the program when its index is out of range (IR.md §4.2), so it can't be moved to a place where it runs although the loop body wouldn't have run it. As built, this is narrower than "it dominates the loop's exits": an `elem` that dominates the exits could still stop the program *after* a `print` earlier in the same iteration, and moving it would stop the program before the `print`. A moved `elem` is marked unchecked.
+
+A moved value loses its range. Its range may rest on branch conditions that held where it was (§7), such as the loop test, and not in the preheader. Range analysis computes a new one in the next round.
 
 A `while` or `for` body may run zero times. A hoisted instruction then runs once although it wasn't needed. That costs one executed instruction once, against saving one per iteration, which is accepted.
 
 **Decision O8: strength reduction only where it removes instructions.** Because every `op` costs one instruction (O2), the useful case is an **induction variable** whose multiply can be replaced by an add that is already there or that replaces several instructions. For example, `j = i * 3` in a loop over `i` becomes its own variable stepped by `+ 3`, which only pays if the multiply disappears and no new instruction is added per iteration, such as when `i` itself is then dead. Each candidate is checked against the instruction count before and after.
+
+As built, one case is handled, where the count always drops by one: a loop counter `i` that starts at an integer constant and steps by an integer constant, used only by its own step, by one `mul i, c` with an integer constant `c`, and by branches comparing it with integer constants. `i` is replaced by `j = i · c`: it starts at `start · c`, steps by `step · c`, and each test `i < n` becomes `j < n · c`, the comparison flipped when `c` is negative. Every number involved must be an integer of at most 2⁵³, using the range of `i`, so the products are exact and each test keeps its outcome. So `for i in 0..10 do { print(i * 3); }` loses its multiply. A counter also used elsewhere, such as an array index, is left alone.
 
 ---
 
@@ -157,10 +177,20 @@ These remove the jump-only blocks lowering leaves (IR.md §8). The final instruc
 
 **Decision O10: interval analysis on SSA values, with branch refinement.**
 
-- Each `number` value gets an interval `[lo, hi]` and an integer flag, as in IR.md I8. Constants, seeded ranges and the operators give intervals; block parameters join the intervals of their incoming arguments. At loop headers, an interval that keeps growing is **widened** to infinity, so the analysis always ends.
+- Each `number` value gets an interval `[lo, hi]` and an integer flag, as in IR.md I8. Constants, seeded ranges and the operators give intervals; block parameters join the intervals of their incoming arguments. At loop headers, an interval that keeps growing is **widened**, so the analysis always ends.
 - Because SSA values have one range everywhere (I8), facts learned from a branch, such as `i < n` in a loop body, aren't stored on the value. Instead, a query asks for **the range of a value in a block**, and intersects the stored range with the conditions of the branches that dominate the block. `for i in 0..N` then gives `i` the range `[0, N − 1]` in the body.
 - Ranges are used to remove bounds checks (IR.md §4.2), to allow loop-invariant motion of `elem` (O7), and by storage selection (TODO §7).
 - Every arithmetic rule respects §2: a result that might be `null` (a division by a range containing 0, an overflow, `pow` of a negative base) has no range. A value with a range is therefore known not to be `null`.
+
+As built:
+
+- **A range is never infinite.** An operation whose bound would be infinite gets no range, since MLOG would hold `null`. So `x = x * 2` in a loop has no range, and `x + 0` stays (O4).
+- **Operations see the ranges of their operands in their own block.** `i + 1` in the body of `while i < 10` gets `[1, 10]`, so the counter's range at the header converges to `[0, 10]` with no widening. A stored range is therefore true where the value is defined; a pass that moves an instruction to another block clears its range (O7).
+- **Only a value that can't be `null` is narrowed by a branch.** `null < 10` holds, since `null` reads as `0`, so a test proves nothing about a value without a range, such as a parameter. `equal` and `notEqual` don't narrow, because of their tolerance.
+- **Widening uses thresholds.** After a parameter's range has grown twice, a growing bound jumps to the next constant the function compares or computes with (each constant `c` gives `c`, `c ± 1`, `⌊c⌋` and `⌈c⌉`), and past the last one the value gets no range.
+- **Ranges already on values stay true**, such as those lowering seeds on `for` counters (I8). Each result is intersected with them, so a pass only ever narrows a range, and reports a change only when it does.
+- Bitwise results are always finite integers, `null` reading as `0`, so they always have a range: `[−2⁶³, 2⁶³]`, or `[0, c]` for `and` with an operand in `[0, c]`.
+- An `elem` whose indices are proven in range in its block is marked **unchecked** (IR.md §4.2): code generation emits no bounds test for it, and dead-code elimination may remove it.
 
 ---
 
@@ -172,9 +202,10 @@ These remove the jump-only blocks lowering leaves (IR.md §8). The final instruc
 | O2  | Cost model               | Every `op` is one MLOG instruction; rewrites pay only by removing instructions    |
 | O3  | Pass structure           | Passes run to a fixed point; the verifier runs after each pass in tests          |
 | O4  | Constant folding         | Fold with MLOG's confirmed semantics (§2); never fold a result that would be `null`; `x + 0` and `x * 1` only for values proven non-`null` |
-| O5  | Load/store elimination   | Forwarding, redundant loads, dead stores and dead arrays, on the IR aliasing rules |
-| O6  | Calls                    | Per-function summaries of which array parameters a function writes, from its body |
-| O7  | Loop-invariant motion    | Hoist pure code; hoist `elem`/`load` only when it would run anyway or its indices are proven in range |
-| O8  | Strength reduction       | Only for induction variables, and only when the instruction count drops          |
+| O5  | Load/store elimination   | Forwarding, redundant loads, dead stores (within a block) and dead arrays, on the IR aliasing rules |
+| O6  | Calls                    | Per-function summaries of which array parameters a function writes and whether a call to it might not come back, from its body |
+| O7  | Loop-invariant motion    | Only with an existing preheader; hoist pure code; hoist `elem` only when its indices are proven in range at the preheader, `load` when the loop writes nothing to its array |
+| O8  | Strength reduction       | Only for induction variables, and only when the instruction count drops; built for a counter used by one multiply and constant tests |
 | O9  | Control flow             | Branch folding, jump threading, block merging, unreachable-block removal          |
-| O10 | Range analysis           | Intervals on SSA values, widening at loops, branch refinement by query           |
+| O10 | Range analysis           | Finite intervals on SSA values, widening with thresholds, branch refinement by query; proven `elem`s marked unchecked |
+| O11 | Removing calls           | Only when the summary says the call has no effect and surely comes back          |

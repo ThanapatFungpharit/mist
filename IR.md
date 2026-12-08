@@ -109,7 +109,7 @@ Optimizations such as load/store elimination (TODO §6) need to know when two ac
 - The index is a `number`. It is **truncated toward zero** to an integer before use, which is what MLOG's `read` and `write` do with a fractional memory address. Every storage strategy must give the same answer, so a strategy that selects among variables, or derives a key with `lookup`, applies the same truncation.
 - After truncation, each index must be in `0 ≤ i < N` for its dimension.
 - **Constant indices are checked by the checker** (SEMANTICS §3.7). An out-of-range constant index never reaches the IR.
-- **Other indices get a run-time check** where needed. If range analysis (§7) can't prove the index is in range, lowering to MLOG inserts a test before the access that executes `stop` when it fails. This matches the stack-overflow rule in DOCS §7.3: the failure is visible instead of reading or writing some other variable or memory slot. The check is attached to `elem`, so it runs once even when the element is both read and written.
+- **Other indices get a run-time check** where needed. If range analysis (§7) can't prove the index is in range, lowering to MLOG inserts a test before the access that executes `stop` when it fails. An `elem` that range analysis proves in range is marked **unchecked** (printed `elem a[i] unchecked`) and gets no test. This matches the stack-overflow rule in DOCS §7.3: the failure is visible instead of reading or writing some other variable or memory slot. The check is attached to `elem`, so it runs once even when the element is both read and written.
 - `for x in arr` and other compiler-generated indices carry a range that proves them in bounds, so they never need the check.
 
 ### 4.3 Whole-array operations
@@ -230,7 +230,7 @@ This section plans how each AST construct is lowered. It follows the checker's `
 
 - A **printer** to a stable text format, used by golden tests, as the AST has `sexpr`.
 - A **verifier**, run in tests after lowering and later after every pass. It checks that every block ends in one terminator, every jump passes the right number and types of arguments, every value is defined before its uses (by dominance), and no `elem` survives storage selection.
-- A **reference interpreter** with MLOG's numeric semantics (OPTIMIZE.md §2). It runs the entry function once and records what it prints. Tests run every program before and after optimization and require the same output, so a pass that changes behaviour is caught even when it leaves the IR structurally valid.
+- A **reference interpreter** with MLOG's numeric semantics (OPTIMIZE.md §2). It runs the entry function once and records what it prints. Tests run every program before and after optimization and require the same output, so a pass that changes behaviour is caught even when it leaves the IR structurally valid. It also fails, as a compiler bug, when a value leaves its range (I8) or an unchecked `elem` gets an index out of range, so a wrong range is caught too.
 
 ---
 
