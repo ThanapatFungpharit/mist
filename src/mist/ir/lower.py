@@ -48,6 +48,7 @@ from mist.ir.nodes import (
 from mist.semantics.checker import Analysis, Binding, FunctionSig
 from mist.semantics.types import (
     BOOL,
+    CONTENT_TYPES,
     NUMBER,
     STR,
     UNIT,
@@ -60,6 +61,16 @@ from mist.semantics.types import (
 )
 from mist.syntax import ast
 from mist.syntax.ast import AssignOp, BinaryOp, UnaryOp
+
+_FIXED_BUILTINS = frozenset({"this", "thisx", "thisy", "ipt"})
+"""Built-in variables that don't change while a processor runs."""
+
+
+def is_fixed(symbol: Symbol) -> bool:
+    """Whether ``symbol`` names the same value for the whole run: content,
+    teams and a few built-ins. Others, such as ``@unit`` (changed by
+    ``ubind``) and ``@time``, are read with a ``reads`` operation."""
+    return symbol.type in CONTENT_TYPES or symbol.name in _FIXED_BUILTINS
 
 
 class LoweringError(Exception):
@@ -628,7 +639,14 @@ class _Lowerer:
             case ast.UnitLit():
                 return []
             case ast.ConstantLit(name=name):
-                return [Symbol(name, self.type_of(expr))]
+                symbol = Symbol(name, self.type_of(expr))
+                if is_fixed(symbol):
+                    return [symbol]
+                # A built-in that changes while the program runs, such as
+                # @unit or @time: read it once, here.
+                v = Value(symbol.type)
+                self.emit(Mindustry([v], "builtin", [symbol], Effect.READS))
+                return [v]
             case ast.EnumVariant(enum=enum, variant=variant):
                 return [Const(variant, EnumType(enum))]
             case ast.Name() | ast.FieldAccess() | ast.Index():

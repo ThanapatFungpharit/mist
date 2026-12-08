@@ -341,3 +341,16 @@ def test_unary_operators_use_mlog_names():
     text = function("func f(x: number, b: bool) { print(~x); print(not b); }", "f")
     assert "= not x.0" in text  # MLOG's bitwise `op not r a 0`
     assert "= lnot b.1" in text  # logical not, which MLOG lacks
+
+
+def test_changing_builtins_are_read_once():
+    # @unit changes with `ubind`: `u` keeps the value it had when read.
+    text = function("let u = @unit; print(u); print(u);")
+    assert "u.0: Unit = mindustry builtin(@unit) reads" in text
+    assert text.count("print(u.0)") == 2
+
+
+def test_fixed_constants_stay_operands():
+    text = function("let c = @copper; let t = @this; print(c); print(t);")
+    assert "print(@copper)" in text
+    assert "print(@this)" in text
