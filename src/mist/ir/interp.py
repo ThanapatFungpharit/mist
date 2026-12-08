@@ -225,6 +225,54 @@ def show(x: object) -> str:
     return str(x)
 
 
+def _java_round(x: float) -> int:
+    """Java's ``Math.round``: half up, clamped to a ``long``."""
+    if math.isnan(x):
+        return 0
+    if x >= 2.0**63:
+        return 2**63 - 1
+    if x <= -(2.0**63):
+        return -(2**63)
+    return math.floor(x + 0.5)
+
+
+def _java_double(x: float) -> str:
+    """Java's ``Double.toString``: plain decimals from 10^-3 to 10^7,
+    computerized scientific notation (``1.0E-4``) outside."""
+    if math.isnan(x):
+        return "NaN"
+    if math.isinf(x):
+        return "Infinity" if x > 0 else "-Infinity"
+    if x == 0:
+        return "-0.0" if math.copysign(1, x) < 0 else "0.0"
+    if 1e-3 <= abs(x) < 1e7:
+        s = repr(x)
+        return s if "." in s else s + ".0"
+    from decimal import Decimal
+
+    _, digits, exp = Decimal(repr(abs(x))).as_tuple()
+    text = "".join(map(str, digits)).rstrip("0") or "0"
+    assert isinstance(exp, int)
+    power = exp + len(digits) - 1
+    mantissa = text[0] + "." + (text[1:] or "0")
+    return ("-" if x < 0 else "") + f"{mantissa}E{power}"
+
+
+def mlog_text(x: object) -> str:
+    """What MLOG's ``print`` appends for ``x`` (``LExecutor.PrintI``): a
+    number within 0.00001 of an integer as that integer, other numbers as
+    Java prints a ``double``, objects as before."""
+    if isinstance(x, bool):
+        x = 1.0 if x else 0.0
+    if isinstance(x, (int, float)):
+        v = float(x)
+        r = _java_round(v)
+        if abs(v - r) < 0.00001:
+            return str(r)
+        return _java_double(v)
+    return show(x)
+
+
 class _Interpreter:
     def __init__(
         self,
@@ -368,7 +416,12 @@ class _Interpreter:
                 return out[token]
             if token == "@unit":
                 return self.world.bound
-            return token if token.startswith("@") else None
+            if token.startswith("@"):
+                return token
+            try:
+                return float(token)
+            except ValueError:
+                return None
 
         names = [Var(f"_d{k}") for k in range(1 + op.temps)]
         if op.binds:
@@ -381,7 +434,8 @@ class _Interpreter:
             else:
                 assert self.world.execute(t, get, out.__setitem__), t
         for k, d in enumerate(dests):
-            frame.values[d] = out.get(f"_d{k}")
+            x = out.get(f"_d{k}")
+            frame.values[d] = bool(_num(x)) if d.type == BOOL else x
 
     # Physical storage, after storage selection (STORAGE.md).
 
@@ -600,7 +654,9 @@ class _Interpreter:
                     value = 1.0 if value else 0.0
                 elif self.mlog_print and value is not None and isinstance(t, EnumType):
                     value = float(self.program.enums[t.name].index(str(value)))
-                self.printed.append(show(value))
+                self.printed.append(
+                    mlog_text(value) if self.mlog_print else show(value)
+                )
             case Mindustry(dests=[d], name="builtin", args=[Symbol(name="unit")]):
                 frame.values[d] = self.world.bound
             case Mindustry(dests=[d], name="builtin", args=[Symbol(name=name)]):

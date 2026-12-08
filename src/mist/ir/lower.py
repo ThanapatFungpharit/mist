@@ -995,7 +995,7 @@ class _Lowerer:
             return []
         # MLOG gives a bool as 1 or 0, or null for a null unit or building:
         # `!= 0` makes it a bool (MINDUSTRY.md W3).
-        normalize = returns == BOOL
+        normalize = returns == BOOL and op.method != "within"
         result = Value(NUMBER if normalize else returns)
         temps = [Value(NUMBER) for _ in range(op.temps)]
         self.emit(Mindustry([result, *temps], op.name, operands, effect))

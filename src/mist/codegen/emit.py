@@ -721,8 +721,15 @@ class _Emitter:
                 operands.append(self.operand(a))
         names = [self.var(d) if self.named(d) else self.temp() for d in dests]
         names += [self.temp() for _ in range(1 + op.temps - len(names))]
+        result = names[0]
+        if op.method == "within" and result in operands:
+            # The result starts at 0 before the operands are read: give it
+            # a temporary, so that it can't overwrite one of them.
+            names[0] = self.temp()
         for instruction in op.build(names, operands):
             self.emit(instruction)
+        if names[0] != result:
+            self.emit(Set(result, names[0]))
         if op.name == "ubind":
             self.bound = names[0] if self.named(dests[0]) else None
         elif op.method == "unbind" or self.bound in names:

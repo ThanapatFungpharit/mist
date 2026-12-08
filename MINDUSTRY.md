@@ -138,13 +138,26 @@ The tests compare the logs as well as what was printed.
 ### 5.2 In-game tests
 
 - `read r processor2 "x"` and `write v processor2 "x"`: does a processor reach another's variables by name?
-- `ubind` on a unit value that came from `radar`: does it bind that unit?
+- `ubind` on a unit value that came from `radar`: does it bind that unit? **Answered by the game's source** (§5.3): yes, if the unit is on the processor's team and logic can control its type; otherwise `@unit` becomes `null`.
 
-### 5.3 As built
+### 5.3 Checked against the game's source
+
+`LExecutor.java` and `LParser.java` (v8) settle these:
+
+- **Restarting**: past the last line, or after `end`, the counter goes back to 0, and a jump past the end does the same. CODEGEN.md G8 relies on this.
+- **Binding**: `ubind <type>` takes that type's units in turn. With none, or when the rules forbid unit control, `@unit` is `null`; with a unit value, it binds that unit (§5.2).
+- **`within`** writes 1 or 0, but only when a unit is bound: hence `set r 0` first (§5.4). `ulocate` with no unit sets only `found`; the building output keeps its old value.
+- **Sensing**: `sensor @dead` of `null` is 1; any other property of `null` is `null`. The world model now gives both.
+- **Printing** (`PrintI`): a number within 0.00001 of an integer prints as that integer; any other number prints as Java's `Double.toString` (`1.23456785E7`, `1.0E-4`). The interpreter (in MLOG mode) and the emulator now print the same way (`mist.ir.interp.mlog_text`).
+- **Buffers**: `print` stops adding text at 400 characters and `draw` stops at 256 commands, silently, as §6 assumed.
+- **Size**: the parser reads at most 1,000 instructions and ignores the rest, silently. Labels and `#` comments don't count. A line has at most 16 tokens, and an instruction it can't read becomes a no-op without an error.
+- **Building control**: `control` only acts on a building linked to the processor. `enable`, `shoot` and `configure` on a building found by `ulocate`, `radar` or sensing do nothing.
+
+### 5.4 As built
 
 - **Front end**: `link` is a keyword. The checker puts the links in a scope outside every function's, as immutable `Building` bindings of kind `link`; flow analysis treats them as always assigned. A method call is a call whose callee is a field access on a `Building` or `Unit`; any other receiver keeps the old error, "only named functions can be called". Declaring a function named like an operation (`wait`) or an enum named `Target`, `Sort` or `Group` is an error.
 - **Unit types**: `@poly`, `@mono` and the other unit types are now `UnitType` constants in `constants.json`, as are the blocks (`Block`). Both match the v8 table read in game (STORAGE.md §8.1).
-- **Bools**: a `bool` sensor and `within` lower to the instruction into a number, then `op notEqual r r 0`, so a `null` unit or building gives `false`.
+- **Bools**: a `bool` sensor lowers to the instruction into a number, then `op notEqual r r 0`, so a `null` unit or building gives `false`. `within` is different: with no unit bound, MLOG leaves its result unchanged. So it is written `set r 0` then `ucontrol within x y radius r`, and its 0 or 1 is a `bool` as is. Variable naming keeps `r` apart from `x`, `y` and `radius`, which `set r 0` would otherwise overwrite before they are read.
 - **`locate`**: `ulocate building <group> <enemy> @copper x y found result`. The ore operand is a placeholder that `building` ignores, and the three outputs other than the building go to temporaries nothing reads.
 - **Binding (W5)**: code generation tracks the variable that names the bound unit. A block with one predecessor starts with that predecessor's binding, unless the edge's copies write the variable; any other block starts with none. While a unit is bound, a read of the variable that names it reads `@unit` instead, and a `set v @unit` that nothing then reads is left out. It forgets the binding at a call, a `save` or a `restore`, after `unbind`, and when an instruction writes that variable. The interpreter binds each unit method's receiver in the world model, so a missing `ubind` shows in the log as the wrong unit. A test removes the `ubind`s from generated code and checks that the comparison fails.
 - **Stand-ins** (§5.1): the emulator reads an unassigned name ending in a digit, such as `message1`, as that block, `<message1>`. Generated variables all start with `_`, so the two can't clash. A `sensor` of content reads its `@name`, as before; other properties of content are `null`.
