@@ -63,7 +63,8 @@ def test_keyed_stack_keeps_behavior_or_overflows(source):
     after = static_run(program)
     if after != before:
         assert after.ending == "stop"
-        assert program.stack is not None
+        assert after.overflow
+        assert before.printed[: len(after.printed)] == after.printed
 
 
 def test_missing_saves_are_caught():
@@ -120,6 +121,32 @@ def test_inline_functions_are_always_inlined():
     optimize(program)
     assert inline_calls(program)
     assert not program.functions
+
+
+def test_local_arrays_are_not_inlined_into_recursion():
+    program, before = compiled(
+        "func get(i: number) -> number { let a = [10, 20, 30]; a[i] } "
+        "func rec(n: number) -> number { if n <= 0 then { 0 } else "
+        "{ get(n % 3) + rec(n - 1) } } print(rec(5));"
+    )
+    assert "get" in program.functions
+    assert static_run(program) == before
+
+
+def test_mutual_recursion_saves_across_functions():
+    program, before = compiled(
+        "func a(n: number) -> number { if n > 0 then { 1 + b(n - 1) } else { 0 } } "
+        "func b(n: number) -> number { 2 + a(n) } print(a(4));",
+        Options(memory_keeps_null=True),
+        stack="bank1",
+    )
+    assert any(
+        isinstance(i, Save)
+        for f in program.functions.values()
+        for b in f.blocks
+        for i in b.instrs
+    )
+    assert static_run(program) == before
 
 
 def test_recursive_functions_are_not_inlined():
@@ -230,6 +257,7 @@ def test_deep_recursion_overflows_and_stops():
     after = static_run(program)
     assert after.printed == ["3"]
     assert after.ending == "stop"
+    assert after.overflow
 
 
 def test_no_stack_available_names_the_functions():
