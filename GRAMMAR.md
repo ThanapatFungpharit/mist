@@ -1,0 +1,402 @@
+# Mist — Grammar
+
+This document is the formal grammar for the syntax described in [DOCS.md](DOCS.md) §2–§4. DOCS.md stays the source of truth for meaning. This file pins down only what is **written**.
+
+Where DOCS.md does not decide something, this grammar picks a default and marks it with **Decision D*n***. All decisions are listed in §9 for review. They are proposals until the parser (TODO §3) is built on them.
+
+Notation is EBNF:
+
+| Notation      | Meaning                          |
+|---------------|----------------------------------|
+| `"x"`         | Literal token                    |
+| `A B`         | Sequence                         |
+| `A \| B`      | Choice                           |
+| `[ A ]`       | Optional                         |
+| `{ A }`       | Zero or more                     |
+| `( A )`       | Grouping                         |
+| `UPPER`       | Token produced by the lexer (§1) |
+
+---
+
+## 1. Lexical structure
+
+### 1.1 Whitespace and comments
+
+Spaces, tabs, carriage returns and newlines separate tokens and are otherwise ignored. Line breaks have no meaning: statements end with `;` (§2).
+
+**Decision D1: comments.** `//` starts a comment that runs to the end of the line. `/* … */` is a block comment and does not nest.
+
+### 1.2 Identifiers and keywords
+
+```ebnf
+IDENT = ( letter | "_" ) { letter | digit | "_" } ;   (* not a keyword *)
+letter = "A"…"Z" | "a"…"z" ;
+digit  = "0"…"9" ;
+```
+
+A lone `_` is the wildcard token `"_"`, not an identifier.
+
+**Reserved keywords:**
+
+```text
+and       break     continue  do        else      enum      false
+for       func      if        in        inline    let       match
+mut       not       or        public    repeat    return    struct
+then      true      until     while
+```
+
+Type names such as `number`, `bool`, `str`, `Item` and `Array` are **not** keywords. They are ordinary identifiers resolved during name resolution (TODO §4).
+
+### 1.3 Literals
+
+```ebnf
+NUMBER = dec_number | hex_number | bin_number ;
+dec_number = digits [ "." digits ] [ exponent ] ;
+exponent   = ( "e" | "E" ) [ "+" | "-" ] digits ;
+digits     = digit { digit | "_" } ;
+hex_number = "0x" hex_digit { hex_digit | "_" } ;
+bin_number = "0b" ( "0" | "1" ) { "0" | "1" | "_" } ;
+
+STRING = '"' { string_char | escape } '"' ;
+escape = '\n' | '\"' | '\\' ;
+(* string_char: any character except '"', '\', newline or carriage return *)
+```
+
+- **Decision D2: number literals.** Decimal with an optional fraction and exponent, hex `0x`, binary `0b`, and `_` as a digit separator. A literal must start with a digit (`.5` is not a literal), and there is no literal sign: `-1` is unary minus applied to `1`. All number literals have type `number`.
+- **Decision D3: string literals.** Mist uses MLOG's escapes: `\n` for a newline, `\"` for a quote and `\\` for a backslash. The quote and backslash escapes are confirmed in game (`set result "f\"\\."`). Escapes are emitted to MLOG unchanged. A backslash followed by any other character is a syntax error, and a string cannot span lines.
+- `true` and `false` are keyword literals of type `bool`.
+
+### 1.4 Content and builtin constants
+
+```ebnf
+AT_IDENT = "@" ( letter | digit ) { letter | digit | "-" } ;
+```
+
+**Decision D4: Mindustry constants.** Constants are written as in MLOG: `@copper`, `@water`, `@poly`, `@router`, `@sharded`, and builtins such as `@time`. The name decides the type (`Item`, `Liquid`, `UnitType`, `Block`, `Team`, …) during type checking, using the content tables for the target game version (DOCS §5.5). The lexer only recognizes the shape.
+
+### 1.5 Operators and punctuation
+
+```text
++   -   *   /   %   **          arithmetic
+==  !=  <   <=  >   >=          comparison
+&   |   ^   ~   <<  >>          bitwise (& is also borrow; * is also deref)
+=   +=  -=  *=  /=  %=          assignment
+->  =>  ..  .   ,   :   ::  ;
+(   )   {   }   [   ]
+```
+
+`//` always starts a comment (D1), so integer division is the intrinsic `idiv(a, b)` instead (D9).
+
+The lexer always takes the longest operator it can, so `**` is one token and `<=` is one token.
+
+---
+
+## 2. Statement termination
+
+**Decision D5: mandatory semicolons, as in Rust.** Every statement ends with `;`, with two exceptions:
+
+1. **A block's final expression** has no `;`. It is the block's value. Adding `;` turns it into a statement, and the block's value becomes `()`.
+2. **An expression statement made of a block-like expression** needs no `;`. Block-like expressions are blocks, `if`, `match`, `while` and `for`. Without `;`, such a statement must have type `()`.
+
+`repeat … until c` is **not** block-like, because it ends with the expression `c`. As a statement it needs `;`.
+
+Rule 2 has a consequence. A statement that **starts** with a block-like expression ends at that expression's closing `}`. So `if c then { … } - 1` is the statement `if c then { … }` followed by `-1`, not a subtraction. To use a block-like expression as an operand at the start of a statement, wrap it in parentheses.
+
+Declarations (`func`, `struct`, `enum`) are not statements and take no `;`.
+
+Extra `;` are allowed and ignored, so `;;` is fine.
+
+---
+
+## 3. Program structure
+
+```ebnf
+program = { item | statement | ";" } ;
+item    = function | struct_decl | enum_decl ;
+```
+
+**Decision D6: top-level statements.** DOCS §7.3 has `let a = square(3)` at the top level. Top-level statements form the program's entry point and run in order, once per processor cycle. Functions and types can be declared anywhere at the top level and are visible throughout the file. A top-level statement follows the same `;` rules as one in a block. There is no final-expression exception at the top level.
+
+---
+
+## 4. Declarations
+
+### 4.1 Functions
+
+```ebnf
+function = [ "public" ] [ "inline" ] "func" IDENT
+           "(" [ param { "," param } [ "," ] ] ")"
+           [ "->" type ] block ;
+param    = IDENT ":" type ;
+```
+
+- **Decision D7: modifier order.** It is fixed: `public inline func`.
+- A function without `-> T` returns the unit type `()`. Its final expression, if any, must have type `()` (DOCS §4.2, §4.5).
+- Functions are not generic in v1 (DOCS §11.2).
+
+### 4.2 Structs and enums
+
+```ebnf
+struct_decl = [ "public" ] "struct" IDENT "{" [ field   { "," field   } [ "," ] ] "}" ;
+enum_decl   = [ "public" ] "enum"   IDENT "{" [ variant { "," variant } [ "," ] ] "}" ;
+field   = IDENT ":" type ;
+variant = IDENT ;
+```
+
+**Decision D8: declaration keywords.** Structs are declared with `struct` and enums with `enum`. The keyword alone decides the kind, so a body is never inspected to find out what is being declared. Entries are separated by commas, and a trailing comma is allowed. An empty body is allowed for both. Enum variants carry no data in v1.
+
+### 4.3 Type expressions
+
+```ebnf
+type = "&" [ "mut" ] type
+     | "(" ")"
+     | IDENT [ "<" type_arg { "," type_arg } [ "," ] ">" ] ;
+type_arg = type | NUMBER ;
+```
+
+Examples: `number`, `&mut number`, `Array<number, 4>`, `Position`, `()`. The `<` and `>` in a type are never read as comparisons, because types appear only after `:` or `->`, or as type arguments.
+
+---
+
+## 5. Statements and blocks
+
+```ebnf
+block = "{" { statement | ";" } [ expr ] "}" ;
+
+statement = let_stmt ";"
+          | assign_stmt ";"
+          | "return" [ expr ] ";"
+          | "break" ";"
+          | "continue" ";"
+          | block_like_expr [ ";" ]
+          | expr ";" ;
+
+let_stmt    = "let" [ "mut" ] IDENT [ ":" type ] [ "=" expr ] ;
+assign_stmt = place assign_op expr ;
+assign_op   = "=" | "+=" | "-=" | "*=" | "/=" | "%=" ;
+place       = expr ;   (* checked to be a place expression, below *)
+
+block_like_expr = block | if_expr | match_expr | while_expr | for_expr ;
+```
+
+- **Block value.** The optional trailing `expr` with no `;` is the block's value. Otherwise the block has type `()`. DOCS §2.1. When a block ends with a block-like expression and no `;`, that expression is the block's value.
+- **`let` without `=`** declares a binding with no value yet (DOCS §5.5, `let x: bool;`). Its type annotation is then required. Reading it before assigning it is an error (TODO §4).
+- **Assignment** is a statement, not an expression, so `a = b = c;` is a syntax error. The left side must be a **place**: a variable, a dereference `*e`, a field `e.f` or an index `e[i]`. DOCS §4.3 needs `*value = *value + 1;`.
+- **Decision D10: compound assignment.** `+=` and similar are provided. `x += e` means `x = x + e` with `x` evaluated once.
+- **Decision D11: `break` and `continue`.** DOCS does not mention them, but every loop form needs them. Neither carries a value in v1.
+
+---
+
+## 6. Expressions
+
+### 6.1 Precedence and associativity
+
+Every operator is listed. Levels run from **lowest** binding (1) to **highest** (14). An operator on a higher level groups first: `a + b * c` is `a + (b * c)` because `*` (level 11) is higher than `+` (level 10).
+
+| Level | Operators                               | Kind    | Associativity       |
+|-------|-----------------------------------------|---------|---------------------|
+| —     | `=` `+=` `-=` `*=` `/=` `%=`            | statement | non-associative (not an expression, §5) |
+| 1     | `..`                                    | infix   | non-associative     |
+| 2     | `or`                                    | infix   | left                |
+| 3     | `and`                                   | infix   | left                |
+| 4     | `not`                                   | prefix  | right (nests)       |
+| 5     | `==` `!=` `<` `<=` `>` `>=`             | infix   | non-associative     |
+| 6     | `\|`                                    | infix   | left                |
+| 7     | `^`                                     | infix   | left                |
+| 8     | `&`                                     | infix   | left                |
+| 9     | `<<` `>>`                               | infix   | left                |
+| 10    | `+` `-`                                 | infix   | left                |
+| 11    | `*` `/` `%`                             | infix   | left                |
+| 12    | `-` `~` `&` `&mut` `*`                  | prefix  | right (nests)       |
+| 13    | `**`                                    | infix   | right               |
+| 14    | `f(…)` `.field` `[index]`               | postfix | left                |
+
+What each associativity means:
+
+- **Left**: `a - b - c` is `(a - b) - c`.
+- **Right**: `a ** b ** c` is `a ** (b ** c)`.
+- **Non-associative**: two operators of the same level cannot be chained without parentheses. `a < b < c`, `a == b != c` and `a..b..c` are syntax errors.
+- **Prefix, right (nests)**: prefix operators apply innermost first. `- - x` is `-(-x)`, `not not p` is `not (not p)`, and `&*p` is `&(*p)`.
+- **Postfix, left**: postfix operators apply left to right. `a.b[i](x)` is `((a.b)[i])(x)`.
+
+Rules where levels interact:
+
+- **Prefix vs `**`.** `**` (13) binds tighter than prefix operators (12), so `-x ** 2` is `-(x ** 2)`. The right operand of `**` may itself start with a prefix operator: `x ** -y` is `x ** (-y)`.
+- **Prefix vs postfix.** Postfix binds tightest, so `*p.x` is `*(p.x)` and `-f(x)` is `-(f(x))`. Write `(*p).x` to read a field through a reference.
+- **`not` vs comparison.** `not` (4) is below comparison (5), so `not a == b` is `not (a == b)`.
+- **Bitwise vs comparison.** Bitwise operators (6–9) are above comparison, so `a & 1 == 0` is `(a & 1) == 0`.
+- **Range.** `..` is lowest, so `0..n - 1` is `0..(n - 1)`.
+
+**Decision D9: operator spelling.**
+- Logical operators are keywords: `and`, `or`, `not`. That leaves `&`, `|` and `!` free, so `&` can be both bitwise AND (infix) and borrow (prefix), and `*` can be both multiplication and dereference. A token's position decides: at the start of an operand it is prefix, after an operand it is infix.
+- `**` is power. Integer division, which MLOG has as `idiv`, is an intrinsic function rather than an operator (§1.5).
+
+### 6.2 Expression grammar
+
+The grammar encodes the table above, one rule per level.
+
+```ebnf
+expr       = range_expr ;
+range_expr = or_expr [ ".." or_expr ] ;                         (* 1, non-assoc *)
+or_expr    = and_expr { "or" and_expr } ;                       (* 2, left *)
+and_expr   = not_expr { "and" not_expr } ;                      (* 3, left *)
+not_expr   = "not" not_expr | cmp_expr ;                        (* 4, prefix *)
+cmp_expr   = bor_expr [ cmp_op bor_expr ] ;                     (* 5, non-assoc *)
+cmp_op     = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
+bor_expr   = bxor_expr { "|" bxor_expr } ;                      (* 6, left *)
+bxor_expr  = band_expr { "^" band_expr } ;                      (* 7, left *)
+band_expr  = shift_expr { "&" shift_expr } ;                    (* 8, left *)
+shift_expr = add_expr { ( "<<" | ">>" ) add_expr } ;            (* 9, left *)
+add_expr   = mul_expr { ( "+" | "-" ) mul_expr } ;              (* 10, left *)
+mul_expr   = unary { ( "*" | "/" | "%" ) unary } ;              (* 11, left *)
+unary      = ( "-" | "~" | "*" | "&" [ "mut" ] ) unary | power ; (* 12, prefix *)
+power      = postfix [ "**" unary ] ;                           (* 13, right *)
+postfix    = primary { call_args | "." IDENT | "[" expr "]" } ; (* 14, left *)
+call_args  = "(" [ expr { "," expr } [ "," ] ] ")" ;
+
+primary = NUMBER | STRING | "true" | "false" | AT_IDENT
+        | path
+        | struct_lit
+        | "(" expr ")"
+        | "(" ")"
+        | block
+        | if_expr
+        | match_expr
+        | while_expr
+        | repeat_expr
+        | for_expr ;
+
+path = IDENT [ "::" IDENT ] ;
+```
+
+`power = postfix [ "**" unary ]` gives `**` its right associativity: the right operand is a `unary`, which can contain another `**`.
+
+- **Calls** are allowed only on a plain function name (DOCS §2.1: no function values). The parser accepts `postfix call_args` generally, and name resolution (TODO §4) rejects calls on anything but a function name. Built-ins such as `print` are called the same way.
+- **Decision D12: enum variants.** They are written `State::Idle`, both in expressions and in patterns. `::` cannot be confused with field access, and it leaves room for module paths later (DOCS §11.4).
+- **Field access and indexing** are `p.x` and `a[i]`. DOCS shows neither, but structs and `Array<T, N>` need them.
+- `()` is the unit value.
+
+### 6.3 Struct literals
+
+```ebnf
+struct_lit = IDENT "{" [ field_init { "," field_init } [ "," ] ] "}" ;
+field_init = IDENT ":" expr ;
+```
+
+Example: `Position { x: 1, y: 2 }`.
+
+`if`, `while` and `for` end their headers with `then` or `do`, so `if p { … }` can never occur and struct literals are unambiguous there. `match` is different: its scrutinee is followed directly by `{`, so **a struct literal is not allowed as a `match` scrutinee** unless parenthesized. `match state {` always opens the arms.
+
+### 6.4 Conditionals
+
+```ebnf
+if_expr = "if" expr "then" block [ "else" ( block | if_expr ) ] ;
+```
+
+Without `else`, an `if` has type `()` and its block must have type `()` too. With `else`, both branches must have the same type. `else if` chains nest to the right. DOCS §2.4 and `clamp01` in §2.1.
+
+### 6.5 Loops
+
+```ebnf
+while_expr  = "while" expr "do" block ;
+repeat_expr = "repeat" block "until" expr ;
+for_expr    = "for" IDENT "in" expr "do" block ;
+```
+
+- Loops have type `()`.
+- `repeat … until c` always runs the body at least once. After each run it evaluates `c` and stops when `c` is true. Like a `while` condition, `c` is outside the body's scope, so bindings declared in the body are not visible in it. As a statement it needs `;` (§2).
+- **Decision D13: what `for` iterates.** `for i in a..b do` counts from `a` up to but not including `b`. `for x in arr do` iterates over the elements of an `Array<T, N>`. `..` is accepted only directly in a `for` header in v1. Elsewhere it is a type error, not a syntax error.
+
+### 6.6 Pattern matching
+
+```ebnf
+match_expr = "match" expr_no_struct "{" [ arms ] "}" ;
+arms       = arm { arm_sep arm } [ "," ] ;
+arm        = pattern "=>" ( expr | block ) ;
+arm_sep    = "," | (* nothing, if the previous arm's body is a block *) ;
+pattern    = "_" | literal_pattern | path ;
+literal_pattern = [ "-" ] NUMBER | STRING | "true" | "false" | AT_IDENT ;
+(* expr_no_struct: expr, but a struct_lit may appear only inside parentheses *)
+```
+
+- Arms are separated by commas, and a trailing comma is allowed. As in Rust, the comma after an arm whose body is a block may be left out.
+- **Decision D14: patterns.** v1 patterns are literals (including negative numbers), `_`, enum variants (`State::Idle`) and content constants (`@copper`). A bare identifier is not a pattern: it would be ambiguous between a new binding and a constant. Binding patterns, `|` alternatives and guards are left for later.
+
+---
+
+## 7. Checks on the DOCS examples
+
+Every Mist example in DOCS.md was checked by hand against this grammar and parses as written, including the `;` rules (D5), `struct`/`enum` declarations (D8), top-level statements (D6), `let` without `=`, and assignment through `*`. The `match state {` example relies on the scrutinee rule (§6.3).
+
+---
+
+## 8. A complete example
+
+```mist
+// A state machine that counts down and reports.
+enum State {
+    Idle,
+    Running,
+    Finished,
+}
+
+struct Position { x: number, y: number }
+
+inline func clamp01(x: number) -> number {
+    if x < 0 then { 0 } else if x > 1 then { 1 } else { x }
+}
+
+func step(state: &mut State, count: &mut number) {
+    match *state {
+        State::Idle => { *state = State::Running; }
+        State::Running => {
+            *count -= 1;
+            if *count <= 0 then {
+                *state = State::Finished;
+            }
+        }
+        State::Finished => (),
+    }
+}
+
+let mut state = State::Idle;
+let mut count = 10;
+let origin = Position { x: 0, y: 0 };
+
+repeat {
+    step(&mut state, &mut count);
+} until state == State::Finished;
+
+for i in 0..4 do {
+    print(clamp01(i / 4) + origin.x);
+}
+```
+
+---
+
+## 9. Decisions to review
+
+| #   | Topic                    | Default chosen |
+|-----|--------------------------|----------------|
+| D1  | Comments                 | `//` line comments, `/* */` block comments that do not nest |
+| D2  | Number literals          | Decimal, fraction, exponent, `0x`, `0b`, `_` separators; no literal sign |
+| D3  | String literals          | Escapes `\n`, `\"`, `\\`; any other backslash is an error |
+| D4  | Mindustry constants      | MLOG spelling: `@copper`, `@sharded`, `@time` |
+| D5  | Statement termination    | Mandatory `;`, as in Rust; none after a block's final expression or a block-like statement |
+| D6  | Top-level statements     | Allowed; they form the program entry point |
+| D7  | Modifier order           | `public inline func` |
+| D8  | Declaration keywords     | `struct` and `enum` instead of `type`; kind never inferred from the body |
+| D9  | Operator spelling        | `and`/`or`/`not` keywords; `&` `\|` `^` `~` `<<` `>>` bitwise; `**` power; `idiv` intrinsic |
+| D10 | Compound assignment      | `+=` `-=` `*=` `/=` `%=` provided |
+| D11 | `break` / `continue`     | Provided, without values |
+| D12 | Enum variants            | `State::Idle` |
+| D13 | `for` iteration          | `a..b` ranges (exclusive, only in `for`) and arrays |
+| D14 | `match` patterns         | Literals, `_`, enum variants, content constants; no bindings or guards in v1 |
+
+Settled by the language owner:
+
+- Statements end with `;`, as in Rust and C (D5).
+- The declaration kind is explicit, never inferred from the body (D8).
+- Every operator has an explicit precedence level and associativity (§6.1). Bitwise operators bind tighter than comparisons: `a & 1 == 0` is `(a & 1) == 0`.
+- `repeat … until c` runs the body at least once, then stops when `c` is true. Body bindings are not visible in `c` (§6.5).
+- MLOG string literals support `\"` and `\\` (D3).
