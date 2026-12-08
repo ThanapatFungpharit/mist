@@ -11,7 +11,8 @@ A block parameter prefers the slot of an argument passed to it, and an
 argument the slot of its parameter, so the copy that leaving SSA puts on
 that edge disappears. Element references get no
 name: at run time a ``load`` or ``store`` reads the offset or key operand of
-the ``address`` or ``key`` that made the reference.
+the ``address`` or ``key`` that made the reference, so a use of a reference
+counts as a use of that operand, which stays live until the last use.
 
 Names are not reused across functions: that needs the static frames of call
 lowering (TODO §8).
@@ -23,9 +24,11 @@ from dataclasses import dataclass
 
 from mist.ir.nodes import (
     ELEM_REF,
+    Address,
     Block,
     Branch,
     Function,
+    Key,
     Program,
     Scalar,
     Value,
@@ -51,9 +54,26 @@ class Liveness:
     live_in: dict[Block, set[Value]]
     """Values live on entry to a block, not counting its parameters."""
     live_out: dict[Block, set[Value]]
+    carriers: dict[Value, Value]
+
+
+def _carriers(f: Function) -> dict[Value, Value]:
+    """For each element reference, the value MLOG reads when it is used: the
+    offset of an ``address`` or the key of a ``key``. A ``load`` or ``store``
+    keeps that value live."""
+    found: dict[Value, Value] = {}
+    for b in f.blocks:
+        for i in b.instrs:
+            match i:
+                case Address(dest=d, offset=Value() as o):
+                    found[d] = o
+                case Key(dest=d, name=Value() as n):
+                    found[d] = n
+    return found
 
 
 def liveness(f: Function, dom: Dominators) -> Liveness:
+    carriers = _carriers(f)
     live_in: dict[Block, set[Value]] = {b: set() for b in dom.rpo}
     live_out: dict[Block, set[Value]] = {b: set() for b in dom.rpo}
     changed = True
@@ -66,15 +86,23 @@ def liveness(f: Function, dom: Dominators) -> Liveness:
             for e in t.edges():
                 out |= live_in[e.target]
                 out.update(a for a in e.args if isinstance(a, Value) and _named(a))
-            live = _live_before(b, out)
+            live = _live_before(b, out, carriers)
             if out != live_out[b] or live != live_in[b]:
                 live_out[b], live_in[b] = out, live
                 changed = True
-    return Liveness(live_in, live_out)
+    return Liveness(live_in, live_out, carriers)
 
 
-def _uses(x) -> list[Value]:
-    return [u for u in x.uses() if isinstance(u, Value) and _named(u)]
+def _uses(x, carriers: dict[Value, Value]) -> list[Value]:
+    found = []
+    for u in x.uses():
+        if not isinstance(u, Value):
+            continue
+        if _named(u):
+            found.append(u)
+        elif u in carriers:
+            found.append(carriers[u])
+    return found
 
 
 def _terminator_uses(b: Block) -> list[Value]:
@@ -83,25 +111,27 @@ def _terminator_uses(b: Block) -> list[Value]:
         return [u for u in (t.left, t.right) if isinstance(u, Value) and _named(u)]
     if t is None or t.edges():
         return []
-    return _uses(t)  # return values
+    return _uses(t, {})  # return values
 
 
-def _live_before(b: Block, out: set[Value]) -> set[Value]:
+def _live_before(b: Block, out: set[Value], carriers: dict[Value, Value]) -> set[Value]:
     live = set(out) | set(_terminator_uses(b))
     for i in reversed(b.instrs):
         live -= set(i.defs())
-        live |= set(_uses(i))
+        live |= set(_uses(i, carriers))
     return live - set(b.params)
 
 
-def _live_after(b: Block, out: set[Value]) -> list[set[Value]]:
+def _live_after(
+    b: Block, out: set[Value], carriers: dict[Value, Value]
+) -> list[set[Value]]:
     """The values live just after each instruction of ``b``."""
     after: list[set[Value]] = []
     live = set(out) | set(_terminator_uses(b))
     for i in reversed(b.instrs):
         after.append(set(live))
         live -= set(i.defs())
-        live |= set(_uses(i))
+        live |= set(_uses(i, carriers))
     return after[::-1]
 
 
@@ -149,7 +179,8 @@ def color(f: Function) -> dict[Value, int]:
             prefer = [slot[a] for a in incoming.get(p, []) if a in slot]
             slot[p] = _lowest(taken, prefer)
             taken.add(slot[p])
-        for i, after in zip(b.instrs, _live_after(b, live.live_out[b]), strict=True):
+        after_each = _live_after(b, live.live_out[b], live.carriers)
+        for i, after in zip(b.instrs, after_each, strict=True):
             defs = [d for d in i.defs() if _named(d)]
             if not defs:
                 continue

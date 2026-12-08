@@ -121,6 +121,9 @@ class _Group:
     accesses: list[int] = field(default_factory=list)
     """The loop depth of each ``load`` and ``store``."""
     copies: list[tuple[CopyArray, int]] = field(default_factory=list)
+    """Copies into the group, with their loop depth."""
+    sources: list[CopyArray] = field(default_factory=list)
+    """Copies out of the group."""
     stored: list[Operand] = field(default_factory=list)
     copied_from: list[Array] = field(default_factory=list)
 
@@ -375,6 +378,7 @@ class _Selector:
                         case CopyArray(dest=d, src=s):
                             group_of[d].copies.append((i, depth[b]))
                             group_of[d].copied_from.append(s)
+                            group_of[s].sources.append(i)
         self.group_of = group_of
         return list({id(g): g for g in by_root.values()}.values())
 
@@ -386,7 +390,7 @@ class _Selector:
             isinstance(x, Const) for e, _ in g.elems for x in e.indices
         ) and all(
             isinstance(x, Const)
-            for c, _ in g.copies
+            for c in [*(c for c, _ in g.copies), *g.sources]
             for x in [*c.dest_indices, *c.src_indices]
         )
         if not constant:
@@ -421,7 +425,7 @@ class _Selector:
     def choose(self, groups: list[_Group]) -> dict[int, str]:
         chosen: dict[int, str] = {}
         for g in groups:
-            if not g.accesses and not g.copies:
+            if not g.accesses and not g.copies and not g.sources:
                 # Only bounds-checked: the elements are never read or
                 # written, so the array needs no storage.
                 chosen[id(g)] = "none"

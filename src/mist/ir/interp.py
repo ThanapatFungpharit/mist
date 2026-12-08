@@ -335,6 +335,17 @@ class _Interpreter:
                 return Place("var", self.content(c)[stride * flat + phase])
         raise AssertionError(f"array without a layout: {a.hint}")
 
+    def resolve(self, e: Value, frame: _Frame) -> Place:
+        ref = frame.values[e]
+        match ref:
+            case Place():
+                return ref
+            case Address(block=block, offset=o):
+                return Place("mem", block, math.trunc(_num(self.get(o, frame))))
+            case Key(name=name):
+                return Place("var", str(self.get(name, frame)))
+        raise AssertionError(f"not an element reference: {ref!r}")
+
     def declared(self, name: str) -> bool:
         assert self.program.storage is not None
         return name.startswith("_a") or name in self.program.storage.declared
@@ -408,19 +419,14 @@ class _Interpreter:
             case Slot(dest=d, array=a, index=k):
                 assert isinstance(a.layout, Scalar)
                 frame.values[d] = Place("var", f"_a{a.layout.id}_{k}")
-            case Address(dest=d, block=block, offset=o):
-                frame.values[d] = Place(
-                    "mem", block, math.trunc(_num(self.get(o, frame)))
-                )
-            case Key(dest=d, name=name):
-                frame.values[d] = Place("var", str(self.get(name, frame)))
+            case Address() | Key():
+                # As in MLOG, the offset or key is read when the element is
+                # used, from the variable that holds it (STORAGE.md M7).
+                frame.values[instr.dest] = instr
             case Load(dest=d, elem=e) if self.physical:
-                place = frame.values[e]
-                assert isinstance(place, Place)
-                frame.values[d] = self.read_place(place, d.type)
+                frame.values[d] = self.read_place(self.resolve(e, frame), d.type)
             case Store(elem=e, value=v) if self.physical:
-                place = frame.values[e]
-                assert isinstance(place, Place)
+                place = self.resolve(e, frame)
                 self.write_place(place, self.get(v, frame), _type_of(v))
             case CopyArray(dest=d, dest_indices=di, src=s, src_indices=si) if (
                 self.physical
