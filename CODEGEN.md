@@ -202,7 +202,7 @@ The emulator's arithmetic is the interpreter's (`mist.ir.interp.evaluate`), so t
 - The report lists lines per function and inlining, then the resources: memory blocks for arrays, content categories for keyed arrays, keyed names declared, and where the stack is and how many slots it has.
 - A test runs each program twice in the emulator without resetting variables, as MLOG starts over at `end`, and requires the second run to print what the first did: `_sp` is back at 0 and nothing else carries over.
 - String literals use the escapes `\"`, `\\` and `\n`, which GRAMMAR.md D3 records as confirmed in game.
-- The report doesn't estimate instructions executed, which DOCS §8.1 ranks second.
+- The report estimates the instructions each function executes per call, weighting each line by `10^d` at loop depth `d`, as STORAGE.md M6 weighs accesses. It doesn't follow calls or know trip counts.
 
 ---
 

@@ -69,7 +69,7 @@ from mist.ir.nodes import (
     Unreachable,
     Value,
 )
-from mist.opt.dom import Dominators
+from mist.opt.dom import Dominators, loops
 from mist.semantics.types import EnumType
 from mist.storage.names import Names, element_name, name_values
 
@@ -150,6 +150,11 @@ class Output:
     """Lines per function (the entry function is ``""``), plus
     ``"(declarations)"`` and ``"(stop)"`` when present."""
     inlined: dict[str, tuple[int, int]] = field(default_factory=dict)
+    executed: dict[str, int] = field(default_factory=dict)
+    """An estimate of the instructions each function executes per call:
+    each line weighted by ``10^d`` at loop depth ``d``, as storage
+    selection's cost model weighs accesses (STORAGE.md M6). Calls count
+    their own lines only, not the callee's."""
     resources: list[str] = field(default_factory=list)
     """What the program needs besides instructions: memory blocks, content
     categories for keyed arrays, the stack."""
@@ -163,9 +168,14 @@ class Output:
         return len(self.instructions)
 
     def report(self) -> str:
-        rows = [f"{self.lines} of {LIMIT} instructions"]
+        rows = [
+            f"{self.lines} of {LIMIT} instructions",
+            "  lines  executed  function (executed: per call, 10x per loop level)",
+        ]
         for name, n in sorted(self.sizes.items(), key=lambda x: -x[1]):
-            rows.append(f"  {n:5}  {name or '(entry)'}")
+            run = self.executed.get(name)
+            shown = f"{run:8}" if run is not None else " " * 8
+            rows.append(f"  {n:5}  {shown}  {name or '(entry)'}")
         for name, (sites, size) in sorted(self.inlined.items()):
             rows.append(
                 f"  inlined {name}: {sites} call site(s), {size} IR instructions"
@@ -270,12 +280,21 @@ class _Emitter:
             for i in b.instrs
             if isinstance(i, (Slot, Address, Key))
         }
-        order = Dominators(f).rpo
+        dom = Dominators(f)
+        order = dom.rpo
+        depth = {b: 0 for b in order}
+        for loop in loops(dom):
+            for b in loop.blocks:
+                depth[b] += 1
         self.block_labels = {b: self.label("b") for b in order}
+        self.executed = 0
         for n, b in enumerate(order):
             self.next = order[n + 1] if n + 1 < len(order) else None
             self.emit(flow.LabelDef(self.block_labels[b]))
+            start = len(self.out)
             self.block(b)
+            lines = sum(1 for i in self.out[start:] if not isinstance(i, flow.LabelDef))
+            self.executed += lines * 10 ** depth[b]
 
     def block(self, b: Block) -> None:
         for i in b.instrs:
@@ -700,13 +719,16 @@ def generate(
         em.out.extend(declarations)
         sizes["(declarations)"] = len(declarations)
     start = len(em.out)
+    executed: dict[str, int] = {}
     em.function(program.main)
     counted("", start)
+    executed[""] = em.executed
     for f in _reachable(program):
         start = len(em.out)
         em.emit(flow.LabelDef(em.function_label(f)))
         em.function(f)
         counted(f.name, start)
+        executed[f.name] = em.executed
     if em.stop_used:
         em.emit(flow.LabelDef(em.stop))
         em.emit(flow.Stop())
@@ -714,7 +736,9 @@ def generate(
     if declarations and declare_unreached:
         em.out.extend(declarations)
         sizes["(declarations)"] = len(declarations)
-    output = Output(_resolve(em.out), sizes, dict(program.inlined), _resources(program))
+    output = Output(
+        _resolve(em.out), sizes, dict(program.inlined), executed, _resources(program)
+    )
     for i in output.instructions:
         i.to_mlog()  # final validation: every operand serializes
     if check_limit and output.lines > LIMIT:

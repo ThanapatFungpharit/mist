@@ -233,6 +233,8 @@ def test_too_large_a_program_reports_functions_and_inlining():
     assert f"more than the {LIMIT}" in message
     assert "big" in message
     assert "inlined helper: 10 call site(s)" in message
+    loop = generate(planned("let t = @tick; for i in 0..4 do { print(i * t); }"))
+    assert loop.executed[""] > 10 * loop.sizes[""] // 2
     report = generate(planned(FIB, *STACK)).report()
     assert "stack in memory block bank1, 512 slots" in report
     assert "memory block cell1" not in report  # fib has no arrays
