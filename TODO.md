@@ -3,21 +3,21 @@
 Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 
 ## 0. Fix & Foundation (MLOG instruction layer)
-- [ ] Replace runtime-invalid `NewType` checks with runtime-distinguishable operand types or a serializer that does not rely on `isinstance()`.
-- [ ] Define dedicated operand types matching the IR distinctions in §7.2: values, addresses, memory operands, processor-variable operands, dynamic variable keys.
-- [ ] Model memory operands correctly: numeric indices for memory blocks, `@this` as a target, and string keys (literal or variable) for dynamically keyed processor variables (§5.5).
-- [ ] Quote and escape string literals during MLOG serialization.
-- [ ] Audit instruction serializers and route every operand through the appropriate serializer.
-- [ ] Include Mindustry content types (`Item`, `Liquid`, `Unit`, `Team`, `Block`, `Building`) in the operand model (§3.2).
-- [ ] Remove `keyword` from `Op.__slots__`; it is a class-level `ClassVar`.
-- [ ] Complete package exports in `__init__.py` files.
-- [ ] Add tests for instruction serialization and invalid operands.
+- [x] Replace runtime-invalid `NewType` checks with runtime-distinguishable operand types or a serializer that does not rely on `isinstance()`.
+- [x] Define dedicated operand types matching the IR distinctions in §7.2: values, addresses, memory operands, processor-variable operands, dynamic variable keys.
+- [x] Model memory operands correctly: numeric indices for memory blocks, `@this` as a target, and string keys (literal or variable) for dynamically keyed processor variables (§5.5).
+- [x] Quote and escape string literals during MLOG serialization.
+- [x] Audit instruction serializers and route every operand through the appropriate serializer.
+- [x] Include Mindustry content types (`Item`, `Liquid`, `Unit`, `Team`, `Block`, `Building`) in the operand model (§3.2).
+- [x] Remove `keyword` from `Op.__slots__`; it is a class-level `ClassVar`.
+- [x] Complete package exports in `__init__.py` files.
+- [x] Add tests for instruction serialization and invalid operands.
 
 ## 1. Instruction Coverage
-- [ ] Implement Lookup instructions (needed for content-derived keys, §5.5).
-- [ ] Implement Block Control instructions.
-- [ ] Implement Unit Control instructions.
-- [ ] Ensure `draw` (incl. `triangle`/`scale`), `sensor @name`, `read`/`write`, `set @counter`, and `stop` are supported; codegen relies on them (§5.5, §7.3).
+- [x] Implement Lookup instructions (needed for content-derived keys, §5.5).
+- [x] Implement Block Control instructions.
+- [x] Implement Unit Control instructions.
+- [x] Ensure `draw` (incl. `triangle`/`scale`), `sensor @name`, `read`/`write`, `set @counter`, and `stop` are supported; codegen relies on them (§5.5, §7.3).
 
 ## 2. Language Syntax (§2)
 - [ ] Write a formal grammar for the syntax in §2.
