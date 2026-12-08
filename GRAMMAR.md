@@ -259,6 +259,7 @@ call_args  = "(" [ expr { "," expr } [ "," ] ] ")" ;
 primary = NUMBER | STRING | "true" | "false" | AT_IDENT
         | path
         | struct_lit
+        | array_lit
         | "(" expr ")"
         | "(" ")"
         | block
@@ -280,7 +281,23 @@ In prefix position (where `unary` expects an operator), the token `**` means two
 - **Field access and indexing** are `p.x` and `a[i]`. DOCS shows neither, but structs and `Array<T, N>` need them.
 - `()` is the unit value.
 
-### 6.3 Struct literals
+### 6.3 Array literals
+
+```ebnf
+array_lit = "[" expr { "," expr } [ "," ] "]"
+          | "[" expr ";" NUMBER "]" ;
+```
+
+**Decision D15: array literals.** As in Rust:
+
+- `[a, b, c]` lists the elements. It needs at least one element, and a trailing comma is allowed.
+- `[e; N]` repeats `e` `N` times. `N` must be a whole-number literal of at least 1.
+
+Examples: `[1, 2, 3]`, `[@copper, @lead]`, `[0; 4]`.
+
+`[` is otherwise used only for indexing, which follows an operand (`a[i]`). An array literal starts an operand, so the two can't be confused. Inside the brackets, struct literals are allowed again, as inside parentheses (§6.4).
+
+### 6.4 Struct literals
 
 ```ebnf
 struct_lit = IDENT "{" [ field_init { "," field_init } [ "," ] ] "}" ;
@@ -291,7 +308,7 @@ Example: `Position { x: 1, y: 2 }`.
 
 `if`, `while` and `for` end their headers with `then` or `do`, so `if p { … }` can never occur and struct literals are unambiguous there. `match` is different: its scrutinee is followed directly by `{`, so **a struct literal is not allowed as a `match` scrutinee** unless parenthesized. `match state {` always opens the arms.
 
-### 6.4 Conditionals
+### 6.5 Conditionals
 
 ```ebnf
 if_expr = "if" expr "then" block [ "else" ( block | if_expr ) ] ;
@@ -299,7 +316,7 @@ if_expr = "if" expr "then" block [ "else" ( block | if_expr ) ] ;
 
 Without `else`, an `if` has type `()` and its block must have type `()` too. With `else`, both branches must have the same type. `else if` chains nest to the right. DOCS §2.4 and `clamp01` in §2.1.
 
-### 6.5 Loops
+### 6.6 Loops
 
 ```ebnf
 while_expr  = "while" expr "do" block ;
@@ -311,7 +328,7 @@ for_expr    = "for" IDENT "in" expr "do" block ;
 - `repeat … until c` always runs the body at least once. After each run it evaluates `c` and stops when `c` is true. Like a `while` condition, `c` is outside the body's scope, so bindings declared in the body are not visible in it. As a statement it needs `;` (§2).
 - **Decision D13: what `for` iterates.** `for i in a..b do` counts from `a` up to but not including `b`. `for x in arr do` iterates over the elements of an `Array<T, N>`. `..` is accepted only directly in a `for` header in v1. Elsewhere it is a type error, not a syntax error.
 
-### 6.6 Pattern matching
+### 6.7 Pattern matching
 
 ```ebnf
 match_expr = "match" expr_no_struct "{" [ arms ] "}" ;
@@ -330,7 +347,7 @@ literal_pattern = [ "-" ] NUMBER | STRING | "true" | "false" | AT_IDENT ;
 
 ## 7. Checks on the DOCS examples
 
-Every Mist example in DOCS.md was checked by hand against this grammar and parses as written, including the `;` rules (D5), `struct`/`enum` declarations (D8), top-level statements (D6), `let` without `=`, and assignment through `*`. The `match state {` example relies on the scrutinee rule (§6.3).
+Every Mist example in DOCS.md was checked by hand against this grammar and parses as written, including the `;` rules (D5), `struct`/`enum` declarations (D8), top-level statements (D6), `let` without `=`, and assignment through `*`. The `match state {` example relies on the scrutinee rule (§6.4).
 
 ---
 
@@ -396,11 +413,12 @@ for i in 0..4 do {
 | D12 | Enum variants            | `State::Idle` |
 | D13 | `for` iteration          | `a..b` ranges (exclusive, only in `for`) and arrays |
 | D14 | `match` patterns         | Literals, `_`, enum variants, content constants; no bindings or guards in v1 |
+| D15 | Array literals           | `[a, b, c]` and `[e; N]`, as in Rust |
 
 Settled by the language owner:
 
 - Statements end with `;`, as in Rust and C (D5).
 - The declaration kind is explicit, never inferred from the body (D8).
 - Every operator has an explicit precedence level and associativity (§6.1). Bitwise operators bind tighter than comparisons: `a & 1 == 0` is `(a & 1) == 0`.
-- `repeat … until c` runs the body at least once, then stops when `c` is true. Body bindings are not visible in `c` (§6.5).
+- `repeat … until c` runs the body at least once, then stops when `c` is true. Body bindings are not visible in `c` (§6.6).
 - MLOG string literals support `\"` and `\\` (D3).
