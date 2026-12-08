@@ -1,0 +1,799 @@
+# Mist — Language Design Documentation
+
+## 1. Overview
+
+Mist is a statically typed, expression-oriented, ownership-aware programming language designed specifically for Mindustry Logic (MLOG).
+
+Its purpose is to provide a high-level programming model while generating efficient, predictable MLOG instructions.
+
+Mist is not intended to be a general-purpose language. Its design should reflect the capabilities, limitations, and unusual execution model of Mindustry Logic.
+
+### Design goals
+
+1. **Safety:** Detect invalid operations and unsafe memory access at compile time where possible.
+2. **Predictability:** Make generated MLOG behavior understandable and deterministic.
+3. **Efficiency:** Optimize instruction count and execution cost.
+4. **Abstraction:** Provide useful language features without exposing unnecessary MLOG complexity.
+5. **Verification:** Make compiler transformations and language guarantees amenable to formal verification.
+6. **Simplicity:** Avoid unnecessary syntax and complicated language rules.
+
+Mist should make complex programs easier to express without making their generated MLOG unnecessarily complex.
+
+---
+
+## 2. Language Syntax
+
+Mist uses an expression-oriented syntax inspired by Rust, with a deliberately smaller surface language.
+
+### 2.1 Functions
+
+Functions use `func`.
+
+```mist
+func add(a: number, b: number) -> number {
+    a + b
+}
+```
+
+The final expression in a block is its return value.
+
+Explicit returns are also supported.
+
+```mist
+func calculate(x: number) -> number {
+    if x < 0 then {
+        return 0
+    }
+    x * 2
+}
+```
+
+Mark a function `inline` to have its body copied into every call site instead of being called:
+
+```mist
+inline func clamp01(x: number) -> number {
+    if x < 0 then { 0 } else if x > 1 then { 1 } else { x }
+}
+```
+
+Without `inline`, the function is called through a return address, or through a stack if it is recursive. The compiler may still inline an unmarked function when that is strictly cheaper. See §7.3 for how calls are compiled.
+
+Recursion is allowed, but it requires stack storage (§7.3).
+
+Functions are called by name only. Function values and indirect calls are not part of v1.
+
+### 2.2 Variables
+
+Use `let` for immutable bindings and `let mut` for mutable bindings.
+
+```mist
+let x = 10
+let mut y = 20
+y = y + x
+```
+
+Mutability is a source-language property. MLOG does not need to support lexical local variables or native mutable bindings.
+
+The compiler determines how these bindings map to processor variables and other storage.
+
+### 2.3 Visibility
+
+Use `public` to expose declarations outside their defining module.
+
+```mist
+public func calculate() -> number {
+    42
+}
+```
+
+### 2.4 Conditional expressions
+
+```mist
+let result = if x > 10 then {
+    100
+} else {
+    0
+}
+```
+
+### 2.5 Loops
+
+```mist
+while condition do {
+    update()
+}
+
+repeat {
+    update()
+} until condition
+
+for item in items do {
+    process(item)
+}
+```
+
+The compiler lowers these constructs into MLOG control flow and jumps.
+
+### 2.6 Pattern matching
+
+```mist
+match state {
+    0 => idle(),
+    1 => running(),
+    _ => stopped()
+}
+```
+
+Pattern matching should be checked for exhaustiveness where possible.
+
+---
+
+## 3. Type System
+
+Mist uses static typing.
+
+### 3.1 Primitive types
+
+| Type     | Description                  |
+|----------|------------------------------|
+| `number` | 64-bit floating-point number |
+| `bool`   | Boolean value                |
+| `str`    | String value                 |
+
+`number` is the primary numeric type because MLOG uses floating-point values.
+
+### 3.2 Mindustry types
+
+Mist should provide domain-specific types for common Mindustry concepts:
+
+- `Item`
+- `Liquid`
+- `Unit`
+- `Team`
+- `Block`
+- `Building`
+
+These types provide compile-time checking and meaningful APIs.
+
+### 3.3 User-defined types
+
+Mist should support user-defined structures and enumerations.
+
+```mist
+type Position {
+    x: number,
+    y: number
+}
+
+type State {
+    Idle,
+    Running,
+    Finished
+}
+```
+
+The exact representation of these types is determined by the compiler.
+
+---
+
+## 4. Ownership and Borrowing
+
+Ownership and borrowing are fundamental to Mist's safety and optimization model.
+
+Mist uses static ownership analysis inspired by Rust, without requiring a runtime borrow checker.
+
+### 4.1 Ownership
+
+An owned value has a single logical owner.
+
+Moving a value transfers ownership rather than implicitly duplicating it.
+
+### 4.2 Immutable borrowing
+
+`&T` provides read-only access to a value.
+
+```mist
+func inspect(value: &number) {
+    print(*value)
+}
+```
+
+Multiple immutable borrows may coexist.
+
+### 4.3 Mutable borrowing
+
+`&mut T` provides exclusive mutable access.
+
+```mist
+func update(value: &mut number) {
+    *value = *value + 1
+}
+```
+
+A mutable borrow cannot coexist with other conflicting borrows.
+
+### 4.4 Why borrowing matters
+
+Borrowing gives the compiler information about aliasing and mutation.
+
+This can enable:
+
+- Eliminating redundant loads.
+- Reusing previously loaded values.
+- Avoiding unnecessary copies.
+- Improving variable allocation.
+- Detecting conflicting writes.
+- Simplifying data-flow analysis.
+
+References are compile-time abstractions. They do not imply that MLOG has native pointer or reference instructions.
+
+### 4.5 No special output parameters
+
+Mist should use the same ownership and borrowing rules for all function parameters.
+
+```mist
+func calculate(result: &mut number) {
+    *result = 42
+}
+```
+
+There is no need for a separate `out`, `inout`, or similar parameter keyword.
+
+How reference parameters are passed at runtime is described in §7.3.
+
+---
+
+## 5. Storage Model
+
+Mist must distinguish between processor variables and memory blocks.
+
+### 5.1 Processor variables
+
+MLOG variables are global within a processor.
+
+There is no hard limit on the number of variable names, but they do not behave like native lexical local variables.
+
+Mist can still provide:
+
+- Local bindings.
+- Lexical scopes.
+- Shadowing.
+- Mutable and immutable variables.
+- Temporary values.
+
+The compiler manages their mapping to MLOG variables and can reuse storage where safe.
+
+Source-level names are never emitted as-is. The compiler renames every source variable to a generated MLOG name that cannot collide with names it reserves for other purposes, such as content-name keys used by dynamically keyed arrays (see §5.5). For example, a Mist binding named `copper` does not become the MLOG variable `copper`.
+
+### 5.2 Fixed-size arrays
+
+Fixed-size arrays can be represented using independent processor variables or memory blocks.
+
+The compiler should choose the representation based on access patterns and instruction costs.
+
+Compile-time-known indices may resolve to direct variable selection. Runtime indexing may require selection logic or memory access.
+
+### 5.3 Dynamic collections
+
+Dynamic collections such as `Vec` require additional storage management.
+
+MLOG does not provide a native general-purpose heap or dynamically indexed array.
+
+Possible implementation strategies include:
+
+- Statically reserved storage.
+- Fixed-capacity collections.
+- Memory-cell or memory-bank allocation.
+- Custom allocation across multiple memory blocks.
+- Content-indexed processor-variable storage.
+
+Dynamic allocation should not be assumed to be free.
+
+### 5.4 Memory blocks
+
+Memory blocks store numeric values.
+
+| Storage     | Capacity    |
+|-------------|-------------|
+| Memory Cell | 64 numbers  |
+| Memory Bank | 512 numbers |
+
+Memory capacity can often be expanded by adding more memory blocks.
+
+Consequently, instruction count and memory-access cost generally deserve more optimization attention than minimizing memory capacity alone.
+
+### 5.5 Dynamically keyed processor variables
+
+MLOG allows a processor to read and write its **own** variables by name at runtime. `read` and `write` accept `@this` as the target and a string as the address. The string names the processor variable to access.
+
+This gives Mist a way to build dynamically indexed arrays without memory blocks. The elements are ordinary processor variables, and a runtime string selects which one is accessed.
+
+#### Confirmed behavior
+
+The following program has been verified in game:
+
+```mlog
+draw scale hello lol 0 255 0 0
+write 10 @this "hello"
+read result @this "hello"
+set kk "lol"
+write 67 @this kk
+```
+
+Resulting processor variables:
+
+| Variable | Value   |
+|----------|---------|
+| `hello`  | `10`    |
+| `lol`    | `67`    |
+| `result` | `10`    |
+| `kk`     | `"lol"` |
+
+This establishes that:
+
+1. `write value @this key` stores `value` into the processor variable named by `key`.
+2. `read result @this key` loads the processor variable named by `key`.
+3. The key may be a string literal (`"hello"`) or a variable holding a string (`kk`), so it can be computed at runtime.
+4. Names that appear only as operands of a `draw` instruction (`hello`, `lol`) exist as processor variables that `read`/`write` can reach.
+
+#### Keys must be declared
+
+`read`/`write` on `@this` can only reach variables that already exist. They never create one. A variable exists only if its name appears as an operand somewhere in the program.
+
+This has also been verified in game. In a program where `hello` appears nowhere else:
+
+```mlog
+write 67 @this "hello"
+```
+
+does nothing. No variable `hello` is created and nothing is stored.
+
+A dynamically keyed array therefore needs every possible key name to appear as an operand somewhere in the code. A `write` to an undeclared key is silently lost, so the compiler must guarantee that every key it can generate has been declared.
+
+#### Declaring variables with a `draw` instruction
+
+A `draw` instruction is a cheap way to declare key names. Any variable name written as an operand is defined by the program, but the instruction does not assign it a value. Because MLOG variables are dynamically typed, a variable that exists but has never been assigned holds `null`.
+
+This is the MLOG equivalent of a declaration without initialization:
+
+```mist
+let x: bool
+```
+
+In Mist that binding exists but has no value set. In MLOG the corresponding variable exists and holds `null`. That is fine for array storage, because the program writes the real element values before reading them.
+
+In the example above, `draw scale hello lol 0 255 0 0` declares `hello` and `lol` in one instruction. `draw triangle` takes six coordinate operands, so it can declare up to six names in a single instruction:
+
+```mlog
+draw triangle copper lead metaglass graphite sand coal
+```
+
+The instruction is used for its declaration side effect, not for rendering. The compiler must account for any side effects on the draw buffer or draw state, for example if the program later calls `drawflush`.
+
+#### Deriving keys from an index
+
+To index the array numerically, the compiler needs a way to turn a number into a string key. MLOG has no string formatting, so a key cannot be built as `"elem" + i`. Content names solve this, because `lookup` maps a numeric index to content:
+
+```text
+index -> lookup -> content reference -> sensor @name -> string key
+```
+
+`lookup` returns the content (item, liquid, block or unit type) at a given numeric index within its category. Sensing `@name` from that reference gives its string name, such as `"copper"`, which can then be used as the key for `read`/`write` on `@this`.
+
+This is why the array's variables are named after content: the names that are declared must be exactly the names that `lookup` + `@name` produce for the indices in use. For an array of length *n* backed by the `item` category, the compiler declares the names of items `0` to `n - 1`.
+
+A conceptual sequence (item names listed in assumed `lookup item` order):
+
+```mlog
+draw triangle copper lead metaglass graphite sand coal
+lookup item content i
+sensor key content @name
+write value @this key
+read result @this key
+```
+
+The compiler should take the index-to-name table for each lookup category from the target game version rather than hard-coding it in the language, since content lists can change between versions.
+
+#### Important indexing detail
+
+The key must correspond to the content selected by the intended index.
+
+If the index is incremented before the key is used, the compiler must preserve the selected content or its derived key, so that it does not accidentally access the next element.
+
+Mist should model the selected element as one logical operation, rather than treating the lookup and index increment as unrelated instructions.
+
+#### Advantages
+
+- Supports dynamic indexing through a string key.
+- Uses processor variables rather than numeric memory-block storage.
+- Does not require a separate processor or memory block.
+- Can declare several variable names in a single `draw` instruction.
+- Can store any processor-variable value (references, strings, etc.), not just numbers.
+
+#### Limitations
+
+- Every possible key must be declared as a variable name in the program. Writes to an undeclared key are silently dropped.
+- With content-derived keys, the maximum array length is the number of entries in the `lookup` category used.
+- Content names must map to distinct usable processor-variable names.
+- Key names are fixed by the game, not chosen by the compiler. User variables cannot collide with them because the compiler renames all source variables (§5.1). However, two arrays that use the same `lookup` category would share keys unless the compiler separates them (see "Sharing a category between arrays" below).
+- Index-based access requires `lookup`, `sensor`, and `read`/`write` instructions.
+- It is not an unrestricted arbitrary-size array.
+- The declaring `draw` instruction has a non-obvious side effect.
+- The generated instruction count must be compared with other storage strategies.
+
+#### Sharing a category between arrays
+
+Several arrays can share one `lookup` category by interleaving their indices. With two arrays, one uses the even content indices and the other uses the odd ones:
+
+| Element | Array A (even) | Array B (odd) |
+|---------|----------------|---------------|
+| `[0]`   | index 0        | index 1       |
+| `[1]`   | index 2        | index 3       |
+| `[2]`   | index 4        | index 5       |
+
+In general, with *k* arrays sharing a category, element `i` of array `j` (counting from 0) uses content index:
+
+$$
+\text{index} = k \cdot i + j
+$$
+
+Each array then gets at most $\lfloor N / k \rfloor$ elements, where *N* is the number of entries in the category.
+
+The mapping costs extra `op` instructions per access when `i` is only known at runtime: up to a multiply and an add. When `i` is a compile-time constant, the compiler folds the mapping away. The compiler should include this cost when comparing storage strategies.
+
+#### Compiler representation
+
+Mist should treat this as a distinct storage strategy.
+
+For example, an array can have a logical type independent of its physical representation:
+
+```mist
+let mut values: Array<number, 4>
+```
+
+The compiler may choose among:
+
+- Scalarized processor variables.
+- Dynamically keyed processor variables.
+- Memory Cell or Memory Bank storage.
+
+The choice should depend on:
+
+- Index range.
+- Element type.
+- Access pattern.
+- Initialization cost.
+- Read/write cost.
+- Required capacity.
+- Total generated instruction count.
+
+The programmer should not need to manipulate variable names or content names manually unless explicitly using a low-level API.
+
+---
+
+## 6. MLOG Target Specification
+
+The following values are the current working target assumptions for Mist.
+
+### 6.1 Processor limits
+
+| Processor       | Instructions per tick | Instructions per second |
+|-----------------|-----------------------|-------------------------|
+| Micro Processor | 2                     | 120                     |
+| Logic Processor | 8                     | 480                     |
+| Hyper Processor | 25                    | 1,500                   |
+
+The program instruction limit is 1,000 instructions per processor.
+
+Increasing processor speed does not increase this program-size limit.
+
+### 6.2 Link range
+
+| Processor       | Link range |
+|-----------------|------------|
+| Micro Processor | 10 tiles   |
+| Logic Processor | 22 tiles   |
+| Hyper Processor | 42 tiles   |
+
+### 6.3 Numeric representation
+
+MLOG uses 64-bit floating-point numbers.
+
+Exact integer representation is available within:
+
+$$
+-2^{53} \leq n \leq 2^{53}
+$$
+
+### 6.4 Other constraints
+
+| Feature            | Constraint                                 |
+|--------------------|--------------------------------------------|
+| Text buffer        | 400 characters before `printflush`         |
+| Message block      | 220 characters, 24 newlines                |
+| Draw buffer        | 256 operations before `drawflush`          |
+| Display processing | 1,024 draw operations per tick per display |
+| Logic Display      | 80 × 80                                    |
+| Large Logic Display| 176 × 176                                  |
+| Unit binding       | One `@unit` per processor                  |
+
+Additional considerations:
+
+- Unit actions such as `uradar`, `ulocate`, `build`, `mine`, `itemDrop`, and `itemTake` have per-unit cooldown behavior.
+- Editing processor code resets variables and `@counter`.
+- Off-screen displays may pause updating and drop overflowing draw operations.
+- Memory blocks store numbers only.
+- Native arrays are unavailable.
+- MLOG control flow uses flat jumps and `@counter`.
+- Strings do not support general-purpose manipulation.
+- MLOG does not provide native function calls or lexical scopes.
+
+These are target constraints, not necessarily restrictions that should appear in Mist's source syntax.
+
+---
+
+## 7. Compiler Architecture
+
+The compiler should separate language semantics from MLOG code generation.
+
+### 7.1 Compilation pipeline
+
+1. Lexical analysis.
+2. Parsing.
+3. Abstract syntax tree construction.
+4. Name resolution.
+5. Type checking.
+6. Ownership and borrowing analysis.
+7. Intermediate representation generation.
+8. Optimization.
+9. Call lowering: compile each function inline, by return address, or with a stack (§7.3).
+10. Resource and instruction-cost analysis.
+11. MLOG code generation.
+12. Final validation.
+
+### 7.2 Intermediate representation
+
+The intermediate representation should describe operations independently of their final MLOG instruction sequences.
+
+It should distinguish:
+
+- Values.
+- Addresses.
+- Memory operands.
+- Processor-variable operands.
+- Dynamic variable keys.
+- Control-flow operations.
+- Domain-specific Mindustry operations.
+
+It should also be capable of representing optimization metadata such as numeric ranges.
+
+### 7.3 Functions and calling conventions
+
+MLOG has no call or return instruction. The only way to return to a caller is to write a line number into `@counter`.
+
+Each function is compiled with one of three strategies:
+
+| Strategy        | Used for                                         | Cost                                                                 |
+|-----------------|--------------------------------------------------|----------------------------------------------------------------------|
+| Inline          | `inline` functions, and calls where inlining is strictly cheaper | Body copied at every call site; no call overhead      |
+| Call by address | Every other non-recursive function (the default) | Body emitted once; 2 instructions per call plus argument copies, 1 per return |
+| Stack           | Recursive functions                              | As call by address, plus saving and restoring live values around recursive calls |
+
+#### Inline
+
+The body is substituted at the call site, and parameters are replaced by the argument values. A `return` inside the body becomes a jump to the end of that copy, or disappears if it is already last. Constant arguments can then be folded into the body.
+
+A function marked `inline` is always inlined. It is a compile error to mark a recursive function `inline`.
+
+#### Call by address
+
+Each function gets a **static frame**: fixed, compiler-generated variables for its parameters, its locals, its result, and its return address. This is safe because a non-recursive function can never have two active calls at the same time.
+
+To call, the caller copies the arguments into the frame, stores the line number to return to, and jumps to the function. To return, the function writes that line number into `@counter`.
+
+```mist
+func square(x: number) -> number {
+    x * x
+}
+
+let a = square(3)
+let b = square(a)
+```
+
+```mlog
+set square_x 3
+set square_ret 3
+jump 9 always
+set a square_result
+set square_x a
+set square_ret 7
+jump 9 always
+set b square_result
+end
+op mul square_result square_x square_x
+set @counter square_ret
+```
+
+Lines 0–2 and 4–6 are the two calls, and lines 9–10 are the function body and its return. (Variable names here are readable for illustration. Real generated names follow §5.1.)
+
+Further rules:
+
+- **Tail calls.** When a function's last action is calling another function, the caller passes on its own return address (`set g_ret f_ret`) and jumps. The callee then returns directly to the original caller.
+- **Reference parameters use copy-in / copy-out.** A `&T` argument is copied into the frame. A `&mut T` argument is copied in before the call and copied back out afterward. This is equivalent to passing a reference because the borrowing rules (§4) guarantee that nothing else reads or writes the referenced value during the call, so nobody can tell copying from aliasing. If the argument is an element of a dynamically keyed array, its key is computed once and reused for the copy back.
+- **Structs** are passed and returned as one variable per field.
+
+#### Stack
+
+A function is **recursive** if it is part of a cycle in the call graph, including mutual recursion. Recursive functions still use static frames and return addresses. The difference is at call sites that can re-enter a function that is still active, meaning calls to a function in the same cycle.
+
+At those call sites, the caller **pushes** every value it still needs after the call onto a stack, then **pops** them back afterward. That includes its return address and any parameters and locals that are still live. Only live values are saved:
+
+- A recursive call in tail position saves nothing and compiles to a loop.
+- A call from a recursive function to a non-recursive function uses plain call by address with no stack traffic.
+
+Each pushed or popped value costs about 2 instructions: one to move the stack pointer and one for the `write` or `read`.
+
+**Stack storage.** The stack is an array plus a stack-pointer variable, stored using the strategies in §5:
+
+| Saved values                                | Storage                                   |
+|---------------------------------------------|-------------------------------------------|
+| All numbers (return addresses always are)   | Memory Cell (depth 64) or Memory Bank (depth 512) |
+| Any non-number (units, buildings, strings)  | Dynamically keyed processor variables (§5.5), since memory blocks store numbers only |
+
+Memory block names (`cell1`, `bank1`) depend on how the processor is linked in the world, so the memory block for the stack is given as a compiler option, for example `--stack cell1`. If a program needs a stack and no usable storage is available, compilation fails with an error that names the recursive functions.
+
+**Overflow.** Writing past the end of a memory block does not raise an error in MLOG. If the compiler can prove that recursion depth stays within the stack's capacity, it emits no check. Otherwise it checks before each push and executes `stop` on overflow, so the failure is visible instead of silently corrupting data.
+
+#### Choosing a strategy
+
+1. Build the call graph and find its cycles. Functions in a cycle use the stack. If one of them is marked `inline`, report an error.
+2. Inline every function marked `inline`.
+3. Inline every remaining non-recursive function where inlining is no worse in both program size and executed instructions. This holds when the function is called from only one place, or when its body is no bigger than the call overhead. For a body of *B* instructions with *p* argument copies, called from *k* places, that means:
+
+   $$
+   k \cdot B \leq B + 1 + k \cdot (p + 2)
+   $$
+
+4. Compile every other function by return address.
+
+If the program then exceeds the 1,000-instruction limit, compilation fails with a report of the largest functions and how often each one is inlined.
+
+### 7.4 Code generation
+
+Code generation converts the optimized intermediate representation into valid MLOG.
+
+The compiler must account for instruction limits, processor execution speed, variable allocation, memory-block access, dynamic variable access, control-flow jumps, external operation costs, and buffer limits.
+
+---
+
+## 8. Optimization
+
+Optimization should prioritize the resources that are actually constrained.
+
+### 8.1 Optimization priorities
+
+1. Stay within the 1,000-instruction program limit.
+2. Reduce executed instructions and execution time.
+3. Reduce expensive external operations.
+4. Eliminate unnecessary memory accesses.
+5. Reduce memory capacity when deployment constraints justify it.
+
+Memory is often expandable by adding blocks. Instruction count is much less flexible.
+
+### 8.2 General optimizations
+
+Potential optimizations include:
+
+- Constant folding.
+- Dead-code elimination.
+- Common subexpression elimination.
+- Copy propagation.
+- Control-flow simplification.
+- Loop optimization.
+- Register-like variable allocation.
+- Load/store elimination.
+- Strength reduction.
+- Storage-strategy selection.
+- Dynamic-key reuse.
+
+Optimizations must preserve source-language semantics.
+
+### 8.3 Storage-strategy optimization
+
+The compiler should compare the cost of different representations rather than committing to a single array implementation.
+
+For example:
+
+| Representation                | Potential advantage                       |
+|-------------------------------|-------------------------------------------|
+| Scalarized variables          | Minimal access overhead for known indices |
+| Dynamically keyed variables   | Dynamic access without memory blocks      |
+| Memory Cell                   | Compact numeric storage                   |
+| Memory Bank                   | Larger numeric storage                    |
+
+The cheapest representation depends on the number of elements, initialization, access frequency, and index behavior.
+
+The compiler should include declaration and initialization costs, not only the cost of reading and writing an element.
+
+---
+
+## 9. Safety and Verification
+
+Mist should provide static guarantees where practical.
+
+Important checks include:
+
+- Type correctness.
+- Ownership correctness.
+- Borrowing correctness.
+- Valid control flow.
+- Valid memory access.
+- Collection bounds.
+- Numeric range analysis.
+- Dynamic-key validity.
+
+### 9.1 Compiler verification
+
+Lean proofs are a possible future direction.
+
+Potential proof targets:
+
+- Ownership rules prevent conflicting mutable access.
+- Type checking preserves valid operations.
+- Lowering preserves program semantics.
+- Optimizations preserve observable behavior.
+- Generated control flow preserves source-language behavior.
+- Storage-strategy transformations preserve array indexing and element identity.
+
+---
+
+## 10. Mindustry Integration
+
+Mist should provide domain-specific abstractions over MLOG.
+
+These should make common operations easier to use without hiding important execution costs.
+
+Possible APIs include:
+
+- Unit control.
+- Building control.
+- Item and liquid handling.
+- Radar and locating.
+- Logic displays.
+- Sensors.
+- Processor communication.
+
+Domain-specific types should help prevent invalid combinations of values and operations.
+
+---
+
+## 11. Open Design Decisions
+
+The following remain areas for investigation rather than finalized language guarantees:
+
+1. Exact string ownership and representation.
+2. Generic types and trait system.
+3. Dynamic collection allocation strategy.
+4. Module and package system.
+5. Exact fixed-size array representation.
+6. Dynamically keyed array capacity and supported key domains.
+7. Formal verification scope.
+8. Optimization behavior under the 1,000-instruction limit.
+
+---
+
+## 12. Guiding Principle
+
+Mist should not attempt to imitate a general-purpose language or expose every MLOG limitation directly to the programmer.
+
+Instead, it should provide a clean programming model and let the compiler understand the target deeply.
+
+Ownership and borrowing provide information about safe transformations.
+
+Static analysis provides information about ranges and behavior.
+
+Storage analysis provides information about how arrays should be represented.
+
+Optimization turns that information into efficient MLOG.
+
+The ultimate goal is not to generate fewer lines of MLOG. It is to generate the best possible MLOG program while preserving the meaning of the Mist program.
