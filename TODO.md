@@ -20,7 +20,7 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [x] Ensure `draw` (incl. `triangle`/`scale`), `sensor @name`, `read`/`write`, `set @counter`, and `stop` are supported; codegen relies on them (§5.5, §7.3).
 
 ## 2. Language Syntax (§2)
-- [ ] Write a formal grammar for the syntax in §2.
+- [x] Write a formal grammar for the syntax in §2 ([GRAMMAR.md](GRAMMAR.md)).
 - [ ] Functions: `func`, parameters, `-> T` return types, implicit final-expression return, explicit `return`, `inline` modifier.
 - [ ] Bindings: `let`, `let mut`, declarations without initialization (`let x: bool`).
 - [ ] Visibility: `public`.

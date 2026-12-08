@@ -134,10 +134,10 @@ NAME = Property("name")
 class String(Operand):
     """A string literal.
 
-    MLOG string literals have no escape for ``"``: the literal ends at the
-    next quote. Text containing ``"`` is therefore rejected. A newline is
-    written as the two characters ``\\n``, which the game converts back into
-    a newline when the program is loaded.
+    MLOG string literals support three escapes: ``\\\\`` for a backslash and
+    ``\\"`` for a quote (both confirmed in game), and ``\\n`` for a newline.
+    Backslashes are escaped first, so text such as a backslash followed by
+    ``n`` is not turned into a newline.
     """
 
     text: str
@@ -147,15 +147,16 @@ class String(Operand):
             raise TypeError(
                 f"String text must be a str, got {type(self.text).__name__}"
             )
-        if '"' in self.text:
-            raise ValueError(f"MLOG string literals cannot contain '\"': {self.text!r}")
         if "\r" in self.text:
             raise ValueError(
                 f"MLOG string literals cannot contain carriage returns: {self.text!r}"
             )
 
     def to_mlog(self) -> Mlog:
-        return '"' + self.text.replace("\n", "\\n") + '"'
+        escaped = (
+            self.text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+        )
+        return f'"{escaped}"'
 
 
 class LookupCategory(StrEnum):
