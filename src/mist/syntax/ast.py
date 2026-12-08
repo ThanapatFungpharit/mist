@@ -314,6 +314,9 @@ class Continue(Stmt):
 @_node
 class ExprStmt(Stmt):
     expr: Expr
+    terminated: bool = True
+    """False for a block-like expression statement written without ``;``,
+    which must have type ``()`` (GRAMMAR.md §2)."""
 
 
 # Declarations (GRAMMAR.md §4).

@@ -286,7 +286,7 @@ class Parser:
                 return ast.ExprStmt(expr=expr, span=self._span(start))
             if allow_tail and self._at(K.RBRACE):
                 return expr
-            return ast.ExprStmt(expr=expr, span=self._span(start))
+            return ast.ExprStmt(expr=expr, terminated=False, span=self._span(start))
 
         expr = self._expr()
         if self.tok.kind in _ASSIGN_OPS:
