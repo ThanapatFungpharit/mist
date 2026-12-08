@@ -1,0 +1,178 @@
+"""A stable text form of the IR, for tests and debugging (IR.md §8).
+
+Values and arrays are numbered in order of definition within each function,
+so the output doesn't depend on object identity.
+"""
+
+from __future__ import annotations
+
+import json
+
+from mist.ir.nodes import (
+    Array,
+    Block,
+    Branch,
+    Call,
+    Const,
+    Copy,
+    CopyArray,
+    Elem,
+    End,
+    Function,
+    Jump,
+    Load,
+    Mindustry,
+    Op,
+    Operand,
+    Program,
+    Return,
+    Store,
+    Symbol,
+    Undef,
+    Unreachable,
+    Value,
+)
+from mist.semantics.types import BOOL, STR, EnumType
+
+
+def format_number(x: float) -> str:
+    if isinstance(x, float) and x.is_integer() and abs(x) < 1e15:
+        return str(int(x))
+    return repr(x) if isinstance(x, float) else str(x)
+
+
+class _Names:
+    def __init__(self) -> None:
+        self.values: dict[Value, str] = {}
+        self.arrays: dict[Array, str] = {}
+        self.blocks: dict[Block, str] = {}
+
+    def value(self, v: Value) -> str:
+        if v not in self.values:
+            n = len(self.values)
+            self.values[v] = f"{v.hint}.{n}" if v.hint else f"v{n}"
+        return self.values[v]
+
+    def array(self, a: Array) -> str:
+        if a not in self.arrays:
+            n = len(self.arrays)
+            self.arrays[a] = f"{a.hint}.a{n}" if a.hint else f"a{n}"
+        return self.arrays[a]
+
+    def operand(self, x: Operand | Array) -> str:
+        match x:
+            case Value():
+                return self.value(x)
+            case Array():
+                return self.array(x)
+            case Undef():
+                return "undef"
+            case Symbol(name=name):
+                return f"@{name}"
+            case Const(value=value, type=t):
+                if t == BOOL:
+                    return "true" if value else "false"
+                if t == STR:
+                    return json.dumps(value)
+                if isinstance(t, EnumType):
+                    return f"{t.name}::{value}"
+                assert isinstance(value, (int, float))
+                return format_number(value)
+        raise AssertionError(x)
+
+    def operands(self, xs) -> str:
+        return ", ".join(self.operand(x) for x in xs)
+
+    def decl(self, v: Value) -> str:
+        text = f"{self.value(v)}: {v.type}"
+        if v.range is not None:
+            text += f" {v.range}"
+        return text
+
+    def array_decl(self, a: Array) -> str:
+        return f"{self.array(a)}: [{a.element}; {', '.join(map(str, a.dims))}]"
+
+    def indexed(self, a: Array, indices) -> str:
+        return f"{self.array(a)}[{self.operands(indices)}]"
+
+
+def _instr(n: _Names, instr) -> str:
+    match instr:
+        case Copy(dest=d, src=s):
+            return f"{n.decl(d)} = copy {n.operand(s)}"
+        case Op(dest=d, kind=k, args=args):
+            return f"{n.decl(d)} = {k} {n.operands(args)}"
+        case Elem(dest=d, array=a, indices=indices):
+            return f"{n.value(d)} = elem {n.indexed(a, indices)}"
+        case Load(dest=d, elem=e):
+            return f"{n.decl(d)} = load {n.value(e)}"
+        case Store(elem=e, value=v):
+            return f"store {n.value(e)}, {n.operand(v)}"
+        case CopyArray(dest=d, dest_indices=di, src=s, src_indices=si):
+            return f"copy_array {n.indexed(d, di)}, {n.indexed(s, si)}"
+        case Call(dests=dests, function=f, args=args):
+            call = f"call {f}({n.operands(args)})"
+            if not dests:
+                return call
+            names = ", ".join(
+                n.decl(d) if isinstance(d, Value) else n.array_decl(d) for d in dests
+            )
+            return f"{names} = {call}"
+        case Mindustry(dests=dests, name=name, args=args, effect=effect):
+            text = f"mindustry {name}({n.operands(args)}) {effect}"
+            if dests:
+                text = f"{', '.join(n.decl(d) for d in dests)} = {text}"
+            return text
+    raise AssertionError(instr)
+
+
+def _edge(n: _Names, edge) -> str:
+    target = n.blocks[edge.target]
+    return f"{target}({n.operands(edge.args)})" if edge.args else target
+
+
+def _terminator(n: _Names, t) -> str:
+    match t:
+        case Jump(edge=e):
+            return f"jump {_edge(n, e)}"
+        case Branch(cmp=c, left=a, right=b, then=then, otherwise=otherwise):
+            return (
+                f"branch {c} {n.operand(a)}, {n.operand(b)} "
+                f"? {_edge(n, then)} : {_edge(n, otherwise)}"
+            )
+        case Return(values=values):
+            return f"return {n.operands(values)}".rstrip()
+        case End():
+            return "end"
+        case Unreachable():
+            return "unreachable"
+        case None:
+            return "<no terminator>"
+    raise AssertionError(t)
+
+
+def print_function(f: Function) -> str:
+    n = _Names()
+    for i, b in enumerate(f.blocks):
+        n.blocks[b] = f"b{i}"
+    params = ", ".join(
+        n.decl(p) if isinstance(p, Value) else n.array_decl(p) for p in f.params
+    )
+    results = ", ".join(str(r) for r in f.results)
+    effects = " effects" if f.world_effects else ""
+    lines = [f"func {f.name}({params}) -> ({results}){effects} {{"]
+    for b in f.blocks:
+        label = n.blocks[b]
+        if b.params:
+            label += f"({', '.join(n.decl(p) for p in b.params)})"
+        lines.append(f"{label}:")
+        lines.extend(f"  {_instr(n, i)}" for i in b.instrs)
+        lines.append(f"  {_terminator(n, b.terminator)}")
+    lines.append("}")
+    return "\n".join(lines)
+
+
+def print_program(p: Program) -> str:
+    parts = [print_function(f) for f in p.functions.values()]
+    parts.append(print_function(p.main))
+    return "\n\n".join(parts) + "\n"
