@@ -100,7 +100,7 @@ Spec: [CALLS.md](CALLS.md).
 
 ## 9. Code Generation & Validation (§7.1 steps 10–12, §7.4)
 Spec: [CODEGEN.md](CODEGEN.md).
-- [x] Resource and instruction-cost analysis. A size report per function, with inlining (CODEGEN.md G6); no estimate of instructions executed yet.
+- [ ] Resource and instruction-cost analysis. The report gives lines per function, inlining, memory blocks, content categories and the stack (CODEGEN.md G6); an estimate of instructions executed is still missing.
 - [x] IR-to-MLOG code generation.
 - [x] Temporary variable allocation.
 - [x] Label generation and resolution to line numbers.

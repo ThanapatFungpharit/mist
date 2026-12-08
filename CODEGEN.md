@@ -199,7 +199,10 @@ The emulator's arithmetic is the interpreter's (`mist.ir.interp.evaluate`), so t
 - The tests run every program of the behavior and IR suites through all six storage setups (the five of STORAGE.md's tests and a `--stack bank1` setup with memory keeping `null`) and compare the emulator with the reference run. Breaking the parallel copy, the order of a `restore` or one branch condition makes them fail.
 - A `copy_array` from an array into itself can't arise, because the checker doesn't let a sub-array be moved out of an array. Code generation asserts it.
 - The `mist` command runs the whole pipeline (`mist.compiler.compile_source`): `mist file.mist [-o out.mlog] [--memory cell1 …] [--stack bank1] [--memory-keeps-null] [--declare-unreached] [--report]`.
-- The report counts lines only. An estimate of instructions executed, which DOCS §8.1 ranks second, isn't made yet.
+- The report lists lines per function and inlining, then the resources: memory blocks for arrays, content categories for keyed arrays, keyed names declared, and where the stack is and how many slots it has.
+- A test runs each program twice in the emulator without resetting variables, as MLOG starts over at `end`, and requires the second run to print what the first did: `_sp` is back at 0 and nothing else carries over.
+- String literals use the escapes `\"`, `\\` and `\n`, which GRAMMAR.md D3 records as confirmed in game.
+- The report doesn't estimate instructions executed, which DOCS §8.1 ranks second.
 
 ---
 

@@ -80,6 +80,29 @@ def test_generated_mlog_behaves_as_the_planned_program(source, setup):
     assert same(emulated(program, output.text), reference(program))
 
 
+@pytest.mark.parametrize("setup", [0, len(SETUPS) - 1])
+@pytest.mark.parametrize("source", PROGRAMS + VALID)
+def test_the_second_run_prints_the_same(source, setup):
+    # MLOG starts over at `end` with every variable kept, `_sp` included
+    # (CODEGEN.md §5).
+    options, stack = SETUPS[setup]
+    program = planned(source, options, stack)
+    text = generate(program).text
+    once = emulated(program, text)
+    if once.ending != "end":
+        return
+    assert program.storage is not None
+    twice = emulate(
+        text,
+        runs=2,
+        content=program.storage.content,
+        builtins=builtins(program),
+        keeps_null=program.storage.keeps_null,
+    )
+    assert twice.ending == "end"
+    assert twice.printed == once.printed * 2
+
+
 @pytest.mark.parametrize("source", PROGRAMS + VALID)
 def test_every_jump_is_a_line_number(source):
     text = generate(planned(source)).text
@@ -210,6 +233,9 @@ def test_too_large_a_program_reports_functions_and_inlining():
     assert f"more than the {LIMIT}" in message
     assert "big" in message
     assert "inlined helper: 10 call site(s)" in message
+    report = generate(planned(FIB, *STACK)).report()
+    assert "stack in memory block bank1, 512 slots" in report
+    assert "memory block cell1" not in report  # fib has no arrays
     output = generate(program, check_limit=False)
     assert output.lines > LIMIT
     assert output.sizes["big"] > 100
