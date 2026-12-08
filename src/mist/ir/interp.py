@@ -213,6 +213,8 @@ class _Interpreter:
             for instr in block.instrs:
                 self.tick()
                 self.execute(instr, frame)
+                for d in instr.defs():
+                    _check_range(d, frame.values.get(d))
             self.tick()
             term = block.terminator
             match term:
@@ -242,6 +244,7 @@ class _Interpreter:
         values = [self.get(a, frame) for a in edge.args]
         for p, v in zip(edge.target.params, values, strict=True):
             frame.values[p] = v
+            _check_range(p, v)
         return edge.target
 
     def get(self, x: Operand, frame: _Frame) -> object:
@@ -269,11 +272,14 @@ class _Interpreter:
                 frame.values[d] = self.get(s, frame)
             case Op(dest=d, kind=kind, args=args):
                 frame.values[d] = evaluate(kind, [self.get(a, frame) for a in args])
-            case Elem(dest=d, array=a, indices=indices):
+            case Elem(dest=d, array=a, indices=indices, checked=checked):
                 key = []
                 for index, size in zip(indices, a.dims, strict=True):
                     i = math.trunc(_num(self.get(index, frame)))
                     if not 0 <= i < size:
+                        # An unchecked elem was proven in range: reaching
+                        # here is a compiler bug, not a program stop.
+                        assert checked, f"unchecked elem out of range: {i}"
                         raise Stopped
                     key.append(i)
                 frame.values[d] = ElemRef(self.storage(a, frame), tuple(key))
@@ -317,6 +323,19 @@ class _Interpreter:
                 frame.values[d] = 1.0 if d.type == NUMBER else f"<{name}>"
             case _:
                 raise AssertionError(instr)
+
+
+def _check_range(v: Value, x: object) -> None:
+    """A value with a range must be a number in it (I8, O10): anything else
+    is a compiler bug."""
+    r = v.range
+    if r is None:
+        return
+    assert isinstance(x, float), f"{v.hint or 'value'} has range {r} but is {x!r}"
+    assert r.lo <= x <= r.hi, f"{v.hint or 'value'} has range {r} but is {x}"
+    assert not r.integer or x.is_integer(), (
+        f"{v.hint or 'value'} is {x}, not an integer"
+    )
 
 
 def run(program: Program, steps: int = 100_000) -> Outcome:

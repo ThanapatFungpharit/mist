@@ -225,6 +225,9 @@ class Elem(Instr):
     dest: Value
     array: Array
     indices: list[Operand]
+    checked: bool = True
+    """Whether the indices need a run-time bounds check (IR.md §4.2). Range
+    analysis clears it when it proves them in range."""
 
     def defs(self) -> list[Value]:
         return [self.dest]

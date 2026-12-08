@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from mist.ir.nodes import Block, Edge, Function, Operand, Value
+from mist.ir.nodes import Block, Const, Edge, Elem, Function, Operand, Value
 
 
 def predecessors(f: Function) -> dict[Block, list[Block]]:
@@ -95,3 +95,21 @@ def remove_trivial_params(f: Function) -> bool:
                     changed = any_change = True
     substitute(f, sub)
     return any_change
+
+
+def known_in_bounds(i: Elem) -> bool:
+    """Whether an ``elem``'s indices are known to be in range, so it can't
+    stop the program (IR.md §4.2): it is marked unchecked, or each index is
+    a constant or a value whose range is in range once truncated."""
+    if not i.checked:
+        return True
+    for index, size in zip(i.indices, i.array.dims, strict=True):
+        if isinstance(index, Const) and isinstance(index.value, (int, float)):
+            if not 0 <= int(index.value) < size:
+                return False
+        elif isinstance(index, Value) and index.range is not None:
+            if not (-1 < index.range.lo and index.range.hi < size):
+                return False
+        else:
+            return False
+    return True
