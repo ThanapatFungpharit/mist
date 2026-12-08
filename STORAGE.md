@@ -67,6 +67,7 @@ Storage is static: an array local to a non-recursive function keeps its storage 
 - **Truncation.** Each index is truncated toward zero before it is combined with anything: `op or i 0` truncates exactly like the index of `read`, `write` and `lookup` (OPTIMIZE.md §2: bitwise operands are truncated toward zero). It is left out when range analysis shows the index is an integer. `idiv` and floor are not used: they differ from truncation on `(-1, 0)`, which passes the bounds check.
 - **Linearizing.** A multi-dimensional index becomes `i·M + j` (IR.md I4), with truncated indices.
 - **Constant indices** fold completely: `slot a, 3`, `address cell1, 7`, `key "lead"`.
+- **A constant index out of range** can reach storage selection after inlining (CALLS.md C2), although the checker rejects one in the source. Its `check` always stops the program, so the rest of the block is cut off there and ends in `unreachable`.
 
 The verifier rejects an `elem` after storage selection.
 

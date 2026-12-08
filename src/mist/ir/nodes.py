@@ -399,6 +399,9 @@ class Call(Instr):
     dests: list[Value | Array]
     function: str
     args: list[Arg]
+    tail: bool = False
+    """Set by call planning: the caller returns the results right away, so
+    code generation forwards its return address (CALLS.md C4)."""
 
     def defs(self) -> list[Value]:
         return [d for d in self.dests if isinstance(d, Value)]
@@ -427,6 +430,37 @@ class Mindustry(Instr):
 
     def replace_uses(self, sub: dict[Value, Operand]) -> None:
         self.args = [_sub(a, sub) for a in self.args]
+
+
+@dataclass(eq=False)
+class Save(Instr):
+    """Push ``values``, and the return address if ``ret``, onto the stack
+    before a call that can re-enter the function (CALLS.md C5). Stops the
+    program when the stack is full."""
+
+    values: list[Value]
+    ret: bool = True
+
+    def uses(self) -> list[Operand]:
+        return list(self.values)
+
+    @property
+    def slots(self) -> int:
+        return len(self.values) + (1 if self.ret else 0)
+
+
+@dataclass(eq=False)
+class Restore(Instr):
+    """Pop what the matching ``save`` pushed back into the same variables.
+    The one instruction that writes values already defined: it comes after
+    all optimization (CALLS.md C5)."""
+
+    values: list[Value]
+    ret: bool = True
+
+    @property
+    def slots(self) -> int:
+        return len(self.values) + (1 if self.ret else 0)
 
 
 # Terminators.
@@ -531,6 +565,8 @@ class Function:
     """Whether the body may read or change world state (§6 exclusivity)."""
     inline: bool = False
     """Marked ``inline`` in the source: always inlined (CALLS.md C2)."""
+    strategy: str | None = None
+    """Set by call planning: ``"address"`` or ``"stack"`` (CALLS.md C4)."""
 
     @property
     def entry(self) -> Block:
@@ -547,6 +583,19 @@ class StorageInfo:
     """The key names the program declares for keyed arrays."""
     memory: dict[str, int] = field(default_factory=dict)
     """The capacity of each memory block in use."""
+    keeps_null: bool = False
+    """Whether memory is taken to keep ``null`` (STORAGE.md §8.4)."""
+    categories: frozenset[str] = frozenset()
+    """The content categories keyed arrays use."""
+
+
+@dataclass(frozen=True)
+class Stack:
+    """Where saved values go (CALLS.md C6)."""
+
+    layout: Memory | Keyed
+    capacity: int
+    """How many values fit."""
 
 
 @dataclass(eq=False)
@@ -556,6 +605,8 @@ class Program:
     """The entry point: the top-level statements, ending in ``end``."""
     enums: dict[str, tuple[str, ...]] = field(default_factory=dict)
     """Each enum's variants, in order: their encoding as numbers (I2)."""
+    stack: Stack | None = None
+    """Set by call planning when some call re-enters a function."""
     storage: StorageInfo | None = None
     """Set by storage selection. From then on no ``elem`` is left, and data
     moves only through ``load``, ``store``, ``copy_array`` and layouts

@@ -36,7 +36,9 @@ The entry function is never called, so it is never recursive.
 
   `B` counts the IR instructions and terminators of the body, an estimate of its MLOG size before storage and code generation. `p` counts the scalar arguments: array arguments are passed by layout (STORAGE.md M2) and cost no copy.
 
-Functions are inlined callees first, in a postorder of the call graph, so a body is inlined after its own calls have been. A function that is no longer called after inlining is removed.
+Functions are inlined callees first, in a postorder of the call graph, so a body is inlined after its own calls have been. A function that is no longer called after inlining is removed. As built, a function that was never called is kept: removing unused functions is left to code generation's size report.
+
+Inlining copies the callee's value ranges and its unchecked `elem` marks into the caller. That is sound: they were proven without any facts about the callee's parameters, and the optimization that follows can only tighten them.
 
 **How a call is inlined.** The block with the call is split after the call; the rest becomes a **continuation block** whose parameters are the call's scalar results. The callee's blocks are copied with fresh values. Its scalar parameters become the call's arguments, and its array parameters the caller's arrays, which is the same storage as passing them by reference (IR.md I6). Its local arrays get fresh copies per call site. Each `return` becomes a jump to the continuation, passing the returned values; a returned array is copied into the call's destination array first, and move elimination (STORAGE.md M1) usually merges it away. The caller has world effects if either function had them.
 
@@ -51,6 +53,8 @@ The function's entry block has no parameters (IR.md I1), so the transformation a
 Only scalars can be rebound this way: arrays are storage, not values. A self-call qualifies only if each of its array arguments is the function's own array parameter in the same position. `f(b, a, n - 1)`, which swaps two array parameters, stays a call.
 
 The results of a call include the final values of its `&mut` scalar arguments, and a `return` ends with the final values of the function's own `&mut` parameters (IR.md I6). The condition "followed by a `return` of its results, in order" compares the whole lists, so a call qualifies only when those line up.
+
+As built, a call counts as followed by a `return` also when its block jumps to a block that does nothing but return, passing the call's results as that block's parameters. Optimization leaves the `return` of an `if` in such a join block.
 
 A function whose only recursion was such a call is no longer recursive afterwards.
 
@@ -94,6 +98,8 @@ Arrays local to a recursive function still can't be stored (STORAGE.md §3). Sav
 The reference interpreter (IR.md §8) can run a program **with static frames**: every value lives in its named variable (STORAGE.md M7) in **one set of variables for the whole program**, shared by every call, as in MLOG, instead of one set per call. A recursive call then writes over its caller's frame, exactly as it would in game, unless `save` and `restore` put the live values back. `save` and `restore` use a stack of the planned capacity, and a full stack stops the program. The tests run every program after inlining, storage selection and planning, with static frames, and require the same output as before optimization.
 
 **For code generation.** Copying arguments into the callee's frame is a parallel copy, as the copies on a jump's edge are (STORAGE.md M7): `f(b, a)` called from inside `f` with its own parameters swapped must not write `a` before reading it. The interpreter reads every argument before writing any parameter, so it can't catch a code generator that gets this wrong.
+
+**As built**, the behavior tests run every program through inlining, storage selection and planning, with static frames, twice: with `--stack bank1` and memory taken to keep `null`, where every program must print what it printed before optimization; and with the defaults, where the stack is keyed with 22 slots and a program may instead stop on overflow, as `depth(200)` does. A test removes the `save`s and `restore`s from `fib` and checks that its output changes.
 
 ---
 

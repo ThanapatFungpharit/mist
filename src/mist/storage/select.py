@@ -44,6 +44,7 @@ from mist.ir.nodes import (
     StorageInfo,
     Store,
     Symbol,
+    Unreachable,
     Value,
 )
 from mist.ir.nodes import Effect as _Effect
@@ -81,6 +82,9 @@ class Options:
     """The game version whose content table keyed arrays use (M5)."""
     prefer: str | None = None
     """For tests: use this strategy wherever it is possible."""
+    memory_keeps_null: bool = False
+    """Take memory to keep ``null`` (STORAGE.md §8.4). Until that is
+    confirmed in game, the default is that it might not."""
 
 
 def block_capacity(name: str) -> int:
@@ -401,7 +405,11 @@ class _Selector:
             why["memory"] = "no memory block is given (--memory)"
         elif g.size > max(block_capacity(m) for m in self.options.memory):
             why["memory"] = f"{g.size} elements don't fit a memory block"
-        elif g.element == NUMBER and not self.non_null(g):
+        elif (
+            g.element == NUMBER
+            and not self.options.memory_keeps_null
+            and not self.non_null(g)
+        ):
             why["memory"] = (
                 "it may hold null, which memory might not keep (STORAGE.md §8.4)"
             )
@@ -503,7 +511,13 @@ class _Selector:
         for g in groups:
             for a in g.arrays:
                 a.layout = layouts.get(id(g))
-        return StorageInfo(dict(self.table.categories), frozenset(declared), used)
+        return StorageInfo(
+            dict(self.table.categories),
+            frozenset(declared),
+            used,
+            self.options.memory_keeps_null,
+            frozenset(c for c, gs in members.items() if gs),
+        )
 
 
 # M3: the rewrite.
@@ -591,6 +605,18 @@ def _rewrite_elem(e: Elem, em: _Emitter, table: dict[str, tuple[str, ...]]) -> N
             raise AssertionError(f"array without a layout: {e.array.hint}")
 
 
+def _always_out_of_range(indices: list[Operand], dims: tuple[int, ...]) -> bool:
+    """Whether a constant index is out of range, so the ``check`` before the
+    access always stops the program. Inlining can make such an index
+    constant (CALLS.md C2); the checker rejects one in the source."""
+    return any(
+        isinstance(x, Const)
+        and isinstance(x.value, (int, float))
+        and not 0 <= math.trunc(x.value) < size
+        for x, size in zip(indices, dims, strict=False)
+    )
+
+
 def _rewrite(program: Program, table: dict[str, tuple[str, ...]]) -> None:
     for f in _functions(program):
         for b in f.blocks:
@@ -598,6 +624,17 @@ def _rewrite(program: Program, table: dict[str, tuple[str, ...]]) -> None:
             em = _Emitter(out)
             for i in b.instrs:
                 match i:
+                    case Elem() if _always_out_of_range(i.indices, i.array.dims):
+                        em.checks(i.indices, i.array.dims)
+                        b.terminator = Unreachable()
+                        break
+                    case CopyArray() if _always_out_of_range(
+                        i.dest_indices, i.dest.dims
+                    ) or _always_out_of_range(i.src_indices, i.src.dims):
+                        em.checks(i.dest_indices, i.dest.dims)
+                        em.checks(i.src_indices, i.src.dims)
+                        b.terminator = Unreachable()
+                        break
                     case Elem():
                         _rewrite_elem(i, em, table)
                     case CopyArray():

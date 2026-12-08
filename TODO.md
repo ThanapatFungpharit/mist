@@ -83,19 +83,20 @@ Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confir
   - [ ] Account for `draw` side effects on the draw buffer / `drawflush`. Depends on STORAGE.md §8.3.
 - [x] Cost model to choose a strategy per array (index range, element type, access pattern, init cost, read/write cost, capacity, total instructions).
 - [x] Struct representation as one variable per field (IR.md I3, I4).
-- [ ] Arrays local to recursive functions, which need the stack of §8.
+- [ ] Arrays local to recursive functions, which need the stack of §8 to hold whole arrays (CALLS.md §6, left open).
 
 ## 8. Call Lowering (§7.3)
-- [ ] Build the call graph and detect cycles (incl. mutual recursion).
-- [ ] Inline `inline` functions; handle `return` inside inlined bodies.
-- [ ] Auto-inline when `k·B ≤ B + 1 + k·(p + 2)`.
-- [ ] Call by address with static frames (params, locals, result, return address) and `set @counter` returns.
-- [ ] Tail calls: forward the caller's return address.
-- [ ] Copy-in / copy-out for `&T` / `&mut T` parameters; reuse the computed key for dynamically keyed elements.
-- [ ] Stack strategy for recursive functions: push/pop only live values; recursive tail calls become loops.
-- [ ] Stack storage: memory block via `--stack <block>` for numbers, dynamically keyed variables for non-numbers.
-- [ ] Error naming the recursive functions when a stack is needed but no storage is available.
-- [ ] Overflow check with `stop` unless depth is provably bounded.
+Spec: [CALLS.md](CALLS.md).
+- [x] Build the call graph and detect cycles (incl. mutual recursion).
+- [x] Inline `inline` functions; handle `return` inside inlined bodies.
+- [x] Auto-inline when `k·B ≤ B + 1 + k·(p + 2)`.
+- [ ] Call by address with static frames (params, locals, result, return address) and `set @counter` returns. Planned and checked with static frames in the interpreter (CALLS.md C4, §7); emitting the MLOG is code generation (§9).
+- [ ] Tail calls: forward the caller's return address. Marked (CALLS.md C4); forwarding is code generation.
+- [x] Copy-in / copy-out for `&T` / `&mut T` parameters; reuse the computed key for dynamically keyed elements (IR.md I6, STORAGE.md M2).
+- [x] Stack strategy for recursive functions: push/pop only live values; recursive tail calls become loops.
+- [x] Stack storage: memory block via `--stack <block>` for numbers, dynamically keyed variables for non-numbers.
+- [x] Error naming the recursive functions when a stack is needed but no storage is available.
+- [ ] Overflow check with `stop` unless depth is provably bounded. Every push is checked; no depth bound is proved yet.
 
 ## 9. Code Generation & Validation (§7.1 steps 10–12, §7.4)
 - [ ] Resource and instruction-cost analysis.
