@@ -132,10 +132,10 @@ def test_fib_with_a_memory_stack():
 def test_keyed_stack_overflow_stops():
     program = planned(
         "func depth(n: number) -> number { if n <= 0 then { 0 } else "
-        "{ 1 + depth(n - 1) } } print(depth(3)); print(depth(200));"
+        "{ 1 + depth(n - 1) } } print(depth(3)); print(depth(300));"
     )
     text = generate(program).text
-    assert "lookup item _t0 _sp" in text
+    assert "lookup block _t0 _sp" in text
     got = emulated(program, text)
     assert got.printed == ["3"]
     assert got.ending == "stop"
@@ -200,9 +200,9 @@ def test_declarations_come_first_or_after_the_program():
     lines = first.text.splitlines()
     # The first run only (MINDUSTRY.md §6).
     assert lines[0] == "jump 6 notEqual _decl 0"
-    assert lines[1].startswith("draw triangle copper lead")
+    assert lines[1].startswith("draw triangle graphite-press multi-press")
     assert lines[5] == "set _decl 1"
-    assert "phase-fabric" in first.text
+    assert "copper-wall-large" in first.text  # the 19th of 22
     assert first.sizes["(declarations)"] == 6
     assert emulated(program, first.text).printed == ["9"]
     assert program.storage is not None

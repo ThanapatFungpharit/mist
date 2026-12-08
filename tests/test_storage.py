@@ -101,10 +101,16 @@ def test_storage_keeps_behavior(source, options):
 
 def test_content_table():
     table = load()
+    assert table.version == "v8"
+    assert table.confirmed  # read in game (STORAGE.md §8.1)
     assert table.categories["item"][:3] == ("copper", "lead", "metaglass")
-    assert "water" in table.categories["liquid"]
-    assert not table.confirmed
+    assert table.categories["liquid"][:3] == ("water", "slag", "oil")
+    sizes = {c: len(n) for c, n in table.categories.items()}
+    assert sizes == {"item": 20, "liquid": 11, "block": 262, "unit": 56}
+    assert table.categories["unit"][21] == "poly"
+    assert table.categories["block"][-1] == "target-dummy"
     assert "copper" in table.names()
+    assert not load("146").confirmed
 
 
 def test_unknown_game_version():
@@ -168,7 +174,7 @@ def test_keyed_without_memory():
         DYNAMIC + "let mut a = [0; 3]; a[f(1)] = 5; print(a[f(2)]);"
     )
     assert isinstance(found["a"].layout, Keyed)
-    assert 'key "copper"' in text  # a[0] = 0 with a constant index
+    assert 'key "graphite-press"' in text  # a[0] = 0: block is the largest
     assert "mindustry lookup(" in text
     assert "mindustry sensor(" in text
 
@@ -204,15 +210,16 @@ def test_memory_is_packed_and_overflows_to_keys():
 
 def test_keyed_arrays_share_a_category_when_they_run_out():
     program, _, found = selected(
-        DYNAMIC + "let mut a = [1; 4]; let mut b = [2; 4]; let mut c = [3; 4]; "
+        # Only `block` (262 names) holds 100: a and b share it.
+        DYNAMIC + "let mut a = [1; 100]; let mut b = [2; 100]; let mut c = [3; 50]; "
         "let i = f(3); a[i] = 10; b[i] = 20; c[i] = 30; print(a[f(0)] + b[f(1)] + c[f(2)]);"
     )
     layouts = sorted(
         (a.layout for a in found.values() if isinstance(a.layout, Keyed)),
         key=lambda k: (k.category, k.phase),
     )
-    assert layouts == [Keyed("item", 2, 0), Keyed("item", 2, 1), Keyed("liquid", 1, 0)]
-    assert len(program.storage.declared) == 12
+    assert layouts == [Keyed("block", 2, 0), Keyed("block", 2, 1), Keyed("unit", 1, 0)]
+    assert len(program.storage.declared) == 250
 
 
 def test_array_that_is_only_checked_needs_no_storage():
@@ -249,16 +256,16 @@ def test_index_is_truncated_unless_it_is_an_integer():
     [
         (
             (
-                "func f(i: number) { let mut a = [0; 30]; a[i] = 1; print(a[i]); } "
-                "f(3); func g(i: number) -> number { let mut b = [0; 30]; b[i] = i; b[0] }"
+                "func f(i: number) { let mut a = [0; 300]; a[i] = 1; print(a[i]); } "
+                "f(3); func g(i: number) -> number { let mut b = [0; 300]; b[i] = i; b[0] }"
             ),
             Options(),
             "no storage fits array 'b'.*more keys than a content category has",
         ),
         (
-            "func g(i: number) -> number { let mut b = [0; 100]; b[i] = i; b[0] }",
+            "func g(i: number) -> number { let mut b = [0; 300]; b[i] = i; b[0] }",
             Options(memory=("cell1",)),
-            "100 elements don't fit a memory block",
+            "300 elements don't fit a memory block",
         ),
         (
             (

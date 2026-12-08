@@ -28,11 +28,13 @@ from mist.ir.nodes import (
     Cmp,
     Const,
     Function,
+    Keyed,
     Op,
     Operand,
     OpKind,
     Program,
     Save,
+    Stack,
     Value,
 )
 from mist.opt.dom import Dominators
@@ -184,4 +186,15 @@ def unchecked_saves(program: Program) -> bool:
         for i in b.instrs:
             if isinstance(i, Save):
                 i.checked = False
+    if isinstance(stack.layout, Keyed):
+        # Declare only the names the proved depth can reach: each is a line
+        # of declarations' worth of code (CODEGEN.md §8).
+        need = max(1, bound * most)
+        storage = program.storage
+        assert storage is not None
+        names = storage.content[stack.layout.category]
+        storage.declared = (storage.declared - frozenset(names)) | frozenset(
+            names[:need]
+        )
+        program.stack = Stack(stack.layout, need)
     return True

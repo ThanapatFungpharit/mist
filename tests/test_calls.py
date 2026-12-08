@@ -299,8 +299,8 @@ def saves_checked(program):
     [
         # Each frame saves only the return address. The bound counts
         # depth(n) as n + 1 frames, one more than it is.
-        ("print(depth(21));", None, False),  # 22 slots fit the 22 of `item`
-        ("print(depth(22));", None, True),
+        ("print(depth(261));", None, False),  # 262 slots fit the 262 of `block`
+        ("print(depth(262));", None, True),
         ("print(depth(63));", "cell1", False),  # 64 fit cell1
         ("print(depth(64));", "cell1", True),
         ("print(depth(@tick));", "cell1", True),  # no bound on the argument
@@ -319,6 +319,16 @@ def test_bounded_recursion_needs_no_overflow_check(calls, stack, checked):
 def test_fib_fits_a_keyed_stack_unchecked():
     program, before = compiled(FIB)
     assert saves_checked(program) == [False, False]
+    assert static_run(program) == before
+
+
+def test_a_proved_keyed_stack_declares_only_what_it_needs():
+    program, before = compiled(FIB)
+    assert program.stack is not None and program.storage is not None
+    assert isinstance(program.stack.layout, Keyed)
+    category = program.storage.content[program.stack.layout.category]
+    assert program.stack.capacity < len(category)
+    assert len(program.storage.declared) == program.stack.capacity
     assert static_run(program) == before
 
 
@@ -341,9 +351,9 @@ def test_stack_is_keyed_when_a_saved_value_may_be_null():
 def test_deep_recursion_overflows_and_stops():
     program, before = compiled(
         "func depth(n: number) -> number { if n <= 0 then { 0 } else "
-        "{ 1 + depth(n - 1) } } print(depth(3)); print(depth(200));"
+        "{ 1 + depth(n - 1) } } print(depth(3)); print(depth(300));"
     )
-    assert before.printed == ["3", "200"]
+    assert before.printed == ["3", "300"]
     after = static_run(program)
     assert after.printed == ["3"]
     assert after.ending == "stop"
@@ -352,8 +362,11 @@ def test_deep_recursion_overflows_and_stops():
 
 def test_no_stack_available_names_the_functions():
     source = (
+        # One keyed array in each of the four categories.
         "let i = @tick; let mut a = [0; 3]; let mut b = [0; 3]; "
-        "a[i] = 1; b[i] = 2; print(a[i - 1] + b[i + 1]); " + FIB
+        "let mut c = [0; 3]; let mut d = [0; 3]; "
+        "a[i] = 1; b[i] = 2; c[i] = 3; d[i] = 4; "
+        "print(a[i - 1] + b[i + 1] + c[i + 2] + d[i + 3]); " + FIB
     )
     program = lower_source(source)
     optimize(program)

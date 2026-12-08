@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass
 from importlib import resources
 
-DEFAULT_VERSION = "146"
+DEFAULT_VERSION = "v8"
 CATEGORIES = ("item", "liquid", "block", "unit")
 
 
