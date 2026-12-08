@@ -25,6 +25,8 @@ Mist should make complex programs easier to express without making their generat
 
 Mist uses an expression-oriented syntax inspired by Rust, with a deliberately smaller surface language.
 
+As in Rust, statements end with `;`. A block's final expression has no `;` and is the block's value. Block-like expressions used as statements (`if`, `match`, `while`, `for` and plain blocks) need no `;`. The formal grammar is in [GRAMMAR.md](GRAMMAR.md).
+
 ### 2.1 Functions
 
 Functions use `func`.
@@ -42,7 +44,7 @@ Explicit returns are also supported.
 ```mist
 func calculate(x: number) -> number {
     if x < 0 then {
-        return 0
+        return 0;
     }
     x * 2
 }
@@ -67,9 +69,9 @@ Functions are called by name only. Function values and indirect calls are not pa
 Use `let` for immutable bindings and `let mut` for mutable bindings.
 
 ```mist
-let x = 10
-let mut y = 20
-y = y + x
+let x = 10;
+let mut y = 20;
+y = y + x;
 ```
 
 Mutability is a source-language property. MLOG does not need to support lexical local variables or native mutable bindings.
@@ -93,7 +95,7 @@ let result = if x > 10 then {
     100
 } else {
     0
-}
+};
 ```
 
 ### 2.5 Loops
@@ -105,7 +107,7 @@ while condition do {
 
 repeat {
     update()
-} until condition
+} until condition;
 
 for item in items do {
     process(item)
@@ -157,18 +159,18 @@ These types provide compile-time checking and meaningful APIs.
 
 ### 3.3 User-defined types
 
-Mist should support user-defined structures and enumerations.
+Mist should support user-defined structures and enumerations, declared with `struct` and `enum`. The keyword states the kind; it is never inferred from the body.
 
 ```mist
-type Position {
+struct Position {
     x: number,
-    y: number
+    y: number,
 }
 
-type State {
+enum State {
     Idle,
     Running,
-    Finished
+    Finished,
 }
 ```
 
@@ -206,7 +208,7 @@ Multiple immutable borrows may coexist.
 
 ```mist
 func update(value: &mut number) {
-    *value = *value + 1
+    *value = *value + 1;
 }
 ```
 
@@ -233,7 +235,7 @@ Mist should use the same ownership and borrowing rules for all function paramete
 
 ```mist
 func calculate(result: &mut number) {
-    *result = 42
+    *result = 42;
 }
 ```
 
@@ -357,7 +359,7 @@ A `draw` instruction is a cheap way to declare key names. Any variable name writ
 This is the MLOG equivalent of a declaration without initialization:
 
 ```mist
-let x: bool
+let x: bool;
 ```
 
 In Mist that binding exists but has no value set. In MLOG the corresponding variable exists and holds `null`. That is fine for array storage, because the program writes the real element values before reading them.
@@ -448,7 +450,7 @@ Mist should treat this as a distinct storage strategy.
 For example, an array can have a logical type independent of its physical representation:
 
 ```mist
-let mut values: Array<number, 4>
+let mut values: Array<number, 4>;
 ```
 
 The compiler may choose among:
@@ -596,8 +598,8 @@ func square(x: number) -> number {
     x * x
 }
 
-let a = square(3)
-let b = square(a)
+let a = square(3);
+let b = square(a);
 ```
 
 ```mlog
