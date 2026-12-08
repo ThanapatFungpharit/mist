@@ -4,6 +4,8 @@
 // only while its cryofluid tank is at least half full. Link as many
 // reactors as you like: nothing in the program names them.
 
+link display = message1;
+
 let minimum = 0.5;     // the least fraction of the cryofluid tank to run on
 
 let mut stopped = 0;
@@ -22,3 +24,4 @@ print(reactors);
 print(" reactors, ");
 print(stopped);
 print(" stopped for low cryofluid");
+display.printflush();

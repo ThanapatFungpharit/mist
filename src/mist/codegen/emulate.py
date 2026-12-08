@@ -34,6 +34,7 @@ class Emulator:
         builtins: dict[str, object] | None = None,
         keeps_null: bool = False,
         restarts_at_zero: bool = False,
+        block: str | None = None,
     ):
         self.restarts_at_zero = restarts_at_zero
         """A jump to line 0 starts a new run (``Output.restarts_at_zero``)."""
@@ -45,6 +46,7 @@ class Emulator:
         self.exists = {t for line in self.lines for t in line[1:]}
         self.variables: dict[str, object] = {}
         self.world = World(keeps_null)
+        self.world.block = block
         self.printed: list[str] = []
 
     def value(self, token: str) -> object:

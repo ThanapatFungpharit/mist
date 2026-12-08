@@ -71,6 +71,27 @@ class World:
         self.units_exist = True
         """When off, ``ubind`` of a unit type binds ``null``, as when no unit
         of that type exists (``LExecutor.UnitBindI``)."""
+        self.block: str | None = None
+        """When set, such as ``"@conveyor"``, every building is that block,
+        unless a ``build`` replaced it: so tests take a program's paths for
+        one kind of block."""
+        self.built: dict[tuple[str, str], object] = {}
+        """Blocks built, by position, while ``block`` is set."""
+
+    def type_of(self, thing: object) -> object:
+        """``sensor @type``: a stand-in's name without its number, or
+        ``block`` for a building."""
+        name = str(thing).strip("<>")
+        if name.startswith("building "):
+            _, x, y = name.split()
+            return self.block_at(x, y)
+        if self.block is not None and thing != self.bound:
+            return self.block
+        return "@" + name.rstrip("0123456789")
+
+    def block_at(self, x: str, y: str) -> object:
+        default = self.block if self.block is not None else f"<block {x} {y}>"
+        return self.built.get((x, y), default)
 
     def cells(self, block: str) -> list[object]:
         if block not in self.memory:
@@ -119,7 +140,7 @@ class World:
                 # The block at a position: a stand-in made from it.
                 if self.bound is not None:
                     x, y = values(t[2:4])
-                    put(t[4], f"<block {x} {y}>")
+                    put(t[4], self.block_at(x, y))
                     put(t[5], f"<building {x} {y}>")
                     put(t[6], "@stone")
             case "ucontrol" if t[1] == "within":
@@ -129,6 +150,9 @@ class World:
                     put(t[5], 1.0)
             case "ucontrol":
                 self.logged("ucontrol", t[1], show(self.bound), *values(t[2:]))
+                if t[1] == "build" and self.bound is not None and self.block:
+                    x, y = values(t[2:4])
+                    self.built[(x, y)] = get(t[4])
             case "uradar":
                 found = None if self.bound is None else f"<uradar {show(self.bound)}>"
                 put(t[-1], found)
@@ -155,8 +179,7 @@ class World:
                 elif prop == "@dead":
                     put(t[1], 0.0)  # what exists is alive
                 elif prop == "@type":
-                    # A block's or unit's type: its name without the number.
-                    put(t[1], "@" + str(thing).strip("<>").rstrip("0123456789"))
+                    put(t[1], self.type_of(thing))
                 elif prop[1:] in PROPERTIES:
                     put(t[1], _STAND_INS[PROPERTIES[prop[1:]]])
                 else:
