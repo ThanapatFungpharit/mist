@@ -6,10 +6,11 @@ from test_codegen import SETUPS, emulated, planned, reference, same
 from mist.codegen import generate
 from mist.ir import lower_source
 from mist.ir.interp import run
-from mist.ir.nodes import Save
+from mist.ir.nodes import Mindustry, Save
 from mist.semantics.checker import check_source
 from mist.semantics.types import BUILDING
 from mist.storage import Options
+from mist.storage.names import name_values
 from mist.storage.select import StorageError
 from mist.syntax import parse
 from mist.syntax.ast import Link
@@ -293,3 +294,17 @@ def test_the_cli_prints_warnings(tmp_path, capsys):
     path.write_text("let mut i = 0; while i < 9 do { draw_rect(i, i, 1, 1); i += 1; }")
     assert main([str(path)]) == 0
     assert "warning" in capsys.readouterr().err
+
+
+def test_a_link_has_no_variable_name():
+    program = planned(WORLD[7])
+    names = name_values(program).values
+    links = [
+        i.dests[0]
+        for f in [program.main, *program.functions.values()]
+        for b in f.blocks
+        for i in b.instrs
+        if isinstance(i, Mindustry) and i.name == "link"
+    ]
+    assert links
+    assert not any(v in names for v in links)

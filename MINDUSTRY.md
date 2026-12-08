@@ -149,6 +149,7 @@ The tests compare the logs as well as what was printed.
 - **Binding (W5)**: code generation tracks the variable that names the bound unit. It forgets it at the start of each block, at a call, a `save` or a `restore`, after `unbind`, and when an instruction writes that variable. The interpreter binds each unit method's receiver in the world model, so a missing `ubind` shows in the log as the wrong unit. A test removes the `ubind`s from generated code and checks that the comparison fails.
 - **Stand-ins** (§5.1): the emulator reads an unassigned name ending in a digit, such as `message1`, as that block, `<message1>`. Generated variables all start with `_`, so the two can't clash. A `sensor` of content reads its `@name`, as before; other properties of content are `null`.
 - **Draw log**: a `draw triangle` whose corners are all `null` or `0` draws nothing, so it isn't logged. That covers the declarations on the first run.
+- **Names**: a value made by `link` gets no `_v` variable (STORAGE.md §7). Code generation writes the block's name wherever it is used, so a recursive call can't overwrite it.
 - **Conflicts (W1)**: storage selection rejects a `--memory` block that the program links, and call planning rejects a linked `--stack` block.
 - **Warnings** (§6): `Output.warnings`, which the `mist` command prints to stderr.
   - The draw warning follows calls: a loop that calls a function that draws, directly or further down, counts as drawing, and one that calls a function that flushes counts as flushing.

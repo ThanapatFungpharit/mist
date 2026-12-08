@@ -29,6 +29,7 @@ from mist.ir.nodes import (
     Branch,
     Function,
     Key,
+    Mindustry,
     Program,
     Scalar,
     Value,
@@ -170,7 +171,7 @@ def color(f: Function) -> dict[Value, int]:
             taken.add(slot[p])
 
     for b in dom.preorder():
-        taken = {slot[v] for v in live.live_in[b]}
+        taken = {slot[v] for v in live.live_in[b] if v in slot}
         if b is f.entry:
             taken |= {slot[p] for p in f.params if isinstance(p, Value) and _named(p)}
         for p in b.params:
@@ -181,6 +182,8 @@ def color(f: Function) -> dict[Value, int]:
             taken.add(slot[p])
         after_each = _live_after(b, live.live_out[b], live.carriers)
         for i, after in zip(b.instrs, after_each, strict=True):
+            if isinstance(i, Mindustry) and i.name == "link":
+                continue  # written as the block's name (MINDUSTRY.md W1)
             defs = [d for d in i.defs() if _named(d)]
             if not defs:
                 continue
