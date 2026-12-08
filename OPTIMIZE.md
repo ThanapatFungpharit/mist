@@ -51,12 +51,13 @@ Folding a constant expression means computing at compile time what MLOG would co
 
 A second program checked 41 further cases with `strictEqual` and printed the failures to a message block. 40 passed:
 
-- `pow 0 -1`, `idiv 1e308 1e-308` and `pow -8 0.5` are `null`; `pow -8 3` is `-512`; `pow 2 0.5` is `1.4142135623730951`.
+- `pow 0 -1` and `pow -8 0.5` are `null`, and so is `idiv 1e308 1e-308` (but see the caveat below); `pow -8 3` is `-512`; `pow 2 0.5` is `1.4142135623730951`.
 - `idiv` is the floor also for fractions (`7.5 idiv 2 = 3`, `-7.5 idiv 2 = -4`); `mod` keeps the dividend's sign for fractions (`-0.5 mod 1 = -0.5`, `7.5 mod -2 = 1.5`).
 - `equal` and `notEqual` treat `1` and `1.000000001` as equal, and `1` and `1.001` as different. `lessThanEq`, `greaterThan` and `greaterThanEq` are exact.
-- `shl 1 65` is `2`. Values beyond the 64-bit range clamp: `shr 1e19 62` is `1` and `and -1e19 1` is `0`.
+- `shl 1 65` is `2`. Values beyond the 64-bit range clamp: `shr 1e19 62` is `1`, and `and -1e19 1` is `0` (see the caveat below).
 - `null` reads as `0` in `lessThan`; `1e308 * 0` and `null * 0` are `0`.
 - Literals such as `0.30000000000000004`, `0.3333333333333333` and `0.1` read back exactly as the results of `0.1 + 0.2`, `1 / 3` and `1 / 10`.
+- **Caveat.** Since an unparsable literal becomes a `null` variable, three results are only *consistent with* the rule, not proof of it: `1e-300 * 1e-300` is `0`, `idiv 1e308 1e-308` is `null`, and `and -1e19 1` is `0`. Each would come out the same if its exponent literal (`1e-300`, `1e-308`, `-1e19`) had become `null` instead. `1e308` and `1e19` did parse, since `1e308 * 10` gave `null` and `shr 1e19 62` gave `1`, but negative exponents and a minus sign with an exponent are unconfirmed.
 - **The one failure:** `shl 1 -1` was not `strictEqual` to the literal `-9223372036854775808`. A follow-up showed why: MLOG can't parse that literal, so it became the name of a variable holding `null` (DOCS §5.5, "Keys are names, not positions"). The behavior of a negative shift count is still unknown. The rules below avoid both.
 
 So the model is: numbers are 64-bit floats; any result that would be infinite or NaN is stored as `null`; `null` reads as `0` in arithmetic and comparisons, and arithmetic always produces a number or `null`, never anything else.
@@ -66,7 +67,7 @@ So the model is: numbers are 64-bit floats; any result that would be infinite or
 - The folder evaluates each operator with the rules of the table: float arithmetic, `floor` for `idiv`, the float remainder for `mod`, truncation to 64-bit integers for bitwise operators (including `not`, the complement) with the shift count modulo 64, the `equal` tolerance, and exact ordering comparisons.
 - **A result that would be `null` is not folded.** The IR has no `null` constant (I2), and a `null` printed as `null` differs from any number. So `1 / 0` stays as it is, and so does any operation whose folded result is not finite.
 - `equal` and `notEqual` on numbers are folded only when the operands differ by less than `1e-9` or by more than `1e-3`, so the exact tolerance can't matter. Ordering comparisons fold exactly.
-- Shifts fold only for a shift count from 0 to 63. More generally, the folder **never produces a constant larger than 2⁵³ in magnitude**: a folded constant ends up as an MLOG literal, and it is not confirmed that literals that large read back exactly. Smaller results, fractions included, do (`f1`–`f3`).
+- Shifts fold only for a shift count from 0 to 63. More generally, the folder **never produces a constant larger than 2⁵³ in magnitude**: a folded constant ends up as an MLOG literal, and it is not confirmed that literals that large read back exactly. Plain decimals up to that size read back exactly (`0.30000000000000004`, `0.3333333333333333`, `0.1`). **Code generation must write number literals in plain decimal form**: exponent forms such as `1e-07`, which Python's `repr` produces for `1/10000000`, aren't confirmed to parse.
 - Operations on `bool`, enum, string and content constants always fold: `not true`, `E::A == E::B`, `@copper == @lead`.
 - **Algebraic identities follow the `null` rule.** A `number` value may be `null` at run time, for example the result of a division by zero, and `null` reads as `0` but prints as `null`:
   - `x - x` and `x * 0` become `0` for any `x`. `null - null` is `0`, and there is no infinity or NaN that could make them differ.

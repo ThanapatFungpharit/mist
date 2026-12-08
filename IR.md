@@ -230,6 +230,7 @@ This section plans how each AST construct is lowered. It follows the checker's `
 
 - A **printer** to a stable text format, used by golden tests, as the AST has `sexpr`.
 - A **verifier**, run in tests after lowering and later after every pass. It checks that every block ends in one terminator, every jump passes the right number and types of arguments, every value is defined before its uses (by dominance), and no `elem` survives storage selection.
+- A **reference interpreter** with MLOG's numeric semantics (OPTIMIZE.md §2). It runs the entry function once and records what it prints. Tests run every program before and after optimization and require the same output, so a pass that changes behaviour is caught even when it leaves the IR structurally valid.
 
 ---
 
