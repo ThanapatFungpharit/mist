@@ -25,7 +25,8 @@ def folded(kind, *args):
     return result.value
 
 
-# O4: each row confirmed in game (OPTIMIZE.md §2).
+# O4: the folding rules of OPTIMIZE.md §2. Most rows were confirmed in game;
+# the caveat there lists the few that are only consistent with the game.
 
 
 @pytest.mark.parametrize(
