@@ -194,6 +194,13 @@ The emulator's arithmetic is the interpreter's (`mist.ir.interp.evaluate`), so t
 - **Number literals** (§2.1): `set x 1e3`, `set x 100000000000000000000`, `set x 0.0000001`: which read as numbers?
 - **Return addresses**: a `set @counter` to a line number set by `set`: confirm it continues at that line, and `set @counter` past the last line starts the program over.
 
+### 9.2 As built
+
+- The tests run every program of the behavior and IR suites through all six storage setups (the five of STORAGE.md's tests and a `--stack bank1` setup with memory keeping `null`) and compare the emulator with the reference run. Breaking the parallel copy, the order of a `restore` or one branch condition makes them fail.
+- A `copy_array` from an array into itself can't arise, because the checker doesn't let a sub-array be moved out of an array. Code generation asserts it.
+- The `mist` command runs the whole pipeline (`mist.compiler.compile_source`): `mist file.mist [-o out.mlog] [--memory cell1 …] [--stack bank1] [--memory-keeps-null] [--declare-unreached] [--report]`.
+- The report counts lines only. An estimate of instructions executed, which DOCS §8.1 ranks second, isn't made yet.
+
 ---
 
 ## 10. Decisions to review

@@ -217,6 +217,8 @@ def inline_calls(program: Program) -> bool:
         # stack to hold whole arrays (CALLS.md §6): keep those calls.
         local = has_local_arrays(callee)
         kept = False
+        inlined = 0
+        body = size(callee)
         for f, b, c in sites:
             if local and f is not program.main and f.name in graph.recursive:
                 kept = True
@@ -225,6 +227,9 @@ def inline_calls(program: Program) -> bool:
             block = next(x for x in f.blocks if c in x.instrs)
             inline_call(f, block, c, callee)
             changed = True
+            inlined += 1
+        if inlined:
+            program.inlined[name] = (inlined, body)
         if not kept:
             del program.functions[name]
             every.remove(callee)

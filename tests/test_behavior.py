@@ -264,6 +264,20 @@ PROGRAMS = [
         "func a(n: number) -> number { if n > 0 then { 1 + b(n - 1) } else { 0 } } "
         "func b(n: number) -> number { 2 + a(n) } print(a(4));"
     ),
+    # Code generation: run-time sub-array copies, and a branch with copies
+    # on both edges (CODEGEN.md §3.3, §4).
+    (
+        "let i = @tick; let mut m = [[1, 2], [3, 4], [5, 6]]; m[i + 1] = [7, 8]; "
+        "print(m[2][0] + m[i][1]); m[i - 1] = [9, i]; print(m[0][1] + m[0][0]);"
+    ),
+    (
+        "let i = @tick; let mut c = [[[0, 0], [0, 0]], [[0, 0], [0, 0]]]; c[i][i - 1] = [3, 4]; "
+        "c[i - 1] = [[i, 2], [5, 6]]; print(c[1][0][1] + c[0][1][0] + c[0][0][0]);"
+    ),
+    (
+        "let t = @tick; let mut s = 0; for k in 0..4 do { "
+        "let y = if t > k then { 5 } else { 7 }; s += y; } print(s);"
+    ),
     # A sub-array index out of range stops the program.
     "func f(i: number) { let mut g = [[1, 2], [3, 4]]; g[i] = [5, 6]; print(1); } f(7);",
     "func f(i: number) { let mut g = [[1, 2], [3, 4]]; g[i] = [5, 6]; } f(9); print(2);",

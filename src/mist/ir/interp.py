@@ -233,6 +233,7 @@ class _Interpreter:
         assert not static or names is not None, "static frames need names"
         self.shared = _Named(names) if static and names is not None else None
         self.stack: list[list[object]] = []
+        self.mlog_print = False
         self.stack_used = 0
         self.program = program
         self.steps = steps
@@ -530,7 +531,13 @@ class _Interpreter:
                     else:
                         frame.values[d] = r
             case Mindustry(dests=dests, name="print", args=[x]):
-                self.printed.append(show(self.get(x, frame)))
+                value = self.get(x, frame)
+                t = _type_of(x)
+                if self.mlog_print and value is not None and t == BOOL:
+                    value = 1.0 if value else 0.0
+                elif self.mlog_print and value is not None and isinstance(t, EnumType):
+                    value = float(self.program.enums[t.name].index(str(value)))
+                self.printed.append(show(value))
             case Mindustry(dests=[d], name="builtin", args=[Symbol(name=name)]):
                 # A fixed stand-in: the world isn't simulated.
                 frame.values[d] = 1.0 if d.type == NUMBER else f"<{name}>"
@@ -560,11 +567,16 @@ def run(
     steps: int = 100_000,
     names: dict[Value, str] | None = None,
     static: bool = False,
+    mlog_print: bool = False,
 ) -> Outcome:
     """Run ``program``'s entry function once. With ``names``, each value is
     kept in the variable it is named, as MLOG would: a value that shares a
     name with another while both are live is then overwritten. With
     ``static`` too, every call shares one set of variables, as MLOG's static
     frames do (CALLS.md §7): a recursive call then writes over its caller's
-    values unless ``save`` and ``restore`` keep them."""
-    return _Interpreter(program, steps, names, static).run()
+    values unless ``save`` and ``restore`` keep them. With ``mlog_print``, a
+    ``bool`` prints as ``1`` or ``0`` and an enum as its index, as MLOG
+    prints their encodings (CODEGEN.md §9)."""
+    interpreter = _Interpreter(program, steps, names, static)
+    interpreter.mlog_print = mlog_print
+    return interpreter.run()
