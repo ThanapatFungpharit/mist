@@ -220,7 +220,8 @@ def _rewrite_calls(program: Program, groups: _Groups) -> None:
             # still active (§3).
             raise StorageError(
                 f"function '{name}' is recursive and is passed different arrays "
-                "as one parameter: that needs a stack, which isn't built yet (TODO §8)"
+                "as one parameter, which isn't supported: each call would need "
+                "the array copied in and saved for the calls still active"
             )
     # One result array per array result (§3).
     results: dict[tuple[str, int], Array] = {}
@@ -336,14 +337,6 @@ class _Selector:
         self.options = options
         self.table: ContentTable = load(options.version)
         self.groups = _Groups()
-
-    def check_recursion(self) -> None:
-        for name in sorted(_recursive(self.program)):
-            if _local_arrays(self.program.functions[name]):
-                raise StorageError(
-                    f"function '{name}' is recursive and has local arrays: "
-                    "they need a stack, which isn't built yet (TODO §8)"
-                )
 
     def collect(self) -> list[_Group]:
         members: dict[Array, list[Array]] = {}
@@ -580,7 +573,12 @@ def _rewrite_elem(e: Elem, em: _Emitter, table: dict[str, tuple[str, ...]]) -> N
             em.out.append(Slot(e.dest, e.array, index.value))
         case Memory(block=block, base=base):
             em.out.append(
-                Address(e.dest, block, em.op(OpKind.ADD, index, Const(base, NUMBER)))
+                Address(
+                    e.dest,
+                    block,
+                    em.op(OpKind.ADD, index, Const(base, NUMBER)),
+                    e.array,
+                )
             )
         case Keyed(category=category, stride=stride, phase=phase):
             content = em.op(
@@ -590,7 +588,9 @@ def _rewrite_elem(e: Elem, em: _Emitter, table: dict[str, tuple[str, ...]]) -> N
             )
             if isinstance(content, Const):
                 assert isinstance(content.value, int)
-                em.out.append(Key(e.dest, Const(table[category][content.value], STR)))
+                em.out.append(
+                    Key(e.dest, Const(table[category][content.value], STR), e.array)
+                )
                 return
             c = Value(CONTENT_TYPE[category], "content")
             em.out.append(
@@ -600,7 +600,7 @@ def _rewrite_elem(e: Elem, em: _Emitter, table: dict[str, tuple[str, ...]]) -> N
             em.out.append(
                 Mindustry([name], "sensor", [c, Symbol("name", STR)], _Effect.PURE)
             )
-            em.out.append(Key(e.dest, name))
+            em.out.append(Key(e.dest, name, e.array))
         case _:
             raise AssertionError(f"array without a layout: {e.array.hint}")
 
@@ -657,7 +657,6 @@ def select_storage(program: Program, options: Options = Options()) -> Program:
     for f in _functions(program):
         eliminate_moves(f)
     s = _Selector(program, options)
-    s.check_recursion()
     _rewrite_calls(program, s.groups)
     groups = s.collect()
     chosen = s.choose(groups)

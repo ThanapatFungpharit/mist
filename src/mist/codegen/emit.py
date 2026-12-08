@@ -554,9 +554,16 @@ class _Emitter:
 
     # The stack (§5).
 
-    def stack_values(self, values: list[Value], ret: bool) -> list[Var]:
-        out = [self.var(v) for v in values]
-        return [*out, self.ret(self.f)] if ret else out
+    def stack_items(self, s: Save | Restore) -> list[tuple]:
+        """What a ``save`` pushes, in order: its values, each element of its
+        arrays, then the return address. Each is a place as ``elements``
+        gives it: a variable, or a target and an address."""
+        items: list[tuple] = [(self.var(v),) for v in s.values]
+        for a in s.arrays:
+            items += [self.static_place(a.layout, k) for k in range(a.size)]
+        if s.ret:
+            items.append((self.ret(self.f),))
+        return items
 
     def stack_place(self) -> tuple[MlogOperand, MValue]:
         stack = self.program.stack
@@ -577,18 +584,24 @@ class _Emitter:
         stack = self.program.stack
         assert stack is not None
         sp = Var("_sp")
+        self.temps = 1  # _t0 is the keyed stack's key
         self.to_stop(Cmp.GREATER_THAN, sp, stack.capacity - s.slots)
-        for v in self.stack_values(s.values, s.ret):
+        for item in self.stack_items(s):
+            value = self.read(item)
             target, address = self.stack_place()
-            self.emit(_write(v, target, address))
+            self.emit(_write(value, target, address))
             self.emit(_OPS["add"](sp, sp, 1))
 
     def restore(self, r: Restore) -> None:
         sp = Var("_sp")
-        for v in reversed(self.stack_values(r.values, r.ret)):
+        self.temps = 1
+        for item in reversed(self.stack_items(r)):
             self.emit(_OPS["sub"](sp, sp, 1))
+            into = item[0] if len(item) == 1 else Var("_t1")
             target, address = self.stack_place()
-            self.emit(_read(v, target, address))
+            self.emit(_read(into, target, address))
+            if len(item) == 2:
+                self.write(item, into)
 
     # Mindustry operations.
 

@@ -311,6 +311,8 @@ class Address(Instr):
     dest: Value
     block: str
     offset: Operand
+    array: Array | None = None
+    """The array the element belongs to, for call planning (CALLS.md §6)."""
 
     def defs(self) -> list[Value]:
         return [self.dest]
@@ -328,6 +330,8 @@ class Key(Instr):
 
     dest: Value
     name: Operand
+    array: Array | None = None
+    """The array the element belongs to, for call planning (CALLS.md §6)."""
 
     def defs(self) -> list[Value]:
         return [self.dest]
@@ -440,13 +444,18 @@ class Save(Instr):
 
     values: list[Value]
     ret: bool = True
+    arrays: list[Array] = field(default_factory=list)
+    """Whole arrays local to the function, saved element by element after
+    ``values`` (CALLS.md §6)."""
 
     def uses(self) -> list[Operand]:
         return list(self.values)
 
     @property
     def slots(self) -> int:
-        return len(self.values) + (1 if self.ret else 0)
+        return (
+            len(self.values) + sum(a.size for a in self.arrays) + (1 if self.ret else 0)
+        )
 
 
 @dataclass(eq=False)
@@ -457,10 +466,13 @@ class Restore(Instr):
 
     values: list[Value]
     ret: bool = True
+    arrays: list[Array] = field(default_factory=list)
 
     @property
     def slots(self) -> int:
-        return len(self.values) + (1 if self.ret else 0)
+        return (
+            len(self.values) + sum(a.size for a in self.arrays) + (1 if self.ret else 0)
+        )
 
 
 # Terminators.

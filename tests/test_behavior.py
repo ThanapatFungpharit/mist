@@ -264,6 +264,12 @@ PROGRAMS = [
         "func a(n: number) -> number { if n > 0 then { 1 + b(n - 1) } else { 0 } } "
         "func b(n: number) -> number { 2 + a(n) } print(a(4));"
     ),
+    # A recursive function with a local array, saved around its call.
+    (
+        "func walk(n: number) -> number { let mut a = [n, n * 2, n * 3]; "
+        "if n <= 0 then { 0 } else { let r = walk(n - 1); a[n % 3] += r; "
+        "a[0] + a[1] + a[2] } } print(walk(4));"
+    ),
     # Code generation: run-time sub-array copies, and a branch with copies
     # on both edges (CODEGEN.md §3.3, §4).
     (

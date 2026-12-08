@@ -449,6 +449,11 @@ class _Interpreter:
                 if self.stack_used + instr.slots > stack.capacity:
                     raise Stopped("overflow")  # the overflow check (CALLS.md C6)
                 saved = [frame.values[v] for v in values]
+                for a in instr.arrays:
+                    saved += [
+                        self.read_place(self.place(a, [], k), a.element)
+                        for k in range(a.size)
+                    ]
                 if isinstance(stack.layout, Memory):
                     storage = self.program.storage
                     keeps = storage is not None and storage.keeps_null
@@ -460,8 +465,12 @@ class _Interpreter:
             case Restore(values=values):
                 saved = self.stack.pop()
                 self.stack_used -= instr.slots
-                for v, x in zip(values, saved, strict=True):
+                for v, x in zip(values, saved, strict=False):
                     frame.values[v] = x
+                rest = saved[len(values) :]
+                for a in instr.arrays:
+                    for k in range(a.size):
+                        self.write_place(self.place(a, [], k), rest.pop(0), a.element)
             case Address() | Key():
                 # As in MLOG, the offset or key is read when the element is
                 # used, from the variable that holds it (STORAGE.md M7).

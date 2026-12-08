@@ -44,7 +44,7 @@ A function's array parameter is a different array object from the caller's argum
 - A parameter that only ever receives **one** array, at every call site, takes that array's layout. The callee then reads and writes the caller's storage directly. This is the common case.
 - A parameter that receives **several** arrays gets storage of its own. Each call copies the argument in before the call, and copies it back after the call only if the callee's summary says it may write that parameter (OPTIMIZE.md O6). This is DOCS §7.3's copy-in/copy-out for arrays.
 - **Returned arrays** go through one **result array** per array result of the function, with its own storage. `return a` copies `a` into the result array, unless `a` is the only array the function ever returns, in which case `a` itself is the result array. The caller copies the result array into its destination, which M1 then usually merges away.
-- An array local to a **recursive** function (one on a call-graph cycle) would need a copy per active call, which static storage can't give. Until call lowering builds the stack (TODO §8), storage selection reports an error for it, naming the function. The same goes for a recursive function whose array parameter receives different arrays: the copy-in for an inner call would overwrite the parameter of the calls still active. Passing the parameter on to itself is fine, since that shares its layout.
+- An array local to a **recursive** function (one on a call-graph cycle) gets static storage like any other; call planning saves it on the stack around each re-entering call it outlives (CALLS.md §6). A recursive function whose array parameter receives different arrays is an error: the copy-in for an inner call would overwrite the parameter of the calls still active. Passing the parameter on to itself is fine, since that shares its layout.
 
 Storage is static: an array local to a non-recursive function keeps its storage between calls, like the function's static frame (DOCS §7.3). This is safe because definite assignment (SEMANTICS S10) means every element is written before it is read.
 
@@ -234,7 +234,7 @@ That linked blocks are named `cell1`, `bank1`, … by their kind, so the capacit
 | #  | Topic              | Proposal                                                                     |
 |----|--------------------|------------------------------------------------------------------------------|
 | M1 | Array moves        | Merge `dst` into `src` when `dst` is unused before the copy and `src` after it; retarget a temporary built only to be copied into a sub-array |
-| M2 | Arrays across calls | A parameter receiving one array shares its layout; otherwise copy in, and copy out if the callee writes it; one result array per array result; arrays local to recursive functions are an error until TODO §8 |
+| M2 | Arrays across calls | A parameter receiving one array shares its layout; otherwise copy in, and copy out if the callee writes it; one result array per array result; arrays local to recursive functions are saved by call planning |
 | M3 | Element access     | `check`, `slot`, `address`, `key` replace `elem`; indices truncated with `or i 0` unless proven integers; constant indices fold |
 | M4 | Memory blocks      | Named by `--memory`; capacity from the name; arrays packed at base offsets; numbers, bools and enums only; non-`null` values only until §8.4 |
 | M5 | Keyed storage      | Content tables per game version; `k·i + j` sharing only when categories run out; declarations after the last instruction if §8.3 allows |
