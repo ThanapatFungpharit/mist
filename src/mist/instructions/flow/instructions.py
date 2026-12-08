@@ -2,6 +2,7 @@ from mist.instructions.common import Instruction
 from mist.instructions.flow.model import Jump
 from mist.instructions.operands import (
     Address,
+    Label,
     Mlog,
     Value,
     serialize,
@@ -64,6 +65,20 @@ class Always(Jump):
 
     def to_mlog(self) -> Mlog:
         return f"jump {serialize_address(self.address)} always"
+
+
+class LabelDef(Instruction):
+    """Define a jump label: ``name:``. It is not counted as an instruction line."""
+
+    __slots__ = ("label",)
+
+    def __init__(self, label: Label):
+        if not isinstance(label, Label):
+            raise TypeError(f"Expected a Label, got {label!r}")
+        self.label = label
+
+    def to_mlog(self) -> Mlog:
+        return f"{self.label.name}:"
 
 
 class Wait(Instruction):
