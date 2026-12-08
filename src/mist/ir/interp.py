@@ -85,6 +85,26 @@ class Outcome:
     """``"end"``, ``"stop"`` or ``"timeout"``."""
 
 
+class _Named(dict):
+    """Frame values stored by variable name (see ``run``)."""
+
+    def __init__(self, names: dict[Value, str]):
+        super().__init__()
+        self.names = names
+
+    def _key(self, v):
+        return self.names.get(v, v)
+
+    def __setitem__(self, v, x) -> None:
+        super().__setitem__(self._key(v), x)
+
+    def __getitem__(self, v):
+        return super().__getitem__(self._key(v))
+
+    def get(self, v, default=None):
+        return super().get(self._key(v), default)
+
+
 @dataclass
 class _Frame:
     values: dict[Value, object] = field(default_factory=dict)
@@ -197,7 +217,10 @@ def show(x: object) -> str:
 
 
 class _Interpreter:
-    def __init__(self, program: Program, steps: int):
+    def __init__(
+        self, program: Program, steps: int, names: dict[Value, str] | None = None
+    ):
+        self.names = names
         self.program = program
         self.steps = steps
         self.printed: list[str] = []
@@ -224,6 +247,8 @@ class _Interpreter:
 
     def call(self, f: Function, args: list[object]) -> list[object]:
         frame = _Frame()
+        if self.names is not None:
+            frame.values = _Named(self.names)  # type: ignore[assignment]
         for p, a in zip(f.params, args, strict=True):
             if isinstance(p, Array) and self.physical:
                 continue
@@ -482,6 +507,10 @@ def _check_range(v: Value, x: object) -> None:
     )
 
 
-def run(program: Program, steps: int = 100_000) -> Outcome:
-    """Run ``program``'s entry function once."""
-    return _Interpreter(program, steps).run()
+def run(
+    program: Program, steps: int = 100_000, names: dict[Value, str] | None = None
+) -> Outcome:
+    """Run ``program``'s entry function once. With ``names``, each value is
+    kept in the variable it is named, as MLOG would: a value that shares a
+    name with another while both are live is then overwritten."""
+    return _Interpreter(program, steps, names).run()

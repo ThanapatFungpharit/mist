@@ -342,3 +342,70 @@ def test_undeclared_key_is_unreachable():
         Mindustry([], "print", [x], E.WRITES),
     ]
     assert run(program).printed == ["null", "1"]
+
+
+# Names (M7).
+
+
+def named(source, options=DEFAULT):
+    from mist.storage.names import name_values
+
+    program = lower_source(source)
+    before = run(program)
+    optimize(program)
+    select_storage(program, options)
+    return program, before, name_values(program)
+
+
+@pytest.mark.parametrize("source", PROGRAMS + VALID)
+def test_values_keep_their_names_while_live(source):
+    # Each value lives in its named variable: a name shared by two values
+    # that are live at once would change what the program prints.
+    program, before, names = named(source)
+    assert run(program, names=names.values) == before
+
+
+def test_named_run_catches_a_bad_allocation():
+    program, before, names = named(
+        "func f(x: number, y: number) -> number { x - y } print(f(5, 2));"
+    )
+    bad = dict.fromkeys(names.values, "_same")
+    assert run(program, names=bad) != before
+
+
+def test_names_are_generated_and_reused():
+    from mist.storage.content import load as load_table
+    from mist.storage.names import color
+
+    program, _, names = named(
+        "func f(a: number) -> number { let b = a * 2; let c = b + 1; "
+        "let d = c * c; d - 1 }"
+    )
+    content = load_table().names()
+    for name in names.values.values():
+        assert name.startswith("_f")
+        assert name not in content
+    # a, b, c, d and the result: never more than two live at once.
+    assert len(set(color(program.functions["f"]).values())) <= 2
+
+
+def test_loop_variables_share_their_parameter_names():
+    from mist.storage.names import color
+
+    program, _, _ = named(
+        "func f(n: number) -> number { let mut s = 0; let mut i = 0; "
+        "while i < n do { s += i; i += 1; } s }"
+    )
+    f = program.functions["f"]
+    slots = color(f)
+    header = next(b for b in f.blocks if b.params)
+    latch = next(
+        b
+        for b in f.blocks
+        if any(e.target is header for e in b.terminator.edges()) and b is not f.entry
+    )
+    edge = next(e for e in latch.terminator.edges() if e.target is header)
+    # The values passed around the loop take their parameters' slots: no
+    # copy is needed on the back edge.
+    for p, a in zip(header.params, edge.args, strict=True):
+        assert slots[p] == slots[a]
