@@ -57,11 +57,11 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [x] Lower AST to IR.
 
 ## 6. Optimization (§8)
-- [ ] Constant folding and propagation.
-- [ ] Dead-code elimination.
+- [x] Constant folding and propagation.
+- [x] Dead-code elimination.
 - [ ] Common subexpression elimination.
-- [ ] Copy propagation.
-- [ ] Control-flow / jump simplification.
+- [x] Copy propagation.
+- [x] Control-flow / jump simplification.
 - [ ] Loop optimization and strength reduction.
 - [ ] Load/store elimination, using borrow/aliasing information (§4.4).
 - [ ] Dynamic-key reuse.
