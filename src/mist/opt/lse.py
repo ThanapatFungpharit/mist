@@ -52,7 +52,7 @@ from mist.ir.nodes import (
 )
 from mist.opt.dom import Dominators
 from mist.opt.summary import Summary, written_arrays
-from mist.opt.util import substitute
+from mist.opt.util import copy_in_bounds, substitute
 from mist.semantics.types import NUMBER
 
 type Index = Value | int
@@ -266,7 +266,7 @@ def _dead_arrays(f: Function) -> bool:
                 isinstance(i, Store)
                 and i.elem in array_of
                 and array_of[i.elem] not in read
-            ) or (isinstance(i, CopyArray) and i.dest not in read)
+            ) or (isinstance(i, CopyArray) and i.dest not in read and copy_in_bounds(i))
             if dead:
                 changed = True
             else:

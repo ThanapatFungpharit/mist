@@ -183,6 +183,9 @@ PROGRAMS = [
     "for i in 2..7 do { print(i * -2); }",
     "let mut i = 0; while i <= 9 do { print(i * 4); i += 3; }",
     "for i in 0..4 do { print(i * 3); print(i); }",
+    # A sub-array index out of range stops the program.
+    "func f(i: number) { let mut g = [[1, 2], [3, 4]]; g[i] = [5, 6]; print(1); } f(7);",
+    "func f(i: number) { let mut g = [[1, 2], [3, 4]]; g[i] = [5, 6]; } f(9); print(2);",
     (
         "func f() -> number { let mut i = 0; while i < 10 do { print(i * 3); i += 1; } i } "
         "print(f());"

@@ -114,7 +114,7 @@ Optimizations such as load/store elimination (TODO §6) need to know when two ac
 
 ### 4.3 Whole-array operations
 
-- `copy_array dst[i…], src[j…]` copies every element of a whole array, or of the sub-array selected by leading indices. Lowering emits it for an array assignment or move. The optimizer can remove it by making `dst` and `src` the same object when `src` is dead afterwards, as it is after a move.
+- `copy_array dst[i…], src[j…]` copies every element of a whole array, or of the sub-array selected by leading indices. The leading indices are truncated and checked like an `elem`'s (§4.2): an index out of range stops the program. Lowering emits it for an array assignment or move. The optimizer can remove it by making `dst` and `src` the same object when `src` is dead afterwards, as it is after a move.
 - An array literal `[a, b, c]` becomes one `elem` and `store` per element, with constant indices. `[v; N]` does the same with the same value.
 
 ---
