@@ -51,7 +51,7 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 
 ## 5. Intermediate Representation (§7.2)
 - [x] Define an IR independent of MLOG instruction sequences.
-- [ ] Distinguish values, addresses, memory operands, processor-variable operands, dynamic keys, control flow, and Mindustry operations.
+- [x] Distinguish values, addresses, memory operands, processor-variable operands, dynamic keys, control flow, and Mindustry operations (after storage selection: `slot`, `address`, `key`, `check`; STORAGE.md M3).
 - [x] Represent optimization metadata (numeric ranges).
 - [x] Model a dynamically keyed element access as one logical operation, so the key is not separated from its index (§5.5 "Important indexing detail").
 - [x] Lower AST to IR.
@@ -68,18 +68,22 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [x] Numeric range analysis.
 
 ## 7. Storage Model (§5, §8.3)
-- [ ] Map source bindings to generated MLOG names; never emit source names as-is (§5.1).
-- [ ] Reuse processor variables where safe (register-like allocation).
-- [ ] Arrays: scalarized processor variables strategy.
-- [ ] Arrays: Memory Cell / Memory Bank strategy (numbers only; 64 / 512 capacity).
+Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confirm in game.
+- [x] Map source bindings to generated MLOG names; never emit source names as-is (§5.1).
+- [ ] Reuse processor variables where safe (register-like allocation). Done within a function (STORAGE.md M7); across functions it needs the static frames of §8.
+- [x] Array move elimination, so copies don't distort the cost model (STORAGE.md M1).
+- [x] Arrays across calls: shared layouts, or copy-in/copy-out (STORAGE.md M2).
+- [x] Arrays: scalarized processor variables strategy.
+- [x] Arrays: Memory Cell / Memory Bank strategy (numbers only; 64 / 512 capacity).
 - [ ] Arrays: dynamically keyed processor variables strategy (§5.5):
-  - [ ] Declare every possible key via `draw` operands (up to 6 per `draw triangle`).
-  - [ ] Derive keys with `lookup` + `sensor @name`.
-  - [ ] Load per-category index-to-name tables from the target game version, not hard-coded.
-  - [ ] Share a category between *k* arrays via `index = k·i + j`.
-  - [ ] Account for `draw` side effects on the draw buffer / `drawflush`.
-- [ ] Cost model to choose a strategy per array (index range, element type, access pattern, init cost, read/write cost, capacity, total instructions).
-- [ ] Struct representation as one variable per field.
+  - [ ] Declare every possible key via `draw` operands (up to 6 per `draw triangle`). The names are computed; emitting the `draw`s is code generation (§9).
+  - [x] Derive keys with `lookup` + `sensor @name`.
+  - [ ] Load per-category index-to-name tables from the target game version, not hard-coded. The loader and a seeded table exist; the table is unconfirmed and has no blocks or unit types yet (STORAGE.md §8.1).
+  - [x] Share a category between *k* arrays via `index = k·i + j`.
+  - [ ] Account for `draw` side effects on the draw buffer / `drawflush`. Depends on STORAGE.md §8.3.
+- [x] Cost model to choose a strategy per array (index range, element type, access pattern, init cost, read/write cost, capacity, total instructions).
+- [x] Struct representation as one variable per field (IR.md I3, I4).
+- [ ] Arrays local to recursive functions, which need the stack of §8.
 
 ## 8. Call Lowering (§7.3)
 - [ ] Build the call graph and detect cycles (incl. mutual recursion).

@@ -14,7 +14,9 @@ The IR keeps arrays abstract (IR.md I4): an `elem` selects an element, and `load
 2. **Group arrays** that must share a layout because they are passed to the same parameter (§3).
 3. **Choose a strategy** for each group, by cost (§6), and lay its elements out: separate variables, a memory block at an offset, or dynamically keyed variables (§4, §5).
 
-A short optimization round runs afterwards, so the index arithmetic the rewrite adds is folded, shared and cleaned up like any other code.
+A short optimization round runs afterwards, so the index arithmetic the rewrite adds is folded, shared and cleaned up like any other code. As built, that round **leaves out load and store elimination** (OPTIMIZE.md O5): it reasons about one function's arrays at a time, and after selection an array's storage is static and may be shared with other functions (§3). Its dead-array rule would remove a copy into a callee's parameter, which the caller never reads itself.
+
+An array whose elements are never read or written, only bounds-checked (optimization can leave an `elem` behind for its check, OPTIMIZE.md O5), gets **no storage**: its `elem`s become `check`s and nothing else.
 
 Structs need nothing here: lowering already splits a struct into one value per field (IR.md I3) and an array of structs into one array per field (I4). That is DOCS §7.3's "one variable per field".
 
@@ -42,7 +44,7 @@ A function's array parameter is a different array object from the caller's argum
 - A parameter that only ever receives **one** array, at every call site, takes that array's layout. The callee then reads and writes the caller's storage directly. This is the common case.
 - A parameter that receives **several** arrays gets storage of its own. Each call copies the argument in before the call, and copies it back after the call only if the callee's summary says it may write that parameter (OPTIMIZE.md O6). This is DOCS §7.3's copy-in/copy-out for arrays.
 - **Returned arrays** go through one **result array** per array result of the function, with its own storage. `return a` copies `a` into the result array, unless `a` is the only array the function ever returns, in which case `a` itself is the result array. The caller copies the result array into its destination, which M1 then usually merges away.
-- An array local to a **recursive** function (one on a call-graph cycle) would need a copy per active call, which static storage can't give. Until call lowering builds the stack (TODO §8), storage selection reports an error for it, naming the function.
+- An array local to a **recursive** function (one on a call-graph cycle) would need a copy per active call, which static storage can't give. Until call lowering builds the stack (TODO §8), storage selection reports an error for it, naming the function. The same goes for a recursive function whose array parameter receives different arrays: the copy-in for an inner call would overwrite the parameter of the calls still active. Passing the parameter on to itself is fine, since that shares its layout.
 
 Storage is static: an array local to a non-recursive function keeps its storage between calls, like the function's static frame (DOCS §7.3). This is safe because definite assignment (SEMANTICS S10) means every element is written before it is read.
 
@@ -119,6 +121,8 @@ DOCS §8.1 puts the 1,000-instruction limit first. Each candidate strategy of a 
 
 Eligibility comes first: scalarized only with constant indices (§5.1), memory only with a block of room and an eligible element type (§5.2), keyed only within a category's capacity (§5.3). When none fits, compilation fails, naming the array and why each strategy was ruled out.
 
+As built, an array chosen for memory that doesn't fit the room left in the blocks (packing is largest first, first fit) falls back to keyed storage, or fails if it can't be keyed. A test-only option, `prefer`, forces a strategy wherever it is possible, so every program is also run through the strategies the cost model wouldn't pick.
+
 In practice, scalarized storage wins whenever it is possible. Memory and keyed storage cost the same per access, except that a keyed run-time access also needs `lookup` and `sensor`, so memory wins when a block has room. The cost model is still run, so a later strategy, or a better count, slots in without changing the rule.
 
 ---
@@ -133,7 +137,11 @@ DOCS §5.1: source names are never emitted, and storage is reused where safe.
 - **Reuse.** Within a function, two SSA values share a name when they are never live at the same time. Values are named in a walk of the dominator tree, each taking the lowest slot not held by a value live at its definition. In SSA this is an optimal coloring of the interference graph, so it uses as few names as the most values live at once.
 - **Coalescing.** A block parameter prefers the name of its incoming arguments, and an argument the name of the parameter it is passed to, so the `set` that leaving SSA puts on the edge disappears (IR.md I1). This is a preference: code generation still emits the copies an edge needs, as one parallel copy.
 - Element references (`elemref` values) get no name. What a `load` or `store` reads at run time is the offset or key operand of the `address` or `key` instruction, which is an ordinary value.
-- **Across functions** names are never reused. Two functions can only share names when they can't be active at the same time, which depends on the call graph and the static frames of call lowering (TODO §8).
+- **Across functions** names are never reused. The entry function is number 0 and the others follow in order. Two functions can only share names when they can't be active at the same time, which depends on the call graph and the static frames of call lowering (TODO §8).
+
+### 7.1 Checking it
+
+The reference interpreter (IR.md §8) runs the program after storage selection on a model of MLOG storage: processor variables shared by every function, memory blocks of fixed capacity holding numbers (`bool` and enum values encoded, `null` refused), and keyed variables that only exist if their name is declared, so a write to any other name is lost and a read gives `null`. It can also keep every value in the variable it is named (M7), so a name shared by two live values changes what the program prints. The tests run every program through each strategy, and with names, and require the same output as before optimization.
 
 ---
 
