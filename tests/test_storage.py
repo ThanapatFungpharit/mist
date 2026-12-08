@@ -357,11 +357,23 @@ def named(source, options=DEFAULT):
     return program, before, name_values(program)
 
 
-@pytest.mark.parametrize("source", PROGRAMS + VALID)
-def test_values_keep_their_names_while_live(source):
+@pytest.mark.parametrize(
+    "options", CONFIGS, ids=lambda o: f"{o.prefer}-{len(o.memory)}"
+)
+@pytest.mark.parametrize(
+    "source",
+    [
+        *PROGRAMS,
+        *VALID,
+        DYNAMIC + "let mut a = [0; 3]; let i = f(1); a[i] += 5; print(a[f(1)]);",
+        DYNAMIC + "let mut a = [0, 1, 2]; let i = f(1); a[i] = a[f(2)] * 2 + a[i]; "
+        "print(a[f(1)]);",
+    ],
+)
+def test_values_keep_their_names_while_live(source, options):
     # Each value lives in its named variable: a name shared by two values
     # that are live at once would change what the program prints.
-    program, before, names = named(source)
+    program, before, names = named(source, options)
     assert run(program, names=names.values) == before
 
 

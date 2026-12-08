@@ -141,7 +141,7 @@ DOCS §5.1: source names are never emitted, and storage is reused where safe.
 
 ### 7.1 Checking it
 
-The reference interpreter (IR.md §8) runs the program after storage selection on a model of MLOG storage: processor variables shared by every function, memory blocks of fixed capacity holding numbers (`bool` and enum values encoded, `null` refused), and keyed variables that only exist if their name is declared, so a write to any other name is lost and a read gives `null`. It can also keep every value in the variable it is named (M7), so a name shared by two live values changes what the program prints. The tests run every program through each strategy, and with names, and require the same output as before optimization.
+The reference interpreter (IR.md §8) runs the program after storage selection on a model of MLOG storage: processor variables shared by every function, memory blocks of fixed capacity holding numbers (`bool` and enum values encoded, `null` refused), and keyed variables that only exist if their name is declared, so a write to any other name is lost and a read gives `null`. It can also keep every value in the variable it is named (M7), so a name shared by two live values changes what the program prints. As in MLOG, a `load` or `store` reads the offset or key from its variable when it runs, not when the `address` or `key` was made, so a name reused too early for an offset or key is caught too. The tests run every program through each strategy, and with names, and require the same output as before optimization.
 
 ---
 

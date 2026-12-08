@@ -222,6 +222,11 @@ PROGRAMS = [
         "func f(i: number) -> number { i } let mut a = [0; 3]; a[f(1)] = 1 / 0; "
         "print(a[1]); print(a[f(0)]);"
     ),
+    "func f(a: Array<number, 2>) -> number { let mut b = a; b[0] = 1; b[0] + b[1] } print(1);",
+    (
+        "func f(a: Array<number, 2>) -> number { let mut b = a; b[0] = 1; b[0] + b[1] } "
+        "print(f([3, 4])); print(f([5, 6]));"
+    ),
     # A sub-array index out of range stops the program.
     "func f(i: number) { let mut g = [[1, 2], [3, 4]]; g[i] = [5, 6]; print(1); } f(7);",
     "func f(i: number) { let mut g = [[1, 2], [3, 4]]; g[i] = [5, 6]; } f(9); print(2);",
