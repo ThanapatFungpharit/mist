@@ -798,6 +798,8 @@ The following remain areas for investigation rather than finalized language guar
 7. Formal verification scope.
 8. Optimization behavior under the 1,000-instruction limit.
 
+What v1 does in each area is recorded in [DECISIONS.md](DECISIONS.md).
+
 ---
 
 ## 12. Guiding Principle

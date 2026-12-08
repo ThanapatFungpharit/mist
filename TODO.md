@@ -123,11 +123,11 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [x] Validate generated MLOG programs (in game or with a simulator). With the emulator (CODEGEN.md §9); the in-game behaviors it assumes are listed in STORAGE.md §8 and CODEGEN.md §9.1.
 
 ## Open Design Decisions (§11)
-- [ ] String ownership and representation.
-- [ ] Generics and trait system.
-- [ ] Dynamic collection (`Vec`) allocation strategy.
-- [ ] Module and package system.
-- [ ] Fixed-size array representation.
-- [ ] Dynamically keyed array capacity and key domains.
-- [ ] Formal verification scope (Lean, §9.1).
-- [ ] Optimization behavior under the 1,000-instruction limit.
+- [x] String ownership and representation. v1: DECISIONS.md V1.
+- [x] Generics and trait system. v1: DECISIONS.md V2.
+- [x] Dynamic collection (`Vec`) allocation strategy. v1: DECISIONS.md V3.
+- [x] Module and package system. v1: DECISIONS.md V4.
+- [x] Fixed-size array representation. v1: DECISIONS.md V5.
+- [x] Dynamically keyed array capacity and key domains. v1: DECISIONS.md V6.
+- [x] Formal verification scope (Lean, §9.1). v1: DECISIONS.md V7.
+- [x] Optimization behavior under the 1,000-instruction limit. v1: DECISIONS.md V8.
