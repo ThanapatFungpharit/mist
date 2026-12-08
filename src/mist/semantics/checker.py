@@ -227,6 +227,8 @@ class _Context:
         """Whether the body has a `ubind` block."""
         self.controls: set[str] = set()
         """Parameters the body controls as its bound unit."""
+        self.unbound: set[str] = set()
+        """Names of units whose `ubind` block in this body has ended."""
 
 
 @dataclass(frozen=True)
@@ -251,8 +253,6 @@ class Checker:
         self.links: dict[str, Binding] = {}
         """Links, visible in every function (MINDUSTRY.md W1)."""
         self.unit_calls: list[_UnitCall] = []
-        self.unbound: set[str] = set()
-        """Names of units whose `ubind` block has ended."""
         self.unit_bodies: dict[str, _Context] = {}
 
     # Diagnostics.
@@ -623,7 +623,7 @@ class Checker:
         self._block(expr.body)
         self.scopes.pop()
         self.ctx.bound = outer
-        self.unbound.add(expr.name)
+        self.ctx.unbound.add(expr.name)
         if expr.otherwise is not None:
             self._block(expr.otherwise)
         return UNIT
@@ -914,7 +914,7 @@ class Checker:
                 f"'{expr.name}' is a function; functions can only be called",
                 expr.span,
             )
-        elif expr.name in self.unbound:
+        elif expr.name in self.ctx.unbound:
             self.error(
                 f"'{expr.name}' is out of scope: a unit is bound only inside "
                 "its 'ubind' block",

@@ -124,7 +124,7 @@ u.move(tx, ty);               // error: 'u' is out of scope
 
 - The target is a `UnitType`, which binds the next unit of that type, or a `Unit` value, such as one from `radar`, which binds that unit (§5.2).
 - `ubind` is MLOG's `ubind`, then one `jump` to the `else` (or past the block) when `@unit` is `null`. The body runs only with a unit bound.
-- `release` adds `ucontrol unbind` where the body ends. Without it the unit stays bound to the processor, as MLOG leaves it, but the name `u` ends with the block.
+- `release` adds `ucontrol unbind` where the body ends, and before every `return`, `break` or `continue` that leaves the block. Without it the unit stays bound to the processor, as MLOG leaves it, but the name `u` ends with the block.
 - A method that controls a unit (every `Unit` method but `sensor`) is allowed only on the innermost block's `u`. A copy (`let v = u; v.stop();`) is an error: `u` is the only name for the bound unit.
 - A function may control a `Unit` parameter, as in `func go_to(u: Unit, x: number, y: number)`. It is then called only inside a block, with that block's `u`, or from another function that passes its own such parameter. A function that controls a parameter cannot have a `ubind` block itself, directly or through a call.
 - Inside a block, nothing may bind another unit: a nested `ubind` block, or a call to a function that has one, directly or through a call, is an error.

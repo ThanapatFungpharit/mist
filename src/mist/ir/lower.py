@@ -183,6 +183,9 @@ class _Body:
     edge_args: dict[Edge, dict[Value, Operand]] = field(default_factory=dict)
     param_vars: dict[Value, object] = field(default_factory=dict)
     loops: list[_Loop] = field(default_factory=list)
+    release: tuple[Value, int] | None = None
+    """The unit a `ubind … release` block unbinds, and the number of loops
+    outside it: an exit past the block unbinds too (MINDUSTRY.md W5)."""
 
 
 class _Lowerer:
@@ -487,10 +490,13 @@ class _Lowerer:
                     self.write(access, result)
             case ast.Return(value=value):
                 items = self.expr(value) if value is not None else []
+                self.unbind_on_exit(-1)
                 self.ret(items)
             case ast.Break():
+                self.unbind_on_exit(len(self.b.loops) - 1)
                 self.jump(self.b.loops[-1].break_to)
             case ast.Continue():
+                self.unbind_on_exit(len(self.b.loops) - 1)
                 self.jump(self.b.loops[-1].continue_to)
             case ast.ExprStmt(expr=expr):
                 self.expr(expr)
@@ -881,6 +887,14 @@ class _Lowerer:
         self.expr(body)
         self.b.loops.pop()
 
+    def unbind_on_exit(self, target: int) -> None:
+        """Before a jump to loop ``target`` (its index in ``loops``; -1 for
+        a return): unbind if the jump leaves a ``release`` block."""
+        if self.b.release is not None and self.b.block is not None:
+            unit, outside = self.b.release
+            if target < outside:
+                self.emit(Mindustry([], "Unit.unbind", [unit], Effect.WRITES))
+
     def bind_unit(self, expr: ast.Bind) -> None:
         """``ubind target as u { body } else { otherwise }`` (MINDUSTRY.md
         W5): bind, then run the body only if a unit was bound."""
@@ -896,7 +910,10 @@ class _Lowerer:
         self.seal(otherwise)
         self.b.block = body
         self.bind(binding, [unit])
+        if expr.release:
+            self.b.release = (unit, len(self.b.loops))
         self.expr(expr.body)
+        self.b.release = None
         if expr.release and self.b.block is not None:
             self.emit(Mindustry([], "Unit.unbind", [unit], Effect.WRITES))
         self.to_join(join, [], [])

@@ -954,11 +954,12 @@ def generate(
         # The first run only: later runs would draw the previous run's
         # values (MINDUSTRY.md §6).
         past = em.label("decl")
+        start = len(em.out)
         em.out.append(flow.NotEqual(past, DECLARED, 0))
         em.out.extend(declarations)
         em.out.append(Set(DECLARED, 1))
         em.out.append(flow.LabelDef(past))
-        sizes["(declarations)"] = len(declarations) + 2
+        counted("(declarations)", start)
     start = len(em.out)
     executed: dict[str, int] = {}
     em.function(program.main)
@@ -973,14 +974,16 @@ def generate(
         em.emit(flow.Stop())
         sizes["(stop)"] = 1
     if declarations and declare_unreached:
+        start = len(em.out)
         em.out.extend(declarations)
-        sizes["(declarations)"] = len(declarations)
+        counted("(declarations)", start)
     _drop_dead_copies(em.out)
     for name, start, end in spans:
         sizes[name] = sum(
             1 for i in em.out[start:end] if not isinstance(i, flow.LabelDef)
         )
-        executed[name] = em.executed_in(start, end)
+        if not name.startswith("("):
+            executed[name] = em.executed_in(start, end)
     instructions = _resolve(em.out)
     restarts = _drop_final_end(instructions)
     if restarts:
