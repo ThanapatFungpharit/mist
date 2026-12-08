@@ -349,3 +349,48 @@ def test_a_link_has_no_variable_name():
     ]
     assert links
     assert not any(v in names for v in links)
+
+
+def test_print_formats_numbers_as_mlog_does():
+    from mist.ir.interp import mlog_text
+
+    # LExecutor.PrintI: within 0.00001 of an integer prints the integer;
+    # anything else prints as Java's Double.toString.
+    assert mlog_text(2.000001) == "2"
+    assert mlog_text(2.5) == "2.5"
+    assert mlog_text(12345678.5) == "1.23456785E7"
+    assert mlog_text(0.0001) == "1.0E-4"
+    assert mlog_text(1e20) == "1.0E20"
+    assert mlog_text(-0.0) == "0"
+    assert mlog_text(True) == "1"
+    assert mlog_text(None) == "null"
+
+
+WITHOUT_A_UNIT = """
+let u = ubind(@poly);
+let x = @tick;
+if u.within(x, x, 3) then { print("near"); } else { print("far"); }
+print(u.sensor(@dead));
+"""
+
+
+def test_with_no_unit_within_is_false_and_the_unit_is_dead():
+    from mist.codegen.emulate import Emulator
+
+    program = planned(WITHOUT_A_UNIT)
+    text = generate(program).text
+    lines = text.splitlines()
+    k = next(i for i, x in enumerate(lines) if x.startswith("ucontrol within"))
+    assert lines[k - 1].endswith(" 0") and lines[k - 1].startswith("set ")
+    emulator = Emulator(text)
+    emulator.world.units_exist = False
+    assert emulator.run().printed == ["far", "1"]
+    assert emulated(program, text).printed == ["near", "0"]
+
+
+def test_within_never_overwrites_its_own_operand():
+    # The result may share a variable with x: it gets a temporary.
+    for line in mlog(HAUL):
+        if line.startswith("ucontrol within"):
+            *_, result = line.split()
+            assert result not in line.split()[2:-1]

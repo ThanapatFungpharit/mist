@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 import re
 
-from mist.ir.interp import Outcome, _num, evaluate, show
+from mist.ir.interp import Outcome, _num, evaluate, mlog_text
 from mist.ir.nodes import OpKind
 from mist.world import World, tokens
 
@@ -125,7 +125,7 @@ class Emulator:
                     if target == 0 and self.restarts_at_zero:
                         return "end"
             case "print":
-                self.printed.append(show(v(t[1])))
+                self.printed.append(mlog_text(v(t[1])))
             case "end":
                 return "end"
             case "stop":

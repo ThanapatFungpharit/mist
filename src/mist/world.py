@@ -68,6 +68,9 @@ class World:
         self.memory: dict[str, list[object]] = {}
         self.processors: dict[str, dict[str, object]] = {}
         self.keeps_null = keeps_null
+        self.units_exist = True
+        """When off, ``ubind`` of a unit type binds ``null``, as when no unit
+        of that type exists (``LExecutor.UnitBindI``)."""
 
     def cells(self, block: str) -> list[object]:
         if block not in self.memory:
@@ -109,10 +112,14 @@ class World:
             case "ubind":
                 x = get(t[1])
                 if isinstance(x, str) and x.startswith("@"):
-                    x = f"<{x[1:]}>"  # the next unit of that type
+                    # The next unit of that type, if there is one.
+                    x = f"<{x[1:]}>" if self.units_exist else None
                 self.bound = x
             case "ucontrol" if t[1] == "within":
-                put(t[5], None if self.bound is None else 1.0)
+                # With no unit, MLOG leaves the result as it was; code
+                # generation sets it to 0 first (MINDUSTRY.md §5.4).
+                if self.bound is not None:
+                    put(t[5], 1.0)
             case "ucontrol":
                 self.logged("ucontrol", t[1], show(self.bound), *values(t[2:]))
             case "uradar":
@@ -130,10 +137,13 @@ class World:
                 prop = t[3] if t[3].startswith("@") else get(t[3])
                 assert isinstance(prop, str), prop
                 if thing is None:
-                    put(t[1], None)
+                    # Nothing to sense is dead (LExecutor.SenseI).
+                    put(t[1], 1.0 if prop == "@dead" else None)
                 elif isinstance(thing, str) and thing.startswith("@"):
                     # Content: only its name (SEMANTICS.md).
                     put(t[1], thing[1:] if prop == "@name" else None)
+                elif prop == "@dead":
+                    put(t[1], 0.0)  # what exists is alive
                 elif prop[1:] in PROPERTIES:
                     put(t[1], _STAND_INS[PROPERTIES[prop[1:]]])
                 else:

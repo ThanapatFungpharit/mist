@@ -188,6 +188,10 @@ def color(f: Function) -> dict[Value, int]:
             if not defs:
                 continue
             held = {slot[v] for v in after if v in slot and v not in defs}
+            if isinstance(i, Mindustry) and i.name == "Unit.within":
+                # Its result is set to 0 before the operands are read
+                # (MINDUSTRY.md §5.4): it can't share a name with one.
+                held |= {slot[a] for a in i.args if isinstance(a, Value) and a in slot}
             for d in defs:
                 prefer = [slot[p] for p in outgoing.get(d, []) if p in slot]
                 slot[d] = _lowest(held, prefer)

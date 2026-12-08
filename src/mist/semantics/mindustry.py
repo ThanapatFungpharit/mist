@@ -343,13 +343,15 @@ _TABLE = [
     _op("Unit.mine", _U, "x:n y:n", UNIT, True, lambda d, o: [unit.Mine(o[1], o[2])]),
     _op("Unit.flag", _U, "v:n", UNIT, True, lambda d, o: [unit.Flag(o[1])]),
     _op("Unit.unbind", _U, "", UNIT, True, lambda d, o: [unit.Unbind()]),
+    # With no unit bound, `within` leaves its result unchanged: it starts
+    # at 0 so that it reads false. The result is 0 or 1, a bool as is.
     _op(
         "Unit.within",
         _U,
         "x:n y:n radius:n",
         BOOL,
         True,
-        lambda d, o: [unit.Within(o[1], o[2], o[3], d[0])],
+        lambda d, o: [Set(d[0], 0), unit.Within(o[1], o[2], o[3], d[0])],
     ),
     _op(
         "Unit.radar",
