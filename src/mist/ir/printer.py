@@ -9,10 +9,12 @@ from __future__ import annotations
 import json
 
 from mist.ir.nodes import (
+    Address,
     Array,
     Block,
     Branch,
     Call,
+    Check,
     Const,
     Copy,
     CopyArray,
@@ -20,12 +22,14 @@ from mist.ir.nodes import (
     End,
     Function,
     Jump,
+    Key,
     Load,
     Mindustry,
     Op,
     Operand,
     Program,
     Return,
+    Slot,
     Store,
     Symbol,
     Undef,
@@ -109,6 +113,14 @@ def _instr(n: _Names, instr) -> str:
             return f"{n.decl(d)} = load {n.value(e)}"
         case Store(elem=e, value=v):
             return f"store {n.value(e)}, {n.operand(v)}"
+        case Check(index=i, size=size):
+            return f"check {n.operand(i)}, {size}"
+        case Slot(dest=d, array=a, index=k):
+            return f"{n.value(d)} = slot {n.array(a)}, {k}"
+        case Address(dest=d, block=block, offset=o):
+            return f"{n.value(d)} = address {block}, {n.operand(o)}"
+        case Key(dest=d, name=name):
+            return f"{n.value(d)} = key {n.operand(name)}"
         case CopyArray(dest=d, dest_indices=di, src=s, src_indices=si):
             return f"copy_array {n.indexed(d, di)}, {n.indexed(s, si)}"
         case Call(dests=dests, function=f, args=args):

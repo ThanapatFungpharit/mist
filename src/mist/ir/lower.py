@@ -1063,7 +1063,8 @@ def lower(analysis: Analysis) -> Program:
         if isinstance(node, ast.Function)
     }
     main = lowerer.main([n for n in analysis.program.body if isinstance(n, ast.Stmt)])
-    program = Program(functions, main)
+    enums = {name: info.variants for name, info in analysis.enums.items()}
+    program = Program(functions, main, enums)
     _mark_effects(program)
     return program
 

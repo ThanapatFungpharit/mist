@@ -1,0 +1,42 @@
+{
+  "_comment": "Content names per lookup category, in lookup order (STORAGE.md M5). Seeded from SEMANTICS.md's provisional constants; NOT confirmed in game (STORAGE.md \u00a78.1). Blocks and unit types are left out until they are taken from the game.",
+  "version": "146",
+  "confirmed": false,
+  "item": [
+    "copper",
+    "lead",
+    "metaglass",
+    "graphite",
+    "sand",
+    "coal",
+    "titanium",
+    "thorium",
+    "scrap",
+    "silicon",
+    "plastanium",
+    "phase-fabric",
+    "surge-alloy",
+    "spore-pod",
+    "blast-compound",
+    "pyratite",
+    "beryllium",
+    "tungsten",
+    "oxide",
+    "carbide",
+    "fissile-matter",
+    "dormant-cyst"
+  ],
+  "liquid": [
+    "water",
+    "slag",
+    "oil",
+    "cryofluid",
+    "neoplasm",
+    "arkycite",
+    "gallium",
+    "ozone",
+    "hydrogen",
+    "nitrogen",
+    "cyanogen"
+  ]
+}
