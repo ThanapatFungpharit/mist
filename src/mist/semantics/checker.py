@@ -1,0 +1,1281 @@
+"""Semantic checker (SEMANTICS.md).
+
+This pass covers names and scopes (§1), types (§2–§3), functions (§4),
+mutability (§5), references (§7.1), call-local borrow checking (§7.2),
+built-ins (§9), ``match`` (§10) and recursion with ``inline`` (§4.1).
+
+Definite assignment (§6) and moves (§8) are flow analyses that build on
+the tables produced here.
+
+All tables are keyed by ``id(node)``: AST nodes compare equal by value, so
+two ``Name("x")`` nodes in different places would otherwise collide
+(SEMANTICS.md §11).
+"""
+
+import json
+from dataclasses import dataclass, field
+from importlib import resources
+
+from mist.semantics.types import (
+    BOOL,
+    BUILTIN_TYPES,
+    ERROR,
+    NEVER,
+    NUMBER,
+    STR,
+    UNIT,
+    ArrayType,
+    EnumType,
+    ErrorType,
+    NeverType,
+    RefType,
+    StructType,
+    Type,
+    is_copy,
+    is_equatable,
+    is_lenient,
+)
+from mist.syntax import ast
+from mist.syntax.ast import AssignOp, BinaryOp, UnaryOp
+from mist.syntax.tokens import Span
+
+_SHARED_WRITE = (
+    "cannot write through a shared reference '&'; the parameter must be '&mut'"
+)
+
+# Symbols.
+
+
+@dataclass(eq=False)
+class Binding:
+    """A value binding: a ``let``, a parameter or a ``for`` variable."""
+
+    name: str
+    type: Type
+    kind: str
+    """``"let"``, ``"param"`` or ``"for"``."""
+    mutable: bool
+    declared_without_value: bool
+    node: ast.Node
+
+
+@dataclass(eq=False)
+class FunctionSig:
+    name: str
+    params: tuple[tuple[str, Type], ...]
+    returns: Type
+    node: ast.Function | None
+    """``None`` for built-ins."""
+
+
+@dataclass(eq=False)
+class StructInfo:
+    name: str
+    fields: dict[str, Type]
+    node: ast.Struct
+
+
+@dataclass(eq=False)
+class EnumInfo:
+    name: str
+    variants: tuple[str, ...]
+    node: ast.Enum
+
+
+@dataclass(frozen=True, slots=True)
+class Diagnostic:
+    message: str
+    span: Span
+
+    def __str__(self) -> str:
+        return f"{self.span}: {self.message}"
+
+
+@dataclass(eq=False)
+class Analysis:
+    """The result of checking a program."""
+
+    program: ast.Program
+    errors: list[Diagnostic]
+    types: dict[int, Type] = field(default_factory=dict)
+    """Type of every checked expression, by ``id(expr)``."""
+    names: dict[int, Binding | FunctionSig] = field(default_factory=dict)
+    """What each ``Name`` (and each call's callee) refers to, by ``id(node)``."""
+    bindings: dict[int, Binding] = field(default_factory=dict)
+    """The binding each ``Let``, parameter and ``For`` declares, by ``id(node)``."""
+    functions: dict[str, FunctionSig] = field(default_factory=dict)
+    structs: dict[str, StructInfo] = field(default_factory=dict)
+    enums: dict[str, EnumInfo] = field(default_factory=dict)
+    recursive: frozenset[str] = frozenset()
+    """Functions that are part of a call-graph cycle (DOCS.md §7.3)."""
+
+    @property
+    def ok(self) -> bool:
+        return not self.errors
+
+
+def _load_constants() -> dict[str, Type]:
+    data = json.loads(
+        resources.files("mist.semantics").joinpath("constants.json").read_text()
+    )
+    table: dict[str, Type] = {}
+    for type_name, names in data.items():
+        if type_name.startswith("_"):
+            continue
+        for name in names:
+            table[name] = BUILTIN_TYPES[type_name]
+    return table
+
+
+CONSTANTS = _load_constants()
+
+PRINT = "print"
+BUILTIN_FUNCTIONS: dict[str, FunctionSig] = {
+    # `print` accepts any printable type; its parameter is checked specially.
+    PRINT: FunctionSig(PRINT, (("value", ERROR),), UNIT, None),
+    "idiv": FunctionSig("idiv", (("a", NUMBER), ("b", NUMBER)), NUMBER, None),
+}
+
+_ARITHMETIC = {
+    BinaryOp.ADD,
+    BinaryOp.SUB,
+    BinaryOp.MUL,
+    BinaryOp.DIV,
+    BinaryOp.MOD,
+    BinaryOp.POW,
+    BinaryOp.BIT_OR,
+    BinaryOp.BIT_XOR,
+    BinaryOp.BIT_AND,
+    BinaryOp.SHL,
+    BinaryOp.SHR,
+}
+_ORDERING = {BinaryOp.LT, BinaryOp.LE, BinaryOp.GT, BinaryOp.GE}
+_EQUALITY = {BinaryOp.EQ, BinaryOp.NE}
+_LOGICAL = {BinaryOp.AND, BinaryOp.OR}
+
+
+def _a(t: Type) -> str:
+    """``a number``, ``an Item``, ``()``."""
+    text = str(t)
+    if text in ("()", "!"):
+        return f"'{text}'"
+    article = "an" if text[0].lower() in "aeiou" else "a"
+    return f"{article} {text}"
+
+
+def _constant_index(expr: ast.Expr) -> int | float | None:
+    if isinstance(expr, ast.NumberLit):
+        return expr.value
+    if (
+        isinstance(expr, ast.Unary)
+        and expr.op is UnaryOp.NEG
+        and isinstance(expr.operand, ast.NumberLit)
+    ):
+        return -expr.operand.value
+    return None
+
+
+@dataclass(frozen=True)
+class _Place:
+    """A borrowed place, for overlap checks (SEMANTICS.md §7.2)."""
+
+    root: Binding
+    path: tuple[str | int | None, ...]
+    """Field names, constant indices, or ``None`` for a run-time index."""
+
+    def overlaps(self, other: _Place) -> bool:
+        if self.root is not other.root:
+            return False
+        for a, b in zip(self.path, other.path, strict=False):
+            if a is None or b is None:
+                continue  # a run-time index may equal anything
+            if a != b:
+                return False
+        return True
+
+
+class _Context:
+    """Per-body state: the enclosing function and loop depth."""
+
+    def __init__(self, function: FunctionSig | None):
+        self.function = function
+        self.loop_depth = 0
+        self.calls: set[str] = set()
+
+
+class Checker:
+    def __init__(self, program: ast.Program):
+        self.program = program
+        self.result = Analysis(program=program, errors=[])
+        self.scopes: list[dict[str, Binding]] = []
+        self.ctx = _Context(None)
+        self.call_graph: dict[str, set[str]] = {}
+
+    # Diagnostics.
+
+    def error(self, message: str, span: Span) -> None:
+        self.result.errors.append(Diagnostic(message, span))
+
+    # Entry point.
+
+    def check(self) -> Analysis:
+        self._collect_declarations()
+        for node in self.program.body:
+            if isinstance(node, ast.Function):
+                self._check_function(node)
+
+        # Top-level statements: the entry point (GRAMMAR D6). Functions can't
+        # see these bindings (SEMANTICS.md S2).
+        self.ctx = _Context(None)
+        self.scopes = [{}]
+        for node in self.program.body:
+            if isinstance(node, ast.Stmt):
+                self._statement(node)
+
+        self._check_recursion()
+        self.result.errors.sort(key=lambda d: (d.span.start, d.message))
+        return self.result
+
+    # Declarations (§1.1, §2.2).
+
+    def _collect_declarations(self) -> None:
+        r = self.result
+        type_names: dict[str, ast.Node] = {}
+        for node in self.program.body:
+            if isinstance(node, (ast.Struct, ast.Enum)):
+                if node.name in BUILTIN_TYPES or node.name == "Array":
+                    self.error(f"'{node.name}' is a built-in type", node.span)
+                elif node.name in type_names:
+                    self.error(f"type '{node.name}' is already declared", node.span)
+                else:
+                    type_names[node.name] = node
+                    if isinstance(node, ast.Struct):
+                        r.structs[node.name] = StructInfo(node.name, {}, node)
+                    else:
+                        r.enums[node.name] = EnumInfo(node.name, (), node)
+
+        for info in r.enums.values():
+            seen: list[str] = []
+            for variant in info.node.variants:
+                if variant in seen:
+                    self.error(
+                        f"variant '{variant}' is declared twice in enum '{info.name}'",
+                        info.node.span,
+                    )
+                else:
+                    seen.append(variant)
+            info.variants = tuple(seen)
+
+        for info in r.structs.values():
+            for f in info.node.fields:
+                t = self._resolve_type(f.type, allow_ref=False)
+                if f.name in info.fields:
+                    self.error(
+                        f"field '{f.name}' is declared twice in struct '{info.name}'",
+                        f.span,
+                    )
+                else:
+                    info.fields[f.name] = t
+        self._check_struct_cycles()
+
+        for node in self.program.body:
+            if not isinstance(node, ast.Function):
+                continue
+            params: list[tuple[str, Type]] = []
+            for p in node.params:
+                t = self._resolve_type(p.type, allow_ref=True)
+                if any(name == p.name for name, _ in params):
+                    self.error(
+                        f"parameter '{p.name}' is declared twice in '{node.name}'",
+                        p.span,
+                    )
+                params.append((p.name, t))
+            returns = (
+                UNIT
+                if node.return_type is None
+                else self._resolve_type(
+                    node.return_type, allow_ref=False, what="return"
+                )
+            )
+            if node.name in BUILTIN_FUNCTIONS:
+                self.error(f"'{node.name}' is a built-in function", node.span)
+            elif node.name in r.functions:
+                self.error(f"function '{node.name}' is already declared", node.span)
+            else:
+                r.functions[node.name] = FunctionSig(
+                    node.name, tuple(params), returns, node
+                )
+
+    def _check_struct_cycles(self) -> None:
+        """A struct can't contain itself by value: it would be infinitely large."""
+        structs = self.result.structs
+
+        def contained(t: Type) -> list[str]:
+            if isinstance(t, StructType):
+                return [t.name]
+            if isinstance(t, ArrayType):
+                return contained(t.element)
+            return []
+
+        reported: set[str] = set()
+        for start in structs:
+            stack = [(start, [start])]
+            visited: set[str] = set()
+            while stack:
+                name, path = stack.pop()
+                info = structs.get(name)
+                if info is None:
+                    continue
+                for t in info.fields.values():
+                    for inner in contained(t):
+                        if inner == start:
+                            if start not in reported:
+                                cycle = " -> ".join([*path, start])
+                                self.error(
+                                    f"struct '{start}' contains itself ({cycle})",
+                                    structs[start].node.span,
+                                )
+                                reported.update(path)
+                        elif inner not in visited:
+                            visited.add(inner)
+                            stack.append((inner, [*path, inner]))
+
+    def _resolve_type(
+        self, t: ast.TypeExpr, allow_ref: bool, what: str = "field"
+    ) -> Type:
+        if isinstance(t, ast.UnitType):
+            return UNIT
+        if isinstance(t, ast.RefType):
+            if not allow_ref:
+                self.error(
+                    "reference types are only allowed as parameter types",
+                    t.span,
+                )
+                return ERROR
+            if isinstance(t.inner, ast.RefType):
+                self.error("references to references are not allowed", t.span)
+                return ERROR
+            return RefType(self._resolve_type(t.inner, allow_ref=False), t.mutable)
+        assert isinstance(t, ast.NamedType)
+        if t.name == "Array":
+            element, size = t.args if len(t.args) == 2 else (None, None)
+            if not isinstance(element, ast.TypeExpr) or not isinstance(size, int):
+                self.error(
+                    "'Array' takes an element type and a length: Array<T, N>", t.span
+                )
+                return ERROR
+            if size < 1:
+                self.error("an array length must be at least 1", t.span)
+                return ERROR
+            return ArrayType(self._resolve_type(element, allow_ref=False), size)
+        if t.args:
+            self.error(f"'{t.name}' does not take type arguments", t.span)
+            return ERROR
+        if t.name in BUILTIN_TYPES:
+            return BUILTIN_TYPES[t.name]
+        if t.name in self.result.structs:
+            return StructType(t.name)
+        if t.name in self.result.enums:
+            return EnumType(t.name)
+        self.error(f"unknown type '{t.name}'", t.span)
+        return ERROR
+
+    # Functions (§4).
+
+    def _check_function(self, node: ast.Function) -> None:
+        sig = self.result.functions.get(node.name)
+        if sig is None or sig.node is not node:
+            sig = FunctionSig(node.name, (), UNIT, node)  # duplicate: still check body
+        self.ctx = _Context(sig)
+        self.scopes = [{}]
+        for p, (_, t) in zip(node.params, sig.params, strict=False):
+            binding = Binding(p.name, t, "param", False, False, p)
+            self.result.bindings[id(p)] = binding
+            self.scopes[-1][p.name] = binding
+        body_type = self._block(node.body)
+        self._expect_type(
+            body_type,
+            sig.returns,
+            node.body.tail.span if node.body.tail is not None else node.body.span,
+            lambda: (
+                f"function '{node.name}' must return {_a(sig.returns)} on every path"
+                if body_type == UNIT
+                else f"function '{node.name}' returns {_a(sig.returns)}, "
+                f"but its body has type {body_type}"
+            ),
+        )
+        self.call_graph[node.name] = self.ctx.calls
+
+    def _check_recursion(self) -> None:
+        """Find call-graph cycles; `inline` is an error on them (DOCS.md §7.3)."""
+        graph = self.call_graph
+        index: dict[str, int] = {}
+        low: dict[str, int] = {}
+        stack: list[str] = []
+        on_stack: set[str] = set()
+        components: list[list[str]] = []
+        counter = 0
+
+        def visit(v: str) -> None:
+            nonlocal counter
+            index[v] = low[v] = counter
+            counter += 1
+            stack.append(v)
+            on_stack.add(v)
+            for w in graph.get(v, ()):
+                if w not in graph:
+                    continue
+                if w not in index:
+                    visit(w)
+                    low[v] = min(low[v], low[w])
+                elif w in on_stack:
+                    low[v] = min(low[v], index[w])
+            if low[v] == index[v]:
+                component = []
+                while True:
+                    w = stack.pop()
+                    on_stack.discard(w)
+                    component.append(w)
+                    if w == v:
+                        break
+                components.append(component)
+
+        for v in graph:
+            if v not in index:
+                visit(v)
+
+        recursive: set[str] = set()
+        for component in components:
+            if len(component) > 1 or component[0] in graph.get(component[0], ()):
+                recursive.update(component)
+                names = ", ".join(f"'{n}'" for n in sorted(component))
+                for name in component:
+                    sig = self.result.functions[name]
+                    assert sig.node is not None
+                    if sig.node.inline:
+                        self.error(
+                            f"recursive function '{name}' cannot be 'inline' "
+                            f"(recursive functions: {names})",
+                            sig.node.span,
+                        )
+        self.result.recursive = frozenset(recursive)
+
+    # Scopes (§1.2).
+
+    def _declare(self, binding: Binding) -> None:
+        self.scopes[-1][binding.name] = binding
+
+    def _lookup(self, name: str) -> Binding | None:
+        for scope in reversed(self.scopes):
+            if name in scope:
+                return scope[name]
+        return None
+
+    # Type helpers.
+
+    def _record(self, expr: ast.Expr, t: Type) -> Type:
+        self.result.types[id(expr)] = t
+        return t
+
+    def _expect_type(
+        self, actual: Type, expected: Type, span: Span, message=None
+    ) -> bool:
+        if is_lenient(actual) or is_lenient(expected) or actual == expected:
+            return True
+        if message is None:
+            self.error(f"expected {_a(expected)}, found {_a(actual)}", span)
+        else:
+            self.error(message(), span)
+        return False
+
+    def _join(self, types: list[tuple[Type, Span]], what: str) -> Type:
+        """The common type of several branches (§3.3)."""
+        result: Type = NEVER
+        for t, span in types:
+            if isinstance(t, NeverType):
+                continue
+            if isinstance(result, (NeverType, ErrorType)):
+                result = t
+                continue
+            if isinstance(t, ErrorType):
+                continue
+            if t != result:
+                self.error(
+                    f"{what} have different types: {_a(result)} and {_a(t)}", span
+                )
+                return ERROR
+        return result
+
+    # Statements and blocks (§3.3).
+
+    def _block(self, block: ast.Block, scoped: bool = True) -> Type:
+        if scoped:
+            self.scopes.append({})
+        diverges = False
+        reported = False
+        for stmt in block.statements:
+            if diverges and not reported:
+                self.error("unreachable code", stmt.span)
+                reported = True
+            if self._statement(stmt):
+                diverges = True
+        result: Type
+        if block.tail is not None:
+            if diverges and not reported:
+                self.error("unreachable code", block.tail.span)
+            tail_type = self._value(block.tail)
+            result = NEVER if diverges else tail_type
+        else:
+            result = NEVER if diverges else UNIT
+        if scoped:
+            self.scopes.pop()
+        return self._record(block, result)
+
+    def _statement(self, stmt: ast.Stmt) -> bool:
+        """Check a statement. Returns True if it diverges."""
+        match stmt:
+            case ast.Let():
+                self._let(stmt)
+                return False
+            case ast.Assign():
+                self._assign(stmt)
+                return False
+            case ast.Return(value=value):
+                self._return(stmt, value)
+                return True
+            case ast.Break() | ast.Continue():
+                if self.ctx.loop_depth == 0:
+                    keyword = "break" if isinstance(stmt, ast.Break) else "continue"
+                    self.error(f"'{keyword}' outside of a loop", stmt.span)
+                return True
+            case ast.ExprStmt(expr=expr, terminated=terminated):
+                t = self._expr(expr)
+                if not terminated and not is_lenient(t) and t != UNIT:
+                    self.error(
+                        f"this expression has type {t}; add ';' to discard its "
+                        "value, or use it as the block's final expression",
+                        expr.span,
+                    )
+                if isinstance(t, RefType):
+                    self.error(
+                        "a reference can only be dereferenced or passed to a call",
+                        expr.span,
+                    )
+                return isinstance(t, NeverType)
+        raise AssertionError(f"unknown statement {stmt!r}")
+
+    def _let(self, stmt: ast.Let) -> None:
+        declared: Type | None = None
+        if stmt.type is not None:
+            declared = self._resolve_type(stmt.type, allow_ref=False)
+        value_type: Type | None = None
+        if stmt.value is not None:
+            value_type = self._value(stmt.value)
+            if declared is not None:
+                self._expect_type(value_type, declared, stmt.value.span)
+        t = declared if declared is not None else value_type
+        assert t is not None
+        if isinstance(t, NeverType):
+            t = ERROR
+        binding = Binding(stmt.name, t, "let", stmt.mutable, stmt.value is None, stmt)
+        self.result.bindings[id(stmt)] = binding
+        self._declare(binding)
+
+    def _return(self, stmt: ast.Return, value: ast.Expr | None) -> None:
+        fn = self.ctx.function
+        if fn is None:
+            self.error("'return' outside of a function", stmt.span)
+            if value is not None:
+                self._value(value)
+            return
+        if value is None:
+            if fn.returns != UNIT and not is_lenient(fn.returns):
+                self.error(
+                    f"'return;' needs a value: '{fn.name}' returns {_a(fn.returns)}",
+                    stmt.span,
+                )
+            return
+        t = self._value(value)
+        self._expect_type(t, fn.returns, value.span)
+
+    def _assign(self, stmt: ast.Assign) -> None:
+        target_type = self._place(
+            stmt.target, write=True, direct=stmt.op is AssignOp.ASSIGN
+        )
+        value_type = self._value(stmt.value)
+        if stmt.op is AssignOp.ASSIGN:
+            self._expect_type(value_type, target_type, stmt.value.span)
+        else:
+            self._expect_type(target_type, NUMBER, stmt.target.span)
+            self._expect_type(value_type, NUMBER, stmt.value.span)
+
+    # Places and mutability (§5).
+
+    def _place(self, expr: ast.Expr, write: bool, direct: bool = False) -> Type:
+        """Check a place expression. With ``write``, require it to be mutable.
+
+        ``direct`` is true only for the whole target of an assignment, the one
+        write that a binding declared without a value allows (S9).
+        """
+        t, mutable, reason = self._place_info(expr, direct)
+        if write and not mutable and not is_lenient(t):
+            self.error(reason, expr.span)
+        return t
+
+    def _place_info(
+        self, expr: ast.Expr, direct: bool = False
+    ) -> tuple[Type, bool, str]:
+        """Return (type, mutable, reason it is not mutable)."""
+        match expr:
+            case ast.Name(name=name):
+                binding = self._resolve_value(expr)
+                if binding is None:
+                    return ERROR, True, ""
+                t = self._record(expr, binding.type)
+                if isinstance(t, RefType):
+                    return (
+                        t,
+                        False,
+                        (
+                            f"cannot assign to reference parameter '{name}'; "
+                            f"write through it with '*{name} = …'"
+                        ),
+                    )
+                if binding.mutable or (binding.declared_without_value and direct):
+                    return t, True, ""
+                what = {"param": "parameter", "for": "loop variable"}.get(
+                    binding.kind, "variable"
+                )
+                hint = " (declare it with 'let mut')" if binding.kind == "let" else ""
+                return t, False, f"cannot assign to immutable {what} '{name}'{hint}"
+            case ast.Unary(op=UnaryOp.DEREF, operand=operand):
+                inner = self._expr(operand)
+                if is_lenient(inner):
+                    return self._record(expr, ERROR), True, ""
+                if not isinstance(inner, RefType):
+                    self.error(f"cannot dereference {_a(inner)}", expr.span)
+                    return self._record(expr, ERROR), True, ""
+                return (
+                    self._record(expr, inner.inner),
+                    inner.mutable,
+                    _SHARED_WRITE,
+                )
+            case ast.FieldAccess(target=target, name=name):
+                base, mutable, reason = self._place_base(target)
+                return (
+                    self._record(expr, self._field_type(base, name, expr.span)),
+                    mutable,
+                    reason,
+                )
+            case ast.Index(target=target, index=index):
+                base, mutable, reason = self._place_base(target)
+                return (
+                    self._record(expr, self._index_type(base, index, expr.span)),
+                    mutable,
+                    reason,
+                )
+        self.error(
+            "expected a place: a variable, '*expr', a field or an index", expr.span
+        )
+        self._expr(expr)
+        return ERROR, True, ""
+
+    def _place_base(self, target: ast.Expr) -> tuple[Type, bool, str]:
+        """The base of a field or index place, looking through references (S7)."""
+        if not isinstance(
+            target, (ast.Name, ast.Unary, ast.FieldAccess, ast.Index)
+        ) or (isinstance(target, ast.Unary) and target.op is not UnaryOp.DEREF):
+            t = self._value(target)
+            return t, False, "cannot assign to a part of a temporary value"
+        t, mutable, reason = self._place_info(target)
+        if isinstance(t, RefType):
+            reason = _SHARED_WRITE
+            return t.inner, t.mutable, reason
+        return t, mutable, reason
+
+    # Expressions (§3).
+
+    def _value(self, expr: ast.Expr) -> Type:
+        """Check an expression used as a value: references aren't values (S11)."""
+        t = self._expr(expr)
+        if isinstance(t, RefType):
+            self.error(
+                "a reference can only be dereferenced or passed to a call",
+                expr.span,
+            )
+            return ERROR
+        return t
+
+    def _resolve_value(self, expr: ast.Name) -> Binding | None:
+        binding = self._lookup(expr.name)
+        if binding is not None:
+            self.result.names[id(expr)] = binding
+            return binding
+        if expr.name in self.result.functions or expr.name in BUILTIN_FUNCTIONS:
+            self.error(
+                f"'{expr.name}' is a function; functions can only be called",
+                expr.span,
+            )
+        else:
+            self.error(f"unknown name '{expr.name}'", expr.span)
+        return None
+
+    def _expr(self, expr: ast.Expr) -> Type:
+        t = self._expr_inner(expr)
+        return self._record(expr, t)
+
+    def _expr_inner(self, expr: ast.Expr) -> Type:
+        match expr:
+            case ast.NumberLit():
+                return NUMBER
+            case ast.StringLit():
+                return STR
+            case ast.BoolLit():
+                return BOOL
+            case ast.UnitLit():
+                return UNIT
+            case ast.ConstantLit(name=name):
+                if name not in CONSTANTS:
+                    self.error(f"unknown constant '@{name}'", expr.span)
+                    return ERROR
+                return CONSTANTS[name]
+            case ast.Name():
+                binding = self._resolve_value(expr)
+                return ERROR if binding is None else binding.type
+            case ast.EnumVariant(enum=enum, variant=variant):
+                info = self.result.enums.get(enum)
+                if info is None:
+                    self.error(f"unknown enum '{enum}'", expr.span)
+                    return ERROR
+                if variant not in info.variants:
+                    self.error(f"enum '{enum}' has no variant '{variant}'", expr.span)
+                    return ERROR
+                return EnumType(enum)
+            case ast.StructLit():
+                return self._struct_lit(expr)
+            case ast.ArrayLit(elements=elements):
+                types = [(self._value(e), e.span) for e in elements]
+                element = self._join(types, "array elements")
+                if isinstance(element, NeverType):
+                    element = ERROR
+                return ArrayType(element, len(elements))
+            case ast.ArrayRepeat(value=value, count=count):
+                t = self._value(value)
+                if not is_lenient(t) and not is_copy(t):
+                    self.error(
+                        f"'[e; N]' copies its value, but {_a(t)} is a move type; "
+                        "list the elements instead",
+                        value.span,
+                    )
+                return ArrayType(ERROR if isinstance(t, NeverType) else t, count)
+            case ast.Unary():
+                return self._unary(expr)
+            case ast.Binary():
+                return self._binary(expr)
+            case ast.Call():
+                return self._call(expr)
+            case ast.FieldAccess(target=target, name=name):
+                base = self._expr(target)
+                if isinstance(base, RefType):
+                    base = base.inner
+                return self._field_type(base, name, expr.span)
+            case ast.Index(target=target, index=index):
+                base = self._expr(target)
+                if isinstance(base, RefType):
+                    base = base.inner
+                return self._index_type(base, index, expr.span)
+            case ast.Block():
+                return self._block(expr)
+            case ast.If():
+                return self._if(expr)
+            case ast.While(condition=condition, body=body):
+                self._condition(condition)
+                self._loop_body(body)
+                return UNIT
+            case ast.Repeat(body=body, condition=condition):
+                self._loop_body(body)
+                self._condition(condition)
+                return UNIT
+            case ast.For():
+                return self._for(expr)
+            case ast.Match():
+                return self._match(expr)
+        raise AssertionError(f"unknown expression {expr!r}")
+
+    def _condition(self, expr: ast.Expr) -> None:
+        t = self._value(expr)
+        self._expect_type(
+            t, BOOL, expr.span, lambda: f"a condition must be a bool, found {_a(t)}"
+        )
+
+    def _loop_body(self, body: ast.Block) -> None:
+        self.ctx.loop_depth += 1
+        t = self._block(body)
+        self.ctx.loop_depth -= 1
+        self._expect_type(
+            t,
+            UNIT,
+            body.tail.span if body.tail else body.span,
+            lambda: f"a loop body must have type (), found {_a(t)}",
+        )
+
+    def _struct_lit(self, expr: ast.StructLit) -> Type:
+        info = self.result.structs.get(expr.name)
+        if info is None:
+            if expr.name in self.result.enums:
+                self.error(f"'{expr.name}' is an enum, not a struct", expr.span)
+            else:
+                self.error(f"unknown struct '{expr.name}'", expr.span)
+            for f in expr.fields:
+                self._value(f.value)
+            return ERROR
+        given: set[str] = set()
+        for f in expr.fields:
+            t = self._value(f.value)
+            if f.name in given:
+                self.error(f"field '{f.name}' is given twice", f.span)
+                continue
+            given.add(f.name)
+            if f.name not in info.fields:
+                self.error(f"struct '{expr.name}' has no field '{f.name}'", f.span)
+                continue
+            self._expect_type(t, info.fields[f.name], f.value.span)
+        missing = [name for name in info.fields if name not in given]
+        if missing:
+            names = ", ".join(f"'{m}'" for m in missing)
+            self.error(f"missing field(s) {names} in '{expr.name}'", expr.span)
+        return StructType(expr.name)
+
+    def _field_type(self, base: Type, name: str, span: Span) -> Type:
+        if is_lenient(base):
+            return ERROR
+        if not isinstance(base, StructType):
+            self.error(f"{_a(base)} has no fields", span)
+            return ERROR
+        fields = self.result.structs[base.name].fields
+        if name not in fields:
+            self.error(f"struct '{base.name}' has no field '{name}'", span)
+            return ERROR
+        return fields[name]
+
+    def _index_type(self, base: Type, index: ast.Expr, span: Span) -> Type:
+        index_type = self._value(index)
+        self._expect_type(
+            index_type,
+            NUMBER,
+            index.span,
+            lambda: f"an index must be a number, found {_a(index_type)}",
+        )
+        if is_lenient(base):
+            return ERROR
+        if not isinstance(base, ArrayType):
+            self.error(f"cannot index {_a(base)}", span)
+            return ERROR
+        constant = _constant_index(index)
+        if constant is not None and (
+            constant != int(constant) or not 0 <= constant < base.size
+        ):
+            self.error(
+                f"index {constant:g} is out of range for {base} "
+                f"(valid: 0 to {base.size - 1})",
+                index.span,
+            )
+        return base.element
+
+    def _unary(self, expr: ast.Unary) -> Type:
+        op = expr.op
+        if op in (UnaryOp.BORROW, UnaryOp.BORROW_MUT):
+            self.error(
+                "'&' and '&mut' can only be used on a call argument",
+                expr.span,
+            )
+            self._expr(expr.operand)
+            return ERROR
+        if op is UnaryOp.DEREF:
+            t = self._expr(expr.operand)
+            if is_lenient(t):
+                return ERROR
+            if not isinstance(t, RefType):
+                self.error(f"cannot dereference {_a(t)}", expr.span)
+                return ERROR
+            return t.inner
+        t = self._value(expr.operand)
+        expected = BOOL if op is UnaryOp.NOT else NUMBER
+        self._expect_type(
+            t,
+            expected,
+            expr.operand.span,
+            lambda: f"'{op.value}' needs {_a(expected)}, found {_a(t)}",
+        )
+        return expected
+
+    def _binary(self, expr: ast.Binary) -> Type:
+        op = expr.op
+        if op is BinaryOp.RANGE:
+            self.error("'..' is only allowed in a 'for' header", expr.span)
+            self._value(expr.left)
+            self._value(expr.right)
+            return ERROR
+        left = self._value(expr.left)
+        right = self._value(expr.right)
+        if op in _ARITHMETIC or op in _ORDERING:
+            for t, side in ((left, expr.left), (right, expr.right)):
+                self._expect_type(
+                    t,
+                    NUMBER,
+                    side.span,
+                    lambda t=t: f"'{op.value}' needs numbers, found {_a(t)}",
+                )
+            return NUMBER if op in _ARITHMETIC else BOOL
+        if op in _LOGICAL:
+            for t, side in ((left, expr.left), (right, expr.right)):
+                self._expect_type(
+                    t,
+                    BOOL,
+                    side.span,
+                    lambda t=t: f"'{op.value}' needs bools, found {_a(t)}",
+                )
+            return BOOL
+        assert op in _EQUALITY
+        if is_lenient(left) or is_lenient(right):
+            return BOOL
+        if left != right:
+            self.error(f"cannot compare {_a(left)} with {_a(right)}", expr.span)
+        elif not is_equatable(left):
+            self.error(
+                f"values of type {left} cannot be compared with '{op.value}'", expr.span
+            )
+        return BOOL
+
+    def _if(self, expr: ast.If) -> Type:
+        self._condition(expr.condition)
+        then_type = self._block(expr.then)
+        if expr.otherwise is None:
+            self._expect_type(
+                then_type,
+                UNIT,
+                expr.then.tail.span if expr.then.tail else expr.then.span,
+                lambda: (
+                    f"an 'if' without 'else' must have type (), found {_a(then_type)}"
+                ),
+            )
+            return UNIT
+        else_type = self._expr(expr.otherwise)
+        return self._join(
+            [(then_type, expr.then.span), (else_type, expr.otherwise.span)],
+            "'if' and 'else' branches",
+        )
+
+    def _for(self, expr: ast.For) -> Type:
+        iterable = expr.iterable
+        var_type: Type
+        if isinstance(iterable, ast.Binary) and iterable.op is BinaryOp.RANGE:
+            for side in (iterable.left, iterable.right):
+                t = self._value(side)
+                self._expect_type(
+                    t,
+                    NUMBER,
+                    side.span,
+                    lambda t=t: f"a range needs numbers, found {_a(t)}",
+                )
+            self._record(iterable, UNIT)
+            var_type = NUMBER
+        else:
+            t = self._expr(iterable)
+            if isinstance(t, RefType):
+                t = t.inner
+            if is_lenient(t):
+                var_type = ERROR
+            elif not isinstance(t, ArrayType):
+                self.error(
+                    f"'for' iterates over a range 'a..b' or an array, found {_a(t)}",
+                    iterable.span,
+                )
+                var_type = ERROR
+            else:
+                var_type = t.element
+                if not is_copy(var_type):
+                    self.error(
+                        f"'for' copies each element, but {_a(var_type)} is a move "
+                        "type; index the array instead",
+                        iterable.span,
+                    )
+        self.scopes.append({})
+        binding = Binding(expr.var, var_type, "for", False, False, expr)
+        self.result.bindings[id(expr)] = binding
+        self._declare(binding)
+        self._loop_body(expr.body)
+        self.scopes.pop()
+        return UNIT
+
+    # Calls and borrowing (§3.5, §7, §9).
+
+    def _call(self, expr: ast.Call) -> Type:
+        callee = expr.callee
+        if not isinstance(callee, ast.Name):
+            self.error("only named functions can be called", callee.span)
+            for arg in expr.args:
+                self._expr(arg)
+            return ERROR
+        sig = self.result.functions.get(callee.name) or BUILTIN_FUNCTIONS.get(
+            callee.name
+        )
+        if sig is None:
+            if self._lookup(callee.name) is not None:
+                self.error(
+                    f"'{callee.name}' is a variable, not a function", callee.span
+                )
+            else:
+                self.error(f"unknown function '{callee.name}'", callee.span)
+            for arg in expr.args:
+                self._expr(arg)
+            return ERROR
+        self.result.names[id(callee)] = sig
+        if sig.node is not None:
+            self.ctx.calls.add(sig.name)
+
+        if len(expr.args) != len(sig.params):
+            self.error(
+                f"'{sig.name}' takes {len(sig.params)} argument(s), "
+                f"but {len(expr.args)} were given",
+                expr.span,
+            )
+
+        borrows: list[tuple[_Place, bool, Span]] = []
+        for i, arg in enumerate(expr.args):
+            expected = sig.params[i][1] if i < len(sig.params) else ERROR
+            if sig.name == PRINT and sig.node is None:
+                if isinstance(arg, ast.Unary) and arg.op in (
+                    UnaryOp.BORROW,
+                    UnaryOp.BORROW_MUT,
+                ):
+                    self.error("'print' takes a value, not a borrow", arg.span)
+                    self._expr(arg.operand)
+                    continue
+                t = self._value(arg)
+                if not is_lenient(t) and (t == UNIT or not is_copy(t)):
+                    self.error(f"cannot print {_a(t)}", arg.span)
+                continue
+            self._argument(arg, expected, borrows)
+
+        # Call-local borrow check (§7.2).
+        for i, (place, mutable, span) in enumerate(borrows):
+            for other, other_mutable, _ in borrows[:i]:
+                if (mutable or other_mutable) and place.overlaps(other):
+                    kind = "mutably " if mutable and other_mutable else ""
+                    self.error(
+                        f"'{place.root.name}' is {kind}borrowed twice in one call "
+                        "while one borrow is '&mut'",
+                        span,
+                    )
+                    break
+        return sig.returns
+
+    def _argument(
+        self, arg: ast.Expr, expected: Type, borrows: list[tuple[_Place, bool, Span]]
+    ) -> None:
+        if isinstance(arg, ast.Unary) and arg.op in (
+            UnaryOp.BORROW,
+            UnaryOp.BORROW_MUT,
+        ):
+            mutable = arg.op is UnaryOp.BORROW_MUT
+            operand = arg.operand
+            if not isinstance(operand, (ast.Name, ast.FieldAccess, ast.Index)) and not (
+                isinstance(operand, ast.Unary) and operand.op is UnaryOp.DEREF
+            ):
+                self.error(
+                    "can only borrow a place: a variable, a field, an index or '*p'",
+                    operand.span,
+                )
+                self._expr(operand)
+                self._record(arg, ERROR)
+                return
+            t = self._place(operand, write=mutable)
+            if isinstance(t, RefType):
+                self.error(
+                    "cannot borrow a reference; pass it directly, or borrow "
+                    "what it points to with '&*' or '&mut *'",
+                    operand.span,
+                )
+                t = ERROR
+            actual = RefType(t, mutable) if not is_lenient(t) else ERROR
+            self._record(arg, actual)
+            place = self._borrowed_place(operand)
+            if place is not None:
+                borrows.append((place, mutable, arg.span))
+            self._check_argument_type(actual, expected, arg.span)
+            return
+
+        t = self._expr(arg)
+        if isinstance(t, RefType):
+            # Passing a reference parameter on: an implicit re-borrow (S11).
+            place = self._borrowed_place(arg)
+            if place is not None:
+                borrows.append((place, t.mutable, arg.span))
+            self._check_argument_type(t, expected, arg.span)
+            return
+        if isinstance(expected, RefType):
+            amp = "&mut " if expected.mutable else "&"
+            self.error(
+                f"expected {_a(expected)}; pass a borrow such as '{amp}x'",
+                arg.span,
+            )
+            return
+        self._expect_type(t, expected, arg.span)
+
+    def _check_argument_type(self, actual: Type, expected: Type, span: Span) -> None:
+        if is_lenient(actual) or is_lenient(expected):
+            return
+        if not isinstance(expected, RefType):
+            self.error(f"expected {_a(expected)}, found a reference {actual}", span)
+            return
+        assert isinstance(actual, RefType)
+        if actual.inner != expected.inner and not is_lenient(actual.inner):
+            self.error(f"expected {expected}, found {actual}", span)
+        elif expected.mutable and not actual.mutable:
+            self.error(f"expected {expected}, found {actual}; borrow with '&mut'", span)
+
+    def _borrowed_place(self, expr: ast.Expr) -> _Place | None:
+        """The binding and path a borrow refers to, for overlap checks."""
+        path: list[str | int | None] = []
+        node = expr
+        while True:
+            match node:
+                case ast.Name():
+                    binding = self.result.names.get(id(node))
+                    if not isinstance(binding, Binding):
+                        return None
+                    return _Place(binding, tuple(reversed(path)))
+                case ast.FieldAccess(target=target, name=name):
+                    path.append(name)
+                    node = target
+                case ast.Index(target=target, index=index):
+                    c = _constant_index(index)
+                    path.append(int(c) if c is not None and c == int(c) else None)
+                    node = target
+                case ast.Unary(op=UnaryOp.DEREF, operand=operand):
+                    node = operand
+                case _:
+                    return None
+
+    # match (§10).
+
+    def _match(self, expr: ast.Match) -> Type:
+        scrutinee = self._value(expr.scrutinee)
+        if not is_lenient(scrutinee) and not is_equatable(scrutinee):
+            self.error(f"cannot match on {_a(scrutinee)}", expr.scrutinee.span)
+            scrutinee = ERROR
+
+        seen: set[object] = set()
+        wildcard = False
+        arm_types: list[tuple[Type, Span]] = []
+        for arm in expr.arms:
+            if wildcard:
+                self.error(
+                    "unreachable arm: an earlier '_' matches everything", arm.span
+                )
+            key = self._pattern(arm.pattern, scrutinee)
+            if key is _WILDCARD:
+                wildcard = True
+            elif key is not None:
+                if key in seen:
+                    self.error(
+                        "unreachable arm: this pattern is already matched", arm.span
+                    )
+                seen.add(key)
+            arm_types.append((self._expr(arm.body), arm.body.span))
+
+        if not wildcard and not is_lenient(scrutinee):
+            missing: list[str] = []
+            if isinstance(scrutinee, EnumType):
+                variants = self.result.enums[scrutinee.name].variants
+                missing = [
+                    f"{scrutinee.name}::{v}"
+                    for v in variants
+                    if ("variant", v) not in seen
+                ]
+            elif scrutinee == BOOL:
+                missing = [
+                    str(v).lower()
+                    for v in (True, False)
+                    if ("lit", BOOL, v) not in seen
+                ]
+            else:
+                missing = ["_"]
+            if missing:
+                self.error(
+                    f"'match' is not exhaustive: missing {', '.join(missing)}",
+                    expr.span,
+                )
+        if not expr.arms:
+            return (
+                NEVER
+                if isinstance(scrutinee, EnumType)
+                and not self.result.enums[scrutinee.name].variants
+                else UNIT
+            )
+        return self._join(arm_types, "'match' arms")
+
+    def _pattern(self, pattern: ast.Pattern, scrutinee: Type) -> object:
+        """Check a pattern. Returns a key identifying what it matches."""
+        match pattern:
+            case ast.WildcardPattern():
+                return _WILDCARD
+            case ast.LiteralPattern(value=value):
+                t = self._expr(value)
+                if not is_lenient(t) and not is_lenient(scrutinee) and t != scrutinee:
+                    self.error(
+                        f"this pattern is {_a(t)}, but the value matched is {_a(scrutinee)}",
+                        pattern.span,
+                    )
+                    return None
+                literal = getattr(value, "value", None)
+                if isinstance(value, ast.ConstantLit):
+                    literal = value.name
+                return ("lit", t, literal)
+            case ast.VariantPattern(enum=enum, variant=variant):
+                info = self.result.enums.get(enum)
+                if info is None:
+                    self.error(f"unknown enum '{enum}'", pattern.span)
+                    return None
+                if variant not in info.variants:
+                    self.error(
+                        f"enum '{enum}' has no variant '{variant}'", pattern.span
+                    )
+                    return None
+                if not is_lenient(scrutinee) and scrutinee != EnumType(enum):
+                    self.error(
+                        f"this pattern is {_a(EnumType(enum))}, but the value matched "
+                        f"is {_a(scrutinee)}",
+                        pattern.span,
+                    )
+                    return None
+                return ("variant", variant)
+        raise AssertionError(f"unknown pattern {pattern!r}")
+
+
+_WILDCARD = object()
+
+
+def check(program: ast.Program) -> Analysis:
+    """Check a parsed program. Errors are collected in ``Analysis.errors``."""
+    return Checker(program).check()
+
+
+def check_source(source: str) -> Analysis:
+    """Parse and check Mist source. Syntax errors raise ``MistSyntaxError``."""
+    from mist.syntax import parse
+
+    return check(parse(source))
+
+
+__all__ = (
+    "Analysis",
+    "Binding",
+    "Diagnostic",
+    "EnumInfo",
+    "FunctionSig",
+    "StructInfo",
+    "check",
+    "check_source",
+)
