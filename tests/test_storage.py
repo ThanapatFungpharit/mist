@@ -17,6 +17,24 @@ from mist.storage.moves import eliminate_moves
 DEFAULT = Options()
 
 
+def planned_storage(program, options):
+    """Storage selection, then call planning: a recursive function's local
+    arrays live in storage shared by its activations, so they need the
+    saves of call planning (CALLS.md §6)."""
+    from mist.calls import plan_calls
+
+    select_storage(program, options)
+    plan_calls(program)
+
+
+def same_or_overflow(after, before):
+    """The same behavior, or a stop on a full stack after the same output: a
+    keyed stack has few slots (CALLS.md C6)."""
+    if after == before:
+        return True
+    return after.overflow and before.printed[: len(after.printed)] == after.printed
+
+
 def selected(source, options=DEFAULT, name="main"):
     """The program after selection, the text of function ``name``, and its
     arrays by source name, found before the ``elem``s are rewritten."""
@@ -73,9 +91,9 @@ def test_storage_keeps_behavior(source, options):
     program = lower_source(source)
     before = run(program)
     optimize(program, check=True)
-    select_storage(program, options)
+    planned_storage(program, options)
     verify(program)
-    assert run(program) == before
+    assert same_or_overflow(run(program), before)
 
 
 # Content tables (M5).
@@ -244,14 +262,6 @@ def test_index_is_truncated_unless_it_is_an_integer():
         ),
         (
             (
-                "func f(i: number) -> number { let a = [1, 2]; "
-                "if i > 0 then { f(i - 1) } else { a[i] } }"
-            ),
-            Options(),
-            "'f' is recursive and has local arrays",
-        ),
-        (
-            (
                 "func f(a: &Array<number, 2>, b: &Array<number, 2>, n: number) -> number "
                 "{ if n > 0 then { f(b, a, n - 1) } else { a[0] } } "
                 "let x = [1, 2]; let y = [3, 4]; print(f(&x, &y, 3));"
@@ -353,7 +363,7 @@ def named(source, options=DEFAULT):
     program = lower_source(source)
     before = run(program)
     optimize(program)
-    select_storage(program, options)
+    planned_storage(program, options)
     return program, before, name_values(program)
 
 
@@ -374,7 +384,7 @@ def test_values_keep_their_names_while_live(source, options):
     # Each value lives in its named variable: a name shared by two values
     # that are live at once would change what the program prints.
     program, before, names = named(source, options)
-    assert run(program, names=names.values) == before
+    assert same_or_overflow(run(program, names=names.values), before)
 
 
 def test_named_run_catches_a_bad_allocation():

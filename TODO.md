@@ -83,7 +83,7 @@ Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confir
   - [ ] Account for `draw` side effects on the draw buffer / `drawflush`. Depends on STORAGE.md §8.3.
 - [x] Cost model to choose a strategy per array (index range, element type, access pattern, init cost, read/write cost, capacity, total instructions).
 - [x] Struct representation as one variable per field (IR.md I3, I4).
-- [ ] Arrays local to recursive functions, which need the stack of §8 to hold whole arrays (CALLS.md §6, left open).
+- [x] Arrays local to recursive functions, saved whole on the stack around re-entering calls (CALLS.md §6).
 
 ## 8. Call Lowering (§7.3)
 Spec: [CALLS.md](CALLS.md).

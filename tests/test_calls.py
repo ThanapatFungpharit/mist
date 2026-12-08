@@ -149,6 +149,48 @@ def test_mutual_recursion_saves_across_functions():
     assert static_run(program) == before
 
 
+WALK = (
+    "func walk(n: number) -> number { let mut a = [n, n * 2, n * 3]; "
+    "if n <= 0 then { 0 } else { let r = walk(n - 1); a[n % 3] += r; "
+    "a[0] + a[1] + a[2] } } print(walk(4));"
+)
+
+
+def test_local_arrays_of_recursive_functions_are_saved():
+    program, before = compiled(
+        WALK, Options(memory=("cell1",), memory_keeps_null=True), stack="bank1"
+    )
+    saves = [
+        i
+        for b in program.functions["walk"].blocks
+        for i in b.instrs
+        if isinstance(i, Save)
+    ]
+    assert [len(s.arrays) for s in saves] == [1]
+    assert saves[0].slots == 1 + 3 + 1  # n, the array, the return address
+    assert static_run(program) == before
+    for s in saves:
+        s.arrays = []
+    for b in program.functions["walk"].blocks:
+        for i in b.instrs:
+            if isinstance(i, Restore):
+                i.arrays = []
+    assert static_run(program) != before
+
+
+def test_recursive_call_cant_take_a_local_array():
+    program = lower_source(
+        "func f(a: &mut Array<number, 2>, n: number) { if n > 0 then { "
+        "let mut b = [n, n]; f(&mut b, n - 1); a[0] = b[0] + b[1]; } } "
+        "let mut x = [0, 0]; f(&mut x, 3); print(x[0]);"
+    )
+    optimize(program)
+    prepare_calls(program)
+    with pytest.raises(StorageError):
+        select_storage(program)
+        plan_calls(program)
+
+
 def test_recursive_functions_are_not_inlined():
     program = lower_source(FIB)
     optimize(program)

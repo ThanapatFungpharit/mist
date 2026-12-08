@@ -127,7 +127,9 @@ def _instr(n: _Names, instr) -> str:
             return f"copy_array {n.indexed(d, di)}, {n.indexed(s, si)}"
         case Save(values=values, ret=ret) | Restore(values=values, ret=ret):
             word = "save" if isinstance(instr, Save) else "restore"
-            items = [n.value(v) for v in values] + (["@ret"] if ret else [])
+            items = [n.value(v) for v in values]
+            items += [f"{n.array(a)}[..]" for a in instr.arrays]
+            items += ["@ret"] if ret else []
             return f"{word} {', '.join(items)}"
         case Call(dests=dests, function=f, args=args):
             call = f"call {f}({n.operands(args)})"

@@ -38,7 +38,7 @@ The entry function is never called, so it is never recursive.
 
 Functions are inlined callees first, in a postorder of the call graph, so a body is inlined after its own calls have been. A function that is no longer called after inlining is removed. As built, a function that was never called is kept: removing unused functions is left to code generation's size report.
 
-**Not into recursion when the callee has local arrays.** Its arrays would become the recursive caller's local arrays, which need a stack that holds whole arrays (§6, left open), so storage selection would reject a program that compiles with the call kept. Such call sites keep the call, and the function stays when any does.
+**Not into recursion when the callee has local arrays.** Its arrays would become the recursive caller's local arrays, which are saved whole, element by element, around every re-entering call that they outlive (§6). Keeping the call is cheaper: the callee's arrays are static. Such call sites keep the call, and the function stays when any does.
 
 Inlining copies the callee's value ranges and its unchecked `elem` marks into the caller. That is sound: they were proven without any facts about the callee's parameters, and the optimization that follows can only tighten them.
 
@@ -92,7 +92,9 @@ A call **re-enters** when its callee is in the same cycle as the caller: the cal
 - When neither is possible, compilation fails with an error that names the recursive functions (DOCS §7.3).
 - **Overflow.** Every `save` checks that the stack has room for what it pushes and executes `stop` when it doesn't (DOCS §7.3, "Overflow"). Proving the depth bounded, which would remove the check, is left open: no bound is proved yet.
 
-Arrays local to a recursive function still can't be stored (STORAGE.md §3). Saving a whole array per call is left open.
+**Arrays local to a recursive function** have one static storage, like its values, so a re-entering call would overwrite them. Around each re-entering call, every local array that may be used after it (a later access reachable from the call; arrays have no SSA liveness) is saved element by element after the values, and restored before them. Storage selection records which array each `address` and `key` belongs to, so a `load` or `store` after the call is found even when its `address` was hoisted above it. An element costs a slot and, in code, a `read` of a memory or keyed element through a temporary plus the push, or just the push for a scalarized one. For a memory stack, a `number` array's elements must be non-`null` (it is in memory, or memory keeps `null`); `bool` and enum arrays always qualify.
+
+Still unsupported, each with an error: a re-entering call that takes one of the caller's local arrays as an argument, and a recursive function whose array parameter receives different arrays (STORAGE.md §3).
 
 ---
 
