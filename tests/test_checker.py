@@ -430,3 +430,53 @@ def test_recursive_functions_are_recorded():
     )
     assert result.ok
     assert result.recursive == {"a", "b", "c"}
+
+
+# S17: an array can't change while a `for` loop iterates over it.
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "let a = [1, 2]; for x in a do { print(a[0] + x); }",
+        (
+            "struct S { items: Array<number, 2>, count: number } "
+            "let mut s = S { items: [1, 2], count: 0 }; "
+            "for x in s.items do { s.count += x; }"
+        ),
+        "let mut g = [[1, 2], [3, 4]]; for x in g[0] do { g[1][0] = x; }",
+        "func f(r: &number) { } let a = [1, 2]; for x in a do { f(&a[0]); }",
+        "let mut a = [1, 2]; for x in a do { print(x); } a[0] = 3;",
+        "let mut b = [1, 2]; for x in [1, 2] do { b[0] = x; }",
+        "let mut a = [1, 2]; for i in 0..2 do { a[i] = i; }",
+    ],
+)
+def test_iterated_array_may_be_read(source):
+    assert_ok(source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "let mut a = [1, 2]; for x in a do { a[0] = x; }",
+        "let mut a = [1, 2]; for x in a do { a[0] += 1; }",
+        "let mut a = [1, 2]; for x in a do { a = [3, 4]; }",
+        "func f(r: &mut number) { } let mut a = [1, 2]; for x in a do { f(&mut a[1]); }",
+        (
+            "func f(r: &mut Array<number, 2>) { } let mut a = [1, 2]; "
+            "for x in a do { f(&mut a); }"
+        ),
+        (
+            "struct S { items: Array<number, 2> } let mut s = S { items: [1, 2] }; "
+            "for x in s.items do { s = S { items: [3, 4] }; }"
+        ),
+        "func f(r: &mut Array<number, 2>) { for x in *r do { r[0] = x; } }",
+        (
+            "func g(r: &mut Array<number, 2>) { } "
+            "func f(r: &mut Array<number, 2>) { for x in r do { g(r); } }"
+        ),
+        "let mut a = [1, 2]; for x in a do { for y in [1] do { a[1] = y; } }",
+    ],
+)
+def test_iterated_array_cannot_change(source):
+    assert_error(source, "while a 'for' loop iterates over it")
