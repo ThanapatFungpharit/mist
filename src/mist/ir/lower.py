@@ -346,7 +346,9 @@ class _Lowerer:
             )
         items = self.expr(node.body)
         self.ret(items)
-        return self.finish(Function(node.name, params, results, self.b.blocks))
+        f = Function(node.name, params, results, self.b.blocks)
+        f.inline = node.inline
+        return self.finish(f)
 
     def bind_params(self, binding: Binding) -> list[Value | Array]:
         out: list[Value | Array] = []

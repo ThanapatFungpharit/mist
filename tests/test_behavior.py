@@ -227,6 +227,34 @@ PROGRAMS = [
         "func f(a: Array<number, 2>) -> number { let mut b = a; b[0] = 1; b[0] + b[1] } "
         "print(f([3, 4])); print(f([5, 6]));"
     ),
+    # Calls: recursion, tail calls, inlining.
+    (
+        "func gcd(a: number, b: number) -> number { if b == 0 then { a } else "
+        "{ gcd(b, a % b) } } print(gcd(48, 18)); print(gcd(17, 5));"
+    ),
+    (
+        "func count(n: number, acc: &mut number) { if n > 0 then { *acc += n; "
+        "count(n - 1, acc); } } let mut t = 0; count(4, &mut t); print(t);"
+    ),
+    (
+        "func sum(a: &Array<number, 4>, i: number, s: number) -> number "
+        "{ if i >= 4 then { s } else { sum(a, i + 1, s + a[i]) } } "
+        "let a = [1, 2, 3, 4]; print(sum(&a, 0, 0));"
+    ),
+    (
+        "func even(n: number) -> bool { if n == 0 then { true } else { odd(n - 1) } } "
+        "func odd(n: number) -> bool { if n == 0 then { false } else { even(n - 1) } } "
+        "print(even(6)); print(odd(3)); print(even(3));"
+    ),
+    (
+        "func depth(n: number) -> number { if n <= 0 then { 0 } else "
+        "{ 1 + depth(n - 1) } } print(depth(3)); print(depth(200));"
+    ),
+    (
+        "inline func sq(x: number) -> number { x * x } "
+        "func twice(x: number) -> number { sq(x) + sq(x + 1) } "
+        "print(twice(2)); print(twice(3)); print(twice(4));"
+    ),
     # A sub-array index out of range stops the program.
     "func f(i: number) { let mut g = [[1, 2], [3, 4]]; g[i] = [5, 6]; print(1); } f(7);",
     "func f(i: number) { let mut g = [[1, 2], [3, 4]]; g[i] = [5, 6]; } f(9); print(2);",
