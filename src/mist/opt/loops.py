@@ -256,20 +256,22 @@ def _reduce(f: Function, loop: Loop, enter: Jump, back: Jump, k: int, p: Value) 
                 return False
         t = b.terminator
         assert t is not None
-        for e in t.edges():
-            if step_value in e.args and not (
-                e is back.edge and e.args.count(step_value) == 1
-            ):
+        # Every terminator, `return` included: p may only be compared with
+        # an integer constant, and the step only passed on the back edge.
+        uses = t.uses()
+        p_uses = sum(u is p for u in uses)
+        step_uses = sum(u is step_value for u in uses)
+        if p_uses:
+            if not isinstance(t, Branch) or p_uses != 1 or p not in (t.left, t.right):
                 return False
-            if p in e.args:
-                return False
-        if isinstance(t, Branch) and step_value in (t.left, t.right):
-            return False
-        if isinstance(t, Branch) and p in (t.left, t.right):
             other = t.right if t.left is p else t.left
-            if t.cmp not in _FLIP or _int_const(other) is None or other is p:
+            if t.cmp not in _FLIP or _int_const(other) is None:
                 return False
             branches.append(t)
+        if step_uses and not (
+            t is back and step_uses == 1 and back.edge.args[k] is step_value
+        ):
+            return False
     if step_instr is None or mul is None or back.edge.args[k] is not step_value:
         return False
     step = _int_const(
