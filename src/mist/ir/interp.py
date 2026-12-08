@@ -744,6 +744,7 @@ def run(
     names: dict[Value, str] | None = None,
     static: bool = False,
     mlog_print: bool = False,
+    block: str | None = None,
 ) -> Outcome:
     """Run ``program``'s entry function once. With ``names``, each value is
     kept in the variable it is named, as MLOG would: a value that shares a
@@ -755,4 +756,5 @@ def run(
     prints their encodings (CODEGEN.md §9)."""
     interpreter = _Interpreter(program, steps, names, static)
     interpreter.mlog_print = mlog_print
+    interpreter.world.block = block  # World.block
     return interpreter.run()

@@ -6,7 +6,8 @@
 
 link display = message1;
 
-let limit = 199;                       // sum the primes up to here (odd)
+// To change `limit`, keep it odd and make the array (limit + 1) / 2 long.
+let limit = 199;                       // sum the primes up to here
 let mut composite = [false; 100];      // (limit + 1) / 2 entries
 
 let mut p = 3;
@@ -23,7 +24,7 @@ while p * p <= limit do {
 
 let mut sum = 2;                       // 2, the only even prime
 let mut count = 1;
-for i in 1..100 do {
+for i in 1..(limit + 1) / 2 do {
     if not composite[i] then {
         sum += 2 * i + 1;
         count += 1;

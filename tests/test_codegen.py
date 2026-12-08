@@ -56,7 +56,7 @@ def restarts(program: Program) -> bool:
     return generate(program, check_limit=False).restarts_at_zero
 
 
-def emulated(program: Program, text: str, runs: int = 1):
+def emulated(program: Program, text: str, runs: int = 1, block: str | None = None):
     assert program.storage is not None
     return emulate(
         text,
@@ -65,12 +65,13 @@ def emulated(program: Program, text: str, runs: int = 1):
         builtins=builtins(program),
         keeps_null=program.storage.keeps_null,
         restarts_at_zero=restarts(program),
+        block=block,
     )
 
 
-def reference(program: Program):
+def reference(program: Program, block: str | None = None):
     names = name_values(program).values
-    return run(program, names=names, static=True, mlog_print=True)
+    return run(program, names=names, static=True, mlog_print=True, block=block)
 
 
 def same(got, ref) -> bool:

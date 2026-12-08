@@ -12,7 +12,7 @@ Then paste the MLOG into a processor, using the game's "Import from clipboard". 
 |---------|--------------|-------|
 | `1_formation.mist` | Every poly circles the processor, evenly spaced on a turning ring | none |
 | `2_reactor_safety.mist` | Turns a thorium reactor off while its cryofluid is under half, and shows the state | `reactor1`, `message1` |
-| `3_reactors_safety.mist` | The same for every linked thorium reactor | any number of reactors |
+| `3_reactors_safety.mist` | The same for every linked thorium reactor | `message1`, any number of reactors |
 | `4_repair_patrol.mist` | A poly circles a building and heals damaged buildings near it | `vault1` (any building) |
 | `5_drone_mining.mist` | A poly mines the nearest ore and empties itself into a container when full | `container1` |
 | `6_item_transport.mist` | A poly carries one item from the core to a container | `container1` |
