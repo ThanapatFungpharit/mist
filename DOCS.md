@@ -352,6 +352,22 @@ does nothing. No variable `hello` is created and nothing is stored.
 
 A dynamically keyed array therefore needs every possible key name to appear as an operand somewhere in the code. A `write` to an undeclared key is silently lost, so the compiler must guarantee that every key it can generate has been declared.
 
+#### Keys are names, not positions
+
+Two more behaviors have been verified in game:
+
+1. **A number address does nothing.** With `a`, `b` and `c` declared, `read r @this 0`, `read r @this 1` and `read r @this 2` all give `null`, and `write 99 @this 1` changes no variable. A processor's own variables can only be reached by name, so a dynamically keyed array still needs a string key for each element.
+2. **A number literal that MLOG can't parse becomes a variable name.** In `op strictEqual ok r -9223372036854775808`, the last operand is not read as −2⁶³. It names a variable that holds `null`, and a string key reaches it like any other variable:
+
+   ```mlog
+   set z -9223372036854775808
+   set k "-9223372036854775808"
+   write 7 @this k
+   read r4 @this k
+   ```
+
+   leaves the variable `-9223372036854775808` holding `7` and `r4` holding `7`. Number-looking names don't help build keys, because MLOG can't turn a number into a string at run time. But they are a hazard for code generation: a literal MLOG can't parse doesn't cause an error, it silently reads as `null`. The compiler must only emit number literals in forms MLOG reads as numbers.
+
 #### Declaring variables with a `draw` instruction
 
 A `draw` instruction is a cheap way to declare key names. Any variable name written as an operand is defined by the program, but the instruction does not assign it a value. Because MLOG variables are dynamically typed, a variable that exists but has never been assigned holds `null`.

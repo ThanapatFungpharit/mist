@@ -1,0 +1,1103 @@
+"""Lower a checked program to IR (IR.md §8).
+
+SSA is built while walking the AST, with the algorithm of Braun et al.,
+"Simple and Efficient Construction of Static Single Assignment Form" (2013).
+Every scalar a source binding holds is a *variable*, keyed by the binding and
+a field path (I3). Arrays are storage objects, one per array-typed leaf (I4).
+
+Lowering relies on the checker's ``Analysis`` (types, resolved names and
+bindings, by node identity) and only runs on programs without errors.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+from mist.ir.nodes import (
+    ELEM_REF,
+    Array,
+    ArrayShape,
+    Block,
+    Branch,
+    Call,
+    Cmp,
+    Const,
+    CopyArray,
+    Edge,
+    Effect,
+    Elem,
+    End,
+    Function,
+    Instr,
+    Jump,
+    Load,
+    Mindustry,
+    Op,
+    Operand,
+    OpKind,
+    Program,
+    Range,
+    Return,
+    Store,
+    Symbol,
+    Terminator,
+    Undef,
+    Unreachable,
+    Value,
+)
+from mist.semantics.checker import Analysis, Binding, FunctionSig
+from mist.semantics.types import (
+    BOOL,
+    CONTENT_TYPES,
+    NUMBER,
+    STR,
+    UNIT,
+    ArrayType,
+    EnumType,
+    NeverType,
+    RefType,
+    StructType,
+    Type,
+)
+from mist.syntax import ast
+from mist.syntax.ast import AssignOp, BinaryOp, UnaryOp
+
+_FIXED_BUILTINS = frozenset({"this", "thisx", "thisy", "ipt"})
+"""Built-in variables that don't change while a processor runs."""
+
+
+def is_fixed(symbol: Symbol) -> bool:
+    """Whether ``symbol`` names the same value for the whole run: content,
+    teams and a few built-ins. Others, such as ``@unit`` (changed by
+    ``ubind``) and ``@time``, are read with a ``reads`` operation."""
+    return symbol.type in CONTENT_TYPES or symbol.name in _FIXED_BUILTINS
+
+
+class LoweringError(Exception):
+    """A construct the lowering doesn't support yet."""
+
+
+# Leaves (I3, I4).
+
+
+@dataclass(frozen=True, slots=True)
+class Leaf:
+    """One scalar or array a value of some type is made of."""
+
+    path: tuple[str, ...]
+    """Field names from the root value."""
+    type: Type
+    """The scalar type, or the element type of an array leaf."""
+    dims: tuple[int, ...] = ()
+    """Empty for a scalar leaf."""
+
+
+def leaves(t: Type, analysis: Analysis) -> list[Leaf]:
+    """The leaves of a value of type ``t``, in declaration order."""
+    match t:
+        case RefType(inner=inner):
+            return leaves(inner, analysis)
+        case StructType(name=name):
+            out = []
+            for f, ft in analysis.structs[name].fields.items():
+                out.extend(
+                    Leaf((f, *leaf.path), leaf.type, leaf.dims)
+                    for leaf in leaves(ft, analysis)
+                )
+            return out
+        case ArrayType(element=element, size=size):
+            return [
+                Leaf(leaf.path, leaf.type, (size, *leaf.dims))
+                for leaf in leaves(element, analysis)
+            ]
+        case NeverType():
+            return []
+    if t == UNIT:
+        return []
+    return [Leaf((), t)]
+
+
+type Item = Operand | Array
+"""One leaf of a lowered value: a scalar operand or a whole array."""
+
+
+# Places.
+
+
+@dataclass
+class PlaceLeaf:
+    """One leaf of a place: a variable, (part of) an array, or a fixed value
+    when the place is a part of a temporary."""
+
+    path: tuple[str, ...]
+    type: Type
+    var: object | None = None
+    array: Array | None = None
+    indices: tuple[Operand, ...] = ()
+    value: Operand | None = None
+
+    @property
+    def rest(self) -> tuple[int, ...]:
+        """The dimensions not yet indexed."""
+        return self.array.dims[len(self.indices) :] if self.array else ()
+
+
+@dataclass
+class Access:
+    """A resolved place leaf, ready to read or write: the ``elem`` of a full
+    array index is made once, here (I4)."""
+
+    type: Type
+    var: object | None = None
+    elem: Value | None = None
+    array: Array | None = None
+    indices: tuple[Operand, ...] = ()
+    value: Operand | None = None
+
+
+# The builder.
+
+
+@dataclass
+class _Loop:
+    continue_to: Block
+    break_to: Block
+
+
+@dataclass
+class _Body:
+    """State for lowering one function body."""
+
+    blocks: list[Block] = field(default_factory=list)
+    block: Block | None = None
+    defs: dict[object, dict[Block, Operand]] = field(default_factory=dict)
+    var_types: dict[object, Type] = field(default_factory=dict)
+    var_hints: dict[object, str] = field(default_factory=dict)
+    sealed: set[Block] = field(default_factory=set)
+    incomplete: dict[Block, list[tuple[object, Value]]] = field(default_factory=dict)
+    preds: dict[Block, list[Block]] = field(default_factory=dict)
+    edge_args: dict[Edge, dict[Value, Operand]] = field(default_factory=dict)
+    param_vars: dict[Value, object] = field(default_factory=dict)
+    loops: list[_Loop] = field(default_factory=list)
+
+
+class _Lowerer:
+    def __init__(self, analysis: Analysis):
+        self.analysis = analysis
+        self.b = _Body()
+        self.arrays: dict[tuple[Binding, tuple[str, ...]], Array] = {}
+        self.temps: set[Array] = set()
+        """Arrays made for one value only, that a binding may adopt."""
+        self.sig: FunctionSig | None = None
+        self.mut_params: list[Binding] = []
+
+    # Types and leaves.
+
+    def type_of(self, expr: ast.Expr) -> Type:
+        return self.analysis.types[id(expr)]
+
+    def leaves(self, t: Type) -> list[Leaf]:
+        return leaves(t, self.analysis)
+
+    def undef(self, t: Type) -> list[Item]:
+        return [
+            Undef(leaf.type) if not leaf.dims else self.temp_array(leaf)
+            for leaf in self.leaves(t)
+        ]
+
+    def temp_array(self, leaf: Leaf, hint: str = "") -> Array:
+        a = Array(leaf.type, leaf.dims, hint)
+        self.temps.add(a)
+        return a
+
+    # Blocks and SSA (Braun et al.).
+
+    def new_block(self) -> Block:
+        block = Block()
+        self.b.blocks.append(block)
+        self.b.preds[block] = []
+        self.b.incomplete[block] = []
+        return block
+
+    def emit(self, instr: Instr) -> None:
+        if self.b.block is not None:
+            self.b.block.instrs.append(instr)
+
+    def terminate(self, term: Terminator) -> None:
+        block = self.b.block
+        if block is None:
+            return
+        block.terminator = term
+        for edge in term.edges():
+            self.b.edge_args.setdefault(edge, {})
+            self.b.preds[edge.target].append(block)
+        self.b.block = None
+        for edge in term.edges():
+            if edge.target in self.b.sealed:
+                # Every parameter of a sealed block needs an argument now.
+                for p in edge.target.params:
+                    if p in self.b.param_vars:
+                        self.b.edge_args[edge][p] = self.read_var(
+                            self.b.param_vars[p], block
+                        )
+
+    def jump(self, target: Block, args: dict[Value, Operand] | None = None) -> None:
+        if self.b.block is None:
+            return
+        edge = Edge(target)
+        self.b.edge_args[edge] = dict(args or {})
+        self.terminate(Jump(edge))
+
+    def branch(
+        self, cmp: Cmp, left: Operand, right: Operand, then: Block, otherwise: Block
+    ) -> None:
+        self.terminate(Branch(cmp, left, right, Edge(then), Edge(otherwise)))
+
+    def seal(self, block: Block) -> None:
+        if block in self.b.sealed:
+            return
+        self.b.sealed.add(block)
+        pending = self.b.incomplete[block]
+        i = 0
+        while i < len(pending):
+            var, param = pending[i]
+            self.add_param_args(block, var, param)
+            i += 1
+        pending.clear()
+
+    def declare_var(self, var: object, t: Type, hint: str = "") -> None:
+        self.b.var_types[var] = t
+        self.b.var_hints[var] = hint
+
+    def write_var(
+        self, var: object, value: Operand, block: Block | None = None
+    ) -> None:
+        block = block or self.b.block
+        if block is None:
+            return
+        if isinstance(value, Value) and not value.hint:
+            value.hint = self.b.var_hints.get(var, "")
+        self.b.defs.setdefault(var, {})[block] = value
+
+    def read_var(self, var: object, block: Block | None = None) -> Operand:
+        block = block or self.b.block
+        if block is None:
+            return Undef(self.b.var_types[var])
+        defs = self.b.defs.setdefault(var, {})
+        if block in defs:
+            return defs[block]
+        return self.read_var_recursive(var, block)
+
+    def new_param(self, block: Block, var: object) -> Value:
+        param = Value(self.b.var_types[var], self.b.var_hints.get(var, ""))
+        block.params.append(param)
+        self.b.param_vars[param] = var
+        return param
+
+    def read_var_recursive(self, var: object, block: Block) -> Operand:
+        value: Operand
+        preds = self.b.preds[block]
+        if block not in self.b.sealed:
+            value = self.new_param(block, var)
+            self.b.incomplete[block].append((var, value))
+        elif len(preds) == 1:
+            value = self.read_var(var, preds[0])
+        elif not preds:
+            value = Undef(self.b.var_types[var])
+        else:
+            value = self.new_param(block, var)
+            self.write_var(var, value, block)
+            self.add_param_args(block, var, value)
+        self.write_var(var, value, block)
+        return value
+
+    def add_param_args(self, block: Block, var: object, param: Value) -> None:
+        for pred in list(self.b.preds[block]):
+            assert pred.terminator is not None
+            value = self.read_var(var, pred)
+            for edge in pred.terminator.edges():
+                if edge.target is block:
+                    self.b.edge_args[edge][param] = value
+
+    # Functions.
+
+    def function(self, node: ast.Function) -> Function:
+        sig = self.analysis.functions[node.name]
+        self.sig = sig
+        self.b = _Body()
+        entry = self.new_block()
+        self.seal(entry)
+        self.b.block = entry
+        params: list[Value | Array] = []
+        self.mut_params = []
+        for p in node.params:
+            binding = self.analysis.bindings[id(p)]
+            if isinstance(binding.type, RefType) and binding.type.mutable:
+                self.mut_params.append(binding)
+            params.extend(self.bind_params(binding))
+        results: list[Type | ArrayShape] = [
+            ArrayShape(leaf.type, leaf.dims) if leaf.dims else leaf.type
+            for leaf in self.leaves(sig.returns)
+        ]
+        for binding in self.mut_params:
+            results.extend(
+                leaf.type for leaf in self.leaves(binding.type) if not leaf.dims
+            )
+        items = self.expr(node.body)
+        self.ret(items)
+        return self.finish(Function(node.name, params, results, self.b.blocks))
+
+    def bind_params(self, binding: Binding) -> list[Value | Array]:
+        out: list[Value | Array] = []
+        for leaf in self.leaves(binding.type):
+            hint = ".".join((binding.name, *leaf.path))
+            if leaf.dims:
+                a = Array(leaf.type, leaf.dims, hint)
+                self.arrays[(binding, leaf.path)] = a
+                out.append(a)
+            else:
+                v = Value(leaf.type, hint)
+                var = (binding, leaf.path)
+                self.declare_var(var, leaf.type, hint)
+                self.write_var(var, v)
+                out.append(v)
+        return out
+
+    def ret(self, items: list[Item]) -> None:
+        values = list(items)
+        for binding in self.mut_params:
+            for leaf in self.leaves(binding.type):
+                if not leaf.dims:
+                    values.append(self.read_var((binding, leaf.path)))
+        self.terminate(Return(values))
+
+    def main(self, statements: list[ast.Stmt]) -> Function:
+        self.sig = None
+        self.mut_params = []
+        self.b = _Body()
+        entry = self.new_block()
+        self.seal(entry)
+        self.b.block = entry
+        for stmt in statements:
+            self.stmt(stmt)
+        self.terminate(End())
+        return self.finish(Function("main", [], [], self.b.blocks))
+
+    def finish(self, f: Function) -> Function:
+        """Fill in jump arguments, drop unreachable blocks and trivial block
+        parameters."""
+        b = self.b
+        for block in b.blocks:
+            if block.terminator is None:
+                # Only blocks nothing jumps to are left open.
+                block.terminator = Unreachable()
+        # Keep reachable blocks, in reverse postorder: each block comes after
+        # the blocks that jump to it, loops aside.
+        order: list[Block] = []
+        visited: set[Block] = set()
+        stack: list[tuple[Block, int]] = [(f.blocks[0], 0)]
+        visited.add(f.blocks[0])
+        while stack:
+            block, i = stack.pop()
+            successors = block.successors()[::-1]
+            if i < len(successors):
+                stack.append((block, i + 1))
+                s = successors[i]
+                if s not in visited:
+                    visited.add(s)
+                    stack.append((s, 0))
+            else:
+                order.append(block)
+        f.blocks = order[::-1]
+
+        incoming: dict[Block, list[Edge]] = {block: [] for block in f.blocks}
+        for block in f.blocks:
+            assert block.terminator is not None
+            for edge in block.terminator.edges():
+                incoming[edge.target].append(edge)
+
+        sub: dict[Value, Operand] = {}
+
+        def resolve(x: Operand) -> Operand:
+            while isinstance(x, Value) and x in sub:
+                x = sub[x]
+            return x
+
+        changed = True
+        while changed:
+            changed = False
+            for block in f.blocks:
+                for p in list(block.params):
+                    values = {
+                        resolve(b.edge_args[e][p])
+                        for e in incoming[block]
+                        if p in b.edge_args[e]
+                    } - {p}
+                    if len(values) == 1:
+                        (sub[p],) = values
+                        block.params.remove(p)
+                        for e in incoming[block]:
+                            b.edge_args[e].pop(p, None)
+                        changed = True
+
+        resolved = {v: resolve(v) for v in sub}
+        for block in f.blocks:
+            assert block.terminator is not None
+            for edge in block.terminator.edges():
+                args = b.edge_args[edge]
+                edge.args = [args[p] for p in edge.target.params]
+            for instr in block.instrs:
+                instr.replace_uses(resolved)
+            block.terminator.replace_uses(resolved)
+        return f
+
+    # Statements.
+
+    def stmt(self, stmt: ast.Stmt) -> None:
+        if self.b.block is None:
+            return
+        match stmt:
+            case ast.Let(value=value):
+                binding = self.analysis.bindings[id(stmt)]
+                items = self.expr(value) if value is not None else None
+                if self.b.block is not None:
+                    self.bind(binding, items)
+            case ast.Assign(target=target, op=op, value=value):
+                items = self.expr(value)
+                if self.b.block is None:
+                    return
+                accesses = self.resolve(self.place(target))
+                if op is AssignOp.ASSIGN:
+                    for access, item in zip(accesses, items, strict=True):
+                        self.write(access, item)
+                else:
+                    (access,) = accesses
+                    current = self.read(access)
+                    (rhs,) = items
+                    assert not isinstance(current, Array)
+                    assert not isinstance(rhs, Array)
+                    result = Value(NUMBER)
+                    self.emit(Op(result, _COMPOUND[op], [current, rhs]))
+                    self.write(access, result)
+            case ast.Return(value=value):
+                items = self.expr(value) if value is not None else []
+                self.ret(items)
+            case ast.Break():
+                self.jump(self.b.loops[-1].break_to)
+            case ast.Continue():
+                self.jump(self.b.loops[-1].continue_to)
+            case ast.ExprStmt(expr=expr):
+                self.expr(expr)
+
+    def bind(self, binding: Binding, items: list[Item] | None) -> None:
+        """Declare a binding, with a value or without one."""
+        for i, leaf in enumerate(self.leaves(binding.type)):
+            hint = ".".join((binding.name, *leaf.path))
+            key = (binding, leaf.path)
+            if leaf.dims:
+                item = items[i] if items is not None else None
+                if isinstance(item, Array) and item in self.temps:
+                    self.temps.discard(item)
+                    item.hint = item.hint or hint
+                    self.arrays[key] = item
+                    continue
+                a = Array(leaf.type, leaf.dims, hint)
+                self.arrays[key] = a
+                if item is not None:
+                    assert isinstance(item, Array)
+                    self.emit(CopyArray(a, [], item, []))
+            else:
+                self.declare_var(key, leaf.type, hint)
+                if items is not None:
+                    item = items[i]
+                    assert not isinstance(item, Array)
+                    self.write_var(key, item)
+
+    # Places.
+
+    def place(self, expr: ast.Expr) -> list[PlaceLeaf]:
+        match expr:
+            case ast.Name():
+                binding = self.analysis.names[id(expr)]
+                assert isinstance(binding, Binding)
+                out = []
+                for leaf in self.leaves(binding.type):
+                    key = (binding, leaf.path)
+                    if leaf.dims:
+                        out.append(
+                            PlaceLeaf(leaf.path, leaf.type, array=self.arrays[key])
+                        )
+                    else:
+                        out.append(PlaceLeaf(leaf.path, leaf.type, var=key))
+                return out
+            case ast.Unary(op=UnaryOp.DEREF, operand=operand):
+                return self.place(operand)
+            case ast.FieldAccess(target=target, name=name):
+                return [
+                    PlaceLeaf(p.path[1:], p.type, p.var, p.array, p.indices, p.value)
+                    for p in self.place(target)
+                    if p.path[:1] == (name,)
+                ]
+            case ast.Index(target=target, index=index):
+                base = self.place(target)
+                i = self.scalar(index)
+                out = []
+                for p in base:
+                    assert p.array is not None and p.rest
+                    out.append(
+                        PlaceLeaf(
+                            p.path, p.type, array=p.array, indices=(*p.indices, i)
+                        )
+                    )
+                return out
+        # A temporary value: its leaves can be read, and arrays indexed.
+        t = self.type_of(expr)
+        items = self.expr(expr)
+        out = []
+        for leaf, item in zip(self.leaves(t), items, strict=True):
+            if isinstance(item, Array):
+                out.append(PlaceLeaf(leaf.path, leaf.type, array=item))
+            else:
+                out.append(PlaceLeaf(leaf.path, leaf.type, value=item))
+        return out
+
+    def resolve(self, place: list[PlaceLeaf]) -> list[Access]:
+        out = []
+        for p in place:
+            if p.var is not None:
+                out.append(Access(p.type, var=p.var))
+            elif p.value is not None:
+                out.append(Access(p.type, value=p.value))
+            else:
+                assert p.array is not None
+                if p.rest:
+                    out.append(Access(p.type, array=p.array, indices=p.indices))
+                else:
+                    e = Value(ELEM_REF)
+                    self.emit(Elem(e, p.array, list(p.indices)))
+                    out.append(Access(p.type, elem=e))
+        return out
+
+    def read(self, access: Access) -> Item:
+        if access.var is not None:
+            return self.read_var(access.var)
+        if access.value is not None:
+            return access.value
+        if access.elem is not None:
+            v = Value(access.type)
+            self.emit(Load(v, access.elem))
+            return v
+        assert access.array is not None
+        if not access.indices:
+            return access.array
+        # A sub-array as a value: copy it out.
+        rest = access.array.dims[len(access.indices) :]
+        a = self.temp_array(Leaf((), access.type, rest))
+        self.emit(CopyArray(a, [], access.array, list(access.indices)))
+        return a
+
+    def write(self, access: Access, item: Item) -> None:
+        if access.var is not None:
+            assert not isinstance(item, Array)
+            self.write_var(access.var, item)
+        elif access.elem is not None:
+            assert not isinstance(item, Array)
+            self.emit(Store(access.elem, item))
+        else:
+            assert access.array is not None and isinstance(item, Array)
+            if item is not access.array or access.indices:
+                self.emit(CopyArray(access.array, list(access.indices), item, []))
+
+    # Expressions.
+
+    def scalar(self, expr: ast.Expr) -> Operand:
+        items = self.expr(expr)
+        if not items:
+            # Code after something that never finishes.
+            return Undef(self.type_of(expr))
+        (item,) = items
+        assert not isinstance(item, Array)
+        return item
+
+    def expr(self, expr: ast.Expr) -> list[Item]:
+        if self.b.block is None:
+            return self.undef(self.type_of(expr))
+        items = self.expr_inner(expr)
+        if self.b.block is None:
+            # The expression never finishes, so its value is never used.
+            return self.undef(self.type_of(expr))
+        return items
+
+    def expr_inner(self, expr: ast.Expr) -> list[Item]:
+        match expr:
+            case ast.NumberLit(value=value):
+                return [Const(value, NUMBER)]
+            case ast.StringLit(value=value):
+                return [Const(value, STR)]
+            case ast.BoolLit(value=value):
+                return [Const(value, BOOL)]
+            case ast.UnitLit():
+                return []
+            case ast.ConstantLit(name=name):
+                symbol = Symbol(name, self.type_of(expr))
+                if is_fixed(symbol):
+                    return [symbol]
+                # A built-in that changes while the program runs, such as
+                # @unit or @time: read it once, here.
+                v = Value(symbol.type)
+                self.emit(Mindustry([v], "builtin", [symbol], Effect.READS))
+                return [v]
+            case ast.EnumVariant(enum=enum, variant=variant):
+                return [Const(variant, EnumType(enum))]
+            case ast.Name() | ast.FieldAccess() | ast.Index():
+                return [self.read(a) for a in self.resolve(self.place(expr))]
+            case ast.Unary(op=UnaryOp.DEREF):
+                return [self.read(a) for a in self.resolve(self.place(expr))]
+            case ast.StructLit(name=name, fields=fields):
+                given = {f.name: self.expr(f.value) for f in fields}
+                out: list[Item] = []
+                for f in self.analysis.structs[name].fields:
+                    out.extend(given[f])
+                return out
+            case ast.ArrayLit(elements=elements):
+                return self.array_literal(expr, [self.expr(e) for e in elements])
+            case ast.ArrayRepeat(value=value, count=count):
+                items = self.expr(value)
+                return self.array_literal(expr, [items] * count)
+            case ast.Unary(op=op, operand=operand):
+                x = self.scalar(operand)
+                if op is UnaryOp.NEG:
+                    return [self.op(OpKind.NEG, NUMBER, x)]
+                if op is UnaryOp.BIT_NOT:
+                    return [self.op(OpKind.BIT_NOT, NUMBER, x)]
+                if op is UnaryOp.NOT:
+                    return [self.op(OpKind.NOT, BOOL, x)]
+                raise LoweringError(f"a borrow outside a call argument: {op}")
+            case ast.Binary(op=op, left=left, right=right):
+                if op in (BinaryOp.AND, BinaryOp.OR):
+                    return self.bool_value(expr)
+                a = self.scalar(left)
+                b = self.scalar(right)
+                kind = _BINARY[op]
+                return [self.op(kind, self.type_of(expr), a, b)]
+            case ast.Call():
+                return self.call(expr)
+            case ast.Block(statements=statements, tail=tail):
+                for stmt in statements:
+                    self.stmt(stmt)
+                if tail is None:
+                    return self.undef(self.type_of(expr))
+                return self.expr(tail)
+            case ast.If():
+                return self.if_expr(expr)
+            case ast.Match():
+                return self.match(expr)
+            case ast.While():
+                self.while_loop(expr)
+                return []
+            case ast.Repeat():
+                self.repeat_loop(expr)
+                return []
+            case ast.For():
+                self.for_loop(expr)
+                return []
+        raise AssertionError(f"unknown expression {expr!r}")
+
+    def op(self, kind: OpKind, t: Type, *args: Operand) -> Value:
+        v = Value(t)
+        self.emit(Op(v, kind, list(args)))
+        return v
+
+    def array_literal(self, expr: ast.Expr, elements: list[list[Item]]) -> list[Item]:
+        out: list[Item] = []
+        arrays = [self.temp_array(leaf) for leaf in self.leaves(self.type_of(expr))]
+        for k, items in enumerate(elements):
+            index = Const(k, NUMBER)
+            for a, item in zip(arrays, items, strict=True):
+                if isinstance(item, Array):
+                    self.emit(CopyArray(a, [index], item, []))
+                else:
+                    e = Value(ELEM_REF)
+                    self.emit(Elem(e, a, [index]))
+                    self.emit(Store(e, item))
+        out.extend(arrays)
+        return out
+
+    # Control flow.
+
+    def cond(self, expr: ast.Expr, then: Block, otherwise: Block) -> None:
+        """Branch to ``then`` if ``expr`` is true, else to ``otherwise``."""
+        if self.b.block is None:
+            return
+        match expr:
+            case ast.Binary(op=BinaryOp.AND, left=left, right=right):
+                mid = self.new_block()
+                self.cond(left, mid, otherwise)
+                self.seal(mid)
+                self.b.block = mid
+                self.cond(right, then, otherwise)
+                return
+            case ast.Binary(op=BinaryOp.OR, left=left, right=right):
+                mid = self.new_block()
+                self.cond(left, then, mid)
+                self.seal(mid)
+                self.b.block = mid
+                self.cond(right, then, otherwise)
+                return
+            case ast.Unary(op=UnaryOp.NOT, operand=operand):
+                self.cond(operand, otherwise, then)
+                return
+            case ast.BoolLit(value=value):
+                self.jump(then if value else otherwise)
+                return
+            case ast.Binary(op=op, left=left, right=right) if op in _COMPARE:
+                a = self.scalar(left)
+                b = self.scalar(right)
+                self.branch(_COMPARE[op], a, b, then, otherwise)
+                return
+        v = self.scalar(expr)
+        self.branch(Cmp.EQUAL, v, Const(True, BOOL), then, otherwise)
+
+    def bool_value(self, expr: ast.Expr) -> list[Item]:
+        then, otherwise, join = self.new_block(), self.new_block(), self.new_block()
+        result = Value(BOOL)
+        join.params.append(result)
+        self.cond(expr, then, otherwise)
+        self.seal(then)
+        self.seal(otherwise)
+        self.b.block = then
+        self.jump(join, {result: Const(True, BOOL)})
+        self.b.block = otherwise
+        self.jump(join, {result: Const(False, BOOL)})
+        self.seal(join)
+        self.b.block = join
+        return [result]
+
+    def join_point(self, t: Type) -> tuple[Block, list[Item]]:
+        """A block where branches meet, with parameters for their value."""
+        join = self.new_block()
+        items: list[Item] = []
+        for leaf in self.leaves(t):
+            if leaf.dims:
+                items.append(self.temp_array(leaf))
+            else:
+                p = Value(leaf.type)
+                join.params.append(p)
+                items.append(p)
+        return join, items
+
+    def to_join(self, join: Block, results: list[Item], items: list[Item]) -> None:
+        if self.b.block is None:
+            return
+        args: dict[Value, Operand] = {}
+        for result, item in zip(results, items, strict=True):
+            if isinstance(result, Array):
+                assert isinstance(item, Array)
+                self.emit(CopyArray(result, [], item, []))
+            else:
+                assert isinstance(result, Value) and not isinstance(item, Array)
+                args[result] = item
+        self.jump(join, args)
+
+    def if_expr(self, expr: ast.If) -> list[Item]:
+        t = self.type_of(expr)
+        join, results = self.join_point(t)
+        then, otherwise = self.new_block(), self.new_block()
+        self.cond(expr.condition, then, otherwise)
+        self.seal(then)
+        self.seal(otherwise)
+        self.b.block = then
+        self.to_join(join, results, self.expr(expr.then))
+        self.b.block = otherwise
+        if expr.otherwise is None:
+            self.to_join(join, results, [])
+        else:
+            self.to_join(join, results, self.expr(expr.otherwise))
+        self.seal(join)
+        self.b.block = join
+        return results
+
+    def match(self, expr: ast.Match) -> list[Item]:
+        t = self.type_of(expr)
+        scrutinee = self.scalar(expr.scrutinee)
+        join, results = self.join_point(t)
+        for i, arm in enumerate(expr.arms):
+            if self.b.block is None:
+                break
+            body = self.new_block()
+            last = i == len(expr.arms) - 1
+            if isinstance(arm.pattern, ast.WildcardPattern) or last:
+                # The checker proved the match exhaustive (S14).
+                self.jump(body)
+                self.seal(body)
+                self.b.block = body
+                self.to_join(join, results, self.expr(arm.body))
+                break
+            following = self.new_block()
+            self.branch(
+                Cmp.EQUAL, scrutinee, self.pattern(arm.pattern), body, following
+            )
+            self.seal(body)
+            self.seal(following)
+            self.b.block = body
+            self.to_join(join, results, self.expr(arm.body))
+            self.b.block = following
+        self.seal(join)
+        self.b.block = join
+        return results
+
+    def pattern(self, pattern: ast.Pattern) -> Operand:
+        match pattern:
+            case ast.VariantPattern(enum=enum, variant=variant):
+                return Const(variant, EnumType(enum))
+            case ast.LiteralPattern(value=ast.ConstantLit(name=name) as lit):
+                return Symbol(name, self.type_of(lit))
+            case ast.LiteralPattern(value=ast.NumberLit(value=value)):
+                return Const(value, NUMBER)
+            case ast.LiteralPattern(value=ast.StringLit(value=value)):
+                return Const(value, STR)
+            case ast.LiteralPattern(value=ast.BoolLit(value=value)):
+                return Const(value, BOOL)
+        raise AssertionError(pattern)
+
+    def loop_body(self, body: ast.Block, loop: _Loop) -> None:
+        self.b.loops.append(loop)
+        self.expr(body)
+        self.b.loops.pop()
+
+    def while_loop(self, expr: ast.While) -> None:
+        header, body, exit_ = self.new_block(), self.new_block(), self.new_block()
+        self.jump(header)
+        self.b.block = header
+        self.cond(expr.condition, body, exit_)
+        self.seal(body)
+        self.b.block = body
+        self.loop_body(expr.body, _Loop(header, exit_))
+        self.jump(header)
+        self.seal(header)
+        self.seal(exit_)
+        self.b.block = exit_
+
+    def repeat_loop(self, expr: ast.Repeat) -> None:
+        body, condition, exit_ = self.new_block(), self.new_block(), self.new_block()
+        self.jump(body)
+        self.b.block = body
+        self.loop_body(expr.body, _Loop(condition, exit_))
+        self.jump(condition)
+        self.seal(condition)
+        self.b.block = condition
+        # `until c`: leave when c is true.
+        self.cond(expr.condition, exit_, body)
+        self.seal(body)
+        self.seal(exit_)
+        self.b.block = exit_
+
+    def for_loop(self, expr: ast.For) -> None:
+        binding = self.analysis.bindings[id(expr)]
+        iterable = expr.iterable
+        counter = object()
+        self.declare_var(counter, NUMBER, binding.name)
+        element: PlaceLeaf | None = None
+        if isinstance(iterable, ast.Binary) and iterable.op is BinaryOp.RANGE:
+            start = self.scalar(iterable.left)
+            stop = self.scalar(iterable.right)
+        else:
+            (element,) = self.place(iterable)
+            assert element.array is not None
+            start = Const(0, NUMBER)
+            stop = Const(element.rest[0], NUMBER)
+        self.write_var(counter, start)
+        header, body, latch, exit_ = (self.new_block() for _ in range(4))
+        self.jump(header)
+        self.b.block = header
+        i = self.read_var(counter)
+        if (
+            isinstance(i, Value)
+            and isinstance(start, Const)
+            and isinstance(stop, Const)
+            and isinstance(start.value, int)
+            and isinstance(stop.value, (int, float))
+        ):
+            # Seeded range (I8). This is the header's counter, so it includes
+            # the value that ends the loop: the first start + k >= stop.
+            last = start.value + max(0, math.ceil(stop.value - start.value))
+            i.range = Range(start.value, last, True)
+        self.branch(Cmp.LESS_THAN, i, stop, body, exit_)
+        self.seal(body)
+        self.b.block = body
+        key = (binding, ())
+        self.declare_var(key, binding.type, binding.name)
+        if element is None:
+            self.write_var(key, i)
+        else:
+            assert element.array is not None
+            e = Value(ELEM_REF)
+            self.emit(Elem(e, element.array, [*element.indices, i]))
+            x = Value(binding.type)
+            self.emit(Load(x, e))
+            self.write_var(key, x)
+        self.loop_body(expr.body, _Loop(latch, exit_))
+        self.jump(latch)
+        self.seal(latch)
+        self.b.block = latch
+        if latch.terminator is None and self.b.preds[latch]:
+            n = self.op(OpKind.ADD, NUMBER, self.read_var(counter), Const(1, NUMBER))
+            self.write_var(counter, n)
+            self.jump(header)
+        else:
+            self.b.block = None
+        self.seal(header)
+        self.seal(exit_)
+        self.b.block = exit_
+
+    # Calls (I6).
+
+    def call(self, expr: ast.Call) -> list[Item]:
+        assert isinstance(expr.callee, ast.Name)
+        sig = self.analysis.names[id(expr.callee)]
+        assert isinstance(sig, FunctionSig)
+        if sig.node is None:
+            return self.builtin(sig.name, expr)
+        args: list[Item] = []
+        write_backs: list[tuple[list[Access], list[Array | None]]] = []
+        for (_, param_type), arg in zip(sig.params, expr.args, strict=True):
+            if not isinstance(param_type, RefType):
+                args.extend(self.expr(arg))
+                continue
+            if isinstance(arg, ast.Unary) and arg.op in (
+                UnaryOp.BORROW,
+                UnaryOp.BORROW_MUT,
+            ):
+                arg = arg.operand
+            accesses = self.resolve(self.place(arg))
+            copies: list[Array | None] = []
+            for access in accesses:
+                item = self.read(access)
+                args.append(item)
+                copies.append(
+                    item if isinstance(item, Array) and access.indices else None
+                )
+            if param_type.mutable:
+                write_backs.append((accesses, copies))
+        results: list[Item] = [
+            self.temp_array(leaf) if leaf.dims else Value(leaf.type)
+            for leaf in self.leaves(sig.returns)
+        ]
+        dests: list[Value | Array] = [
+            r for r in results if isinstance(r, (Value, Array))
+        ]
+        back_values: list[list[Value]] = []
+        for accesses, _ in write_backs:
+            values = [Value(a.type) for a in accesses if a.array is None]
+            back_values.append(values)
+            dests.extend(values)
+        self.emit(Call(dests, sig.name, args))
+        for (accesses, copies), values in zip(write_backs, back_values, strict=True):
+            scalars = iter(values)
+            for access, copy in zip(accesses, copies, strict=True):
+                if access.array is None:
+                    self.write(access, next(scalars))
+                elif copy is not None:
+                    # A sub-array passed by reference: copy it back out.
+                    self.emit(CopyArray(access.array, list(access.indices), copy, []))
+        return results
+
+    def builtin(self, name: str, expr: ast.Call) -> list[Item]:
+        if name == "print":
+            (arg,) = expr.args
+            self.emit(Mindustry([], "print", [self.scalar(arg)], Effect.WRITES))
+            return []
+        if name == "idiv":
+            a, b = (self.scalar(x) for x in expr.args)
+            return [self.op(OpKind.IDIV, NUMBER, a, b)]
+        raise LoweringError(f"built-in '{name}' can't be lowered yet")
+
+
+_BINARY = {
+    BinaryOp.ADD: OpKind.ADD,
+    BinaryOp.SUB: OpKind.SUB,
+    BinaryOp.MUL: OpKind.MUL,
+    BinaryOp.DIV: OpKind.DIV,
+    BinaryOp.MOD: OpKind.MOD,
+    BinaryOp.POW: OpKind.POW,
+    BinaryOp.BIT_AND: OpKind.BIT_AND,
+    BinaryOp.BIT_OR: OpKind.BIT_OR,
+    BinaryOp.BIT_XOR: OpKind.BIT_XOR,
+    BinaryOp.SHL: OpKind.SHL,
+    BinaryOp.SHR: OpKind.SHR,
+    BinaryOp.EQ: OpKind.EQUAL,
+    BinaryOp.NE: OpKind.NOT_EQUAL,
+    BinaryOp.LT: OpKind.LESS_THAN,
+    BinaryOp.LE: OpKind.LESS_THAN_EQ,
+    BinaryOp.GT: OpKind.GREATER_THAN,
+    BinaryOp.GE: OpKind.GREATER_THAN_EQ,
+}
+
+_COMPARE = {
+    BinaryOp.EQ: Cmp.EQUAL,
+    BinaryOp.NE: Cmp.NOT_EQUAL,
+    BinaryOp.LT: Cmp.LESS_THAN,
+    BinaryOp.LE: Cmp.LESS_THAN_EQ,
+    BinaryOp.GT: Cmp.GREATER_THAN,
+    BinaryOp.GE: Cmp.GREATER_THAN_EQ,
+}
+
+_COMPOUND = {
+    AssignOp.ADD: OpKind.ADD,
+    AssignOp.SUB: OpKind.SUB,
+    AssignOp.MUL: OpKind.MUL,
+    AssignOp.DIV: OpKind.DIV,
+    AssignOp.MOD: OpKind.MOD,
+}
+
+
+def lower(analysis: Analysis) -> Program:
+    """Lower a checked program (``analysis.ok`` must be true) to IR."""
+    if not analysis.ok:
+        raise ValueError("lowering needs a program without errors")
+    lowerer = _Lowerer(analysis)
+    functions = {
+        node.name: lowerer.function(node)
+        for node in analysis.program.body
+        if isinstance(node, ast.Function)
+    }
+    main = lowerer.main([n for n in analysis.program.body if isinstance(n, ast.Stmt)])
+    program = Program(functions, main)
+    _mark_effects(program)
+    return program
+
+
+def _mark_effects(program: Program) -> None:
+    """Record which functions may read or change world state (I6, I7)."""
+    every = [*program.functions.values(), program.main]
+    for f in every:
+        f.world_effects = any(
+            isinstance(i, Mindustry) and i.effect is not Effect.PURE
+            for b in f.blocks
+            for i in b.instrs
+        )
+    changed = True
+    while changed:
+        changed = False
+        for f in every:
+            if f.world_effects:
+                continue
+            for b in f.blocks:
+                for i in b.instrs:
+                    if (
+                        isinstance(i, Call)
+                        and program.functions[i.function].world_effects
+                    ):
+                        f.world_effects = True
+                        changed = True
+
+
+def lower_source(source: str) -> Program:
+    """Parse, check and lower Mist source. Raise ``ValueError`` on errors."""
+    from mist.semantics import check_source
+
+    analysis = check_source(source)
+    if not analysis.ok:
+        raise ValueError("\n".join(str(e) for e in analysis.errors))
+    return lower(analysis)

@@ -150,6 +150,16 @@ Arrays are never implicitly zero-filled. The initialization cost is visible in t
 
 `for x in a do` iterates over the elements in order. Each `x` is a copy, so the element type must be a copy type (§8).
 
+**Decision S17: an iterated array can't change during the loop.** `for x in a do` reads `a`'s elements in place, one per iteration. It doesn't copy the array at loop entry, which would cost `N` copies.
+
+- Each `x` is a copy of the current element, not a reference to it.
+- The body may read `a` freely.
+- The body may not change `a`. Assigning to `a`, to any of its elements, or to any place that overlaps it (§7.2) is an error. So is passing an overlapping place as `&mut`, directly or by passing on a `&mut` parameter. A call can change the array only through a `&mut` argument, because functions can't see the caller's variables (S2), so this covers mutation inside called functions too.
+- Places that don't overlap the iterated array may change. Inside `for x in s.items do`, `s.count += 1` is allowed, and so is writing `g[1][0]` inside `for x in g[0] do`.
+- The array can't be moved and reassigned during the loop either, because reassigning it is an assignment.
+
+The rule applies when the iterable is a place: a variable, a field, an index or a reference parameter. A temporary array, such as `for x in [1, 2, 3] do`, has nothing else that could change it.
+
 ---
 
 ## 4. Functions
@@ -285,6 +295,7 @@ Rules:
 | S14 | `match`                     | Exhaustive; duplicate or unreachable arms are errors |
 | S15 | Diagnostics                 | All errors, sorted by position, with cascades suppressed |
 | S16 | `public`                    | Accepted, no effect until modules exist |
+| S17 | Iterated arrays             | `for x in a` reads `a` in place, without a copy; changing `a` in the loop is an error |
 
 Not decisions, because DOCS.md specifies them:
 
