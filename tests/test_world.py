@@ -1,7 +1,7 @@
 """Mindustry operations, links and the world model (MINDUSTRY.md)."""
 
 import pytest
-from test_codegen import SETUPS, emulated, planned, reference, same
+from test_codegen import SETUPS, emulated, planned, reference, restarts, same
 
 from mist.codegen import generate
 from mist.ir import lower_source
@@ -19,24 +19,25 @@ from mist.syntax.tokens import MistSyntaxError
 HAUL = """// A mono carries copper from the core to a linked container.
 link box = container1;
 
-// Units transfer items within about 3 tiles.
+// Units transfer items within about 3 tiles. Controls the unit it is given:
+// called inside a `ubind` block, with that block's unit.
 func go_to(u: Unit, x: number, y: number) -> bool {
     u.approach(x, y, 2);
     u.within(x, y, 3)
 }
 
-let u = ubind(@mono);
-let core = u.locate(Group::Core, false);
-
-if u.sensor(@totalItems) == 0 then {
-    // Empty: fetch a load from the core.
-    if go_to(u, core.sensor(@x), core.sensor(@y)) then {
-        u.item_take(core, @copper, 20);
-    }
-} else {
-    // Loaded: drop it in the container.
-    if go_to(u, box.sensor(@x), box.sensor(@y)) then {
-        u.item_drop(box, 20);
+ubind @mono as u {
+    let core = u.locate(Group::Core, false);
+    if u.sensor(@totalItems) == 0 then {
+        // Empty: fetch a load from the core.
+        if go_to(u, core.sensor(@x), core.sensor(@y)) then {
+            u.item_take(core, @copper, 20);
+        }
+    } else {
+        // Loaded: drop it in the container.
+        if go_to(u, box.sensor(@x), box.sensor(@y)) then {
+            u.item_drop(box, 20);
+        }
     }
 }
 """
@@ -59,35 +60,40 @@ WORLD = [
     print(core.sensor(@firstItem));
     print(core.sensor(@name));
     """,
-    # Unit control: binding once per unit, rebinding after a call.
+    # Unit control in blocks, and a function that binds its own unit.
     """
-    func other() { let m = ubind(@mono); m.move(0, 0); }
-    let u = ubind(@poly);
-    u.move(10, 20);
-    u.boost(true);
+    func other() { ubind @mono as m { m.move(0, 0); } }
+    ubind @poly as u {
+        u.move(10, 20);
+        u.boost(true);
+        u.approach(1, 2, 3);
+        u.flag(u.sensor(@x) + 1);
+    }
     other();
-    u.approach(1, 2, 3);
-    u.flag(u.sensor(@x) + 1);
+    ubind @poly as u release { u.stop(); }
     """,
-    # Two units in turn.
+    # Two units in turn; an else for no unit.
     """
-    let a = ubind(@poly);
-    let b = ubind(@mono);
-    a.move(1, 1);
-    b.move(2, 2);
-    a.stop();
-    if b.within(0, 0, 5) then { b.item_drop(getlink(0), 10); }
+    ubind @poly as a { a.move(1, 1); }
+    ubind @mono as b {
+        b.move(2, 2);
+        if b.within(0, 0, 5) then { b.item_drop(getlink(0), 10); }
+    } else {
+        print("no mono");
+    }
     """,
-    # Radar and locate; units held in a variable.
+    # Radar and locate; binding a unit value.
     """
     link turret = ripple1;
     let found = turret.radar(Target::Enemy, Target::Flying, Target::Any, Sort::Health, 1);
     turret.shoot_at(found, true);
-    let u = ubind(@flare);
-    let near = u.radar(Target::Ally, Target::Any, Target::Any, Sort::Distance, 0);
-    u.target_unit(near, false);
-    let core = u.locate(Group::Core, false);
-    u.item_take(core, @copper, 5);
+    ubind @flare as u {
+        let near = u.radar(Target::Ally, Target::Any, Target::Any, Sort::Distance, 0);
+        u.target_unit(near, false);
+        let core = u.locate(Group::Core, false);
+        u.item_take(core, @copper, 5);
+    }
+    ubind found as f { f.stop(); }
     """,
     # Memory through a link; another processor's variables.
     """
@@ -135,6 +141,17 @@ WORLD = [
     let gun = getlink(2);
     gun.shoot(10, 20, true);
     """,
+    # A function that controls the unit it is given, called in a block.
+    """
+    func patrol(u: Unit, x: number) {
+        u.move(x, 0);
+        u.boost(x > 5);
+        u.flag(x);
+        print(x);
+        u.approach(x, x, 1);
+    }
+    ubind @poly as p { patrol(p, 1); patrol(p, 7); patrol(p, 3); } else { print("none"); }
+    """,
 ]
 
 
@@ -158,17 +175,19 @@ def test_a_world_log_shows_each_change_with_its_unit():
     assert reference(program).log == [
         "ucontrol move <poly> 10 20",
         "ucontrol boost <poly> 1",
-        "ucontrol move <mono> 0 0",
         "ucontrol approach <poly> 1 2 3",
         "ucontrol flag <poly> 2",
+        "ucontrol move <mono> 0 0",
+        "ucontrol stop <poly>",
+        "ucontrol unbind <poly>",
     ]
 
 
 def test_the_comparison_sees_a_missing_bind():
     program = planned(WORLD[4])
     text = generate(program).text
-    assert "ubind _" in text
-    broken = "\n".join(x for x in text.splitlines() if not x.startswith("ubind _"))
+    assert "ubind @mono" in text
+    broken = "\n".join(x for x in text.splitlines() if x != "ubind @mono")
     assert not same(emulated(program, broken), reference(program))
 
 
@@ -176,38 +195,42 @@ def mlog(source: str) -> list[str]:
     return generate(planned(source)).text.splitlines()
 
 
-def test_a_unit_is_bound_once_in_a_block():
-    lines = mlog("let u = ubind(@poly); u.move(1, 2); u.boost(true); u.stop();")
-    # Every use reads @unit while it is bound: no copy (MINDUSTRY.md W5).
-    assert lines[:4] == [
+def test_a_block_binds_once_and_checks_for_a_unit():
+    lines = mlog("ubind @poly as u { u.move(1, 2); u.boost(true); u.stop(); }")
+    # Every method acts on @unit: no copy and no second bind (MINDUSTRY.md W5).
+    assert lines == [
         "ubind @poly",
+        "jump 0 equal @unit null",
         "ucontrol move 1 2",
         "ucontrol boost 1",
         "ucontrol stop",
     ]
 
 
-def test_a_branch_keeps_the_unit_bound_but_a_join_rebinds_it():
-    lines = mlog(
-        "let u = ubind(@poly); if @tick > 5 then { u.move(1, 2); } "
-        "else { u.stop(); } u.boost(true);"
-    )
-    # Bound once in the entry block; each branch has it as its only
-    # predecessor. Where the branches join, the unit is bound again.
-    assert [x for x in lines if x.startswith("ubind")] == ["ubind @poly", "ubind _v0"]
+def test_methods_never_bind():
+    # A block binds once, whatever runs inside it, calls to functions
+    # that control the unit included.
+    for source in (HAUL, WORLD[3], WORLD[10]):
+        program = planned(source)
+        lines = generate(program).text.splitlines()
+        blocks = source.count("ubind ")
+        assert sum(x.startswith("ubind") for x in lines) == blocks
 
 
-def test_the_hauling_program_binds_its_unit_once():
-    lines = mlog(HAUL)
-    assert [x for x in lines if x.startswith("ubind")] == ["ubind @mono"]
+def test_no_unit_runs_the_else():
+    from mist.codegen.emulate import Emulator
+
+    program = planned(WORLD[10])
+    emulator = Emulator(generate(program).text, restarts_at_zero=restarts(program))
+    emulator.world.units_exist = False
+    outcome = emulator.run()
+    assert outcome.printed == ["none"]
+    assert outcome.log == []
 
 
-def test_a_unit_is_bound_again_after_a_call():
-    lines = mlog(
-        "func f() { let m = ubind(@mono); m.stop(); } "
-        "let u = ubind(@poly); u.move(1, 2); f(); u.stop();"
-    )
-    assert sum(x.startswith("ubind") for x in lines) == 3
+def test_release_unbinds_at_the_end():
+    lines = mlog("ubind @poly as u release { u.move(1, 2); }")
+    assert lines[-1] == "ucontrol unbind"
 
 
 def test_a_link_is_its_blocks_name():
@@ -234,6 +257,11 @@ def test_a_bool_sensor_is_normalized():
     assert lines[1] == "op notEqual _v0 _v0 0"
 
 
+def test_ubind_is_a_block_not_a_function():
+    with pytest.raises(MistSyntaxError, match="expected 'as'"):
+        parse("let u = ubind(@poly);")
+
+
 def test_link_syntax():
     program = parse("link msg = message1;")
     assert program.body[0] == Link(
@@ -258,7 +286,21 @@ ERRORS = [
         ),
         "constant Target",
     ),
-    ("let u = ubind(@poly); u.move(true, 1);", "expected a number"),
+    ("ubind @poly as u { u.move(true, 1); }", "expected a number"),
+    # Unit binding (MINDUSTRY.md W5).
+    ("ubind @poly as u { u.stop(); } u.stop();", "'u' is out of scope"),
+    ("ubind @poly as u { ubind @mono as m { m.stop(); } }", "can't be nested"),
+    (
+        "func f() { ubind @mono as m { m.stop(); } } ubind @poly as u { f(); }",
+        "'f' binds a unit, which would replace 'u'",
+    ),
+    ("ubind @poly as u { let v = u; v.stop(); }", "'stop' controls a unit"),
+    ("func g(u: Unit) { u.stop(); } g(@unit);", "'g' controls its unit 'u'"),
+    (
+        "func g(u: Unit) { u.stop(); ubind @mono as m { m.stop(); } }",
+        "can't bind a unit itself",
+    ),
+    ("ubind 5 as u { }", "'ubind' takes a unit type"),
     ("enum Target { A }", "built-in enum"),
     ("func wait(s: number) {}", "built-in function"),
 ]
@@ -366,26 +408,23 @@ def test_print_formats_numbers_as_mlog_does():
     assert mlog_text(None) == "null"
 
 
-WITHOUT_A_UNIT = """
-let u = ubind(@poly);
-let x = @tick;
-if u.within(x, x, 3) then { print("near"); } else { print("far"); }
-print(u.sensor(@dead));
-"""
-
-
 def test_with_no_unit_within_is_false_and_the_unit_is_dead():
-    from mist.codegen.emulate import Emulator
+    from mist.world import World
 
-    program = planned(WITHOUT_A_UNIT)
-    text = generate(program).text
-    lines = text.splitlines()
+    world = World()
+    out: dict[str, object] = {}
+    values = {"x": 1.0, "nothing": None}
+    world.bound = None
+    out["r"] = 7.0
+    world.execute(
+        ["ucontrol", "within", "x", "x", "x", "r"], values.get, out.__setitem__
+    )
+    assert out["r"] == 7.0  # unchanged, as in LExecutor: hence `set r 0`
+    world.execute(["sensor", "d", "nothing", "@dead"], values.get, out.__setitem__)
+    assert out["d"] == 1.0
+    lines = mlog("ubind @poly as u { if u.within(1, 2, 3) then { print(1); } }")
     k = next(i for i, x in enumerate(lines) if x.startswith("ucontrol within"))
-    assert lines[k - 1].endswith(" 0") and lines[k - 1].startswith("set ")
-    emulator = Emulator(text)
-    emulator.world.units_exist = False
-    assert emulator.run().printed == ["far", "1"]
-    assert emulated(program, text).printed == ["near", "0"]
+    assert lines[k - 1].startswith("set ") and lines[k - 1].endswith(" 0")
 
 
 def test_within_never_overwrites_its_own_operand():
@@ -394,3 +433,12 @@ def test_within_never_overwrites_its_own_operand():
         if line.startswith("ucontrol within"):
             *_, result = line.split()
             assert result not in line.split()[2:-1]
+
+
+def test_a_unit_parameter_costs_no_line():
+    # `patrol` only controls its unit, which is @unit: the argument is never
+    # read, so its copy is left out, as is the bind's `set v @unit`.
+    output = generate(planned(WORLD[10]))
+    lines = output.text.splitlines()
+    assert not any(x.startswith("set _v") and x.endswith("@unit") for x in lines)
+    assert output.sizes[""] == 14

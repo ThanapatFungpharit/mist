@@ -380,6 +380,8 @@ class _Interpreter:
                 if isinstance(value, (bool, str)):
                     return value
                 return float(value)
+            case Symbol(name="null"):
+                return None
             case Symbol(name=name):
                 return f"@{name}"
             case Undef():
@@ -425,8 +427,9 @@ class _Interpreter:
 
         names = [Var(f"_d{k}") for k in range(1 + op.temps)]
         if op.binds:
-            # A unit method controls its unit (MINDUSTRY.md W5).
-            self.world.execute(["ubind", "_o0"], get, out.__setitem__)
+            # The checker made sure a unit method's receiver is the bound
+            # unit (MINDUSTRY.md W5).
+            assert given["_o0"] == self.world.bound, (op.name, given["_o0"])
         for instruction in op.build(names, operands):
             t = tokens(instruction.to_mlog())
             if t[0] == "set":

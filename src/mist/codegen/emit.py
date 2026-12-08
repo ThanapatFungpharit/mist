@@ -34,7 +34,6 @@ from mist.instructions.operands import (
     Operand as MlogOperand,
 )
 from mist.instructions.set import Set
-from mist.instructions.unit.instructions import UBind
 from mist.ir.nodes import (
     Address,
     Array,
@@ -210,6 +209,8 @@ class _Emitter:
         self.stop = Label("_lstop")
         self.stop_used = False
         self.temps = 0
+        self.weights: dict[Label, int] = {}
+        """Each block label's weight in ``Output.executed``."""
         self.bound: object = None
         """The variable that names the unit ``@unit`` holds, in this block
         (MINDUSTRY.md W5)."""
@@ -260,6 +261,8 @@ class _Emitter:
                 if isinstance(value, str):
                     return String(value)
                 return _number(value)
+            case Symbol(name="null"):
+                return None  # MLOG's null (MINDUSTRY.md W5)
             case Symbol(name=name):
                 return At(name)
             case Undef():
@@ -321,52 +324,24 @@ class _Emitter:
             for b in loop.blocks:
                 depth[b] += 1
         self.block_labels = {b: self.label("b") for b in order}
-        first = len(self.out)
         for n, b in enumerate(order):
             self.next = order[n + 1] if n + 1 < len(order) else None
             self.emit(flow.LabelDef(self.block_labels[b]))
             self.block(b)
-        self.prune_unit_copies(first)
         # Each line weighs 10^d at loop depth d (Output.executed).
-        weights = {self.block_labels[b]: 10 ** depth[b] for b in order}
-        self.executed = 0
+        for b in order:
+            self.weights[self.block_labels[b]] = 10 ** depth[b]
+
+    def executed_in(self, start: int, end: int) -> int:
+        """The estimate of ``Output.executed`` for the lines in a span."""
+        total = 0
         weight = 1
-        for i in self.out[first:]:
+        for i in self.out[start:end]:
             if isinstance(i, flow.LabelDef):
-                weight = weights.get(i.label, weight)
+                weight = self.weights.get(i.label, weight)
             else:
-                self.executed += weight
-
-    def prune_unit_copies(self, first: int) -> None:
-        """Leave out ``set v @unit`` when nothing reads ``v``: every use read
-        ``@unit`` while the unit was still bound (MINDUSTRY.md W5). A value
-        is local to its function, so only this function's lines are read."""
-
-        def mentioned(i: Instruction) -> list[str]:
-            if isinstance(i, SetLabel):
-                return [i.dest.name]
-            return i.to_mlog().split()[1:]
-
-        region = self.out[first:]
-        copies = [
-            i
-            for i in region
-            if isinstance(i, Set)
-            and isinstance(i.dest, Var)
-            and i.to_mlog().endswith(" @unit")
-        ]
-        if not copies:
-            return
-        used: set[str] = set()
-        for i in region:
-            if isinstance(i, flow.LabelDef) or i in copies:
-                continue
-            used.update(mentioned(i))
-        self.out[first:] = [
-            i
-            for i in region
-            if not (i in copies and isinstance(i, Set) and i.dest.name not in used)
-        ]
+                total += weight
+        return total
 
     def inherited_bound(self, b: Block) -> object:
         """The unit still bound on entry to ``b`` (MINDUSTRY.md W5): its only
@@ -702,17 +677,7 @@ class _Emitter:
 
     def operation(self, op: Operation, dests: list[Value], args: list) -> None:
         """MINDUSTRY.md §5: the table builds the instructions. A unit method
-        binds its unit first, unless the block already bound it (W5)."""
-        if op.binds:
-            receiver = args[0]
-            unit = (
-                self.var(receiver)
-                if isinstance(receiver, Value) and self.named(receiver)
-                else self.operand(receiver)
-            )
-            if unit is None or unit != self.bound:
-                self.emit(UBind(unit))
-            self.bound = unit
+        acts on the bound unit: the checker made sure it is its receiver (W5)."""
         operands: list[object] = []
         for a in args:
             if isinstance(a, Const) and isinstance(a.type, EnumType):
@@ -898,6 +863,39 @@ def _reachable(program: Program) -> list[Function]:
     return [f for name, f in program.functions.items() if name in seen]
 
 
+def _drop_dead_copies(out: list[Instruction | flow.LabelDef]) -> None:
+    """Leave out ``set _vN x`` when no line reads ``_vN``, repeating until
+    none is left. A value's name is read only by the lines that name it
+    (STORAGE.md §7), so this looks at the whole program: an argument a
+    callee never reads, such as a unit it only controls (MINDUSTRY.md W5),
+    or ``set v @unit`` when every use read ``@unit``. A removed line becomes
+    a label nothing jumps to, so the lines are counted the same way."""
+
+    def read(i: Instruction) -> list[str]:
+        if isinstance(i, SetLabel):
+            return []
+        tokens = i.to_mlog().split()
+        return tokens[2:] if isinstance(i, Set) else tokens[1:]
+
+    while True:
+        names: set[str] = set()
+        for i in out:
+            if not isinstance(i, flow.LabelDef):
+                names.update(read(i))
+        dead = [
+            k
+            for k, i in enumerate(out)
+            if isinstance(i, Set)
+            and isinstance(i.dest, Var)
+            and i.dest.name.startswith("_v")
+            and i.dest.name not in names
+        ]
+        if not dead:
+            return
+        for k in dead:
+            out[k] = flow.LabelDef(Label(f"_ldead{k}"))
+
+
 def _drop_final_end(out: list[Instruction]) -> bool:
     """Leave out a final ``end``: past the last line, MLOG starts over just
     the same. A jump to it goes to line 0 instead, unless something already
@@ -946,8 +944,10 @@ def generate(
     em = _Emitter(program, names)
     sizes: dict[str, int] = {}
 
+    spans: list[tuple[str, int, int]] = []
+
     def counted(name: str, start: int) -> None:
-        sizes[name] = sum(1 for i in em.out[start:] if not isinstance(i, flow.LabelDef))
+        spans.append((name, start, len(em.out)))
 
     declarations = _declarations(program)
     if declarations and not declare_unreached:
@@ -963,13 +963,11 @@ def generate(
     executed: dict[str, int] = {}
     em.function(program.main)
     counted("", start)
-    executed[""] = em.executed
     for f in _reachable(program):
         start = len(em.out)
         em.emit(flow.LabelDef(em.function_label(f)))
         em.function(f)
         counted(f.name, start)
-        executed[f.name] = em.executed
     if em.stop_used:
         em.emit(flow.LabelDef(em.stop))
         em.emit(flow.Stop())
@@ -977,6 +975,12 @@ def generate(
     if declarations and declare_unreached:
         em.out.extend(declarations)
         sizes["(declarations)"] = len(declarations)
+    _drop_dead_copies(em.out)
+    for name, start, end in spans:
+        sizes[name] = sum(
+            1 for i in em.out[start:end] if not isinstance(i, flow.LabelDef)
+        )
+        executed[name] = em.executed_in(start, end)
     instructions = _resolve(em.out)
     restarts = _drop_final_end(instructions)
     if restarts:
