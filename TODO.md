@@ -38,6 +38,7 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [x] Define Abstract Syntax Tree (AST).
 
 ## 4. Semantic Analysis (§7.1 steps 4–6)
+- [x] Specify the static semantics ([SEMANTICS.md](SEMANTICS.md)).
 - [ ] Symbol table, lexical scopes, and shadowing (§5.1).
 - [ ] Name resolution (call-by-name only; no function values, §2.1).
 - [ ] Type checking for primitive, Mindustry, user-defined, reference, and array types (§3).

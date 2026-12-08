@@ -1,0 +1,293 @@
+# Mist — Static Semantics
+
+This document specifies what semantic analysis (TODO §4, DOCS.md §7.1 steps 4–6) checks once a program has parsed: names, types, mutability, initialization, `match` exhaustiveness, ownership, borrowing and recursion.
+
+DOCS.md stays the source of truth for intent. Where it leaves a rule open, this document proposes a default marked **Decision S*n***. All decisions are listed in §12 for review. They are proposals until the checker is built on them.
+
+---
+
+## 1. Names and scopes
+
+### 1.1 Namespaces
+
+**Decision S1: three namespaces.** Types, functions and values are separate namespaces:
+
+| Namespace | Contains                                                    |
+|-----------|-------------------------------------------------------------|
+| Types     | Built-in types (§2.1), `struct` and `enum` declarations     |
+| Functions | `func` declarations and built-in functions (§9)             |
+| Values    | `let` bindings, parameters, `for` loop variables            |
+
+The grammar decides which namespace a name is looked up in. A callee is a function, a name after `:` or `->` is a type, the part before `::` is an enum, and any other name is a value. So a function and a variable may share a name.
+
+Within a file, it is an error to declare two functions, or two types, with the same name. The same applies to two parameters of one function, two fields of one struct, two variants of one enum, and two fields in one struct literal. A declaration may not reuse the name of a built-in type or built-in function.
+
+### 1.2 Scopes and shadowing
+
+Functions and types are visible throughout the file, regardless of declaration order. They may be used before they are declared, and functions may be mutually recursive.
+
+Values are lexically scoped (DOCS §5.1):
+
+- A `let` binding is visible from the statement after it to the end of the enclosing block.
+- A parameter is visible throughout its function's body.
+- A `for` variable is visible in the loop body.
+- A `let` may **shadow** an earlier binding of the same name, in the same or an outer block. The earlier binding still exists. It just can't be named any more.
+- A `repeat … until c` condition is outside the body's scope (GRAMMAR §6.6).
+
+### 1.3 Top-level bindings
+
+**Decision S2: functions cannot see top-level bindings.** Top-level `let`s are local variables of the program's entry point (GRAMMAR D6). Function bodies can't read or write them, so a function sees only its parameters and its own locals. To give a function access to top-level state, pass it by reference: `step(&mut state)`.
+
+This keeps every function's inputs and effects visible at the call site, which the borrow rules (§7) depend on.
+
+---
+
+## 2. Types
+
+### 2.1 The types
+
+| Type            | Values                                                                 |
+|-----------------|------------------------------------------------------------------------|
+| `number`        | 64-bit floats (DOCS §6.3)                                              |
+| `bool`          | `true`, `false`                                                        |
+| `str`           | String literals                                                        |
+| `()`            | The unit value `()`                                                    |
+| `Item`, `Liquid`, `UnitType`, `Block`, `Team` | Content constants (§2.3)                 |
+| `Unit`, `Building` | Unit and building references obtained at run time (§10 APIs)        |
+| `Array<T, N>`   | `N` elements of `T`                                                    |
+| `&T`, `&mut T`  | References. Allowed only as parameter types (§7)                       |
+| `S` (a struct)  | One value per field                                                    |
+| `E` (an enum)   | One of its variants                                                    |
+
+**Decision S3: Mindustry types.** DOCS §3.2 lists `Item`, `Liquid`, `Unit`, `Team`, `Block` and `Building`. This splits "unit" in two. `UnitType` is a kind of unit, such as `@poly`. `Unit` is a particular unit at run time, such as the result of `ubind` or `radar`. A block type such as `@router` is a `Block`, while a placed block is a `Building`.
+
+There are no implicit conversions between types. `bool` is not a number, and nothing is truthy.
+
+### 2.2 Type expressions
+
+- A named type must name a built-in type, a struct or an enum.
+- `Array<T, N>` takes a type and a whole number `N ≥ 1`. It is the only generic type, and other types take no arguments.
+- `&T` and `&mut T` follow §7.1.
+
+### 2.3 Constants
+
+**Decision S4: provisional constant table.** DOCS §5.5 wants content tables taken from the target game version, and none exist yet. Until they do (TODO §7 and §10), the checker uses a provisional table in a data file, not in code. It holds:
+
+- Items, typed `Item`: `@copper`, `@lead`, … the standard item list.
+- Liquids, typed `Liquid`: `@water`, `@slag`, `@oil`, `@cryofluid`, ….
+- Teams, typed `Team`: `@derelict`, `@sharded`, `@crux`, `@malis`, `@green`, `@blue`.
+- Built-in variables: `@time`, `@tick`, `@second`, `@minute`, `@ipt`, `@links`, `@thisx`, `@thisy` (`number`), `@unit` (`Unit`), `@this` (`Building`).
+
+Unit types and block types are added when the version tables arrive. An `@name` that is not in the table is an error.
+
+---
+
+## 3. Expressions
+
+### 3.1 Operators
+
+| Operators                         | Operands            | Result   |
+|-----------------------------------|---------------------|----------|
+| `+ - * / % **`                    | `number`, `number`  | `number` |
+| `& \| ^ << >>` (infix)            | `number`, `number`  | `number` |
+| `-` `~` (prefix)                  | `number`            | `number` |
+| `< <= > >=`                       | `number`, `number`  | `bool`   |
+| `== !=`                           | `T`, `T` (see below) | `bool`   |
+| `and` `or`                        | `bool`, `bool`      | `bool`   |
+| `not`                             | `bool`              | `bool`   |
+| `..`                              | `number`, `number`  | only in a `for` header (§3.4) |
+
+**Decision S5: equality.** `==` and `!=` require both operands to have the same type, which must be `number`, `bool`, `str`, an enum or a content type. Structs, arrays, `()` and references can't be compared in v1.
+
+`and` and `or` short-circuit: the right operand is evaluated only when needed.
+
+### 3.2 Conditions
+
+The conditions of `if`, `while` and `until` must be `bool`.
+
+### 3.3 Blocks and branches
+
+- A block's type is its final expression's type, or `()` if it has none.
+- An `if` without `else` has type `()`, and its block must have type `()`.
+- An `if` with `else`, and a `match`, have the type shared by all branches. Every branch must have that type.
+- Loops have type `()`.
+- A block-like expression used as a statement without `;` must have type `()` (GRAMMAR §2).
+- An expression statement with `;` may have any type. Its value is discarded.
+
+**Diverging code.** `return`, `break` and `continue` never finish normally. A block diverges if one of its statements diverges. An `if` with `else`, or a `match`, diverges if all its branches diverge. A diverging block or branch fits any expected type, so `if c then { return 0; } else { 1 }` has type `number`. Statements after a diverging statement are unreachable, and that is an error.
+
+### 3.4 Where things may appear
+
+**Decision S6: context rules.**
+- `break` and `continue` only inside a loop body, and not across a function boundary.
+- `return` only inside a function. At the top level it is an error.
+- `..` only as the iterable of a `for` header: `for i in a..b do`.
+- A call's callee must be a function name (DOCS §2.1). Calling anything else is an error.
+- `&e` and `&mut e` only as direct call arguments (§7.1).
+
+### 3.5 Calls
+
+A call must pass exactly one argument per parameter, and each argument's type must match the parameter's type. Arguments are evaluated left to right.
+
+### 3.6 Fields, indexing and structs
+
+- `e.f` requires `e` to be a struct with a field `f`.
+- `e[i]` requires `e` to be an `Array<T, N>` and `i` a `number`. The result has type `T`. A constant index must be a whole number in `0..N`; otherwise it is an error. A run-time index is not checked statically.
+- **Decision S7: access through references.** If `e` is a reference parameter of type `&S` or `&mut S`, then `e.f` and `e[i]` look through it automatically, so `p.x` works without writing `(*p).x`. Writing through it needs `&mut` (§5).
+- A struct literal `S { … }` must give every field exactly once.
+- `E::V` requires `E` to be an enum with a variant `V`.
+
+### 3.7 Arrays
+
+**Decision S8: arrays are initialized whole, with an explicit value.** Every element must be initialized before the array is used, and the source says how (GRAMMAR D15):
+
+- `[a, b, c]` has type `Array<T, 3>`. All elements must have the same type `T`.
+- `[e; N]` has type `Array<T, N>`, where `T` is the type of `e`. `T` must be a copy type (§8), because one value is copied into every element. To fill an array of structs, list the elements.
+
+An array is an ordinary binding for initialization purposes (§6). `let a: Array<T, N>;` declares it without a value, and it must then be assigned a whole array, such as `a = [0; N];`, before any element is read or written.
+
+Arrays are never implicitly zero-filled. The initialization cost is visible in the source: `[e; N]` costs `N` writes, which code generation can emit as unrolled `set`s or as a loop. The optimizer may remove the initial writes when it can prove every element is overwritten before it is read (TODO §6).
+
+`for x in a do` iterates over the elements in order. Each `x` is a copy, so the element type must be a copy type (§8).
+
+---
+
+## 4. Functions
+
+- A function's parameters have the types written.
+- With `-> T`, the body must have type `T` or diverge, and every `return e` must have type `T`. Falling off the end without a value is an error, so a function that ends in `if c then { return 1; }` with no `else` fails.
+- Without `-> T`, the return type is `()`, and `return;` is allowed.
+- `return;` without a value is allowed only when the return type is `()`.
+
+### 4.1 Recursion and `inline`
+
+As DOCS §7.3 requires, the checker builds the call graph and finds its cycles, including mutual recursion. A function that is part of a cycle must not be marked `inline`. The error names every function in the cycle.
+
+---
+
+## 5. Mutability
+
+**Decision S9: what may be assigned.** An assignment `place = e`, or a compound assignment, is allowed only when the place is mutable:
+
+| Place          | Mutable when                                                           |
+|----------------|------------------------------------------------------------------------|
+| `x`            | `x` is a `let mut` binding, or a `let` declared without a value (§6)   |
+| `p.f`, `p[i]`  | `p` is a mutable place, or `p` is a `&mut` parameter (S7)              |
+| `*p`           | `p` is a `&mut` parameter                                              |
+
+Parameters are immutable bindings: a parameter can't be reassigned, though a `&mut` parameter can be written through. `for` variables are immutable. `&mut x` requires `x` to be a mutable place.
+
+---
+
+## 6. Initialization
+
+**Decision S10: definite assignment, as in Rust.**
+- A binding declared without a value (`let x: T;`) must be assigned on every path before it is read.
+- An immutable binding declared without a value may be assigned exactly once on each path. Assigning it inside a loop is an error, because the loop could assign it twice.
+- `if`/`else` and `match` assign a binding if every branch assigns it.
+- `while` and `for` bodies may run zero times, so an assignment inside them doesn't count afterwards. A `repeat` body always runs once, so its assignments do count.
+- Arrays follow the same rule (S8): writing one element `a[i] = …` requires `a` to be initialized already, and doesn't initialize it.
+
+---
+
+## 7. References and borrowing
+
+DOCS §7.3 passes reference parameters by **copy-in/copy-out**. A `&mut` argument is copied into the callee's frame and copied back after the call. That is only equivalent to passing a real reference if nothing else can observe the referenced value during the call. The rules below are designed to guarantee exactly that.
+
+### 7.1 Where references may appear
+
+**Decision S11: references live only for one call.**
+- `&e` and `&mut e` may appear **only as call arguments**, and `e` must be a place (a variable, field, index, or a dereferenced reference parameter).
+- Reference types may appear **only as parameter types**. They can't be the type of a `let`, a return type, a struct field or an array element, and they can't be nested (`&&T`).
+- A reference parameter may be passed on to another call: `g(p)`, `g(&*p)` and `g(&mut *p)` all re-borrow it for that call. A `&mut T` parameter can be passed where `&T` is expected.
+
+**Lifting this restriction would break the calling convention in DOCS §7.3, not just make the checker harder.** A reference stored in a variable or struct, or returned, could outlive the call. Copy-in/copy-out would then no longer behave like a reference, and Mist would need real pointers, which MLOG doesn't have.
+
+### 7.2 Borrow checking
+
+Because a reference only lives for one call, borrow checking is local to each call:
+
+- The places borrowed `&mut` in one call must not **overlap** any other place borrowed in that call, whether `&` or `&mut`.
+- Two places overlap if one is a prefix of the other. `x` overlaps `x.f` and `x[i]`. `x.f` and `x.g` don't overlap. `a[i]` and `a[j]` overlap unless both indices are constants and differ.
+- Shared borrows may overlap each other: `f(&x, &x)` is fine.
+- Passing a borrowed place **by value** in the same call is allowed: `f(&mut x, x)` copies `x` before the call, and then nothing reads it during the call.
+
+Errors: `f(&mut a, &a)`, `f(&mut a, &mut a)`, `f(&mut p.x, &mut p)`, `f(&mut v[0], &v)`.
+
+---
+
+## 8. Ownership and moves
+
+**Decision S12: copy types and move types.**
+- **Copy types** are `number`, `bool`, `str`, `()`, enums, content types, `Unit` and `Building`. Using one copies it.
+- **Move types** are structs and arrays. Using one by value moves it: passing it as an argument, assigning it, returning it, or using it as a field value in a struct literal. Afterwards the source binding can't be used until it is assigned again (DOCS §4.1).
+
+Rules:
+
+- **Use after move** is an error. A binding that is moved on some path, and not reassigned on every path afterwards, counts as moved.
+- **Moves in loops.** Moving a binding declared outside a loop, inside the loop body, is an error unless the body assigns it a new value before the next iteration.
+- **No partial moves.** A field or element with a move type can't be moved out: `let q = p.pos;` is an error when `pos` is a struct. Reading copy-type fields and elements is always allowed.
+- **No moves out of references.** `*p`, or a field of `p`, can't be moved out when it has a move type and `p` is a reference parameter.
+- **Borrowing doesn't move**, and a moved binding can't be borrowed.
+
+---
+
+## 9. Built-in functions
+
+**Decision S13: the initial built-ins.** The rest of the Mindustry API arrives with TODO §10.
+
+| Function                  | Parameters                                   | Returns  |
+|---------------------------|----------------------------------------------|----------|
+| `print(value)`            | Any copy type except `()`                    | `()`     |
+| `idiv(a, b)`              | `number`, `number`                           | `number` |
+
+`print` is the only function whose parameter accepts more than one type.
+
+---
+
+## 10. `match`
+
+**Decision S14: `match` checking.**
+- The scrutinee may be a `number`, `bool`, `str`, enum or content type.
+- Every pattern must have the scrutinee's type. A variant pattern must name a variant of the scrutinee's enum.
+- **Exhaustiveness.** An enum needs every variant, or `_`. A `bool` needs `true` and `false`, or `_`. Every other type needs `_`.
+- **Unreachable arms are errors:** any arm after `_`, and an arm whose pattern repeats an earlier one.
+
+---
+
+## 11. Diagnostics and implementation notes
+
+**Decision S15: report every error.** The checker reports all errors it finds, sorted by position, each with a span and a message. An expression whose type can't be determined gets an internal error type. That type is compatible with everything, so one mistake doesn't cascade into many. There are no warnings in v1.
+
+**Decision S16: `public` has no effect** until there are modules (DOCS §11.4). It is accepted and recorded.
+
+**Side tables are keyed by node identity.** AST nodes are frozen dataclasses whose spans don't take part in equality, so two `Name("x")` nodes in different places compare and hash equal. Every table the checker produces, such as resolved names and expression types, is therefore keyed by node identity (`id(node)`), never by the node itself. IR lowering (TODO §5) reads these tables the same way.
+
+---
+
+## 12. Decisions to review
+
+| #   | Topic                       | Default chosen |
+|-----|-----------------------------|----------------|
+| S1  | Namespaces                  | Separate namespaces for types, functions and values; the grammar position decides |
+| S2  | Top-level bindings          | Not visible inside functions; pass them by reference |
+| S3  | Mindustry types             | `Item`, `Liquid`, `UnitType`, `Block`, `Team` for constants; `Unit`, `Building` for run-time references |
+| S4  | Constants table             | Provisional data file: items, liquids, teams, built-in variables. An unknown `@name` is an error |
+| S5  | Equality                    | Same type only; `number`, `bool`, `str`, enums, content. No structs or arrays |
+| S6  | Context rules               | `break`/`continue` in loops; `return` in functions only; `..` only in `for` headers; calls only on function names |
+| S7  | Access through references   | `p.x` and `p[i]` look through reference parameters automatically |
+| S8  | Arrays                      | Initialized whole by `[a, b, c]` or `[e; N]` (copy-type `e`); no implicit zero-fill; `for` copies elements |
+| S9  | Mutability                  | `let mut`; parameters immutable; writing through needs `&mut` |
+| S10 | Definite assignment         | Rust rules; `let x: T;` assigned once on each path; loops counted conservatively |
+| S11 | References                  | `&e` only as call arguments; reference types only as parameter types |
+| S12 | Copy vs move                | Scalars, `str`, enums, content and run-time references copy; structs and arrays move |
+| S13 | Built-ins                   | `print`, `idiv` |
+| S14 | `match`                     | Exhaustive; duplicate or unreachable arms are errors |
+| S15 | Diagnostics                 | All errors, sorted by position, with cascades suppressed |
+| S16 | `public`                    | Accepted, no effect until modules exist |
+
+Not decisions, because DOCS.md specifies them:
+
+- Lexical scopes and shadowing (DOCS §5.1).
+- Calls by name only, with no function values (DOCS §2.1).
+- Call-graph cycle detection, and the error for `inline` on a recursive function (DOCS §7.3).
