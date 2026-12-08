@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from mist.ir.nodes import Block, Const, Edge, Elem, Function, Operand, Value
+from mist.ir.nodes import Block, Const, CopyArray, Edge, Elem, Function, Operand, Value
 
 
 def predecessors(f: Function) -> dict[Block, list[Block]]:
@@ -97,13 +97,10 @@ def remove_trivial_params(f: Function) -> bool:
     return any_change
 
 
-def known_in_bounds(i: Elem) -> bool:
-    """Whether an ``elem``'s indices are known to be in range, so it can't
-    stop the program (IR.md §4.2): it is marked unchecked, or each index is
-    a constant or a value whose range is in range once truncated."""
-    if not i.checked:
-        return True
-    for index, size in zip(i.indices, i.array.dims, strict=True):
+def indices_in_bounds(indices: list[Operand], dims: tuple[int, ...]) -> bool:
+    """Whether each index is known to be in range of its dimension once
+    truncated: a constant, or a value whose range is in range."""
+    for index, size in zip(indices, dims, strict=False):
         if isinstance(index, Const) and isinstance(index.value, (int, float)):
             if not 0 <= int(index.value) < size:
                 return False
@@ -113,3 +110,18 @@ def known_in_bounds(i: Elem) -> bool:
         else:
             return False
     return True
+
+
+def copy_in_bounds(i: CopyArray) -> bool:
+    """Whether a ``copy_array``'s leading indices are known to be in range,
+    so it can't stop the program (IR.md §4.3)."""
+    return indices_in_bounds(i.dest_indices, i.dest.dims) and indices_in_bounds(
+        i.src_indices, i.src.dims
+    )
+
+
+def known_in_bounds(i: Elem) -> bool:
+    """Whether an ``elem``'s indices are known to be in range, so it can't
+    stop the program (IR.md §4.2): it is marked unchecked, or each index is
+    a constant or a value whose range is in range once truncated."""
+    return not i.checked or indices_in_bounds(i.indices, i.array.dims)

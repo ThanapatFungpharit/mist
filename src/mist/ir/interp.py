@@ -294,6 +294,10 @@ class _Interpreter:
             case CopyArray(dest=d, dest_indices=di, src=s, src_indices=si):
                 dk = tuple(math.trunc(_num(self.get(i, frame))) for i in di)
                 sk = tuple(math.trunc(_num(self.get(i, frame))) for i in si)
+                # Leading indices are checked like an elem's (IR.md §4.3).
+                for key, dims in ((dk, d.dims), (sk, s.dims)):
+                    if not all(0 <= k < n for k, n in zip(key, dims, strict=False)):
+                        raise Stopped
                 dst, src = self.storage(d, frame), self.storage(s, frame)
                 snapshot = dict(src)
                 for key in [k for k in dst if k[: len(dk)] == dk]:

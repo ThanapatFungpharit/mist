@@ -31,7 +31,7 @@ from mist.ir.nodes import (
     Value,
 )
 from mist.opt.dom import Dominators, loops
-from mist.opt.util import known_in_bounds
+from mist.opt.util import copy_in_bounds, known_in_bounds
 
 
 @dataclass(frozen=True)
@@ -81,6 +81,8 @@ def _summarize(f: Function, summaries: dict[str, Summary]) -> Summary:
                         unknown_store = True
                 case CopyArray(dest=d):
                     written.add(d)
+                    if not copy_in_bounds(i):
+                        may_stop = True
                 case Call():
                     written.update(written_arrays(i, summaries))
                     if summaries.get(i.function, UNKNOWN).may_stop:
