@@ -90,6 +90,8 @@ Storage selection (TODO §7) later rewrites each `elem` for the array's chosen s
 | Memory Cell or Bank   | A **memory address**: block plus a numeric offset (`k·i + j`, DOCS §5.5 sharing) |
 | Dynamically keyed     | A **dynamic key**: `lookup` then `sensor @name`, computed once            |
 
+STORAGE.md M3 specifies the result: `elem` becomes a `check` per unproven index and a `slot`, `address` or `key`.
+
 So one `elem` serves both the read and the write of `a[i] += 1`, and of a `&mut a[i]` argument copied in and out of a call (§6). The key is computed once in both cases, as DOCS §7.3 requires.
 
 ### 4.1 Aliasing
