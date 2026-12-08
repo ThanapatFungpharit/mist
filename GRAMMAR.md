@@ -156,6 +156,8 @@ type_arg = type | NUMBER ;
 
 Examples: `number`, `&mut number`, `Array<number, 4>`, `Position`, `()`. The `<` and `>` in a type are never read as comparisons, because types appear only after `:` or `->`, or as type arguments.
 
+When the parser expects the `>` that closes type arguments and finds the token `>>` or `>=`, it takes the first `>` from it and leaves the rest (`>` or `=`). So `Array<Array<number, 2>>` and `let v: Array<number, 4>= x;` parse, even though the lexer produces a single `>>` or `>=` token (§1.5).
+
 ---
 
 ## 5. Statements and blocks
@@ -270,6 +272,8 @@ path = IDENT [ "::" IDENT ] ;
 ```
 
 `power = postfix [ "**" unary ]` gives `**` its right associativity: the right operand is a `unary`, which can contain another `**`.
+
+In prefix position (where `unary` expects an operator), the token `**` means two dereferences: `**p` is `*(*p)`. The lexer produces `**` as one token (§1.5), so the parser splits it there.
 
 - **Calls** are allowed only on a plain function name (DOCS §2.1: no function values). The parser accepts `postfix call_args` generally, and name resolution (TODO §4) rejects calls on anything but a function name. Built-ins such as `print` are called the same way.
 - **Decision D12: enum variants.** They are written `State::Idle`, both in expressions and in patterns. `::` cannot be confused with field access, and it leaves room for module paths later (DOCS §11.4).
