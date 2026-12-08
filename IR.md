@@ -59,7 +59,8 @@ Array elements are not SSA values. They live in arrays (§4) and are read and wr
 **Operands.** An instruction operand is either:
 
 - a **constant**: a number, a string, `null`, a content or team constant (`@copper`) or a built-in (`@this`, `@unit`, …); or
-- an **SSA value**.
+- an **SSA value**; or
+- `undef`, where a block parameter has an incoming path on which the source assigned nothing. Definite assignment (SEMANTICS S10) guarantees an `undef` is never read.
 
 ---
 
@@ -67,8 +68,9 @@ Array elements are not SSA values. They live in arrays (§4) and are read and wr
 
 **Decision I4: arrays are abstract objects, accessed through a selected element.**
 
-- Each array-typed binding, temporary or parameter becomes an **array object** with an element type (an IR scalar type) and a length. Array objects are not SSA values. They are storage, read and written by instructions.
-- An array of structs becomes one array per field, all of the same length. An array of arrays is flattened: `Array<Array<T, M>, N>` is one array of length `N·M`, and `a[i][j]` selects element `i·M + j`.
+- Each array-typed binding, temporary or parameter becomes an **array object** with an element type (an IR scalar type) and one or more dimensions. Array objects are not SSA values. They are storage, read and written by instructions.
+- An array of structs becomes one array per field, all of the same length. An array of arrays becomes one **multi-dimensional** array: `Array<Array<T, M>, N>` has dimensions `(N, M)`, and `a[i][j]` is `elem a, i, j`, with one index per dimension. Keeping the indices separate lets each one be truncated and bounds-checked on its own (§4.2), so `a[0][M]` can't silently reach `a[1][0]`. Storage selection linearizes them to `i·M + j`.
+- A sub-array such as `a[i]` (fewer indices than dimensions) is not an element. It can only be copied whole, with `copy_array` (§4.3), as in `a[i] = row;`. `elem` always takes one index per dimension.
 
 Element access is split into **selecting** an element and **using** it:
 
@@ -105,14 +107,14 @@ Optimizations such as load/store elimination (TODO §6) need to know when two ac
 `elem a, i` is defined only for an index in range. Its precise meaning:
 
 - The index is a `number`. It is **truncated toward zero** to an integer before use, which is what MLOG's `read` and `write` do with a fractional memory address. Every storage strategy must give the same answer, so a strategy that selects among variables, or derives a key with `lookup`, applies the same truncation.
-- After truncation, the index must be in `0 ≤ i < N`.
+- After truncation, each index must be in `0 ≤ i < N` for its dimension.
 - **Constant indices are checked by the checker** (SEMANTICS §3.7). An out-of-range constant index never reaches the IR.
 - **Other indices get a run-time check** where needed. If range analysis (§7) can't prove the index is in range, lowering to MLOG inserts a test before the access that executes `stop` when it fails. This matches the stack-overflow rule in DOCS §7.3: the failure is visible instead of reading or writing some other variable or memory slot. The check is attached to `elem`, so it runs once even when the element is both read and written.
 - `for x in arr` and other compiler-generated indices carry a range that proves them in bounds, so they never need the check.
 
 ### 4.3 Whole-array operations
 
-- `copy_array dst, src` copies every element. Lowering emits it for an array assignment or move. The optimizer can remove it by making `dst` and `src` the same object when `src` is dead afterwards, as it is after a move.
+- `copy_array dst[i…], src[j…]` copies every element of a whole array, or of the sub-array selected by leading indices. Lowering emits it for an array assignment or move. The optimizer can remove it by making `dst` and `src` the same object when `src` is dead afterwards, as it is after a move.
 - An array literal `[a, b, c]` becomes one `elem` and `store` per element, with constant indices. `[v; N]` does the same with the same value.
 
 ---
@@ -127,7 +129,7 @@ Optimizations such as load/store elimination (TODO §6) need to know when two ac
 | `v = op x, y`                | A pure operation. The operators are MLOG's `op` set (`add`, `idiv`, `equal`, `land`, `shl`, …), so code generation maps each to one `op` instruction. |
 | `e = elem a, i`              | Select an array element (§4).                                                |
 | `v = load e` / `store e, v`  | Read or write a selected element.                                            |
-| `copy_array dst, src`        | Copy a whole array.                                                          |
+| `copy_array dst[i…], src[j…]`| Copy a whole array or a sub-array.                                           |
 | `v1, … = call f(x1, …)`      | Call a function (§6).                                                        |
 | `v1, … = mindustry …`        | A Mindustry operation (§6).                                                  |
 

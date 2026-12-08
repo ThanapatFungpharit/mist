@@ -50,11 +50,11 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [x] Report an error for `inline` on a recursive function (§7.3).
 
 ## 5. Intermediate Representation (§7.2)
-- [ ] Define an IR independent of MLOG instruction sequences.
+- [x] Define an IR independent of MLOG instruction sequences.
 - [ ] Distinguish values, addresses, memory operands, processor-variable operands, dynamic keys, control flow, and Mindustry operations.
-- [ ] Represent optimization metadata (numeric ranges).
-- [ ] Model a dynamically keyed element access as one logical operation, so the key is not separated from its index (§5.5 "Important indexing detail").
-- [ ] Lower AST to IR.
+- [x] Represent optimization metadata (numeric ranges).
+- [x] Model a dynamically keyed element access as one logical operation, so the key is not separated from its index (§5.5 "Important indexing detail").
+- [x] Lower AST to IR.
 
 ## 6. Optimization (§8)
 - [ ] Constant folding and propagation.
