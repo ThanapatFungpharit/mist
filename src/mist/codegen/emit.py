@@ -150,6 +150,9 @@ class Output:
     """Lines per function (the entry function is ``""``), plus
     ``"(declarations)"`` and ``"(stop)"`` when present."""
     inlined: dict[str, tuple[int, int]] = field(default_factory=dict)
+    resources: list[str] = field(default_factory=list)
+    """What the program needs besides instructions: memory blocks, content
+    categories for keyed arrays, the stack."""
 
     @property
     def text(self) -> str:
@@ -167,6 +170,7 @@ class Output:
             rows.append(
                 f"  inlined {name}: {sites} call site(s), {size} IR instructions"
             )
+        rows += [f"  {r}" for r in self.resources]
         return "\n".join(rows)
 
 
@@ -627,6 +631,29 @@ def _declarations(program: Program) -> list[Instruction]:
     return out
 
 
+def _resources(program: Program) -> list[str]:
+    storage = program.storage
+    assert storage is not None
+    out = [
+        f"memory block {b} ({n} numbers) for arrays" for b, n in storage.memory.items()
+    ]
+    out += [
+        f"content category {c} for keyed arrays" for c in sorted(storage.categories)
+    ]
+    if storage.declared:
+        out.append(f"{len(storage.declared)} keyed names declared")
+    stack = program.stack
+    if stack is not None:
+        match stack.layout:
+            case Memory(block=blk):
+                out.append(f"stack in memory block {blk}, {stack.capacity} slots")
+            case Keyed(category=c):
+                out.append(
+                    f"stack keyed in content category {c}, {stack.capacity} slots"
+                )
+    return out
+
+
 def _reachable(program: Program) -> list[Function]:
     graph = call_graph(program)
     seen = {""}
@@ -687,7 +714,7 @@ def generate(
     if declarations and declare_unreached:
         em.out.extend(declarations)
         sizes["(declarations)"] = len(declarations)
-    output = Output(_resolve(em.out), sizes, dict(program.inlined))
+    output = Output(_resolve(em.out), sizes, dict(program.inlined), _resources(program))
     for i in output.instructions:
         i.to_mlog()  # final validation: every operand serializes
     if check_limit and output.lines > LIMIT:

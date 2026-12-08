@@ -92,18 +92,27 @@ class Emulator:
             self.memory[name] = [0.0] * size
         return self.memory[name]
 
-    def run(self, steps: int = 2_000_000) -> Outcome:
+    def run(self, steps: int = 2_000_000, runs: int = 1) -> Outcome:
+        """Run from line 0. MLOG starts the program over at ``end`` or past
+        the last line, keeping every variable: with ``runs``, that many runs
+        happen before the outcome is ``"end"``."""
         self.counter = 0
         while True:
             if self.counter >= len(self.lines):
-                return Outcome(self.printed, "end")
+                runs -= 1
+                if runs == 0:
+                    return Outcome(self.printed, "end")
+                self.counter = 0
             steps -= 1
             if steps < 0:
                 return Outcome(self.printed, "timeout")
             line = self.lines[self.counter]
             self.counter += 1
             ending = self.execute(line)
-            if ending:
+            if ending == "end" and runs > 1:
+                runs -= 1
+                self.counter = 0
+            elif ending:
                 return Outcome(self.printed, ending)
 
     def execute(self, t: list[str]) -> str | None:
@@ -168,6 +177,7 @@ class Emulator:
             cells[k] = value if value is None and self.keeps_null else _num(value)
 
 
-def emulate(text: str, steps: int = 2_000_000, **options) -> Outcome:
-    """Run ``text`` once, from line 0 until it ends, stops or times out."""
-    return Emulator(text, **options).run(steps)
+def emulate(text: str, steps: int = 2_000_000, runs: int = 1, **options) -> Outcome:
+    """Run ``text`` from line 0 until it ends ``runs`` times, stops or times
+    out."""
+    return Emulator(text, **options).run(steps, runs)
