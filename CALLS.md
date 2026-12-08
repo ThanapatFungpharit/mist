@@ -1,0 +1,109 @@
+# Mist — Call Lowering
+
+This document specifies call lowering (TODO §8, DOCS.md §7.3): which calls are inlined, how the rest are marked for code generation, and how recursive calls keep the values they still need. It sits between optimization (OPTIMIZE.md), storage selection (STORAGE.md) and code generation.
+
+DOCS.md stays the source of truth for intent. Where it leaves something open, this document proposes a default marked **Decision C*n***. All decisions are listed in §8 for review.
+
+---
+
+## 1. Where call lowering runs
+
+**Decision C1: call lowering runs in two steps, around storage selection.**
+
+1. **Before storage selection: inlining** (§3) and **recursive tail calls as loops** (§4). Both are IR-to-IR transformations, and the optimizer runs again afterwards. An inlined body is optimized together with its call site: constant arguments fold into it (DOCS §7.3), and arrays it takes by reference become the caller's arrays before storage is chosen.
+2. **After storage selection: planning** (§5, §6). Every call that is left is marked with its strategy, tail calls are marked, and each call that can re-enter an active function gets explicit `save` and `restore` instructions around it. The stack these use is laid out like an array (STORAGE.md), in storage that storage selection has left free.
+
+Code generation then emits each call from its marks: argument copies into the callee's frame, the return address, the jump, and `set @counter` to return (DOCS §7.3).
+
+---
+
+## 2. The call graph
+
+The call graph has an edge from each function to each function it calls. A function is **recursive** if it is on a cycle, including mutual recursion and a function that calls itself. The cycles are the graph's strongly connected components (Tarjan's algorithm), so two functions are in the same cycle exactly when they are in the same component.
+
+The entry function is never called, so it is never recursive.
+
+---
+
+## 3. Inlining
+
+**Decision C2: inline in two cases, callees first.**
+
+- A function marked `inline` is inlined at every call site. The checker already reports `inline` on a recursive function (SEMANTICS.md).
+- Any other non-recursive function is inlined at every call site when that is no worse in size (DOCS §7.3 step 3). With `B` the size of the body, `p` the argument copies of a call and `k` the number of call sites:
+
+  $$k \cdot B \leq B + 1 + k \cdot (p + 2)$$
+
+  `B` counts the IR instructions and terminators of the body, an estimate of its MLOG size before storage and code generation. `p` counts the scalar arguments: array arguments are passed by layout (STORAGE.md M2) and cost no copy.
+
+Functions are inlined callees first, in a postorder of the call graph, so a body is inlined after its own calls have been. A function that is no longer called after inlining is removed.
+
+**How a call is inlined.** The block with the call is split after the call; the rest becomes a **continuation block** whose parameters are the call's scalar results. The callee's blocks are copied with fresh values. Its scalar parameters become the call's arguments, and its array parameters the caller's arrays, which is the same storage as passing them by reference (IR.md I6). Its local arrays get fresh copies per call site. Each `return` becomes a jump to the continuation, passing the returned values; a returned array is copied into the call's destination array first, and move elimination (STORAGE.md M1) usually merges it away. The caller has world effects if either function had them.
+
+---
+
+## 4. Recursive tail calls
+
+**Decision C3: a function's tail calls to itself become a loop.** A call `r = f(args)` in `f`, followed directly by `return r` (the call's results, in order), becomes a jump back to the start of the body with the arguments as the new parameter values. The function's body gets a loop header whose parameters replace the function's parameters. No frame is saved and no return address is pushed: DOCS §7.3, "A recursive call in tail position saves nothing and compiles to a loop."
+
+The function's entry block has no parameters (IR.md I1), so the transformation adds a new entry block that jumps to the old one, which becomes the loop header with fresh parameters standing for the function's parameters.
+
+Only scalars can be rebound this way: arrays are storage, not values. A self-call qualifies only if each of its array arguments is the function's own array parameter in the same position. `f(b, a, n - 1)`, which swaps two array parameters, stays a call.
+
+The results of a call include the final values of its `&mut` scalar arguments, and a `return` ends with the final values of the function's own `&mut` parameters (IR.md I6). The condition "followed by a `return` of its results, in order" compares the whole lists, so a call qualifies only when those line up.
+
+A function whose only recursion was such a call is no longer recursive afterwards.
+
+A tail call to another function is only marked (§5): code generation passes the caller's own return address on (DOCS §7.3, "Tail calls").
+
+---
+
+## 5. Strategies
+
+**Decision C4: every call left after inlining is marked, and call-by-address is the default.**
+
+- A function is either **by address** (non-recursive) or **stack** (recursive). Both use a static frame: fixed variables for its parameters, its values and its return address (DOCS §7.3). The values are named as in STORAGE.md M7, so the frame is the function's `_f<n>_…` names.
+- A call is a **tail call** when it is followed directly by a `return` of its results, in order. Code generation then forwards the caller's return address and jumps, instead of storing a new one.
+
+---
+
+## 6. The stack
+
+A call **re-enters** when its callee is in the same cycle as the caller: the callee may call the caller again, which writes over the caller's static frame. Calls to functions outside the caller's cycle don't re-enter, and need nothing more than call by address.
+
+**Decision C5: save exactly the values live after a re-entering call, and the return address.**
+
+- Around each re-entering call, `save v1, …` before it pushes the caller's values that are live after the call (not counting the call's results), and `restore v1, …` after it pops them back into the same variables. The return address is saved too, unless the call is a tail call. Liveness is the one used for names (STORAGE.md M7), where using an element reference keeps its offset or key live: an element of a memory or keyed array used after the call has its offset or key saved.
+- `save` and `restore` are the only instructions that break SSA: `restore` writes values that are already defined. They are added last, after all optimization, and the optimizer must not run afterwards.
+- Each saved value costs about two instructions per push and per pop (DOCS §7.3).
+
+**Decision C6: the stack lives in a memory block given by `--stack`, or in keyed variables.**
+
+- If every saved value is a number that can't be `null` (a range, a `bool` or an enum, as for memory in STORAGE.md §5.2) and `--stack cell1` names a block, the stack is that block.
+- **Whether memory keeps `null`** (STORAGE.md §8.4) is one compiler option, shared by array storage and the stack. Its default is the safe answer, that memory might not keep it. Set, the non-`null` rule goes for both, and any `number` can be saved in memory. Most recursion saves a parameter, which has no range, so **until §8.4 is confirmed, most recursive programs get a keyed stack**, with at most as many slots as a content category has entries (22 items in the seeded table). The block must not also be one of the `--memory` blocks. Return addresses are numbers and always fit.
+- Otherwise the stack is keyed (DOCS §7.3: "Dynamically keyed processor variables … since memory blocks store numbers only") in a content category that no keyed array uses.
+- When neither is possible, compilation fails with an error that names the recursive functions (DOCS §7.3).
+- **Overflow.** Every `save` checks that the stack has room for what it pushes and executes `stop` when it doesn't (DOCS §7.3, "Overflow"). Proving the depth bounded, which would remove the check, is left open: no bound is proved yet.
+
+Arrays local to a recursive function still can't be stored (STORAGE.md §3). Saving a whole array per call is left open.
+
+---
+
+## 7. Checking it
+
+The reference interpreter (IR.md §8) can run a program **with static frames**: every value lives in its named variable (STORAGE.md M7) in **one set of variables for the whole program**, shared by every call, as in MLOG, instead of one set per call. A recursive call then writes over its caller's frame, exactly as it would in game, unless `save` and `restore` put the live values back. `save` and `restore` use a stack of the planned capacity, and a full stack stops the program. The tests run every program after inlining, storage selection and planning, with static frames, and require the same output as before optimization.
+
+**For code generation.** Copying arguments into the callee's frame is a parallel copy, as the copies on a jump's edge are (STORAGE.md M7): `f(b, a)` called from inside `f` with its own parameters swapped must not write `a` before reading it. The interpreter reads every argument before writing any parameter, so it can't catch a code generator that gets this wrong.
+
+---
+
+## 8. Decisions to review
+
+| #  | Topic                  | Proposal                                                                     |
+|----|------------------------|------------------------------------------------------------------------------|
+| C1 | Order                  | Inline and turn recursive tail calls into loops before storage selection; plan strategies and the stack after it |
+| C2 | Inlining               | `inline` functions always; others when `k·B ≤ B + 1 + k·(p + 2)`, `B` in IR instructions, `p` scalar arguments only; callees first |
+| C3 | Recursive tail calls   | A self-call followed by `return` of its results becomes a loop               |
+| C4 | Strategies             | By address for non-recursive functions, stack for recursive ones; tail calls marked for return-address forwarding |
+| C5 | Saving                 | Around each call into the caller's own cycle, save the values live after it and the return address; `save`/`restore` added last |
+| C6 | Stack storage          | `--stack` block when every saved value is a non-`null` number (any number once memory is known to keep `null`), else keyed in a free category; error naming the recursive functions otherwise; every push checked |
