@@ -1,0 +1,242 @@
+"""Code generation (CODEGEN.md)."""
+
+import re
+
+import pytest
+from test_behavior import PROGRAMS
+from test_ir import VALID
+from test_storage import CONFIGS
+
+from mist.calls import plan_calls, prepare_calls
+from mist.codegen import LIMIT, CodegenError, emulate, generate
+from mist.codegen.emit import _Emitter
+from mist.instructions.operands import Var
+from mist.ir import lower_source
+from mist.ir.interp import run
+from mist.ir.nodes import Mindustry, Program, Symbol
+from mist.opt import optimize
+from mist.semantics.types import NUMBER
+from mist.storage import Options, select_storage
+from mist.storage.names import name_values
+
+STACK = (Options(memory=("cell1",), memory_keeps_null=True), "bank1")
+SETUPS = [(o, None) for o in CONFIGS] + [STACK]
+
+
+def planned(source: str, options: Options | None = None, stack=None) -> Program:
+    """Through every stage before code generation. Labels start with ``_l``
+    and are never emitted."""
+    options = options or Options()
+    program = lower_source(source)
+    optimize(program)
+    prepare_calls(program)
+    select_storage(program, options)
+    plan_calls(program, stack)
+    return program
+
+
+def builtins(program: Program) -> dict[str, object]:
+    """The interpreter's stand-ins for built-in variables."""
+    found: dict[str, object] = {}
+    for f in [program.main, *program.functions.values()]:
+        for b in f.blocks:
+            for i in b.instrs:
+                if isinstance(i, Mindustry) and i.name == "builtin":
+                    assert isinstance(i.args[0], Symbol)
+                    name = i.args[0].name
+                    found[name] = 1.0 if i.dests[0].type == NUMBER else f"<{name}>"
+    return found
+
+
+def emulated(program: Program, text: str):
+    assert program.storage is not None
+    return emulate(
+        text,
+        content=program.storage.content,
+        builtins=builtins(program),
+        keeps_null=program.storage.keeps_null,
+    )
+
+
+def reference(program: Program):
+    names = name_values(program).values
+    return run(program, names=names, static=True, mlog_print=True)
+
+
+def same(got, ref) -> bool:
+    if ref.ending != "timeout":
+        return got == ref
+    n = min(len(got.printed), len(ref.printed))
+    return got.printed[:n] == ref.printed[:n]
+
+
+@pytest.mark.parametrize("setup", range(len(SETUPS)))
+@pytest.mark.parametrize("source", PROGRAMS + VALID)
+def test_generated_mlog_behaves_as_the_planned_program(source, setup):
+    options, stack = SETUPS[setup]
+    program = planned(source, options, stack)
+    output = generate(program)
+    assert output.lines <= LIMIT
+    assert same(emulated(program, output.text), reference(program))
+
+
+@pytest.mark.parametrize("source", PROGRAMS + VALID)
+def test_every_jump_is_a_line_number(source):
+    text = generate(planned(source)).text
+    lines = text.splitlines()
+    for line in lines:
+        assert not line.endswith(":")
+        if line.startswith("jump "):
+            target = int(line.split()[1])
+            assert 0 <= target < len(lines)
+        assert not any(t.startswith("_l") for t in line.split())
+
+
+FIB = (
+    "func fib(n: number) -> number { if n < 2 then { n } else "
+    "{ fib(n - 1) + fib(n - 2) } } print(fib(10));"
+)
+
+
+def test_fib_with_a_memory_stack():
+    program = planned(FIB, *STACK)
+    text = generate(program).text
+    assert "write _ret1 bank1 _sp" in text
+    assert "set @counter _ret1" in text
+    assert emulated(program, text).printed == ["55"]
+
+
+def test_keyed_stack_overflow_stops():
+    program = planned(
+        "func depth(n: number) -> number { if n <= 0 then { 0 } else "
+        "{ 1 + depth(n - 1) } } print(depth(3)); print(depth(200));"
+    )
+    text = generate(program).text
+    assert "lookup item _t0 _sp" in text
+    got = emulated(program, text)
+    assert got.printed == ["3"]
+    assert got.ending == "stop"
+
+
+def test_uncalled_functions_emit_nothing():
+    body = " ".join(f"print(x + {k});" for k in range(10))
+    program = planned(
+        f"func big(x: number) {{ {body} }} func unused() {{ big(1); big(2); big(3); }} "
+        "print(1);"
+    )
+    assert "big" in program.functions
+    output = generate(program)
+    assert set(output.sizes) == {""}
+    assert output.text == "print 1\nend\n"
+
+
+def test_tail_call_forwards_the_return_address():
+    program = planned(
+        "func even(n: number) -> bool { if n == 0 then { true } else { odd(n - 1) } } "
+        "func odd(n: number) -> bool { if n == 0 then { false } else { even(n - 1) } } "
+        "print(even(10)); print(even(7));"
+    )
+    text = generate(program).text
+    assert re.search(r"set _ret\d _ret\d", text)
+    assert "write" not in text
+    assert emulated(program, text).printed == ["1", "0"]
+
+
+def test_parallel_copy_breaks_cycles():
+    em = _Emitter(planned("print(1);"), name_values(planned("print(1);")))
+    a, b, c = Var("a"), Var("b"), Var("c")
+    em.parallel_copy([(a, b), (b, a), (c, a)])
+    text = [i.to_mlog() for i in em.out]  # type: ignore[union-attr]
+    values = {"a": 1, "b": 2, "c": 3, "_t0": None}
+    for line in text:
+        _, d, s = line.split()
+        values[d] = values[s]
+    assert (values["a"], values["b"], values["c"]) == (2, 1, 1)
+
+
+def test_bounds_check_jumps_to_one_stop():
+    program = planned(
+        "let i = @tick; let mut a = [1, 2, 3]; a[i] = 5; print(a[i + 1]);",
+        Options(memory=("cell1",)),
+    )
+    text = generate(program).text
+    lines = text.splitlines()
+    assert lines[-1] == "stop"
+    stops = [ln for ln in lines if ln.startswith(f"jump {len(lines) - 1} ")]
+    assert len(stops) == 4
+    assert emulated(program, text) == reference(program)
+
+
+def test_declarations_come_first_or_after_the_program():
+    source = (
+        "let i = @tick; let mut a = [0; 22]; a[i] = 4; a[i + 20] = 5; "
+        "print(a[i] + a[21]);"
+    )
+    program = planned(source, Options(prefer="keyed"))
+    first = generate(program)
+    assert first.text.startswith("draw triangle copper lead")
+    assert "phase-fabric" in first.text
+    assert first.sizes["(declarations)"] == 4
+    assert emulated(program, first.text).printed == ["9"]
+    program = planned(source, Options(prefer="keyed"))
+    last = generate(program, declare_unreached=True)
+    assert last.text.splitlines()[-1].startswith("draw triangle")
+    assert not last.text.startswith("draw")
+    assert emulated(program, last.text).printed == ["9"]
+
+
+def test_large_constants_are_rejected():
+    program = planned("let x = @tick; print(x * 100000000000000000000);")
+    with pytest.raises(CodegenError, match="can't be written as an MLOG number"):
+        generate(program)
+
+
+def test_fractions_are_plain_decimals():
+    text = generate(planned("let x = @tick; print(x * 0.0000001 + 2.5);")).text
+    assert "0.0000001" in text
+    assert "e-" not in text
+
+
+def test_too_large_a_program_reports_functions_and_inlining():
+    body = " ".join(f"print(x * {k} + @tick);" for k in range(300))
+    calls = " ".join(f"big({k}); helper({k});" for k in range(10))
+    program = planned(
+        f"func big(x: number) {{ {body} }} func helper(x: number) {{ print(x); }} "
+        f"{calls} print(@tick);"
+    )
+    with pytest.raises(CodegenError) as error:
+        generate(program)
+    message = str(error.value)
+    assert f"more than the {LIMIT}" in message
+    assert "big" in message
+    assert "inlined helper: 10 call site(s)" in message
+    output = generate(program, check_limit=False)
+    assert output.lines > LIMIT
+    assert output.sizes["big"] > 100
+
+
+# The command line.
+
+
+def test_cli_compiles_a_file(tmp_path, capsys):
+    from mist import main
+
+    source = tmp_path / "fib.mist"
+    source.write_text(FIB)
+    out = tmp_path / "fib.mlog"
+    assert (
+        main([str(source), "--stack", "bank1", "--memory-keeps-null", "-o", str(out)])
+        == 0
+    )
+    text = out.read_text()
+    assert "write _ret1 bank1 _sp" in text
+    assert emulate(text).printed == ["55"]
+
+
+def test_cli_reports_errors(tmp_path, capsys):
+    from mist import main
+
+    source = tmp_path / "bad.mist"
+    source.write_text("print(x);")
+    assert main([str(source)]) == 1
+    assert "unknown name 'x'" in capsys.readouterr().err

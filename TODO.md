@@ -90,8 +90,8 @@ Spec: [CALLS.md](CALLS.md).
 - [x] Build the call graph and detect cycles (incl. mutual recursion).
 - [x] Inline `inline` functions; handle `return` inside inlined bodies.
 - [x] Auto-inline when `k·B ≤ B + 1 + k·(p + 2)`.
-- [ ] Call by address with static frames (params, locals, result, return address) and `set @counter` returns. Planned and checked with static frames in the interpreter (CALLS.md C4, §7); emitting the MLOG is code generation (§9).
-- [ ] Tail calls: forward the caller's return address. Marked (CALLS.md C4); forwarding is code generation.
+- [x] Call by address with static frames (params, locals, result, return address) and `set @counter` returns (CODEGEN.md §4.1).
+- [x] Tail calls: forward the caller's return address (CODEGEN.md §4.1).
 - [x] Copy-in / copy-out for `&T` / `&mut T` parameters; reuse the computed key for dynamically keyed elements (IR.md I6, STORAGE.md M2).
 - [x] Stack strategy for recursive functions: push/pop only live values; recursive tail calls become loops.
 - [x] Stack storage: memory block via `--stack <block>` for numbers, dynamically keyed variables for non-numbers.
@@ -99,13 +99,15 @@ Spec: [CALLS.md](CALLS.md).
 - [ ] Overflow check with `stop` unless depth is provably bounded. Every push is checked; no depth bound is proved yet.
 
 ## 9. Code Generation & Validation (§7.1 steps 10–12, §7.4)
-- [ ] Resource and instruction-cost analysis.
-- [ ] IR-to-MLOG code generation.
-- [ ] Temporary variable allocation.
-- [ ] Label generation and resolution to line numbers.
-- [ ] Enforce the 1,000-instruction limit; on failure report the largest functions and their inline counts.
-- [ ] Respect target limits from §6 (text/draw buffers, message block, unit binding).
-- [ ] Final validation and MLOG serialization.
+Spec: [CODEGEN.md](CODEGEN.md).
+- [x] Resource and instruction-cost analysis. A size report per function, with inlining (CODEGEN.md G6); no estimate of instructions executed yet.
+- [x] IR-to-MLOG code generation.
+- [x] Temporary variable allocation.
+- [x] Label generation and resolution to line numbers.
+- [x] Enforce the 1,000-instruction limit; on failure report the largest functions and their inline counts.
+- [ ] Respect target limits from §6 (text/draw buffers, message block, unit binding). Needs the operations of §10 (`printflush`, `drawflush`, `ubind`); v1 only has `print`.
+- [x] Final validation and MLOG serialization.
+- [x] The `mist` command: `mist file.mist [-o out.mlog] [--memory cell1 …] [--stack bank1]`.
 
 ## 10. Standard Library / Mindustry Integration (§10)
 - [ ] APIs for unit control, building control, item/liquid handling, radar/locate, displays, sensors, processor communication.

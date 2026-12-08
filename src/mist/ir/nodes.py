@@ -607,6 +607,9 @@ class Program:
     """Each enum's variants, in order: their encoding as numbers (I2)."""
     stack: Stack | None = None
     """Set by call planning when some call re-enters a function."""
+    inlined: dict[str, tuple[int, int]] = field(default_factory=dict)
+    """For each inlined function, its call sites inlined and its size then
+    (CALLS.md C2), for the size report (CODEGEN.md G6)."""
     storage: StorageInfo | None = None
     """Set by storage selection. From then on no ``elem`` is left, and data
     moves only through ``load``, ``store``, ``copy_array`` and layouts
