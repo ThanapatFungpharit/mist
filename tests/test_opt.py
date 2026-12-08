@@ -580,3 +580,17 @@ def test_negative_factor_flips_the_test():
 def test_counter_used_elsewhere_is_not_reduced():
     text = optimized("for i in 0..4 do { print(i * 3); print(i); }")
     assert "mul" in text
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "func f() -> number { let mut i = 0; while i < 10 do { print(i * 3); i += 1; } i }",
+        (
+            "func f(c: bool) -> number { let mut i = 0; while i < 10 do "
+            "{ print(i * 3); i += 1; if c then { return i; } } 0 }"
+        ),
+    ],
+)
+def test_returned_counter_is_not_reduced(source):
+    assert "mul" in optimized(source, "f")

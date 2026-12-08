@@ -183,6 +183,14 @@ PROGRAMS = [
     "for i in 2..7 do { print(i * -2); }",
     "let mut i = 0; while i <= 9 do { print(i * 4); i += 3; }",
     "for i in 0..4 do { print(i * 3); print(i); }",
+    (
+        "func f() -> number { let mut i = 0; while i < 10 do { print(i * 3); i += 1; } i } "
+        "print(f());"
+    ),
+    (
+        "func f(c: bool) -> number { let mut i = 0; while i < 10 do "
+        "{ print(i * 3); i += 1; if c then { return i; } } 0 } print(f(true)); print(f(false));"
+    ),
 ]
 
 
