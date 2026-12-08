@@ -529,6 +529,8 @@ class Function:
     function's ``params`` are defined on entry."""
     world_effects: bool = False
     """Whether the body may read or change world state (§6 exclusivity)."""
+    inline: bool = False
+    """Marked ``inline`` in the source: always inlined (CALLS.md C2)."""
 
     @property
     def entry(self) -> Block:
