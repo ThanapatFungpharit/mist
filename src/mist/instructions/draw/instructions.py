@@ -1,6 +1,6 @@
 from mist.instructions.common import Instruction
 from mist.instructions.draw.model import Draw0, Draw1, Draw2, Draw3, Draw4, Draw5, Draw6
-from mist.instructions.types import Block, Mlog
+from mist.instructions.operands import Building, Mlog, Var, serialize_building
 
 
 class Clear(Draw3):
@@ -231,8 +231,9 @@ class DrawFlush(Instruction):
 
     __slots__ = ("display",)
 
-    def __init__(self, display: Block):
+    def __init__(self, display: Building | Var):
+        serialize_building(display)
         self.display = display
 
     def to_mlog(self) -> Mlog:
-        return f"drawflush {self.display}"
+        return f"drawflush {serialize_building(self.display)}"

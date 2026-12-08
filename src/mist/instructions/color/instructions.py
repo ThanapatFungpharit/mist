@@ -1,6 +1,5 @@
 from mist.instructions.common import Instruction
-from mist.instructions.types import Mlog, Value, Var
-from mist.instructions.utils import serialize_value
+from mist.instructions.operands import Dest, Mlog, Value, serialize, serialize_dest
 
 
 class PackColor(Instruction):
@@ -29,22 +28,21 @@ class PackColor(Instruction):
 
     def __init__(
         self,
-        dest: Var,
+        dest: Dest,
         r: Value,
         g: Value,
         b: Value,
         a: Value,
     ):
+        serialize_dest(dest)
+        for value in (r, g, b, a):
+            serialize(value)
         self.dest = dest
         self.r, self.g, self.b, self.a = r, g, b, a
 
     def to_mlog(self) -> Mlog:
-        return (
-            f"packcolor {self.dest} "
-            f"{serialize_value(self.r)} "
-            f"{serialize_value(self.g)} "
-            f"{serialize_value(self.b)} "
-            f"{serialize_value(self.a)}"
+        return f"packcolor {serialize_dest(self.dest)} " + " ".join(
+            map(serialize, (self.r, self.g, self.b, self.a))
         )
 
 
@@ -68,17 +66,21 @@ class UnpackColor(Instruction):
 
     def __init__(
         self,
-        r: Var,
-        g: Var,
-        b: Var,
-        a: Var,
+        r: Dest,
+        g: Dest,
+        b: Dest,
+        a: Dest,
         color: Value,
     ):
+        for dest in (r, g, b, a):
+            serialize_dest(dest)
+        serialize(color)
         self.r, self.g, self.b, self.a = r, g, b, a
         self.color = color
 
     def to_mlog(self) -> Mlog:
         return (
-            f"unpackcolor {self.r} {self.g} {self.b} {self.a} "
-            f"{serialize_value(self.color)}"
+            "unpackcolor "
+            + " ".join(map(serialize_dest, (self.r, self.g, self.b, self.a)))
+            + f" {serialize(self.color)}"
         )

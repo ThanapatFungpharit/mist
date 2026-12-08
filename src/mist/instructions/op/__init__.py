@@ -21,9 +21,11 @@ from mist.instructions.op.instructions import (
     StrictEqual,
     Sub,
 )
+from mist.instructions.op.model import BinaryOp, Op, UnaryOp
 
 __all__ = (
     "Add",
+    "BinaryOp",
     "BitAnd",
     "BitNot",
     "BitOr",
@@ -39,9 +41,11 @@ __all__ = (
     "Mod",
     "Mul",
     "NotEqual",
+    "Op",
     "Pow",
     "Shl",
     "Shr",
     "StrictEqual",
     "Sub",
+    "UnaryOp",
 )
