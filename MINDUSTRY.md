@@ -25,7 +25,7 @@ link screen = display1;
 
 **Decision W2: an operation is a method of the type it acts on; one with nothing to act on is a function.**
 
-Every operation compiles to the MLOG instruction it names, so its cost stays visible: one instruction for most, plus a `ubind` for a unit operation (§4). The arguments' types are checked as for any call.
+Every operation compiles to the MLOG instruction it names, so its cost stays visible: one instruction each. A unit operation acts on the unit its `ubind` block bound (§4). The arguments' types are checked as for any call.
 
 ### 2.1 Buildings (`Building`)
 
@@ -48,9 +48,9 @@ Every operation compiles to the MLOG instruction it names, so its cost stays vis
 
 ### 2.2 Units (`Unit`)
 
-| Method                                         | MLOG (after `ubind u`)                         | Returns |
+| Method                                         | MLOG (`u` bound by its block, §4)              | Returns |
 |------------------------------------------------|------------------------------------------------|---------|
-| `u.sensor(@p)`                                 | `sensor r u @p` (no `ubind`)                    | §3      |
+| `u.sensor(@p)`                                 | `sensor r u @p` (any unit, bound or not)        | §3      |
 | `u.move(x, y)`                                 | `ucontrol move x y`                            | `()`    |
 | `u.approach(x, y, radius)`                     | `ucontrol approach x y radius`                 | `()`    |
 | `u.pathfind(x, y)`                             | `ucontrol pathfind x y`                        | `()`    |
@@ -76,7 +76,6 @@ Every unit method except `sensor` binds its unit (§4), which changes `@unit`, s
 
 | Function                                 | MLOG                          | Returns |
 |------------------------------------------|-------------------------------|---------|
-| `ubind(t: UnitType)`                     | `ubind t`, then `set r @unit` | `Unit`  |
 | `getlink(i: number)`                     | `getlink r i`                 | `Building` |
 | `wait(seconds: number)`                  | `wait seconds`                | `()`    |
 | `draw_clear(r, g, b)`                    | `draw clear r g b`            | `()`    |
@@ -112,9 +111,25 @@ A `bool` property reads MLOG's 1 or 0, which is how `bool` is encoded (IR.md I2)
 
 ## 4. Binding units
 
-**Decision W5: a unit method binds its unit first.** MLOG's unit instructions act on the one unit bound to the processor (DOCS §6.4). A method on `u` emits `ubind u` before its instruction, so it always acts on `u`, whatever was bound before. Code generation leaves out a `ubind u` when the instruction just before it, in the same block, bound `u` already.
+**Decision W5: a unit is bound for a block.** MLOG's unit instructions act on the one unit bound to the processor (DOCS §6.4). Binding is a block, so where a unit is bound can be read from the source:
 
-`ubind(@poly)` binds the next unit of that type and returns it (MLOG's `@unit`), or `null` when there is none.
+```
+ubind @poly as u release {    // `release`, optional: unbind when the block ends
+    u.move(tx, ty);
+} else {                      // optional: runs when no unit was bound
+    print("no poly");
+}
+u.move(tx, ty);               // error: 'u' is out of scope
+```
+
+- The target is a `UnitType`, which binds the next unit of that type, or a `Unit` value, such as one from `radar`, which binds that unit (§5.2).
+- `ubind` is MLOG's `ubind`, then one `jump` to the `else` (or past the block) when `@unit` is `null`. The body runs only with a unit bound.
+- `release` adds `ucontrol unbind` where the body ends. Without it the unit stays bound to the processor, as MLOG leaves it, but the name `u` ends with the block.
+- A method that controls a unit (every `Unit` method but `sensor`) is allowed only on the innermost block's `u`. A copy (`let v = u; v.stop();`) is an error: `u` is the only name for the bound unit.
+- A function may control a `Unit` parameter, as in `func go_to(u: Unit, x: number, y: number)`. It is then called only inside a block, with that block's `u`, or from another function that passes its own such parameter. A function that controls a parameter cannot have a `ubind` block itself, directly or through a call.
+- Inside a block, nothing may bind another unit: a nested `ubind` block, or a call to a function that has one, directly or through a call, is an error.
+
+Inside its block, `u` is `@unit` in the generated code: no `set u @unit`, and no `ubind` before a method. A unit argument a function only controls is never read, so its copy is left out too.
 
 ---
 
@@ -129,7 +144,7 @@ A `bool` property reads MLOG's 1 or 0, which is how `bool` is encoded (IR.md I2)
 
 The world isn't simulated. The interpreter and the emulator share one **world model** (`mist.world`), fed MLOG instructions: the emulator gives it the generated lines, and the interpreter builds each operation's instruction from the table with the run-time values as operands. Because both go through the instruction layer, a wrong operand order would be wrong in both: that layer's own tests check its shapes against MLOG.
 
-- Each instruction that changes the world is logged as its text with the values of its operands. A unit instruction is logged with the unit bound at that moment, not the `ubind`: code generation leaves repeated `ubind`s out (W5), and the log must not depend on that, but it must show when a unit was left unbound.
+- Each instruction that changes the world is logged as its text with the values of its operands. A unit instruction is logged with the unit bound at that moment, so the log shows which unit acted, and shows a missing `ubind`.
 - Each instruction that reads the world gives a stand-in made from its operands, so different units stay different: `ubind @poly` binds `<poly>`, a radar gives `<radar turret1>`. A number is `1`, a `bool` property `1`, an item `@copper`.
 - `read` and `write` on a memory block use the same memory as arrays do.
 
@@ -159,7 +174,7 @@ The tests compare the logs as well as what was printed.
 - **Unit types**: `@poly`, `@mono` and the other unit types are now `UnitType` constants in `constants.json`, as are the blocks (`Block`). Both match the v8 table read in game (STORAGE.md §8.1).
 - **Bools**: a `bool` sensor lowers to the instruction into a number, then `op notEqual r r 0`, so a `null` unit or building gives `false`. `within` is different: with no unit bound, MLOG leaves its result unchanged. So it is written `set r 0` then `ucontrol within x y radius r`, and its 0 or 1 is a `bool` as is. Variable naming keeps `r` apart from `x`, `y` and `radius`, which `set r 0` would otherwise overwrite before they are read.
 - **`locate`**: `ulocate building <group> <enemy> @copper x y found result`. The ore operand is a placeholder that `building` ignores, and the three outputs other than the building go to temporaries nothing reads.
-- **Binding (W5)**: code generation tracks the variable that names the bound unit. A block with one predecessor starts with that predecessor's binding, unless the edge's copies write the variable; any other block starts with none. While a unit is bound, a read of the variable that names it reads `@unit` instead, and a `set v @unit` that nothing then reads is left out. It forgets the binding at a call, a `save` or a `restore`, after `unbind`, and when an instruction writes that variable. The interpreter binds each unit method's receiver in the world model, so a missing `ubind` shows in the log as the wrong unit. A test removes the `ubind`s from generated code and checks that the comparison fails.
+- **Binding (W5)**: the checker enforces the block rules, so a unit method never emits `ubind`: its receiver is the bound unit. A `ubind` block lowers to `u = mindustry ubind(t)`, a branch on `u == null` (`Symbol("null")`, written `null`), the body, and `Unit.unbind(u)` for `release`. Code generation tracks the variable that names the bound unit: a block with one predecessor starts with that predecessor's binding, unless the edge's copies write the variable; any other block starts with none. While a unit is bound, a read of that variable reads `@unit` instead. Once the program is emitted, a `set _vN x` that no line reads is left out, repeatedly: the bind's `set u @unit`, and a unit argument a function only controls. The interpreter asserts that each unit method's receiver is the bound unit. A test removes a `ubind` from generated code and checks that the comparison fails.
 - **Stand-ins** (§5.1): the emulator reads an unassigned name ending in a digit, such as `message1`, as that block, `<message1>`. Generated variables all start with `_`, so the two can't clash. A `sensor` of content reads its `@name`, as before; other properties of content are `null`.
 - **Draw log**: a `draw triangle` whose corners are all `null` or `0` draws nothing, so it isn't logged. That covers the declarations on the first run.
 - **Names**: a value made by `link` gets no `_v` variable (STORAGE.md §7). Code generation writes the block's name wherever it is used, so a recursive call can't overwrite it.
@@ -188,7 +203,7 @@ Unit binding is safe by W5.
 | #  | Topic          | Decision                                                                      |
 |----|----------------|-------------------------------------------------------------------------------|
 | W1 | Links          | `link name = block1;` at the top level, visible in every function, a constant `Building` |
-| W2 | Operations     | Methods on `Building` and `Unit`; functions for `ubind`, `getlink`, `wait` and drawing |
+| W2 | Operations     | Methods on `Building` and `Unit`; functions for `getlink`, `wait` and drawing |
 | W3 | Sensing        | A constant item, liquid or property argument; the property fixes the type    |
 | W4 | Radar, locate  | Built-in enums `Target`, `Sort`, `Group`, constant arguments                  |
-| W5 | Unit binding   | Each unit method binds its unit first; repeated binds in a block are left out |
+| W5 | Unit binding   | `ubind t as u [release] { } [else { }]`; control only on the block's `u` or a function's unit parameter; no binding inside a block |

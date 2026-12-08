@@ -216,6 +216,18 @@ class If(Expr):
 
 
 @_node
+class Bind(Expr):
+    """``ubind target as name [release] { body } [else { otherwise }]``: the
+    body runs with ``name`` bound to the processor (MINDUSTRY.md W5)."""
+
+    target: Expr
+    name: str
+    body: Block
+    otherwise: Block | None = None
+    release: bool = False
+
+
+@_node
 class While(Expr):
     condition: Expr
     body: Block

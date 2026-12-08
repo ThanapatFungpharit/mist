@@ -89,6 +89,10 @@ def sexpr(node: ast.Node) -> str:
         case ast.If(condition=c, then=t, otherwise=o):
             otherwise = "" if o is None else " " + sexpr(o)
             return f"(if {sexpr(c)} {_block(t)}{otherwise})"
+        case ast.Bind(target=t, name=n, body=b, otherwise=o, release=r):
+            rest = f" {_block(o)}" if o is not None else ""
+            mode = "ubind-release" if r else "ubind"
+            return f"({mode} {sexpr(t)} {n} {_block(b)}{rest})"
         case ast.While(condition=c, body=b):
             return f"(while {sexpr(c)} {_block(b)})"
         case ast.Repeat(body=b, condition=c):

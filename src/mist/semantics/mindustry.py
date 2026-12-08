@@ -422,4 +422,7 @@ OPERATIONS: dict[str, Operation] = {op.name: op for op in _TABLE}
 METHODS: dict[tuple[Type, str], Operation] = {
     (op.receiver, op.method): op for op in _TABLE if op.receiver is not None
 }
-FUNCTIONS: dict[str, Operation] = {op.name: op for op in _TABLE if op.receiver is None}
+FUNCTIONS: dict[str, Operation] = {
+    op.name: op for op in _TABLE if op.receiver is None and op.name != "ubind"
+}
+"""Operations called as functions. ``ubind`` is a block (MINDUSTRY.md W5)."""

@@ -70,7 +70,8 @@ class Const:
 
 @dataclass(frozen=True, slots=True)
 class Symbol:
-    """A built-in MLOG constant such as ``@copper`` or ``@this``."""
+    """A built-in MLOG constant such as ``@copper`` or ``@this``. The name
+    ``null`` stands for MLOG's ``null``, written without ``@``."""
 
     name: str
     type: Type

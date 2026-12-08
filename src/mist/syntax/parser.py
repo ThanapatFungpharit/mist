@@ -41,7 +41,7 @@ _LEFT_LEVELS: list[dict[TokenKind, BinaryOp]] = [
     {K.STAR: BinaryOp.MUL, K.SLASH: BinaryOp.DIV, K.PERCENT: BinaryOp.MOD},
 ]
 
-_BLOCK_LIKE_STARTS = {K.LBRACE, K.IF, K.MATCH, K.WHILE, K.FOR}
+_BLOCK_LIKE_STARTS = {K.LBRACE, K.IF, K.MATCH, K.WHILE, K.FOR, K.UBIND}
 
 _ITEM_STARTS = {K.PUBLIC, K.INLINE, K.FUNC, K.STRUCT, K.ENUM, K.LINK}
 
@@ -541,7 +541,29 @@ class Parser:
             return self._match()
         if self._at(K.WHILE):
             return self._while()
+        if self._at(K.UBIND):
+            return self._bind()
         return self._for()
+
+    def _bind(self) -> ast.Bind:
+        start = self._expect(K.UBIND).span
+        target = self._expr()
+        self._expect(K.AS, "after the unit to bind, as in 'ubind @poly as u { … }'")
+        name = self._ident("for the bound unit's name").text
+        release = False
+        if self.tok.kind is K.IDENT and self.tok.text == "release":
+            self._advance()
+            release = True
+        body = self._block()
+        otherwise = self._block() if self._eat(K.ELSE) else None
+        return ast.Bind(
+            target=target,
+            name=name,
+            body=body,
+            otherwise=otherwise,
+            release=release,
+            span=self._span(start),
+        )
 
     def _if(self) -> ast.If:
         start = self._expect(K.IF).span

@@ -36,6 +36,7 @@ from mist.semantics.types import (
     STR,
     UNIT,
     UNIT_REF,
+    UNIT_TYPE,
     ArrayType,
     EnumType,
     ErrorType,
@@ -220,6 +221,24 @@ class _Context:
         self.calls: set[str] = set()
         self.iterated: list[_Place] = []
         """Arrays that enclosing `for` loops iterate over (S17)."""
+        self.bound: Binding | None = None
+        """The unit the enclosing `ubind` block binds (MINDUSTRY.md W5)."""
+        self.binds = False
+        """Whether the body has a `ubind` block."""
+        self.controls: set[str] = set()
+        """Parameters the body controls as its bound unit."""
+
+
+@dataclass(frozen=True)
+class _UnitCall:
+    """A call, as the unit-binding rules see it (MINDUSTRY.md W5)."""
+
+    caller: str
+    """``""`` for the entry point."""
+    callee: str
+    bound: Binding | None
+    args: tuple[Binding | None, ...]
+    span: Span
 
 
 class Checker:
@@ -231,6 +250,10 @@ class Checker:
         self.call_graph: dict[str, set[str]] = {}
         self.links: dict[str, Binding] = {}
         """Links, visible in every function (MINDUSTRY.md W1)."""
+        self.unit_calls: list[_UnitCall] = []
+        self.unbound: set[str] = set()
+        """Names of units whose `ubind` block has ended."""
+        self.unit_bodies: dict[str, _Context] = {}
 
     # Diagnostics.
 
@@ -252,8 +275,10 @@ class Checker:
         for node in self.program.body:
             if isinstance(node, ast.Stmt):
                 self._statement(node)
+        self.unit_bodies[""] = self.ctx
 
         self._check_recursion()
+        self._check_unit_binding()
 
         from mist.semantics.flow import check_flow
 
@@ -449,6 +474,7 @@ class Checker:
             ),
         )
         self.call_graph[node.name] = self.ctx.calls
+        self.unit_bodies[node.name] = self.ctx
 
     def _check_recursion(self) -> None:
         """Find call-graph cycles; `inline` is an error on them (DOCS.md §7.3)."""
@@ -503,6 +529,133 @@ class Checker:
                             sig.node.span,
                         )
         self.result.recursive = frozenset(recursive)
+
+    # Unit binding (MINDUSTRY.md W5).
+
+    def _check_unit_binding(self) -> None:
+        """A function binds if it, or a function it calls, has a `ubind`
+        block. It controls a parameter if it uses it as its bound unit,
+        itself or through a call. Inside a block, nothing may bind; a
+        controlled argument must be the block's unit."""
+        bodies = self.unit_bodies
+        params: dict[str, list[Binding | None]] = {"": []}
+        for name, sig in self.result.functions.items():
+            if sig.node is not None:
+                params[name] = [
+                    self.result.bindings.get(id(p)) for p in sig.node.params
+                ]
+        binds = {name: ctx.binds for name, ctx in bodies.items()}
+        controls: dict[str, set[int]] = {
+            name: {
+                k
+                for k, p in enumerate(params.get(name, []))
+                if p is not None and p.name in ctx.controls
+            }
+            for name, ctx in bodies.items()
+        }
+        changed = True
+        while changed:
+            changed = False
+            for c in self.unit_calls:
+                if c.callee not in bodies or c.caller not in bodies:
+                    continue
+                if binds[c.callee] and not binds[c.caller]:
+                    binds[c.caller] = changed = True
+                if c.bound is not None:
+                    continue
+                for j in controls[c.callee]:
+                    arg = c.args[j] if j < len(c.args) else None
+                    mine = params.get(c.caller, [])
+                    if arg is not None and arg in mine:
+                        k = mine.index(arg)
+                        if k not in controls[c.caller]:
+                            controls[c.caller].add(k)
+                            changed = True
+        for c in self.unit_calls:
+            if c.callee not in bodies:
+                continue
+            if c.bound is not None and binds[c.callee]:
+                self.error(
+                    f"'{c.callee}' binds a unit, which would replace "
+                    f"'{c.bound.name}', bound here",
+                    c.span,
+                )
+            for j in sorted(controls[c.callee]):
+                arg = c.args[j] if j < len(c.args) else None
+                if c.bound is not None and arg is c.bound:
+                    continue
+                if c.bound is None and arg in params.get(c.caller, []):
+                    continue
+                name = params[c.callee][j]
+                self.error(
+                    f"'{c.callee}' controls its unit "
+                    f"'{name.name if name else '?'}': call it inside "
+                    "'ubind … as u { … }' and pass 'u'",
+                    c.span,
+                )
+        for name, sig in self.result.functions.items():
+            if sig.node is not None and controls.get(name) and binds.get(name):
+                self.error(
+                    f"function '{name}' controls the unit it is given, so it "
+                    "can't bind a unit itself",
+                    sig.node.span,
+                )
+
+    def _bind(self, expr: ast.Bind) -> Type:
+        t = self._value(expr.target)
+        if not is_lenient(t) and t not in (UNIT_TYPE, UNIT_REF):
+            self.error(
+                f"'ubind' takes a unit type, such as @poly, or a unit, not {_a(t)}",
+                expr.target.span,
+            )
+        self.ctx.binds = True
+        if self.ctx.bound is not None:
+            self.error(
+                f"'{self.ctx.bound.name}' is already bound here: 'ubind' blocks "
+                "can't be nested",
+                expr.span,
+            )
+        binding = Binding(expr.name, UNIT_REF, "bound", False, False, expr)
+        self.result.bindings[id(expr)] = binding
+        outer = self.ctx.bound
+        self.ctx.bound = binding
+        self.scopes.append({expr.name: binding})
+        self._block(expr.body)
+        self.scopes.pop()
+        self.ctx.bound = outer
+        self.unbound.add(expr.name)
+        if expr.otherwise is not None:
+            self._block(expr.otherwise)
+        return UNIT
+
+    def _controlled(self, receiver: ast.Expr, op: Operation) -> None:
+        """A method that controls a unit needs it bound (MINDUSTRY.md W5)."""
+        binding = (
+            self.result.names.get(id(receiver))
+            if isinstance(receiver, ast.Name)
+            else None
+        )
+        bound = self.ctx.bound
+        if bound is not None and binding is bound:
+            return
+        if (
+            bound is None
+            and isinstance(binding, Binding)
+            and binding.kind == "param"
+            and self.ctx.function is not None
+        ):
+            self.ctx.controls.add(binding.name)
+            return
+        where = (
+            f"'{bound.name}' is the bound unit here"
+            if bound
+            else "no unit is bound here"
+        )
+        self.error(
+            f"'{op.method}' controls a unit, and {where}: write it inside "
+            "'ubind … as u { … }' on 'u'",
+            receiver.span,
+        )
 
     # Scopes (§1.2).
 
@@ -761,6 +914,12 @@ class Checker:
                 f"'{expr.name}' is a function; functions can only be called",
                 expr.span,
             )
+        elif expr.name in self.unbound:
+            self.error(
+                f"'{expr.name}' is out of scope: a unit is bound only inside "
+                "its 'ubind' block",
+                expr.span,
+            )
         else:
             self.error(f"unknown name '{expr.name}'", expr.span)
         return None
@@ -842,6 +1001,8 @@ class Checker:
                 return self._block(expr)
             case ast.If():
                 return self._if(expr)
+            case ast.Bind():
+                return self._bind(expr)
             case ast.While(condition=condition, body=body):
                 self._condition(condition)
                 self._loop_body(body)
@@ -1133,6 +1294,8 @@ class Checker:
                 for arg in expr.args:
                     self._expr(arg)
                 return ERROR
+            if op.binds:
+                self._controlled(callee.target, op)
             return self._operation(expr, op, receiver)
         if (
             isinstance(callee, ast.Name)
@@ -1197,6 +1360,15 @@ class Checker:
                         span,
                     )
                     break
+        if sig.node is not None:
+            caller = self.ctx.function.name if self.ctx.function else ""
+            args = tuple(
+                b if isinstance(b := self.result.names.get(id(a)), Binding) else None
+                for a in expr.args
+            )
+            self.unit_calls.append(
+                _UnitCall(caller, sig.name, self.ctx.bound, args, expr.span)
+            )
         return sig.returns
 
     def _argument(

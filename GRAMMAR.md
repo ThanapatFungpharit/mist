@@ -39,10 +39,10 @@ A lone `_` is the wildcard token `"_"`, not an identifier.
 **Reserved keywords:**
 
 ```text
-and       break     continue  do        else      enum      false
-for       func      if        in        inline    let       match
-mut       not       or        public    repeat    return    struct
-then      true      until     while
+and       as        break     continue  do        else      enum
+false     for       func      if        in        inline    let
+link      match     mut       not       or        public    repeat
+return    struct    then      true      ubind     until     while
 ```
 
 Type names such as `number`, `bool`, `str`, `Item` and `Array` are **not** keywords. They are ordinary identifiers resolved during name resolution (TODO §4).
@@ -178,8 +178,13 @@ assign_stmt = place assign_op expr ;
 assign_op   = "=" | "+=" | "-=" | "*=" | "/=" | "%=" ;
 place       = expr ;   (* checked to be a place expression, below *)
 
-block_like_expr = block | if_expr | match_expr | while_expr | for_expr ;
+block_like_expr = block | if_expr | match_expr | while_expr | for_expr
+                | ubind_expr ;
+
+ubind_expr = "ubind" expr "as" IDENT [ "release" ] block [ "else" block ] ;
 ```
+
+- **`ubind`** binds a unit to the processor for its block (MINDUSTRY.md W5). `release` is not a keyword: it means "release" only in that place. The block's value is `()`.
 
 - **Block value.** The optional trailing `expr` with no `;` is the block's value. Otherwise the block has type `()`. DOCS §2.1. When a block ends with a block-like expression and no `;`, that expression is the block's value.
 - **`let` without `=`** declares a binding with no value yet (DOCS §5.5, `let x: bool;`). Its type annotation is then required. Reading it before assigning it is an error (TODO §4).
@@ -267,7 +272,8 @@ primary = NUMBER | STRING | "true" | "false" | AT_IDENT
         | match_expr
         | while_expr
         | repeat_expr
-        | for_expr ;
+        | for_expr
+        | ubind_expr ;
 
 path = IDENT [ "::" IDENT ] ;
 ```

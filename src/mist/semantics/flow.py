@@ -268,6 +268,16 @@ class _Flow:
                 if otherwise is not None:
                     self.expr(otherwise, consume)
                 self.state = _join(after_then, self.state)
+            case ast.Bind(target=target, body=body, otherwise=otherwise):
+                self.expr(target)
+                before = _copy(self.state)
+                self.declare(self.analysis.bindings.get(id(expr)), assigned=True)
+                self.expr(body, consume=True)
+                after_body = self.state
+                self.state = before
+                if otherwise is not None:
+                    self.expr(otherwise, consume=True)
+                self.state = _join(after_body, self.state)
             case ast.Match(scrutinee=scrutinee, arms=arms):
                 self.expr(scrutinee)
                 before = self.state

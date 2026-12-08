@@ -43,6 +43,7 @@ class TokenKind(StrEnum):
 
     # Keywords.
     AND = "and"
+    AS = "as"
     BREAK = "break"
     CONTINUE = "continue"
     DO = "do"
@@ -65,6 +66,7 @@ class TokenKind(StrEnum):
     RETURN = "return"
     STRUCT = "struct"
     THEN = "then"
+    UBIND = "ubind"
     TRUE = "true"
     UNTIL = "until"
     WHILE = "while"

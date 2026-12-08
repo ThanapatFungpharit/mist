@@ -55,6 +55,7 @@ from mist.semantics.types import (
     NUMBER,
     STR,
     UNIT,
+    UNIT_REF,
     ArrayType,
     EnumType,
     NeverType,
@@ -707,6 +708,9 @@ class _Lowerer:
             case ast.While():
                 self.while_loop(expr)
                 return []
+            case ast.Bind():
+                self.bind_unit(expr)
+                return []
             case ast.Repeat():
                 self.repeat_loop(expr)
                 return []
@@ -876,6 +880,32 @@ class _Lowerer:
         self.b.loops.append(loop)
         self.expr(body)
         self.b.loops.pop()
+
+    def bind_unit(self, expr: ast.Bind) -> None:
+        """``ubind target as u { body } else { otherwise }`` (MINDUSTRY.md
+        W5): bind, then run the body only if a unit was bound."""
+        target = self.scalar(expr.target)
+        binding = self.analysis.bindings[id(expr)]
+        assert isinstance(binding, Binding)
+        unit = Value(UNIT_REF, expr.name)
+        self.emit(Mindustry([unit], "ubind", [target], Effect.WRITES))
+        join = self.new_block()
+        body, otherwise = self.new_block(), self.new_block()
+        self.branch(Cmp.EQUAL, unit, Symbol("null", UNIT_REF), otherwise, body)
+        self.seal(body)
+        self.seal(otherwise)
+        self.b.block = body
+        self.bind(binding, [unit])
+        self.expr(expr.body)
+        if expr.release and self.b.block is not None:
+            self.emit(Mindustry([], "Unit.unbind", [unit], Effect.WRITES))
+        self.to_join(join, [], [])
+        self.b.block = otherwise
+        if expr.otherwise is not None:
+            self.expr(expr.otherwise)
+        self.to_join(join, [], [])
+        self.seal(join)
+        self.b.block = join
 
     def while_loop(self, expr: ast.While) -> None:
         header, body, exit_ = self.new_block(), self.new_block(), self.new_block()
