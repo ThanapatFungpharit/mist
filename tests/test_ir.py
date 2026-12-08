@@ -335,3 +335,9 @@ def test_verifier_rejects_store_to_a_number():
     entry = Block(instrs=[Store(Value(NUMBER), Const(1, NUMBER))], terminator=End())
     with pytest.raises(IRError, match="store to a non-elemref"):
         verify(_program(entry))
+
+
+def test_unary_operators_use_mlog_names():
+    text = function("func f(x: number, b: bool) { print(~x); print(not b); }", "f")
+    assert "= not x.0" in text  # MLOG's bitwise `op not r a 0`
+    assert "= lnot b.1" in text  # logical not, which MLOG lacks

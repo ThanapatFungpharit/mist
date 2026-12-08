@@ -132,9 +132,11 @@ class OpKind(StrEnum):
     BIT_XOR = "xor"
     SHL = "shl"
     SHR = "shr"
-    BIT_NOT = "flip"
-    NOT = "not"
-    """Logical negation of a ``bool``."""
+    BIT_NOT = "not"
+    """Bitwise complement: MLOG's ``op not r a 0``, ``~trunc(a)``."""
+    NOT = "lnot"
+    """Logical negation of a ``bool``. MLOG has no such ``op``; code
+    generation chooses its encoding (I2)."""
 
 
 class Cmp(StrEnum):
