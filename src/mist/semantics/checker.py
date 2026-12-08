@@ -201,6 +201,8 @@ class _Context:
         self.function = function
         self.loop_depth = 0
         self.calls: set[str] = set()
+        self.iterated: list[_Place] = []
+        """Arrays that enclosing `for` loops iterate over (S17)."""
 
 
 class Checker:
@@ -607,6 +609,7 @@ class Checker:
             stmt.target, write=True, direct=stmt.op is AssignOp.ASSIGN
         )
         value_type = self._value(stmt.value)
+        self._check_not_iterated(stmt.target, "assign to", stmt.target.span)
         if stmt.op is AssignOp.ASSIGN:
             self._expect_type(value_type, target_type, stmt.value.span)
         else:
@@ -1008,7 +1011,14 @@ class Checker:
         binding = Binding(expr.var, var_type, "for", False, False, expr)
         self.result.bindings[id(expr)] = binding
         self._declare(binding)
+        iterated = None
+        if not (isinstance(iterable, ast.Binary) and iterable.op is BinaryOp.RANGE):
+            iterated = self._borrowed_place(iterable)
+        if iterated is not None:
+            self.ctx.iterated.append(iterated)
         self._loop_body(expr.body)
+        if iterated is not None:
+            self.ctx.iterated.pop()
         self.scopes.pop()
         return UNIT
 
@@ -1107,6 +1117,8 @@ class Checker:
             place = self._borrowed_place(operand)
             if place is not None:
                 borrows.append((place, mutable, arg.span))
+            if mutable:
+                self._check_not_iterated(operand, "borrow '&mut'", arg.span)
             self._check_argument_type(actual, expected, arg.span)
             return
 
@@ -1116,6 +1128,8 @@ class Checker:
             place = self._borrowed_place(arg)
             if place is not None:
                 borrows.append((place, t.mutable, arg.span))
+            if t.mutable:
+                self._check_not_iterated(arg, "pass '&mut'", arg.span)
             self._check_argument_type(t, expected, arg.span)
             return
         if isinstance(expected, RefType):
@@ -1138,6 +1152,20 @@ class Checker:
             self.error(f"expected {expected}, found {actual}", span)
         elif expected.mutable and not actual.mutable:
             self.error(f"expected {expected}, found {actual}; borrow with '&mut'", span)
+
+    def _check_not_iterated(self, target: ast.Expr, what: str, span: Span) -> None:
+        """A `for` loop's array can't change while it is iterated (S17)."""
+        place = self._borrowed_place(target)
+        if place is None:
+            return
+        for iterated in self.ctx.iterated:
+            if place.overlaps(iterated):
+                self.error(
+                    f"cannot {what} '{iterated.root.name}' or its elements while "
+                    "a 'for' loop iterates over it",
+                    span,
+                )
+                return
 
     def _borrowed_place(self, expr: ast.Expr) -> _Place | None:
         """The binding and path a borrow refers to, for overlap checks."""
