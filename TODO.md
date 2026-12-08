@@ -120,7 +120,7 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [x] Storage-strategy tests.
 - [x] Call-lowering tests (inline, by address, tail calls, stack).
 - [x] Code generation tests.
-- [x] Validate generated MLOG programs (in game or with a simulator). With the emulator (CODEGEN.md §9); the in-game behaviors it assumes are listed in STORAGE.md §8 and CODEGEN.md §9.1.
+- [x] Validate generated MLOG programs (in game or with a simulator). With the emulator (CODEGEN.md §9); the in-game behaviors it assumes are listed in STORAGE.md §8, CODEGEN.md §9.1 and MINDUSTRY.md §5.2.
 
 ## Open Design Decisions (§11)
 - [x] String ownership and representation. v1: DECISIONS.md V1.
