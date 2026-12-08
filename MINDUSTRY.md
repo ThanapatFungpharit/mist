@@ -140,6 +140,20 @@ The tests compare the logs as well as what was printed.
 - `read r processor2 "x"` and `write v processor2 "x"`: does a processor reach another's variables by name?
 - `ubind` on a unit value that came from `radar`: does it bind that unit?
 
+### 5.3 As built
+
+- **Front end**: `link` is a keyword. The checker puts the links in a scope outside every function's, as immutable `Building` bindings of kind `link`; flow analysis treats them as always assigned. A method call is a call whose callee is a field access on a `Building` or `Unit`; any other receiver keeps the old error, "only named functions can be called". Declaring a function named like an operation (`wait`) or an enum named `Target`, `Sort` or `Group` is an error.
+- **Unit types**: `@poly`, `@mono` and the other unit types are now `UnitType` constants in `constants.json`. Like the rest of that table, the list is unconfirmed (STORAGE.md §8.1).
+- **Bools**: a `bool` sensor and `within` lower to the instruction into a number, then `op notEqual r r 0`, so a `null` unit or building gives `false`.
+- **`locate`**: `ulocate building <group> <enemy> @copper x y found result`. The ore operand is a placeholder that `building` ignores, and the three outputs other than the building go to temporaries nothing reads.
+- **Binding (W5)**: code generation tracks the variable that names the bound unit. It forgets it at the start of each block, at a call, a `save` or a `restore`, after `unbind`, and when an instruction writes that variable. The interpreter binds each unit method's receiver in the world model, so a missing `ubind` shows in the log as the wrong unit. A test removes the `ubind`s from generated code and checks that the comparison fails.
+- **Stand-ins** (§5.1): the emulator reads an unassigned name ending in a digit, such as `message1`, as that block, `<message1>`. Generated variables all start with `_`, so the two can't clash. A `sensor` of content reads its `@name`, as before; other properties of content are `null`.
+- **Draw log**: a `draw triangle` whose corners are all `null` or `0` draws nothing, so it isn't logged. That covers the declarations on the first run.
+- **Conflicts (W1)**: storage selection rejects a `--memory` block that the program links, and call planning rejects a linked `--stack` block.
+- **Warnings** (§6): `Output.warnings`, which the `mist` command prints to stderr.
+  - The draw warning follows calls: a loop that calls a function that draws, directly or further down, counts as drawing, and one that calls a function that flushes counts as flushing.
+  - The text count is per block and starts over at a call, so text split across blocks or printed by a callee isn't counted.
+
 ---
 
 ## 6. Target limits

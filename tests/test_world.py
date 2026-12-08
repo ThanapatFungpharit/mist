@@ -9,6 +9,8 @@ from mist.ir.interp import run
 from mist.ir.nodes import Save
 from mist.semantics.checker import check_source
 from mist.semantics.types import BUILDING
+from mist.storage import Options
+from mist.storage.select import StorageError
 from mist.syntax import parse
 from mist.syntax.ast import Link
 from mist.syntax.tokens import MistSyntaxError
@@ -229,3 +231,65 @@ def test_errors(source, message):
 def test_links_are_visible_in_functions():
     source = "link m = message1; func f() { m.printflush(); } f();"
     assert check_source(source).ok
+
+
+def warnings(source: str) -> list[str]:
+    return generate(planned(source)).warnings
+
+
+def test_a_loop_that_draws_without_flushing_is_warned():
+    assert any(
+        "draw buffer" in w
+        for w in warnings(
+            "let mut i = 0; while i < 9 do { draw_rect(i, i, 1, 1); i += 1; }"
+        )
+    )
+
+
+def test_a_loop_that_flushes_is_not_warned():
+    assert warnings(WORLD[6]) == []
+    source = (
+        "link d = display1; func show() { d.drawflush(); } "
+        "let mut i = 0; while i < 9 do { draw_rect(i, i, 1, 1); show(); i += 1; }"
+    )
+    assert warnings(source) == []
+
+
+def test_a_loop_that_draws_through_a_call_is_warned():
+    source = (
+        "func dot(i: number) { draw_rect(i, i, 1, 1); } "
+        "let mut i = 0; while i < 9 do { dot(i); i += 1; }"
+    )
+    assert any("draw buffer" in w for w in warnings(source))
+
+
+def test_long_constant_text_is_warned():
+    long = "x" * 250
+    source = f'link m = message1; print("{long}"); print("{long}"); m.printflush();'
+    assert any("text buffer" in w for w in warnings(source))
+    flushed = (
+        f'link m = message1; print("{long}"); m.printflush(); '
+        f'print("{long}"); m.printflush();'
+    )
+    assert warnings(flushed) == []
+
+
+def test_a_linked_block_cant_hold_arrays_or_the_stack():
+    source = "link c = cell1; let mut a = [0; 70]; a[@tick] = 1; print(a[1]); c.printflush();"
+    with pytest.raises(StorageError, match="linked"):
+        planned(source, Options(memory=("cell1",)))
+    recursive = (
+        "link b = bank1; func f(n: number) -> number { if n <= 0 then { return 0; } "
+        "f(n - 1) + n } print(f(3)); b.printflush();"
+    )
+    with pytest.raises(StorageError, match="linked"):
+        planned(recursive, stack="bank1")
+
+
+def test_the_cli_prints_warnings(tmp_path, capsys):
+    from mist import main
+
+    path = tmp_path / "w.mist"
+    path.write_text("let mut i = 0; while i < 9 do { draw_rect(i, i, 1, 1); i += 1; }")
+    assert main([str(path)]) == 0
+    assert "warning" in capsys.readouterr().err

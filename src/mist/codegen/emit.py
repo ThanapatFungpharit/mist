@@ -143,6 +143,10 @@ _OPS: dict[str, type] = {
 type MValue = MlogOperand | int | float | None
 
 
+DECLARED = Var("_decl")
+"""Set once the keyed declarations have run (MINDUSTRY.md §6)."""
+
+
 @dataclass
 class Output:
     """Generated MLOG and its size report (CODEGEN.md G6)."""
@@ -160,6 +164,8 @@ class Output:
     resources: list[str] = field(default_factory=list)
     """What the program needs besides instructions: memory blocks, content
     categories for keyed arrays, the stack."""
+    warnings: list[str] = field(default_factory=list)
+    """Buffers that may overflow (MINDUSTRY.md §6)."""
 
     @property
     def text(self) -> str:
@@ -736,6 +742,72 @@ def _resources(program: Program) -> list[str]:
     return out
 
 
+DRAW_BUFFER = 256
+TEXT_BUFFER = 400
+
+
+def _warnings(program: Program) -> list[str]:
+    """Buffers the compiler can't always count (MINDUSTRY.md §6)."""
+    functions = [("", program.main), *program.functions.items()]
+    graph = call_graph(program)
+
+    def ops(f: Function) -> set[str]:
+        return {i.name for b in f.blocks for i in b.instrs if isinstance(i, Mindustry)}
+
+    draws = {n: any(o.startswith("draw_") for o in ops(f)) for n, f in functions}
+    flushes = {n: "Building.drawflush" in ops(f) for n, f in functions}
+    for table in (draws, flushes):
+        changed = True
+        while changed:
+            changed = False
+            for n, _ in functions:
+                if not table[n] and any(table[c] for c in graph.edges[n]):
+                    table[n] = changed = True
+
+    out: list[str] = []
+    for name, f in functions:
+        where = f"function '{name}'" if name else "the entry point"
+        for loop in loops(Dominators(f)):
+            names = {
+                i.function if isinstance(i, Call) else i.name
+                for b in loop.blocks
+                for i in b.instrs
+                if isinstance(i, (Call, Mindustry))
+            }
+            drawn = any(n.startswith("draw_") or draws.get(n, False) for n in names)
+            flushed = any(
+                n == "Building.drawflush" or flushes.get(n, False) for n in names
+            )
+            if drawn and not flushed:
+                out.append(
+                    f"{where}: a loop draws without a drawflush; the draw buffer "
+                    f"holds {DRAW_BUFFER} commands"
+                )
+                break
+        for b in f.blocks:
+            printed = 0
+            for i in b.instrs:
+                if isinstance(i, Call) or (
+                    isinstance(i, Mindustry) and i.name == "Building.printflush"
+                ):
+                    printed = 0
+                elif (
+                    isinstance(i, Mindustry)
+                    and i.name == "print"
+                    and isinstance(i.args[0], Const)
+                    and isinstance(i.args[0].value, str)
+                ):
+                    printed += len(i.args[0].value)
+                    if printed > TEXT_BUFFER:
+                        out.append(
+                            f"{where}: more than {TEXT_BUFFER} characters are "
+                            "printed before a printflush; the text buffer holds "
+                            f"{TEXT_BUFFER}"
+                        )
+                        break
+    return out
+
+
 def _reachable(program: Program) -> list[Function]:
     graph = call_graph(program)
     seen = {""}
@@ -779,8 +851,14 @@ def generate(
 
     declarations = _declarations(program)
     if declarations and not declare_unreached:
+        # The first run only: later runs would draw the previous run's
+        # values (MINDUSTRY.md §6).
+        past = em.label("decl")
+        em.out.append(flow.NotEqual(past, DECLARED, 0))
         em.out.extend(declarations)
-        sizes["(declarations)"] = len(declarations)
+        em.out.append(Set(DECLARED, 1))
+        em.out.append(flow.LabelDef(past))
+        sizes["(declarations)"] = len(declarations) + 2
     start = len(em.out)
     executed: dict[str, int] = {}
     em.function(program.main)
@@ -800,7 +878,12 @@ def generate(
         em.out.extend(declarations)
         sizes["(declarations)"] = len(declarations)
     output = Output(
-        _resolve(em.out), sizes, dict(program.inlined), executed, _resources(program)
+        _resolve(em.out),
+        sizes,
+        dict(program.inlined),
+        executed,
+        _resources(program),
+        _warnings(program),
     )
     for i in output.instructions:
         i.to_mlog()  # final validation: every operand serializes
