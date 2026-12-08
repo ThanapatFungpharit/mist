@@ -2,8 +2,8 @@
 
 Instructions are grouped by MLOG category into subpackages. Several names
 repeat across categories (``Print`` in ``draw`` and ``text``; ``Equal``,
-``LessThan``, ... in ``op``, ``flow`` and ``set``), so import them through
-their subpackage::
+``LessThan``, ... in ``op``, ``flow`` and ``set``; ``Stop`` in ``flow``
+and ``unit``), so import them through their subpackage::
 
     from mist.instructions import flow, op
     from mist.instructions.operands import Var
@@ -23,6 +23,7 @@ from mist.instructions import (
     operands,
     set,
     text,
+    unit,
 )
 from mist.instructions.common import Instruction
 
@@ -38,4 +39,5 @@ __all__ = (
     "operands",
     "set",
     "text",
+    "unit",
 )
