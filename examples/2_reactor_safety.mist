@@ -1,0 +1,24 @@
+// Reactor safety controller.
+//
+// Watches one thorium reactor's cryofluid and turns the reactor off while
+// the coolant is too low, so it cannot overheat and explode. A message
+// block shows the state.
+
+link reactor = reactor1;
+link display = message1;
+
+let minimum = 0.5;     // the least fraction of the cryofluid tank to run on
+
+let cryo = reactor.sensor(@cryofluid);
+let fraction = cryo / reactor.sensor(@liquidCapacity);
+let safe = fraction >= minimum;
+reactor.enable(safe);
+
+print("Cryofluid: ");
+print(floor(fraction * 100));
+print("%\n");
+if safe then { print("[green]running"); } else { print("[red]stopped: low cryofluid"); }
+print("\nHeat: ");
+print(floor(reactor.sensor(@heat) * 100));
+print("%");
+display.printflush();

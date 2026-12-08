@@ -1,0 +1,26 @@
+// Automated item transportation.
+//
+// A poly carries one item from the core to a linked container. If it
+// holds anything else, it returns that to the core first.
+
+link box = container1;
+
+let item = @silicon;   // what to carry
+
+// Moves `u` toward a building; true once it is close enough to trade.
+func reach(u: Unit, b: Building) -> bool {
+    u.approach(b.sensor(@x), b.sensor(@y), 2);
+    u.within(b.sensor(@x), b.sensor(@y), 3)
+}
+
+ubind @poly as u {
+    let core = u.locate(Group::Core, false);
+    let carried = u.sensor(@totalItems);
+    if carried == 0 then {
+        if reach(u, core) then { u.item_take(core, item, u.sensor(@itemCapacity)); }
+    } else if u.sensor(@firstItem) != item then {
+        if reach(u, core) then { u.item_drop(core, carried); }
+    } else {
+        if reach(u, box) then { u.item_drop(box, carried); }
+    }
+}

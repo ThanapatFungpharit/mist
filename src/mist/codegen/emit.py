@@ -214,6 +214,9 @@ class _Emitter:
         self.bound: object = None
         """The variable that names the unit ``@unit`` holds, in this block
         (MINDUSTRY.md W5)."""
+        self.binders = _binders(program)
+        """Functions that may bind a unit, themselves or through a call:
+        only a call to one of them changes ``@unit``."""
         self.links: dict[Value, str] = {
             i.dests[0]: str(i.args[0].value)
             for f in [program.main, *program.functions.values()]
@@ -364,7 +367,10 @@ class _Emitter:
             self.temps = 0
             if self.instr(i):
                 return  # a tail call: the rest is never reached
-            if isinstance(i, (Call, Save, Restore)) or (
+            if (
+                isinstance(i, (Save, Restore))
+                or (isinstance(i, Call) and i.function in self.binders)
+            ) or (
                 not isinstance(i, Mindustry)
                 and any(self.named(d) and self.var(d) == self.bound for d in i.defs())
             ):
@@ -466,6 +472,8 @@ class _Emitter:
                 self.emit(_OPS["equal"](dest, a[0], 0))
             case OpKind.BIT_NOT:
                 self.emit(_OPS["not"](dest, a[0]))
+            case _ if len(a) == 1:
+                self.emit(_OPS[kind.value](dest, a[0]))
             case _:
                 self.emit(_OPS[kind.value](dest, a[0], a[1]))
 
@@ -861,6 +869,27 @@ def _reachable(program: Program) -> list[Function]:
                 seen.add(callee)
                 work.append(callee)
     return [f for name, f in program.functions.items() if name in seen]
+
+
+def _binders(program: Program) -> set[str]:
+    """Functions with a ``ubind``, or that call one (MINDUSTRY.md W5)."""
+    graph = call_graph(program)
+    functions = {"": program.main, **program.functions}
+    binders: set[str] = set()
+    changed = True
+    while changed:
+        changed = False
+        for name in graph.postorder:
+            if name in binders or name not in functions:
+                continue
+            if any(c in binders for c in graph.edges.get(name, ())) or any(
+                isinstance(i, Mindustry) and i.name == "ubind"
+                for b in functions[name].blocks
+                for i in b.instrs
+            ):
+                binders.add(name)
+                changed = True
+    return binders
 
 
 def _drop_dead_copies(out: list[Instruction | flow.LabelDef]) -> None:

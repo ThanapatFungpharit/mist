@@ -161,6 +161,20 @@ def _fold_number(kind: OpKind, v: list[float]) -> Constant | None:
                 return None
             a = to_long(v[0])
             return number(_wrap(a << count) if kind is OpKind.SHL else a >> count)
+        # Exact in Java's doubles; trigonometry, `angle`, `len` and `log`
+        # are left to run time (SEMANTICS.md S18).
+        case OpKind.MIN:
+            return number(min(v[0], v[1]))
+        case OpKind.MAX:
+            return number(max(v[0], v[1]))
+        case OpKind.ABS:
+            return number(abs(v[0]))
+        case OpKind.FLOOR:
+            return number(math.floor(v[0]))
+        case OpKind.CEIL:
+            return number(math.ceil(v[0]))
+        case OpKind.SQRT:
+            return number(math.sqrt(v[0])) if v[0] >= 0 else None
     return None
 
 

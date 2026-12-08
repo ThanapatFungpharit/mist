@@ -14,6 +14,7 @@ program, as IR.md §4.2 requires.
 from __future__ import annotations
 
 import math
+import struct
 from dataclasses import dataclass, field
 
 from mist.ir.nodes import (
@@ -208,6 +209,51 @@ def _evaluate(kind: OpKind, a: list[object]) -> object:
             return float(_wrap(_long(a[0]) << (_long(a[1]) % 64)))
         case OpKind.SHR:
             return float(_long(a[0]) >> (_long(a[1]) % 64))
+    return _math(kind, [_num(x) for x in a])
+
+
+def _f32(x: float) -> float:
+    """Java's ``(float) x``."""
+    return struct.unpack("f", struct.pack("f", x))[0]
+
+
+def _math(kind: OpKind, v: list[float]) -> float | None:
+    """MLOG's math ``op``s (LogicOp): angles in degrees; ``angle`` and
+    ``len`` compute in Java floats."""
+    match kind:
+        case OpKind.MIN:
+            return min(v[0], v[1])
+        case OpKind.MAX:
+            return max(v[0], v[1])
+        case OpKind.ANGLE:
+            d = math.degrees(math.atan2(_f32(v[1]), _f32(v[0])))
+            return _f32(d + 360 if d < 0 else d)
+        case OpKind.LEN:
+            return _f32(math.hypot(_f32(v[0]), _f32(v[1])))
+        case OpKind.ABS:
+            return abs(v[0])
+        case OpKind.FLOOR:
+            return float(math.floor(v[0]))
+        case OpKind.CEIL:
+            return float(math.ceil(v[0]))
+        case OpKind.SQRT:
+            return _result(math.sqrt(v[0])) if v[0] >= 0 else None
+        case OpKind.SIN:
+            return math.sin(math.radians(v[0]))
+        case OpKind.COS:
+            return math.cos(math.radians(v[0]))
+        case OpKind.TAN:
+            return _result(math.tan(math.radians(v[0])))
+        case OpKind.ASIN:
+            return math.degrees(math.asin(v[0])) if -1 <= v[0] <= 1 else None
+        case OpKind.ACOS:
+            return math.degrees(math.acos(v[0])) if -1 <= v[0] <= 1 else None
+        case OpKind.ATAN:
+            return math.degrees(math.atan(v[0]))
+        case OpKind.LOG:
+            return math.log(v[0]) if v[0] > 0 else None
+        case OpKind.LOG10:
+            return math.log10(v[0]) if v[0] > 0 else None
     raise AssertionError(kind)
 
 
@@ -382,6 +428,8 @@ class _Interpreter:
                 return float(value)
             case Symbol(name="null"):
                 return None
+            case Symbol(name=name, type=t) if t == NUMBER:
+                return 1.0  # @thisx and the like: a stand-in, as for builtins
             case Symbol(name=name):
                 return f"@{name}"
             case Undef():
@@ -425,7 +473,7 @@ class _Interpreter:
             except ValueError:
                 return None
 
-        names = [Var(f"_d{k}") for k in range(1 + op.temps)]
+        names = [Var(f"_d{k}") for k in range(max(1, len(dests)) + op.temps)]
         if op.binds:
             # The checker made sure a unit method's receiver is the bound
             # unit (MINDUSTRY.md W5).

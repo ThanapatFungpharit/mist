@@ -115,6 +115,13 @@ class World:
                     # The next unit of that type, if there is one.
                     x = f"<{x[1:]}>" if self.units_exist else None
                 self.bound = x
+            case "ucontrol" if t[1] == "getBlock":
+                # The block at a position: a stand-in made from it.
+                if self.bound is not None:
+                    x, y = values(t[2:4])
+                    put(t[4], f"<block {x} {y}>")
+                    put(t[5], f"<building {x} {y}>")
+                    put(t[6], "@stone")
             case "ucontrol" if t[1] == "within":
                 # With no unit, MLOG leaves the result as it was; code
                 # generation sets it to 0 first (MINDUSTRY.md §5.4).
@@ -128,10 +135,13 @@ class World:
             case "radar":
                 put(t[-1], f"<radar {self.target(t[5], get)}>")
             case "ulocate":
-                put(t[5], 1.0)
-                put(t[6], 1.0)
-                put(t[7], 1.0)
-                put(t[8], f"<{t[2]}>")
+                # With no unit, only `found` is set (LExecutor.ULocateI).
+                put(t[7], 0.0 if self.bound is None else 1.0)
+                if self.bound is not None:
+                    put(t[5], 1.0)
+                    put(t[6], 1.0)
+                    if t[1] != "ore":
+                        put(t[8], f"<{t[2] if t[1] == 'building' else t[1]}>")
             case "sensor":
                 thing = get(t[2])
                 prop = t[3] if t[3].startswith("@") else get(t[3])
@@ -144,6 +154,9 @@ class World:
                     put(t[1], thing[1:] if prop == "@name" else None)
                 elif prop == "@dead":
                     put(t[1], 0.0)  # what exists is alive
+                elif prop == "@type":
+                    # A block's or unit's type: its name without the number.
+                    put(t[1], "@" + str(thing).strip("<>").rstrip("0123456789"))
                 elif prop[1:] in PROPERTIES:
                     put(t[1], _STAND_INS[PROPERTIES[prop[1:]]])
                 else:

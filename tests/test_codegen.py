@@ -41,6 +41,9 @@ def builtins(program: Program) -> dict[str, object]:
     for f in [program.main, *program.functions.values()]:
         for b in f.blocks:
             for i in b.instrs:
+                for x in i.uses():
+                    if isinstance(x, Symbol) and x.type == NUMBER:
+                        found[x.name] = 1.0  # @thisx and the like
                 if isinstance(i, Mindustry) and i.name == "builtin":
                     assert isinstance(i.args[0], Symbol)
                     name = i.args[0].name

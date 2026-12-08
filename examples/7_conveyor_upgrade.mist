@@ -1,0 +1,32 @@
+// Automated conveyor upgrading.
+//
+// A poly scans a rectangle of the map, tile by tile, and replaces every
+// copper conveyor with a titanium conveyor facing the same way. The core
+// pays for the titanium conveyors, as for any building.
+
+let left = 10;         // the rectangle to scan, in tiles
+let bottom = 10;
+let width = 20;
+let height = 20;
+let near = 10;         // how close the poly must be to read and build a tile
+let tries = 50;        // give up on a tile after this many checks
+
+ubind @poly as u release {
+    for y in bottom..bottom + height do {
+        for x in left..left + width do {
+            // Fly close enough to the tile.
+            while not u.within(x, y, near) do { u.approach(x, y, near - 2); }
+            let b = u.get_building(x, y);
+            if b.sensor(@type) == @conveyor then {
+                let rotation = b.sensor(@rotation);
+                // Building takes time: ask again until it is done.
+                let mut k = 0;
+                while k < tries and u.get_block(x, y) != @titanium-conveyor do {
+                    u.build(x, y, @titanium-conveyor, rotation);
+                    wait(0.1);
+                    k += 1;
+                }
+            }
+        }
+    }
+}
