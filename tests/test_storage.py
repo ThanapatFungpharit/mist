@@ -395,10 +395,38 @@ def test_names_are_generated_and_reused():
     )
     content = load_table().names()
     for name in names.values.values():
-        assert name.startswith("_f")
+        assert name.startswith("_v")
         assert name not in content
     # a, b, c, d and the result: never more than two live at once.
     assert len(set(color(program.functions["f"]).values())) <= 2
+
+
+def test_functions_that_cant_be_active_together_share_names():
+    from mist.ir.nodes import Value
+    from mist.storage.names import name_values
+
+    program = lower_source(
+        "func a(x: number) { print(x * @tick); print(x); } "
+        "func b(y: number) { print(y * @tick); print(y); } "
+        "func c(z: number) { a(z); b(z + 1); a(z * @tick); b(z * 3); print(z * @tick); } "
+        "c(1); c(@tick); a(4); b(@tick); a(5); b(6);"
+    )
+    optimize(program)
+    select_storage(program)
+    names = name_values(program).values
+
+    def used(name):
+        f = program.functions[name]
+        return {
+            names[v]
+            for b in f.blocks
+            for i in b.instrs
+            for v in [*i.defs(), *i.uses()]
+            if isinstance(v, Value) and v in names
+        } | {names[p] for p in f.params if isinstance(p, Value) and p in names}
+
+    assert used("a") & used("b")  # siblings share
+    assert not used("c") & (used("a") | used("b"))  # c is active during both
 
 
 def test_loop_variables_share_their_parameter_names():

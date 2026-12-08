@@ -48,7 +48,7 @@ Generated names all start with `_` (STORAGE.md M7), and no content name does. Co
 | `_sp`      | The stack pointer                                        |
 | `_t<k>`    | A temporary inside one IR instruction's code (§6)        |
 
-`_f<n>_<k>` and `_a<n>_<k>` (STORAGE.md M7) don't clash with these.
+`_v<k>` and `_a<n>_<k>` (STORAGE.md M7) don't clash with these, and labels (`_l…`) are never emitted.
 
 ---
 

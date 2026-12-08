@@ -134,11 +134,11 @@ DOCS §5.1: source names are never emitted, and storage is reused where safe.
 
 **Decision M7: generated names, reused within a function.**
 
-- **Names** have the form `_f3_7`: an underscore, the function's number, and a slot number. No content name starts with `_`, so no generated name can be a key of a keyed array (DOCS §5.5); no MLOG built-in does either (they start with `@`); and none reads as a number. Scalarized array elements are named `_a2_5`, for element 5 of array 2.
+- **Names** have the form `_v7`: an underscore, `v` and a slot number. No content name starts with `_`, so no generated name can be a key of a keyed array (DOCS §5.5); no MLOG built-in does either (they start with `@`); and none reads as a number. Scalarized array elements are named `_a2_5`, for element 5 of array 2.
 - **Reuse.** Within a function, two SSA values share a name when they are never live at the same time. Values are named in a walk of the dominator tree, each taking the lowest slot not held by a value live at its definition. In SSA this is an optimal coloring of the interference graph, so it uses as few names as the most values live at once.
 - **Coalescing.** A block parameter prefers the name of its incoming arguments, and an argument the name of the parameter it is passed to, so the `set` that leaving SSA puts on the edge disappears (IR.md I1). This is a preference: code generation still emits the copies an edge needs, as one parallel copy.
 - Element references (`elemref` values) get no name. What a `load` or `store` reads at run time is the offset or key operand of the `address` or `key` instruction, which is an ordinary value.
-- **Across functions** names are never reused. The entry function is number 0 and the others follow in order. Two functions can only share names when they can't be active at the same time, which depends on the call graph and the static frames of call lowering (TODO §8).
+- **Across functions** two functions share slots when neither can be active while the other runs: neither can be reached from the other in the call graph. Each function's slots start above those of every function that can be active with it, callers placed before callees, and the functions of a recursive cycle one after another, since each can be active with the others. With static frames (CALLS.md §7) the interpreter checks this, as every value lives in its named variable shared by the whole program.
 
 ### 7.1 Checking it
 
@@ -239,4 +239,4 @@ That linked blocks are named `cell1`, `bank1`, … by their kind, so the capacit
 | M4 | Memory blocks      | Named by `--memory`; capacity from the name; arrays packed at base offsets; numbers, bools and enums only; non-`null` values only until §8.4 |
 | M5 | Keyed storage      | Content tables per game version; `k·i + j` sharing only when categories run out; declarations after the last instruction if §8.3 allows |
 | M6 | Cost model         | Program size first, then executed instructions weighted by loop depth; fail with reasons when nothing fits |
-| M7 | Names              | `_f<function>_<slot>`; SSA values share a slot when never live together; coalescing as a preference; no reuse across functions until TODO §8 |
+| M7 | Names              | `_v<slot>`; SSA values share a slot when never live together; coalescing as a preference; functions that can't be active together share slots |

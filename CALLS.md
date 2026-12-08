@@ -68,7 +68,7 @@ A tail call to another function is only marked (§5): code generation passes the
 
 **Decision C4: every call left after inlining is marked, and call-by-address is the default.**
 
-- A function is either **by address** (non-recursive) or **stack** (recursive). Both use a static frame: fixed variables for its parameters, its values and its return address (DOCS §7.3). The values are named as in STORAGE.md M7, so the frame is the function's `_f<n>_…` names.
+- A function is either **by address** (non-recursive) or **stack** (recursive). Both use a static frame: fixed variables for its parameters, its values and its return address (DOCS §7.3). The values are named as in STORAGE.md M7, so the frame is the function's `_v…` names, which it shares only with functions that can't be active at the same time.
 - A call is a **tail call** when it is followed directly by a `return` of its results, in order. Code generation then forwards the caller's return address and jumps, instead of storing a new one.
 - **Results are passed in shared variables**, one for each result position (`_r0`, `_r1`, …), the same for every function, and read right after the call returns. That is what makes forwarding valid: when `f` tail-calls `g`, `g` returns straight to `f`'s caller, which reads `g`'s results where it expects `f`'s. With a result variable per function (`f_result`), `f`'s caller would read the wrong variable, and a tail call could not be forwarded or skip saving the return address. The interpreter passes results itself, so this rule is checked only by code generation's own tests.
 
