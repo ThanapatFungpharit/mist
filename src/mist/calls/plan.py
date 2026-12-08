@@ -9,6 +9,7 @@ or in keyed variables.
 
 from __future__ import annotations
 
+from mist.calls.bound import unchecked_saves
 from mist.calls.graph import call_graph
 from mist.calls.tail import tail_call
 from mist.ir.nodes import (
@@ -231,4 +232,5 @@ def plan_calls(program: Program, stack: str | None = None) -> Program:
         for i in b.instrs
     ):
         program.stack = _stack(program, saved, stack, saved_arrays)
+        unchecked_saves(program)
     return program

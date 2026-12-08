@@ -585,7 +585,8 @@ class _Emitter:
         assert stack is not None
         sp = Var("_sp")
         self.temps = 1  # _t0 is the keyed stack's key
-        self.to_stop(Cmp.GREATER_THAN, sp, stack.capacity - s.slots)
+        if s.checked:
+            self.to_stop(Cmp.GREATER_THAN, sp, stack.capacity - s.slots)
         for item in self.stack_items(s):
             value = self.read(item)
             target, address = self.stack_place()

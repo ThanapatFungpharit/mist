@@ -447,6 +447,7 @@ class _Interpreter:
                 stack = self.program.stack
                 assert stack is not None, "save without a planned stack"
                 if self.stack_used + instr.slots > stack.capacity:
+                    assert instr.checked, "a save proved to fit overflowed"
                     raise Stopped("overflow")  # the overflow check (CALLS.md C6)
                 saved = [frame.values[v] for v in values]
                 for a in instr.arrays:

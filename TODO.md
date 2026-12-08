@@ -96,7 +96,7 @@ Spec: [CALLS.md](CALLS.md).
 - [x] Stack strategy for recursive functions: push/pop only live values; recursive tail calls become loops.
 - [x] Stack storage: memory block via `--stack <block>` for numbers, dynamically keyed variables for non-numbers.
 - [x] Error naming the recursive functions when a stack is needed but no storage is available.
-- [ ] Overflow check with `stop` unless depth is provably bounded. Every push is checked; no depth bound is proved yet.
+- [x] Overflow check with `stop` unless depth is provably bounded (CALLS.md §6: a decreasing parameter guarded from below).
 
 ## 9. Code Generation & Validation (§7.1 steps 10–12, §7.4)
 Spec: [CODEGEN.md](CODEGEN.md).

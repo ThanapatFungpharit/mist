@@ -130,7 +130,10 @@ def _instr(n: _Names, instr) -> str:
             items = [n.value(v) for v in values]
             items += [f"{n.array(a)}[..]" for a in instr.arrays]
             items += ["@ret"] if ret else []
-            return f"{word} {', '.join(items)}"
+            unchecked = (
+                " unchecked" if isinstance(instr, Save) and not instr.checked else ""
+            )
+            return f"{word} {', '.join(items)}{unchecked}"
         case Call(dests=dests, function=f, args=args):
             call = f"call {f}({n.operands(args)})"
             if instr.tail:
