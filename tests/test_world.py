@@ -442,3 +442,49 @@ def test_a_unit_parameter_costs_no_line():
     lines = output.text.splitlines()
     assert not any(x.startswith("set _v") and x.endswith("@unit") for x in lines)
     assert output.sizes[""] == 14
+
+
+RELEASE_EXITS = [
+    # A return leaves the block.
+    """
+    func f(n: number) {
+        ubind @poly as u release {
+            if n > 0 then { return; }
+            u.move(1, 2);
+        }
+    }
+    f(1); f(0);
+    """,
+    # A break leaves the block; a loop inside it does not.
+    """
+    let mut k = 0;
+    while k < 3 do {
+        k += 1;
+        ubind @poly as u release {
+            for i in 0..2 do { if i == 1 then { break; } u.flag(i); }
+            if k == 2 then { continue; }
+            if k == 3 then { break; }
+            u.stop();
+        }
+    }
+    """,
+]
+
+
+@pytest.mark.parametrize("setup", range(len(SETUPS)))
+@pytest.mark.parametrize("source", RELEASE_EXITS)
+def test_release_unbinds_on_every_exit(source, setup):
+    options, stack = SETUPS[setup]
+    program = planned(source, options, stack)
+    got = emulated(program, generate(program).text)
+    ref = reference(program)
+    assert same(got, ref)
+    unbinds = [x for x in ref.log if x.startswith("ucontrol unbind")]
+    # One unbind per block entered: two calls, three loop turns.
+    assert len(unbinds) == {0: 2, 1: 3}[RELEASE_EXITS.index(source)], ref.log
+
+
+def test_out_of_scope_is_reported_only_in_the_same_body():
+    source = "func f() { ubind @poly as u { u.stop(); } } func g() { print(u); }"
+    (error,) = check_source(source).errors
+    assert "unknown name 'u'" in error.message

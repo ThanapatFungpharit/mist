@@ -59,7 +59,7 @@ This keeps every function's inputs and effects visible at the call site, which t
 | `S` (a struct)  | One value per field                                                    |
 | `E` (an enum)   | One of its variants                                                    |
 
-**Decision S3: Mindustry types.** DOCS §3.2 lists `Item`, `Liquid`, `Unit`, `Team`, `Block` and `Building`. This splits "unit" in two. `UnitType` is a kind of unit, such as `@poly`. `Unit` is a particular unit at run time, such as the result of `ubind` or `radar`. A block type such as `@router` is a `Block`, while a placed block is a `Building`.
+**Decision S3: Mindustry types.** DOCS §3.2 lists `Item`, `Liquid`, `Unit`, `Team`, `Block` and `Building`. This splits "unit" in two. `UnitType` is a kind of unit, such as `@poly`. `Unit` is a particular unit at run time, such as the unit a `ubind` block binds or a result of `radar`. A block type such as `@router` is a `Block`, while a placed block is a `Building`.
 
 There are no implicit conversions between types. `bool` is not a number, and nothing is truthy.
 
