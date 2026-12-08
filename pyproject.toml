@@ -25,16 +25,27 @@ dev = [
 ]
 
 [tool.uvs.scripts]
-lint = "ruff check src/"
-format = "ruff format src/"
+lint = "ruff check src/ tests/"
+format = "ruff format src/ tests/"
+typecheck = "ty check"
+test = "pytest"
 check = [
-    "ruff check src/",
-    "ruff format --check src/",
+    "ruff check src/ tests/",
+    "ruff format --check src/ tests/",
+    "ty check",
+    "pytest -q",
 ]
 fix = [
-    "ruff check --fix src/",
-    "ruff format src/",
+    "ruff check --fix src/ tests/",
+    "ruff format src/ tests/",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# Tests pass deliberately invalid operands to check runtime validation.
+[[tool.ty.overrides]]
+include = ["tests/**"]
+
+[tool.ty.overrides.rules]
+invalid-argument-type = "ignore"
