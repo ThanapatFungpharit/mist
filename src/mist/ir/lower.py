@@ -11,6 +11,7 @@ bindings, by node identity) and only runs on programs without errors.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 from mist.ir.nodes import (
@@ -918,8 +919,10 @@ class _Lowerer:
             and isinstance(start.value, int)
             and isinstance(stop.value, (int, float))
         ):
-            # Seeded range (I8): the counter runs from start to stop.
-            i.range = Range(start.value, max(start.value, stop.value), True)
+            # Seeded range (I8). This is the header's counter, so it includes
+            # the value that ends the loop: the first start + k >= stop.
+            last = start.value + max(0, math.ceil(stop.value - start.value))
+            i.range = Range(start.value, last, True)
         self.branch(Cmp.LESS_THAN, i, stop, body, exit_)
         self.seal(body)
         self.b.block = body
