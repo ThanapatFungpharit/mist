@@ -13,6 +13,7 @@ their subpackage::
 """
 
 from mist.instructions import (
+    block,
     color,
     draw,
     flow,
@@ -27,6 +28,7 @@ from mist.instructions.common import Instruction
 
 __all__ = (
     "Instruction",
+    "block",
     "color",
     "draw",
     "flow",
