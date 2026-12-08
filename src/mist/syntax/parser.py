@@ -57,7 +57,7 @@ class Parser:
         self.tokens = tokens
         self.pos = 0
         # True while parsing a `match` scrutinee, where `Name {` must open the
-        # arms rather than a struct literal (GRAMMAR.md §6.3).
+        # arms rather than a struct literal (GRAMMAR.md §6.4).
         self.no_struct = False
 
     # Token helpers.
@@ -286,7 +286,7 @@ class Parser:
                 return ast.ExprStmt(expr=expr, span=self._span(start))
             if allow_tail and self._at(K.RBRACE):
                 return expr
-            return ast.ExprStmt(expr=expr, span=self._span(start))
+            return ast.ExprStmt(expr=expr, terminated=False, span=self._span(start))
 
         expr = self._expr()
         if self.tok.kind in _ASSIGN_OPS:
@@ -465,6 +465,8 @@ class Parser:
             self._expect(K.RPAREN, "to close the parenthesis")
             self.no_struct = saved
             return inner
+        if kind is K.LBRACKET:
+            return self._array()
         if kind is K.REPEAT:
             return self._repeat()
         if kind in _BLOCK_LIKE_STARTS:
@@ -487,6 +489,31 @@ class Parser:
             self.no_struct = saved
             return ast.StructLit(name=name, fields=fields, span=self._span(first.span))
         return ast.Name(name=name, span=first.span)
+
+    def _array(self) -> ast.ArrayLit | ast.ArrayRepeat:
+        start = self._expect(K.LBRACKET).span
+        saved, self.no_struct = self.no_struct, False
+        if self._at(K.RBRACKET):
+            raise self._error("an array literal needs at least one element")
+        first = self._expr()
+        if self._eat(K.SEMICOLON):
+            count = self._expect(K.NUMBER, "for the array length")
+            if not isinstance(count.value, int) or count.value < 1:
+                raise self._error(
+                    "the array length must be a whole number of at least 1",
+                    count.span,
+                )
+            self._expect(K.RBRACKET, "to close the array literal")
+            self.no_struct = saved
+            return ast.ArrayRepeat(
+                value=first, count=count.value, span=self._span(start)
+            )
+        elements = [first]
+        while self._eat(K.COMMA) and not self._at(K.RBRACKET):
+            elements.append(self._expr())
+        self._expect(K.RBRACKET, "to close the array literal")
+        self.no_struct = saved
+        return ast.ArrayLit(elements=tuple(elements), span=self._span(start))
 
     def _field_init(self) -> ast.FieldInit:
         name = self._ident("for the field name")
