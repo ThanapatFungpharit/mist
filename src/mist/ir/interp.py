@@ -38,7 +38,9 @@ from mist.ir.nodes import (
     Operand,
     OpKind,
     Program,
+    Restore,
     Return,
+    Save,
     Scalar,
     Slot,
     Store,
@@ -218,9 +220,17 @@ def show(x: object) -> str:
 
 class _Interpreter:
     def __init__(
-        self, program: Program, steps: int, names: dict[Value, str] | None = None
+        self,
+        program: Program,
+        steps: int,
+        names: dict[Value, str] | None = None,
+        static: bool = False,
     ):
         self.names = names
+        assert not static or names is not None, "static frames need names"
+        self.shared = _Named(names) if static and names is not None else None
+        self.stack: list[list[object]] = []
+        self.stack_used = 0
         self.program = program
         self.steps = steps
         self.printed: list[str] = []
@@ -228,7 +238,7 @@ class _Interpreter:
         # memory blocks, shared by every function.
         self.physical = program.storage is not None
         self.variables: dict[str, object] = {}
-        self.memory: dict[str, dict[int, float]] = {}
+        self.memory: dict[str, dict[int, float | None]] = {}
 
     def tick(self) -> None:
         self.steps -= 1
@@ -247,7 +257,9 @@ class _Interpreter:
 
     def call(self, f: Function, args: list[object]) -> list[object]:
         frame = _Frame()
-        if self.names is not None:
+        if self.shared is not None:
+            frame.values = self.shared  # type: ignore[assignment]
+        elif self.names is not None:
             frame.values = _Named(self.names)  # type: ignore[assignment]
         for p, a in zip(f.params, args, strict=True):
             if isinstance(p, Array) and self.physical:
@@ -373,9 +385,13 @@ class _Interpreter:
         assert self.program.storage is not None
         return self.program.storage.memory[block]
 
-    def _encode(self, value: object, t: Type) -> float:
+    def _encode(self, value: object, t: Type) -> float | None:
         """Memory holds numbers (IR.md I2): bools as 1 or 0, enums as their
-        variant index. Storage selection never puts null there (§5.2)."""
+        variant index. Storage selection puts null there only when memory is
+        taken to keep it (STORAGE.md §8.4)."""
+        storage = self.program.storage
+        if value is None and storage is not None and storage.keeps_null:
+            return None
         if t == BOOL:
             assert isinstance(value, bool)
             return 1.0 if value else 0.0
@@ -384,7 +400,9 @@ class _Interpreter:
         assert isinstance(value, float), f"memory can't hold {value!r}"
         return value
 
-    def _decode(self, raw: float, t: Type) -> object:
+    def _decode(self, raw: float | None, t: Type) -> object:
+        if raw is None:
+            return None
         if t == BOOL:
             return raw != 0
         if isinstance(t, EnumType):
@@ -419,6 +437,25 @@ class _Interpreter:
             case Slot(dest=d, array=a, index=k):
                 assert isinstance(a.layout, Scalar)
                 frame.values[d] = Place("var", f"_a{a.layout.id}_{k}")
+            case Save(values=values):
+                stack = self.program.stack
+                assert stack is not None, "save without a planned stack"
+                if self.stack_used + instr.slots > stack.capacity:
+                    raise Stopped  # the overflow check (CALLS.md C6)
+                saved = [frame.values[v] for v in values]
+                if isinstance(stack.layout, Memory):
+                    storage = self.program.storage
+                    keeps = storage is not None and storage.keeps_null
+                    assert keeps or all(x is not None for x in saved), (
+                        "null saved in memory"
+                    )
+                self.stack.append(saved)
+                self.stack_used += instr.slots
+            case Restore(values=values):
+                saved = self.stack.pop()
+                self.stack_used -= instr.slots
+                for v, x in zip(values, saved, strict=True):
+                    frame.values[v] = x
             case Address() | Key():
                 # As in MLOG, the offset or key is read when the element is
                 # used, from the variable that holds it (STORAGE.md M7).
@@ -514,9 +551,15 @@ def _check_range(v: Value, x: object) -> None:
 
 
 def run(
-    program: Program, steps: int = 100_000, names: dict[Value, str] | None = None
+    program: Program,
+    steps: int = 100_000,
+    names: dict[Value, str] | None = None,
+    static: bool = False,
 ) -> Outcome:
     """Run ``program``'s entry function once. With ``names``, each value is
     kept in the variable it is named, as MLOG would: a value that shares a
-    name with another while both are live is then overwritten."""
-    return _Interpreter(program, steps, names).run()
+    name with another while both are live is then overwritten. With
+    ``static`` too, every call shares one set of variables, as MLOG's static
+    frames do (CALLS.md §7): a recursive call then writes over its caller's
+    values unless ``save`` and ``restore`` keep them."""
+    return _Interpreter(program, steps, names, static).run()

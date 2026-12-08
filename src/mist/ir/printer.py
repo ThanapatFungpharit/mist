@@ -28,7 +28,9 @@ from mist.ir.nodes import (
     Op,
     Operand,
     Program,
+    Restore,
     Return,
+    Save,
     Slot,
     Store,
     Symbol,
@@ -123,8 +125,14 @@ def _instr(n: _Names, instr) -> str:
             return f"{n.value(d)} = key {n.operand(name)}"
         case CopyArray(dest=d, dest_indices=di, src=s, src_indices=si):
             return f"copy_array {n.indexed(d, di)}, {n.indexed(s, si)}"
+        case Save(values=values, ret=ret) | Restore(values=values, ret=ret):
+            word = "save" if isinstance(instr, Save) else "restore"
+            items = [n.value(v) for v in values] + (["@ret"] if ret else [])
+            return f"{word} {', '.join(items)}"
         case Call(dests=dests, function=f, args=args):
             call = f"call {f}({n.operands(args)})"
+            if instr.tail:
+                call = "tail " + call
             if not dests:
                 return call
             names = ", ".join(
@@ -173,6 +181,8 @@ def print_function(f: Function) -> str:
     )
     results = ", ".join(str(r) for r in f.results)
     effects = " effects" if f.world_effects else ""
+    if f.strategy is not None:
+        effects += f" [{f.strategy}]"
     lines = [f"func {f.name}({params}) -> ({results}){effects} {{"]
     for b in f.blocks:
         label = n.blocks[b]
