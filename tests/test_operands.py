@@ -48,6 +48,7 @@ from mist.instructions.operands import (
         (String(""), '""'),
         (String("a\nb"), '"a\\nb"'),
         (String("{0} #; x"), '"{0} #; x"'),
+        (String('say "hi"'), '"say \\"hi\\""'),
     ],
 )
 def test_serialize(value, expected):
@@ -80,9 +81,22 @@ def test_non_string_variable_name():
         Var(3)
 
 
-def test_string_cannot_contain_quote():
-    with pytest.raises(ValueError):
-        String('say "hi"')
+def test_string_escapes_confirmed_in_game():
+    """`set result "f\\"\\\\."` was verified in game."""
+    assert String('f"\\.').to_mlog() == '"f\\"\\\\."'
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("C:\\path", '"C:\\\\path"'),
+        ("a\\", '"a\\\\"'),
+        ("\\n", '"\\\\n"'),
+        ('x\\"', '"x\\\\\\""'),
+    ],
+)
+def test_string_backslashes_escaped(text, expected):
+    assert String(text).to_mlog() == expected
 
 
 @pytest.mark.parametrize("name", ["Copper", "", "@copper", "a b"])
