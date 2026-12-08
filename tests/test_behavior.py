@@ -98,6 +98,91 @@ PROGRAMS = [
     # Built-ins that change at run time are read once.
     "let u = @unit; print(u); print(@copper == @copper);",
     grammar_example(),
+    # Range analysis: a value that overflows to null has no range, so
+    # `x + 0` is kept (it prints 0, not null).
+    "let mut x = 1; while x > 0 do { x = x * 2; } print(x + 0); print(x);",
+    "let mut i = 0; while i < 10 do { i += 1; } print(i + 0);",
+    "let mut i = 10; while i >= 0 do { print(i + 0); i -= 3; }",
+    (
+        "let a = [5, 6, 7]; let mut i = 0; while i < 3 do { print(a[i]); i += 1; } "
+        "let mut j = 3; while j > 0 do { j -= 1; print(a[j]); }"
+    ),
+    "let a = [1, 2]; let mut i = 0; while i <= 2 do { print(a[i]); i += 1; }",
+    "for i in 0..4 do { print(i / 2 + 0); print(idiv(i, 2) + 0); print(i % 3 + 0); }",
+    "for i in 0..3 do { print((i - 5) * 1); print(-i * 1); print((i & 1) + 0); }",
+    # Common subexpressions and dynamic-key reuse.
+    (
+        "func f(a: &mut Array<number, 3>, i: number, x: number) -> number "
+        "{ a[i] += x * x; a[i] + x * x } let mut a = [1, 2, 3]; "
+        "print(f(&mut a, 1, 2)); print(a[1]); print(f(&mut a, 7, 1)); print(9);"
+    ),
+    (
+        "func f(c: bool, x: number) -> number { if c then { print(x + 1); } x + 1 } "
+        "print(f(true, 1)); print(f(false, 2));"
+    ),
+    # Load and store elimination around calls.
+    (
+        "func peek(a: &Array<number, 2>) -> number { a[0] } "
+        "let mut a = [1, 2]; a[0] = 5; let p = peek(&a); print(a[0] + p);"
+    ),
+    (
+        "func poke(a: &mut Array<number, 2>) { a[0] = 9; } "
+        "let mut a = [1, 2]; a[0] = 5; poke(&mut a); print(a[0]);"
+    ),
+    (
+        "func poke(a: &mut Array<number, 2>, v: number) { a[1] = v; } "
+        "func twice(a: &mut Array<number, 2>) { poke(a, 3); poke(a, 4); } "
+        "let mut a = [1, 2]; a[1] = 5; twice(&mut a); print(a[1]);"
+    ),
+    (
+        "let mut a = [1, 2, 3]; let i = 1; let j = 2; a[i] = 10; a[j] = 20; "
+        "print(a[i]); a[1] = 30; print(a[i]); print(a[j]);"
+    ),
+    (
+        "func f(a: &mut Array<number, 3>, i: number, j: number) -> number "
+        "{ a[i] = 1; a[j] = 2; a[i] } let mut a = [0; 3]; "
+        "print(f(&mut a, 0, 1)); print(f(&mut a, 2, 2));"
+    ),
+    (
+        "let mut a = [0; 3]; let mut i = 0; while i < 3 do { a[i] = i * 10; i += 1; } "
+        "for x in a do { print(x); }"
+    ),
+    "let mut a = [0; 2]; a[0] = 1 / 0; print(a[0]); a[0] = 2; a[0] = 3; print(a[0]);",
+    "let mut a = [0; 2]; let i = 5; a[i] = 1; print(1);",
+    # A call whose result is unused stays if it might stop or never return.
+    (
+        "func g(a: &Array<number, 2>, i: number) -> number { a[i] } "
+        "let a = [1, 2]; let y = g(&a, 5); print(1);"
+    ),
+    (
+        "func spin(n: number) -> number { let mut i = 0; while i < 1 do { i += n; } i } "
+        "let y = spin(0); print(1);"
+    ),
+    (
+        "func down(n: number) -> number { if n > 0 then { down(n - 1) } else { 0 } } "
+        "let y = down(1); print(1);"
+    ),
+    "func sq(x: number) -> number { x * x } let y = sq(3); print(1); print(sq(4));",
+    # Loop-invariant motion.
+    (
+        "func f(a: &Array<number, 4>, n: number, k: number) -> number { let mut s = 0; "
+        "for i in 0..n do { s += a[k] + n * n; } s } let a = [1, 2, 3, 4]; "
+        "print(f(&a, 3, 2)); print(f(&a, 0, 9)); print(f(&a, 2, 9));"
+    ),
+    (
+        "let mut a = [1, 2, 3]; let mut s = 0; "
+        "for i in 0..3 do { s += a[1]; a[i] = 7; } print(s);"
+    ),
+    (
+        "let mut s = 0; for i in 0..3 do { for j in 0..2 do { s += i * 10 + 2 * 3; } } "
+        "print(s);"
+    ),
+    "let mut t = 0; let mut i = 0; while i < 4 do { let d = 6 / 2; t += d; i += 1; } print(t);",
+    # Strength reduction.
+    "for i in 0..10 do { print(i * 3); }",
+    "for i in 2..7 do { print(i * -2); }",
+    "let mut i = 0; while i <= 9 do { print(i * 4); i += 3; }",
+    "for i in 0..4 do { print(i * 3); print(i); }",
 ]
 
 
