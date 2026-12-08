@@ -102,8 +102,9 @@ def _instr(n: _Names, instr) -> str:
             return f"{n.decl(d)} = copy {n.operand(s)}"
         case Op(dest=d, kind=k, args=args):
             return f"{n.decl(d)} = {k} {n.operands(args)}"
-        case Elem(dest=d, array=a, indices=indices):
-            return f"{n.value(d)} = elem {n.indexed(a, indices)}"
+        case Elem(dest=d, array=a, indices=indices, checked=checked):
+            mark = "" if checked else " unchecked"
+            return f"{n.value(d)} = elem {n.indexed(a, indices)}{mark}"
         case Load(dest=d, elem=e):
             return f"{n.decl(d)} = load {n.value(e)}"
         case Store(elem=e, value=v):
