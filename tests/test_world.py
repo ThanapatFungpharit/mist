@@ -16,7 +16,33 @@ from mist.syntax import parse
 from mist.syntax.ast import Link
 from mist.syntax.tokens import MistSyntaxError
 
+HAUL = """// A mono carries copper from the core to a linked container.
+link box = container1;
+
+// Units transfer items within about 3 tiles.
+func go_to(u: Unit, x: number, y: number) -> bool {
+    u.approach(x, y, 2);
+    u.within(x, y, 3)
+}
+
+let u = ubind(@mono);
+let core = u.locate(Group::Core, false);
+
+if u.sensor(@totalItems) == 0 then {
+    // Empty: fetch a load from the core.
+    if go_to(u, core.sensor(@x), core.sensor(@y)) then {
+        u.item_take(core, @copper, 20);
+    }
+} else {
+    // Loaded: drop it in the container.
+    if go_to(u, box.sensor(@x), box.sensor(@y)) then {
+        u.item_drop(box, 20);
+    }
+}
+"""
+
 WORLD = [
+    HAUL,
     # Links in functions and the entry point; printflush.
     """
     link msg = message1;
@@ -128,7 +154,7 @@ def test_the_interpreter_logs_the_same_before_and_after_planning(source):
 
 
 def test_a_world_log_shows_each_change_with_its_unit():
-    program = planned(WORLD[2])
+    program = planned(WORLD[3])
     assert reference(program).log == [
         "ucontrol move <poly> 10 20",
         "ucontrol boost <poly> 1",
@@ -139,7 +165,7 @@ def test_a_world_log_shows_each_change_with_its_unit():
 
 
 def test_the_comparison_sees_a_missing_bind():
-    program = planned(WORLD[3])
+    program = planned(WORLD[4])
     text = generate(program).text
     assert "ubind _" in text
     broken = "\n".join(x for x in text.splitlines() if not x.startswith("ubind _"))
@@ -161,6 +187,21 @@ def test_a_unit_is_bound_once_in_a_block():
     ]
 
 
+def test_a_branch_keeps_the_unit_bound_but_a_join_rebinds_it():
+    lines = mlog(
+        "let u = ubind(@poly); if @tick > 5 then { u.move(1, 2); } "
+        "else { u.stop(); } u.boost(true);"
+    )
+    # Bound once in the entry block; each branch has it as its only
+    # predecessor. Where the branches join, the unit is bound again.
+    assert [x for x in lines if x.startswith("ubind")] == ["ubind @poly", "ubind _v0"]
+
+
+def test_the_hauling_program_binds_its_unit_once():
+    lines = mlog(HAUL)
+    assert [x for x in lines if x.startswith("ubind")] == ["ubind @mono"]
+
+
 def test_a_unit_is_bound_again_after_a_call():
     lines = mlog(
         "func f() { let m = ubind(@mono); m.stop(); } "
@@ -175,7 +216,7 @@ def test_a_link_is_its_blocks_name():
 
 
 def test_a_link_is_not_saved_around_a_recursive_call():
-    program = planned(WORLD[7])
+    program = planned(WORLD[8])
     saves = [
         i
         for f in program.functions.values()
@@ -248,7 +289,7 @@ def test_a_loop_that_draws_without_flushing_is_warned():
 
 
 def test_a_loop_that_flushes_is_not_warned():
-    assert warnings(WORLD[6]) == []
+    assert warnings(WORLD[7]) == []
     source = (
         "link d = display1; func show() { d.drawflush(); } "
         "let mut i = 0; while i < 9 do { draw_rect(i, i, 1, 1); show(); i += 1; }"
@@ -297,7 +338,7 @@ def test_the_cli_prints_warnings(tmp_path, capsys):
 
 
 def test_a_link_has_no_variable_name():
-    program = planned(WORLD[7])
+    program = planned(WORLD[8])
     names = name_values(program).values
     links = [
         i.dests[0]
