@@ -17,7 +17,7 @@ Then paste the MLOG into a processor, using the game's "Import from clipboard". 
 | `5_drone_mining.mist` | A poly mines the nearest ore and empties itself into a container when full | `container1` |
 | `6_item_transport.mist` | A poly carries one item from the core to a container | `container1` |
 | `7_conveyor_upgrade.mist` | A poly replaces copper conveyors in an area with titanium ones | none |
-| `8_primes.mist` | Sums the primes up to 199 with an odd-only sieve of Eratosthenes | `message1` |
+| `8_primes.mist` | Sums the primes up to 4999 with an odd-only sieve of Eratosthenes | `message1` |
 
 Settings, such as the item to carry or the area to scan, are `let`s at the top of each program.
 
