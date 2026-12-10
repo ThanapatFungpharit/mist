@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from functools import partial
 from itertools import repeat
 from typing import cast
 
@@ -78,6 +79,7 @@ from mist.ir.nodes import (
 )
 from mist.opt.cfg import _known
 from mist.opt.dom import Dominators, loops
+from mist.opt.freq import Probabilities, program_frequencies, solve
 from mist.opt.ranges import Range, constant_range
 from mist.opt.util import predecessors
 from mist.semantics.mindustry import OPERATIONS, Operation
@@ -236,6 +238,28 @@ A size-for-speed trade (DOCS §8.1): a program it pushes past the limit is
 generated again without it."""
 
 
+def _surely(cmp: Cmp, x: object, y: object) -> bool:
+    """Whether ``x cmp y`` holds, both being numbers in MLOG."""
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (x, y)):
+        return False
+    assert isinstance(x, (int, float)) and isinstance(y, (int, float))
+    match cmp:
+        case Cmp.LESS_THAN:
+            return x < y
+        case Cmp.LESS_THAN_EQ:
+            return x <= y
+        case Cmp.GREATER_THAN:
+            return x > y
+        case Cmp.GREATER_THAN_EQ:
+            return x >= y
+        case _:  # equality is approximate in MLOG: left alone
+            return False
+
+
+def _close(a: float, b: float) -> bool:
+    return abs(a - b) <= 1e-9 * max(abs(a), abs(b), 1.0)
+
+
 def _decided(cmp: Cmp, left: object, right: object) -> bool | None:
     """Whether ``left cmp right`` always or never holds, from the operands'
     proven ranges (a value with a range is never ``null``); ``None`` when
@@ -280,7 +304,29 @@ _OPS: dict[str, type] = {
     if isinstance(cls, type) and isinstance(getattr(cls, "keyword", None), str)
 }
 
+
+def function_label(program: Program, name: str) -> Label:
+    """The label of the function ``name``'s first line."""
+    names = [program.main.name, *program.functions]
+    return Label(f"_lfn{names.index(name)}")
+
+
 type MValue = MlogOperand | int | float | None
+
+
+class _Copy:
+    """A loop test copied to the bottom of its loop (G4), as a node of the
+    flow that weighs lines (G11)."""
+
+    __slots__ = ("header",)
+
+    def __init__(self, header: Block):
+        self.header = header
+
+
+type Node = Block | _Copy
+type Flow = tuple[Node | None, float]
+"""How often lines run: a node's runs times a factor (G11)."""
 
 
 UNIT_AT = At("unit")
@@ -303,11 +349,10 @@ class Output:
     """Lines per function (the entry function is ``""``), plus
     ``"(declarations)"`` and ``"(stop)"`` when present."""
     inlined: dict[str, tuple[int, int]] = field(default_factory=dict)
-    executed: dict[str, int] = field(default_factory=dict)
-    """An estimate of the instructions each function executes per call:
-    each line weighted by ``10^d`` at loop depth ``d``, as storage
-    selection's cost model weighs accesses (STORAGE.md M6). Calls count
-    their own lines only, not the callee's."""
+    executed: dict[str, float] = field(default_factory=dict)
+    """An estimate of the instructions each function executes per run of
+    the program: each line weighted by how often its block runs
+    (``mist.opt.freq``, G11), calls included."""
     resources: list[str] = field(default_factory=list)
     """What the program needs besides instructions: memory blocks, content
     categories for keyed arrays, the stack."""
@@ -316,6 +361,10 @@ class Output:
     restarts_at_zero: bool = False
     """Whether the final ``end`` was left out: every jump to line 0 then
     starts the program over (CODEGEN.md G8)."""
+    estimate: float = 0.0
+    """The estimated instructions the whole program runs per run (G11),
+    what each tail-duplicated copy saves included: ``executed`` weighs a
+    copy's lines without taking them off the lines it copies."""
 
     @property
     def text(self) -> str:
@@ -328,11 +377,11 @@ class Output:
     def report(self) -> str:
         rows = [
             f"{self.lines} of {LIMIT} instructions",
-            "  lines  executed  function (executed: per call, 10x per loop level)",
+            "  lines  executed  function (executed: estimated per run, G11)",
         ]
         for name, n in sorted(self.sizes.items(), key=lambda x: -x[1]):
             run = self.executed.get(name)
-            shown = f"{run:8}" if run is not None else " " * 8
+            shown = f"{run:8.1f}" if run is not None else " " * 8
             rows.append(f"  {n:5}  {shown}  {name or '(entry)'}")
         for name, (sites, size) in sorted(self.inlined.items()):
             rows.append(
@@ -369,8 +418,36 @@ class _Emitter:
         self.fills = 0
         """How many runs became loops."""
         self._content_index: dict[str, dict[str, int]] = {}
-        self.weights: dict[Label, int] = {}
-        """Each block label's weight in ``Output.executed``."""
+        self.weights: dict[Label, float] = {}
+        """Each block label's weight in ``Output.executed``: how often the
+        block runs per run of the program (G11)."""
+        self.frequency: dict[Function, dict[Block, float]] = {}
+        """How often each block runs per run of the program (G11)."""
+        self.probability: dict[Function, Probabilities] = {}
+        """Each function's edge probabilities (G11)."""
+        self.flow: Flow = (None, 1.0)
+        """How often the lines being emitted run: a block's actual runs
+        times a factor, resolved when the function is done (G11)."""
+        self.pending: dict[Label, Flow] = {}
+        """Each edge's label, with how often its lines run."""
+        self.redirects: list[tuple[Node, Edge, Block, float]] = []
+        """Edges whose jump goes past a branch it settles (``destination``):
+        the block it leaves, the edge, where it goes, and its chance."""
+        self.copies: list[tuple[_Copy, Block, float]] = []
+        """Loop tests copied to the bottom (G4), each with the block whose
+        edge to the header it takes and that edge's chance."""
+        self.call_drift = 0
+        """Blocks with a call whose frequency a redirect changed, leaving the
+        callee's estimate stale: never, so far. Code generation doesn't read
+        it; ``tests/test_conserve.py`` asserts it stays 0."""
+        self.stops: list[Flow] = []
+        """The flow sure to reach ``stop``, in this function."""
+        self.stop_weight = 0.0
+        """How often ``stop`` runs."""
+        self.depth_of: dict[Label, int] = {}
+        """Each block label's loop depth. Code generation doesn't read it:
+        ``research/estimate/accuracy.py`` compares the estimate against the
+        ``10^d`` weights it replaced (CODEGEN.md G11)."""
         self.bound: object = None
         """The variable that names the unit ``@unit`` holds, in this block
         (MINDUSTRY.md W5)."""
@@ -439,6 +516,10 @@ class _Emitter:
 
     def to_stop(self, cmp: Cmp | None, x: MValue = 0, y: MValue = 0) -> None:
         self.stop_used = True
+        # A stack that overflows, or an index out of range, never happens by
+        # the estimate, unless the jump is sure to be taken (G11).
+        if cmp is None or _surely(cmp, x, y):
+            self.stops.append(self.flow)
         if cmp is None:
             self.emit(flow.Always(self.stop))
         else:
@@ -499,16 +580,69 @@ class _Emitter:
             self.current = b
             self.next = order[n + 1] if n + 1 < len(order) else None
             self.emit(flow.LabelDef(self.block_labels[b]))
+            self.flow = (b, 1.0)
             if b not in self.absorbed:
                 self.block(b)
-        # Each line weighs 10^d at loop depth d (Output.executed).
+        # Each line weighs as often as it runs (Output.executed).
+        runs = self.solved(order)
         for b in order:
-            self.weights[self.block_labels[b]] = 10 ** depth[b]
+            label = self.block_labels[b]
+            self.weights[label] = runs[b]
+            self.depth_of[label] = depth[b]
+        for label, (node, factor) in self.pending.items():
+            if node is not None and node in runs:
+                self.weights[label] = runs[node] * factor
+        self.stop_weight += sum(
+            runs[node] * factor
+            for node, factor in self.stops
+            if node is not None and node in runs
+        )
+        self.pending = {}
+        self.copies = []
+        self.redirects = []
+        self.stops = []
 
-    def executed_in(self, start: int, end: int) -> int:
+    def solved(self, order: list[Block]) -> dict[Node, float]:
+        """How often each block, and each loop test copied to the bottom
+        (G4), runs: the estimate's frequencies, solved again along the
+        edges as they were emitted (``mist.opt.freq.solve``, G11). A copy
+        takes its back edge from the header, with the header's chances;
+        a jump past a branch it settles takes its chance to where it goes."""
+        runs = self.frequency.get(self.f, {})
+        if not runs or not order:
+            return {b: 10.0 ** self.depth.get(b, 0) for b in order}
+        if not self.copies and not self.redirects:
+            return {b: runs.get(b, 0.0) for b in order}
+        given = self.probability.get(self.f, {})
+        probs: dict[Node, dict[Node, float]] = {b: dict(d) for b, d in given.items()}
+
+        def move(source: Node, old: Node, new: Node, chance: float) -> None:
+            d = probs.setdefault(source, {})
+            left = d.get(old, 0.0) - chance
+            if left > 1e-12:
+                d[old] = left
+            else:
+                d.pop(old, None)
+            d[new] = d.get(new, 0.0) + chance
+
+        for copy, latch, chance in self.copies:
+            probs[copy] = dict(given.get(copy.header, {}))
+            move(latch, copy.header, copy, chance)
+        for source, e, target, chance in self.redirects:
+            move(source, e.target, target, chance)
+        nodes: list[Node] = [*order, *(c for c, _, _ in self.copies)]
+        solved = solve(nodes, probs, order[0], runs.get(order[0], 1.0))
+        for b in order:
+            if any(isinstance(i, Call) for i in b.instrs) and not _close(
+                solved.get(b, 0.0), runs.get(b, 0.0)
+            ):
+                self.call_drift += 1
+        return solved
+
+    def executed_in(self, start: int, end: int) -> float:
         """The estimate of ``Output.executed`` for the lines in a span."""
-        total = 0
-        weight = 1
+        total = 0.0
+        weight = 1.0
         for i in self.out[start:end]:
             if isinstance(i, flow.LabelDef):
                 weight = self.weights.get(i.label, weight)
@@ -612,6 +746,14 @@ class _Emitter:
                 self.operand(t.right),
             )
         )
+        # The copy runs as often as the back edge is taken, in place of the
+        # header; the way out of it, as often as that leaves (G11).
+        copy = _Copy(h)
+        latch, chance = self.flow
+        if isinstance(latch, Block):
+            self.copies.append((copy, latch, chance))
+        leaves = self.probability.get(self.f, {}).get(h, {}).get(leave.target, 0.0)
+        self.weigh((copy, leaves))
         self.take(leave)
         self.current = saved
         self.rotating = False
@@ -647,13 +789,45 @@ class _Emitter:
             return target
         return side.target
 
+    def edge_weight(self, b: Block, e: Edge) -> Flow:
+        """How often the edge ``e`` out of ``b`` is taken, for each run of
+        ``b``'s own lines (G11)."""
+        p = self.probability.get(self.f, {}).get(b, {}).get(e.target, 1.0)
+        t = b.terminator
+        if isinstance(t, Branch) and t.then.target is t.otherwise.target:
+            p /= 2  # both sides into one block: each its half
+        return (b, p)
+
+    def weigh(self, weight: Flow, label: Label | None = None) -> None:
+        """Start lines that run ``weight`` times: the lines of one edge of
+        a branch run only as often as it is taken (G11)."""
+        if label is None:
+            label = self.label("w")
+            self.emit(flow.LabelDef(label))
+        self.pending[label] = weight
+        self.flow = weight
+
+    def to(self, e: Edge, weight: Flow) -> Block:
+        """Where a jump along ``e`` goes (``destination``); a branch it
+        jumps past runs that much less often (G11)."""
+        target = self.destination(e)
+        if target is not e.target:
+            self.redirect(e, target, weight)
+        return target
+
+    def redirect(self, e: Edge, target: Block, weight: Flow) -> None:
+        """The flow ``weight`` along ``e`` goes to ``target`` instead (G11)."""
+        source, chance = weight
+        if source is not None:
+            self.redirects.append((source, e, target, chance))
+
     def take(self, e: Edge) -> None:
         self.parallel_copy(self.edge_copies(e))
         if e.target is not self.next and self.test_at_bottom(e):
             return
         # Falling through into a branch costs no more than jumping past it,
         # and jumping would add a line.
-        self.goto(e.target if e.target is self.next else self.destination(e))
+        self.goto(e.target if e.target is self.next else self.to(e, self.flow))
 
     def dispatch(self, b: Block) -> bool:
         """Emit a chain of ``==`` tests starting at ``b`` as one
@@ -674,7 +848,13 @@ class _Emitter:
 
         def label_for(e: Edge) -> Label:
             if not self.edge_copies(e):
-                return self.block_labels[self.destination(e)]
+                source = next(
+                    c
+                    for c in (b, *chain)
+                    if c.terminator is not None
+                    and any(x is e for x in c.terminator.edges())
+                )
+                return self.block_labels[self.to(e, self.edge_weight(source, e))]
             lb = self.label("case")
             later.append((lb, e))
             return lb
@@ -708,19 +888,29 @@ class _Emitter:
                 )
                 to_other = self.destination(other)
                 if not then_copies and not other_copies and to_then is self.next:
+                    to_other = self.to(other, self.edge_weight(b, other))
+                    if then.target is not self.next:
+                        self.redirect(then, to_then, self.edge_weight(b, then))
                     self.emit(_JUMPS[cmp.negate()](self.block_labels[to_other], x, y))
                 elif not then_copies:
+                    if then.target is not self.next:
+                        to_then = self.to(then, self.edge_weight(b, then))
                     self.emit(_JUMPS[cmp](self.block_labels[to_then], x, y))
+                    self.weigh(self.edge_weight(b, other))
                     self.take(other)
                 elif not other_copies:
+                    to_other = self.to(other, self.edge_weight(b, other))
                     self.emit(_JUMPS[cmp.negate()](self.block_labels[to_other], x, y))
+                    self.weigh(self.edge_weight(b, then))
                     self.take(then)
                 else:
                     side = self.label()
                     self.emit(_JUMPS[cmp](side, x, y))
+                    self.weigh(self.edge_weight(b, other))
                     self.parallel_copy(self.edge_copies(other))
                     self.emit(flow.Always(self.block_labels[other.target]))
                     self.emit(flow.LabelDef(side))
+                    self.weigh(self.edge_weight(b, then), side)
                     self.take(then)
             case Return(values=values):
                 scalars = [v for v in values if not isinstance(v, Array)]
@@ -935,9 +1125,13 @@ class _Emitter:
         self.emit(flow.LessThanEq(top, t, last))
         after = self.label("filled")
         self.emit(flow.LabelDef(after))
-        weight = 10 ** self.depth[self.current]
-        self.weights[top] = weight * 10
+        weight = self.frequency.get(self.f, {}).get(
+            self.current, 10.0 ** self.depth[self.current]
+        )
+        self.weights[top] = weight * count
         self.weights[after] = weight
+        depth = self.depth[self.current]
+        self.depth_of[top], self.depth_of[after] = depth + 1, depth
         return end
 
     # Whole-array copies (§3.3).
@@ -1156,7 +1350,7 @@ class _Emitter:
         self.emit(_OPS["add"](sp, sp, 1))
 
     def function_label(self, f: Function) -> Label:
-        return Label(f"_lfn{self.number[f.name]}")
+        return function_label(self.program, f.name)
 
     # The stack (§5).
 
@@ -1700,17 +1894,19 @@ def generate(
     # middle): both layouts are generated, and the one estimated to run
     # fewer instructions is kept among those that fit (DOCS §8.1). Stores
     # become loops only when neither fits.
+    from mist.parallel import parallel_map
+
     for fills in (False, True):
-        candidates = [
-            _generate(program, declare_unreached, loop_fills=fills, rotate=rotate)
-            # On a tie, the test at the top: tail duplication has then
-            # already saved what the copy at the bottom would.
-            for rotate in (False, True)
-        ]
+        # Each layout on a thread of its own (mist.parallel); on a tie, the
+        # test at the top: tail duplication has then already saved what the
+        # copy at the bottom would.
+        candidates = parallel_map(
+            partial(_generate, program, declare_unreached, fills), (False, True)
+        )
         fitting = [c for c in candidates if c.lines <= LIMIT]
         output = min(
             fitting or candidates,
-            key=lambda c: (sum(c.executed.values()), c.lines),
+            key=lambda c: (c.estimate, c.lines),
         )
         if fitting:
             break
@@ -1731,6 +1927,11 @@ def _generate(
 ) -> Output:
     names = name_values(program)
     em = _Emitter(program, names)
+    runs, blocks = program_frequencies(program)
+    for name, f in [("", program.main), *program.functions.items()]:
+        freq, probs = blocks[name]
+        em.frequency[f] = {b: runs[name] * x for b, x in freq.items()}
+        em.probability[f] = probs
     em.loop_fills = loop_fills
     em.rotate = rotate
     sizes: dict[str, int] = {}
@@ -1781,7 +1982,7 @@ def _generate(
         em.out.append(flow.LabelDef(past))
         counted("(declarations)", start)
     start = len(em.out)
-    executed: dict[str, int] = {}
+    executed: dict[str, float] = {}
     em.function(program.main)
     counted("", start)
     for f in _reachable(program):
@@ -1796,6 +1997,7 @@ def _generate(
         counted("(tables)", start)
     if em.stop_used:
         em.emit(flow.LabelDef(em.stop))
+        em.weights[em.stop] = em.stop_weight
         em.emit(flow.Stop())
         sizes["(stop)"] = 1
     if declarations and declare_unreached:
@@ -1805,7 +2007,7 @@ def _generate(
     from mist.codegen.post import optimize_mlog
 
     _drop_dead_copies(em.out)
-    optimize_mlog(
+    estimate = optimize_mlog(
         em.out,
         LIMIT,
         em.weights,
@@ -1839,6 +2041,7 @@ def _generate(
         ),
         _warnings(program),
         restarts,
+        estimate,
     )
     for i in output.instructions:
         i.to_mlog()  # final validation: every operand serializes

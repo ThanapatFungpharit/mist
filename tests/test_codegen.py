@@ -275,6 +275,65 @@ def test_line_optimizer_reaches_a_fixed_point(monkeypatch):
     assert rounds < 100
 
 
+def test_the_beam_is_at_least_three_wide():
+    from mist.codegen import post
+
+    with pytest.raises(ValueError):
+        post.optimize_mlog([], LIMIT, {}, width=post.BEAM_MIN - 1)
+
+
+JOINS = (
+    "let mut s = 0; let mut i = 0; while i < 5 do { "
+    "if i % 2 == 0 then { s += 1; print(s); } else { s += 2; print(i); } "
+    'if s > 3 then { s -= 1; print("a"); } else { print("b"); } i += 1; } '
+    'if s > 4 then { print("x"); s = 0; } else { print("y"); s = 1; } print(s);'
+)
+"""Joins enough that two lines of room leave tail duplication a choice."""
+
+
+@pytest.mark.parametrize(
+    ("source", "room", "better"),
+    [(JOINS, 2, True), (JOINS, 6, False), *((p, 6, False) for p in PROGRAMS[:12])],
+)
+def test_the_beam_never_loses_to_greedy_duplication(source, room, better, monkeypatch):
+    # With room for only a few copies, tail duplication has a choice to
+    # make: the beam's is never worse than the greedy one by its estimate,
+    # and the program still runs as planned (G10).
+    from mist.codegen import post
+
+    real = post._beam
+    estimates: list[tuple[float, float]] = []
+
+    def tight(items, limit, weights, keep, use_format, width, variants=True):
+        limit = sum(1 for i in items if type(i) is not post.flow.LabelDef) + room
+        greedy = real(list(items), limit, weights, keep, use_format, 1, False)
+        beam = real(items, limit, weights, keep, use_format, width, variants)
+        estimates.append((beam, greedy))
+        return beam
+
+    monkeypatch.setattr(post, "_beam", tight)
+    program = planned(source)
+    text = generate(program).text
+    assert estimates
+    assert all(beam <= greedy for beam, greedy in estimates)
+    if better:
+        assert any(beam < greedy for beam, greedy in estimates)
+    assert same(emulated(program, text), reference(program))
+
+
+def test_threads_never_change_the_program(monkeypatch):
+    # `sort` takes several speed levels and a beam that branches: run on
+    # threads or in turn, the program is the same (DECISIONS.md V8).
+    from pathlib import Path
+
+    from mist import parallel
+
+    source = (Path(__file__).parent.parent / "bench" / "sort.mist").read_text()
+    threaded = compile_source(source).text
+    monkeypatch.setattr(parallel, "threaded", lambda: False)
+    assert compile_source(source).text == threaded
+
+
 def test_without_threads_levels_stop_at_the_first_that_fits(monkeypatch):
     # With the GIL the speed levels are compiled in turn, and the first that
     # fits ends the search (DECISIONS.md V8).
@@ -434,8 +493,10 @@ def test_too_large_a_program_reports_functions_and_inlining():
     assert f"more than the {LIMIT}" in message
     assert "big" in message
     assert "inlined helper: 10 call site(s)" in message
+    # The loop runs 4 times, which the estimate knows (G11): more than its
+    # lines once, and far less than the 10 times of a loop of unknown length.
     loop = generate(planned("let t = @tick; for i in 0..4 do { print(i * t); }"))
-    assert loop.executed[""] > 10 * loop.sizes[""] // 2
+    assert loop.sizes[""] < loop.executed[""] < 4 * loop.sizes[""]
     report = generate(planned(FIB, *STACK)).report()
     assert "stack in memory block bank1, 512 slots" in report
     assert "memory block cell1" not in report  # fib has no arrays
