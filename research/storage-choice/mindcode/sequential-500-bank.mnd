@@ -1,0 +1,7 @@
+#set syntax = strict;
+external(bank1) var a[500];
+begin
+for var i in 0 ... 500 do a[i] = 0; end;
+for var r in 0 ... 3 do for var i in 0 ... 500 do a[i] = a[i] + i; end; end;
+var s = 0; for var i in 0 ... 500 do s += a[i]; end; print(s);
+end;

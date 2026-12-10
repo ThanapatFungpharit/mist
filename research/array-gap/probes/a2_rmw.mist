@@ -1,0 +1,9 @@
+link display = message1;
+let mut a = [0; 5];
+while true do {
+  let p = floor(@time % 5);
+  let q = (@time % 3);
+  a[p] += 2 * q + 1;
+  print(a[0]);
+  display.printflush();
+}

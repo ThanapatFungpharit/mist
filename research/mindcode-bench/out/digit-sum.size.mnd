@@ -1,0 +1,12 @@
+#set goal = size;
+#set syntax = strict;
+
+begin
+var n = @links * 50;
+var total = 0;
+for var i in 1 ... n do
+    var x = i;
+    while x > 0 do total += x % 10; x = x \ 10; end;
+end;
+print(total);
+end;

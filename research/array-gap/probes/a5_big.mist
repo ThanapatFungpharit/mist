@@ -1,0 +1,5 @@
+link display = message1;
+let mut a = [0; 600];
+for i in 0..600 do { a[i] = i * i; }
+print(a[floor(@time % 600)]);
+display.printflush();

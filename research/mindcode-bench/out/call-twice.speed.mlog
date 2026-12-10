@@ -1,0 +1,46 @@
+set :s 0
+op mul *tmp0 @links 10
+set :i 0
+jump 43 lessThanEq @links 0
+op mul *tmp4 :i 31
+op mod :score:t *tmp4 1009
+op mul *tmp3 :score:t 31
+op add *tmp4 *tmp3 1
+op mod :score:t *tmp4 1009
+op mul *tmp3 :score:t 31
+op add *tmp4 *tmp3 2
+op mod :score:t *tmp4 1009
+op mul *tmp3 :score:t 31
+op add *tmp4 *tmp3 3
+op mod :score:t *tmp4 1009
+op mul *tmp3 :score:t 31
+op add *tmp4 *tmp3 4
+op mod :score:t *tmp4 1009
+op mul *tmp3 :score:t 31
+op add *tmp4 *tmp3 5
+op mod *tmp1 *tmp4 1009
+op add :score:x :i 1
+op mul *tmp4 :score:x 31
+op mod :score:t *tmp4 1009
+op mul *tmp3 :score:t 31
+op add *tmp4 *tmp3 1
+op mod :score:t *tmp4 1009
+op mul *tmp3 :score:t 31
+op add *tmp4 *tmp3 2
+op mod :score:t *tmp4 1009
+op mul *tmp3 :score:t 31
+op add *tmp4 *tmp3 3
+op mod :score:t *tmp4 1009
+op mul *tmp3 :score:t 31
+op add *tmp4 *tmp3 4
+op mod :score:t *tmp4 1009
+op mul *tmp3 :score:t 31
+op add *tmp4 *tmp3 5
+op mod :score:t *tmp4 1009
+op add *tmp2 *tmp1 :score:t
+op add :s :s *tmp2
+op add :i :i 1
+jump 4 lessThan :i *tmp0
+print :s
+printflush message1
+

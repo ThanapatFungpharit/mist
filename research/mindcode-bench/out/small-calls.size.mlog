@@ -1,0 +1,18 @@
+set :s 0
+op mul *tmp0 @links 20
+set :i 0
+jump 15 lessThanEq @links 0
+op sub *tmp1 500 :i
+op mod *tmp2 :i 100
+op sub *tmp4 *tmp1 :i
+op mul *tmp5 *tmp4 *tmp2
+op div *tmp6 *tmp5 100
+op add *tmp3 :i *tmp6
+op min *tmp8 300 *tmp3
+op max *tmp7 40 *tmp8
+op add :s :s *tmp7
+op add :i :i 1
+jump 4 lessThan :i *tmp0
+print :s
+printflush message1
+

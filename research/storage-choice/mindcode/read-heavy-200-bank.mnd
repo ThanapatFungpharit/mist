@@ -1,0 +1,7 @@
+#set syntax = strict;
+external(bank1) var a[200];
+begin
+
+for var i in 0 ... 200 do a[i] = i * i % 97; end;
+var s = 0; for var k in 0 ... 5000 do s += a[(k * 17) % 200]; end; print(s);
+end;

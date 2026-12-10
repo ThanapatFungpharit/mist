@@ -1,0 +1,10 @@
+link display = message1;
+
+func clamp(v: number, lo: number, hi: number) -> number { max(lo, min(hi, v)) }
+func lerp(a: number, b: number, t: number) -> number { a + (b - a) * t / 100 }
+let mut s = 0;
+for i in 0..@links * 20 do {
+    s += clamp(lerp(i, 500 - i, i % 100), 40, 300);
+}
+print(s);
+display.printflush();

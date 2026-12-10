@@ -1,0 +1,9 @@
+#set goal = size;
+#set syntax = strict;
+
+begin
+var n = @links * 100;
+var s = 0;
+for var i in 0 ... n do s += i * i % 7; end;
+print(s);
+end;

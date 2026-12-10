@@ -1,0 +1,23 @@
+op mul _v0 @links 20
+set _v1 0
+set _v2 0
+jump 7 lessThan 0 _v0
+print 0
+printflush message1
+end
+op sqrt _v3 _v1
+op mul _v4 _v1 3
+op sin _v4 _v4
+op mul _v5 _v1 7
+op cos _v5 _v5
+op mul _v4 _v4 _v5
+op add _v3 _v3 _v4
+op max _v3 _v3 0
+op floor _v3 _v3
+op min _v4 _v1 5
+op add _v3 _v3 _v4
+op add _v2 _v2 _v3
+op add _v1 _v1 1
+jump 7 lessThan _v1 _v0
+print _v2
+printflush message1

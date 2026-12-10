@@ -1,0 +1,39 @@
+Automatically added missing 'printflush(message1);' call to the end of the program.
+    28 instructions before optimizations.
+     3 instructions eliminated by Temp Variables Elimination (9 iterations).
+     3 instructions eliminated by Jump Normalization (2 passes, 8 iterations).
+     1 instruction eliminated by Single Step Elimination (9 iterations).
+   242 instructions eliminated by Data Flow Optimization (3 passes, 13 iterations).
+       3 loop conditions were partially rotated.
+   441 instructions added by Loop Unrolling (8 iterations).
+     2 loops unrolled by Loop Unrolling.
+   220 instructions after optimizations.
+
+Pass 3: speed optimization selection (cost limit 978):
+  * Unroll loop at line 4:1                                      size  +196, benefit    10000.0, efficiency     51.020 (+196 instructions)
+    Unroll loop at line 5:1                                      size   +33, benefit      500.0, efficiency     15.152
+  ! Unroll loop at line 6:12                                     size +1193, benefit    15000.0, efficiency     12.573
+
+Pass 3: speed optimization selection (cost limit 782):
+  * Unroll loop at line 5:1                                      size   +33, benefit      500.0, efficiency     15.152 (+3 instructions)
+  ! Unroll loop at line 6:12                                     size +1193, benefit    15000.0, efficiency     12.573
+
+Pass 3: speed optimization selection (cost limit 779):
+  ! Unroll loop at line 6:12                                     size +1193, benefit    15000.0, efficiency     12.573
+
+Pass 4: speed optimization selection (cost limit 779):
+  ! Unroll loop at line 6:12                                     size +1193, benefit    15000.0, efficiency     12.573
+
+Pass 5: speed optimization selection (cost limit 779):
+  ! Unroll loop at line 6:12                                     size +1193, benefit    15000.0, efficiency     12.573
+
+Pass 6: speed optimization selection (cost limit 779):
+  ! Unroll loop at line 6:12                                     size +1193, benefit    15000.0, efficiency     12.573
+
+Code size and number of instantiations by function:
+  Size  Times  AvgSize  Function
+   220     1x    220.0  <no function>
+
+
+Emulator output (2,015 steps, 16.80 sec):
+84

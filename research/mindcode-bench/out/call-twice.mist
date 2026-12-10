@@ -1,0 +1,11 @@
+link display = message1;
+
+func score(x: number) -> number {
+    let mut t = x;
+    for k in 0..6 do { t = (t * 31 + k) % 1009; }
+    t
+}
+let mut s = 0;
+for i in 0..@links * 10 do { s += score(i) + score(i + 1); }
+print(s);
+display.printflush();

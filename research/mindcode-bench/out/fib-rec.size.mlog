@@ -1,0 +1,32 @@
+set *sp 0
+op div :fib:n @links 3
+write 5 bank1 *sp
+op add *sp *sp 1
+jump 8 always 0 0
+print :fib*retval
+printflush message1
+end
+set :fib*retval :fib:n
+jump 28 lessThan :fib:n 2
+write :fib:n bank1 *sp
+op add *sp *sp 1
+op sub :fib:n :fib:n 1
+write 16 bank1 *sp
+op add *sp *sp 1
+jump 8 always 0 0
+op sub *sp *sp 1
+read :fib:n bank1 *sp
+set *tmp0 :fib*retval
+write *tmp0 bank1 *sp
+op add *sp *sp 1
+op sub :fib:n :fib:n 2
+write 25 bank1 *sp
+op add *sp *sp 1
+jump 8 always 0 0
+op sub *sp *sp 1
+read *tmp0 bank1 *sp
+op add :fib*retval *tmp0 :fib*retval
+op sub *sp *sp 1
+read @counter bank1 *sp
+print "Compiled by Mindcode 3.21.5 - github.com/cardillan/mindcode"
+

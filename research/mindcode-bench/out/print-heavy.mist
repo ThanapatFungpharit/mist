@@ -1,0 +1,14 @@
+link display = message1;
+
+let a = @links;
+print("links=");
+print(a);
+print(" half=");
+print(a / 2);
+print("\nsq=");
+print(a * a);
+print(" ok=");
+print(a > 10);
+print("\n");
+print("done");
+display.printflush();

@@ -1,0 +1,811 @@
+write 0 bank1 0
+write 0 bank1 1
+write 0 bank1 2
+write 0 bank1 3
+write 0 bank1 4
+write 0 bank1 5
+write 0 bank1 6
+write 0 bank1 7
+write 0 bank1 8
+write 0 bank1 9
+write 0 bank1 10
+write 0 bank1 11
+write 0 bank1 12
+write 0 bank1 13
+write 0 bank1 14
+write 0 bank1 15
+write 0 bank1 16
+write 0 bank1 17
+write 0 bank1 18
+write 0 bank1 19
+write 0 bank1 20
+write 0 bank1 21
+write 0 bank1 22
+write 0 bank1 23
+write 0 bank1 24
+write 0 bank1 25
+write 0 bank1 26
+write 0 bank1 27
+write 0 bank1 28
+write 0 bank1 29
+write 0 bank1 30
+write 0 bank1 31
+write 0 bank1 32
+write 0 bank1 33
+write 0 bank1 34
+write 0 bank1 35
+write 0 bank1 36
+write 0 bank1 37
+write 0 bank1 38
+write 0 bank1 39
+write 0 bank1 40
+write 0 bank1 41
+write 0 bank1 42
+write 0 bank1 43
+write 0 bank1 44
+write 0 bank1 45
+write 0 bank1 46
+write 0 bank1 47
+write 0 bank1 48
+write 0 bank1 49
+write 0 bank1 50
+write 0 bank1 51
+write 0 bank1 52
+write 0 bank1 53
+write 0 bank1 54
+write 0 bank1 55
+write 0 bank1 56
+write 0 bank1 57
+write 0 bank1 58
+write 0 bank1 59
+write 0 bank1 60
+write 0 bank1 61
+write 0 bank1 62
+write 0 bank1 63
+write 0 bank1 64
+write 0 bank1 65
+write 0 bank1 66
+write 0 bank1 67
+write 0 bank1 68
+write 0 bank1 69
+write 0 bank1 70
+write 0 bank1 71
+write 0 bank1 72
+write 0 bank1 73
+write 0 bank1 74
+write 0 bank1 75
+write 0 bank1 76
+write 0 bank1 77
+write 0 bank1 78
+write 0 bank1 79
+write 0 bank1 80
+write 0 bank1 81
+write 0 bank1 82
+write 0 bank1 83
+write 0 bank1 84
+write 0 bank1 85
+write 0 bank1 86
+write 0 bank1 87
+write 0 bank1 88
+write 0 bank1 89
+write 0 bank1 90
+write 0 bank1 91
+write 0 bank1 92
+write 0 bank1 93
+write 0 bank1 94
+write 0 bank1 95
+write 0 bank1 96
+write 0 bank1 97
+write 0 bank1 98
+write 0 bank1 99
+write 0 bank1 100
+write 0 bank1 101
+write 0 bank1 102
+write 0 bank1 103
+write 0 bank1 104
+write 0 bank1 105
+write 0 bank1 106
+write 0 bank1 107
+write 0 bank1 108
+write 0 bank1 109
+write 0 bank1 110
+write 0 bank1 111
+write 0 bank1 112
+write 0 bank1 113
+write 0 bank1 114
+write 0 bank1 115
+write 0 bank1 116
+write 0 bank1 117
+write 0 bank1 118
+write 0 bank1 119
+write 0 bank1 120
+write 0 bank1 121
+write 0 bank1 122
+write 0 bank1 123
+write 0 bank1 124
+write 0 bank1 125
+write 0 bank1 126
+write 0 bank1 127
+write 0 bank1 128
+write 0 bank1 129
+write 0 bank1 130
+write 0 bank1 131
+write 0 bank1 132
+write 0 bank1 133
+write 0 bank1 134
+write 0 bank1 135
+write 0 bank1 136
+write 0 bank1 137
+write 0 bank1 138
+write 0 bank1 139
+write 0 bank1 140
+write 0 bank1 141
+write 0 bank1 142
+write 0 bank1 143
+write 0 bank1 144
+write 0 bank1 145
+write 0 bank1 146
+write 0 bank1 147
+write 0 bank1 148
+write 0 bank1 149
+write 0 bank1 150
+write 0 bank1 151
+write 0 bank1 152
+write 0 bank1 153
+write 0 bank1 154
+write 0 bank1 155
+write 0 bank1 156
+write 0 bank1 157
+write 0 bank1 158
+write 0 bank1 159
+write 0 bank1 160
+write 0 bank1 161
+write 0 bank1 162
+write 0 bank1 163
+write 0 bank1 164
+write 0 bank1 165
+write 0 bank1 166
+write 0 bank1 167
+write 0 bank1 168
+write 0 bank1 169
+write 0 bank1 170
+write 0 bank1 171
+write 0 bank1 172
+write 0 bank1 173
+write 0 bank1 174
+write 0 bank1 175
+write 0 bank1 176
+write 0 bank1 177
+write 0 bank1 178
+write 0 bank1 179
+write 0 bank1 180
+write 0 bank1 181
+write 0 bank1 182
+write 0 bank1 183
+write 0 bank1 184
+write 0 bank1 185
+write 0 bank1 186
+write 0 bank1 187
+write 0 bank1 188
+write 0 bank1 189
+write 0 bank1 190
+write 0 bank1 191
+write 0 bank1 192
+write 0 bank1 193
+write 0 bank1 194
+write 0 bank1 195
+write 0 bank1 196
+write 0 bank1 197
+write 0 bank1 198
+write 0 bank1 199
+set :r 0
+read *tmp1 bank1 0
+write *tmp1 bank1 0
+read *tmp3 bank1 1
+op add *tmp2 *tmp3 1
+write *tmp2 bank1 1
+read *tmp5 bank1 2
+op add *tmp4 *tmp5 2
+write *tmp4 bank1 2
+read *tmp7 bank1 3
+op add *tmp6 *tmp7 3
+write *tmp6 bank1 3
+read *tmp9 bank1 4
+op add *tmp8 *tmp9 4
+write *tmp8 bank1 4
+read *tmp11 bank1 5
+op add *tmp10 *tmp11 5
+write *tmp10 bank1 5
+read *tmp13 bank1 6
+op add *tmp12 *tmp13 6
+write *tmp12 bank1 6
+read *tmp15 bank1 7
+op add *tmp14 *tmp15 7
+write *tmp14 bank1 7
+read *tmp17 bank1 8
+op add *tmp16 *tmp17 8
+write *tmp16 bank1 8
+read *tmp19 bank1 9
+op add *tmp18 *tmp19 9
+write *tmp18 bank1 9
+read *tmp21 bank1 10
+op add *tmp20 *tmp21 10
+write *tmp20 bank1 10
+read *tmp23 bank1 11
+op add *tmp22 *tmp23 11
+write *tmp22 bank1 11
+read *tmp25 bank1 12
+op add *tmp24 *tmp25 12
+write *tmp24 bank1 12
+read *tmp27 bank1 13
+op add *tmp26 *tmp27 13
+write *tmp26 bank1 13
+read *tmp29 bank1 14
+op add *tmp28 *tmp29 14
+write *tmp28 bank1 14
+read *tmp31 bank1 15
+op add *tmp30 *tmp31 15
+write *tmp30 bank1 15
+read *tmp33 bank1 16
+op add *tmp32 *tmp33 16
+write *tmp32 bank1 16
+read *tmp35 bank1 17
+op add *tmp34 *tmp35 17
+write *tmp34 bank1 17
+read *tmp37 bank1 18
+op add *tmp36 *tmp37 18
+write *tmp36 bank1 18
+read *tmp39 bank1 19
+op add *tmp38 *tmp39 19
+write *tmp38 bank1 19
+read *tmp41 bank1 20
+op add *tmp40 *tmp41 20
+write *tmp40 bank1 20
+read *tmp43 bank1 21
+op add *tmp42 *tmp43 21
+write *tmp42 bank1 21
+read *tmp45 bank1 22
+op add *tmp44 *tmp45 22
+write *tmp44 bank1 22
+read *tmp47 bank1 23
+op add *tmp46 *tmp47 23
+write *tmp46 bank1 23
+read *tmp49 bank1 24
+op add *tmp48 *tmp49 24
+write *tmp48 bank1 24
+read *tmp51 bank1 25
+op add *tmp50 *tmp51 25
+write *tmp50 bank1 25
+read *tmp53 bank1 26
+op add *tmp52 *tmp53 26
+write *tmp52 bank1 26
+read *tmp55 bank1 27
+op add *tmp54 *tmp55 27
+write *tmp54 bank1 27
+read *tmp57 bank1 28
+op add *tmp56 *tmp57 28
+write *tmp56 bank1 28
+read *tmp59 bank1 29
+op add *tmp58 *tmp59 29
+write *tmp58 bank1 29
+read *tmp61 bank1 30
+op add *tmp60 *tmp61 30
+write *tmp60 bank1 30
+read *tmp63 bank1 31
+op add *tmp62 *tmp63 31
+write *tmp62 bank1 31
+read *tmp65 bank1 32
+op add *tmp64 *tmp65 32
+write *tmp64 bank1 32
+read *tmp67 bank1 33
+op add *tmp66 *tmp67 33
+write *tmp66 bank1 33
+read *tmp69 bank1 34
+op add *tmp68 *tmp69 34
+write *tmp68 bank1 34
+read *tmp71 bank1 35
+op add *tmp70 *tmp71 35
+write *tmp70 bank1 35
+read *tmp73 bank1 36
+op add *tmp72 *tmp73 36
+write *tmp72 bank1 36
+read *tmp75 bank1 37
+op add *tmp74 *tmp75 37
+write *tmp74 bank1 37
+read *tmp77 bank1 38
+op add *tmp76 *tmp77 38
+write *tmp76 bank1 38
+read *tmp79 bank1 39
+op add *tmp78 *tmp79 39
+write *tmp78 bank1 39
+read *tmp81 bank1 40
+op add *tmp80 *tmp81 40
+write *tmp80 bank1 40
+read *tmp83 bank1 41
+op add *tmp82 *tmp83 41
+write *tmp82 bank1 41
+read *tmp85 bank1 42
+op add *tmp84 *tmp85 42
+write *tmp84 bank1 42
+read *tmp87 bank1 43
+op add *tmp86 *tmp87 43
+write *tmp86 bank1 43
+read *tmp89 bank1 44
+op add *tmp88 *tmp89 44
+write *tmp88 bank1 44
+read *tmp91 bank1 45
+op add *tmp90 *tmp91 45
+write *tmp90 bank1 45
+read *tmp93 bank1 46
+op add *tmp92 *tmp93 46
+write *tmp92 bank1 46
+read *tmp95 bank1 47
+op add *tmp94 *tmp95 47
+write *tmp94 bank1 47
+read *tmp97 bank1 48
+op add *tmp96 *tmp97 48
+write *tmp96 bank1 48
+read *tmp99 bank1 49
+op add *tmp98 *tmp99 49
+write *tmp98 bank1 49
+read *tmp101 bank1 50
+op add *tmp100 *tmp101 50
+write *tmp100 bank1 50
+read *tmp103 bank1 51
+op add *tmp102 *tmp103 51
+write *tmp102 bank1 51
+read *tmp105 bank1 52
+op add *tmp104 *tmp105 52
+write *tmp104 bank1 52
+read *tmp107 bank1 53
+op add *tmp106 *tmp107 53
+write *tmp106 bank1 53
+read *tmp109 bank1 54
+op add *tmp108 *tmp109 54
+write *tmp108 bank1 54
+read *tmp111 bank1 55
+op add *tmp110 *tmp111 55
+write *tmp110 bank1 55
+read *tmp113 bank1 56
+op add *tmp112 *tmp113 56
+write *tmp112 bank1 56
+read *tmp115 bank1 57
+op add *tmp114 *tmp115 57
+write *tmp114 bank1 57
+read *tmp117 bank1 58
+op add *tmp116 *tmp117 58
+write *tmp116 bank1 58
+read *tmp119 bank1 59
+op add *tmp118 *tmp119 59
+write *tmp118 bank1 59
+read *tmp121 bank1 60
+op add *tmp120 *tmp121 60
+write *tmp120 bank1 60
+read *tmp123 bank1 61
+op add *tmp122 *tmp123 61
+write *tmp122 bank1 61
+read *tmp125 bank1 62
+op add *tmp124 *tmp125 62
+write *tmp124 bank1 62
+read *tmp127 bank1 63
+op add *tmp126 *tmp127 63
+write *tmp126 bank1 63
+read *tmp129 bank1 64
+op add *tmp128 *tmp129 64
+write *tmp128 bank1 64
+read *tmp131 bank1 65
+op add *tmp130 *tmp131 65
+write *tmp130 bank1 65
+read *tmp133 bank1 66
+op add *tmp132 *tmp133 66
+write *tmp132 bank1 66
+read *tmp135 bank1 67
+op add *tmp134 *tmp135 67
+write *tmp134 bank1 67
+read *tmp137 bank1 68
+op add *tmp136 *tmp137 68
+write *tmp136 bank1 68
+read *tmp139 bank1 69
+op add *tmp138 *tmp139 69
+write *tmp138 bank1 69
+read *tmp141 bank1 70
+op add *tmp140 *tmp141 70
+write *tmp140 bank1 70
+read *tmp143 bank1 71
+op add *tmp142 *tmp143 71
+write *tmp142 bank1 71
+read *tmp145 bank1 72
+op add *tmp144 *tmp145 72
+write *tmp144 bank1 72
+read *tmp147 bank1 73
+op add *tmp146 *tmp147 73
+write *tmp146 bank1 73
+read *tmp149 bank1 74
+op add *tmp148 *tmp149 74
+write *tmp148 bank1 74
+read *tmp151 bank1 75
+op add *tmp150 *tmp151 75
+write *tmp150 bank1 75
+read *tmp153 bank1 76
+op add *tmp152 *tmp153 76
+write *tmp152 bank1 76
+read *tmp155 bank1 77
+op add *tmp154 *tmp155 77
+write *tmp154 bank1 77
+read *tmp157 bank1 78
+op add *tmp156 *tmp157 78
+write *tmp156 bank1 78
+read *tmp159 bank1 79
+op add *tmp158 *tmp159 79
+write *tmp158 bank1 79
+read *tmp161 bank1 80
+op add *tmp160 *tmp161 80
+write *tmp160 bank1 80
+read *tmp163 bank1 81
+op add *tmp162 *tmp163 81
+write *tmp162 bank1 81
+read *tmp165 bank1 82
+op add *tmp164 *tmp165 82
+write *tmp164 bank1 82
+read *tmp167 bank1 83
+op add *tmp166 *tmp167 83
+write *tmp166 bank1 83
+read *tmp169 bank1 84
+op add *tmp168 *tmp169 84
+write *tmp168 bank1 84
+read *tmp171 bank1 85
+op add *tmp170 *tmp171 85
+write *tmp170 bank1 85
+read *tmp173 bank1 86
+op add *tmp172 *tmp173 86
+write *tmp172 bank1 86
+read *tmp175 bank1 87
+op add *tmp174 *tmp175 87
+write *tmp174 bank1 87
+read *tmp177 bank1 88
+op add *tmp176 *tmp177 88
+write *tmp176 bank1 88
+read *tmp179 bank1 89
+op add *tmp178 *tmp179 89
+write *tmp178 bank1 89
+read *tmp181 bank1 90
+op add *tmp180 *tmp181 90
+write *tmp180 bank1 90
+read *tmp183 bank1 91
+op add *tmp182 *tmp183 91
+write *tmp182 bank1 91
+read *tmp185 bank1 92
+op add *tmp184 *tmp185 92
+write *tmp184 bank1 92
+read *tmp187 bank1 93
+op add *tmp186 *tmp187 93
+write *tmp186 bank1 93
+read *tmp189 bank1 94
+op add *tmp188 *tmp189 94
+write *tmp188 bank1 94
+read *tmp191 bank1 95
+op add *tmp190 *tmp191 95
+write *tmp190 bank1 95
+read *tmp193 bank1 96
+op add *tmp192 *tmp193 96
+write *tmp192 bank1 96
+read *tmp195 bank1 97
+op add *tmp194 *tmp195 97
+write *tmp194 bank1 97
+read *tmp197 bank1 98
+op add *tmp196 *tmp197 98
+write *tmp196 bank1 98
+read *tmp199 bank1 99
+op add *tmp198 *tmp199 99
+write *tmp198 bank1 99
+read *tmp201 bank1 100
+op add *tmp200 *tmp201 100
+write *tmp200 bank1 100
+read *tmp203 bank1 101
+op add *tmp202 *tmp203 101
+write *tmp202 bank1 101
+read *tmp205 bank1 102
+op add *tmp204 *tmp205 102
+write *tmp204 bank1 102
+read *tmp207 bank1 103
+op add *tmp206 *tmp207 103
+write *tmp206 bank1 103
+read *tmp209 bank1 104
+op add *tmp208 *tmp209 104
+write *tmp208 bank1 104
+read *tmp211 bank1 105
+op add *tmp210 *tmp211 105
+write *tmp210 bank1 105
+read *tmp213 bank1 106
+op add *tmp212 *tmp213 106
+write *tmp212 bank1 106
+read *tmp215 bank1 107
+op add *tmp214 *tmp215 107
+write *tmp214 bank1 107
+read *tmp217 bank1 108
+op add *tmp216 *tmp217 108
+write *tmp216 bank1 108
+read *tmp219 bank1 109
+op add *tmp218 *tmp219 109
+write *tmp218 bank1 109
+read *tmp221 bank1 110
+op add *tmp220 *tmp221 110
+write *tmp220 bank1 110
+read *tmp223 bank1 111
+op add *tmp222 *tmp223 111
+write *tmp222 bank1 111
+read *tmp225 bank1 112
+op add *tmp224 *tmp225 112
+write *tmp224 bank1 112
+read *tmp227 bank1 113
+op add *tmp226 *tmp227 113
+write *tmp226 bank1 113
+read *tmp229 bank1 114
+op add *tmp228 *tmp229 114
+write *tmp228 bank1 114
+read *tmp231 bank1 115
+op add *tmp230 *tmp231 115
+write *tmp230 bank1 115
+read *tmp233 bank1 116
+op add *tmp232 *tmp233 116
+write *tmp232 bank1 116
+read *tmp235 bank1 117
+op add *tmp234 *tmp235 117
+write *tmp234 bank1 117
+read *tmp237 bank1 118
+op add *tmp236 *tmp237 118
+write *tmp236 bank1 118
+read *tmp239 bank1 119
+op add *tmp238 *tmp239 119
+write *tmp238 bank1 119
+read *tmp241 bank1 120
+op add *tmp240 *tmp241 120
+write *tmp240 bank1 120
+read *tmp243 bank1 121
+op add *tmp242 *tmp243 121
+write *tmp242 bank1 121
+read *tmp245 bank1 122
+op add *tmp244 *tmp245 122
+write *tmp244 bank1 122
+read *tmp247 bank1 123
+op add *tmp246 *tmp247 123
+write *tmp246 bank1 123
+read *tmp249 bank1 124
+op add *tmp248 *tmp249 124
+write *tmp248 bank1 124
+read *tmp251 bank1 125
+op add *tmp250 *tmp251 125
+write *tmp250 bank1 125
+read *tmp253 bank1 126
+op add *tmp252 *tmp253 126
+write *tmp252 bank1 126
+read *tmp255 bank1 127
+op add *tmp254 *tmp255 127
+write *tmp254 bank1 127
+read *tmp257 bank1 128
+op add *tmp256 *tmp257 128
+write *tmp256 bank1 128
+read *tmp259 bank1 129
+op add *tmp258 *tmp259 129
+write *tmp258 bank1 129
+read *tmp261 bank1 130
+op add *tmp260 *tmp261 130
+write *tmp260 bank1 130
+read *tmp263 bank1 131
+op add *tmp262 *tmp263 131
+write *tmp262 bank1 131
+read *tmp265 bank1 132
+op add *tmp264 *tmp265 132
+write *tmp264 bank1 132
+read *tmp267 bank1 133
+op add *tmp266 *tmp267 133
+write *tmp266 bank1 133
+read *tmp269 bank1 134
+op add *tmp268 *tmp269 134
+write *tmp268 bank1 134
+read *tmp271 bank1 135
+op add *tmp270 *tmp271 135
+write *tmp270 bank1 135
+read *tmp273 bank1 136
+op add *tmp272 *tmp273 136
+write *tmp272 bank1 136
+read *tmp275 bank1 137
+op add *tmp274 *tmp275 137
+write *tmp274 bank1 137
+read *tmp277 bank1 138
+op add *tmp276 *tmp277 138
+write *tmp276 bank1 138
+read *tmp279 bank1 139
+op add *tmp278 *tmp279 139
+write *tmp278 bank1 139
+read *tmp281 bank1 140
+op add *tmp280 *tmp281 140
+write *tmp280 bank1 140
+read *tmp283 bank1 141
+op add *tmp282 *tmp283 141
+write *tmp282 bank1 141
+read *tmp285 bank1 142
+op add *tmp284 *tmp285 142
+write *tmp284 bank1 142
+read *tmp287 bank1 143
+op add *tmp286 *tmp287 143
+write *tmp286 bank1 143
+read *tmp289 bank1 144
+op add *tmp288 *tmp289 144
+write *tmp288 bank1 144
+read *tmp291 bank1 145
+op add *tmp290 *tmp291 145
+write *tmp290 bank1 145
+read *tmp293 bank1 146
+op add *tmp292 *tmp293 146
+write *tmp292 bank1 146
+read *tmp295 bank1 147
+op add *tmp294 *tmp295 147
+write *tmp294 bank1 147
+read *tmp297 bank1 148
+op add *tmp296 *tmp297 148
+write *tmp296 bank1 148
+read *tmp299 bank1 149
+op add *tmp298 *tmp299 149
+write *tmp298 bank1 149
+read *tmp301 bank1 150
+op add *tmp300 *tmp301 150
+write *tmp300 bank1 150
+read *tmp303 bank1 151
+op add *tmp302 *tmp303 151
+write *tmp302 bank1 151
+read *tmp305 bank1 152
+op add *tmp304 *tmp305 152
+write *tmp304 bank1 152
+read *tmp307 bank1 153
+op add *tmp306 *tmp307 153
+write *tmp306 bank1 153
+read *tmp309 bank1 154
+op add *tmp308 *tmp309 154
+write *tmp308 bank1 154
+read *tmp311 bank1 155
+op add *tmp310 *tmp311 155
+write *tmp310 bank1 155
+read *tmp313 bank1 156
+op add *tmp312 *tmp313 156
+write *tmp312 bank1 156
+read *tmp315 bank1 157
+op add *tmp314 *tmp315 157
+write *tmp314 bank1 157
+read *tmp317 bank1 158
+op add *tmp316 *tmp317 158
+write *tmp316 bank1 158
+read *tmp319 bank1 159
+op add *tmp318 *tmp319 159
+write *tmp318 bank1 159
+read *tmp321 bank1 160
+op add *tmp320 *tmp321 160
+write *tmp320 bank1 160
+read *tmp323 bank1 161
+op add *tmp322 *tmp323 161
+write *tmp322 bank1 161
+read *tmp325 bank1 162
+op add *tmp324 *tmp325 162
+write *tmp324 bank1 162
+read *tmp327 bank1 163
+op add *tmp326 *tmp327 163
+write *tmp326 bank1 163
+read *tmp329 bank1 164
+op add *tmp328 *tmp329 164
+write *tmp328 bank1 164
+read *tmp331 bank1 165
+op add *tmp330 *tmp331 165
+write *tmp330 bank1 165
+read *tmp333 bank1 166
+op add *tmp332 *tmp333 166
+write *tmp332 bank1 166
+read *tmp335 bank1 167
+op add *tmp334 *tmp335 167
+write *tmp334 bank1 167
+read *tmp337 bank1 168
+op add *tmp336 *tmp337 168
+write *tmp336 bank1 168
+read *tmp339 bank1 169
+op add *tmp338 *tmp339 169
+write *tmp338 bank1 169
+read *tmp341 bank1 170
+op add *tmp340 *tmp341 170
+write *tmp340 bank1 170
+read *tmp343 bank1 171
+op add *tmp342 *tmp343 171
+write *tmp342 bank1 171
+read *tmp345 bank1 172
+op add *tmp344 *tmp345 172
+write *tmp344 bank1 172
+read *tmp347 bank1 173
+op add *tmp346 *tmp347 173
+write *tmp346 bank1 173
+read *tmp349 bank1 174
+op add *tmp348 *tmp349 174
+write *tmp348 bank1 174
+read *tmp351 bank1 175
+op add *tmp350 *tmp351 175
+write *tmp350 bank1 175
+read *tmp353 bank1 176
+op add *tmp352 *tmp353 176
+write *tmp352 bank1 176
+read *tmp355 bank1 177
+op add *tmp354 *tmp355 177
+write *tmp354 bank1 177
+read *tmp357 bank1 178
+op add *tmp356 *tmp357 178
+write *tmp356 bank1 178
+read *tmp359 bank1 179
+op add *tmp358 *tmp359 179
+write *tmp358 bank1 179
+read *tmp361 bank1 180
+op add *tmp360 *tmp361 180
+write *tmp360 bank1 180
+read *tmp363 bank1 181
+op add *tmp362 *tmp363 181
+write *tmp362 bank1 181
+read *tmp365 bank1 182
+op add *tmp364 *tmp365 182
+write *tmp364 bank1 182
+read *tmp367 bank1 183
+op add *tmp366 *tmp367 183
+write *tmp366 bank1 183
+read *tmp369 bank1 184
+op add *tmp368 *tmp369 184
+write *tmp368 bank1 184
+read *tmp371 bank1 185
+op add *tmp370 *tmp371 185
+write *tmp370 bank1 185
+read *tmp373 bank1 186
+op add *tmp372 *tmp373 186
+write *tmp372 bank1 186
+read *tmp375 bank1 187
+op add *tmp374 *tmp375 187
+write *tmp374 bank1 187
+read *tmp377 bank1 188
+op add *tmp376 *tmp377 188
+write *tmp376 bank1 188
+read *tmp379 bank1 189
+op add *tmp378 *tmp379 189
+write *tmp378 bank1 189
+read *tmp381 bank1 190
+op add *tmp380 *tmp381 190
+write *tmp380 bank1 190
+read *tmp383 bank1 191
+op add *tmp382 *tmp383 191
+write *tmp382 bank1 191
+read *tmp385 bank1 192
+op add *tmp384 *tmp385 192
+write *tmp384 bank1 192
+read *tmp387 bank1 193
+op add *tmp386 *tmp387 193
+write *tmp386 bank1 193
+read *tmp389 bank1 194
+op add *tmp388 *tmp389 194
+write *tmp388 bank1 194
+read *tmp391 bank1 195
+op add *tmp390 *tmp391 195
+write *tmp390 bank1 195
+read *tmp393 bank1 196
+op add *tmp392 *tmp393 196
+write *tmp392 bank1 196
+read *tmp395 bank1 197
+op add *tmp394 *tmp395 197
+write *tmp394 bank1 197
+read *tmp397 bank1 198
+op add *tmp396 *tmp397 198
+write *tmp396 bank1 198
+read *tmp399 bank1 199
+op add *tmp398 *tmp399 199
+write *tmp398 bank1 199
+op add :r :r 1
+jump 201 lessThan :r 3
+set :s 0
+set :i.2 0
+read *tmp0 bank1 :i.2
+op add :s :s *tmp0
+op add :i.2 :i.2 1
+jump 804 lessThan :i.2 200
+print :s
+printflush message1
+

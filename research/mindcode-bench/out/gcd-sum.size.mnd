@@ -1,0 +1,13 @@
+#set goal = size;
+#set syntax = strict;
+def gcd(a, b)
+    var x = a; var y = b;
+    while y != 0 do var t = x % y; x = y; y = t; end;
+    x;
+end;
+begin
+var n = @links;
+var s = 0;
+for var i in 1 ... n do for var j in 1 ... n do s += gcd(i, j); end; end;
+print(s);
+end;

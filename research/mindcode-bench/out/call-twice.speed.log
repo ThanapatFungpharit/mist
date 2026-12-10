@@ -1,0 +1,35 @@
+Automatically added missing 'printflush(message1);' call to the end of the program.
+    33 instructions before optimizations.
+     4 instructions eliminated by Temp Variables Elimination (8 iterations).
+     2 instructions eliminated by Jump Normalization (7 iterations).
+     1 instruction modified by Condition Optimization (8 iterations).
+     1 instruction eliminated by Single Step Elimination (8 iterations).
+     2 instructions modified by Expression Optimization (5 iterations).
+    22 instructions eliminated by Data Flow Optimization (4 passes, 16 iterations).
+       2 loop conditions were partially rotated.
+    38 instructions added by Loop Unrolling (8 iterations).
+     2 loops unrolled by Loop Unrolling.
+     3 instructions added by Function Inlining (8 iterations).
+     2 function calls inlined by Function Inlining.
+    45 instructions after optimizations.
+
+Pass 1: speed optimization selection (cost limit 971):
+  * Inline function 'score' defined at line 3:1                  size    +7, benefit      175.0, efficiency     25.000 (+0 instructions)
+    Inline function call at line 10:40                           size    +8, benefit       87.5, efficiency     10.938
+    Inline function call at line 10:51                           size    +8, benefit       87.5, efficiency     10.938
+
+Pass 2: speed optimization selection (cost limit 973):
+  * Unroll loop at line 5:5                                      size   +12, benefit     7500.0, efficiency    625.000 (+10 instructions)
+    Unroll loop at line 5:5                                      size   +12, benefit     7500.0, efficiency    625.000
+
+Pass 2: speed optimization selection (cost limit 963):
+  * Unroll loop at line 5:5                                      size   +12, benefit     7500.0, efficiency    625.000 (+11 instructions)
+
+Code size and number of instantiations by function:
+  Size  Times  AvgSize  Function
+    34     1x     34.0  def score(in x)
+    11     1x     11.0  <no function>
+
+
+Emulator output (14,047 steps, 117.07 sec):
+363730

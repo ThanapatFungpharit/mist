@@ -1,0 +1,992 @@
+jump 36 notEqual _decl 0
+draw triangle graphite-press multi-press silicon-smelter silicon-crucible kiln plastanium-compressor
+draw triangle phase-weaver cryofluid-mixer pyratite-mixer blast-mixer melter separator
+draw triangle disassembler spore-press pulverizer coal-centrifuge incinerator copper-wall
+draw triangle copper-wall-large titanium-wall titanium-wall-large plastanium-wall plastanium-wall-large thorium-wall
+draw triangle thorium-wall-large phase-wall phase-wall-large surge-wall surge-wall-large door
+draw triangle door-large scrap-wall scrap-wall-large scrap-wall-huge scrap-wall-gigantic mender
+draw triangle mend-projector overdrive-projector overdrive-dome force-projector shock-mine conveyor
+draw triangle titanium-conveyor plastanium-conveyor armored-conveyor junction bridge-conveyor phase-conveyor
+draw triangle sorter inverted-sorter router distributor overflow-gate underflow-gate
+draw triangle mass-driver duct duct-router duct-bridge mechanical-pump rotary-pump
+draw triangle conduit pulse-conduit plated-conduit liquid-router liquid-tank liquid-junction
+draw triangle bridge-conduit phase-conduit power-node power-node-large surge-tower diode
+draw triangle battery battery-large combustion-generator thermal-generator steam-generator differential-generator
+draw triangle rtg-generator solar-panel solar-panel-large thorium-reactor impact-reactor mechanical-drill
+draw triangle pneumatic-drill laser-drill blast-drill water-extractor cultivator oil-extractor
+draw triangle core-shard core-foundation core-nucleus vault container unloader
+draw triangle duo scatter scorch hail wave lancer
+draw triangle arc parallax swarmer salvo segment tsunami
+draw triangle fuse ripple cyclone foreshadow spectre meltdown
+draw triangle command-center ground-factory air-factory naval-factory additive-reconstructor multiplicative-reconstructor
+draw triangle exponential-reconstructor tetrative-reconstructor repair-point repair-turret payload-conveyor payload-router
+draw triangle power-source power-void item-source item-void liquid-source liquid-void
+draw triangle payload-void payload-source illuminator launch-pad interplanetary-accelerator message
+draw triangle switch micro-processor logic-processor hyper-processor memory-cell memory-bank
+draw triangle logic-display large-logic-display liquid-container deconstructor constructor thruster
+draw triangle large-constructor payload-loader payload-unloader silicon-arc-furnace cliff-crusher plasma-bore
+draw triangle reinforced-liquid-junction breach core-bastion turbine-condenser beam-node beam-tower
+draw triangle build-tower impact-drill carbide-crucible surge-conveyor duct-unloader surge-router
+draw triangle reinforced-conduit reinforced-liquid-router reinforced-liquid-container reinforced-liquid-tank reinforced-bridge-conduit core-citadel
+draw triangle core-acropolis heat-reactor impulse-pump reinforced-pump electrolyzer oxidation-chamber
+draw triangle surge-smelter surge-crucible overflow-duct large-plasma-bore cyanogen-synthesizer slag-centrifuge
+draw triangle electric-heater slag-incinerator phase-synthesizer sublimate reinforced-container reinforced-vault
+draw triangle atmospheric-concentrator unit-cargo-loader unit-cargo-unload-point chemical-combustion-chamber pyrolysis-generator regen-projector
+draw triangle titan small-deconstructor 0 0 0 0
+set _decl 1
+write 0 @this "graphite-press"
+write 0 @this "multi-press"
+write 0 @this "silicon-smelter"
+write 0 @this "silicon-crucible"
+write 0 @this "kiln"
+write 0 @this "plastanium-compressor"
+write 0 @this "phase-weaver"
+write 0 @this "cryofluid-mixer"
+write 0 @this "pyratite-mixer"
+write 0 @this "blast-mixer"
+write 0 @this "melter"
+write 0 @this "separator"
+write 0 @this "disassembler"
+write 0 @this "spore-press"
+write 0 @this "pulverizer"
+write 0 @this "coal-centrifuge"
+write 0 @this "incinerator"
+write 0 @this "copper-wall"
+write 0 @this "copper-wall-large"
+write 0 @this "titanium-wall"
+write 0 @this "titanium-wall-large"
+write 0 @this "plastanium-wall"
+write 0 @this "plastanium-wall-large"
+write 0 @this "thorium-wall"
+write 0 @this "thorium-wall-large"
+write 0 @this "phase-wall"
+write 0 @this "phase-wall-large"
+write 0 @this "surge-wall"
+write 0 @this "surge-wall-large"
+write 0 @this "door"
+write 0 @this "door-large"
+write 0 @this "scrap-wall"
+write 0 @this "scrap-wall-large"
+write 0 @this "scrap-wall-huge"
+write 0 @this "scrap-wall-gigantic"
+write 0 @this "mender"
+write 0 @this "mend-projector"
+write 0 @this "overdrive-projector"
+write 0 @this "overdrive-dome"
+write 0 @this "force-projector"
+write 0 @this "shock-mine"
+write 0 @this "conveyor"
+write 0 @this "titanium-conveyor"
+write 0 @this "plastanium-conveyor"
+write 0 @this "armored-conveyor"
+write 0 @this "junction"
+write 0 @this "bridge-conveyor"
+write 0 @this "phase-conveyor"
+write 0 @this "sorter"
+write 0 @this "inverted-sorter"
+write 0 @this "router"
+write 0 @this "distributor"
+write 0 @this "overflow-gate"
+write 0 @this "underflow-gate"
+write 0 @this "mass-driver"
+write 0 @this "duct"
+write 0 @this "duct-router"
+write 0 @this "duct-bridge"
+write 0 @this "mechanical-pump"
+write 0 @this "rotary-pump"
+write 0 @this "conduit"
+write 0 @this "pulse-conduit"
+write 0 @this "plated-conduit"
+write 0 @this "liquid-router"
+write 0 @this "liquid-tank"
+write 0 @this "liquid-junction"
+write 0 @this "bridge-conduit"
+write 0 @this "phase-conduit"
+write 0 @this "power-node"
+write 0 @this "power-node-large"
+write 0 @this "surge-tower"
+write 0 @this "diode"
+write 0 @this "battery"
+write 0 @this "battery-large"
+write 0 @this "combustion-generator"
+write 0 @this "thermal-generator"
+write 0 @this "steam-generator"
+write 0 @this "differential-generator"
+write 0 @this "rtg-generator"
+write 0 @this "solar-panel"
+write 0 @this "solar-panel-large"
+write 0 @this "thorium-reactor"
+write 0 @this "impact-reactor"
+write 0 @this "mechanical-drill"
+write 0 @this "pneumatic-drill"
+write 0 @this "laser-drill"
+write 0 @this "blast-drill"
+write 0 @this "water-extractor"
+write 0 @this "cultivator"
+write 0 @this "oil-extractor"
+write 0 @this "core-shard"
+write 0 @this "core-foundation"
+write 0 @this "core-nucleus"
+write 0 @this "vault"
+write 0 @this "container"
+write 0 @this "unloader"
+write 0 @this "duo"
+write 0 @this "scatter"
+write 0 @this "scorch"
+write 0 @this "hail"
+write 0 @this "wave"
+write 0 @this "lancer"
+write 0 @this "arc"
+write 0 @this "parallax"
+write 0 @this "swarmer"
+write 0 @this "salvo"
+write 0 @this "segment"
+write 0 @this "tsunami"
+write 0 @this "fuse"
+write 0 @this "ripple"
+write 0 @this "cyclone"
+write 0 @this "foreshadow"
+write 0 @this "spectre"
+write 0 @this "meltdown"
+write 0 @this "command-center"
+write 0 @this "ground-factory"
+write 0 @this "air-factory"
+write 0 @this "naval-factory"
+write 0 @this "additive-reconstructor"
+write 0 @this "multiplicative-reconstructor"
+write 0 @this "exponential-reconstructor"
+write 0 @this "tetrative-reconstructor"
+write 0 @this "repair-point"
+write 0 @this "repair-turret"
+write 0 @this "payload-conveyor"
+write 0 @this "payload-router"
+write 0 @this "power-source"
+write 0 @this "power-void"
+write 0 @this "item-source"
+write 0 @this "item-void"
+write 0 @this "liquid-source"
+write 0 @this "liquid-void"
+write 0 @this "payload-void"
+write 0 @this "payload-source"
+write 0 @this "illuminator"
+write 0 @this "launch-pad"
+write 0 @this "interplanetary-accelerator"
+write 0 @this "message"
+write 0 @this "switch"
+write 0 @this "micro-processor"
+write 0 @this "logic-processor"
+write 0 @this "hyper-processor"
+write 0 @this "memory-cell"
+write 0 @this "memory-bank"
+write 0 @this "logic-display"
+write 0 @this "large-logic-display"
+write 0 @this "liquid-container"
+write 0 @this "deconstructor"
+write 0 @this "constructor"
+write 0 @this "thruster"
+write 0 @this "large-constructor"
+write 0 @this "payload-loader"
+write 0 @this "payload-unloader"
+write 0 @this "silicon-arc-furnace"
+write 0 @this "cliff-crusher"
+write 0 @this "plasma-bore"
+write 0 @this "reinforced-liquid-junction"
+write 0 @this "breach"
+write 0 @this "core-bastion"
+write 0 @this "turbine-condenser"
+write 0 @this "beam-node"
+write 0 @this "beam-tower"
+write 0 @this "build-tower"
+write 0 @this "impact-drill"
+write 0 @this "carbide-crucible"
+write 0 @this "surge-conveyor"
+write 0 @this "duct-unloader"
+write 0 @this "surge-router"
+write 0 @this "reinforced-conduit"
+write 0 @this "reinforced-liquid-router"
+write 0 @this "reinforced-liquid-container"
+write 0 @this "reinforced-liquid-tank"
+write 0 @this "reinforced-bridge-conduit"
+write 0 @this "core-citadel"
+write 0 @this "core-acropolis"
+write 0 @this "heat-reactor"
+write 0 @this "impulse-pump"
+write 0 @this "reinforced-pump"
+write 0 @this "electrolyzer"
+write 0 @this "oxidation-chamber"
+write 0 @this "surge-smelter"
+write 0 @this "surge-crucible"
+write 0 @this "overflow-duct"
+write 0 @this "large-plasma-bore"
+write 0 @this "cyanogen-synthesizer"
+write 0 @this "slag-centrifuge"
+write 0 @this "electric-heater"
+write 0 @this "slag-incinerator"
+write 0 @this "phase-synthesizer"
+write 0 @this "sublimate"
+write 0 @this "reinforced-container"
+write 0 @this "reinforced-vault"
+write 0 @this "atmospheric-concentrator"
+write 0 @this "unit-cargo-loader"
+write 0 @this "unit-cargo-unload-point"
+write 0 @this "chemical-combustion-chamber"
+write 0 @this "pyrolysis-generator"
+write 0 @this "regen-projector"
+write 0 @this "titan"
+write 0 @this "small-deconstructor"
+set _v0 3
+op div _v2 2 2
+lookup block _v2 _v2
+sensor _v2 _v2 @name
+read _v2 @this _v2
+jump 889 equal _v2 1
+set _v2 6
+op div _v3 8 2
+lookup block _v3 _v3
+sensor _v3 _v3 @name
+write 1 @this _v3
+op div _v3 14 2
+lookup block _v3 _v3
+sensor _v3 _v3 @name
+write 1 @this _v3
+op div _v3 20 2
+lookup block _v3 _v3
+sensor _v3 _v3 @name
+write 1 @this _v3
+op div _v3 26 2
+lookup block _v3 _v3
+sensor _v3 _v3 @name
+write 1 @this _v3
+op div _v3 32 2
+lookup block _v3 _v3
+sensor _v3 _v3 @name
+write 1 @this _v3
+op div _v3 38 2
+lookup block _v3 _v3
+sensor _v3 _v3 @name
+write 1 @this _v3
+op div _v3 44 2
+lookup block _v3 _v3
+sensor _v3 _v3 @name
+write 1 @this _v3
+op div _v3 50 2
+lookup block _v3 _v3
+sensor _v3 _v3 @name
+write 1 @this _v3
+op div _v3 56 2
+lookup block _v3 _v3
+sensor _v3 _v3 @name
+write 1 @this _v3
+op div _v3 62 2
+lookup block _v3 _v3
+sensor _v3 _v3 @name
+write 1 @this _v3
+set _v1 69
+jump 882 always
+set _v0 17
+read _v1 @this "plastanium-compressor"
+jump 289 equal _v1 1
+set _v0 28
+read _v1 @this "phase-weaver"
+jump 292 equal _v1 1
+op add _v0 _v0 13
+read _v1 @this "cryofluid-mixer"
+jump 295 equal _v1 1
+op add _v0 _v0 15
+read _v1 @this "pyratite-mixer"
+jump 298 equal _v1 1
+op add _v0 _v0 17
+read _v1 @this "blast-mixer"
+jump 301 equal _v1 1
+op add _v0 _v0 19
+read _v1 @this "melter"
+jump 304 equal _v1 1
+op add _v0 _v0 21
+read _v1 @this "separator"
+jump 307 equal _v1 1
+op add _v0 _v0 23
+read _v1 @this "disassembler"
+jump 310 equal _v1 1
+op add _v0 _v0 25
+read _v1 @this "spore-press"
+jump 313 equal _v1 1
+op add _v0 _v0 27
+read _v1 @this "pulverizer"
+jump 316 equal _v1 1
+op add _v0 _v0 29
+read _v1 @this "coal-centrifuge"
+jump 319 equal _v1 1
+op add _v0 _v0 31
+read _v1 @this "incinerator"
+jump 322 equal _v1 1
+op add _v0 _v0 33
+read _v1 @this "copper-wall"
+jump 325 equal _v1 1
+op add _v0 _v0 35
+read _v1 @this "copper-wall-large"
+jump 328 equal _v1 1
+op add _v0 _v0 37
+read _v1 @this "titanium-wall"
+jump 331 equal _v1 1
+op add _v0 _v0 39
+read _v1 @this "titanium-wall-large"
+jump 334 equal _v1 1
+op add _v0 _v0 41
+read _v1 @this "plastanium-wall"
+jump 337 equal _v1 1
+op add _v0 _v0 43
+read _v1 @this "plastanium-wall-large"
+jump 340 equal _v1 1
+op add _v0 _v0 45
+read _v1 @this "thorium-wall"
+jump 343 equal _v1 1
+op add _v0 _v0 47
+read _v1 @this "thorium-wall-large"
+jump 346 equal _v1 1
+op add _v0 _v0 49
+read _v1 @this "phase-wall"
+jump 349 equal _v1 1
+op add _v0 _v0 51
+read _v1 @this "phase-wall-large"
+jump 352 equal _v1 1
+op add _v0 _v0 53
+read _v1 @this "surge-wall"
+jump 355 equal _v1 1
+op add _v0 _v0 55
+read _v1 @this "surge-wall-large"
+jump 358 equal _v1 1
+op add _v0 _v0 57
+read _v1 @this "door"
+jump 361 equal _v1 1
+op add _v0 _v0 59
+read _v1 @this "door-large"
+jump 364 equal _v1 1
+op add _v0 _v0 61
+read _v1 @this "scrap-wall"
+jump 367 equal _v1 1
+op add _v0 _v0 63
+read _v1 @this "scrap-wall-large"
+jump 370 equal _v1 1
+op add _v0 _v0 65
+read _v1 @this "scrap-wall-huge"
+jump 373 equal _v1 1
+op add _v0 _v0 67
+read _v1 @this "scrap-wall-gigantic"
+jump 376 equal _v1 1
+op add _v0 _v0 69
+read _v1 @this "mender"
+jump 379 equal _v1 1
+op add _v0 _v0 71
+read _v1 @this "mend-projector"
+jump 382 equal _v1 1
+op add _v0 _v0 73
+read _v1 @this "overdrive-projector"
+jump 385 equal _v1 1
+op add _v0 _v0 75
+read _v1 @this "overdrive-dome"
+jump 388 equal _v1 1
+op add _v0 _v0 77
+read _v1 @this "force-projector"
+jump 391 equal _v1 1
+op add _v0 _v0 79
+read _v1 @this "shock-mine"
+jump 394 equal _v1 1
+op add _v0 _v0 81
+read _v1 @this "conveyor"
+jump 397 equal _v1 1
+op add _v0 _v0 83
+read _v1 @this "titanium-conveyor"
+jump 400 equal _v1 1
+op add _v0 _v0 85
+read _v1 @this "plastanium-conveyor"
+jump 403 equal _v1 1
+op add _v0 _v0 87
+read _v1 @this "armored-conveyor"
+jump 406 equal _v1 1
+op add _v0 _v0 89
+read _v1 @this "junction"
+jump 409 equal _v1 1
+op add _v0 _v0 91
+read _v1 @this "bridge-conveyor"
+jump 412 equal _v1 1
+op add _v0 _v0 93
+read _v1 @this "phase-conveyor"
+jump 415 equal _v1 1
+op add _v0 _v0 95
+read _v1 @this "sorter"
+jump 418 equal _v1 1
+op add _v0 _v0 97
+read _v1 @this "inverted-sorter"
+jump 421 equal _v1 1
+op add _v0 _v0 99
+read _v1 @this "router"
+jump 424 equal _v1 1
+op add _v0 _v0 101
+read _v1 @this "distributor"
+jump 427 equal _v1 1
+op add _v0 _v0 103
+read _v1 @this "overflow-gate"
+jump 430 equal _v1 1
+op add _v0 _v0 105
+read _v1 @this "underflow-gate"
+jump 433 equal _v1 1
+op add _v0 _v0 107
+read _v1 @this "mass-driver"
+jump 436 equal _v1 1
+op add _v0 _v0 109
+read _v1 @this "duct"
+jump 439 equal _v1 1
+op add _v0 _v0 111
+read _v1 @this "duct-router"
+jump 442 equal _v1 1
+op add _v0 _v0 113
+read _v1 @this "duct-bridge"
+jump 445 equal _v1 1
+op add _v0 _v0 115
+read _v1 @this "mechanical-pump"
+jump 448 equal _v1 1
+op add _v0 _v0 117
+read _v1 @this "rotary-pump"
+jump 451 equal _v1 1
+op add _v0 _v0 119
+read _v1 @this "conduit"
+jump 454 equal _v1 1
+op add _v0 _v0 121
+read _v1 @this "pulse-conduit"
+jump 457 equal _v1 1
+op add _v0 _v0 123
+read _v1 @this "plated-conduit"
+jump 460 equal _v1 1
+op add _v0 _v0 125
+read _v1 @this "liquid-router"
+jump 463 equal _v1 1
+op add _v0 _v0 127
+read _v1 @this "liquid-tank"
+jump 466 equal _v1 1
+op add _v0 _v0 129
+read _v1 @this "liquid-junction"
+jump 469 equal _v1 1
+op add _v0 _v0 131
+read _v1 @this "bridge-conduit"
+jump 472 equal _v1 1
+op add _v0 _v0 133
+read _v1 @this "phase-conduit"
+jump 475 equal _v1 1
+op add _v0 _v0 135
+read _v1 @this "power-node"
+jump 478 equal _v1 1
+op add _v0 _v0 137
+read _v1 @this "power-node-large"
+jump 481 equal _v1 1
+op add _v0 _v0 139
+read _v1 @this "surge-tower"
+jump 484 equal _v1 1
+op add _v0 _v0 141
+read _v1 @this "diode"
+jump 487 equal _v1 1
+op add _v0 _v0 143
+read _v1 @this "battery"
+jump 490 equal _v1 1
+op add _v0 _v0 145
+read _v1 @this "battery-large"
+jump 493 equal _v1 1
+op add _v0 _v0 147
+read _v1 @this "combustion-generator"
+jump 496 equal _v1 1
+op add _v0 _v0 149
+read _v1 @this "thermal-generator"
+jump 499 equal _v1 1
+op add _v0 _v0 151
+read _v1 @this "steam-generator"
+jump 502 equal _v1 1
+op add _v0 _v0 153
+read _v1 @this "differential-generator"
+jump 505 equal _v1 1
+op add _v0 _v0 155
+read _v1 @this "rtg-generator"
+jump 508 equal _v1 1
+op add _v0 _v0 157
+read _v1 @this "solar-panel"
+jump 511 equal _v1 1
+op add _v0 _v0 159
+read _v1 @this "solar-panel-large"
+jump 514 equal _v1 1
+op add _v0 _v0 161
+read _v1 @this "thorium-reactor"
+jump 517 equal _v1 1
+op add _v0 _v0 163
+read _v1 @this "impact-reactor"
+jump 520 equal _v1 1
+op add _v0 _v0 165
+read _v1 @this "mechanical-drill"
+jump 523 equal _v1 1
+op add _v0 _v0 167
+read _v1 @this "pneumatic-drill"
+jump 526 equal _v1 1
+op add _v0 _v0 169
+read _v1 @this "laser-drill"
+jump 529 equal _v1 1
+op add _v0 _v0 171
+read _v1 @this "blast-drill"
+jump 532 equal _v1 1
+op add _v0 _v0 173
+read _v1 @this "water-extractor"
+jump 535 equal _v1 1
+op add _v0 _v0 175
+read _v1 @this "cultivator"
+jump 538 equal _v1 1
+op add _v0 _v0 177
+read _v1 @this "oil-extractor"
+jump 541 equal _v1 1
+op add _v0 _v0 179
+read _v1 @this "core-shard"
+jump 544 equal _v1 1
+op add _v0 _v0 181
+read _v1 @this "core-foundation"
+jump 547 equal _v1 1
+op add _v0 _v0 183
+read _v1 @this "core-nucleus"
+jump 550 equal _v1 1
+op add _v0 _v0 185
+read _v1 @this "vault"
+jump 553 equal _v1 1
+op add _v0 _v0 187
+read _v1 @this "container"
+jump 556 equal _v1 1
+op add _v0 _v0 189
+read _v1 @this "unloader"
+jump 559 equal _v1 1
+op add _v0 _v0 191
+read _v1 @this "duo"
+jump 562 equal _v1 1
+op add _v0 _v0 193
+read _v1 @this "scatter"
+jump 565 equal _v1 1
+op add _v0 _v0 195
+read _v1 @this "scorch"
+jump 568 equal _v1 1
+op add _v0 _v0 197
+read _v1 @this "hail"
+jump 571 equal _v1 1
+op add _v0 _v0 199
+read _v1 @this "wave"
+jump 574 equal _v1 1
+op add _v0 _v0 201
+read _v1 @this "lancer"
+jump 577 equal _v1 1
+op add _v0 _v0 203
+read _v1 @this "arc"
+jump 580 equal _v1 1
+op add _v0 _v0 205
+read _v1 @this "parallax"
+jump 583 equal _v1 1
+op add _v0 _v0 207
+read _v1 @this "swarmer"
+jump 586 equal _v1 1
+op add _v0 _v0 209
+read _v1 @this "salvo"
+jump 589 equal _v1 1
+op add _v0 _v0 211
+read _v1 @this "segment"
+jump 592 equal _v1 1
+op add _v0 _v0 213
+read _v1 @this "tsunami"
+jump 595 equal _v1 1
+op add _v0 _v0 215
+read _v1 @this "fuse"
+jump 598 equal _v1 1
+op add _v0 _v0 217
+read _v1 @this "ripple"
+jump 601 equal _v1 1
+op add _v0 _v0 219
+read _v1 @this "cyclone"
+jump 604 equal _v1 1
+op add _v0 _v0 221
+read _v1 @this "foreshadow"
+jump 607 equal _v1 1
+op add _v0 _v0 223
+read _v1 @this "spectre"
+jump 610 equal _v1 1
+op add _v0 _v0 225
+read _v1 @this "meltdown"
+jump 613 equal _v1 1
+op add _v0 _v0 227
+read _v1 @this "command-center"
+jump 616 equal _v1 1
+op add _v0 _v0 229
+read _v1 @this "ground-factory"
+jump 619 equal _v1 1
+op add _v0 _v0 231
+read _v1 @this "air-factory"
+jump 622 equal _v1 1
+op add _v0 _v0 233
+read _v1 @this "naval-factory"
+jump 625 equal _v1 1
+op add _v0 _v0 235
+read _v1 @this "additive-reconstructor"
+jump 628 equal _v1 1
+op add _v0 _v0 237
+read _v1 @this "multiplicative-reconstructor"
+jump 631 equal _v1 1
+op add _v0 _v0 239
+read _v1 @this "exponential-reconstructor"
+jump 634 equal _v1 1
+op add _v0 _v0 241
+read _v1 @this "tetrative-reconstructor"
+jump 637 equal _v1 1
+op add _v0 _v0 243
+read _v1 @this "repair-point"
+jump 640 equal _v1 1
+op add _v0 _v0 245
+read _v1 @this "repair-turret"
+jump 643 equal _v1 1
+op add _v0 _v0 247
+read _v1 @this "payload-conveyor"
+jump 646 equal _v1 1
+op add _v0 _v0 249
+read _v1 @this "payload-router"
+jump 649 equal _v1 1
+op add _v0 _v0 251
+read _v1 @this "power-source"
+jump 652 equal _v1 1
+op add _v0 _v0 253
+read _v1 @this "power-void"
+jump 655 equal _v1 1
+op add _v0 _v0 255
+read _v1 @this "item-source"
+jump 658 equal _v1 1
+op add _v0 _v0 257
+read _v1 @this "item-void"
+jump 661 equal _v1 1
+op add _v0 _v0 259
+read _v1 @this "liquid-source"
+jump 664 equal _v1 1
+op add _v0 _v0 261
+read _v1 @this "liquid-void"
+jump 667 equal _v1 1
+op add _v0 _v0 263
+read _v1 @this "payload-void"
+jump 670 equal _v1 1
+op add _v0 _v0 265
+read _v1 @this "payload-source"
+jump 673 equal _v1 1
+op add _v0 _v0 267
+read _v1 @this "illuminator"
+jump 676 equal _v1 1
+op add _v0 _v0 269
+read _v1 @this "launch-pad"
+jump 679 equal _v1 1
+op add _v0 _v0 271
+read _v1 @this "interplanetary-accelerator"
+jump 682 equal _v1 1
+op add _v0 _v0 273
+read _v1 @this "message"
+jump 685 equal _v1 1
+op add _v0 _v0 275
+read _v1 @this "switch"
+jump 688 equal _v1 1
+op add _v0 _v0 277
+read _v1 @this "micro-processor"
+jump 691 equal _v1 1
+op add _v0 _v0 279
+read _v1 @this "logic-processor"
+jump 694 equal _v1 1
+op add _v0 _v0 281
+read _v1 @this "hyper-processor"
+jump 697 equal _v1 1
+op add _v0 _v0 283
+read _v1 @this "memory-cell"
+jump 700 equal _v1 1
+op add _v0 _v0 285
+read _v1 @this "memory-bank"
+jump 703 equal _v1 1
+op add _v0 _v0 287
+read _v1 @this "logic-display"
+jump 706 equal _v1 1
+op add _v0 _v0 289
+read _v1 @this "large-logic-display"
+jump 709 equal _v1 1
+op add _v0 _v0 291
+read _v1 @this "liquid-container"
+jump 712 equal _v1 1
+op add _v0 _v0 293
+read _v1 @this "deconstructor"
+jump 715 equal _v1 1
+op add _v0 _v0 295
+read _v1 @this "constructor"
+jump 718 equal _v1 1
+op add _v0 _v0 297
+read _v1 @this "thruster"
+jump 721 equal _v1 1
+op add _v0 _v0 299
+read _v1 @this "large-constructor"
+jump 724 equal _v1 1
+op add _v0 _v0 301
+read _v1 @this "payload-loader"
+jump 727 equal _v1 1
+op add _v0 _v0 303
+read _v1 @this "payload-unloader"
+jump 730 equal _v1 1
+op add _v0 _v0 305
+read _v1 @this "silicon-arc-furnace"
+jump 733 equal _v1 1
+op add _v0 _v0 307
+read _v1 @this "cliff-crusher"
+jump 736 equal _v1 1
+op add _v0 _v0 309
+read _v1 @this "plasma-bore"
+jump 739 equal _v1 1
+op add _v0 _v0 311
+read _v1 @this "reinforced-liquid-junction"
+jump 742 equal _v1 1
+op add _v0 _v0 313
+read _v1 @this "breach"
+jump 745 equal _v1 1
+op add _v0 _v0 315
+read _v1 @this "core-bastion"
+jump 748 equal _v1 1
+op add _v0 _v0 317
+read _v1 @this "turbine-condenser"
+jump 751 equal _v1 1
+op add _v0 _v0 319
+read _v1 @this "beam-node"
+jump 754 equal _v1 1
+op add _v0 _v0 321
+read _v1 @this "beam-tower"
+jump 757 equal _v1 1
+op add _v0 _v0 323
+read _v1 @this "build-tower"
+jump 760 equal _v1 1
+op add _v0 _v0 325
+read _v1 @this "impact-drill"
+jump 763 equal _v1 1
+op add _v0 _v0 327
+read _v1 @this "carbide-crucible"
+jump 766 equal _v1 1
+op add _v0 _v0 329
+read _v1 @this "surge-conveyor"
+jump 769 equal _v1 1
+op add _v0 _v0 331
+read _v1 @this "duct-unloader"
+jump 772 equal _v1 1
+op add _v0 _v0 333
+read _v1 @this "surge-router"
+jump 775 equal _v1 1
+op add _v0 _v0 335
+read _v1 @this "reinforced-conduit"
+jump 778 equal _v1 1
+op add _v0 _v0 337
+read _v1 @this "reinforced-liquid-router"
+jump 781 equal _v1 1
+op add _v0 _v0 339
+read _v1 @this "reinforced-liquid-container"
+jump 784 equal _v1 1
+op add _v0 _v0 341
+read _v1 @this "reinforced-liquid-tank"
+jump 787 equal _v1 1
+op add _v0 _v0 343
+read _v1 @this "reinforced-bridge-conduit"
+jump 790 equal _v1 1
+op add _v0 _v0 345
+read _v1 @this "core-citadel"
+jump 793 equal _v1 1
+op add _v0 _v0 347
+read _v1 @this "core-acropolis"
+jump 796 equal _v1 1
+op add _v0 _v0 349
+read _v1 @this "heat-reactor"
+jump 799 equal _v1 1
+op add _v0 _v0 351
+read _v1 @this "impulse-pump"
+jump 802 equal _v1 1
+op add _v0 _v0 353
+read _v1 @this "reinforced-pump"
+jump 805 equal _v1 1
+op add _v0 _v0 355
+read _v1 @this "electrolyzer"
+jump 808 equal _v1 1
+op add _v0 _v0 357
+read _v1 @this "oxidation-chamber"
+jump 811 equal _v1 1
+op add _v0 _v0 359
+read _v1 @this "surge-smelter"
+jump 814 equal _v1 1
+op add _v0 _v0 361
+read _v1 @this "surge-crucible"
+jump 817 equal _v1 1
+op add _v0 _v0 363
+read _v1 @this "overflow-duct"
+jump 820 equal _v1 1
+op add _v0 _v0 365
+read _v1 @this "large-plasma-bore"
+jump 823 equal _v1 1
+op add _v0 _v0 367
+read _v1 @this "cyanogen-synthesizer"
+jump 826 equal _v1 1
+op add _v0 _v0 369
+read _v1 @this "slag-centrifuge"
+jump 829 equal _v1 1
+op add _v0 _v0 371
+read _v1 @this "electric-heater"
+jump 832 equal _v1 1
+op add _v0 _v0 373
+read _v1 @this "slag-incinerator"
+jump 835 equal _v1 1
+op add _v0 _v0 375
+read _v1 @this "phase-synthesizer"
+jump 838 equal _v1 1
+op add _v0 _v0 377
+read _v1 @this "sublimate"
+jump 841 equal _v1 1
+op add _v0 _v0 379
+read _v1 @this "reinforced-container"
+jump 844 equal _v1 1
+op add _v0 _v0 381
+read _v1 @this "reinforced-vault"
+jump 847 equal _v1 1
+op add _v0 _v0 383
+read _v1 @this "atmospheric-concentrator"
+jump 850 equal _v1 1
+op add _v0 _v0 385
+read _v1 @this "unit-cargo-loader"
+jump 853 equal _v1 1
+op add _v0 _v0 387
+read _v1 @this "unit-cargo-unload-point"
+jump 856 equal _v1 1
+op add _v0 _v0 389
+read _v1 @this "chemical-combustion-chamber"
+jump 859 equal _v1 1
+op add _v0 _v0 391
+read _v1 @this "pyrolysis-generator"
+jump 862 equal _v1 1
+op add _v0 _v0 393
+read _v1 @this "regen-projector"
+jump 865 equal _v1 1
+op add _v0 _v0 395
+read _v1 @this "titan"
+jump 868 equal _v1 1
+op add _v0 _v0 397
+read _v1 @this "small-deconstructor"
+jump 871 equal _v1 1
+op add _v0 _v0 399
+print _v0
+printflush message1
+end
+op sub _v2 _v0 1
+op div _v2 _v2 2
+lookup block _v2 _v2
+sensor _v2 _v2 @name
+read _v2 @this _v2
+jump 889 equal _v2 1
+op mul _v2 2 _v0
+jump 889 greaterThan _v1 399
+op sub _v3 _v1 1
+op div _v3 _v3 2
+lookup block _v3 _v3
+sensor _v3 _v3 @name
+write 1 @this _v3
+op add _v1 _v1 _v2
+jump 882 lessThanEq _v1 399
+op add _v0 _v0 2
+op mul _v1 _v0 _v0
+jump 874 lessThanEq _v1 399
+read _v0 @this "kiln"
+jump 285 equal _v0 1
+set _v0 26
+read _v1 @this "plastanium-compressor"
+jump 289 equal _v1 1
+set _v0 37
+read _v1 @this "phase-weaver"
+jump 292 equal _v1 1
+set _v0 50
+read _v1 @this "cryofluid-mixer"
+jump 295 equal _v1 1
+set _v0 65
+read _v1 @this "pyratite-mixer"
+jump 298 equal _v1 1
+set _v0 82
+read _v1 @this "blast-mixer"
+jump 301 equal _v1 1
+set _v0 101
+read _v1 @this "melter"
+jump 304 equal _v1 1
+set _v0 122
+read _v1 @this "separator"
+jump 307 equal _v1 1
+set _v0 145
+read _v1 @this "disassembler"
+jump 310 equal _v1 1
+set _v0 170
+read _v1 @this "spore-press"
+jump 313 equal _v1 1
+set _v0 197
+read _v1 @this "pulverizer"
+jump 316 equal _v1 1
+set _v0 226
+read _v1 @this "coal-centrifuge"
+jump 319 equal _v1 1
+set _v0 257
+read _v1 @this "incinerator"
+jump 322 equal _v1 1
+set _v0 290
+read _v1 @this "copper-wall"
+jump 325 equal _v1 1
+set _v0 325
+read _v1 @this "copper-wall-large"
+jump 328 equal _v1 1
+set _v0 362
+read _v1 @this "titanium-wall"
+jump 331 equal _v1 1
+set _v0 401
+read _v1 @this "titanium-wall-large"
+jump 334 equal _v1 1
+set _v0 442
+read _v1 @this "plastanium-wall"
+jump 337 equal _v1 1
+set _v0 485
+read _v1 @this "plastanium-wall-large"
+jump 340 equal _v1 1
+set _v0 530
+read _v1 @this "thorium-wall"
+jump 343 equal _v1 1
+set _v0 577
+read _v1 @this "thorium-wall-large"
+jump 346 equal _v1 1
+set _v0 626
+read _v1 @this "phase-wall"
+jump 349 equal _v1 1
+set _v0 677
+read _v1 @this "phase-wall-large"
+jump 352 equal _v1 1
+set _v0 730
+read _v1 @this "surge-wall"
+jump 355 equal _v1 1
+set _v0 785
+read _v1 @this "surge-wall-large"
+jump 358 equal _v1 1
+set _v0 842
+read _v1 @this "door"
+jump 361 equal _v1 1
+set _v0 901
+read _v1 @this "door-large"
+jump 364 equal _v1 1
+set _v0 962
+read _v1 @this "scrap-wall"
+jump 367 equal _v1 1
+set _v0 1025
+read _v1 @this "scrap-wall-large"
+jump 370 equal _v1 1
+set _v0 1090
+read _v1 @this "scrap-wall-huge"
+jump 373 equal _v1 1
+set _v0 1157
+read _v1 @this "scrap-wall-gigantic"
+jump 376 equal _v1 1
+set _v0 1226
+read _v1 @this "mender"
+jump 379 equal _v1 1
+set _v0 1297
+read _v1 @this "mend-projector"
+jump 382 equal _v1 1
+set _v0 1370
+jump 382 always

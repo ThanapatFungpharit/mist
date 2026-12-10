@@ -1,0 +1,21 @@
+op mul :n @links 5
+set :best 0
+set :i 1
+jump 18 lessThanEq @links 0.2
+set :x :i
+set :steps 0
+jump 15 equal :i 1
+op mod *tmp0 :x 2
+jump 11 notEqual *tmp0 0
+op div :x :x 2
+jump 13 always 0 0
+op mul *tmp1 3 :x
+op add :x *tmp1 1
+op add :steps :steps 1
+jump 7 notEqual :x 1
+select :best greaterThan :steps :best :steps :best
+op add :i :i 1
+jump 4 lessThan :i :n
+print :best
+printflush message1
+

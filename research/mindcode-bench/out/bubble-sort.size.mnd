@@ -1,0 +1,16 @@
+#set goal = size;
+#set syntax = strict;
+
+begin
+var a[24];
+var x = @links;
+for var i in 0 ... 24 do x = (x * 1103 + 12345) % 1000; a[i] = x; end;
+for var i in 0 ... 23 do
+    for var j in 0 ... 23 - i do
+        if a[j] > a[j + 1] then var t = a[j]; a[j] = a[j + 1]; a[j + 1] = t; end;
+    end;
+end;
+var chk = 0;
+for var i in 0 ... 24 do chk += a[i] * (i + 1); end;
+print(chk);
+end;

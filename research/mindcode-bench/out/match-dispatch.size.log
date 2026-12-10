@@ -1,0 +1,24 @@
+Automatically added missing 'printflush(message1);' call to the end of the program.
+    44 instructions before optimizations.
+     1 instruction eliminated by Temp Variables Elimination (6 iterations).
+     1 instruction eliminated by Case Expression Optimization.
+     6 instructions eliminated by Dead Code Elimination (4 iterations).
+     1 instruction eliminated by Jump Normalization (5 iterations).
+     1 instruction eliminated by Single Step Elimination (6 iterations).
+     1 instruction modified by Data Flow Optimization (5 iterations).
+       1 loop condition was partially rotated.
+     4 instructions eliminated by Case Switching (4 iterations).
+     1 case expression converted to fast dispatch by Case Switching.
+     5 instructions eliminated by Jump Straightening (6 iterations).
+    25 instructions after optimizations.
+
+Pass 1: size optimization selection (cost limit 969):
+  * Fast-dispatch case at line 9:5                               size    -4, benefit       50.0, efficiency      4.000 (-4 instructions)
+
+Code size and number of instantiations by function:
+  Size  Times  AvgSize  Function
+    25     1x     25.0  <no function>
+
+
+Emulator output (9,168 steps, 76.42 sec):
+935147

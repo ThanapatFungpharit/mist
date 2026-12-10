@@ -1,0 +1,19 @@
+#set goal = size;
+#set syntax = strict;
+
+begin
+var c[200];
+for var i in 0 ... 200 do c[i] = false; end;
+var limit = 399;
+var p = 3;
+while p * p <= limit do
+    if !c[(p - 1) \ 2] then
+        var m = p * p;
+        while m <= limit do c[(m - 1) \ 2] = true; m += 2 * p; end;
+    end;
+    p += 2;
+end;
+var sum = 2;
+for var i in 1 ... 200 do if !c[i] then sum += 2 * i + 1; end; end;
+print(sum);
+end;

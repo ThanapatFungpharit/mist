@@ -1,0 +1,17 @@
+Automatically added missing 'printflush(message1);' call to the end of the program.
+    28 instructions before optimizations.
+     1 instruction eliminated by Temp Variables Elimination (6 iterations).
+     1 instruction eliminated by Condition Optimization (6 iterations).
+     1 instruction eliminated by Single Step Elimination (6 iterations).
+     5 instructions eliminated by Data Flow Optimization (2 passes, 6 iterations).
+       3 loop conditions were partially rotated.
+    20 instructions after optimizations.
+
+Code size and number of instantiations by function:
+  Size  Times  AvgSize  Function
+    13     1x     13.0  <no function>
+     7     1x      7.0  def gcd(in a, in b)
+
+
+Emulator output (23,009 steps, 191.75 sec):
+3028

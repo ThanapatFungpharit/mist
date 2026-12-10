@@ -1,0 +1,12 @@
+op mul :n @links 100
+set :s 0
+set :i 0
+jump 9 lessThanEq @links 0
+op mul *tmp0 :i :i
+op mod *tmp1 *tmp0 7
+op add :s :s *tmp1
+op add :i :i 1
+jump 4 lessThan :i :n
+print :s
+printflush message1
+

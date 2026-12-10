@@ -1,0 +1,7 @@
+#set syntax = strict;
+var a[500];
+begin
+for var i in 0 ... 500 do a[i] = 0; end;
+for var k in 0 ... 10 do a[(k * 37) % 500] = k + 1; end;
+var s = 0; for var k in 0 ... 300 do s += a[(k * 13) % 500]; end; print(s);
+end;

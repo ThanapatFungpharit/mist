@@ -1,0 +1,13 @@
+set :n @links
+set :a 0
+set :b 1
+set :i 0
+jump 10 greaterThanEq 0 :n
+op add :t :a :b
+set :a :b
+set :b :t
+op add :i :i 1
+jump 5 lessThan :i :n
+print :a
+printflush message1
+

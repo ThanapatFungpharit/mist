@@ -1,0 +1,61 @@
+set :i 0
+op add *tmp0 :i @links
+lookup item *tmp14 :i
+sensor ::a*elem *tmp14 @name
+write *tmp0 @this ::a*elem
+op mul *tmp1 :i 3
+op mod *tmp2 *tmp1 7
+lookup unit *tmp15 :i
+sensor ::b*elem *tmp15 @name
+write *tmp2 @this ::b*elem
+op add :i :i 1
+jump 1 lessThan :i 16
+set :i.1 0
+set :j 0
+op mul *tmp9 :i.1 4
+set :s 0
+set :k 0
+op add *tmp3 *tmp9 :k
+op mul *tmp5 :k 4
+op add *tmp6 *tmp5 :j
+lookup item *tmp16 *tmp3
+sensor ::a*elem *tmp16 @name
+read *tmp4 @this ::a*elem
+lookup unit *tmp17 *tmp6
+sensor ::b*elem *tmp17 @name
+read *tmp7 @this ::b*elem
+op mul *tmp8 *tmp4 *tmp7
+op add :s :s *tmp8
+op add :k :k 1
+jump 17 lessThan :k 4
+op add *tmp10 *tmp9 :j
+lookup block *tmp18 *tmp10
+sensor ::c*elem *tmp18 @name
+write :s @this ::c*elem
+op add :j :j 1
+jump 15 lessThan :j 4
+op add :i.1 :i.1 1
+jump 13 lessThan :i.1 4
+set :chk 0
+set :i.2 0
+op add *tmp12 :i.2 1
+lookup block *tmp19 :i.2
+sensor ::c*elem *tmp19 @name
+read *tmp11 @this ::c*elem
+op mul *tmp13 *tmp11 *tmp12
+op add :chk :chk *tmp13
+op add :i.2 :i.2 1
+jump 40 lessThan :i.2 16
+print :chk
+printflush message1
+end
+draw triangle copper lead metaglass graphite sand coal
+draw triangle titanium thorium scrap silicon plastanium phase-fabric
+draw triangle surge-alloy spore-pod blast-compound pyratite dagger mace
+draw triangle fortress scepter reign nova pulsar quasar
+draw triangle vela corvus crawler atrax spiroct arkyid
+draw triangle toxopid flare graphite-press multi-press silicon-smelter silicon-crucible
+draw triangle kiln plastanium-compressor phase-weaver cryofluid-mixer pyratite-mixer blast-mixer
+draw triangle melter separator disassembler spore-press pulverizer coal-centrifuge
+print "Compiled by Mindcode 3.21.5 - github.com/cardillan/mindcode"
+

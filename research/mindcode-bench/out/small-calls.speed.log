@@ -1,0 +1,18 @@
+Automatically added missing 'printflush(message1);' call to the end of the program.
+    27 instructions before optimizations.
+     3 instructions eliminated by Temp Variables Elimination (7 iterations).
+     1 instruction modified by Condition Optimization (7 iterations).
+     1 instruction eliminated by Single Step Elimination (7 iterations).
+     6 instructions eliminated by Data Flow Optimization (2 passes, 7 iterations).
+       1 loop condition was partially rotated.
+    17 instructions after optimizations.
+
+Code size and number of instantiations by function:
+  Size  Times  AvgSize  Function
+    11     1x     11.0  <no function>
+     4     1x      4.0  def lerp(in a, in b, in t)
+     2     1x      2.0  def clamp(in v, in lo, in hi)
+
+
+Emulator output (7,927 steps, 66.07 sec):
+158914.66000000006

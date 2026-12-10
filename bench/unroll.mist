@@ -1,0 +1,15 @@
+// Constant-trip loops over small arrays: unrolling territory.
+let seed = @tick;
+let mut a = [0; 8];
+for i in 0..8 do { a[i] = i * 3 + seed; }
+let mut t = 0;
+let rounds = 19 + seed;
+for r in 0..rounds do {
+    for i in 0..8 do { t += a[i] * r; }
+}
+let w = [2, 3, 5, 7];
+let mut h = seed;
+for k in 0..rounds do {
+    for j in 0..4 do { h = (h * w[j] + k) % 1000; }
+}
+print(t); print(" "); print(h);

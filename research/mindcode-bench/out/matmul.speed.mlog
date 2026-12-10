@@ -1,0 +1,491 @@
+set ::a*0 @links
+op add ::a*1 1 @links
+op add ::a*2 2 @links
+op add ::a*3 3 @links
+op add ::a*4 4 @links
+op add ::a*5 5 @links
+op add ::a*6 6 @links
+op add ::a*7 7 @links
+op add ::a*8 8 @links
+op add ::a*9 9 @links
+op add ::a*10 10 @links
+op add ::a*11 11 @links
+op add ::a*12 12 @links
+op add ::a*13 13 @links
+op add ::a*14 14 @links
+op add ::a*15 15 @links
+set :i.1 0
+op mul *tmp0 :i.1 4
+op add *tmp1 *tmp0 1
+op add *tmp2 *tmp0 2
+op add *tmp3 *tmp0 3
+read @counter "420.,*(&$\" \u001e\u001c\u001a\u0018\u0016" *tmp1
+op mul :s ::a*15 5                      # Origin: 21, keys: 15
+jump 53 always 0 0
+op mul :s ::a*14 5                      # Origin: 21, keys: 14
+jump 53 always 0 0
+op mul :s ::a*13 5                      # Origin: 21, keys: 13
+jump 53 always 0 0
+op mul :s ::a*12 5                      # Origin: 21, keys: 12
+jump 53 always 0 0
+op mul :s ::a*11 5                      # Origin: 21, keys: 11
+jump 53 always 0 0
+op mul :s ::a*10 5                      # Origin: 21, keys: 10
+jump 53 always 0 0
+op mul :s ::a*9 5                       # Origin: 21, keys: 9
+jump 53 always 0 0
+op mul :s ::a*8 5                       # Origin: 21, keys: 8
+jump 53 always 0 0
+op mul :s ::a*7 5                       # Origin: 21, keys: 7
+jump 53 always 0 0
+op mul :s ::a*6 5                       # Origin: 21, keys: 6
+jump 53 always 0 0
+op mul :s ::a*5 5                       # Origin: 21, keys: 5
+jump 53 always 0 0
+op mul :s ::a*4 5                       # Origin: 21, keys: 4
+jump 53 always 0 0
+op mul :s ::a*3 5                       # Origin: 21, keys: 3
+jump 53 always 0 0
+op mul :s ::a*2 5                       # Origin: 21, keys: 2
+jump 53 always 0 0
+op mul :s ::a*1 5                       # Origin: 21, keys: 1
+jump 53 always 0 0
+op mul :s ::a*0 5                       # Origin: 21, keys: 0
+read @counter "TRPNLJHFDB@><:86" *tmp2
+op mul *tmp19 ::a*15 3                  # Origin: 53, keys: 15
+jump 85 always 0 0
+op mul *tmp19 ::a*14 3                  # Origin: 53, keys: 14
+jump 85 always 0 0
+op mul *tmp19 ::a*13 3                  # Origin: 53, keys: 13
+jump 85 always 0 0
+op mul *tmp19 ::a*12 3                  # Origin: 53, keys: 12
+jump 85 always 0 0
+op mul *tmp19 ::a*11 3                  # Origin: 53, keys: 11
+jump 85 always 0 0
+op mul *tmp19 ::a*10 3                  # Origin: 53, keys: 10
+jump 85 always 0 0
+op mul *tmp19 ::a*9 3                   # Origin: 53, keys: 9
+jump 85 always 0 0
+op mul *tmp19 ::a*8 3                   # Origin: 53, keys: 8
+jump 85 always 0 0
+op mul *tmp19 ::a*7 3                   # Origin: 53, keys: 7
+jump 85 always 0 0
+op mul *tmp19 ::a*6 3                   # Origin: 53, keys: 6
+jump 85 always 0 0
+op mul *tmp19 ::a*5 3                   # Origin: 53, keys: 5
+jump 85 always 0 0
+op mul *tmp19 ::a*4 3                   # Origin: 53, keys: 4
+jump 85 always 0 0
+op mul *tmp19 ::a*3 3                   # Origin: 53, keys: 3
+jump 85 always 0 0
+op mul *tmp19 ::a*2 3                   # Origin: 53, keys: 2
+jump 85 always 0 0
+op mul *tmp19 ::a*1 3                   # Origin: 53, keys: 1
+jump 85 always 0 0
+op mul *tmp19 ::a*0 3                   # Origin: 53, keys: 0
+op add :s :s *tmp19
+read @counter "usqomkigeca_][YW" *tmp3
+op add :s :s ::a*15                     # Origin: 86, keys: 15
+jump 118 always 0 0
+op add :s :s ::a*14                     # Origin: 86, keys: 14
+jump 118 always 0 0
+op add :s :s ::a*13                     # Origin: 86, keys: 13
+jump 118 always 0 0
+op add :s :s ::a*12                     # Origin: 86, keys: 12
+jump 118 always 0 0
+op add :s :s ::a*11                     # Origin: 86, keys: 11
+jump 118 always 0 0
+op add :s :s ::a*10                     # Origin: 86, keys: 10
+jump 118 always 0 0
+op add :s :s ::a*9                      # Origin: 86, keys: 9
+jump 118 always 0 0
+op add :s :s ::a*8                      # Origin: 86, keys: 8
+jump 118 always 0 0
+op add :s :s ::a*7                      # Origin: 86, keys: 7
+jump 118 always 0 0
+op add :s :s ::a*6                      # Origin: 86, keys: 6
+jump 118 always 0 0
+op add :s :s ::a*5                      # Origin: 86, keys: 5
+jump 118 always 0 0
+op add :s :s ::a*4                      # Origin: 86, keys: 4
+jump 118 always 0 0
+op add :s :s ::a*3                      # Origin: 86, keys: 3
+jump 118 always 0 0
+op add :s :s ::a*2                      # Origin: 86, keys: 2
+jump 118 always 0 0
+op add :s :s ::a*1                      # Origin: 86, keys: 1
+jump 118 always 0 0
+op add :s :s ::a*0                      # Origin: 86, keys: 0
+lookup block *tmp26 *tmp0
+sensor ::c*elem *tmp26 @name
+write :s @this ::c*elem
+read @counter "~|z" *tmp0
+op mul :s ::a*15 3                      # Origin: 121, keys: 15
+jump 153 always 0 0
+op mul :s ::a*14 3                      # Origin: 121, keys: 14
+jump 153 always 0 0
+op mul :s ::a*13 3                      # Origin: 121, keys: 13
+jump 153 always 0 0
+op mul :s ::a*12 3                      # Origin: 121, keys: 12
+jump 153 always 0 0
+op mul :s ::a*11 3                      # Origin: 121, keys: 11
+jump 153 always 0 0
+op mul :s ::a*10 3                      # Origin: 121, keys: 10
+jump 153 always 0 0
+op mul :s ::a*9 3                       # Origin: 121, keys: 9
+jump 153 always 0 0
+op mul :s ::a*8 3                       # Origin: 121, keys: 8
+jump 153 always 0 0
+op mul :s ::a*7 3                       # Origin: 121, keys: 7
+jump 153 always 0 0
+op mul :s ::a*6 3                       # Origin: 121, keys: 6
+jump 153 always 0 0
+op mul :s ::a*5 3                       # Origin: 121, keys: 5
+jump 153 always 0 0
+op mul :s ::a*4 3                       # Origin: 121, keys: 4
+jump 153 always 0 0
+op mul :s ::a*3 3                       # Origin: 121, keys: 3
+jump 153 always 0 0
+op mul :s ::a*2 3                       # Origin: 121, keys: 2
+jump 153 always 0 0
+op mul :s ::a*1 3                       # Origin: 121, keys: 1
+jump 153 always 0 0
+op mul :s ::a*0 3                       # Origin: 121, keys: 0
+read @counter "¸¶´²°®¬ª¨¦¤¢ " *tmp1
+op add :s :s ::a*15                     # Origin: 153, keys: 15
+jump 185 always 0 0
+op add :s :s ::a*14                     # Origin: 153, keys: 14
+jump 185 always 0 0
+op add :s :s ::a*13                     # Origin: 153, keys: 13
+jump 185 always 0 0
+op add :s :s ::a*12                     # Origin: 153, keys: 12
+jump 185 always 0 0
+op add :s :s ::a*11                     # Origin: 153, keys: 11
+jump 185 always 0 0
+op add :s :s ::a*10                     # Origin: 153, keys: 10
+jump 185 always 0 0
+op add :s :s ::a*9                      # Origin: 153, keys: 9
+jump 185 always 0 0
+op add :s :s ::a*8                      # Origin: 153, keys: 8
+jump 185 always 0 0
+op add :s :s ::a*7                      # Origin: 153, keys: 7
+jump 185 always 0 0
+op add :s :s ::a*6                      # Origin: 153, keys: 6
+jump 185 always 0 0
+op add :s :s ::a*5                      # Origin: 153, keys: 5
+jump 185 always 0 0
+op add :s :s ::a*4                      # Origin: 153, keys: 4
+jump 185 always 0 0
+op add :s :s ::a*3                      # Origin: 153, keys: 3
+jump 185 always 0 0
+op add :s :s ::a*2                      # Origin: 153, keys: 2
+jump 185 always 0 0
+op add :s :s ::a*1                      # Origin: 153, keys: 1
+jump 185 always 0 0
+op add :s :s ::a*0                      # Origin: 153, keys: 0
+read @counter "ØÖÔÒÐÎÌÊÈÆÄÂÀ¾¼º" *tmp2
+op mul *tmp21 ::a*15 6                  # Origin: 185, keys: 15
+jump 217 always 0 0
+op mul *tmp21 ::a*14 6                  # Origin: 185, keys: 14
+jump 217 always 0 0
+op mul *tmp21 ::a*13 6                  # Origin: 185, keys: 13
+jump 217 always 0 0
+op mul *tmp21 ::a*12 6                  # Origin: 185, keys: 12
+jump 217 always 0 0
+op mul *tmp21 ::a*11 6                  # Origin: 185, keys: 11
+jump 217 always 0 0
+op mul *tmp21 ::a*10 6                  # Origin: 185, keys: 10
+jump 217 always 0 0
+op mul *tmp21 ::a*9 6                   # Origin: 185, keys: 9
+jump 217 always 0 0
+op mul *tmp21 ::a*8 6                   # Origin: 185, keys: 8
+jump 217 always 0 0
+op mul *tmp21 ::a*7 6                   # Origin: 185, keys: 7
+jump 217 always 0 0
+op mul *tmp21 ::a*6 6                   # Origin: 185, keys: 6
+jump 217 always 0 0
+op mul *tmp21 ::a*5 6                   # Origin: 185, keys: 5
+jump 217 always 0 0
+op mul *tmp21 ::a*4 6                   # Origin: 185, keys: 4
+jump 217 always 0 0
+op mul *tmp21 ::a*3 6                   # Origin: 185, keys: 3
+jump 217 always 0 0
+op mul *tmp21 ::a*2 6                   # Origin: 185, keys: 2
+jump 217 always 0 0
+op mul *tmp21 ::a*1 6                   # Origin: 185, keys: 1
+jump 217 always 0 0
+op mul *tmp21 ::a*0 6                   # Origin: 185, keys: 0
+op add :s :s *tmp21
+read @counter "ù÷õóñïíëéçåãáßÝÛ" *tmp3
+op mul *tmp20 ::a*15 4                  # Origin: 218, keys: 15
+jump 250 always 0 0
+op mul *tmp20 ::a*14 4                  # Origin: 218, keys: 14
+jump 250 always 0 0
+op mul *tmp20 ::a*13 4                  # Origin: 218, keys: 13
+jump 250 always 0 0
+op mul *tmp20 ::a*12 4                  # Origin: 218, keys: 12
+jump 250 always 0 0
+op mul *tmp20 ::a*11 4                  # Origin: 218, keys: 11
+jump 250 always 0 0
+op mul *tmp20 ::a*10 4                  # Origin: 218, keys: 10
+jump 250 always 0 0
+op mul *tmp20 ::a*9 4                   # Origin: 218, keys: 9
+jump 250 always 0 0
+op mul *tmp20 ::a*8 4                   # Origin: 218, keys: 8
+jump 250 always 0 0
+op mul *tmp20 ::a*7 4                   # Origin: 218, keys: 7
+jump 250 always 0 0
+op mul *tmp20 ::a*6 4                   # Origin: 218, keys: 6
+jump 250 always 0 0
+op mul *tmp20 ::a*5 4                   # Origin: 218, keys: 5
+jump 250 always 0 0
+op mul *tmp20 ::a*4 4                   # Origin: 218, keys: 4
+jump 250 always 0 0
+op mul *tmp20 ::a*3 4                   # Origin: 218, keys: 3
+jump 250 always 0 0
+op mul *tmp20 ::a*2 4                   # Origin: 218, keys: 2
+jump 250 always 0 0
+op mul *tmp20 ::a*1 4                   # Origin: 218, keys: 1
+jump 250 always 0 0
+op mul *tmp20 ::a*0 4                   # Origin: 218, keys: 0
+op add :s :s *tmp20
+lookup block *tmp27 *tmp1
+sensor ::c*elem *tmp27 @name
+write :s @this ::c*elem
+read @counter "ĝěęėĕēđďčċĉćąăāÿ" *tmp0
+op mul :s ::a*15 6                      # Origin: 254, keys: 15
+jump 286 always 0 0
+op mul :s ::a*14 6                      # Origin: 254, keys: 14
+jump 286 always 0 0
+op mul :s ::a*13 6                      # Origin: 254, keys: 13
+jump 286 always 0 0
+op mul :s ::a*12 6                      # Origin: 254, keys: 12
+jump 286 always 0 0
+op mul :s ::a*11 6                      # Origin: 254, keys: 11
+jump 286 always 0 0
+op mul :s ::a*10 6                      # Origin: 254, keys: 10
+jump 286 always 0 0
+op mul :s ::a*9 6                       # Origin: 254, keys: 9
+jump 286 always 0 0
+op mul :s ::a*8 6                       # Origin: 254, keys: 8
+jump 286 always 0 0
+op mul :s ::a*7 6                       # Origin: 254, keys: 7
+jump 286 always 0 0
+op mul :s ::a*6 6                       # Origin: 254, keys: 6
+jump 286 always 0 0
+op mul :s ::a*5 6                       # Origin: 254, keys: 5
+jump 286 always 0 0
+op mul :s ::a*4 6                       # Origin: 254, keys: 4
+jump 286 always 0 0
+op mul :s ::a*3 6                       # Origin: 254, keys: 3
+jump 286 always 0 0
+op mul :s ::a*2 6                       # Origin: 254, keys: 2
+jump 286 always 0 0
+op mul :s ::a*1 6                       # Origin: 254, keys: 1
+jump 286 always 0 0
+op mul :s ::a*0 6                       # Origin: 254, keys: 0
+read @counter "ĽĻĹķĵĳıįĭīĩħĥģġğ" *tmp1
+op mul *tmp22 ::a*15 4                  # Origin: 286, keys: 15
+jump 318 always 0 0
+op mul *tmp22 ::a*14 4                  # Origin: 286, keys: 14
+jump 318 always 0 0
+op mul *tmp22 ::a*13 4                  # Origin: 286, keys: 13
+jump 318 always 0 0
+op mul *tmp22 ::a*12 4                  # Origin: 286, keys: 12
+jump 318 always 0 0
+op mul *tmp22 ::a*11 4                  # Origin: 286, keys: 11
+jump 318 always 0 0
+op mul *tmp22 ::a*10 4                  # Origin: 286, keys: 10
+jump 318 always 0 0
+op mul *tmp22 ::a*9 4                   # Origin: 286, keys: 9
+jump 318 always 0 0
+op mul *tmp22 ::a*8 4                   # Origin: 286, keys: 8
+jump 318 always 0 0
+op mul *tmp22 ::a*7 4                   # Origin: 286, keys: 7
+jump 318 always 0 0
+op mul *tmp22 ::a*6 4                   # Origin: 286, keys: 6
+jump 318 always 0 0
+op mul *tmp22 ::a*5 4                   # Origin: 286, keys: 5
+jump 318 always 0 0
+op mul *tmp22 ::a*4 4                   # Origin: 286, keys: 4
+jump 318 always 0 0
+op mul *tmp22 ::a*3 4                   # Origin: 286, keys: 3
+jump 318 always 0 0
+op mul *tmp22 ::a*2 4                   # Origin: 286, keys: 2
+jump 318 always 0 0
+op mul *tmp22 ::a*1 4                   # Origin: 286, keys: 1
+jump 318 always 0 0
+op mul *tmp22 ::a*0 4                   # Origin: 286, keys: 0
+op add :s :s *tmp22
+read @counter "ŞŜŚŘŖŔŒŐŎŌŊňņńłŀ" *tmp2
+op mul *tmp23 ::a*15 2                  # Origin: 319, keys: 15
+jump 351 always 0 0
+op mul *tmp23 ::a*14 2                  # Origin: 319, keys: 14
+jump 351 always 0 0
+op mul *tmp23 ::a*13 2                  # Origin: 319, keys: 13
+jump 351 always 0 0
+op mul *tmp23 ::a*12 2                  # Origin: 319, keys: 12
+jump 351 always 0 0
+op mul *tmp23 ::a*11 2                  # Origin: 319, keys: 11
+jump 351 always 0 0
+op mul *tmp23 ::a*10 2                  # Origin: 319, keys: 10
+jump 351 always 0 0
+op mul *tmp23 ::a*9 2                   # Origin: 319, keys: 9
+jump 351 always 0 0
+op mul *tmp23 ::a*8 2                   # Origin: 319, keys: 8
+jump 351 always 0 0
+op mul *tmp23 ::a*7 2                   # Origin: 319, keys: 7
+jump 351 always 0 0
+op mul *tmp23 ::a*6 2                   # Origin: 319, keys: 6
+jump 351 always 0 0
+op mul *tmp23 ::a*5 2                   # Origin: 319, keys: 5
+jump 351 always 0 0
+op mul *tmp23 ::a*4 2                   # Origin: 319, keys: 4
+jump 351 always 0 0
+op mul *tmp23 ::a*3 2                   # Origin: 319, keys: 3
+jump 351 always 0 0
+op mul *tmp23 ::a*2 2                   # Origin: 319, keys: 2
+jump 351 always 0 0
+op mul *tmp23 ::a*1 2                   # Origin: 319, keys: 1
+jump 351 always 0 0
+op mul *tmp23 ::a*0 2                   # Origin: 319, keys: 0
+op add :s :s *tmp23
+lookup block *tmp28 *tmp2
+sensor ::c*elem *tmp28 @name
+write :s @this ::c*elem
+read @counter "ƂƀžżźŸŶŴŲŰŮŬŪŨŦŤ" *tmp0
+op mul :s ::a*15 2                      # Origin: 355, keys: 15
+jump 387 always 0 0
+op mul :s ::a*14 2                      # Origin: 355, keys: 14
+jump 387 always 0 0
+op mul :s ::a*13 2                      # Origin: 355, keys: 13
+jump 387 always 0 0
+op mul :s ::a*12 2                      # Origin: 355, keys: 12
+jump 387 always 0 0
+op mul :s ::a*11 2                      # Origin: 355, keys: 11
+jump 387 always 0 0
+op mul :s ::a*10 2                      # Origin: 355, keys: 10
+jump 387 always 0 0
+op mul :s ::a*9 2                       # Origin: 355, keys: 9
+jump 387 always 0 0
+op mul :s ::a*8 2                       # Origin: 355, keys: 8
+jump 387 always 0 0
+op mul :s ::a*7 2                       # Origin: 355, keys: 7
+jump 387 always 0 0
+op mul :s ::a*6 2                       # Origin: 355, keys: 6
+jump 387 always 0 0
+op mul :s ::a*5 2                       # Origin: 355, keys: 5
+jump 387 always 0 0
+op mul :s ::a*4 2                       # Origin: 355, keys: 4
+jump 387 always 0 0
+op mul :s ::a*3 2                       # Origin: 355, keys: 3
+jump 387 always 0 0
+op mul :s ::a*2 2                       # Origin: 355, keys: 2
+jump 387 always 0 0
+op mul :s ::a*1 2                       # Origin: 355, keys: 1
+jump 387 always 0 0
+op mul :s ::a*0 2                       # Origin: 355, keys: 0
+read @counter "ƢƠƞƜƚƘƖƔƒƐƎƌƊƈƆƄ" *tmp2
+op mul *tmp25 ::a*15 5                  # Origin: 387, keys: 15
+jump 419 always 0 0
+op mul *tmp25 ::a*14 5                  # Origin: 387, keys: 14
+jump 419 always 0 0
+op mul *tmp25 ::a*13 5                  # Origin: 387, keys: 13
+jump 419 always 0 0
+op mul *tmp25 ::a*12 5                  # Origin: 387, keys: 12
+jump 419 always 0 0
+op mul *tmp25 ::a*11 5                  # Origin: 387, keys: 11
+jump 419 always 0 0
+op mul *tmp25 ::a*10 5                  # Origin: 387, keys: 10
+jump 419 always 0 0
+op mul *tmp25 ::a*9 5                   # Origin: 387, keys: 9
+jump 419 always 0 0
+op mul *tmp25 ::a*8 5                   # Origin: 387, keys: 8
+jump 419 always 0 0
+op mul *tmp25 ::a*7 5                   # Origin: 387, keys: 7
+jump 419 always 0 0
+op mul *tmp25 ::a*6 5                   # Origin: 387, keys: 6
+jump 419 always 0 0
+op mul *tmp25 ::a*5 5                   # Origin: 387, keys: 5
+jump 419 always 0 0
+op mul *tmp25 ::a*4 5                   # Origin: 387, keys: 4
+jump 419 always 0 0
+op mul *tmp25 ::a*3 5                   # Origin: 387, keys: 3
+jump 419 always 0 0
+op mul *tmp25 ::a*2 5                   # Origin: 387, keys: 2
+jump 419 always 0 0
+op mul *tmp25 ::a*1 5                   # Origin: 387, keys: 1
+jump 419 always 0 0
+op mul *tmp25 ::a*0 5                   # Origin: 387, keys: 0
+op add :s :s *tmp25
+read @counter "ǃǁƿƽƻƹƷƵƳƱƯƭƫƩƧƥ" *tmp3
+op mul *tmp24 ::a*15 3                  # Origin: 420, keys: 15
+jump 452 always 0 0
+op mul *tmp24 ::a*14 3                  # Origin: 420, keys: 14
+jump 452 always 0 0
+op mul *tmp24 ::a*13 3                  # Origin: 420, keys: 13
+jump 452 always 0 0
+op mul *tmp24 ::a*12 3                  # Origin: 420, keys: 12
+jump 452 always 0 0
+op mul *tmp24 ::a*11 3                  # Origin: 420, keys: 11
+jump 452 always 0 0
+op mul *tmp24 ::a*10 3                  # Origin: 420, keys: 10
+jump 452 always 0 0
+op mul *tmp24 ::a*9 3                   # Origin: 420, keys: 9
+jump 452 always 0 0
+op mul *tmp24 ::a*8 3                   # Origin: 420, keys: 8
+jump 452 always 0 0
+op mul *tmp24 ::a*7 3                   # Origin: 420, keys: 7
+jump 452 always 0 0
+op mul *tmp24 ::a*6 3                   # Origin: 420, keys: 6
+jump 452 always 0 0
+op mul *tmp24 ::a*5 3                   # Origin: 420, keys: 5
+jump 452 always 0 0
+op mul *tmp24 ::a*4 3                   # Origin: 420, keys: 4
+jump 452 always 0 0
+op mul *tmp24 ::a*3 3                   # Origin: 420, keys: 3
+jump 452 always 0 0
+op mul *tmp24 ::a*2 3                   # Origin: 420, keys: 2
+jump 452 always 0 0
+op mul *tmp24 ::a*1 3                   # Origin: 420, keys: 1
+jump 452 always 0 0
+op mul *tmp24 ::a*0 3                   # Origin: 420, keys: 0
+op add :s :s *tmp24
+lookup block *tmp29 *tmp3
+sensor ::c*elem *tmp29 @name
+write :s @this ::c*elem
+op add :i.1 :i.1 1
+jump 17 lessThan :i.1 4
+op mul *tmp4 multi-press 2
+op add :chk graphite-press *tmp4
+op mul *tmp5 silicon-smelter 3
+op add :chk :chk *tmp5
+op mul *tmp6 silicon-crucible 4
+op add :chk :chk *tmp6
+op mul *tmp7 kiln 5
+op add :chk :chk *tmp7
+op mul *tmp8 plastanium-compressor 6
+op add :chk :chk *tmp8
+op mul *tmp9 phase-weaver 7
+op add :chk :chk *tmp9
+op mul *tmp10 cryofluid-mixer 8
+op add :chk :chk *tmp10
+op mul *tmp11 pyratite-mixer 9
+op add :chk :chk *tmp11
+op mul *tmp12 blast-mixer 10
+op add :chk :chk *tmp12
+op mul *tmp13 melter 11
+op add :chk :chk *tmp13
+op mul *tmp14 separator 12
+op add :chk :chk *tmp14
+op mul *tmp15 disassembler 13
+op add :chk :chk *tmp15
+op mul *tmp16 spore-press 14
+op add :chk :chk *tmp16
+op mul *tmp17 pulverizer 15
+op add :chk :chk *tmp17
+op mul *tmp18 coal-centrifuge 16
+op add :chk :chk *tmp18
+print :chk
+printflush message1
+

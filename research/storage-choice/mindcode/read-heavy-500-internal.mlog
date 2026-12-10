@@ -1,0 +1,609 @@
+set :i 0
+set .a*ret 6
+op mul *tmp0 :i :i
+op mod *tmp1 *tmp0 97
+set .a*ind :i
+read @counter "\u0017\u0019\u001b\u001d\u001f!#%')+-/13579;=?ACEGIKMOQSUWY[]_acegikmoqsuwy{}\u007f¡£¥§©«­¯±³µ·¹»½¿ÁÃÅÇÉËÍÏÑÓÕ×ÙÛÝßáãåçéëíïñóõ÷ùûýÿāăąćĉċčďđēĕėęěĝğġģĥħĩīĭįıĳĵķĹĻĽĿŁŃŅŇŉŋōŏőœŕŗřśŝşšţťŧũūŭůűųŵŷŹŻŽſƁƃƅƇƉƋƍƏƑƓƕƗƙƛƝƟơƣƥƧƩƫƭƯƱƳƵƷƹƻƽƿǁǃǅǇǉǋǍǏǑǓǕǗǙǛǝǟǡǣǥǧǩǫǭǯǱǳǵǷǹǻǽǿȁȃȅȇȉ\u0017\u0019\u001b\u001d\u001f!#%')+-/13579;=?ACEGIKMOQSUWY[]_acegikmoqsuwy{}\u007f¡£¥§©«­¯±³µ·¹»½¿ÁÃÅÇÉËÍÏÑÓÕ×ÙÛÝßáãåçéëíïñóõ÷ùûýÿāăąćĉċčďđēĕėęěĝğġģĥħĩīĭįıĳĵķĹĻĽĿŁŃŅŇŉŋōŏőœŕŗřśŝşšţťŧũūŭůűųŵŷŹŻŽſƁƃƅƇƉƋƍƏƑƓƕƗƙƛƝƟơƣƥƧƩƫƭƯƱƳƵƷƹƻƽƿǁǃǅǇǉǋǍǏǑǓǕǗǙǛǝǟǡǣǥǧǩǫǭǯǱǳǵǷǹǻǽǿȁȃȅȇȉ" :i
+write *tmp1 @this .a*elem
+op add :i :i 1
+jump 2 lessThan :i 500
+set :s 0
+set :k 0
+set .a*ret 16
+op mul *tmp2 :k 17
+op mod *tmp3 *tmp2 500
+set .a*ind *tmp3
+read @counter "\u0017\u0019\u001b\u001d\u001f!#%')+-/13579;=?ACEGIKMOQSUWY[]_acegikmoqsuwy{}\u007f¡£¥§©«­¯±³µ·¹»½¿ÁÃÅÇÉËÍÏÑÓÕ×ÙÛÝßáãåçéëíïñóõ÷ùûýÿāăąćĉċčďđēĕėęěĝğġģĥħĩīĭįıĳĵķĹĻĽĿŁŃŅŇŉŋōŏőœŕŗřśŝşšţťŧũūŭůűųŵŷŹŻŽſƁƃƅƇƉƋƍƏƑƓƕƗƙƛƝƟơƣƥƧƩƫƭƯƱƳƵƷƹƻƽƿǁǃǅǇǉǋǍǏǑǓǕǗǙǛǝǟǡǣǥǧǩǫǭǯǱǳǵǷǹǻǽǿȁȃȅȇȉ\u0017\u0019\u001b\u001d\u001f!#%')+-/13579;=?ACEGIKMOQSUWY[]_acegikmoqsuwy{}\u007f¡£¥§©«­¯±³µ·¹»½¿ÁÃÅÇÉËÍÏÑÓÕ×ÙÛÝßáãåçéëíïñóõ÷ùûýÿāăąćĉċčďđēĕėęěĝğġģĥħĩīĭįıĳĵķĹĻĽĿŁŃŅŇŉŋōŏőœŕŗřśŝşšţťŧũūŭůűųŵŷŹŻŽſƁƃƅƇƉƋƍƏƑƓƕƗƙƛƝƟơƣƥƧƩƫƭƯƱƳƵƷƹƻƽƿǁǃǅǇǉǋǍǏǑǓǕǗǙǛǝǟǡǣǥǧǩǫǭǯǱǳǵǷǹǻǽǿȁȃȅȇȉ" *tmp3
+read *tmp4 @this .a*elem
+op add :s :s *tmp4
+op add :k :k 1
+jump 12 lessThan :k 5000
+print :s
+printflush message1
+end
+select .a*elem lessThan .a*ind 250 ".a*0" ".a*250" # Origin: 5, 15, keys: 0, 250
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*1" ".a*251" # Origin: 5, 15, keys: 1, 251
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*2" ".a*252" # Origin: 5, 15, keys: 2, 252
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*3" ".a*253" # Origin: 5, 15, keys: 3, 253
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*4" ".a*254" # Origin: 5, 15, keys: 4, 254
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*5" ".a*255" # Origin: 5, 15, keys: 5, 255
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*6" ".a*256" # Origin: 5, 15, keys: 6, 256
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*7" ".a*257" # Origin: 5, 15, keys: 7, 257
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*8" ".a*258" # Origin: 5, 15, keys: 8, 258
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*9" ".a*259" # Origin: 5, 15, keys: 9, 259
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*10" ".a*260" # Origin: 5, 15, keys: 10, 260
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*11" ".a*261" # Origin: 5, 15, keys: 11, 261
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*12" ".a*262" # Origin: 5, 15, keys: 12, 262
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*13" ".a*263" # Origin: 5, 15, keys: 13, 263
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*14" ".a*264" # Origin: 5, 15, keys: 14, 264
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*15" ".a*265" # Origin: 5, 15, keys: 15, 265
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*16" ".a*266" # Origin: 5, 15, keys: 16, 266
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*17" ".a*267" # Origin: 5, 15, keys: 17, 267
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*18" ".a*268" # Origin: 5, 15, keys: 18, 268
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*19" ".a*269" # Origin: 5, 15, keys: 19, 269
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*20" ".a*270" # Origin: 5, 15, keys: 20, 270
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*21" ".a*271" # Origin: 5, 15, keys: 21, 271
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*22" ".a*272" # Origin: 5, 15, keys: 22, 272
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*23" ".a*273" # Origin: 5, 15, keys: 23, 273
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*24" ".a*274" # Origin: 5, 15, keys: 24, 274
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*25" ".a*275" # Origin: 5, 15, keys: 25, 275
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*26" ".a*276" # Origin: 5, 15, keys: 26, 276
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*27" ".a*277" # Origin: 5, 15, keys: 27, 277
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*28" ".a*278" # Origin: 5, 15, keys: 28, 278
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*29" ".a*279" # Origin: 5, 15, keys: 29, 279
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*30" ".a*280" # Origin: 5, 15, keys: 30, 280
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*31" ".a*281" # Origin: 5, 15, keys: 31, 281
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*32" ".a*282" # Origin: 5, 15, keys: 32, 282
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*33" ".a*283" # Origin: 5, 15, keys: 33, 283
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*34" ".a*284" # Origin: 5, 15, keys: 34, 284
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*35" ".a*285" # Origin: 5, 15, keys: 35, 285
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*36" ".a*286" # Origin: 5, 15, keys: 36, 286
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*37" ".a*287" # Origin: 5, 15, keys: 37, 287
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*38" ".a*288" # Origin: 5, 15, keys: 38, 288
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*39" ".a*289" # Origin: 5, 15, keys: 39, 289
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*40" ".a*290" # Origin: 5, 15, keys: 40, 290
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*41" ".a*291" # Origin: 5, 15, keys: 41, 291
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*42" ".a*292" # Origin: 5, 15, keys: 42, 292
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*43" ".a*293" # Origin: 5, 15, keys: 43, 293
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*44" ".a*294" # Origin: 5, 15, keys: 44, 294
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*45" ".a*295" # Origin: 5, 15, keys: 45, 295
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*46" ".a*296" # Origin: 5, 15, keys: 46, 296
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*47" ".a*297" # Origin: 5, 15, keys: 47, 297
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*48" ".a*298" # Origin: 5, 15, keys: 48, 298
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*49" ".a*299" # Origin: 5, 15, keys: 49, 299
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*50" ".a*300" # Origin: 5, 15, keys: 50, 300
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*51" ".a*301" # Origin: 5, 15, keys: 51, 301
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*52" ".a*302" # Origin: 5, 15, keys: 52, 302
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*53" ".a*303" # Origin: 5, 15, keys: 53, 303
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*54" ".a*304" # Origin: 5, 15, keys: 54, 304
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*55" ".a*305" # Origin: 5, 15, keys: 55, 305
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*56" ".a*306" # Origin: 5, 15, keys: 56, 306
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*57" ".a*307" # Origin: 5, 15, keys: 57, 307
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*58" ".a*308" # Origin: 5, 15, keys: 58, 308
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*59" ".a*309" # Origin: 5, 15, keys: 59, 309
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*60" ".a*310" # Origin: 5, 15, keys: 60, 310
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*61" ".a*311" # Origin: 5, 15, keys: 61, 311
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*62" ".a*312" # Origin: 5, 15, keys: 62, 312
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*63" ".a*313" # Origin: 5, 15, keys: 63, 313
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*64" ".a*314" # Origin: 5, 15, keys: 64, 314
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*65" ".a*315" # Origin: 5, 15, keys: 65, 315
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*66" ".a*316" # Origin: 5, 15, keys: 66, 316
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*67" ".a*317" # Origin: 5, 15, keys: 67, 317
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*68" ".a*318" # Origin: 5, 15, keys: 68, 318
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*69" ".a*319" # Origin: 5, 15, keys: 69, 319
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*70" ".a*320" # Origin: 5, 15, keys: 70, 320
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*71" ".a*321" # Origin: 5, 15, keys: 71, 321
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*72" ".a*322" # Origin: 5, 15, keys: 72, 322
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*73" ".a*323" # Origin: 5, 15, keys: 73, 323
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*74" ".a*324" # Origin: 5, 15, keys: 74, 324
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*75" ".a*325" # Origin: 5, 15, keys: 75, 325
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*76" ".a*326" # Origin: 5, 15, keys: 76, 326
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*77" ".a*327" # Origin: 5, 15, keys: 77, 327
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*78" ".a*328" # Origin: 5, 15, keys: 78, 328
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*79" ".a*329" # Origin: 5, 15, keys: 79, 329
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*80" ".a*330" # Origin: 5, 15, keys: 80, 330
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*81" ".a*331" # Origin: 5, 15, keys: 81, 331
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*82" ".a*332" # Origin: 5, 15, keys: 82, 332
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*83" ".a*333" # Origin: 5, 15, keys: 83, 333
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*84" ".a*334" # Origin: 5, 15, keys: 84, 334
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*85" ".a*335" # Origin: 5, 15, keys: 85, 335
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*86" ".a*336" # Origin: 5, 15, keys: 86, 336
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*87" ".a*337" # Origin: 5, 15, keys: 87, 337
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*88" ".a*338" # Origin: 5, 15, keys: 88, 338
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*89" ".a*339" # Origin: 5, 15, keys: 89, 339
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*90" ".a*340" # Origin: 5, 15, keys: 90, 340
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*91" ".a*341" # Origin: 5, 15, keys: 91, 341
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*92" ".a*342" # Origin: 5, 15, keys: 92, 342
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*93" ".a*343" # Origin: 5, 15, keys: 93, 343
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*94" ".a*344" # Origin: 5, 15, keys: 94, 344
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*95" ".a*345" # Origin: 5, 15, keys: 95, 345
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*96" ".a*346" # Origin: 5, 15, keys: 96, 346
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*97" ".a*347" # Origin: 5, 15, keys: 97, 347
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*98" ".a*348" # Origin: 5, 15, keys: 98, 348
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*99" ".a*349" # Origin: 5, 15, keys: 99, 349
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*100" ".a*350" # Origin: 5, 15, keys: 100, 350
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*101" ".a*351" # Origin: 5, 15, keys: 101, 351
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*102" ".a*352" # Origin: 5, 15, keys: 102, 352
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*103" ".a*353" # Origin: 5, 15, keys: 103, 353
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*104" ".a*354" # Origin: 5, 15, keys: 104, 354
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*105" ".a*355" # Origin: 5, 15, keys: 105, 355
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*106" ".a*356" # Origin: 5, 15, keys: 106, 356
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*107" ".a*357" # Origin: 5, 15, keys: 107, 357
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*108" ".a*358" # Origin: 5, 15, keys: 108, 358
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*109" ".a*359" # Origin: 5, 15, keys: 109, 359
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*110" ".a*360" # Origin: 5, 15, keys: 110, 360
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*111" ".a*361" # Origin: 5, 15, keys: 111, 361
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*112" ".a*362" # Origin: 5, 15, keys: 112, 362
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*113" ".a*363" # Origin: 5, 15, keys: 113, 363
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*114" ".a*364" # Origin: 5, 15, keys: 114, 364
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*115" ".a*365" # Origin: 5, 15, keys: 115, 365
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*116" ".a*366" # Origin: 5, 15, keys: 116, 366
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*117" ".a*367" # Origin: 5, 15, keys: 117, 367
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*118" ".a*368" # Origin: 5, 15, keys: 118, 368
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*119" ".a*369" # Origin: 5, 15, keys: 119, 369
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*120" ".a*370" # Origin: 5, 15, keys: 120, 370
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*121" ".a*371" # Origin: 5, 15, keys: 121, 371
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*122" ".a*372" # Origin: 5, 15, keys: 122, 372
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*123" ".a*373" # Origin: 5, 15, keys: 123, 373
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*124" ".a*374" # Origin: 5, 15, keys: 124, 374
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*125" ".a*375" # Origin: 5, 15, keys: 125, 375
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*126" ".a*376" # Origin: 5, 15, keys: 126, 376
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*127" ".a*377" # Origin: 5, 15, keys: 127, 377
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*128" ".a*378" # Origin: 5, 15, keys: 128, 378
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*129" ".a*379" # Origin: 5, 15, keys: 129, 379
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*130" ".a*380" # Origin: 5, 15, keys: 130, 380
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*131" ".a*381" # Origin: 5, 15, keys: 131, 381
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*132" ".a*382" # Origin: 5, 15, keys: 132, 382
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*133" ".a*383" # Origin: 5, 15, keys: 133, 383
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*134" ".a*384" # Origin: 5, 15, keys: 134, 384
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*135" ".a*385" # Origin: 5, 15, keys: 135, 385
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*136" ".a*386" # Origin: 5, 15, keys: 136, 386
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*137" ".a*387" # Origin: 5, 15, keys: 137, 387
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*138" ".a*388" # Origin: 5, 15, keys: 138, 388
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*139" ".a*389" # Origin: 5, 15, keys: 139, 389
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*140" ".a*390" # Origin: 5, 15, keys: 140, 390
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*141" ".a*391" # Origin: 5, 15, keys: 141, 391
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*142" ".a*392" # Origin: 5, 15, keys: 142, 392
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*143" ".a*393" # Origin: 5, 15, keys: 143, 393
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*144" ".a*394" # Origin: 5, 15, keys: 144, 394
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*145" ".a*395" # Origin: 5, 15, keys: 145, 395
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*146" ".a*396" # Origin: 5, 15, keys: 146, 396
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*147" ".a*397" # Origin: 5, 15, keys: 147, 397
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*148" ".a*398" # Origin: 5, 15, keys: 148, 398
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*149" ".a*399" # Origin: 5, 15, keys: 149, 399
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*150" ".a*400" # Origin: 5, 15, keys: 150, 400
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*151" ".a*401" # Origin: 5, 15, keys: 151, 401
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*152" ".a*402" # Origin: 5, 15, keys: 152, 402
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*153" ".a*403" # Origin: 5, 15, keys: 153, 403
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*154" ".a*404" # Origin: 5, 15, keys: 154, 404
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*155" ".a*405" # Origin: 5, 15, keys: 155, 405
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*156" ".a*406" # Origin: 5, 15, keys: 156, 406
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*157" ".a*407" # Origin: 5, 15, keys: 157, 407
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*158" ".a*408" # Origin: 5, 15, keys: 158, 408
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*159" ".a*409" # Origin: 5, 15, keys: 159, 409
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*160" ".a*410" # Origin: 5, 15, keys: 160, 410
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*161" ".a*411" # Origin: 5, 15, keys: 161, 411
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*162" ".a*412" # Origin: 5, 15, keys: 162, 412
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*163" ".a*413" # Origin: 5, 15, keys: 163, 413
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*164" ".a*414" # Origin: 5, 15, keys: 164, 414
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*165" ".a*415" # Origin: 5, 15, keys: 165, 415
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*166" ".a*416" # Origin: 5, 15, keys: 166, 416
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*167" ".a*417" # Origin: 5, 15, keys: 167, 417
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*168" ".a*418" # Origin: 5, 15, keys: 168, 418
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*169" ".a*419" # Origin: 5, 15, keys: 169, 419
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*170" ".a*420" # Origin: 5, 15, keys: 170, 420
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*171" ".a*421" # Origin: 5, 15, keys: 171, 421
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*172" ".a*422" # Origin: 5, 15, keys: 172, 422
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*173" ".a*423" # Origin: 5, 15, keys: 173, 423
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*174" ".a*424" # Origin: 5, 15, keys: 174, 424
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*175" ".a*425" # Origin: 5, 15, keys: 175, 425
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*176" ".a*426" # Origin: 5, 15, keys: 176, 426
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*177" ".a*427" # Origin: 5, 15, keys: 177, 427
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*178" ".a*428" # Origin: 5, 15, keys: 178, 428
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*179" ".a*429" # Origin: 5, 15, keys: 179, 429
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*180" ".a*430" # Origin: 5, 15, keys: 180, 430
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*181" ".a*431" # Origin: 5, 15, keys: 181, 431
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*182" ".a*432" # Origin: 5, 15, keys: 182, 432
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*183" ".a*433" # Origin: 5, 15, keys: 183, 433
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*184" ".a*434" # Origin: 5, 15, keys: 184, 434
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*185" ".a*435" # Origin: 5, 15, keys: 185, 435
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*186" ".a*436" # Origin: 5, 15, keys: 186, 436
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*187" ".a*437" # Origin: 5, 15, keys: 187, 437
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*188" ".a*438" # Origin: 5, 15, keys: 188, 438
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*189" ".a*439" # Origin: 5, 15, keys: 189, 439
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*190" ".a*440" # Origin: 5, 15, keys: 190, 440
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*191" ".a*441" # Origin: 5, 15, keys: 191, 441
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*192" ".a*442" # Origin: 5, 15, keys: 192, 442
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*193" ".a*443" # Origin: 5, 15, keys: 193, 443
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*194" ".a*444" # Origin: 5, 15, keys: 194, 444
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*195" ".a*445" # Origin: 5, 15, keys: 195, 445
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*196" ".a*446" # Origin: 5, 15, keys: 196, 446
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*197" ".a*447" # Origin: 5, 15, keys: 197, 447
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*198" ".a*448" # Origin: 5, 15, keys: 198, 448
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*199" ".a*449" # Origin: 5, 15, keys: 199, 449
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*200" ".a*450" # Origin: 5, 15, keys: 200, 450
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*201" ".a*451" # Origin: 5, 15, keys: 201, 451
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*202" ".a*452" # Origin: 5, 15, keys: 202, 452
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*203" ".a*453" # Origin: 5, 15, keys: 203, 453
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*204" ".a*454" # Origin: 5, 15, keys: 204, 454
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*205" ".a*455" # Origin: 5, 15, keys: 205, 455
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*206" ".a*456" # Origin: 5, 15, keys: 206, 456
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*207" ".a*457" # Origin: 5, 15, keys: 207, 457
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*208" ".a*458" # Origin: 5, 15, keys: 208, 458
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*209" ".a*459" # Origin: 5, 15, keys: 209, 459
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*210" ".a*460" # Origin: 5, 15, keys: 210, 460
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*211" ".a*461" # Origin: 5, 15, keys: 211, 461
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*212" ".a*462" # Origin: 5, 15, keys: 212, 462
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*213" ".a*463" # Origin: 5, 15, keys: 213, 463
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*214" ".a*464" # Origin: 5, 15, keys: 214, 464
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*215" ".a*465" # Origin: 5, 15, keys: 215, 465
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*216" ".a*466" # Origin: 5, 15, keys: 216, 466
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*217" ".a*467" # Origin: 5, 15, keys: 217, 467
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*218" ".a*468" # Origin: 5, 15, keys: 218, 468
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*219" ".a*469" # Origin: 5, 15, keys: 219, 469
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*220" ".a*470" # Origin: 5, 15, keys: 220, 470
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*221" ".a*471" # Origin: 5, 15, keys: 221, 471
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*222" ".a*472" # Origin: 5, 15, keys: 222, 472
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*223" ".a*473" # Origin: 5, 15, keys: 223, 473
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*224" ".a*474" # Origin: 5, 15, keys: 224, 474
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*225" ".a*475" # Origin: 5, 15, keys: 225, 475
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*226" ".a*476" # Origin: 5, 15, keys: 226, 476
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*227" ".a*477" # Origin: 5, 15, keys: 227, 477
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*228" ".a*478" # Origin: 5, 15, keys: 228, 478
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*229" ".a*479" # Origin: 5, 15, keys: 229, 479
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*230" ".a*480" # Origin: 5, 15, keys: 230, 480
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*231" ".a*481" # Origin: 5, 15, keys: 231, 481
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*232" ".a*482" # Origin: 5, 15, keys: 232, 482
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*233" ".a*483" # Origin: 5, 15, keys: 233, 483
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*234" ".a*484" # Origin: 5, 15, keys: 234, 484
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*235" ".a*485" # Origin: 5, 15, keys: 235, 485
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*236" ".a*486" # Origin: 5, 15, keys: 236, 486
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*237" ".a*487" # Origin: 5, 15, keys: 237, 487
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*238" ".a*488" # Origin: 5, 15, keys: 238, 488
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*239" ".a*489" # Origin: 5, 15, keys: 239, 489
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*240" ".a*490" # Origin: 5, 15, keys: 240, 490
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*241" ".a*491" # Origin: 5, 15, keys: 241, 491
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*242" ".a*492" # Origin: 5, 15, keys: 242, 492
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*243" ".a*493" # Origin: 5, 15, keys: 243, 493
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*244" ".a*494" # Origin: 5, 15, keys: 244, 494
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*245" ".a*495" # Origin: 5, 15, keys: 245, 495
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*246" ".a*496" # Origin: 5, 15, keys: 246, 496
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*247" ".a*497" # Origin: 5, 15, keys: 247, 497
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*248" ".a*498" # Origin: 5, 15, keys: 248, 498
+set @counter .a*ret
+select .a*elem lessThan .a*ind 250 ".a*249" ".a*499" # Origin: 5, 15, keys: 249, 499
+set @counter .a*ret
+draw triangle .a*0 .a*1 .a*2 .a*3 .a*4 .a*5
+draw triangle .a*6 .a*7 .a*8 .a*9 .a*10 .a*11
+draw triangle .a*12 .a*13 .a*14 .a*15 .a*16 .a*17
+draw triangle .a*18 .a*19 .a*20 .a*21 .a*22 .a*23
+draw triangle .a*24 .a*25 .a*26 .a*27 .a*28 .a*29
+draw triangle .a*30 .a*31 .a*32 .a*33 .a*34 .a*35
+draw triangle .a*36 .a*37 .a*38 .a*39 .a*40 .a*41
+draw triangle .a*42 .a*43 .a*44 .a*45 .a*46 .a*47
+draw triangle .a*48 .a*49 .a*50 .a*51 .a*52 .a*53
+draw triangle .a*54 .a*55 .a*56 .a*57 .a*58 .a*59
+draw triangle .a*60 .a*61 .a*62 .a*63 .a*64 .a*65
+draw triangle .a*66 .a*67 .a*68 .a*69 .a*70 .a*71
+draw triangle .a*72 .a*73 .a*74 .a*75 .a*76 .a*77
+draw triangle .a*78 .a*79 .a*80 .a*81 .a*82 .a*83
+draw triangle .a*84 .a*85 .a*86 .a*87 .a*88 .a*89
+draw triangle .a*90 .a*91 .a*92 .a*93 .a*94 .a*95
+draw triangle .a*96 .a*97 .a*98 .a*99 .a*100 .a*101
+draw triangle .a*102 .a*103 .a*104 .a*105 .a*106 .a*107
+draw triangle .a*108 .a*109 .a*110 .a*111 .a*112 .a*113
+draw triangle .a*114 .a*115 .a*116 .a*117 .a*118 .a*119
+draw triangle .a*120 .a*121 .a*122 .a*123 .a*124 .a*125
+draw triangle .a*126 .a*127 .a*128 .a*129 .a*130 .a*131
+draw triangle .a*132 .a*133 .a*134 .a*135 .a*136 .a*137
+draw triangle .a*138 .a*139 .a*140 .a*141 .a*142 .a*143
+draw triangle .a*144 .a*145 .a*146 .a*147 .a*148 .a*149
+draw triangle .a*150 .a*151 .a*152 .a*153 .a*154 .a*155
+draw triangle .a*156 .a*157 .a*158 .a*159 .a*160 .a*161
+draw triangle .a*162 .a*163 .a*164 .a*165 .a*166 .a*167
+draw triangle .a*168 .a*169 .a*170 .a*171 .a*172 .a*173
+draw triangle .a*174 .a*175 .a*176 .a*177 .a*178 .a*179
+draw triangle .a*180 .a*181 .a*182 .a*183 .a*184 .a*185
+draw triangle .a*186 .a*187 .a*188 .a*189 .a*190 .a*191
+draw triangle .a*192 .a*193 .a*194 .a*195 .a*196 .a*197
+draw triangle .a*198 .a*199 .a*200 .a*201 .a*202 .a*203
+draw triangle .a*204 .a*205 .a*206 .a*207 .a*208 .a*209
+draw triangle .a*210 .a*211 .a*212 .a*213 .a*214 .a*215
+draw triangle .a*216 .a*217 .a*218 .a*219 .a*220 .a*221
+draw triangle .a*222 .a*223 .a*224 .a*225 .a*226 .a*227
+draw triangle .a*228 .a*229 .a*230 .a*231 .a*232 .a*233
+draw triangle .a*234 .a*235 .a*236 .a*237 .a*238 .a*239
+draw triangle .a*240 .a*241 .a*242 .a*243 .a*244 .a*245
+draw triangle .a*246 .a*247 .a*248 .a*249 .a*250 .a*251
+draw triangle .a*252 .a*253 .a*254 .a*255 .a*256 .a*257
+draw triangle .a*258 .a*259 .a*260 .a*261 .a*262 .a*263
+draw triangle .a*264 .a*265 .a*266 .a*267 .a*268 .a*269
+draw triangle .a*270 .a*271 .a*272 .a*273 .a*274 .a*275
+draw triangle .a*276 .a*277 .a*278 .a*279 .a*280 .a*281
+draw triangle .a*282 .a*283 .a*284 .a*285 .a*286 .a*287
+draw triangle .a*288 .a*289 .a*290 .a*291 .a*292 .a*293
+draw triangle .a*294 .a*295 .a*296 .a*297 .a*298 .a*299
+draw triangle .a*300 .a*301 .a*302 .a*303 .a*304 .a*305
+draw triangle .a*306 .a*307 .a*308 .a*309 .a*310 .a*311
+draw triangle .a*312 .a*313 .a*314 .a*315 .a*316 .a*317
+draw triangle .a*318 .a*319 .a*320 .a*321 .a*322 .a*323
+draw triangle .a*324 .a*325 .a*326 .a*327 .a*328 .a*329
+draw triangle .a*330 .a*331 .a*332 .a*333 .a*334 .a*335
+draw triangle .a*336 .a*337 .a*338 .a*339 .a*340 .a*341
+draw triangle .a*342 .a*343 .a*344 .a*345 .a*346 .a*347
+draw triangle .a*348 .a*349 .a*350 .a*351 .a*352 .a*353
+draw triangle .a*354 .a*355 .a*356 .a*357 .a*358 .a*359
+draw triangle .a*360 .a*361 .a*362 .a*363 .a*364 .a*365
+draw triangle .a*366 .a*367 .a*368 .a*369 .a*370 .a*371
+draw triangle .a*372 .a*373 .a*374 .a*375 .a*376 .a*377
+draw triangle .a*378 .a*379 .a*380 .a*381 .a*382 .a*383
+draw triangle .a*384 .a*385 .a*386 .a*387 .a*388 .a*389
+draw triangle .a*390 .a*391 .a*392 .a*393 .a*394 .a*395
+draw triangle .a*396 .a*397 .a*398 .a*399 .a*400 .a*401
+draw triangle .a*402 .a*403 .a*404 .a*405 .a*406 .a*407
+draw triangle .a*408 .a*409 .a*410 .a*411 .a*412 .a*413
+draw triangle .a*414 .a*415 .a*416 .a*417 .a*418 .a*419
+draw triangle .a*420 .a*421 .a*422 .a*423 .a*424 .a*425
+draw triangle .a*426 .a*427 .a*428 .a*429 .a*430 .a*431
+draw triangle .a*432 .a*433 .a*434 .a*435 .a*436 .a*437
+draw triangle .a*438 .a*439 .a*440 .a*441 .a*442 .a*443
+draw triangle .a*444 .a*445 .a*446 .a*447 .a*448 .a*449
+draw triangle .a*450 .a*451 .a*452 .a*453 .a*454 .a*455
+draw triangle .a*456 .a*457 .a*458 .a*459 .a*460 .a*461
+draw triangle .a*462 .a*463 .a*464 .a*465 .a*466 .a*467
+draw triangle .a*468 .a*469 .a*470 .a*471 .a*472 .a*473
+draw triangle .a*474 .a*475 .a*476 .a*477 .a*478 .a*479
+draw triangle .a*480 .a*481 .a*482 .a*483 .a*484 .a*485
+draw triangle .a*486 .a*487 .a*488 .a*489 .a*490 .a*491
+draw triangle .a*492 .a*493 .a*494 .a*495 .a*496 .a*497
+draw triangle .a*498 .a*499 0 0 0 0
+print "Compiled by Mindcode 3.21.5 - github.com/cardillan/mindcode"
+

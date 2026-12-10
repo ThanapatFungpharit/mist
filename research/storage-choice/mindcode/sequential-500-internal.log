@@ -1,0 +1,56 @@
+Automatically added missing 'printflush(message1);' call to the end of the program.
+   627 instructions before optimizations.
+     3 instructions eliminated by Temp Variables Elimination (9 iterations).
+     4 instructions eliminated by Jump Normalization (7 iterations).
+     5 instructions eliminated by Data Flow Optimization (3 passes, 12 iterations).
+     5 loops improved by Loop Hoisting.
+       4 loop conditions were partially rotated.
+    19 instructions added by Loop Unrolling (7 iterations).
+     1 loop unrolled by Loop Unrolling.
+   631 instructions after optimizations.
+
+Pass 1: speed optimization selection (cost limit 380):
+  ! Unfold shared table of array 'a'                             size  +497, benefit      675.0, efficiency      1.358
+  ! Inline array access to 'a' at line 4:27                      size  +497, benefit       50.1, efficiency      0.101
+  ! Inline array access to 'a' at line 5:63                      size  +497, benefit     1252.5, efficiency      2.520
+  ! Inline array access to 'a' at line 6:38                      size  +497, benefit       50.1, efficiency      0.101
+
+Pass 2: speed optimization selection (cost limit 380):
+  ! Unfold shared table of array 'a'                             size  +497, benefit      675.0, efficiency      1.358
+  ! Inline array access to 'a' at line 4:27                      size  +497, benefit       50.1, efficiency      0.101
+  ! Inline array access to 'a' at line 5:63                      size  +497, benefit     1252.5, efficiency      2.520
+  ! Inline array access to 'a' at line 6:38                      size  +497, benefit       50.1, efficiency      0.101
+
+Pass 3: speed optimization selection (cost limit 384):
+  ! Unfold shared table of array 'a'                             size  +497, benefit      675.0, efficiency      1.358
+  ! Inline array access to 'a' at line 4:27                      size  +497, benefit       50.1, efficiency      0.101
+  ! Inline array access to 'a' at line 5:63                      size  +497, benefit     1252.5, efficiency      2.520
+  ! Inline array access to 'a' at line 6:38                      size  +497, benefit       50.1, efficiency      0.101
+  ! Unroll loop at line 4:1                                      size  +493, benefit    25000.0, efficiency     50.710
+  * Unroll loop at line 5:1                                      size   +15, benefit      150.0, efficiency     10.000 (+15 instructions)
+
+Pass 3: speed optimization selection (cost limit 369):
+  ! Unfold shared table of array 'a'                             size  +495, benefit      125.0, efficiency      0.253
+  ! Inline array access to 'a' at line 4:27                      size  +497, benefit       50.1, efficiency      0.101
+  ! Inline array access to 'a' at line 5:63                      size  +497, benefit       50.1, efficiency      0.101
+  ! Inline array access to 'a' at line 5:63                      size  +497, benefit       50.1, efficiency      0.101
+  ! Inline array access to 'a' at line 5:63                      size  +497, benefit       50.1, efficiency      0.101
+  ! Inline array access to 'a' at line 6:38                      size  +497, benefit       50.1, efficiency      0.101
+  ! Unroll loop at line 4:1                                      size  +493, benefit    25000.0, efficiency     50.710
+
+Pass 4: speed optimization selection (cost limit 369):
+  ! Unfold shared table of array 'a'                             size  +495, benefit      125.0, efficiency      0.253
+  ! Inline array access to 'a' at line 4:27                      size  +497, benefit       50.1, efficiency      0.101
+  ! Inline array access to 'a' at line 5:63                      size  +497, benefit       50.1, efficiency      0.101
+  ! Inline array access to 'a' at line 5:63                      size  +497, benefit       50.1, efficiency      0.101
+  ! Inline array access to 'a' at line 5:63                      size  +497, benefit       50.1, efficiency      0.101
+  ! Inline array access to 'a' at line 6:38                      size  +497, benefit       50.1, efficiency      0.101
+  ! Unroll loop at line 4:1                                      size  +493, benefit    25000.0, efficiency     50.710
+
+Code size and number of instantiations by function:
+  Size  Times  AvgSize  Function
+   631     1x    631.0  <no function>
+
+
+Emulator output (21,015 steps, 175.13 sec):
+374250

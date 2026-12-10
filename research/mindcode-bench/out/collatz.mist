@@ -1,0 +1,15 @@
+link display = message1;
+
+let n = @links * 5;
+let mut best = 0;
+for i in 1..n do {
+    let mut x = i;
+    let mut steps = 0;
+    while x != 1 do {
+        if x % 2 == 0 then { x = x / 2; } else { x = 3 * x + 1; }
+        steps += 1;
+    }
+    if steps > best then { best = steps; }
+}
+print(best);
+display.printflush();

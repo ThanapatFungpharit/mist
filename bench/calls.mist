@@ -1,0 +1,18 @@
+// Small functions called in a loop: inlining territory.
+func sq(x: number) -> number { x * x }
+func dist2(ax: number, ay: number, bx: number, by: number) -> number {
+    sq(ax - bx) + sq(ay - by)
+}
+func clamp(x: number, lo: number, hi: number) -> number {
+    if x < lo then { lo } else if x > hi then { hi } else { x }
+}
+let seed = @tick;
+let n = 40 + seed;
+let mut s = 0;
+for i in 0..n do {
+    s += clamp(dist2(i, seed, 3, i / 2), 10, 400);
+}
+for i in 0..n do {
+    s += clamp(dist2(i, 7, seed, i), 0, 900);
+}
+print(s);

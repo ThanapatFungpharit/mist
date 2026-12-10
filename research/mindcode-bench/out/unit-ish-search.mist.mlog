@@ -1,0 +1,18 @@
+set _v0 @links
+set _v1 0
+set _v2 1000000
+set _v3 -1
+set _v4 0
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 65536
+op min _v2 _v2 _v0
+op max _v3 _v3 _v0
+op add _v4 _v4 _v0
+op add _v1 _v1 1
+jump 5 lessThan _v1 2000
+print "{0} {0} {0}"
+format _v2
+format _v3
+format _v4
+printflush message1

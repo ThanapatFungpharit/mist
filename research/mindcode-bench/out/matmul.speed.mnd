@@ -1,0 +1,15 @@
+#set goal = speed;
+#set syntax = strict;
+
+begin
+var a[16]; var b[16]; var c[16];
+for var i in 0 ... 16 do a[i] = i + @links; b[i] = (i * 3) % 7; end;
+for var i in 0 ... 4 do for var j in 0 ... 4 do
+    var s = 0;
+    for var k in 0 ... 4 do s += a[i * 4 + k] * b[k * 4 + j]; end;
+    c[i * 4 + j] = s;
+end; end;
+var chk = 0;
+for var i in 0 ... 16 do chk += c[i] * (i + 1); end;
+print(chk);
+end;

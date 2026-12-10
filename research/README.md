@@ -1,0 +1,21 @@
+# Research
+
+Investigations behind the optimizer and storage designs. Nothing here is imported by the compiler. Run scripts from the repository root with `uv run python …`.
+
+## Notes
+
+- [OPTIMIZER-RESEARCH.md](OPTIMIZER-RESEARCH.md): what Mindcode's documentation teaches, ranked by what Mist could gain.
+- [MINDCODE-TECHNIQUES.md](MINDCODE-TECHNIQUES.md): techniques found in Mindcode's source.
+- [ARRAY-GAP.md](ARRAY-GAP.md): why Mindcode's arrays are bigger than Mist's, and the decisions D1–D3 that followed.
+
+## Experiments
+
+- `array-gap/`: supporting files for ARRAY-GAP.md. `probes/` has Mist programs, `asm/` hand-written MLOG, and `tools/` instruction counters and an assembler.
+- `storage-choice/`: storage-strategy benchmarks (`bench.py`, `mindcode_bench.py`), their `results*.md`, and `FINDINGS.md`. `mindcode/` holds the Mindcode sources and output.
+- `mindcode-bench/`: 17 paired programs against Mindcode 3.21.5 (`run.py`, `RESULTS.md`, generated MLOG in `out/`).
+
+## Reference
+
+- `reference/LExecutor.java`: the game's logic executor (build 160.7), cited by MINDUSTRY.md and the emulator's decisions.
+
+All of these expect a Mindcode 3.21.5 checkout in `mindcode/` at the repository root, which git ignores.

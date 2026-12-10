@@ -1,0 +1,14 @@
+// Insertion sort of a small array, then a search: loops with runtime trips.
+let seed = @tick;
+let mut a = [0; 16];
+for i in 0..16 do { a[i] = (i * 7919 + seed * 31) % 101; }
+for i in 1..16 do {
+    let x = a[i];
+    let mut j = i - 1;
+    while j >= 0 and a[j] > x do { a[j + 1] = a[j]; j -= 1; }
+    a[j + 1] = x;
+}
+let mut found = -1;
+for i in 0..16 do { if found < 0 and a[i] > 50 then { found = i; } }
+for i in 0..16 do { print(a[i]); print(","); }
+print(found);

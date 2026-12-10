@@ -1,0 +1,21 @@
+Automatically added missing 'printflush(message1);' call to the end of the program.
+    33 instructions before optimizations.
+     3 instructions eliminated by Temp Variables Elimination (9 iterations).
+     3 instructions eliminated by Jump Normalization (2 passes, 8 iterations).
+     1 instruction eliminated by Single Step Elimination (9 iterations).
+   202 instructions eliminated by Data Flow Optimization (3 passes, 12 iterations).
+       3 loop conditions were partially rotated.
+   397 instructions added by Loop Unrolling (7 iterations).
+     1 loop unrolled by Loop Unrolling.
+   221 instructions after optimizations.
+
+Pass 3: speed optimization selection (cost limit 974):
+  * Unroll loop at line 4:1                                      size  +196, benefit    10000.0, efficiency     51.020 (+196 instructions)
+
+Code size and number of instantiations by function:
+  Size  Times  AvgSize  Function
+   221     1x    221.0  <no function>
+
+
+Emulator output (18,307 steps, 152.57 sec):
+488000
