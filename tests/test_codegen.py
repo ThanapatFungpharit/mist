@@ -275,6 +275,26 @@ def test_line_optimizer_reaches_a_fixed_point(monkeypatch):
     assert rounds < 100
 
 
+def test_without_threads_levels_stop_at_the_first_that_fits(monkeypatch):
+    # With the GIL the speed levels are compiled in turn, and the first that
+    # fits ends the search (DECISIONS.md V8).
+    from mist import compiler, parallel
+
+    planned = compiler._planned
+    compiled = []
+
+    def recording(source, options, inline_all, budget):
+        compiled.append((inline_all, budget))
+        if len(compiled) == 1:
+            raise CodegenError("too long")
+        return planned(source, options, inline_all, budget)
+
+    monkeypatch.setattr(parallel, "threaded", lambda: False)
+    monkeypatch.setattr(compiler, "_planned", recording)
+    compile_source("for i in 0..4 do { wait(0.25); }")
+    assert compiled == list(compiler.SPEED_LEVELS[:2])
+
+
 def test_keyed_stack_overflow_stops():
     program = planned(
         "func depth(n: number) -> number { if n <= 0 then { 0 } else "

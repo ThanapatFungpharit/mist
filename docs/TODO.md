@@ -108,6 +108,7 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [x] Respect target limits from §6 (text/draw buffers, message block, unit binding). Warnings for draw loops without `drawflush` and for long constant text; unit binding by W5 (MINDUSTRY.md §6).
 - [x] Final validation and MLOG serialization.
 - [x] The `mist` command: `mist file.mist [-o out.mlog] [--memory cell1 …] [--stack bank1]`.
+- [x] Independent work on threads on free-threaded Python: speed levels past the first (DECISIONS.md V8).
 
 ## 10. Standard Library / Mindustry Integration (§10)
 - [x] APIs for unit control, building control, item/liquid handling, radar/locate, displays, sensors, processor communication (MINDUSTRY.md).
