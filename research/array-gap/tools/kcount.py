@@ -1,4 +1,5 @@
 import sys, json
+from pathlib import Path
 from mist.codegen.emulate import Emulator
 class C(Emulator):
     n = 0
@@ -6,7 +7,7 @@ class C(Emulator):
         self.n += 1
         if t[0] == 'draw': return None
         return super().execute(t)
-d = json.load(open('/home/thanapatfungpharit/projects/mist/src/mist/storage/content/v8.json'))
+d = json.load(open(Path(__file__).parents[3] / 'src/mist/storage/content/v8.json'))
 text = open(sys.argv[1]).read()
 e = C(text, content={k: tuple(v) for k, v in d.items() if isinstance(v, list)}, keeps_null=True)
 out = e.run(steps=50_000_000)
