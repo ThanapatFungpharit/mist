@@ -84,7 +84,10 @@ def mindcode(name: str, src: str, goal: str):
     printed = printed.split("\n")[0] if printed else ""
     # the output is the line after the header
     m = re.search(r"Emulator output \([^)]*\):\n(.*?)\Z", log, re.S)
-    return lines, int(steps[1].replace(",", "")), (m[1].strip() if m else ""), "end"
+    # Mindcode's emulator starts its step counter at 1 (BasicEmulator.step), so
+    # it reports one more than the instructions executed; Mist counts from 0.
+    executed = int(steps[1].replace(",", "")) - 1
+    return lines, executed, (m[1].strip() if m else ""), "end"
 
 
 def main() -> None:

@@ -7,7 +7,7 @@ Data sources:
 - `bench.py`, for Mist's results, in `results.md`;
 - `mindcode_bench.py`, for Mindcode's results, in `mindcode_results.md`. The sources and mlog are in `mindcode/`.
 
-"Steps" means instructions executed in one run of Mist's emulator, or of Mindcode's for the Mindcode rows. "Lines" means program size. Every configuration of a benchmark prints the same checksum, and the checksums are non-trivial. For `bool-flags` they were checked against a Python model: 1341, 7519 and 140051.
+"Steps" means instructions executed in one run of Mist's emulator, or of Mindcode's for the Mindcode rows. Mindcode's emulator starts its count at 1 (`BasicEmulator.step`), so its reported figure is reduced by 1. "Lines" means program size. Every configuration of a benchmark prints the same checksum, and the checksums are non-trivial. For `bool-flags` they were checked against a Python model: 1341, 7519 and 140051.
 
 ## 1. Cost of one access
 
@@ -52,7 +52,7 @@ Each cell is steps / lines.
 3. **Today's default spends lines freely.** Fills become loops only when the program would exceed the limit, so a 500-element array costs 520 lines to save about 1,000 steps. Choosing between unrolled and loop fills is a size-or-speed trade-off. It is not a matter of which layout to use.
 4. **Spanning costs about 1.5× to 1.8× memory's steps** on loops that do mostly array accesses. The extra 4 instructions land on a loop body of roughly 5 to 9.
 5. **Bug: dead scalar initialization survives.** `const-index` with N = 500 is scalar storage and 521 lines, although only 3 elements are ever read: the other 497 `set _a0_k 0` lines are dead and survive. At N = 2000 this makes the default fail with "needs 2020 instructions". The fix belongs in dead-code elimination after scalar promotion, not in storage choice.
-6. **Missed optimization: initialization that is overwritten before any read is kept.** In `read-heavy`, `[0; N]` is unrolled although the loop `a[i] = …` overwrites every element before reading one: 521 lines. (Mindcode's 15-line bank build isn't comparable: its source declares the array without initializing it.)
+6. **Missed optimization: initialization that is overwritten before any read is kept.** In `read-heavy`, `[0; N]` is unrolled although the loop `a[i] = …` overwrites every element before reading one: 521 lines. (Mindcode's 16-line bank build isn't comparable: its source declares the array without initializing it.)
 
 ## 3. Mindcode's tables (D3)
 
@@ -70,19 +70,19 @@ At N = 500 (steps / lines):
 
 | | Mindcode table | Mindcode bank | Mist memory | Mist spanned (cells) | Mist packed, no memory |
 |---|---|---|---|---|---|
-| random | 30,812 / 625 | 18,607 / 520 | 18,613 / 530 | 27,821 / 546 | — |
-| read-heavy | 54,509 / 611 | 32,506 / 15 | **28,009** / 521 | 50,020 / 540 | — |
-| bool-flags (old version of the program) | 30,010 / 621 | 16,506 / 516 | 14,509 / 522 | 24,520 / 541 | 43,023 / 55 |
+| random | 30,811 / 626 | 18,606 / 521 | 18,613 / 530 | 27,821 / 546 | — |
+| read-heavy | 54,508 / 612 | 32,505 / 16 | **28,009** / 521 | 50,020 / 540 | — |
+| bool-flags (old version of the program) | 30,009 / 622 | 16,505 / 517 | 14,509 / 522 | 24,520 / 541 | 43,023 / 55 |
 
 - **Tables against Mist's layouts:**
   - against spanning, tables cost about the same: slightly more steps, more lines;
   - against memory, tables cost 1.65× to 2× the steps.
 - **Mist against Mindcode, both with memory:**
   - on `random` they are within 1%;
-  - on `read-heavy` Mist is 14% faster, but its build is 506 lines longer, because of the dead initialization in §2.6.
+  - on `read-heavy` Mist is 14% faster, but its build is 505 lines longer, because of the dead initialization in §2.6.
 - **Where tables could fit:** without memory, above 262 elements:
   - for numbers, strings and enums, tables are the only option;
-  - for bools, a table competes with packing. On `bool-flags` at 500 it is 30,010 / 621 against 43,023 / 55: it trades lines for speed.
+  - for bools, a table competes with packing. On `bool-flags` at 500 it is 30,009 / 622 against 43,023 / 55: it trades lines for speed.
 
 ## 4. Making spanned access cheaper (D2)
 

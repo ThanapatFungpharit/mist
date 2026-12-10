@@ -44,11 +44,14 @@ def run(name: str, n: int, storage: str) -> str:
     )
     text = r.stdout + r.stderr
     steps = re.search(r"Emulator output \(([\d,]+) steps", text)
-    lines = len([x for x in mlog.read_text().splitlines() if x.strip()]) - 1 if mlog.exists() else None
+    lines = len([x for x in mlog.read_text().splitlines() if x.strip()]) if mlog.exists() else None
     out = re.search(r"steps[^)]*\):\s*\n(.*)", text)
     if steps is None:
         return f"| {name} | {n} | mindcode {storage} | — | — | {text.strip().splitlines()[-1][:80]} |"
-    return f"| {name} | {n} | mindcode {storage} | {lines} | {steps[1].replace(',', '')} | {out[1].strip() if out else ''} |"
+    # Mindcode's emulator starts its step counter at 1 (BasicEmulator.step), so
+    # it reports one more than the instructions executed.
+    executed = int(steps[1].replace(",", "")) - 1
+    return f"| {name} | {n} | mindcode {storage} | {lines} | {executed} | {out[1].strip() if out else ''} |"
 
 
 if __name__ == "__main__":
