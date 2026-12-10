@@ -146,7 +146,7 @@ A call must pass exactly one argument per parameter, and each argument's type mu
 
 An array is an ordinary binding for initialization purposes (§6). `let a: Array<T, N>;` declares it without a value, and it must then be assigned a whole array, such as `a = [0; N];`, before any element is read or written.
 
-Arrays are never implicitly zero-filled. The initialization cost is visible in the source: `[e; N]` costs `N` writes, which code generation can emit as unrolled `set`s or as a loop. The optimizer may remove the initial writes when it can prove every element is overwritten before it is read (TODO §6).
+Arrays are never implicitly zero-filled. The initialization cost is visible in the source: `[e; N]` costs `N` writes, which code generation can emit as unrolled `set`s or as a loop. The optimizer removes the initial writes it can prove are overwritten before they are read, or never read (OPTIMIZE.md O5).
 
 `for x in a do` iterates over the elements in order. Each `x` is a copy, so the element type must be a copy type (§8).
 
@@ -221,6 +221,7 @@ Because a reference only lives for one call, borrow checking is local to each ca
 - Two places overlap if one is a prefix of the other. `x` overlaps `x.f` and `x[i]`. `x.f` and `x.g` don't overlap. `a[i]` and `a[j]` overlap unless both indices are constants and differ.
 - Shared borrows may overlap each other: `f(&x, &x)` is fine.
 - Passing a borrowed place **by value** in the same call is allowed: `f(&mut x, x)` copies `x` before the call, and then nothing reads it during the call.
+- Another argument of the same call may write a borrowed place, as in `f(&mut x, g(&mut x))` or `f(&x, { x = 5; 0 })`. Borrows are copied in only after every argument has been evaluated (DOCS §7.3), so the callee sees that write as it would through a real reference.
 
 Errors: `f(&mut a, &a)`, `f(&mut a, &mut a)`, `f(&mut p.x, &mut p)`, `f(&mut v[0], &v)`.
 
@@ -264,6 +265,7 @@ Rules:
 | `sin(x)`, `cos(x)`, `tan(x)` | angles in degrees, as in MLOG |
 | `asin(x)`, `acos(x)`, `atan(x)` | results in degrees |
 | `log(x)`, `log10(x)` | natural and base-10 logarithms |
+| `rand(x)` | `op rand r x`: a random number from 0 up to, not including, `x`; a new one each call, so it is never merged, moved or folded |
 
 A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding computes only `min`, `max`, `abs`, `floor`, `ceil` and `sqrt`, which are exact in Java's doubles. The game computes `angle` and `len` in floats, and the rest is left to run time too.
 
@@ -282,6 +284,12 @@ A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding comp
 ## 11. Diagnostics and implementation notes
 
 **Decision S15: report every error.** The checker reports all errors it finds, sorted by position, each with a span and a message. An expression whose type can't be determined gets an internal error type. That type is compatible with everything, so one mistake doesn't cascade into many. There are no warnings in v1.
+
+**Decision S19: `null` for `Unit` and `Building`.** A unit or building reference can be absent at run time: a unit that died, `@unit` before any bind, a `radar` miss. So `Unit` and `Building` hold `null`, and no other type does.
+- `null` is a literal. It fits `Unit` and `Building` only: `let a: Unit = null;`, `a = null;`, passing it as an argument. `let x = null;` is an error because it names no type.
+- `==` and `!=` accept `null` against a `Unit` or `Building`, a narrow exception to S5. `null == null` is an error.
+- `let mut a: Unit;` with no value starts as `null`, and so counts as assigned for S10. An immutable `let a: Unit;` still needs exactly one assignment, and every other type still needs a value before use.
+- The `set a null` costs an instruction only when the optimizer can't prove the variable is assigned before it is read.
 
 **Decision S16: `public` has no effect** until there are modules (DOCS §11.4). It is accepted and recorded.
 
@@ -308,9 +316,10 @@ A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding comp
 | S13 | Built-ins                   | `print`, `idiv` |
 | S14 | `match`                     | Exhaustive; duplicate or unreachable arms are errors |
 | S15 | Diagnostics                 | All errors, sorted by position, with cascades suppressed |
+| S19 | `null`                      | Literal for `Unit` and `Building` only; `let mut a: Unit;` starts as `null`; `==`/`!=` against `null` allowed |
 | S16 | `public`                    | Accepted, no effect until modules exist |
 | S17 | Iterated arrays             | `for x in a` reads `a` in place, without a copy; changing `a` in the loop is an error |
-| S18 | Math functions              | `min`, `max`, `angle`, `len`, `abs`, `floor`, `ceil`, `sqrt`, trigonometry in degrees, `log`, `log10` |
+| S18 | Math functions              | `min`, `max`, `angle`, `len`, `abs`, `floor`, `ceil`, `sqrt`, trigonometry in degrees, `log`, `log10`, `rand` |
 
 Not decisions, because DOCS.md specifies them:
 

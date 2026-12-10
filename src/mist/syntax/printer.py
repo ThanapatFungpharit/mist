@@ -57,6 +57,8 @@ def sexpr(node: ast.Node) -> str:
             )
         case ast.BoolLit(value=value):
             return "true" if value else "false"
+        case ast.NullLit():
+            return "null"
         case ast.ConstantLit(name=name):
             return f"@{name}"
         case ast.UnitLit():

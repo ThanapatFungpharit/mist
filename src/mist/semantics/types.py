@@ -85,6 +85,7 @@ BLOCK = Prim("Block")
 TEAM = Prim("Team")
 UNIT_REF = Prim("Unit")
 BUILDING = Prim("Building")
+NULL = Prim("null")
 ERROR = ErrorType()
 NEVER = NeverType()
 
@@ -119,6 +120,11 @@ def is_equatable(t: Type) -> bool:
         or t in CONTENT_TYPES
         or isinstance(t, EnumType)
     )
+
+
+def is_nullable(t: Type) -> bool:
+    """Types that hold ``null`` (SEMANTICS.md S16)."""
+    return t in (UNIT_REF, BUILDING)
 
 
 def is_lenient(t: Type) -> bool:

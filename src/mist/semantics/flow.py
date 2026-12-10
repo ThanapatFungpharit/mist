@@ -173,7 +173,8 @@ class _Flow:
                 if value is not None:
                     self.expr(value, consume=True)
                 self.declare(
-                    self.analysis.bindings.get(id(stmt)), assigned=value is not None
+                    self.analysis.bindings.get(id(stmt)),
+                    assigned=value is not None or id(stmt) in self.analysis.null_init,
                 )
             case ast.Assign(target=target, op=op, value=value):
                 self.expr(value, consume=True)
@@ -213,6 +214,7 @@ class _Flow:
                 ast.NumberLit()
                 | ast.StringLit()
                 | ast.BoolLit()
+                | ast.NullLit()
                 | ast.UnitLit()
                 | ast.ConstantLit()
                 | ast.EnumVariant()

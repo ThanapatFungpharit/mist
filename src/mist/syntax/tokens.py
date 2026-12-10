@@ -68,6 +68,7 @@ class TokenKind(StrEnum):
     THEN = "then"
     UBIND = "ubind"
     TRUE = "true"
+    NULL = "null"
     UNTIL = "until"
     WHILE = "while"
 
