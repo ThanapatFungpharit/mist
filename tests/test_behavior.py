@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def grammar_example():
-    text = (ROOT / "GRAMMAR.md").read_text()
+    text = (ROOT / "docs" / "GRAMMAR.md").read_text()
     match = re.search(
         r"## 8\. A complete example\n\n```mist\n(.*?)```", text, re.DOTALL
     )
