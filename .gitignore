@@ -16,3 +16,6 @@ tests/*.log.txt
 /mindcode/
 
 .coverage
+
+# IDE settings (PyCharm)
+.idea/
