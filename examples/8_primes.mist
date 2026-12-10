@@ -7,8 +7,8 @@
 link display = message1;
 
 // To change `limit`, keep it odd and make the array (limit + 1) / 2 long.
-let limit = 199;                       // sum the primes up to here
-let mut composite = [false; 100];      // (limit + 1) / 2 entries
+let limit = 4999;                       // sum the primes up to here
+let mut composite = [false; 2500];      // (limit + 1) / 2 entries
 
 let mut p = 3;
 while p * p <= limit do {

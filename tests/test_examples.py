@@ -1,11 +1,13 @@
 """The programs in examples/ compile, and run as planned."""
 
+import re
+from math import isqrt
 from pathlib import Path
 
 import pytest
-from test_codegen import SETUPS, emulated, planned, reference, same
+from test_codegen import SETUPS, emulated, generate, planned, reference, same
 
-from mist.codegen import LIMIT, generate
+from mist.codegen import LIMIT
 
 EXAMPLES = sorted((Path(__file__).parent.parent / "examples").glob("*.mist"))
 
@@ -26,10 +28,16 @@ def test_an_example_behaves_as_planned(path, setup):
 
 def test_the_prime_sum_is_right():
     source = next(p for p in EXAMPLES if p.stem == "8_primes").read_text()
-    primes = [n for n in range(2, 200) if all(n % d for d in range(2, n))]
+    # The example's own limit, so that it may be changed (keeping it odd).
+    match = re.search(r"^let limit = (\d+);", source, re.MULTILINE)
+    assert match is not None
+    limit = int(match[1])
+    primes = [
+        n for n in range(2, limit + 1) if all(n % d for d in range(2, isqrt(n) + 1))
+    ]
     program = planned(source)
     printed = "".join(reference(program).printed)
-    assert printed == f"Primes up to 199: {len(primes)}\nSum: {sum(primes)}"
+    assert printed == f"Primes up to {limit}: {len(primes)}\nSum: {sum(primes)}"
 
 
 MATH = """
