@@ -4,7 +4,9 @@ The game reads a decimal literal with Arc's ``Strings.parseDouble``, which
 is not correctly rounded: it computes ``(whole·10^k + dec) / 10^k`` with
 longs and ignores fractional digits past the 18th. About one in six of the
 shortest round-trip decimals Python writes reads back one ulp off. So the
-compiler reads literals the way the game does (``game_value``) and writes
+compiler reads literals the way the game does (``game_value``, a Python
+reimplementation of Arc's ``Strings.parseDouble`` and ``parseLong``; Arc is
+Apache-2.0, https://github.com/Anuken/Arc) and writes
 each number with a spelling the game reads back exactly (``spell``); a value
 no spelling reaches is not folded to (``representable``).
 

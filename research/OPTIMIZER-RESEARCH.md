@@ -3,7 +3,7 @@
 Status: research only. Nothing in `src/` has changed. Sources:
 
 - **Mindcode** 3.21.5 (`./mindcode/`): its 22 optimizer documents and `OptimizationPhase` / `OptimizationCoordinator`.
-- **Mindustry** build 160.7, through the `mindustry-client` fork: `LExecutor`, `LVar`, `ConditionOp`, `LogicOp`, `LAssembler`, `LogicBlock`, `MemoryBlock` and `BuildingComp`, plus Arc's `Strings.parseDouble`. The `LExecutor.java` in `research/reference/` is byte-identical to the fork's.
+- **Mindustry** build 160.7, through the `mindustry-client` fork: `LExecutor`, `LVar`, `ConditionOp`, `LogicOp`, `LAssembler`, `LogicBlock`, `MemoryBlock` and `BuildingComp`, plus Arc's `Strings.parseDouble`. The fork's `LExecutor.java` is byte-identical to [upstream's at v160.7](https://github.com/Anuken/Mindustry/blob/v160.7/core/src/mindustry/logic/LExecutor.java).
 - **Mist's own output**: every example, and probe programs in the scratchpad.
 
 ---

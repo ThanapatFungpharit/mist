@@ -16,6 +16,6 @@ Investigations behind the optimizer and storage designs. Nothing here is importe
 
 ## Reference
 
-- `reference/LExecutor.java`: the game's logic executor (build 160.7), cited by MINDUSTRY.md and the emulator's decisions.
+- [`LExecutor.java`](https://github.com/Anuken/Mindustry/blob/v160.7/core/src/mindustry/logic/LExecutor.java): the game's logic executor (build 160.7), cited by MINDUSTRY.md and the emulator's decisions. It is linked rather than copied here: Mindustry is GPL-3.0.
 
 All of these expect a Mindcode 3.21.5 checkout in `mindcode/` at the repository root, which git ignores.
