@@ -1,12 +1,14 @@
 """Mist: a statically checked language that compiles to Mindustry Logic."""
 
 import argparse
+import os
 import sys
 
 
 def main(argv: list[str] | None = None) -> int:
     from mist.codegen import CodegenError
     from mist.compiler import CompileOptions, compile_source
+    from mist.diagnostics import SourceErrors, render, summary
     from mist.storage import StorageError
     from mist.syntax.tokens import MistSyntaxError
 
@@ -66,12 +68,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--report", action="store_true", help="print the size report to stderr"
     )
+    parser.add_argument(
+        "--color",
+        choices=("auto", "always", "never"),
+        default="auto",
+        help="color diagnostics (auto: when stderr is a terminal and NO_COLOR "
+        "is unset)",
+    )
     args = parser.parse_args(argv)
     if args.source == "-":
-        source = sys.stdin.read()
+        source, path = sys.stdin.read(), "<stdin>"
     else:
         with open(args.source) as f:
-            source = f.read()
+            source, path = f.read(), args.source
+    color = args.color == "always" or (
+        args.color == "auto" and not os.environ.get("NO_COLOR") and sys.stderr.isatty()
+    )
     options = CompileOptions(
         memory=tuple(args.memory),
         stack=args.stack,
@@ -85,8 +97,20 @@ def main(argv: list[str] | None = None) -> int:
     )
     try:
         output = compile_source(source, options)
-    except (ValueError, StorageError, CodegenError, MistSyntaxError) as e:
-        print(f"mist: {e}", file=sys.stderr)
+    except MistSyntaxError as e:
+        errors = [(e.message, e.span)]
+    except SourceErrors as e:
+        errors = list(e.errors)
+    except (ValueError, StorageError, CodegenError) as e:
+        sys.stderr.write(render(source, str(e), color=color))
+        return 1
+    else:
+        errors = []
+    if errors:
+        for message, span in errors:
+            sys.stderr.write(render(source, message, span, path=path, color=color))
+            sys.stderr.write("\n")
+        sys.stderr.write(summary(len(errors), color=color))
         return 1
     if args.output:
         with open(args.output, "w") as f:
@@ -94,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         sys.stdout.write(output.text)
     for warning in output.warnings:
-        print(f"mist: warning: {warning}", file=sys.stderr)
+        sys.stderr.write(render(source, str(warning), level="warning", color=color))
     if args.report:
         print(output.report(), file=sys.stderr)
     return 0
