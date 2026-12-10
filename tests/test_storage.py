@@ -80,6 +80,12 @@ CONFIGS = [
     Options(prefer="scalar"),
     Options(memory=("cell1", "bank1"), prefer="memory"),
     Options(prefer="keyed"),
+    # Every bool array packed: its words keyed, then in memory.
+    Options(pack=True),
+    Options(memory=("bank1",), pack=True),
+    # Experimental tables (STORAGE.md §5.7), wherever they are possible.
+    Options(tables="both", prefer="table"),
+    Options(tables="both", prefer="hybrid"),
 ]
 
 
@@ -179,12 +185,26 @@ def test_keyed_without_memory():
     assert "mindustry sensor(" in text
 
 
-def test_value_that_may_be_null_stays_out_of_memory():
+@pytest.mark.parametrize("keeps", [False, True])
+def test_value_that_may_be_null_goes_in_memory_only_if_it_keeps_null(keeps):
     _program, _, found = selected(
         DYNAMIC + "let mut a = [0; 3]; a[f(1)] = 1 / f(0); print(a[f(1)]);",
-        Options(memory=("cell1",)),
+        Options(memory=("cell1",), memory_keeps_null=keeps),
     )
-    assert isinstance(found["a"].layout, Keyed)
+    assert isinstance(found["a"].layout, Memory if keeps else Keyed)
+
+
+@pytest.mark.parametrize("keeps", [False, True])
+def test_strings_go_in_memory_only_if_it_keeps_any_value(keeps):
+    source = (
+        DYNAMIC + 'let mut s = ["a", "b", "c"]; s[f(1)] = "z"; print(s[f(1)]); '
+        "print(s[f(2)]);"
+    )
+    options = Options(memory=("cell1",), memory_keeps_null=keeps)
+    program, _, found = selected(source, options)
+    assert isinstance(found["s"].layout, Memory if keeps else Keyed)
+    before = run(lower_source(source))
+    assert run(program) == before
 
 
 def test_bools_and_enums_go_in_memory():
@@ -238,11 +258,20 @@ def test_array_that_is_only_checked_needs_no_storage():
 
 
 def test_index_is_truncated_unless_it_is_an_integer():
+    # Combined with another index, a fractional index is truncated first.
     _, text, _ = selected(
-        DYNAMIC + "let mut a = [0; 3]; a[f(1)] = 5; print(a[f(2)]);",
+        DYNAMIC
+        + "let mut a = [[0, 0, 0], [0, 0, 0]]; a[f(1)][f(0)] = 5; print(a[f(1)][f(2)]);",
         Options(memory=("cell1",)),
     )
     assert "or " in text
+    # Alone, it goes straight into `read`, `write` or `lookup`, which
+    # truncate it the same way.
+    for options in (Options(memory=("cell1",)), Options()):
+        _, text, _ = selected(
+            DYNAMIC + "let mut a = [0; 3]; a[f(1)] = 5; print(a[f(2)]);", options
+        )
+        assert "or " not in text
     _, text, _ = selected(
         "let mut a = [0; 4]; for i in 0..4 do { a[i] = i; } print(a[2]);",
         Options(memory=("cell1",)),
@@ -256,16 +285,17 @@ def test_index_is_truncated_unless_it_is_an_integer():
     [
         (
             (
+                # Past the table fallback's 800 elements (STORAGE.md §5.7).
                 "func f(i: number) { let mut a = [0; 300]; a[i] = 1; print(a[i]); } "
-                "f(3); func g(i: number) -> number { let mut b = [0; 300]; b[i] = i; b[0] }"
+                "f(3); func g(i: number) -> number { let mut b = [0; 900]; b[i] = i; b[0] }"
             ),
             Options(),
             "no storage fits array 'b'.*more keys than a content category has",
         ),
         (
-            "func g(i: number) -> number { let mut b = [0; 300]; b[i] = i; b[0] }",
+            "func g(i: number) -> number { let mut b = [0; 900]; b[i] = i; b[0] }",
             Options(memory=("cell1",)),
-            "300 elements don't fit a memory block",
+            "900 elements don't fit a memory block",
         ),
         (
             (
@@ -466,3 +496,30 @@ def test_loop_variables_share_their_parameter_names():
     # copy is needed on the back edge.
     for p, a in zip(header.params, edge.args, strict=True):
         assert slots[p] == slots[a]
+
+
+def test_array_passed_on_through_a_parameter_shares_its_layout():
+    # `get` receives `x` directly and `b`, which is `x` passed on by `twice`:
+    # both are the same array, so nothing is copied (M2).
+    program, _, found = selected(
+        DYNAMIC + "func get(a: &Array<number, 4>, i: number) -> number "
+        "{ a[i] * 2 + a[3 - i] } "
+        "func twice(b: &Array<number, 4>, i: number) -> number "
+        "{ get(b, i) + get(b, i + 1) + b[i] } "
+        "let x = [1, 2, 3, 4]; print(get(&x, f(0)) + twice(&x, f(1)));"
+    )
+    assert found["a"].layout == found["b"].layout == found["x"].layout
+    for f in [*program.functions.values(), program.main]:
+        assert "copy_array" not in print_function(f)
+
+
+def test_dominated_bounds_check_is_dropped():
+    # One check of `p` against 5 covers both of its arrays, and `q`'s check
+    # against 4 (for `c`) covers its later one against 5 (for `b`).
+    _, text, _ = selected(
+        DYNAMIC
+        + "let mut a = [0; 5]; let mut b = [1, 2, 3, 4, 5]; let c = [7, 8, 9, 1]; "
+        "let p = f(1); let q = f(2); a[p] = b[p] + c[q]; b[q] = a[p]; print(a[0] + b[1]);"
+    )
+    checks = re.findall(r"check (\w+)\.\d+, (\d+)", text)
+    assert sorted(checks) == [("p", "5"), ("q", "4")]

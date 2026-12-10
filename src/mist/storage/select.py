@@ -18,9 +18,14 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from mist.ir.interp import table_element
 from mist.ir.nodes import (
+    ELEM_REF,
     Address,
     Array,
+    Bank,
+    Block,
+    Branch,
     Call,
     Check,
     Const,
@@ -28,6 +33,7 @@ from mist.ir.nodes import (
     Elem,
     Function,
     Instr,
+    Jump,
     Key,
     Keyed,
     Layout,
@@ -37,23 +43,28 @@ from mist.ir.nodes import (
     Op,
     Operand,
     OpKind,
+    Packed,
     Program,
     Return,
     Scalar,
     Slot,
+    Spanned,
     StorageInfo,
     Store,
     Symbol,
+    Table,
+    TableName,
     Unreachable,
     Value,
 )
 from mist.ir.nodes import Effect as _Effect
-from mist.opt.dom import Dominators, loops
+from mist.opt.dom import Dominators, Loop, loops
 from mist.opt.summary import summarize
 from mist.opt.util import indices_in_bounds
 from mist.semantics.types import (
     BLOCK,
     BOOL,
+    BUILDING,
     ITEM,
     LIQUID,
     NUMBER,
@@ -65,13 +76,40 @@ from mist.semantics.types import (
 from mist.storage.content import DEFAULT_VERSION, ContentTable, load
 from mist.storage.moves import eliminate_moves
 
-STRATEGIES = ("scalar", "memory", "keyed")
+STRATEGIES = ("scalar", "memory", "keyed", "spanned", "table", "hybrid")
+TABLE_STRATEGIES = {
+    "full": ("table",),
+    "hybrid": ("hybrid",),
+    "both": ("table", "hybrid"),
+}
+FALLBACK_MIN = 263
+"""The smallest array a hybrid table takes by default: one past a content
+category, which keyed storage would otherwise hold (§5.7)."""
+TABLES = ("table", "hybrid")
+"""Experimental: on a tie, any other strategy is chosen first."""
+TABLE_MAX = 800
+"""The most elements a table array takes: its table has a line for each
+(less a hybrid's keyed ones) and its declarations one for each six, so
+past this the program can't fit a processor's 1000 lines."""
+PER_WORD = 53
+"""Bits packed in a number: below 2^53 a double holds every integer, and
+``shl``, ``shr``, ``and``, ``or`` and ``not`` work on longs (LogicOp), so
+they are exact there."""
 CAPACITY = {"cell": 64, "bank": 512}
 CONTENT_TYPE = {"item": ITEM, "liquid": LIQUID, "block": BLOCK, "unit": UNIT_TYPE}
 
 
 class StorageError(Exception):
     """No storage fits an array, or a program needs storage not built yet."""
+
+
+class _Repack(StorageError):
+    """A group chosen for some storage didn't fit what the others left: it
+    may still be packed (STORAGE.md §5.5)."""
+
+    def __init__(self, group: _Group, message: str):
+        super().__init__(message)
+        self.group = group
 
 
 @dataclass(frozen=True)
@@ -82,9 +120,26 @@ class Options:
     """The game version whose content table keyed arrays use (M5)."""
     prefer: str | None = None
     """For tests: use this strategy wherever it is possible."""
-    memory_keeps_null: bool = False
-    """Take memory to keep ``null`` (STORAGE.md §8.4). Until that is
-    confirmed in game, the default is that it might not."""
+    pack: bool = False
+    """Pack ``bool`` arrays into bits wherever they can be, not only where
+    the cost model picks it (research/ARRAY-GAP.md D1)."""
+    prefer_size: bool = False
+    """Compare candidates by program size first, then by steps (M6)."""
+    tables: str | None = None
+    """``@counter`` tables of variable names (§5.7): ``"full"`` or
+    ``"hybrid"`` makes that form an ordinary candidate, ``"both"`` makes
+    both. ``None``, the default: a hybrid only as a fallback, for an array
+    nothing else holds (``FALLBACK_MIN`` to ``TABLE_MAX`` elements, not
+    ``bool``)."""
+    strip_mine: bool = True
+    """Split counted loops over spanned and packed arrays at their parts'
+    boundaries (§5.6)."""
+    memory_keeps_null: bool = True
+    """Take memory to keep ``null`` and every other value: strings, content,
+    units and buildings (STORAGE.md §8.4). Build 160, the target
+    (research/ARRAY-GAP.md D2), does (``MemoryBlock.read``/``write`` keep
+    ``objval``); ``False`` targets a build whose memory holds numbers only.
+    A program that relies on it starts with a build guard (CODEGEN.md G9)."""
 
 
 def block_capacity(name: str) -> int:
@@ -120,12 +175,15 @@ class _Groups:
 @dataclass(eq=False)
 class _Group:
     arrays: list[Array]
-    elems: list[tuple[Elem, int]] = field(default_factory=list)
-    """Each ``elem`` of the group, with its loop depth."""
-    accesses: list[int] = field(default_factory=list)
-    """The loop depth of each ``load`` and ``store``."""
-    copies: list[tuple[CopyArray, int]] = field(default_factory=list)
-    """Copies into the group, with their loop depth."""
+    elems: list[tuple[Elem, float]] = field(default_factory=list)
+    """Each ``elem`` of the group, with its weight: how many times it is
+    expected to run (``_weights``)."""
+    accesses: list[float] = field(default_factory=list)
+    """The weight of each ``load`` and ``store``."""
+    copies: list[tuple[CopyArray, float]] = field(default_factory=list)
+    """Copies into the group, with their weight."""
+    ops: list[tuple[Load | Store, Elem, float]] = field(default_factory=list)
+    """Each ``load`` and ``store``, its ``elem`` and its weight."""
     sources: list[CopyArray] = field(default_factory=list)
     """Copies out of the group."""
     stored: list[Operand] = field(default_factory=list)
@@ -206,16 +264,28 @@ def _rewrite_calls(program: Program, groups: _Groups) -> None:
                 for n, a in enumerate(i.args):
                     if isinstance(a, Array):
                         received.setdefault((i.function, n), set()).add(a)
+    # Arguments are compared by group, not by `Array`: a function that passes
+    # its own array parameter on passes the caller's array, once that
+    # parameter shares the caller's layout. Sharing one parameter can let
+    # another share, so this runs until nothing changes.
     shared: set[tuple[str, int]] = set()
     recursive = _recursive(program)
-    for (name, n), arrays in received.items():
-        param = program.functions[name].params[n]
-        assert isinstance(param, Array)
-        if len(arrays - {param}) <= 1:
-            for a in arrays:
-                groups.union(param, a)
-            shared.add((name, n))
-        elif name in recursive:
+    changed = True
+    while changed:
+        changed = False
+        for (name, n), arrays in received.items():
+            if (name, n) in shared:
+                continue
+            param = program.functions[name].params[n]
+            assert isinstance(param, Array)
+            roots = {groups.find(a) for a in arrays} - {groups.find(param)}
+            if len(roots) <= 1:
+                for a in arrays:
+                    groups.union(param, a)
+                shared.add((name, n))
+                changed = True
+    for name, n in received:
+        if (name, n) not in shared and name in recursive:
             # A copy into the parameter would overwrite it for the calls
             # still active (§3).
             raise StorageError(
@@ -276,17 +346,124 @@ def _rewrite_calls(program: Program, groups: _Groups) -> None:
 # M6: costs.
 
 
-@dataclass(frozen=True, order=True)
+@dataclass(frozen=True)
 class Cost:
-    size: int
+    size: float
     """Instructions in the program."""
-    executed: int
-    """Instructions executed, weighted by 10 per loop level."""
+    executed: float
+    """Instructions executed, each counted by its weight (``_weights``)."""
+
+    def __add__(self, other: Cost) -> Cost:
+        return Cost(self.size + other.size, self.executed + other.executed)
+
+    def key(self, prefer_size: bool) -> tuple[float, float]:
+        """Steps first, size breaking ties; or size first (M6)."""
+        if prefer_size:
+            return (self.size, self.executed)
+        return (self.executed, self.size)
+
+
+DEFAULT_TRIPS = 10
+"""The trips assumed of a loop whose counter's range isn't known."""
+MAX_WEIGHT = 1e9
+
+
+def _trips(loop: Loop, preds: list[Block]) -> float:
+    """How many times ``loop`` is expected to run: the span of a counter's
+    range, divided by its step, or ``DEFAULT_TRIPS``. Only the counter the
+    header tests is used: another parameter's range says little about when
+    the loop stops (``while p * p <= n`` with ``p`` up to ``n``)."""
+    params = loop.header.params
+    t = loop.header.terminator
+    tested = (
+        [x for x in (t.left, t.right) if x in params] if isinstance(t, Branch) else []
+    )
+    for x in tested:
+        assert isinstance(x, Value) and isinstance(t, Branch)
+        k = params.index(x)
+        span = _span(x, k, t, loop, preds)
+        if span is None:
+            continue
+        steps = [
+            _step(back.edge.args[k], x, loop)
+            for latch in loop.latches
+            if isinstance(back := latch.terminator, Jump)
+            and back.edge.target is loop.header
+        ]
+        if steps and all(s is not None for s in steps):
+            step = min(s for s in steps if s is not None)
+            return max(1.0, span / step)
+    return DEFAULT_TRIPS
+
+
+def _span(x: Value, k: int, t: Branch, loop: Loop, preds: list[Block]) -> float | None:
+    """How far counter ``x`` (header parameter ``k``) can move: its range,
+    or, with none (as for a counter strength reduction made), from its
+    constant start to the constant it is compared with."""
+    r = x.range
+    if r is not None and math.isfinite(r.hi - r.lo):
+        return r.hi - r.lo
+    bound = t.right if t.left is x else t.left
+    starts = [
+        e.args[k]
+        for b in preds
+        if b not in loop.blocks and b.terminator is not None
+        for e in b.terminator.edges()
+        if e.target is loop.header
+    ]
+    numbers = [
+        c.value
+        for c in [bound, *starts]
+        if isinstance(c, Const)
+        and isinstance(c.value, (int, float))
+        and not isinstance(c.value, bool)
+    ]
+    if len(starts) != 1 or len(numbers) != 2 or not all(map(math.isfinite, numbers)):
+        return None
+    return abs(numbers[0] - numbers[1])
+
+
+def _step(v: Operand, x: Value, loop: Loop) -> float | None:
+    """The least ``c`` of ``v = x + c``, when it is positive: a constant,
+    or a value whose range is known."""
+    for b in loop.blocks:
+        for i in b.instrs:
+            if not (isinstance(i, Op) and i.dest is v and i.kind is OpKind.ADD):
+                continue
+            if len(i.args) != 2 or x not in i.args:
+                return None
+            c = i.args[1] if i.args[0] is x else i.args[0]
+            if (
+                isinstance(c, Const)
+                and isinstance(c.value, (int, float))
+                and not isinstance(c.value, bool)
+                and c.value > 0
+            ):
+                return float(c.value)
+            if isinstance(c, Value) and c.range is not None and c.range.lo > 0:
+                return c.range.lo
+            return None
+    return None
+
+
+def _weights(f: Function) -> dict[Block, float]:
+    """Each block's weight: the product of its loops' trips."""
+    weight = {b: 1.0 for b in f.blocks}
+    dom = Dominators(f)
+    for loop in loops(dom):
+        trips = _trips(loop, dom.preds[loop.header])
+        for b in loop.blocks:
+            weight[b] = min(MAX_WEIGHT, weight[b] * trips)
+    return weight
 
 
 def _dynamic_parts(elem: Elem) -> tuple[int, int]:
     """Instructions to turn ``elem``'s indices into one truncated linear
-    index: truncations, then a multiply and an add per further dimension."""
+    index: truncations, then a multiply and an add per further dimension.
+    A one-dimensional index is usually truncated by the access itself
+    (``_Emitter.linear``), so it counts none."""
+    if len(elem.indices) == 1:
+        return 0, 0
     trunc = sum(
         1
         for x in elem.indices
@@ -295,29 +472,138 @@ def _dynamic_parts(elem: Elem) -> tuple[int, int]:
     return trunc, 2 * (len(elem.indices) - 1)
 
 
-def cost(group: _Group, strategy: str) -> Cost:
-    size = executed = 0
+def cost(group: _Group, strategy: str, keyed_room: int = 0) -> Cost:
+    """``keyed_room``: for a hybrid table, how many elements a free content
+    category would key."""
+    size = executed = 0.0
 
-    def add(n: int, depth: int) -> None:
+    def add(n: float, weight: float) -> None:
         nonlocal size, executed
         size += n
-        executed += n * 10**depth
+        executed += n * weight
 
-    for elem, depth in group.elems:
+    prefix = min(keyed_room, group.size) // 2 * 2 if strategy == "hybrid" else 0
+    keyed_share = prefix / group.size if group.size else 0.0
+    for elem, weight in group.elems:
         dynamic = any(isinstance(x, Value) for x in elem.indices)
         if strategy == "scalar" or not dynamic:
             continue
         trunc, linear = _dynamic_parts(elem)
-        add(trunc + linear + (1 if strategy == "memory" else 2), depth)
+        if strategy in ("table", "hybrid"):
+            # A table call: set the index, and -2, the return address, the
+            # jump in, select, the jump back, the copy of the name: seven
+            # steps, five lines. A hybrid's keyed elements: a jump to the
+            # table side, lookup, sensor, a jump past it.
+            steps = (
+                7.0 if strategy == "table" else 4 * keyed_share + 8 * (1 - keyed_share)
+            )
+            lines = 5 if strategy == "table" else 9
+            if prefix >= group.size:
+                steps, lines = 2, 2  # keyed throughout: lookup and sensor
+            size += trunc + linear + lines
+            executed += (trunc + linear + steps) * weight
+            continue
+        # memory: an add; keyed: lookup and sensor; spanned: shr, the
+        # table's read (and an add), and.
+        per = {"memory": 1, "keyed": 2, "spanned": 4}[strategy]
+        add(trunc + linear + per, weight)
     per_access = 0 if strategy == "scalar" else 1
-    for depth in group.accesses:
-        add(per_access, depth)
-    for c, depth in group.copies:
+    for weight in group.accesses:
+        add(per_access, weight)
+    inits = _initial_stores(group)
+    if strategy != "scalar" and inits > FILL_LOOP:
+        # Past the limit, code generation writes an initialization as a
+        # loop (``codegen.generate``): a few lines, three steps an element,
+        # ten through a table.
+        size -= inits - 4
+        executed += (9 if strategy in ("table", "hybrid") else 2) * inits
+    for c, weight in group.copies:
         n = math.prod(c.src.dims[len(c.src_indices) :])
-        add((1 if strategy == "scalar" else 2) * n, depth)
+        add((1 if strategy == "scalar" else 2) * n, weight)
     if strategy == "keyed":
-        add(math.ceil(group.size / 6), 0)
+        add(math.ceil(group.size / 6), 1)
+    if strategy == "spanned":
+        add(4, 1)  # the table, written on the first run
+    if strategy in ("table", "hybrid"):
+        # The declarations, run once, and the table: two lines a pair.
+        add(math.ceil(group.size / 6), 1)
+        size += group.size - prefix
     return Cost(size, executed)
+
+
+FILL_LOOP = 1000
+"""Above this many initial stores, the program can't hold them unrolled."""
+
+
+def _initial_stores(group: _Group) -> int:
+    """The constant stores at constant indices outside loops: what
+    code generation may write as fill loops."""
+    return sum(
+        1
+        for op, elem, weight in group.ops
+        if isinstance(op, Store)
+        and weight <= 1
+        and isinstance(op.value, Const)
+        and all(isinstance(x, Const) for x in elem.indices)
+    )
+
+
+def _shares_a_head_table(arrays: list[Array], info: StorageInfo) -> bool:
+    heads = {sp.table for sp in info.spans if sp.table_base == 0}
+    return any(isinstance(a.layout, Memory) and a.layout.block in heads for a in arrays)
+
+
+def _is_const(x: Operand) -> bool:
+    return isinstance(x, Const)
+
+
+def packed_overhead(group: _Group) -> tuple[_Group, Cost]:
+    """What packing ``group`` costs beyond its word accesses, and the
+    group of word accesses: a word ``load`` per read, a ``load`` and a
+    ``store`` per write; one ``store`` per word for a run of constant
+    stores at constant indices outside loops, as an initialization is
+    merged (§5.5)."""
+    size = executed = 0.0
+
+    def add(n: float, weight: float) -> None:
+        nonlocal size, executed
+        size += n
+        executed += n * weight
+
+    words = _Group([], stored=[Const(0, NUMBER)])
+    init: set[int] = set()
+    for op, elem, weight in group.ops:
+        constant = all(_is_const(x) for x in elem.indices)
+        if (
+            isinstance(op, Store)
+            and constant
+            and _is_const(op.value)
+            and weight <= 1
+            and len(elem.indices) == 1
+        ):
+            x = elem.indices[0]
+            assert isinstance(x, Const) and isinstance(x.value, (int, float))
+            init.add(int(x.value) // PER_WORD)
+            continue
+        words.elems.append((elem, weight))
+        if not constant:
+            # idiv and mod, and or i 0 unless i isn't negative.
+            x = elem.indices[0] if len(elem.indices) == 1 else None
+            plain = isinstance(x, Value) and x.range is not None and x.range.lo >= 0
+            add(2 if plain else 3, weight)
+        if isinstance(op, Load):
+            words.accesses.append(weight)
+            add(1 if constant else 2, weight)  # shr and and
+        else:
+            words.accesses += [weight, weight]
+            if isinstance(op.value, Const):
+                add(2 if op.value.value else 3, weight)  # shl, or / not, and
+            else:
+                add(5, weight)
+            if constant:
+                add(-1, weight)  # the mask folds
+    words.accesses += [1.0] * len(init)
+    return words, Cost(size, executed)
 
 
 # Choosing and laying out.
@@ -337,6 +623,14 @@ class _Selector:
         self.options = options
         self.table: ContentTable = load(options.version)
         self.groups = _Groups()
+        self.words: dict[int, tuple[Array, _Group]] = {}
+        """Each packed group's words and their group."""
+        recursive = _recursive(program)
+        self.saved: set[Array] = set()
+        for name in recursive:
+            f = program.functions[name]
+            self.saved |= _local_arrays(f)
+            self.saved |= {p for p in f.params if isinstance(p, Array)}
 
     def collect(self) -> list[_Group]:
         members: dict[Array, list[Array]] = {}
@@ -354,23 +648,24 @@ class _Selector:
             by_root.setdefault(root, _Group([])).arrays.append(a)
         group_of = {a: by_root[self.groups.find(a)] for a in every}
         for f in _functions(self.program):
-            dom = Dominators(f)
-            depth = {b: 0 for b in f.blocks}
-            for loop in loops(dom):
-                for b in loop.blocks:
-                    depth[b] += 1
+            depth = _weights(f)
             elem_array: dict[Value, Array] = {}
+            elems: dict[Value, Elem] = {}
             for b in f.blocks:
                 for i in b.instrs:
                     match i:
                         case Elem(array=a):
                             elem_array[i.dest] = a
+                            elems[i.dest] = i
                             group_of[a].elems.append((i, depth[b]))
                         case Load(elem=e):
-                            group_of[elem_array[e]].accesses.append(depth[b])
+                            g = group_of[elem_array[e]]
+                            g.accesses.append(depth[b])
+                            g.ops.append((i, elems[e], depth[b]))
                         case Store(elem=e, value=v):
                             g = group_of[elem_array[e]]
                             g.accesses.append(depth[b])
+                            g.ops.append((i, elems[e], depth[b]))
                             g.stored.append(v)
                         case CopyArray(dest=d, src=s):
                             group_of[d].copies.append((i, depth[b]))
@@ -392,7 +687,11 @@ class _Selector:
         )
         if not constant:
             why["scalar"] = "it is indexed at run time"
-        if not (g.element in (NUMBER, BOOL) or isinstance(g.element, EnumType)):
+        if not (
+            g.element in (NUMBER, BOOL)
+            or isinstance(g.element, EnumType)
+            or self.options.memory_keeps_null
+        ):
             why["memory"] = f"memory blocks hold numbers, not {g.element}"
         elif not self.options.memory:
             why["memory"] = "no memory block is given (--memory)"
@@ -406,13 +705,94 @@ class _Selector:
             why["memory"] = (
                 "it may hold null, which memory might not keep (STORAGE.md §8.4)"
             )
+        span = self.span_capacity()
+        if not self.options.memory_keeps_null:
+            why["spanned"] = (
+                "spanning memory blocks needs memory that keeps objects (build 160)"
+            )
+        elif not self.options.memory:
+            why["spanned"] = "no memory block is given (--memory)"
+        elif g.size <= max(block_capacity(m) for m in self.options.memory):
+            why["spanned"] = "it fits one memory block"
+        elif g.size > span:
+            why["spanned"] = (
+                f"{g.size} elements don't fit the memory blocks given "
+                f"({span} numbers, with room for the table)"
+            )
         capacity = max((len(n) for n in self.table.categories.values()), default=0)
         if g.size > capacity:
             why["keyed"] = (
                 f"{g.size} elements need more keys than a content category has "
                 f"({capacity} in game version {self.table.version})"
             )
+        allowed = TABLE_STRATEGIES.get(self.options.tables or "", ())
+        for s in ("table", "hybrid"):
+            if not self.options.memory_keeps_null:
+                why[s] = "a table's select needs build 160"
+            elif g.size > TABLE_MAX:
+                why[s] = f"{g.size} elements would make a table past {TABLE_MAX} lines"
+            elif s not in allowed:
+                why[s] = (
+                    "a hybrid table is only a fallback, for arrays of "
+                    f"{FALLBACK_MIN} to {TABLE_MAX} elements that aren't bool"
+                    if s == "hybrid"
+                    else "full tables are experimental (--tables)"
+                )
         return why
+
+    def fallback(self, g: _Group) -> bool:
+        """Whether ``g``, which nothing else holds, takes a hybrid table by
+        default (§5.7): only without ``--tables`` (which decides by itself),
+        for build 160, and only a non-``bool`` array of ``FALLBACK_MIN`` to
+        ``TABLE_MAX`` elements."""
+        return (
+            self.options.tables is None
+            and self.options.memory_keeps_null
+            and g.element != BOOL
+            and FALLBACK_MIN <= g.size <= TABLE_MAX
+        )
+
+    def packable(self, g: _Group) -> str | None:
+        """Why ``g`` can't be packed, or ``None`` if it can."""
+        if g.element != BOOL:
+            return f"only bool arrays are packed, not {g.element}"
+        if g.copies or g.sources:
+            return "it is copied whole"
+        if any(a in self.saved for a in g.arrays):
+            return "a recursive function saves it"
+        return None
+
+    def pack(self, g: _Group, chosen: dict[int, str]) -> Array | None:
+        """Give ``g`` an array of words, choose the words' storage, and
+        return the words; ``None`` if no storage fits them."""
+        words = Array(NUMBER, (-(-g.size // PER_WORD),), f"{g.hint}.words")
+        wg = _Group(
+            [words], list(g.elems), list(g.accesses) * 2, stored=[Const(0, NUMBER)]
+        )
+        why = self.eligible(wg)
+        possible = [s for s in STRATEGIES if s not in why]
+        if not possible:
+            return None
+        chosen[id(wg)] = min(
+            possible, key=lambda s: (self.key(self.cost(wg, s)), s in TABLES, s)
+        )
+        self.words[id(g)] = (words, wg)
+        return words
+
+    def plain(self, g: _Group) -> bool:
+        """Whether memory holding numbers only would take ``g`` too."""
+        if g.element == BOOL or isinstance(g.element, EnumType):
+            return True
+        return g.element == NUMBER and self.non_null(g)
+
+    def span_capacity(self) -> int:
+        """The most elements one array can span: the blocks of the largest
+        size given, less its table's entries."""
+        if not self.options.memory:
+            return 0
+        c = max(block_capacity(m) for m in self.options.memory)
+        k = sum(1 for m in self.options.memory if block_capacity(m) == c)
+        return k * c - k
 
     def non_null(self, g: _Group, seen: frozenset[int] = frozenset()) -> bool:
         if id(g) in seen:
@@ -433,29 +813,123 @@ class _Selector:
                 continue
             why = self.eligible(g)
             possible = [s for s in STRATEGIES if s not in why]
+            packable = self.packable(g)
+            forced = self.options.prefer in possible
+            if packable is None and (
+                self.options.pack
+                or not possible
+                or (not forced and self.packing_is_cheaper(g, possible))
+            ):
+                words = self.pack(g, chosen)
+                if words is not None:
+                    chosen[id(g)] = "packed"
+                    continue
+            if not possible and self.fallback(g):
+                # Every other strategy failed, packing included (§5.7).
+                chosen[id(g)] = "hybrid"
+                continue
             if not possible:
                 reasons = "; ".join(f"{s}: {why[s]}" for s in STRATEGIES)
+                if packable is not None:
+                    reasons += f"; packed: {packable}"
+                else:
+                    reasons += "; packed: its words fit no storage either"
                 raise StorageError(f"no storage fits array '{g.hint}' ({reasons})")
-            if self.options.prefer in possible:
+            if forced:
                 chosen[id(g)] = self.options.prefer
             else:
-                chosen[id(g)] = min(possible, key=lambda s: (cost(g, s), s))
+                chosen[id(g)] = min(
+                    possible, key=lambda s: (self.key(self.cost(g, s)), s in TABLES, s)
+                )
         return chosen
 
-    def layout(self, groups: list[_Group], chosen: dict[int, str]) -> StorageInfo:
+    def key(self, c: Cost) -> tuple[float, float]:
+        return c.key(self.options.prefer_size)
+
+    def cost(self, g: _Group, strategy: str) -> Cost:
+        room = max((len(n) for n in self.table.categories.values()), default=0)
+        return cost(g, strategy, room)
+
+    def packing_is_cheaper(self, g: _Group, possible: list[str]) -> bool:
+        """Whether packing ``g``, its words in their cheapest storage, costs
+        less than every unpacked candidate (M6)."""
+        packed = self.packed_cost(g)
+        if packed is None:
+            return False
+        best = min(self.key(self.cost(g, s)) for s in possible)
+        return self.key(packed) < best
+
+    def packed_cost(self, g: _Group) -> Cost | None:
+        words, overhead = packed_overhead(g)
+        words.arrays = [Array(NUMBER, (-(-g.size // PER_WORD),), f"{g.hint}.words")]
+        why = self.eligible(words)
+        possible = [s for s in STRATEGIES if s not in why]
+        if not possible:
+            return None
+        return min((self.cost(words, s) for s in possible), key=self.key) + overhead
+
+    def layout(
+        self, groups: list[_Group], chosen: dict[int, str], head_tables: bool = True
+    ) -> StorageInfo:
+        packed = [g for g in groups if chosen[id(g)] == "packed"]
+        groups = [g for g in groups if g not in packed]
+        groups += [self.words[id(g)][1] for g in packed]
         layouts: dict[int, Layout] = {}
-        # Memory: largest first, first fit; what doesn't fit goes keyed.
         room = {m: block_capacity(m) for m in self.options.memory}
         used: dict[str, int] = {}
+        # Spanned: whole blocks of the largest size, largest array first;
+        # the table goes in the room the data leaves, or any block's.
+        spans: list[Spanned] = []
+        data: list[tuple[_Group, tuple[str, ...]]] = []
+        for g in sorted(groups, key=lambda g: -g.size):
+            if chosen[id(g)] != "spanned":
+                continue
+            c = max(block_capacity(m) for m in self.options.memory)
+            free = [m for m in room if block_capacity(m) == c and room[m] == c]
+            k = -(-g.size // c)
+            if len(free) < k:
+                raise _Repack(
+                    g, f"array '{g.hint}' needs {k} free memory blocks of {c} numbers"
+                )
+            blocks = tuple(free[:k])
+            for m in blocks:
+                room[m] = 0
+                used[m] = c
+            room[blocks[-1]] = k * c - g.size
+            data.append((g, blocks))
+        for g, blocks in data:
+            k = len(blocks)
+            c = block_capacity(blocks[0])
+            # At the head of an unused block, the smallest, the table is
+            # read at the part itself, with no add (STORAGE.md §5.4); else in
+            # the room the data leaves, or any block's.
+            unused = sorted(
+                (m for m in room if room[m] == block_capacity(m) >= k),
+                key=block_capacity,
+            )
+            heads = unused[:1] if head_tables else []
+            table = next((m for m in [*heads, blocks[-1], *room] if room[m] >= k), None)
+            if table is None:
+                raise _Repack(
+                    g, f"array '{g.hint}' has no room left for its table of {k} blocks"
+                )
+            base = block_capacity(table) - room[table]
+            room[table] -= k
+            used[table] = block_capacity(table)
+            layout = Spanned(blocks, c, table, base)
+            layouts[id(g)] = layout
+            spans.append(layout)
+        # Memory: largest first, first fit; what doesn't fit goes keyed.
         for g in sorted(groups, key=lambda g: -g.size):
             if chosen[id(g)] != "memory":
                 continue
             block = next((m for m in room if room[m] >= g.size), None)
             if block is None:
                 if "keyed" in self.eligible(g):
-                    raise StorageError(
+                    raise _Repack(
+                        g,
                         f"array '{g.hint}' doesn't fit the memory left, "
-                        "and can't be keyed"
+                        "and can't be keyed",
                     )
                 chosen[id(g)] = "keyed"
                 continue
@@ -478,9 +952,10 @@ class _Selector:
                 )
             ]
             if not fits:
-                raise StorageError(
+                raise _Repack(
+                    g,
                     f"array '{g.hint}' doesn't fit the content categories left "
-                    "for keyed arrays"
+                    "for keyed arrays",
                 )
             best = max(
                 fits,
@@ -501,15 +976,41 @@ class _Selector:
             if chosen[id(g)] == "scalar":
                 layouts[id(g)] = Scalar(n)
                 n += 1
+        # Tables (§5.7): a hybrid keys what a category left free holds.
+        free = [c for c, gs in members.items() if not gs]
+        for g in sorted(groups, key=lambda g: -g.size):
+            if chosen[id(g)] not in ("table", "hybrid"):
+                continue
+            keyed, prefix = None, 0
+            if chosen[id(g)] == "hybrid" and free:
+                keyed = max(free, key=lambda c: len(self.table.categories[c]))
+                free.remove(keyed)
+                prefix = min(len(self.table.categories[keyed]), g.size) // 2 * 2
+                members[keyed] = [g]  # the category is in use
+            layout = Table(n, g.size, keyed if prefix else None, prefix)
+            n += 1
+            layouts[id(g)] = layout
+            for k in range(g.size):
+                name = table_element(layout, k, self.table.categories)
+                assert name is not None
+                declared.add(name)
         for g in groups:
             for a in g.arrays:
                 a.layout = layouts.get(id(g))
+        for g in packed:
+            words, _ = self.words[id(g)]
+            for a in g.arrays:
+                a.layout = Packed(words, PER_WORD, 1)
         return StorageInfo(
             dict(self.table.categories),
             frozenset(declared),
             used,
             self.options.memory_keeps_null,
             frozenset(c for c, gs in members.items() if gs),
+            tuple(spans),
+            tuple((g.hint, g.size, self.words[id(g)][0].size) for g in packed),
+            bool(spans)
+            or any(chosen[id(g)] == "memory" and not self.plain(g) for g in groups),
         )
 
 
@@ -543,9 +1044,20 @@ class _Emitter:
         self.out.append(Op(d, OpKind.BIT_OR, [x, Const(0, NUMBER)]))
         return d
 
-    def linear(self, indices: list[Operand], dims: tuple[int, ...]) -> Operand:
+    def linear(
+        self, indices: list[Operand], dims: tuple[int, ...], direct: bool = False
+    ) -> Operand:
         """The row-major index of ``indices`` in an array of ``dims``,
-        padded with zeros for a sub-array."""
+        padded with zeros for a sub-array.
+
+        ``direct``: the index goes into ``read``, ``write`` or ``lookup``
+        with nothing added or multiplied, and those truncate it themselves
+        (``numi()``), exactly as ``or i 0`` would (M3). A one-dimensional
+        index then needs no truncation of its own."""
+        if direct and len(dims) == 1 and len(indices) == 1:
+            x = indices[0]
+            if isinstance(x, Value):
+                return x
         result: Operand = Const(0, NUMBER)
         for n, size in enumerate(dims):
             part = self.truncated(indices[n]) if n < len(indices) else Const(0, NUMBER)
@@ -566,7 +1078,12 @@ def _rewrite_elem(e: Elem, em: _Emitter, table: dict[str, tuple[str, ...]]) -> N
     layout = e.array.layout
     if layout is None:
         return  # an array without storage: nothing reads or writes it
-    index = em.linear(e.indices, e.array.dims)
+    direct = (
+        isinstance(layout, (Spanned, Table))
+        or (isinstance(layout, Memory) and layout.base == 0)
+        or (isinstance(layout, Keyed) and layout.stride == 1 and layout.phase == 0)
+    )
+    index = em.linear(e.indices, e.array.dims, direct)
     match layout:
         case Scalar():
             assert isinstance(index, Const) and isinstance(index.value, int)
@@ -580,6 +1097,40 @@ def _rewrite_elem(e: Elem, em: _Emitter, table: dict[str, tuple[str, ...]]) -> N
                     e.array,
                 )
             )
+        case Spanned(blocks=blocks, capacity=c):
+            if isinstance(index, Const):
+                assert isinstance(index.value, int)
+                em.out.append(
+                    Address(
+                        e.dest,
+                        blocks[index.value // c],
+                        Const(index.value % c, NUMBER),
+                        e.array,
+                    )
+                )
+                return
+            # shr and and cast to a long, truncating as read and write would.
+            part = Value(NUMBER, "part")
+            em.out.append(
+                Op(part, OpKind.SHR, [index, Const(c.bit_length() - 1, NUMBER)])
+            )
+            held = Value(BUILDING, "bank")
+            em.out.append(Bank(held, part, layout))
+            offset = Value(NUMBER, "offset")
+            em.out.append(Op(offset, OpKind.BIT_AND, [index, Const(c - 1, NUMBER)]))
+            em.out.append(Address(e.dest, held, offset, e.array))
+        case Table():
+            if isinstance(index, Const):
+                assert isinstance(index.value, int)
+                name = table_element(layout, index.value, table)
+                assert name is not None
+                em.out.append(Key(e.dest, Const(name, STR), e.array))
+                return
+            # and -2 truncates; select and the hybrid's jump compare the
+            # index itself, which agrees with truncating it from -1 up.
+            held = Value(STR, "key")
+            em.out.append(TableName(held, index, layout))
+            em.out.append(Key(e.dest, held, e.array))
         case Keyed(category=category, stride=stride, phase=phase):
             content = em.op(
                 OpKind.ADD,
@@ -605,6 +1156,134 @@ def _rewrite_elem(e: Elem, em: _Emitter, table: dict[str, tuple[str, ...]]) -> N
             raise AssertionError(f"array without a layout: {e.array.hint}")
 
 
+# Packed arrays (STORAGE.md §5.5): each access becomes word accesses.
+
+_Refs = dict[Value, tuple[Value, Operand]]
+"""For each element reference of a packed array: its word's reference and
+the element's bit."""
+
+
+def _packed_elem(
+    e: Elem, em: _Emitter, table: dict[str, tuple[str, ...]], refs: _Refs
+) -> None:
+    layout = e.array.layout
+    assert isinstance(layout, Packed)
+    if e.checked:
+        em.checks(e.indices, e.array.dims)
+    (x,) = e.indices if len(e.indices) == 1 else (None,)
+    if isinstance(x, Value) and x.range is not None and x.range.lo >= 0:
+        # Not negative: ``idiv`` and ``mod``, then the shifts, which take
+        # the bit as an integer, agree with truncating it first. Between
+        # -1 and 0, ``idiv`` would give word -1: there it is truncated.
+        index: Operand = x
+    else:
+        index = em.linear(e.indices, e.array.dims)
+    p = layout.per_word
+    if isinstance(index, Const):
+        assert isinstance(index.value, int)
+        word, bit = (Const(x, NUMBER) for x in divmod(index.value, p))
+    else:
+        word, bit = Value(NUMBER, "word"), Value(NUMBER, "bit")
+        em.out.append(Op(word, OpKind.IDIV, [index, Const(p, NUMBER)]))
+        em.out.append(Op(bit, OpKind.MOD, [index, Const(p, NUMBER)]))
+    ref = Value(ELEM_REF)
+    _rewrite_elem(Elem(ref, layout.words, [word], checked=False), em, table)
+    refs[e.dest] = (ref, bit)
+
+
+def _mask(em: _Emitter, bit: Operand) -> Operand:
+    """``1 << bit``."""
+    if isinstance(bit, Const):
+        assert isinstance(bit.value, int)
+        return Const(1 << bit.value, NUMBER)
+    m = Value(NUMBER, "mask")
+    em.out.append(Op(m, OpKind.SHL, [Const(1, NUMBER), bit]))
+    return m
+
+
+def _new(em: _Emitter, kind: OpKind, *args: Operand) -> Value:
+    d = Value(NUMBER)
+    em.out.append(Op(d, kind, list(args)))
+    return d
+
+
+def _packed_load(dest: Value, ref: Value, bit: Operand, em: _Emitter) -> None:
+    word = Value(NUMBER, "word")
+    em.out.append(Load(word, ref))
+    shifted = (
+        word
+        if isinstance(bit, Const) and bit.value == 0
+        else _new(em, OpKind.SHR, word, bit)
+    )
+    # 1 or 0, which is the bool itself (CODEGEN.md G2).
+    em.out.append(Op(dest, OpKind.BIT_AND, [shifted, Const(1, NUMBER)]))
+
+
+def _packed_store(ref: Value, bit: Operand, value: Operand, em: _Emitter) -> None:
+    word = Value(NUMBER, "word")
+    em.out.append(Load(word, ref))
+    mask = _mask(em, bit)
+    if isinstance(value, Const) and value.value:
+        new = _new(em, OpKind.BIT_OR, word, mask)
+    else:
+        cleared = _new(em, OpKind.BIT_AND, word, _new(em, OpKind.BIT_NOT, mask))
+        if isinstance(value, Const):
+            new = cleared
+        else:
+            number = Value(NUMBER, "bit")
+            # true is 1, false 0: shift it into place.
+            em.out.append(Op(number, OpKind.SHL, [value, bit]))
+            new = _new(em, OpKind.BIT_OR, cleared, number)
+    em.out.append(Store(ref, new))
+
+
+def _whole_words(instrs: list[Instr], start: int) -> tuple[int, dict[int, int]]:
+    """A run of constant stores to constant elements of packed arrays from
+    ``instrs[start]``, as array initializations are lowered. Returns where
+    it ends and, for each store (by position) that completes a word every
+    element of which the run sets, that word's value; the run's other
+    stores of those words are left out."""
+    n = start
+    sets: list[tuple[int, Array, int, bool]] = []
+    while n + 1 < len(instrs):
+        e, s = instrs[n], instrs[n + 1]
+        if not (
+            isinstance(e, Elem)
+            and isinstance(e.array.layout, Packed)
+            and all(isinstance(x, Const) for x in e.indices)
+            and isinstance(s, Store)
+            and s.elem is e.dest
+            and isinstance(s.value, Const)
+        ):
+            break
+        flat = 0
+        for x, size in zip(e.indices, e.array.dims, strict=True):
+            assert isinstance(x, Const) and isinstance(x.value, (int, float))
+            flat = flat * size + math.trunc(x.value)
+        sets.append((n + 1, e.array, flat, bool(s.value.value)))
+        n += 2
+    bits: dict[tuple[int, int], dict[int, bool]] = {}
+    last: dict[tuple[int, int], int] = {}
+    for position, a, flat, value in sets:
+        assert isinstance(a.layout, Packed)
+        key = (id(a.layout.words), flat // a.layout.per_word)
+        bits.setdefault(key, {})[flat % a.layout.per_word] = value
+        last[key] = position
+    words: dict[int, int] = {}
+    for position, a, flat, _ in sets:
+        layout = a.layout
+        assert isinstance(layout, Packed)
+        q = flat // layout.per_word
+        key = (id(layout.words), q)
+        count = min(layout.per_word, a.size - q * layout.per_word)
+        if len(bits[key]) == count:
+            if last[key] == position:
+                words[position] = sum(1 << k for k, v in bits[key].items() if v)
+            else:
+                words[position] = -1  # left out: the word is stored whole
+    return n, words
+
+
 def _always_out_of_range(indices: list[Operand], dims: tuple[int, ...]) -> bool:
     """Whether a constant index is out of range, so the ``check`` before the
     access always stops the program. Inlining can make such an index
@@ -619,10 +1298,40 @@ def _always_out_of_range(indices: list[Operand], dims: tuple[int, ...]) -> bool:
 
 def _rewrite(program: Program, table: dict[str, tuple[str, ...]]) -> None:
     for f in _functions(program):
-        for b in f.blocks:
+        # Dominators first: a packed element reference is defined before
+        # any block that uses it (GVN and LICM can move it to another).
+        refs: _Refs = {}
+        dom = Dominators(f)
+        rest = [b for b in f.blocks if b not in set(dom.rpo)]
+        for b in [*dom.rpo, *rest]:
             out: list[Instr] = []
             em = _Emitter(out)
-            for i in b.instrs:
+            whole: dict[int, int] = {}
+            run_end = 0
+            for n, i in enumerate(b.instrs):
+                if n >= run_end:
+                    run_end, whole = _whole_words(b.instrs, n)
+                    run_end = max(run_end, n + 1)
+                if n in whole:
+                    assert isinstance(i, Store)
+                    if whole[n] >= 0:
+                        ref, _ = refs[i.elem]
+                        out.append(Store(ref, Const(whole[n], NUMBER)))
+                    continue
+                match i:
+                    case Elem() if isinstance(i.array.layout, Packed):
+                        if _always_out_of_range(i.indices, i.array.dims):
+                            em.checks(i.indices, i.array.dims)
+                            b.terminator = Unreachable()
+                            break
+                        _packed_elem(i, em, table, refs)
+                        continue
+                    case Load(dest=d, elem=e) if e in refs:
+                        _packed_load(d, *refs[e], em)
+                        continue
+                    case Store(elem=e, value=v) if e in refs:
+                        _packed_store(*refs[e], v, em)
+                        continue
                 match i:
                     case Elem() if _always_out_of_range(i.indices, i.array.dims):
                         em.checks(i.indices, i.array.dims)
@@ -665,8 +1374,40 @@ def select_storage(program: Program, options: Options = Options()) -> Program:
     _rewrite_calls(program, s.groups)
     groups = s.collect()
     chosen = s.choose(groups)
-    program.storage = s.layout(groups, chosen)
-    _rewrite(program, program.storage.content)
+    while True:
+        try:
+            # Tables at the heads of unused blocks, unless one takes room
+            # or a place an array needed: the layout fails, an array goes
+            # from memory to keyed, or a memory array shares the table's
+            # block, off base 0 and paying an add. Then they go where they
+            # always did.
+            first = dict(chosen)
+            try:
+                info = s.layout(groups, first)
+                arrays = [a for g in groups for a in g.arrays]
+                arrays += [words for words, _ in s.words.values()]
+                if _shares_a_head_table(arrays, info):
+                    first = {}
+            except _Repack:
+                first = {}
+            if first != chosen:
+                info = s.layout(groups, chosen, head_tables=False)
+            break
+        except _Repack as failed:
+            # The fallback of research/ARRAY-GAP.md D1: nothing unpacked fits.
+            g = failed.group
+            if chosen.get(id(g)) == "packed" or s.packable(g) is not None:
+                raise StorageError(str(failed)) from None
+            if s.pack(g, chosen) is None:
+                raise StorageError(str(failed)) from None
+            chosen[id(g)] = "packed"
+    program.storage = info
+    _rewrite(program, info.content)
+    if options.strip_mine and not options.prefer_size:
+        # A few lines a loop for fewer steps (§5.6): not when lines count first.
+        from mist.storage.strip import strip_mine
+
+        strip_mine(program, PER_WORD)
     # The index arithmetic is folded, shared and cleaned up (§1).
     from mist.opt import optimize
 

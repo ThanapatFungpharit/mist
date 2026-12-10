@@ -41,7 +41,7 @@ A function's array parameter is a different array object from the caller's argum
 
 **Decision M2: arrays connected through a parameter share a layout when they can; otherwise the call copies in and out.**
 
-- A parameter that only ever receives **one** array, at every call site, takes that array's layout. The callee then reads and writes the caller's storage directly. This is the common case.
+- A parameter that only ever receives **one** array, at every call site, takes that array's layout. The callee then reads and writes the caller's storage directly. This is the common case. Arguments are compared by the layout group they belong to, not as IR arrays: a function that passes its own array parameter on passes the caller's array once that parameter shares the caller's layout. So an array reaching a function both directly and through another function's parameter is still one array, and isn't copied. Sharing one parameter can let another share, so this repeats until nothing changes.
 - A parameter that receives **several** arrays gets storage of its own. Each call copies the argument in before the call, and copies it back after the call only if the callee's summary says it may write that parameter (OPTIMIZE.md O6). This is DOCS §7.3's copy-in/copy-out for arrays.
 - **Returned arrays** go through one **result array** per array result of the function, with its own storage. `return a` copies `a` into the result array, unless `a` is the only array the function ever returns, in which case `a` itself is the result array. The caller copies the result array into its destination, which M1 then usually merges away.
 - An array local to a **recursive** function (one on a call-graph cycle) gets static storage like any other; call planning saves it on the stack around each re-entering call it outlives (CALLS.md §6). A recursive function whose array parameter receives different arrays is an error: the copy-in for an inner call would overwrite the parameter of the calls still active. Passing the parameter on to itself is fine, since that shares its layout.
@@ -64,7 +64,7 @@ Storage is static: an array local to a non-recursive function keeps its storage 
 `load e` and `store e, v` stay as they are; code generation emits `set`, `read` or `write` from what defines `e`.
 
 - **Bounds checks.** A checked `elem` (one range analysis didn't prove, OPTIMIZE.md O10) is preceded by a `check` per index. Code generation emits each as two `jump`s around a `stop`.
-- **Truncation.** Each index is truncated toward zero before it is combined with anything: `op or i 0` truncates exactly like the index of `read`, `write` and `lookup` (OPTIMIZE.md §2: bitwise operands are truncated toward zero). It is left out when range analysis shows the index is an integer. `idiv` and floor are not used: they differ from truncation on `(-1, 0)`, which passes the bounds check.
+- **Truncation.** Each index is truncated toward zero before it is combined with anything: `op or i 0` truncates exactly like the index of `read`, `write` and `lookup` (OPTIMIZE.md §2: bitwise operands are truncated toward zero). It is left out when range analysis shows the index is an integer (`floor`, `ceil`, `idiv`, and `mod` of integers give integers), and for a one-dimensional index that goes into `read`, `write` or `lookup` with nothing added or multiplied (a memory array at base 0, a keyed array with stride 1 and phase 0): those truncate their operand themselves (`numi()`), exactly as `or i 0` would. With anything added, truncating first matters: `trunc(-0.5) + 5` is 5, but `trunc(4.5)` is 4. `idiv` and floor are not used: they differ from truncation on `(-1, 0)`, which passes the bounds check.
 - **Linearizing.** A multi-dimensional index becomes `i·M + j` (IR.md I4), with truncated indices.
 - **Constant indices** fold completely: `slot a, 3`, `address cell1, 7`, `key "lead"`.
 - **A constant index out of range** can reach storage selection after inlining (CALLS.md C2), although the checker rejects one in the source. Its `check` always stops the program, so the rest of the block is cut off there and ends in `unreachable`.
@@ -85,8 +85,8 @@ Each element is a processor variable of its own (DOCS §5.2). It is only possibl
 
 - Memory block names (`cell1`, `bank1`) depend on how the processor is linked in the world, so the blocks are given as an option, as for the stack (DOCS §7.3): `--memory cell1 bank1`. The capacity follows from the name: a name starting with `cell` holds 64 numbers and one starting with `bank` holds 512 (DOCS §5.4).
 - Arrays are packed one after another, each at a **base offset**. Element `i` of an array at base `b` is at `b + i`; for a constant `i` that folds to one number.
-- Only arrays of `number`, `bool` or enum elements can go in memory (DOCS §5.4). `bool` is stored as 1 or 0 and an enum as its variant index, as code generation encodes them anyway (IR.md I2).
-- **Until §8.4 is confirmed**, a `number` array goes in memory only if every value stored in it is provably not `null`: a constant, or a value with a range (OPTIMIZE.md O10), or a copy from an array that meets the same rule. Otherwise a `null` stored and read back might come back as `0`, and the load and store elimination of OPTIMIZE.md O5 would already have assumed it doesn't.
+- Memory is taken to keep `null` and every other value (§8.4), as build 160 does: build 160 is the target (research/ARRAY-GAP.md D2), and a program that relies on it starts with a build guard (CODEGEN.md G9). Arrays of any element type can then go there. With `--memory-numbers-only`, for an older build, only arrays of `number`, `bool` or enum elements can (DOCS §5.4). `bool` is stored as 1 or 0 and an enum as its variant index, as code generation encodes them anyway (IR.md I2).
+- **With `--memory-numbers-only`**, a `number` array goes in memory only if every value stored in it is provably not `null`: a constant, or a value with a range (OPTIMIZE.md O10), or a copy from an array that meets the same rule. Otherwise a `null` stored and read back might come back as `0`, and the load and store elimination of OPTIMIZE.md O5 would already have assumed it doesn't.
 
 ### 5.3 Dynamically keyed variables
 
@@ -105,26 +105,101 @@ Each element is a processor variable of its own (DOCS §5.2). It is only possibl
 - **Capacity.** An array of `N` elements fits a category of `C` entries shared by `k` arrays when `N ≤ ⌊C / k⌋`.
 - **Assigning categories.** Keyed arrays are placed largest first, each in the category with the most room left. Sharing is only used when there are more keyed arrays than categories, because it adds up to two instructions per run-time access.
 - **Declarations.** Every name an array can reach is declared, six per `draw triangle` (DOCS §5.5). Code generation places the declarations **after the program's last instruction**, where they never run, if §8.3 confirms that this declares them. Otherwise they run once at the start of the program; a triangle whose corners are all `null` reads as `(0, 0)` three times and has no area, but it takes a place in the draw buffer, so the cost model counts it.
+- **Constant arrays.** A keyed array that only its initialization writes (stores of constants to constant keys in the program's entry block, and no other store, copy or stack restore into it) is initialized in that first-run block too: processor variables keep their values from run to run, so later runs skip those writes. Memory arrays aren't: a memory block outlives the program, and other processors can write it.
 - **Names.** A content name is used as a processor variable name exactly as `sensor @name` gives it, dashes included (`phase-fabric`), if §8.2 confirms it works as a key.
 
 Keyed arrays can hold any value: numbers, `null`, strings, units and buildings.
+
+### 5.4 Spanning memory blocks
+
+An array larger than any one memory block can span several (research/ARRAY-GAP.md C1a). It takes whole blocks of the largest size given, `k = ⌈N / C⌉` of them for `N` elements and `C` numbers a block: element `i` is number `i & (C − 1)` of block `i >> log₂ C`. The blocks themselves are values in build 160's memory, so a **table** of `k` entries holds them: one `read` finds the block at run time. The table goes at the head of an unused block, the smallest, where its base is 0 and the read needs no `add`. If that would cost an array something (the layout fails, an array goes from memory to keyed, or a memory array shares the table's block, off base 0 and paying an `add` an access), it goes in the room the data leaves in its last block, or in any other block's.
+
+```text
+part = shr i, 9                ; for banks of 512
+blk  = bank part               ; read blk <table> part, + <base> unless 0
+off  = and i, 511
+e    = address blk, off
+```
+
+`shr` and `and` cast to a long, truncating `i` as `read` and `write` would (M3). `bank` reads a table nothing writes after the first run, so it is pure: GVN shares it between a load and a store of the same element, and loop-invariant code motion can hoist it. A constant index folds to a plain `address` of the right block. Code generation writes the table on the first run, behind the build guard (CODEGEN.md G9). A whole-array copy goes element by element, finding each element's block.
+
+A spanned access costs three or four instructions more than memory, against two more for keyed storage, so the cost model only picks it when the array fits no single block and isn't keyed.
+
+### 5.5 Packed `bool` arrays
+
+A `bool` array can be packed 53 to a number (research/ARRAY-GAP.md C2): below 2⁵³ a double holds every integer exactly, and `shl`, `shr`, `and`, `or` and `not` work on longs (`LogicOp`). The packed array gets an array of `⌈N / 53⌉` **words**, which storage selection places like any number array: scalarized, in memory, keyed or spanned. Each access becomes word accesses, after the bounds check on the original index:
+
+```text
+word = idiv i, 53              bit = mod i, 53
+w    = load <word>
+read:  b = and (shr w, bit), 1
+store: store <word>, or (w, shl 1, bit)                         ; true
+       store <word>, and (w, not (shl 1, bit))                  ; false
+       store <word>, or (and (w, not (shl 1, bit)), shl v, bit) ; any v
+```
+
+The `and` gives 1 or 0, which is the `bool` itself (CODEGEN.md G2). When range analysis shows `i` is not negative, it isn't truncated first: `idiv` and `mod` then agree with truncation, and the shifts take `bit` as an integer. On `(-1, 0)`, which passes the bounds check, `idiv` would give word −1, so there `or i 0` comes first (M3). A run of constant stores that sets every element of a word, as an initialization is lowered, becomes one store of that word.
+
+**When.** Packing is one of M6's candidates (research/ARRAY-GAP.md D1, revised). Its cost is its word accesses, in the words' cheapest storage, plus the bit arithmetic: `idiv` and `mod` per run-time index (and `or i 0` unless `i` is not negative), `shr` and `and` per read, a mask and `or` or `and` per store. A constant initialization costs one store per word. So it wins where initialization outweighs the accesses, and loses on arrays used in loops: a read takes four instructions more than memory, and a store reads the word first. Measured in `research/storage-choice/FINDINGS.md`: 1.8× to 2.2× memory's steps on access-heavy programs. It is also the fallback when nothing else fits. `--pack` packs every `bool` array that can be, wherever it fits or not. An array copied whole, or saved by a recursive function, isn't packed. Enum arrays could be packed the same way, `⌊53 / ⌈log₂ v⌉⌋` to a number; they aren't yet.
+
+### 5.6 Strip-mining spanned and packed loops
+
+A loop that walks a spanned array finds the same block for `C` steps running, and one over a packed array the same word for 53, but the `shr` (or `idiv`) and `and` (or `mod`) of every access hide that from loop-invariant code motion. After the accesses are rewritten, `storage/strip.py` splits such a loop at those boundaries, so the part is invariant in an inner loop and the offset is a counter of its own:
+
+```text
+outer(i):  if i < n then chunk else exit        ; the original test
+chunk:     part = shr i, s    off0 = and i, C-1
+           end = min((part + 1) << s, n)         ; the chunk's last, or n
+inner(i, off): if i < end then body else outer(i)
+body:      … shr i, s → part, and i, C-1 → off …
+           inner(i + 1, off + 1)
+```
+
+`bank part` (or the word's `load`) then leaves the inner loop by loop-invariant code motion. Only a counted loop is split: one header that tests `i < n`, with `i` a header parameter known not to be negative, `n` defined outside the loop, a single latch passing `i + 1`, a single entry edge, every exit from the header, and a span of at least 8. A loop with a `break`, a negative or varying step, or a counter range analysis can't bound is left as it is, as are loops with no such access. The outer loop keeps the original header's parameters, so values live out of the loop still come from it.
+
+Measured on `research/storage-choice/bench.py` (`results-strip.md` against `results-nostrip.md`): of 126 runs, the 40 it changed all run fewer steps, 0.5% to 23% (23% on a sequential walk of banks, 10–15% on sieves, strings and enums), for 3 to 10 more lines; the other 86 are unchanged. It is on by default, and off with `--prefer-size`, where lines count first.
+
+### 5.7 Tables of variable names (fallback)
+
+Without memory, an array of more than a content category's 262 elements has no place except packing, which only takes `bool`s (research/ARRAY-GAP.md D3). A **table** array keeps each element in a processor variable of its own, `_a<id>_<k>` as scalarized arrays do, declared with `draw` as keyed names are, and finds its name at run time with a call into a `@counter` table, as Mindcode does. One entry serves two elements:
+
+```text
+; an access to element i          ; the table, after every function
+set _tbi i                        ; entry k, for elements 2k and 2k + 1
+op and _tbe i -2                  select _tbn lessThan _tbi <2k+1> "_a0_<2k>" "_a0_<2k+1>"
+set _tbr <back>                   set @counter _tbr
+op add @counter _tbe <table>
+back: set name _tbn               ; then read or write @this name
+```
+
+`and -2` truncates the index and finds its pair's entry, and `select` (build 160) compares the index itself, which agrees with truncating it for every index the bounds check lets through (−1 < `i` < `N`). The bounds check must stay first: past the table the jump lands on any line, so `TableName` is pure but never hoisted above the check that guards it (it uses the checked index). An access costs five lines and seven steps, against two of each for keyed storage; the table costs a line an element and the declarations one per six, so a table holds at most 800 elements.
+
+A **hybrid** keys elements `0` to `P − 1` (`P` even, at most a free category's size) and puts only the rest in the table: `jump <table side> greaterThanEq i P`, `lookup`, `sensor`, `jump <past>`, else the table call with its offset less `P`. A keyed element then costs four steps and a table element eight, and the table is `P` lines shorter. It takes only a category no keyed array needs, the largest left.
+
+Initial stores run as a loop of table calls when the program wouldn't fit unrolled. Entries use `select`, so a program with a table gets the build guard (CODEGEN.md G9), and with `--memory-numbers-only` (an older build) tables are ruled out.
+
+**When (research/ARRAY-GAP.md D3).** By default a hybrid table is a **fallback only**: it is used for an array when every other strategy has failed, packing included, the array isn't `bool`, and it has 263 to 800 elements. A program that compiled before keeps every layout it had; only arrays that used to fail compilation get a table. Measured in `research/storage-choice/results-tables.md` (`research/storage-choice/FINDINGS.md` §9): a table runs two to three times memory's steps, and loses to keyed storage and to packing wherever they fit, so the cost model doesn't weigh it against them. `--tables full`, `hybrid` or `both` makes the table forms ordinary candidates of the cost model instead, for benchmarking and overrides; full tables are never used without it.
 
 ---
 
 ## 6. Choosing a strategy
 
-**Decision M6: compare the instruction count first, then the instructions executed.**
+**Decision M6: compare the instructions executed first, then the program size.** (Revised: it was size first; see research/ARRAY-GAP.md D1 and `research/storage-choice/FINDINGS.md`.)
 
-DOCS §8.1 puts the 1,000-instruction limit first. Each candidate strategy of a group is costed as a pair, compared in order:
+DOCS §8.1 makes the 1,000-instruction limit a constraint, and code generation meets it as it can (fills as loops, then no loop rotation). Below the limit a smaller program isn't faster, so each candidate strategy of a group is costed as a pair, compared in order:
 
-1. **Program size:** declarations (`⌈n/6⌉` `draw`s for keyed storage), the index arithmetic of every access (truncation, linearizing, base offsets, sharing, `lookup` and `sensor`), one instruction per `load` or `store`, and two per element copied.
-2. **Instructions executed:** the same counts, each weighted by `10^d` for an access at loop depth `d`.
+1. **Instructions executed:** declarations (`⌈n/6⌉` `draw`s for keyed storage), the index arithmetic of every access (truncation, linearizing, base offsets, sharing, `lookup` and `sensor`), one instruction per `load` or `store`, and two per element copied, each counted by its **weight**. An initialization of more than 1,000 constant stores counts as the loop code generation will make of it: three steps an element.
+2. **Program size:** the same counts, unweighted.
 
-Eligibility comes first: scalarized only with constant indices (§5.1), memory only with a block of room and an eligible element type (§5.2), keyed only within a category's capacity (§5.3). When none fits, compilation fails, naming the array and why each strategy was ruled out.
+`--prefer-size` swaps the two.
+
+**Weights.** An access's weight is the product of the trips of the loops around it. A loop's trips come from the counter its header tests: the span of its range, or from its constant start to the constant it's compared with, divided by its step (a constant, or the least value of a step whose range is known). Otherwise a loop counts 10. Only the tested counter is used: in `while p * p <= n do { ...; p += 2; }` the range of `p` reaches `n`, far past where the loop stops. The estimate can still be off several times over: a step that varies is taken at its least, so the sieve's inner loop counts 2.6 times what it runs. It ranks candidates whose costs differ by more than that; closer ones can go either way, and the sieve of 2,500 entries over five banks keeps spanning though packing runs 8% fewer steps.
+
+Eligibility comes first: scalarized only with constant indices (§5.1), memory only with a block of room and an eligible element type (§5.2), keyed only within a category's capacity (§5.3), spanned only for an array no single block holds, with enough blocks and memory that keeps objects (§5.4). When none fits, a `bool` array is packed if its words fit somewhere (§5.5), and any other array of 263 to 800 elements takes a hybrid table (§5.7); otherwise compilation fails, naming the array and why each strategy was ruled out.
 
 As built, an array chosen for memory that doesn't fit the room left in the blocks (packing is largest first, first fit) falls back to keyed storage, or fails if it can't be keyed. A test-only option, `prefer`, forces a strategy wherever it is possible, so every program is also run through the strategies the cost model wouldn't pick.
 
-In practice, scalarized storage wins whenever it is possible. Memory and keyed storage cost the same per access, except that a keyed run-time access also needs `lookup` and `sensor`, so memory wins when a block has room. The cost model is still run, so a later strategy, or a better count, slots in without changing the rule.
+In practice, scalarized storage wins whenever it is possible. Memory and keyed storage cost the same per access, except that a keyed run-time access also needs `lookup` and `sensor`, so memory wins when a block has room. The order of the two counts matters for packing, and for an array of 65 to 262 elements given only cells: spanned is smaller (no declarations) and keyed faster (two instructions an access, not four), so it is now keyed where it was spanned.
 
 ---
 
@@ -208,6 +283,8 @@ printflush message1
 
 `null` means memory keeps `null`, and the non-`null` rule of §5.2 can go. `0` means the rule stays.
 
+**Build 160, from its source.** `MemoryBlock.write` stores `objval` when the value is an object and `numval` otherwise, and `read` gives back whichever was stored, so `null`, strings, content, units and buildings all survive. This is the default (§5.2): memory takes arrays of any element type, the stack holds any value, and blocks can be spanned (§5.4). `--memory-numbers-only` turns it off for an older build.
+
 ### 8.5 Fractional addresses and indices (M3)
 
 ```mlog
@@ -231,6 +308,15 @@ printflush message1
 
 That linked blocks are named `cell1`, `bank1`, … by their kind, so the capacity can be read from the name.
 
+### 8.7 The build guard (CODEGEN.md G9)
+
+```mlog
+print @blockCount
+printflush message1
+```
+
+On build 160 this prints the size of `content/v8.json`'s `block` table (262). The guard waits on any other count. **Not checked:** whether an earlier build, whose memory holds numbers only, has the same count. If one does, the guard lets it run, and a spanned array or a string in memory reads back wrong there.
+
 ---
 
 ## 9. Decisions to review
@@ -240,7 +326,7 @@ That linked blocks are named `cell1`, `bank1`, … by their kind, so the capacit
 | M1 | Array moves        | Merge `dst` into `src` when `dst` is unused before the copy and `src` after it; retarget a temporary built only to be copied into a sub-array |
 | M2 | Arrays across calls | A parameter receiving one array shares its layout; otherwise copy in, and copy out if the callee writes it; one result array per array result; arrays local to recursive functions are saved by call planning |
 | M3 | Element access     | `check`, `slot`, `address`, `key` replace `elem`; indices truncated with `or i 0` unless proven integers; constant indices fold |
-| M4 | Memory blocks      | Named by `--memory`; capacity from the name; arrays packed at base offsets; numbers, bools and enums only; non-`null` values only until §8.4 |
+| M4 | Memory blocks      | Named by `--memory`; capacity from the name; arrays placed at base offsets; any value, as build 160 keeps (§8.4), or numbers, bools, enums and non-`null` values with `--memory-numbers-only`; an array larger than a block spans blocks through a table (§5.4) |
 | M5 | Keyed storage      | Content tables per game version; `k·i + j` sharing only when categories run out; declarations after the last instruction if §8.3 allows |
-| M6 | Cost model         | Program size first, then executed instructions weighted by loop depth; fail with reasons when nothing fits |
+| M6 | Cost model         | Executed instructions first, weighted by loop trips, then program size (`--prefer-size` swaps them); packing a candidate like the others (§5.5), forced with `--pack`; fail with reasons when nothing fits |
 | M7 | Names              | `_v<slot>`; SSA values share a slot when never live together; coalescing as a preference; functions that can't be active together share slots |
