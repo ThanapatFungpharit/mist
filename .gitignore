@@ -8,3 +8,11 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Pytest per-file logs
+tests/*.log.txt
+
+# External Mindcode checkout (see research/OPTIMIZER-RESEARCH.md)
+/mindcode/
+
+.coverage
