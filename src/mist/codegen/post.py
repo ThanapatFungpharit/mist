@@ -18,7 +18,8 @@ instructions on any path:
 - **Tail duplication**: ``jump L always`` is replaced by a copy of the lines
   at ``L`` up to their own unconditional jump (or ``end``, ``stop``, a
   return), saving the jump each time it runs. The copies cost lines, so
-  they are made while the program fits, the most executed first.
+  they are made while the program fits, chosen by a beam search over
+  which jumps to replace (``_beam``, CODEGEN.md G10).
 
 Generated variables (``_v…``, ``_t…``) are only read by the lines that name
 them (STORAGE.md §7): no keyed ``read`` reaches them.
@@ -27,13 +28,16 @@ them (STORAGE.md §7): no keyed ``read`` reaches them.
 from __future__ import annotations
 
 import copy
+import operator
 import re
-from itertools import repeat
+from collections.abc import Callable
+from itertools import count, repeat
 from typing import TypeIs
 
 from mist.instructions import flow
 from mist.instructions.common import Instruction
 from mist.instructions.operands import Label, Mlog, Value, Var, serialize
+from mist.opt.freq import solve_linear
 from mist.world import tokens
 
 DUPLICATE_MAX = 12
@@ -116,9 +120,19 @@ def _constant(t: str) -> bool:
 
 
 class _Line:
-    """What one instruction reads and writes, from its text."""
+    """What one instruction reads and writes, from its text. Lines are
+    shared between views and states (``_Parsed``) and never change."""
 
     def __init__(self, i: Instruction):
+        self._read(i)
+        self.written = ([self.dest] if self.dest else []) + self.maybe
+        """What ``writes`` gives."""
+        self.var_uses = [u for u in self.uses if _is_var(u)]
+        """The generated variables the line reads: those liveness follows."""
+        self.var_dest = self.dest if self.dest and _is_var(self.dest) else None
+        """``dest`` if it is a generated variable."""
+
+    def _read(self, i: Instruction) -> None:
         from mist.codegen.emit import (
             PopReturn,
             PushLabel,
@@ -217,67 +231,121 @@ class _Line:
         """Whether control never falls through to the next line."""
 
     def writes(self) -> list[str]:
-        return ([self.dest] if self.dest else []) + self.maybe
+        return self.written
 
 
-_CACHE: dict[int, tuple[Instruction, _Line]] = {}
+class _Parsed:
+    """The ``_Line`` of each instruction, parsed once. A cache lives no
+    longer than the call that made it: ``_beam`` makes one, shared by its
+    threads, and so does ``_cleanup`` (or a ``_View``) when not given one.
+    Keyed by ``id``: it keeps the instruction too, so the ``id`` stays that
+    instruction's. Rewrites always make new objects, so a cached line stays
+    right."""
 
+    __slots__ = ("_lines",)
 
-def _line(i: Instruction) -> _Line:
-    """``_Line(i)``, parsed once per instruction object. Rewrites always
-    make new objects, so a cached line stays right."""
-    hit = _CACHE.get(id(i))
-    if hit is not None and hit[0] is i:
-        return hit[1]
-    line = _Line(i)
-    _CACHE[id(i)] = (i, line)
-    return line
+    def __init__(self) -> None:
+        self._lines: dict[int, tuple[Instruction, _Line]] = {}
+
+    def __call__(self, i: Instruction) -> _Line:
+        hit = self._lines.get(id(i))
+        if hit is not None and hit[0] is i:
+            return hit[1]
+        line = _Line(i)
+        # Two threads may parse one instruction at once: either line will do.
+        self._lines[id(i)] = (i, line)
+        return line
+
+    def each(self, instructions: list[Instruction]) -> list[_Line]:
+        """The line of each instruction: ``[self(i) for i in instructions]``,
+        faster."""
+        lines = self._lines
+        out: list[_Line] = []
+        for i in instructions:
+            hit = lines.get(id(i))
+            out.append(hit[1] if hit is not None and hit[0] is i else self(i))
+        return out
 
 
 class _View:
-    """The instructions of ``items`` with their control flow."""
+    """The instructions of ``items`` with their control flow. A view stays
+    right while ``items`` changes only through ``replace``: the rewrites
+    that share one (``_cleanup``) build a new one after any other change."""
 
-    def __init__(self, items: list[Item]):
+    def __init__(self, items: list[Item], parsed: _Parsed | None = None):
         self.items = items
+        self.seen = list(items)
+        """The items this view describes (``current``)."""
+        self.parsed = parsed or _Parsed()
+        """Where the lines come from (``_Parsed``)."""
         self.pos: list[int] = []
         """The item index of each instruction."""
         self.at: dict[Label, int] = {}
         """The instruction a label stands before."""
-        pending: list[Label] = []
+        label_def = flow.LabelDef
         for k, i in enumerate(items):
-            if type(i) is flow.LabelDef:
-                pending.append(i.label)
+            if type(i) is label_def:
+                self.at[i.label] = len(self.pos)
             else:
-                for lb in pending:
-                    self.at[lb] = len(self.pos)
-                pending = []
                 self.pos.append(k)
-        for lb in pending:
-            self.at[lb] = len(self.pos)
-        self.lines = [_line(items[k]) for k in self.pos]
+        self.lines = self.parsed.each([items[k] for k in self.pos])
         self.everywhere = list(range(len(self.pos)))
+        self.leader = self._leaders()
+        self._returns: list[int] | None = None
+        self._returns_only: bool | None = None
+        self._successors: list[list[int]] | None = None
+        self._live_out: list[_Bits] | None = None
+
+    def _leaders(self) -> list[bool]:
+        """Whether each line starts a block: the first line, and the lines
+        something jumps to."""
         used = {line.label for line in self.lines if line.label is not None}
         used |= {x for line in self.lines for x in line.targets}
-        self.leader = [False] * len(self.pos)
+        leader = [False] * len(self.pos)
         for lb in used:
             if lb in self.at and self.at[lb] < len(self.pos):
-                self.leader[self.at[lb]] = True
+                leader[self.at[lb]] = True
         if self.pos:
-            self.leader[0] = True
-        self._returns: list[int] | None = None
-        # ``set @counter x`` returns only if every variable it may read was
-        # set by ``SetLabel`` or copied from one: the code generator's
-        # return addresses (``_ret…``) and the table's return variable.
+            leader[0] = True
+        return leader
 
-        labels = {line.dest for line in self.lines if line.is_set_label}
-        others = {
-            w for line in self.lines if not line.is_set_label for w in line.writes()
-        }
-        self.returns_only = all(
-            line.toks[2] in labels and line.toks[2] not in others
-            for line in self.lines
-            if line.kind == "set" and line.dest == "@counter"
-        )
+    def replace(self, n: int, new: Instruction) -> _Line:
+        """Put ``new`` in the place of line ``n``, in ``items`` and in this
+        view, which stays as a new view of ``items`` would be. Returns the
+        new line."""
+        old = self.lines[n]
+        line = self.parsed(new)
+        k = self.pos[n]
+        self.items[k] = self.seen[k] = new
+        self.lines[n] = line
+        if line.label != old.label or line.targets != old.targets:
+            self.leader = self._leaders()
+        self._returns = self._returns_only = None
+        self._successors = self._live_out = None
+        return line
+
+    def current(self) -> bool:
+        """Whether ``items`` is still what this view describes: changed, if
+        at all, only through ``replace``."""
+        items = self.items
+        return len(items) == len(self.seen) and all(map(operator.is_, items, self.seen))
+
+    @property
+    def returns_only(self) -> bool:
+        """Whether ``set @counter x`` returns: only if every variable it may
+        read was set by ``SetLabel`` or copied from one: the code generator's
+        return addresses (``_ret…``) and the table's return variable."""
+        if self._returns_only is None:
+            labels = {line.dest for line in self.lines if line.is_set_label}
+            others = {
+                w for line in self.lines if not line.is_set_label for w in line.written
+            }
+            self._returns_only = all(
+                line.toks[2] in labels and line.toks[2] not in others
+                for line in self.lines
+                if line.kind == "set" and line.dest == "@counter"
+            )
+        return self._returns_only
 
     def target(self, label: Label) -> int:
         n = self.at[label]
@@ -318,27 +386,35 @@ class _View:
             return [self.target(line.label), (n + 1) % size]
         return [(n + 1) % size]
 
+    def all_successors(self) -> list[list[int]]:
+        """``successors`` of every line, computed once. Not to be changed."""
+        if self._successors is None:
+            self._successors = [self.successors(n) for n in range(len(self.pos))]
+        return self._successors
+
     def live_out(self) -> list[_Bits]:
-        """The variables live after each line, as bit sets."""
+        """The variables live after each line, as bit sets. Computed once:
+        not to be changed."""
+        if self._live_out is None:
+            self._live_out = self._liveness()
+        return self._live_out
+
+    def _liveness(self) -> list[_Bits]:
         size = len(self.pos)
         index: dict[str, int] = {}
-
-        def bits(names: list[str]) -> int:
-            b = 0
-            for x in names:
-                if _is_var(x):
-                    b |= 1 << index.setdefault(x, len(index))
-            return b
-
-        uses = [bits(line.uses) for line in self.lines]
-        kills = [
-            ~bits([line.dest]) if line.dest and _is_var(line.dest) else -1
-            for line in self.lines
-        ]
+        uses: list[int] = []
+        kills: list[int] = []
         anywhere = [False] * size
         succ: list[list[int]] = []
-        for n, line in enumerate(self.lines):
-            s = self.successors(n)
+        for n, (line, s) in enumerate(
+            zip(self.lines, self.all_successors(), strict=True)
+        ):
+            b = 0
+            for x in line.var_uses:
+                b |= 1 << index.setdefault(x, len(index))
+            uses.append(b)
+            d = line.var_dest
+            kills.append(~(1 << index.setdefault(d, len(index))) if d else -1)
             if len(s) == size and line.jumps_anywhere:
                 anywhere[n] = True
                 s = []
@@ -427,12 +503,12 @@ def _operand(token: str, old: Value) -> Value:
     return old
 
 
-def _builtin_reads(items: list[Item]) -> bool:
+def _builtin_reads(view: _View) -> bool:
     """``set X @b`` then a line reading ``X`` once, after which ``X`` is
     dead: that line reads ``@b`` itself. A built-in may change between any
     two lines, so only the very next line takes it, as one read: it then
     observes ``@b`` one line later, which the program can't tell apart."""
-    view = _View(items)
+    items = view.items
     out = view.live_out()
     changed = False
     done: set[int] = set()
@@ -463,8 +539,7 @@ def _builtin_reads(items: list[Item]) -> bool:
     return changed
 
 
-def _copy_propagation(items: list[Item]) -> bool:
-    view = _View(items)
+def _copy_propagation(view: _View) -> bool:
     changed = False
     sub: dict[str, str] = {}
     for n, line in enumerate(view.lines):
@@ -472,9 +547,7 @@ def _copy_propagation(items: list[Item]) -> bool:
             sub = {}
         new = _replace(line, sub)
         if new is not None:
-            items[view.pos[n]] = new
-            line = _line(new)
-            view.lines[n] = line
+            line = view.replace(n, new)
             changed = True
         for w in line.writes():
             sub.pop(w, None)
@@ -493,8 +566,8 @@ def _copy_propagation(items: list[Item]) -> bool:
     return changed
 
 
-def _dead(items: list[Item]) -> bool:
-    view = _View(items)
+def _dead(view: _View) -> bool:
+    items = view.items
     out = view.live_out()
     changed = False
     for n, line in enumerate(view.lines):
@@ -515,11 +588,11 @@ FUSE_WINDOW = 8
 """How far ahead fusion looks for the ``set`` that copies a result."""
 
 
-def _fuse(items: list[Item]) -> bool:
+def _fuse(view: _View) -> bool:
     """``A = …`` then, later in the same straight run, ``set X A``, with
     nothing in between touching ``A`` or ``X``, and ``A`` dead after the
     copy: the line writes ``X`` itself, and the copy goes."""
-    view = _View(items)
+    items = view.items
     out = view.live_out()
     changed = False
     done: set[int] = set()
@@ -571,8 +644,8 @@ def _fuse(items: list[Item]) -> bool:
     return changed
 
 
-def _jumps(items: list[Item]) -> bool:
-    view = _View(items)
+def _jumps(view: _View) -> bool:
+    items = view.items
     changed = False
     touched: set[int] = set()
     for n, line in enumerate(view.lines):
@@ -627,23 +700,23 @@ def _jumps(items: list[Item]) -> bool:
     return changed
 
 
-def _constant_jumps(items: list[Item]) -> bool:
+def _constant_jumps(view: _View) -> bool:
     """Fold a conditional jump on two number constants."""
     from mist.ir.interp import evaluate
     from mist.ir.nodes import OpKind
 
     changed = False
-    for k, i in enumerate(items):
+    for n, line in enumerate(view.lines):
+        i = line.i
         if not _is_jump(i) or type(i) is flow.Always:
             continue
-        line = _line(i)
         a, b = line.toks[3], line.toks[4]
         if not (_NUMBER.fullmatch(a) and _NUMBER.fullmatch(b)):
             continue
-        holds = evaluate(OpKind(line.toks[2]), [float(a), float(b)])
-        items[k] = (
-            flow.Always(i.address) if holds else flow.LabelDef(Label(f"_lnever{id(i)}"))
-        )
+        if evaluate(OpKind(line.toks[2]), [float(a), float(b)]):
+            view.replace(n, flow.Always(i.address))
+        else:
+            view.items[view.pos[n]] = flow.LabelDef(Label(f"_lnever{id(i)}"))
         changed = True
     return changed
 
@@ -679,17 +752,16 @@ the like may give a fraction whose literal the game might read back
 differently, OPTIMIZE.md §2.)"""
 
 
-def _constant_ops(items: list[Item]) -> bool:
+def _constant_ops(view: _View) -> bool:
     """``op add x 2 3`` becomes ``set x 5`` when the result is an integer
     of at most 2^53, which reads back exactly."""
     from mist.ir.interp import evaluate
     from mist.ir.nodes import OpKind
 
     changed = False
-    for k, i in enumerate(items):
-        if type(i) is flow.LabelDef or type(i) in _JUMP_TYPES:
+    for n, line in enumerate(view.lines):
+        if type(line.i) in _JUMP_TYPES:
             continue
-        line = _line(i)
         if line.kind != "op" or line.toks[1] not in _FOLDABLE or not line.dest:
             continue
         args = line.toks[3:]
@@ -710,23 +782,24 @@ def _constant_ops(items: list[Item]) -> bool:
             or abs(result) > 2.0**53
         ):
             continue
-        items[k] = Raw(["set", line.dest, str(int(result))])
+        view.replace(n, Raw(["set", line.dest, str(int(result))]))
         changed = True
     return changed
 
 
-def _unreachable(items: list[Item], keep: set[int]) -> bool:
+def _unreachable(view: _View, keep: set[int]) -> bool:
     """Leave out the lines no path from line 0 reaches, except those in
     ``keep`` (by ``id``): keyed names declared after the program are there
     only to be named (CODEGEN.md G7)."""
-    view = _View(items)
+    items = view.items
     if not view.pos:
         return False
+    succ = view.all_successors()
     seen = {0}
     work = [0]
     while work:
         n = work.pop()
-        for m in view.successors(n):
+        for m in succ[n]:
             if m not in seen:
                 seen.add(m)
                 work.append(m)
@@ -740,20 +813,36 @@ def _unreachable(items: list[Item], keep: set[int]) -> bool:
     return bool(gone)
 
 
-def _duplicate(items: list[Item], room: int, weights: dict[Label, int]) -> bool:
-    """Replace the most executed ``jump … always`` whose target's tail fits
-    ``room``. Returns whether one was replaced."""
-    view = _View(items)
-    weight_of: list[int] = []
-    w = 1
+type _Candidate = tuple[float, int, list[int], bool]
+"""A ``jump … always`` that tail duplication may replace: its estimated
+weight, its line, the lines copied, and whether the copy ends the path."""
+
+
+def _cost(c: _Candidate) -> int:
+    """The lines a candidate adds: an open copy jumps on after it."""
+    _, _, seg, closed = c
+    return len(seg) - 1 if closed else len(seg)
+
+
+def _line_weights(view: _View, weights: dict[Label, float]) -> list[float]:
+    """The weight of each line: that of the last label before it."""
+    weight_of: list[float] = []
+    w = 1.0
     k = 0
-    for idx, it in enumerate(items):
+    for idx, it in enumerate(view.items):
         if type(it) is flow.LabelDef:
             w = weights.get(it.label, w)
         elif k < len(view.pos) and view.pos[k] == idx:
             weight_of.append(w)
             k += 1
-    found: list[tuple[int, int, list[int], bool]] = []
+    return weight_of
+
+
+def _candidates(view: _View, weights: dict[Label, float]) -> list[_Candidate]:
+    """The ``jump … always`` lines tail duplication may replace, the most
+    executed first."""
+    weight_of = _line_weights(view, weights)
+    found: list[_Candidate] = []
     for n, line in enumerate(view.lines):
         i = line.i
         if not type(i) is flow.Always or not isinstance(i.address, Label):
@@ -781,29 +870,184 @@ def _duplicate(items: list[Item], room: int, weights: dict[Label, int]) -> bool:
             continue
         found.append((weight_of[n], n, seg, closed))
     found.sort(key=lambda x: (-x[0], x[1]))
-    chosen: dict[int, tuple[list[int], bool]] = {}
-    for _, n, seg, closed in found:
-        cost = len(seg) - 1 if closed else len(seg)
-        if cost <= room:
-            room -= cost
-            chosen[n] = (seg, closed)
-    if not chosen:
-        return False
-    replace: dict[int, list[Item]] = {}
+    return found
+
+
+def _fill(order: list[_Candidate], room: int) -> tuple[_Candidate, ...]:
+    """The candidates of ``order`` taken in turn while they fit ``room``."""
+    chosen: list[_Candidate] = []
+    for c in order:
+        if _cost(c) <= room:
+            room -= _cost(c)
+            chosen.append(c)
+    return tuple(chosen)
+
+
+def _selections(found: list[_Candidate], room: int) -> list[tuple[_Candidate, ...]]:
+    """Distinct sets of candidates to duplicate together, the greedy rule
+    (most executed first) first: a state of the beam search has one
+    successor for each. Only when the copies don't all fit is there a
+    choice to make."""
+    greedy = _fill(found, room)
+    if not greedy:
+        return []
+    if len(greedy) == len(found):
+        # Every copy fits: any other choice is a part of this one.
+        return [greedy]
+    # Lines saved for each line spent; a closed copy of one line is free.
+    dense = sorted(found, key=lambda c: (-c[0] / max(_cost(c), 0.5), c[1]))
+    options = [
+        greedy,
+        _fill(dense, room),
+        _fill([c for c in found if c is not greedy[0]], room),
+        greedy[:1],
+    ]
+    out: list[tuple[_Candidate, ...]] = []
+    seen: set[frozenset[int]] = set()
+    for o in options:
+        key = frozenset(c[1] for c in o)
+        if o and key not in seen:
+            seen.add(key)
+            out.append(o)
+    return out
+
+
+_resume = count()
+"""Numbers the labels after open copies. Not ``id``: the beam search drops
+many objects, and a reused ``id`` would define one label twice."""
+
+
+def _close(a: float, b: float) -> bool:
+    return abs(a - b) <= 1e-9 * max(1.0, abs(a), abs(b))
+
+
+def _shares(view: _View, seg: list[int], weight_of: list[float]) -> list[float]:
+    """For each line of a copied segment, the share of the copy's flow that
+    gets that far (``_falls``)."""
+    out = []
+    share = 1.0
+    for m in seg:
+        out.append(share)
+        share *= _falls(view, m, weight_of)
+    return out
+
+
+def _falls(view: _View, m: int, weight_of: list[float]) -> float:
+    """The share of line ``m``'s runs that go on to the next line, for a
+    copy: all of them but at a jump, where it is the next line's weight
+    over the jump's, at most all. That is exact when nothing else jumps to
+    the next line; when something does, it is too much, and the copy takes
+    flow the next line has from elsewhere (CODEGEN.md G11). Taking only
+    what is sure to fall through was tried, and ran two benchmark programs
+    slower."""
+    if type(view.lines[m].i) not in _JUMP_TYPES or m + 1 >= len(weight_of):
+        return 1.0
+    here = weight_of[m]
+    return min(1.0, weight_of[m + 1] / here) if here > 0 else 0.0
+
+
+def _flows(
+    view: _View,
+    chosen: tuple[_Candidate, ...],
+    weight_of: list[float],
+) -> dict[int, float]:
+    """How often each chosen copy runs: as often as its jump would have,
+    less what the copies through that jump take on the way (a copy may end
+    at another's jump, and two at each other's), solved together."""
+    jumps = [c[1] for c in chosen]
+    at = {n: k for k, n in enumerate(jumps)}
+    # inner[k][j]: what copy k takes of jump j's flow, per run of copy k.
+    inner = [[0.0] * len(jumps) for _ in jumps]
+    for k, (_, _, seg, _) in enumerate(chosen):
+        for m, share in zip(seg, _shares(view, seg, weight_of), strict=True):
+            if m in at:
+                inner[k][at[m]] -= share
+    solved = solve_linear(inner, [weight_of[n] for n in jumps])
+    return dict(zip(jumps, solved, strict=True))
+
+
+def _apply(
+    view: _View,
+    chosen: tuple[_Candidate, ...],
+    weights: dict[Label, float],
+    ledger: dict[int, int] | None = None,
+) -> list[Item]:
+    """The items of ``view`` with each chosen ``jump … always`` replaced by
+    a copy of its target's lines, the weights kept true (CODEGEN.md G11).
+
+    A copy runs as often as the jump did, and each of its lines as often as
+    the copy gets that far: past each conditional jump, as often as the
+    original falls through it (``_shares``). The lines it copies run that much less often,
+    since the jump no longer reaches them. Where a line's weight is no
+    longer its label's, it gets a label of its own, added to ``weights``.
+    So ``_score`` stays the estimate of the instructions the program runs:
+    a closed copy saves its jump, an open one the jump whenever it leaves
+    early. A copy line never runs more often than its original had left,
+    so a copy never raises the estimate.
+
+    A chosen jump may end another's copied lines, whose copy then takes
+    part of its flow: that copy is made first, and the jump's own copy
+    runs only as often as what is left; copies that end at each other's
+    jumps take their flows together (``_flows``). ``ledger``, when given, maps each
+    copied line (by ``id``) to the line it copies, for checking."""
+    weight_of = _line_weights(view, weights)
+    target = list(weight_of)
+    """The weight each original line should have."""
+    pending = {c[1]: c for c in chosen}
+    flows = _flows(view, chosen, weight_of)
+    replace: dict[int, list[tuple[Item, float]]] = {}
+    """For each line replaced, the copy: each line with its weight."""
     resume: dict[int, list[flow.LabelDef]] = {}
-    for n, (seg, closed) in chosen.items():
-        copies: list[Item] = [copy.copy(view.lines[m].i) for m in seg]
+    while pending:
+        # A jump that no pending copy ends, if there is one.
+        free = [
+            n for n in pending if all(pending[k][2][-1] != n for k in pending if k != n)
+        ]
+        n = min(free) if free else min(pending)
+        _, _, seg, closed = pending.pop(n)
+        copies: list[tuple[Item, float]] = []
+        running = min(flows[n], target[n])
+        for m in seg:
+            # Never more than the original has left: where the weights
+            # aren't consistent (a recursive function's calls), the copy
+            # takes what there is, and the jump it replaces is saved.
+            running = min(running, target[m])
+            line = copy.copy(view.lines[m].i)
+            if ledger is not None:
+                ledger[id(line)] = m
+            copies.append((line, running))
+            target[m] -= running
+            running *= _falls(view, m, weight_of)
         if not closed:
-            after = Label(f"_lresume{n}_{id(copies[0])}")
-            copies.append(flow.Always(after))
+            after = Label(f"_lresume{next(_resume)}")
+            copies.append((flow.Always(after), running))
             resume.setdefault(view.pos[seg[-1] + 1], []).append(flow.LabelDef(after))
-        replace[view.pos[n]] = copies
+        replace[n] = copies
+    line_at = {k: n for n, k in enumerate(view.pos)}
     new: list[Item] = []
-    for k, it in enumerate(items):
+    current = 1.0
+
+    def place(i: Item, weight: float) -> None:
+        nonlocal current
+        if not _close(current, weight):
+            label = Label(f"_lcopy{next(_resume)}")
+            weights[label] = current = weight
+            new.append(flow.LabelDef(label))
+        new.append(i)
+
+    for k, it in enumerate(view.items):
         new.extend(resume.get(k, ()))
-        new.extend(replace.get(k, [it]))
-    items[:] = new
-    return True
+        if type(it) is flow.LabelDef:
+            current = weights.get(it.label, current)
+            new.append(it)
+            continue
+        n = line_at[k]
+        if n in replace:
+            for i, weight in replace[n]:
+                place(i, weight)
+        else:
+            place(it, target[n])
+    return new
 
 
 TEXT_BUFFER = 400
@@ -834,7 +1078,7 @@ def _text_bounds(view: _View) -> list[int]:
     every path. ``printflush`` empties it; past ``TEXT_BUFFER`` it is
     unbounded."""
     size = len(view.lines)
-    succ = [view.successors(n) for n in range(size)]
+    succ = view.all_successors()
     before = [-1] * size
     work: list[int] = []
     if size:
@@ -866,7 +1110,7 @@ _BETWEEN_PRINTS = frozenset(_WRITES)
 """What may stand between merged prints: lines that only write a variable."""
 
 
-def _merge_prints(items: list[Item], use_format: bool) -> bool:
+def _merge_prints(view: _View, use_format: bool) -> bool:
     """Merge the prints of a straight run of lines. Adjacent constants
     always become one string: ``print`` truncates the same either way. With
     ``use_format``, the run's constants become one string with ``{0}`` for
@@ -874,7 +1118,7 @@ def _merge_prints(items: list[Item], use_format: bool) -> bool:
     the buffer is known to stay within ``TEXT_BUFFER`` (where ``format``,
     unlike ``print``, would not truncate). The caller guarantees no printed
     text contains a placeholder."""
-    view = _View(items)
+    items = view.items
     bounds = _text_bounds(view) if use_format else []
     n = 0
     changed = False
@@ -934,13 +1178,13 @@ def _merge_prints(items: list[Item], use_format: bool) -> bool:
     return changed
 
 
-def _merge_waits(items: list[Item]) -> bool:
+def _merge_waits(view: _View) -> bool:
     """``wait a`` then ``wait b`` with constant times, on adjacent lines that
     no jump enters between, become one ``wait`` of their total. A time of 0
     or less still yields one tick, so it counts as 0. The game rounds each
     wait up to whole ticks, so the merged wait can be shorter by less than a
     tick for each wait merged (CODEGEN.md G10)."""
-    view = _View(items)
+    items = view.items
     changed = False
     n = 0
     while n + 1 < len(view.lines):
@@ -962,37 +1206,240 @@ def _merge_waits(items: list[Item]) -> bool:
     return changed
 
 
+BEAM_MIN = 3
+"""The narrowest beam tail duplication's search may have (CODEGEN.md G10)."""
+BEAM_WIDTH = 4
+"""The states tail duplication's beam search keeps at each step. Widths 3,
+4 and 6 run every benchmark program in the same number of instructions
+(CODEGEN.md G10)."""
+BEAM_STEPS = 1_000
+"""A safeguard on the steps of the beam search."""
+
+
+def _cleanup(
+    items: list[Item], keep: set[int], use_format: bool, parsed: _Parsed | None = None
+) -> _View:
+    """Apply every rewrite but tail duplication until none applies. None
+    adds a line or runs one more, so their order matters little and they
+    are not searched. Returns the view of the result.
+
+    Each rewrite returns whether it changed ``items``. The next ones share
+    its view, and with it its liveness, until one changes ``items`` other
+    than through ``_View.replace``."""
+    parsed = parsed or _Parsed()
+    view: _View | None = None
+
+    def run(rewrite: Callable[..., bool], *args: object) -> bool:
+        nonlocal view
+        if view is None:
+            view = _View(items, parsed)
+        if rewrite(view, *args):
+            if not view.current():
+                view = None
+            return True
+        return False
+
+    for _ in repeat(None, 10_000):
+        if run(_constant_ops) | run(_constant_jumps) | run(_unreachable, keep):
+            continue
+        if run(_copy_propagation) | run(_dead):
+            continue
+        if (
+            run(_fuse)
+            or run(_jumps)
+            or run(_builtin_reads)
+            or run(_merge_prints, use_format)
+            or run(_merge_waits)
+        ):
+            continue
+        break
+    return view or _View(items, parsed)
+
+
+def _score(items: list[Item], weights: dict[Label, float]) -> tuple[float, int]:
+    """The estimated instructions the program runs: each line weighed by
+    how often it runs, the weight of the last label before it (CODEGEN.md
+    G11); then the lines. A rewrite that removes lines saves their weight,
+    and a copy takes its weight off the lines it copies (``_apply``), so
+    the estimate stays true through tail duplication."""
+    total = 0.0
+    lines = 0
+    w = 1.0
+    for it in items:
+        if type(it) is flow.LabelDef:
+            w = weights.get(it.label, w)
+        else:
+            total += w
+            lines += 1
+    return total, lines
+
+
+def _signature(view: _View) -> tuple[str, ...]:
+    """The program's lines, and the labels that something names, numbered
+    in order: two states with one signature are the same program, whatever
+    their labels are called."""
+    items = view.items
+    lines = view.lines
+    named = {x.label for x in lines if x.label is not None}
+    named |= {t for x in lines for t in x.targets}
+    names: dict[str, str] = {}
+    for it in items:
+        if type(it) is flow.LabelDef and it.label in named:
+            names.setdefault(str(it.label), f"L{len(names)}")
+
+    def text(line: _Line) -> str:
+        labels = line.targets or ([line.label] if line.label is not None else [])
+        return " ".join(
+            [names.get(t, t) for t in line.toks]
+            + [names.get(str(x), "?") for x in labels]
+        )
+
+    return tuple(
+        (f"{names[str(it.label)]}:" if it.label in named else "")
+        if type(it) is flow.LabelDef
+        else text(view.parsed(it))
+        for it in items
+    )
+
+
+def _rank(estimate: float, lines: int) -> tuple[float, int]:
+    """How a state ranks: by the estimate, rounded so that sums taken in
+    different orders tie, then by *more* lines. On equal estimates the
+    program with more copies wins: a copy the estimate gives nothing may
+    still save its jump, and a trade is never refused only for its size
+    (OPTIMIZE.md O1)."""
+    return round(estimate, 6), -lines
+
+
+class _State:
+    __slots__ = ("done", "greedy", "items", "key", "signature", "view")
+
+    def __init__(
+        self,
+        view: _View,
+        key: tuple[float, int, int],
+        greedy: bool,
+        signature: tuple[str, ...],
+    ) -> None:
+        self.view = view
+        """The view of the program (``_cleanup`` leaves one)."""
+        self.items = view.items
+        self.key = key
+        """The rank: ``_rank`` of the estimate and the lines, then the order
+        of generation."""
+        self.greedy = greedy
+        """Whether only the greedy rule chose its copies."""
+        self.signature = signature
+        self.done = False
+        """Whether no copy fits any more."""
+
+
+def _finish(
+    new: list[Item],
+    weights: dict[Label, float],
+    keep: set[int],
+    use_format: bool,
+    parsed: _Parsed,
+) -> tuple[_View, float, int, tuple[str, ...]]:
+    """Clean up a program just duplicated, in place: its view, its
+    ``_score`` and its signature. Successors are finished on threads
+    (``mist.parallel``): this touches nothing but ``new`` and ``parsed``."""
+    view = _cleanup(new, keep, use_format, parsed)
+    return (view, *_score(new, weights), _signature(view))
+
+
+def _beam(
+    items: list[Item],
+    limit: int,
+    weights: dict[Label, float],
+    keep: set[int],
+    use_format: bool,
+    width: int,
+    variants: bool = True,
+) -> float:
+    """Tail duplication as a beam search. Each state is a cleaned-up
+    program; its successors are the program with each of ``_selections``
+    duplicated (``_apply``), then cleaned up, all of them at once on
+    threads. The ``width`` best distinct ones by ``_score``, the estimated
+    instructions executed (which ``_apply`` keeps true), more lines first
+    on a tie (``_rank``), go on. The greedy
+    line of states always keeps its place, so the result never runs more
+    than greedy duplication's by the estimate; the best state seen is kept.
+    Copies are made in order and states are compared in order, so threads
+    never change the result. Returns the estimate of the program kept.
+    ``variants=False`` is greedy duplication alone."""
+    from mist.parallel import parallel_map
+
+    order = count()
+    parsed = _Parsed()
+    start = _View(items, parsed)
+    best = _State(
+        start, (*_rank(*_score(items, weights)), next(order)), True, _signature(start)
+    )
+    beam = [best]
+    for _ in repeat(None, BEAM_STEPS):
+        pool: list[_State] = []
+        made: list[tuple[list[Item], int, bool]] = []
+        for s in beam:
+            if s.done:
+                pool.append(s)
+                continue
+            view = s.view
+            room = limit - len(view.pos)
+            options = _selections(_candidates(view, weights), room)
+            if not variants:
+                options = options[:1]
+            if not options:
+                s.done = True
+                pool.append(s)
+                continue
+            for n, chosen in enumerate(options):
+                new = _apply(view, chosen, weights)
+                made.append((new, next(order), s.greedy and n == 0))
+        finished = parallel_map(
+            lambda m: _finish(m[0], weights, keep, use_format, parsed), made
+        )
+        for (_, n, greedy), (view, estimate, lines, sig) in zip(
+            made, finished, strict=True
+        ):
+            pool.append(_State(view, (*_rank(estimate, lines), n), greedy, sig))
+        pool.sort(key=lambda st: st.key)
+        kept: dict[tuple[str, ...], _State] = {}
+        for st in pool:
+            if st.signature in kept:
+                kept[st.signature].greedy |= st.greedy
+            else:
+                kept[st.signature] = st
+        unique = list(kept.values())
+        beam = unique[:width]
+        greedy = [st for st in unique if st.greedy][:1]
+        if greedy and greedy[0] not in beam:
+            beam[-1:] = greedy
+        best = min([best, *beam], key=lambda st: st.key)
+        if all(st.done for st in beam):
+            break
+    items[:] = best.items
+    return best.key[0]
+
+
 def optimize_mlog(
     items: list[Item],
     limit: int,
-    weights: dict[Label, int],
+    weights: dict[Label, float],
     duplicate: bool = True,
     keep: set[int] | None = None,
     use_format: bool = False,
-) -> None:
+    width: int = BEAM_WIDTH,
+) -> float:
     """Apply the rewrites above to ``items`` in place until none applies.
-    Tail duplication keeps the program within ``limit`` lines."""
-
-    def size() -> int:
-        return sum(1 for i in items if type(i) is not flow.LabelDef)
-
-    for _ in repeat(None, 10_000):
-        if (
-            _constant_ops(items)
-            | _constant_jumps(items)
-            | _unreachable(items, keep or set())
-        ):
-            continue
-        if _copy_propagation(items) | _dead(items):
-            continue
-        if (
-            _fuse(items)
-            or _jumps(items)
-            or _builtin_reads(items)
-            or _merge_prints(items, use_format)
-            or _merge_waits(items)
-        ):
-            continue
-        if duplicate and _duplicate(items, limit - size(), weights):
-            continue
-        return
+    Tail duplication keeps the program within ``limit`` lines, and which
+    jumps it replaces is chosen by a beam search ``width`` states wide
+    (``_beam``). Returns the estimate of the instructions the program runs
+    (``_score``)."""
+    if width < BEAM_MIN:
+        raise ValueError(f"the beam is at least {BEAM_MIN} states wide")
+    keep = keep or set()
+    _cleanup(items, keep, use_format)
+    if duplicate:
+        return _beam(items, limit, weights, keep, use_format, width)
+    return _score(items, weights)[0]

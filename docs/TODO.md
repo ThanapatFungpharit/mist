@@ -108,7 +108,12 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [x] Respect target limits from §6 (text/draw buffers, message block, unit binding). Warnings for draw loops without `drawflush` and for long constant text; unit binding by W5 (MINDUSTRY.md §6).
 - [x] Final validation and MLOG serialization.
 - [x] The `mist` command: `mist file.mist [-o out.mlog] [--memory cell1 …] [--stack bank1]`.
-- [x] Independent work on threads on free-threaded Python: speed levels past the first (DECISIONS.md V8).
+- [x] Tail duplication chosen by a beam search, 4 states wide (at least 3), in place of the fixed greedy order (CODEGEN.md G10).
+- [x] Independent work on threads on free-threaded Python: speed levels past the first, the two loop layouts, the beam's successors (DECISIONS.md V8).
+- [x] A frequency estimate that knows branches and constant trip counts, for tail duplication's beam search, the loop layout and the report (CODEGEN.md G11).
+- [x] Line weights that conserve flow through branches, rotated loop tests, jumps past settled branches and tail duplication, checked as invariants (CODEGEN.md G11).
+- [ ] A frequency estimate on the MLOG lines themselves: branch probabilities carried through the line rewrites (constant jumps, jump threading, unreachable and dead lines), so they keep the flow too, and a copy's fall-through known exactly (CODEGEN.md G11).
+- [ ] Better branch chances than even for branches that don't leave a loop: an oracle with exact trip counts gained nothing, so these, not trip counts, are what the estimate lacks (CODEGEN.md G11).
 
 ## 10. Standard Library / Mindustry Integration (§10)
 - [x] APIs for unit control, building control, item/liquid handling, radar/locate, displays, sensors, processor communication (MINDUSTRY.md).

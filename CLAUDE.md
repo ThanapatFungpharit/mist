@@ -1,6 +1,6 @@
 # Mist
 
-A compiler from Mist, a small statically typed language, to Mindustry Logic (MLOG). Python 3.14, managed with `uv`, no runtime dependencies.
+A compiler from Mist, a small statically typed language, to Mindustry Logic (MLOG). Python 3.14t (free-threaded), managed with `uv`, no runtime dependencies. Independent work (speed levels, loop layouts, the tail-duplication beam) runs on threads through `mist.parallel`, which falls back to serial when the GIL is on; combine results in a fixed order so the output never depends on thread timing.
 
 ## Commands
 
