@@ -234,20 +234,26 @@ def _recursive(program: Program) -> set[str]:
     return found
 
 
-def _local_arrays(f: Function) -> set[Array]:
+def _local_arrays(f: Function) -> list[Array]:
+    """The arrays ``f`` uses that aren't its parameters, in the order they
+    first appear. An ``Array`` hashes by identity, so a set of them, or a
+    sort by ``id``, would order them by address and change the program
+    from one run to the next."""
     params = {p for p in f.params if isinstance(p, Array)}
-    found: set[Array] = set()
+    found: dict[Array, None] = {}
     for i in _items(f):
         match i:
             case Elem(array=a):
-                found.add(a)
+                found[a] = None
             case CopyArray(dest=d, src=s):
-                found.update((d, s))
+                found.update(dict.fromkeys((d, s)))
             case Call(dests=dests, args=args):
-                found.update(a for a in [*dests, *args] if isinstance(a, Array))
+                found.update(
+                    dict.fromkeys(a for a in [*dests, *args] if isinstance(a, Array))
+                )
             case Return(values=values):
-                found.update(v for v in values if isinstance(v, Array))
-    return found - params
+                found.update(dict.fromkeys(v for v in values if isinstance(v, Array)))
+    return [a for a in found if a not in params]
 
 
 # M2: calls.
@@ -629,7 +635,7 @@ class _Selector:
         self.saved: set[Array] = set()
         for name in recursive:
             f = program.functions[name]
-            self.saved |= _local_arrays(f)
+            self.saved.update(_local_arrays(f))
             self.saved |= {p for p in f.params if isinstance(p, Array)}
 
     def collect(self) -> list[_Group]:
@@ -637,7 +643,7 @@ class _Selector:
         every: list[Array] = []
         for f in _functions(self.program):
             arrays = [p for p in f.params if isinstance(p, Array)]
-            arrays += sorted(_local_arrays(f), key=id)
+            arrays += _local_arrays(f)
             for a in arrays:
                 if a not in members:
                     members[a] = []
