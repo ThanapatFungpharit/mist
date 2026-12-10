@@ -55,21 +55,21 @@ class Liveness:
     live_in: dict[Block, set[Value]]
     """Values live on entry to a block, not counting its parameters."""
     live_out: dict[Block, set[Value]]
-    carriers: dict[Value, Value]
+    carriers: dict[Value, list[Value]]
 
 
-def _carriers(f: Function) -> dict[Value, Value]:
-    """For each element reference, the value MLOG reads when it is used: the
-    offset of an ``address`` or the key of a ``key``. A ``load`` or ``store``
-    keeps that value live."""
-    found: dict[Value, Value] = {}
+def _carriers(f: Function) -> dict[Value, list[Value]]:
+    """For each element reference, the values MLOG reads when it is used: the
+    offset of an ``address`` and the block holding it, if a value, or the key
+    of a ``key``. A ``load`` or ``store`` keeps those values live."""
+    found: dict[Value, list[Value]] = {}
     for b in f.blocks:
         for i in b.instrs:
             match i:
-                case Address(dest=d, offset=Value() as o):
-                    found[d] = o
+                case Address(dest=d, offset=o, block=block):
+                    found[d] = [x for x in (o, block) if isinstance(x, Value)]
                 case Key(dest=d, name=Value() as n):
-                    found[d] = n
+                    found[d] = [n]
     return found
 
 
@@ -94,7 +94,7 @@ def liveness(f: Function, dom: Dominators) -> Liveness:
     return Liveness(live_in, live_out, carriers)
 
 
-def _uses(x, carriers: dict[Value, Value]) -> list[Value]:
+def _uses(x, carriers: dict[Value, list[Value]]) -> list[Value]:
     found = []
     for u in x.uses():
         if not isinstance(u, Value):
@@ -102,7 +102,7 @@ def _uses(x, carriers: dict[Value, Value]) -> list[Value]:
         if _named(u):
             found.append(u)
         elif u in carriers:
-            found.append(carriers[u])
+            found.extend(carriers[u])
     return found
 
 
@@ -115,7 +115,9 @@ def _terminator_uses(b: Block) -> list[Value]:
     return _uses(t, {})  # return values
 
 
-def _live_before(b: Block, out: set[Value], carriers: dict[Value, Value]) -> set[Value]:
+def _live_before(
+    b: Block, out: set[Value], carriers: dict[Value, list[Value]]
+) -> set[Value]:
     live = set(out) | set(_terminator_uses(b))
     for i in reversed(b.instrs):
         live -= set(i.defs())
@@ -124,7 +126,7 @@ def _live_before(b: Block, out: set[Value], carriers: dict[Value, Value]) -> set
 
 
 def _live_after(
-    b: Block, out: set[Value], carriers: dict[Value, Value]
+    b: Block, out: set[Value], carriers: dict[Value, list[Value]]
 ) -> list[set[Value]]:
     """The values live just after each instruction of ``b``."""
     after: list[set[Value]] = []
@@ -154,6 +156,9 @@ def color(f: Function) -> dict[Value, int]:
     slot: dict[Value, int] = {}
     incoming: dict[Value, list[Value]] = {}
     outgoing: dict[Value, list[Value]] = {}
+    siblings: dict[Value, list[Value]] = {}
+    """For each argument, the other parameters of the edges it is passed on:
+    holding one of their slots would make the edge's copies a cycle."""
     for b in dom.rpo:
         t = b.terminator
         assert t is not None
@@ -162,6 +167,9 @@ def color(f: Function) -> dict[Value, int]:
                 if isinstance(a, Value):
                     incoming.setdefault(p, []).append(a)
                     outgoing.setdefault(a, []).append(p)
+                    siblings.setdefault(a, []).extend(
+                        q for q in e.target.params if q is not p
+                    )
 
     # Function parameters are all defined on entry.
     taken: set[int] = set()
@@ -174,12 +182,19 @@ def color(f: Function) -> dict[Value, int]:
         taken = {slot[v] for v in live.live_in[b] if v in slot}
         if b is f.entry:
             taken |= {slot[p] for p in f.params if isinstance(p, Value) and _named(p)}
-        for p in b.params:
-            if not _named(p):
-                continue
+        # Parameters whose preferred slot is free take it first, so that
+        # one with no free preference doesn't take a sibling's.
+        named = [p for p in b.params if _named(p)]
+        for p in named:
             prefer = [slot[a] for a in incoming.get(p, []) if a in slot]
-            slot[p] = _lowest(taken, prefer)
-            taken.add(slot[p])
+            free = [x for x in prefer if x not in taken]
+            if free:
+                slot[p] = free[0]
+                taken.add(slot[p])
+        for p in named:
+            if p not in slot:
+                slot[p] = _lowest(taken, [])
+                taken.add(slot[p])
         after_each = _live_after(b, live.live_out[b], live.carriers)
         for i, after in zip(b.instrs, after_each, strict=True):
             if isinstance(i, Mindustry) and i.name == "link":
@@ -194,7 +209,15 @@ def color(f: Function) -> dict[Value, int]:
                 held |= {slot[a] for a in i.args if isinstance(a, Value) and a in slot}
             for d in defs:
                 prefer = [slot[p] for p in outgoing.get(d, []) if p in slot]
-                slot[d] = _lowest(held, prefer)
+                if not any(x not in held for x in prefer):
+                    # Its parameter's slot is busy: don't take a slot that
+                    # another parameter of the same edge receives into, or
+                    # the copies would form a cycle (`t = x % y; (x, y) =
+                    # (y, t)` would swap through a temporary).
+                    avoid = {slot[q] for q in siblings.get(d, []) if q in slot}
+                    slot[d] = _lowest(held | avoid, [])
+                else:
+                    slot[d] = _lowest(held, prefer)
                 held.add(slot[d])
     return slot
 
