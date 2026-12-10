@@ -284,6 +284,7 @@ A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding comp
 ## 11. Diagnostics and implementation notes
 
 **Decision S15: report every error.** The checker reports all errors it finds, sorted by position, each with a span and a message. An expression whose type can't be determined gets an internal error type. That type is compatible with everything, so one mistake doesn't cascade into many. There are no warnings in v1.
+- The command line prints each error as rustc does: `error: message`, then ` --> file:line:column`, then the source line with the span underlined by carets (to the end of its first line), and closes with `error: aborting due to N previous errors`. It colors them when standard error is a terminal and `NO_COLOR` is unset (`--color` overrides). Errors with no span, such as a program too large for a processor, print the header line alone (`mist.diagnostics`).
 
 **Decision S19: `null` for `Unit` and `Building`.** A unit or building reference can be absent at run time: a unit that died, `@unit` before any bind, a `radar` miss. So `Unit` and `Building` hold `null`, and no other type does.
 - `null` is a literal. It fits `Unit` and `Building` only: `let a: Unit = null;`, `a = null;`, passing it as an argument. `let x = null;` is an error because it names no type.
@@ -315,7 +316,7 @@ A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding comp
 | S12 | Copy vs move                | Scalars, `str`, enums, content and run-time references copy; structs and arrays move |
 | S13 | Built-ins                   | `print`, `idiv` |
 | S14 | `match`                     | Exhaustive; duplicate or unreachable arms are errors |
-| S15 | Diagnostics                 | All errors, sorted by position, with cascades suppressed |
+| S15 | Diagnostics                 | All errors, sorted by position, with cascades suppressed; rendered rustc-style |
 | S19 | `null`                      | Literal for `Unit` and `Building` only; `let mut a: Unit;` starts as `null`; `==`/`!=` against `null` allowed |
 | S16 | `public`                    | Accepted, no effect until modules exist |
 | S17 | Iterated arrays             | `for x in a` reads `a` in place, without a copy; changing `a` in the loop is an error |

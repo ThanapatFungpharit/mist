@@ -538,7 +538,15 @@ def test_cli_reports_errors(tmp_path, capsys):
     source.write_text("let x = 1\nprint(x);")  # a syntax error: no traceback
     assert main([str(source)]) == 1
     err = capsys.readouterr().err
-    assert err == "mist: 2:1: expected ';' after the statement, found 'print'\n"
+    assert err == (
+        "error: expected ';' after the statement, found 'print'\n"
+        f" --> {source}:2:1\n"
+        "  |\n"
+        "2 | print(x);\n"
+        "  | ^^^^^\n"
+        "\n"
+        "error: aborting due to 1 previous error\n"
+    )
 
 
 FILLS = (

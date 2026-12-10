@@ -1228,10 +1228,12 @@ def _mark_effects(program: Program) -> None:
 
 
 def lower_source(source: str) -> Program:
-    """Parse, check and lower Mist source. Raise ``ValueError`` on errors."""
+    """Parse, check and lower Mist source. Raise ``SourceErrors`` (a
+    ``ValueError``) when the checker finds errors."""
+    from mist.diagnostics import SourceErrors
     from mist.semantics import check_source
 
     analysis = check_source(source)
     if not analysis.ok:
-        raise ValueError("\n".join(str(e) for e in analysis.errors))
+        raise SourceErrors([(e.message, e.span) for e in analysis.errors])
     return lower(analysis)
