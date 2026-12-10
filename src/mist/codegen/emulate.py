@@ -12,8 +12,9 @@ from __future__ import annotations
 import math
 import re
 
-from mist.ir.interp import Outcome, _num, evaluate, mlog_text
+from mist.ir.interp import Outcome, _num, evaluate, mlog_text, rand_stand_in
 from mist.ir.nodes import OpKind
+from mist.numbers import game_value
 from mist.world import World, tokens
 
 _NUMBER = re.compile(r"-?\d+(\.\d+)?")
@@ -23,7 +24,12 @@ _STRING_ESCAPES = {"n": "\n", '"': '"', "\\": "\\"}
 
 
 def _unescape(s: str) -> str:
-    return re.sub(r"\\(.)", lambda m: _STRING_ESCAPES.get(m[1], m[1]), s[1:-1])
+    def escape(m: re.Match[str]) -> str:
+        if m[1].startswith("u"):
+            return chr(int(m[1][1:], 16))
+        return _STRING_ESCAPES.get(m[1], m[1])
+
+    return re.sub(r"\\(u[0-9a-fA-F]{4}|.)", escape, s[1:-1])
 
 
 class Emulator:
@@ -40,7 +46,11 @@ class Emulator:
         """A jump to line 0 starts a new run (``Output.restarts_at_zero``)."""
         self.lines = [tokens(x) for x in text.splitlines() if x.strip()]
         self.content = content or {}
-        self.builtins = builtins or {}
+        # The game's @<category>Count: the size of each lookup table.
+        self.builtins: dict[str, object] = {
+            f"{c}Count": float(len(names)) for c, names in self.content.items()
+        }
+        self.builtins.update(builtins or {})
         self.keeps_null = keeps_null
         # A variable exists only if its name appears in the program (DOCS §5.5).
         self.exists = {t for line in self.lines for t in line[1:]}
@@ -48,12 +58,18 @@ class Emulator:
         self.world = World(keeps_null)
         self.world.block = block
         self.printed: list[str] = []
+        self.flushed = 0
+        """The first entry of ``printed`` still in the text buffer."""
+        self.executed = 0
+        """The instructions run so far: the dynamic instruction count
+        (DOCS §8.1)."""
 
     def value(self, token: str) -> object:
         if token.startswith('"'):
             return _unescape(token)
         if _NUMBER.fullmatch(token) and abs(float(token)) < 2.0**63:
-            return float(token)
+            read = game_value(token)  # as the game reads it (mist.numbers)
+            return read if read is not None else float(token)
         match token:
             case "null":
                 return None
@@ -97,6 +113,7 @@ class Emulator:
                 return Outcome(self.printed, "timeout", self.world.log)
             line = self.lines[self.counter]
             self.counter += 1
+            self.executed += 1
             ending = self.execute(line)
             if ending == "end" and runs > 1:
                 runs -= 1
@@ -111,6 +128,8 @@ class Emulator:
                 self.set(t[1], v(t[2]))
                 if t[1] == "@counter" and self.counter == 0 and self.restarts_at_zero:
                     return "end"
+            case "op" if t[1] == "rand":
+                self.set(t[2], rand_stand_in(v(t[3])))
             case "op":
                 args = [v(x) for x in t[3:]]
                 kind = OpKind(t[1])
@@ -126,12 +145,32 @@ class Emulator:
                     self.counter = target
                     if target == 0 and self.restarts_at_zero:
                         return "end"
+            case "select":
+                # SelectI: result = op.test(comp0, comp1) ? a : b.
+                taken = evaluate(OpKind(t[2]), [v(t[3]), v(t[4])])
+                self.set(t[1], v(t[5]) if taken else v(t[6]))
             case "print":
                 self.printed.append(mlog_text(v(t[1])))
+            case "format":
+                self.format(mlog_text(v(t[1])))
+            case "printflush":
+                self.flushed = len(self.printed)
+                self.world.execute(t, v, self.set)
             case "end":
                 return "end"
             case "stop":
                 return "stop"
+            case "read" if t[2].startswith('"'):
+                # ReadI on a string: the character code; NaN out of range,
+                # which leaves @counter as it is (falls through).
+                text = _unescape(t[2])
+                k = math.trunc(_num(v(t[3])))
+                code = float(ord(text[k])) if 0 <= k < len(text) else None
+                if t[1] == "@counter":
+                    if code is not None:
+                        self.counter = int(code)
+                else:
+                    self.set(t[1], code)
             case "read" if t[2] == "@this":
                 self.set(t[1], self.read_self(v(t[3])))
             case "write" if t[2] == "@this":
@@ -145,6 +184,21 @@ class Emulator:
             case _:
                 raise AssertionError(f"the emulator can't run {' '.join(t)!r}")
         return None
+
+    def format(self, text: str) -> None:
+        """FormatI: replace the first placeholder with the lowest number,
+        ``{0}`` to ``{9}``, in the text buffer."""
+        best: tuple[int, int, int] | None = None
+        for k in range(self.flushed, len(self.printed)):
+            for m in re.finditer(r"\{([0-9])\}", self.printed[k]):
+                key = (int(m[1]), k, m.start())
+                if best is None or key[0] < best[0]:
+                    best = key
+        if best is None:
+            return
+        _, k, at = best
+        s = self.printed[k]
+        self.printed[k] = s[:at] + text + s[at + 3 :]
 
     def read_self(self, address: object) -> object:
         if isinstance(address, str) and address in self.exists:
