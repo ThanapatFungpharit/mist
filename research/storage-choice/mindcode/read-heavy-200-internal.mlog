@@ -1,0 +1,417 @@
+set :i 0
+op mul *tmp0 :i :i
+op mod *tmp1 *tmp0 97
+lookup block *tmp4 :i
+sensor .a*elem *tmp4 @name
+write *tmp1 @this .a*elem
+op add :i :i 1
+jump 1 lessThan :i 200
+set :s 0
+set :k 0
+op mul *tmp2 :k 17
+op mod *tmp3 *tmp2 200
+read @counter "ƛƙƗƕƓƑƏƍƋƉƇƅƃƁſŽŻŹŷŵųűůŭūũŧťţšşŝśřŗŕœőŏōŋŉŇŅŃŁĿĽĻĹķĵĳıįĭīĩħĥģġğĝěęėĕēđďčċĉćąăāÿýûù÷õóñïíëéçåãáßÝÛÙ×ÕÓÑÏÍËÉÇÅÃÁ¿½»¹·µ³±¯­«©§¥£¡\u007f}{ywusqomkigeca_][YWUSQOMKIGECA?=;97531/-+)'%#!\u001f\u001d\u001b\u0019\u0017\u0015\u0013\u0011\u000f\u000d" *tmp3
+op add :s :s small-deconstructor        # Origin: 12, keys: 199
+jump 412 always 0 0
+op add :s :s titan                      # Origin: 12, keys: 198
+jump 412 always 0 0
+op add :s :s regen-projector            # Origin: 12, keys: 197
+jump 412 always 0 0
+op add :s :s pyrolysis-generator        # Origin: 12, keys: 196
+jump 412 always 0 0
+op add :s :s chemical-combustion-chamber # Origin: 12, keys: 195
+jump 412 always 0 0
+op add :s :s unit-cargo-unload-point    # Origin: 12, keys: 194
+jump 412 always 0 0
+op add :s :s unit-cargo-loader          # Origin: 12, keys: 193
+jump 412 always 0 0
+op add :s :s atmospheric-concentrator   # Origin: 12, keys: 192
+jump 412 always 0 0
+op add :s :s reinforced-vault           # Origin: 12, keys: 191
+jump 412 always 0 0
+op add :s :s reinforced-container       # Origin: 12, keys: 190
+jump 412 always 0 0
+op add :s :s sublimate                  # Origin: 12, keys: 189
+jump 412 always 0 0
+op add :s :s phase-synthesizer          # Origin: 12, keys: 188
+jump 412 always 0 0
+op add :s :s slag-incinerator           # Origin: 12, keys: 187
+jump 412 always 0 0
+op add :s :s electric-heater            # Origin: 12, keys: 186
+jump 412 always 0 0
+op add :s :s slag-centrifuge            # Origin: 12, keys: 185
+jump 412 always 0 0
+op add :s :s cyanogen-synthesizer       # Origin: 12, keys: 184
+jump 412 always 0 0
+op add :s :s large-plasma-bore          # Origin: 12, keys: 183
+jump 412 always 0 0
+op add :s :s overflow-duct              # Origin: 12, keys: 182
+jump 412 always 0 0
+op add :s :s surge-crucible             # Origin: 12, keys: 181
+jump 412 always 0 0
+op add :s :s surge-smelter              # Origin: 12, keys: 180
+jump 412 always 0 0
+op add :s :s oxidation-chamber          # Origin: 12, keys: 179
+jump 412 always 0 0
+op add :s :s electrolyzer               # Origin: 12, keys: 178
+jump 412 always 0 0
+op add :s :s reinforced-pump            # Origin: 12, keys: 177
+jump 412 always 0 0
+op add :s :s impulse-pump               # Origin: 12, keys: 176
+jump 412 always 0 0
+op add :s :s heat-reactor               # Origin: 12, keys: 175
+jump 412 always 0 0
+op add :s :s core-acropolis             # Origin: 12, keys: 174
+jump 412 always 0 0
+op add :s :s core-citadel               # Origin: 12, keys: 173
+jump 412 always 0 0
+op add :s :s reinforced-bridge-conduit  # Origin: 12, keys: 172
+jump 412 always 0 0
+op add :s :s reinforced-liquid-tank     # Origin: 12, keys: 171
+jump 412 always 0 0
+op add :s :s reinforced-liquid-container # Origin: 12, keys: 170
+jump 412 always 0 0
+op add :s :s reinforced-liquid-router   # Origin: 12, keys: 169
+jump 412 always 0 0
+op add :s :s reinforced-conduit         # Origin: 12, keys: 168
+jump 412 always 0 0
+op add :s :s surge-router               # Origin: 12, keys: 167
+jump 412 always 0 0
+op add :s :s duct-unloader              # Origin: 12, keys: 166
+jump 412 always 0 0
+op add :s :s surge-conveyor             # Origin: 12, keys: 165
+jump 412 always 0 0
+op add :s :s carbide-crucible           # Origin: 12, keys: 164
+jump 412 always 0 0
+op add :s :s impact-drill               # Origin: 12, keys: 163
+jump 412 always 0 0
+op add :s :s build-tower                # Origin: 12, keys: 162
+jump 412 always 0 0
+op add :s :s beam-tower                 # Origin: 12, keys: 161
+jump 412 always 0 0
+op add :s :s beam-node                  # Origin: 12, keys: 160
+jump 412 always 0 0
+op add :s :s turbine-condenser          # Origin: 12, keys: 159
+jump 412 always 0 0
+op add :s :s core-bastion               # Origin: 12, keys: 158
+jump 412 always 0 0
+op add :s :s breach                     # Origin: 12, keys: 157
+jump 412 always 0 0
+op add :s :s reinforced-liquid-junction # Origin: 12, keys: 156
+jump 412 always 0 0
+op add :s :s plasma-bore                # Origin: 12, keys: 155
+jump 412 always 0 0
+op add :s :s cliff-crusher              # Origin: 12, keys: 154
+jump 412 always 0 0
+op add :s :s silicon-arc-furnace        # Origin: 12, keys: 153
+jump 412 always 0 0
+op add :s :s payload-unloader           # Origin: 12, keys: 152
+jump 412 always 0 0
+op add :s :s payload-loader             # Origin: 12, keys: 151
+jump 412 always 0 0
+op add :s :s large-constructor          # Origin: 12, keys: 150
+jump 412 always 0 0
+op add :s :s thruster                   # Origin: 12, keys: 149
+jump 412 always 0 0
+op add :s :s constructor                # Origin: 12, keys: 148
+jump 412 always 0 0
+op add :s :s deconstructor              # Origin: 12, keys: 147
+jump 412 always 0 0
+op add :s :s liquid-container           # Origin: 12, keys: 146
+jump 412 always 0 0
+op add :s :s large-logic-display        # Origin: 12, keys: 145
+jump 412 always 0 0
+op add :s :s logic-display              # Origin: 12, keys: 144
+jump 412 always 0 0
+op add :s :s memory-bank                # Origin: 12, keys: 143
+jump 412 always 0 0
+op add :s :s memory-cell                # Origin: 12, keys: 142
+jump 412 always 0 0
+op add :s :s hyper-processor            # Origin: 12, keys: 141
+jump 412 always 0 0
+op add :s :s logic-processor            # Origin: 12, keys: 140
+jump 412 always 0 0
+op add :s :s micro-processor            # Origin: 12, keys: 139
+jump 412 always 0 0
+op add :s :s switch                     # Origin: 12, keys: 138
+jump 412 always 0 0
+op add :s :s message                    # Origin: 12, keys: 137
+jump 412 always 0 0
+op add :s :s interplanetary-accelerator # Origin: 12, keys: 136
+jump 412 always 0 0
+op add :s :s launch-pad                 # Origin: 12, keys: 135
+jump 412 always 0 0
+op add :s :s illuminator                # Origin: 12, keys: 134
+jump 412 always 0 0
+op add :s :s payload-source             # Origin: 12, keys: 133
+jump 412 always 0 0
+op add :s :s payload-void               # Origin: 12, keys: 132
+jump 412 always 0 0
+op add :s :s liquid-void                # Origin: 12, keys: 131
+jump 412 always 0 0
+op add :s :s liquid-source              # Origin: 12, keys: 130
+jump 412 always 0 0
+op add :s :s item-void                  # Origin: 12, keys: 129
+jump 412 always 0 0
+op add :s :s item-source                # Origin: 12, keys: 128
+jump 412 always 0 0
+op add :s :s power-void                 # Origin: 12, keys: 127
+jump 412 always 0 0
+op add :s :s power-source               # Origin: 12, keys: 126
+jump 412 always 0 0
+op add :s :s payload-router             # Origin: 12, keys: 125
+jump 412 always 0 0
+op add :s :s payload-conveyor           # Origin: 12, keys: 124
+jump 412 always 0 0
+op add :s :s repair-turret              # Origin: 12, keys: 123
+jump 412 always 0 0
+op add :s :s repair-point               # Origin: 12, keys: 122
+jump 412 always 0 0
+op add :s :s tetrative-reconstructor    # Origin: 12, keys: 121
+jump 412 always 0 0
+op add :s :s exponential-reconstructor  # Origin: 12, keys: 120
+jump 412 always 0 0
+op add :s :s multiplicative-reconstructor # Origin: 12, keys: 119
+jump 412 always 0 0
+op add :s :s additive-reconstructor     # Origin: 12, keys: 118
+jump 412 always 0 0
+op add :s :s naval-factory              # Origin: 12, keys: 117
+jump 412 always 0 0
+op add :s :s air-factory                # Origin: 12, keys: 116
+jump 412 always 0 0
+op add :s :s ground-factory             # Origin: 12, keys: 115
+jump 412 always 0 0
+op add :s :s command-center             # Origin: 12, keys: 114
+jump 412 always 0 0
+op add :s :s meltdown                   # Origin: 12, keys: 113
+jump 412 always 0 0
+op add :s :s spectre                    # Origin: 12, keys: 112
+jump 412 always 0 0
+op add :s :s foreshadow                 # Origin: 12, keys: 111
+jump 412 always 0 0
+op add :s :s cyclone                    # Origin: 12, keys: 110
+jump 412 always 0 0
+op add :s :s ripple                     # Origin: 12, keys: 109
+jump 412 always 0 0
+op add :s :s fuse                       # Origin: 12, keys: 108
+jump 412 always 0 0
+op add :s :s tsunami                    # Origin: 12, keys: 107
+jump 412 always 0 0
+op add :s :s segment                    # Origin: 12, keys: 106
+jump 412 always 0 0
+op add :s :s salvo                      # Origin: 12, keys: 105
+jump 412 always 0 0
+op add :s :s swarmer                    # Origin: 12, keys: 104
+jump 412 always 0 0
+op add :s :s parallax                   # Origin: 12, keys: 103
+jump 412 always 0 0
+op add :s :s arc                        # Origin: 12, keys: 102
+jump 412 always 0 0
+op add :s :s lancer                     # Origin: 12, keys: 101
+jump 412 always 0 0
+op add :s :s wave                       # Origin: 12, keys: 100
+jump 412 always 0 0
+op add :s :s hail                       # Origin: 12, keys: 99
+jump 412 always 0 0
+op add :s :s scorch                     # Origin: 12, keys: 98
+jump 412 always 0 0
+op add :s :s scatter                    # Origin: 12, keys: 97
+jump 412 always 0 0
+op add :s :s duo                        # Origin: 12, keys: 96
+jump 412 always 0 0
+op add :s :s unloader                   # Origin: 12, keys: 95
+jump 412 always 0 0
+op add :s :s container                  # Origin: 12, keys: 94
+jump 412 always 0 0
+op add :s :s vault                      # Origin: 12, keys: 93
+jump 412 always 0 0
+op add :s :s core-nucleus               # Origin: 12, keys: 92
+jump 412 always 0 0
+op add :s :s core-foundation            # Origin: 12, keys: 91
+jump 412 always 0 0
+op add :s :s core-shard                 # Origin: 12, keys: 90
+jump 412 always 0 0
+op add :s :s oil-extractor              # Origin: 12, keys: 89
+jump 412 always 0 0
+op add :s :s cultivator                 # Origin: 12, keys: 88
+jump 412 always 0 0
+op add :s :s water-extractor            # Origin: 12, keys: 87
+jump 412 always 0 0
+op add :s :s blast-drill                # Origin: 12, keys: 86
+jump 412 always 0 0
+op add :s :s laser-drill                # Origin: 12, keys: 85
+jump 412 always 0 0
+op add :s :s pneumatic-drill            # Origin: 12, keys: 84
+jump 412 always 0 0
+op add :s :s mechanical-drill           # Origin: 12, keys: 83
+jump 412 always 0 0
+op add :s :s impact-reactor             # Origin: 12, keys: 82
+jump 412 always 0 0
+op add :s :s thorium-reactor            # Origin: 12, keys: 81
+jump 412 always 0 0
+op add :s :s solar-panel-large          # Origin: 12, keys: 80
+jump 412 always 0 0
+op add :s :s solar-panel                # Origin: 12, keys: 79
+jump 412 always 0 0
+op add :s :s rtg-generator              # Origin: 12, keys: 78
+jump 412 always 0 0
+op add :s :s differential-generator     # Origin: 12, keys: 77
+jump 412 always 0 0
+op add :s :s steam-generator            # Origin: 12, keys: 76
+jump 412 always 0 0
+op add :s :s thermal-generator          # Origin: 12, keys: 75
+jump 412 always 0 0
+op add :s :s combustion-generator       # Origin: 12, keys: 74
+jump 412 always 0 0
+op add :s :s battery-large              # Origin: 12, keys: 73
+jump 412 always 0 0
+op add :s :s battery                    # Origin: 12, keys: 72
+jump 412 always 0 0
+op add :s :s diode                      # Origin: 12, keys: 71
+jump 412 always 0 0
+op add :s :s surge-tower                # Origin: 12, keys: 70
+jump 412 always 0 0
+op add :s :s power-node-large           # Origin: 12, keys: 69
+jump 412 always 0 0
+op add :s :s power-node                 # Origin: 12, keys: 68
+jump 412 always 0 0
+op add :s :s phase-conduit              # Origin: 12, keys: 67
+jump 412 always 0 0
+op add :s :s bridge-conduit             # Origin: 12, keys: 66
+jump 412 always 0 0
+op add :s :s liquid-junction            # Origin: 12, keys: 65
+jump 412 always 0 0
+op add :s :s liquid-tank                # Origin: 12, keys: 64
+jump 412 always 0 0
+op add :s :s liquid-router              # Origin: 12, keys: 63
+jump 412 always 0 0
+op add :s :s plated-conduit             # Origin: 12, keys: 62
+jump 412 always 0 0
+op add :s :s pulse-conduit              # Origin: 12, keys: 61
+jump 412 always 0 0
+op add :s :s conduit                    # Origin: 12, keys: 60
+jump 412 always 0 0
+op add :s :s rotary-pump                # Origin: 12, keys: 59
+jump 412 always 0 0
+op add :s :s mechanical-pump            # Origin: 12, keys: 58
+jump 412 always 0 0
+op add :s :s duct-bridge                # Origin: 12, keys: 57
+jump 412 always 0 0
+op add :s :s duct-router                # Origin: 12, keys: 56
+jump 412 always 0 0
+op add :s :s duct                       # Origin: 12, keys: 55
+jump 412 always 0 0
+op add :s :s mass-driver                # Origin: 12, keys: 54
+jump 412 always 0 0
+op add :s :s underflow-gate             # Origin: 12, keys: 53
+jump 412 always 0 0
+op add :s :s overflow-gate              # Origin: 12, keys: 52
+jump 412 always 0 0
+op add :s :s distributor                # Origin: 12, keys: 51
+jump 412 always 0 0
+op add :s :s router                     # Origin: 12, keys: 50
+jump 412 always 0 0
+op add :s :s inverted-sorter            # Origin: 12, keys: 49
+jump 412 always 0 0
+op add :s :s sorter                     # Origin: 12, keys: 48
+jump 412 always 0 0
+op add :s :s phase-conveyor             # Origin: 12, keys: 47
+jump 412 always 0 0
+op add :s :s bridge-conveyor            # Origin: 12, keys: 46
+jump 412 always 0 0
+op add :s :s junction                   # Origin: 12, keys: 45
+jump 412 always 0 0
+op add :s :s armored-conveyor           # Origin: 12, keys: 44
+jump 412 always 0 0
+op add :s :s plastanium-conveyor        # Origin: 12, keys: 43
+jump 412 always 0 0
+op add :s :s titanium-conveyor          # Origin: 12, keys: 42
+jump 412 always 0 0
+op add :s :s conveyor                   # Origin: 12, keys: 41
+jump 412 always 0 0
+op add :s :s shock-mine                 # Origin: 12, keys: 40
+jump 412 always 0 0
+op add :s :s force-projector            # Origin: 12, keys: 39
+jump 412 always 0 0
+op add :s :s overdrive-dome             # Origin: 12, keys: 38
+jump 412 always 0 0
+op add :s :s overdrive-projector        # Origin: 12, keys: 37
+jump 412 always 0 0
+op add :s :s mend-projector             # Origin: 12, keys: 36
+jump 412 always 0 0
+op add :s :s mender                     # Origin: 12, keys: 35
+jump 412 always 0 0
+op add :s :s scrap-wall-gigantic        # Origin: 12, keys: 34
+jump 412 always 0 0
+op add :s :s scrap-wall-huge            # Origin: 12, keys: 33
+jump 412 always 0 0
+op add :s :s scrap-wall-large           # Origin: 12, keys: 32
+jump 412 always 0 0
+op add :s :s scrap-wall                 # Origin: 12, keys: 31
+jump 412 always 0 0
+op add :s :s door-large                 # Origin: 12, keys: 30
+jump 412 always 0 0
+op add :s :s door                       # Origin: 12, keys: 29
+jump 412 always 0 0
+op add :s :s surge-wall-large           # Origin: 12, keys: 28
+jump 412 always 0 0
+op add :s :s surge-wall                 # Origin: 12, keys: 27
+jump 412 always 0 0
+op add :s :s phase-wall-large           # Origin: 12, keys: 26
+jump 412 always 0 0
+op add :s :s phase-wall                 # Origin: 12, keys: 25
+jump 412 always 0 0
+op add :s :s thorium-wall-large         # Origin: 12, keys: 24
+jump 412 always 0 0
+op add :s :s thorium-wall               # Origin: 12, keys: 23
+jump 412 always 0 0
+op add :s :s plastanium-wall-large      # Origin: 12, keys: 22
+jump 412 always 0 0
+op add :s :s plastanium-wall            # Origin: 12, keys: 21
+jump 412 always 0 0
+op add :s :s titanium-wall-large        # Origin: 12, keys: 20
+jump 412 always 0 0
+op add :s :s titanium-wall              # Origin: 12, keys: 19
+jump 412 always 0 0
+op add :s :s copper-wall-large          # Origin: 12, keys: 18
+jump 412 always 0 0
+op add :s :s copper-wall                # Origin: 12, keys: 17
+jump 412 always 0 0
+op add :s :s incinerator                # Origin: 12, keys: 16
+jump 412 always 0 0
+op add :s :s coal-centrifuge            # Origin: 12, keys: 15
+jump 412 always 0 0
+op add :s :s pulverizer                 # Origin: 12, keys: 14
+jump 412 always 0 0
+op add :s :s spore-press                # Origin: 12, keys: 13
+jump 412 always 0 0
+op add :s :s disassembler               # Origin: 12, keys: 12
+jump 412 always 0 0
+op add :s :s separator                  # Origin: 12, keys: 11
+jump 412 always 0 0
+op add :s :s melter                     # Origin: 12, keys: 10
+jump 412 always 0 0
+op add :s :s blast-mixer                # Origin: 12, keys: 9
+jump 412 always 0 0
+op add :s :s pyratite-mixer             # Origin: 12, keys: 8
+jump 412 always 0 0
+op add :s :s cryofluid-mixer            # Origin: 12, keys: 7
+jump 412 always 0 0
+op add :s :s phase-weaver               # Origin: 12, keys: 6
+jump 412 always 0 0
+op add :s :s plastanium-compressor      # Origin: 12, keys: 5
+jump 412 always 0 0
+op add :s :s kiln                       # Origin: 12, keys: 4
+jump 412 always 0 0
+op add :s :s silicon-crucible           # Origin: 12, keys: 3
+jump 412 always 0 0
+op add :s :s silicon-smelter            # Origin: 12, keys: 2
+jump 412 always 0 0
+op add :s :s multi-press                # Origin: 12, keys: 1
+jump 412 always 0 0
+op add :s :s graphite-press             # Origin: 12, keys: 0
+op add :k :k 1
+jump 10 lessThan :k 5000
+print :s
+printflush message1
+

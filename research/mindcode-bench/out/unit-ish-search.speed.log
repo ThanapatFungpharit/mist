@@ -1,0 +1,17 @@
+Automatically added missing 'printflush(message1);' call to the end of the program.
+    24 instructions before optimizations.
+     3 instructions eliminated by Temp Variables Elimination (7 iterations).
+     1 instruction eliminated by Jump Normalization (6 iterations).
+     1 instruction eliminated by Single Step Elimination (7 iterations).
+     1 instruction modified by Data Flow Optimization (5 iterations).
+       1 loop condition was partially rotated.
+     1 instruction eliminated by Print Merging.
+    18 instructions after optimizations.
+
+Code size and number of instantiations by function:
+  Size  Times  AvgSize  Function
+    18     1x     18.0  <no function>
+
+
+Emulator output (16,011 steps, 133.43 sec):
+133 65524 65008936

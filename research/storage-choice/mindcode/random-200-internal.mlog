@@ -1,0 +1,823 @@
+set :i 0
+lookup block *tmp5 :i
+sensor .a*elem *tmp5 @name
+write 0 @this .a*elem
+op add :i :i 1
+jump 1 lessThan :i 200
+set :x 7
+set :k 0
+op mul *tmp0 :x 1103
+op add *tmp1 *tmp0 12345
+op mod :x *tmp1 200
+read @counter "ƚƘƖƔƒƐƎƌƊƈƆƄƂƀžżźŸŶŴŲŰŮŬŪŨŦŤŢŠŞŜŚŘŖŔŒŐŎŌŊňņńłŀľļĺĸĶĴĲİĮĬĪĨĦĤĢĠĞĜĚĘĖĔĒĐĎČĊĈĆĄĂĀþüúøöôòðîìêèæäâàÞÜÚØÖÔÒÐÎÌÊÈÆÄÂÀ¾¼º¸¶´²°®¬ª¨¦¤¢ ~|zxvtrpnljhfdb`^\\ZXVTRPNLJHFDB@><:86420.,*(&$\" \u001e\u001c\u001a\u0018\u0016\u0014\u0012\u0010\u000e\u000c" :x
+op add small-deconstructor small-deconstructor 1 # Origin: 11, keys: 199
+jump 411 always 0 0
+op add titan titan 1                    # Origin: 11, keys: 198
+jump 411 always 0 0
+op add regen-projector regen-projector 1 # Origin: 11, keys: 197
+jump 411 always 0 0
+op add pyrolysis-generator pyrolysis-generator 1 # Origin: 11, keys: 196
+jump 411 always 0 0
+op add chemical-combustion-chamber chemical-combustion-chamber 1 # Origin: 11, keys: 195
+jump 411 always 0 0
+op add unit-cargo-unload-point unit-cargo-unload-point 1 # Origin: 11, keys: 194
+jump 411 always 0 0
+op add unit-cargo-loader unit-cargo-loader 1 # Origin: 11, keys: 193
+jump 411 always 0 0
+op add atmospheric-concentrator atmospheric-concentrator 1 # Origin: 11, keys: 192
+jump 411 always 0 0
+op add reinforced-vault reinforced-vault 1 # Origin: 11, keys: 191
+jump 411 always 0 0
+op add reinforced-container reinforced-container 1 # Origin: 11, keys: 190
+jump 411 always 0 0
+op add sublimate sublimate 1            # Origin: 11, keys: 189
+jump 411 always 0 0
+op add phase-synthesizer phase-synthesizer 1 # Origin: 11, keys: 188
+jump 411 always 0 0
+op add slag-incinerator slag-incinerator 1 # Origin: 11, keys: 187
+jump 411 always 0 0
+op add electric-heater electric-heater 1 # Origin: 11, keys: 186
+jump 411 always 0 0
+op add slag-centrifuge slag-centrifuge 1 # Origin: 11, keys: 185
+jump 411 always 0 0
+op add cyanogen-synthesizer cyanogen-synthesizer 1 # Origin: 11, keys: 184
+jump 411 always 0 0
+op add large-plasma-bore large-plasma-bore 1 # Origin: 11, keys: 183
+jump 411 always 0 0
+op add overflow-duct overflow-duct 1    # Origin: 11, keys: 182
+jump 411 always 0 0
+op add surge-crucible surge-crucible 1  # Origin: 11, keys: 181
+jump 411 always 0 0
+op add surge-smelter surge-smelter 1    # Origin: 11, keys: 180
+jump 411 always 0 0
+op add oxidation-chamber oxidation-chamber 1 # Origin: 11, keys: 179
+jump 411 always 0 0
+op add electrolyzer electrolyzer 1      # Origin: 11, keys: 178
+jump 411 always 0 0
+op add reinforced-pump reinforced-pump 1 # Origin: 11, keys: 177
+jump 411 always 0 0
+op add impulse-pump impulse-pump 1      # Origin: 11, keys: 176
+jump 411 always 0 0
+op add heat-reactor heat-reactor 1      # Origin: 11, keys: 175
+jump 411 always 0 0
+op add core-acropolis core-acropolis 1  # Origin: 11, keys: 174
+jump 411 always 0 0
+op add core-citadel core-citadel 1      # Origin: 11, keys: 173
+jump 411 always 0 0
+op add reinforced-bridge-conduit reinforced-bridge-conduit 1 # Origin: 11, keys: 172
+jump 411 always 0 0
+op add reinforced-liquid-tank reinforced-liquid-tank 1 # Origin: 11, keys: 171
+jump 411 always 0 0
+op add reinforced-liquid-container reinforced-liquid-container 1 # Origin: 11, keys: 170
+jump 411 always 0 0
+op add reinforced-liquid-router reinforced-liquid-router 1 # Origin: 11, keys: 169
+jump 411 always 0 0
+op add reinforced-conduit reinforced-conduit 1 # Origin: 11, keys: 168
+jump 411 always 0 0
+op add surge-router surge-router 1      # Origin: 11, keys: 167
+jump 411 always 0 0
+op add duct-unloader duct-unloader 1    # Origin: 11, keys: 166
+jump 411 always 0 0
+op add surge-conveyor surge-conveyor 1  # Origin: 11, keys: 165
+jump 411 always 0 0
+op add carbide-crucible carbide-crucible 1 # Origin: 11, keys: 164
+jump 411 always 0 0
+op add impact-drill impact-drill 1      # Origin: 11, keys: 163
+jump 411 always 0 0
+op add build-tower build-tower 1        # Origin: 11, keys: 162
+jump 411 always 0 0
+op add beam-tower beam-tower 1          # Origin: 11, keys: 161
+jump 411 always 0 0
+op add beam-node beam-node 1            # Origin: 11, keys: 160
+jump 411 always 0 0
+op add turbine-condenser turbine-condenser 1 # Origin: 11, keys: 159
+jump 411 always 0 0
+op add core-bastion core-bastion 1      # Origin: 11, keys: 158
+jump 411 always 0 0
+op add breach breach 1                  # Origin: 11, keys: 157
+jump 411 always 0 0
+op add reinforced-liquid-junction reinforced-liquid-junction 1 # Origin: 11, keys: 156
+jump 411 always 0 0
+op add plasma-bore plasma-bore 1        # Origin: 11, keys: 155
+jump 411 always 0 0
+op add cliff-crusher cliff-crusher 1    # Origin: 11, keys: 154
+jump 411 always 0 0
+op add silicon-arc-furnace silicon-arc-furnace 1 # Origin: 11, keys: 153
+jump 411 always 0 0
+op add payload-unloader payload-unloader 1 # Origin: 11, keys: 152
+jump 411 always 0 0
+op add payload-loader payload-loader 1  # Origin: 11, keys: 151
+jump 411 always 0 0
+op add large-constructor large-constructor 1 # Origin: 11, keys: 150
+jump 411 always 0 0
+op add thruster thruster 1              # Origin: 11, keys: 149
+jump 411 always 0 0
+op add constructor constructor 1        # Origin: 11, keys: 148
+jump 411 always 0 0
+op add deconstructor deconstructor 1    # Origin: 11, keys: 147
+jump 411 always 0 0
+op add liquid-container liquid-container 1 # Origin: 11, keys: 146
+jump 411 always 0 0
+op add large-logic-display large-logic-display 1 # Origin: 11, keys: 145
+jump 411 always 0 0
+op add logic-display logic-display 1    # Origin: 11, keys: 144
+jump 411 always 0 0
+op add memory-bank memory-bank 1        # Origin: 11, keys: 143
+jump 411 always 0 0
+op add memory-cell memory-cell 1        # Origin: 11, keys: 142
+jump 411 always 0 0
+op add hyper-processor hyper-processor 1 # Origin: 11, keys: 141
+jump 411 always 0 0
+op add logic-processor logic-processor 1 # Origin: 11, keys: 140
+jump 411 always 0 0
+op add micro-processor micro-processor 1 # Origin: 11, keys: 139
+jump 411 always 0 0
+op add switch switch 1                  # Origin: 11, keys: 138
+jump 411 always 0 0
+op add message message 1                # Origin: 11, keys: 137
+jump 411 always 0 0
+op add interplanetary-accelerator interplanetary-accelerator 1 # Origin: 11, keys: 136
+jump 411 always 0 0
+op add launch-pad launch-pad 1          # Origin: 11, keys: 135
+jump 411 always 0 0
+op add illuminator illuminator 1        # Origin: 11, keys: 134
+jump 411 always 0 0
+op add payload-source payload-source 1  # Origin: 11, keys: 133
+jump 411 always 0 0
+op add payload-void payload-void 1      # Origin: 11, keys: 132
+jump 411 always 0 0
+op add liquid-void liquid-void 1        # Origin: 11, keys: 131
+jump 411 always 0 0
+op add liquid-source liquid-source 1    # Origin: 11, keys: 130
+jump 411 always 0 0
+op add item-void item-void 1            # Origin: 11, keys: 129
+jump 411 always 0 0
+op add item-source item-source 1        # Origin: 11, keys: 128
+jump 411 always 0 0
+op add power-void power-void 1          # Origin: 11, keys: 127
+jump 411 always 0 0
+op add power-source power-source 1      # Origin: 11, keys: 126
+jump 411 always 0 0
+op add payload-router payload-router 1  # Origin: 11, keys: 125
+jump 411 always 0 0
+op add payload-conveyor payload-conveyor 1 # Origin: 11, keys: 124
+jump 411 always 0 0
+op add repair-turret repair-turret 1    # Origin: 11, keys: 123
+jump 411 always 0 0
+op add repair-point repair-point 1      # Origin: 11, keys: 122
+jump 411 always 0 0
+op add tetrative-reconstructor tetrative-reconstructor 1 # Origin: 11, keys: 121
+jump 411 always 0 0
+op add exponential-reconstructor exponential-reconstructor 1 # Origin: 11, keys: 120
+jump 411 always 0 0
+op add multiplicative-reconstructor multiplicative-reconstructor 1 # Origin: 11, keys: 119
+jump 411 always 0 0
+op add additive-reconstructor additive-reconstructor 1 # Origin: 11, keys: 118
+jump 411 always 0 0
+op add naval-factory naval-factory 1    # Origin: 11, keys: 117
+jump 411 always 0 0
+op add air-factory air-factory 1        # Origin: 11, keys: 116
+jump 411 always 0 0
+op add ground-factory ground-factory 1  # Origin: 11, keys: 115
+jump 411 always 0 0
+op add command-center command-center 1  # Origin: 11, keys: 114
+jump 411 always 0 0
+op add meltdown meltdown 1              # Origin: 11, keys: 113
+jump 411 always 0 0
+op add spectre spectre 1                # Origin: 11, keys: 112
+jump 411 always 0 0
+op add foreshadow foreshadow 1          # Origin: 11, keys: 111
+jump 411 always 0 0
+op add cyclone cyclone 1                # Origin: 11, keys: 110
+jump 411 always 0 0
+op add ripple ripple 1                  # Origin: 11, keys: 109
+jump 411 always 0 0
+op add fuse fuse 1                      # Origin: 11, keys: 108
+jump 411 always 0 0
+op add tsunami tsunami 1                # Origin: 11, keys: 107
+jump 411 always 0 0
+op add segment segment 1                # Origin: 11, keys: 106
+jump 411 always 0 0
+op add salvo salvo 1                    # Origin: 11, keys: 105
+jump 411 always 0 0
+op add swarmer swarmer 1                # Origin: 11, keys: 104
+jump 411 always 0 0
+op add parallax parallax 1              # Origin: 11, keys: 103
+jump 411 always 0 0
+op add arc arc 1                        # Origin: 11, keys: 102
+jump 411 always 0 0
+op add lancer lancer 1                  # Origin: 11, keys: 101
+jump 411 always 0 0
+op add wave wave 1                      # Origin: 11, keys: 100
+jump 411 always 0 0
+op add hail hail 1                      # Origin: 11, keys: 99
+jump 411 always 0 0
+op add scorch scorch 1                  # Origin: 11, keys: 98
+jump 411 always 0 0
+op add scatter scatter 1                # Origin: 11, keys: 97
+jump 411 always 0 0
+op add duo duo 1                        # Origin: 11, keys: 96
+jump 411 always 0 0
+op add unloader unloader 1              # Origin: 11, keys: 95
+jump 411 always 0 0
+op add container container 1            # Origin: 11, keys: 94
+jump 411 always 0 0
+op add vault vault 1                    # Origin: 11, keys: 93
+jump 411 always 0 0
+op add core-nucleus core-nucleus 1      # Origin: 11, keys: 92
+jump 411 always 0 0
+op add core-foundation core-foundation 1 # Origin: 11, keys: 91
+jump 411 always 0 0
+op add core-shard core-shard 1          # Origin: 11, keys: 90
+jump 411 always 0 0
+op add oil-extractor oil-extractor 1    # Origin: 11, keys: 89
+jump 411 always 0 0
+op add cultivator cultivator 1          # Origin: 11, keys: 88
+jump 411 always 0 0
+op add water-extractor water-extractor 1 # Origin: 11, keys: 87
+jump 411 always 0 0
+op add blast-drill blast-drill 1        # Origin: 11, keys: 86
+jump 411 always 0 0
+op add laser-drill laser-drill 1        # Origin: 11, keys: 85
+jump 411 always 0 0
+op add pneumatic-drill pneumatic-drill 1 # Origin: 11, keys: 84
+jump 411 always 0 0
+op add mechanical-drill mechanical-drill 1 # Origin: 11, keys: 83
+jump 411 always 0 0
+op add impact-reactor impact-reactor 1  # Origin: 11, keys: 82
+jump 411 always 0 0
+op add thorium-reactor thorium-reactor 1 # Origin: 11, keys: 81
+jump 411 always 0 0
+op add solar-panel-large solar-panel-large 1 # Origin: 11, keys: 80
+jump 411 always 0 0
+op add solar-panel solar-panel 1        # Origin: 11, keys: 79
+jump 411 always 0 0
+op add rtg-generator rtg-generator 1    # Origin: 11, keys: 78
+jump 411 always 0 0
+op add differential-generator differential-generator 1 # Origin: 11, keys: 77
+jump 411 always 0 0
+op add steam-generator steam-generator 1 # Origin: 11, keys: 76
+jump 411 always 0 0
+op add thermal-generator thermal-generator 1 # Origin: 11, keys: 75
+jump 411 always 0 0
+op add combustion-generator combustion-generator 1 # Origin: 11, keys: 74
+jump 411 always 0 0
+op add battery-large battery-large 1    # Origin: 11, keys: 73
+jump 411 always 0 0
+op add battery battery 1                # Origin: 11, keys: 72
+jump 411 always 0 0
+op add diode diode 1                    # Origin: 11, keys: 71
+jump 411 always 0 0
+op add surge-tower surge-tower 1        # Origin: 11, keys: 70
+jump 411 always 0 0
+op add power-node-large power-node-large 1 # Origin: 11, keys: 69
+jump 411 always 0 0
+op add power-node power-node 1          # Origin: 11, keys: 68
+jump 411 always 0 0
+op add phase-conduit phase-conduit 1    # Origin: 11, keys: 67
+jump 411 always 0 0
+op add bridge-conduit bridge-conduit 1  # Origin: 11, keys: 66
+jump 411 always 0 0
+op add liquid-junction liquid-junction 1 # Origin: 11, keys: 65
+jump 411 always 0 0
+op add liquid-tank liquid-tank 1        # Origin: 11, keys: 64
+jump 411 always 0 0
+op add liquid-router liquid-router 1    # Origin: 11, keys: 63
+jump 411 always 0 0
+op add plated-conduit plated-conduit 1  # Origin: 11, keys: 62
+jump 411 always 0 0
+op add pulse-conduit pulse-conduit 1    # Origin: 11, keys: 61
+jump 411 always 0 0
+op add conduit conduit 1                # Origin: 11, keys: 60
+jump 411 always 0 0
+op add rotary-pump rotary-pump 1        # Origin: 11, keys: 59
+jump 411 always 0 0
+op add mechanical-pump mechanical-pump 1 # Origin: 11, keys: 58
+jump 411 always 0 0
+op add duct-bridge duct-bridge 1        # Origin: 11, keys: 57
+jump 411 always 0 0
+op add duct-router duct-router 1        # Origin: 11, keys: 56
+jump 411 always 0 0
+op add duct duct 1                      # Origin: 11, keys: 55
+jump 411 always 0 0
+op add mass-driver mass-driver 1        # Origin: 11, keys: 54
+jump 411 always 0 0
+op add underflow-gate underflow-gate 1  # Origin: 11, keys: 53
+jump 411 always 0 0
+op add overflow-gate overflow-gate 1    # Origin: 11, keys: 52
+jump 411 always 0 0
+op add distributor distributor 1        # Origin: 11, keys: 51
+jump 411 always 0 0
+op add router router 1                  # Origin: 11, keys: 50
+jump 411 always 0 0
+op add inverted-sorter inverted-sorter 1 # Origin: 11, keys: 49
+jump 411 always 0 0
+op add sorter sorter 1                  # Origin: 11, keys: 48
+jump 411 always 0 0
+op add phase-conveyor phase-conveyor 1  # Origin: 11, keys: 47
+jump 411 always 0 0
+op add bridge-conveyor bridge-conveyor 1 # Origin: 11, keys: 46
+jump 411 always 0 0
+op add junction junction 1              # Origin: 11, keys: 45
+jump 411 always 0 0
+op add armored-conveyor armored-conveyor 1 # Origin: 11, keys: 44
+jump 411 always 0 0
+op add plastanium-conveyor plastanium-conveyor 1 # Origin: 11, keys: 43
+jump 411 always 0 0
+op add titanium-conveyor titanium-conveyor 1 # Origin: 11, keys: 42
+jump 411 always 0 0
+op add conveyor conveyor 1              # Origin: 11, keys: 41
+jump 411 always 0 0
+op add shock-mine shock-mine 1          # Origin: 11, keys: 40
+jump 411 always 0 0
+op add force-projector force-projector 1 # Origin: 11, keys: 39
+jump 411 always 0 0
+op add overdrive-dome overdrive-dome 1  # Origin: 11, keys: 38
+jump 411 always 0 0
+op add overdrive-projector overdrive-projector 1 # Origin: 11, keys: 37
+jump 411 always 0 0
+op add mend-projector mend-projector 1  # Origin: 11, keys: 36
+jump 411 always 0 0
+op add mender mender 1                  # Origin: 11, keys: 35
+jump 411 always 0 0
+op add scrap-wall-gigantic scrap-wall-gigantic 1 # Origin: 11, keys: 34
+jump 411 always 0 0
+op add scrap-wall-huge scrap-wall-huge 1 # Origin: 11, keys: 33
+jump 411 always 0 0
+op add scrap-wall-large scrap-wall-large 1 # Origin: 11, keys: 32
+jump 411 always 0 0
+op add scrap-wall scrap-wall 1          # Origin: 11, keys: 31
+jump 411 always 0 0
+op add door-large door-large 1          # Origin: 11, keys: 30
+jump 411 always 0 0
+op add door door 1                      # Origin: 11, keys: 29
+jump 411 always 0 0
+op add surge-wall-large surge-wall-large 1 # Origin: 11, keys: 28
+jump 411 always 0 0
+op add surge-wall surge-wall 1          # Origin: 11, keys: 27
+jump 411 always 0 0
+op add phase-wall-large phase-wall-large 1 # Origin: 11, keys: 26
+jump 411 always 0 0
+op add phase-wall phase-wall 1          # Origin: 11, keys: 25
+jump 411 always 0 0
+op add thorium-wall-large thorium-wall-large 1 # Origin: 11, keys: 24
+jump 411 always 0 0
+op add thorium-wall thorium-wall 1      # Origin: 11, keys: 23
+jump 411 always 0 0
+op add plastanium-wall-large plastanium-wall-large 1 # Origin: 11, keys: 22
+jump 411 always 0 0
+op add plastanium-wall plastanium-wall 1 # Origin: 11, keys: 21
+jump 411 always 0 0
+op add titanium-wall-large titanium-wall-large 1 # Origin: 11, keys: 20
+jump 411 always 0 0
+op add titanium-wall titanium-wall 1    # Origin: 11, keys: 19
+jump 411 always 0 0
+op add copper-wall-large copper-wall-large 1 # Origin: 11, keys: 18
+jump 411 always 0 0
+op add copper-wall copper-wall 1        # Origin: 11, keys: 17
+jump 411 always 0 0
+op add incinerator incinerator 1        # Origin: 11, keys: 16
+jump 411 always 0 0
+op add coal-centrifuge coal-centrifuge 1 # Origin: 11, keys: 15
+jump 411 always 0 0
+op add pulverizer pulverizer 1          # Origin: 11, keys: 14
+jump 411 always 0 0
+op add spore-press spore-press 1        # Origin: 11, keys: 13
+jump 411 always 0 0
+op add disassembler disassembler 1      # Origin: 11, keys: 12
+jump 411 always 0 0
+op add separator separator 1            # Origin: 11, keys: 11
+jump 411 always 0 0
+op add melter melter 1                  # Origin: 11, keys: 10
+jump 411 always 0 0
+op add blast-mixer blast-mixer 1        # Origin: 11, keys: 9
+jump 411 always 0 0
+op add pyratite-mixer pyratite-mixer 1  # Origin: 11, keys: 8
+jump 411 always 0 0
+op add cryofluid-mixer cryofluid-mixer 1 # Origin: 11, keys: 7
+jump 411 always 0 0
+op add phase-weaver phase-weaver 1      # Origin: 11, keys: 6
+jump 411 always 0 0
+op add plastanium-compressor plastanium-compressor 1 # Origin: 11, keys: 5
+jump 411 always 0 0
+op add kiln kiln 1                      # Origin: 11, keys: 4
+jump 411 always 0 0
+op add silicon-crucible silicon-crucible 1 # Origin: 11, keys: 3
+jump 411 always 0 0
+op add silicon-smelter silicon-smelter 1 # Origin: 11, keys: 2
+jump 411 always 0 0
+op add multi-press multi-press 1        # Origin: 11, keys: 1
+jump 411 always 0 0
+op add graphite-press graphite-press 1  # Origin: 11, keys: 0
+op add :k :k 1
+jump 8 lessThan :k 2000
+set :s 0
+set :k.1 0
+op mul *tmp2 :k.1 13
+op mod *tmp3 *tmp2 200
+read @counter "̨̢̰̮̬̪̦̤̠̞̜̘̖̔̒̐̎̌̊̈̆̄̂̀̚˾˼˺˸˶˴˲˰ˮˬ˪˨˦ˤˢˠ˞˜˚˘˖˔˒ːˎˌˊˈˆ˄˂ˀʾʼʺʸʶʴʲʰʮʬʪʨʦʤʢʠʞʜʚʘʖʔʒʐʎʌʊʈʆʄʂʀɾɼɺɸɶɴɲɰɮɬɪɨɦɤɢɠɞɜɚɘɖɔɒɐɎɌɊɈɆɄɂɀȾȼȺȸȶȴȲȰȮȬȪȨȦȤȢȠȞȜȚȘȖȔȒȐȎȌȊȈȆȄȂȀǾǼǺǸǶǴǲǰǮǬǪǨǦǤǢǠǞǜǚǘǖǔǒǐǎǌǊǈǆǄǂǀƾƼƺƸƶƴƲưƮƬƪƨƦƤƢ" *tmp3
+op mul *tmp4 small-deconstructor :k.1   # Origin: 417, keys: 199
+jump 817 always 0 0
+op mul *tmp4 titan :k.1                 # Origin: 417, keys: 198
+jump 817 always 0 0
+op mul *tmp4 regen-projector :k.1       # Origin: 417, keys: 197
+jump 817 always 0 0
+op mul *tmp4 pyrolysis-generator :k.1   # Origin: 417, keys: 196
+jump 817 always 0 0
+op mul *tmp4 chemical-combustion-chamber :k.1 # Origin: 417, keys: 195
+jump 817 always 0 0
+op mul *tmp4 unit-cargo-unload-point :k.1 # Origin: 417, keys: 194
+jump 817 always 0 0
+op mul *tmp4 unit-cargo-loader :k.1     # Origin: 417, keys: 193
+jump 817 always 0 0
+op mul *tmp4 atmospheric-concentrator :k.1 # Origin: 417, keys: 192
+jump 817 always 0 0
+op mul *tmp4 reinforced-vault :k.1      # Origin: 417, keys: 191
+jump 817 always 0 0
+op mul *tmp4 reinforced-container :k.1  # Origin: 417, keys: 190
+jump 817 always 0 0
+op mul *tmp4 sublimate :k.1             # Origin: 417, keys: 189
+jump 817 always 0 0
+op mul *tmp4 phase-synthesizer :k.1     # Origin: 417, keys: 188
+jump 817 always 0 0
+op mul *tmp4 slag-incinerator :k.1      # Origin: 417, keys: 187
+jump 817 always 0 0
+op mul *tmp4 electric-heater :k.1       # Origin: 417, keys: 186
+jump 817 always 0 0
+op mul *tmp4 slag-centrifuge :k.1       # Origin: 417, keys: 185
+jump 817 always 0 0
+op mul *tmp4 cyanogen-synthesizer :k.1  # Origin: 417, keys: 184
+jump 817 always 0 0
+op mul *tmp4 large-plasma-bore :k.1     # Origin: 417, keys: 183
+jump 817 always 0 0
+op mul *tmp4 overflow-duct :k.1         # Origin: 417, keys: 182
+jump 817 always 0 0
+op mul *tmp4 surge-crucible :k.1        # Origin: 417, keys: 181
+jump 817 always 0 0
+op mul *tmp4 surge-smelter :k.1         # Origin: 417, keys: 180
+jump 817 always 0 0
+op mul *tmp4 oxidation-chamber :k.1     # Origin: 417, keys: 179
+jump 817 always 0 0
+op mul *tmp4 electrolyzer :k.1          # Origin: 417, keys: 178
+jump 817 always 0 0
+op mul *tmp4 reinforced-pump :k.1       # Origin: 417, keys: 177
+jump 817 always 0 0
+op mul *tmp4 impulse-pump :k.1          # Origin: 417, keys: 176
+jump 817 always 0 0
+op mul *tmp4 heat-reactor :k.1          # Origin: 417, keys: 175
+jump 817 always 0 0
+op mul *tmp4 core-acropolis :k.1        # Origin: 417, keys: 174
+jump 817 always 0 0
+op mul *tmp4 core-citadel :k.1          # Origin: 417, keys: 173
+jump 817 always 0 0
+op mul *tmp4 reinforced-bridge-conduit :k.1 # Origin: 417, keys: 172
+jump 817 always 0 0
+op mul *tmp4 reinforced-liquid-tank :k.1 # Origin: 417, keys: 171
+jump 817 always 0 0
+op mul *tmp4 reinforced-liquid-container :k.1 # Origin: 417, keys: 170
+jump 817 always 0 0
+op mul *tmp4 reinforced-liquid-router :k.1 # Origin: 417, keys: 169
+jump 817 always 0 0
+op mul *tmp4 reinforced-conduit :k.1    # Origin: 417, keys: 168
+jump 817 always 0 0
+op mul *tmp4 surge-router :k.1          # Origin: 417, keys: 167
+jump 817 always 0 0
+op mul *tmp4 duct-unloader :k.1         # Origin: 417, keys: 166
+jump 817 always 0 0
+op mul *tmp4 surge-conveyor :k.1        # Origin: 417, keys: 165
+jump 817 always 0 0
+op mul *tmp4 carbide-crucible :k.1      # Origin: 417, keys: 164
+jump 817 always 0 0
+op mul *tmp4 impact-drill :k.1          # Origin: 417, keys: 163
+jump 817 always 0 0
+op mul *tmp4 build-tower :k.1           # Origin: 417, keys: 162
+jump 817 always 0 0
+op mul *tmp4 beam-tower :k.1            # Origin: 417, keys: 161
+jump 817 always 0 0
+op mul *tmp4 beam-node :k.1             # Origin: 417, keys: 160
+jump 817 always 0 0
+op mul *tmp4 turbine-condenser :k.1     # Origin: 417, keys: 159
+jump 817 always 0 0
+op mul *tmp4 core-bastion :k.1          # Origin: 417, keys: 158
+jump 817 always 0 0
+op mul *tmp4 breach :k.1                # Origin: 417, keys: 157
+jump 817 always 0 0
+op mul *tmp4 reinforced-liquid-junction :k.1 # Origin: 417, keys: 156
+jump 817 always 0 0
+op mul *tmp4 plasma-bore :k.1           # Origin: 417, keys: 155
+jump 817 always 0 0
+op mul *tmp4 cliff-crusher :k.1         # Origin: 417, keys: 154
+jump 817 always 0 0
+op mul *tmp4 silicon-arc-furnace :k.1   # Origin: 417, keys: 153
+jump 817 always 0 0
+op mul *tmp4 payload-unloader :k.1      # Origin: 417, keys: 152
+jump 817 always 0 0
+op mul *tmp4 payload-loader :k.1        # Origin: 417, keys: 151
+jump 817 always 0 0
+op mul *tmp4 large-constructor :k.1     # Origin: 417, keys: 150
+jump 817 always 0 0
+op mul *tmp4 thruster :k.1              # Origin: 417, keys: 149
+jump 817 always 0 0
+op mul *tmp4 constructor :k.1           # Origin: 417, keys: 148
+jump 817 always 0 0
+op mul *tmp4 deconstructor :k.1         # Origin: 417, keys: 147
+jump 817 always 0 0
+op mul *tmp4 liquid-container :k.1      # Origin: 417, keys: 146
+jump 817 always 0 0
+op mul *tmp4 large-logic-display :k.1   # Origin: 417, keys: 145
+jump 817 always 0 0
+op mul *tmp4 logic-display :k.1         # Origin: 417, keys: 144
+jump 817 always 0 0
+op mul *tmp4 memory-bank :k.1           # Origin: 417, keys: 143
+jump 817 always 0 0
+op mul *tmp4 memory-cell :k.1           # Origin: 417, keys: 142
+jump 817 always 0 0
+op mul *tmp4 hyper-processor :k.1       # Origin: 417, keys: 141
+jump 817 always 0 0
+op mul *tmp4 logic-processor :k.1       # Origin: 417, keys: 140
+jump 817 always 0 0
+op mul *tmp4 micro-processor :k.1       # Origin: 417, keys: 139
+jump 817 always 0 0
+op mul *tmp4 switch :k.1                # Origin: 417, keys: 138
+jump 817 always 0 0
+op mul *tmp4 message :k.1               # Origin: 417, keys: 137
+jump 817 always 0 0
+op mul *tmp4 interplanetary-accelerator :k.1 # Origin: 417, keys: 136
+jump 817 always 0 0
+op mul *tmp4 launch-pad :k.1            # Origin: 417, keys: 135
+jump 817 always 0 0
+op mul *tmp4 illuminator :k.1           # Origin: 417, keys: 134
+jump 817 always 0 0
+op mul *tmp4 payload-source :k.1        # Origin: 417, keys: 133
+jump 817 always 0 0
+op mul *tmp4 payload-void :k.1          # Origin: 417, keys: 132
+jump 817 always 0 0
+op mul *tmp4 liquid-void :k.1           # Origin: 417, keys: 131
+jump 817 always 0 0
+op mul *tmp4 liquid-source :k.1         # Origin: 417, keys: 130
+jump 817 always 0 0
+op mul *tmp4 item-void :k.1             # Origin: 417, keys: 129
+jump 817 always 0 0
+op mul *tmp4 item-source :k.1           # Origin: 417, keys: 128
+jump 817 always 0 0
+op mul *tmp4 power-void :k.1            # Origin: 417, keys: 127
+jump 817 always 0 0
+op mul *tmp4 power-source :k.1          # Origin: 417, keys: 126
+jump 817 always 0 0
+op mul *tmp4 payload-router :k.1        # Origin: 417, keys: 125
+jump 817 always 0 0
+op mul *tmp4 payload-conveyor :k.1      # Origin: 417, keys: 124
+jump 817 always 0 0
+op mul *tmp4 repair-turret :k.1         # Origin: 417, keys: 123
+jump 817 always 0 0
+op mul *tmp4 repair-point :k.1          # Origin: 417, keys: 122
+jump 817 always 0 0
+op mul *tmp4 tetrative-reconstructor :k.1 # Origin: 417, keys: 121
+jump 817 always 0 0
+op mul *tmp4 exponential-reconstructor :k.1 # Origin: 417, keys: 120
+jump 817 always 0 0
+op mul *tmp4 multiplicative-reconstructor :k.1 # Origin: 417, keys: 119
+jump 817 always 0 0
+op mul *tmp4 additive-reconstructor :k.1 # Origin: 417, keys: 118
+jump 817 always 0 0
+op mul *tmp4 naval-factory :k.1         # Origin: 417, keys: 117
+jump 817 always 0 0
+op mul *tmp4 air-factory :k.1           # Origin: 417, keys: 116
+jump 817 always 0 0
+op mul *tmp4 ground-factory :k.1        # Origin: 417, keys: 115
+jump 817 always 0 0
+op mul *tmp4 command-center :k.1        # Origin: 417, keys: 114
+jump 817 always 0 0
+op mul *tmp4 meltdown :k.1              # Origin: 417, keys: 113
+jump 817 always 0 0
+op mul *tmp4 spectre :k.1               # Origin: 417, keys: 112
+jump 817 always 0 0
+op mul *tmp4 foreshadow :k.1            # Origin: 417, keys: 111
+jump 817 always 0 0
+op mul *tmp4 cyclone :k.1               # Origin: 417, keys: 110
+jump 817 always 0 0
+op mul *tmp4 ripple :k.1                # Origin: 417, keys: 109
+jump 817 always 0 0
+op mul *tmp4 fuse :k.1                  # Origin: 417, keys: 108
+jump 817 always 0 0
+op mul *tmp4 tsunami :k.1               # Origin: 417, keys: 107
+jump 817 always 0 0
+op mul *tmp4 segment :k.1               # Origin: 417, keys: 106
+jump 817 always 0 0
+op mul *tmp4 salvo :k.1                 # Origin: 417, keys: 105
+jump 817 always 0 0
+op mul *tmp4 swarmer :k.1               # Origin: 417, keys: 104
+jump 817 always 0 0
+op mul *tmp4 parallax :k.1              # Origin: 417, keys: 103
+jump 817 always 0 0
+op mul *tmp4 arc :k.1                   # Origin: 417, keys: 102
+jump 817 always 0 0
+op mul *tmp4 lancer :k.1                # Origin: 417, keys: 101
+jump 817 always 0 0
+op mul *tmp4 wave :k.1                  # Origin: 417, keys: 100
+jump 817 always 0 0
+op mul *tmp4 hail :k.1                  # Origin: 417, keys: 99
+jump 817 always 0 0
+op mul *tmp4 scorch :k.1                # Origin: 417, keys: 98
+jump 817 always 0 0
+op mul *tmp4 scatter :k.1               # Origin: 417, keys: 97
+jump 817 always 0 0
+op mul *tmp4 duo :k.1                   # Origin: 417, keys: 96
+jump 817 always 0 0
+op mul *tmp4 unloader :k.1              # Origin: 417, keys: 95
+jump 817 always 0 0
+op mul *tmp4 container :k.1             # Origin: 417, keys: 94
+jump 817 always 0 0
+op mul *tmp4 vault :k.1                 # Origin: 417, keys: 93
+jump 817 always 0 0
+op mul *tmp4 core-nucleus :k.1          # Origin: 417, keys: 92
+jump 817 always 0 0
+op mul *tmp4 core-foundation :k.1       # Origin: 417, keys: 91
+jump 817 always 0 0
+op mul *tmp4 core-shard :k.1            # Origin: 417, keys: 90
+jump 817 always 0 0
+op mul *tmp4 oil-extractor :k.1         # Origin: 417, keys: 89
+jump 817 always 0 0
+op mul *tmp4 cultivator :k.1            # Origin: 417, keys: 88
+jump 817 always 0 0
+op mul *tmp4 water-extractor :k.1       # Origin: 417, keys: 87
+jump 817 always 0 0
+op mul *tmp4 blast-drill :k.1           # Origin: 417, keys: 86
+jump 817 always 0 0
+op mul *tmp4 laser-drill :k.1           # Origin: 417, keys: 85
+jump 817 always 0 0
+op mul *tmp4 pneumatic-drill :k.1       # Origin: 417, keys: 84
+jump 817 always 0 0
+op mul *tmp4 mechanical-drill :k.1      # Origin: 417, keys: 83
+jump 817 always 0 0
+op mul *tmp4 impact-reactor :k.1        # Origin: 417, keys: 82
+jump 817 always 0 0
+op mul *tmp4 thorium-reactor :k.1       # Origin: 417, keys: 81
+jump 817 always 0 0
+op mul *tmp4 solar-panel-large :k.1     # Origin: 417, keys: 80
+jump 817 always 0 0
+op mul *tmp4 solar-panel :k.1           # Origin: 417, keys: 79
+jump 817 always 0 0
+op mul *tmp4 rtg-generator :k.1         # Origin: 417, keys: 78
+jump 817 always 0 0
+op mul *tmp4 differential-generator :k.1 # Origin: 417, keys: 77
+jump 817 always 0 0
+op mul *tmp4 steam-generator :k.1       # Origin: 417, keys: 76
+jump 817 always 0 0
+op mul *tmp4 thermal-generator :k.1     # Origin: 417, keys: 75
+jump 817 always 0 0
+op mul *tmp4 combustion-generator :k.1  # Origin: 417, keys: 74
+jump 817 always 0 0
+op mul *tmp4 battery-large :k.1         # Origin: 417, keys: 73
+jump 817 always 0 0
+op mul *tmp4 battery :k.1               # Origin: 417, keys: 72
+jump 817 always 0 0
+op mul *tmp4 diode :k.1                 # Origin: 417, keys: 71
+jump 817 always 0 0
+op mul *tmp4 surge-tower :k.1           # Origin: 417, keys: 70
+jump 817 always 0 0
+op mul *tmp4 power-node-large :k.1      # Origin: 417, keys: 69
+jump 817 always 0 0
+op mul *tmp4 power-node :k.1            # Origin: 417, keys: 68
+jump 817 always 0 0
+op mul *tmp4 phase-conduit :k.1         # Origin: 417, keys: 67
+jump 817 always 0 0
+op mul *tmp4 bridge-conduit :k.1        # Origin: 417, keys: 66
+jump 817 always 0 0
+op mul *tmp4 liquid-junction :k.1       # Origin: 417, keys: 65
+jump 817 always 0 0
+op mul *tmp4 liquid-tank :k.1           # Origin: 417, keys: 64
+jump 817 always 0 0
+op mul *tmp4 liquid-router :k.1         # Origin: 417, keys: 63
+jump 817 always 0 0
+op mul *tmp4 plated-conduit :k.1        # Origin: 417, keys: 62
+jump 817 always 0 0
+op mul *tmp4 pulse-conduit :k.1         # Origin: 417, keys: 61
+jump 817 always 0 0
+op mul *tmp4 conduit :k.1               # Origin: 417, keys: 60
+jump 817 always 0 0
+op mul *tmp4 rotary-pump :k.1           # Origin: 417, keys: 59
+jump 817 always 0 0
+op mul *tmp4 mechanical-pump :k.1       # Origin: 417, keys: 58
+jump 817 always 0 0
+op mul *tmp4 duct-bridge :k.1           # Origin: 417, keys: 57
+jump 817 always 0 0
+op mul *tmp4 duct-router :k.1           # Origin: 417, keys: 56
+jump 817 always 0 0
+op mul *tmp4 duct :k.1                  # Origin: 417, keys: 55
+jump 817 always 0 0
+op mul *tmp4 mass-driver :k.1           # Origin: 417, keys: 54
+jump 817 always 0 0
+op mul *tmp4 underflow-gate :k.1        # Origin: 417, keys: 53
+jump 817 always 0 0
+op mul *tmp4 overflow-gate :k.1         # Origin: 417, keys: 52
+jump 817 always 0 0
+op mul *tmp4 distributor :k.1           # Origin: 417, keys: 51
+jump 817 always 0 0
+op mul *tmp4 router :k.1                # Origin: 417, keys: 50
+jump 817 always 0 0
+op mul *tmp4 inverted-sorter :k.1       # Origin: 417, keys: 49
+jump 817 always 0 0
+op mul *tmp4 sorter :k.1                # Origin: 417, keys: 48
+jump 817 always 0 0
+op mul *tmp4 phase-conveyor :k.1        # Origin: 417, keys: 47
+jump 817 always 0 0
+op mul *tmp4 bridge-conveyor :k.1       # Origin: 417, keys: 46
+jump 817 always 0 0
+op mul *tmp4 junction :k.1              # Origin: 417, keys: 45
+jump 817 always 0 0
+op mul *tmp4 armored-conveyor :k.1      # Origin: 417, keys: 44
+jump 817 always 0 0
+op mul *tmp4 plastanium-conveyor :k.1   # Origin: 417, keys: 43
+jump 817 always 0 0
+op mul *tmp4 titanium-conveyor :k.1     # Origin: 417, keys: 42
+jump 817 always 0 0
+op mul *tmp4 conveyor :k.1              # Origin: 417, keys: 41
+jump 817 always 0 0
+op mul *tmp4 shock-mine :k.1            # Origin: 417, keys: 40
+jump 817 always 0 0
+op mul *tmp4 force-projector :k.1       # Origin: 417, keys: 39
+jump 817 always 0 0
+op mul *tmp4 overdrive-dome :k.1        # Origin: 417, keys: 38
+jump 817 always 0 0
+op mul *tmp4 overdrive-projector :k.1   # Origin: 417, keys: 37
+jump 817 always 0 0
+op mul *tmp4 mend-projector :k.1        # Origin: 417, keys: 36
+jump 817 always 0 0
+op mul *tmp4 mender :k.1                # Origin: 417, keys: 35
+jump 817 always 0 0
+op mul *tmp4 scrap-wall-gigantic :k.1   # Origin: 417, keys: 34
+jump 817 always 0 0
+op mul *tmp4 scrap-wall-huge :k.1       # Origin: 417, keys: 33
+jump 817 always 0 0
+op mul *tmp4 scrap-wall-large :k.1      # Origin: 417, keys: 32
+jump 817 always 0 0
+op mul *tmp4 scrap-wall :k.1            # Origin: 417, keys: 31
+jump 817 always 0 0
+op mul *tmp4 door-large :k.1            # Origin: 417, keys: 30
+jump 817 always 0 0
+op mul *tmp4 door :k.1                  # Origin: 417, keys: 29
+jump 817 always 0 0
+op mul *tmp4 surge-wall-large :k.1      # Origin: 417, keys: 28
+jump 817 always 0 0
+op mul *tmp4 surge-wall :k.1            # Origin: 417, keys: 27
+jump 817 always 0 0
+op mul *tmp4 phase-wall-large :k.1      # Origin: 417, keys: 26
+jump 817 always 0 0
+op mul *tmp4 phase-wall :k.1            # Origin: 417, keys: 25
+jump 817 always 0 0
+op mul *tmp4 thorium-wall-large :k.1    # Origin: 417, keys: 24
+jump 817 always 0 0
+op mul *tmp4 thorium-wall :k.1          # Origin: 417, keys: 23
+jump 817 always 0 0
+op mul *tmp4 plastanium-wall-large :k.1 # Origin: 417, keys: 22
+jump 817 always 0 0
+op mul *tmp4 plastanium-wall :k.1       # Origin: 417, keys: 21
+jump 817 always 0 0
+op mul *tmp4 titanium-wall-large :k.1   # Origin: 417, keys: 20
+jump 817 always 0 0
+op mul *tmp4 titanium-wall :k.1         # Origin: 417, keys: 19
+jump 817 always 0 0
+op mul *tmp4 copper-wall-large :k.1     # Origin: 417, keys: 18
+jump 817 always 0 0
+op mul *tmp4 copper-wall :k.1           # Origin: 417, keys: 17
+jump 817 always 0 0
+op mul *tmp4 incinerator :k.1           # Origin: 417, keys: 16
+jump 817 always 0 0
+op mul *tmp4 coal-centrifuge :k.1       # Origin: 417, keys: 15
+jump 817 always 0 0
+op mul *tmp4 pulverizer :k.1            # Origin: 417, keys: 14
+jump 817 always 0 0
+op mul *tmp4 spore-press :k.1           # Origin: 417, keys: 13
+jump 817 always 0 0
+op mul *tmp4 disassembler :k.1          # Origin: 417, keys: 12
+jump 817 always 0 0
+op mul *tmp4 separator :k.1             # Origin: 417, keys: 11
+jump 817 always 0 0
+op mul *tmp4 melter :k.1                # Origin: 417, keys: 10
+jump 817 always 0 0
+op mul *tmp4 blast-mixer :k.1           # Origin: 417, keys: 9
+jump 817 always 0 0
+op mul *tmp4 pyratite-mixer :k.1        # Origin: 417, keys: 8
+jump 817 always 0 0
+op mul *tmp4 cryofluid-mixer :k.1       # Origin: 417, keys: 7
+jump 817 always 0 0
+op mul *tmp4 phase-weaver :k.1          # Origin: 417, keys: 6
+jump 817 always 0 0
+op mul *tmp4 plastanium-compressor :k.1 # Origin: 417, keys: 5
+jump 817 always 0 0
+op mul *tmp4 kiln :k.1                  # Origin: 417, keys: 4
+jump 817 always 0 0
+op mul *tmp4 silicon-crucible :k.1      # Origin: 417, keys: 3
+jump 817 always 0 0
+op mul *tmp4 silicon-smelter :k.1       # Origin: 417, keys: 2
+jump 817 always 0 0
+op mul *tmp4 multi-press :k.1           # Origin: 417, keys: 1
+jump 817 always 0 0
+op mul *tmp4 graphite-press :k.1        # Origin: 417, keys: 0
+op add :s :s *tmp4
+op add :k.1 :k.1 1
+jump 415 lessThan :k.1 300
+print :s
+printflush message1
+

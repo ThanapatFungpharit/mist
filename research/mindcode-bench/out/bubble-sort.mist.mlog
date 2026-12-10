@@ -1,0 +1,999 @@
+jump 6 notEqual _decl 0
+draw triangle graphite-press multi-press silicon-smelter silicon-crucible kiln plastanium-compressor
+draw triangle phase-weaver cryofluid-mixer pyratite-mixer blast-mixer melter separator
+draw triangle disassembler spore-press pulverizer coal-centrifuge incinerator copper-wall
+draw triangle copper-wall-large titanium-wall titanium-wall-large plastanium-wall plastanium-wall-large thorium-wall
+set _decl 1
+op mul _v0 @links 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "graphite-press"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "multi-press"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "silicon-smelter"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "silicon-crucible"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "kiln"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "plastanium-compressor"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "phase-weaver"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "cryofluid-mixer"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "pyratite-mixer"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "blast-mixer"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "melter"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "separator"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "disassembler"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "spore-press"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "pulverizer"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "coal-centrifuge"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "incinerator"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "copper-wall"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "copper-wall-large"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "titanium-wall"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "titanium-wall-large"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "plastanium-wall"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "plastanium-wall-large"
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 1000
+write _v0 @this "thorium-wall"
+set _v0 0
+jump 967 lessThan _v0 23
+set _v0 0
+jump 935 lessThan _v0 22
+set _v0 0
+jump 903 lessThan _v0 21
+set _v0 0
+jump 871 lessThan _v0 20
+set _v0 0
+jump 839 lessThan _v0 19
+set _v0 0
+jump 807 lessThan _v0 18
+set _v0 0
+jump 775 lessThan _v0 17
+set _v0 0
+jump 733 lessThan _v0 16
+set _v0 0
+jump 691 lessThan _v0 15
+set _v0 0
+jump 649 lessThan _v0 14
+set _v0 0
+jump 589 lessThan _v0 13
+read _v0 @this "graphite-press"
+read _v1 @this "multi-press"
+jump 129 lessThanEq _v0 _v1
+write _v1 @this "graphite-press"
+write _v0 @this "multi-press"
+read _v0 @this "multi-press"
+read _v1 @this "silicon-smelter"
+jump 134 lessThanEq _v0 _v1
+write _v1 @this "multi-press"
+write _v0 @this "silicon-smelter"
+read _v0 @this "silicon-smelter"
+read _v1 @this "silicon-crucible"
+jump 139 lessThanEq _v0 _v1
+write _v1 @this "silicon-smelter"
+write _v0 @this "silicon-crucible"
+read _v0 @this "silicon-crucible"
+read _v1 @this "kiln"
+jump 144 lessThanEq _v0 _v1
+write _v1 @this "silicon-crucible"
+write _v0 @this "kiln"
+read _v0 @this "kiln"
+read _v1 @this "plastanium-compressor"
+jump 149 lessThanEq _v0 _v1
+write _v1 @this "kiln"
+write _v0 @this "plastanium-compressor"
+read _v0 @this "plastanium-compressor"
+read _v1 @this "phase-weaver"
+jump 154 lessThanEq _v0 _v1
+write _v1 @this "plastanium-compressor"
+write _v0 @this "phase-weaver"
+read _v0 @this "phase-weaver"
+read _v1 @this "cryofluid-mixer"
+jump 159 lessThanEq _v0 _v1
+write _v1 @this "phase-weaver"
+write _v0 @this "cryofluid-mixer"
+read _v0 @this "cryofluid-mixer"
+read _v1 @this "pyratite-mixer"
+jump 164 lessThanEq _v0 _v1
+write _v1 @this "cryofluid-mixer"
+write _v0 @this "pyratite-mixer"
+read _v0 @this "pyratite-mixer"
+read _v1 @this "blast-mixer"
+jump 169 lessThanEq _v0 _v1
+write _v1 @this "pyratite-mixer"
+write _v0 @this "blast-mixer"
+read _v0 @this "blast-mixer"
+read _v1 @this "melter"
+jump 174 lessThanEq _v0 _v1
+write _v1 @this "blast-mixer"
+write _v0 @this "melter"
+read _v0 @this "melter"
+read _v1 @this "separator"
+jump 179 lessThanEq _v0 _v1
+write _v1 @this "melter"
+write _v0 @this "separator"
+read _v0 @this "separator"
+read _v1 @this "disassembler"
+jump 184 lessThanEq _v0 _v1
+write _v1 @this "separator"
+write _v0 @this "disassembler"
+read _v0 @this "graphite-press"
+read _v1 @this "multi-press"
+jump 189 lessThanEq _v0 _v1
+write _v1 @this "graphite-press"
+write _v0 @this "multi-press"
+read _v0 @this "multi-press"
+read _v1 @this "silicon-smelter"
+jump 194 lessThanEq _v0 _v1
+write _v1 @this "multi-press"
+write _v0 @this "silicon-smelter"
+read _v0 @this "silicon-smelter"
+read _v1 @this "silicon-crucible"
+jump 199 lessThanEq _v0 _v1
+write _v1 @this "silicon-smelter"
+write _v0 @this "silicon-crucible"
+read _v0 @this "silicon-crucible"
+read _v1 @this "kiln"
+jump 204 lessThanEq _v0 _v1
+write _v1 @this "silicon-crucible"
+write _v0 @this "kiln"
+read _v0 @this "kiln"
+read _v1 @this "plastanium-compressor"
+jump 209 lessThanEq _v0 _v1
+write _v1 @this "kiln"
+write _v0 @this "plastanium-compressor"
+read _v0 @this "plastanium-compressor"
+read _v1 @this "phase-weaver"
+jump 214 lessThanEq _v0 _v1
+write _v1 @this "plastanium-compressor"
+write _v0 @this "phase-weaver"
+read _v0 @this "phase-weaver"
+read _v1 @this "cryofluid-mixer"
+jump 219 lessThanEq _v0 _v1
+write _v1 @this "phase-weaver"
+write _v0 @this "cryofluid-mixer"
+read _v0 @this "cryofluid-mixer"
+read _v1 @this "pyratite-mixer"
+jump 224 lessThanEq _v0 _v1
+write _v1 @this "cryofluid-mixer"
+write _v0 @this "pyratite-mixer"
+read _v0 @this "pyratite-mixer"
+read _v1 @this "blast-mixer"
+jump 229 lessThanEq _v0 _v1
+write _v1 @this "pyratite-mixer"
+write _v0 @this "blast-mixer"
+read _v0 @this "blast-mixer"
+read _v1 @this "melter"
+jump 234 lessThanEq _v0 _v1
+write _v1 @this "blast-mixer"
+write _v0 @this "melter"
+read _v0 @this "melter"
+read _v1 @this "separator"
+jump 239 lessThanEq _v0 _v1
+write _v1 @this "melter"
+write _v0 @this "separator"
+read _v0 @this "graphite-press"
+read _v1 @this "multi-press"
+jump 244 lessThanEq _v0 _v1
+write _v1 @this "graphite-press"
+write _v0 @this "multi-press"
+read _v0 @this "multi-press"
+read _v1 @this "silicon-smelter"
+jump 249 lessThanEq _v0 _v1
+write _v1 @this "multi-press"
+write _v0 @this "silicon-smelter"
+read _v0 @this "silicon-smelter"
+read _v1 @this "silicon-crucible"
+jump 254 lessThanEq _v0 _v1
+write _v1 @this "silicon-smelter"
+write _v0 @this "silicon-crucible"
+read _v0 @this "silicon-crucible"
+read _v1 @this "kiln"
+jump 259 lessThanEq _v0 _v1
+write _v1 @this "silicon-crucible"
+write _v0 @this "kiln"
+read _v0 @this "kiln"
+read _v1 @this "plastanium-compressor"
+jump 264 lessThanEq _v0 _v1
+write _v1 @this "kiln"
+write _v0 @this "plastanium-compressor"
+read _v0 @this "plastanium-compressor"
+read _v1 @this "phase-weaver"
+jump 269 lessThanEq _v0 _v1
+write _v1 @this "plastanium-compressor"
+write _v0 @this "phase-weaver"
+read _v0 @this "phase-weaver"
+read _v1 @this "cryofluid-mixer"
+jump 274 lessThanEq _v0 _v1
+write _v1 @this "phase-weaver"
+write _v0 @this "cryofluid-mixer"
+read _v0 @this "cryofluid-mixer"
+read _v1 @this "pyratite-mixer"
+jump 279 lessThanEq _v0 _v1
+write _v1 @this "cryofluid-mixer"
+write _v0 @this "pyratite-mixer"
+read _v0 @this "pyratite-mixer"
+read _v1 @this "blast-mixer"
+jump 284 lessThanEq _v0 _v1
+write _v1 @this "pyratite-mixer"
+write _v0 @this "blast-mixer"
+read _v0 @this "blast-mixer"
+read _v1 @this "melter"
+jump 289 lessThanEq _v0 _v1
+write _v1 @this "blast-mixer"
+write _v0 @this "melter"
+read _v0 @this "graphite-press"
+read _v1 @this "multi-press"
+jump 294 lessThanEq _v0 _v1
+write _v1 @this "graphite-press"
+write _v0 @this "multi-press"
+read _v0 @this "multi-press"
+read _v1 @this "silicon-smelter"
+jump 299 lessThanEq _v0 _v1
+write _v1 @this "multi-press"
+write _v0 @this "silicon-smelter"
+read _v0 @this "silicon-smelter"
+read _v1 @this "silicon-crucible"
+jump 304 lessThanEq _v0 _v1
+write _v1 @this "silicon-smelter"
+write _v0 @this "silicon-crucible"
+read _v0 @this "silicon-crucible"
+read _v1 @this "kiln"
+jump 309 lessThanEq _v0 _v1
+write _v1 @this "silicon-crucible"
+write _v0 @this "kiln"
+read _v0 @this "kiln"
+read _v1 @this "plastanium-compressor"
+jump 314 lessThanEq _v0 _v1
+write _v1 @this "kiln"
+write _v0 @this "plastanium-compressor"
+read _v0 @this "plastanium-compressor"
+read _v1 @this "phase-weaver"
+jump 319 lessThanEq _v0 _v1
+write _v1 @this "plastanium-compressor"
+write _v0 @this "phase-weaver"
+read _v0 @this "phase-weaver"
+read _v1 @this "cryofluid-mixer"
+jump 324 lessThanEq _v0 _v1
+write _v1 @this "phase-weaver"
+write _v0 @this "cryofluid-mixer"
+read _v0 @this "cryofluid-mixer"
+read _v1 @this "pyratite-mixer"
+jump 329 lessThanEq _v0 _v1
+write _v1 @this "cryofluid-mixer"
+write _v0 @this "pyratite-mixer"
+read _v0 @this "pyratite-mixer"
+read _v1 @this "blast-mixer"
+jump 334 lessThanEq _v0 _v1
+write _v1 @this "pyratite-mixer"
+write _v0 @this "blast-mixer"
+read _v0 @this "graphite-press"
+read _v1 @this "multi-press"
+jump 339 lessThanEq _v0 _v1
+write _v1 @this "graphite-press"
+write _v0 @this "multi-press"
+read _v0 @this "multi-press"
+read _v1 @this "silicon-smelter"
+jump 344 lessThanEq _v0 _v1
+write _v1 @this "multi-press"
+write _v0 @this "silicon-smelter"
+read _v0 @this "silicon-smelter"
+read _v1 @this "silicon-crucible"
+jump 349 lessThanEq _v0 _v1
+write _v1 @this "silicon-smelter"
+write _v0 @this "silicon-crucible"
+read _v0 @this "silicon-crucible"
+read _v1 @this "kiln"
+jump 354 lessThanEq _v0 _v1
+write _v1 @this "silicon-crucible"
+write _v0 @this "kiln"
+read _v0 @this "kiln"
+read _v1 @this "plastanium-compressor"
+jump 359 lessThanEq _v0 _v1
+write _v1 @this "kiln"
+write _v0 @this "plastanium-compressor"
+read _v0 @this "plastanium-compressor"
+read _v1 @this "phase-weaver"
+jump 364 lessThanEq _v0 _v1
+write _v1 @this "plastanium-compressor"
+write _v0 @this "phase-weaver"
+read _v0 @this "phase-weaver"
+read _v1 @this "cryofluid-mixer"
+jump 369 lessThanEq _v0 _v1
+write _v1 @this "phase-weaver"
+write _v0 @this "cryofluid-mixer"
+read _v0 @this "cryofluid-mixer"
+read _v1 @this "pyratite-mixer"
+jump 374 lessThanEq _v0 _v1
+write _v1 @this "cryofluid-mixer"
+write _v0 @this "pyratite-mixer"
+read _v0 @this "graphite-press"
+read _v1 @this "multi-press"
+jump 379 lessThanEq _v0 _v1
+write _v1 @this "graphite-press"
+write _v0 @this "multi-press"
+read _v0 @this "multi-press"
+read _v1 @this "silicon-smelter"
+jump 384 lessThanEq _v0 _v1
+write _v1 @this "multi-press"
+write _v0 @this "silicon-smelter"
+read _v0 @this "silicon-smelter"
+read _v1 @this "silicon-crucible"
+jump 389 lessThanEq _v0 _v1
+write _v1 @this "silicon-smelter"
+write _v0 @this "silicon-crucible"
+read _v0 @this "silicon-crucible"
+read _v1 @this "kiln"
+jump 394 lessThanEq _v0 _v1
+write _v1 @this "silicon-crucible"
+write _v0 @this "kiln"
+read _v0 @this "kiln"
+read _v1 @this "plastanium-compressor"
+jump 399 lessThanEq _v0 _v1
+write _v1 @this "kiln"
+write _v0 @this "plastanium-compressor"
+read _v0 @this "plastanium-compressor"
+read _v1 @this "phase-weaver"
+jump 404 lessThanEq _v0 _v1
+write _v1 @this "plastanium-compressor"
+write _v0 @this "phase-weaver"
+read _v0 @this "phase-weaver"
+read _v1 @this "cryofluid-mixer"
+jump 409 lessThanEq _v0 _v1
+write _v1 @this "phase-weaver"
+write _v0 @this "cryofluid-mixer"
+read _v0 @this "graphite-press"
+read _v1 @this "multi-press"
+jump 414 lessThanEq _v0 _v1
+write _v1 @this "graphite-press"
+write _v0 @this "multi-press"
+read _v0 @this "multi-press"
+read _v1 @this "silicon-smelter"
+jump 419 lessThanEq _v0 _v1
+write _v1 @this "multi-press"
+write _v0 @this "silicon-smelter"
+read _v0 @this "silicon-smelter"
+read _v1 @this "silicon-crucible"
+jump 424 lessThanEq _v0 _v1
+write _v1 @this "silicon-smelter"
+write _v0 @this "silicon-crucible"
+read _v0 @this "silicon-crucible"
+read _v1 @this "kiln"
+jump 429 lessThanEq _v0 _v1
+write _v1 @this "silicon-crucible"
+write _v0 @this "kiln"
+read _v0 @this "kiln"
+read _v1 @this "plastanium-compressor"
+jump 434 lessThanEq _v0 _v1
+write _v1 @this "kiln"
+write _v0 @this "plastanium-compressor"
+read _v0 @this "plastanium-compressor"
+read _v1 @this "phase-weaver"
+jump 439 lessThanEq _v0 _v1
+write _v1 @this "plastanium-compressor"
+write _v0 @this "phase-weaver"
+read _v0 @this "graphite-press"
+read _v1 @this "multi-press"
+jump 444 lessThanEq _v0 _v1
+write _v1 @this "graphite-press"
+write _v0 @this "multi-press"
+read _v0 @this "multi-press"
+read _v1 @this "silicon-smelter"
+jump 449 lessThanEq _v0 _v1
+write _v1 @this "multi-press"
+write _v0 @this "silicon-smelter"
+read _v0 @this "silicon-smelter"
+read _v1 @this "silicon-crucible"
+jump 454 lessThanEq _v0 _v1
+write _v1 @this "silicon-smelter"
+write _v0 @this "silicon-crucible"
+read _v0 @this "silicon-crucible"
+read _v1 @this "kiln"
+jump 459 lessThanEq _v0 _v1
+write _v1 @this "silicon-crucible"
+write _v0 @this "kiln"
+read _v0 @this "kiln"
+read _v1 @this "plastanium-compressor"
+jump 464 lessThanEq _v0 _v1
+write _v1 @this "kiln"
+write _v0 @this "plastanium-compressor"
+read _v0 @this "graphite-press"
+read _v1 @this "multi-press"
+jump 469 lessThanEq _v0 _v1
+write _v1 @this "graphite-press"
+write _v0 @this "multi-press"
+read _v0 @this "multi-press"
+read _v1 @this "silicon-smelter"
+jump 474 lessThanEq _v0 _v1
+write _v1 @this "multi-press"
+write _v0 @this "silicon-smelter"
+read _v0 @this "silicon-smelter"
+read _v1 @this "silicon-crucible"
+jump 479 lessThanEq _v0 _v1
+write _v1 @this "silicon-smelter"
+write _v0 @this "silicon-crucible"
+read _v0 @this "silicon-crucible"
+read _v1 @this "kiln"
+jump 484 lessThanEq _v0 _v1
+write _v1 @this "silicon-crucible"
+write _v0 @this "kiln"
+read _v0 @this "graphite-press"
+read _v1 @this "multi-press"
+jump 489 lessThanEq _v0 _v1
+write _v1 @this "graphite-press"
+write _v0 @this "multi-press"
+read _v0 @this "multi-press"
+read _v1 @this "silicon-smelter"
+jump 494 lessThanEq _v0 _v1
+write _v1 @this "multi-press"
+write _v0 @this "silicon-smelter"
+read _v0 @this "silicon-smelter"
+read _v1 @this "silicon-crucible"
+jump 499 lessThanEq _v0 _v1
+write _v1 @this "silicon-smelter"
+write _v0 @this "silicon-crucible"
+read _v0 @this "graphite-press"
+read _v1 @this "multi-press"
+jump 504 lessThanEq _v0 _v1
+write _v1 @this "graphite-press"
+write _v0 @this "multi-press"
+read _v0 @this "multi-press"
+read _v1 @this "silicon-smelter"
+jump 509 lessThanEq _v0 _v1
+write _v1 @this "multi-press"
+write _v0 @this "silicon-smelter"
+read _v0 @this "graphite-press"
+read _v1 @this "multi-press"
+jump 514 lessThanEq _v0 _v1
+write _v1 @this "graphite-press"
+write _v0 @this "multi-press"
+read _v0 @this "graphite-press"
+op mul _v0 _v0 1
+op add _v0 0 _v0
+read _v1 @this "multi-press"
+op mul _v1 _v1 2
+op add _v0 _v0 _v1
+read _v1 @this "silicon-smelter"
+op mul _v1 _v1 3
+op add _v0 _v0 _v1
+read _v1 @this "silicon-crucible"
+op mul _v1 _v1 4
+op add _v0 _v0 _v1
+read _v1 @this "kiln"
+op mul _v1 _v1 5
+op add _v0 _v0 _v1
+read _v1 @this "plastanium-compressor"
+op mul _v1 _v1 6
+op add _v0 _v0 _v1
+read _v1 @this "phase-weaver"
+op mul _v1 _v1 7
+op add _v0 _v0 _v1
+read _v1 @this "cryofluid-mixer"
+op mul _v1 _v1 8
+op add _v0 _v0 _v1
+read _v1 @this "pyratite-mixer"
+op mul _v1 _v1 9
+op add _v0 _v0 _v1
+read _v1 @this "blast-mixer"
+op mul _v1 _v1 10
+op add _v0 _v0 _v1
+read _v1 @this "melter"
+op mul _v1 _v1 11
+op add _v0 _v0 _v1
+read _v1 @this "separator"
+op mul _v1 _v1 12
+op add _v0 _v0 _v1
+read _v1 @this "disassembler"
+op mul _v1 _v1 13
+op add _v0 _v0 _v1
+read _v1 @this "spore-press"
+op mul _v1 _v1 14
+op add _v0 _v0 _v1
+read _v1 @this "pulverizer"
+op mul _v1 _v1 15
+op add _v0 _v0 _v1
+read _v1 @this "coal-centrifuge"
+op mul _v1 _v1 16
+op add _v0 _v0 _v1
+read _v1 @this "incinerator"
+op mul _v1 _v1 17
+op add _v0 _v0 _v1
+read _v1 @this "copper-wall"
+op mul _v1 _v1 18
+op add _v0 _v0 _v1
+read _v1 @this "copper-wall-large"
+op mul _v1 _v1 19
+op add _v0 _v0 _v1
+read _v1 @this "titanium-wall"
+op mul _v1 _v1 20
+op add _v0 _v0 _v1
+read _v1 @this "titanium-wall-large"
+op mul _v1 _v1 21
+op add _v0 _v0 _v1
+read _v1 @this "plastanium-wall"
+op mul _v1 _v1 22
+op add _v0 _v0 _v1
+read _v1 @this "plastanium-wall-large"
+op mul _v1 _v1 23
+op add _v0 _v0 _v1
+read _v1 @this "thorium-wall"
+op mul _v1 _v1 24
+op add _v0 _v0 _v1
+print _v0
+printflush message1
+end
+lookup block _v1 _v0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 123 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 589 lessThan _v0 13
+read _v0 @this "graphite-press"
+read _v1 @this "multi-press"
+jump 129 lessThanEq _v0 _v1
+write _v1 @this "graphite-press"
+write _v0 @this "multi-press"
+read _v0 @this "multi-press"
+read _v1 @this "silicon-smelter"
+jump 134 lessThanEq _v0 _v1
+write _v1 @this "multi-press"
+write _v0 @this "silicon-smelter"
+read _v0 @this "silicon-smelter"
+read _v1 @this "silicon-crucible"
+jump 139 lessThanEq _v0 _v1
+write _v1 @this "silicon-smelter"
+write _v0 @this "silicon-crucible"
+read _v0 @this "silicon-crucible"
+read _v1 @this "kiln"
+jump 144 lessThanEq _v0 _v1
+write _v1 @this "silicon-crucible"
+write _v0 @this "kiln"
+read _v0 @this "kiln"
+read _v1 @this "plastanium-compressor"
+jump 149 lessThanEq _v0 _v1
+write _v1 @this "kiln"
+write _v0 @this "plastanium-compressor"
+read _v0 @this "plastanium-compressor"
+read _v1 @this "phase-weaver"
+jump 154 lessThanEq _v0 _v1
+write _v1 @this "plastanium-compressor"
+write _v0 @this "phase-weaver"
+read _v0 @this "phase-weaver"
+read _v1 @this "cryofluid-mixer"
+jump 159 lessThanEq _v0 _v1
+write _v1 @this "phase-weaver"
+write _v0 @this "cryofluid-mixer"
+read _v0 @this "cryofluid-mixer"
+read _v1 @this "pyratite-mixer"
+jump 164 lessThanEq _v0 _v1
+write _v1 @this "cryofluid-mixer"
+write _v0 @this "pyratite-mixer"
+read _v0 @this "pyratite-mixer"
+read _v1 @this "blast-mixer"
+jump 169 lessThanEq _v0 _v1
+write _v1 @this "pyratite-mixer"
+write _v0 @this "blast-mixer"
+read _v0 @this "blast-mixer"
+read _v1 @this "melter"
+jump 174 lessThanEq _v0 _v1
+jump 172 always
+lookup block _v1 _v0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 121 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 649 lessThan _v0 14
+lookup block _v1 0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 1
+lookup block _v3 1
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 123 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+lookup block _v1 1
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 2
+lookup block _v3 2
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 123 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+lookup block _v1 2
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 3
+lookup block _v3 3
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 123 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 589 always
+lookup block _v1 _v0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 119 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 691 lessThan _v0 15
+lookup block _v1 0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 1
+lookup block _v3 1
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 121 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+lookup block _v1 1
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 2
+lookup block _v3 2
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 121 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+lookup block _v1 2
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 3
+lookup block _v3 3
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 121 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 649 always
+lookup block _v1 _v0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 117 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 733 lessThan _v0 16
+lookup block _v1 0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 1
+lookup block _v3 1
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 119 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+lookup block _v1 1
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 2
+lookup block _v3 2
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 119 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+lookup block _v1 2
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 3
+lookup block _v3 3
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 119 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 691 always
+lookup block _v1 _v0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 115 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 775 lessThan _v0 17
+lookup block _v1 0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 1
+lookup block _v3 1
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 117 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+lookup block _v1 1
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 2
+lookup block _v3 2
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 117 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 733 always
+lookup block _v1 _v0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 113 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 807 lessThan _v0 18
+lookup block _v1 0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 1
+lookup block _v3 1
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 115 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+lookup block _v1 1
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 2
+lookup block _v3 2
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 115 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 775 always
+lookup block _v1 _v0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 111 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 839 lessThan _v0 19
+lookup block _v1 0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 1
+lookup block _v3 1
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 113 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+lookup block _v1 1
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 2
+lookup block _v3 2
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 113 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 807 always
+lookup block _v1 _v0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 109 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 871 lessThan _v0 20
+lookup block _v1 0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 1
+lookup block _v3 1
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 111 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+lookup block _v1 1
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 2
+lookup block _v3 2
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 111 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 839 always
+lookup block _v1 _v0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 107 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 903 lessThan _v0 21
+lookup block _v1 0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 1
+lookup block _v3 1
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 109 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+lookup block _v1 1
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 2
+lookup block _v3 2
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 109 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 871 always
+lookup block _v1 _v0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 105 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 935 lessThan _v0 22
+lookup block _v1 0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 1
+lookup block _v3 1
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 107 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+lookup block _v1 1
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 2
+lookup block _v3 2
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 107 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 903 always
+lookup block _v1 _v0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 103 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 967 lessThan _v0 23
+lookup block _v1 0
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 1
+lookup block _v3 1
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 105 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+lookup block _v1 1
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 2
+lookup block _v3 2
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 105 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 935 always

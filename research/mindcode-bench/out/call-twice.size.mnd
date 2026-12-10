@@ -1,0 +1,12 @@
+#set goal = size;
+#set syntax = strict;
+def score(x)
+    var t = x;
+    for var k in 0 ... 6 do t = (t * 31 + k) % 1009; end;
+    t;
+end;
+begin
+var s = 0;
+for var i in 0 ... @links * 10 do s += score(i) + score(i + 1); end;
+print(s);
+end;

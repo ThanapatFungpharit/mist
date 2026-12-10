@@ -1,0 +1,5 @@
+link display = message1;
+let colors = ["[red]", "[green]", "[blue]", "[salmon]", "[crimson]"];
+print(colors[floor(@time % 5)]);
+print("A colorful text.");
+display.printflush();

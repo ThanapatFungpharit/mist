@@ -1,0 +1,32 @@
+Automatically added missing 'printflush(message1);' call to the end of the program.
+   612 instructions before optimizations.
+     1 instruction eliminated by Temp Variables Elimination (9 iterations).
+     2 instructions eliminated by Jump Normalization (7 iterations).
+     1 instruction eliminated by Data Flow Optimization (2 passes, 9 iterations).
+     2 loops improved by Loop Hoisting.
+       2 loop conditions were partially rotated.
+   608 instructions after optimizations.
+
+Pass 1: speed optimization selection (cost limit 390):
+  ! Unfold shared table of array 'a'                             size  +498, benefit       50.0, efficiency      0.100
+  ! Inline shared table of array 'a'                             size  +494, benefit      100.2, efficiency      0.203
+
+Pass 2: speed optimization selection (cost limit 390):
+  ! Unfold shared table of array 'a'                             size  +498, benefit       50.0, efficiency      0.100
+  ! Inline shared table of array 'a'                             size  +494, benefit      100.2, efficiency      0.203
+
+Pass 3: speed optimization selection (cost limit 392):
+  ! Unfold shared table of array 'a'                             size  +498, benefit       50.0, efficiency      0.100
+  ! Inline shared table of array 'a'                             size  +494, benefit      100.2, efficiency      0.203
+
+Pass 4: speed optimization selection (cost limit 392):
+  ! Unfold shared table of array 'a'                             size  +498, benefit       50.0, efficiency      0.100
+  ! Inline shared table of array 'a'                             size  +494, benefit      100.2, efficiency      0.203
+
+Code size and number of instantiations by function:
+  Size  Times  AvgSize  Function
+   608     1x    608.0  <no function>
+
+
+Emulator output (54,509 steps, 454.25 sec):
+237130

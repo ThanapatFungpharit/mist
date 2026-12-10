@@ -1,0 +1,23 @@
+Automatically added missing 'printflush(message1);' call to the end of the program.
+    44 instructions before optimizations.
+     4 instructions eliminated by Temp Variables Elimination (6 iterations).
+     1 instruction eliminated by Condition Optimization (2 passes, 7 iterations).
+     2 instructions eliminated by If Expression Optimization (3 iterations).
+     2 instructions eliminated by Data Flow Optimization (6 iterations).
+    17 instructions added by Function Inlining (4 iterations).
+     1 function call inlined by Function Inlining.
+     1 instruction eliminated by Unreachable Code Elimination (2 iterations).
+     4 instructions eliminated by Stack Optimization (4 iterations).
+    47 instructions after optimizations.
+
+Pass 1: speed optimization selection (cost limit 969):
+  * Inline function call at line 6:7                             size   +19, benefit        3.5, efficiency      0.184 (+17 instructions)
+
+Code size and number of instantiations by function:
+  Size  Times  AvgSize  Function
+    43     2x     21.5  def fib(in n)
+     5     1x      5.0  <no function>
+
+
+Emulator output (6,040 steps, 50.35 sec):
+144

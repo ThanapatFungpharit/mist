@@ -1,0 +1,17 @@
+#set goal = speed;
+#set syntax = strict;
+
+begin
+var n = @links * 5;
+var best = 0;
+for var i in 1 ... n do
+    var x = i;
+    var steps = 0;
+    while x != 1 do
+        if x % 2 == 0 then x = x / 2; else x = 3 * x + 1; end;
+        steps += 1;
+    end;
+    if steps > best then best = steps; end;
+end;
+print(best);
+end;

@@ -1,0 +1,17 @@
+link display = message1;
+
+let mut x = @links;
+let mut s = 0;
+for i in 0..1000 do {
+    x = (x * 1103 + 12345) % 65536;
+    match x % 6 {
+        0 => { s += 1; }
+        1 => { s += 3; }
+        2 => { s -= 2; }
+        3 => { s += x % 5; }
+        4 => { s *= 2; s %= 1000003; }
+        _ => { s += 7; }
+    }
+}
+print(s);
+display.printflush();

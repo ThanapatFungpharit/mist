@@ -1,0 +1,8 @@
+link display = message1;
+
+let n = @links;
+let mut a = 0;
+let mut b = 1;
+for i in 0..n do { let t = a + b; a = b; b = t; }
+print(a);
+display.printflush();

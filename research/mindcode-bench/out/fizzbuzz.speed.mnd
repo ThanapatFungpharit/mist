@@ -1,0 +1,16 @@
+#set goal = speed;
+#set syntax = strict;
+
+begin
+var n = @links * 20;
+var fb = 0; var f = 0; var b = 0; var o = 0;
+for var i in 1 ... n do
+    var d3 = i % 3 == 0;
+    var d5 = i % 5 == 0;
+    if d3 and d5 then fb += 1;
+    elsif d3 then f += 1;
+    elsif d5 or i % 7 == 0 then b += 1;
+    else o += 1; end;
+end;
+print(fb, " ", f, " ", b, " ", o);
+end;

@@ -1,0 +1,999 @@
+jump 46 notEqual _decl 0
+draw triangle graphite-press multi-press silicon-smelter silicon-crucible kiln plastanium-compressor
+draw triangle phase-weaver cryofluid-mixer pyratite-mixer blast-mixer melter separator
+draw triangle disassembler spore-press pulverizer coal-centrifuge incinerator copper-wall
+draw triangle copper-wall-large titanium-wall titanium-wall-large plastanium-wall plastanium-wall-large thorium-wall
+draw triangle thorium-wall-large phase-wall phase-wall-large surge-wall surge-wall-large door
+draw triangle door-large scrap-wall scrap-wall-large scrap-wall-huge scrap-wall-gigantic mender
+draw triangle mend-projector overdrive-projector overdrive-dome force-projector shock-mine conveyor
+draw triangle titanium-conveyor plastanium-conveyor armored-conveyor junction bridge-conveyor phase-conveyor
+draw triangle sorter inverted-sorter router distributor overflow-gate underflow-gate
+draw triangle mass-driver duct duct-router duct-bridge mechanical-pump rotary-pump
+draw triangle conduit pulse-conduit plated-conduit liquid-router liquid-tank liquid-junction
+draw triangle bridge-conduit phase-conduit power-node power-node-large surge-tower diode
+draw triangle battery battery-large combustion-generator thermal-generator steam-generator differential-generator
+draw triangle rtg-generator solar-panel solar-panel-large thorium-reactor impact-reactor mechanical-drill
+draw triangle pneumatic-drill laser-drill blast-drill water-extractor cultivator oil-extractor
+draw triangle core-shard core-foundation core-nucleus vault container unloader
+draw triangle duo scatter scorch hail wave lancer
+draw triangle arc parallax swarmer salvo segment tsunami
+draw triangle fuse ripple cyclone foreshadow spectre meltdown
+draw triangle command-center ground-factory air-factory naval-factory additive-reconstructor multiplicative-reconstructor
+draw triangle exponential-reconstructor tetrative-reconstructor repair-point repair-turret payload-conveyor payload-router
+draw triangle power-source power-void item-source item-void liquid-source liquid-void
+draw triangle payload-void payload-source illuminator launch-pad interplanetary-accelerator message
+draw triangle switch micro-processor logic-processor hyper-processor memory-cell memory-bank
+draw triangle logic-display large-logic-display liquid-container deconstructor constructor thruster
+draw triangle large-constructor payload-loader payload-unloader silicon-arc-furnace cliff-crusher plasma-bore
+draw triangle reinforced-liquid-junction breach core-bastion turbine-condenser beam-node beam-tower
+draw triangle build-tower impact-drill carbide-crucible surge-conveyor duct-unloader surge-router
+draw triangle reinforced-conduit reinforced-liquid-router reinforced-liquid-container reinforced-liquid-tank reinforced-bridge-conduit core-citadel
+draw triangle core-acropolis heat-reactor impulse-pump reinforced-pump electrolyzer oxidation-chamber
+draw triangle surge-smelter surge-crucible overflow-duct large-plasma-bore cyanogen-synthesizer slag-centrifuge
+draw triangle electric-heater slag-incinerator phase-synthesizer sublimate reinforced-container reinforced-vault
+draw triangle atmospheric-concentrator unit-cargo-loader unit-cargo-unload-point chemical-combustion-chamber pyrolysis-generator regen-projector
+draw triangle titan small-deconstructor vent-condenser phase-heater heat-redirector tungsten-wall
+draw triangle tungsten-wall-large tank-assembler beryllium-wall beryllium-wall-large eruption-drill ship-assembler
+draw triangle mech-assembler shield-projector beam-link world-processor reinforced-payload-conveyor reinforced-payload-router
+draw triangle disperse large-shield-projector payload-mass-driver world-cell carbide-wall carbide-wall-large
+draw triangle tank-fabricator mech-fabricator ship-fabricator reinforced-surge-wall radar blast-door
+draw triangle canvas armored-duct unit-repair-tower diffuse prime-refabricator basic-assembler-module
+draw triangle reinforced-surge-wall-large tank-refabricator mech-refabricator ship-refabricator slag-heater afflict
+draw triangle shielded-wall lustre scathe smite underflow-duct malign
+draw triangle shockwave-tower heat-source flux-reactor neoplasia-reactor heat-router large-payload-mass-driver
+draw triangle reinforced-message world-message world-switch small-heat-redirector large-cliff-crusher advanced-launch-pad
+draw triangle landing-pad tile-logic-display large-canvas target-dummy 0 0
+set _decl 1
+op div _v0 @links 3
+set _v1 _v0
+set _ret1 350
+jump 996 lessThan _v0 2
+op sub _v2 _v0 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v0 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+jump 653 always
+print _r0
+printflush message1
+end
+jump 996 lessThan _v1 2
+op sub _v2 _v1 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+jump 653 always
+set _v2 _r0
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _ret1 @this _t0
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _v1 @this _t0
+op sub _v1 _v1 2
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _r0 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 987
+jump 996 lessThan _v1 2
+op sub _v2 _v1 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+op sub _v2 _v2 1
+jump 998 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 667
+jump 996 lessThan _v2 2
+jump 653 always
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _ret1 @this _t0
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _v2 @this _t0
+op add _v1 _v2 _r0
+set _r0 _v1
+set @counter _ret1
+stop

@@ -1,0 +1,6 @@
+link display = message1;
+let names = ["alpha", "beta", "gamma", "delta"];
+let mut s = 0;
+for i in 0..4 do { print(names[i]); }
+print(names[floor(@time % 4)]);
+display.printflush();

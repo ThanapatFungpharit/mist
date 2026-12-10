@@ -1,0 +1,14 @@
+link display = message1;
+
+let n = @links * 20;
+let mut fb = 0; let mut f = 0; let mut b = 0; let mut o = 0;
+for i in 1..n do {
+    let d3 = i % 3 == 0;
+    let d5 = i % 5 == 0;
+    if d3 and d5 then { fb += 1; }
+    else if d3 then { f += 1; }
+    else if d5 or i % 7 == 0 then { b += 1; }
+    else { o += 1; }
+}
+print(fb); print(" "); print(f); print(" "); print(b); print(" "); print(o);
+display.printflush();

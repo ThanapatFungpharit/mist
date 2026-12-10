@@ -1,0 +1,19 @@
+set :x @links
+set :lo 1000000
+set :hi -1
+set :sum 0
+set :i 0
+op mul *tmp0 :x 1103
+op add *tmp1 *tmp0 12345
+op mod :x *tmp1 65536
+op min :lo :lo :x
+op max :hi :hi :x
+op add :sum :sum :x
+op add :i :i 1
+jump 5 lessThan :i 2000
+print :lo
+print " {0} "
+format :hi
+print :sum
+printflush message1
+

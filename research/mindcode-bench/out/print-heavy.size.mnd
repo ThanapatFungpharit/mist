@@ -1,0 +1,7 @@
+#set goal = size;
+#set syntax = strict;
+
+begin
+var a = @links;
+print("links=", a, " half=", a / 2, "\nsq=", a * a, " ok=", a > 10, "\n", "done");
+end;

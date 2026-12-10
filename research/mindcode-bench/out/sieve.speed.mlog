@@ -1,0 +1,234 @@
+set graphite-press false
+set multi-press false
+set silicon-smelter false
+set silicon-crucible false
+set kiln false
+set plastanium-compressor false
+set phase-weaver false
+set cryofluid-mixer false
+set pyratite-mixer false
+set blast-mixer false
+set melter false
+set separator false
+set disassembler false
+set spore-press false
+set pulverizer false
+set coal-centrifuge false
+set incinerator false
+set copper-wall false
+set copper-wall-large false
+set titanium-wall false
+set titanium-wall-large false
+set plastanium-wall false
+set plastanium-wall-large false
+set thorium-wall false
+set thorium-wall-large false
+set phase-wall false
+set phase-wall-large false
+set surge-wall false
+set surge-wall-large false
+set door false
+set door-large false
+set scrap-wall false
+set scrap-wall-large false
+set scrap-wall-huge false
+set scrap-wall-gigantic false
+set mender false
+set mend-projector false
+set overdrive-projector false
+set overdrive-dome false
+set force-projector false
+set shock-mine false
+set conveyor false
+set titanium-conveyor false
+set plastanium-conveyor false
+set armored-conveyor false
+set junction false
+set bridge-conveyor false
+set phase-conveyor false
+set sorter false
+set inverted-sorter false
+set router false
+set distributor false
+set overflow-gate false
+set underflow-gate false
+set mass-driver false
+set duct false
+set duct-router false
+set duct-bridge false
+set mechanical-pump false
+set rotary-pump false
+set conduit false
+set pulse-conduit false
+set plated-conduit false
+set liquid-router false
+set liquid-tank false
+set liquid-junction false
+set bridge-conduit false
+set phase-conduit false
+set power-node false
+set power-node-large false
+set surge-tower false
+set diode false
+set battery false
+set battery-large false
+set combustion-generator false
+set thermal-generator false
+set steam-generator false
+set differential-generator false
+set rtg-generator false
+set solar-panel false
+set solar-panel-large false
+set thorium-reactor false
+set impact-reactor false
+set mechanical-drill false
+set pneumatic-drill false
+set laser-drill false
+set blast-drill false
+set water-extractor false
+set cultivator false
+set oil-extractor false
+set core-shard false
+set core-foundation false
+set core-nucleus false
+set vault false
+set container false
+set unloader false
+set duo false
+set scatter false
+set scorch false
+set hail false
+set wave false
+set lancer false
+set arc false
+set parallax false
+set swarmer false
+set salvo false
+set segment false
+set tsunami false
+set fuse false
+set ripple false
+set cyclone false
+set foreshadow false
+set spectre false
+set meltdown false
+set command-center false
+set ground-factory false
+set air-factory false
+set naval-factory false
+set additive-reconstructor false
+set multiplicative-reconstructor false
+set exponential-reconstructor false
+set tetrative-reconstructor false
+set repair-point false
+set repair-turret false
+set payload-conveyor false
+set payload-router false
+set power-source false
+set power-void false
+set item-source false
+set item-void false
+set liquid-source false
+set liquid-void false
+set payload-void false
+set payload-source false
+set illuminator false
+set launch-pad false
+set interplanetary-accelerator false
+set message false
+set switch false
+set micro-processor false
+set logic-processor false
+set hyper-processor false
+set memory-cell false
+set memory-bank false
+set logic-display false
+set large-logic-display false
+set liquid-container false
+set deconstructor false
+set constructor false
+set thruster false
+set large-constructor false
+set payload-loader false
+set payload-unloader false
+set silicon-arc-furnace false
+set cliff-crusher false
+set plasma-bore false
+set reinforced-liquid-junction false
+set breach false
+set core-bastion false
+set turbine-condenser false
+set beam-node false
+set beam-tower false
+set build-tower false
+set impact-drill false
+set carbide-crucible false
+set surge-conveyor false
+set duct-unloader false
+set surge-router false
+set reinforced-conduit false
+set reinforced-liquid-router false
+set reinforced-liquid-container false
+set reinforced-liquid-tank false
+set reinforced-bridge-conduit false
+set core-citadel false
+set core-acropolis false
+set heat-reactor false
+set impulse-pump false
+set reinforced-pump false
+set electrolyzer false
+set oxidation-chamber false
+set surge-smelter false
+set surge-crucible false
+set overflow-duct false
+set large-plasma-bore false
+set cyanogen-synthesizer false
+set slag-centrifuge false
+set electric-heater false
+set slag-incinerator false
+set phase-synthesizer false
+set sublimate false
+set reinforced-container false
+set reinforced-vault false
+set atmospheric-concentrator false
+set unit-cargo-loader false
+set unit-cargo-unload-point false
+set chemical-combustion-chamber false
+set pyrolysis-generator false
+set regen-projector false
+set titan false
+set small-deconstructor false
+set :p 3
+op sub *tmp1 :p 1
+op idiv *tmp2 *tmp1 2
+lookup block *tmp10 *tmp2
+sensor ::c*elem *tmp10 @name
+read *tmp3 @this ::c*elem
+jump 217 notEqual *tmp3 false
+op mul :m :p :p
+jump 217 greaterThan :m 399
+op mul *tmp6 2 :p
+op sub *tmp4 :m 1
+op idiv *tmp5 *tmp4 2
+lookup block *tmp11 *tmp5
+sensor ::c*elem *tmp11 @name
+write true @this ::c*elem
+op add :m :m *tmp6
+jump 210 lessThanEq :m 399
+op add :p :p 2
+op mul *tmp0 :p :p
+jump 201 lessThanEq *tmp0 399
+set :sum 2
+set :i.1 1
+lookup block *tmp12 :i.1
+sensor ::c*elem *tmp12 @name
+read *tmp7 @this ::c*elem
+jump 229 notEqual *tmp7 false
+op mul *tmp8 2 :i.1
+op add *tmp9 *tmp8 1
+op add :sum :sum *tmp9
+op add :i.1 :i.1 1
+jump 222 lessThan :i.1 200
+print :sum
+printflush message1
+

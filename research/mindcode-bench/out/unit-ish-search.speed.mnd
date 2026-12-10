@@ -1,0 +1,16 @@
+#set goal = speed;
+#set syntax = strict;
+
+begin
+var x = @links;
+var lo = 1000000;
+var hi = -1;
+var sum = 0;
+for var i in 0 ... 2000 do
+    x = (x * 1103 + 12345) % 65536;
+    lo = min(lo, x);
+    hi = max(hi, x);
+    sum += x;
+end;
+print(lo, " ", hi, " ", sum);
+end;

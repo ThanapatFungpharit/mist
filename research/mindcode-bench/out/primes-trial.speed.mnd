@@ -1,0 +1,17 @@
+#set goal = speed;
+#set syntax = strict;
+
+begin
+var n = @links * 10;
+var count = 0;
+for var i in 2 ... n do
+    var prime = true;
+    var d = 2;
+    while d * d <= i do
+        if i % d == 0 then prime = false; break; end;
+        d += 1;
+    end;
+    if prime then count += 1; end;
+end;
+print(count);
+end;

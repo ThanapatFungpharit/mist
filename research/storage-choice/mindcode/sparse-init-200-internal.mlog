@@ -1,0 +1,609 @@
+set .a*1 0
+set .a*2 0
+set .a*3 0
+set .a*4 0
+set .a*5 0
+set .a*6 0
+set .a*7 0
+set .a*8 0
+set .a*9 0
+set .a*10 0
+set .a*11 0
+set .a*12 0
+set .a*13 0
+set .a*14 0
+set .a*15 0
+set .a*16 0
+set .a*17 0
+set .a*18 0
+set .a*19 0
+set .a*20 0
+set .a*21 0
+set .a*23 0
+set .a*24 0
+set .a*25 0
+set .a*26 0
+set .a*27 0
+set .a*28 0
+set .a*29 0
+set .a*30 0
+set .a*31 0
+set .a*32 0
+set .a*33 0
+set .a*34 0
+set .a*35 0
+set .a*36 0
+set .a*38 0
+set .a*39 0
+set .a*40 0
+set .a*41 0
+set .a*42 0
+set .a*43 0
+set .a*44 0
+set .a*45 0
+set .a*46 0
+set .a*47 0
+set .a*48 0
+set .a*49 0
+set .a*50 0
+set .a*51 0
+set .a*52 0
+set .a*53 0
+set .a*54 0
+set .a*55 0
+set .a*56 0
+set .a*57 0
+set .a*58 0
+set .a*60 0
+set .a*61 0
+set .a*62 0
+set .a*63 0
+set .a*64 0
+set .a*65 0
+set .a*66 0
+set .a*67 0
+set .a*68 0
+set .a*69 0
+set .a*70 0
+set .a*71 0
+set .a*72 0
+set .a*73 0
+set .a*75 0
+set .a*76 0
+set .a*77 0
+set .a*78 0
+set .a*79 0
+set .a*80 0
+set .a*81 0
+set .a*82 0
+set .a*83 0
+set .a*84 0
+set .a*85 0
+set .a*86 0
+set .a*87 0
+set .a*88 0
+set .a*89 0
+set .a*90 0
+set .a*91 0
+set .a*92 0
+set .a*93 0
+set .a*94 0
+set .a*95 0
+set .a*97 0
+set .a*98 0
+set .a*99 0
+set .a*100 0
+set .a*101 0
+set .a*102 0
+set .a*103 0
+set .a*104 0
+set .a*105 0
+set .a*106 0
+set .a*107 0
+set .a*108 0
+set .a*109 0
+set .a*110 0
+set .a*112 0
+set .a*113 0
+set .a*114 0
+set .a*115 0
+set .a*116 0
+set .a*117 0
+set .a*118 0
+set .a*119 0
+set .a*120 0
+set .a*121 0
+set .a*122 0
+set .a*123 0
+set .a*124 0
+set .a*125 0
+set .a*126 0
+set .a*127 0
+set .a*128 0
+set .a*129 0
+set .a*130 0
+set .a*131 0
+set .a*132 0
+set .a*134 0
+set .a*135 0
+set .a*136 0
+set .a*137 0
+set .a*138 0
+set .a*139 0
+set .a*140 0
+set .a*141 0
+set .a*142 0
+set .a*143 0
+set .a*144 0
+set .a*145 0
+set .a*146 0
+set .a*147 0
+set .a*149 0
+set .a*150 0
+set .a*151 0
+set .a*152 0
+set .a*153 0
+set .a*154 0
+set .a*155 0
+set .a*156 0
+set .a*157 0
+set .a*158 0
+set .a*159 0
+set .a*160 0
+set .a*161 0
+set .a*162 0
+set .a*163 0
+set .a*164 0
+set .a*165 0
+set .a*166 0
+set .a*167 0
+set .a*168 0
+set .a*169 0
+set .a*170 0
+set .a*171 0
+set .a*172 0
+set .a*173 0
+set .a*174 0
+set .a*175 0
+set .a*176 0
+set .a*177 0
+set .a*178 0
+set .a*179 0
+set .a*180 0
+set .a*181 0
+set .a*182 0
+set .a*183 0
+set .a*184 0
+set .a*186 0
+set .a*187 0
+set .a*188 0
+set .a*189 0
+set .a*190 0
+set .a*191 0
+set .a*192 0
+set .a*193 0
+set .a*194 0
+set .a*195 0
+set .a*196 0
+set .a*197 0
+set .a*198 0
+set .a*199 0
+set .a*0 1
+set .a*37 2
+set .a*74 3
+set .a*111 4
+set .a*148 5
+set .a*185 6
+set .a*22 7
+set .a*59 8
+set .a*96 9
+set .a*133 10
+set :s 0
+set :k.1 0
+op mul *tmp0 :k.1 13
+op mod *tmp1 *tmp0 200
+read @counter "ɛəɗɕɓɑɏɍɋɉɇɅɃɁȿȽȻȹȷȵȳȱȯȭȫȩȧȥȣȡȟȝțșȗȕȓȑȏȍȋȉȇȅȃȁǿǽǻǹǷǵǳǱǯǭǫǩǧǥǣǡǟǝǛǙǗǕǓǑǏǍǋǉǇǅǃǁƿƽƻƹƷƵƳƱƯƭƫƩƧƥƣơƟƝƛƙƗƕƓƑƏƍƋƉƇƅƃƁſŽŻŹŷŵųűůŭūũŧťţšşŝśřŗŕœőŏōŋŉŇŅŃŁĿĽĻĹķĵĳıįĭīĩħĥģġğĝěęėĕēđďčċĉćąăāÿýûù÷õóñïíëéçåãáßÝÛÙ×ÕÓÑÏÍ" *tmp1
+op add :s :s .a*199                     # Origin: 204, keys: 199
+jump 604 always 0 0
+op add :s :s .a*198                     # Origin: 204, keys: 198
+jump 604 always 0 0
+op add :s :s .a*197                     # Origin: 204, keys: 197
+jump 604 always 0 0
+op add :s :s .a*196                     # Origin: 204, keys: 196
+jump 604 always 0 0
+op add :s :s .a*195                     # Origin: 204, keys: 195
+jump 604 always 0 0
+op add :s :s .a*194                     # Origin: 204, keys: 194
+jump 604 always 0 0
+op add :s :s .a*193                     # Origin: 204, keys: 193
+jump 604 always 0 0
+op add :s :s .a*192                     # Origin: 204, keys: 192
+jump 604 always 0 0
+op add :s :s .a*191                     # Origin: 204, keys: 191
+jump 604 always 0 0
+op add :s :s .a*190                     # Origin: 204, keys: 190
+jump 604 always 0 0
+op add :s :s .a*189                     # Origin: 204, keys: 189
+jump 604 always 0 0
+op add :s :s .a*188                     # Origin: 204, keys: 188
+jump 604 always 0 0
+op add :s :s .a*187                     # Origin: 204, keys: 187
+jump 604 always 0 0
+op add :s :s .a*186                     # Origin: 204, keys: 186
+jump 604 always 0 0
+op add :s :s .a*185                     # Origin: 204, keys: 185
+jump 604 always 0 0
+op add :s :s .a*184                     # Origin: 204, keys: 184
+jump 604 always 0 0
+op add :s :s .a*183                     # Origin: 204, keys: 183
+jump 604 always 0 0
+op add :s :s .a*182                     # Origin: 204, keys: 182
+jump 604 always 0 0
+op add :s :s .a*181                     # Origin: 204, keys: 181
+jump 604 always 0 0
+op add :s :s .a*180                     # Origin: 204, keys: 180
+jump 604 always 0 0
+op add :s :s .a*179                     # Origin: 204, keys: 179
+jump 604 always 0 0
+op add :s :s .a*178                     # Origin: 204, keys: 178
+jump 604 always 0 0
+op add :s :s .a*177                     # Origin: 204, keys: 177
+jump 604 always 0 0
+op add :s :s .a*176                     # Origin: 204, keys: 176
+jump 604 always 0 0
+op add :s :s .a*175                     # Origin: 204, keys: 175
+jump 604 always 0 0
+op add :s :s .a*174                     # Origin: 204, keys: 174
+jump 604 always 0 0
+op add :s :s .a*173                     # Origin: 204, keys: 173
+jump 604 always 0 0
+op add :s :s .a*172                     # Origin: 204, keys: 172
+jump 604 always 0 0
+op add :s :s .a*171                     # Origin: 204, keys: 171
+jump 604 always 0 0
+op add :s :s .a*170                     # Origin: 204, keys: 170
+jump 604 always 0 0
+op add :s :s .a*169                     # Origin: 204, keys: 169
+jump 604 always 0 0
+op add :s :s .a*168                     # Origin: 204, keys: 168
+jump 604 always 0 0
+op add :s :s .a*167                     # Origin: 204, keys: 167
+jump 604 always 0 0
+op add :s :s .a*166                     # Origin: 204, keys: 166
+jump 604 always 0 0
+op add :s :s .a*165                     # Origin: 204, keys: 165
+jump 604 always 0 0
+op add :s :s .a*164                     # Origin: 204, keys: 164
+jump 604 always 0 0
+op add :s :s .a*163                     # Origin: 204, keys: 163
+jump 604 always 0 0
+op add :s :s .a*162                     # Origin: 204, keys: 162
+jump 604 always 0 0
+op add :s :s .a*161                     # Origin: 204, keys: 161
+jump 604 always 0 0
+op add :s :s .a*160                     # Origin: 204, keys: 160
+jump 604 always 0 0
+op add :s :s .a*159                     # Origin: 204, keys: 159
+jump 604 always 0 0
+op add :s :s .a*158                     # Origin: 204, keys: 158
+jump 604 always 0 0
+op add :s :s .a*157                     # Origin: 204, keys: 157
+jump 604 always 0 0
+op add :s :s .a*156                     # Origin: 204, keys: 156
+jump 604 always 0 0
+op add :s :s .a*155                     # Origin: 204, keys: 155
+jump 604 always 0 0
+op add :s :s .a*154                     # Origin: 204, keys: 154
+jump 604 always 0 0
+op add :s :s .a*153                     # Origin: 204, keys: 153
+jump 604 always 0 0
+op add :s :s .a*152                     # Origin: 204, keys: 152
+jump 604 always 0 0
+op add :s :s .a*151                     # Origin: 204, keys: 151
+jump 604 always 0 0
+op add :s :s .a*150                     # Origin: 204, keys: 150
+jump 604 always 0 0
+op add :s :s .a*149                     # Origin: 204, keys: 149
+jump 604 always 0 0
+op add :s :s .a*148                     # Origin: 204, keys: 148
+jump 604 always 0 0
+op add :s :s .a*147                     # Origin: 204, keys: 147
+jump 604 always 0 0
+op add :s :s .a*146                     # Origin: 204, keys: 146
+jump 604 always 0 0
+op add :s :s .a*145                     # Origin: 204, keys: 145
+jump 604 always 0 0
+op add :s :s .a*144                     # Origin: 204, keys: 144
+jump 604 always 0 0
+op add :s :s .a*143                     # Origin: 204, keys: 143
+jump 604 always 0 0
+op add :s :s .a*142                     # Origin: 204, keys: 142
+jump 604 always 0 0
+op add :s :s .a*141                     # Origin: 204, keys: 141
+jump 604 always 0 0
+op add :s :s .a*140                     # Origin: 204, keys: 140
+jump 604 always 0 0
+op add :s :s .a*139                     # Origin: 204, keys: 139
+jump 604 always 0 0
+op add :s :s .a*138                     # Origin: 204, keys: 138
+jump 604 always 0 0
+op add :s :s .a*137                     # Origin: 204, keys: 137
+jump 604 always 0 0
+op add :s :s .a*136                     # Origin: 204, keys: 136
+jump 604 always 0 0
+op add :s :s .a*135                     # Origin: 204, keys: 135
+jump 604 always 0 0
+op add :s :s .a*134                     # Origin: 204, keys: 134
+jump 604 always 0 0
+op add :s :s .a*133                     # Origin: 204, keys: 133
+jump 604 always 0 0
+op add :s :s .a*132                     # Origin: 204, keys: 132
+jump 604 always 0 0
+op add :s :s .a*131                     # Origin: 204, keys: 131
+jump 604 always 0 0
+op add :s :s .a*130                     # Origin: 204, keys: 130
+jump 604 always 0 0
+op add :s :s .a*129                     # Origin: 204, keys: 129
+jump 604 always 0 0
+op add :s :s .a*128                     # Origin: 204, keys: 128
+jump 604 always 0 0
+op add :s :s .a*127                     # Origin: 204, keys: 127
+jump 604 always 0 0
+op add :s :s .a*126                     # Origin: 204, keys: 126
+jump 604 always 0 0
+op add :s :s .a*125                     # Origin: 204, keys: 125
+jump 604 always 0 0
+op add :s :s .a*124                     # Origin: 204, keys: 124
+jump 604 always 0 0
+op add :s :s .a*123                     # Origin: 204, keys: 123
+jump 604 always 0 0
+op add :s :s .a*122                     # Origin: 204, keys: 122
+jump 604 always 0 0
+op add :s :s .a*121                     # Origin: 204, keys: 121
+jump 604 always 0 0
+op add :s :s .a*120                     # Origin: 204, keys: 120
+jump 604 always 0 0
+op add :s :s .a*119                     # Origin: 204, keys: 119
+jump 604 always 0 0
+op add :s :s .a*118                     # Origin: 204, keys: 118
+jump 604 always 0 0
+op add :s :s .a*117                     # Origin: 204, keys: 117
+jump 604 always 0 0
+op add :s :s .a*116                     # Origin: 204, keys: 116
+jump 604 always 0 0
+op add :s :s .a*115                     # Origin: 204, keys: 115
+jump 604 always 0 0
+op add :s :s .a*114                     # Origin: 204, keys: 114
+jump 604 always 0 0
+op add :s :s .a*113                     # Origin: 204, keys: 113
+jump 604 always 0 0
+op add :s :s .a*112                     # Origin: 204, keys: 112
+jump 604 always 0 0
+op add :s :s .a*111                     # Origin: 204, keys: 111
+jump 604 always 0 0
+op add :s :s .a*110                     # Origin: 204, keys: 110
+jump 604 always 0 0
+op add :s :s .a*109                     # Origin: 204, keys: 109
+jump 604 always 0 0
+op add :s :s .a*108                     # Origin: 204, keys: 108
+jump 604 always 0 0
+op add :s :s .a*107                     # Origin: 204, keys: 107
+jump 604 always 0 0
+op add :s :s .a*106                     # Origin: 204, keys: 106
+jump 604 always 0 0
+op add :s :s .a*105                     # Origin: 204, keys: 105
+jump 604 always 0 0
+op add :s :s .a*104                     # Origin: 204, keys: 104
+jump 604 always 0 0
+op add :s :s .a*103                     # Origin: 204, keys: 103
+jump 604 always 0 0
+op add :s :s .a*102                     # Origin: 204, keys: 102
+jump 604 always 0 0
+op add :s :s .a*101                     # Origin: 204, keys: 101
+jump 604 always 0 0
+op add :s :s .a*100                     # Origin: 204, keys: 100
+jump 604 always 0 0
+op add :s :s .a*99                      # Origin: 204, keys: 99
+jump 604 always 0 0
+op add :s :s .a*98                      # Origin: 204, keys: 98
+jump 604 always 0 0
+op add :s :s .a*97                      # Origin: 204, keys: 97
+jump 604 always 0 0
+op add :s :s .a*96                      # Origin: 204, keys: 96
+jump 604 always 0 0
+op add :s :s .a*95                      # Origin: 204, keys: 95
+jump 604 always 0 0
+op add :s :s .a*94                      # Origin: 204, keys: 94
+jump 604 always 0 0
+op add :s :s .a*93                      # Origin: 204, keys: 93
+jump 604 always 0 0
+op add :s :s .a*92                      # Origin: 204, keys: 92
+jump 604 always 0 0
+op add :s :s .a*91                      # Origin: 204, keys: 91
+jump 604 always 0 0
+op add :s :s .a*90                      # Origin: 204, keys: 90
+jump 604 always 0 0
+op add :s :s .a*89                      # Origin: 204, keys: 89
+jump 604 always 0 0
+op add :s :s .a*88                      # Origin: 204, keys: 88
+jump 604 always 0 0
+op add :s :s .a*87                      # Origin: 204, keys: 87
+jump 604 always 0 0
+op add :s :s .a*86                      # Origin: 204, keys: 86
+jump 604 always 0 0
+op add :s :s .a*85                      # Origin: 204, keys: 85
+jump 604 always 0 0
+op add :s :s .a*84                      # Origin: 204, keys: 84
+jump 604 always 0 0
+op add :s :s .a*83                      # Origin: 204, keys: 83
+jump 604 always 0 0
+op add :s :s .a*82                      # Origin: 204, keys: 82
+jump 604 always 0 0
+op add :s :s .a*81                      # Origin: 204, keys: 81
+jump 604 always 0 0
+op add :s :s .a*80                      # Origin: 204, keys: 80
+jump 604 always 0 0
+op add :s :s .a*79                      # Origin: 204, keys: 79
+jump 604 always 0 0
+op add :s :s .a*78                      # Origin: 204, keys: 78
+jump 604 always 0 0
+op add :s :s .a*77                      # Origin: 204, keys: 77
+jump 604 always 0 0
+op add :s :s .a*76                      # Origin: 204, keys: 76
+jump 604 always 0 0
+op add :s :s .a*75                      # Origin: 204, keys: 75
+jump 604 always 0 0
+op add :s :s .a*74                      # Origin: 204, keys: 74
+jump 604 always 0 0
+op add :s :s .a*73                      # Origin: 204, keys: 73
+jump 604 always 0 0
+op add :s :s .a*72                      # Origin: 204, keys: 72
+jump 604 always 0 0
+op add :s :s .a*71                      # Origin: 204, keys: 71
+jump 604 always 0 0
+op add :s :s .a*70                      # Origin: 204, keys: 70
+jump 604 always 0 0
+op add :s :s .a*69                      # Origin: 204, keys: 69
+jump 604 always 0 0
+op add :s :s .a*68                      # Origin: 204, keys: 68
+jump 604 always 0 0
+op add :s :s .a*67                      # Origin: 204, keys: 67
+jump 604 always 0 0
+op add :s :s .a*66                      # Origin: 204, keys: 66
+jump 604 always 0 0
+op add :s :s .a*65                      # Origin: 204, keys: 65
+jump 604 always 0 0
+op add :s :s .a*64                      # Origin: 204, keys: 64
+jump 604 always 0 0
+op add :s :s .a*63                      # Origin: 204, keys: 63
+jump 604 always 0 0
+op add :s :s .a*62                      # Origin: 204, keys: 62
+jump 604 always 0 0
+op add :s :s .a*61                      # Origin: 204, keys: 61
+jump 604 always 0 0
+op add :s :s .a*60                      # Origin: 204, keys: 60
+jump 604 always 0 0
+op add :s :s .a*59                      # Origin: 204, keys: 59
+jump 604 always 0 0
+op add :s :s .a*58                      # Origin: 204, keys: 58
+jump 604 always 0 0
+op add :s :s .a*57                      # Origin: 204, keys: 57
+jump 604 always 0 0
+op add :s :s .a*56                      # Origin: 204, keys: 56
+jump 604 always 0 0
+op add :s :s .a*55                      # Origin: 204, keys: 55
+jump 604 always 0 0
+op add :s :s .a*54                      # Origin: 204, keys: 54
+jump 604 always 0 0
+op add :s :s .a*53                      # Origin: 204, keys: 53
+jump 604 always 0 0
+op add :s :s .a*52                      # Origin: 204, keys: 52
+jump 604 always 0 0
+op add :s :s .a*51                      # Origin: 204, keys: 51
+jump 604 always 0 0
+op add :s :s .a*50                      # Origin: 204, keys: 50
+jump 604 always 0 0
+op add :s :s .a*49                      # Origin: 204, keys: 49
+jump 604 always 0 0
+op add :s :s .a*48                      # Origin: 204, keys: 48
+jump 604 always 0 0
+op add :s :s .a*47                      # Origin: 204, keys: 47
+jump 604 always 0 0
+op add :s :s .a*46                      # Origin: 204, keys: 46
+jump 604 always 0 0
+op add :s :s .a*45                      # Origin: 204, keys: 45
+jump 604 always 0 0
+op add :s :s .a*44                      # Origin: 204, keys: 44
+jump 604 always 0 0
+op add :s :s .a*43                      # Origin: 204, keys: 43
+jump 604 always 0 0
+op add :s :s .a*42                      # Origin: 204, keys: 42
+jump 604 always 0 0
+op add :s :s .a*41                      # Origin: 204, keys: 41
+jump 604 always 0 0
+op add :s :s .a*40                      # Origin: 204, keys: 40
+jump 604 always 0 0
+op add :s :s .a*39                      # Origin: 204, keys: 39
+jump 604 always 0 0
+op add :s :s .a*38                      # Origin: 204, keys: 38
+jump 604 always 0 0
+op add :s :s .a*37                      # Origin: 204, keys: 37
+jump 604 always 0 0
+op add :s :s .a*36                      # Origin: 204, keys: 36
+jump 604 always 0 0
+op add :s :s .a*35                      # Origin: 204, keys: 35
+jump 604 always 0 0
+op add :s :s .a*34                      # Origin: 204, keys: 34
+jump 604 always 0 0
+op add :s :s .a*33                      # Origin: 204, keys: 33
+jump 604 always 0 0
+op add :s :s .a*32                      # Origin: 204, keys: 32
+jump 604 always 0 0
+op add :s :s .a*31                      # Origin: 204, keys: 31
+jump 604 always 0 0
+op add :s :s .a*30                      # Origin: 204, keys: 30
+jump 604 always 0 0
+op add :s :s .a*29                      # Origin: 204, keys: 29
+jump 604 always 0 0
+op add :s :s .a*28                      # Origin: 204, keys: 28
+jump 604 always 0 0
+op add :s :s .a*27                      # Origin: 204, keys: 27
+jump 604 always 0 0
+op add :s :s .a*26                      # Origin: 204, keys: 26
+jump 604 always 0 0
+op add :s :s .a*25                      # Origin: 204, keys: 25
+jump 604 always 0 0
+op add :s :s .a*24                      # Origin: 204, keys: 24
+jump 604 always 0 0
+op add :s :s .a*23                      # Origin: 204, keys: 23
+jump 604 always 0 0
+op add :s :s .a*22                      # Origin: 204, keys: 22
+jump 604 always 0 0
+op add :s :s .a*21                      # Origin: 204, keys: 21
+jump 604 always 0 0
+op add :s :s .a*20                      # Origin: 204, keys: 20
+jump 604 always 0 0
+op add :s :s .a*19                      # Origin: 204, keys: 19
+jump 604 always 0 0
+op add :s :s .a*18                      # Origin: 204, keys: 18
+jump 604 always 0 0
+op add :s :s .a*17                      # Origin: 204, keys: 17
+jump 604 always 0 0
+op add :s :s .a*16                      # Origin: 204, keys: 16
+jump 604 always 0 0
+op add :s :s .a*15                      # Origin: 204, keys: 15
+jump 604 always 0 0
+op add :s :s .a*14                      # Origin: 204, keys: 14
+jump 604 always 0 0
+op add :s :s .a*13                      # Origin: 204, keys: 13
+jump 604 always 0 0
+op add :s :s .a*12                      # Origin: 204, keys: 12
+jump 604 always 0 0
+op add :s :s .a*11                      # Origin: 204, keys: 11
+jump 604 always 0 0
+op add :s :s .a*10                      # Origin: 204, keys: 10
+jump 604 always 0 0
+op add :s :s .a*9                       # Origin: 204, keys: 9
+jump 604 always 0 0
+op add :s :s .a*8                       # Origin: 204, keys: 8
+jump 604 always 0 0
+op add :s :s .a*7                       # Origin: 204, keys: 7
+jump 604 always 0 0
+op add :s :s .a*6                       # Origin: 204, keys: 6
+jump 604 always 0 0
+op add :s :s .a*5                       # Origin: 204, keys: 5
+jump 604 always 0 0
+op add :s :s .a*4                       # Origin: 204, keys: 4
+jump 604 always 0 0
+op add :s :s .a*3                       # Origin: 204, keys: 3
+jump 604 always 0 0
+op add :s :s .a*2                       # Origin: 204, keys: 2
+jump 604 always 0 0
+op add :s :s .a*1                       # Origin: 204, keys: 1
+jump 604 always 0 0
+op add :s :s .a*0                       # Origin: 204, keys: 0
+op add :k.1 :k.1 1
+jump 202 lessThan :k.1 300
+print :s
+printflush message1
+

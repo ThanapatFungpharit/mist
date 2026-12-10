@@ -1,0 +1,12 @@
+#set goal = size;
+#set syntax = strict;
+
+begin
+var n = @links * 20;
+var s = 0;
+for var i in 0 ... n do
+    var r = sqrt(i) + sin(i * 3) * cos(i * 7);
+    s += floor(max(r, 0)) + min(i, 5);
+end;
+print(s);
+end;

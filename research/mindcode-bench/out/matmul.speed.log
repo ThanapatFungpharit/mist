@@ -1,0 +1,655 @@
+Automatically added missing 'printflush(message1);' call to the end of the program.
+   126 instructions before optimizations.
+    59 instructions eliminated by Temp Variables Elimination (5 passes, 17 iterations).
+     5 instructions eliminated by Jump Normalization (12 iterations).
+     1 instruction eliminated by Single Step Elimination (13 iterations).
+  1026 instructions eliminated by Expression Optimization (5 passes, 10 iterations).
+   236 instructions eliminated by Data Flow Optimization (8 passes, 31 iterations).
+     4 loops improved by Loop Hoisting.
+       5 loop conditions were partially rotated.
+  1319 instructions added by Loop Unrolling (70 iterations).
+     4 loops unrolled by Loop Unrolling.
+   498 instructions added by Array Optimization (70 iterations).
+     3 arrays improved by Array Optimization.
+   491 instructions after optimizations.
+
+Pass 1: speed optimization selection (cost limit 934):
+  * Inject array access to ':b' at line 9:47                     size   +28, benefit    16601.6, efficiency    592.913 (+28 instructions)
+    Inject array access to ':c' at line 13:38                    size   +28, benefit       26.6, efficiency      0.949
+
+Pass 1: speed optimization selection (cost limit 906):
+  * Inject array access to ':c' at line 13:38                    size   +28, benefit       26.6, efficiency      0.949 (+28 instructions)
+
+Pass 3: speed optimization selection (cost limit 884):
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+    Unroll loop at line 7:1                                      size  +150, benefit      200.0, efficiency      1.333
+    Unroll loop at line 7:25                                     size  +137, benefit     5000.0, efficiency     36.496
+  * Unroll loop at line 9:5                                      size  +114, benefit   125000.0, efficiency   1096.491 (+113 instructions)
+    Unroll loop at line 13:1                                     size   +27, benefit      800.0, efficiency     29.630
+
+Pass 3: speed optimization selection (cost limit 771):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit      625.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':b' at line 9:47                     size    -1, benefit      625.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit      625.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit      625.0, efficiency   Infinity
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+    Unroll loop at line 7:1                                      size  +489, benefit      200.0, efficiency      0.409
+    Unroll loop at line 7:25                                     size  +476, benefit     5000.0, efficiency     10.504
+    Unroll loop at line 13:1                                     size   +27, benefit      800.0, efficiency     29.630
+
+Pass 3: speed optimization selection (cost limit 772):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit      625.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':b' at line 9:47                     size    -1, benefit      625.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit      625.0, efficiency   Infinity
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+    Unroll loop at line 7:1                                      size  +486, benefit      200.0, efficiency      0.412
+    Unroll loop at line 7:25                                     size  +473, benefit     5000.0, efficiency     10.571
+    Unroll loop at line 13:1                                     size   +27, benefit      800.0, efficiency     29.630
+
+Pass 3: speed optimization selection (cost limit 773):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit      625.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':b' at line 9:47                     size    -1, benefit      625.0, efficiency   Infinity
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+    Unroll loop at line 7:1                                      size  +483, benefit      200.0, efficiency      0.414
+    Unroll loop at line 7:25                                     size  +470, benefit     5000.0, efficiency     10.638
+    Unroll loop at line 13:1                                     size   +27, benefit      800.0, efficiency     29.630
+
+Pass 3: speed optimization selection (cost limit 774):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit      625.0, efficiency   Infinity (-1 instructions)
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+    Unroll loop at line 7:1                                      size  +480, benefit      200.0, efficiency      0.417
+    Unroll loop at line 7:25                                     size  +467, benefit     5000.0, efficiency     10.707
+    Unroll loop at line 13:1                                     size   +27, benefit      800.0, efficiency     29.630
+
+Pass 3: speed optimization selection (cost limit 775):
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+    Unroll loop at line 7:1                                      size  +477, benefit      200.0, efficiency      0.419
+    Unroll loop at line 7:25                                     size  +464, benefit     5000.0, efficiency     10.776
+  * Unroll loop at line 13:1                                     size   +27, benefit      800.0, efficiency     29.630 (+506 instructions)
+
+Pass 3: speed optimization selection (cost limit 269):
+  * Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+  ! Unroll loop at line 7:1                                      size  +477, benefit      200.0, efficiency      0.419
+  ! Unroll loop at line 7:25                                     size  +464, benefit     5000.0, efficiency     10.776
+
+Pass 3: speed optimization selection (cost limit 270):
+  * Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+  ! Unroll loop at line 7:1                                      size  +477, benefit      200.0, efficiency      0.419
+  ! Unroll loop at line 7:25                                     size  +464, benefit     5000.0, efficiency     10.776
+
+Pass 3: speed optimization selection (cost limit 271):
+  * Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+  ! Unroll loop at line 7:1                                      size  +477, benefit      200.0, efficiency      0.419
+  ! Unroll loop at line 7:25                                     size  +464, benefit     5000.0, efficiency     10.776
+
+Pass 3: speed optimization selection (cost limit 272):
+  * Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+  ! Unroll loop at line 7:1                                      size  +477, benefit      200.0, efficiency      0.419
+  ! Unroll loop at line 7:25                                     size  +464, benefit     5000.0, efficiency     10.776
+
+Pass 3: speed optimization selection (cost limit 273):
+  * Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+  ! Unroll loop at line 7:1                                      size  +477, benefit      200.0, efficiency      0.419
+  ! Unroll loop at line 7:25                                     size  +464, benefit     5000.0, efficiency     10.776
+
+Pass 3: speed optimization selection (cost limit 274):
+  * Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+  ! Unroll loop at line 7:1                                      size  +477, benefit      200.0, efficiency      0.419
+  ! Unroll loop at line 7:25                                     size  +464, benefit     5000.0, efficiency     10.776
+
+Pass 3: speed optimization selection (cost limit 275):
+  * Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+  ! Unroll loop at line 7:1                                      size  +477, benefit      200.0, efficiency      0.419
+  ! Unroll loop at line 7:25                                     size  +464, benefit     5000.0, efficiency     10.776
+
+Pass 3: speed optimization selection (cost limit 276):
+  * Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+  ! Unroll loop at line 7:1                                      size  +477, benefit      200.0, efficiency      0.419
+  ! Unroll loop at line 7:25                                     size  +464, benefit     5000.0, efficiency     10.776
+
+Pass 3: speed optimization selection (cost limit 277):
+  * Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+  ! Unroll loop at line 7:1                                      size  +477, benefit      200.0, efficiency      0.419
+  ! Unroll loop at line 7:25                                     size  +464, benefit     5000.0, efficiency     10.776
+
+Pass 3: speed optimization selection (cost limit 278):
+  * Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+  ! Unroll loop at line 7:1                                      size  +477, benefit      200.0, efficiency      0.419
+  ! Unroll loop at line 7:25                                     size  +464, benefit     5000.0, efficiency     10.776
+
+Pass 3: speed optimization selection (cost limit 279):
+  * Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+  ! Unroll loop at line 7:1                                      size  +477, benefit      200.0, efficiency      0.419
+  ! Unroll loop at line 7:25                                     size  +464, benefit     5000.0, efficiency     10.776
+
+Pass 3: speed optimization selection (cost limit 280):
+  * Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+  ! Unroll loop at line 7:1                                      size  +477, benefit      200.0, efficiency      0.419
+  ! Unroll loop at line 7:25                                     size  +464, benefit     5000.0, efficiency     10.776
+
+Pass 3: speed optimization selection (cost limit 281):
+  * Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+  ! Unroll loop at line 7:1                                      size  +477, benefit      200.0, efficiency      0.419
+  ! Unroll loop at line 7:25                                     size  +464, benefit     5000.0, efficiency     10.776
+
+Pass 3: speed optimization selection (cost limit 282):
+  * Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+  ! Unroll loop at line 7:1                                      size  +477, benefit      200.0, efficiency      0.419
+  ! Unroll loop at line 7:25                                     size  +464, benefit     5000.0, efficiency     10.776
+
+Pass 3: speed optimization selection (cost limit 283):
+  * Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+  ! Unroll loop at line 7:1                                      size  +477, benefit      200.0, efficiency      0.419
+  ! Unroll loop at line 7:25                                     size  +464, benefit     5000.0, efficiency     10.776
+
+Pass 3: speed optimization selection (cost limit 284):
+  * Inject array access to ':c' at line 13:38                    size    -1, benefit        1.0, efficiency   Infinity (-1 instructions)
+    Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765
+  ! Unroll loop at line 7:1                                      size  +477, benefit      200.0, efficiency      0.419
+  ! Unroll loop at line 7:25                                     size  +464, benefit     5000.0, efficiency     10.776
+
+Pass 3: speed optimization selection (cost limit 285):
+  * Unroll loop at line 6:1                                      size   +68, benefit      800.0, efficiency     11.765 (+100 instructions)
+  ! Unroll loop at line 7:1                                      size  +477, benefit      200.0, efficiency      0.419
+  ! Unroll loop at line 7:25                                     size  +464, benefit     5000.0, efficiency     10.776
+
+Pass 3: speed optimization selection (cost limit 185):
+  ! Unroll loop at line 7:1                                      size  +477, benefit      200.0, efficiency      0.419
+  ! Unroll loop at line 7:25                                     size  +464, benefit     5000.0, efficiency     10.776
+
+Pass 4: speed optimization selection (cost limit 771):
+    Unroll loop at line 7:1                                      size  +474, benefit      200.0, efficiency      0.422
+  * Unroll loop at line 7:25                                     size  +445, benefit     5000.0, efficiency     11.236 (+445 instructions)
+
+Pass 4: speed optimization selection (cost limit 326):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+
+Pass 4: speed optimization selection (cost limit 327):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+
+Pass 4: speed optimization selection (cost limit 328):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+
+Pass 4: speed optimization selection (cost limit 329):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+
+Pass 4: speed optimization selection (cost limit 330):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+
+Pass 4: speed optimization selection (cost limit 331):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+
+Pass 4: speed optimization selection (cost limit 332):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+
+Pass 4: speed optimization selection (cost limit 333):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+
+Pass 4: speed optimization selection (cost limit 334):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+
+Pass 4: speed optimization selection (cost limit 335):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+
+Pass 4: speed optimization selection (cost limit 336):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+
+Pass 4: speed optimization selection (cost limit 337):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+
+Pass 4: speed optimization selection (cost limit 338):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+
+Pass 4: speed optimization selection (cost limit 339):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+
+Pass 4: speed optimization selection (cost limit 340):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+
+Pass 4: speed optimization selection (cost limit 341):
+  * Inject array access to ':b' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity (-1 instructions)
+
+Pass 5: speed optimization selection (cost limit 839):
+  * Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949 (+28 instructions)
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Unroll loop at line 7:1                                      size  +273, benefit      200.0, efficiency      0.733
+
+Pass 5: speed optimization selection (cost limit 811):
+  * Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949 (+28 instructions)
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Unroll loop at line 7:1                                      size  +357, benefit      200.0, efficiency      0.560
+
+Pass 5: speed optimization selection (cost limit 783):
+  * Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949 (+28 instructions)
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Unroll loop at line 7:1                                      size  +441, benefit      200.0, efficiency      0.454
+
+Pass 5: speed optimization selection (cost limit 755):
+  * Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949 (+28 instructions)
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Unroll loop at line 7:1                                      size  +525, benefit      200.0, efficiency      0.381
+
+Pass 5: speed optimization selection (cost limit 727):
+  * Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949 (+28 instructions)
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Unroll loop at line 7:1                                      size  +609, benefit      200.0, efficiency      0.328
+
+Pass 5: speed optimization selection (cost limit 699):
+  * Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949 (+28 instructions)
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Unroll loop at line 7:1                                      size  +693, benefit      200.0, efficiency      0.289
+
+Pass 5: speed optimization selection (cost limit 671):
+  * Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949 (+28 instructions)
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+  ! Unroll loop at line 7:1                                      size  +777, benefit      200.0, efficiency      0.257
+
+Pass 5: speed optimization selection (cost limit 643):
+  * Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949 (+28 instructions)
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+
+Pass 5: speed optimization selection (cost limit 615):
+  * Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949 (+28 instructions)
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+
+Pass 5: speed optimization selection (cost limit 587):
+  * Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949 (+28 instructions)
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+
+Pass 5: speed optimization selection (cost limit 559):
+  * Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949 (+28 instructions)
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+
+Pass 5: speed optimization selection (cost limit 531):
+  * Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949 (+28 instructions)
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+
+Pass 5: speed optimization selection (cost limit 503):
+  * Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949 (+28 instructions)
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+
+Pass 5: speed optimization selection (cost limit 475):
+  * Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949 (+28 instructions)
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+
+Pass 5: speed optimization selection (cost limit 447):
+  * Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949 (+28 instructions)
+    Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949
+
+Pass 5: speed optimization selection (cost limit 419):
+  * Inject array access to ':a' at line 9:47                     size   +28, benefit       26.6, efficiency      0.949 (+28 instructions)
+
+Pass 6: speed optimization selection (cost limit 406):
+  * Inject array access to ':a' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity (-1 instructions)
+    Inject array access to ':a' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity
+
+Pass 6: speed optimization selection (cost limit 407):
+  * Inject array access to ':a' at line 9:47                     size    -1, benefit       25.0, efficiency   Infinity (-1 instructions)
+
+Code size and number of instantiations by function:
+  Size  Times  AvgSize  Function
+   490     1x    490.0  <no function>
+
+
+Emulator output (303 steps, 2.53 sec):
+70184

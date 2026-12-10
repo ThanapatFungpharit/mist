@@ -1,0 +1,11 @@
+set :a @links
+op div *tmp0 :a 2
+op mul *tmp1 :a :a
+op greaterThan *tmp2 :a 10
+print "links={0} half={0}\nsq={0} ok={0}\ndone"
+format :a
+format *tmp0
+format *tmp1
+format *tmp2
+printflush message1
+

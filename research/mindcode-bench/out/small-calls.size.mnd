@@ -1,0 +1,11 @@
+#set goal = size;
+#set syntax = strict;
+def clamp(v, lo, hi) max(lo, min(hi, v)); end;
+def lerp(a, b, t) a + (b - a) * t / 100; end;
+begin
+var s = 0;
+for var i in 0 ... @links * 20 do
+    s += clamp(lerp(i, 500 - i, i % 100), 40, 300);
+end;
+print(s);
+end;

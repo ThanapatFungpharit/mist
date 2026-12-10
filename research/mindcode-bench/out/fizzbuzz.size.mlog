@@ -1,0 +1,31 @@
+op mul :n @links 20
+set :fb 0
+set :f 0
+set :b 0
+set :o 0
+set :i 1
+jump 24 lessThanEq @links 0.05
+op mod *tmp0 :i 3
+op mod *tmp1 :i 5
+jump 16 notEqual *tmp0 0
+jump 13 notEqual *tmp1 0
+op add :fb :fb 1
+jump 22 always 0 0
+jump 16 notEqual *tmp0 0
+op add :f :f 1
+jump 22 always 0 0
+jump 19 equal *tmp1 0
+op mod *tmp2 :i 7
+jump 21 notEqual *tmp2 0
+op add :b :b 1
+jump 22 always 0 0
+op add :o :o 1
+op add :i :i 1
+jump 7 lessThan :i :n
+print :fb
+print " {0} {0} "
+format :f
+format :b
+print :o
+printflush message1
+

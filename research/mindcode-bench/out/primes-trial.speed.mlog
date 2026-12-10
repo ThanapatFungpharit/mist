@@ -1,0 +1,21 @@
+op mul :n @links 10
+set :count 0
+set :i 2
+jump 18 lessThanEq @links 0.2
+set :prime true
+set :d 2
+jump 14 greaterThan 4 :i
+op mod *tmp1 :i :d
+jump 11 notEqual *tmp1 0
+set :prime false
+jump 14 always 0 0
+op add :d :d 1
+op mul *tmp0 :d :d
+jump 7 lessThanEq *tmp0 :i
+jump 16 equal :prime false
+op add :count :count 1
+op add :i :i 1
+jump 4 lessThan :i :n
+print :count
+printflush message1
+

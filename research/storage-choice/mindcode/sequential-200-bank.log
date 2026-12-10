@@ -1,0 +1,44 @@
+Automatically added missing 'printflush(message1);' call to the end of the program.
+    30 instructions before optimizations.
+     4 instructions eliminated by Temp Variables Elimination (2 passes, 11 iterations).
+     4 instructions eliminated by Jump Normalization (2 passes, 9 iterations).
+     1 instruction eliminated by Single Step Elimination (10 iterations).
+     1 instruction modified by Expression Optimization (7 iterations).
+   403 instructions eliminated by Data Flow Optimization (4 passes, 16 iterations).
+       4 loop conditions were partially rotated.
+  1192 instructions added by Loop Unrolling (9 iterations).
+     2 loops unrolled by Loop Unrolling.
+   810 instructions after optimizations.
+
+Pass 3: speed optimization selection (cost limit 978):
+    Unroll loop at line 4:1                                      size  +196, benefit    10000.0, efficiency     51.020
+    Unroll loop at line 5:1                                      size    +9, benefit      150.0, efficiency     16.667
+  * Unroll loop at line 5:25                                     size  +594, benefit   250000.0, efficiency    420.875 (+594 instructions)
+    Unroll loop at line 6:12                                     size  +395, benefit    10000.0, efficiency     25.316
+
+Pass 3: speed optimization selection (cost limit 384):
+  * Unroll loop at line 4:1                                      size  +196, benefit    10000.0, efficiency     51.020 (+196 instructions)
+  ! Unroll loop at line 6:12                                     size  +395, benefit    10000.0, efficiency     25.316
+
+Pass 3: speed optimization selection (cost limit 188):
+  ! Unroll loop at line 6:12                                     size  +395, benefit    10000.0, efficiency     25.316
+
+Pass 4: speed optimization selection (cost limit 189):
+  ! Unroll loop at line 6:12                                     size  +395, benefit    10000.0, efficiency     25.316
+
+Pass 5: speed optimization selection (cost limit 189):
+  ! Unroll loop at line 6:12                                     size  +395, benefit    10000.0, efficiency     25.316
+
+Pass 6: speed optimization selection (cost limit 189):
+  ! Unroll loop at line 6:12                                     size  +395, benefit    10000.0, efficiency     25.316
+
+Pass 7: speed optimization selection (cost limit 189):
+  ! Unroll loop at line 6:12                                     size  +395, benefit    10000.0, efficiency     25.316
+
+Code size and number of instantiations by function:
+  Size  Times  AvgSize  Function
+   810     1x    810.0  <no function>
+
+
+Emulator output (2,809 steps, 23.42 sec):
+59700

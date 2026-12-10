@@ -1,0 +1,76 @@
+set :i 0
+lookup block *tmp10 :i
+sensor ::c*elem *tmp10 @name
+write false @this ::c*elem
+op add :i :i 1
+jump 1 lessThan :i 200
+set :p 3
+op sub *tmp1 :p 1
+op idiv *tmp2 *tmp1 2
+lookup block *tmp11 *tmp2
+sensor ::c*elem *tmp11 @name
+read *tmp3 @this ::c*elem
+jump 23 notEqual *tmp3 false
+op mul :m :p :p
+jump 23 greaterThan :m 399
+op mul *tmp6 2 :p
+op sub *tmp4 :m 1
+op idiv *tmp5 *tmp4 2
+lookup block *tmp12 *tmp5
+sensor ::c*elem *tmp12 @name
+write true @this ::c*elem
+op add :m :m *tmp6
+jump 16 lessThanEq :m 399
+op add :p :p 2
+op mul *tmp0 :p :p
+jump 7 lessThanEq *tmp0 399
+set :sum 2
+set :i.1 1
+lookup block *tmp13 :i.1
+sensor ::c*elem *tmp13 @name
+read *tmp7 @this ::c*elem
+jump 35 notEqual *tmp7 false
+op mul *tmp8 2 :i.1
+op add *tmp9 *tmp8 1
+op add :sum :sum *tmp9
+op add :i.1 :i.1 1
+jump 28 lessThan :i.1 200
+print :sum
+printflush message1
+end
+draw triangle graphite-press multi-press silicon-smelter silicon-crucible kiln plastanium-compressor
+draw triangle phase-weaver cryofluid-mixer pyratite-mixer blast-mixer melter separator
+draw triangle disassembler spore-press pulverizer coal-centrifuge incinerator copper-wall
+draw triangle copper-wall-large titanium-wall titanium-wall-large plastanium-wall plastanium-wall-large thorium-wall
+draw triangle thorium-wall-large phase-wall phase-wall-large surge-wall surge-wall-large door
+draw triangle door-large scrap-wall scrap-wall-large scrap-wall-huge scrap-wall-gigantic mender
+draw triangle mend-projector overdrive-projector overdrive-dome force-projector shock-mine conveyor
+draw triangle titanium-conveyor plastanium-conveyor armored-conveyor junction bridge-conveyor phase-conveyor
+draw triangle sorter inverted-sorter router distributor overflow-gate underflow-gate
+draw triangle mass-driver duct duct-router duct-bridge mechanical-pump rotary-pump
+draw triangle conduit pulse-conduit plated-conduit liquid-router liquid-tank liquid-junction
+draw triangle bridge-conduit phase-conduit power-node power-node-large surge-tower diode
+draw triangle battery battery-large combustion-generator thermal-generator steam-generator differential-generator
+draw triangle rtg-generator solar-panel solar-panel-large thorium-reactor impact-reactor mechanical-drill
+draw triangle pneumatic-drill laser-drill blast-drill water-extractor cultivator oil-extractor
+draw triangle core-shard core-foundation core-nucleus vault container unloader
+draw triangle duo scatter scorch hail wave lancer
+draw triangle arc parallax swarmer salvo segment tsunami
+draw triangle fuse ripple cyclone foreshadow spectre meltdown
+draw triangle command-center ground-factory air-factory naval-factory additive-reconstructor multiplicative-reconstructor
+draw triangle exponential-reconstructor tetrative-reconstructor repair-point repair-turret payload-conveyor payload-router
+draw triangle power-source power-void item-source item-void liquid-source liquid-void
+draw triangle payload-void payload-source illuminator launch-pad interplanetary-accelerator message
+draw triangle switch micro-processor logic-processor hyper-processor memory-cell memory-bank
+draw triangle logic-display large-logic-display liquid-container deconstructor constructor thruster
+draw triangle large-constructor payload-loader payload-unloader silicon-arc-furnace cliff-crusher plasma-bore
+draw triangle reinforced-liquid-junction breach core-bastion turbine-condenser beam-node beam-tower
+draw triangle build-tower impact-drill carbide-crucible surge-conveyor duct-unloader surge-router
+draw triangle reinforced-conduit reinforced-liquid-router reinforced-liquid-container reinforced-liquid-tank reinforced-bridge-conduit core-citadel
+draw triangle core-acropolis heat-reactor impulse-pump reinforced-pump electrolyzer oxidation-chamber
+draw triangle surge-smelter surge-crucible overflow-duct large-plasma-bore cyanogen-synthesizer slag-centrifuge
+draw triangle electric-heater slag-incinerator phase-synthesizer sublimate reinforced-container reinforced-vault
+draw triangle atmospheric-concentrator unit-cargo-loader unit-cargo-unload-point chemical-combustion-chamber pyrolysis-generator regen-projector
+draw triangle titan small-deconstructor 0 0 0 0
+print "Compiled by Mindcode 3.21.5 - github.com/cardillan/mindcode"
+

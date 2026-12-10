@@ -1,0 +1,29 @@
+set :s 0
+op mul *tmp0 @links 10
+set :i 0
+jump 15 lessThanEq @links 0
+set :score:x :i
+set :score*retaddr 7
+jump 18 always 0 0
+set *tmp1 :score*retval
+op add :score:x :i 1
+set :score*retaddr 11
+jump 18 always 0 0
+op add *tmp2 *tmp1 :score*retval
+op add :s :s *tmp2
+op add :i :i 1
+jump 4 lessThan :i *tmp0
+print :s
+printflush message1
+end
+set :score:t :score:x
+set :score:k 0
+op mul *tmp3 :score:t 31
+op add *tmp4 *tmp3 :score:k
+op mod :score:t *tmp4 1009
+op add :score:k :score:k 1
+jump 20 lessThan :score:k 6
+set :score*retval :score:t
+set @counter :score*retaddr
+print "Compiled by Mindcode 3.21.5 - github.com/cardillan/mindcode"
+

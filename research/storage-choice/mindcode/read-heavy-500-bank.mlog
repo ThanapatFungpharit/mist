@@ -1,0 +1,17 @@
+set :i 0
+op mul *tmp0 :i :i
+op mod *tmp1 *tmp0 97
+write *tmp1 bank1 :i
+op add :i :i 1
+jump 1 lessThan :i 500
+set :s 0
+set :k 0
+op mul *tmp2 :k 17
+op mod *tmp3 *tmp2 500
+read *tmp4 bank1 *tmp3
+op add :s :s *tmp4
+op add :k :k 1
+jump 8 lessThan :k 5000
+print :s
+printflush message1
+

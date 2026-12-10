@@ -1,0 +1,19 @@
+#set goal = speed;
+#set syntax = strict;
+
+begin
+var x = @links;
+var s = 0;
+for var i in 0 ... 1000 do
+    x = (x * 1103 + 12345) % 65536;
+    case x % 6
+        when 0 then s += 1;
+        when 1 then s += 3;
+        when 2 then s -= 2;
+        when 3 then s += x % 5;
+        when 4 then s *= 2; s %= 1000003;
+        else s += 7;
+    end;
+end;
+print(s);
+end;

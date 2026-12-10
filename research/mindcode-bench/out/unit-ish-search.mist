@@ -1,0 +1,14 @@
+link display = message1;
+
+let mut x = @links;
+let mut lo = 1000000;
+let mut hi = -1;
+let mut sum = 0;
+for i in 0..2000 do {
+    x = (x * 1103 + 12345) % 65536;
+    lo = min(lo, x);
+    hi = max(hi, x);
+    sum += x;
+}
+print(lo); print(" "); print(hi); print(" "); print(sum);
+display.printflush();

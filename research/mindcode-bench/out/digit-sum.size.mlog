@@ -1,0 +1,15 @@
+op mul :n @links 50
+set :total 0
+set :i 1
+jump 12 lessThanEq @links 0.02
+set :x :i
+jump 10 lessThanEq :i 0
+op mod *tmp0 :x 10
+op add :total :total *tmp0
+op idiv :x :x 10
+jump 6 greaterThan :x 0
+op add :i :i 1
+jump 4 lessThan :i :n
+print :total
+printflush message1
+

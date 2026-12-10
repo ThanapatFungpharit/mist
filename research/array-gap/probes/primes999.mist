@@ -1,0 +1,40 @@
+// Prime number calculator.
+//
+// Sums the primes up to `limit` with a sieve of Eratosthenes that keeps
+// only odd numbers: entry i stands for 2i + 1. Crossing out starts at p²
+// and steps by 2p, and stops once p² passes the limit.
+
+link display = message1;
+
+// To change `limit`, keep it odd and make the array (limit + 1) / 2 long.
+let limit = 999;                       // sum the primes up to here
+let mut composite = [false; 500];      // (limit + 1) / 2 entries
+
+let mut p = 3;
+while p * p <= limit do {
+    if not composite[(p - 1) / 2] then {
+        let mut m = p * p;
+        while m <= limit do {
+            composite[(m - 1) / 2] = true;
+            m += 2 * p;
+        }
+    }
+    p += 2;
+}
+
+let mut sum = 2;                       // 2, the only even prime
+let mut count = 1;
+for i in 1..(limit + 1) / 2 do {
+    if not composite[i] then {
+        sum += 2 * i + 1;
+        count += 1;
+    }
+}
+
+print("Primes up to ");
+print(limit);
+print(": ");
+print(count);
+print("\nSum: ");
+print(sum);
+display.printflush();

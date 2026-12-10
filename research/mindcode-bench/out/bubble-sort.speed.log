@@ -1,0 +1,741 @@
+Automatically added missing 'printflush(message1);' call to the end of the program.
+   108 instructions before optimizations.
+   393 instructions eliminated by Temp Variables Elimination (9 passes, 33 iterations).
+     2 instructions eliminated by Dead Code Elimination (4 iterations).
+    26 instructions eliminated by Jump Normalization (2 passes, 16 iterations).
+     1 instruction eliminated by Condition Optimization (2 passes, 18 iterations).
+     2 instructions eliminated by Single Step Elimination (2 passes, 18 iterations).
+  2592 instructions eliminated by Expression Optimization (9 passes, 14 iterations).
+   383 instructions eliminated by Data Flow Optimization (20 passes, 71 iterations).
+       4 loop conditions were partially rotated.
+  4141 instructions added by Loop Unrolling (57 iterations).
+    18 loops unrolled by Loop Unrolling.
+    36 instructions added by Array Optimization (57 iterations).
+     1 array improved by Array Optimization.
+   810 instructions after optimizations.
+
+Pass 1: speed optimization selection (cost limit 941):
+  * Inject array access to ':a' at line 14:38                    size   +44, benefit       26.0, efficiency      0.592 (+44 instructions)
+
+Pass 3: speed optimization selection (cost limit 900):
+    Unroll loop at line 7:1                                      size   +87, benefit     1200.0, efficiency     13.793
+    Unroll loop at line 8:1                                      size  +547, benefit     1150.0, efficiency      2.102
+  * Unroll loop at line 14:1                                     size   +43, benefit     1200.0, efficiency     27.907 (+1146 instructions)
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+    Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000
+
+Pass 3: size optimization selection (cost limit 0):
+  * Inject array access to ':a' at line 14:38                    size    -1, benefit        1.0, efficiency      1.000 (-1 instructions)
+
+Pass 4: speed optimization selection (cost limit 911):
+  * Unroll loop at line 7:1                                      size   +87, benefit     1200.0, efficiency     13.793 (+134 instructions)
+    Unroll loop at line 8:1                                      size  +547, benefit     1150.0, efficiency      2.102
+
+Pass 4: speed optimization selection (cost limit 777):
+  * Unroll loop at line 8:1                                      size  +547, benefit     1150.0, efficiency      2.102 (+524 instructions)
+
+Pass 5: speed optimization selection (cost limit 324):
+    Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+    Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+    Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+    Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+    Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+    Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+    Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+    Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+    Unroll loop at line 9:5                                      size  +187, benefit      750.0, efficiency      4.011
+    Unroll loop at line 9:5                                      size  +173, benefit      700.0, efficiency      4.046
+    Unroll loop at line 9:5                                      size  +159, benefit      650.0, efficiency      4.088
+    Unroll loop at line 9:5                                      size  +145, benefit      600.0, efficiency      4.138
+    Unroll loop at line 9:5                                      size  +131, benefit      550.0, efficiency      4.198
+    Unroll loop at line 9:5                                      size  +117, benefit      500.0, efficiency      4.274
+    Unroll loop at line 9:5                                      size  +103, benefit      450.0, efficiency      4.369
+    Unroll loop at line 9:5                                      size   +89, benefit      400.0, efficiency      4.494
+    Unroll loop at line 9:5                                      size   +75, benefit      350.0, efficiency      4.667
+    Unroll loop at line 9:5                                      size   +61, benefit      300.0, efficiency      4.918
+    Unroll loop at line 9:5                                      size   +47, benefit      250.0, efficiency      5.319
+    Unroll loop at line 9:5                                      size   +33, benefit      200.0, efficiency      6.061
+    Unroll loop at line 9:5                                      size   +19, benefit      150.0, efficiency      7.895
+    Unroll loop at line 9:5                                      size    +5, benefit      100.0, efficiency     20.000
+  * Unroll loop at line 9:5                                      size    -9, benefit       50.0, efficiency   Infinity (-4 instructions)
+
+Pass 5: speed optimization selection (cost limit 328):
+    Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+    Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+    Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+    Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+    Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+    Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+    Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+    Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+    Unroll loop at line 9:5                                      size  +187, benefit      750.0, efficiency      4.011
+    Unroll loop at line 9:5                                      size  +173, benefit      700.0, efficiency      4.046
+    Unroll loop at line 9:5                                      size  +159, benefit      650.0, efficiency      4.088
+    Unroll loop at line 9:5                                      size  +145, benefit      600.0, efficiency      4.138
+    Unroll loop at line 9:5                                      size  +131, benefit      550.0, efficiency      4.198
+    Unroll loop at line 9:5                                      size  +117, benefit      500.0, efficiency      4.274
+    Unroll loop at line 9:5                                      size  +103, benefit      450.0, efficiency      4.369
+    Unroll loop at line 9:5                                      size   +89, benefit      400.0, efficiency      4.494
+    Unroll loop at line 9:5                                      size   +75, benefit      350.0, efficiency      4.667
+    Unroll loop at line 9:5                                      size   +61, benefit      300.0, efficiency      4.918
+    Unroll loop at line 9:5                                      size   +47, benefit      250.0, efficiency      5.319
+    Unroll loop at line 9:5                                      size   +33, benefit      200.0, efficiency      6.061
+    Unroll loop at line 9:5                                      size   +19, benefit      150.0, efficiency      7.895
+  * Unroll loop at line 9:5                                      size    +5, benefit      100.0, efficiency     20.000 (+15 instructions)
+
+Pass 5: speed optimization selection (cost limit 313):
+    Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+    Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+    Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+    Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+    Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+    Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+    Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+    Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+    Unroll loop at line 9:5                                      size  +187, benefit      750.0, efficiency      4.011
+    Unroll loop at line 9:5                                      size  +173, benefit      700.0, efficiency      4.046
+    Unroll loop at line 9:5                                      size  +159, benefit      650.0, efficiency      4.088
+    Unroll loop at line 9:5                                      size  +145, benefit      600.0, efficiency      4.138
+    Unroll loop at line 9:5                                      size  +131, benefit      550.0, efficiency      4.198
+    Unroll loop at line 9:5                                      size  +117, benefit      500.0, efficiency      4.274
+    Unroll loop at line 9:5                                      size  +103, benefit      450.0, efficiency      4.369
+    Unroll loop at line 9:5                                      size   +89, benefit      400.0, efficiency      4.494
+    Unroll loop at line 9:5                                      size   +75, benefit      350.0, efficiency      4.667
+    Unroll loop at line 9:5                                      size   +61, benefit      300.0, efficiency      4.918
+    Unroll loop at line 9:5                                      size   +47, benefit      250.0, efficiency      5.319
+    Unroll loop at line 9:5                                      size   +33, benefit      200.0, efficiency      6.061
+  * Unroll loop at line 9:5                                      size   +19, benefit      150.0, efficiency      7.895 (+34 instructions)
+
+Pass 5: speed optimization selection (cost limit 279):
+  ! Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+  ! Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+    Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+    Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+    Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+    Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+    Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+    Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+    Unroll loop at line 9:5                                      size  +187, benefit      750.0, efficiency      4.011
+    Unroll loop at line 9:5                                      size  +173, benefit      700.0, efficiency      4.046
+    Unroll loop at line 9:5                                      size  +159, benefit      650.0, efficiency      4.088
+    Unroll loop at line 9:5                                      size  +145, benefit      600.0, efficiency      4.138
+    Unroll loop at line 9:5                                      size  +131, benefit      550.0, efficiency      4.198
+    Unroll loop at line 9:5                                      size  +117, benefit      500.0, efficiency      4.274
+    Unroll loop at line 9:5                                      size  +103, benefit      450.0, efficiency      4.369
+    Unroll loop at line 9:5                                      size   +89, benefit      400.0, efficiency      4.494
+    Unroll loop at line 9:5                                      size   +75, benefit      350.0, efficiency      4.667
+    Unroll loop at line 9:5                                      size   +61, benefit      300.0, efficiency      4.918
+    Unroll loop at line 9:5                                      size   +47, benefit      250.0, efficiency      5.319
+  * Unroll loop at line 9:5                                      size   +33, benefit      200.0, efficiency      6.061 (+53 instructions)
+
+Pass 5: speed optimization selection (cost limit 226):
+  ! Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+  ! Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+  ! Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+  ! Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+  ! Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+  ! Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+    Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+    Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+    Unroll loop at line 9:5                                      size  +187, benefit      750.0, efficiency      4.011
+    Unroll loop at line 9:5                                      size  +173, benefit      700.0, efficiency      4.046
+    Unroll loop at line 9:5                                      size  +159, benefit      650.0, efficiency      4.088
+    Unroll loop at line 9:5                                      size  +145, benefit      600.0, efficiency      4.138
+    Unroll loop at line 9:5                                      size  +131, benefit      550.0, efficiency      4.198
+    Unroll loop at line 9:5                                      size  +117, benefit      500.0, efficiency      4.274
+    Unroll loop at line 9:5                                      size  +103, benefit      450.0, efficiency      4.369
+    Unroll loop at line 9:5                                      size   +89, benefit      400.0, efficiency      4.494
+    Unroll loop at line 9:5                                      size   +75, benefit      350.0, efficiency      4.667
+    Unroll loop at line 9:5                                      size   +61, benefit      300.0, efficiency      4.918
+  * Unroll loop at line 9:5                                      size   +47, benefit      250.0, efficiency      5.319 (+72 instructions)
+
+Pass 5: speed optimization selection (cost limit 154):
+  ! Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+  ! Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+  ! Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+  ! Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+  ! Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+  ! Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+  ! Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+  ! Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+  ! Unroll loop at line 9:5                                      size  +187, benefit      750.0, efficiency      4.011
+  ! Unroll loop at line 9:5                                      size  +173, benefit      700.0, efficiency      4.046
+  ! Unroll loop at line 9:5                                      size  +159, benefit      650.0, efficiency      4.088
+    Unroll loop at line 9:5                                      size  +145, benefit      600.0, efficiency      4.138
+    Unroll loop at line 9:5                                      size  +131, benefit      550.0, efficiency      4.198
+    Unroll loop at line 9:5                                      size  +117, benefit      500.0, efficiency      4.274
+    Unroll loop at line 9:5                                      size  +103, benefit      450.0, efficiency      4.369
+    Unroll loop at line 9:5                                      size   +89, benefit      400.0, efficiency      4.494
+    Unroll loop at line 9:5                                      size   +75, benefit      350.0, efficiency      4.667
+  * Unroll loop at line 9:5                                      size   +61, benefit      300.0, efficiency      4.918 (+91 instructions)
+
+Pass 5: speed optimization selection (cost limit 63):
+  ! Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+  ! Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+  ! Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+  ! Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+  ! Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+  ! Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+  ! Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+  ! Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+  ! Unroll loop at line 9:5                                      size  +187, benefit      750.0, efficiency      4.011
+  ! Unroll loop at line 9:5                                      size  +173, benefit      700.0, efficiency      4.046
+  ! Unroll loop at line 9:5                                      size  +159, benefit      650.0, efficiency      4.088
+  ! Unroll loop at line 9:5                                      size  +145, benefit      600.0, efficiency      4.138
+  ! Unroll loop at line 9:5                                      size  +131, benefit      550.0, efficiency      4.198
+  ! Unroll loop at line 9:5                                      size  +117, benefit      500.0, efficiency      4.274
+  ! Unroll loop at line 9:5                                      size  +103, benefit      450.0, efficiency      4.369
+  ! Unroll loop at line 9:5                                      size   +89, benefit      400.0, efficiency      4.494
+  ! Unroll loop at line 9:5                                      size   +75, benefit      350.0, efficiency      4.667
+
+Pass 6: speed optimization selection (cost limit 378):
+    Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+    Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+    Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+    Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+    Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+    Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+    Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+    Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+    Unroll loop at line 9:5                                      size  +187, benefit      750.0, efficiency      4.011
+    Unroll loop at line 9:5                                      size  +173, benefit      700.0, efficiency      4.046
+    Unroll loop at line 9:5                                      size  +159, benefit      650.0, efficiency      4.088
+    Unroll loop at line 9:5                                      size  +145, benefit      600.0, efficiency      4.138
+    Unroll loop at line 9:5                                      size  +131, benefit      550.0, efficiency      4.198
+    Unroll loop at line 9:5                                      size  +117, benefit      500.0, efficiency      4.274
+    Unroll loop at line 9:5                                      size  +103, benefit      450.0, efficiency      4.369
+    Unroll loop at line 9:5                                      size   +89, benefit      400.0, efficiency      4.494
+  * Unroll loop at line 9:5                                      size   +75, benefit      350.0, efficiency      4.667 (+110 instructions)
+
+Pass 6: speed optimization selection (cost limit 268):
+  ! Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+  ! Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+  ! Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+    Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+    Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+    Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+    Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+    Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+    Unroll loop at line 9:5                                      size  +187, benefit      750.0, efficiency      4.011
+    Unroll loop at line 9:5                                      size  +173, benefit      700.0, efficiency      4.046
+    Unroll loop at line 9:5                                      size  +159, benefit      650.0, efficiency      4.088
+    Unroll loop at line 9:5                                      size  +145, benefit      600.0, efficiency      4.138
+    Unroll loop at line 9:5                                      size  +131, benefit      550.0, efficiency      4.198
+    Unroll loop at line 9:5                                      size  +117, benefit      500.0, efficiency      4.274
+    Unroll loop at line 9:5                                      size  +103, benefit      450.0, efficiency      4.369
+  * Unroll loop at line 9:5                                      size   +89, benefit      400.0, efficiency      4.494 (+129 instructions)
+
+Pass 6: speed optimization selection (cost limit 139):
+  ! Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+  ! Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+  ! Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+  ! Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+  ! Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+  ! Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+  ! Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+  ! Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+  ! Unroll loop at line 9:5                                      size  +187, benefit      750.0, efficiency      4.011
+  ! Unroll loop at line 9:5                                      size  +173, benefit      700.0, efficiency      4.046
+  ! Unroll loop at line 9:5                                      size  +159, benefit      650.0, efficiency      4.088
+  ! Unroll loop at line 9:5                                      size  +145, benefit      600.0, efficiency      4.138
+    Unroll loop at line 9:5                                      size  +131, benefit      550.0, efficiency      4.198
+    Unroll loop at line 9:5                                      size  +117, benefit      500.0, efficiency      4.274
+  * Unroll loop at line 9:5                                      size  +103, benefit      450.0, efficiency      4.369 (+148 instructions)
+
+Pass 7: speed optimization selection (cost limit 351):
+    Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+    Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+    Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+    Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+    Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+    Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+    Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+    Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+    Unroll loop at line 9:5                                      size  +187, benefit      750.0, efficiency      4.011
+    Unroll loop at line 9:5                                      size  +173, benefit      700.0, efficiency      4.046
+    Unroll loop at line 9:5                                      size  +159, benefit      650.0, efficiency      4.088
+    Unroll loop at line 9:5                                      size  +145, benefit      600.0, efficiency      4.138
+    Unroll loop at line 9:5                                      size  +131, benefit      550.0, efficiency      4.198
+  * Unroll loop at line 9:5                                      size  +117, benefit      500.0, efficiency      4.274 (+167 instructions)
+
+Pass 7: speed optimization selection (cost limit 184):
+  ! Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+  ! Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+  ! Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+  ! Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+  ! Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+  ! Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+  ! Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+  ! Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+  ! Unroll loop at line 9:5                                      size  +187, benefit      750.0, efficiency      4.011
+    Unroll loop at line 9:5                                      size  +173, benefit      700.0, efficiency      4.046
+    Unroll loop at line 9:5                                      size  +159, benefit      650.0, efficiency      4.088
+    Unroll loop at line 9:5                                      size  +145, benefit      600.0, efficiency      4.138
+  * Unroll loop at line 9:5                                      size  +131, benefit      550.0, efficiency      4.198 (+186 instructions)
+
+Pass 8: speed optimization selection (cost limit 313):
+    Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+    Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+    Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+    Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+    Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+    Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+    Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+    Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+    Unroll loop at line 9:5                                      size  +187, benefit      750.0, efficiency      4.011
+    Unroll loop at line 9:5                                      size  +173, benefit      700.0, efficiency      4.046
+    Unroll loop at line 9:5                                      size  +159, benefit      650.0, efficiency      4.088
+  * Unroll loop at line 9:5                                      size  +145, benefit      600.0, efficiency      4.138 (+205 instructions)
+
+Pass 8: speed optimization selection (cost limit 108):
+  ! Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+  ! Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+  ! Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+  ! Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+  ! Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+  ! Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+  ! Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+  ! Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+  ! Unroll loop at line 9:5                                      size  +187, benefit      750.0, efficiency      4.011
+  ! Unroll loop at line 9:5                                      size  +173, benefit      700.0, efficiency      4.046
+  ! Unroll loop at line 9:5                                      size  +159, benefit      650.0, efficiency      4.088
+
+Pass 9: speed optimization selection (cost limit 288):
+  ! Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+    Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+    Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+    Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+    Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+    Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+    Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+    Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+    Unroll loop at line 9:5                                      size  +187, benefit      750.0, efficiency      4.011
+    Unroll loop at line 9:5                                      size  +173, benefit      700.0, efficiency      4.046
+  * Unroll loop at line 9:5                                      size  +159, benefit      650.0, efficiency      4.088 (+224 instructions)
+
+Pass 9: speed optimization selection (cost limit 64):
+  ! Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+  ! Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+  ! Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+  ! Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+  ! Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+  ! Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+  ! Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+  ! Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+  ! Unroll loop at line 9:5                                      size  +187, benefit      750.0, efficiency      4.011
+  ! Unroll loop at line 9:5                                      size  +173, benefit      700.0, efficiency      4.046
+
+Pass 10: speed optimization selection (cost limit 259):
+  ! Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+  ! Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+  ! Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+    Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+    Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+    Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+    Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+    Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+    Unroll loop at line 9:5                                      size  +187, benefit      750.0, efficiency      4.011
+  * Unroll loop at line 9:5                                      size  +173, benefit      700.0, efficiency      4.046 (+243 instructions)
+
+Pass 10: speed optimization selection (cost limit 16):
+  ! Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+  ! Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+  ! Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+  ! Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+  ! Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+  ! Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+  ! Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+  ! Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+  ! Unroll loop at line 9:5                                      size  +187, benefit      750.0, efficiency      4.011
+
+Pass 11: speed optimization selection (cost limit 226):
+  ! Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+  ! Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+  ! Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+  ! Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+  ! Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+  ! Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+    Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+    Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+  * Unroll loop at line 9:5                                      size  +187, benefit      750.0, efficiency      4.011 (+262 instructions)
+
+Pass 12: speed optimization selection (cost limit 189):
+  ! Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+  ! Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+  ! Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+  ! Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+  ! Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+  ! Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+  ! Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+  ! Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+
+Pass 13: speed optimization selection (cost limit 189):
+  ! Unroll loop at line 9:5                                      size  +299, benefit     1150.0, efficiency      3.846
+  ! Unroll loop at line 9:5                                      size  +285, benefit     1100.0, efficiency      3.860
+  ! Unroll loop at line 9:5                                      size  +271, benefit     1050.0, efficiency      3.875
+  ! Unroll loop at line 9:5                                      size  +257, benefit     1000.0, efficiency      3.891
+  ! Unroll loop at line 9:5                                      size  +243, benefit      950.0, efficiency      3.909
+  ! Unroll loop at line 9:5                                      size  +229, benefit      900.0, efficiency      3.930
+  ! Unroll loop at line 9:5                                      size  +215, benefit      850.0, efficiency      3.953
+  ! Unroll loop at line 9:5                                      size  +201, benefit      800.0, efficiency      3.980
+
+Pass 14: speed optimization selection (cost limit 189):
+  ! Unroll loop at line 9:5                                      size  +437, benefit     1150.0, efficiency      2.632
+  ! Unroll loop at line 9:5                                      size  +417, benefit     1100.0, efficiency      2.638
+  ! Unroll loop at line 9:5                                      size  +397, benefit     1050.0, efficiency      2.645
+  ! Unroll loop at line 9:5                                      size  +377, benefit     1000.0, efficiency      2.653
+  ! Unroll loop at line 9:5                                      size  +357, benefit      950.0, efficiency      2.661
+  ! Unroll loop at line 9:5                                      size  +337, benefit      900.0, efficiency      2.671
+  ! Unroll loop at line 9:5                                      size  +317, benefit      850.0, efficiency      2.681
+  ! Unroll loop at line 9:5                                      size  +297, benefit      800.0, efficiency      2.694
+
+Code size and number of instantiations by function:
+  Size  Times  AvgSize  Function
+   809     1x    809.0  <no function>
+
+
+Emulator output (2,986 steps, 24.90 sec):
+190415

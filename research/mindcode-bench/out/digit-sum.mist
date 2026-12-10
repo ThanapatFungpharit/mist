@@ -1,0 +1,10 @@
+link display = message1;
+
+let n = @links * 50;
+let mut total = 0;
+for i in 1..n do {
+    let mut x = i;
+    while x > 0 do { total += x % 10; x = idiv(x, 10); }
+}
+print(total);
+display.printflush();

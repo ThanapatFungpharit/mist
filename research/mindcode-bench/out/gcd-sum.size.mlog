@@ -1,0 +1,21 @@
+set :n @links
+set :s 0
+set :i 1
+jump 18 greaterThanEq 1 :n
+set :j 1
+jump 16 greaterThanEq 1 :n
+set :gcd:x :i
+set :gcd:y :j
+jump 13 equal :j 0
+op mod :gcd:t :gcd:x :gcd:y
+set :gcd:x :gcd:y
+set :gcd:y :gcd:t
+jump 9 notEqual :gcd:t 0
+op add :s :s :gcd:x
+op add :j :j 1
+jump 6 lessThan :j :n
+op add :i :i 1
+jump 4 lessThan :i :n
+print :s
+printflush message1
+

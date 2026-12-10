@@ -1,0 +1,617 @@
+set graphite-press false
+set multi-press false
+set silicon-smelter false
+set silicon-crucible false
+set kiln false
+set plastanium-compressor false
+set phase-weaver false
+set cryofluid-mixer false
+set pyratite-mixer false
+set blast-mixer false
+set melter false
+set separator false
+set disassembler false
+set spore-press false
+set pulverizer false
+set coal-centrifuge false
+set incinerator false
+set copper-wall false
+set copper-wall-large false
+set titanium-wall false
+set titanium-wall-large false
+set plastanium-wall false
+set plastanium-wall-large false
+set thorium-wall false
+set thorium-wall-large false
+set phase-wall false
+set phase-wall-large false
+set surge-wall false
+set surge-wall-large false
+set door false
+set door-large false
+set scrap-wall false
+set scrap-wall-large false
+set scrap-wall-huge false
+set scrap-wall-gigantic false
+set mender false
+set mend-projector false
+set overdrive-projector false
+set overdrive-dome false
+set force-projector false
+set shock-mine false
+set conveyor false
+set titanium-conveyor false
+set plastanium-conveyor false
+set armored-conveyor false
+set junction false
+set bridge-conveyor false
+set phase-conveyor false
+set sorter false
+set inverted-sorter false
+set router false
+set distributor false
+set overflow-gate false
+set underflow-gate false
+set mass-driver false
+set duct false
+set duct-router false
+set duct-bridge false
+set mechanical-pump false
+set rotary-pump false
+set conduit false
+set pulse-conduit false
+set plated-conduit false
+set liquid-router false
+set liquid-tank false
+set liquid-junction false
+set bridge-conduit false
+set phase-conduit false
+set power-node false
+set power-node-large false
+set surge-tower false
+set diode false
+set battery false
+set battery-large false
+set combustion-generator false
+set thermal-generator false
+set steam-generator false
+set differential-generator false
+set rtg-generator false
+set solar-panel false
+set solar-panel-large false
+set thorium-reactor false
+set impact-reactor false
+set mechanical-drill false
+set pneumatic-drill false
+set laser-drill false
+set blast-drill false
+set water-extractor false
+set cultivator false
+set oil-extractor false
+set core-shard false
+set core-foundation false
+set core-nucleus false
+set vault false
+set container false
+set unloader false
+set duo false
+set scatter false
+set scorch false
+set hail false
+set wave false
+set lancer false
+set arc false
+set parallax false
+set swarmer false
+set salvo false
+set segment false
+set tsunami false
+set fuse false
+set ripple false
+set cyclone false
+set foreshadow false
+set spectre false
+set meltdown false
+set command-center false
+set ground-factory false
+set air-factory false
+set naval-factory false
+set additive-reconstructor false
+set multiplicative-reconstructor false
+set exponential-reconstructor false
+set tetrative-reconstructor false
+set repair-point false
+set repair-turret false
+set payload-conveyor false
+set payload-router false
+set power-source false
+set power-void false
+set item-source false
+set item-void false
+set liquid-source false
+set liquid-void false
+set payload-void false
+set payload-source false
+set illuminator false
+set launch-pad false
+set interplanetary-accelerator false
+set message false
+set switch false
+set micro-processor false
+set logic-processor false
+set hyper-processor false
+set memory-cell false
+set memory-bank false
+set logic-display false
+set large-logic-display false
+set liquid-container false
+set deconstructor false
+set constructor false
+set thruster false
+set large-constructor false
+set payload-loader false
+set payload-unloader false
+set silicon-arc-furnace false
+set cliff-crusher false
+set plasma-bore false
+set reinforced-liquid-junction false
+set breach false
+set core-bastion false
+set turbine-condenser false
+set beam-node false
+set beam-tower false
+set build-tower false
+set impact-drill false
+set carbide-crucible false
+set surge-conveyor false
+set duct-unloader false
+set surge-router false
+set reinforced-conduit false
+set reinforced-liquid-router false
+set reinforced-liquid-container false
+set reinforced-liquid-tank false
+set reinforced-bridge-conduit false
+set core-citadel false
+set core-acropolis false
+set heat-reactor false
+set impulse-pump false
+set reinforced-pump false
+set electrolyzer false
+set oxidation-chamber false
+set surge-smelter false
+set surge-crucible false
+set overflow-duct false
+set large-plasma-bore false
+set cyanogen-synthesizer false
+set slag-centrifuge false
+set electric-heater false
+set slag-incinerator false
+set phase-synthesizer false
+set sublimate false
+set reinforced-container false
+set reinforced-vault false
+set atmospheric-concentrator false
+set unit-cargo-loader false
+set unit-cargo-unload-point false
+set chemical-combustion-chamber false
+set pyrolysis-generator false
+set regen-projector false
+set titan false
+set small-deconstructor false
+set :k 0
+op mul *tmp0 :k 31
+op mod :j *tmp0 200
+read @counter "ɚɘɖɔɒɐɎɌɊɈɆɄɂɀȾȼȺȸȶȴȲȰȮȬȪȨȦȤȢȠȞȜȚȘȖȔȒȐȎȌȊȈȆȄȂȀǾǼǺǸǶǴǲǰǮǬǪǨǦǤǢǠǞǜǚǘǖǔǒǐǎǌǊǈǆǄǂǀƾƼƺƸƶƴƲưƮƬƪƨƦƤƢƠƞƜƚƘƖƔƒƐƎƌƊƈƆƄƂƀžżźŸŶŴŲŰŮŬŪŨŦŤŢŠŞŜŚŘŖŔŒŐŎŌŊňņńłŀľļĺĸĶĴĲİĮĬĪĨĦĤĢĠĞĜĚĘĖĔĒĐĎČĊĈĆĄĂĀþüúøöôòðîìêèæäâàÞÜÚØÖÔÒÐÎÌ" :j
+op equal small-deconstructor small-deconstructor false # Origin: 203, keys: 199
+jump 603 always 0 0
+op equal titan titan false              # Origin: 203, keys: 198
+jump 603 always 0 0
+op equal regen-projector regen-projector false # Origin: 203, keys: 197
+jump 603 always 0 0
+op equal pyrolysis-generator pyrolysis-generator false # Origin: 203, keys: 196
+jump 603 always 0 0
+op equal chemical-combustion-chamber chemical-combustion-chamber false # Origin: 203, keys: 195
+jump 603 always 0 0
+op equal unit-cargo-unload-point unit-cargo-unload-point false # Origin: 203, keys: 194
+jump 603 always 0 0
+op equal unit-cargo-loader unit-cargo-loader false # Origin: 203, keys: 193
+jump 603 always 0 0
+op equal atmospheric-concentrator atmospheric-concentrator false # Origin: 203, keys: 192
+jump 603 always 0 0
+op equal reinforced-vault reinforced-vault false # Origin: 203, keys: 191
+jump 603 always 0 0
+op equal reinforced-container reinforced-container false # Origin: 203, keys: 190
+jump 603 always 0 0
+op equal sublimate sublimate false      # Origin: 203, keys: 189
+jump 603 always 0 0
+op equal phase-synthesizer phase-synthesizer false # Origin: 203, keys: 188
+jump 603 always 0 0
+op equal slag-incinerator slag-incinerator false # Origin: 203, keys: 187
+jump 603 always 0 0
+op equal electric-heater electric-heater false # Origin: 203, keys: 186
+jump 603 always 0 0
+op equal slag-centrifuge slag-centrifuge false # Origin: 203, keys: 185
+jump 603 always 0 0
+op equal cyanogen-synthesizer cyanogen-synthesizer false # Origin: 203, keys: 184
+jump 603 always 0 0
+op equal large-plasma-bore large-plasma-bore false # Origin: 203, keys: 183
+jump 603 always 0 0
+op equal overflow-duct overflow-duct false # Origin: 203, keys: 182
+jump 603 always 0 0
+op equal surge-crucible surge-crucible false # Origin: 203, keys: 181
+jump 603 always 0 0
+op equal surge-smelter surge-smelter false # Origin: 203, keys: 180
+jump 603 always 0 0
+op equal oxidation-chamber oxidation-chamber false # Origin: 203, keys: 179
+jump 603 always 0 0
+op equal electrolyzer electrolyzer false # Origin: 203, keys: 178
+jump 603 always 0 0
+op equal reinforced-pump reinforced-pump false # Origin: 203, keys: 177
+jump 603 always 0 0
+op equal impulse-pump impulse-pump false # Origin: 203, keys: 176
+jump 603 always 0 0
+op equal heat-reactor heat-reactor false # Origin: 203, keys: 175
+jump 603 always 0 0
+op equal core-acropolis core-acropolis false # Origin: 203, keys: 174
+jump 603 always 0 0
+op equal core-citadel core-citadel false # Origin: 203, keys: 173
+jump 603 always 0 0
+op equal reinforced-bridge-conduit reinforced-bridge-conduit false # Origin: 203, keys: 172
+jump 603 always 0 0
+op equal reinforced-liquid-tank reinforced-liquid-tank false # Origin: 203, keys: 171
+jump 603 always 0 0
+op equal reinforced-liquid-container reinforced-liquid-container false # Origin: 203, keys: 170
+jump 603 always 0 0
+op equal reinforced-liquid-router reinforced-liquid-router false # Origin: 203, keys: 169
+jump 603 always 0 0
+op equal reinforced-conduit reinforced-conduit false # Origin: 203, keys: 168
+jump 603 always 0 0
+op equal surge-router surge-router false # Origin: 203, keys: 167
+jump 603 always 0 0
+op equal duct-unloader duct-unloader false # Origin: 203, keys: 166
+jump 603 always 0 0
+op equal surge-conveyor surge-conveyor false # Origin: 203, keys: 165
+jump 603 always 0 0
+op equal carbide-crucible carbide-crucible false # Origin: 203, keys: 164
+jump 603 always 0 0
+op equal impact-drill impact-drill false # Origin: 203, keys: 163
+jump 603 always 0 0
+op equal build-tower build-tower false  # Origin: 203, keys: 162
+jump 603 always 0 0
+op equal beam-tower beam-tower false    # Origin: 203, keys: 161
+jump 603 always 0 0
+op equal beam-node beam-node false      # Origin: 203, keys: 160
+jump 603 always 0 0
+op equal turbine-condenser turbine-condenser false # Origin: 203, keys: 159
+jump 603 always 0 0
+op equal core-bastion core-bastion false # Origin: 203, keys: 158
+jump 603 always 0 0
+op equal breach breach false            # Origin: 203, keys: 157
+jump 603 always 0 0
+op equal reinforced-liquid-junction reinforced-liquid-junction false # Origin: 203, keys: 156
+jump 603 always 0 0
+op equal plasma-bore plasma-bore false  # Origin: 203, keys: 155
+jump 603 always 0 0
+op equal cliff-crusher cliff-crusher false # Origin: 203, keys: 154
+jump 603 always 0 0
+op equal silicon-arc-furnace silicon-arc-furnace false # Origin: 203, keys: 153
+jump 603 always 0 0
+op equal payload-unloader payload-unloader false # Origin: 203, keys: 152
+jump 603 always 0 0
+op equal payload-loader payload-loader false # Origin: 203, keys: 151
+jump 603 always 0 0
+op equal large-constructor large-constructor false # Origin: 203, keys: 150
+jump 603 always 0 0
+op equal thruster thruster false        # Origin: 203, keys: 149
+jump 603 always 0 0
+op equal constructor constructor false  # Origin: 203, keys: 148
+jump 603 always 0 0
+op equal deconstructor deconstructor false # Origin: 203, keys: 147
+jump 603 always 0 0
+op equal liquid-container liquid-container false # Origin: 203, keys: 146
+jump 603 always 0 0
+op equal large-logic-display large-logic-display false # Origin: 203, keys: 145
+jump 603 always 0 0
+op equal logic-display logic-display false # Origin: 203, keys: 144
+jump 603 always 0 0
+op equal memory-bank memory-bank false  # Origin: 203, keys: 143
+jump 603 always 0 0
+op equal memory-cell memory-cell false  # Origin: 203, keys: 142
+jump 603 always 0 0
+op equal hyper-processor hyper-processor false # Origin: 203, keys: 141
+jump 603 always 0 0
+op equal logic-processor logic-processor false # Origin: 203, keys: 140
+jump 603 always 0 0
+op equal micro-processor micro-processor false # Origin: 203, keys: 139
+jump 603 always 0 0
+op equal switch switch false            # Origin: 203, keys: 138
+jump 603 always 0 0
+op equal message message false          # Origin: 203, keys: 137
+jump 603 always 0 0
+op equal interplanetary-accelerator interplanetary-accelerator false # Origin: 203, keys: 136
+jump 603 always 0 0
+op equal launch-pad launch-pad false    # Origin: 203, keys: 135
+jump 603 always 0 0
+op equal illuminator illuminator false  # Origin: 203, keys: 134
+jump 603 always 0 0
+op equal payload-source payload-source false # Origin: 203, keys: 133
+jump 603 always 0 0
+op equal payload-void payload-void false # Origin: 203, keys: 132
+jump 603 always 0 0
+op equal liquid-void liquid-void false  # Origin: 203, keys: 131
+jump 603 always 0 0
+op equal liquid-source liquid-source false # Origin: 203, keys: 130
+jump 603 always 0 0
+op equal item-void item-void false      # Origin: 203, keys: 129
+jump 603 always 0 0
+op equal item-source item-source false  # Origin: 203, keys: 128
+jump 603 always 0 0
+op equal power-void power-void false    # Origin: 203, keys: 127
+jump 603 always 0 0
+op equal power-source power-source false # Origin: 203, keys: 126
+jump 603 always 0 0
+op equal payload-router payload-router false # Origin: 203, keys: 125
+jump 603 always 0 0
+op equal payload-conveyor payload-conveyor false # Origin: 203, keys: 124
+jump 603 always 0 0
+op equal repair-turret repair-turret false # Origin: 203, keys: 123
+jump 603 always 0 0
+op equal repair-point repair-point false # Origin: 203, keys: 122
+jump 603 always 0 0
+op equal tetrative-reconstructor tetrative-reconstructor false # Origin: 203, keys: 121
+jump 603 always 0 0
+op equal exponential-reconstructor exponential-reconstructor false # Origin: 203, keys: 120
+jump 603 always 0 0
+op equal multiplicative-reconstructor multiplicative-reconstructor false # Origin: 203, keys: 119
+jump 603 always 0 0
+op equal additive-reconstructor additive-reconstructor false # Origin: 203, keys: 118
+jump 603 always 0 0
+op equal naval-factory naval-factory false # Origin: 203, keys: 117
+jump 603 always 0 0
+op equal air-factory air-factory false  # Origin: 203, keys: 116
+jump 603 always 0 0
+op equal ground-factory ground-factory false # Origin: 203, keys: 115
+jump 603 always 0 0
+op equal command-center command-center false # Origin: 203, keys: 114
+jump 603 always 0 0
+op equal meltdown meltdown false        # Origin: 203, keys: 113
+jump 603 always 0 0
+op equal spectre spectre false          # Origin: 203, keys: 112
+jump 603 always 0 0
+op equal foreshadow foreshadow false    # Origin: 203, keys: 111
+jump 603 always 0 0
+op equal cyclone cyclone false          # Origin: 203, keys: 110
+jump 603 always 0 0
+op equal ripple ripple false            # Origin: 203, keys: 109
+jump 603 always 0 0
+op equal fuse fuse false                # Origin: 203, keys: 108
+jump 603 always 0 0
+op equal tsunami tsunami false          # Origin: 203, keys: 107
+jump 603 always 0 0
+op equal segment segment false          # Origin: 203, keys: 106
+jump 603 always 0 0
+op equal salvo salvo false              # Origin: 203, keys: 105
+jump 603 always 0 0
+op equal swarmer swarmer false          # Origin: 203, keys: 104
+jump 603 always 0 0
+op equal parallax parallax false        # Origin: 203, keys: 103
+jump 603 always 0 0
+op equal arc arc false                  # Origin: 203, keys: 102
+jump 603 always 0 0
+op equal lancer lancer false            # Origin: 203, keys: 101
+jump 603 always 0 0
+op equal wave wave false                # Origin: 203, keys: 100
+jump 603 always 0 0
+op equal hail hail false                # Origin: 203, keys: 99
+jump 603 always 0 0
+op equal scorch scorch false            # Origin: 203, keys: 98
+jump 603 always 0 0
+op equal scatter scatter false          # Origin: 203, keys: 97
+jump 603 always 0 0
+op equal duo duo false                  # Origin: 203, keys: 96
+jump 603 always 0 0
+op equal unloader unloader false        # Origin: 203, keys: 95
+jump 603 always 0 0
+op equal container container false      # Origin: 203, keys: 94
+jump 603 always 0 0
+op equal vault vault false              # Origin: 203, keys: 93
+jump 603 always 0 0
+op equal core-nucleus core-nucleus false # Origin: 203, keys: 92
+jump 603 always 0 0
+op equal core-foundation core-foundation false # Origin: 203, keys: 91
+jump 603 always 0 0
+op equal core-shard core-shard false    # Origin: 203, keys: 90
+jump 603 always 0 0
+op equal oil-extractor oil-extractor false # Origin: 203, keys: 89
+jump 603 always 0 0
+op equal cultivator cultivator false    # Origin: 203, keys: 88
+jump 603 always 0 0
+op equal water-extractor water-extractor false # Origin: 203, keys: 87
+jump 603 always 0 0
+op equal blast-drill blast-drill false  # Origin: 203, keys: 86
+jump 603 always 0 0
+op equal laser-drill laser-drill false  # Origin: 203, keys: 85
+jump 603 always 0 0
+op equal pneumatic-drill pneumatic-drill false # Origin: 203, keys: 84
+jump 603 always 0 0
+op equal mechanical-drill mechanical-drill false # Origin: 203, keys: 83
+jump 603 always 0 0
+op equal impact-reactor impact-reactor false # Origin: 203, keys: 82
+jump 603 always 0 0
+op equal thorium-reactor thorium-reactor false # Origin: 203, keys: 81
+jump 603 always 0 0
+op equal solar-panel-large solar-panel-large false # Origin: 203, keys: 80
+jump 603 always 0 0
+op equal solar-panel solar-panel false  # Origin: 203, keys: 79
+jump 603 always 0 0
+op equal rtg-generator rtg-generator false # Origin: 203, keys: 78
+jump 603 always 0 0
+op equal differential-generator differential-generator false # Origin: 203, keys: 77
+jump 603 always 0 0
+op equal steam-generator steam-generator false # Origin: 203, keys: 76
+jump 603 always 0 0
+op equal thermal-generator thermal-generator false # Origin: 203, keys: 75
+jump 603 always 0 0
+op equal combustion-generator combustion-generator false # Origin: 203, keys: 74
+jump 603 always 0 0
+op equal battery-large battery-large false # Origin: 203, keys: 73
+jump 603 always 0 0
+op equal battery battery false          # Origin: 203, keys: 72
+jump 603 always 0 0
+op equal diode diode false              # Origin: 203, keys: 71
+jump 603 always 0 0
+op equal surge-tower surge-tower false  # Origin: 203, keys: 70
+jump 603 always 0 0
+op equal power-node-large power-node-large false # Origin: 203, keys: 69
+jump 603 always 0 0
+op equal power-node power-node false    # Origin: 203, keys: 68
+jump 603 always 0 0
+op equal phase-conduit phase-conduit false # Origin: 203, keys: 67
+jump 603 always 0 0
+op equal bridge-conduit bridge-conduit false # Origin: 203, keys: 66
+jump 603 always 0 0
+op equal liquid-junction liquid-junction false # Origin: 203, keys: 65
+jump 603 always 0 0
+op equal liquid-tank liquid-tank false  # Origin: 203, keys: 64
+jump 603 always 0 0
+op equal liquid-router liquid-router false # Origin: 203, keys: 63
+jump 603 always 0 0
+op equal plated-conduit plated-conduit false # Origin: 203, keys: 62
+jump 603 always 0 0
+op equal pulse-conduit pulse-conduit false # Origin: 203, keys: 61
+jump 603 always 0 0
+op equal conduit conduit false          # Origin: 203, keys: 60
+jump 603 always 0 0
+op equal rotary-pump rotary-pump false  # Origin: 203, keys: 59
+jump 603 always 0 0
+op equal mechanical-pump mechanical-pump false # Origin: 203, keys: 58
+jump 603 always 0 0
+op equal duct-bridge duct-bridge false  # Origin: 203, keys: 57
+jump 603 always 0 0
+op equal duct-router duct-router false  # Origin: 203, keys: 56
+jump 603 always 0 0
+op equal duct duct false                # Origin: 203, keys: 55
+jump 603 always 0 0
+op equal mass-driver mass-driver false  # Origin: 203, keys: 54
+jump 603 always 0 0
+op equal underflow-gate underflow-gate false # Origin: 203, keys: 53
+jump 603 always 0 0
+op equal overflow-gate overflow-gate false # Origin: 203, keys: 52
+jump 603 always 0 0
+op equal distributor distributor false  # Origin: 203, keys: 51
+jump 603 always 0 0
+op equal router router false            # Origin: 203, keys: 50
+jump 603 always 0 0
+op equal inverted-sorter inverted-sorter false # Origin: 203, keys: 49
+jump 603 always 0 0
+op equal sorter sorter false            # Origin: 203, keys: 48
+jump 603 always 0 0
+op equal phase-conveyor phase-conveyor false # Origin: 203, keys: 47
+jump 603 always 0 0
+op equal bridge-conveyor bridge-conveyor false # Origin: 203, keys: 46
+jump 603 always 0 0
+op equal junction junction false        # Origin: 203, keys: 45
+jump 603 always 0 0
+op equal armored-conveyor armored-conveyor false # Origin: 203, keys: 44
+jump 603 always 0 0
+op equal plastanium-conveyor plastanium-conveyor false # Origin: 203, keys: 43
+jump 603 always 0 0
+op equal titanium-conveyor titanium-conveyor false # Origin: 203, keys: 42
+jump 603 always 0 0
+op equal conveyor conveyor false        # Origin: 203, keys: 41
+jump 603 always 0 0
+op equal shock-mine shock-mine false    # Origin: 203, keys: 40
+jump 603 always 0 0
+op equal force-projector force-projector false # Origin: 203, keys: 39
+jump 603 always 0 0
+op equal overdrive-dome overdrive-dome false # Origin: 203, keys: 38
+jump 603 always 0 0
+op equal overdrive-projector overdrive-projector false # Origin: 203, keys: 37
+jump 603 always 0 0
+op equal mend-projector mend-projector false # Origin: 203, keys: 36
+jump 603 always 0 0
+op equal mender mender false            # Origin: 203, keys: 35
+jump 603 always 0 0
+op equal scrap-wall-gigantic scrap-wall-gigantic false # Origin: 203, keys: 34
+jump 603 always 0 0
+op equal scrap-wall-huge scrap-wall-huge false # Origin: 203, keys: 33
+jump 603 always 0 0
+op equal scrap-wall-large scrap-wall-large false # Origin: 203, keys: 32
+jump 603 always 0 0
+op equal scrap-wall scrap-wall false    # Origin: 203, keys: 31
+jump 603 always 0 0
+op equal door-large door-large false    # Origin: 203, keys: 30
+jump 603 always 0 0
+op equal door door false                # Origin: 203, keys: 29
+jump 603 always 0 0
+op equal surge-wall-large surge-wall-large false # Origin: 203, keys: 28
+jump 603 always 0 0
+op equal surge-wall surge-wall false    # Origin: 203, keys: 27
+jump 603 always 0 0
+op equal phase-wall-large phase-wall-large false # Origin: 203, keys: 26
+jump 603 always 0 0
+op equal phase-wall phase-wall false    # Origin: 203, keys: 25
+jump 603 always 0 0
+op equal thorium-wall-large thorium-wall-large false # Origin: 203, keys: 24
+jump 603 always 0 0
+op equal thorium-wall thorium-wall false # Origin: 203, keys: 23
+jump 603 always 0 0
+op equal plastanium-wall-large plastanium-wall-large false # Origin: 203, keys: 22
+jump 603 always 0 0
+op equal plastanium-wall plastanium-wall false # Origin: 203, keys: 21
+jump 603 always 0 0
+op equal titanium-wall-large titanium-wall-large false # Origin: 203, keys: 20
+jump 603 always 0 0
+op equal titanium-wall titanium-wall false # Origin: 203, keys: 19
+jump 603 always 0 0
+op equal copper-wall-large copper-wall-large false # Origin: 203, keys: 18
+jump 603 always 0 0
+op equal copper-wall copper-wall false  # Origin: 203, keys: 17
+jump 603 always 0 0
+op equal incinerator incinerator false  # Origin: 203, keys: 16
+jump 603 always 0 0
+op equal coal-centrifuge coal-centrifuge false # Origin: 203, keys: 15
+jump 603 always 0 0
+op equal pulverizer pulverizer false    # Origin: 203, keys: 14
+jump 603 always 0 0
+op equal spore-press spore-press false  # Origin: 203, keys: 13
+jump 603 always 0 0
+op equal disassembler disassembler false # Origin: 203, keys: 12
+jump 603 always 0 0
+op equal separator separator false      # Origin: 203, keys: 11
+jump 603 always 0 0
+op equal melter melter false            # Origin: 203, keys: 10
+jump 603 always 0 0
+op equal blast-mixer blast-mixer false  # Origin: 203, keys: 9
+jump 603 always 0 0
+op equal pyratite-mixer pyratite-mixer false # Origin: 203, keys: 8
+jump 603 always 0 0
+op equal cryofluid-mixer cryofluid-mixer false # Origin: 203, keys: 7
+jump 603 always 0 0
+op equal phase-weaver phase-weaver false # Origin: 203, keys: 6
+jump 603 always 0 0
+op equal plastanium-compressor plastanium-compressor false # Origin: 203, keys: 5
+jump 603 always 0 0
+op equal kiln kiln false                # Origin: 203, keys: 4
+jump 603 always 0 0
+op equal silicon-crucible silicon-crucible false # Origin: 203, keys: 3
+jump 603 always 0 0
+op equal silicon-smelter silicon-smelter false # Origin: 203, keys: 2
+jump 603 always 0 0
+op equal multi-press multi-press false  # Origin: 203, keys: 1
+jump 603 always 0 0
+op equal graphite-press graphite-press false # Origin: 203, keys: 0
+op add :k :k 1
+jump 201 lessThan :k 2000
+set :c 0
+set :i.1 0
+lookup block *tmp2 :i.1
+sensor .a*elem *tmp2 @name
+read *tmp1 @this .a*elem
+jump 612 equal *tmp1 false
+op add :c :c 1
+op add :i.1 :i.1 1
+jump 607 lessThan :i.1 200
+print :c
+printflush message1
+

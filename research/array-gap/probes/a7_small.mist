@@ -1,0 +1,7 @@
+link display = message1;
+let mut a = [0; 3];
+while true do {
+  a[floor(@time % 3)] = (@time % 10);
+  print(a[floor(@time % 3)]);
+  display.printflush();
+}

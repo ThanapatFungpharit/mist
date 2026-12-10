@@ -1,0 +1,15 @@
+link display = message1;
+
+let mut a = [0; 16];
+let mut b = [0; 16];
+let mut c = [0; 16];
+for i in 0..16 do { a[i] = i + @links; b[i] = (i * 3) % 7; }
+for i in 0..4 do { for j in 0..4 do {
+    let mut s = 0;
+    for k in 0..4 do { s += a[i * 4 + k] * b[k * 4 + j]; }
+    c[i * 4 + j] = s;
+} }
+let mut chk = 0;
+for i in 0..16 do { chk += c[i] * (i + 1); }
+print(chk);
+display.printflush();

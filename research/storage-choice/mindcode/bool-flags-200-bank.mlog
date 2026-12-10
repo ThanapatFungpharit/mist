@@ -1,0 +1,810 @@
+write false bank1 0
+write false bank1 1
+write false bank1 2
+write false bank1 3
+write false bank1 4
+write false bank1 5
+write false bank1 6
+write false bank1 7
+write false bank1 8
+write false bank1 9
+write false bank1 10
+write false bank1 11
+write false bank1 12
+write false bank1 13
+write false bank1 14
+write false bank1 15
+write false bank1 16
+write false bank1 17
+write false bank1 18
+write false bank1 19
+write false bank1 20
+write false bank1 21
+write false bank1 22
+write false bank1 23
+write false bank1 24
+write false bank1 25
+write false bank1 26
+write false bank1 27
+write false bank1 28
+write false bank1 29
+write false bank1 30
+write false bank1 31
+write false bank1 32
+write false bank1 33
+write false bank1 34
+write false bank1 35
+write false bank1 36
+write false bank1 37
+write false bank1 38
+write false bank1 39
+write false bank1 40
+write false bank1 41
+write false bank1 42
+write false bank1 43
+write false bank1 44
+write false bank1 45
+write false bank1 46
+write false bank1 47
+write false bank1 48
+write false bank1 49
+write false bank1 50
+write false bank1 51
+write false bank1 52
+write false bank1 53
+write false bank1 54
+write false bank1 55
+write false bank1 56
+write false bank1 57
+write false bank1 58
+write false bank1 59
+write false bank1 60
+write false bank1 61
+write false bank1 62
+write false bank1 63
+write false bank1 64
+write false bank1 65
+write false bank1 66
+write false bank1 67
+write false bank1 68
+write false bank1 69
+write false bank1 70
+write false bank1 71
+write false bank1 72
+write false bank1 73
+write false bank1 74
+write false bank1 75
+write false bank1 76
+write false bank1 77
+write false bank1 78
+write false bank1 79
+write false bank1 80
+write false bank1 81
+write false bank1 82
+write false bank1 83
+write false bank1 84
+write false bank1 85
+write false bank1 86
+write false bank1 87
+write false bank1 88
+write false bank1 89
+write false bank1 90
+write false bank1 91
+write false bank1 92
+write false bank1 93
+write false bank1 94
+write false bank1 95
+write false bank1 96
+write false bank1 97
+write false bank1 98
+write false bank1 99
+write false bank1 100
+write false bank1 101
+write false bank1 102
+write false bank1 103
+write false bank1 104
+write false bank1 105
+write false bank1 106
+write false bank1 107
+write false bank1 108
+write false bank1 109
+write false bank1 110
+write false bank1 111
+write false bank1 112
+write false bank1 113
+write false bank1 114
+write false bank1 115
+write false bank1 116
+write false bank1 117
+write false bank1 118
+write false bank1 119
+write false bank1 120
+write false bank1 121
+write false bank1 122
+write false bank1 123
+write false bank1 124
+write false bank1 125
+write false bank1 126
+write false bank1 127
+write false bank1 128
+write false bank1 129
+write false bank1 130
+write false bank1 131
+write false bank1 132
+write false bank1 133
+write false bank1 134
+write false bank1 135
+write false bank1 136
+write false bank1 137
+write false bank1 138
+write false bank1 139
+write false bank1 140
+write false bank1 141
+write false bank1 142
+write false bank1 143
+write false bank1 144
+write false bank1 145
+write false bank1 146
+write false bank1 147
+write false bank1 148
+write false bank1 149
+write false bank1 150
+write false bank1 151
+write false bank1 152
+write false bank1 153
+write false bank1 154
+write false bank1 155
+write false bank1 156
+write false bank1 157
+write false bank1 158
+write false bank1 159
+write false bank1 160
+write false bank1 161
+write false bank1 162
+write false bank1 163
+write false bank1 164
+write false bank1 165
+write false bank1 166
+write false bank1 167
+write false bank1 168
+write false bank1 169
+write false bank1 170
+write false bank1 171
+write false bank1 172
+write false bank1 173
+write false bank1 174
+write false bank1 175
+write false bank1 176
+write false bank1 177
+write false bank1 178
+write false bank1 179
+write false bank1 180
+write false bank1 181
+write false bank1 182
+write false bank1 183
+write false bank1 184
+write false bank1 185
+write false bank1 186
+write false bank1 187
+write false bank1 188
+write false bank1 189
+write false bank1 190
+write false bank1 191
+write false bank1 192
+write false bank1 193
+write false bank1 194
+write false bank1 195
+write false bank1 196
+write false bank1 197
+write false bank1 198
+write false bank1 199
+set :k 0
+op mul *tmp0 :k 31
+op mod :j *tmp0 200
+read *tmp1 bank1 :j
+op equal *tmp2 *tmp1 false
+write *tmp2 bank1 :j
+op add :k :k 1
+jump 201 lessThan :k 2000
+read *tmp3 bank1 0
+op notEqual :c *tmp3 false
+read *tmp4 bank1 1
+jump 213 equal *tmp4 false
+op add :c :c 1
+read *tmp5 bank1 2
+jump 216 equal *tmp5 false
+op add :c :c 1
+read *tmp6 bank1 3
+jump 219 equal *tmp6 false
+op add :c :c 1
+read *tmp7 bank1 4
+jump 222 equal *tmp7 false
+op add :c :c 1
+read *tmp8 bank1 5
+jump 225 equal *tmp8 false
+op add :c :c 1
+read *tmp9 bank1 6
+jump 228 equal *tmp9 false
+op add :c :c 1
+read *tmp10 bank1 7
+jump 231 equal *tmp10 false
+op add :c :c 1
+read *tmp11 bank1 8
+jump 234 equal *tmp11 false
+op add :c :c 1
+read *tmp12 bank1 9
+jump 237 equal *tmp12 false
+op add :c :c 1
+read *tmp13 bank1 10
+jump 240 equal *tmp13 false
+op add :c :c 1
+read *tmp14 bank1 11
+jump 243 equal *tmp14 false
+op add :c :c 1
+read *tmp15 bank1 12
+jump 246 equal *tmp15 false
+op add :c :c 1
+read *tmp16 bank1 13
+jump 249 equal *tmp16 false
+op add :c :c 1
+read *tmp17 bank1 14
+jump 252 equal *tmp17 false
+op add :c :c 1
+read *tmp18 bank1 15
+jump 255 equal *tmp18 false
+op add :c :c 1
+read *tmp19 bank1 16
+jump 258 equal *tmp19 false
+op add :c :c 1
+read *tmp20 bank1 17
+jump 261 equal *tmp20 false
+op add :c :c 1
+read *tmp21 bank1 18
+jump 264 equal *tmp21 false
+op add :c :c 1
+read *tmp22 bank1 19
+jump 267 equal *tmp22 false
+op add :c :c 1
+read *tmp23 bank1 20
+jump 270 equal *tmp23 false
+op add :c :c 1
+read *tmp24 bank1 21
+jump 273 equal *tmp24 false
+op add :c :c 1
+read *tmp25 bank1 22
+jump 276 equal *tmp25 false
+op add :c :c 1
+read *tmp26 bank1 23
+jump 279 equal *tmp26 false
+op add :c :c 1
+read *tmp27 bank1 24
+jump 282 equal *tmp27 false
+op add :c :c 1
+read *tmp28 bank1 25
+jump 285 equal *tmp28 false
+op add :c :c 1
+read *tmp29 bank1 26
+jump 288 equal *tmp29 false
+op add :c :c 1
+read *tmp30 bank1 27
+jump 291 equal *tmp30 false
+op add :c :c 1
+read *tmp31 bank1 28
+jump 294 equal *tmp31 false
+op add :c :c 1
+read *tmp32 bank1 29
+jump 297 equal *tmp32 false
+op add :c :c 1
+read *tmp33 bank1 30
+jump 300 equal *tmp33 false
+op add :c :c 1
+read *tmp34 bank1 31
+jump 303 equal *tmp34 false
+op add :c :c 1
+read *tmp35 bank1 32
+jump 306 equal *tmp35 false
+op add :c :c 1
+read *tmp36 bank1 33
+jump 309 equal *tmp36 false
+op add :c :c 1
+read *tmp37 bank1 34
+jump 312 equal *tmp37 false
+op add :c :c 1
+read *tmp38 bank1 35
+jump 315 equal *tmp38 false
+op add :c :c 1
+read *tmp39 bank1 36
+jump 318 equal *tmp39 false
+op add :c :c 1
+read *tmp40 bank1 37
+jump 321 equal *tmp40 false
+op add :c :c 1
+read *tmp41 bank1 38
+jump 324 equal *tmp41 false
+op add :c :c 1
+read *tmp42 bank1 39
+jump 327 equal *tmp42 false
+op add :c :c 1
+read *tmp43 bank1 40
+jump 330 equal *tmp43 false
+op add :c :c 1
+read *tmp44 bank1 41
+jump 333 equal *tmp44 false
+op add :c :c 1
+read *tmp45 bank1 42
+jump 336 equal *tmp45 false
+op add :c :c 1
+read *tmp46 bank1 43
+jump 339 equal *tmp46 false
+op add :c :c 1
+read *tmp47 bank1 44
+jump 342 equal *tmp47 false
+op add :c :c 1
+read *tmp48 bank1 45
+jump 345 equal *tmp48 false
+op add :c :c 1
+read *tmp49 bank1 46
+jump 348 equal *tmp49 false
+op add :c :c 1
+read *tmp50 bank1 47
+jump 351 equal *tmp50 false
+op add :c :c 1
+read *tmp51 bank1 48
+jump 354 equal *tmp51 false
+op add :c :c 1
+read *tmp52 bank1 49
+jump 357 equal *tmp52 false
+op add :c :c 1
+read *tmp53 bank1 50
+jump 360 equal *tmp53 false
+op add :c :c 1
+read *tmp54 bank1 51
+jump 363 equal *tmp54 false
+op add :c :c 1
+read *tmp55 bank1 52
+jump 366 equal *tmp55 false
+op add :c :c 1
+read *tmp56 bank1 53
+jump 369 equal *tmp56 false
+op add :c :c 1
+read *tmp57 bank1 54
+jump 372 equal *tmp57 false
+op add :c :c 1
+read *tmp58 bank1 55
+jump 375 equal *tmp58 false
+op add :c :c 1
+read *tmp59 bank1 56
+jump 378 equal *tmp59 false
+op add :c :c 1
+read *tmp60 bank1 57
+jump 381 equal *tmp60 false
+op add :c :c 1
+read *tmp61 bank1 58
+jump 384 equal *tmp61 false
+op add :c :c 1
+read *tmp62 bank1 59
+jump 387 equal *tmp62 false
+op add :c :c 1
+read *tmp63 bank1 60
+jump 390 equal *tmp63 false
+op add :c :c 1
+read *tmp64 bank1 61
+jump 393 equal *tmp64 false
+op add :c :c 1
+read *tmp65 bank1 62
+jump 396 equal *tmp65 false
+op add :c :c 1
+read *tmp66 bank1 63
+jump 399 equal *tmp66 false
+op add :c :c 1
+read *tmp67 bank1 64
+jump 402 equal *tmp67 false
+op add :c :c 1
+read *tmp68 bank1 65
+jump 405 equal *tmp68 false
+op add :c :c 1
+read *tmp69 bank1 66
+jump 408 equal *tmp69 false
+op add :c :c 1
+read *tmp70 bank1 67
+jump 411 equal *tmp70 false
+op add :c :c 1
+read *tmp71 bank1 68
+jump 414 equal *tmp71 false
+op add :c :c 1
+read *tmp72 bank1 69
+jump 417 equal *tmp72 false
+op add :c :c 1
+read *tmp73 bank1 70
+jump 420 equal *tmp73 false
+op add :c :c 1
+read *tmp74 bank1 71
+jump 423 equal *tmp74 false
+op add :c :c 1
+read *tmp75 bank1 72
+jump 426 equal *tmp75 false
+op add :c :c 1
+read *tmp76 bank1 73
+jump 429 equal *tmp76 false
+op add :c :c 1
+read *tmp77 bank1 74
+jump 432 equal *tmp77 false
+op add :c :c 1
+read *tmp78 bank1 75
+jump 435 equal *tmp78 false
+op add :c :c 1
+read *tmp79 bank1 76
+jump 438 equal *tmp79 false
+op add :c :c 1
+read *tmp80 bank1 77
+jump 441 equal *tmp80 false
+op add :c :c 1
+read *tmp81 bank1 78
+jump 444 equal *tmp81 false
+op add :c :c 1
+read *tmp82 bank1 79
+jump 447 equal *tmp82 false
+op add :c :c 1
+read *tmp83 bank1 80
+jump 450 equal *tmp83 false
+op add :c :c 1
+read *tmp84 bank1 81
+jump 453 equal *tmp84 false
+op add :c :c 1
+read *tmp85 bank1 82
+jump 456 equal *tmp85 false
+op add :c :c 1
+read *tmp86 bank1 83
+jump 459 equal *tmp86 false
+op add :c :c 1
+read *tmp87 bank1 84
+jump 462 equal *tmp87 false
+op add :c :c 1
+read *tmp88 bank1 85
+jump 465 equal *tmp88 false
+op add :c :c 1
+read *tmp89 bank1 86
+jump 468 equal *tmp89 false
+op add :c :c 1
+read *tmp90 bank1 87
+jump 471 equal *tmp90 false
+op add :c :c 1
+read *tmp91 bank1 88
+jump 474 equal *tmp91 false
+op add :c :c 1
+read *tmp92 bank1 89
+jump 477 equal *tmp92 false
+op add :c :c 1
+read *tmp93 bank1 90
+jump 480 equal *tmp93 false
+op add :c :c 1
+read *tmp94 bank1 91
+jump 483 equal *tmp94 false
+op add :c :c 1
+read *tmp95 bank1 92
+jump 486 equal *tmp95 false
+op add :c :c 1
+read *tmp96 bank1 93
+jump 489 equal *tmp96 false
+op add :c :c 1
+read *tmp97 bank1 94
+jump 492 equal *tmp97 false
+op add :c :c 1
+read *tmp98 bank1 95
+jump 495 equal *tmp98 false
+op add :c :c 1
+read *tmp99 bank1 96
+jump 498 equal *tmp99 false
+op add :c :c 1
+read *tmp100 bank1 97
+jump 501 equal *tmp100 false
+op add :c :c 1
+read *tmp101 bank1 98
+jump 504 equal *tmp101 false
+op add :c :c 1
+read *tmp102 bank1 99
+jump 507 equal *tmp102 false
+op add :c :c 1
+read *tmp103 bank1 100
+jump 510 equal *tmp103 false
+op add :c :c 1
+read *tmp104 bank1 101
+jump 513 equal *tmp104 false
+op add :c :c 1
+read *tmp105 bank1 102
+jump 516 equal *tmp105 false
+op add :c :c 1
+read *tmp106 bank1 103
+jump 519 equal *tmp106 false
+op add :c :c 1
+read *tmp107 bank1 104
+jump 522 equal *tmp107 false
+op add :c :c 1
+read *tmp108 bank1 105
+jump 525 equal *tmp108 false
+op add :c :c 1
+read *tmp109 bank1 106
+jump 528 equal *tmp109 false
+op add :c :c 1
+read *tmp110 bank1 107
+jump 531 equal *tmp110 false
+op add :c :c 1
+read *tmp111 bank1 108
+jump 534 equal *tmp111 false
+op add :c :c 1
+read *tmp112 bank1 109
+jump 537 equal *tmp112 false
+op add :c :c 1
+read *tmp113 bank1 110
+jump 540 equal *tmp113 false
+op add :c :c 1
+read *tmp114 bank1 111
+jump 543 equal *tmp114 false
+op add :c :c 1
+read *tmp115 bank1 112
+jump 546 equal *tmp115 false
+op add :c :c 1
+read *tmp116 bank1 113
+jump 549 equal *tmp116 false
+op add :c :c 1
+read *tmp117 bank1 114
+jump 552 equal *tmp117 false
+op add :c :c 1
+read *tmp118 bank1 115
+jump 555 equal *tmp118 false
+op add :c :c 1
+read *tmp119 bank1 116
+jump 558 equal *tmp119 false
+op add :c :c 1
+read *tmp120 bank1 117
+jump 561 equal *tmp120 false
+op add :c :c 1
+read *tmp121 bank1 118
+jump 564 equal *tmp121 false
+op add :c :c 1
+read *tmp122 bank1 119
+jump 567 equal *tmp122 false
+op add :c :c 1
+read *tmp123 bank1 120
+jump 570 equal *tmp123 false
+op add :c :c 1
+read *tmp124 bank1 121
+jump 573 equal *tmp124 false
+op add :c :c 1
+read *tmp125 bank1 122
+jump 576 equal *tmp125 false
+op add :c :c 1
+read *tmp126 bank1 123
+jump 579 equal *tmp126 false
+op add :c :c 1
+read *tmp127 bank1 124
+jump 582 equal *tmp127 false
+op add :c :c 1
+read *tmp128 bank1 125
+jump 585 equal *tmp128 false
+op add :c :c 1
+read *tmp129 bank1 126
+jump 588 equal *tmp129 false
+op add :c :c 1
+read *tmp130 bank1 127
+jump 591 equal *tmp130 false
+op add :c :c 1
+read *tmp131 bank1 128
+jump 594 equal *tmp131 false
+op add :c :c 1
+read *tmp132 bank1 129
+jump 597 equal *tmp132 false
+op add :c :c 1
+read *tmp133 bank1 130
+jump 600 equal *tmp133 false
+op add :c :c 1
+read *tmp134 bank1 131
+jump 603 equal *tmp134 false
+op add :c :c 1
+read *tmp135 bank1 132
+jump 606 equal *tmp135 false
+op add :c :c 1
+read *tmp136 bank1 133
+jump 609 equal *tmp136 false
+op add :c :c 1
+read *tmp137 bank1 134
+jump 612 equal *tmp137 false
+op add :c :c 1
+read *tmp138 bank1 135
+jump 615 equal *tmp138 false
+op add :c :c 1
+read *tmp139 bank1 136
+jump 618 equal *tmp139 false
+op add :c :c 1
+read *tmp140 bank1 137
+jump 621 equal *tmp140 false
+op add :c :c 1
+read *tmp141 bank1 138
+jump 624 equal *tmp141 false
+op add :c :c 1
+read *tmp142 bank1 139
+jump 627 equal *tmp142 false
+op add :c :c 1
+read *tmp143 bank1 140
+jump 630 equal *tmp143 false
+op add :c :c 1
+read *tmp144 bank1 141
+jump 633 equal *tmp144 false
+op add :c :c 1
+read *tmp145 bank1 142
+jump 636 equal *tmp145 false
+op add :c :c 1
+read *tmp146 bank1 143
+jump 639 equal *tmp146 false
+op add :c :c 1
+read *tmp147 bank1 144
+jump 642 equal *tmp147 false
+op add :c :c 1
+read *tmp148 bank1 145
+jump 645 equal *tmp148 false
+op add :c :c 1
+read *tmp149 bank1 146
+jump 648 equal *tmp149 false
+op add :c :c 1
+read *tmp150 bank1 147
+jump 651 equal *tmp150 false
+op add :c :c 1
+read *tmp151 bank1 148
+jump 654 equal *tmp151 false
+op add :c :c 1
+read *tmp152 bank1 149
+jump 657 equal *tmp152 false
+op add :c :c 1
+read *tmp153 bank1 150
+jump 660 equal *tmp153 false
+op add :c :c 1
+read *tmp154 bank1 151
+jump 663 equal *tmp154 false
+op add :c :c 1
+read *tmp155 bank1 152
+jump 666 equal *tmp155 false
+op add :c :c 1
+read *tmp156 bank1 153
+jump 669 equal *tmp156 false
+op add :c :c 1
+read *tmp157 bank1 154
+jump 672 equal *tmp157 false
+op add :c :c 1
+read *tmp158 bank1 155
+jump 675 equal *tmp158 false
+op add :c :c 1
+read *tmp159 bank1 156
+jump 678 equal *tmp159 false
+op add :c :c 1
+read *tmp160 bank1 157
+jump 681 equal *tmp160 false
+op add :c :c 1
+read *tmp161 bank1 158
+jump 684 equal *tmp161 false
+op add :c :c 1
+read *tmp162 bank1 159
+jump 687 equal *tmp162 false
+op add :c :c 1
+read *tmp163 bank1 160
+jump 690 equal *tmp163 false
+op add :c :c 1
+read *tmp164 bank1 161
+jump 693 equal *tmp164 false
+op add :c :c 1
+read *tmp165 bank1 162
+jump 696 equal *tmp165 false
+op add :c :c 1
+read *tmp166 bank1 163
+jump 699 equal *tmp166 false
+op add :c :c 1
+read *tmp167 bank1 164
+jump 702 equal *tmp167 false
+op add :c :c 1
+read *tmp168 bank1 165
+jump 705 equal *tmp168 false
+op add :c :c 1
+read *tmp169 bank1 166
+jump 708 equal *tmp169 false
+op add :c :c 1
+read *tmp170 bank1 167
+jump 711 equal *tmp170 false
+op add :c :c 1
+read *tmp171 bank1 168
+jump 714 equal *tmp171 false
+op add :c :c 1
+read *tmp172 bank1 169
+jump 717 equal *tmp172 false
+op add :c :c 1
+read *tmp173 bank1 170
+jump 720 equal *tmp173 false
+op add :c :c 1
+read *tmp174 bank1 171
+jump 723 equal *tmp174 false
+op add :c :c 1
+read *tmp175 bank1 172
+jump 726 equal *tmp175 false
+op add :c :c 1
+read *tmp176 bank1 173
+jump 729 equal *tmp176 false
+op add :c :c 1
+read *tmp177 bank1 174
+jump 732 equal *tmp177 false
+op add :c :c 1
+read *tmp178 bank1 175
+jump 735 equal *tmp178 false
+op add :c :c 1
+read *tmp179 bank1 176
+jump 738 equal *tmp179 false
+op add :c :c 1
+read *tmp180 bank1 177
+jump 741 equal *tmp180 false
+op add :c :c 1
+read *tmp181 bank1 178
+jump 744 equal *tmp181 false
+op add :c :c 1
+read *tmp182 bank1 179
+jump 747 equal *tmp182 false
+op add :c :c 1
+read *tmp183 bank1 180
+jump 750 equal *tmp183 false
+op add :c :c 1
+read *tmp184 bank1 181
+jump 753 equal *tmp184 false
+op add :c :c 1
+read *tmp185 bank1 182
+jump 756 equal *tmp185 false
+op add :c :c 1
+read *tmp186 bank1 183
+jump 759 equal *tmp186 false
+op add :c :c 1
+read *tmp187 bank1 184
+jump 762 equal *tmp187 false
+op add :c :c 1
+read *tmp188 bank1 185
+jump 765 equal *tmp188 false
+op add :c :c 1
+read *tmp189 bank1 186
+jump 768 equal *tmp189 false
+op add :c :c 1
+read *tmp190 bank1 187
+jump 771 equal *tmp190 false
+op add :c :c 1
+read *tmp191 bank1 188
+jump 774 equal *tmp191 false
+op add :c :c 1
+read *tmp192 bank1 189
+jump 777 equal *tmp192 false
+op add :c :c 1
+read *tmp193 bank1 190
+jump 780 equal *tmp193 false
+op add :c :c 1
+read *tmp194 bank1 191
+jump 783 equal *tmp194 false
+op add :c :c 1
+read *tmp195 bank1 192
+jump 786 equal *tmp195 false
+op add :c :c 1
+read *tmp196 bank1 193
+jump 789 equal *tmp196 false
+op add :c :c 1
+read *tmp197 bank1 194
+jump 792 equal *tmp197 false
+op add :c :c 1
+read *tmp198 bank1 195
+jump 795 equal *tmp198 false
+op add :c :c 1
+read *tmp199 bank1 196
+jump 798 equal *tmp199 false
+op add :c :c 1
+read *tmp200 bank1 197
+jump 801 equal *tmp200 false
+op add :c :c 1
+read *tmp201 bank1 198
+jump 804 equal *tmp201 false
+op add :c :c 1
+read *tmp202 bank1 199
+jump 807 equal *tmp202 false
+op add :c :c 1
+print :c
+printflush message1
+

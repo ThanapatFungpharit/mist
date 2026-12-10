@@ -1,0 +1,10 @@
+#set goal = speed;
+#set syntax = strict;
+
+begin
+var n = @links;
+var a = 0;
+var b = 1;
+for var i in 0 ... n do var t = a + b; a = b; b = t; end;
+print(a);
+end;

@@ -1,0 +1,14 @@
+link display = message1;
+
+let mut a = [0; 24];
+let mut x = @links;
+for i in 0..24 do { x = (x * 1103 + 12345) % 1000; a[i] = x; }
+for i in 0..23 do {
+    for j in 0..23 - i do {
+        if a[j] > a[j + 1] then { let t = a[j]; a[j] = a[j + 1]; a[j + 1] = t; }
+    }
+}
+let mut chk = 0;
+for i in 0..24 do { chk += a[i] * (i + 1); }
+print(chk);
+display.printflush();

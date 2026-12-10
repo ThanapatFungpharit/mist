@@ -1,0 +1,16 @@
+link display = message1;
+
+let limit = 399;
+let mut c = [false; 200];
+let mut p = 3;
+while p * p <= limit do {
+    if not c[(p - 1) / 2] then {
+        let mut m = p * p;
+        while m <= limit do { c[(m - 1) / 2] = true; m += 2 * p; }
+    }
+    p += 2;
+}
+let mut sum = 2;
+for i in 1..200 do { if not c[i] then { sum += 2 * i + 1; } }
+print(sum);
+display.printflush();

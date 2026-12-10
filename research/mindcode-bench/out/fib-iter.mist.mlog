@@ -1,0 +1,15 @@
+set _v0 @links
+set _v1 0
+set _v2 0
+set _v3 1
+jump 8 lessThan 0 _v0
+print 0
+printflush message1
+end
+op add _v4 _v2 _v3
+op add _v1 _v1 1
+set _v2 _v3
+set _v3 _v4
+jump 8 lessThan _v1 _v0
+print _v2
+printflush message1

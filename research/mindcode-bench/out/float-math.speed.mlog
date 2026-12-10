@@ -1,0 +1,21 @@
+op mul :n @links 20
+set :s 0
+set :i 0
+jump 18 lessThanEq @links 0
+op sqrt *tmp0 :i 0
+op mul *tmp1 :i 3
+op sin *tmp2 *tmp1 0
+op mul *tmp3 :i 7
+op cos *tmp4 *tmp3 0
+op mul *tmp5 *tmp2 *tmp4
+op add :r *tmp0 *tmp5
+op max *tmp6 :r 0
+op floor *tmp7 *tmp6 0
+op min *tmp8 :i 5
+op add *tmp9 *tmp7 *tmp8
+op add :s :s *tmp9
+op add :i :i 1
+jump 4 lessThan :i :n
+print :s
+printflush message1
+

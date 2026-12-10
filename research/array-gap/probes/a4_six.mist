@@ -1,0 +1,9 @@
+link display = message1;
+let mut a = [0; 8]; let mut b = [0; 8]; let mut c = [0; 8];
+let mut d = [0; 8]; let mut e = [0; 8]; let mut f = [0; 8];
+while true do {
+  let p = floor(@time % 8);
+  a[p] += 1; b[p] += 2; c[p] += 3; d[p] += 4; e[p] += 5; f[p] += 6;
+  print(a[0] + b[1] + c[2] + d[3] + e[4] + f[5]);
+  display.printflush();
+}
