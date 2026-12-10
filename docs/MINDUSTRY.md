@@ -163,7 +163,7 @@ The tests compare the logs as well as what was printed.
 
 ### 5.3 Checked against the game's source
 
-`LExecutor.java` and `LParser.java` (v8) settle these:
+[`LExecutor.java`](https://github.com/Anuken/Mindustry/blob/v160.7/core/src/mindustry/logic/LExecutor.java) and [`LParser.java`](https://github.com/Anuken/Mindustry/blob/v160.7/core/src/mindustry/logic/LParser.java) (v8, build 160.7) settle these:
 
 - **Restarting**: past the last line, or after `end`, the counter goes back to 0, and a jump past the end does the same. CODEGEN.md G8 relies on this.
 - **Binding**: `ubind <type>` takes that type's units in turn. With none, or when the rules forbid unit control, `@unit` is `null`; with a unit value, it binds that unit (§5.2).
