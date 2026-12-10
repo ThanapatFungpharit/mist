@@ -1,11 +1,12 @@
 import sys, json
+from pathlib import Path
 from mist.codegen.emulate import Emulator
 class C(Emulator):
     n = 0
     def execute(self, t):
         self.n += 1
         return super().execute(t)
-d = json.load(open('/home/thanapatfungpharit/projects/mist/src/mist/storage/content/v8.json'))
+d = json.load(open(Path(__file__).parents[3] / 'src/mist/storage/content/v8.json'))
 text = open(sys.argv[1]).read()
 units = d['unit'][:48]
 decl = ''.join('draw triangle ' + ' '.join((units[i:i+6] + ['0']*6)[:6]) + '\n' for i in range(0, 48, 6))

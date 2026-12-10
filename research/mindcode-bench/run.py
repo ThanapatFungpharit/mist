@@ -5,7 +5,9 @@ Run: python research/mindcode-bench/run.py [filter]
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -15,7 +17,7 @@ from programs import P
 from mist.codegen.emulate import Emulator
 from mist.compiler import CompileOptions, compile_program
 
-JAVA = "/home/thanapatfungpharit/.jdks/sapmachine-25.0.5.1/bin/java"
+JAVA = os.environ.get("JAVA") or shutil.which("java") or "java"  # set JAVA to pick a JDK
 JAR = Path(__file__).parents[2] / "mindcode/toolapp/target/mindcode.jar"
 OUT = Path(__file__).parent / "out"
 OUT.mkdir(exist_ok=True)
