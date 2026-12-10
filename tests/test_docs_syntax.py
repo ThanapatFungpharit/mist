@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def mist_blocks(name):
-    text = (ROOT / name).read_text()
+    text = (ROOT / "docs" / name).read_text()
     return [
         pytest.param(m.group(1), id=f"{name}:{text[: m.start()].count(chr(10)) + 1}")
         for m in re.finditer(r"```mist\n(.*?)```", text, re.DOTALL)

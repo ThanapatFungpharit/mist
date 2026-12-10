@@ -64,7 +64,7 @@ def test_valid_programs_lower(source):
 
 
 def test_grammar_example_lowers():
-    text = (ROOT / "GRAMMAR.md").read_text()
+    text = (ROOT / "docs" / "GRAMMAR.md").read_text()
     example = re.search(
         r"## 8\. A complete example\n\n```mist\n(.*?)```", text, re.DOTALL
     )

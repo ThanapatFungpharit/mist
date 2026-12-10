@@ -35,7 +35,7 @@ def assert_error(source, fragment):
 
 
 def test_grammar_example_checks():
-    text = (ROOT / "GRAMMAR.md").read_text()
+    text = (ROOT / "docs" / "GRAMMAR.md").read_text()
     example = re.search(
         r"## 8\. A complete example\n\n```mist\n(.*?)```", text, re.DOTALL
     )
