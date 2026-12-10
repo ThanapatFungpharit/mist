@@ -19,6 +19,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "pytest-xdist>=3.8.0",
     "ruff>=0.17.6",
     "ty>=1.2.0",
     "uv-script>=0.1.9",
@@ -28,12 +29,12 @@ dev = [
 lint = "ruff check src/ tests/"
 format = "ruff format src/ tests/"
 typecheck = "ty check"
-test = "pytest"
+test = "pytest -n auto"
 check = [
     "ruff check src/ tests/",
     "ruff format --check src/ tests/",
     "ty check",
-    "pytest -q",
+    "pytest -q -n auto",
 ]
 fix = [
     "ruff check --fix src/ tests/",
