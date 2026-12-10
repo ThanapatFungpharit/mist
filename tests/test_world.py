@@ -3,9 +3,16 @@
 import re
 
 import pytest
-from test_codegen import SETUPS, emulated, planned, reference, restarts, same
+from test_codegen import (
+    SETUPS,
+    emulated,
+    generate,
+    planned,
+    reference,
+    restarts,
+    same,
+)
 
-from mist.codegen import generate
 from mist.ir import lower_source
 from mist.ir.interp import run
 from mist.ir.nodes import Mindustry, Save
@@ -379,7 +386,9 @@ def test_the_cli_prints_warnings(tmp_path, capsys):
     from mist import main
 
     path = tmp_path / "w.mist"
-    path.write_text("let mut i = 0; while i < 9 do { draw_rect(i, i, 1, 1); i += 1; }")
+    path.write_text(
+        "let n = @tick; let mut i = 0; while i < n do { draw_rect(i, i, 1, 1); i += 1; }"
+    )
     assert main([str(path)]) == 0
     assert "warning" in capsys.readouterr().err
 
@@ -443,10 +452,14 @@ def test_within_never_overwrites_its_own_operand():
 def test_a_unit_parameter_costs_no_line():
     # `patrol` only controls its unit, which is @unit: the argument is never
     # read, so its copy is left out, as is the bind's `set v @unit`.
+    from mist.codegen.emit import _generate
+
     output = generate(planned(WORLD[10]))
     lines = output.text.splitlines()
     assert not any(x.startswith("set _v") and x.endswith("@unit") for x in lines)
-    assert output.sizes[""] == 14
+    # Without the copies tail duplication makes to save jumps (G10).
+    plain = _generate(planned(WORLD[10]), False, False, post_duplicate=False)
+    assert plain.sizes[""] == 14
 
 
 RELEASE_EXITS = [
@@ -513,3 +526,11 @@ def test_new_operations_check():
     assert "built-in struct" in error.message
     (error,) = check_source("let x = sin(1, 2);").errors
     assert "takes 1 argument" in error.message
+
+
+def test_waits_with_nothing_logged_between_are_one():
+    # Merging waits in the MLOG (CODEGEN.md G10) is invisible in the log.
+    source = "wait(1); wait(-1); print(0); wait(2); @this.printflush(); wait(0.5);"
+    log = run(lower_source(source)).log
+    assert log[0] == "wait 3"
+    assert log[-1] == "wait 0.5"

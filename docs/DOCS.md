@@ -637,7 +637,7 @@ Lines 0–2 and 4–6 are the two calls, and lines 9–10 are the function body 
 Further rules:
 
 - **Tail calls.** When a function's last action is calling another function, the caller passes on its own return address (`set g_ret f_ret`) and jumps. The callee then returns directly to the original caller.
-- **Reference parameters use copy-in / copy-out.** A `&T` argument is copied into the frame. A `&mut T` argument is copied in before the call and copied back out afterward. This is equivalent to passing a reference because the borrowing rules (§4) guarantee that nothing else reads or writes the referenced value during the call, so nobody can tell copying from aliasing. If the argument is an element of a dynamically keyed array, its key is computed once and reused for the copy back.
+- **Reference parameters use copy-in / copy-out.** A `&T` argument is copied into the frame. A `&mut T` argument is copied in before the call and copied back out afterward. This is equivalent to passing a reference because the borrowing rules (§4) guarantee that nothing else reads or writes the referenced value during the call, so nobody can tell copying from aliasing. If the argument is an element of a dynamically keyed array, its key is computed once and reused for the copy back. The key is computed where the argument appears, but the value is copied in only after every argument has been evaluated, so an argument that writes a borrowed place, such as `f(&mut x, g(&mut x))` or `f(&x, { x = 5; 0 })`, is seen by the callee just as it would be through a real reference.
 - **Structs** are passed and returned as one variable per field.
 
 #### Stack
@@ -686,17 +686,36 @@ The compiler must account for instruction limits, processor execution speed, var
 
 ## 8. Optimization
 
-Optimization should prioritize the resources that are actually constrained.
+### 8.1 Optimization objective: maximum speed
 
-### 8.1 Optimization priorities
+Mist has exactly one optimization objective: **minimize the total number of MLOG instructions executed at run time.**
 
-1. Stay within the 1,000-instruction program limit.
-2. Reduce executed instructions and execution time.
-3. Reduce expensive external operations.
-4. Eliminate unnecessary memory accesses.
-5. Reduce memory capacity when deployment constraints justify it.
+There is no code-size goal. Generated code size is a constraint imposed by the target, not something the optimizer minimizes.
 
-Memory is often expandable by adding blocks. Instruction count is much less flexible.
+- Inline functions aggressively when that reduces executed instructions.
+- Unroll loops when that reduces executed instructions.
+- Duplicate code when that removes repeated calculations, branches or jumps.
+- Propagate constants and fold expressions after every transformation that may enable them.
+- Optimize frequently executed paths before cold paths.
+- Remove redundant assignments, temporaries and unnecessary control flow.
+- Optimize after code generation as well, so the final MLOG holds no avoidable instructions.
+
+#### Cost model
+
+- **Static instruction count**: the number of instructions generated.
+- **Dynamic instruction count**: the number of instructions actually executed.
+
+The dynamic count is the metric. An optimization is never rejected merely because it makes the program larger. Hard limits of the MLOG environment still hold, above all the processor's 1,000-instruction capacity: a size-for-speed trade is taken only while the program still fits, and when it doesn't fit, the trades that buy the least speed per instruction are given up first.
+
+Every significant transformation is benchmarked on its dynamic count and checked for correctness (DECISIONS.md V7).
+
+#### Secondary priorities
+
+After the dynamic count, and only where it is equal:
+
+1. Reduce expensive external operations.
+2. Eliminate unnecessary memory accesses.
+3. Reduce memory capacity when deployment constraints justify it.
 
 ### 8.2 General optimizations
 

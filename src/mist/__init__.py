@@ -8,6 +8,7 @@ def main(argv: list[str] | None = None) -> int:
     from mist.codegen import CodegenError
     from mist.compiler import CompileOptions, compile_source
     from mist.storage import StorageError
+    from mist.syntax.tokens import MistSyntaxError
 
     parser = argparse.ArgumentParser(prog="mist", description="Compile Mist to MLOG.")
     parser.add_argument("source", help="a .mist file, or - for standard input")
@@ -24,12 +25,43 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--memory-keeps-null",
         action="store_true",
-        help="take memory blocks to keep null (unconfirmed in game)",
+        help="memory blocks keep null and any other value, as build 160 does "
+        "(the default)",
+    )
+    parser.add_argument(
+        "--pack",
+        action="store_true",
+        help="pack bool arrays into bits wherever possible (otherwise where "
+        "the cost model finds it cheaper)",
+    )
+    parser.add_argument(
+        "--prefer-size",
+        action="store_true",
+        help="choose array storage for the smallest program, not the fewest "
+        "instructions executed",
+    )
+    parser.add_argument(
+        "--tables",
+        choices=("full", "hybrid", "both"),
+        help="weigh @counter tables of variables (all elements, or past a keyed "
+        "prefix) against the other layouts; without it, a hybrid table is "
+        "only the fallback for arrays nothing else holds (STORAGE.md §5.7)",
+    )
+    parser.add_argument(
+        "--memory-numbers-only",
+        action="store_true",
+        help="memory blocks hold numbers only, as before build 160",
     )
     parser.add_argument(
         "--declare-unreached",
         action="store_true",
         help="put keyed-name declarations after the program (unconfirmed in game)",
+    )
+    parser.add_argument(
+        "--no-speed-trades",
+        action="store_true",
+        help="don't trade size for speed: inline only where that doesn't grow "
+        "the program, and unroll no loops (DOCS §8.1)",
     )
     parser.add_argument(
         "--report", action="store_true", help="print the size report to stderr"
@@ -43,13 +75,17 @@ def main(argv: list[str] | None = None) -> int:
     options = CompileOptions(
         memory=tuple(args.memory),
         stack=args.stack,
-        memory_keeps_null=args.memory_keeps_null,
+        memory_keeps_null=not args.memory_numbers_only,
+        pack=args.pack,
+        prefer_size=args.prefer_size,
+        tables=args.tables,
         declare_unreached=args.declare_unreached,
+        speed=not args.no_speed_trades,
         **({"version": args.version} if args.version else {}),
     )
     try:
         output = compile_source(source, options)
-    except (ValueError, StorageError, CodegenError) as e:
+    except (ValueError, StorageError, CodegenError, MistSyntaxError) as e:
         print(f"mist: {e}", file=sys.stderr)
         return 1
     if args.output:

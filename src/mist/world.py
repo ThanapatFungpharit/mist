@@ -77,6 +77,8 @@ class World:
         one kind of block."""
         self.built: dict[tuple[str, str], object] = {}
         """Blocks built, by position, while ``block`` is set."""
+        self._wait: tuple[int, float] | None = None
+        """The log index and total seconds of the last ``wait``."""
 
     def type_of(self, thing: object) -> object:
         """``sensor @type``: a stand-in's name without its number, or
@@ -117,10 +119,23 @@ class World:
         cells = self.cells(block)
         k = math.trunc(_num(address))
         if 0 <= k < len(cells):
-            cells[k] = value if value is None and self.keeps_null else _num(value)
+            # Memory that keeps null keeps every value (STORAGE.md §8.4).
+            cells[k] = value if self.keeps_null else _num(value)
 
     def logged(self, *parts: object) -> None:
         self.log.append(" ".join(str(p) for p in parts))
+
+    def waited(self, seconds: float) -> None:
+        """Log a ``wait``. Waits with nothing logged between them are one
+        wait of their total, a time of 0 or less counting as 0: merging them
+        changes the time waited by less than a tick each (CODEGEN.md G10)."""
+        seconds = max(seconds, 0.0)
+        if self._wait is not None and self._wait[0] == len(self.log) - 1:
+            seconds += self._wait[1]
+            self.log[-1] = f"wait {show(seconds)}"
+        else:
+            self.logged("wait", show(seconds))
+        self._wait = (len(self.log) - 1, seconds)
 
     def execute(self, t: list[str], get: Get, put: Put) -> bool:
         """Run one instruction that touches the world. Returns whether it
@@ -188,7 +203,9 @@ class World:
                 put(t[1], f"<link{math.trunc(_num(get(t[2])))}>")
             case "control":
                 self.logged("control", t[1], *values(t[2:]))
-            case "printflush" | "drawflush" | "wait":
+            case "wait":
+                self.waited(_num(get(t[1])))
+            case "printflush" | "drawflush":
                 self.logged(t[0], *values(t[1:]))
             case "draw":
                 operands = [get(x) for x in t[2:]]

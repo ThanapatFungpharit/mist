@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from itertools import repeat
 from typing import cast
 
+from mist.calls.bound import stacked_returns
 from mist.calls.graph import call_graph
 from mist.instructions import draw, flow, lookup, memory, op, text
 from mist.instructions.block import Sensor
@@ -34,9 +36,11 @@ from mist.instructions.operands import (
     Operand as MlogOperand,
 )
 from mist.instructions.set import Set
+from mist.ir.interp import table_element
 from mist.ir.nodes import (
     Address,
     Array,
+    Bank,
     Block,
     Branch,
     Call,
@@ -63,16 +67,21 @@ from mist.ir.nodes import (
     Save,
     Scalar,
     Slot,
+    Spanned,
     Store,
     Symbol,
+    Table,
+    TableName,
     Undef,
     Unreachable,
     Value,
 )
+from mist.opt.cfg import _known
 from mist.opt.dom import Dominators, loops
+from mist.opt.ranges import Range, constant_range
 from mist.opt.util import predecessors
 from mist.semantics.mindustry import OPERATIONS, Operation
-from mist.semantics.types import EnumType
+from mist.semantics.types import NUMBER, STR, EnumType
 from mist.storage.names import Names, element_name, name_values
 
 LIMIT = 1000
@@ -125,6 +134,93 @@ class SetLabel(Instruction):
         return f"set {serialize_dest(self.dest)} {self.line}"
 
 
+class PushLabel(Instruction):
+    """``write <line> target address``: push a return address (CALLS.md C5,
+    returns on the stack)."""
+
+    __slots__ = ("address", "label", "line", "target")
+
+    def __init__(self, label: Label, target: MlogOperand, address: MValue):
+        self.label = label
+        self.target = target
+        self.address = address
+        self.line: int | None = None
+
+    def to_mlog(self) -> Mlog:
+        assert self.line is not None, "unresolved label"
+        return f"write {self.line} {serialize(self.target)} {serialize(self.address)}"
+
+
+class PopReturn(Instruction):
+    """``read @counter target address``: return to the address on top of
+    the stack, which only ``PushLabel`` wrote."""
+
+    __slots__ = ("address", "target")
+
+    def __init__(self, target: MlogOperand, address: MValue):
+        self.target = target
+        self.address = address
+
+    def to_mlog(self) -> Mlog:
+        return f"read @counter {serialize(self.target)} {serialize(self.address)}"
+
+
+class TableJump(Instruction):
+    """``op add @counter <index> <line + offset>``: into a ``@counter``
+    table at ``label`` (STORAGE.md §5.7)."""
+
+    __slots__ = ("index", "label", "line", "offset")
+
+    def __init__(self, index: Var, label: Label, offset: int):
+        self.index = index
+        self.label = label
+        self.offset = offset
+        self.line: int | None = None
+
+    def to_mlog(self) -> Mlog:
+        assert self.line is not None, "unresolved label"
+        return f"op add @counter {serialize(self.index)} {self.line + self.offset}"
+
+
+class TableRead(Instruction):
+    """``read @counter "<lines>" index``: jump to the line whose number is
+    the character at ``index`` of the string (build 160's ``ReadI`` on a
+    string). Out of range, the read gives NaN and execution falls through
+    (research/OPTIMIZER-RESEARCH.md §1.2). Code generation emits it only for an index
+    proven an integer within the string (G4)."""
+
+    __slots__ = ("index", "labels", "lines")
+
+    def __init__(self, index: MValue, labels: list[Label]):
+        self.index = index
+        self.labels = labels
+        self.lines: list[int] | None = None
+
+    def text(self) -> str:
+        assert self.lines is not None, "unresolved label"
+        return "".join(
+            chr(n) if 32 <= n < 127 and chr(n) not in '"\\{' else f"\\u{n:04x}"
+            for n in self.lines
+        )
+
+    def to_mlog(self) -> Mlog:
+        return f'read @counter "{self.text()}" {serialize(self.index)}'
+
+
+class Select(Instruction):
+    """``select dest <cmp> a b x y``: ``dest = a <cmp> b ? x : y`` (build
+    160's ``SelectI``)."""
+
+    __slots__ = ("a", "b", "cmp", "dest", "x", "y")
+
+    def __init__(self, dest: Var, cmp: Cmp, a: MValue, b: MValue, x: MValue, y: MValue):
+        self.dest, self.cmp, self.a, self.b, self.x, self.y = dest, cmp, a, b, x, y
+
+    def to_mlog(self) -> Mlog:
+        args = " ".join(serialize(v) for v in (self.a, self.b, self.x, self.y))
+        return f"select {serialize_dest(self.dest)} {self.cmp.value} {args}"
+
+
 _JUMPS: dict[Cmp, type[flow.Jump]] = {
     Cmp.EQUAL: flow.Equal,
     Cmp.NOT_EQUAL: flow.NotEqual,
@@ -133,6 +229,50 @@ _JUMPS: dict[Cmp, type[flow.Jump]] = {
     Cmp.GREATER_THAN: flow.GreaterThan,
     Cmp.GREATER_THAN_EQ: flow.GreaterThanEq,
 }
+
+ROTATE_MAX = 16
+"""The most header instructions copied to put a loop's test at the bottom.
+A size-for-speed trade (DOCS §8.1): a program it pushes past the limit is
+generated again without it."""
+
+
+def _decided(cmp: Cmp, left: object, right: object) -> bool | None:
+    """Whether ``left cmp right`` always or never holds, from the operands'
+    proven ranges (a value with a range is never ``null``); ``None`` when
+    unknown. Equality is left alone: MLOG's ``equal`` is approximate."""
+    a = (
+        constant_range(left)
+        if isinstance(left, Const)
+        else getattr(left, "range", None)
+    )
+    b = (
+        constant_range(right)
+        if isinstance(right, Const)
+        else getattr(right, "range", None)
+    )
+    if not isinstance(a, Range) or not isinstance(b, Range):
+        return None
+    match cmp:
+        case Cmp.LESS_THAN:
+            return True if a.hi < b.lo else False if a.lo >= b.hi else None
+        case Cmp.LESS_THAN_EQ:
+            return True if a.hi <= b.lo else False if a.lo > b.hi else None
+        case Cmp.GREATER_THAN:
+            return True if a.lo > b.hi else False if a.hi <= b.lo else None
+        case Cmp.GREATER_THAN_EQ:
+            return True if a.lo >= b.hi else False if a.hi < b.lo else None
+    return None
+
+
+def _rotatable(i: object) -> bool:
+    """Whether a header instruction may be copied to the bottom of its
+    loop: running a copy instead of the header changes nothing, except for
+    calls (return labels, saves) and unit binding (MINDUSTRY.md W5), which
+    the emitter tracks along the code."""
+    if isinstance(i, (Call, Save, Restore)):
+        return False
+    return not (isinstance(i, Mindustry) and i.name in ("ubind", "unbind"))
+
 
 _OPS: dict[str, type] = {
     cls.keyword: cls
@@ -146,6 +286,11 @@ type MValue = MlogOperand | int | float | None
 UNIT_AT = At("unit")
 
 DECLARED = Var("_decl")
+# A table call's arguments and result (STORAGE.md §5.7).
+TABLE_INDEX = Var("_tbi")
+TABLE_ENTRY = Var("_tbe")
+TABLE_RETURN = Var("_tbr")
+TABLE_NAME = Var("_tbn")
 """Set once the keyed declarations have run (MINDUSTRY.md §6)."""
 
 
@@ -206,9 +351,24 @@ class _Emitter:
             f.name: n for n, f in enumerate([program.main, *program.functions.values()])
         }
         self.labels = 0
+        self.stacked = stacked_returns(program)
+        """Functions whose return addresses live on the stack."""
+        self.ret_reserved = False
+        """Whether a ``save`` just counted the next call's return address."""
         self.stop = Label("_lstop")
         self.stop_used = False
         self.temps = 0
+        self.once: set[int] = set()
+        """Stores already emitted in the first-run block (``_constant_inits``),
+        by ``id``."""
+        self.loop_fills = False
+        self.rotate = True
+        self.rotating = False
+        """Initialize runs of equal stores as loops (``fill``): set when the
+        program would not fit otherwise (DECISIONS.md V8, "Later")."""
+        self.fills = 0
+        """How many runs became loops."""
+        self._content_index: dict[str, dict[str, int]] = {}
         self.weights: dict[Label, int] = {}
         """Each block label's weight in ``Output.executed``."""
         self.bound: object = None
@@ -226,6 +386,8 @@ class _Emitter:
             and i.name == "link"
             and isinstance(i.args[0], Const)
         }
+        self.tables: dict[Table, Label] = {}
+        """The ``@counter`` table of each table array a lookup uses."""
 
     # Small helpers.
 
@@ -321,16 +483,24 @@ class _Emitter:
             if isinstance(i, (Slot, Address, Key))
         }
         dom = Dominators(f)
+        self.dom = dom
         order = dom.rpo
         depth = {b: 0 for b in order}
-        for loop in loops(dom):
+        found = loops(dom)
+        self.loop_of = {loop.header: loop for loop in found}
+        for loop in found:
             for b in loop.blocks:
                 depth[b] += 1
         self.block_labels = {b: self.label("b") for b in order}
+        self.depth = depth
+        self.absorbed: set[Block] = set()
+        """Tests of a chain emitted as one dispatch: no code of their own."""
         for n, b in enumerate(order):
+            self.current = b
             self.next = order[n + 1] if n + 1 < len(order) else None
             self.emit(flow.LabelDef(self.block_labels[b]))
-            self.block(b)
+            if b not in self.absorbed:
+                self.block(b)
         # Each line weighs 10^d at loop depth d (Output.executed).
         for b in order:
             self.weights[self.block_labels[b]] = 10 ** depth[b]
@@ -363,8 +533,18 @@ class _Emitter:
 
     def block(self, b: Block) -> None:
         self.bound = self.inherited_bound(b)
-        for i in b.instrs:
+        skip_to = 0
+        for n, i in enumerate(b.instrs):
+            if n < skip_to:
+                continue
             self.temps = 0
+            if id(i) in self.once:
+                continue
+            if self.loop_fills and isinstance(i, Store):
+                end = self.fill(b.instrs, n)
+                if end is not None:
+                    skip_to = end
+                    continue
             if self.instr(i):
                 return  # a tail call: the rest is never reached
             if (
@@ -383,12 +563,137 @@ class _Emitter:
         if target is not self.next:
             self.emit(flow.Always(self.block_labels[target]))
 
+    def test_at_bottom(self, e: Edge) -> bool:
+        """Emit, in place of ``jump <header>`` on a loop's back edge, a copy
+        of the header's test that jumps back into the loop (G4). Each pass
+        then runs one jump instead of two. The header stays where it is, so
+        the first test, and a loop that runs zero times, are unchanged; the
+        copy runs the same instructions the header would, once, after the
+        same edge copies, so ``break``, ``continue`` and nested loops see
+        what they would have. A header of at most ``ROTATE_MAX``
+        instructions is copied, unless it calls or binds a unit
+        (``_rotatable``); its other effects run as often as before, since
+        the copy runs in place of the header. Returns whether it was
+        emitted."""
+        h = e.target
+        loop = self.loop_of.get(h)
+        t = h.terminator
+        if (
+            self.rotating
+            or not self.rotate
+            or loop is None
+            or self.current not in loop.blocks
+            or not isinstance(t, Branch)
+            or len(h.instrs) > ROTATE_MAX
+            or not all(_rotatable(i) for i in h.instrs)
+        ):
+            return False
+        inside = [x for x in (t.then, t.otherwise) if x.target in loop.blocks]
+        if len(inside) != 1 or self.edge_copies(inside[0]):
+            return False
+        (stay,) = inside
+        leave = t.otherwise if stay is t.then else t.then
+        cmp = t.cmp if stay is t.then else t.cmp.negate()
+        saved = self.current
+        saved_bound = self.bound
+        self.rotating = True
+        self.current = h
+        # The copy is emitted as the header is: with no unit known bound.
+        self.bound = None
+        for i in h.instrs:
+            self.temps = 0
+            self.instr(i)
+        self.temps = 0
+        self.bound = saved_bound
+        self.emit(
+            _JUMPS[cmp](
+                self.block_labels[stay.target],
+                self.operand(t.left),
+                self.operand(t.right),
+            )
+        )
+        self.take(leave)
+        self.current = saved
+        self.rotating = False
+        return True
+
+    def destination(self, e: Edge) -> Block:
+        """Where a jump along ``e`` goes once its copies are made: past a
+        block that only branches, when the branch's condition is settled
+        where ``e`` leaves (``mist.opt.cfg._known``) and the side it takes
+        needs no copies. The IR can't skip such a block when its parameters
+        are used further on; in MLOG they are only the copies on ``e``."""
+        target = e.target
+        u = target.terminator
+        if (
+            target.instrs
+            or not isinstance(u, Branch)
+            or u.then.target is u.otherwise.target
+        ):
+            return target
+        if any(isinstance(x, Value) and x in target.params for x in (u.left, u.right)):
+            # A test of the block's parameters: settled when the ranges of
+            # what ``e`` passes decide it (O10).
+            passed = dict(zip(target.params, e.args, strict=True))
+            holds = _decided(
+                u.cmp, passed.get(u.left, u.left), passed.get(u.right, u.right)
+            )
+        else:
+            holds = _known(self.current, e, u, self.dom, self.preds)
+        if holds is None:
+            return target
+        side = u.then if holds else u.otherwise
+        if self.edge_copies(side) or side.target is target:
+            return target
+        return side.target
+
     def take(self, e: Edge) -> None:
         self.parallel_copy(self.edge_copies(e))
-        self.goto(e.target)
+        if e.target is not self.next and self.test_at_bottom(e):
+            return
+        # Falling through into a branch costs no more than jumping past it,
+        # and jumping would add a line.
+        self.goto(e.target if e.target is self.next else self.destination(e))
+
+    def dispatch(self, b: Block) -> bool:
+        """Emit a chain of ``==`` tests starting at ``b`` as one
+        ``read @counter`` (``dispatch_chain``), on build 160. Each case
+        whose edge has copies gets lines of its own, after the dispatch.
+        Returns whether it was emitted."""
+        storage = self.program.storage
+        if storage is None or not storage.keeps_null:
+            return False
+        found = dispatch_chain(b, self.preds)
+        if found is None:
+            return False
+        value, cases, default, chain = found
+        self.absorbed.update(chain)
+        r = value.range
+        assert r is not None
+        later: list[tuple[Label, Edge]] = []
+
+        def label_for(e: Edge) -> Label:
+            if not self.edge_copies(e):
+                return self.block_labels[self.destination(e)]
+            lb = self.label("case")
+            later.append((lb, e))
+            return lb
+
+        fallback = label_for(default)
+        labels = [
+            label_for(cases[k]) if k in cases else fallback
+            for k in range(int(r.hi) + 1)
+        ]
+        self.emit(TableRead(self.operand(value), labels))
+        for lb, e in later:
+            self.emit(flow.LabelDef(lb))
+            self.take(e)
+        return True
 
     def terminator(self, b: Block) -> None:
         t = b.terminator
+        if isinstance(t, Branch) and self.dispatch(b):
+            return
         match t:
             case Jump(edge=e):
                 self.take(e)
@@ -396,17 +701,19 @@ class _Emitter:
                 x, y = self.operand(left), self.operand(right)
                 then_copies = bool(self.edge_copies(then))
                 other_copies = bool(self.edge_copies(other))
-                if not then_copies and not other_copies and then.target is self.next:
-                    self.emit(
-                        _JUMPS[cmp.negate()](self.block_labels[other.target], x, y)
-                    )
+                # A fall-through stays one; a jump that is emitted anyway
+                # goes past a branch it would only repeat.
+                to_then = (
+                    then.target if then.target is self.next else self.destination(then)
+                )
+                to_other = self.destination(other)
+                if not then_copies and not other_copies and to_then is self.next:
+                    self.emit(_JUMPS[cmp.negate()](self.block_labels[to_other], x, y))
                 elif not then_copies:
-                    self.emit(_JUMPS[cmp](self.block_labels[then.target], x, y))
+                    self.emit(_JUMPS[cmp](self.block_labels[to_then], x, y))
                     self.take(other)
                 elif not other_copies:
-                    self.emit(
-                        _JUMPS[cmp.negate()](self.block_labels[other.target], x, y)
-                    )
+                    self.emit(_JUMPS[cmp.negate()](self.block_labels[to_other], x, y))
                     self.take(then)
                 else:
                     side = self.label()
@@ -419,7 +726,11 @@ class _Emitter:
                 scalars = [v for v in values if not isinstance(v, Array)]
                 for k, v in enumerate(scalars):
                     self.emit(Set(Var(f"_r{k}"), self.operand(v)))
-                self.emit(Set(COUNTER, self.ret(self.f)))
+                if self.f.name in self.stacked:
+                    self.emit(_OPS["sub"](Var("_sp"), Var("_sp"), 1))
+                    self.emit(PopReturn(*self.stack_place()))
+                else:
+                    self.emit(Set(COUNTER, self.ret(self.f)))
             case End():
                 self.emit(flow.End())
             case Unreachable():
@@ -443,6 +754,12 @@ class _Emitter:
                 self.check(index, size)
             case Slot() | Address() | Key():
                 pass
+            case Bank(dest=d, part=x, layout=layout):
+                if self.named(d):
+                    self.bank(self.var(d), self.operand(x), layout)
+            case TableName(dest=d, index=x, layout=layout):
+                if self.named(d):
+                    self.table_name(self.var(d), self.operand(x), layout)
             case Load(dest=d, elem=e):
                 if self.named(d):
                     self.load(self.var(d), e)
@@ -499,8 +816,10 @@ class _Emitter:
             case Slot(array=a, index=k):
                 assert isinstance(a.layout, Scalar)
                 return Var(element_name(a.layout, k)), None
-            case Address(block=blk, offset=o):
+            case Address(block=str() as blk, offset=o):
                 return Building(blk), self.operand(o)
+            case Address(block=Value() as held, offset=o):
+                return cast(MlogOperand, self.operand(held)), self.operand(o)
             case Key(name=s):
                 return THIS, self.operand(s)
         raise AssertionError(e)
@@ -519,6 +838,107 @@ class _Emitter:
             self.emit(Set(target, value))
         else:
             self.emit(_write(value, target, address))
+
+    # Runs of equal stores as loops (DECISIONS.md V8, "Later").
+
+    def fill_place(self, e: Value) -> tuple[tuple, int, int] | None:
+        """For an element at a constant place in memory or keyed storage:
+        what identifies its storage, its position there, and the step
+        between consecutive elements."""
+        match self.elems.get(e):
+            case Address(block=str() as blk, offset=Const(value=o)) if isinstance(
+                o, (int, float)
+            ) and not isinstance(o, bool):
+                return ("mem", blk), math.trunc(o), 1
+            case Key(name=Const(value=str() as name), array=a) if a is not None and (
+                isinstance(a.layout, Keyed)
+            ):
+                c = a.layout.category
+                assert self.program.storage is not None
+                index = self._content_index.get(c)
+                if index is None:
+                    table = self.program.storage.content[c]
+                    index = {x: k for k, x in enumerate(table)}
+                    self._content_index[c] = index
+                if name not in index:
+                    return None
+                return ("key", c), index[name], a.layout.stride
+            case Key(name=Const(value=str() as name), array=a) if a is not None and (
+                isinstance(a.layout, Table)
+            ):
+                index = self._content_index.get(name_key := f"table{a.layout.id}")
+                if index is None:
+                    assert self.program.storage is not None
+                    content = self.program.storage.content
+                    index = {
+                        str(table_element(a.layout, k, content)): k
+                        for k in range(a.layout.size)
+                    }
+                    self._content_index[name_key] = index
+                if name not in index:
+                    return None
+                return ("table", a.layout), index[name], 1
+        return None
+
+    def fill(self, instrs: list, start: int) -> int | None:
+        """Emit the run of stores of one value into consecutive elements that
+        starts at ``instrs[start]`` as a loop, if that is shorter. Returns
+        where the run ends, or ``None`` to emit the store as it is."""
+        first = instrs[start]
+        head = self.fill_place(first.elem)
+        if head is None:
+            return None
+        where, position, step = head
+        value = self.operand(first.value)
+        last, n, count = position, start + 1, 1
+        end = n
+        while n < len(instrs):
+            i = instrs[n]
+            if isinstance(i, (Slot, Address, Key)):
+                n += 1  # emit nothing
+                continue
+            if not isinstance(i, Store):
+                break
+            v = self.operand(i.value)
+            place = self.fill_place(i.elem)
+            if (
+                place is None
+                or type(v) is not type(value)
+                or v != value
+                or place[0] != where
+                or place[1] != last + step
+                or place[2] != step
+            ):
+                break
+            last, count, n = place[1], count + 1, n + 1
+            end = n
+        loop_lines = {"mem": 4, "key": 6, "table": 10}[where[0]]
+        if count <= loop_lines:
+            return None
+        self.fills += 1
+        t = self.temp()
+        self.emit(Set(t, position))
+        top = self.label("fill")
+        self.emit(flow.LabelDef(top))
+        if where[0] == "mem":
+            self.emit(memory.Write(value, Building(where[1]), t))
+        elif where[0] == "table":
+            k = self.temp()
+            self.table_name(k, t, where[1])
+            self.emit(memory.Write(value, THIS, k))
+        else:
+            k = self.temp()
+            self.emit(lookup.Lookup(LookupCategory(where[1]), k, t))
+            self.emit(Sensor(k, k, NAME))
+            self.emit(memory.Write(value, THIS, k))
+        self.emit(_OPS["add"](t, t, step))
+        self.emit(flow.LessThanEq(top, t, last))
+        after = self.label("filled")
+        self.emit(flow.LabelDef(after))
+        weight = 10 ** self.depth[self.current]
+        self.weights[top] = weight * 10
+        self.weights[after] = weight
+        return end
 
     # Whole-array copies (§3.3).
 
@@ -546,21 +966,93 @@ class _Emitter:
             self.emit(_OPS["mul"](lin, lin, inner))
         return [self.dynamic_place(layout, lin, k) for k in range(inner)]
 
+    def bank(self, dest: Var, part: MValue, layout: Spanned) -> None:
+        """``dest`` = the block holding part ``part`` of a spanned array: its
+        entry in the array's table (``Spanned``)."""
+        address = part
+        if layout.table_base:
+            address = self.temp()
+            self.emit(_OPS["add"](address, part, layout.table_base))
+        self.emit(_read(dest, Building(layout.table), address))
+
+    def table_name(self, dest: Var, index: MValue, layout: Table) -> None:
+        """``dest`` = the name of element ``index`` of a table array: from
+        ``lookup`` and ``sensor`` for a hybrid's keyed elements, else from a
+        call into the array's ``@counter`` table (STORAGE.md §5.7)."""
+        done = None
+        if layout.prefix >= layout.size:
+            # Every element keyed: the bounds check leaves no table side.
+            assert layout.keyed is not None
+            self.emit(lookup.Lookup(LookupCategory(layout.keyed), dest, index))
+            self.emit(Sensor(dest, dest, NAME))
+            return
+        if layout.prefix:
+            assert layout.keyed is not None
+            done, tab = self.label("tdone"), self.label("tab")
+            self.emit(flow.GreaterThanEq(tab, index, layout.prefix))
+            self.emit(lookup.Lookup(LookupCategory(layout.keyed), dest, index))
+            self.emit(Sensor(dest, dest, NAME))
+            self.emit(flow.Always(done))
+            self.emit(flow.LabelDef(tab))
+        start = self.tables.setdefault(layout, self.label("table"))
+        back = self.label("tret")
+        self.emit(Set(TABLE_INDEX, index))
+        # and with -2 truncates the index and finds its pair's entry.
+        self.emit(_OPS["and"](TABLE_ENTRY, index, -2))
+        self.emit(SetLabel(TABLE_RETURN, back))
+        self.emit(TableJump(TABLE_ENTRY, start, -layout.prefix))
+        self.emit(flow.LabelDef(back))
+        self.emit(Set(dest, TABLE_NAME))
+        if done is not None:
+            self.emit(flow.LabelDef(done))
+
+    def tables_code(self) -> None:
+        """Each table used: an entry of two lines per two elements, which
+        selects the name of one, then returns."""
+        for layout, start in self.tables.items():
+            self.emit(flow.LabelDef(start))
+            for k in range(layout.prefix, layout.size, 2):
+                first = String(f"_a{layout.id}_{k}")
+                if k + 1 < layout.size:
+                    second = String(f"_a{layout.id}_{k + 1}")
+                    self.emit(
+                        Select(
+                            TABLE_NAME, Cmp.LESS_THAN, TABLE_INDEX, k + 1, first, second
+                        )
+                    )
+                else:
+                    self.emit(Set(TABLE_NAME, first))
+                self.emit(Set(COUNTER, TABLE_RETURN))
+
     def static_place(self, layout, k: int) -> tuple:
         match layout:
             case Scalar():
                 return (Var(element_name(layout, k)),)
             case Memory(block=blk, base=base):
                 return (Building(blk), base + k)
+            case Spanned(blocks=blocks, capacity=c):
+                return (Building(blocks[k // c]), k % c)
             case Keyed(category=c, stride=stride, phase=phase):
                 assert self.program.storage is not None
                 name = self.program.storage.content[c][stride * k + phase]
+                return (THIS, String(name))
+            case Table():
+                assert self.program.storage is not None
+                name = table_element(layout, k, self.program.storage.content)
+                assert name is not None
                 return (THIS, String(name))
         raise CodegenError(f"copy of an array without storage: {layout!r}")
 
     def dynamic_place(self, layout, lin: Var, k: int) -> tuple:
         t = self.temp()
         match layout:
+            case Spanned(capacity=c):
+                self.emit(_OPS["add"](t, lin, k))
+                held = self.temp()
+                self.emit(_OPS["shr"](held, t, c.bit_length() - 1))
+                self.bank(held, held, layout)
+                self.emit(_OPS["and"](t, t, c - 1))
+                return (held, t)
             case Memory(block=blk, base=base):
                 self.emit(_OPS["add"](t, lin, base + k))
                 return (Building(blk), t)
@@ -572,6 +1064,10 @@ class _Emitter:
                     self.emit(_OPS["add"](t, t, phase))
                 self.emit(lookup.Lookup(LookupCategory(c), t, t))
                 self.emit(Sensor(t, t, NAME))
+                return (THIS, t)
+            case Table():
+                self.emit(_OPS["add"](t, lin, k))
+                self.table_name(t, t, layout)
                 return (THIS, t)
         raise CodegenError(f"run-time index into {layout!r}")
 
@@ -612,12 +1108,31 @@ class _Emitter:
             pairs.append((self.var(p), self.operand(cast(Operand, a))))
         self.parallel_copy(pairs)
         entry = self.function_label(callee)
+        reserved, self.ret_reserved = self.ret_reserved, False
+        sp = Var("_sp")
+        mine = self.f.name in self.stacked
+        theirs = callee.name in self.stacked
         if c.tail:
-            self.emit(Set(self.ret(callee), self.ret(self.f)))
+            if mine and not theirs:
+                # Hand the address on top of the stack to the callee.
+                self.emit(_OPS["sub"](sp, sp, 1))
+                target, address = self.stack_place()
+                self.emit(_read(self.ret(callee), target, address))
+            elif theirs and not mine:
+                self.push_return(self.ret(self.f))
+            elif not theirs:
+                self.emit(Set(self.ret(callee), self.ret(self.f)))
             self.emit(flow.Always(entry))
             return True
         back = self.label("ret")
-        self.emit(SetLabel(self.ret(callee), back))
+        if theirs:
+            if not reserved:
+                self.check_room(1)
+            target, address = self.stack_place()
+            self.emit(PushLabel(back, target, address))
+            self.emit(_OPS["add"](sp, sp, 1))
+        else:
+            self.emit(SetLabel(self.ret(callee), back))
         self.emit(flow.Always(entry))
         self.emit(flow.LabelDef(back))
         scalars = [d for d in c.dests if not isinstance(d, Array)]
@@ -625,6 +1140,20 @@ class _Emitter:
             if self.named(d):
                 self.emit(Set(self.var(d), Var(f"_r{k}")))
         return False
+
+    def check_room(self, slots: int) -> None:
+        stack = self.program.stack
+        assert stack is not None
+        self.to_stop(Cmp.GREATER_THAN, Var("_sp"), stack.capacity - slots)
+
+    def push_return(self, address: Var) -> None:
+        """Push a return address held in a variable (a tail call from a
+        function that keeps it in a register)."""
+        sp = Var("_sp")
+        self.check_room(1)
+        target, place = self.stack_place()
+        self.emit(_write(address, target, place))
+        self.emit(_OPS["add"](sp, sp, 1))
 
     def function_label(self, f: Function) -> Label:
         return Label(f"_lfn{self.number[f.name]}")
@@ -638,7 +1167,7 @@ class _Emitter:
         items: list[tuple] = [(self.var(v),) for v in s.values]
         for a in s.arrays:
             items += [self.static_place(a.layout, k) for k in range(a.size)]
-        if s.ret:
+        if s.ret and self.f.name not in self.stacked:
             items.append((self.ret(self.f),))
         return items
 
@@ -664,6 +1193,9 @@ class _Emitter:
         self.temps = 1  # _t0 is the keyed stack's key
         if s.checked:
             self.to_stop(Cmp.GREATER_THAN, sp, stack.capacity - s.slots)
+        # With returns on the stack, the call pushes the return address
+        # this save counted (``slots``).
+        self.ret_reserved = s.ret and self.f.name in self.stacked
         for item in self.stack_items(s):
             value = self.read(item)
             target, address = self.stack_place()
@@ -693,7 +1225,7 @@ class _Emitter:
             else:
                 operands.append(self.operand(a))
         names = [self.var(d) if self.named(d) else self.temp() for d in dests]
-        names += [self.temp() for _ in range(1 + op.temps - len(names))]
+        names += [self.temp() for _ in repeat(None, 1 + op.temps - len(names))]
         result = names[0]
         if op.method == "within" and result in operands:
             # The result starts at 0 before the operands are read: give it
@@ -715,6 +1247,9 @@ class _Emitter:
             case Mindustry(dests=[d], name="builtin", args=[Symbol(name=name)]):
                 if self.named(d):
                     self.emit(Set(self.var(d), At(name)))
+            case Mindustry(dests=[d], name="rand", args=[x]):
+                if self.named(d):
+                    self.emit(op.Rand(self.var(d), self.operand(x)))
             case Mindustry(dests=[d], name="lookup", args=[Const(value=c), x]):
                 if self.named(d):
                     self.emit(
@@ -753,6 +1288,153 @@ def _number(value: float) -> int | float:
     return v
 
 
+def _needs_build_160(program: Program) -> bool:
+    """Whether the program relies on memory that keeps objects or ``null``
+    (CODEGEN.md G9): a spanned array, an array or a stack value that memory
+    holding numbers only would have refused; or a ``@counter`` table, whose
+    entries use ``select`` (STORAGE.md §5.7)."""
+    storage = program.storage
+    if storage is None:
+        return False
+    stack = program.stack
+    tables = any(
+        isinstance(i, TableName) and i.layout.prefix < i.layout.size
+        for f in [program.main, *program.functions.values()]
+        for b in f.blocks
+        for i in b.instrs
+    )
+    return (
+        bool(storage.spans)
+        or storage.objects
+        or (stack is not None and stack.objects)
+        or tables
+        or any(
+            dispatch_chain(b, predecessors(f)) is not None
+            for f in [program.main, *program.functions.values()]
+            for b in f.blocks
+        )
+        and storage.keeps_null
+    )
+
+
+DISPATCH_MIN = 3
+"""The fewest cases a chain of tests needs to become a ``read @counter``
+dispatch: two tests cost two jumps at most, as the dispatch and its arm's
+jump would."""
+DISPATCH_MAX = 256
+"""The longest dispatch string: one character per value of the index."""
+
+
+def dispatch_chain(
+    b: Block, preds: dict[Block, list[Block]]
+) -> tuple[Value, dict[int, Edge], Edge, list[Block]] | None:
+    """A chain of ``==`` tests of one value against distinct integer
+    constants, starting at ``b``: the value, each constant's edge, the
+    default edge, and the blocks of the chain after ``b``. Each later test
+    is alone in a block whose only predecessor is the previous test. The
+    value must be proven an integer in ``0..DISPATCH_MAX - 1`` (O10), since
+    ``read`` truncates its index: a fraction would pick a wrong arm."""
+    cases: dict[int, Edge] = {}
+    chain: list[Block] = []
+    value: Value | None = None
+    cur = b
+    while True:
+        t = cur.terminator
+        if not isinstance(t, Branch) or t.cmp not in (Cmp.EQUAL, Cmp.NOT_EQUAL):
+            break
+        if isinstance(t.left, Value) and isinstance(t.right, Const):
+            v, c = t.left, t.right
+        elif isinstance(t.right, Value) and isinstance(t.left, Const):
+            v, c = t.right, t.left
+        else:
+            break
+        if value is not None and v is not value:
+            break
+        if (
+            c.type != NUMBER
+            or isinstance(c.value, bool)
+            or not isinstance(c.value, (int, float))
+            or not float(c.value).is_integer()
+            or int(c.value) in cases
+        ):
+            break
+        hit, miss = (
+            (t.then, t.otherwise)
+            if t.cmp is Cmp.EQUAL
+            else (
+                t.otherwise,
+                t.then,
+            )
+        )
+        if cur is not b:
+            chain.append(cur)
+        value = v
+        cases[int(c.value)] = hit
+        default = miss
+        nxt = miss.target
+        if nxt.params or nxt.instrs or preds.get(nxt, []) != [cur] or nxt is b:
+            break
+        cur = nxt
+    if value is None or len(cases) < DISPATCH_MIN:
+        return None
+    r = value.range
+    if r is None or not r.integer or r.lo < 0 or r.hi >= DISPATCH_MAX:
+        return None
+    return value, cases, default, chain
+
+
+def _constant_inits(program: Program) -> list[tuple[Store, str]]:
+    """The initialization of keyed arrays nothing else writes: stores of
+    constants to constant keys in the entry block of the program. Processor
+    variables keep their values from run to run, so these run once, in the
+    first-run block with the declarations. Memory blocks are left out: they
+    outlive the program and other processors can write them."""
+    keys: dict[Value, Key] = {}
+    addresses: dict[Value, Address] = {}
+    stores: list[tuple[Function, Block, Store]] = []
+    others: set[Keyed] = set()
+    functions = [program.main, *program.functions.values()]
+    for f in functions:
+        for b in f.blocks:
+            for i in b.instrs:
+                match i:
+                    case Key():
+                        keys[i.dest] = i
+                    case Address():
+                        addresses[i.dest] = i
+                    case Store():
+                        stores.append((f, b, i))
+                    case CopyArray(dest=d) if isinstance(d.layout, Keyed):
+                        others.add(d.layout)
+                    case Save() | Restore():
+                        others.update(
+                            a.layout for a in i.arrays if isinstance(a.layout, Keyed)
+                        )
+    main = program.main
+    entry = main.blocks[0]
+    if predecessors(main).get(entry):
+        return []
+    found: list[tuple[Store, str, Keyed]] = []
+    for f, b, i in stores:
+        k = keys.get(i.elem)
+        if k is None or k.array is None or not isinstance(k.array.layout, Keyed):
+            continue
+        layout = k.array.layout
+        if (
+            f is main
+            and b is entry
+            and isinstance(k.name, Const)
+            and isinstance(k.name.value, str)
+            and isinstance(i.value, Const)
+        ):
+            found.append((i, k.name.value, layout))
+        else:
+            others.add(layout)
+    names = [n for _, n, _ in found]
+    twice = {n for n in names if names.count(n) > 1}
+    return [(i, n) for i, n, layout in found if layout not in others and n not in twice]
+
+
 def _declarations(program: Program) -> list[Instruction]:
     storage = program.storage
     if storage is None or not storage.declared:
@@ -781,6 +1463,14 @@ def _resources(program: Program) -> list[str]:
     ]
     if storage.declared:
         out.append(f"{len(storage.declared)} keyed names declared")
+    out += [
+        f"array {name} packed: {n} bools in {w} numbers (slower to access)"
+        for name, n, w in storage.packed
+    ]
+    out += [
+        f"array spanning memory blocks {', '.join(s.blocks)}, its table in {s.table}"
+        for s in storage.spans
+    ]
     stack = program.stack
     if stack is not None:
         match stack.layout:
@@ -859,6 +1549,27 @@ def _warnings(program: Program) -> list[str]:
     return out
 
 
+def _format_safe(program: Program) -> bool:
+    """Whether prints may be merged through ``format`` (G10): on build 160,
+    when no printed text can hold a placeholder, ``{`` followed by a digit
+    and ``}``: no constant printed contains ``{``, and no string value is
+    printed (other values print as numbers or names)."""
+    storage = program.storage
+    if storage is None or not storage.keeps_null:
+        return False
+    for f in [program.main, *program.functions.values()]:
+        for b in f.blocks:
+            for i in b.instrs:
+                if isinstance(i, Mindustry) and i.name == "print":
+                    (x,) = i.args
+                    if isinstance(x, Const):
+                        if isinstance(x.value, str) and "{" in x.value:
+                            return False
+                    elif getattr(x, "type", None) == STR:
+                        return False
+    return True
+
+
 def _reachable(program: Program) -> list[Function]:
     graph = call_graph(program)
     seen = {""}
@@ -903,6 +1614,10 @@ def _drop_dead_copies(out: list[Instruction | flow.LabelDef]) -> None:
     def read(i: Instruction) -> list[str]:
         if isinstance(i, SetLabel):
             return []
+        if isinstance(i, PushLabel):
+            return [serialize(i.target), serialize(i.address)]
+        if isinstance(i, (TableJump, TableRead)):
+            return [serialize(i.index)]
         tokens = i.to_mlog().split()
         return tokens[2:] if isinstance(i, Set) else tokens[1:]
 
@@ -931,9 +1646,13 @@ def _drop_final_end(out: list[Instruction]) -> bool:
     jumps to line 0, which would then be ambiguous (CODEGEN.md G8)."""
     if len(out) < 2 or not isinstance(out[-1], flow.End):
         return False
+    last = len(out) - 1
+    if any(isinstance(i, TableRead) and last in (i.lines or ()) for i in out):
+        return False
     if any(
         (isinstance(i, flow.Jump) and i.address == 0)
-        or (isinstance(i, SetLabel) and i.line == 0)
+        or (isinstance(i, (SetLabel, PushLabel)) and i.line == 0)
+        or (isinstance(i, TableRead) and 0 in (i.lines or ()))
         for i in out
     ):
         return False
@@ -941,7 +1660,7 @@ def _drop_final_end(out: list[Instruction]) -> bool:
     for i in out:
         if isinstance(i, flow.Jump) and i.address == last:
             i.address = 0
-        elif isinstance(i, SetLabel) and i.line == last:
+        elif isinstance(i, (SetLabel, PushLabel)) and i.line == last:
             i.line = 0
     out.pop()
     return True
@@ -958,34 +1677,106 @@ def _resolve(items: list[Instruction | flow.LabelDef]) -> list[Instruction]:
     for i in out:
         if isinstance(i, flow.Jump) and isinstance(i.address, Label):
             i.address = lines[i.address]
-        elif isinstance(i, SetLabel):
+        elif isinstance(i, (SetLabel, TableJump, PushLabel)):
             i.line = lines[i.label]
+        elif isinstance(i, TableRead):
+            i.lines = [lines[x] for x in i.labels]
     return out
 
 
 def generate(
     program: Program, declare_unreached: bool = False, check_limit: bool = True
 ) -> Output:
-    """MLOG for ``program`` after storage selection and call planning."""
+    """MLOG for ``program`` after storage selection and call planning.
+
+    A program past the limit is generated again with runs of equal stores,
+    such as an array's initialization, as loops: they run slower, so this
+    is only done when the program wouldn't fit otherwise, and the report
+    says so (DECISIONS.md V8, "Later")."""
     if program.storage is None:
         raise ValueError("code generation runs after storage selection and planning")
+    # Loop tests at the bottom usually run fewer instructions, but not
+    # always (a test split over several branches, an exit placed in the
+    # middle): both layouts are generated, and the one estimated to run
+    # fewer instructions is kept among those that fit (DOCS §8.1). Stores
+    # become loops only when neither fits.
+    for fills in (False, True):
+        candidates = [
+            _generate(program, declare_unreached, loop_fills=fills, rotate=rotate)
+            # On a tie, the test at the top: tail duplication has then
+            # already saved what the copy at the bottom would.
+            for rotate in (False, True)
+        ]
+        fitting = [c for c in candidates if c.lines <= LIMIT]
+        output = min(
+            fitting or candidates,
+            key=lambda c: (sum(c.executed.values()), c.lines),
+        )
+        if fitting:
+            break
+    if check_limit and output.lines > LIMIT:
+        raise CodegenError(
+            f"the program needs {output.lines} instructions, more than the "
+            f"{LIMIT} a processor holds\n{output.report()}"
+        )
+    return output
+
+
+def _generate(
+    program: Program,
+    declare_unreached: bool,
+    loop_fills: bool,
+    rotate: bool = True,
+    post_duplicate: bool = True,
+) -> Output:
     names = name_values(program)
     em = _Emitter(program, names)
+    em.loop_fills = loop_fills
+    em.rotate = rotate
     sizes: dict[str, int] = {}
 
-    spans: list[tuple[str, int, int]] = []
+    counted_spans: list[tuple[str, flow.LabelDef, flow.LabelDef]] = []
 
     def counted(name: str, start: int) -> None:
-        spans.append((name, start, len(em.out)))
+        # Markers, not indices: the MLOG optimizer inserts and removes lines.
+        n = len(counted_spans)
+        begin = flow.LabelDef(Label(f"_lspan{n}"))
+        end = flow.LabelDef(Label(f"_lspanend{n}"))
+        em.out.insert(start, begin)
+        em.out.append(end)
+        counted_spans.append((name, begin, end))
 
     declarations = _declarations(program)
-    if declarations and not declare_unreached:
+    spans = program.storage.spans if program.storage is not None else ()
+    guarded = _needs_build_160(program)
+    first_run = bool(declarations and not declare_unreached) or guarded
+    if first_run:
         # The first run only: later runs would draw the previous run's
         # values (MINDUSTRY.md §6).
         past = em.label("decl")
         start = len(em.out)
         em.out.append(flow.NotEqual(past, DECLARED, 0))
-        em.out.extend(declarations)
+        if guarded:
+            # Memory that keeps objects, or null: on another build, wait
+            # here instead of running wrong (G9).
+            guard = em.label("guard")
+            em.out.append(flow.LabelDef(guard))
+            assert program.storage is not None
+            blocks = len(program.storage.content.get("block", ()))
+            em.out.append(flow.NotEqual(guard, At("blockCount"), blocks))
+            for layout in spans:
+                for k, blk in enumerate(layout.blocks):
+                    em.out.append(
+                        memory.Write(
+                            Building(blk), Building(layout.table), layout.table_base + k
+                        )
+                    )
+        if not declare_unreached:
+            em.out.extend(declarations)
+        # Past the limit, the stores stay where they are, to become loops.
+        for store, name in [] if loop_fills else _constant_inits(program):
+            em.out.append(memory.Write(em.operand(store.value), THIS, String(name)))
+            em.once.add(id(store))
         em.out.append(Set(DECLARED, 1))
         em.out.append(flow.LabelDef(past))
         counted("(declarations)", start)
@@ -998,6 +1789,11 @@ def generate(
         em.emit(flow.LabelDef(em.function_label(f)))
         em.function(f)
         counted(f.name, start)
+    if em.tables:
+        # After every function: only a table call reaches them.
+        start = len(em.out)
+        em.tables_code()
+        counted("(tables)", start)
     if em.stop_used:
         em.emit(flow.LabelDef(em.stop))
         em.emit(flow.Stop())
@@ -1006,8 +1802,20 @@ def generate(
         start = len(em.out)
         em.out.extend(declarations)
         counted("(declarations)", start)
+    from mist.codegen.post import optimize_mlog
+
     _drop_dead_copies(em.out)
-    for name, start, end in spans:
+    optimize_mlog(
+        em.out,
+        LIMIT,
+        em.weights,
+        duplicate=post_duplicate,
+        keep={id(i) for i in declarations},
+        use_format=_format_safe(program),
+    )
+    for name, begin, finish in counted_spans:
+        start = next(k for k, i in enumerate(em.out) if i is begin)
+        end = next(k for k, i in enumerate(em.out) if i is finish)
         sizes[name] = sum(
             1 for i in em.out[start:end] if not isinstance(i, flow.LabelDef)
         )
@@ -1023,17 +1831,17 @@ def generate(
         sizes,
         dict(program.inlined),
         executed,
-        _resources(program),
+        _resources(program)
+        + (
+            [f"{em.fills} array initialization(s) as loops, to fit the limit"]
+            if em.fills
+            else []
+        ),
         _warnings(program),
         restarts,
     )
     for i in output.instructions:
         i.to_mlog()  # final validation: every operand serializes
-    if check_limit and output.lines > LIMIT:
-        raise CodegenError(
-            f"the program needs {output.lines} instructions, more than the "
-            f"{LIMIT} a processor holds\n{output.report()}"
-        )
     return output
 
 
