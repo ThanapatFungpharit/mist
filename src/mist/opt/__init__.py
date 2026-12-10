@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from functools import partial
+from itertools import repeat
 
 from mist.ir.nodes import Function, Program
 from mist.ir.verify import verify_function
@@ -71,7 +72,7 @@ def optimize_function(
             passes = pipeline()
         else:
             passes = pipeline(summarize(program), program.storage is not None)
-    for _ in range(MAX_ROUNDS):
+    for _ in repeat(None, MAX_ROUNDS):
         changed = False
         for p in passes:
             if p(f):

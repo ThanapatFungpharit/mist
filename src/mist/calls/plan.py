@@ -9,7 +9,7 @@ or in keyed variables.
 
 from __future__ import annotations
 
-from mist.calls.bound import unchecked_saves
+from mist.calls.bound import covered_saves, unchecked_saves
 from mist.calls.graph import call_graph
 from mist.calls.tail import tail_call
 from mist.ir.nodes import (
@@ -156,7 +156,7 @@ def _non_null(v: Value) -> bool:
 
 def _array_in_memory(a: Array, keeps_null: bool) -> bool:
     """Whether every element of ``a`` can be saved in a memory block."""
-    if a.element == BOOL or isinstance(a.element, EnumType):
+    if a.element == BOOL or isinstance(a.element, EnumType) or keeps_null:
         return True
     if a.element != NUMBER:
         return False
@@ -176,7 +176,8 @@ def _stack(
     recursive = ", ".join(
         sorted(n for n, f in program.functions.items() if f.strategy == "stack")
     )
-    numbers = all(
+    # Memory that keeps null keeps every value (STORAGE.md §8.4).
+    numbers = storage.keeps_null or all(
         v.type == NUMBER or v.type == BOOL or isinstance(v.type, EnumType)
         for v in saved
     )
@@ -187,7 +188,18 @@ def _stack(
             raise StorageError(
                 f"--stack {stack_block} is also used for arrays (--memory)"
             )
-        return Stack(Memory(stack_block, 0), block_capacity(stack_block))
+        # What memory holding numbers only would have refused.
+        plain = (
+            all(
+                v.type == NUMBER or v.type == BOOL or isinstance(v.type, EnumType)
+                for v in saved
+            )
+            and all(_non_null(v) for v in saved)
+            and all(_array_in_memory(a, False) for a in arrays or [])
+        )
+        return Stack(
+            Memory(stack_block, 0), block_capacity(stack_block), objects=not plain
+        )
     free = [c for c in storage.content if c not in storage.categories]
     if free:
         category = max(free, key=lambda c: len(storage.content[c]))
@@ -249,5 +261,5 @@ def plan_calls(program: Program, stack: str | None = None) -> Program:
         for i in b.instrs
     ):
         program.stack = _stack(program, saved, stack, saved_arrays)
-        unchecked_saves(program)
+        unchecked_saves(program) or covered_saves(program)
     return program

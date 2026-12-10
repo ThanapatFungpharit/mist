@@ -13,6 +13,7 @@ import math
 
 from mist.ir.nodes import (
     Array,
+    Bank,
     Block,
     Branch,
     Call,
@@ -149,7 +150,8 @@ class _Hoister:
         self, i: Instr, pre: Block, hoisted: set[Value], written: set[Array] | None
     ) -> bool:
         match i:
-            case Op() | Copy():
+            case Op() | Copy() | Bank():
+                # A bank's table is written once, before anything else.
                 return True
             case Mindustry(effect=Effect.PURE):
                 return True

@@ -29,6 +29,7 @@ from mist.ir.nodes import (
     Const,
     Function,
     Keyed,
+    Memory,
     Op,
     Operand,
     OpKind,
@@ -159,6 +160,18 @@ def depth_bound(program: Program, f: Function) -> int | None:
     return None
 
 
+def stacked_returns(program: Program) -> frozenset[str]:
+    """The functions whose return addresses live on the stack (CALLS.md C5):
+    those that use the stack, when it is in a memory block. A call pushes
+    its return line and jumps; the function returns with ``read @counter``.
+    The return address then needs no saving around the function's own
+    calls, which saves two instructions a call."""
+    stack = program.stack
+    if stack is None or not isinstance(stack.layout, Memory):
+        return frozenset()
+    return frozenset(n for n, f in program.functions.items() if f.strategy == "stack")
+
+
 def unchecked_saves(program: Program) -> bool:
     """Drop the overflow check of every ``save`` when the proof shows the
     stack can't overflow. Returns whether it did."""
@@ -180,7 +193,8 @@ def unchecked_saves(program: Program) -> bool:
     if bound is None:
         return False
     most = max(i.slots for b in f.blocks for i in b.instrs if isinstance(i, Save))
-    if bound * most > stack.capacity:
+    # With returns on the stack, the outermost call pushes one more.
+    if bound * most + (1 if stacked_returns(program) else 0) > stack.capacity:
         return False
     for b in f.blocks:
         for i in b.instrs:
@@ -198,3 +212,28 @@ def unchecked_saves(program: Program) -> bool:
         )
         program.stack = Stack(stack.layout, need)
     return True
+
+
+def covered_saves(program: Program) -> bool:
+    """Drop the overflow check of a ``save`` that a checked ``save`` of at
+    least as many slots dominates, in the same function. Saves and restores
+    pair up around each call, so the stack pointer is the same at both: the
+    first check already showed room. Returns whether any check went."""
+    changed = False
+    for f in program.functions.values():
+        dom = Dominators(f)
+        checked: list[tuple[Block, int, int]] = []  # block, position, slots
+        for b in dom.preorder():
+            for n, i in enumerate(b.instrs):
+                if not isinstance(i, Save) or not i.checked:
+                    continue
+                if any(
+                    slots >= i.slots
+                    and ((c is b and k < n) or (c is not b and dom.dominates(c, b)))
+                    for c, k, slots in checked
+                ):
+                    i.checked = False
+                    changed = True
+                else:
+                    checked.append((b, n, i.slots))
+    return changed

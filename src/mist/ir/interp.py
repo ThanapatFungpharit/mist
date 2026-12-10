@@ -15,11 +15,13 @@ from __future__ import annotations
 
 import math
 import struct
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from mist.ir.nodes import (
     Address,
     Array,
+    Bank,
     Branch,
     Call,
     Check,
@@ -44,8 +46,11 @@ from mist.ir.nodes import (
     Save,
     Scalar,
     Slot,
+    Spanned,
     Store,
     Symbol,
+    Table,
+    TableName,
     Undef,
     Unreachable,
     Value,
@@ -340,7 +345,7 @@ class _Interpreter:
         # memory blocks, shared by every function.
         self.physical = program.storage is not None
         self.variables: dict[str, object] = {}
-        self.memory: dict[str, dict[int, float | None]] = {}
+        self.memory: dict[str, dict[int, object]] = {}
         from mist.world import World
 
         keeps_null = program.storage is not None and program.storage.keeps_null
@@ -507,8 +512,15 @@ class _Interpreter:
                 return Place("var", f"_a{n}_{flat}")
             case Memory(block=block, base=base):
                 return Place("mem", block, base + flat)
+            case Spanned(blocks=blocks, capacity=c):
+                return Place("mem", blocks[flat // c], flat % c)
             case Keyed(category=c, stride=stride, phase=phase):
                 return Place("var", self.content(c)[stride * flat + phase])
+            case Table() as layout:
+                assert self.program.storage is not None
+                name = table_element(layout, flat, self.program.storage.content)
+                assert name is not None
+                return Place("var", name)
         raise AssertionError(f"array without a layout: {a.hint}")
 
     def resolve(self, e: Value, frame: _Frame) -> Place:
@@ -516,7 +528,12 @@ class _Interpreter:
         match ref:
             case Place():
                 return ref
-            case Address(block=block, offset=o):
+            case Address(block=str() as block, offset=o):
+                return Place("mem", block, math.trunc(_num(self.get(o, frame))))
+            case Address(block=Value() as v, offset=o):
+                held = self.get(v, frame)
+                assert isinstance(held, str) and held.startswith("<"), held
+                block = held[1:-1]
                 return Place("mem", block, math.trunc(_num(self.get(o, frame))))
             case Key(name=name):
                 return Place("var", str(self.get(name, frame)))
@@ -549,28 +566,31 @@ class _Interpreter:
         assert self.program.storage is not None
         return self.program.storage.memory[block]
 
-    def _encode(self, value: object, t: Type) -> float | None:
+    def _encode(self, value: object, t: Type) -> object:
         """Memory holds numbers (IR.md I2): bools as 1 or 0, enums as their
         variant index. Storage selection puts null there only when memory is
         taken to keep it (STORAGE.md §8.4)."""
         storage = self.program.storage
-        if value is None and storage is not None and storage.keeps_null:
+        keeps = storage is not None and storage.keeps_null
+        if value is None and keeps:
             return None
         if t == BOOL:
             assert isinstance(value, bool)
             return 1.0 if value else 0.0
         if isinstance(t, EnumType):
             return float(self.program.enums[t.name].index(str(value)))
+        if keeps and not isinstance(value, float):
+            return value  # build 160: memory keeps objects (STORAGE.md §8.4)
         assert isinstance(value, float), f"memory can't hold {value!r}"
         return value
 
-    def _decode(self, raw: float | None, t: Type) -> object:
+    def _decode(self, raw: object, t: Type) -> object:
         if raw is None:
             return None
         if t == BOOL:
             return raw != 0
         if isinstance(t, EnumType):
-            return self.program.enums[t.name][int(raw)]
+            return self.program.enums[t.name][int(_num(raw))]
         return raw
 
     def storage(self, a: Array, frame: _Frame) -> dict:
@@ -583,7 +603,12 @@ class _Interpreter:
             case Copy(dest=d, src=s):
                 frame.values[d] = self.get(s, frame)
             case Op(dest=d, kind=kind, args=args):
-                frame.values[d] = evaluate(kind, [self.get(a, frame) for a in args])
+                result = evaluate(kind, [self.get(a, frame) for a in args])
+                if d.type == BOOL and result in (0, 1) and not isinstance(result, bool):
+                    # A bool is 1 or 0 (CODEGEN.md G2): ``and 1`` gives one
+                    # (STORAGE.md §5.5).
+                    result = result == 1
+                frame.values[d] = result
             case Elem(dest=d, array=a, indices=indices, checked=checked):
                 key = []
                 for index, size in zip(indices, a.dims, strict=True):
@@ -630,6 +655,20 @@ class _Interpreter:
                 for a in instr.arrays:
                     for k in range(a.size):
                         self.write_place(self.place(a, [], k), rest.pop(0), a.element)
+            case Bank(dest=d, part=x, layout=layout):
+                k = math.trunc(_num(self.get(x, frame)))
+                # Moved out of a loop, a bank can be read before the bounds
+                # check that guards its use: past the table it holds no
+                # block, and the check stops the program before it is used.
+                in_table = 0 <= k < len(layout.blocks)
+                frame.values[d] = f"<{layout.blocks[k]}>" if in_table else None
+            case TableName(dest=d, index=x, layout=layout):
+                assert self.program.storage is not None
+                frame.values[d] = table_element(
+                    layout,
+                    math.trunc(_num(self.get(x, frame))),
+                    self.program.storage.content,
+                )
             case Address() | Key():
                 # As in MLOG, the offset or key is read when the element is
                 # used, from the variable that holds it (STORAGE.md M7).
@@ -713,12 +752,35 @@ class _Interpreter:
             case Mindustry(dests=[d], name="builtin", args=[Symbol(name=name)]):
                 # A fixed stand-in: the world isn't simulated.
                 frame.values[d] = 1.0 if d.type == NUMBER else f"<{name}>"
+            case Mindustry(dests=[d], name="rand", args=[x]):
+                frame.values[d] = rand_stand_in(self.get(x, frame))
             case Mindustry(dests=[d], name="link", args=[Const(value=block)]):
                 frame.values[d] = f"<{block}>"
             case Mindustry(dests=dests, name=name, args=args) if name in OPERATIONS:
                 self.operation(OPERATIONS[name], dests, args, frame)
             case _:
                 raise AssertionError(instr)
+
+
+def table_element(
+    layout: Table, k: int, content: Mapping[str, Sequence[str]]
+) -> str | None:
+    """The variable of element ``k`` of a ``Table`` array: a content name
+    for a hybrid's keyed elements, ``_a<id>_<k>`` for the rest; ``None``
+    past the array, where the bounds check stops the program first."""
+    if not 0 <= k < layout.size:
+        return None
+    if k < layout.prefix:
+        assert layout.keyed is not None
+        return content[layout.keyed][k]
+    return f"_a{layout.id}_{k}"
+
+
+def rand_stand_in(bound: object) -> float:
+    """What ``rand(bound)`` gives in the interpreter and the emulator: half
+    the bound, a fixed stand-in in its range, as the world isn't
+    simulated."""
+    return _num(bound) * 0.5
 
 
 def _type_of(x: Operand) -> Type:
