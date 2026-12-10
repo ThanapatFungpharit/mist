@@ -19,3 +19,7 @@ tests/*.log.txt
 
 # IDE settings (PyCharm)
 .idea/
+
+# Profiler output
+*.prof
+p.out
