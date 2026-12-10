@@ -523,3 +523,33 @@ def test_dominated_bounds_check_is_dropped():
     )
     checks = re.findall(r"check (\w+)\.\d+, (\d+)", text)
     assert sorted(checks) == [("p", "5"), ("q", "4")]
+
+
+def test_local_arrays_come_in_program_order():
+    # An Array hashes by identity: ordered by a set or by id, arrays would
+    # take names and lines by address, differently from run to run.
+    from mist.storage.select import _local_arrays
+
+    program = lower_source(
+        "let mut a = [0; 4]; let mut b = [0; 4]; let mut c = [0; 4]; "
+        "let i = @tick % 4; c[i] = 1; a[i] = 2; b[i] = 3; "
+        "print(a[i] + b[i] + c[i]);"
+    )
+    assert [x.hint for x in _local_arrays(program.main)] == ["a", "b", "c"]
+
+
+@pytest.mark.parametrize("k", [59, 60, 67])
+def test_storage_never_depends_on_addresses(k, monkeypatch):
+    # An Array hashes by its address, which changes from run to run: these
+    # programs once compiled two ways in different processes. Reversing
+    # ``id`` and scrambling the hash stand in for other addresses.
+    import builtins
+
+    from test_codegen import generate, planned
+
+    from mist.storage import select
+
+    before = generate(planned(PROGRAMS[k])).text
+    monkeypatch.setattr(select, "id", lambda o: -builtins.id(o), raising=False)
+    monkeypatch.setattr(Array, "__hash__", lambda a: builtins.id(a) * 2654435761 % 997)
+    assert generate(planned(PROGRAMS[k])).text == before
