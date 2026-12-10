@@ -1,5 +1,8 @@
 """Lexer for Mist source text (GRAMMAR.md §1)."""
 
+from itertools import repeat
+
+from mist.numbers import literal_value
 from mist.syntax.tokens import (
     KEYWORDS,
     OPERATORS,
@@ -38,7 +41,7 @@ class Lexer:
         return self.source[i] if i < len(self.source) else ""
 
     def _advance(self, count: int = 1) -> None:
-        for _ in range(count):
+        for _ in repeat(None, count):
             if self.source[self.pos] == "\n":
                 self.line += 1
                 self.line_start = self.pos + 1
@@ -150,7 +153,8 @@ class Lexer:
                 self._digits(_is_digit, start, "exponent")
             text = self.source[start[0] : self.pos]
             cleaned = text.replace("_", "")
-            value = float(cleaned) if is_float else int(cleaned)
+            # A fraction means what the game reads for it (mist.numbers).
+            value = literal_value(cleaned) if is_float else int(cleaned)
         if _is_ident_char(self._peek()):
             while _is_ident_char(self._peek()):
                 self._advance()

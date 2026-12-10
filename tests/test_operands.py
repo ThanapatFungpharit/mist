@@ -31,7 +31,8 @@ from mist.instructions.operands import (
         (2.0, "2"),
         (-0.25, "-0.25"),
         (1e-7, "0.0000001"),
-        (1e20, "100000000000000000000"),
+        (2.0**60, "1152921504606847000"),  # read as a long, then exactly 2^60
+        (0.9452706955539223, "0.94527069555392229"),  # the shortest reads 1 ulp off
         (True, "true"),
         (False, "false"),
         (None, "null"),
@@ -55,7 +56,8 @@ def test_serialize(value, expected):
     assert serialize(value) == expected
 
 
-@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+# 1e20 is past a long, so the game reads its digits as a variable name.
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf"), 1e20])
 def test_non_finite_numbers_rejected(value):
     with pytest.raises(ValueError):
         serialize(value)
