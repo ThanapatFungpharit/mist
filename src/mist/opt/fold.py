@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 
 from mist.ir.nodes import Const, OpKind, Symbol
+from mist.numbers import representable
 from mist.semantics.types import BOOL, CONTENT_TYPES, NUMBER, Type
 
 type Constant = Const | Symbol
@@ -38,6 +39,8 @@ def number(x: float) -> Const | None:
     x = float(x)
     if x.is_integer():
         return Const(int(x), NUMBER)
+    if not representable(x):
+        return None  # left to the processor to compute (mist.numbers)
     return Const(x, NUMBER)
 
 

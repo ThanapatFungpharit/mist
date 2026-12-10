@@ -24,9 +24,10 @@ import math
 import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from decimal import Decimal
 from enum import StrEnum
 from typing import ClassVar
+
+from mist.numbers import spell
 
 type Mlog = str
 
@@ -267,9 +268,12 @@ def _format_number(value: float) -> Mlog:
         raise ValueError(f"MLOG numbers must be finite, got {value!r}")
     if value.is_integer() and abs(value) <= 2**53:
         return str(int(value))
-    # Plain decimal notation of the shortest round-tripping representation,
-    # avoiding exponent forms such as 1e-07.
-    return format(Decimal(repr(value)), "f")
+    # Plain decimal notation the game reads back as exactly this number
+    # (``mist.numbers``), avoiding exponent forms such as 1e-07.
+    text = spell(value)
+    if text is None:
+        raise ValueError(f"no MLOG literal reads back as exactly {value!r}")
+    return text
 
 
 def serialize(value: Value) -> Mlog:
