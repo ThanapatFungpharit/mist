@@ -223,12 +223,15 @@ def _transfer(
 
 def _meet(states: list[State]) -> State:
     first, *rest = states
+    if not rest:
+        return State(dict(first.exact), dict(first.loose))
 
     def common(part: str) -> dict[Key, Operand]:
+        others = [getattr(s, part) for s in rest]
         return {
             k: v
             for k, v in getattr(first, part).items()
-            if all(getattr(s, part).get(k) is v for s in rest)
+            if all(o.get(k) is v for o in others)
         }
 
     return State(common("exact"), common("loose"))

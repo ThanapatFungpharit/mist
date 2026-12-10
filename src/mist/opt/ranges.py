@@ -280,6 +280,9 @@ class Ranges:
         self.f = f
         self.dom = dom or Dominators(f)
         self.value: dict[Value, Lattice] = {}
+        self.constants: dict[int, tuple[Operand, Range | None]] = {}
+        """``constant_range`` of each operand that isn't a value, by
+        ``id``, kept with the operand: computed once."""
         self.grown: dict[Value, int] = {}
         self.thresholds = self._thresholds()
         self.def_block: dict[Value, Block] = {}
@@ -295,10 +298,14 @@ class Ranges:
         self.defs: dict[Value, Op] = {
             i.dest: i for b in f.blocks for i in b.instrs if isinstance(i, Op)
         }
-        # The branch conditions known to hold on entry to each block.
+        # The branch conditions known to hold on entry to each block. A
+        # block's immediate dominator comes before it in reverse postorder.
         self.facts: dict[Block, list[tuple[Cmp, Operand, Operand]]] = {}
         for b in self.dom.rpo:
-            self.facts[b] = self._facts(b)
+            parent = self.dom.idom[b]
+            self.facts[b] = self._fact(b) + (
+                self.facts[parent] if parent is not None else []
+            )
         for p in f.params:
             if isinstance(p, Value):
                 self.value[p] = p.range
@@ -311,7 +318,10 @@ class Ranges:
         if isinstance(x, Value):
             r = self.value.get(x, x.range)
             return None if isinstance(r, _Bottom) else r
-        return constant_range(x)
+        hit = self.constants.get(id(x))
+        if hit is None or hit[0] is not x:
+            hit = self.constants[id(x)] = (x, constant_range(x))
+        return hit[1]
 
     def at(self, x: Operand, block: Block) -> Range | None:
         """The range of ``x`` in ``block``: narrowed by the branches that
@@ -367,9 +377,11 @@ class Ranges:
         Both ``t`` and ``k`` must have ranges, so neither is ``null`` and
         ``t`` didn't overflow."""
         d = self.defs.get(t) if isinstance(t, Value) else None
+        if d is None or x not in d.args:
+            return r
         bound = self.of(other)
-        t_range = self.of(t) if isinstance(t, Value) else None
-        if d is None or bound is None or t_range is None or x not in d.args:
+        t_range = self.of(t)
+        if bound is None or t_range is None:
             return r
         # An integer result below 2^53 was computed exactly (its operands
         # are integers too, or it couldn't be): a strict comparison is the
@@ -438,22 +450,22 @@ class Ranges:
             r = _narrow(r, Cmp.GREATER_THAN_EQ, Range(lo, lo, False))
         return r
 
-    def _facts(self, b: Block) -> list[tuple[Cmp, Operand, Operand]]:
-        """The conditions that hold in ``b``: those of each dominating block
-        entered only through one edge of a branch. Back edges into a loop
-        header don't count: they are reached only through the header, so
-        through that edge first, and SSA values don't change on the way."""
-        facts = []
-        a: Block | None = b
-        while a is not None:
-            preds = [p for p in self.dom.preds[a] if not self.dom.dominates(a, p)]
-            if a is not self.f.entry and len(preds) == 1:
-                t = preds[0].terminator
-                if isinstance(t, Branch) and t.then.target is not t.otherwise.target:
-                    cmp = t.cmp if t.then.target is a else t.cmp.negate()
-                    facts.append((cmp, t.left, t.right))
-            a = self.dom.idom[a]
-        return facts
+    def _fact(self, a: Block) -> list[tuple[Cmp, Operand, Operand]]:
+        """The condition that holds in ``a`` if it is entered only through
+        one edge of a branch; the conditions that hold in a block are those
+        of each block that dominates it, itself first. Back edges into a
+        loop header don't count: they are reached only through the header,
+        so through that edge first, and SSA values don't change on the
+        way."""
+        if a is self.f.entry:
+            return []
+        preds = [p for p in self.dom.preds[a] if not self.dom.dominates(a, p)]
+        if len(preds) == 1:
+            t = preds[0].terminator
+            if isinstance(t, Branch) and t.then.target is not t.otherwise.target:
+                cmp = t.cmp if t.then.target is a else t.cmp.negate()
+                return [(cmp, t.left, t.right)]
+        return []
 
     def _thresholds(self) -> list[float]:
         found: set[float] = set()
