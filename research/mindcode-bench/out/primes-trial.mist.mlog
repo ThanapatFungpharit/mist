@@ -5,67 +5,69 @@ set _v2 1
 jump 8 greaterThanEq 3 _v0
 set _v2 2
 set _v1 4
-jump 17 lessThan 4 _v0
+jump 24 lessThan 4 _v0
+print _v2
+printflush message1
+end
+jump 18 lessThanEq 4 _v1
+op add _v2 _v2 1
+op add _v1 _v1 1
+jump 36 lessThan _v1 _v0
 print _v2
 printflush message1
 end
 op mod _v4 _v1 _v3
-jump 17 equal _v4 0
+jump 24 equal _v4 0
 op add _v3 _v3 1
 op mul _v4 _v3 _v3
-jump 11 lessThanEq _v4 _v1
+jump 18 lessThanEq _v4 _v1
 op add _v2 _v2 1
 op add _v1 _v1 1
 jump 8 greaterThanEq _v1 _v0
 set _v3 2
-jump 11 lessThanEq 4 _v1
+jump 18 lessThanEq 4 _v1
 op add _v2 _v2 1
 op add _v1 _v1 1
 jump 8 greaterThanEq _v1 _v0
 set _v3 2
-jump 11 lessThanEq 4 _v1
+jump 18 lessThanEq 4 _v1
 op add _v2 _v2 1
 op add _v1 _v1 1
 jump 8 greaterThanEq _v1 _v0
 set _v3 2
-jump 11 lessThanEq 4 _v1
+jump 18 lessThanEq 4 _v1
 op add _v2 _v2 1
 op add _v1 _v1 1
 jump 8 greaterThanEq _v1 _v0
 set _v3 2
-jump 11 lessThanEq 4 _v1
+jump 18 lessThanEq 4 _v1
 op add _v2 _v2 1
 op add _v1 _v1 1
 jump 8 greaterThanEq _v1 _v0
 set _v3 2
-jump 11 lessThanEq 4 _v1
+jump 18 lessThanEq 4 _v1
 op add _v2 _v2 1
 op add _v1 _v1 1
 jump 8 greaterThanEq _v1 _v0
 set _v3 2
-jump 11 lessThanEq 4 _v1
+jump 18 lessThanEq 4 _v1
 op add _v2 _v2 1
 op add _v1 _v1 1
 jump 8 greaterThanEq _v1 _v0
 set _v3 2
-jump 11 lessThanEq 4 _v1
+jump 18 lessThanEq 4 _v1
 op add _v2 _v2 1
 op add _v1 _v1 1
 jump 8 greaterThanEq _v1 _v0
 set _v3 2
-jump 11 lessThanEq 4 _v1
+jump 18 lessThanEq 4 _v1
 op add _v2 _v2 1
 op add _v1 _v1 1
 jump 8 greaterThanEq _v1 _v0
 set _v3 2
-jump 11 lessThanEq 4 _v1
+jump 18 lessThanEq 4 _v1
 op add _v2 _v2 1
 op add _v1 _v1 1
 jump 8 greaterThanEq _v1 _v0
 set _v3 2
-jump 11 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 29 lessThan _v1 _v0
-print _v2
-printflush message1
+jump 11 always
