@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from itertools import repeat
 
 from mist.ir.nodes import (
     ELEM_REF,
@@ -468,7 +469,11 @@ class _Lowerer:
         match stmt:
             case ast.Let(value=value):
                 binding = self.analysis.bindings[id(stmt)]
-                items = self.expr(value) if value is not None else None
+                items: list[Item] | None = (
+                    self.expr(value) if value is not None else None
+                )
+                if value is None and id(stmt) in self.analysis.null_init:
+                    items = [Symbol("null", binding.type)]
                 if self.b.block is not None:
                     self.bind(binding, items)
             case ast.Assign(target=target, op=op, value=value):
@@ -650,6 +655,8 @@ class _Lowerer:
                 return [Const(value, BOOL)]
             case ast.UnitLit():
                 return []
+            case ast.NullLit():
+                return [Symbol("null", UNIT_REF)]
             case ast.ConstantLit(name=name):
                 symbol = Symbol(name, self.type_of(expr))
                 if is_fixed(symbol):
@@ -966,7 +973,7 @@ class _Lowerer:
             start = Const(0, NUMBER)
             stop = Const(element.rest[0], NUMBER)
         self.write_var(counter, start)
-        header, body, latch, exit_ = (self.new_block() for _ in range(4))
+        header, body, latch, exit_ = (self.new_block() for _ in repeat(None, 4))
         self.jump(header)
         self.b.block = header
         i = self.read_var(counter)
@@ -1042,7 +1049,7 @@ class _Lowerer:
             return []
         # MLOG gives a bool as 1 or 0, or null for a null unit or building:
         # `!= 0` makes it a bool (MINDUSTRY.md W3).
-        temps = [Value(NUMBER) for _ in range(op.temps)]
+        temps = [Value(NUMBER) for _ in repeat(None, op.temps)]
         if isinstance(returns, StructType):
             # One destination per field: `Spot` (MINDUSTRY.md §2.2).
             fields = [Value(leaf.type) for leaf in self.leaves(returns)]
@@ -1064,18 +1071,28 @@ class _Lowerer:
         assert isinstance(sig, FunctionSig)
         if sig.node is None:
             return self.builtin(sig.name, expr)
-        args: list[Item] = []
-        write_backs: list[tuple[list[Access], list[Array | None]]] = []
+        # A borrowed place is resolved at its argument (an index key is
+        # computed there, once), but copied in only after every argument has
+        # been evaluated, so a later argument's write to it is seen, as it
+        # would be through a real reference (DOCS.md §7.3).
+        evaluated: list[list[Item] | tuple[list[Access], bool]] = []
         for (_, param_type), arg in zip(sig.params, expr.args, strict=True):
             if not isinstance(param_type, RefType):
-                args.extend(self.expr(arg))
+                evaluated.append(self.expr(arg))
                 continue
             if isinstance(arg, ast.Unary) and arg.op in (
                 UnaryOp.BORROW,
                 UnaryOp.BORROW_MUT,
             ):
                 arg = arg.operand
-            accesses = self.resolve(self.place(arg))
+            evaluated.append((self.resolve(self.place(arg)), param_type.mutable))
+        args: list[Item] = []
+        write_backs: list[tuple[list[Access], list[Array | None]]] = []
+        for entry in evaluated:
+            if isinstance(entry, list):
+                args.extend(entry)
+                continue
+            accesses, mutable = entry
             copies: list[Array | None] = []
             for access in accesses:
                 item = self.read(access)
@@ -1083,7 +1100,7 @@ class _Lowerer:
                 copies.append(
                     item if isinstance(item, Array) and access.indices else None
                 )
-            if param_type.mutable:
+            if mutable:
                 write_backs.append((accesses, copies))
         results: list[Item] = [
             self.temp_array(leaf) if leaf.dims else Value(leaf.type)
@@ -1116,6 +1133,13 @@ class _Lowerer:
         if name == "idiv":
             a, b = (self.scalar(x) for x in expr.args)
             return [self.op(OpKind.IDIV, NUMBER, a, b)]
+        if name == "rand":
+            # A new number each time: it reads the game's random state, so
+            # it is never merged, moved out of a loop or folded.
+            (arg,) = expr.args
+            v = Value(NUMBER)
+            self.emit(Mindustry([v], "rand", [self.scalar(arg)], Effect.READS))
+            return [v]
         if name in MATH_FUNCTIONS:
             args = [self.scalar(x) for x in expr.args]
             return [self.op(OpKind(name), NUMBER, *args)]

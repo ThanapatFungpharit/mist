@@ -5,6 +5,7 @@ from __future__ import annotations
 from mist.ir.nodes import (
     Address,
     Array,
+    Bank,
     Branch,
     Call,
     Copy,
@@ -19,6 +20,7 @@ from mist.ir.nodes import (
     Operand,
     Return,
     Slot,
+    TableName,
     Value,
 )
 from mist.opt.summary import UNKNOWN, Summary
@@ -43,7 +45,7 @@ def copy_propagation(f: Function) -> bool:
 def _removable(i: Instr, summaries: dict[str, Summary] | None = None) -> bool:
     """Whether ``i`` may be removed when its results are unused."""
     match i:
-        case Op() | Copy() | Load() | Slot() | Address() | Key():
+        case Op() | Copy() | Load() | Slot() | Address() | Key() | Bank() | TableName():
             return True
         case Elem():
             return known_in_bounds(i)

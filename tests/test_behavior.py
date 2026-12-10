@@ -24,6 +24,9 @@ def grammar_example():
 
 
 PROGRAMS = [
+    # null units and buildings (SEMANTICS.md S19).
+    "let mut a: Unit; print(a == null); a = @unit; print(a == null);",
+    "let mut b: Building; let mut n = 0; while n < 3 do { if b == null then { b = @this; } n += 1; } print(b != null);",
     # Arithmetic, folding and null.
     "print(1 + 2 * 3); print(7 / 2); print(idiv(-7, 2)); print(-7 % 3);",
     "print(1 / 0); print(1 / 0 + 0); let z = 0; print(5 / z);",
@@ -349,6 +352,42 @@ def test_optimization_keeps_behavior(source):
                 "bump(&mut a[i]); print(a[1]);"
             ),
             ["3"],
+            "end",
+        ),
+        # A borrow is copied in after every argument is evaluated, so a later
+        # argument's write to the borrowed place is seen (DOCS.md §7.3).
+        (
+            (
+                "func g(a: &mut number) -> number { *a = 9; 0 } "
+                "func f(a: &mut number, b: number) { *a += b; } "
+                "let mut x = 1; f(&mut x, g(&mut x)); print(x);"
+            ),
+            ["9"],
+            "end",
+        ),
+        (
+            (
+                "func f(a: &number, b: number) -> number { *a + b } "
+                "let mut x = 1; print(f(&x, { x = 5; 0 }));"
+            ),
+            ["5"],
+            "end",
+        ),
+        (
+            (
+                "func f(r: &mut Array<number, 2>, b: number) { r[1] = 7; } "
+                "let mut m = [[0, 0], [0, 0]]; f(&mut m[0], { m[0][0] = 5; 0 }); "
+                "print(m[0][0]); print(m[0][1]);"
+            ),
+            ["5", "7"],
+            "end",
+        ),
+        (
+            (
+                "func f(a: &mut number, b: number) { *a = 7; } let mut a = [0, 0]; "
+                "let mut i = 0; f(&mut a[i], { i = 1; 0 }); print(a[0]); print(a[1]);"
+            ),
+            ["7", "0"],
             "end",
         ),
         ("while true do { }", [], "timeout"),

@@ -115,7 +115,52 @@ class Keyed:
     phase: int = 0
 
 
-type Layout = Scalar | Memory | Keyed
+@dataclass(frozen=True, slots=True)
+class Spanned:
+    """Storage: element ``i`` is number ``i % capacity`` of memory block
+    ``blocks[i // capacity]``, each block holding ``capacity`` (a power of
+    two). Which block is read at run time from ``table``: numbers
+    ``table_base`` to ``table_base + len(blocks) - 1`` of it hold the blocks
+    themselves, written once on the first run (STORAGE.md §5.4). Needs
+    memory that keeps objects (build 160)."""
+
+    blocks: tuple[str, ...]
+    capacity: int
+    table: str
+    table_base: int
+
+
+@dataclass(frozen=True, eq=False)
+class Packed:
+    """Storage: ``per_word`` elements of ``bits`` bits each in every number
+    of ``words``, an array of numbers with its own layout: element ``i`` is
+    bits ``(i % per_word) * bits`` and up of word ``i // per_word``
+    (STORAGE.md §5.5). Storage selection turns each access into word
+    accesses, so no ``elem`` of a packed array is left."""
+
+    words: Array
+    per_word: int
+    bits: int
+
+
+@dataclass(frozen=True, slots=True)
+class Table:
+    """Storage: one processor variable per element, as
+    scalarized arrays have, found at run time through a ``@counter`` table
+    of their names (STORAGE.md §5.7). With ``keyed``, a hybrid: elements
+    ``0`` to ``prefix - 1`` are keyed, named after content of that
+    category, and only the rest are in the table."""
+
+    id: int
+    """The number in the table elements' names, ``_a<id>_<k>``."""
+    size: int
+    keyed: str | None = None
+    """The ``lookup`` category of the keyed elements, for a hybrid."""
+    prefix: int = 0
+    """How many elements are keyed: even, so table entries pair up."""
+
+
+type Layout = Scalar | Memory | Keyed | Spanned | Packed | Table
 
 
 @dataclass(eq=False)
@@ -325,10 +370,11 @@ class Slot(Instr):
 
 @dataclass(eq=False)
 class Address(Instr):
-    """Number ``offset`` of memory block ``block``."""
+    """Number ``offset`` of memory block ``block``: a block's name, or a
+    value holding the block (from ``bank``)."""
 
     dest: Value
-    block: str
+    block: str | Value
     offset: Operand
     array: Array | None = None
     """The array the element belongs to, for call planning (CALLS.md §6)."""
@@ -337,10 +383,54 @@ class Address(Instr):
         return [self.dest]
 
     def uses(self) -> list[Operand]:
-        return [self.offset]
+        return [self.offset, *([self.block] if isinstance(self.block, Value) else [])]
 
     def replace_uses(self, sub: dict[Value, Operand]) -> None:
         self.offset = _sub(self.offset, sub)
+        if isinstance(self.block, Value):
+            block = _sub(self.block, sub)
+            assert isinstance(block, Value)
+            self.block = block
+
+
+@dataclass(eq=False)
+class Bank(Instr):
+    """The memory block holding part ``part`` of a spanned array: read from
+    its table, which is written once and never changes, so this is pure."""
+
+    dest: Value
+    part: Operand
+    layout: Spanned
+
+    def defs(self) -> list[Value]:
+        return [self.dest]
+
+    def uses(self) -> list[Operand]:
+        return [self.part]
+
+    def replace_uses(self, sub: dict[Value, Operand]) -> None:
+        self.part = _sub(self.part, sub)
+
+
+@dataclass(eq=False)
+class TableName(Instr):
+    """The name of element ``index`` of a ``Table`` array: a string, for a
+    ``key``. Pure, but never moved ahead of the bounds check that guards
+    it: past the table, the ``@counter`` jump that finds the name would go
+    to any line (STORAGE.md §5.7)."""
+
+    dest: Value
+    index: Operand
+    layout: Table
+
+    def defs(self) -> list[Value]:
+        return [self.dest]
+
+    def uses(self) -> list[Operand]:
+        return [self.index]
+
+    def replace_uses(self, sub: dict[Value, Operand]) -> None:
+        self.index = _sub(self.index, sub)
 
 
 @dataclass(eq=False)
@@ -621,6 +711,14 @@ class StorageInfo:
     """Whether memory is taken to keep ``null`` (STORAGE.md §8.4)."""
     categories: frozenset[str] = frozenset()
     """The content categories keyed arrays use."""
+    spans: tuple[Spanned, ...] = ()
+    """The spanned arrays' layouts, whose tables the first run writes."""
+    packed: tuple[tuple[str, int, int], ...] = ()
+    """Each packed array's name, elements and words, for the report."""
+    objects: bool = False
+    """Whether some array relies on memory that keeps objects or ``null``:
+    one a build whose memory holds numbers only would have refused
+    (STORAGE.md §8.4; CODEGEN.md G9)."""
 
 
 @dataclass(frozen=True)
@@ -630,6 +728,9 @@ class Stack:
     layout: Memory | Keyed
     capacity: int
     """How many values fit."""
+    objects: bool = False
+    """Whether the stack is in memory only because memory keeps objects or
+    ``null`` (CODEGEN.md G9)."""
 
 
 @dataclass(eq=False)

@@ -12,14 +12,31 @@ from mist.calls.tail import tail_loops
 from mist.ir.nodes import Program
 
 
-def prepare_calls(program: Program) -> Program:
-    """Turn recursive tail calls into loops, inline, and optimize again."""
-    from mist.opt import optimize
+def prepare_calls(
+    program: Program, speed: bool = False, unroll_budget: int = 0
+) -> Program:
+    """Turn recursive tail calls into loops, inline, and optimize again.
+
+    With ``speed``, every non-recursive function is inlined (C2), and loops
+    with a constant trip count are unrolled while the copies fit
+    ``unroll_budget`` IR instructions (OPTIMIZE.md O12). Both trade size for
+    fewer executed instructions (DOCS §8.1); the compiler lowers them when
+    the program would not fit."""
+    from mist.opt import optimize, optimize_function
+    from mist.opt.unroll import duplicate_joins, unroll
 
     for f in list(program.functions.values()):
         tail_loops(f)
-    inline_calls(program)
+    inline_calls(program, speed)
     optimize(program)
+    budget = unroll_budget
+    for f in [*program.functions.values(), program.main]:
+        while budget > 0:
+            added = unroll(f, budget) or duplicate_joins(f, budget)
+            if not added:
+                break
+            budget -= added
+            optimize_function(f, program)
     return program
 
 

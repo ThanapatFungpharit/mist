@@ -46,9 +46,13 @@ def copies(call: Call) -> int:
     return sum(1 for a in call.args if not isinstance(a, Array))
 
 
-def worth_inlining(f: Function, sites: int, p: int) -> bool:
+def worth_inlining(f: Function, sites: int, p: int, speed: bool = False) -> bool:
+    """C2. With ``speed``, every call is worth inlining: a call executes its
+    argument copies, a jump and a return that the inlined body doesn't, and
+    constant arguments fold into the copy (DOCS §8.1). The compiler falls
+    back to the size rule when the program wouldn't fit."""
     b = size(f)
-    return f.inline or sites * b <= b + 1 + sites * (p + 2)
+    return speed or f.inline or sites * b <= b + 1 + sites * (p + 2)
 
 
 class _Cloner:
@@ -190,9 +194,9 @@ def inline_call(caller: Function, block: Block, call: Call, callee: Function) ->
     caller.world_effects = caller.world_effects or callee.world_effects
 
 
-def inline_calls(program: Program) -> bool:
-    """Inline what C2 says to, callees first. Returns whether anything was
-    inlined."""
+def inline_calls(program: Program, speed: bool = False) -> bool:
+    """Inline what C2 says to, callees first (every non-recursive function
+    with ``speed``). Returns whether anything was inlined."""
     graph = call_graph(program)
     every = [program.main, *program.functions.values()]
     changed = False
@@ -211,7 +215,7 @@ def inline_calls(program: Program) -> bool:
         if not sites:
             continue
         p = max(copies(c) for _, _, c in sites)
-        if not worth_inlining(callee, len(sites), p):
+        if not worth_inlining(callee, len(sites), p, speed):
             continue
         # Local arrays would become the recursive caller's, which need a
         # stack to hold whole arrays (CALLS.md §6): keep those calls.

@@ -11,6 +11,7 @@ import json
 from mist.ir.nodes import (
     Address,
     Array,
+    Bank,
     Block,
     Branch,
     Call,
@@ -34,6 +35,7 @@ from mist.ir.nodes import (
     Slot,
     Store,
     Symbol,
+    TableName,
     Undef,
     Unreachable,
     Value,
@@ -119,8 +121,14 @@ def _instr(n: _Names, instr) -> str:
             return f"check {n.operand(i)}, {size}"
         case Slot(dest=d, array=a, index=k):
             return f"{n.value(d)} = slot {n.array(a)}, {k}"
-        case Address(dest=d, block=block, offset=o):
+        case Address(dest=d, block=str() as block, offset=o):
             return f"{n.value(d)} = address {block}, {n.operand(o)}"
+        case Address(dest=d, block=Value() as block, offset=o):
+            return f"{n.value(d)} = address {n.operand(block)}, {n.operand(o)}"
+        case Bank(dest=d, part=x, layout=layout):
+            return f"{n.value(d)} = bank {n.operand(x)} of {', '.join(layout.blocks)}"
+        case TableName(dest=d, index=x, layout=layout):
+            return f"{n.value(d)} = table_name {n.operand(x)} of _a{layout.id}"
         case Key(dest=d, name=name):
             return f"{n.value(d)} = key {n.operand(name)}"
         case CopyArray(dest=d, dest_indices=di, src=s, src_indices=si):

@@ -10,6 +10,10 @@ replaced by the first one's result. This covers:
   address computed, once. The first ``elem`` dominates the second, so its
   bounds check (IR.md §4.2) still runs before either access.
 
+A bounds ``check`` (STORAGE.md M3) is dropped where a check of the same
+index against the same or a smaller size dominates it: that one already
+stopped the program unless this one passes.
+
 Loads, ``reads`` operations and calls are never merged: what they read may
 change in between. Load and store elimination (``lse``) handles loads.
 
@@ -23,7 +27,9 @@ from collections.abc import Hashable
 
 from mist.ir.nodes import (
     Address,
+    Bank,
     Block,
+    Check,
     Const,
     Effect,
     Elem,
@@ -36,6 +42,7 @@ from mist.ir.nodes import (
     OpKind,
     Slot,
     Symbol,
+    TableName,
     Undef,
     Value,
 )
@@ -81,6 +88,10 @@ def key(i: Instr) -> Hashable | None:
             return ("slot", array, index)
         case Address(block=block, offset=offset):
             return ("address", block, offset)
+        case Bank(part=part, layout=layout):
+            return ("bank", layout, part)
+        case TableName(index=index, layout=layout):
+            return ("table", layout, index)
         case Key(name=name):
             return ("key", name)
         case Mindustry(name=name, args=args, effect=Effect.PURE):
@@ -103,6 +114,7 @@ def gvn(f: Function) -> bool:
             b = dom.idom[b]
         return None
 
+    removed = False
     for b in dom.preorder():
         table: dict[Hashable, Instr] = {}
         available[b] = table
@@ -110,6 +122,16 @@ def gvn(f: Function) -> bool:
         for i in b.instrs:
             if sub:
                 i.replace_uses(sub)
+            if isinstance(i, Check) and not isinstance(i.index, Undef):
+                k = ("check", i.index)
+                first = table.get(k) or find(k, dom.idom[b])
+                if isinstance(first, Check) and first.size <= i.size:
+                    removed = True
+                    continue
+                if not isinstance(first, Check) or first.size > i.size:
+                    table[k] = i
+                kept.append(i)
+                continue
             k = key(i)
             first = None if k is None else (table.get(k) or find(k, dom.idom[b]))
             if first is None:
@@ -121,4 +143,4 @@ def gvn(f: Function) -> bool:
                 sub[old] = new
         b.instrs = kept
     substitute(f, sub)
-    return bool(sub)
+    return bool(sub) or removed

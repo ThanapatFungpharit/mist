@@ -301,8 +301,10 @@ def saves_checked(program):
         # depth(n) as n + 1 frames, one more than it is.
         ("print(depth(261));", None, False),  # 262 slots fit the 262 of `block`
         ("print(depth(262));", None, True),
-        ("print(depth(63));", "cell1", False),  # 64 fit cell1
-        ("print(depth(64));", "cell1", True),
+        # In memory, returns live on the stack: the outermost call pushes one
+        # more (CALLS.md C5).
+        ("print(depth(62));", "cell1", False),  # 63 + 1 fit the 64 of cell1
+        ("print(depth(63));", "cell1", True),
         ("print(depth(@tick));", "cell1", True),  # no bound on the argument
     ],
 )
@@ -343,7 +345,8 @@ def test_no_bound_when_the_argument_can_grow():
 
 
 def test_stack_is_keyed_when_a_saved_value_may_be_null():
-    program, _ = compiled(FIB, Options(), stack="bank1")
+    # Memory that holds numbers only, as before build 160.
+    program, _ = compiled(FIB, Options(memory_keeps_null=False), stack="bank1")
     assert program.stack is not None
     assert isinstance(program.stack.layout, Keyed)
 

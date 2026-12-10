@@ -26,6 +26,7 @@ from mist.ir.nodes import (
 )
 from mist.opt.fold import Constant, fold, is_number, zero
 from mist.opt.util import reorder, substitute
+from mist.semantics.types import BOOL, NUMBER
 
 
 class _Varying:
@@ -94,6 +95,14 @@ class _SCCP:
                         new = self.get(src)
                     case Op(kind=kind, args=args):
                         new = self.op(kind, args)
+                        if (
+                            d.type == BOOL
+                            and isinstance(new, Const)
+                            and new.type == NUMBER
+                            and new.value in (0, 1)
+                        ):
+                            # ``and 1`` into a bool (STORAGE.md §5.5).
+                            new = Const(new.value == 1, BOOL)
                 if new is not None and self.set(d, new):
                     changed = True
         term = b.terminator

@@ -11,6 +11,7 @@ from mist.ir.nodes import (
     Address,
     Array,
     ArrayShape,
+    Bank,
     Block,
     Call,
     Check,
@@ -25,11 +26,12 @@ from mist.ir.nodes import (
     Scalar,
     Slot,
     Store,
+    TableName,
     Unreachable,
     Value,
 )
 from mist.ir.printer import print_function
-from mist.semantics.types import NUMBER, STR, Type
+from mist.semantics.types import BUILDING, NUMBER, STR, Type
 
 
 class IRError(Exception):
@@ -198,9 +200,17 @@ class _Verifier:
                     self.error(f"{where}: slot of an array that isn't scalarized")
                 if d.type != ELEM_REF:
                     self.error(f"{where}: slot defines a non-elemref value")
-            case Address(dest=d, offset=o):
+            case Address(dest=d, offset=o, block=block):
                 if o.type != NUMBER or d.type != ELEM_REF:
                     self.error(f"{where}: malformed address")
+                if isinstance(block, Value) and block.type != BUILDING:
+                    self.error(f"{where}: address in a value that isn't a block")
+            case Bank(dest=d, part=x):
+                if x.type != NUMBER or d.type != BUILDING:
+                    self.error(f"{where}: malformed bank")
+            case TableName(dest=d, index=x):
+                if x.type != NUMBER or d.type != STR:
+                    self.error(f"{where}: malformed table name")
             case Key(dest=d, name=name):
                 if name.type != STR or d.type != ELEM_REF:
                     self.error(f"{where}: malformed key")

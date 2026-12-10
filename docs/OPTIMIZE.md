@@ -2,13 +2,13 @@
 
 This document specifies the IR-to-IR optimizations of TODO §6 (DOCS.md §8). They run between lowering (IR.md) and the later stages: storage selection (TODO §7), call lowering (DOCS §7.3) and code generation.
 
-DOCS.md stays the source of truth for intent. Where it leaves something open, this document proposes a default marked **Decision O*n***. All decisions are listed in §8 for review. They are proposals until the passes are built on them.
+DOCS.md stays the source of truth for intent. Where it leaves something open, this document proposes a default marked **Decision O*n***. All decisions are listed in §9 for review. They are proposals until the passes are built on them.
 
 ---
 
 ## 1. Ground rules
 
-**Decision O1: passes never grow the program.** DOCS §8.1 puts the 1,000-instruction limit first. Every pass in this document must leave the IR with no more instructions than it found, counting each IR instruction as at least one MLOG instruction. A pass may *move* an instruction (loop-invariant code motion, §5) but never duplicate it. Transformations that trade size for speed, such as inlining and loop unrolling, belong to call lowering and later stages, where the instruction budget is known.
+**Decision O1: the objective is the dynamic instruction count; size is only a budget.** DOCS §8.1 makes the number of instructions executed the one objective. The passes in this document are *cleanup* passes: each leaves the IR with no more instructions than it found (counting each IR instruction as at least one MLOG instruction), so they can run to a fixed point anywhere. A pass may *move* an instruction (loop-invariant code motion, §5) without duplicating it. Transformations that grow the program to run faster, such as inlining, loop unrolling and code duplication, are *trades*: each is taken when it lowers the dynamic count and the program still fits in 1,000 instructions, and the cleanup passes run again after it. A trade is never rejected only because it makes the program larger. As built, the trades are inlining every non-recursive function (CALLS.md C2), full unrolling (O12), duplicating joins that receive constants (O13), loop tests at the bottom and tail duplication in code generation (CODEGEN.md G4, G10). The compiler tries them at decreasing budgets and keeps the fastest program that fits (DECISIONS.md V8).
 
 **Decision O2: the cost model is MLOG's, not a CPU's.** Every `op` is one MLOG instruction, whatever the operator. `mul` costs the same as `add`, and `pow` the same as `mul`. So a rewrite only pays if it removes instructions, either from the program or from a loop body. Classic strength reduction, such as `x * 2` to `x + x`, gains nothing and is not done (§5).
 
@@ -67,7 +67,7 @@ So the model is: numbers are 64-bit floats; any result that would be infinite or
 - The folder evaluates each operator with the rules of the table: float arithmetic, `floor` for `idiv`, the float remainder for `mod`, truncation to 64-bit integers for bitwise operators (including `not`, the complement) with the shift count modulo 64, the `equal` tolerance, and exact ordering comparisons.
 - **A result that would be `null` is not folded.** The IR has no `null` constant (I2), and a `null` printed as `null` differs from any number. So `1 / 0` stays as it is, and so does any operation whose folded result is not finite.
 - `equal` and `notEqual` on numbers are folded only when the operands differ by less than `1e-9` or by more than `1e-3`, so the exact tolerance can't matter. Ordering comparisons fold exactly.
-- Shifts fold only for a shift count from 0 to 63. More generally, the folder **never produces a constant larger than 2⁵³ in magnitude**: a folded constant ends up as an MLOG literal, and it is not confirmed that literals that large read back exactly. Plain decimals up to that size read back exactly (`0.30000000000000004`, `0.3333333333333333`, `0.1`). **Code generation must write number literals in plain decimal form**: exponent forms such as `1e-07`, which Python's `repr` produces for `1/10000000`, aren't confirmed to parse.
+- Shifts fold only for a shift count from 0 to 63. More generally, the folder **never produces a constant larger than 2⁵³ in magnitude**: a folded constant ends up as an MLOG literal, and it is not confirmed that literals that large read back exactly. Plain decimals up to that size read back exactly (`0.30000000000000004`, `0.3333333333333333`, `0.1`). **Code generation must write number literals in plain decimal form**: exponent forms such as `1e-07`, which Python's `repr` produces for `1/10000000`, aren't confirmed to parse. And a non-integer is folded only if some plain decimal reads back as exactly that number in the game (`mist.numbers`, CODEGEN.md §2.1): the game's reader isn't correctly rounded, so otherwise the folded program would hold a different number than the unfolded one.
 - Operations on `bool`, enum, string and content constants always fold: `not true`, `E::A == E::B`, `@copper == @lead`.
 - **Algebraic identities follow the `null` rule.** A `number` value may be `null` at run time, for example the result of a division by zero, and `null` reads as `0` but prints as `null`:
   - `x - x` and `x * 0` become `0` for any `x`. `null - null` is `0`, and there is no infinity or NaN that could make them differ.
@@ -83,7 +83,8 @@ These work on SSA values and are standard. The IR's SSA form (I1) makes each one
 
 - **Sparse conditional constant propagation** (Wegman and Zadeck) combines constant propagation and folding with branch folding. A branch whose condition becomes constant loses its dead edge, and code reachable only through dead edges is never considered, so a constant computed on one side of an `if` doesn't block folding on the other.
 - **Copy propagation** replaces each `v = copy x` by `x` and removes trivial block parameters, the same cleanup lowering does once (IR.md §8).
-- **Global value numbering** finds pure operations computed twice, where the first dominates the second, and reuses the first result. It covers `op` (with the operands of commutative operators in a fixed order), `pure` Mindustry operations, and `elem` (§4.3). It never merges a `load`, a `reads` operation such as `builtin(@unit)`, or a call. The merged value keeps the range of the first definition: the second one's range may rest on branch conditions that only hold where it was computed (§7).
+- **Global value numbering** finds pure operations computed twice, where the first dominates the second, and reuses the first result. It covers `op` (with the operands of commutative operators in a fixed order), `pure` Mindustry operations, and `elem` (§4.3). It never merges a `load`, a `reads` operation such as `builtin(@unit)` or `rand`, or a call. After storage selection it also drops a bounds `check` dominated by a check of the same index against the same or a smaller size: two arrays indexed by the same value need one check. The merged value keeps the range of the first definition: the second one's range may rest on branch conditions that only hold where it was computed (§7).
+- **Constant chains** (O14, in `mist.opt.peephole`): `(y + c1) + c2` becomes `y + (c1 + c2)`, a subtraction adding `-c`, and `(y * c1) * c2` becomes `y * (c1 * c2)`, when one rounding gives what two did. That holds for sums when `y` has an integer range and every sum stays within 2⁵³, and for products when every product is such an integer, or when the first step multiplies by `±2^k` (`k >= 0`), or the second does and `y` is an integer, without overflow: scaling by a power of two is exact. `(x + 0.1) + 0.2` is not merged: rounding twice can differ from rounding once. The first step stays if anything else uses it. A total of 0 leaves `y + 0`, which the identities make `y`, though `(y - 1) + 1` is `0` where `y` was `-0`: `-0` only carries its sign into later arithmetic, and prints, compares and divides (to `null`) as `0` does.
 - **Dead-code elimination** removes instructions whose results are unused and that have no other effect: `copy`, `op`, `elem` proven in range, `load`, `pure` and `reads` Mindustry operations, and calls whose summary (§4.2) says the callee has no world effects, changes no array and always comes back. Unused block parameters are removed with their jump arguments.
 
 ---
@@ -100,6 +101,14 @@ The aliasing rules of IR.md §4.1 decide when two accesses touch the same elemen
 - **Redundant loads.** A second `load` of an element that must hold the same value as at a dominating `load` reuses that load's result.
 - **Dead stores.** A `store` that is overwritten before anything could read it is removed.
 - **Dead arrays.** An array that is never read, returned, copied from or passed to a call, and isn't a parameter, has all its stores removed.
+- **Unread elements.** An array of the function's own (as above, but loaded), whose every load has constant indices, loses its stores to the other constant indices. `let mut a = [0; 500]` with only `a[3]` read keeps one initial store, not 500.
+- **Overwritten arrays.** For an array of the function's own, a backward data flow finds the stores after which, on every path, the whole array is written before any element is read; they are removed. What writes the whole array is a whole-array `copy_array` into it, or a *covering loop*:
+  - its counter runs from 0 by 1 while `i < n` (or `i <= n - 1`), `n` being the array's one dimension;
+  - it stores `a[i]` in a block that dominates its one latch;
+  - its header is its only exit;
+  - nothing in it reads the array.
+
+  The end of the function counts as overwriting: the array is gone, and the next run of the program initializes it again. So `[0; N]` followed by `for i in 0..N do { a[i] = f(i); }` loses its initialization.
 
 Forwarding and redundant loads use a forward data-flow analysis of "available element values", killed by stores that may alias, by a `copy_array` into the array, and by calls that may write the array (§4.2). An element is named by its array and its indices, constants truncated, so two `elem`s that select the same element agree even when neither dominates the other. Two indices are known to differ when they are different constants or their ranges (§7) don't overlap once truncated. Where control flow joins, an element stays available only with the same value on every incoming path; no block parameter is added to merge different values, since that would add a `set` per edge.
 
@@ -166,6 +175,8 @@ As built, one case is handled, where the count always drops by one: a loop count
 
 - Fold a `branch` whose condition is constant into a `jump`. A `branch` with both edges to the same block and the same arguments becomes a `jump`.
 - **Jump threading.** A block with no instructions and no parameters that only jumps to another block is removed, and the jumps to it go straight to its target.
+- **Branch threading.** An edge into a block with no instructions that only branches, on a condition already settled where the edge leaves, goes straight to the side that branch takes. The condition is settled when the edge is an arm of a branch on the same comparison (or its opposite, or its mirror `b > a` for `a < b`), or when it leaves a block that an arm of one dominates and that arm's block has no other predecessor. The comparison's operands are SSA values defined before that branch, so they still hold. MLOG comparisons never see NaN (an invalid number is `null`), so the negation of `<` is `>=`. The block is skipped only when its parameters are not used past it; otherwise code generation skips it (CODEGEN.md G4).
+- **Branches on stored comparisons.** A branch on `b == true`, where `b = x < y`, branches on `x < y` itself, through any number of `not`s. `op` and `jump` compare with the same functions in the game (`LogicOp` and `ConditionOp`, `null` included), and the `op` is removed once nothing else uses `b`.
 - Merge a block into its predecessor when the predecessor jumps only to it and it has no other predecessor.
 - Remove unreachable blocks.
 
@@ -187,25 +198,45 @@ As built:
 - **A range is never infinite.** An operation whose bound would be infinite gets no range, since MLOG would hold `null`. So `x = x * 2` in a loop has no range, and `x + 0` stays (O4).
 - **Operations see the ranges of their operands in their own block.** `i + 1` in the body of `while i < 10` gets `[1, 10]`, so the counter's range at the header converges to `[0, 10]` with no widening. A stored range is therefore true where the value is defined; a pass that moves an instruction to another block clears its range (O7).
 - **Only a value that can't be `null` is narrowed by a branch.** `null < 10` holds, since `null` reads as `0`, so a test proves nothing about a value without a range, such as a parameter. `equal` and `notEqual` don't narrow, because of their tolerance.
-- **Widening uses thresholds.** After a parameter's range has grown twice, a growing bound jumps to the next constant the function compares or computes with (each constant `c` gives `c`, `c ± 1`, `⌊c⌋` and `⌈c⌉`), and past the last one the value gets no range.
+- **A branch on an operation's result bounds its operand.** In the body of `while p * p <= 1023`, `p` is at most 31; the same goes for `x + k`, `k + x`, `x - k`, `k - x` and `c * x` with a positive constant `c`. This is used only when the operand and the result both have ranges, so neither is `null`: a `null` operand reads as `0`, and a result that overflowed is `null`, which passes `null <= 1023`. The derived bound is rounded outward by a few ulps of every magnitude involved, so it holds for the doubles MLOG computes; an integer result below 2⁵³ is exact, so there it is not rounded, and a strict comparison becomes the non-strict one with the next integer.
+- **Widening uses thresholds.** After a parameter's range has grown twice, a growing bound jumps to the next constant the function compares or computes with (each constant `c` gives `c`, `c ± 1`, `⌊c⌋` and `⌈c⌉`), and past the last one the value gets no range. Growth doesn't count while a value defined in a block that strictly dominates the parameter's block is still changing: an inner loop's counter grows with the outer loop's until that one settles, and would otherwise be widened past a bound it reaches on its own (`m` in a sieve, bounded by `m <= limit` once `p` is). This still ends, because the values before a loop change finitely often, by induction on the nesting; past 100 sweeps growth always counts, as a backstop.
+- **Built-ins that are facts of the game have ranges.** `@links` and `@ipt` are Java `int` counts, so they get `[0, 2³¹ − 1]`, integer (`BUILTIN_RANGES`).
+- **A loop bound's range is a threshold.** A branch comparing with a value of known range adds that range's ends to the thresholds, so `for i in 0..@links * 10` keeps `i` bounded. Only values defined outside every loop, and only the ends themselves: their ranges come from no widening, so thresholds can't feed back into thresholds and the pass still settles.
+- **Branch facts cross back edges.** A block entered through one edge of a branch, apart from back edges from blocks it dominates, keeps that branch's condition: a back edge is reached only through the block, so through that edge first, and SSA values don't change on the way. An inner loop's header so keeps the outer loop's `i < n`.
 - **Ranges already on values stay true**, such as those lowering seeds on `for` counters (I8). Each result is intersected with them, so a pass only ever narrows a range, and reports a change only when it does.
 - Bitwise results are always finite integers, `null` reading as `0`, so they always have a range: `[−2⁶³, 2⁶³]`, or `[0, c]` for `and` with an operand in `[0, c]`.
 - An `elem` whose indices are proven in range in its block is marked **unchecked** (IR.md §4.2): code generation emits no bounds test for it, and dead-code elimination may remove it.
 
 ---
 
-## 8. Decisions to review
+## 8. Trades of size for speed
+
+These run in call lowering (`prepare_calls`), after inlining and before storage selection, so that constant indices they produce select elements statically. Each is followed by the passes above, to a fixed point. Their copies share one budget of IR instructions, set by the compiler's speed level (DECISIONS.md V8).
+
+**Decision O12: full unrolling of loops with a constant trip count** (`mist.opt.unroll`).
+
+- The header has no instructions and branches on one of its parameters against a number constant, one side staying in the loop. The parameter enters from the one edge outside the loop as a number constant and, on every back edge, is `p + c` or `p - c` for the same constant `c`. The trip count is found by running the test and the step with the folder's arithmetic (§2), at most 256 times.
+- The loop is **peeled** `n` times: copy `k` of its blocks stands for iteration `k`, its back edges going to copy `k + 1`, the last copy's to the original loop. `break` and `continue` keep their meaning, since each copy is the loop's own code. The counter enters each copy as a constant, so constant propagation folds each test, and the original loop, whose test fails on entry, becomes unreachable.
+- A value defined in the loop and used outside it is first passed through a new parameter of the block that uses it, when every predecessor of that block is in the loop (the exits through the header, as lowering makes them); otherwise the loop is left alone. Each copy then passes its own.
+- Innermost loops first: an outer loop is unrolled with its inner loops already unrolled, and only if `n` times its size fits the remaining budget.
+
+**Decision O13: a join that receives a constant is duplicated** (`mist.opt.unroll.duplicate_joins`). A block with several predecessors, at most 24 IR instructions, not a loop header, whose values are used only in the block or passed on by its terminator, is copied for an incoming edge that passes a constant to a parameter the block computes or branches with. The copy, with one predecessor, folds: `c[classify(i)] += 1`, with `classify` inlined to an `if` chain returning constants, becomes one statically selected element per arm, so the array needs no keyed or memory storage.
+
+## 9. Decisions to review
 
 | #   | Topic                    | Proposal                                                                         |
 |-----|--------------------------|----------------------------------------------------------------------------------|
-| O1  | Program size             | No pass adds instructions; size-for-speed trades belong to later stages          |
+| O1  | Objective                | Minimize executed instructions; cleanup passes never grow the IR; size-for-speed trades are budgeted by the 1,000-instruction limit |
 | O2  | Cost model               | Every `op` is one MLOG instruction; rewrites pay only by removing instructions    |
 | O3  | Pass structure           | Passes run to a fixed point; the verifier runs after each pass in tests          |
 | O4  | Constant folding         | Fold with MLOG's confirmed semantics (§2); never fold a result that would be `null`; `x + 0` and `x * 1` only for values proven non-`null` |
-| O5  | Load/store elimination   | Forwarding, redundant loads, dead stores (within a block) and dead arrays, on the IR aliasing rules |
+| O5  | Load/store elimination   | Forwarding, redundant loads, dead stores (within a block), dead arrays, unread elements and arrays overwritten before a read, on the IR aliasing rules |
 | O6  | Calls                    | Per-function summaries of which array parameters a function writes and whether a call to it might not come back, from its body |
 | O7  | Loop-invariant motion    | Only with an existing preheader; hoist pure code; hoist `elem` only when its indices are proven in range at the preheader, `load` when the loop writes nothing to its array |
 | O8  | Strength reduction       | Only for induction variables, and only when the instruction count drops; built for a counter used by one multiply and constant tests |
-| O9  | Control flow             | Branch folding, jump threading, block merging, unreachable-block removal          |
-| O10 | Range analysis           | Finite intervals on SSA values, widening with thresholds, branch refinement by query; proven `elem`s marked unchecked |
+| O9  | Control flow             | Branch folding, jump and branch threading, branches on stored comparisons, block merging, unreachable-block removal |
+| O10 | Range analysis           | Finite intervals on SSA values, widening with thresholds once outer values settle, branch refinement by query (also through `x * x`, `x ± k`, `c * x`); proven `elem`s marked unchecked |
 | O11 | Removing calls           | Only when the summary says the call has no effect and surely comes back          |
+| O12 | Unrolling                | Peel loops with a constant trip count (at most 256) within the speed level's budget; innermost first |
+| O13 | Join duplication         | Copy a small join into a predecessor that passes it a constant it computes with |
+| O14 | Constant chains          | `(y ± c1) ± c2` and `(y * c1) * c2` become one step when one rounding equals two: integer ranges within 2⁵³, or a power-of-two factor |

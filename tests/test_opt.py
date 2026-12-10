@@ -1,7 +1,9 @@
 """The optimizer (OPTIMIZE.md): folding semantics and passes."""
 
 import math
+import re
 import textwrap
+from itertools import repeat
 
 import pytest
 from test_ir import VALID
@@ -205,6 +207,34 @@ def test_identities_that_need_non_null():
     assert "mul" not in text
 
 
+def test_constant_chains_merge_when_exact():
+    # An integer counter's sums and products round once either way (O14).
+    text = optimized(
+        "for i in 0..10 do { print(i + 1 + 2); print(i - 4 + 1); print(i * 2 * 3); }"
+    )
+    assert "add i.0, 3" in text
+    assert "add i.0, -3" in text
+    assert "mul i.0, 6" in text
+    # Multiplying by a power of two first only scales: exact for any number.
+    assert "mul x.0, 6" in optimized("let x = rand(10); print(x * 2 * 3);")
+
+
+def test_constant_chains_that_could_round_differently_stay():
+    # Sums of a non-integer, and a power of two applied after a non-integer
+    # product, could round twice where the merged step rounds once.
+    text = optimized("let x = rand(10); print(x + 1 + 2); print(x * 3 * 0.5);")
+    assert re.search(r"add v\d+, 2", text)
+    assert re.search(r"mul v\d+, 0.5", text)
+    # Without a range, the value could be null or too large.
+    text = optimized("func f(x: number) -> number { x + 1 + 2 }", "f")
+    assert "add x.0, 3" not in text
+
+
+def test_a_chain_back_to_zero_is_the_value():
+    text = optimized("for i in 0..3 do { print(i - 1 + 1); }")
+    assert "print(i.0)" in text
+
+
 def test_dead_code_is_removed():
     text = optimized("func f(x: number) -> number { let unused = x * 7; x }", "f")
     assert "mul" not in text
@@ -337,7 +367,23 @@ def test_range_rules():
     assert apply(OpKind.DIV, [r(1, 2), r(-1, 1)]) is None  # may divide by 0
     assert apply(OpKind.DIV, [r(1, 2, True), r(2, 4, True)]) == r(0.25, 1)
     assert apply(OpKind.IDIV, [r(-7, 7, True), r(2, 2, True)]) == r(-4, 3, True)
-    assert apply(OpKind.MOD, [r(-7, 7, True), r(3, 3, True)]) == r(-3, 3, True)
+    assert apply(OpKind.MOD, [r(-7, 7, True), r(3, 3, True)]) == r(-2, 2, True)
+    assert apply(OpKind.MOD, [r(-7, 7), r(3, 3, True)]) == r(-3, 3)  # 6.5 % 3 = 0.5..
+    assert apply(OpKind.MOD, [r(0, 20, True), r(4, 4, True)]) == r(0, 3, True)
+    assert apply(OpKind.FLOOR, [r(-1.5, 2.5)]) == r(-2, 2, True)
+    assert apply(OpKind.CEIL, [r(-1.5, 2.5)]) == r(-1, 3, True)
+    assert apply(OpKind.FLOOR, [None]) is None  # floor(inf) is null
+    assert apply(OpKind.ABS, [r(-3, 2, True)]) == r(0, 3, True)
+    assert apply(OpKind.ABS, [r(-3, -1)]) == r(1, 3)
+    assert apply(OpKind.MIN, [r(0, 5, True), r(2, 3, True)]) == r(0, 3, True)
+    assert apply(OpKind.MAX, [r(0, 5, True), r(2, 3)]) == r(2, 5)
+    from mist.opt.ranges import rand_range
+
+    below_5 = rand_range(r(5, 5, True))
+    assert below_5 is not None and below_5.lo == 0 and below_5.hi < 5
+    assert apply(OpKind.FLOOR, [below_5]) == r(0, 4, True)
+    assert rand_range(r(-1, 3, True)) is None  # rand of a negative is negative
+    assert rand_range(None) is None
     assert apply(OpKind.MOD, [r(0, 2, True), r(5, 5, True)]) == r(0, 2, True)
     assert apply(OpKind.MUL, [r(1, 1e200), r(1, 1e200)]) is None  # overflow
     assert apply(OpKind.POW, [r(2, 2), r(3, 3)]) is None
@@ -594,3 +640,161 @@ def test_counter_used_elsewhere_is_not_reduced():
 )
 def test_returned_counter_is_not_reduced(source):
     assert "mul" in optimized(source, "f")
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_bounds_derived_from_a_result_hold_for_rounded_arithmetic(seed):
+    """A value x that makes ``fl(x op k) cmp b`` true, computed in doubles
+    as MLOG does, is always within the bound derived for x."""
+    import random
+
+    from mist.ir.nodes import Cmp, Op, Range, Value
+    from mist.opt.ranges import Ranges
+
+    rng = random.Random(seed)
+    ops = {
+        OpKind.ADD: lambda x, k: x + k,
+        OpKind.SUB: lambda x, k: x - k,
+        OpKind.MUL: lambda x, k: x * k,
+    }
+    for _ in repeat(None, 3000):
+        kind = rng.choice([*ops, "square", "rsub"])
+        scale = 10.0 ** rng.randint(-3, 15)
+        x = rng.uniform(-1, 1) * scale
+        k = (
+            abs(rng.uniform(-1, 1)) * scale + 1e-9
+            if kind is OpKind.MUL
+            else (rng.uniform(-1, 1) * scale)
+        )
+        if kind == "square":
+            t_value = x * x
+        elif kind == "rsub":
+            t_value = k - x
+        else:
+            t_value = ops[kind](x, k)
+        cmp = rng.choice(
+            [Cmp.LESS_THAN, Cmp.LESS_THAN_EQ, Cmp.GREATER_THAN, Cmp.GREATER_THAN_EQ]
+        )
+        # A bound the computed result satisfies, often right at it.
+        b = (
+            t_value
+            if cmp in (Cmp.LESS_THAN_EQ, Cmp.GREATER_THAN_EQ)
+            else (
+                math.nextafter(t_value, math.inf if cmp is Cmp.LESS_THAN else -math.inf)
+            )
+        )
+        big = 1e40
+        xv = Value(NUMBER, range=Range(-big, big, False))
+        kv = Value(NUMBER, range=Range(k, k, False))
+        tv = Value(NUMBER, range=Range(-1e90, 1e90, False))
+        bv = Value(NUMBER, range=Range(b, b, False))
+        if kind == "square":
+            op = Op(tv, OpKind.MUL, [xv, xv])
+        elif kind == "rsub":
+            op = Op(tv, OpKind.SUB, [kv, xv])
+        else:
+            op = Op(tv, kind, [xv, kv])
+        ranges = Ranges.__new__(Ranges)
+        ranges.value = {}
+        ranges.defs = {tv: op}
+        r = ranges._derived(xv.range, xv, cmp, tv, bv)
+        assert r.lo <= x <= r.hi, (kind, x, k, cmp, b, r)
+
+
+# Dead stores to whole arrays (O5): unread elements, overwritten arrays.
+
+
+def _stores(program) -> int:
+    from mist.ir.nodes import Store
+
+    return sum(
+        isinstance(i, Store)
+        for f in [program.main, *program.functions.values()]
+        for b in f.blocks
+        for i in b.instrs
+    )
+
+
+def _same_behavior(source):
+    """Optimize ``source``; check it prints what the unoptimized program
+    does, and return the stores left."""
+    from mist.ir.interp import run
+
+    before = run(lower_source(source))
+    program = lower_source(source)
+    optimize(program, check=True)
+    after = run(program)
+    assert (after.printed, after.ending) == (before.printed, before.ending)
+    return _stores(program)
+
+
+T = "floor(@time % 3)"
+
+
+@pytest.mark.parametrize(
+    ("source", "most"),
+    [
+        # Only a[2] and a[5] are read: the other initial stores go.
+        (f"let mut a = [7; 9]; a[2] += {T}; print(a[2] + a[5]);", 2),
+        # Written by a loop over every index before any read.
+        (
+            (
+                "let mut a = [7; 9]; for i in 0..9 do { a[i] = i * i; } "
+                f"print(a[{T}] + a[8]);"
+            ),
+            1,
+        ),
+        # ...also when the covering loop is inside another loop.
+        (
+            (
+                "let mut a = [7; 9]; let mut s = 0; for r in 0..3 do { "
+                f"for i in 0..9 do {{ a[i] = i + r; }} s += a[{T} + r]; }} print(s);"
+            ),
+            1,
+        ),
+        # A store nothing reads before the program ends.
+        (f"let mut a = [7; 9]; print(a[{T}]); a[{T}] = 1;", 9),
+    ],
+)
+def test_dead_array_stores_are_removed(source, most):
+    assert _same_behavior(source) <= most
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        # Read at a run-time index: every element may be read.
+        f"let mut a = [7; 9]; a[2] += 1; print(a[{T}]);",
+        # The loop reads before it writes.
+        f"let mut a = [7; 9]; for i in 0..9 do {{ a[i] = a[i] + i; }} print(a[{T}]);",
+        # The loop may leave early.
+        "let mut a = [7; 9]; for i in 0..9 do { if i == " + T + " + 4 then { break; } "
+        "a[i] = i; } print(a[8]);",
+        # Not every iteration stores.
+        "let mut a = [7; 9]; for i in 0..9 do { if i != " + T + " then { a[i] = i; } } "
+        "print(a[0] + a[1] + a[2]);",
+        # Doesn't start at 0, or stops short.
+        f"let mut a = [7; 9]; for i in 1..9 do {{ a[i] = i; }} print(a[{T}]);",
+        f"let mut a = [7; 9]; for i in 0..8 do {{ a[i] = i; }} print(a[{T} + 6]);",
+        # Read between the stores and the loop.
+        (
+            f"let mut a = [7; 9]; print(a[{T}]); for i in 0..9 do {{ a[i] = i; }} "
+            f"print(a[{T}]);"
+        ),
+        # Read on one path to the loop.
+        (
+            f"let mut a = [7; 9]; if {T} == 1 then {{ print(a[{T}]); }} "
+            f"for i in 0..9 do {{ a[i] = i; }} print(a[{T}]);"
+        ),
+        # Stored to an element other than a[i].
+        f"let mut a = [7; 9]; for i in 0..9 do {{ a[8 - i] = i; }} print(a[{T}]);",
+        # Passed to a function that reads it.
+        (
+            "func f(a: &Array<number, 9>) -> number { a[4] } "
+            f"let mut a = [7; 9]; print(f(&a)); for i in 0..9 do {{ a[i] = i; }} "
+            f"print(a[{T}]);"
+        ),
+    ],
+)
+def test_array_stores_that_may_be_read_stay(source):
+    _same_behavior(source)

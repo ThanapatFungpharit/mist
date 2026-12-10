@@ -1,15 +1,51 @@
-"""Algebraic identities that need a non-null operand (OPTIMIZE.md §2, O4).
+"""Algebraic identities that need a non-null operand (OPTIMIZE.md §2, O4),
+and branches on a stored comparison.
 
 ``x + 0`` and ``x * 1`` are ``x`` only if ``x`` isn't ``null`` at run time:
 ``null + 0`` is ``0``, which prints differently from ``null``. A value is
 known not to be ``null`` when it is a constant or has a range (O10).
+
+A chain of constant steps, ``(y + 1) + 2`` or ``(y * 2) * 3``, becomes one
+step, ``y + 3`` or ``y * 6``, when both round the same: for additions, an
+integer ``y`` whose sums all stay within 2^53; for products, an integer
+``y`` whose products do, or a step by a power of two, which only scales
+(O14). The first step stays if anything else uses it.
+
+A branch on ``b == true`` where ``b = a < c`` branches on ``a < c`` itself,
+through any ``not``: ``op`` and ``jump`` compare with the same functions
+(``LogicOp``/``ConditionOp``), so the jump is the same instruction count
+and the ``op`` becomes dead once no other use needs ``b``.
 """
 
 from __future__ import annotations
 
-from mist.ir.nodes import Const, Copy, Function, Op, Operand, OpKind, Value
+import math
+
+from mist.ir.nodes import (
+    Branch,
+    Cmp,
+    Const,
+    Copy,
+    Function,
+    Op,
+    Operand,
+    OpKind,
+    Undef,
+    Value,
+)
 from mist.opt.fold import is_number
-from mist.semantics.types import NUMBER
+from mist.semantics.types import BOOL, NUMBER
+
+_COMPARISONS = frozenset(
+    {
+        OpKind.EQUAL,
+        OpKind.NOT_EQUAL,
+        OpKind.LESS_THAN,
+        OpKind.LESS_THAN_EQ,
+        OpKind.GREATER_THAN,
+        OpKind.GREATER_THAN_EQ,
+    }
+)
 
 
 def _not_null(x: Operand) -> bool:
@@ -54,9 +90,113 @@ def _integer(x: Operand) -> bool:
     return isinstance(x, Value) and x.range is not None and x.range.integer
 
 
+_EXACT = 2.0**53
+"""Integers up to this size are exact doubles."""
+
+_ADDITIVE = (OpKind.ADD, OpKind.SUB)
+
+
+def _number(x: Operand) -> float | None:
+    if isinstance(x, Const) and x.type == NUMBER and not isinstance(x.value, bool):
+        return float(x.value)
+    return None
+
+
+def _step(i: Op) -> tuple[Value, float] | None:
+    """``i`` as ``y + c`` (a subtraction adds ``-c``) or ``y * c``."""
+    if len(i.args) != 2:
+        return None
+    a, b = i.args
+    if isinstance(a, Value) and (c := _number(b)) is not None:
+        return a, -c if i.kind is OpKind.SUB else c
+    if i.kind is not OpKind.SUB and isinstance(b, Value):
+        c = _number(a)
+        if c is not None:
+            return b, c
+    return None
+
+
+def _power_of_two(c: float) -> bool:
+    """Whether ``c`` is ``±2^k`` with ``k >= 0``: multiplying by it is exact."""
+    mantissa, exponent = math.frexp(abs(c))
+    return mantissa == 0.5 and exponent >= 1
+
+
+def _reassociate(i: Op, defs: dict[Value, Op]) -> bool:
+    """Fold ``(y op c1) op c2`` into ``y op (c1 op c2)`` where exact."""
+    additive = i.kind in _ADDITIVE
+    if not additive and i.kind is not OpKind.MUL:
+        return False
+    outer = _step(i)
+    d = defs.get(outer[0]) if outer is not None else None
+    if outer is None or d is None or (d.kind in _ADDITIVE) != additive:
+        return False
+    if not additive and d.kind is not OpKind.MUL:
+        return False
+    inner = _step(d)
+    if inner is None:
+        return False
+    (y, c1), c2 = inner, outer[1]
+    r = y.range
+    if r is None or not (math.isfinite(r.lo) and math.isfinite(r.hi)):
+        return False
+    m = max(abs(r.lo), abs(r.hi))
+    integers = r.integer and c1.is_integer() and c2.is_integer()
+    if additive:
+        s = c1 + c2
+        if not integers or m + abs(c1) + abs(c2) > _EXACT:
+            return False
+        i.kind = OpKind.ADD
+    else:
+        s = c1 * c2
+        if c1 == 0 or c2 == 0:
+            return False
+        exact = integers and m * abs(s) <= _EXACT
+        scaled = (_power_of_two(c1) or (_power_of_two(c2) and r.integer)) and m * max(
+            abs(c1), 1
+        ) * max(abs(c2), 1) <= 2.0**1000
+        if not (exact or scaled):
+            return False
+    i.args = [y, Const(int(s) if s.is_integer() and abs(s) <= _EXACT else s, NUMBER)]
+    return True
+
+
+def _fuse_branch(t: Branch, defs: dict[Value, Op]) -> bool:
+    """Branch on the comparison (or the negation) that defines the bool a
+    branch tests. Returns whether ``t`` changed."""
+    if t.cmp not in (Cmp.EQUAL, Cmp.NOT_EQUAL):
+        return False
+    v, c = (t.left, t.right) if isinstance(t.right, Const) else (t.right, t.left)
+    if not (isinstance(c, Const) and c.type == BOOL and isinstance(v, Value)):
+        return False
+    truth = (t.cmp is Cmp.EQUAL) == bool(c.value)  # `then` iff v is truth
+    through_not = False
+    d = defs.get(v)
+    while d is not None and d.kind is OpKind.NOT and isinstance(d.args[0], Value):
+        v, truth, through_not = d.args[0], not truth, True
+        d = defs.get(v)
+    if (
+        d is not None
+        and d.kind in _COMPARISONS
+        and not any(isinstance(a, Undef) for a in d.args)
+    ):
+        cmp = Cmp(d.kind.value)
+        t.cmp = cmp if truth else cmp.negate()
+        t.left, t.right = d.args
+        return True
+    if through_not:
+        t.cmp = Cmp.EQUAL if truth else Cmp.NOT_EQUAL
+        t.left, t.right = v, Const(True, BOOL)
+        return True
+    return False
+
+
 def peephole(f: Function) -> bool:
-    """Rewrite operations that equal one of their operands into copies."""
+    """Rewrite operations that equal one of their operands into copies,
+    chains of constant steps into one step, and branches on a stored
+    comparison into branches on the comparison."""
     changed = False
+    defs: dict[Value, Op] = {}
     for b in f.blocks:
         for n, i in enumerate(b.instrs):
             if isinstance(i, Op):
@@ -64,4 +204,12 @@ def peephole(f: Function) -> bool:
                 if x is not None:
                     b.instrs[n] = Copy(i.dest, x)
                     changed = True
+                    continue
+                if _reassociate(i, defs):
+                    changed = True
+                defs[i.dest] = i
+    for b in f.blocks:
+        t = b.terminator
+        if isinstance(t, Branch) and _fuse_branch(t, defs):
+            changed = True
     return changed

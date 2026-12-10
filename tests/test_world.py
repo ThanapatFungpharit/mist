@@ -1,5 +1,7 @@
 """Mindustry operations, links and the world model (MINDUSTRY.md)."""
 
+import re
+
 import pytest
 from test_codegen import SETUPS, emulated, planned, reference, restarts, same
 
@@ -254,6 +256,9 @@ def test_a_link_is_not_saved_around_a_recursive_call():
 def test_a_bool_sensor_is_normalized():
     lines = mlog("link b = door1; if b.sensor(@enabled) then { print(1); }")
     assert lines[0] == "sensor _v0 door1 @enabled"
+    # Only branched on: the jump tests the sensed number itself.
+    assert re.fullmatch(r"jump \d+ equal _v0 0", lines[1])
+    lines = mlog("link b = door1; let e = b.sensor(@enabled); print(e);")
     assert lines[1] == "op notEqual _v0 _v0 0"
 
 

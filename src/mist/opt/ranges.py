@@ -7,7 +7,8 @@ gives a range only when the result is certainly a finite number:
 - both bounds are always finite. An operation whose bound would overflow has
   no range, because MLOG would hold ``null`` (OPTIMIZE.md §2);
 - a division, ``idiv`` or ``mod`` by a range containing 0 has no range;
-- ``pow``, loads, calls and Mindustry operations have no range.
+- ``pow``, loads, calls and Mindustry operations have no range, except
+  ``rand(x)`` for a positive ``x``: from 0 up to, not including, ``x``.
 
 Facts learned from a branch are not stored on the value, because an SSA
 value has one range everywhere (I8). :meth:`Ranges.at` gives the range of a
@@ -15,10 +16,22 @@ value in a block, narrowed by the conditions of the branches that dominate
 the block. Those narrowed ranges are also what the operations in the block
 see, so ``i + 1`` in the body of ``while i < 10`` gets ``[1, 10]``.
 
+A fact about the result of an operation also bounds its operand: in the
+body of ``while p * p <= 1023``, ``p`` is at most 31. Only when both the
+operand and the result have ranges: a ``null`` operand reads as 0, and a
+result that overflowed is ``null``, which passes ``null <= 1023``. The
+derived bound is rounded outward, so it holds for the rounded arithmetic
+MLOG does, not just the mathematical one (:meth:`Ranges._derived`).
+
 Block parameters join the ranges of their incoming arguments. A parameter
 whose range keeps growing is widened to the next threshold (the constants
 the function compares with, and their neighbors), then to no range, so the
-analysis always ends. Ranges already on values, such as the ones lowering
+analysis always ends. Growth doesn't count while a value defined before the
+parameter's block (one that dominates it) is still changing: in nested
+loops, an inner counter grows with the outer one until that one settles,
+and widening it then would lose a bound it reaches on its own. This still
+ends: the values before a loop change finitely often, by induction on the
+nesting, as the outermost ones depend on no loop. Ranges already on values, such as the ones lowering
 seeds on ``for`` counters (I8), stay true, so each result is intersected
 with them.
 """
@@ -37,20 +50,25 @@ from mist.ir.nodes import (
     Edge,
     Elem,
     Function,
+    Mindustry,
     Op,
     Operand,
     OpKind,
     Range,
+    Symbol,
     Undef,
     Value,
 )
-from mist.opt.dom import Dominators
+from mist.opt.dom import Dominators, loops
 from mist.semantics.types import NUMBER
 
 LONG = 2.0**63
 """The range of MLOG's 64-bit bitwise results."""
 
 WIDEN_AFTER = 2
+# Past this many sweeps, growth always counts (a backstop: the waiting rule
+# ends on its own, see the module docstring).
+PATIENT_SWEEPS = 100
 """How many times a parameter's range may grow before it is widened."""
 
 
@@ -66,6 +84,7 @@ type Lattice = Range | None | _Bottom
 
 def _make(lo: float, hi: float, integer: bool) -> Range | None:
     """A range, or ``None`` if a bound isn't finite."""
+    lo, hi = _float(lo), _float(hi)
     if integer:
         lo, hi = (
             math.ceil(lo) if math.isfinite(lo) else lo,
@@ -74,6 +93,15 @@ def _make(lo: float, hi: float, integer: bool) -> Range | None:
     if not (math.isfinite(lo) and math.isfinite(hi)) or lo > hi:
         return None
     return Range(lo, hi, integer)
+
+
+def _float(v: float) -> float:
+    """``v`` as a double: an integer bound past the largest double (from
+    exact integer arithmetic) is infinite, so it gives no range."""
+    try:
+        return float(v)
+    except OverflowError:
+        return math.inf if v > 0 else -math.inf
 
 
 def constant_range(c: Operand) -> Range | None:
@@ -159,12 +187,55 @@ def apply(kind: OpKind, args: list[Range | None]) -> Range | None:
                 return None
             m = max(abs(b.lo), abs(b.hi))
             integer = a.integer and b.integer
+            if integer:
+                m -= 1  # |a % b| ≤ |b| − 1 for integers
             if a.lo >= 0:
                 return _make(0, min(a.hi, m), integer)
             if a.hi <= 0:
                 return _make(max(a.lo, -m), 0, integer)
             return _make(max(a.lo, -m), min(a.hi, m), integer)
+        case OpKind.FLOOR:
+            (a,) = rs
+            return _make(math.floor(a.lo), math.floor(a.hi), True)
+        case OpKind.CEIL:
+            (a,) = rs
+            return _make(math.ceil(a.lo), math.ceil(a.hi), True)
+        case OpKind.ABS:
+            (a,) = rs
+            lo = 0.0 if a.lo <= 0 <= a.hi else min(abs(a.lo), abs(a.hi))
+            return _make(lo, max(abs(a.lo), abs(a.hi)), a.integer)
+        case OpKind.MIN:
+            a, b = rs
+            return _make(min(a.lo, b.lo), min(a.hi, b.hi), a.integer and b.integer)
+        case OpKind.MAX:
+            a, b = rs
+            return _make(max(a.lo, b.lo), max(a.hi, b.hi), a.integer and b.integer)
     return None
+
+
+def rand_range(x: Range | None) -> Range | None:
+    """``op rand`` is ``nextDouble() * x`` with ``nextDouble()`` in [0, 1):
+    for a positive ``x``, the rounded product is still below ``x`` (it is
+    at least half an ulp below), so the result is at most the double just
+    below the largest ``x``."""
+    if x is None or x.lo <= 0:
+        return None
+    return Range(0.0, math.nextafter(x.hi, 0.0), False)
+
+
+def _slack(v: float, *inputs: float) -> float:
+    # Wider than the rounding of the operation and of the bound's own
+    # arithmetic: a few ulps of the largest magnitude involved (a
+    # difference can cancel), and never 0.
+    return (abs(v) + sum(abs(i) for i in inputs)) * 2.0**-48 + 2.0**-1000
+
+
+def _up(v: float, *inputs: float) -> float:
+    return v + _slack(v, *inputs)
+
+
+def _down(v: float, *inputs: float) -> float:
+    return v - _slack(v, *inputs)
 
 
 def _narrow(r: Range, cmp: Cmp, bound: Range) -> Range:
@@ -211,6 +282,19 @@ class Ranges:
         self.value: dict[Value, Lattice] = {}
         self.grown: dict[Value, int] = {}
         self.thresholds = self._thresholds()
+        self.def_block: dict[Value, Block] = {}
+        for b in f.blocks:
+            for v in b.params:
+                self.def_block[v] = b
+            for i in b.instrs:
+                for d in i.defs():
+                    self.def_block[d] = b
+        # The blocks whose values changed in this sweep and the last one.
+        self.changed_in: set[Block] = set()
+        self.changed_before: set[Block] = set()
+        self.defs: dict[Value, Op] = {
+            i.dest: i for b in f.blocks for i in b.instrs if isinstance(i, Op)
+        }
         # The branch conditions known to hold on entry to each block.
         self.facts: dict[Block, list[tuple[Cmp, Operand, Operand]]] = {}
         for b in self.dom.rpo:
@@ -269,16 +353,100 @@ class Ranges:
         elif right is x and left is not x:
             bound, cmp = self.of(left), _FLIPPED[cmp]
         else:
+            for c, t, other in ((cmp, left, right), (_FLIPPED[cmp], right, left)):
+                r = self._derived(r, x, c, t, other)
             return r
         return r if bound is None else _narrow(r, cmp, bound)
 
+    def _derived(
+        self, r: Range, x: Value, cmp: Cmp, t: Operand, other: Operand
+    ) -> Range:
+        """Narrow ``x``'s range ``r`` with the fact ``t cmp other``, where
+        ``t`` is an operation on ``x``: ``x * x``, ``x + k``, ``k + x``,
+        ``x - k``, ``k - x`` or ``x * c`` for a positive constant ``c``.
+        Both ``t`` and ``k`` must have ranges, so neither is ``null`` and
+        ``t`` didn't overflow."""
+        d = self.defs.get(t) if isinstance(t, Value) else None
+        bound = self.of(other)
+        t_range = self.of(t) if isinstance(t, Value) else None
+        if d is None or bound is None or t_range is None or x not in d.args:
+            return r
+        # An integer result below 2^53 was computed exactly (its operands
+        # are integers too, or it couldn't be): a strict comparison is the
+        # non-strict one with the next integer, and no rounding is needed.
+        exact = t_range.integer and max(abs(t_range.lo), abs(t_range.hi)) < 2.0**53
+        if exact and cmp is Cmp.LESS_THAN:
+            cmp, bound = (
+                Cmp.LESS_THAN_EQ,
+                Range(bound.lo, math.ceil(bound.hi) - 1, True),
+            )
+        elif exact and cmp is Cmp.GREATER_THAN:
+            cmp, bound = (
+                Cmp.GREATER_THAN_EQ,
+                Range(math.floor(bound.lo) + 1, bound.hi, True),
+            )
+        up = (lambda v, *_: v) if exact else _up
+        down = (lambda v, *_: v) if exact else _down
+        if cmp in (Cmp.LESS_THAN, Cmp.LESS_THAN_EQ, Cmp.EQUAL):
+            upper: float | None = bound.hi  # t <= upper
+        else:
+            upper = None
+        if cmp in (Cmp.GREATER_THAN, Cmp.GREATER_THAN_EQ, Cmp.EQUAL):
+            lower: float | None = bound.lo  # t >= lower
+        else:
+            lower = None
+        lo, hi = -math.inf, math.inf
+        a, b = d.args
+        match d.kind:
+            case OpKind.MUL if a is x and b is x:
+                if upper is not None and upper >= 0:
+                    if exact:
+                        s = math.isqrt(math.floor(upper))
+                    else:
+                        s = up(math.sqrt(upper))
+                    lo, hi = -s, s
+            case OpKind.ADD | OpKind.SUB | OpKind.MUL:
+                k_operand = b if a is x else a
+                k = self.of(k_operand)
+                if k is None or k_operand is x:
+                    return r
+                if d.kind is OpKind.ADD:  # x = t - k
+                    if upper is not None:
+                        hi = up(upper - k.lo, upper, k.lo)
+                    if lower is not None:
+                        lo = down(lower - k.hi, lower, k.hi)
+                elif d.kind is OpKind.SUB and a is x:  # x = t + k
+                    if upper is not None:
+                        hi = up(upper + k.hi, upper, k.hi)
+                    if lower is not None:
+                        lo = down(lower + k.lo, lower, k.lo)
+                elif d.kind is OpKind.SUB:  # t = k - x, so x = k - t
+                    if upper is not None:
+                        lo = down(k.lo - upper, k.lo, upper)
+                    if lower is not None:
+                        hi = up(k.hi - lower, k.hi, lower)
+                elif k.lo == k.hi and k.lo > 0:  # x = t / c
+                    if upper is not None:
+                        hi = up(upper / k.lo, upper)
+                    if lower is not None:
+                        lo = down(lower / k.lo, lower)
+            case _:
+                return r
+        if math.isfinite(hi):
+            r = _narrow(r, Cmp.LESS_THAN_EQ, Range(hi, hi, False))
+        if math.isfinite(lo):
+            r = _narrow(r, Cmp.GREATER_THAN_EQ, Range(lo, lo, False))
+        return r
+
     def _facts(self, b: Block) -> list[tuple[Cmp, Operand, Operand]]:
         """The conditions that hold in ``b``: those of each dominating block
-        entered only through one edge of a branch."""
+        entered only through one edge of a branch. Back edges into a loop
+        header don't count: they are reached only through the header, so
+        through that edge first, and SSA values don't change on the way."""
         facts = []
         a: Block | None = b
         while a is not None:
-            preds = self.dom.preds[a]
+            preds = [p for p in self.dom.preds[a] if not self.dom.dominates(a, p)]
             if a is not self.f.entry and len(preds) == 1:
                 t = preds[0].terminator
                 if isinstance(t, Branch) and t.then.target is not t.otherwise.target:
@@ -289,6 +457,12 @@ class Ranges:
 
     def _thresholds(self) -> list[float]:
         found: set[float] = set()
+        looped: set[Value] = set()
+        for loop in loops(self.dom):
+            for b in loop.blocks:
+                looped.update(b.params)
+                for i in b.instrs:
+                    looped.update(i.defs())
         for b in self.f.blocks:
             t = b.terminator
             operands = [t.left, t.right] if isinstance(t, Branch) else []
@@ -300,6 +474,18 @@ class Ranges:
                 if r is not None:
                     c = r.lo
                     found.update({c, c - 1, c + 1, math.floor(c), math.ceil(c)})
+                elif (
+                    isinstance(x, Value)
+                    and x.range is not None
+                    and isinstance(t, Branch)
+                    and x not in looped
+                ):
+                    # A loop bound of known range: a counter tested against it
+                    # stops at that range's ends. Only the ends themselves,
+                    # and only for values computed outside loops, whose
+                    # ranges no widening produced: thresholds derived from
+                    # thresholds would never settle.
+                    found.update({x.range.lo, x.range.hi})
         return sorted(found)
 
     def _widen(self, old: Range, new: Range) -> Range | None:
@@ -323,16 +509,32 @@ class Ranges:
         merged = None if new is None else join(old, new)
         if merged == old:
             return False
-        if widen and merged is not None:
+        block = self.def_block.get(v)
+        if block is not None:
+            self.changed_in.add(block)
+        if widen and merged is not None and not self._before_changed(block):
             self.grown[v] = self.grown.get(v, 0) + 1
             if self.grown[v] > WIDEN_AFTER:
                 merged = meet(self._widen(old, merged), v.range)
         self.value[v] = merged
         return True
 
+    def _before_changed(self, block: Block | None) -> bool:
+        """Whether a value defined in a block strictly dominating ``block``
+        changed in this sweep or the last one."""
+        if block is None or self.sweeps > PATIENT_SWEEPS:
+            return False
+        return any(
+            c is not block and self.dom.reachable(c) and self.dom.dominates(c, block)
+            for c in self.changed_in | self.changed_before
+        )
+
     def _solve(self) -> None:
         changed = True
+        self.sweeps = 0
         while changed:
+            self.sweeps += 1
+            self.changed_before, self.changed_in = self.changed_in, set()
             changed = False
             for b in self.dom.rpo:
                 for i in b.instrs:
@@ -359,12 +561,27 @@ class Ranges:
                 return self._set(d, self.at(s, b))
             case Op(dest=d, kind=kind, args=args) if d.type == NUMBER:
                 return self._set(d, apply(kind, [self.at(a, b) for a in args]))
+            case Mindustry(dests=[d], name="rand", args=[x]):
+                return self._set(d, rand_range(self.at(x, b)))
+            case Mindustry(dests=[d], name="builtin", args=[Symbol(name=name)]) if (
+                name in BUILTIN_RANGES
+            ):
+                return self._set(d, BUILTIN_RANGES[name])
         changed = False
         for d in i.defs():
             if d.type == NUMBER and d not in self.value:
                 self.value[d] = d.range
                 changed = True
         return changed
+
+
+BUILTIN_RANGES: dict[str, Range] = {
+    # Counts kept by the game as Java ints (``LogicBlock``): never negative,
+    # never fractional, never null.
+    "links": Range(0, 2**31 - 1, True),
+    "ipt": Range(0, 2**31 - 1, True),
+}
+"""Ranges of built-in variables that are facts of the game (OPTIMIZE.md O10)."""
 
 
 def range_analysis(f: Function) -> bool:
