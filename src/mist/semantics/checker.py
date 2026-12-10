@@ -35,6 +35,7 @@ from mist.semantics.types import (
     ITEM,
     LIQUID,
     NEVER,
+    NULL,
     NUMBER,
     STR,
     UNIT,
@@ -50,6 +51,7 @@ from mist.semantics.types import (
     is_copy,
     is_equatable,
     is_lenient,
+    is_nullable,
 )
 from mist.syntax import ast
 from mist.syntax.ast import AssignOp, BinaryOp, UnaryOp
@@ -129,6 +131,9 @@ class Analysis:
     (MINDUSTRY.md)."""
     links: dict[str, str] = field(default_factory=dict)
     """Each link's block, by link name (MINDUSTRY.md W1)."""
+    null_init: set[int] = field(default_factory=set)
+    """``let mut`` of a ``Unit`` or ``Building`` without a value, which starts
+    as ``null``, by ``id(let)`` (SEMANTICS.md S16)."""
 
     @property
     def ok(self) -> bool:
@@ -155,6 +160,7 @@ BUILTIN_FUNCTIONS: dict[str, FunctionSig] = {
     # `print` accepts any printable type; its parameter is checked specially.
     PRINT: FunctionSig(PRINT, (("value", ERROR),), UNIT, None),
     "idiv": FunctionSig("idiv", (("a", NUMBER), ("b", NUMBER)), NUMBER, None),
+    "rand": FunctionSig("rand", (("max", NUMBER),), NUMBER, None),
     **{
         name: FunctionSig(
             name,
@@ -232,6 +238,9 @@ class _Context:
         self.loop_depth = 0
         self.calls: set[str] = set()
         self.iterated: list[_Place] = []
+        self.ref_return = False
+        """The function declares a reference return type, already reported:
+        returning a reference is then not reported again (S15)."""
         """Arrays that enclosing `for` loops iterate over (S17)."""
         self.bound: Binding | None = None
         """The unit the enclosing `ubind` block binds (MINDUSTRY.md W5)."""
@@ -473,12 +482,13 @@ class Checker:
         if sig is None or sig.node is not node:
             sig = FunctionSig(node.name, (), UNIT, node)  # duplicate: still check body
         self.ctx = _Context(sig)
+        self.ctx.ref_return = isinstance(node.return_type, ast.RefType)
         self.scopes = [dict(self.links), {}]
         for p, (_, t) in zip(node.params, sig.params, strict=False):
             binding = Binding(p.name, t, "param", False, False, p)
             self.result.bindings[id(p)] = binding
             self.scopes[-1][p.name] = binding
-        body_type = self._block(node.body)
+        body_type = self._block(node.body, returned=True)
         self._expect_type(
             body_type,
             sig.returns,
@@ -696,6 +706,8 @@ class Checker:
     ) -> bool:
         if is_lenient(actual) or is_lenient(expected) or actual == expected:
             return True
+        if actual == NULL and is_nullable(expected):
+            return True
         if message is None:
             self.error(f"expected {_a(expected)}, found {_a(actual)}", span)
         else:
@@ -722,7 +734,11 @@ class Checker:
 
     # Statements and blocks (§3.3).
 
-    def _block(self, block: ast.Block, scoped: bool = True) -> Type:
+    def _block(
+        self, block: ast.Block, scoped: bool = True, returned: bool = False
+    ) -> Type:
+        """Check a block. ``returned`` marks a function body, whose tail is
+        the function's result."""
         if scoped:
             self.scopes.append({})
         diverges = False
@@ -737,7 +753,9 @@ class Checker:
         if block.tail is not None:
             if diverges and not reported:
                 self.error("unreachable code", block.tail.span)
-            tail_type = self._value(block.tail)
+            tail_type = (
+                self._returned(block.tail) if returned else self._value(block.tail)
+            )
             result = NEVER if diverges else tail_type
         else:
             result = NEVER if diverges else UNIT
@@ -791,7 +809,16 @@ class Checker:
         assert t is not None
         if isinstance(t, NeverType):
             t = ERROR
+        if t == NULL:
+            self.error(
+                "cannot infer a type from 'null'; write 'let x: Unit = null;'",
+                stmt.value.span if stmt.value else stmt.span,
+            )
+            t = ERROR
+        starts_null = stmt.value is None and stmt.mutable and is_nullable(t)
         binding = Binding(stmt.name, t, "let", stmt.mutable, stmt.value is None, stmt)
+        if starts_null:
+            self.result.null_init.add(id(stmt))
         self.result.bindings[id(stmt)] = binding
         self._declare(binding)
 
@@ -809,13 +836,15 @@ class Checker:
                     stmt.span,
                 )
             return
-        t = self._value(value)
+        t = self._returned(value)
         self._expect_type(t, fn.returns, value.span)
 
     def _assign(self, stmt: ast.Assign) -> None:
         target_type = self._place(
             stmt.target, write=True, direct=stmt.op is AssignOp.ASSIGN
         )
+        if isinstance(target_type, RefType):
+            target_type = ERROR  # assigning to a reference is already reported
         value_type = self._value(stmt.value)
         self._check_not_iterated(stmt.target, "assign to", stmt.target.span)
         if stmt.op is AssignOp.ASSIGN:
@@ -921,6 +950,15 @@ class Checker:
             return ERROR
         return t
 
+    def _returned(self, expr: ast.Expr) -> Type:
+        """Check a function's result: a value, except that a reference is
+        not reported again when the return type was already rejected for
+        being one."""
+        if not self.ctx.ref_return:
+            return self._value(expr)
+        t = self._expr(expr)
+        return ERROR if isinstance(t, RefType) else t
+
     def _resolve_value(self, expr: ast.Name) -> Binding | None:
         binding = self._lookup(expr.name)
         if binding is not None:
@@ -953,6 +991,8 @@ class Checker:
                 return STR
             case ast.BoolLit():
                 return BOOL
+            case ast.NullLit():
+                return NULL
             case ast.UnitLit():
                 return UNIT
             case ast.ConstantLit(name=name) if (
@@ -1170,6 +1210,10 @@ class Checker:
             return BOOL
         assert op in _EQUALITY
         if is_lenient(left) or is_lenient(right):
+            return BOOL
+        if (left == NULL and is_nullable(right)) or (
+            right == NULL and is_nullable(left)
+        ):
             return BOOL
         if left != right:
             self.error(f"cannot compare {_a(left)} with {_a(right)}", expr.span)
@@ -1440,6 +1484,8 @@ class Checker:
             self._check_argument_type(t, expected, arg.span)
             return
         if isinstance(expected, RefType):
+            if is_lenient(t):
+                return
             amp = "&mut " if expected.mutable else "&"
             self.error(
                 f"expected {_a(expected)}; pass a borrow such as '{amp}x'",

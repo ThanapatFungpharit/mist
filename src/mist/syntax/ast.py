@@ -115,6 +115,11 @@ class BoolLit(Expr):
 
 
 @_node
+class NullLit(Expr):
+    """``null``: no unit or building (SEMANTICS.md S16)."""
+
+
+@_node
 class ConstantLit(Expr):
     """A Mindustry constant such as ``@copper`` (name without ``@``)."""
 

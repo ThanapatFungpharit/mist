@@ -2,7 +2,7 @@
 
 This document is the formal grammar for the syntax described in [DOCS.md](DOCS.md) §2–§4. DOCS.md stays the source of truth for meaning. This file pins down only what is **written**.
 
-Where DOCS.md does not decide something, this grammar picks a default and marks it with **Decision D*n***. All decisions are listed in §9 for review. They are proposals until the parser (TODO §3) is built on them.
+Where DOCS.md does not decide something, this grammar picks a default and marks it with **Decision D*n***. All decisions are listed in §9. The parser (TODO §3) implements them.
 
 Notation is EBNF:
 

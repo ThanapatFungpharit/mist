@@ -385,6 +385,41 @@ def test_errors_do_not_cascade():
     ]
 
 
+@pytest.mark.parametrize(
+    "source, message",
+    [
+        (
+            "func f(a: &mut number) { a = 3; }",
+            "cannot assign to reference parameter 'a'; write through it with '*a = …'",
+        ),
+        (
+            "func f(a: &number) -> &number { a }",
+            "reference types are only allowed as parameter types",
+        ),
+        (
+            "func f(a: &number) -> &number { return a; }",
+            "reference types are only allowed as parameter types",
+        ),
+        (
+            (
+                "func g(a: &number) -> number { *a } "
+                "func f(a: &number) -> number { g({ a }) }"
+            ),
+            "a reference can only be dereferenced or passed to a call",
+        ),
+    ],
+)
+def test_reference_errors_do_not_cascade(source, message):
+    assert errors(source) == [message]
+
+
+def test_reference_value_still_reported_without_reference_return():
+    # Only a rejected `-> &T` silences the reference it returns.
+    assert errors("func f(a: &number) -> number { a }") == [
+        "a reference can only be dereferenced or passed to a call"
+    ]
+
+
 def test_unreachable_reported_once():
     assert errors("func f() { return; print(1); print(2); }") == ["unreachable code"]
 
@@ -480,3 +515,18 @@ def test_iterated_array_may_be_read(source):
 )
 def test_iterated_array_cannot_change(source):
     assert_error(source, "while a 'for' loop iterates over it")
+
+
+def test_null_for_units_and_buildings():
+    assert_ok("let mut a: Unit; let mut b: Building; a = null; b = null;")
+    assert_ok("let mut a: Unit; if a == null then { a = @unit; } print(a != null);")
+    assert_ok("let mut a: Unit; print(a);")  # starts as null
+    assert_ok("let a: Unit; a = @unit; print(a);")  # still deferred init
+
+
+def test_null_is_rejected_elsewhere():
+    assert_error("let x = null;", "cannot infer a type from 'null'")
+    assert_error("let n: number = null;", "expected a number, found a null")
+    assert_error("print(null == null);", "cannot be compared")
+    assert_error("let mut n: number; print(n);", "before it is assigned")
+    assert_error("let a: Unit = null; print(a == 0);", "cannot compare")

@@ -462,6 +462,9 @@ class Parser:
         if kind in (K.TRUE, K.FALSE):
             self._advance()
             return ast.BoolLit(value=kind is K.TRUE, span=start)
+        if kind is K.NULL:
+            self._advance()
+            return ast.NullLit(span=start)
         if kind is K.AT_IDENT:
             value = self._advance().value
             assert isinstance(value, str)
