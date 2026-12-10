@@ -1,0 +1,216 @@
+// A tour of the language.
+//
+// A small base monitor that uses every feature of Mist once: it scores
+// the linked buildings, sorts the scores, draws a bar chart, sends a poly
+// to the weakest building, and prints a report. Each section names the
+// features it shows.
+
+/* Links (MINDUSTRY.md W1): the processor's blocks, visible everywhere. */
+link display = message1;
+link screen = display1;
+
+// Enums and structs (GRAMMAR.md D8); `public` is accepted (SEMANTICS.md S16).
+public enum Health {
+    Good,
+    Worn,
+    Critical,
+}
+
+struct Point { x: number, y: number }
+
+struct Reading {
+    at: Point,          // a struct inside a struct
+    health: Health,
+    score: number,
+}
+
+// Settings: top-level `let`s, with every kind of number literal (D2).
+let warn_at = 0.75;           // a fraction
+let critical_at = 2.5e-1;     // an exponent
+let full = 0xFF;              // hex
+let mask = 0b1111_0000;       // binary, with a digit separator
+let bars = 4;
+
+// An `inline` function whose body is an `if`/`else if` expression.
+inline func clamp01(x: number) -> number {
+    if x < 0 then { 0 } else if x > 1 then { 1 } else { x }
+}
+
+// `match` on an enum gives a value; every variant is covered.
+func label(h: Health) -> str {
+    match h {
+        Health::Good => "good",
+        Health::Worn => "worn",
+        Health::Critical => "CRITICAL",
+    }
+}
+
+// `match` on a number: literal patterns, a negative one, and `_`.
+func grade(score: number) -> str {
+    match idiv(score, 25) {     // integer division (D9)
+        4 => "A+",
+        3 => "A",
+        2 => { "B" }
+        -1 => "?",
+        _ => "C",
+    }
+}
+
+// Top-level bindings aren't visible in functions (S2): pass them in.
+func classify(fraction: number, warn_at: number, critical_at: number) -> Health {
+    if fraction < critical_at then {
+        Health::Critical
+    } else if fraction < warn_at then {
+        Health::Worn
+    } else {
+        Health::Good
+    }
+}
+
+// References: `&mut` parameters, assignment through `*` (DOCS §4.3).
+func swap(a: &mut number, b: &mut number) {
+    let t = *a;
+    *a = *b;
+    *b = t;
+}
+
+// A whole array passed by `&mut`, indexed through the reference (S7).
+func sort(scores: &mut Array<number, 4>) {
+    for i in 1..4 do {
+        let mut j = i;
+        while j > 0 and scores[j - 1] > scores[j] do {
+            let t = scores[j];
+            scores[j] = scores[j - 1];
+            scores[j - 1] = t;
+            j -= 1;
+        }
+    }
+}
+
+// A read-only `&` borrow of a struct; a field through it with `(*p).x`.
+func distance(p: &Point, x: number, y: number) -> number {
+    len((*p).x - x, p.y - y)
+}
+
+// Recursion: a function that calls itself (CALLS.md, DOCS §7.3).
+func digits(n: number) -> number {
+    if n < 10 then { 1 } else { 1 + digits(idiv(n, 10)) }
+}
+
+// A function that controls the unit it is given (W5).
+func go_to(u: Unit, p: &Point) {
+    u.approach(p.x, p.y, 2);
+    u.target(p.x, p.y, true);
+}
+
+// ---------------------------------------------------------------------
+// Scoring: arrays (`[e; N]` and `[a, b, …]`), `for` over a range and
+// over an array, `continue`, `break`, struct literals, `let` without a
+// value assigned on every path (S10).
+
+let mut scores = [0; 4];
+let mut weakest = Reading {
+    at: Point { x: 0, y: 0 },
+    health: Health::Good,
+    score: 101,
+};
+let mut seen = 0;
+for i in 0..@links do {
+    let b = getlink(i);
+    if b.sensor(@dead) then { continue; }
+    let max = b.sensor(@maxHealth);
+    let fraction: number;
+    if max > 0 then {
+        fraction = clamp01(b.sensor(@health) / max);
+    } else {
+        fraction = 1;
+    }
+    let score = floor(fraction * 100);
+    if seen < bars then { scores[seen] = score; }
+    if score < weakest.score then {
+        weakest = Reading {
+            at: Point { x: b.sensor(@x), y: b.sensor(@y) },
+            health: classify(fraction, warn_at, critical_at),
+            score: score,
+        };
+    }
+    seen += 1;
+    if seen >= 16 then { break; }
+}
+sort(&mut scores);
+
+// ---------------------------------------------------------------------
+// Drawing: a bar chart with the draw functions, then `drawflush`.
+// Operators: `**`, `%`, bitwise `&`, `|`, `^`, `~`, shifts.
+
+let colors = [@copper, @lead, @titanium, @thorium];   // content constants
+draw_clear(0, 0, 0);
+let mut k = 0;
+for s in scores do {
+    let shade = (full & mask) >> 4 | k << 2 ^ 1;
+    match colors[k] {
+        @copper => draw_color(255, 160, 60, 255),
+        @titanium => draw_color(140, 140, 255, 255),
+        _ => draw_color(shade, shade, ~(-shade - 1), 255),
+    }
+    draw_rect(8 + k * 20, 8, 16, s * 0.6);
+    draw_line_rect(8 + k * 20, 8, 16, 60);
+    k += 1;
+}
+draw_stroke(2);
+draw_line(4, 4, 92, 4);
+draw_poly(80, 80, 6, 6, @time / 10 % 360);
+draw_triangle(4, 90, 12, 90, 8, 90 + 2 ** 3);
+screen.drawflush();
+
+// ---------------------------------------------------------------------
+// Units: `ubind … as u release { } else { }`, a `bool` from `within`,
+// a function given the bound unit, and a `Unit` that may be `null` (S19).
+
+let mut helper: Unit = null;
+ubind @poly as u release {
+    helper = u;
+    if weakest.health != Health::Good then {
+        if not u.within(weakest.at.x, weakest.at.y, 3) then {
+            go_to(u, &weakest.at);
+        }
+    } else {
+        u.move(@thisx, @thisy);
+    }
+} else {
+    print("[no poly]\n");
+}
+
+// `repeat … until` runs at least once.
+let mut tries = 0;
+repeat {
+    tries += 1;
+} until tries * tries > 10;
+
+// A block expression with statements and a final value.
+let spread = {
+    let mut lo = scores[3];
+    let mut hi = scores[0];
+    if lo > hi then { swap(&mut lo, &mut hi); }
+    max(hi - lo, 0)
+};
+
+// ---------------------------------------------------------------------
+// Report: strings with escapes (D3), `print` of every kind of value,
+// `and`/`or`/`not`, comparisons, and a `Building` method.
+
+print("Base \"monitor\"\\tour\n");
+print("weakest: ");
+print(label(weakest.health));
+print(" (");
+print(grade(weakest.score));
+print(", ");
+print(digits(weakest.score));
+print(" digits)\nspread: ");
+print(spread);
+print("  dist: ");
+print(floor(distance(&weakest.at, @thisx, @thisy)));
+print("\nhelper: ");
+print(helper != null and not (tries == 0 or seen < 0));
+print("\n");
+display.printflush();
