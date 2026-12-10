@@ -71,16 +71,17 @@ The size report lists the resources each needs.
 
 ## V8. Optimizing under the 1,000-instruction limit
 
-**Decision.** The optimizer aims at fewer instructions executed. Code size is held back in two places:
+**Decision.** The optimizer's only objective is fewer instructions executed (DOCS §8.1). Code size is a hard limit, not a goal: a trade of size for speed (inlining, unrolling, duplication) is taken whenever it lowers the dynamic count and the program still fits in 1,000 instructions. Past the limit, the trades that buy the least speed per instruction are given up first; code generation fails with the size report (CODEGEN.md G6) only when the program doesn't fit even without them.
 
-- inlining has a size rule (`worth_inlining`, CALLS.md C2): inline only when the copies cost no more than the calls;
-- code generation fails with the size report when the program exceeds 1,000 instructions (CODEGEN.md G6).
+v1 never trades speed for size on its own: speed is given up only to fit.
 
-v1 never trades speed for size on its own.
+**Why.** Instruction capacity is fixed per processor, but a program that fits gains nothing from being smaller, while every executed instruction costs time on every run. The report shows where the size goes, function by function, inlining included, so the programmer can still mark functions, split the program across processors, or use memory instead of scalarized arrays.
 
-**Why.** A silent trade would change how fast the program runs in a way the programmer can't see. The report shows where the size goes, function by function, inlining included. The programmer can then mark functions, split the program across processors, or use memory instead of scalarized arrays.
+**Built.** `compile_program` compiles at speed levels, fastest first, and keeps the first program that fits: every non-recursive function inlined (CALLS.md C2) with an unrolling and duplication budget of 4,000, 1,500, 500, 150 and 0 IR instructions (OPTIMIZE.md O12, O13), then the size-neutral inlining rule. Code generation then chooses the loop layout by its estimate (CODEGEN.md G4) and spends the room left on tail duplication (G10). `--no-speed-trades` compiles at the last level only. `bench/bench.py` measures each change on the instructions executed in the emulator.
 
-**Later.** An option that, past the limit, undoes inlining and picks smaller storage strategies, reporting each choice.
+**Built since.** Past the limit, code generation runs again with each run of equal stores to consecutive elements, such as an array's initialization, written as a loop (4 lines for memory, 6 for keyed storage, instead of one per element). The report says how many became loops. Below the limit they stay unrolled.
+
+**Later.** Past the limit, also pick smaller storage strategies, reporting each choice.
 
 ---
 
@@ -95,4 +96,4 @@ v1 never trades speed for size on its own.
 | V5 | Fixed-size arrays  | Variables, memory or keyed, chosen by cost                           |
 | V6 | Keyed arrays       | A category's size; integer keys, range-checked                       |
 | V7 | Verification       | Differential testing at every stage; Lean later                      |
-| V8 | Instruction limit  | Inlining size rule; error with a report past 1,000                   |
+| V8 | Instruction limit  | Minimize executed instructions; speed levels, fastest that fits; report past 1,000 |

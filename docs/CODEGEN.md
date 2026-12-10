@@ -1,6 +1,6 @@
 # Code Generation
 
-This document specifies how Mist turns the IR into MLOG text (DOCS §7.1 steps 10–12, §7.4; TODO §9). It comes after storage selection (STORAGE.md) and call planning (CALLS.md): every array has a layout, every value has a name (STORAGE.md M7), every function has a strategy, and every re-entering call has its `save` and `restore`. Nothing optimizes after this point.
+This document specifies how Mist turns the IR into MLOG text (DOCS §7.1 steps 10–12, §7.4; TODO §9). It comes after storage selection (STORAGE.md) and call planning (CALLS.md): every array has a layout, every value has a name (STORAGE.md M7), every function has a strategy, and every re-entering call has its `save` and `restore`. The emitted MLOG is then optimized once more, line by line (§6.1, G10).
 
 ---
 
@@ -33,7 +33,9 @@ An element reference (`elemref`) is never an operand of an MLOG instruction: a `
 DOCS §5.5 records that a literal MLOG can't parse silently becomes a variable name that reads as `null`. So only two forms are emitted:
 
 - an integer of magnitude at most 2⁵³, written in digits, and
-- any other finite number in plain decimal notation, shortest round-trip, no exponent (`0.1`, `2.5`).
+- any other finite number in plain decimal notation, no exponent (`0.1`, `2.5`), spelled so that **the game** reads it back as exactly that number (`mist.numbers.spell`).
+
+The game's reader (Arc's `Strings.parseDouble`) is not correctly rounded: it computes `(whole·10^k + dec) / 10^k` with longs and ignores fractional digits past the 18th, so about one in six shortest round-trip decimals reads back one ulp off (`0.9452706955539223` reads as `…224`). `spell` tries the shortest form, then 1 to 40 significant digits, each with the game's reader ported verbatim (`mist.numbers.game_value`, checked against the Java code). Folding never produces a constant with no such spelling (`mist.opt.fold.number`), and a number literal in the source means what the game reads for it (`literal_value`), so the compiler computes with what the processor holds. The emulator reads literals the same way.
 
 A constant of magnitude 2⁶³ or more (as `1e20` is) is **rejected**, naming the constant: in digits it can't be read as a number (DOCS §5.5's own example, −2⁶³, isn't), and an exponent form is unconfirmed. Folding can produce one; as built, such a program fails to compile with that error, until the in-game test of §9.1 settles which forms MLOG reads. None of the test programs needs one.
 
@@ -107,6 +109,9 @@ The offset or key is read when the `load` or `store` runs, as the interpreter mo
 - The entry function comes first, at line 0, then the other functions in order. **Only functions reachable from the entry in the call graph are emitted** and counted: a function that is never called, or only called by one that never is, emits nothing (CALLS.md §3 leaves its removal to code generation). Within a function, blocks are laid out in reverse postorder of the control-flow graph.
 - `jump b(args)` emits the copies of its edge (§6) and then `jump <b> always`, left out when `b` is the next block laid out.
 - `branch cmp x, y ? b1 : b2` emits `jump <b1> cmp x y`, then the `otherwise` edge as for `jump`. An edge that needs copies gets its own few lines: when only `b1`'s edge has copies, the condition is negated so that the copies are on the fall-through side; when both have, the `then` edge jumps to its copies, placed after the `otherwise` edge's jump.
+- **A loop's test is copied to its bottom.** On a back edge that would emit `jump <header> always`, the header's instructions and its test are emitted in its place, jumping back into the loop when the test holds and on to the exit otherwise. Each pass then runs one jump instead of two, for a few more lines, as the header itself stays: the first test, and a loop that runs zero times, are unchanged. The copy runs after the edge's copies, exactly as the header would, once, so `break`, `continue` (which jump to the header or to the update before it) and nested loops behave as before. A header of at most 16 instructions is copied when the edge back into the loop needs no copies and the header neither calls a function nor binds a unit (the emitter tracks return labels and the bound unit along the code); a test that reads the world or calls `rand` is copied too, since the copy runs in place of the header, as often. The copy is emitted with no unit known to be bound, as the header is. **Both layouts are generated**, tests at the bottom and at the top, and the one whose estimated executed count (§9.2) is lower is kept among those that fit; on a tie, the test at the top, since tail duplication (G10) has then saved the same jumps. A test split over several branches (`while a and b`), for example, gains nothing at the bottom.
+- A jump that is emitted anyway, into a block with no instructions that only branches on a condition settled where the jump leaves (OPTIMIZE.md O9), goes straight to the side that branch takes when that side needs no copies. The IR keeps such a block when its parameters are used further on; in MLOG they are only the copies on the edge. A fall-through stays one, since jumping past the branch would add a line and run as many. When the branch tests one of the block's own parameters, it is settled when the ranges of what the edge passes decide it (OPTIMIZE.md O10): entering `while x > 0` with `x = i` and `i ≥ 1` proved skips the test. `equal` and `notEqual` are never settled this way, for their tolerance.
+- **A chain of `==` tests becomes one `read @counter`** on build 160 (`dispatch_chain`). At least three tests of one value against distinct integer constants, each later test alone in a block reached only from the previous one's miss: a `match`, or an `if` chain. The value must be proved an integer in `0..255` (O10), since `read` truncates its index and a fraction would pick a wrong arm. The string holds one character per value up to the range's top, the line of each case's arm, or of the default for values no case names: `read @counter "<lines>" x` jumps there in one instruction. Out of range, `ReadI` gives NaN and execution would fall through; the proved range rules that out, so the line ends its block. Characters outside printable ASCII, `"`, `\` and `{` are written as `\uXXXX`. The tests of the chain then emit nothing. A program with a dispatch gets the build guard of G9.
 - `end` emits `end`.
 - `unreachable` emits nothing.
 
@@ -127,6 +132,7 @@ set <dest k> _r<k>                ; for each scalar result
 - **A tail call** (CALLS.md C4) copies the arguments, then `set _ret<g> _ret<f>` and `jump <g> always`. Nothing after it in the block is emitted: the block returns exactly the call's results, which `g` leaves in `_r<k>` for `f`'s caller.
 - **A function's entry** is its first block's label. Its parameters are its own names, so the callee needs no code to receive them.
 - **`return x…`** emits `set _r<k> x` for each scalar and `set @counter _ret<n>`.
+- **Returns on the stack.** A function that uses a memory stack (CALLS.md C5) keeps its return address there instead of in `_ret<n>`. A call pushes the line after its jump, `write <line> cell1 _sp` and `op add _sp _sp 1`, then jumps; `return` pops it with `op sub _sp _sp 1` and `read @counter cell1 _sp`. The function's own `save`s then push no return address. Around a recursive call that is two instructions fewer: the `set _ret<n>`, and the `set @counter`, which the pop replaces, against the push and pop of `_ret<n>` that are gone. The `save` before the call counted the pushed address in its slots, so its check covers it; a call with no `save` before it, from outside the recursion, checks for one slot itself. A tail call between the two conventions moves the address across: popped into `_ret<g>`, or pushed from `_ret<f>`. The keyed stack keeps `_ret<n>`: `read @counter` can't read a keyed name.
 
 ---
 
@@ -147,7 +153,7 @@ and `restore` the reverse, `op sub _sp _sp 1` then `read`, last value first.
 
 **Keyed stack**: each `write` and `read` goes through `@this`, with its key made by `lookup <category> _t0 _sp` and `sensor _t0 _t0 @name`.
 
-The overflow check is the one jump before each `save`. No depth bound is proved yet (CALLS.md §6).
+The overflow check is the one jump before each `save`, left out when the depth is proved bounded (CALLS.md §6), or when a `save` of at least as many slots dominates it in the same function, which `mist.calls.bound.covered_saves` checks: saves and restores pair up around each call, so `_sp` is the same at both, and the first check already showed room.
 
 ---
 
@@ -158,6 +164,23 @@ The overflow check is the one jump before each `save`. No depth bound is proved 
 **Temporaries** (`_t<k>`) live only within the code of one IR instruction, or one parallel copy. No call happens inside one, so every function can use the same few.
 
 ---
+
+### 6.1 Optimizing the MLOG
+
+**Decision G10: the emitted lines are optimized before labels are resolved** (`mist.codegen.post`). Each rewrite keeps what the program does (a merged `wait` up to tick rounding, below) and runs no more instructions on any path (DOCS §8.1). They repeat until none applies:
+
+- **Constants.** `op` on two number constants becomes `set` when the result is an integer of at most 2⁵³ (whose literal reads back exactly, OPTIMIZE.md §2); a conditional `jump` on two number constants becomes `jump … always` or goes.
+- **Unreachable lines** go: those no path from line 0 reaches. A `set @counter x` goes only to a return address when every such `x` is set only by return-address lines; otherwise, as for an `@counter` table, it may go anywhere. The declarations placed after the program (G7) stay: they are there to be named.
+- **Copy propagation** within a straight run of lines: after `set t x`, with `t` a generated variable and `x` a constant or a generated variable, a read of `t` reads `x` until either is written. A built-in such as `@tick` is never propagated: it may change between lines.
+- **Dead lines**: a `set` or `op` (or `lookup`, `select`, `packcolor`) whose generated variable no path reads before it is written again. Liveness follows every jump, `end` and the last line to line 0, and a line that writes `@counter` to the places above. Generated variables are only read by the lines that name them (STORAGE.md §7): no keyed `read` reaches them.
+- **Fusion**: a line that writes `A`, then, within the next 8 lines of the same straight run, `set X A`, with nothing in between reading or writing `A` or `X`, and `A` dead after: the line writes `X` itself and the `set` goes. `op add _v2 _a0_0 1` then `set _a0_0 _v2` becomes `op add _a0_0 _a0_0 1`; `t = a + b; a = b; b = t` takes three lines instead of four.
+- **Built-ins read in place**: `set t @b` right before the one line that reads `t`, once, after which `t` is dead: that line reads `@b`, and the `set` goes. `set _v0 @links` then `op mul _v0 _v0 50` becomes `op mul _v0 @links 50`. Only the very next line: a built-in may change between any two lines, and the merged read observes it one line later, which the program can't tell from the original.
+- **Print merging.** Adjacent `print`s of constants in a straight run become one `print` of their text, number constants written as `print` writes them. On build 160 (the build guard of G9; `format` is build-gated, research/OPTIMIZER-RESEARCH.md §1.2), a straight run of `print`s, with only lines that write variables between them, becomes one `print` of a template, `{0}` where each value was printed, and a `format` of each value in its place: `print "links={0} half={0}"`, then `format _v0`, `op div _v1 _v0 2`, `format _v1`. `format` fills the placeholder with the lowest number, first occurrence first, so the values land in order. Only when no printed text can hold a placeholder (no string constant printed contains `{`, and no `str` value is printed: numbers, content and `null` can't) and the text buffer is proved to stay under its 400 characters through the run: an upper bound on its length before each line, from the constants and 64 for each value, along every path since the last `printflush`. `print` stops at 400 characters and `format` doesn't, so near the limit the two would differ.
+- **Wait merging.** Adjacent `wait`s of constant times that no jump enters between become one `wait` of their total, a time of 0 or less counting as 0 (such a `wait` still yields one tick). The game counts a `wait` in whole ticks, rounding each up (`LExecutor.WaitI`), so the merged wait is shorter by less than a tick for each wait merged, never longer. The world model (`mist.world`) logs waits with nothing logged between them as one wait of their total, so the reference run and the emulated MLOG agree either way.
+- **Jumps**: a jump to a `jump … always` goes to its target; a jump to the next line goes; `jump A if c` right before `jump B always` and `A:` becomes `jump B if not c`.
+- **Tail duplication**: `jump L always` is replaced by a copy of the lines at `L`, up to 12, ending with their own unconditional jump, `end`, `stop` or return. The copy runs the same lines and saves the jump each time. When no such line comes within 12 and some jump in between leaves the copied lines, the copy ends with `jump` to the line after them: the same count when it falls through, one fewer whenever it leaves early. Copies cost lines, so they are made while the program fits, those executed most often first (by the estimate of §9.2).
+
+The size report's spans are kept by marker labels, so lines added or removed are counted in their function.
 
 ## 7. Size and the instruction limit
 
@@ -176,6 +199,8 @@ Inlining records `Program.inlined`: for each inlined function, its call sites an
 Every name in `StorageInfo.declared` (STORAGE.md M5, and the keyed stack of CALLS.md C6) is declared with `draw triangle`, six names each.
 
 **Decision G7: declarations come first by default.** Until STORAGE.md §8.3 confirms that an instruction that never runs still declares its names, the declarations run at the start of the program, before line 0 of the entry function. They run on the first run only, behind a `_decl` guard (MINDUSTRY.md §6): later runs would draw the previous run's values. An option, `declare_unreached`, puts them after the program's last instruction instead, where they never run.
+
+**Decision G9: a build guard before what only build 160 runs right.** A program relies on memory that keeps objects or `null` (STORAGE.md §8.4) when it has a spanned array (§5.4), an array in memory that memory holding numbers only would have refused (strings, units, buildings, or numbers that may be `null`), or a stack in memory for such values (CALLS.md C6). Its first-run block starts with `jump <here> notEqual @blockCount <n>`, `n` being the size of the target version's `block` table (research/MINDCODE-TECHNIQUES.md A10): on another build the processor waits there instead of running wrong. The block then writes each spanned array's table, and runs once, behind `_decl`, whether or not there are declarations. Programs whose memory holds only what any build keeps get no guard. Keyed arrays rely on the `lookup` order too, and could take the same guard; they don't yet. Whether `@blockCount` tells build 160 from earlier builds with that many blocks is in STORAGE.md §8.7.
 
 A content name with a dash (`phase-fabric`) is written as it is (STORAGE.md §8.2). It isn't a valid name for the instruction layer's `Var`, so declarations use an operand of their own that accepts content names; a constant key is a string literal and needs nothing special.
 
@@ -200,7 +225,8 @@ The emulator's arithmetic is the interpreter's (`mist.ir.interp.evaluate`), so t
 
 - The tests run every program of the behavior and IR suites through all six storage setups (the five of STORAGE.md's tests and a `--stack bank1` setup with memory keeping `null`) and compare the emulator with the reference run. Breaking the parallel copy, the order of a `restore` or one branch condition makes them fail.
 - A `copy_array` from an array into itself can't arise, because the checker doesn't let a sub-array be moved out of an array. Code generation asserts it.
-- The `mist` command runs the whole pipeline (`mist.compiler.compile_source`): `mist file.mist [-o out.mlog] [--memory cell1 …] [--stack bank1] [--memory-keeps-null] [--declare-unreached] [--report]`.
+- The `mist` command runs the whole pipeline (`mist.compiler.compile_source`): `mist file.mist [-o out.mlog] [--memory cell1 …] [--stack bank1] [--memory-keeps-null] [--declare-unreached] [--no-speed-trades] [--report]`. It compiles at the fastest speed level that fits (DECISIONS.md V8).
+- `bench/bench.py` compiles the examples and the programs in `bench/`, runs them in the emulator, and prints each one's lines and instructions executed, checked against the reference interpreter; `--compare FILE` shows the change from a saved run, `--size` compiles without speed trades.
 - The report lists lines per function and inlining, then the resources: memory blocks for arrays, content categories for keyed arrays, keyed names declared, and where the stack is and how many slots it has.
 - A test runs each program twice in the emulator without resetting variables, as MLOG starts over at `end`, and requires the second run to print what the first did: `_sp` is back at 0 and nothing else carries over.
 - String literals use the escapes `\"`, `\\` and `\n`, which GRAMMAR.md D3 records as confirmed in game.
@@ -215,10 +241,12 @@ The emulator's arithmetic is the interpreter's (`mist.ir.interp.evaluate`), so t
 | G1 | Labels                | Instructions refer to labels, all resolved to line numbers; none emitted     |
 | G2 | Operands              | `bool` as 1/0, enums as index, plain-decimal number literals, large ones rejected |
 | G3 | Instructions          | A fixed MLOG sequence per IR instruction; `slot`/`address`/`key` emit nothing |
-| G4 | Layout                | Entry function first, only reachable functions, blocks in reverse postorder, fall-through jumps left out |
+| G4 | Layout                | Entry function first, only reachable functions, blocks in reverse postorder, fall-through jumps left out, loop tests copied to the bottom when the estimate says that runs fewer instructions |
 | G5 | Copies                | Parallel copies, cycles broken through a temporary; temporaries per instruction |
 | G6 | Size                  | Lines counted; over 1,000 is an error listing functions and inlining         |
 | G7 | Declarations          | `draw triangle` at the start until STORAGE.md §8.3 is confirmed, first run only |
 | G8 | Final `end`           | Left out, jumps to it go to line 0, unless something already jumps to line 0 |
+| G9 | Build guard           | `@blockCount` checked on the first run of a program that relies on memory keeping objects or `null`, before spanned tables are written |
+| G10 | MLOG optimization    | Constants, unreachable and dead lines, copy propagation, built-ins in place, fusion, print merging (`format` on build 160), wait merging, jump threading and inversion, tail duplication within the limit |
 
 Printing a `bool` as `1`/`0` and an enum as its index is how MLOG prints them; IR.md I2 leaves the choice to TODO §10, which may lower `print` differently. v1 has no `printflush` either (TODO §10), so in the game the text buffer a program prints into is never shown.

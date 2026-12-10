@@ -1,6 +1,7 @@
 """Code generation (CODEGEN.md)."""
 
 import re
+from dataclasses import replace
 
 import pytest
 from test_behavior import PROGRAMS
@@ -8,19 +9,31 @@ from test_ir import VALID
 from test_storage import CONFIGS
 
 from mist.calls import plan_calls, prepare_calls
-from mist.codegen import LIMIT, CodegenError, emulate, generate
+from mist.codegen import LIMIT, CodegenError, Output, emulate
+from mist.codegen import generate as generate_mlog
 from mist.codegen.emit import _Emitter
+from mist.compiler import compile_source
 from mist.instructions.operands import Var
 from mist.ir import lower_source
 from mist.ir.interp import run
-from mist.ir.nodes import Mindustry, Program, Symbol
+from mist.ir.nodes import Array, Block, Mindustry, Program, Symbol
 from mist.opt import optimize
 from mist.semantics.types import NUMBER
-from mist.storage import Options, select_storage
+from mist.storage import Options, StorageError, select_storage
 from mist.storage.names import name_values
 
 STACK = (Options(memory=("cell1",), memory_keeps_null=True), "bank1")
 SETUPS = [(o, None) for o in CONFIGS] + [STACK]
+
+
+def arrays(blocks: list[Block]) -> list[Array]:
+    """The arrays that ``blocks``' instructions access."""
+    return [
+        a
+        for b in blocks
+        for i in b.instrs
+        if isinstance(a := getattr(i, "array", None), Array)
+    ]
 
 
 def planned(source: str, options: Options | None = None, stack=None) -> Program:
@@ -51,9 +64,26 @@ def builtins(program: Program) -> dict[str, object]:
     return found
 
 
-def restarts(program: Program) -> bool:
-    """Whether a jump to line 0 starts a new run in ``program``'s MLOG."""
-    return generate(program, check_limit=False).restarts_at_zero
+_RESTARTS: dict[str, bool] = {}
+"""Whether each recently generated text restarts at line 0, so that
+emulating it doesn't generate the program again."""
+
+
+def generate(program: Program, *args, **kwargs) -> Output:
+    """``mist.codegen.generate``, remembering ``restarts_at_zero`` by text."""
+    output = generate_mlog(program, *args, **kwargs)
+    if len(_RESTARTS) > 256:
+        _RESTARTS.clear()
+    _RESTARTS[output.text] = output.restarts_at_zero
+    return output
+
+
+def restarts(program: Program, text: str | None = None) -> bool:
+    """Whether a jump to line 0 starts a new run in ``program``'s MLOG,
+    ``text`` if given."""
+    if text is not None and text in _RESTARTS:
+        return _RESTARTS[text]
+    return generate_mlog(program, check_limit=False).restarts_at_zero
 
 
 def emulated(program: Program, text: str, runs: int = 1, block: str | None = None):
@@ -64,9 +94,36 @@ def emulated(program: Program, text: str, runs: int = 1, block: str | None = Non
         content=program.storage.content,
         builtins=builtins(program),
         keeps_null=program.storage.keeps_null,
-        restarts_at_zero=restarts(program),
+        restarts_at_zero=restarts(program, text),
         block=block,
     )
+
+
+def executed_lines(program: Program, text: str) -> dict[str, int]:
+    """How many times lines starting with each two words ran, such as
+    ``"op rand"``: the dynamic count (DOCS §8.1)."""
+    from collections import Counter
+
+    from mist.codegen.emulate import Emulator
+
+    assert program.storage is not None
+    em = Emulator(
+        text,
+        content=program.storage.content,
+        builtins=builtins(program),
+        keeps_null=program.storage.keeps_null,
+        restarts_at_zero=restarts(program, text),
+    )
+    counts: Counter[str] = Counter()
+    run_line = em.execute
+
+    def counted(t: list[str]):
+        counts[" ".join(t[:2])] += 1
+        return run_line(t)
+
+    em.execute = counted  # type: ignore[method-assign]
+    em.run()
+    return counts
 
 
 def reference(program: Program, block: str | None = None):
@@ -75,10 +132,13 @@ def reference(program: Program, block: str | None = None):
 
 
 def same(got, ref) -> bool:
+    """Whether the emulated run matches the reference. Printed text is
+    compared as a whole: merged prints (CODEGEN.md G10) split it otherwise."""
+    a, b = "".join(got.printed), "".join(ref.printed)
     if ref.ending != "timeout":
-        return got == ref
-    n = min(len(got.printed), len(ref.printed))
-    return got.printed[:n] == ref.printed[:n]
+        return a == b and (got.ending, got.log) == (ref.ending, ref.log)
+    n = min(len(a), len(b))
+    return a[:n] == b[:n]
 
 
 @pytest.mark.parametrize("setup", range(len(SETUPS)))
@@ -129,9 +189,90 @@ FIB = (
 def test_fib_with_a_memory_stack():
     program = planned(FIB, *STACK)
     text = generate(program).text
-    assert "write _ret1 bank1 _sp" in text
-    assert "set @counter _ret1" in text
+    # Returns live on the memory stack (CALLS.md C5): a call pushes its
+    # return line, and fib returns by reading it into @counter.
+    assert re.search(r"^write \d+ bank1 _sp$", text, re.MULTILINE)
+    assert "read @counter bank1 _sp" in text
+    assert "_ret1" not in text
     assert emulated(program, text).printed == ["55"]
+
+
+@pytest.mark.parametrize(
+    "source, printed",
+    [
+        (
+            (
+                "func g(a: &mut number) -> number { *a = 9; 0 } "
+                "func f(a: &mut number, b: number) { *a += b; } "
+                "let mut x = 1; f(&mut x, g(&mut x)); print(x);"
+            ),
+            ["9"],
+        ),
+        (
+            (
+                "func f(a: &number, b: number) -> number { *a + b } "
+                "let mut x = 1; print(f(&x, { x = 5; 0 }));"
+            ),
+            ["5"],
+        ),
+        (
+            (
+                "func f(a: &mut number, b: number) { *a += 1; } "
+                "let mut a = [0, 0]; f(&mut a[1], { a[1] = 5; 0 }); print(a[1]);"
+            ),
+            ["6"],
+        ),
+    ],
+)
+def test_borrow_sees_later_argument_writes(source, printed):
+    # Copy-in happens after every argument is evaluated (DOCS.md §7.3). The
+    # expected output is literal: comparing with the IR interpreter can't
+    # catch this, since both come from the same lowering.
+    program = planned(source)
+    assert emulated(program, generate(program).text).printed == printed
+
+
+def test_constant_waits_merge():
+    # A wait of 0 or less still yields a tick, so it counts as 0 (G10).
+    source = (
+        "wait(1); wait(0.5); wait(-2); print(1); let n = rand(3); wait(2); wait(n);"
+    )
+    program = planned(source)
+    text = generate(program).text
+    waits = [line for line in text.splitlines() if line.startswith("wait")]
+    assert waits[0] == "wait 1.5"
+    assert waits[1] == "wait 2"  # a variable wait is never merged
+    assert len(waits) == 3
+    assert same(emulated(program, text), reference(program))
+
+
+def test_waits_in_an_unrolled_loop_become_one():
+    # Unrolling is a speed level of the whole compiler (DECISIONS.md V8).
+    text = compile_source("for i in 0..4 do { wait(0.25); }").text
+    assert [x for x in text.splitlines() if x.startswith("wait")] == ["wait 1"]
+
+
+def test_line_optimizer_reaches_a_fixed_point(monkeypatch):
+    # Copy propagation into a jump can't place `null` there: that must not
+    # count as a change, or the rewrites repeat until the round cap.
+    from mist.codegen import post
+
+    rounds = 0
+    real = post._copy_propagation
+
+    def counted(items):
+        nonlocal rounds
+        rounds += 1
+        return real(items)
+
+    monkeypatch.setattr(post, "_copy_propagation", counted)
+    generate(
+        planned(
+            "let mut b: Building; let mut n = 0; while n < 3 do "
+            "{ if b == null then { b = @this; } n += 1; } print(b != null);"
+        )
+    )
+    assert rounds < 100
 
 
 def test_keyed_stack_overflow_stops():
@@ -147,13 +288,18 @@ def test_keyed_stack_overflow_stops():
 
 
 def test_a_final_end_is_left_out_and_jumps_to_it_restart():
-    program = planned("let x = @tick; if x > 5 then { print(1); } else { print(2); }")
+    # A `jump … always` to the end becomes a copy of `end` (G10); a
+    # conditional jump to it goes to line 0.
+    program = planned("let x = @tick; if x > 5 then { print(1); }")
     output = generate(program)
     lines = output.text.splitlines()
     assert lines[-1] != "end"
     assert output.restarts_at_zero
     assert any(x.startswith("jump 0 ") for x in lines)
-    # @tick stands in as 1: the else branch, then a jump to line 0.
+    # @tick stands in as 1: no print, then a jump to line 0.
+    assert emulated(program, output.text, runs=3).printed == []
+    program = planned("let x = @tick; if x > 5 then { print(1); } else { print(2); }")
+    output = generate(program)
     assert emulated(program, output.text, runs=3).printed == ["2"] * 3
 
 
@@ -256,7 +402,7 @@ def test_fractions_are_plain_decimals():
 
 
 def test_too_large_a_program_reports_functions_and_inlining():
-    body = " ".join(f"print(x * {k} + @tick);" for k in range(300))
+    body = " ".join(f"print(x * {k} + @tick);" for k in range(500))
     calls = " ".join(f"big({k}); helper({k});" for k in range(10))
     program = planned(
         f"func big(x: number) {{ {body} }} func helper(x: number) {{ print(x); }} "
@@ -292,8 +438,13 @@ def test_cli_compiles_a_file(tmp_path, capsys):
         == 0
     )
     text = out.read_text()
-    assert "write _ret1 bank1 _sp" in text
-    assert emulate(text).printed == ["55"]
+    assert "read @counter bank1 _sp" in text
+    # The stack keeps values that might be null: build 160 memory, guarded.
+    assert "notEqual @blockCount" in text
+    from mist.storage.content import load
+
+    content = dict(load("v8").categories)
+    assert emulate(text, content=content).printed == ["55"]
 
 
 def test_cli_reports_errors(tmp_path, capsys):
@@ -303,3 +454,903 @@ def test_cli_reports_errors(tmp_path, capsys):
     source.write_text("print(x);")
     assert main([str(source)]) == 1
     assert "unknown name 'x'" in capsys.readouterr().err
+    source.write_text("let x = 1\nprint(x);")  # a syntax error: no traceback
+    assert main([str(source)]) == 1
+    err = capsys.readouterr().err
+    assert err == "mist: 2:1: expected ';' after the statement, found 'print'\n"
+
+
+FILLS = (
+    "let mut a = [0; 512]; let mut b = [1; 512]; let mut k = [2; 200]; "
+    "let n = floor(@time % 512); let m = floor(@time % 200); "
+    "a[n] = b[511 - n] + 3; b[n] = a[n] * 2; k[m] = a[n]; "
+    "print(a[n] + b[n] + a[m] + b[floor(@time % 9)] + k[m] + k[floor(@time % 8)]);"
+)
+
+
+def test_runs_of_equal_stores_become_loops_only_past_the_limit():
+    options = Options(memory=("bank1", "bank2"), memory_keeps_null=True)
+    program = planned(FILLS, options)
+    unrolled = planned(FILLS, options)
+    from mist.codegen.emit import _generate
+
+    long = _generate(unrolled, False, loop_fills=False)
+    output = generate(program)
+    # Unrolled, the initializations alone take over 1,200 lines. Below the
+    # limit they stay unrolled (DECISIONS.md V8: no silent speed-for-size
+    # trade), so this is only done to fit.
+    assert long.lines > LIMIT
+    assert output.lines < 100
+    assert "3 array initialization(s) as loops, to fit the limit" in output.report()
+    text = output.text
+    assert re.search(
+        r"write [01] bank\d _t0\nop add _t0 _t0 1\njump \d+ lessThanEq _t0 511", text
+    )
+    assert "lookup block _t1 _t0" in text  # the keyed array's loop
+    assert "".join(emulated(program, text).printed) == "".join(
+        emulated(unrolled, long.text).printed
+    )
+
+
+def test_short_runs_and_programs_that_fit_stay_unrolled():
+    program = planned(
+        "let mut a = [0; 100]; a[floor(@time % 100)] = 1; "
+        "print(a[floor(@time % 7)] + a[floor(@time % 5)]);",
+        Options(memory=("bank1",)),
+    )
+    text = generate(program).text
+    assert text.count("write 0 bank1") == 100
+
+
+def test_constant_keyed_arrays_are_initialized_on_the_first_run_only():
+    program = planned(
+        "let t = [3, 1, 4, 1, 5]; let mut m = [0, 0, 0]; "
+        "let i = floor(@time % 5); m[floor(@time % 3)] = t[i]; "
+        "print(t[i] + m[floor(@time % 2)]);"
+    )
+    text = generate(program).text
+    lines = text.splitlines()
+    first_run_ends = lines.index("set _decl 1")
+    t_writes = [
+        n for n, x in enumerate(lines) if re.fullmatch(r"write [3145] @this \S+", x)
+    ]
+    m_writes = [n for n, x in enumerate(lines) if re.fullmatch(r"write 0 @this \S+", x)]
+    assert len(t_writes) == 5 and max(t_writes) < first_run_ends
+    assert len(m_writes) == 3 and min(m_writes) > first_run_ends  # it is written later
+    once = emulated(program, text).printed
+    assert emulated(program, text, runs=3).printed == once * 3
+
+
+def test_rand_is_never_merged_and_bounds_its_index():
+    source = (
+        "let mut a = [0; 5]; for i in 0..3 do { a[floor(rand(5))] += 1; } "
+        "print(rand(2) - rand(2)); print(a[floor(rand(5))]);"
+    )
+    program = planned(source)
+    text = generate(program).text
+    # Each call runs each time, none merged or hoisted (copies of a line,
+    # made to save jumps, may hold more than one).
+    assert executed_lines(program, text)["op rand"] == 3 + 2 + 1
+    assert "greaterThanEq" not in text  # floor(rand(5)) is within 0..4: no check
+    assert "".join(emulated(program, text).printed) == "".join(
+        run(lower_source(source)).printed
+    )
+
+
+def test_rand_takes_one_number():
+    with pytest.raises(ValueError, match="expected a number, found a str"):
+        lower_source('print(rand("x"));')
+
+
+@pytest.mark.parametrize("negate", ["", "not "])
+def test_a_branch_on_a_stored_comparison_tests_the_comparison(negate):
+    source = (
+        "let x = floor(@time % 7); let f = x == 0; "
+        f'if {negate}f then {{ print("a"); }} else {{ print("b"); }}'
+    )
+    program = planned(source)
+    text = generate(program).text
+    assert "op equal" not in text and "op not" not in text
+    assert "".join(emulated(program, text).printed) == "".join(
+        run(lower_source(source)).printed
+    )
+
+
+THREADED = """
+let x = floor(@time % 7);
+let fresh = x == 0;
+let mut n = 0;
+if fresh then { while n < x + 5 do { n += 1; } }
+if fresh then { print("fresh"); } else { print("old"); }
+print(n);
+"""
+
+
+def test_a_condition_already_settled_is_not_tested_again():
+    program = planned(THREADED)
+    text = generate(program).text
+    lines = text.splitlines()
+    # The path through the first `else` goes straight to `print "old"`,
+    # and the loop's exit, where fresh is true, to `print "fresh"`: only
+    # the first test and the one after a loop that ran zero times remain.
+    assert sum(x.startswith("jump") and "equal" in x for x in lines) == 2
+    assert executed_lines(program, text).get("jump", 0) <= 2
+    assert "".join(emulated(program, text).printed) == "".join(
+        run(lower_source(THREADED)).printed
+    )
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "let mut s = 0; for i in 0..5 do { s += rand(1); } print(s);",
+        (
+            "func roll() -> number { rand(6) } "
+            "let mut s = 0; for i in 0..5 do { s += roll(); } print(s);"
+        ),
+    ],
+)
+def test_rand_stays_in_a_loop_that_writes_nothing(source):
+    program = planned(source)
+    text = generate(program).text
+    lines = text.splitlines()
+    loop = next(
+        n for n, x in enumerate(lines) if x.startswith("jump ") and "lessThan" in x
+    )
+    body = int(lines[loop].split()[1])
+    assert lines[body].startswith("op rand")  # in the body, not before the loop
+    # Once per pass: never hoisted, though the first pass may be peeled.
+    assert executed_lines(program, text)["op rand"] == 5
+
+
+def _checked(source: str, options: Options | None = None) -> bool:
+    """Whether the program keeps a bounds check (a jump to the stop)."""
+    text = generate(planned(source, options)).text
+    return "stop" in text
+
+
+SIEVE = """
+let limit = 1023;
+let mut composite = [false; 512];
+let mut p = 3;
+while p * p <= limit do {
+    if not composite[(p - 1) / 2] then {
+        let mut m = p * p;
+        while m <= limit do { composite[(m - 1) / 2] = true; m += 2 * p; }
+    }
+    p += 2;
+}
+let mut count = 1;
+for i in 1..512 do { if not composite[i] then { count += 1; } }
+print(count);
+"""
+
+
+def test_a_nested_sieve_needs_no_bounds_checks():
+    # p * p <= limit bounds p; m <= limit bounds m once the outer loop's
+    # p has settled, so (m - 1) / 2 is within 0..511.
+    options = Options(memory=("bank1",))
+    program = planned(SIEVE, options)
+    text = generate(program).text
+    assert "stop" not in text
+    assert emulated(program, text, block="bank1").printed == ["172"]
+    # One more entry than fits: the check must stay.
+    assert _checked(SIEVE.replace("limit = 1023", "limit = 1025"), options)
+
+
+@pytest.mark.parametrize(
+    ("condition", "size", "checked"),
+    [
+        ("i + 1 < 10", 9, False),  # i <= 8
+        ("i + 1 < 10", 8, True),
+        ("i - 2 <= 5", 8, False),  # i <= 7
+        ("i - 2 <= 5", 7, True),
+        ("12 - i >= 4", 9, False),  # i <= 8
+        ("3 * i < 30", 10, False),  # i < 10
+        ("3 * i < 30", 9, True),
+        ("i * i <= 80", 9, False),  # i <= 8
+        ("i * i <= 81", 9, True),  # i can be 9
+        ("i * i < 81", 9, False),
+    ],
+)
+def test_a_condition_on_an_operation_bounds_its_operand(condition, size, checked):
+    source = (
+        f"let mut a = [0; {size}]; let i = floor(rand(1000)); "
+        f"if {condition} then {{ a[i] = 1; }} print(a[0]);"
+    )
+    assert _checked(source) == checked
+
+
+def test_an_operation_that_can_overflow_bounds_nothing():
+    # y reaches 1e162, so y * y is infinite, so null: and null <= 100 holds.
+    source = (
+        "let mut a = [0; 11]; let x = floor(rand(1e18)); "
+        "let y = x * x * x * x * x * x * x * x * x; "
+        "if y * y <= 100 then { a[y] = 1; } print(a[0]);"
+    )
+    assert _checked(source)
+
+
+def test_a_value_that_can_be_null_is_not_bounded_by_a_comparison():
+    # A sensed value can be null; null * null is 0, which passes.
+    source = (
+        "link b = door1; let mut a = [0; 11]; let x = b.sensor(@x); "
+        "if x * x <= 100 then { a[x] = 1; } "
+        "if x + 1 <= 10 then { a[x] = 2; } print(a[0]);"
+    )
+    text = generate(planned(source)).text
+    assert text.count("stop") >= 1 and text.count("greaterThanEq") >= 2
+
+
+def test_loop_conditions_bound_exactly_what_they_can():
+    # v is tested directly; w grows once from at most 9, so w * w stays
+    # finite and bounds w: neither needs a check.
+    safe = (
+        "let mut a = [0; 10]; let mut v = 1; "
+        "while v <= 9 do { a[v] = 1; v *= 3; } "
+        "let mut w = 1; while w * w <= 81 do { a[w] = 2; w = w * 1e18; } "
+        "print(a[floor(rand(10))]);"
+    )
+    assert not _checked(safe)
+    # u can start near 1e162: u * u overflows to null, which passes
+    # `<= 81`, so a[u] must keep its check.
+    unsafe = (
+        "let mut a = [0; 10]; let x = floor(rand(1e18)); "
+        "let mut u = x * x * x * x * x * x * x * x * x; "
+        "while u * u <= 81 do { a[u] = 2; u += 1; } print(a[floor(rand(10))]);"
+    )
+    assert _checked(unsafe)
+
+
+LOOPS = {
+    "zero passes": (
+        "let n = floor(@time % 7); let mut i = 10; let mut s = 0; "
+        "while i < n do { s += i; i += 1; } print(s); print(i);"
+    ),
+    "counted": "let mut s = 0; for i in 0..floor(@time % 7) + 5 do { s += i; } print(s);",
+    "break": (
+        "let mut i = 0; while i < 100 do { if i * i > floor(@time % 7) + 20 then "
+        "{ break; } i += 1; } print(i);"
+    ),
+    "continue": (
+        "let mut s = 0; for i in 0..floor(@time % 7) + 12 do { "
+        "if i % 3 == 0 then { continue; } s += i; } print(s);"
+    ),
+    "while continue": (
+        "let n = floor(@time % 7) + 10; let mut i = 0; let mut s = 0; while i < n do { "
+        "i += 1; if i % 2 == 0 then { continue; } s += i; } print(s); print(i);"
+    ),
+    "nested": (
+        "let n = floor(@time % 7) + 4; let mut s = 0; let mut i = 0; "
+        "while i < n do { let mut j = i; while j * 2 < n + i do { "
+        "if j == 5 then { break; } s += j; j += 1; } i += 1; } print(s);"
+    ),
+    "test with effects": (
+        "let mut s = 0; let mut k = 0; while rand(10) < 20 and k < 6 do { "
+        "k += 1; s += k; } print(s);"
+    ),
+    "test reads the world": (
+        "let mut k = 0; while @time < 100 and k < 3 do { k += 1; } print(k);"
+    ),
+}
+
+
+@pytest.mark.parametrize("name", LOOPS)
+def test_loop_tests_at_the_bottom_behave_as_at_the_top(name):
+    source = LOOPS[name]
+    program = planned(source)
+    text = generate(program).text
+    assert "".join(emulated(program, text).printed) == "".join(
+        run(lower_source(source)).printed
+    )
+    from mist.codegen.emit import _generate
+
+    flat = _generate(program, False, loop_fills=False, rotate=False).text
+    # Every case may have its test copied to the bottom, those that read
+    # the world or call rand too: the copy runs in place of the header. It
+    # never runs more instructions than the test at the top (where tail
+    # duplication, G10, may already have done the same).
+    ran = sum(executed_lines(program, text).values())
+    assert ran <= sum(executed_lines(program, flat).values())
+
+
+def test_a_loop_test_is_copied_to_the_bottom_of_the_loop():
+    source = "let n = floor(@time % 7) + 5; let mut i = 0; while i < n do { print(i); i += 1; } "
+    lines = generate(planned(source)).text.splitlines()
+    tests = [x for x in lines if x.startswith("jump") and "lessThan" in x]
+    # Once before the first pass, once at the bottom; no jump back up to
+    # the first.
+    assert len(tests) == 2
+    first = lines.index(tests[0])
+    assert f"jump {first} always" not in lines
+
+
+def test_a_long_or_effectful_loop_test_is_copied_too():
+    # Three instructions before the test, and a test that calls rand: both
+    # are copied to the bottom (DOCS §8.1), and run once per test as before.
+    long = "let mut i = 0; while (i * 3 + 1) * 2 - 1 < 99 do { print(i); i += 1; }"
+    effect = "let mut i = 0; while rand(10) + i < 30 do { print(i); i += 1; }"
+    for source in (long, effect):
+        program = planned(source)
+        text = generate(program).text
+        assert not any(
+            x.startswith("jump") and x.endswith("always") for x in text.splitlines()
+        )
+        assert "".join(emulated(program, text).printed) == "".join(
+            run(lower_source(source)).printed
+        )
+    program = planned(effect)
+    counts = executed_lines(program, generate(program).text)
+    assert counts["op rand"] == counts["print _v0"] + 1
+
+
+def test_loop_tests_at_the_bottom_give_way_to_the_limit():
+    from mist.codegen.emit import _generate
+
+    loops = "let n = floor(@time % 7) + 9; " + " ".join(
+        f"let mut i{k} = 0; while i{k} * i{k} < n do {{ i{k} += 1; }}" for k in range(8)
+    )
+
+    def size(program, rotate=True):
+        return _generate(
+            program, False, loop_fills=False, rotate=rotate, post_duplicate=False
+        ).lines
+
+    # Enough prints that the program fits exactly with its tests at the top.
+    # Prints of a variable: constants would merge into one (G10).
+    head = "let x = @time; print(x); print(x); "
+    base = size(planned(head + loops), rotate=False)
+    source = head + "print(x); " * (LIMIT - base) + loops
+    program = planned(source)
+    assert size(program, rotate=False) == LIMIT
+    assert size(program) > LIMIT
+    output = generate(program)
+    assert output.lines <= LIMIT
+    assert "".join(emulated(program, output.text).printed) == "".join(
+        run(lower_source(source)).printed
+    )
+
+
+SPANNED = """
+let n = floor(@time % 7) + 1000;
+let mut a = [0; 1000];
+for i in 0..n - 6 do { a[i] = i * 2; }
+a[999] = 7; a[3] = 5;
+let mut b = [0; 1000];
+for i in 0..1000 do { b[i] = a[i]; }
+b[600] = -1;
+print(a[600] + b[600]); print(a[999]); print(b[3]);
+let mut s = 0;
+for i in 0..1000 do { s += a[i]; }
+print(s);
+print(sum_of(&b));
+func sum_of(c: &Array<number, 1000>) -> number {
+  let mut t = 0; for i in 0..1000 do { t += c[i]; } t
+}
+"""
+
+
+def test_an_array_larger_than_a_bank_spans_banks():
+    from mist.ir.nodes import Spanned
+
+    options = Options(memory=("bank1", "bank2", "bank3", "bank4"))
+    program = planned(SPANNED, options)
+    assert program.storage is not None
+    (first, *_rest) = program.storage.spans
+    assert isinstance(first, Spanned) and first.capacity == 512
+    text = generate(program).text
+    lines = text.splitlines()
+    # On the first run: the build guard, then the table.
+    assert re.fullmatch(r"jump 1 notEqual @blockCount \d+", lines[1])
+    assert any(re.fullmatch(r"write bank\d bank\d \d+", x) for x in lines[2:6])
+    assert "".join(emulated(program, text).printed) == "".join(
+        run(lower_source(SPANNED)).printed
+    )
+
+
+def test_a_spanned_index_out_of_range_stops():
+    source = (
+        "let mut a = [0; 700]; let i = floor(@time % 7) + 699; a[i] = 1; print(a[i]);"
+    )
+    program = planned(source, Options(memory=("bank1", "bank2")))
+    text = generate(program).text
+    assert emulated(program, text).ending == "stop"
+
+
+def test_spanning_needs_memory_that_keeps_objects():
+    source = (
+        "let mut a = [0; 700]; a[floor(@time % 7)] = 1; print(a[floor(@time % 5)]);"
+    )
+    with pytest.raises(StorageError, match="build 160"):
+        planned(source, Options(memory=("bank1", "bank2"), memory_keeps_null=False))
+
+
+def test_a_spanned_table_goes_where_there_is_room():
+    from mist.ir.nodes import Spanned
+
+    source = (
+        "let mut a = [0; {n}]; a[floor(@time % 7)] = 1; print(a[floor(@time % 5)]);"
+    )
+    # 1020 of 1024 numbers: the table fits after the data, in bank2.
+    program = planned(source.format(n=1020), Options(memory=("bank1", "bank2")))
+    assert program.storage is not None
+    (layout,) = program.storage.spans
+    assert isinstance(layout, Spanned)
+    assert (layout.table, layout.table_base) == ("bank2", 1020 - 512)
+    # Too big for two banks and a table.
+    with pytest.raises(StorageError, match="no storage fits"):
+        planned(source.format(n=1024), Options(memory=("bank1", "bank2")))
+    # An unused block takes the table at its head: no add to find a part.
+    options = Options(memory=("bank1", "bank2", "cell1"))
+    program = planned(source.format(n=1020), options)
+    assert program.storage is not None
+    (layout,) = program.storage.spans
+    assert isinstance(layout, Spanned)
+    assert (layout.table, layout.table_base) == ("cell1", 0)
+    text = generate(program).text
+    # The part read straight from the table, at its own value.
+    assert (
+        len(re.findall(r"^op shr (\S+) .*\nread \S+ cell1 \1$", text, re.MULTILINE))
+        == 2
+    )
+    assert emulated(program, text).printed == reference(program).printed
+    # A memory array that needs that block gets it: the table goes back.
+    two = "let mut b = [0; 64]; b[floor(@time % 9)] = 2; print(b[floor(@time % 3)]); "
+    program = planned(two + source.format(n=1020), options)
+    assert program.storage is not None
+    (layout,) = program.storage.spans
+    assert (layout.table, layout.table_base) == ("bank2", 1020 - 512)
+
+
+def test_rows_of_a_spanned_array_are_indexed_and_copied():
+    # 5 rows of 130: 650 numbers over two banks; rows cross the boundary.
+    source = (
+        "let mut a = [" + ", ".join(["[0; 130]"] * 5) + "]; let r = floor(@time % 4); "
+        "for j in 0..130 do { a[r][j] = j; a[4][j] = 2 * j; } "
+        "let mut row = [9; 130]; row[5] = 4; a[3] = row; "
+        "print(a[r][7] + a[3][5] + a[3][129] + a[4][120]);"
+    )
+    program = planned(source, Options(memory=("bank1", "bank2")))
+    assert program.storage is not None and program.storage.spans
+    text = generate(program).text
+    assert "".join(emulated(program, text).printed) == "".join(
+        run(lower_source(source)).printed
+    )
+
+
+PACKED = """
+let n = floor(@time % 7) + 100;
+let mut a = [false; 120];
+let mut b = [true; 60];
+a[3] = true; a[119] = true; b[59] = false;
+for i in 0..n do { if i % 3 == 0 then { a[i] = true; } }
+for i in 0..60 do { b[i] = a[i] and not b[i]; }
+let mut c = [[false; 70]; 2];
+c[1][floor(@time % 7) + 60] = true;
+let mut count = 0;
+for i in 0..120 do { if a[i] then { count += 1; } }
+for i in 0..60 do { if b[i] then { count += 100; } }
+print(count); print(a[3]); print(a[4]); print(b[59]);
+print(c[1][61] or c[0][61]); print(flip(&mut a, 7)); print(a[7]);
+func flip(x: &mut Array<bool, 120>, i: number) -> bool { x[i] = not x[i]; x[i] }
+"""
+
+
+@pytest.mark.parametrize(
+    ("memory", "pack"),
+    [((), True), (("bank1",), True), (("bank1",), False), (("cell1",), False)],
+)
+def test_packed_bools_behave_as_unpacked(memory, pack):
+    source = PACKED.replace(
+        "[[false; 70]; 2]",
+        "[[" + ", ".join(["false"] * 70) + "], [" + ", ".join(["false"] * 70) + "]]",
+    )
+    options = Options(memory=memory, pack=pack)
+    program = planned(source, options)
+    assert program.storage is not None
+    packed = {name for name, _, _ in program.storage.packed}
+    if memory == ("cell1",):
+        # a and c each fit the block category, not both: c, the larger,
+        # is placed first, and a is packed when the layout finds that out
+        # (research/ARRAY-GAP.md D1).
+        assert packed == {"a"}
+    else:
+        assert ("a" in packed) == pack
+    text = generate(program).text
+    expected = run(lower_source(source), mlog_print=True).printed
+    assert emulated(program, text).printed == expected
+
+
+def test_bools_are_packed_where_that_costs_less():
+    source = "let mut a = [false; {n}]; a[floor(@time % 7)] = true; print(a[floor(@time % 5)]);"
+    # Initialized, then used twice: 4 word stores beat 200 element stores.
+    few = planned(source.format(n=200))
+    assert few.storage is not None and few.storage.packed == (("a", 200, 4),)
+    # Used in a loop of 1,000: each access costs more packed.
+    busy = planned(
+        "let mut a = [false; 200]; for k in 0..1000 do { let j = (k * 7) % 200; "
+        "a[j] = not a[j]; } print(a[floor(@time % 5)]);"
+    )
+    assert busy.storage is not None and not busy.storage.packed
+    # --prefer-size: the smaller layout, packed.
+    small = planned(
+        "let mut a = [false; 200]; for k in 0..1000 do { let j = (k * 7) % 200; "
+        "a[j] = not a[j]; } print(a[floor(@time % 5)]);",
+        Options(prefer_size=True),
+    )
+    assert small.storage is not None and small.storage.packed
+    big = planned(source.format(n=2000))
+    assert big.storage is not None
+    assert big.storage.packed == (("a", 2000, 38),)
+    # An initialization becomes one store per word: no read-modify-write.
+    text = generate(big).text
+    assert sum(x.startswith("write") for x in text.splitlines()) <= 38 + 1
+
+
+def test_a_packed_index_out_of_range_stops():
+    source = (
+        "let mut a = [false; 600]; let i = floor(@time % 7) + 599; a[i] = true; "
+        "print(a[floor(@time % 5)]);"
+    )
+    program = planned(source)
+    assert program.storage is not None and program.storage.packed
+    text = generate(program).text
+    assert emulated(program, text).ending == "stop"
+
+
+def test_arrays_copied_whole_or_not_bool_are_not_packed():
+    # 900 elements: past the table fallback too (STORAGE.md §5.7).
+    with pytest.raises(StorageError, match="only bool arrays are packed"):
+        planned(
+            "let mut a = [0; 900]; a[floor(@time % 7)] = 1; print(a[floor(@time % 5)]);"
+        )
+
+
+@pytest.mark.parametrize(
+    ("source", "guarded"),
+    [
+        # Numbers that can't be null: any build's memory keeps them.
+        (
+            "let mut a = [0; 9]; a[floor(@time % 7)] = 1; print(a[floor(@time % 5)]);",
+            False,
+        ),
+        # Strings: only build 160's memory keeps them.
+        (
+            'let mut a = ["x"; 9]; a[floor(@time % 7)] = "y"; print(a[floor(@time % 5)]);',
+            True,
+        ),
+        # A number that may be null (1 / 0 is null).
+        (
+            (
+                "let mut a = [0; 9]; a[floor(@time % 7)] = 1 / floor(@time % 1); "
+                "print(a[floor(@time % 5)]);"
+            ),
+            True,
+        ),
+    ],
+)
+def test_the_build_guard_comes_with_object_memory(source, guarded):
+    program = planned(source, Options(memory=("cell1",)))
+    text = generate(program).text
+    assert ("@blockCount" in text) == guarded
+    assert emulated(program, text).printed == reference(program).printed
+
+
+def test_a_bank_read_before_its_check_does_no_harm():
+    # The bank of a[k] doesn't change in the loop, so it is found before
+    # the loop, ahead of the bounds check that stops the program.
+    source = (
+        "let mut a = [0; 700]; let k = floor(@time % 7) + 5000; "
+        "for j in 0..3 do { a[k] = j; } print(a[floor(@time % 5)]);"
+    )
+    program = planned(source, Options(memory=("bank1", "bank2")))
+    assert reference(program).ending == "stop"
+    text = generate(program).text
+    assert emulated(program, text).ending == "stop"
+
+
+def test_a_head_table_doesnt_cost_a_memory_array_its_base():
+    from mist.ir.nodes import Memory
+
+    # 2,000 numbers fill four banks; the small array would share bank5
+    # with the table at its head, off base 0, so the table goes in bank4.
+    source = (
+        "let mut a = [0; 2000]; let mut b = [0; 50]; "
+        "for k in 0..9 do { a[(k * 211) % 2000] += k; b[(k * 7) % 50] += a[k]; } "
+        "print(a[floor(@time % 7)] + b[floor(@time % 5)]);"
+    )
+    program = planned(source, Options(memory=tuple(f"bank{k}" for k in range(1, 6))))
+    assert program.storage is not None
+    (span,) = program.storage.spans
+    assert span.table_base != 0
+    layouts = [a.layout for a in arrays(program.main.blocks) if a.hint == "b"]
+    assert layouts and all(isinstance(x, Memory) and x.base == 0 for x in layouts)
+    text = generate(program).text
+    assert emulated(program, text).printed == reference(program).printed
+
+
+@pytest.mark.parametrize("index", ["-0.5", "2.5", "0.75", "52.5", "53"])
+def test_a_packed_index_is_truncated(index):
+    # Below 0, the index can't skip ``or i 0``: idiv would give word -1.
+    source = (
+        "let mut a = [false; 120]; a[2] = true; a[53] = true; "
+        f"let i = {index} + floor(@time % 1); a[i + 0] = a[i]; "
+        f"print(a[i]); print(a[0]); print(a[2]); print(a[52]); print(a[53]);"
+    )
+    program = planned(source, Options(pack=True))
+    assert program.storage is not None and program.storage.packed
+    text = generate(program).text
+    assert emulated(program, text).printed == reference(program).printed
+
+
+def test_cells_only_prefer_keyed_to_spanned_unless_size_comes_first():
+    from mist.ir.nodes import Keyed
+
+    source = (
+        "let mut a = [0; 100]; for k in 0..50 do { a[(k * 7) % 100] += k; } "
+        "print(a[floor(@time % 5)]);"
+    )
+    cells = ("cell1", "cell2")
+    fast = planned(source, Options(memory=cells))
+    assert fast.storage is not None and not fast.storage.spans
+    assert any(isinstance(a.layout, Keyed) for a in arrays(fast.main.blocks))
+    small = planned(source, Options(memory=cells, prefer_size=True))
+    assert small.storage is not None and small.storage.spans
+
+
+# Strip-mining loops over spanned and packed arrays (STORAGE.md §5.6).
+
+# Spanned, which the cost model wouldn't pick for 200 numbers in cells.
+CELLS5 = Options(memory=("cell1", "cell2", "cell3", "cell4", "cell5"), prefer="spanned")
+T7 = "floor(@time % 7)"
+
+STRIPPED = {
+    "whole": "let mut a = [1; 200]; let mut s = 0; "
+    "for i in 0..200 do { a[i] = a[i] * 2 + i; s += a[i]; } print(s);",
+    # Starts mid-block and stops mid-block.
+    "unaligned": "let mut a = [1; 200]; let mut s = 0; "
+    "for i in 40..170 do { a[i] += i; } for i in 0..200 do { s += a[i]; } print(s);",
+    # Shorter than one block, inside one block or across a boundary.
+    "short": "let mut a = [1; 200]; let mut s = 0; for i in 60..70 do { a[i] = i; } "
+    "for i in 0..200 do { s += a[i]; } print(s);",
+    # Runs zero times.
+    "empty": "let mut a = [1; 200]; let n = " + T7 + "; let mut s = 0; "
+    "for i in 150..n do { a[i] = 5; } for i in 0..200 do { s += a[i]; } print(s);",
+    # A bound known only at run time, and the counter used after the loop.
+    "bound": "let mut a = [1; 200]; let n = 100 + " + T7 + " * 10; let mut s = 0; "
+    "let mut i = 0; while i < n do { s += a[i]; i += 1; } print(s); print(i);",
+    # Nested, the inner loop split, the outer one carrying a sum.
+    "nested": "let mut a = [0; 200]; let mut s = 0; for r in 0..3 do { "
+    "for i in 0..200 do { a[i] = a[i] + r + i; } s += a[199 - r]; } print(s);",
+    # Left alone: an early exit; a counter that can be negative; step 2.
+    "break": "let mut a = [1; 200]; let mut s = 0; for i in 0..200 do { "
+    "if i == 100 + " + T7 + " then { break; } s += a[i]; } print(s);",
+    "negative": "let mut a = [1; 200]; let mut s = 0; let mut i = " + T7 + " - 3; "
+    "while i < 200 do { s += a[i]; i += 1; } print(s);",
+    "step": "let mut a = [1; 200]; let mut s = 0; let mut i = 0; "
+    "while i < 200 do { s += a[i] + i; i += 2; } print(s);",
+    # Packed: chunks of 53.
+    "packed": "let mut a = [false; 600]; let mut c = 0; "
+    "for i in 0..600 do { a[i] = i % 3 == 0; } "
+    "for i in 7..590 do { if a[i] then { c += i; } } print(c);",
+}
+
+
+@pytest.mark.parametrize("name", list(STRIPPED))
+def test_strip_mining_keeps_behavior(name):
+    from mist.ir.interp import run
+
+    source = STRIPPED[name]
+    options = Options(pack=True) if name == "packed" else CELLS5
+    expected = run(lower_source(source), mlog_print=True).printed
+    for strip in (True, False):
+        program = planned(source, replace(options, strip_mine=strip))
+        text = generate(program).text
+        assert emulated(program, text).printed == expected, strip
+        assert reference(program).printed == expected, strip
+
+
+@pytest.mark.parametrize(
+    ("name", "split"),
+    [("whole", True), ("nested", True), ("packed", True), ("short", True)]
+    + [("break", False), ("negative", False), ("step", False)],
+)
+def test_strip_mining_splits_only_counted_loops(name, split):
+    from mist.ir.nodes import Bank
+
+    source = STRIPPED[name]
+    options = Options(pack=True) if name == "packed" else CELLS5
+    program = planned(source, options)
+    plain = planned(source, replace(options, strip_mine=False))
+
+    def blocks(p):
+        return len(p.main.blocks)
+
+    assert (blocks(program) > blocks(plain)) == split
+    if split and name != "packed":
+        # No bank read is left inside the innermost loops.
+        from mist.opt.dom import Dominators, loops
+
+        inner = loops(Dominators(program.main))[0]
+        assert not any(isinstance(x, Bank) for b in inner.blocks for x in b.instrs)
+
+
+# Experimental tables (STORAGE.md §5.7): arrays past a content category, with
+# no memory, in processor variables found through a @counter table.
+TABLED = {
+    "large": "let mut a = [0; 400]; "
+    "for k in 0..600 do { a[(k * 37) % 400] += k; } "
+    "let mut s = 0; for i in 0..400 do { s += a[i] * (i % 7); } print(s);",
+    # Across a hybrid's keyed prefix and table, both ways.
+    "boundary": "let mut a = [1; 300]; "
+    "for i in 250..280 do { a[i] = i; a[299 - i] = a[i] + 1; } "
+    "let mut s = 0; for i in 0..300 do { s += a[i]; } print(s); print(a[261]);",
+    # A fraction truncates; -0.5 is element 0.
+    "fraction": "let mut a = [0; 300]; for i in 0..300 do { a[i] = i * 2; } "
+    "let z = floor(@time % 1); "
+    "print(a[z + 263.5]); print(a[z - 0.5]); print(a[z + 2.75]); "
+    "print(a[z + 261.9]); print(a[z + 1.5]);",
+    "out of range": "let mut a = [0; 300]; for i in 0..300 do { a[i] = i; } "
+    "print(a[5]); print(a[@time % 1 + 300]); print(1);",
+    "negative": "let mut a = [0; 300]; print(a[@time % 1 - 1]); print(1);",
+    # A grid, indexed by hand.
+    "grid": "let mut g = [0; 600]; "
+    "for y in 0..20 do { for x in 0..30 do { g[y * 30 + x] = x * y; } } "
+    "let r = floor(@time % 20); print(g[r * 30 + 17]); print(g[599]);",
+    # A whole-array copy, element by element.
+    "copy": "let mut a = [0; 300]; for i in 0..300 do { a[i] = i; } "
+    "let mut b = a; b[floor(@time % 300)] = 0 - 1; "
+    "let mut s = 0; for i in 0..300 do { s += b[i]; } print(s); print(b[299]);",
+    "fill": "let mut a = [7; 700]; a[floor(@time % 700)] = 1; "
+    "let mut s = 0; for i in 0..700 do { s += a[i]; } print(s);",
+    "two arrays": "let mut a = [0; 300]; let mut b = [0; 280]; "
+    "for i in 0..280 do { a[i] = i; b[279 - i] = a[i] * 2; } "
+    "print(a[floor(@time % 280)] + b[floor(@time % 3)]); print(b[0]);",
+}
+
+
+@pytest.mark.parametrize("kind", ["full", "hybrid"])
+@pytest.mark.parametrize("name", list(TABLED))
+def test_tables_keep_behavior(name, kind):
+    from mist.ir.interp import run
+
+    source = TABLED[name]
+    expected = run(lower_source(source), mlog_print=True)
+    program = planned(source, Options(tables=kind))
+    output = generate(program)
+    assert output.lines <= LIMIT
+    got = emulated(program, output.text)
+    assert same(got, reference(program))
+    assert got.printed == expected.printed
+
+
+def _layouts(program: Program) -> dict[str, object]:
+    return {
+        a.hint: a.layout
+        for f in [program.main, *program.functions.values()]
+        for a in arrays(f.blocks)
+    }
+
+
+# The default fallback (STORAGE.md §5.7): a hybrid table only for an array
+# nothing else holds, not bool, of 263 to 800 elements.
+FALLBACK = {
+    "number": "let mut a = [0; N]; for i in 0..N do { a[i] = i * 3; } "
+    "print(a[floor(@time % N)] + a[N - 1]);",
+    "string": 'let mut a = [""; N]; for i in 0..N do { a[i] = "x"; } '
+    'a[N - 2] = "y"; print(a[floor(@time % N)]); print(a[N - 2]);',
+}
+
+
+@pytest.mark.parametrize("kind", list(FALLBACK))
+@pytest.mark.parametrize("n", [263, 500, 800])
+def test_a_hybrid_table_is_the_fallback(kind, n):
+    from mist.ir.nodes import Table
+
+    source = FALLBACK[kind].replace("N", str(n))
+    program = planned(source)
+    a = _layouts(program)["a"]
+    assert isinstance(a, Table)
+    assert a.keyed is not None and a.prefix == 262
+    output = generate(program)
+    assert output.lines <= LIMIT
+    assert "@blockCount" in output.text  # select needs build 160 (G9)
+    got = emulated(program, output.text)
+    assert got.printed == run(lower_source(source), mlog_print=True).printed
+
+
+@pytest.mark.parametrize(
+    ("source", "layout"),
+    [
+        # Keyed up to a category's size.
+        (FALLBACK["number"].replace("N", "262"), "Keyed"),
+        # Memory when there is room.
+        (FALLBACK["number"].replace("N", "500"), "Memory"),
+        # bool arrays are packed, not tabled.
+        (
+            (
+                "let mut a = [false; 500]; a[floor(@time % 500)] = true; "
+                "print(a[floor(@time % 7)]);"
+            ),
+            "Packed",
+        ),
+        # Constant indices stay scalar however large.
+        ("let mut a = [0; 600]; a[5] = 1; print(a[5] + a[599]);", "Scalar"),
+    ],
+)
+def test_the_fallback_leaves_other_layouts_alone(source, layout):
+    memory = ("bank1",) if layout == "Memory" else ()
+    program = planned(source, Options(memory=memory))
+    got = _layouts(program)
+    if layout == "Packed":
+        assert program.storage is not None and program.storage.packed
+    elif layout == "Scalar":
+        # Scalar, or folded away altogether: never a table.
+        assert all(type(x).__name__ == "Scalar" for x in got.values())
+    else:
+        assert type(got["a"]).__name__ == layout
+
+
+@pytest.mark.parametrize("options", CONFIGS[:7])
+@pytest.mark.parametrize("source", PROGRAMS + VALID)
+def test_programs_that_compiled_keep_their_layouts(source, options):
+    # No corpus program needs the fallback, so none gets a table.
+    from mist.ir.nodes import Table
+
+    program = planned(source, options)
+    assert not any(isinstance(x, Table) for x in _layouts(program).values())
+
+
+@pytest.mark.parametrize(
+    ("source", "message"),
+    [
+        (FALLBACK["number"].replace("N", "801"), "past 800 lines"),
+        (FALLBACK["string"].replace("N", "2000"), "past 800 lines"),
+    ],
+)
+def test_arrays_past_the_fallback_still_fail(source, message):
+    with pytest.raises(StorageError, match=message):
+        planned(source)
+
+
+def test_no_fallback_without_build_160():
+    with pytest.raises(StorageError, match="needs build 160"):
+        planned(
+            FALLBACK["number"].replace("N", "400"),
+            Options(memory_keeps_null=False),
+        )
+
+
+def test_tables_flag_still_decides():
+    from mist.ir.nodes import Table
+
+    source = FALLBACK["number"].replace("N", "400")
+    full = _layouts(planned(source, Options(tables="full")))["a"]
+    assert isinstance(full, Table) and full.prefix == 0
+    # With --tables, a table is a candidate even where keyed storage fits.
+    small = FALLBACK["number"].replace("N", "200")
+    forced = _layouts(planned(small, Options(tables="full", prefer="table")))["a"]
+    assert isinstance(forced, Table)
+    assert type(_layouts(planned(small))["a"]).__name__ == "Keyed"
+
+
+@pytest.mark.parametrize(("kind", "keyed"), [("full", None), ("hybrid", "block")])
+def test_tables_take_only_what_nothing_else_holds(kind, keyed):
+    from mist.ir.nodes import Keyed, Table
+
+    # The small array stays keyed; the hybrid keys what is left free.
+    program = planned(
+        "let mut a = [0; 400]; let mut b = [0; 20]; "
+        "a[floor(@time % 400)] = 1; b[floor(@time % 20)] = 2; "
+        "print(a[floor(@time % 3)] + b[floor(@time % 5)]);",
+        Options(tables=kind),
+    )
+    layouts = {a.hint: a.layout for a in arrays(program.main.blocks)}
+    a, b = layouts["a"], layouts["b"]
+    assert isinstance(b, Keyed)
+    assert isinstance(a, Table)
+    if keyed is None:
+        assert a.keyed is None and a.prefix == 0
+    else:
+        assert a.keyed is not None and a.keyed != b.category
+        assert a.prefix > 0 and a.prefix % 2 == 0
