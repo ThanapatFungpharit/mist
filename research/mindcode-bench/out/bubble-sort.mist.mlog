@@ -101,25 +101,25 @@ op add _v0 _v0 12345
 op mod _v0 _v0 1000
 write _v0 @this "thorium-wall"
 set _v0 0
-jump 967 lessThan _v0 23
+jump 954 lessThan _v0 23
 set _v0 0
-jump 935 lessThan _v0 22
+jump 912 lessThan _v0 22
 set _v0 0
-jump 903 lessThan _v0 21
+jump 870 lessThan _v0 21
 set _v0 0
-jump 871 lessThan _v0 20
+jump 828 lessThan _v0 20
 set _v0 0
-jump 839 lessThan _v0 19
+jump 796 lessThan _v0 19
 set _v0 0
-jump 807 lessThan _v0 18
+jump 764 lessThan _v0 18
 set _v0 0
-jump 775 lessThan _v0 17
+jump 732 lessThan _v0 17
 set _v0 0
-jump 733 lessThan _v0 16
+jump 700 lessThan _v0 16
 set _v0 0
-jump 691 lessThan _v0 15
+jump 668 lessThan _v0 15
 set _v0 0
-jump 649 lessThan _v0 14
+jump 636 lessThan _v0 14
 set _v0 0
 jump 589 lessThan _v0 13
 read _v0 @this "graphite-press"
@@ -633,20 +633,7 @@ read _v1 @this "cryofluid-mixer"
 jump 159 lessThanEq _v0 _v1
 write _v1 @this "phase-weaver"
 write _v0 @this "cryofluid-mixer"
-read _v0 @this "cryofluid-mixer"
-read _v1 @this "pyratite-mixer"
-jump 164 lessThanEq _v0 _v1
-write _v1 @this "cryofluid-mixer"
-write _v0 @this "pyratite-mixer"
-read _v0 @this "pyratite-mixer"
-read _v1 @this "blast-mixer"
-jump 169 lessThanEq _v0 _v1
-write _v1 @this "pyratite-mixer"
-write _v0 @this "blast-mixer"
-read _v0 @this "blast-mixer"
-read _v1 @this "melter"
-jump 174 lessThanEq _v0 _v1
-jump 172 always
+jump 159 always
 lookup block _v1 _v0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -657,7 +644,7 @@ read _v4 @this _v3
 jump 121 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 649 lessThan _v0 14
+jump 636 lessThan _v0 14
 lookup block _v1 0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -673,16 +660,6 @@ sensor _v1 _v1 @name
 read _v2 @this _v1
 set _v0 2
 lookup block _v3 2
-sensor _v3 _v3 @name
-read _v4 @this _v3
-jump 123 lessThanEq _v2 _v4
-write _v4 @this _v1
-write _v2 @this _v3
-lookup block _v1 2
-sensor _v1 _v1 @name
-read _v2 @this _v1
-set _v0 3
-lookup block _v3 3
 sensor _v3 _v3 @name
 read _v4 @this _v3
 jump 123 lessThanEq _v2 _v4
@@ -699,7 +676,7 @@ read _v4 @this _v3
 jump 119 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 691 lessThan _v0 15
+jump 668 lessThan _v0 15
 lookup block _v1 0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -720,17 +697,7 @@ read _v4 @this _v3
 jump 121 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-lookup block _v1 2
-sensor _v1 _v1 @name
-read _v2 @this _v1
-set _v0 3
-lookup block _v3 3
-sensor _v3 _v3 @name
-read _v4 @this _v3
-jump 121 lessThanEq _v2 _v4
-write _v4 @this _v1
-write _v2 @this _v3
-jump 649 always
+jump 636 always
 lookup block _v1 _v0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -741,7 +708,7 @@ read _v4 @this _v3
 jump 117 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 733 lessThan _v0 16
+jump 700 lessThan _v0 16
 lookup block _v1 0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -762,17 +729,7 @@ read _v4 @this _v3
 jump 119 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-lookup block _v1 2
-sensor _v1 _v1 @name
-read _v2 @this _v1
-set _v0 3
-lookup block _v3 3
-sensor _v3 _v3 @name
-read _v4 @this _v3
-jump 119 lessThanEq _v2 _v4
-write _v4 @this _v1
-write _v2 @this _v3
-jump 691 always
+jump 668 always
 lookup block _v1 _v0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -783,7 +740,7 @@ read _v4 @this _v3
 jump 115 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 775 lessThan _v0 17
+jump 732 lessThan _v0 17
 lookup block _v1 0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -804,7 +761,7 @@ read _v4 @this _v3
 jump 117 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 733 always
+jump 700 always
 lookup block _v1 _v0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -815,7 +772,7 @@ read _v4 @this _v3
 jump 113 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 807 lessThan _v0 18
+jump 764 lessThan _v0 18
 lookup block _v1 0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -836,7 +793,7 @@ read _v4 @this _v3
 jump 115 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 775 always
+jump 732 always
 lookup block _v1 _v0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -847,7 +804,7 @@ read _v4 @this _v3
 jump 111 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 839 lessThan _v0 19
+jump 796 lessThan _v0 19
 lookup block _v1 0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -868,7 +825,7 @@ read _v4 @this _v3
 jump 113 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 807 always
+jump 764 always
 lookup block _v1 _v0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -879,7 +836,7 @@ read _v4 @this _v3
 jump 109 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 871 lessThan _v0 20
+jump 828 lessThan _v0 20
 lookup block _v1 0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -900,7 +857,17 @@ read _v4 @this _v3
 jump 111 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 839 always
+lookup block _v1 2
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 3
+lookup block _v3 3
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 111 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 796 always
 lookup block _v1 _v0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -911,7 +878,7 @@ read _v4 @this _v3
 jump 107 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 903 lessThan _v0 21
+jump 870 lessThan _v0 21
 lookup block _v1 0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -932,7 +899,17 @@ read _v4 @this _v3
 jump 109 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 871 always
+lookup block _v1 2
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 3
+lookup block _v3 3
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 109 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 828 always
 lookup block _v1 _v0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -943,7 +920,7 @@ read _v4 @this _v3
 jump 105 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 935 lessThan _v0 22
+jump 912 lessThan _v0 22
 lookup block _v1 0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -964,7 +941,17 @@ read _v4 @this _v3
 jump 107 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 903 always
+lookup block _v1 2
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 3
+lookup block _v3 3
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 107 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 870 always
 lookup block _v1 _v0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -975,7 +962,7 @@ read _v4 @this _v3
 jump 103 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 967 lessThan _v0 23
+jump 954 lessThan _v0 23
 lookup block _v1 0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -996,4 +983,14 @@ read _v4 @this _v3
 jump 105 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 935 always
+lookup block _v1 2
+sensor _v1 _v1 @name
+read _v2 @this _v1
+set _v0 3
+lookup block _v3 3
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 105 lessThanEq _v2 _v4
+write _v4 @this _v1
+write _v2 @this _v3
+jump 912 always
