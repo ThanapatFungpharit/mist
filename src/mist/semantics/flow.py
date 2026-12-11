@@ -254,13 +254,20 @@ class _Flow:
             case ast.Call(args=args):
                 for a in args:
                     self.expr(a, consume=True)
-            case ast.FieldAccess(target=target):
-                self.expr(target)
-                if consume and self._moves(self._type(expr)):
-                    self._move_out(expr)
-            case ast.Index(target=target, index=index):
-                self.expr(target)
-                self.expr(index)
+            case ast.FieldAccess() | ast.Index():
+                # A chain such as `a.b[i].c` is visited without recursing
+                # down it (GRAMMAR.md D16): its innermost operand first, then
+                # each index, innermost first. Only the whole chain is used
+                # by value.
+                links: list[ast.FieldAccess | ast.Index] = [expr]
+                while isinstance(
+                    link := links[-1].target, (ast.FieldAccess, ast.Index)
+                ):
+                    links.append(link)
+                self.expr(links[-1].target)
+                for link in reversed(links):
+                    if isinstance(link, ast.Index):
+                        self.expr(link.index)
                 if consume and self._moves(self._type(expr)):
                     self._move_out(expr)
             case ast.Block(statements=statements, tail=tail):
