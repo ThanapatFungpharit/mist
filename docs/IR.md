@@ -23,7 +23,7 @@ Three later stages make choices the IR must not make for them:
 - A function is a list of **basic blocks**. Each block is a list of instructions ending in exactly one **terminator** (§5).
 - Scalar values are in **static single assignment** form: each IR value is defined exactly once. A source variable that is assigned several times becomes several IR values.
 - Where control flow merges, a block takes **parameters** instead of phi nodes. A jump passes arguments: `jump loop(i1, sum1)`. This is the phi-free form used by Cranelift and MLIR. It reads the same as phis but keeps each block self-contained.
-- SSA is built **during lowering**, with the on-the-fly algorithm of Braun et al. (2013). It needs no dominance frontiers and fits a direct walk over the AST.
+- SSA is built **during lowering**, with the on-the-fly algorithm of Braun et al. (2013). It needs no dominance frontiers and fits a direct walk over the AST. Its lookup of a variable through the blocks before it, recursive in the paper, keeps its own stack of pending reads, so a long chain of blocks can't exhaust Python's recursion (GRAMMAR.md D16).
 
 Why SSA rather than mutable variables, as MLOG has:
 
