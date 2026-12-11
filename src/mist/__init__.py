@@ -113,8 +113,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.output:
         with open(args.output, "w") as f:
             f.write(output.text)
+        stem, dot, extension = args.output.rpartition(".")
+        for helper, program in output.helpers:
+            name = helper.name
+            path = f"{stem}.{name}.{extension}" if dot else f"{extension}.{name}"
+            with open(path, "w") as f:
+                f.write(program.text)
     else:
         sys.stdout.write(output.text)
+        for helper, program in output.helpers:
+            sys.stdout.write(f"# {helper.name}: a {helper.kind} processor\n")
+            sys.stdout.write(program.text)
     for warning in output.warnings:
         sys.stderr.write(render(source, str(warning), level="warning", color=color))
     if args.report:

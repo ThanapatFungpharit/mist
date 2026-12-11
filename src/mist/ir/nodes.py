@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import override
 
+from mist.processors import Allocation
 from mist.semantics.types import Type
 
 # Types.
@@ -795,6 +796,11 @@ class Program:
     inlined: dict[str, tuple[int, int]] = field(default_factory=dict)
     """For each inlined function, its call sites inlined and its size then
     (CALLS.md C2), for the size report (CODEGEN.md G6)."""
+    allocation: Allocation | None = None
+    """The processors ``#[parallel(…)]`` gives the program (CALLS.md C8)."""
+    helper: bool = False
+    """A helper processor's program (CALLS.md C7): before it stops, it
+    writes -1 to ``mistcall``, so the processor that called it stops too."""
     storage: StorageInfo | None = None
     """Set by storage selection. From then on no ``elem`` is left, and data
     moves only through ``load``, ``store``, ``copy_array`` and layouts

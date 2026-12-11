@@ -15,6 +15,7 @@ from typing import Literal, Self, cast, override
 
 from mist.calls.bound import stacked_returns
 from mist.calls.graph import call_graph
+from mist.calls.remote import CALL, WAIT
 from mist.instructions import draw, flow, lookup, memory, op, text
 from mist.instructions.block import Sensor
 from mist.instructions.common import Instruction
@@ -86,7 +87,8 @@ from mist.opt.dom import Dominators, loops
 from mist.opt.freq import Probabilities, program_frequencies, solve
 from mist.opt.ranges import constant_range
 from mist.opt.util import predecessors
-from mist.semantics.mindustry import OPERATIONS, Operation
+from mist.processors import Helper, Kind
+from mist.semantics.mindustry import EXPORT_READ, EXPORT_WRITE, OPERATIONS, Operation
 from mist.semantics.types import NUMBER, STR, EnumType
 from mist.storage.names import Names, element_name, name_values
 
@@ -415,6 +417,13 @@ class Output:
     """The estimated instructions the whole program runs per run (G11),
     what each tail-duplicated copy saves included: ``executed`` weighs a
     copy's lines without taking them off the lines it copies."""
+    helpers: tuple[tuple[Helper, Output], ...] = ()
+    """The program of each helper processor that runs functions for this
+    one, with the processor it runs on (CALLS.md C8)."""
+    processor: Kind | None = None
+    """The kind of processor this program is for, with ``#[parallel(…)]``."""
+    ticks: float = 0.0
+    """With helpers, the estimated ticks per run of the program (C8)."""
 
     @property
     def text(self) -> str:
@@ -438,6 +447,13 @@ class Output:
                 f"  inlined {name}: {sites} call site(s), {size} IR instructions"
             )
         rows += [f"  {r}" for r in self.resources]
+        if self.processor is not None:
+            rows.append(f"  runs on a {self.processor} processor")
+        if self.helpers:
+            rows.append(f"  {self.ticks:.1f} ticks per run, estimated (CALLS.md C8)")
+        for helper, output in self.helpers:
+            rows.append(f"{helper.name} ({helper.kind} processor):")
+            rows += [f"  {r}" for r in output.report().splitlines()]
         return "\n".join(rows)
 
 
@@ -1490,6 +1506,29 @@ class _Emitter:
         elif op.method == "unbind" or self.bound in names:
             self.bound = None
 
+    def wait_for(self, processor: Operand, stops: bool) -> None:
+        """Wait until a helper processor sets its ``mistcall`` back to 0
+        (CALLS.md C7): a loop of a ``read`` and a ``jump``, while it is
+        above 0. With ``stops``, the function may stop the helper, which then
+        sets it to -1: this program stops too. The loop's weight is one
+        pass, as if the helper were done: how long it takes isn't known."""
+        t = self.temp()
+        top, after = self.label("wait"), self.label("waited")
+        self.emit(flow.LabelDef(top))
+        target = self.operand(processor)
+        assert isinstance(target, Var), target  # a link (W1)
+        self.emit(_read(t, target, String(CALL)))
+        self.emit(flow.GreaterThan(top, t, 0))
+        if stops:
+            self.to_stop(Cmp.LESS_THAN, t, 0)
+        self.emit(flow.LabelDef(after))
+        weight = self.frequency.get(self.f, {}).get(
+            self.current, 10.0 ** self.depth[self.current]
+        )
+        self.weights[top] = self.weights[after] = weight
+        depth = self.depth[self.current]
+        self.depth_of[top], self.depth_of[after] = depth + 1, depth
+
     def mindustry(self, i: Mindustry) -> None:
         match i:
             case Mindustry(name="print", args=[x]):
@@ -1512,6 +1551,20 @@ class _Emitter:
                     self.emit(Sensor(self.var(d), self.operand(c), At(prop)))
             case Mindustry(name="link"):
                 pass  # its uses name the block (MINDUSTRY.md W1)
+            case Mindustry(name=name, args=[processor, Const(value=stops)]) if (
+                name == WAIT
+            ):
+                self.wait_for(processor, bool(stops))
+            case Mindustry(dests=[d], name=name, args=[Const(value=var)]) if (
+                name == EXPORT_READ
+            ):
+                # The exported variable itself, under its own name (W6).
+                if self.named(d):
+                    self.emit(Set(self.var(d), Var(str(var))))
+            case Mindustry(name=name, args=[Const(value=var), x]) if (
+                name == EXPORT_WRITE
+            ):
+                self.emit(Set(Var(str(var)), self.operand(x)))
             case Mindustry(dests=dests, name=name, args=args) if name in OPERATIONS:
                 self.operation(OPERATIONS[name], dests, args)
             case _:
@@ -2055,8 +2108,12 @@ def _generate(
     if em.stop_used:
         em.emit(flow.LabelDef(em.stop))
         em.weights[em.stop] = em.stop_weight
+        if program.helper:
+            # The processor waiting for this one stops too (CALLS.md C7).
+            em.emit(Set(Var(CALL), -1))
+            sizes["(stop)"] = 1
         em.emit(flow.Stop())
-        sizes["(stop)"] = 1
+        sizes["(stop)"] = sizes.get("(stop)", 0) + 1
     if declarations and declare_unreached:
         start = len(em.out)
         em.out.extend(declarations)

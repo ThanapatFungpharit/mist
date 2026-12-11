@@ -9,6 +9,8 @@ instructions on any path:
   generated variable: a built-in such as ``@tick`` may change between lines.
 - **Fusion**: ``op add t a b`` then ``set x t``, with ``t`` dead after,
   becomes ``op add x a b``. The same for any line that writes one variable.
+  An exported variable (MINDUSTRY.md W6) is fused only from the very next
+  line, so its write moves by no more than a line.
 - **Dead lines**: a ``set`` or ``op`` to a generated variable that no path
   reads before it is written again. Liveness follows every jump; a line
   that writes ``@counter`` may go anywhere.
@@ -113,6 +115,16 @@ type Item = Instruction | flow.LabelDef
 
 def _is_var(t: str) -> bool:
     return bool(_GENERATED.fullmatch(t))
+
+
+_PLAIN = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
+
+
+def _is_shared(t: str) -> bool:
+    """A variable that isn't generated: an exported variable, which other
+    processors may read and write at any time (MINDUSTRY.md W6), or a
+    linked block's name."""
+    return bool(_PLAIN.fullmatch(t)) and t not in ("null", "true", "false")
 
 
 def _constant(t: str) -> bool:
@@ -511,7 +523,7 @@ def _operand(token: str, old: Value) -> Value:
     if _NUMBER.fullmatch(token):
         v = float(token)
         return int(v) if v.is_integer() and "." not in token and "e" not in token else v
-    if _is_var(token):
+    if _is_var(token) or _is_shared(token):
         return Var(token)
     if token.startswith("@") and token != "@counter":
         from mist.codegen.emit import At
@@ -524,7 +536,9 @@ def _builtin_reads(view: _View) -> bool:
     """``set X @b`` then a line reading ``X`` once, after which ``X`` is
     dead: that line reads ``@b`` itself. A built-in may change between any
     two lines, so only the very next line takes it, as one read: it then
-    observes ``@b`` one line later, which the program can't tell apart."""
+    observes ``@b`` one line later, which the program can't tell apart. An
+    exported variable, which another processor may write between any two
+    lines, is taken the same way (MINDUSTRY.md W6)."""
     items = view.items
     out = view.live_out()
     changed = False
@@ -537,7 +551,7 @@ def _builtin_reads(view: _View) -> bool:
             or line.is_set_label
             or line.dest is None
             or not _is_var(line.dest)
-            or not line.toks[2].startswith("@")
+            or not (line.toks[2].startswith("@") or _is_shared(line.toks[2]))
             or line.toks[2] == "@counter"
             or view.leader[m]
         ):
@@ -638,7 +652,7 @@ def _fuse(view: _View) -> bool:
                 and not b.is_set_label
                 and b.toks[2] == a.dest
                 and b.dest is not None
-                and _is_var(b.dest)
+                and (_is_var(b.dest) or (m == n + 1 and _is_shared(b.dest)))
                 and b.dest != a.dest
                 and a.dest not in out[m]
                 and all(
