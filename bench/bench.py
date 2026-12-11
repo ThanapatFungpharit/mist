@@ -29,7 +29,7 @@ from mist.processors import IPT, Kind
 from mist.storage.content import load
 
 STEPS = 300_000
-MEMORY = {"8_primes": ("bank1",)}
+MEMORY = {"08_primes": ("bank1",)}
 STACK = {"fib": "bank2"}
 SPEED = "--size" not in sys.argv
 

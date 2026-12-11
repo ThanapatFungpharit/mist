@@ -24,7 +24,7 @@ ROOT = Path(__file__).parent.parent
 EXAMPLES = sorted((ROOT / "examples").glob("*.mist")) + sorted(
     (ROOT / "bench").glob("*.mist")
 )
-MEMORY = {"8_primes": ("bank1",)}
+MEMORY = {"08_primes": ("bank1",)}
 STACKS = {"fib": "bank2"}
 
 

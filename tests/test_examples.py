@@ -67,7 +67,7 @@ def test_an_example_on_helper_processors_prints_what_it_computes(path: Path) -> 
 
 
 def test_the_prime_sum_is_right() -> None:
-    source = next(p for p in EXAMPLES if p.stem == "8_primes").read_text()
+    source = next(p for p in EXAMPLES if p.stem == "08_primes").read_text()
     # The example's own limit, so that it may be changed (keeping it odd).
     match = re.search(r"^let limit = (\d+);", source, re.MULTILINE)
     assert match is not None
