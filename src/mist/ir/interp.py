@@ -60,7 +60,7 @@ from mist.ir.nodes import (
     Value,
 )
 from mist.ir.printer import format_number
-from mist.semantics.mindustry import OPERATIONS, Operation
+from mist.semantics.mindustry import EXPORT_READ, EXPORT_WRITE, OPERATIONS, Operation
 from mist.semantics.types import BOOL, NUMBER, EnumType, Type
 
 EQUAL_TOLERANCE = 1e-6
@@ -367,6 +367,9 @@ class _Interpreter:
         self.physical = program.storage is not None
         self.variables: dict[str, object] = {}
         self.memory: dict[str, dict[int, object]] = {}
+        self.exports: dict[str, object] = {}
+        """Exported variables, by name: ``null`` until written, as any MLOG
+        variable (MINDUSTRY.md W6)."""
         from mist.world import World
 
         keeps_null = program.storage is not None and program.storage.keeps_null
@@ -784,6 +787,18 @@ class _Interpreter:
                 frame.values[d] = rand_stand_in(self.get(x, frame))
             case Mindustry(dests=[d], name="link", args=[Const(value=block)]):
                 frame.values[d] = f"<{block}>"
+            case Mindustry(dests=[d], name=name, args=[Const(value=var)]) if (
+                name == EXPORT_READ
+            ):
+                frame.values[d] = self.exports.get(str(var))
+            case Mindustry(name=name, args=[Const(value=var), x]) if (
+                name == EXPORT_WRITE
+            ):
+                value = self.get(x, frame)
+                # MLOG holds a bool as 1 or 0 (IR.md I2).
+                self.exports[str(var)] = (
+                    (1.0 if value else 0.0) if isinstance(value, bool) else value
+                )
             case Mindustry(dests=dests, name=name, args=args) if name in OPERATIONS:
                 self.operation(OPERATIONS[name], dests, args, frame)
             case _:

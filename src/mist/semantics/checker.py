@@ -19,6 +19,7 @@ from functools import partial
 from importlib import resources
 from typing import override
 
+from mist.processors import Allocation
 from mist.semantics.mindustry import (
     BUILTIN_ENUMS,
     BUILTIN_STRUCTS,
@@ -40,6 +41,7 @@ from mist.semantics.types import (
     NEVER,
     NULL,
     NUMBER,
+    SHARED_TYPES,
     STR,
     UNIT,
     UNIT_REF,
@@ -60,6 +62,9 @@ from mist.syntax import ast
 from mist.syntax.ast import AssignOp, BinaryOp, UnaryOp
 from mist.syntax.tokens import Span
 
+MAX_PROCESSORS = 32
+"""The most processors of one kind ``#[parallel(…)]`` takes."""
+
 _SHARED_WRITE = (
     "cannot write through a shared reference '&'; the parameter must be '&mut'"
 )
@@ -74,7 +79,8 @@ class Binding:
     name: str
     type: Type
     kind: str
-    """``"let"``, ``"param"``, ``"for"`` or ``"link"``."""
+    """``"let"``, ``"param"``, ``"for"``, ``"link"`` (a remote processor
+    too) or ``"export"``."""
     mutable: bool
     declared_without_value: bool
     node: ast.Node
@@ -134,7 +140,15 @@ class Analysis:
     """The Mindustry operation each call of one performs, by ``id(call)``
     (MINDUSTRY.md)."""
     links: dict[str, str] = field(default_factory=dict)
-    """Each link's block, by link name (MINDUSTRY.md W1)."""
+    """Each link's block, by link name (MINDUSTRY.md W1), remote processors
+    included."""
+    exports: dict[str, Type] = field(default_factory=dict)
+    """Each exported variable's type, by name (MINDUSTRY.md W6)."""
+    allocation: Allocation | None = None
+    """The processors ``#[parallel(…)]`` gives the program (CALLS.md C8)."""
+    remotes: dict[str, dict[str, Type]] = field(default_factory=dict)
+    """The variables declared for each remote processor, by its name
+    (MINDUSTRY.md W7)."""
     null_init: set[int] = field(default_factory=set)
     """``let mut`` of a ``Unit`` or ``Building`` without a value, which starts
     as ``null``, by ``id(let)`` (SEMANTICS.md S16)."""
@@ -292,7 +306,8 @@ class Checker:
         self.ctx = _Context(None)
         self.call_graph: dict[str, set[str]] = {}
         self.links: dict[str, Binding] = {}
-        """Links, visible in every function (MINDUSTRY.md W1)."""
+        """Links, remote processors and exported variables, visible in every
+        function (MINDUSTRY.md W1, W6, W7)."""
         self.unit_calls: list[_UnitCall] = []
         self.unit_bodies: dict[str, _Context] = {}
 
@@ -304,6 +319,7 @@ class Checker:
     # Entry point.
 
     def check(self) -> Analysis:
+        self._attributes()
         self._collect_declarations()
         for node in self.program.body:
             if isinstance(node, ast.Function):
@@ -327,6 +343,54 @@ class Checker:
         self.result.errors.sort(key=lambda d: (d.span.start, d.message))
         return self.result
 
+    # Attributes (GRAMMAR.md D17).
+
+    def _attributes(self) -> None:
+        seen: set[str] = set()
+        for attribute in self.program.attributes:
+            if attribute.name != "parallel":
+                self.error(
+                    f"unknown attribute '{attribute.name}'; the only one is 'parallel'",
+                    attribute.span,
+                )
+            elif attribute.name in seen:
+                self.error(
+                    f"attribute '{attribute.name}' is given twice", attribute.span
+                )
+            else:
+                seen.add(attribute.name)
+                self.result.allocation = self._allocation(attribute)
+
+    def _allocation(self, attribute: ast.Attribute) -> Allocation | None:
+        """``#[parallel(micro = m, logic = l, hyper = h)]`` (CALLS.md C8)."""
+        counts: dict[str, int] = {}
+        ok = True
+        for arg in attribute.args:
+            if arg.name not in ("micro", "logic", "hyper"):
+                self.error(
+                    f"'parallel' takes 'micro', 'logic' and 'hyper', not '{arg.name}'",
+                    arg.span,
+                )
+                ok = False
+            elif arg.name in counts:
+                self.error(f"'{arg.name}' is given twice", arg.span)
+                ok = False
+            elif not isinstance(arg.value, int) or arg.value > MAX_PROCESSORS:
+                self.error(
+                    f"'{arg.name}' must be a whole number of processors, at most "
+                    f"{MAX_PROCESSORS}",
+                    arg.span,
+                )
+                ok = False
+            else:
+                counts[arg.name] = arg.value
+        if not ok:
+            return None
+        if sum(counts.values()) == 0:
+            self.error("'parallel' needs at least one processor", attribute.span)
+            return None
+        return Allocation(**counts)
+
     # Declarations (§1.1, §2.2).
 
     def _collect_declarations(self) -> None:
@@ -340,7 +404,7 @@ class Checker:
             r.structs[name] = StructInfo(name, dict(fields), node)
         blocks: set[str] = set()
         for node in self.program.body:
-            if not isinstance(node, ast.Link):
+            if not isinstance(node, (ast.Link, ast.Remote)):
                 continue
             if node.name in self.links:
                 self.error(f"link '{node.name}' is already declared", node.span)
@@ -392,6 +456,7 @@ class Checker:
                 else:
                     info.fields[f.name] = t
         self._check_struct_cycles()
+        self._collect_shared(blocks)
 
         for node in self.program.body:
             if not isinstance(node, ast.Function):
@@ -420,6 +485,104 @@ class Checker:
                 r.functions[node.name] = FunctionSig(
                     node.name, tuple(params), returns, node
                 )
+
+    def _collect_shared(self, blocks: set[str]) -> None:
+        """Exported variables and the variables of remote processors
+        (MINDUSTRY.md W6, W7). Each holds one MLOG variable, so its type is
+        a scalar that keeps its meaning when another processor writes it."""
+        r = self.result
+        for node in self.program.body:
+            if isinstance(node, ast.Remote):
+                fields: dict[str, Type] = {}
+                for f in node.fields:
+                    t = self._shared_type(f.type)
+                    if f.name in fields:
+                        self.error(
+                            f"variable '{f.name}' is declared twice for remote "
+                            f"processor '{node.name}'",
+                            f.span,
+                        )
+                    else:
+                        fields[f.name] = t
+                if self.links[node.name].node is node:
+                    r.remotes[node.name] = fields
+            elif isinstance(node, ast.Export):
+                t = self._shared_type(node.type)
+                if node.name in self.links:
+                    self.error(f"'{node.name}' is already declared", node.span)
+                elif node.name.startswith("_"):
+                    self.error(
+                        f"exported variable '{node.name}' starts with '_', as "
+                        "the compiler's own variables do",
+                        node.span,
+                    )
+                elif node.name in CONSTANTS:
+                    self.error(
+                        f"exported variable '{node.name}' is named like "
+                        f"'@{node.name}', a name keyed arrays use for their "
+                        "elements",
+                        node.span,
+                    )
+                elif node.name[-1].isdigit():
+                    self.error(
+                        f"exported variable '{node.name}' ends with a digit, as "
+                        "linked blocks' names do",
+                        node.span,
+                    )
+                else:
+                    self.links[node.name] = Binding(
+                        node.name, t, "export", True, False, node
+                    )
+                    r.exports[node.name] = t
+
+    def _shared_type(self, expr: ast.TypeExpr) -> Type:
+        t = self._resolve_type(expr, allow_ref=False)
+        if is_lenient(t) or t in SHARED_TYPES:
+            return t
+        if isinstance(t, EnumType):
+            why = (
+                "a 'match' on a variant number another processor wrote could "
+                "jump anywhere"
+            )
+        else:
+            why = "it must be one MLOG variable"
+        self.error(f"{_a(t)} can't be shared between processors: {why}", expr.span)
+        return ERROR
+
+    def _remote_field(self, expr: ast.FieldAccess) -> Type | None:
+        """``w.x`` on a remote processor ``w`` (MINDUSTRY.md W7): the type of
+        its variable ``x``. ``None`` for any other field access."""
+        target = expr.target
+        if not isinstance(target, ast.Name):
+            return None
+        binding = self.result.names.get(id(target))
+        if (
+            not isinstance(binding, Binding)
+            or binding.kind != "link"
+            or not isinstance(binding.node, ast.Remote)
+        ):
+            return None
+        fields = self.result.remotes.get(binding.name, {})
+        if expr.name not in fields:
+            self.error(
+                f"remote processor '{binding.name}' declares no variable '{expr.name}'",
+                expr.span,
+            )
+            return ERROR
+        return fields[expr.name]
+
+    def _shared_place(self, expr: ast.Expr) -> str | None:
+        """How to name ``expr`` in an error when it is an exported variable or
+        a remote processor's variable, which can't be borrowed."""
+        if isinstance(expr, ast.Name):
+            binding = self.result.names.get(id(expr))
+            if isinstance(binding, Binding) and binding.kind == "export":
+                return f"exported variable '{expr.name}'"
+        if isinstance(expr, ast.FieldAccess) and isinstance(expr.target, ast.Name):
+            binding = self.result.names.get(id(expr.target))
+            if isinstance(binding, Binding) and isinstance(binding.node, ast.Remote):
+                return f"remote variable '{expr.target.name}.{expr.name}'"
+        return None
 
     def _check_struct_cycles(self) -> None:
         """A struct can't contain itself by value: it would be infinitely large."""
@@ -996,7 +1159,13 @@ class Checker:
                 mutable, reason = t.mutable, _SHARED_WRITE
                 t = t.inner
             through = True
-            if isinstance(link, ast.FieldAccess):
+            remote = (
+                self._remote_field(link) if isinstance(link, ast.FieldAccess) else None
+            )
+            if remote is not None:
+                # A remote processor's variable is written by name (W7).
+                t, mutable, reason = remote, True, ""
+            elif isinstance(link, ast.FieldAccess):
                 t = self._field_type(t, link.name, link.span)
             else:
                 t = self._index_type(t, link.index, link.span)
@@ -1447,6 +1616,9 @@ class Checker:
         if isinstance(operand, RefType):
             operand = operand.inner
         if isinstance(expr, ast.FieldAccess):
+            remote = self._remote_field(expr)
+            if remote is not None:
+                return remote
             return self._field_type(operand, expr.name, expr.span)
         assert isinstance(expr, ast.Index)
         return self._index_type(operand, expr.index, expr.span)
@@ -1566,6 +1738,15 @@ class Checker:
                 self._record(arg, ERROR)
                 return
             t = self._place(operand, write=mutable)
+            shared = self._shared_place(operand)
+            if shared is not None:
+                self.error(
+                    f"cannot borrow {shared}: another processor may change it; "
+                    "copy it into a 'let' first",
+                    operand.span,
+                )
+                self._record(arg, ERROR)
+                return
             if isinstance(t, RefType):
                 self.error(
                     "cannot borrow a reference; pass it directly, or borrow "

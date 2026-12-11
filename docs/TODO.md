@@ -114,9 +114,14 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [x] Line weights that conserve flow through branches, rotated loop tests, jumps past settled branches and tail duplication, checked as invariants (CODEGEN.md G11).
 - [ ] A frequency estimate on the MLOG lines themselves: branch probabilities carried through the line rewrites (constant jumps, jump threading, unreachable and dead lines), so they keep the flow too, and a copy's fall-through known exactly (CODEGEN.md G11).
 - [ ] Better branch chances than even for branches that don't leave a loop: an oracle with exact trip counts gained nothing, so these, not trip counts, are what the estimate lacks (CODEGEN.md G11).
+- [x] Helper processors: functions run on helper processors, started early and waited for late, checked by emulating the processors together (CALLS.md C7).
+- [x] `#[parallel(micro, logic, hyper)]` gives the processors; functions move where an estimate of ticks says running at the same time pays, and further only to fit; a stopping helper stops the program; the emulator runs each processor at its kind's speed (GRAMMAR.md D17, CALLS.md C8).
+- [ ] Placement that splits one function's calls between helpers (a copy on each), and that runs a loop's iterations on several helpers.
 
 ## 10. Standard Library / Mindustry Integration (§10)
 - [x] APIs for unit control, building control, item/liquid handling, radar/locate, displays, sensors, processor communication (MINDUSTRY.md).
+- [x] Typed processor communication: exported variables (`export name: T;`) and remote processors (`remote w = processor2 { x: T }`) (MINDUSTRY.md W6, W7).
+- [ ] Confirm in game that `read`/`write` reach another processor's variables by name for every shared type (MINDUSTRY.md §5.2).
 - [x] Domain types that prevent invalid value/operation combinations: methods only on `Building` and `Unit`, constant properties and radar filters, `sensor` typed by its property.
 
 ## 11. Testing

@@ -155,6 +155,14 @@ MATH_FUNCTIONS: dict[str, int] = {
 same name, angles in degrees (SEMANTICS.md S18)."""
 
 
+EXPORT_READ = "export.read"
+EXPORT_WRITE = "export.write"
+"""The IR operations on an exported variable, named by a string constant:
+``v = mindustry export.read("job")`` and ``mindustry export.write("job", v)``
+(MINDUSTRY.md W6). Code generation writes them as ``set``s of the variable
+itself."""
+
+
 def keyword(variant: str) -> str:
     """MLOG's keyword for a built-in enum variant: ``MaxHealth`` is
     ``maxHealth``."""

@@ -73,8 +73,11 @@ class _Flow:
 
     def _binding(self, expr: ast.Name) -> Binding | None:
         b = self.analysis.names.get(id(expr))
-        # A link always holds its block (MINDUSTRY.md W1).
-        return b if isinstance(b, Binding) and b.kind != "link" else None
+        # A link always holds its block (MINDUSTRY.md W1), and an exported
+        # variable is never uninitialized or moved: it is the processor's (W6).
+        return (
+            b if isinstance(b, Binding) and b.kind not in ("link", "export") else None
+        )
 
     def _type(self, expr: ast.Expr) -> Type | None:
         return self.analysis.types.get(id(expr))

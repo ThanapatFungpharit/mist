@@ -49,7 +49,12 @@ from mist.ir.nodes import (
     Value,
 )
 from mist.semantics.checker import Analysis, Binding, FunctionSig
-from mist.semantics.mindustry import MATH_FUNCTIONS, Operation
+from mist.semantics.mindustry import (
+    EXPORT_READ,
+    EXPORT_WRITE,
+    MATH_FUNCTIONS,
+    Operation,
+)
 from mist.semantics.types import (
     BOOL,
     BUILDING,
@@ -170,6 +175,16 @@ type Item = Operand | Array
 # Places.
 
 
+@dataclass(frozen=True)
+class Shared:
+    """A variable read and written by name: this processor's exported
+    variable when ``processor`` is ``None``, else a remote processor's
+    (MINDUSTRY.md W6, W7)."""
+
+    processor: Operand | None
+    name: str
+
+
 @dataclass
 class PlaceLeaf:
     """One leaf of a place: a variable, (part of) an array, or a fixed value
@@ -181,6 +196,7 @@ class PlaceLeaf:
     array: Array | None = None
     indices: tuple[Operand, ...] = ()
     value: Operand | None = None
+    shared: Shared | None = None
 
     @property
     def rest(self) -> tuple[int, ...]:
@@ -199,6 +215,7 @@ class Access:
     array: Array | None = None
     indices: tuple[Operand, ...] = ()
     value: Operand | None = None
+    shared: Shared | None = None
 
 
 # The builder.
@@ -632,7 +649,19 @@ class _Lowerer:
         while isinstance(expr, (ast.FieldAccess, ast.Index)):
             spine.append(expr)
             expr = expr.target
-        out = self.place_operand(expr)
+        remote = spine[-1] if spine else None
+        if (
+            isinstance(remote, ast.FieldAccess)
+            and isinstance(expr, ast.Name)
+            and expr.name in self.analysis.remotes
+            and self.link(expr) is not None
+        ):
+            # A remote processor's variable (MINDUSTRY.md W7).
+            shared = Shared(self.scalar(expr), remote.name)
+            out = [PlaceLeaf((), self.type_of(remote), shared=shared)]
+            spine.pop()
+        else:
+            out = self.place_operand(expr)
         for link in reversed(spine):
             if isinstance(link, ast.FieldAccess):
                 out = [
@@ -657,6 +686,9 @@ class _Lowerer:
             case ast.Name():
                 binding = self.analysis.names[id(expr)]
                 assert isinstance(binding, Binding)
+                if binding.kind == "export":
+                    shared = Shared(None, binding.name)
+                    return [PlaceLeaf((), binding.type, shared=shared)]
                 out = []
                 for leaf in self.leaves(binding.type):
                     key = (binding, leaf.path)
@@ -683,7 +715,9 @@ class _Lowerer:
     def resolve(self, place: list[PlaceLeaf]) -> list[Access]:
         out = []
         for p in place:
-            if p.var is not None:
+            if p.shared is not None:
+                out.append(Access(p.type, shared=p.shared))
+            elif p.var is not None:
                 out.append(Access(p.type, var=p.var))
             elif p.value is not None:
                 out.append(Access(p.type, value=p.value))
@@ -698,6 +732,8 @@ class _Lowerer:
         return out
 
     def read(self, access: Access) -> Item:
+        if access.shared is not None:
+            return self.read_shared(access.type, access.shared)
         if access.var is not None:
             return self.read_var(access.var)
         if access.value is not None:
@@ -715,8 +751,35 @@ class _Lowerer:
         self.emit(CopyArray(a, [], access.array, list(access.indices)))
         return a
 
+    def read_shared(self, t: Type, shared: Shared) -> Value:
+        """Read a variable another processor may write, afresh each time
+        (MINDUSTRY.md W6, W7). A ``bool`` is whatever was written there, or
+        ``null``: ``!= 0`` makes it a ``bool``, as for ``sensor`` (W3)."""
+        normalize = t == BOOL
+        v = Value(NUMBER if normalize else t)
+        name = Const(shared.name, STR)
+        if shared.processor is None:
+            self.emit(Mindustry([v], EXPORT_READ, [name], Effect.READS))
+        else:
+            args = [shared.processor, name]
+            self.emit(Mindustry([v], "Building.read_var", args, Effect.READS))
+        if normalize:
+            return self.op(OpKind.NOT_EQUAL, BOOL, v, Const(0, NUMBER))
+        return v
+
+    def write_shared(self, shared: Shared, item: Operand) -> None:
+        name = Const(shared.name, STR)
+        if shared.processor is None:
+            self.emit(Mindustry([], EXPORT_WRITE, [name, item], Effect.WRITES))
+        else:
+            args = [shared.processor, name, item]
+            self.emit(Mindustry([], "Building.write_var", args, Effect.WRITES))
+
     def write(self, access: Access, item: Item) -> None:
-        if access.var is not None:
+        if access.shared is not None:
+            assert not isinstance(item, Array)
+            self.write_shared(access.shared, item)
+        elif access.var is not None:
             assert not isinstance(item, Array)
             self.write_var(access.var, item)
         elif access.elem is not None:
@@ -1333,11 +1396,12 @@ def lower(analysis: Analysis) -> Program:
     enums = {name: info.variants for name, info in analysis.enums.items()}
     program = Program(functions, main, enums)
     program.links = tuple(analysis.links.values())
-    _mark_effects(program)
+    program.allocation = analysis.allocation
+    mark_effects(program)
     return program
 
 
-def _mark_effects(program: Program) -> None:
+def mark_effects(program: Program) -> None:
     """Record which functions may read or change world state (I6, I7)."""
     every = [*program.functions.values(), program.main]
     for f in every:

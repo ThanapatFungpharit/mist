@@ -164,6 +164,14 @@ def sexpr(node: ast.Node) -> str:
             return f"({'public ' if public else ''}enum {name}{body})"
         case ast.Link(name=name, block=block):
             return f"(link {name} {block})"
-        case ast.Program(body=body):
-            return "\n".join(sexpr(n) for n in body)
+        case ast.Export(name=name, type=type_):
+            return f"(export {name} {_type(type_)})"
+        case ast.Remote(name=name, block=block, fields=fields):
+            body = "".join(f" ({f.name} {_type(f.type)})" for f in fields)
+            return f"(remote {name} {block}{body})"
+        case ast.Program(body=body, attributes=attributes):
+            return "\n".join(sexpr(n) for n in (*attributes, *body))
+        case ast.Attribute(name=name, args=args):
+            body = "".join(f" ({a.name} {a.value})" for a in args)
+            return f"(#{name}{body})"
     raise TypeError(f"cannot print {type(node).__name__}")

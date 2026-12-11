@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import math
 import re
-from typing import TypedDict, Unpack
+from collections.abc import Iterator, Mapping, MutableMapping
+from typing import TypedDict, Unpack, override
 
 from mist.ir.interp import Outcome, _num, evaluate, mlog_text, rand_stand_in
 from mist.ir.nodes import OpKind
@@ -42,7 +43,13 @@ class Emulator:
         keeps_null: bool = False,
         restarts_at_zero: bool = False,
         block: str | None = None,
+        ipt: int = 1,
     ):
+        self.ipt = ipt
+        """Instructions per tick: 2, 8 or 25 for a micro, logic or hyper
+        processor (``mist.processors.IPT``), for ``run_linked``."""
+        self.ticks = 0
+        """Ticks run by ``run_linked``."""
         self.restarts_at_zero = restarts_at_zero
         """A jump to line 0 starts a new run (``Output.restarts_at_zero``)."""
         self.lines = [tokens(x) for x in text.splitlines() if x.strip()]
@@ -219,6 +226,7 @@ class EmulatorOptions(TypedDict, total=False):
     keeps_null: bool
     restarts_at_zero: bool
     block: str | None
+    ipt: int
 
 
 def emulate(
@@ -230,3 +238,81 @@ def emulate(
     """Run ``text`` from line 0 until it ends ``runs`` times, stops or times
     out."""
     return Emulator(text, **options).run(steps, runs)
+
+
+class _Variables(MutableMapping[str, object]):
+    """An emulated processor's variables, as another processor's ``read``
+    and ``write`` reach them by name: only names its program uses exist,
+    so a write to any other name is lost (DOCS §5.5)."""
+
+    def __init__(self, emulator: Emulator):
+        self.emulator = emulator
+
+    @override
+    def __getitem__(self, name: str) -> object:
+        if name not in self.emulator.exists:
+            raise KeyError(name)
+        return self.emulator.variables.get(name)
+
+    @override
+    def __setitem__(self, name: str, value: object) -> None:
+        if name in self.emulator.exists:
+            self.emulator.variables[name] = value
+
+    @override
+    def __delitem__(self, name: str) -> None:
+        raise TypeError("a processor's variables can't be removed")
+
+    @override
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.emulator.variables)
+
+    @override
+    def __len__(self) -> int:
+        return len(self.emulator.variables)
+
+
+def run_linked(
+    main: Emulator, helpers: Mapping[str, Emulator], steps: int = 2_000_000
+) -> Outcome:
+    """Run ``main`` once, from line 0, with processors linked to it under
+    the names of ``helpers`` (CALLS.md C7, C8), as the game runs them: each
+    tick, every processor in turn, ``main`` first, runs as many lines as
+    its ``ipt``, each from its own instruction pointer. A helper starts
+    over whenever it ends and is idle once it stops. ``steps`` bounds the
+    lines ``main`` runs; ``main.ticks`` counts the ticks, the last one
+    included."""
+    for name, helper in helpers.items():
+        main.world.processors[name] = _Variables(helper)
+        helper.counter = 0
+    stopped: set[str] = set()
+    main.counter = 0
+    main.ticks = 0
+    while True:
+        main.ticks += 1
+        for _ in range(main.ipt):
+            if main.counter >= len(main.lines):
+                return Outcome(main.printed, "end", main.world.log)
+            steps -= 1
+            if steps < 0:
+                return Outcome(main.printed, "timeout", main.world.log)
+            line = main.lines[main.counter]
+            main.counter += 1
+            main.executed += 1
+            ending = main.execute(line)
+            if ending is not None:
+                return Outcome(main.printed, ending, main.world.log)
+        for name, helper in helpers.items():
+            for _ in range(helper.ipt):
+                if name in stopped:
+                    break
+                if helper.counter >= len(helper.lines):
+                    helper.counter = 0
+                line = helper.lines[helper.counter]
+                helper.counter += 1
+                helper.executed += 1
+                match helper.execute(line):
+                    case "end":
+                        helper.counter = 0
+                    case "stop":
+                        stopped.add(name)
