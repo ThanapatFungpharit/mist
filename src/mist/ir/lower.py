@@ -103,23 +103,58 @@ class Leaf:
     """Empty for a scalar leaf."""
 
 
-def leaves(t: Type, analysis: Analysis) -> list[Leaf]:
-    """The leaves of a value of type ``t``, in declaration order."""
+def leaves(
+    t: Type, analysis: Analysis, memo: dict[Type, list[Leaf]] | None = None
+) -> list[Leaf]:
+    """The leaves of a value of type ``t``, in declaration order.
+
+    The types inside ``t`` are visited with a stack of their own, not by
+    recursion: structs may nest as deep as their declarations go (GRAMMAR.md
+    D16). ``memo`` keeps the leaves of every type visited, for later calls."""
+    if memo is None:
+        memo = {}
+    stack = [t]
+    while stack:
+        u = stack[-1]
+        if u in memo:
+            stack.pop()
+            continue
+        missing = [p for p in _parts(u, analysis) if p not in memo]
+        if missing:
+            stack.extend(missing)
+            continue
+        stack.pop()
+        memo[u] = _leaves_of(u, analysis, memo)
+    return list(memo[t])
+
+
+def _parts(t: Type, analysis: Analysis) -> list[Type]:
+    """The types a value of type ``t`` is made of, one level down."""
     match t:
         case RefType(inner=inner):
-            return leaves(inner, analysis)
+            return [inner]
+        case StructType(name=name):
+            return list(analysis.structs[name].fields.values())
+        case ArrayType(element=element):
+            return [element]
+    return []
+
+
+def _leaves_of(t: Type, analysis: Analysis, memo: dict[Type, list[Leaf]]) -> list[Leaf]:
+    """The leaves of ``t``, from those of its parts in ``memo``."""
+    match t:
+        case RefType(inner=inner):
+            return memo[inner]
         case StructType(name=name):
             out: list[Leaf] = []
             for f, ft in analysis.structs[name].fields.items():
                 out.extend(
-                    Leaf((f, *leaf.path), leaf.type, leaf.dims)
-                    for leaf in leaves(ft, analysis)
+                    Leaf((f, *leaf.path), leaf.type, leaf.dims) for leaf in memo[ft]
                 )
             return out
         case ArrayType(element=element, size=size):
             return [
-                Leaf(leaf.path, leaf.type, (size, *leaf.dims))
-                for leaf in leaves(element, analysis)
+                Leaf(leaf.path, leaf.type, (size, *leaf.dims)) for leaf in memo[element]
             ]
         case NeverType():
             return []
@@ -211,6 +246,7 @@ class _Lowerer:
         """Arrays made for one value only, that a binding may adopt."""
         self.sig: FunctionSig | None = None
         self.mut_params: list[Binding] = []
+        self.leaf_memo: dict[Type, list[Leaf]] = {}
 
     # Types and leaves.
 
@@ -218,7 +254,7 @@ class _Lowerer:
         return self.analysis.types[id(expr)]
 
     def leaves(self, t: Type) -> list[Leaf]:
-        return leaves(t, self.analysis)
+        return leaves(t, self.analysis, self.leaf_memo)
 
     def undef(self, t: Type) -> list[Item]:
         return [
@@ -588,6 +624,35 @@ class _Lowerer:
     # Places.
 
     def place(self, expr: ast.Expr) -> list[PlaceLeaf]:
+        """The leaves of a place. A chain of fields and indices, such as
+        ``a.b[i].c``, is walked without recursing down it (GRAMMAR.md D16):
+        its innermost operand first, then each link outwards, each index
+        lowered in that order."""
+        spine: list[ast.FieldAccess | ast.Index] = []
+        while isinstance(expr, (ast.FieldAccess, ast.Index)):
+            spine.append(expr)
+            expr = expr.target
+        out = self.place_operand(expr)
+        for link in reversed(spine):
+            if isinstance(link, ast.FieldAccess):
+                out = [
+                    PlaceLeaf(p.path[1:], p.type, p.var, p.array, p.indices, p.value)
+                    for p in out
+                    if p.path[:1] == (link.name,)
+                ]
+                continue
+            i = self.scalar(link.index)
+            indexed = []
+            for p in out:
+                assert p.array is not None and p.rest
+                indexed.append(
+                    PlaceLeaf(p.path, p.type, array=p.array, indices=(*p.indices, i))
+                )
+            out = indexed
+        return out
+
+    def place_operand(self, expr: ast.Expr) -> list[PlaceLeaf]:
+        """The leaves of a place that is not a field or an index."""
         match expr:
             case ast.Name():
                 binding = self.analysis.names[id(expr)]
@@ -604,24 +669,6 @@ class _Lowerer:
                 return out
             case ast.Unary(op=UnaryOp.DEREF, operand=operand):
                 return self.place(operand)
-            case ast.FieldAccess(target=target, name=name):
-                return [
-                    PlaceLeaf(p.path[1:], p.type, p.var, p.array, p.indices, p.value)
-                    for p in self.place(target)
-                    if p.path[:1] == (name,)
-                ]
-            case ast.Index(target=target, index=index):
-                base = self.place(target)
-                i = self.scalar(index)
-                out = []
-                for p in base:
-                    assert p.array is not None and p.rest
-                    out.append(
-                        PlaceLeaf(
-                            p.path, p.type, array=p.array, indices=(*p.indices, i)
-                        )
-                    )
-                return out
         # A temporary value: its leaves can be read, and arrays indexed.
         t = self.type_of(expr)
         items = self.expr(expr)

@@ -1,10 +1,12 @@
-"""Long left-associative chains, such as ``x + x + … + x`` (GRAMMAR.md D16).
+"""Long chains (GRAMMAR.md D16): left-associative operators, such as
+``x + x + … + x``, and postfix links, such as ``a.f.f.….v`` or ``x[0][0]…``.
 
 A chain is one nesting level however long it is, so the parser accepts any
-length. The checker, the flow analysis and lowering walk a chain without
-recursing down it, and SSA construction reads a variable back through any
-number of blocks, such as an `and` chain's: these programs used to exhaust
-Python's recursion limit at a few hundred terms.
+length. The checker, the flow analysis, lowering and the S-expression printer
+walk a chain without recursing down it, and SSA construction reads a variable
+back through any number of blocks, such as an `and` chain's: these programs
+used to exhaust Python's recursion limit at a few hundred terms. A valid field
+chain is as long as its structs nest, so those nest as deep as declared.
 """
 
 import pytest
@@ -185,6 +187,75 @@ def nested(n: int, value: str = "@time") -> str:
     lets = [f"let a{n} = S{n} {{ v: {value} }};"]
     lets += [f"let mut a{i} = S{i} {{ f: a{i + 1} }};" for i in range(n - 1, -1, -1)]
     return structs(n) + "\n".join(lets) + "\n"
+
+
+@pytest.mark.parametrize("n", SHORTER)
+def test_field_chain(n: int) -> None:
+    # Read, assign, compound-assign and borrow through the chain, directly
+    # and through references.
+    v = f"a0{'.f' * n}.v"
+    source = nested(n, "2") + (
+        f"print({v});\n{v} = 10;\nprint({v});\n{v} += 5;\nprint({v});\n"
+        "func bump(x: &mut number) { *x += 100; }\n"
+        f"bump(&mut {v});\nprint({v});\n"
+        f"func get(s: &S0) -> number {{ return s{'.f' * n}.v; }}\n"
+        "print(get(&a0));\n"
+        f"func double(s: &mut S0) {{ s{'.f' * n}.v *= 2; }}\n"
+        f"double(&mut a0);\nprint({v});"
+    )
+    assert printed(source) == ["2", "10", "15", "115", "115", "230"]
+
+
+@pytest.mark.parametrize("n", (300, 1_000))
+def test_field_chain_compiles(n: int) -> None:
+    # The whole pipeline, in the emulator, where @time is 1.
+    v = f"a0{'.f' * n}.v"
+    program, output = compile_program(
+        nested(n) + f"print({v});\n{v} += 5;\nprint({v});"
+    )
+    assert "".join(emulated(program, output.text).printed) == "16"
+
+
+@pytest.mark.parametrize("n", (300, 1_000))
+def test_mixed_postfix_chain(n: int) -> None:
+    # Indices at both ends of a field chain, one of them computed at run
+    # time, and a field halfway down.
+    half = n // 2
+    decls = [
+        f"struct S{i} {{ f: S{i + 1}" + (", g: number }" if i == half else " }")
+        for i in range(n)
+    ]
+    decls.append(f"struct S{n} {{ v: number, w: Array<number, 3> }}")
+    lets = []
+    for name, v, w in (("a", "@time", "[1, 2, 3]"), ("c", "5", "[4, 5, 6]")):
+        lets.append(f"let {name}{n} = S{n} {{ v: {v}, w: {w} }};")
+        lets += [
+            f"let {name}{i} = S{i} {{ f: {name}{i + 1}"
+            + (f", g: {i} }};" if i == half else " };")
+            for i in range(n - 1, -1, -1)
+        ]
+    fs = ".f" * n
+    source = "\n".join(
+        [
+            *decls,
+            *lets,
+            "let mut arr = [a0, c0];",
+            f"print(arr[1]{fs}.v);",
+            f"arr[1]{fs}.w[2] += 10;",
+            f"print(arr[1]{fs}.w[2]);",
+            f"print(arr[0]{fs}.w[2]);",
+            f"print(arr[1]{'.f' * half}.g);",
+            "func bump(x: &mut number) { *x += 100; }",
+            f"bump(&mut arr[0]{fs}.v);",
+            f"print(arr[0]{fs}.v);",
+            "let i = floor(@time % 2);",
+            f"print(arr[i]{fs}.w[i]);",
+        ]
+    )
+    expected = ["5", "16", "3", str(half), "101", "5"]
+    assert printed(source) == expected
+    program, output = compile_program(source)
+    assert emulated(program, output.text).printed == expected
 
 
 @pytest.mark.parametrize("n", LENGTHS)
