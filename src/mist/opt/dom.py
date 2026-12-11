@@ -97,6 +97,11 @@ class Dominators:
     def reachable(self, b: Block) -> bool:
         return b in self._pre
 
+    def number(self, b: Block) -> int:
+        """``b``'s number in a preorder walk of the tree: of the blocks that
+        dominate another, the nearest has the highest number."""
+        return self._pre[b]
+
     def dominates(self, a: Block, b: Block) -> bool:
         """Whether ``a`` dominates ``b`` (every block dominates itself)."""
         if a not in self._pre or b not in self._pre:
