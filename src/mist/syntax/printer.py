@@ -44,6 +44,37 @@ def _number(value: Number) -> str:
     return repr(value)
 
 
+def _chain(node: ast.Binary | ast.Call | ast.FieldAccess | ast.Index) -> str:
+    """A binary operator, a call, a field access or an index, and the chain
+    of them down its first operand, such as ``a + b + c`` or ``a.b[0].c()``.
+    Chains can be any length (GRAMMAR.md D16), so they are walked in a
+    loop: each link renders as a head, its first operand, then a tail."""
+    heads: list[str] = []
+    tails: list[str] = []
+    first: ast.Expr = node
+    while True:
+        match first:
+            case ast.Binary(op=op, left=left, right=right):
+                heads.append(f"({op.value} ")
+                tails.append(f" {sexpr(right)})")
+                first = left
+            case ast.Call(callee=callee, args=args):
+                heads.append("(call ")
+                tails.append("".join(" " + sexpr(a) for a in args) + ")")
+                first = callee
+            case ast.FieldAccess(target=target, name=name):
+                heads.append("(. ")
+                tails.append(f" {name})")
+                first = target
+            case ast.Index(target=target, index=index):
+                heads.append("(index ")
+                tails.append(f" {sexpr(index)})")
+                first = target
+            case _:
+                break
+    return "".join(heads) + sexpr(first) + "".join(reversed(tails))
+
+
 def sexpr(node: ast.Node) -> str:
     """Render a node (expression, statement, declaration or program)."""
     match node:
@@ -77,16 +108,8 @@ def sexpr(node: ast.Node) -> str:
             return f"(array-repeat {sexpr(value)} {count})"
         case ast.Unary(op=op, operand=operand):
             return f"({op.value} {sexpr(operand)})"
-        case ast.Binary(op=op, left=left, right=right):
-            return f"({op.value} {sexpr(left)} {sexpr(right)})"
-        case ast.Call(callee=callee, args=args):
-            return (
-                f"(call {sexpr(callee)}" + "".join(" " + sexpr(a) for a in args) + ")"
-            )
-        case ast.FieldAccess(target=target, name=name):
-            return f"(. {sexpr(target)} {name})"
-        case ast.Index(target=target, index=index):
-            return f"(index {sexpr(target)} {sexpr(index)})"
+        case ast.Binary() | ast.Call() | ast.FieldAccess() | ast.Index():
+            return _chain(node)
         case ast.Block():
             return _block(node)
         case ast.If(condition=c, then=t, otherwise=o):
