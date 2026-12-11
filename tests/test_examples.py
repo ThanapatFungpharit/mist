@@ -8,22 +8,62 @@ import pytest
 from test_codegen import SETUPS, emulated, generate, planned, reference, same
 
 from mist.codegen import LIMIT
+from mist.codegen.emulate import Emulator, run_linked
+from mist.compiler import compile_source
+from mist.ir import lower_source
+from mist.ir.interp import run
+from mist.processors import IPT, Kind
+from mist.storage.content import load
 
 EXAMPLES = sorted((Path(__file__).parent.parent / "examples").glob("*.mist"))
+# Programs on several processors (GRAMMAR.md D17) are checked apart.
+HELPERS = [p for p in EXAMPLES if "#[parallel(" in p.read_text()]
+ONE = [p for p in EXAMPLES if p not in HELPERS]
 
 
 def test_there_are_examples() -> None:
-    assert len(EXAMPLES) == 9
+    assert len(EXAMPLES) == 10
+    assert [p.stem for p in HELPERS] == ["10_helper_processors"]
 
 
 @pytest.mark.parametrize("setup", range(len(SETUPS)))
-@pytest.mark.parametrize("path", EXAMPLES, ids=lambda p: p.stem)
+@pytest.mark.parametrize("path", ONE, ids=lambda p: p.stem)
 def test_an_example_behaves_as_planned(path: Path, setup: int) -> None:
     options, stack = SETUPS[setup]
     program = planned(path.read_text(), options, stack)
     output = generate(program)
     assert len(output.instructions) <= LIMIT
     assert same(emulated(program, output.text), reference(program))
+
+
+@pytest.mark.parametrize("path", HELPERS, ids=lambda p: p.stem)
+def test_an_example_on_helper_processors_prints_what_it_computes(path: Path) -> None:
+    source = path.read_text()
+    output = compile_source(source)
+    assert output.helpers, "the example should move work to its helpers"
+    content = dict(load("v8").categories)
+    main = Emulator(
+        output.text,
+        content=content,
+        restarts_at_zero=output.restarts_at_zero,
+        ipt=IPT[output.processor or Kind.LOGIC],
+    )
+    helpers = {
+        h.name: Emulator(
+            o.text, content=content, restarts_at_zero=o.restarts_at_zero, ipt=h.ipt
+        )
+        for h, o in output.helpers
+    }
+    got = run_linked(main, helpers, steps=300_000)
+    want = run(lower_source(source), mlog_print=True)
+    assert same(got, want)
+    assert got.ending == "end"
+    if path.stem == "10_helper_processors":
+        # The workloads, for limit 120 (checked against plain Python).
+        assert "".join(got.printed) == (
+            "Primes below 120: 30\nCollatz steps 1..40: 701"
+            "\ngcd sum: 780\nDigit sums: 1988"
+        )
 
 
 def test_the_prime_sum_is_right() -> None:
