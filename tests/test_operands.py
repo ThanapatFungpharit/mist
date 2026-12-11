@@ -1,3 +1,5 @@
+from typing import Any, cast
+
 import pytest
 
 from mist.instructions.operands import (
@@ -13,6 +15,7 @@ from mist.instructions.operands import (
     String,
     Team,
     UnitType,
+    Value,
     Var,
     serialize,
     serialize_address,
@@ -52,38 +55,38 @@ from mist.instructions.operands import (
         (String('say "hi"'), '"say \\"hi\\""'),
     ],
 )
-def test_serialize(value, expected):
+def test_serialize(value: Value, expected: str) -> None:
     assert serialize(value) == expected
 
 
 # 1e20 is past a long, so the game reads its digits as a variable name.
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf"), 1e20])
-def test_non_finite_numbers_rejected(value):
+def test_non_finite_numbers_rejected(value: float) -> None:
     with pytest.raises(ValueError):
         serialize(value)
 
 
 @pytest.mark.parametrize("value", ["x", b"x", object(), [1], Label("l")])
-def test_unsupported_operands_rejected(value):
+def test_unsupported_operands_rejected(value: object) -> None:
     with pytest.raises(TypeError):
-        serialize(value)
+        serialize(cast(Any, value))
 
 
 @pytest.mark.parametrize(
     "name",
     ["", "1x", "@x", "a b", "a;b", "a#b", 'a"b', "true", "false", "null", "x:"],
 )
-def test_invalid_variable_names(name):
+def test_invalid_variable_names(name: str) -> None:
     with pytest.raises(ValueError):
         Var(name)
 
 
-def test_non_string_variable_name():
+def test_non_string_variable_name() -> None:
     with pytest.raises(TypeError):
-        Var(3)
+        Var(cast(Any, 3))
 
 
-def test_string_escapes_confirmed_in_game():
+def test_string_escapes_confirmed_in_game() -> None:
     """`set result "f\\"\\\\."` was verified in game."""
     assert String('f"\\.').to_mlog() == '"f\\"\\\\."'
 
@@ -97,48 +100,49 @@ def test_string_escapes_confirmed_in_game():
         ('x\\"', '"x\\\\\\""'),
     ],
 )
-def test_string_backslashes_escaped(text, expected):
+def test_string_backslashes_escaped(text: str, expected: str) -> None:
     assert String(text).to_mlog() == expected
 
 
 @pytest.mark.parametrize("name", ["Copper", "", "@copper", "a b"])
-def test_invalid_content_names(name):
+def test_invalid_content_names(name: str) -> None:
     with pytest.raises(ValueError):
         Item(name)
 
 
-def test_abstract_content_rejected():
+def test_abstract_content_rejected() -> None:
     with pytest.raises(TypeError):
         Content("copper")
 
 
-def test_content_equality_is_by_type():
+def test_content_equality_is_by_type() -> None:
     assert Item("copper") == Item("copper")
-    assert Item("copper") != BlockType("copper")
+    other: object = BlockType("copper")
+    assert Item("copper") != other
 
 
-def test_builtin_equality_ignores_writable():
+def test_builtin_equality_ignores_writable() -> None:
     assert Builtin("this") == THIS
 
 
-def test_dest():
+def test_dest() -> None:
     assert serialize_dest(Var("x")) == "x"
     assert serialize_dest(COUNTER) == "@counter"
     for bad in (THIS, Building("cell1"), 3, String("x"), Item("copper")):
         with pytest.raises(TypeError):
-            serialize_dest(bad)
+            serialize_dest(cast(Any, bad))
 
 
-def test_memory_target():
+def test_memory_target() -> None:
     assert serialize_target(Building("cell1")) == "cell1"
     assert serialize_target(Var("mem")) == "mem"
     assert serialize_target(THIS) == "@this"
     for bad in (COUNTER, 1, String("cell1"), Item("copper")):
         with pytest.raises(TypeError):
-            serialize_target(bad)
+            serialize_target(cast(Any, bad))
 
 
-def test_memory_address():
+def test_memory_address() -> None:
     cell = Building("cell1")
     assert serialize_memory_address(cell, 5) == "5"
     assert serialize_memory_address(cell, Var("i")) == "i"
@@ -149,14 +153,14 @@ def test_memory_address():
     with pytest.raises(TypeError):
         serialize_memory_address(cell, True)
     with pytest.raises(TypeError):
-        serialize_memory_address(cell, Item("copper"))
+        serialize_memory_address(cell, cast(Any, Item("copper")))
 
 
-def test_jump_address():
+def test_jump_address() -> None:
     assert serialize_address(0) == "0"
     assert serialize_address(Label("loop")) == "loop"
     with pytest.raises(ValueError):
         serialize_address(-1)
     for bad in (True, 1.5, Var("x"), "loop"):
         with pytest.raises(TypeError):
-            serialize_address(bad)
+            serialize_address(cast(Any, bad))

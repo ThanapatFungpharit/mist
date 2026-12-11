@@ -29,7 +29,9 @@ MC_POST = "\nend;\n"
 LINKS = 36.0  # Mindcode's emulator: @links is 36
 
 
-def mist(name: str, src: str, prefer_size: bool, stack: str | None = None):
+def mist(
+    name: str, src: str, prefer_size: bool, stack: str | None = None
+) -> tuple[int, int, str, str]:
     text = MIST_PRE + src + MIST_POST
     (OUT / f"{name}.mist").write_text(text)
     program, output = compile_program(
@@ -39,21 +41,16 @@ def mist(name: str, src: str, prefer_size: bool, stack: str | None = None):
     assert program.storage is not None
     e = Emulator(output.text, content=program.storage.content,
                  keeps_null=program.storage.keeps_null, builtins={"links": LINKS})
-    count = 0
-    run = e.execute
-
-    def counted(t):
-        nonlocal count
-        count += 1
-        return run(t)
-
-    e.execute = counted  # type: ignore[method-assign]
     out = e.run(50_000_000)
-    return output.lines, count, "".join(out.printed), out.ending
+    return output.lines, e.executed, "".join(out.printed), out.ending
 
 
-def mindcode(name: str, src: str, goal: str):
-    defs, main_, cur = [], [], None
+def mindcode(
+    name: str, src: str, goal: str
+) -> tuple[int | None, int | None, str, str]:
+    defs: list[str] = []
+    main_: list[str] = []
+    cur: list[str] | None = None
     for ln in src.strip("\n").splitlines():
         if cur is not None:
             cur.append(ln)

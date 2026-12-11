@@ -2,6 +2,7 @@
 
 import re
 import textwrap
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -27,28 +28,31 @@ from mist.semantics.types import NUMBER
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def ir(source):
+def ir(source: str) -> str:
     program = lower_source(source)
     verify(program)
     return print_program(program)
 
 
-def function(source, name="main"):
+def function(source: str, name: str = "main") -> str:
     program = lower_source(source)
     verify(program)
     f = program.main if name == "main" else program.functions[name]
     return print_function(f)
 
 
-def golden(text):
+def golden(text: str) -> str:
     return textwrap.dedent(text).strip()
 
 
 # Every program the checker accepts lowers to valid IR.
 
 
-def _cases(test):
-    return test.pytestmark[0].args[1]
+def _cases(test: Callable[..., None]) -> list[str]:
+    """The sources a test is parametrized with."""
+    marks: list[pytest.Mark] = vars(test)["pytestmark"]
+    cases: list[str] = marks[0].args[1]
+    return cases
 
 
 VALID = [
@@ -59,11 +63,11 @@ VALID = [
 
 
 @pytest.mark.parametrize("source", VALID)
-def test_valid_programs_lower(source):
+def test_valid_programs_lower(source: str) -> None:
     verify(lower_source(source))
 
 
-def test_grammar_example_lowers():
+def test_grammar_example_lowers() -> None:
     text = (ROOT / "docs" / "GRAMMAR.md").read_text()
     example = re.search(
         r"## 8\. A complete example\n\n```mist\n(.*?)```", text, re.DOTALL
@@ -75,7 +79,7 @@ def test_grammar_example_lowers():
 # What lowering produces.
 
 
-def test_straight_line_code():
+def test_straight_line_code() -> None:
     assert function("let x = 1 + 2; let y = x * x; print(y);") == golden("""
         func main() -> () effects {
         b0:
@@ -87,7 +91,7 @@ def test_straight_line_code():
     """)
 
 
-def test_if_joins_with_block_parameters():
+def test_if_joins_with_block_parameters() -> None:
     assert function(
         "func f(c: bool) -> number { let mut x = 1; if c then { x = 2; } x }", "f"
     ) == golden("""
@@ -104,7 +108,7 @@ def test_if_joins_with_block_parameters():
     """)
 
 
-def test_if_value_and_short_circuit():
+def test_if_value_and_short_circuit() -> None:
     assert function(
         "func f(a: bool, b: bool) -> number { if a and b then { 1 } else { 2 } }", "f"
     ) == golden("""
@@ -123,13 +127,13 @@ def test_if_value_and_short_circuit():
     """)
 
 
-def test_comparison_condition_is_the_branch():
+def test_comparison_condition_is_the_branch() -> None:
     text = function("func f(x: number) { if not (x < 3) then { print(x); } }", "f")
     assert "branch lessThan x.0, 3 ? b1 : b2\nb1:\n  jump b3" in text
     assert "lessThan x.0, 3\n" not in text  # no separate `op`
 
 
-def test_while_loop():
+def test_while_loop() -> None:
     assert function(
         "func f() -> number { let mut i = 0; while i < 10 do { i += 1; } i }", "f"
     ) == golden("""
@@ -147,7 +151,7 @@ def test_while_loop():
     """)
 
 
-def test_repeat_continue_goes_to_the_condition():
+def test_repeat_continue_goes_to_the_condition() -> None:
     text = function(
         "func f() { let mut t = 0; repeat { t += 1; if t == 2 then { continue; } "
         "print(t); } until t > 3; }",
@@ -158,13 +162,13 @@ def test_repeat_continue_goes_to_the_condition():
     assert text.count("print(") == 1
 
 
-def test_for_range_counter_has_a_seeded_range():
+def test_for_range_counter_has_a_seeded_range() -> None:
     text = function("for i in 0..4 do { print(i); }")
     assert "i.0: number int [0, 4]" in text
     assert "branch lessThan i.0, 4" in text
 
 
-def test_for_bounds_evaluated_once():
+def test_for_bounds_evaluated_once() -> None:
     text = function(
         "func f(n: number) { let mut m = n; for i in 0..m do { m = 0; print(i); } }",
         "f",
@@ -172,7 +176,7 @@ def test_for_bounds_evaluated_once():
     assert "branch lessThan i.1, n.0" in text
 
 
-def test_match_tests_each_arm_but_the_last():
+def test_match_tests_each_arm_but_the_last() -> None:
     text = function(
         "enum E { A, B, C } func f(e: E) -> number "
         "{ match e { E::A => 1, E::B => 2, E::C => 3 } }",
@@ -182,7 +186,7 @@ def test_match_tests_each_arm_but_the_last():
     assert "E::C" not in text
 
 
-def test_structs_are_split_into_fields():
+def test_structs_are_split_into_fields() -> None:
     assert ir(
         "struct P { x: number, y: number } "
         "func swap(p: P) -> P { P { x: p.y, y: p.x } }"
@@ -196,7 +200,7 @@ def test_structs_are_split_into_fields():
     )
 
 
-def test_mut_reference_is_copied_in_and_out_through_one_elem():
+def test_mut_reference_is_copied_in_and_out_through_one_elem() -> None:
     text = function(
         "func bump(r: &mut number) { *r += 1; } "
         "let mut a = [1, 2]; let i = 1; bump(&mut a[i]);"
@@ -209,7 +213,7 @@ def test_mut_reference_is_copied_in_and_out_through_one_elem():
     ), text
 
 
-def test_mut_reference_function_returns_final_value():
+def test_mut_reference_function_returns_final_value() -> None:
     assert function("func bump(r: &mut number) { *r += 1; }", "bump") == golden("""
         func bump(r.0: number) -> (number) {
         b0:
@@ -219,7 +223,7 @@ def test_mut_reference_function_returns_final_value():
     """)
 
 
-def test_compound_assignment_selects_the_element_once():
+def test_compound_assignment_selects_the_element_once() -> None:
     text = function("let mut a = [1, 2]; let i = 0; a[i] += 5;")
     assert re.search(
         r"(v\d+) = elem a\.a0\[0\]\n  (v\d+): number = load \1\n"
@@ -228,12 +232,12 @@ def test_compound_assignment_selects_the_element_once():
     ), text
 
 
-def test_nested_arrays_are_multi_dimensional():
+def test_nested_arrays_are_multi_dimensional() -> None:
     text = function("let g = [[1, 2], [3, 4]]; let i = 1; print(g[i][0]);")
     assert "elem g.a2[1, 0]" in text
 
 
-def test_arrays_of_structs_are_split_by_field():
+def test_arrays_of_structs_are_split_by_field() -> None:
     text = function(
         "struct P { x: number, y: number } "
         "let ps = [P { x: 1, y: 2 }, P { x: 3, y: 4 }]; print(ps[1].y);"
@@ -242,13 +246,13 @@ def test_arrays_of_structs_are_split_by_field():
     assert "elem ps.y.a1[1]" in text
 
 
-def test_array_move_copies_and_temporaries_are_adopted():
+def test_array_move_copies_and_temporaries_are_adopted() -> None:
     text = function("let a = [1, 2]; let b = a; print(b[0]);")
     assert "copy_array b.a1[], a.a0[]" in text
     assert "a.a0" in text  # the literal's temporary became `a` itself
 
 
-def test_values_keep_source_types():
+def test_values_keep_source_types() -> None:
     text = function(
         'enum E { A, B } let e = E::B; let b = e == E::A; let s = "hi"; '
         "print(b); print(s);"
@@ -257,13 +261,13 @@ def test_values_keep_source_types():
     assert 'print("hi")' in text
 
 
-def test_world_effects():
+def test_world_effects() -> None:
     text = ir("func pure(x: number) -> number { x + 1 } func loud() { print(1); }")
     assert "func pure(x.0: number) -> (number) {" in text
     assert "func loud() -> () effects {" in text
 
 
-def test_code_after_an_infinite_loop_is_dropped():
+def test_code_after_an_infinite_loop_is_dropped() -> None:
     text = function("while true do { print(1); } print(2);")
     assert "print(2)" not in text
     assert "end" not in text
@@ -272,26 +276,26 @@ def test_code_after_an_infinite_loop_is_dropped():
 # The verifier.
 
 
-def _program(*blocks):
+def _program(*blocks: Block) -> Program:
     f = Function("main", [], [], list(blocks))
     return Program({}, f)
 
 
-def test_verifier_accepts_minimal_program():
+def test_verifier_accepts_minimal_program() -> None:
     verify(_program(Block(terminator=End())))
 
 
-def test_verifier_rejects_missing_terminator():
+def test_verifier_rejects_missing_terminator() -> None:
     with pytest.raises(IRError, match="no terminator"):
         verify(_program(Block()))
 
 
-def test_verifier_rejects_unreachable_block():
+def test_verifier_rejects_unreachable_block() -> None:
     with pytest.raises(IRError, match="unreachable"):
         verify(_program(Block(terminator=End()), Block(terminator=End())))
 
 
-def test_verifier_rejects_wrong_argument_count():
+def test_verifier_rejects_wrong_argument_count() -> None:
     target = Block(params=[Value(NUMBER)], terminator=End())
     from mist.ir.nodes import Edge
 
@@ -300,7 +304,7 @@ def test_verifier_rejects_wrong_argument_count():
         verify(_program(entry, target))
 
 
-def test_verifier_rejects_use_before_definition():
+def test_verifier_rejects_use_before_definition() -> None:
     v = Value(NUMBER)
     e = Value(ELEM_REF)
     entry = Block(instrs=[Load(v, e)], terminator=End())
@@ -308,7 +312,7 @@ def test_verifier_rejects_use_before_definition():
         verify(_program(entry))
 
 
-def test_verifier_rejects_non_dominating_definition():
+def test_verifier_rejects_non_dominating_definition() -> None:
     from mist.ir.nodes import Branch, Cmp, Copy, Edge
 
     v = Value(NUMBER)
@@ -326,41 +330,41 @@ def test_verifier_rejects_non_dominating_definition():
         verify(_program(entry, left, right, join))
 
 
-def test_verifier_rejects_return_from_main():
+def test_verifier_rejects_return_from_main() -> None:
     with pytest.raises(IRError, match="entry function returns"):
         verify(_program(Block(terminator=Return([]))))
 
 
-def test_verifier_rejects_store_to_a_number():
+def test_verifier_rejects_store_to_a_number() -> None:
     entry = Block(instrs=[Store(Value(NUMBER), Const(1, NUMBER))], terminator=End())
     with pytest.raises(IRError, match="store to a non-elemref"):
         verify(_program(entry))
 
 
-def test_unary_operators_use_mlog_names():
+def test_unary_operators_use_mlog_names() -> None:
     text = function("func f(x: number, b: bool) { print(~x); print(not b); }", "f")
     assert "= not x.0" in text  # MLOG's bitwise `op not r a 0`
     assert "= lnot b.1" in text  # logical not, which MLOG lacks
 
 
-def test_changing_builtins_are_read_once():
+def test_changing_builtins_are_read_once() -> None:
     # @unit changes with `ubind`: `u` keeps the value it had when read.
     text = function("let u = @unit; print(u); print(u);")
     assert "u.0: Unit = mindustry builtin(@unit) reads" in text
     assert text.count("print(u.0)") == 2
 
 
-def test_fixed_constants_stay_operands():
+def test_fixed_constants_stay_operands() -> None:
     text = function("let c = @copper; let t = @this; print(c); print(t);")
     assert "print(@copper)" in text
     assert "print(@this)" in text
 
 
-def test_for_range_with_a_fractional_bound():
+def test_for_range_with_a_fractional_bound() -> None:
     # The counter reaches 3 at the header before 3 < 2.5 ends the loop.
     assert "i.0: number int [0, 3]" in function("for i in 0..2.5 do { print(i); }")
 
 
-def test_for_array_counter_range():
+def test_for_array_counter_range() -> None:
     text = function("let a = [1, 2, 3]; for x in a do { print(x); }")
     assert re.search(r"x\.\d+: number int \[0, 3\]", text), text

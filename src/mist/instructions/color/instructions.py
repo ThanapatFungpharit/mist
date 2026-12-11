@@ -1,3 +1,5 @@
+from typing import Self, override
+
 from mist.instructions.common import Instruction
 from mist.instructions.operands import Dest, Mlog, Value, serialize, serialize_dest
 
@@ -40,6 +42,11 @@ class PackColor(Instruction):
         self.dest = dest
         self.r, self.g, self.b, self.a = r, g, b, a
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.dest, self.r, self.g, self.b, self.a)
+
+    @override
     def to_mlog(self) -> Mlog:
         return f"packcolor {serialize_dest(self.dest)} " + " ".join(
             map(serialize, (self.r, self.g, self.b, self.a))
@@ -78,6 +85,11 @@ class UnpackColor(Instruction):
         self.r, self.g, self.b, self.a = r, g, b, a
         self.color = color
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.r, self.g, self.b, self.a, self.color)
+
+    @override
     def to_mlog(self) -> Mlog:
         return (
             "unpackcolor "

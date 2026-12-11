@@ -20,6 +20,11 @@ import math
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_EVEN, Context, Decimal
 from functools import lru_cache
 
+type Number = int | float
+"""A number that keeps its kind: an int stays an int, and prints as one.
+For mypy, ``float`` alone would do; mypyc stores a ``float`` as a C double,
+so an int passed as one becomes a float."""
+
 _LONG_MIN = -(2**63)
 _LONG_MAX = 2**63 - 1
 

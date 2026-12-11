@@ -7,7 +7,7 @@ first. An inlined function that is no longer called is removed.
 
 from __future__ import annotations
 
-import copy
+import dataclasses
 
 from mist.calls.graph import call_graph, calls_of
 from mist.ir.nodes import (
@@ -137,7 +137,8 @@ class _Cloner:
 
     def instr(self, i: Instr) -> Instr:
         """Clone ``i``, with its definitions already mapped by ``run``."""
-        new = copy.copy(i)
+        # A shallow copy, as in ``unroll._copy_instr``.
+        new = dataclasses.replace(i)
         new.replace_uses(self.values)
         match new:
             case Elem():

@@ -1,3 +1,5 @@
+from typing import Self, override
+
 from mist.instructions.common import Instruction
 from mist.instructions.operands import (
     Dest,
@@ -41,6 +43,11 @@ class Read(Instruction):
         self.target = target
         self.address = address
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.dest, self.target, self.address)
+
+    @override
     def to_mlog(self) -> Mlog:
         return (
             f"read {serialize_dest(self.dest)} {serialize_target(self.target)} "
@@ -74,6 +81,11 @@ class Write(Instruction):
         self.target = target
         self.address = address
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.value, self.target, self.address)
+
+    @override
     def to_mlog(self) -> Mlog:
         return (
             f"write {serialize(self.value)} {serialize_target(self.target)} "

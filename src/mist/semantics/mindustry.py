@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from mist.instructions import draw, flow, memory
 from mist.instructions.block import (
@@ -26,6 +27,7 @@ from mist.instructions.block import (
 from mist.instructions.block.model import RadarSort, RadarTarget
 from mist.instructions.common import Instruction
 from mist.instructions.operands import UNIT as UNIT_VAR
+from mist.instructions.operands import Var
 from mist.instructions.set import Set
 from mist.instructions.unit import instructions as unit
 from mist.instructions.unit.model import BlockFlag
@@ -159,7 +161,9 @@ def keyword(variant: str) -> str:
     return variant[0].lower() + variant[1:]
 
 
-type Build = Callable[[list, list], list[Instruction]]
+type Build = Callable[[list[Var], list[Any]], list[Instruction]]
+"""Builds an operation's instructions from its result and temporary variables
+and its operands: MLOG operands, or keywords for enum values."""
 
 
 @dataclass(frozen=True)
@@ -220,7 +224,9 @@ def _op(
     )
 
 
-def _radar_args(o: list) -> tuple:
+def _radar_args(
+    o: list[Any],
+) -> tuple[RadarTarget, RadarTarget, RadarTarget, RadarSort, Any]:
     return (
         RadarTarget(keyword(o[0])),
         RadarTarget(keyword(o[1])),

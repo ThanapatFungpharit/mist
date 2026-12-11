@@ -27,12 +27,11 @@ them (STORAGE.md §7): no keyed ``read`` reaches them.
 
 from __future__ import annotations
 
-import copy
 import operator
 import re
 from collections.abc import Callable
 from itertools import count, repeat
-from typing import TypeIs
+from typing import Self, TypeIs, override
 
 from mist.instructions import flow
 from mist.instructions.common import Instruction
@@ -100,6 +99,11 @@ class Raw(Instruction):
     def __init__(self, toks: list[str]):
         self.tokens = toks
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.tokens)
+
+    @override
     def to_mlog(self) -> Mlog:
         return " ".join(self.tokens)
 
@@ -123,13 +127,24 @@ class _Line:
     """What one instruction reads and writes, from its text. Lines are
     shared between views and states (``_Parsed``) and never change."""
 
+    dest: str | None
+    """The variable the line writes, if any."""
+    uses: list[str]
+    """The tokens the line reads."""
+    maybe: list[str]
+    """Variables the line may write, besides ``dest``."""
+    label: Label | None
+    """The label the line jumps to or pushes, if any."""
+
     def __init__(self, i: Instruction):
         self._read(i)
-        self.written = ([self.dest] if self.dest else []) + self.maybe
+        self.written = ([self.dest] if self.dest is not None else []) + self.maybe
         """What ``writes`` gives."""
         self.var_uses = [u for u in self.uses if _is_var(u)]
         """The generated variables the line reads: those liveness follows."""
-        self.var_dest = self.dest if self.dest and _is_var(self.dest) else None
+        self.var_dest = (
+            self.dest if self.dest is not None and _is_var(self.dest) else None
+        )
         """``dest`` if it is a generated variable."""
 
     def _read(self, i: Instruction) -> None:
@@ -186,10 +201,8 @@ class _Line:
             self.toks = tokens(i.to_mlog())
         k = self.toks[0]
         self.kind = k
-        self.dest: str | None = None
-        self.uses: list[str]
-        self.maybe: list[str] = []
-        """Variables the line may write, besides ``dest``."""
+        self.dest = None
+        self.maybe = []
         self.jumps_anywhere = False
         cls = type(i)
         self.is_jump = issubclass(cls, flow.Jump)
@@ -197,7 +210,7 @@ class _Line:
         self.is_end = cls is flow.End
         self.is_stop = cls is flow.Stop
         self.is_set_label = cls is SetLabel
-        self.label: Label | None = None
+        self.label = None
         if isinstance(i, (SetLabel, TableJump)):
             self.label = i.label
         elif _is_jump(i) and isinstance(i.address, Label):
@@ -414,7 +427,9 @@ class _View:
                 b |= 1 << index.setdefault(x, len(index))
             uses.append(b)
             d = line.var_dest
-            kills.append(~(1 << index.setdefault(d, len(index))) if d else -1)
+            kills.append(
+                ~(1 << index.setdefault(d, len(index))) if d is not None else -1
+            )
             if len(s) == size and line.jumps_anywhere:
                 anywhere[n] = True
                 s = []
@@ -449,7 +464,9 @@ class _Bits:
         self.index = index
 
     def __contains__(self, name: object) -> bool:
-        k = self.index.get(name)  # type: ignore[arg-type]
+        if not isinstance(name, str):
+            return False
+        k = self.index.get(name)
         return k is not None and bool(self.bits >> k & 1)
 
 
@@ -467,7 +484,7 @@ def _replace(line: _Line, sub: dict[str, str]) -> Instruction | None:
             # Nothing a jump can hold, such as ``null``: reporting a change
             # would repeat this rewrite forever.
             return None
-        new = copy.copy(i)
+        new = i.copy()
         new.x, new.y = x, y
         return new
     from mist.codegen.emit import SetLabel, TableJump
@@ -518,7 +535,7 @@ def _builtin_reads(view: _View) -> bool:
             n in done
             or line.kind != "set"
             or line.is_set_label
-            or not line.dest
+            or line.dest is None
             or not _is_var(line.dest)
             or not line.toks[2].startswith("@")
             or line.toks[2] == "@counter"
@@ -555,7 +572,7 @@ def _copy_propagation(view: _View) -> bool:
                 del sub[k]
         if (
             line.kind == "set"
-            and line.dest
+            and line.dest is not None
             and _TEMP.fullmatch(line.dest)
             and (_constant(line.toks[2]) or _is_var(line.toks[2]))
             and line.toks[2] != line.dest
@@ -574,11 +591,15 @@ def _dead(view: _View) -> bool:
         if (
             line.kind in _PURE
             and not type(line.i) in _JUMP_TYPES
-            and line.dest
+            and line.dest is not None
             and _is_var(line.dest)
             and line.dest not in out[n]
             and not line.jumps_anywhere
-        ) or (line.kind == "set" and line.dest == line.toks[2] if line.dest else False):
+        ) or (
+            line.kind == "set" and line.dest == line.toks[2]
+            if line.dest is not None
+            else False
+        ):
             items[view.pos[n]] = flow.LabelDef(Label(f"_lgone{id(line)}"))
             changed = True
     return changed
@@ -600,7 +621,7 @@ def _fuse(view: _View) -> bool:
     for n, a in enumerate(view.lines):
         if (
             n in done
-            or not a.dest
+            or a.dest is None
             or not _is_var(a.dest)
             or a.kind not in _WRITES
             or a.maybe
@@ -616,7 +637,7 @@ def _fuse(view: _View) -> bool:
                 b.kind == "set"
                 and not b.is_set_label
                 and b.toks[2] == a.dest
-                and b.dest
+                and b.dest is not None
                 and _is_var(b.dest)
                 and b.dest != a.dest
                 and a.dest not in out[m]
@@ -671,7 +692,7 @@ def _jumps(view: _View) -> bool:
             seen.add(u.address)
             address = u.address
         if address is not i.address:
-            new = copy.copy(i)
+            new = i.copy()
             new.address = address
             items[view.pos[n]] = new
             changed = True
@@ -762,7 +783,7 @@ def _constant_ops(view: _View) -> bool:
     for n, line in enumerate(view.lines):
         if type(line.i) in _JUMP_TYPES:
             continue
-        if line.kind != "op" or line.toks[1] not in _FOLDABLE or not line.dest:
+        if line.kind != "op" or line.toks[1] not in _FOLDABLE or line.dest is None:
             continue
         args = line.toks[3:]
         if not args or not all(_NUMBER.fullmatch(a) and "e" not in a for a in args):
@@ -820,7 +841,7 @@ weight, its line, the lines copied, and whether the copy ends the path."""
 
 def _cost(c: _Candidate) -> int:
     """The lines a candidate adds: an open copy jumps on after it."""
-    _, _, seg, closed = c
+    seg, closed = c[2], c[3]
     return len(seg) - 1 if closed else len(seg)
 
 
@@ -899,7 +920,9 @@ def _selections(found: list[_Candidate], room: int) -> list[tuple[_Candidate, ..
     options = [
         greedy,
         _fill(dense, room),
-        _fill([c for c in found if c is not greedy[0]], room),
+        # By line, not identity: compiled by mypyc, a candidate is a plain
+        # struct that each use boxes anew.
+        _fill([c for c in found if c[1] != greedy[0][1]], room),
         greedy[:1],
     ]
     out: list[tuple[_Candidate, ...]] = []
@@ -958,7 +981,8 @@ def _flows(
     at = {n: k for k, n in enumerate(jumps)}
     # inner[k][j]: what copy k takes of jump j's flow, per run of copy k.
     inner = [[0.0] * len(jumps) for _ in jumps]
-    for k, (_, _, seg, _) in enumerate(chosen):
+    for k, c in enumerate(chosen):
+        seg = c[2]
         for m, share in zip(seg, _shares(view, seg, weight_of), strict=True):
             if m in at:
                 inner[k][at[m]] -= share
@@ -1004,7 +1028,8 @@ def _apply(
             n for n in pending if all(pending[k][2][-1] != n for k in pending if k != n)
         ]
         n = min(free) if free else min(pending)
-        _, _, seg, closed = pending.pop(n)
+        c = pending.pop(n)
+        seg, closed = c[2], c[3]
         copies: list[tuple[Item, float]] = []
         running = min(flows[n], target[n])
         for m in seg:
@@ -1012,7 +1037,7 @@ def _apply(
             # aren't consistent (a recursive function's calls), the copy
             # takes what there is, and the jump it replaces is saved.
             running = min(running, target[m])
-            line = copy.copy(view.lines[m].i)
+            line = view.lines[m].i.copy()
             if ledger is not None:
                 ledger[id(line)] = m
             copies.append((line, running))
@@ -1135,7 +1160,7 @@ def _merge_prints(view: _View, use_format: bool) -> bool:
             k = view.lines[m]
             if k.kind == "print":
                 group.append(m)
-            elif not (k.kind in _BETWEEN_PRINTS and k.dest and not k.maybe):
+            elif not (k.kind in _BETWEEN_PRINTS and k.dest is not None and not k.maybe):
                 break
             if k.ends:
                 break
@@ -1264,7 +1289,7 @@ def _score(items: list[Item], weights: dict[Label, float]) -> tuple[float, int]:
     the estimate stays true through tail duplication."""
     total = 0.0
     lines = 0
-    w = 1.0
+    w: float = 1.0
     for it in items:
         if type(it) is flow.LabelDef:
             w = weights.get(it.label, w)

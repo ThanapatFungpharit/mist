@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from mist.semantics.checker import Analysis, Binding, Diagnostic
-from mist.semantics.types import RefType, is_copy, is_lenient
+from mist.semantics.types import RefType, Type, is_copy, is_lenient
 from mist.syntax import ast
 from mist.syntax.ast import AssignOp, BinaryOp, UnaryOp
 from mist.syntax.tokens import Span
@@ -76,7 +76,7 @@ class _Flow:
         # A link always holds its block (MINDUSTRY.md W1).
         return b if isinstance(b, Binding) and b.kind != "link" else None
 
-    def _type(self, expr: ast.Expr):
+    def _type(self, expr: ast.Expr) -> Type | None:
         return self.analysis.types.get(id(expr))
 
     # Bodies.
@@ -313,7 +313,7 @@ class _Flow:
             case _:
                 raise AssertionError(f"unknown expression {expr!r}")
 
-    def _moves(self, t) -> bool:
+    def _moves(self, t: Type | None) -> bool:
         return t is not None and not is_lenient(t) and not is_copy(t)
 
     def _move_out(self, expr: ast.Expr) -> None:

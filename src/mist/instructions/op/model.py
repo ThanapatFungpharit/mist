@@ -1,4 +1,4 @@
-from typing import ClassVar
+from typing import ClassVar, Self, override
 
 from mist.instructions.common import Instruction
 from mist.instructions.operands import Dest, Mlog, Value, serialize, serialize_dest
@@ -15,6 +15,10 @@ class Op(Instruction):
         serialize_dest(dest)
         self.dest = dest
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.dest)
+
 
 class UnaryOp(Op):
     """Operation requiring one input operand: ``op <kw> dest x``."""
@@ -26,6 +30,11 @@ class UnaryOp(Op):
         serialize(x)
         self.x = x
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.dest, self.x)
+
+    @override
     def to_mlog(self) -> Mlog:
         return f"op {self.keyword} {serialize_dest(self.dest)} {serialize(self.x)}"
 
@@ -42,6 +51,11 @@ class BinaryOp(Op):
         self.x = x
         self.y = y
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.dest, self.x, self.y)
+
+    @override
     def to_mlog(self) -> Mlog:
         return (
             f"op {self.keyword} {serialize_dest(self.dest)} "

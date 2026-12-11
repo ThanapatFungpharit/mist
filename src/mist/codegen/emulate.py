@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 import re
+from typing import TypedDict, Unpack
 
 from mist.ir.interp import Outcome, _num, evaluate, mlog_text, rand_stand_in
 from mist.ir.nodes import OpKind
@@ -118,7 +119,7 @@ class Emulator:
             if ending == "end" and runs > 1:
                 runs -= 1
                 self.counter = 0
-            elif ending:
+            elif ending is not None:
                 return Outcome(self.printed, ending, self.world.log)
 
     def execute(self, t: list[str]) -> str | None:
@@ -210,7 +211,22 @@ class Emulator:
             self.variables[address] = value
 
 
-def emulate(text: str, steps: int = 2_000_000, runs: int = 1, **options) -> Outcome:
+class EmulatorOptions(TypedDict, total=False):
+    """The keyword arguments of ``Emulator``."""
+
+    content: dict[str, tuple[str, ...]] | None
+    builtins: dict[str, object] | None
+    keeps_null: bool
+    restarts_at_zero: bool
+    block: str | None
+
+
+def emulate(
+    text: str,
+    steps: int = 2_000_000,
+    runs: int = 1,
+    **options: Unpack[EmulatorOptions],
+) -> Outcome:
     """Run ``text`` from line 0 until it ends ``runs`` times, stops or times
     out."""
     return Emulator(text, **options).run(steps, runs)

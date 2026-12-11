@@ -12,13 +12,13 @@ from mist.codegen import LIMIT
 EXAMPLES = sorted((Path(__file__).parent.parent / "examples").glob("*.mist"))
 
 
-def test_there_are_examples():
+def test_there_are_examples() -> None:
     assert len(EXAMPLES) == 9
 
 
 @pytest.mark.parametrize("setup", range(len(SETUPS)))
 @pytest.mark.parametrize("path", EXAMPLES, ids=lambda p: p.stem)
-def test_an_example_behaves_as_planned(path, setup):
+def test_an_example_behaves_as_planned(path: Path, setup: int) -> None:
     options, stack = SETUPS[setup]
     program = planned(path.read_text(), options, stack)
     output = generate(program)
@@ -26,7 +26,7 @@ def test_an_example_behaves_as_planned(path, setup):
     assert same(emulated(program, output.text), reference(program))
 
 
-def test_the_prime_sum_is_right():
+def test_the_prime_sum_is_right() -> None:
     source = next(p for p in EXAMPLES if p.stem == "8_primes").read_text()
     # The example's own limit, so that it may be changed (keeping it odd).
     match = re.search(r"^let limit = (\d+);", source, re.MULTILINE)
@@ -50,7 +50,7 @@ print(sqrt(0 - x)); print(floor(2.5) + ceil(2.5) + abs(-3) + min(1, 2) + max(1, 
 """
 
 
-def test_math_functions_run_as_mlog_computes_them():
+def test_math_functions_run_as_mlog_computes_them() -> None:
     program = planned(MATH)
     got = emulated(program, generate(program).text)
     assert same(got, reference(program))

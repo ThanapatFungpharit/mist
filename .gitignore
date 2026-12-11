@@ -23,3 +23,6 @@ tests/*.log.txt
 # Profiler output
 *.prof
 p.out
+
+# Type checker cache
+.mypy_cache/

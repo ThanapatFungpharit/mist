@@ -5,11 +5,12 @@ A compiler from Mist, a small statically typed language, to Mindustry Logic (MLO
 ## Commands
 
 ```sh
-uv run uvs check        # ruff check, ruff format --check, ty check, pytest -n auto: all must pass
+uv run uvs check        # ruff check, ruff format --check, mypy (strict), pytest -n auto: all must pass
 uv run uvs fix          # ruff --fix and ruff format on src/ and tests/
 uv run uvs test         # pytest -n auto: the full suite in parallel; serial is very slow
 uv run pytest tests/test_checker.py -k cascade   # one file or test
 uv run mist examples/8_primes.mist               # compile to MLOG on stdout (see --help)
+uv run uvs build        # a wheel in dist/ compiled with mypyc (~4 min); development stays pure Python
 ```
 
 `tests/test_codegen.py` and `tests/test_speed.py` dominate the run time. Use `-n auto` for them, and run the narrow test files first while iterating. In tests, take `generate` from `test_codegen`, not `mist.codegen`: it records each text's `restarts_at_zero`, so `emulated()` doesn't generate the program a second time.
@@ -47,8 +48,9 @@ The compiler tries several speed levels (`SPEED_LEVELS`) and keeps the fastest p
 - **Checker diagnostics (S15):** report every error, but never a cascade. An expression that failed gets `ERROR`, which `is_lenient` accepts everywhere. Check leniency before reporting a mismatch. Tests assert the exact error list (`errors(source) == [...]`).
 - **Side tables** produced by the checker and read by lowering are keyed by `id(node)`, never by the node itself: equal AST nodes compare equal.
 - **References** are copy-in/copy-out (DOCS §7.3). A borrowed place is resolved at its argument but copied in after all arguments are evaluated. The borrow rules (SEMANTICS §7) are what make copying indistinguishable from aliasing; keep them that way.
-- **Types:** `ty` ignores mypy-style `# type: ignore[code]`. Narrow with `assert`/`isinstance`, or write `# ty: ignore[rule]` as a last resort. `post.py` compares instruction types with `type(i) in …` for speed; use its `_is_jump` helper so `ty` can narrow.
-- `uv run uvs check` runs ruff on `src/` and `tests/` but `ty` on the whole project, including the scratch scripts in `research/` and `bench/`.
+- **Types:** mypy runs in strict mode with `allow_redefinition`, and the code has no `# type: ignore`: keep it that way. Narrow with `assert`/`isinstance`; a test that passes a wrong type on purpose says so with `cast(Any, …)`. Replace a method by subclassing, not by assigning to it. `post.py` compares instruction types with `type(i) in …` for speed; use its `_is_jump` helper so mypy can narrow.
+- **mypyc:** `setup.py` compiles every module except `__main__`, `codegen/emulate.py` and `world.py` (tests and research subclass `Emulator` and `World`). The test suite targets pure Python: in the compiled wheel, monkeypatches of module functions don't reach compiled callers, and the nesting limit differs. Check a wheel by installing it in a scratch venv and comparing its MLOG for `examples/` and `bench/` byte for byte with pure Python. Compiled code enforces annotations at run time, so: copy an instruction with its `copy()` and an IR node with `dataclasses.replace`, never `copy.copy`; don't compare tuples or numbers with `is`; annotate a value that may be an int `Number` (`mist.numbers`), not `float`; take enums, not strings that convert to them (`check_keyword`).
+- `uv run uvs check` runs ruff on `src/` and `tests/` but mypy on the whole project, including the scratch scripts in `research/` and `bench/`. mypy runs twice: `research/storage-choice/bench.py` shares the module name `bench` with `bench/bench.py`.
 
 ## Commits
 

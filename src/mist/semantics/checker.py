@@ -13,8 +13,11 @@ two ``Name("x")`` nodes in different places would otherwise collide
 """
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from importlib import resources
+from typing import override
 
 from mist.semantics.mindustry import (
     BUILTIN_ENUMS,
@@ -105,6 +108,7 @@ class Diagnostic:
     message: str
     span: Span
 
+    @override
     def __str__(self) -> str:
         return f"{self.span}: {self.message}"
 
@@ -188,6 +192,11 @@ _ARITHMETIC = {
 _ORDERING = {BinaryOp.LT, BinaryOp.LE, BinaryOp.GT, BinaryOp.GE}
 _EQUALITY = {BinaryOp.EQ, BinaryOp.NE}
 _LOGICAL = {BinaryOp.AND, BinaryOp.OR}
+
+
+def _found(needs: str, t: Type) -> str:
+    """A type error's message: what was needed, then ``t``."""
+    return f"{needs}, found {_a(t)}"
 
 
 def _a(t: Type) -> str:
@@ -621,7 +630,11 @@ class Checker:
                     c.span,
                 )
         for name, sig in self.result.functions.items():
-            if sig.node is not None and controls.get(name) and binds.get(name):
+            if (
+                sig.node is not None
+                and controls.get(name, set())
+                and binds.get(name, False)
+            ):
                 self.error(
                     f"function '{name}' controls the unit it is given, so it "
                     "can't bind a unit itself",
@@ -702,7 +715,11 @@ class Checker:
         return t
 
     def _expect_type(
-        self, actual: Type, expected: Type, span: Span, message=None
+        self,
+        actual: Type,
+        expected: Type,
+        span: Span,
+        message: Callable[[], str] | None = None,
     ) -> bool:
         if is_lenient(actual) or is_lenient(expected) or actual == expected:
             return True
@@ -1196,7 +1213,7 @@ class Checker:
                     t,
                     NUMBER,
                     side.span,
-                    lambda t=t: f"'{op.value}' needs numbers, found {_a(t)}",
+                    partial(_found, f"'{op.value}' needs numbers", t),
                 )
             return NUMBER if op in _ARITHMETIC else BOOL
         if op in _LOGICAL:
@@ -1205,7 +1222,7 @@ class Checker:
                     t,
                     BOOL,
                     side.span,
-                    lambda t=t: f"'{op.value}' needs bools, found {_a(t)}",
+                    partial(_found, f"'{op.value}' needs bools", t),
                 )
             return BOOL
         assert op in _EQUALITY
@@ -1252,7 +1269,7 @@ class Checker:
                     t,
                     NUMBER,
                     side.span,
-                    lambda t=t: f"a range needs numbers, found {_a(t)}",
+                    partial(_found, "a range needs numbers", t),
                 )
             self._record(iterable, UNIT)
             var_type = NUMBER

@@ -1,3 +1,5 @@
+from typing import Self, override
+
 from mist.instructions.common import Instruction
 from mist.instructions.operands import Mlog, Value, serialize
 
@@ -22,6 +24,11 @@ class Print(Instruction):
         serialize(value)
         self.value = value
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.value)
+
+    @override
     def to_mlog(self) -> Mlog:
         return f"print {serialize(self.value)}"
 
@@ -45,6 +52,11 @@ class PrintChar(Instruction):
         serialize(value)
         self.value = value
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.value)
+
+    @override
     def to_mlog(self) -> Mlog:
         return f"printchar {serialize(self.value)}"
 
@@ -70,5 +82,10 @@ class Format(Instruction):
         serialize(value)
         self.value = value
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.value)
+
+    @override
     def to_mlog(self) -> Mlog:
         return f"format {serialize(self.value)}"

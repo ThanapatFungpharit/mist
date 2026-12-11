@@ -1,4 +1,4 @@
-from typing import ClassVar
+from typing import ClassVar, Self, override
 
 from mist.instructions.common import Instruction
 from mist.instructions.operands import (
@@ -25,6 +25,11 @@ class Jump(Instruction):
         self.x = x
         self.y = y
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.address, self.x, self.y)
+
+    @override
     def to_mlog(self) -> Mlog:
         return (
             f"jump {serialize_address(self.address)} {self.keyword} "

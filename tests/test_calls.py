@@ -6,8 +6,8 @@ from test_ir import VALID
 
 from mist.calls import call_graph, inline_calls, plan_calls, prepare_calls, tail_loops
 from mist.ir import lower_source, print_function, verify
-from mist.ir.interp import run
-from mist.ir.nodes import Call, Keyed, Memory, Restore, Save
+from mist.ir.interp import Outcome, run
+from mist.ir.nodes import Call, Keyed, Memory, Program, Restore, Save
 from mist.opt import optimize
 from mist.storage import Options, StorageError, select_storage
 from mist.storage.names import name_values
@@ -18,7 +18,9 @@ FIB = (
 )
 
 
-def compiled(source, options=None, stack=None):
+def compiled(
+    source: str, options: Options | None = None, stack: str | None = None
+) -> tuple[Program, Outcome]:
     """Through every stage up to code generation."""
     program = lower_source(source)
     before = run(program)
@@ -31,11 +33,11 @@ def compiled(source, options=None, stack=None):
     return program, before
 
 
-def static_run(program):
+def static_run(program: Program) -> Outcome:
     return run(program, names=name_values(program).values, static=True)
 
 
-def calls_in(program):
+def calls_in(program: Program) -> list[Call]:
     return [
         i
         for f in [program.main, *program.functions.values()]
@@ -49,7 +51,7 @@ def calls_in(program):
 
 
 @pytest.mark.parametrize("source", PROGRAMS + VALID)
-def test_static_frames_keep_behavior(source):
+def test_static_frames_keep_behavior(source: str) -> None:
     program, before = compiled(
         source, Options(memory=("cell1",), memory_keeps_null=True), stack="bank1"
     )
@@ -57,7 +59,7 @@ def test_static_frames_keep_behavior(source):
 
 
 @pytest.mark.parametrize("source", PROGRAMS + VALID)
-def test_keyed_stack_keeps_behavior_or_overflows(source):
+def test_keyed_stack_keeps_behavior_or_overflows(source: str) -> None:
     # A keyed stack has 22 slots in the seeded table: deep recursion stops.
     program, before = compiled(source)
     after = static_run(program)
@@ -67,7 +69,7 @@ def test_keyed_stack_keeps_behavior_or_overflows(source):
         assert before.printed[: len(after.printed)] == after.printed
 
 
-def test_missing_saves_are_caught():
+def test_missing_saves_are_caught() -> None:
     program, before = compiled(FIB, Options(memory_keeps_null=True), stack="bank1")
     for f in program.functions.values():
         for b in f.blocks:
@@ -78,7 +80,7 @@ def test_missing_saves_are_caught():
 # The call graph (§2).
 
 
-def test_call_graph_finds_cycles():
+def test_call_graph_finds_cycles() -> None:
     program = lower_source(
         "func a(n: number) -> number { if n > 0 then { b(n - 1) } else { 0 } } "
         "func b(n: number) -> number { a(n) + c() } func c() -> number { 1 } "
@@ -94,7 +96,7 @@ def test_call_graph_finds_cycles():
 # Inlining (§3, C2).
 
 
-def test_single_call_site_is_inlined():
+def test_single_call_site_is_inlined() -> None:
     program = lower_source("func sq(x: number) -> number { x * x } print(sq(3));")
     optimize(program)
     assert inline_calls(program)
@@ -103,7 +105,7 @@ def test_single_call_site_is_inlined():
     assert "print(9)" in print_function(program.main)
 
 
-def test_large_function_called_often_is_kept():
+def test_large_function_called_often_is_kept() -> None:
     body = " ".join(f"print(x + {k});" for k in range(10))
     program = lower_source(
         f"func big(x: number) {{ {body} }} big(1); big(2); big(3); big(4);"
@@ -113,7 +115,7 @@ def test_large_function_called_often_is_kept():
     assert "big" in program.functions
 
 
-def test_inline_functions_are_always_inlined():
+def test_inline_functions_are_always_inlined() -> None:
     body = " ".join(f"print(x + {k});" for k in range(10))
     program = lower_source(
         f"inline func big(x: number) {{ {body} }} big(1); big(2); big(3); big(4);"
@@ -123,7 +125,7 @@ def test_inline_functions_are_always_inlined():
     assert not program.functions
 
 
-def test_local_arrays_are_not_inlined_into_recursion():
+def test_local_arrays_are_not_inlined_into_recursion() -> None:
     program, before = compiled(
         "func get(i: number) -> number { let a = [10, 20, 30]; a[i] } "
         "func rec(n: number) -> number { if n <= 0 then { 0 } else "
@@ -133,7 +135,7 @@ def test_local_arrays_are_not_inlined_into_recursion():
     assert static_run(program) == before
 
 
-def test_mutual_recursion_saves_across_functions():
+def test_mutual_recursion_saves_across_functions() -> None:
     program, before = compiled(
         "func a(n: number) -> number { if n > 0 then { 1 + b(n - 1) } else { 0 } } "
         "func b(n: number) -> number { 2 + a(n) } print(a(4));",
@@ -156,7 +158,7 @@ WALK = (
 )
 
 
-def test_local_arrays_of_recursive_functions_are_saved():
+def test_local_arrays_of_recursive_functions_are_saved() -> None:
     program, before = compiled(
         WALK, Options(memory=("cell1",), memory_keeps_null=True), stack="bank1"
     )
@@ -178,7 +180,7 @@ def test_local_arrays_of_recursive_functions_are_saved():
     assert static_run(program) != before
 
 
-def test_recursive_call_cant_take_a_local_array():
+def test_recursive_call_cant_take_a_local_array() -> None:
     program = lower_source(
         "func f(a: &mut Array<number, 2>, n: number) { if n > 0 then { "
         "let mut b = [n, n]; f(&mut b, n - 1); a[0] = b[0] + b[1]; } } "
@@ -191,14 +193,14 @@ def test_recursive_call_cant_take_a_local_array():
         plan_calls(program)
 
 
-def test_recursive_functions_are_not_inlined():
+def test_recursive_functions_are_not_inlined() -> None:
     program = lower_source(FIB)
     optimize(program)
     inline_calls(program)
     assert "fib" in program.functions
 
 
-def test_inlined_arrays_are_the_callers():
+def test_inlined_arrays_are_the_callers() -> None:
     program, before = compiled(
         "func bump(a: &mut Array<number, 2>, i: number) { a[i] += 1; } "
         "func f(i: number) -> number { i } let mut x = [1, 2]; "
@@ -211,7 +213,7 @@ def test_inlined_arrays_are_the_callers():
 # Recursive tail calls (§4, C3).
 
 
-def test_tail_self_call_becomes_a_loop():
+def test_tail_self_call_becomes_a_loop() -> None:
     program = lower_source(
         "func gcd(a: number, b: number) -> number "
         "{ if b == 0 then { a } else { gcd(b, a % b) } } print(gcd(48, 18));"
@@ -224,7 +226,7 @@ def test_tail_self_call_becomes_a_loop():
     assert run(program).printed == ["6"]
 
 
-def test_swapped_array_arguments_stay_a_call():
+def test_swapped_array_arguments_stay_a_call() -> None:
     program = lower_source(
         "func f(a: &Array<number, 2>, b: &Array<number, 2>, n: number) -> number "
         "{ if n > 0 then { f(b, a, n - 1) } else { a[0] } } "
@@ -234,7 +236,7 @@ def test_swapped_array_arguments_stay_a_call():
     assert not tail_loops(program.functions["f"])
 
 
-def test_tail_call_with_mut_reference():
+def test_tail_call_with_mut_reference() -> None:
     program = lower_source(
         "func count(n: number, acc: &mut number) { if n > 0 then { *acc += n; "
         "count(n - 1, acc); } } let mut t = 0; count(4, &mut t); print(t);"
@@ -248,7 +250,7 @@ def test_tail_call_with_mut_reference():
 # Planning (§5, §6).
 
 
-def test_fib_saves_only_live_values():
+def test_fib_saves_only_live_values() -> None:
     program, _ = compiled(FIB, Options(memory_keeps_null=True), stack="bank1")
     text = print_function(program.functions["fib"])
     assert "[stack]" in text
@@ -259,14 +261,14 @@ def test_fib_saves_only_live_values():
     assert program.stack.layout == Memory("bank1", 0)
 
 
-def test_non_recursive_calls_are_by_address_and_save_nothing():
+def test_non_recursive_calls_are_by_address_and_save_nothing() -> None:
     body = " ".join(f"print(x + {k});" for k in range(10))
     program, _ = compiled(f"func big(x: number) {{ {body} }} big(1); big(2); big(3);")
     assert program.functions["big"].strategy == "address"
     assert program.stack is None
 
 
-def test_mutual_tail_calls_are_marked_and_save_nothing():
+def test_mutual_tail_calls_are_marked_and_save_nothing() -> None:
     program, before = compiled(
         "func even(n: number) -> bool { if n == 0 then { true } else { odd(n - 1) } } "
         "func odd(n: number) -> bool { if n == 0 then { false } else { even(n - 1) } } "
@@ -284,7 +286,7 @@ def test_mutual_tail_calls_are_marked_and_save_nothing():
     assert static_run(program) == before
 
 
-def saves_checked(program):
+def saves_checked(program: Program) -> list[bool]:
     return [
         i.checked
         for f in program.functions.values()
@@ -308,7 +310,9 @@ def saves_checked(program):
         ("print(depth(@tick));", "cell1", True),  # no bound on the argument
     ],
 )
-def test_bounded_recursion_needs_no_overflow_check(calls, stack, checked):
+def test_bounded_recursion_needs_no_overflow_check(
+    calls: str, stack: str | None, checked: bool
+) -> None:
     source = (
         "func depth(n: number) -> number { if n <= 0 then { 0 } else "
         "{ 1 + depth(n - 1) } } " + calls
@@ -318,13 +322,13 @@ def test_bounded_recursion_needs_no_overflow_check(calls, stack, checked):
     assert static_run(program) == before  # an unchecked save asserts it fits
 
 
-def test_fib_fits_a_keyed_stack_unchecked():
+def test_fib_fits_a_keyed_stack_unchecked() -> None:
     program, before = compiled(FIB)
     assert saves_checked(program) == [False, False]
     assert static_run(program) == before
 
 
-def test_a_proved_keyed_stack_declares_only_what_it_needs():
+def test_a_proved_keyed_stack_declares_only_what_it_needs() -> None:
     program, before = compiled(FIB)
     assert program.stack is not None and program.storage is not None
     assert isinstance(program.stack.layout, Keyed)
@@ -334,7 +338,7 @@ def test_a_proved_keyed_stack_declares_only_what_it_needs():
     assert static_run(program) == before
 
 
-def test_no_bound_when_the_argument_can_grow():
+def test_no_bound_when_the_argument_can_grow() -> None:
     program, _ = compiled(
         "func up(n: number) -> number { if n >= 5 then { 0 } else "
         "{ 1 + up(n + 1) } } print(up(3));",
@@ -344,14 +348,14 @@ def test_no_bound_when_the_argument_can_grow():
     assert saves_checked(program) == [True]
 
 
-def test_stack_is_keyed_when_a_saved_value_may_be_null():
+def test_stack_is_keyed_when_a_saved_value_may_be_null() -> None:
     # Memory that holds numbers only, as before build 160.
     program, _ = compiled(FIB, Options(memory_keeps_null=False), stack="bank1")
     assert program.stack is not None
     assert isinstance(program.stack.layout, Keyed)
 
 
-def test_deep_recursion_overflows_and_stops():
+def test_deep_recursion_overflows_and_stops() -> None:
     program, before = compiled(
         "func depth(n: number) -> number { if n <= 0 then { 0 } else "
         "{ 1 + depth(n - 1) } } print(depth(3)); print(depth(300));"
@@ -363,7 +367,7 @@ def test_deep_recursion_overflows_and_stops():
     assert after.overflow
 
 
-def test_no_stack_available_names_the_functions():
+def test_no_stack_available_names_the_functions() -> None:
     source = (
         # One keyed array in each of the four categories.
         "let i = @tick; let mut a = [0; 3]; let mut b = [0; 3]; "
@@ -379,7 +383,7 @@ def test_no_stack_available_names_the_functions():
         plan_calls(program)
 
 
-def test_stack_block_cant_hold_arrays_too():
+def test_stack_block_cant_hold_arrays_too() -> None:
     program = lower_source(
         "let i = @tick; let mut a = [0; 3]; a[i] = 1; print(a[i + 1]); " + FIB
     )

@@ -15,22 +15,26 @@ from __future__ import annotations
 
 import math
 import struct
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field
+from typing import override
 
 from mist.ir.nodes import (
     Address,
     Array,
     Bank,
+    Block,
     Branch,
     Call,
     Check,
     Const,
     Copy,
     CopyArray,
+    Edge,
     Elem,
     End,
     Function,
+    Instr,
     Jump,
     Key,
     Keyed,
@@ -73,7 +77,7 @@ class StepLimit(Exception):
 
 @dataclass(frozen=True)
 class ElemRef:
-    storage: dict
+    storage: dict[tuple[int, ...], object]
     key: tuple[int, ...]
 
 
@@ -100,30 +104,45 @@ class Outcome:
     behavior compared: in MLOG it is a ``stop`` like any other."""
 
 
-class _Named(dict):
+class _Named(MutableMapping[Value, object]):
     """Frame values stored by variable name (see ``run``)."""
 
     def __init__(self, names: dict[Value, str]):
-        super().__init__()
         self.names = names
+        self._values: dict[Value | str, object] = {}
 
-    def _key(self, v):
+    def _key(self, v: Value) -> Value | str:
         return self.names.get(v, v)
 
-    def __setitem__(self, v, x) -> None:
-        super().__setitem__(self._key(v), x)
+    @override
+    def __setitem__(self, v: Value, x: object) -> None:
+        self._values[self._key(v)] = x
 
-    def __getitem__(self, v):
-        return super().__getitem__(self._key(v))
+    @override
+    def __getitem__(self, v: Value) -> object:
+        return self._values[self._key(v)]
 
-    def get(self, v, default=None):
-        return super().get(self._key(v), default)
+    @override
+    def __delitem__(self, v: Value) -> None:
+        del self._values[self._key(v)]
+
+    @override
+    def __iter__(self) -> Iterator[Value]:
+        raise TypeError("the values of a named frame can't be listed")
+
+    @override
+    def __len__(self) -> int:
+        return len(self._values)
+
+    @override
+    def get(self, v: Value, default: object = None) -> object:
+        return self._values.get(self._key(v), default)
 
 
 @dataclass
 class _Frame:
-    values: dict[Value, object] = field(default_factory=dict)
-    arrays: dict[Array, dict] = field(default_factory=dict)
+    values: MutableMapping[Value, object] = field(default_factory=dict)
+    arrays: dict[Array, dict[tuple[int, ...], object]] = field(default_factory=dict)
 
 
 def _num(x: object) -> float:
@@ -219,7 +238,9 @@ def _evaluate(kind: OpKind, a: list[object]) -> object:
 
 def _f32(x: float) -> float:
     """Java's ``(float) x``."""
-    return struct.unpack("f", struct.pack("f", x))[0]
+    (y,) = struct.unpack("f", struct.pack("f", x))
+    assert isinstance(y, float)
+    return y
 
 
 def _math(kind: OpKind, v: list[float]) -> float | None:
@@ -371,9 +392,9 @@ class _Interpreter:
     def call(self, f: Function, args: list[object]) -> list[object]:
         frame = _Frame()
         if self.shared is not None:
-            frame.values = self.shared  # type: ignore[assignment]
+            frame.values = self.shared
         elif self.names is not None:
-            frame.values = _Named(self.names)  # type: ignore[assignment]
+            frame.values = _Named(self.names)
         for p, a in zip(f.params, args, strict=True):
             if isinstance(p, Array) and self.physical:
                 continue
@@ -416,7 +437,7 @@ class _Interpreter:
                 case _:
                     raise AssertionError(term)
 
-    def take(self, edge, frame: _Frame):
+    def take(self, edge: Edge, frame: _Frame) -> Block:
         values = [self.get(a, frame) for a in edge.args]
         for p, v in zip(edge.target.params, values, strict=True):
             frame.values[p] = v
@@ -593,20 +614,27 @@ class _Interpreter:
             return self.program.enums[t.name][int(_num(raw))]
         return raw
 
-    def storage(self, a: Array, frame: _Frame) -> dict:
+    def storage(self, a: Array, frame: _Frame) -> dict[tuple[int, ...], object]:
         if a not in frame.arrays:
             frame.arrays[a] = {}
         return frame.arrays[a]
 
-    def execute(self, instr, frame: _Frame) -> None:
+    def execute(self, instr: Instr, frame: _Frame) -> None:
         match instr:
             case Copy(dest=d, src=s):
                 frame.values[d] = self.get(s, frame)
             case Op(dest=d, kind=kind, args=args):
                 result = evaluate(kind, [self.get(a, frame) for a in args])
-                if d.type == BOOL and result in (0, 1) and not isinstance(result, bool):
+                if (
+                    d.type == BOOL
+                    and isinstance(result, (int, float))
+                    and not isinstance(result, bool)
+                    and result in (0, 1)
+                ):
                     # A bool is 1 or 0 (CODEGEN.md G2): ``and 1`` gives one
-                    # (STORAGE.md §5.5).
+                    # (STORAGE.md §5.5). The number test comes first: from
+                    # ``object``, ``in (0, 1)`` narrows ``result`` to an int,
+                    # which mypyc then checks, and ``1.0`` isn't one.
                     result = result == 1
                 frame.values[d] = result
             case Elem(dest=d, array=a, indices=indices, checked=checked):

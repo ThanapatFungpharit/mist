@@ -67,8 +67,8 @@ def _known(
         o = _implies(t, u)
         if o is not None:
             return o if e is t.then else not o
-    x: Block | None = p
-    while x is not None:
+    x = p
+    while True:
         d = dom.idom.get(x)
         if d is None or d is x:
             break

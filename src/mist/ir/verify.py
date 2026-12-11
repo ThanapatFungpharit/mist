@@ -19,8 +19,10 @@ from mist.ir.nodes import (
     Elem,
     End,
     Function,
+    Instr,
     Key,
     Load,
+    Operand,
     Program,
     Return,
     Scalar,
@@ -121,7 +123,7 @@ class _Verifier:
 
         dom = _dominators(f)
 
-        def check_use(x, b: Block, pos: int) -> None:
+        def check_use(x: Operand, b: Block, pos: int) -> None:
             if not isinstance(x, Value):
                 return
             if x not in where:
@@ -147,7 +149,7 @@ class _Verifier:
                 check_use(u, b, len(b.instrs))
             self.check_terminator(b, index)
 
-    def check_instr(self, instr, b: Block, index) -> None:
+    def check_instr(self, instr: Instr, b: Block, index: dict[Block, int]) -> None:
         where = f"b{index[b]}"
         if self.program is not None and self.program.storage is not None:
             self.check_storage(instr, where)
@@ -187,7 +189,7 @@ class _Verifier:
                 if [_shape_of(d) for d in dests] != callee.results:
                     self.error(f"{where}: call to '{name}' has wrong results")
 
-    def check_storage(self, instr, where: str) -> None:
+    def check_storage(self, instr: Instr, where: str) -> None:
         """After storage selection (STORAGE.md M3)."""
         match instr:
             case Elem():
@@ -218,7 +220,7 @@ class _Verifier:
                 if d.layout is None or s.layout is None:
                     self.error(f"{where}: copy_array of an array without a layout")
 
-    def check_terminator(self, b: Block, index) -> None:
+    def check_terminator(self, b: Block, index: dict[Block, int]) -> None:
         where = f"b{index[b]}"
         t = b.terminator
         assert t is not None

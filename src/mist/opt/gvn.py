@@ -62,7 +62,7 @@ COMMUTATIVE = frozenset(
 )
 
 
-def _order(x: Operand) -> tuple:
+def _order(x: Operand) -> tuple[int | str, ...]:
     match x:
         case Value():
             return (0, id(x))

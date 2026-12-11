@@ -349,6 +349,30 @@ literal_pattern = [ "-" ] NUMBER | STRING | "true" | "false" | AT_IDENT ;
 - Arms are separated by commas, and a trailing comma is allowed. As in Rust, the comma after an arm whose body is a block may be left out.
 - **Decision D14: patterns.** v1 patterns are literals (including negative numbers), `_`, enum variants (`State::Idle`) and content constants (`@copper`). A bare identifier is not a pattern: it would be ambiguous between a new binding and a constant. Binding patterns, `|` alternatives and guards are left for later.
 
+### 6.8 Nesting limit
+
+**Decision D16: nesting depth.** Expressions, blocks and types may nest at most **128** levels deep. Nesting deeper is a syntax error, `expression is nested too deeply: the limit is 128 levels`, reported at the first token of the 129th level.
+
+Each of these opens one level, inside whatever level encloses it:
+
+- **An expression parsed in its own right**, as opposed to an operand of a binary operator. These are a statement's expression, a `let` or assigned value, a `return` value, a parenthesized expression, a call argument, an index, an array element or `[e; N]` value, a struct field value, the condition of `if`, `while` or `repeat … until`, a `for` iterable, a `match` scrutinee, a `match` arm body that is not a block, and a `ubind` target.
+- **A block**, whether it is a function body, a body of `if`, `while`, `for`, `repeat`, `match` or `ubind`, or a block expression or statement.
+- **Each `else if`.** A chain nests to the right (§6.5).
+- **The operand of a prefix operator** (`-`, `~`, `*`, `&`, `&mut`, `not`), and **the right operand of `**`**. `**p` in prefix position is two dereferences, so its operand is two levels deeper.
+- **A type expression.** So is each type under a `&` and each type argument.
+
+The precedence levels of §6.1 are not nesting. `a + b * c` and `x` are both one level, as a statement. Left-associative chains are not nesting either: `a + b + c + …` is one level however long it is.
+
+| Source                          | Deepest level       |
+|---------------------------------|---------------------|
+| `x;`                            | 1                   |
+| `f((x));`                       | 3: `x`              |
+| `{ x }` as a statement          | 2: `x`              |
+| `- - x;`                        | 3: `x`              |
+| `let a: &Array<number, 4> = b;` | 3: `number`         |
+
+The limit keeps the recursive-descent parser well within Python's default recursion limit of 1,000 frames: no level costs it more than six frames (§6.1 is parsed by operator precedence, not one method per level). So the limit, rather than a stack overflow, is always what stops deep nesting. The pure-Python compiler and the mypyc-compiled one report the same error at the same token. The later passes, which recurse over the tree, get trees whose depth is bounded except along left-associative chains: a chain of several hundred `+` still parses, and can exhaust their recursion (a known limit of those passes, not of the grammar). Every construct added to the grammar must keep within six frames per level, or lower the limit. `MAX_EXPRESSION_DEPTH` in `syntax/parser.py` holds the limit; `RecursionError` is still caught there as a safety net.
+
 ---
 
 ## 7. Checks on the DOCS examples
@@ -420,6 +444,7 @@ for i in 0..4 do {
 | D13 | `for` iteration          | `a..b` ranges (exclusive, only in `for`) and arrays |
 | D14 | `match` patterns         | Literals, `_`, enum variants, content constants; no bindings or guards in v1 |
 | D15 | Array literals           | `[a, b, c]` and `[e; N]`, as in Rust |
+| D16 | Nesting depth            | At most 128 levels of expressions, blocks and types (§6.8) |
 
 Settled by the language owner:
 

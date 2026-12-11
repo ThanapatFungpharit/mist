@@ -211,8 +211,9 @@ Each spec records its design choices as numbered decisions, such as `S15` or `W5
 ## 🤝 Contributing
 
 ```sh
-uv run uvs check   # ruff, formatting, ty, and the full test suite: all must pass
+uv run uvs check   # ruff, formatting, mypy, and the full test suite: all must pass
 uv run uvs fix     # auto-fix lint and formatting
+uv run uvs build   # a wheel compiled with mypyc, about 1.6x faster
 ```
 
 [CLAUDE.md](CLAUDE.md) covers the pipeline, conventions and common pitfalls. One rule matters most: optimizations must be general compiler improvements, never tuned for a particular benchmark.

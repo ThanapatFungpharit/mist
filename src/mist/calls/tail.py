@@ -9,6 +9,7 @@ function's parameters, and a new entry block jumps to it.
 from __future__ import annotations
 
 from mist.ir.nodes import (
+    Arg,
     Array,
     Block,
     Call,
@@ -22,7 +23,7 @@ from mist.ir.nodes import (
 from mist.opt.util import substitute
 
 
-def returned(b: Block) -> list | None:
+def returned(b: Block) -> list[Arg] | None:
     """What leaving ``b`` returns, if it returns right away: a ``return``,
     or a jump to a block that only returns, seen through its parameters."""
     t = b.terminator

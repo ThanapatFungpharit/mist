@@ -3,6 +3,7 @@
 ``a + b * c`` prints as ``(+ a (* b c))``. Intended for tests and debugging.
 """
 
+from mist.numbers import Number
 from mist.syntax import ast
 
 
@@ -39,7 +40,7 @@ def _block(b: ast.Block) -> str:
     return "(block" + "".join(" " + p for p in parts) + ")"
 
 
-def _number(value: float) -> str:
+def _number(value: Number) -> str:
     return repr(value)
 
 

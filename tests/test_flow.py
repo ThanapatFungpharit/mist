@@ -5,7 +5,7 @@ import pytest
 from mist.semantics import check_source
 
 
-def errors(source):
+def errors(source: str) -> list[str]:
     return [str(e) for e in check_source(source).errors]
 
 
@@ -53,7 +53,7 @@ def errors(source):
         "let mut a: Array<number, 2>; a = [1, 2]; a[0] = 3; print(a[0]);",
     ],
 )
-def test_valid(source):
+def test_valid(source: str) -> None:
     assert errors(source) == []
 
 
@@ -134,18 +134,18 @@ def test_valid(source):
         ),
     ],
 )
-def test_errors(source, fragment):
+def test_errors(source: str, fragment: str) -> None:
     messages = errors(source)
     assert any(fragment in m for m in messages), messages
 
 
-def test_each_binding_reported_once():
+def test_each_binding_reported_once() -> None:
     assert errors("let x: number; print(x); print(x);") == [
         "1:22: variable 'x' is used before it is assigned"
     ]
 
 
-def test_unreachable_code_has_no_errors():
+def test_unreachable_code_has_no_errors() -> None:
     messages = errors("func f() { let x: number; return; print(x); }")
     assert messages == ["1:35: unreachable code"]
 
@@ -189,7 +189,7 @@ P = "struct P { a: number } struct Q { p: P } func take(p: P) { } "
         "struct R { a: number } func f(r: &R) -> number { r.a }",
     ],
 )
-def test_moves_valid(source):
+def test_moves_valid(source: str) -> None:
     assert errors(source) == []
 
 
@@ -260,12 +260,12 @@ def test_moves_valid(source):
         ),
     ],
 )
-def test_moves_errors(source, fragment):
+def test_moves_errors(source: str, fragment: str) -> None:
     messages = errors(source)
     assert any(fragment in m for m in messages), messages
 
 
-def test_move_in_loop_reported_once():
+def test_move_in_loop_reported_once() -> None:
     source = P + "let p = P { a: 1 }; while true do { take(p); }"
     assert errors(source) == [
         (

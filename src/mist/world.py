@@ -165,7 +165,11 @@ class World:
                     put(t[5], 1.0)
             case "ucontrol":
                 self.logged("ucontrol", t[1], show(self.bound), *values(t[2:]))
-                if t[1] == "build" and self.bound is not None and self.block:
+                if (
+                    t[1] == "build"
+                    and self.bound is not None
+                    and self.block is not None
+                ):
                     x, y = values(t[2:4])
                     self.built[(x, y)] = get(t[4])
             case "uradar":

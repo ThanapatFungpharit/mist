@@ -1,9 +1,11 @@
+from typing import override
 import sys, json
 from pathlib import Path
 from mist.codegen.emulate import Emulator
 class C(Emulator):
     n = 0
-    def execute(self, t):
+    @override
+    def execute(self, t: list[str]) -> str | None:
         self.n += 1
         if t[0] == 'draw': return None
         return super().execute(t)

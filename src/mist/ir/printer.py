@@ -7,9 +7,11 @@ so the output doesn't depend on object identity.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 
 from mist.ir.nodes import (
     Address,
+    Arg,
     Array,
     Bank,
     Block,
@@ -19,9 +21,11 @@ from mist.ir.nodes import (
     Const,
     Copy,
     CopyArray,
+    Edge,
     Elem,
     End,
     Function,
+    Instr,
     Jump,
     Key,
     Load,
@@ -36,14 +40,16 @@ from mist.ir.nodes import (
     Store,
     Symbol,
     TableName,
+    Terminator,
     Undef,
     Unreachable,
     Value,
 )
+from mist.numbers import Number
 from mist.semantics.types import BOOL, STR, EnumType
 
 
-def format_number(x: float) -> str:
+def format_number(x: Number) -> str:
     if isinstance(x, float) and x.is_integer() and abs(x) < 1e15:
         return str(int(x))
     return repr(x) if isinstance(x, float) else str(x)
@@ -88,7 +94,7 @@ class _Names:
                 return format_number(value)
         raise AssertionError(x)
 
-    def operands(self, xs) -> str:
+    def operands(self, xs: Iterable[Arg]) -> str:
         return ", ".join(self.operand(x) for x in xs)
 
     def decl(self, v: Value) -> str:
@@ -100,11 +106,11 @@ class _Names:
     def array_decl(self, a: Array) -> str:
         return f"{self.array(a)}: [{a.element}; {', '.join(map(str, a.dims))}]"
 
-    def indexed(self, a: Array, indices) -> str:
+    def indexed(self, a: Array, indices: Iterable[Operand]) -> str:
         return f"{self.array(a)}[{self.operands(indices)}]"
 
 
-def _instr(n: _Names, instr) -> str:
+def _instr(n: _Names, instr: Instr) -> str:
     match instr:
         case Copy(dest=d, src=s):
             return f"{n.decl(d)} = copy {n.operand(s)}"
@@ -160,12 +166,12 @@ def _instr(n: _Names, instr) -> str:
     raise AssertionError(instr)
 
 
-def _edge(n: _Names, edge) -> str:
+def _edge(n: _Names, edge: Edge) -> str:
     target = n.blocks[edge.target]
     return f"{target}({n.operands(edge.args)})" if edge.args else target
 
 
-def _terminator(n: _Names, t) -> str:
+def _terminator(n: _Names, t: Terminator | None) -> str:
     match t:
         case Jump(edge=e):
             return f"jump {_edge(n, e)}"

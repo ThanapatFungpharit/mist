@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
 
-from test_codegen import (  # ty: ignore[import-not-found]  # on sys.path above
+from test_codegen import (  # on sys.path above
     builtins,
     reference,
     restarts,
@@ -26,7 +26,7 @@ STACK = {"fib": "bank2"}
 SPEED = "--size" not in sys.argv
 
 
-def measure(name: str, source: str) -> dict:
+def measure(name: str, source: str) -> dict[str, object]:
     options = CompileOptions(
         memory=MEMORY.get(name, ()), stack=STACK.get(name), speed=SPEED
     )

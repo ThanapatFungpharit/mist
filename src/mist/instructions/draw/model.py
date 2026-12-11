@@ -1,4 +1,4 @@
-from typing import ClassVar
+from typing import ClassVar, Self, override
 
 from mist.instructions.common import Instruction
 from mist.instructions.operands import Mlog, Value, serialize
@@ -14,9 +14,14 @@ class Draw(Instruction):
 
     keyword: ClassVar[str]
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(*self.operands())
+
     def operands(self) -> tuple[Value, ...]:
         return ()
 
+    @override
     def to_mlog(self) -> Mlog:
         return " ".join(["draw", self.keyword, *map(serialize, self.operands())])
 
@@ -32,6 +37,7 @@ class Draw1(Draw):
         serialize(x)
         self.x = x
 
+    @override
     def operands(self) -> tuple[Value, ...]:
         return (self.x,)
 
@@ -44,6 +50,7 @@ class Draw2(Draw):
             serialize(value)
         self.x, self.y = x, y
 
+    @override
     def operands(self) -> tuple[Value, ...]:
         return (self.x, self.y)
 
@@ -56,6 +63,7 @@ class Draw3(Draw):
             serialize(value)
         self.x, self.y, self.z = x, y, z
 
+    @override
     def operands(self) -> tuple[Value, ...]:
         return (self.x, self.y, self.z)
 
@@ -68,6 +76,7 @@ class Draw4(Draw):
             serialize(value)
         self.x, self.y, self.w, self.h = x, y, w, h
 
+    @override
     def operands(self) -> tuple[Value, ...]:
         return (self.x, self.y, self.w, self.h)
 
@@ -88,6 +97,7 @@ class Draw5(Draw):
         self.x, self.y = x, y
         self.sides, self.radius, self.rotation = sides, radius, rotation
 
+    @override
     def operands(self) -> tuple[Value, ...]:
         return (self.x, self.y, self.sides, self.radius, self.rotation)
 
@@ -113,5 +123,6 @@ class Draw6(Draw):
         self.x2, self.y2 = x2, y2
         self.x3, self.y3 = x3, y3
 
+    @override
     def operands(self) -> tuple[Value, ...]:
         return (self.x, self.y, self.x2, self.y2, self.x3, self.y3)

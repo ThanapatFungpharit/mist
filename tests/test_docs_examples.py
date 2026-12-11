@@ -2,6 +2,7 @@
 
 from mist.instructions import draw, flow, memory, op, set
 from mist.instructions.block import Sensor
+from mist.instructions.common import Instruction
 from mist.instructions.lookup import Lookup
 from mist.instructions.operands import (
     COUNTER,
@@ -13,11 +14,11 @@ from mist.instructions.operands import (
 )
 
 
-def render(program):
+def render(program: list[Instruction]) -> str:
     return "\n".join(map(str, program))
 
 
-def test_dynamically_keyed_variables_verified_in_game():
+def test_dynamically_keyed_variables_verified_in_game() -> None:
     """DOCS.md §5.5 "Confirmed behavior"."""
     hello, lol, result, kk = Var("hello"), Var("lol"), Var("result"), Var("kk")
     program = [
@@ -38,7 +39,7 @@ def test_dynamically_keyed_variables_verified_in_game():
     )
 
 
-def test_content_derived_key_sequence():
+def test_content_derived_key_sequence() -> None:
     """DOCS.md §5.5 "Deriving keys from an index"."""
     names = ["copper", "lead", "metaglass", "graphite", "sand", "coal"]
     content, key, i = Var("content"), Var("key"), Var("i")
@@ -59,7 +60,7 @@ def test_content_derived_key_sequence():
     )
 
 
-def test_call_by_address():
+def test_call_by_address() -> None:
     """DOCS.md §7.3 "Call by address"."""
     x, ret, res = Var("square_x"), Var("square_ret"), Var("square_result")
     a, b = Var("a"), Var("b")
