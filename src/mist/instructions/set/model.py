@@ -1,4 +1,4 @@
-from typing import ClassVar
+from typing import ClassVar, Self, override
 
 from mist.instructions.common import Instruction
 from mist.instructions.operands import Dest, Mlog, Value, serialize, serialize_dest
@@ -32,6 +32,11 @@ class Select(Instruction):
         self.true_value = true_value
         self.false_value = false_value
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.dest, self.x, self.y, self.true_value, self.false_value)
+
+    @override
     def to_mlog(self) -> Mlog:
         return (
             f"select {serialize_dest(self.dest)} {self.keyword} "

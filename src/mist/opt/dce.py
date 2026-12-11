@@ -9,6 +9,7 @@ from mist.ir.nodes import (
     Branch,
     Call,
     Copy,
+    Edge,
     Effect,
     Elem,
     Function,
@@ -71,7 +72,7 @@ def dead_code(f: Function, summaries: dict[str, Summary] | None = None) -> bool:
             work.append(x)
 
     definer: dict[Value, Instr] = {}
-    param_at: dict[Value, tuple[int, list]] = {}
+    param_at: dict[Value, tuple[int, list[Edge]]] = {}
     edges = incoming(f)
     for b in f.blocks:
         for idx, p in enumerate(b.params):

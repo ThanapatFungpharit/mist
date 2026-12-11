@@ -9,10 +9,8 @@ from enum import StrEnum
 
 from mist.syntax.tokens import NO_SPAN, Span
 
-_node = dataclass(frozen=True, slots=True, kw_only=True)
 
-
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Node:
     span: Span = field(default=NO_SPAN, compare=False, repr=False)
 
@@ -64,12 +62,12 @@ class AssignOp(StrEnum):
 # Types (GRAMMAR.md §4.3).
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class TypeExpr(Node):
     pass
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class NamedType(TypeExpr):
     """``number``, ``Position``, ``Array<number, 4>``."""
 
@@ -77,7 +75,7 @@ class NamedType(TypeExpr):
     args: tuple[TypeExpr | int, ...] = ()
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class RefType(TypeExpr):
     """``&T`` or ``&mut T``."""
 
@@ -85,7 +83,7 @@ class RefType(TypeExpr):
     mutable: bool = False
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class UnitType(TypeExpr):
     """``()``."""
 
@@ -93,52 +91,52 @@ class UnitType(TypeExpr):
 # Expressions (GRAMMAR.md §6).
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Expr(Node):
     pass
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class NumberLit(Expr):
     value: int | float
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class StringLit(Expr):
     value: str
     """The decoded text, with escapes already applied."""
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class BoolLit(Expr):
     value: bool
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class NullLit(Expr):
     """``null``: no unit or building (SEMANTICS.md S16)."""
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ConstantLit(Expr):
     """A Mindustry constant such as ``@copper`` (name without ``@``)."""
 
     name: str
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class UnitLit(Expr):
     """``()``."""
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Name(Expr):
     """A plain identifier: a variable or function name."""
 
     name: str
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class EnumVariant(Expr):
     """``State::Idle``."""
 
@@ -146,13 +144,13 @@ class EnumVariant(Expr):
     variant: str
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class FieldInit(Node):
     name: str
     value: Expr
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class StructLit(Expr):
     """``Position { x: 1, y: 2 }``."""
 
@@ -160,14 +158,14 @@ class StructLit(Expr):
     fields: tuple[FieldInit, ...] = ()
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ArrayLit(Expr):
     """``[a, b, c]``: at least one element."""
 
     elements: tuple[Expr, ...]
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ArrayRepeat(Expr):
     """``[value; count]``: ``count`` copies of ``value``."""
 
@@ -175,52 +173,52 @@ class ArrayRepeat(Expr):
     count: int
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Unary(Expr):
     op: UnaryOp
     operand: Expr
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Binary(Expr):
     op: BinaryOp
     left: Expr
     right: Expr
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Call(Expr):
     callee: Expr
     args: tuple[Expr, ...] = ()
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class FieldAccess(Expr):
     target: Expr
     name: str
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Index(Expr):
     target: Expr
     index: Expr
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Block(Expr):
     statements: tuple[Stmt, ...] = ()
     tail: Expr | None = None
     """The final expression without ``;``: the block's value."""
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class If(Expr):
     condition: Expr
     then: Block
     otherwise: Block | If | None = None
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Bind(Expr):
     """``ubind target as name [release] { body } [else { otherwise }]``: the
     body runs with ``name`` bound to the processor (MINDUSTRY.md W5)."""
@@ -232,13 +230,13 @@ class Bind(Expr):
     release: bool = False
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class While(Expr):
     condition: Expr
     body: Block
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Repeat(Expr):
     """``repeat { body } until condition``: the body runs at least once."""
 
@@ -246,7 +244,7 @@ class Repeat(Expr):
     condition: Expr
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class For(Expr):
     var: str
     iterable: Expr
@@ -256,34 +254,34 @@ class For(Expr):
 # Patterns (GRAMMAR.md §6.7).
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Pattern(Node):
     pass
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class WildcardPattern(Pattern):
     pass
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class LiteralPattern(Pattern):
     value: NumberLit | StringLit | BoolLit | ConstantLit
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class VariantPattern(Pattern):
     enum: str
     variant: str
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class MatchArm(Node):
     pattern: Pattern
     body: Expr
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Match(Expr):
     scrutinee: Expr
     arms: tuple[MatchArm, ...] = ()
@@ -292,12 +290,12 @@ class Match(Expr):
 # Statements (GRAMMAR.md §5).
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Stmt(Node):
     pass
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Let(Stmt):
     name: str
     mutable: bool = False
@@ -305,7 +303,7 @@ class Let(Stmt):
     value: Expr | None = None
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Assign(Stmt):
     target: Expr
     """A place: a Name, a dereference, a field access or an index."""
@@ -313,22 +311,22 @@ class Assign(Stmt):
     value: Expr
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Return(Stmt):
     value: Expr | None = None
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Break(Stmt):
     pass
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Continue(Stmt):
     pass
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ExprStmt(Stmt):
     expr: Expr
     terminated: bool = True
@@ -339,13 +337,13 @@ class ExprStmt(Stmt):
 # Declarations (GRAMMAR.md §4).
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Param(Node):
     name: str
     type: TypeExpr
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Function(Node):
     name: str
     params: tuple[Param, ...]
@@ -356,27 +354,27 @@ class Function(Node):
     inline: bool = False
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class StructField(Node):
     name: str
     type: TypeExpr
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Struct(Node):
     name: str
     fields: tuple[StructField, ...] = ()
     public: bool = False
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Enum(Node):
     name: str
     variants: tuple[str, ...] = ()
     public: bool = False
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Link(Node):
     """``link name = block1;``: a block linked to the processor
     (MINDUSTRY.md W1)."""
@@ -388,7 +386,7 @@ class Link(Node):
 type Item = Function | Struct | Enum | Link
 
 
-@_node
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Program(Node):
     body: tuple[Item | Stmt, ...] = ()
     """Declarations and top-level statements, in source order (D6)."""

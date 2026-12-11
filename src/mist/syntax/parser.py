@@ -1,9 +1,17 @@
 """Recursive-descent parser for Mist (GRAMMAR.md).
 
-Each precedence level in GRAMMAR.md §6.1 has its own method, from
-``_range`` (lowest) to ``_postfix`` (highest).
+Operator levels 1-11 of GRAMMAR.md §6.1 are parsed by operator precedence in
+``_operators``, with pending operators on an explicit stack. ``_unary``
+handles levels 12-13, ``_postfix`` level 14 and ``_primary`` the operands.
+
+Nesting is bounded by ``MAX_EXPRESSION_DEPTH`` (GRAMMAR.md D16). Every
+recursive path through the grammar opens a level with ``_enter`` and closes it
+in a ``finally``, and no level costs more than six Python frames. So the limit
+is reached long before Python's recursion limit, and the parser reports the
+same error at the same token whether it runs as Python or compiled by mypyc.
 """
 
+import dataclasses
 from collections.abc import Callable
 
 from mist.syntax import ast
@@ -22,24 +30,43 @@ _ASSIGN_OPS = {
     K.PERCENT_EQ: AssignOp.MOD,
 }
 
-_COMPARISONS = {
-    K.EQ_EQ: BinaryOp.EQ,
-    K.BANG_EQ: BinaryOp.NE,
-    K.LT: BinaryOp.LT,
-    K.LT_EQ: BinaryOp.LE,
-    K.GT: BinaryOp.GT,
-    K.GT_EQ: BinaryOp.GE,
+# The deepest that expressions, blocks and types may nest (GRAMMAR.md D16).
+MAX_EXPRESSION_DEPTH = 128
+
+# Infix operators of levels 1-11 (GRAMMAR.md §6.1): token -> (level, operator).
+_BINARY: dict[TokenKind, tuple[int, BinaryOp]] = {
+    K.DOT_DOT: (1, BinaryOp.RANGE),
+    K.OR: (2, BinaryOp.OR),
+    K.AND: (3, BinaryOp.AND),
+    K.EQ_EQ: (5, BinaryOp.EQ),
+    K.BANG_EQ: (5, BinaryOp.NE),
+    K.LT: (5, BinaryOp.LT),
+    K.LT_EQ: (5, BinaryOp.LE),
+    K.GT: (5, BinaryOp.GT),
+    K.GT_EQ: (5, BinaryOp.GE),
+    K.PIPE: (6, BinaryOp.BIT_OR),
+    K.CARET: (7, BinaryOp.BIT_XOR),
+    K.AMP: (8, BinaryOp.BIT_AND),
+    K.LT_LT: (9, BinaryOp.SHL),
+    K.GT_GT: (9, BinaryOp.SHR),
+    K.PLUS: (10, BinaryOp.ADD),
+    K.MINUS: (10, BinaryOp.SUB),
+    K.STAR: (11, BinaryOp.MUL),
+    K.SLASH: (11, BinaryOp.DIV),
+    K.PERCENT: (11, BinaryOp.MOD),
 }
 
-# Left-associative binary levels, lowest first: (operators, next level).
-_LEFT_LEVELS: list[dict[TokenKind, BinaryOp]] = [
-    {K.PIPE: BinaryOp.BIT_OR},
-    {K.CARET: BinaryOp.BIT_XOR},
-    {K.AMP: BinaryOp.BIT_AND},
-    {K.LT_LT: BinaryOp.SHL, K.GT_GT: BinaryOp.SHR},
-    {K.PLUS: BinaryOp.ADD, K.MINUS: BinaryOp.SUB},
-    {K.STAR: BinaryOp.MUL, K.SLASH: BinaryOp.DIV, K.PERCENT: BinaryOp.MOD},
-]
+# The level of prefix `not`, between `and` and the comparisons.
+_NOT_LEVEL = 4
+
+# Non-associative levels, with the error for chaining them.
+_NON_ASSOCIATIVE = {
+    1: "'..' cannot be chained; use parentheses",
+    5: "comparison operators cannot be chained; use parentheses",
+}
+
+# Prefix operators of level 12. `**` in prefix position is two dereferences.
+_PREFIX = {K.MINUS, K.TILDE, K.STAR, K.STAR_STAR, K.AMP}
 
 _BLOCK_LIKE_STARTS = {K.LBRACE, K.IF, K.MATCH, K.WHILE, K.FOR, K.UBIND}
 
@@ -59,6 +86,20 @@ class Parser:
         # True while parsing a `match` scrutinee, where `Name {` must open the
         # arms rather than a struct literal (GRAMMAR.md §6.4).
         self.no_struct = False
+        # Nesting levels open around the current token (GRAMMAR.md D16).
+        self.depth = 0
+
+    def _enter(self) -> None:
+        """Open one nesting level, starting at the current token.
+
+        The caller closes it with ``self.depth -= 1`` in a ``finally``.
+        """
+        if self.depth >= MAX_EXPRESSION_DEPTH:
+            raise self._error(
+                f"expression is nested too deeply: the limit is "
+                f"{MAX_EXPRESSION_DEPTH} levels"
+            )
+        self.depth += 1
 
     # Token helpers.
 
@@ -114,9 +155,11 @@ class Parser:
         """From ``start`` to the end of the last consumed token."""
         return start.to(self.tokens[max(self.pos - 1, 0)].span)
 
-    def _comma_list(self, close: TokenKind, parse_item):
+    def _comma_list[T](
+        self, close: TokenKind, parse_item: Callable[[], T]
+    ) -> tuple[T, ...]:
         """Parse ``item { "," item } [ "," ]`` up to (not including) ``close``."""
-        items = []
+        items: list[T] = []
         while not self._at(close):
             items.append(parse_item())
             if not self._eat(K.COMMA):
@@ -225,6 +268,14 @@ class Parser:
     # Types (§4.3).
 
     def _type(self) -> ast.TypeExpr:
+        # Each type, including each `&` and type argument, is a level (D16).
+        self._enter()
+        try:
+            return self._type_body()
+        finally:
+            self.depth -= 1
+
+    def _type_body(self) -> ast.TypeExpr:
         start = self.tok.span
         if self._eat(K.AMP):
             mutable = self._eat(K.MUT) is not None
@@ -251,6 +302,14 @@ class Parser:
     # Statements and blocks (§2, §5).
 
     def _block(self) -> ast.Block:
+        # A block is a level: blocks nest through statements without `_expr`.
+        self._enter()
+        try:
+            return self._block_body()
+        finally:
+            self.depth -= 1
+
+    def _block_body(self) -> ast.Block:
         start = self._expect(K.LBRACE, "to open a block").span
         saved, self.no_struct = self.no_struct, False
         statements: list[ast.Stmt] = []
@@ -292,7 +351,7 @@ class Parser:
         if self._at(*_BLOCK_LIKE_STARTS):
             # A statement that starts with a block-like expression ends at its
             # closing `}` and needs no `;` (GRAMMAR.md §2).
-            expr = self._block_like()
+            expr = self._primary()
             if self._eat(K.SEMICOLON):
                 return ast.ExprStmt(expr=expr, span=self._span(start))
             if allow_tail and self._at(K.RBRACE):
@@ -324,8 +383,7 @@ class Parser:
         if not self._at(K.SEMICOLON):
             raise self._error(f"expected ';' after the statement, found {self.tok}")
         self._advance()
-        object.__setattr__(stmt, "span", self._span(start))
-        return stmt
+        return dataclasses.replace(stmt, span=self._span(start))
 
     def _let(self, start: Span) -> ast.Let:
         mutable = self._eat(K.MUT) is not None
@@ -341,88 +399,109 @@ class Parser:
     # Expressions (§6).
 
     def _expr(self) -> ast.Expr:
-        return self._range()
+        """Parse an expression, one nesting level deeper (GRAMMAR.md D16).
+
+        Every expression nested in another one passes through here, except
+        the operands of prefix operators and `**`, which ``_operators`` and
+        ``_unary`` count themselves. The precedence levels below are not
+        separate levels.
+        """
+        self._enter()
+        try:
+            return self._operators()
+        finally:
+            self.depth -= 1
 
     def _binary(self, op: BinaryOp, left: ast.Expr, right: ast.Expr) -> ast.Binary:
         return ast.Binary(op=op, left=left, right=right, span=left.span.to(right.span))
 
-    def _range(self) -> ast.Expr:  # level 1, non-associative
-        left = self._or()
-        if self._eat(K.DOT_DOT):
-            left = self._binary(BinaryOp.RANGE, left, self._or())
-            if self._at(K.DOT_DOT):
-                raise self._error("'..' cannot be chained; use parentheses")
-        return left
+    def _operators(self) -> ast.Expr:  # levels 1-11
+        """Parse levels 1-11 of GRAMMAR.md §6.1 by operator precedence.
 
-    def _or(self) -> ast.Expr:  # level 2, left
-        left = self._and()
-        while self._eat(K.OR):
-            left = self._binary(BinaryOp.OR, left, self._and())
-        return left
+        Operators wait on ``pending`` until one of a lower level (or the end
+        of the expression) arrives, so the levels cost no Python frames. A
+        pending `not` has level 4 and no operator; it holds a nesting level
+        for its operand until it is applied.
+        """
+        operands: list[ast.Expr] = []
+        pending: list[tuple[int, BinaryOp | None, Span]] = []
+        depth = self.depth
+        try:
+            while True:
+                # `not` may start an operand only where level 4 is allowed:
+                # first, or after `..`, `or`, `and` or another `not`.
+                while self._at(K.NOT) and (not pending or pending[-1][0] <= _NOT_LEVEL):
+                    start = self._advance().span
+                    self._enter()
+                    pending.append((_NOT_LEVEL, None, start))
+                operands.append(self._unary())
+                info = _BINARY.get(self.tok.kind)
+                level = 0 if info is None else info[0]
+                while pending and pending[-1][0] > level:
+                    self._apply(operands, pending)
+                if pending and pending[-1][0] == level:
+                    chained = _NON_ASSOCIATIVE.get(level)
+                    if chained is not None:
+                        raise self._error(chained)
+                    self._apply(operands, pending)  # left-associative
+                if info is None:
+                    return operands[0]
+                pending.append((level, info[1], self._advance().span))
+        finally:
+            self.depth = depth
 
-    def _and(self) -> ast.Expr:  # level 3, left
-        left = self._not()
-        while self._eat(K.AND):
-            left = self._binary(BinaryOp.AND, left, self._not())
-        return left
-
-    def _not(self) -> ast.Expr:  # level 4, prefix
-        if self._at(K.NOT):
-            start = self._advance().span
-            operand = self._not()
-            return ast.Unary(
-                op=UnaryOp.NOT, operand=operand, span=start.to(operand.span)
-            )
-        return self._comparison()
-
-    def _comparison(self) -> ast.Expr:  # level 5, non-associative
-        left = self._left_level(0)
-        if self.tok.kind in _COMPARISONS:
-            op = _COMPARISONS[self._advance().kind]
-            left = self._binary(op, left, self._left_level(0))
-            if self.tok.kind in _COMPARISONS:
-                raise self._error(
-                    "comparison operators cannot be chained; use parentheses"
-                )
-        return left
-
-    def _left_level(self, level: int) -> ast.Expr:  # levels 6-11, left
-        if level == len(_LEFT_LEVELS):
-            return self._unary()
-        ops = _LEFT_LEVELS[level]
-        left = self._left_level(level + 1)
-        while self.tok.kind in ops:
-            op = ops[self._advance().kind]
-            left = self._binary(op, left, self._left_level(level + 1))
-        return left
-
-    def _unary(self) -> ast.Expr:  # level 12, prefix
-        start = self.tok.span
-        if self._eat(K.MINUS):
-            op = UnaryOp.NEG
-        elif self._eat(K.TILDE):
-            op = UnaryOp.BIT_NOT
-        elif self._eat(K.STAR):
-            op = UnaryOp.DEREF
-        elif self._at(K.STAR_STAR):
-            # `**p` in prefix position is two dereferences.
-            self._advance()
-            inner = self._unary()
-            half = Span(start.start + 1, start.end, start.line, start.column + 1)
-            deref = ast.Unary(op=UnaryOp.DEREF, operand=inner, span=half.to(inner.span))
-            return ast.Unary(op=UnaryOp.DEREF, operand=deref, span=start.to(inner.span))
-        elif self._eat(K.AMP):
-            op = UnaryOp.BORROW_MUT if self._eat(K.MUT) else UnaryOp.BORROW
+    def _apply(
+        self,
+        operands: list[ast.Expr],
+        pending: list[tuple[int, BinaryOp | None, Span]],
+    ) -> None:
+        """Apply the last pending operator of ``_operators`` to its operands."""
+        _, op, start = pending.pop()
+        right = operands.pop()
+        if op is None:
+            self.depth -= 1  # the `not` operand's level closes
+            span = start.to(right.span)
+            operands.append(ast.Unary(op=UnaryOp.NOT, operand=right, span=span))
         else:
-            return self._power()
-        operand = self._unary()
-        return ast.Unary(op=op, operand=operand, span=start.to(operand.span))
+            operands.append(self._binary(op, operands.pop(), right))
 
-    def _power(self) -> ast.Expr:  # level 13, right
-        base = self._postfix()
-        if self._eat(K.STAR_STAR):
-            return self._binary(BinaryOp.POW, base, self._unary())
-        return base
+    def _unary(self) -> ast.Expr:  # levels 12 (prefix) and 13 (`**`, right)
+        start = self.tok.span
+        kind = self.tok.kind
+        if kind not in _PREFIX:
+            base = self._postfix()
+            if not self._eat(K.STAR_STAR):
+                return base
+            # The exponent is a `unary`, so `**` nests to the right; count it.
+            self._enter()
+            try:
+                exponent = self._unary()
+            finally:
+                self.depth -= 1
+            return self._binary(BinaryOp.POW, base, exponent)
+        self._advance()
+        op = UnaryOp.DEREF
+        if kind is K.MINUS:
+            op = UnaryOp.NEG
+        elif kind is K.TILDE:
+            op = UnaryOp.BIT_NOT
+        elif kind is K.AMP:
+            op = UnaryOp.BORROW_MUT if self._eat(K.MUT) else UnaryOp.BORROW
+        # The operand nests one level deeper, two for `**p`: two dereferences.
+        depth = self.depth
+        try:
+            self._enter()
+            if kind is K.STAR_STAR:
+                self._enter()
+            operand = self._unary()
+        finally:
+            self.depth = depth
+        if kind is K.STAR_STAR:
+            half = Span(start.start + 1, start.end, start.line, start.column + 1)
+            operand = ast.Unary(
+                op=UnaryOp.DEREF, operand=operand, span=half.to(operand.span)
+            )
+        return ast.Unary(op=op, operand=operand, span=start.to(operand.span))
 
     def _postfix(self) -> ast.Expr:  # level 14, left
         expr = self._primary()
@@ -483,8 +562,20 @@ class Parser:
             return self._array()
         if kind is K.REPEAT:
             return self._repeat()
-        if kind in _BLOCK_LIKE_STARTS:
-            return self._block_like()
+        # Block-like expressions are dispatched here, not through a helper:
+        # every frame between two nesting levels counts (GRAMMAR.md D16).
+        if kind is K.LBRACE:
+            return self._block()
+        if kind is K.IF:
+            return self._if()
+        if kind is K.MATCH:
+            return self._match()
+        if kind is K.WHILE:
+            return self._while()
+        if kind is K.UBIND:
+            return self._bind()
+        if kind is K.FOR:
+            return self._for()
         raise self._error(f"expected an expression, found {self.tok}")
 
     def _path_or_struct(self) -> ast.Expr:
@@ -498,10 +589,22 @@ class Parser:
         if self._at(K.LBRACE) and not self.no_struct:
             self._advance()
             saved, self.no_struct = self.no_struct, False
-            fields = self._comma_list(K.RBRACE, self._field_init)
+            # The fields are parsed here rather than through `_comma_list`,
+            # to keep a nested level within six frames (GRAMMAR.md D16).
+            fields: list[ast.FieldInit] = []
+            while not self._at(K.RBRACE):
+                field = self._ident("for the field name")
+                self._expect(K.COLON, "after the field name")
+                value = self._expr()
+                span = self._span(field.span)
+                fields.append(ast.FieldInit(name=field.text, value=value, span=span))
+                if not self._eat(K.COMMA):
+                    break
             self._expect(K.RBRACE, "to close the struct literal")
             self.no_struct = saved
-            return ast.StructLit(name=name, fields=fields, span=self._span(first.span))
+            return ast.StructLit(
+                name=name, fields=tuple(fields), span=self._span(first.span)
+            )
         return ast.Name(name=name, span=first.span)
 
     def _array(self) -> ast.ArrayLit | ast.ArrayRepeat:
@@ -528,25 +631,6 @@ class Parser:
         self._expect(K.RBRACKET, "to close the array literal")
         self.no_struct = saved
         return ast.ArrayLit(elements=tuple(elements), span=self._span(start))
-
-    def _field_init(self) -> ast.FieldInit:
-        name = self._ident("for the field name")
-        self._expect(K.COLON, "after the field name")
-        value = self._expr()
-        return ast.FieldInit(name=name.text, value=value, span=self._span(name.span))
-
-    def _block_like(self) -> ast.Expr:
-        if self._at(K.LBRACE):
-            return self._block()
-        if self._at(K.IF):
-            return self._if()
-        if self._at(K.MATCH):
-            return self._match()
-        if self._at(K.WHILE):
-            return self._while()
-        if self._at(K.UBIND):
-            return self._bind()
-        return self._for()
 
     def _bind(self) -> ast.Bind:
         start = self._expect(K.UBIND).span
@@ -575,7 +659,15 @@ class Parser:
         then = self._block()
         otherwise: ast.Block | ast.If | None = None
         if self._eat(K.ELSE):
-            otherwise = self._if() if self._at(K.IF) else self._block()
+            if self._at(K.IF):
+                # `else if` recurses here, not through `_expr`: count it (D16).
+                self._enter()
+                try:
+                    otherwise = self._if()
+                finally:
+                    self.depth -= 1
+            else:
+                otherwise = self._block()
         return ast.If(
             condition=condition, then=then, otherwise=otherwise, span=self._span(start)
         )
@@ -660,6 +752,8 @@ class Parser:
 
 
 def _run[T](parser: Parser, parse_fn: Callable[[], T]) -> T:
+    # `MAX_EXPRESSION_DEPTH` stops nesting long before Python's recursion
+    # limit; this is a safety net in case some path escapes the count.
     try:
         return parse_fn()
     except RecursionError:

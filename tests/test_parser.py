@@ -1,15 +1,18 @@
 import re
+import sys
+from collections.abc import Callable
 
 import pytest
 
 from mist.syntax import MistSyntaxError, ast, parse, parse_expr, sexpr
+from mist.syntax.parser import MAX_EXPRESSION_DEPTH
 
 
-def expr(source):
+def expr(source: str) -> str:
     return sexpr(parse_expr(source))
 
 
-def program(source):
+def program(source: str) -> str:
     return sexpr(parse(source))
 
 
@@ -64,7 +67,7 @@ def program(source):
         ("(a < b) == c", "(== (< a b) c)"),
     ],
 )
-def test_precedence(source, expected):
+def test_precedence(source: str, expected: str) -> None:
     assert expr(source) == expected
 
 
@@ -85,7 +88,7 @@ def test_precedence(source, expected):
         ("[1 2]", "expected ']'"),
     ],
 )
-def test_expression_errors(source, message):
+def test_expression_errors(source: str, message: str) -> None:
     with pytest.raises(MistSyntaxError, match=re.escape(message)):
         parse_expr(source)
 
@@ -118,33 +121,33 @@ def test_expression_errors(source, message):
         ("[P { x: 1 }]", "(array (struct P (x 1)))"),
     ],
 )
-def test_primary_expressions(source, expected):
+def test_primary_expressions(source: str, expected: str) -> None:
     assert expr(source) == expected
 
 
-def test_if_else_chain():
+def test_if_else_chain() -> None:
     assert expr("if x < 0 then { 0 } else if x > 1 then { 1 } else { x }") == (
         "(if (< x 0) (block (tail 0)) (if (> x 1) (block (tail 1)) (block (tail x))))"
     )
 
 
-def test_if_without_else():
+def test_if_without_else() -> None:
     assert expr("if c then { f(); }") == "(if c (block (expr (call f))))"
 
 
-def test_if_condition_may_contain_struct_literal():
+def test_if_condition_may_contain_struct_literal() -> None:
     assert expr("if P { x: 1 }.x == 1 then { }") == (
         "(if (== (. (struct P (x 1)) x) 1) (block))"
     )
 
 
-def test_loops():
+def test_loops() -> None:
     assert expr("while c do { f(); }") == "(while c (block (expr (call f))))"
     assert expr("repeat { f(); } until c") == "(repeat (block (expr (call f))) c)"
     assert expr("for i in 0..n do { }") == "(for i (.. 0 n) (block))"
 
 
-def test_match():
+def test_match() -> None:
     source = """match state {
         0 => idle(),
         -1 => back(),
@@ -161,12 +164,12 @@ def test_match():
     )
 
 
-def test_match_trailing_comma_and_empty():
+def test_match_trailing_comma_and_empty() -> None:
     assert expr("match x { _ => 1, }") == "(match x (_ 1))"
     assert expr("match x { }") == "(match x)"
 
 
-def test_match_scrutinee_is_not_a_struct_literal():
+def test_match_scrutinee_is_not_a_struct_literal() -> None:
     assert expr("match state { _ => 1 }") == "(match state (_ 1))"
     assert expr("match (P { x: 1 }) { _ => 1 }") == "(match (struct P (x 1)) (_ 1))"
     # Inside a call in the scrutinee, struct literals are allowed again.
@@ -184,7 +187,7 @@ def test_match_scrutinee_is_not_a_struct_literal():
         ("match x { (1) => 1 }", "expected a pattern"),
     ],
 )
-def test_match_errors(source, message):
+def test_match_errors(source: str, message: str) -> None:
     with pytest.raises(MistSyntaxError, match=re.escape(message)):
         parse_expr(source)
 
@@ -220,24 +223,24 @@ def test_match_errors(source, message):
         (";;", ""),
     ],
 )
-def test_statements(source, expected):
+def test_statements(source: str, expected: str) -> None:
     assert program(source) == expected
 
 
-def test_control_statements():
+def test_control_statements() -> None:
     source = "func f() { while c do { break; continue; } return; }"
     assert program(source) == (
         "(func f () () (block (expr (while c (block (break) (continue)))) (return)))"
     )
 
 
-def test_return_with_value():
+def test_return_with_value() -> None:
     assert program("func f() -> number { return 1; }") == (
         "(func f () number (block (return 1)))"
     )
 
 
-def test_block_like_statements_need_no_semicolon():
+def test_block_like_statements_need_no_semicolon() -> None:
     source = (
         "if c then { } while c do { } for i in 0..1 do { } match x { _ => 1 } { } f();"
     )
@@ -248,26 +251,26 @@ def test_block_like_statements_need_no_semicolon():
     )
 
 
-def test_block_like_statement_ends_at_its_brace():
+def test_block_like_statement_ends_at_its_brace() -> None:
     # `if c then { } - 1` is a statement followed by `-1`, not a subtraction.
     assert program("func f() -> number { if c then { } - 1 }") == (
         "(func f () number (block (expr (if c (block))) (tail (- 1))))"
     )
 
 
-def test_block_like_tail():
+def test_block_like_tail() -> None:
     assert program("func f() -> number { if c then { 1 } else { 2 } }") == (
         "(func f () number (block (tail (if c (block (tail 1)) (block (tail 2))))))"
     )
 
 
-def test_block_like_with_semicolon_is_not_the_tail():
+def test_block_like_with_semicolon_is_not_the_tail() -> None:
     assert program("func f() { if c then { }; }") == (
         "(func f () () (block (expr (if c (block)))))"
     )
 
 
-def test_block_like_operand_needs_parentheses():
+def test_block_like_operand_needs_parentheses() -> None:
     assert program("let x = (if c then { 1 } else { 2 }) + 1;") == (
         "(let x = (+ (if c (block (tail 1)) (block (tail 2))) 1))"
     )
@@ -293,7 +296,7 @@ def test_block_like_operand_needs_parentheses():
         ("}", "expected an expression"),
     ],
 )
-def test_statement_errors(source, message):
+def test_statement_errors(source: str, message: str) -> None:
     with pytest.raises(MistSyntaxError, match=re.escape(message)):
         parse(source)
 
@@ -301,7 +304,7 @@ def test_statement_errors(source, message):
 # Declarations (GRAMMAR.md §4).
 
 
-def test_functions():
+def test_functions() -> None:
     source = """
         func add(a: number, b: number,) -> number { a + b }
         public func get() -> number { 42 }
@@ -318,7 +321,7 @@ def test_functions():
     )
 
 
-def test_structs_and_enums():
+def test_structs_and_enums() -> None:
     source = """
         struct Position { x: number, y: number, }
         public struct Empty {}
@@ -348,17 +351,17 @@ def test_structs_and_enums():
         ("let v: Array<number;", "expected '>'"),
     ],
 )
-def test_declaration_errors(source, message):
+def test_declaration_errors(source: str, message: str) -> None:
     with pytest.raises(MistSyntaxError, match=re.escape(message)):
         parse(source)
 
 
-def test_top_level_order_is_preserved():
+def test_top_level_order_is_preserved() -> None:
     tree = parse("let a = 1; func f() { } let b = 2;")
     assert [type(n) for n in tree.body] == [ast.Let, ast.Function, ast.Let]
 
 
-def test_spans_cover_nodes():
+def test_spans_cover_nodes() -> None:
     source = "let total = a + b * c;"
     (stmt,) = parse(source).body
     assert isinstance(stmt, ast.Let)
@@ -370,22 +373,145 @@ def test_spans_cover_nodes():
     assert source[value.right.span.start : value.right.span.end] == "b * c"
 
 
-def test_error_location():
+def test_error_location() -> None:
     with pytest.raises(MistSyntaxError) as info:
         parse("let x = 1;\nlet y = ;")
     assert (info.value.span.line, info.value.span.column) == (2, 9)
 
 
-def test_spans_do_not_affect_equality():
+def test_spans_do_not_affect_equality() -> None:
     assert parse_expr("a+b") == parse_expr("a  +  b")
     assert parse_expr("a + b") == ast.Binary(
         op=ast.BinaryOp.ADD, left=ast.Name(name="a"), right=ast.Name(name="b")
     )
 
 
-def test_deep_nesting_is_a_syntax_error():
+def test_deep_nesting_is_a_syntax_error() -> None:
     source = "(" * 1000 + "1" + ")" * 1000
     with pytest.raises(MistSyntaxError, match="nested too deeply"):
         parse_expr(source)
     with pytest.raises(MistSyntaxError, match="nested too deeply"):
         parse(f"let x = {source};")
+
+
+def _pad(levels: int) -> tuple[str, str]:
+    """Parentheses that add ``levels`` levels around an expression."""
+    return "(" * levels, ")" * levels
+
+
+def _block_in_expr(k: int) -> str:
+    # The value is level 1; each `-{ … }` adds the operand, the block and the
+    # block's tail. (A tail starting with `{` would be a block-like statement.)
+    steps, extra = divmod(k - 1, 3)
+    lp, rp = _pad(extra)
+    return "y = " + "-{ " * steps + lp + "z" + rp + " }" * steps + ";"
+
+
+def _double_deref(k: int) -> str:
+    # The statement's expression is level 1; `**` adds two, `*` one.
+    steps, extra = divmod(k - 1, 2)
+    return "*" * extra + "**" * steps + "z;"
+
+
+def _mixed(k: int) -> str:
+    # The condition is level 1; each step adds an argument, an element, a
+    # field, an operand and a parenthesized expression.
+    steps, extra = divmod(k - 1, 5)
+    lp, rp = _pad(extra)
+    inner = "f([S { a: -(" * steps + lp + "z" + rp + ")}])" * steps
+    return f"if {inner} then {{}}"
+
+
+# Sources whose deepest level, ``k``, starts at the only `z` (or `Z` in a
+# type), for each way the grammar nests (GRAMMAR.md D16).
+NESTINGS: dict[str, Callable[[int], str]] = {
+    "parentheses": lambda k: "(" * (k - 1) + "z" + ")" * (k - 1) + ";",
+    "call arguments": lambda k: "f(" * (k - 1) + "z" + ")" * (k - 1) + ";",
+    "indices": lambda k: "a[" * (k - 1) + "z" + "]" * (k - 1) + ";",
+    "array elements": lambda k: "[" * (k - 1) + "z" + "]" * (k - 1) + ";",
+    "array repeats": lambda k: "[" * (k - 1) + "z" + "; 2]" * (k - 1) + ";",
+    "struct fields": lambda k: "S { a: " * (k - 1) + "z" + " }" * (k - 1) + ";",
+    "blocks in expressions": _block_in_expr,
+    "statement blocks": lambda k: "{ " * (k - 1) + "z" + " }" * (k - 1),
+    "if conditions": lambda k: "if " * k + "z" + " then {}" * k,
+    "if bodies": lambda k: "if c then { " * (k - 1) + "z" + " }" * (k - 1),
+    "else if": lambda k: "if c then {} else " * (k - 1) + "{ z }",
+    "while conditions": lambda k: "while " * k + "z" + " do {}" * k,
+    "for iterables": lambda k: "for i in " * k + "z" + " do {}" * k,
+    "repeat conditions": lambda k: "repeat {} until " * (k - 2) + "(z);",
+    "match scrutinees": lambda k: "match " * k + "z" + " {}" * k,
+    "match arms": lambda k: "match x { _ => " * (k - 1) + "(z)" + " }" * (k - 1),
+    "ubind targets": lambda k: "ubind " * k + "z" + " as u {}" * k,
+    "return values": lambda k: "return " + "(" * (k - 1) + "z" + ")" * (k - 1) + ";",
+    "assigned values": lambda k: "a = " + "-" * (k - 1) + "z;",
+    "negation": lambda k: "-" * (k - 1) + "z;",
+    "borrows": lambda k: "&mut " * (k - 1) + "z;",
+    "double dereference": _double_deref,
+    "not": lambda k: "not " * (k - 1) + "z;",
+    "not after and": lambda k: "a and " + "not " * (k - 1) + "z;",
+    "power": lambda k: "a ** " * (k - 1) + "z;",
+    "reference types": lambda k: "let a: " + "&" * (k - 1) + "Z = 1;",
+    "type arguments": lambda k: "let a: " + "A<" * (k - 1) + "Z" + ">" * (k - 1) + ";",
+    "parameter types": lambda k: "func f(a: " + "&mut " * (k - 1) + "Z) {}",
+    "mixed": _mixed,
+}
+
+
+def _rejection(source: str) -> MistSyntaxError:
+    with pytest.raises(MistSyntaxError) as info:
+        parse(source)
+    return info.value
+
+
+@pytest.mark.parametrize("make", NESTINGS.values(), ids=NESTINGS.keys())
+def test_nesting_limit_boundary(make: Callable[[int], str]) -> None:
+    parse(make(MAX_EXPRESSION_DEPTH))
+    source = make(MAX_EXPRESSION_DEPTH + 1)
+    error = _rejection(source)
+    assert f"the limit is {MAX_EXPRESSION_DEPTH} levels" in str(error)
+    # The explicit limit fired, at the level past it: not Python's recursion
+    # limit, which would report wherever the parser happened to be.
+    leaf = "Z" if "Z" in source else "z"
+    assert error.span.start == source.index(leaf)
+
+
+def _deepened[T](frames: int, fn: Callable[[], T]) -> T:
+    return fn() if frames == 0 else _deepened(frames - 1, fn)
+
+
+@pytest.mark.parametrize("make", NESTINGS.values(), ids=NESTINGS.keys())
+def test_nesting_limit_leaves_stack_headroom(make: Callable[[int], str]) -> None:
+    """The limit fits well within Python's default recursion limit.
+
+    A caller 150 frames deep can still parse at the limit, and is still told
+    of the limit rather than running out of stack past it. That is what makes
+    pure Python behave as the mypyc build, which uses no Python frames.
+    """
+    assert sys.getrecursionlimit() == 1000
+    source = make(MAX_EXPRESSION_DEPTH)
+    _deepened(150, lambda: parse(source))
+    error = _deepened(150, lambda: _rejection(make(MAX_EXPRESSION_DEPTH + 1)))
+    assert "the limit is" in str(error)
+
+
+def test_nesting_limit_counts_nesting_not_length() -> None:
+    """Levels close when their expression ends (GRAMMAR.md D16)."""
+    deep = "(" * 127 + "z" + ")" * 127 + ";"
+    parse(deep * 3)  # each statement starts again from level 0
+    for joined in [
+        " and ".join(["not a"] * 300),
+        " + ".join(["-a"] * 300),
+        " + ".join(["a ** b"] * 300),
+        ", ".join(["(" * 120 + "a" + ")" * 120] * 5),
+    ]:
+        parse(f"f({joined});")
+    # Left-associative chains and precedence levels are not nesting.
+    parse("y = " + " + ".join(["a"] * 2000) + ";")
+    parse("y = a .. b or c and d == e | f ^ g & h << i + j * k ** l;")
+    parse("if c then {} " + "else if c then {} " * 126 + "else {}")
+
+
+def test_nesting_limit_on_huge_input() -> None:
+    error = _rejection("y = " + "(" * 100_000 + "1" + ")" * 100_000 + ";")
+    # The value is level 1, so level 129 starts after the 128th `(`.
+    assert error.span.start == len("y = ") + MAX_EXPRESSION_DEPTH

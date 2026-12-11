@@ -35,6 +35,7 @@ bench: Any = importlib.import_module("bench")  # bench/bench.py
 
 from mist.codegen import emit
 from mist.codegen.emulate import Emulator
+from mist.codegen.post import Item
 from mist.compiler import CompileOptions, compile_program
 from mist.instructions import flow
 
@@ -49,7 +50,7 @@ def _capture_init(self: Any, *a: Any, **k: Any) -> None:
     _emitters[id(self.out)] = self
 
 
-def _capture_resolve(items: list) -> list:
+def _capture_resolve(items: list[Item]) -> list[Item]:
     out = _resolve(items)
     em = _emitters.get(id(items))
     depth: list[float] = []

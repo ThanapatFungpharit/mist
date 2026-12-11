@@ -8,13 +8,13 @@ import pytest
 from test_ir import VALID
 
 from mist.ir import lower_source
-from mist.ir.interp import run
+from mist.ir.interp import Outcome, run
 from mist.opt import optimize
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def grammar_example():
+def grammar_example() -> str:
     text = (ROOT / "docs" / "GRAMMAR.md").read_text()
     match = re.search(
         r"## 8\. A complete example\n\n```mist\n(.*?)```", text, re.DOTALL
@@ -301,7 +301,7 @@ PROGRAMS = [
 ]
 
 
-def outcome(source, optimized):
+def outcome(source: str, optimized: bool) -> Outcome:
     program = lower_source(source)
     if optimized:
         optimize(program, check=True)
@@ -309,7 +309,7 @@ def outcome(source, optimized):
 
 
 @pytest.mark.parametrize("source", PROGRAMS + VALID)
-def test_optimization_keeps_behavior(source):
+def test_optimization_keeps_behavior(source: str) -> None:
     before = outcome(source, optimized=False)
     after = outcome(source, optimized=True)
     assert after == before
@@ -393,7 +393,7 @@ def test_optimization_keeps_behavior(source):
         ("while true do { }", [], "timeout"),
     ],
 )
-def test_interpreter(source, printed, ending):
+def test_interpreter(source: str, printed: list[str], ending: str) -> None:
     result = outcome(source, optimized=False)
     assert result.printed == printed
     assert result.ending == ending

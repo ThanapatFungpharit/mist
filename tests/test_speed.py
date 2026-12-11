@@ -13,10 +13,10 @@ from mist.calls import plan_calls, prepare_calls
 from mist.codegen import LIMIT
 from mist.compiler import CompileOptions, compile_program
 from mist.ir import lower_source
-from mist.ir.nodes import Branch, Program
+from mist.ir.nodes import Branch, Function, Program
 from mist.ir.verify import verify
 from mist.opt import optimize
-from mist.opt.dom import Dominators, loops
+from mist.opt.dom import Dominators, Loop, loops
 from mist.opt.unroll import trip_count
 from mist.storage import Options, StorageError, select_storage
 
@@ -28,7 +28,9 @@ MEMORY = {"8_primes": ("bank1",)}
 STACKS = {"fib": "bank2"}
 
 
-def fast(source: str, options: Options | None = None, stack=None) -> Program:
+def fast(
+    source: str, options: Options | None = None, stack: str | None = None
+) -> Program:
     program = lower_source(source)
     optimize(program, check=True)
     prepare_calls(program, speed=True, unroll_budget=4000)
@@ -43,7 +45,7 @@ NAMES = [f"p{n}" for n in range(len(PROGRAMS))] + [p.stem for p in EXAMPLES]
 
 
 @pytest.mark.parametrize("source", SOURCES, ids=NAMES)
-def test_trades_keep_what_the_program_does(source):
+def test_trades_keep_what_the_program_does(source: str) -> None:
     name = NAMES[SOURCES.index(source)]
     options = Options(memory=MEMORY.get(name, ()))
     stack = STACKS.get(name)
@@ -58,7 +60,7 @@ def test_trades_keep_what_the_program_does(source):
         assert same(emulated(program, output.text), reference(slow))
 
 
-def _main_loops(source: str):
+def _main_loops(source: str) -> tuple[Function, Dominators, list[Loop]]:
     program = lower_source(source)
     optimize(program)
     f = program.main
@@ -77,13 +79,13 @@ def _main_loops(source: str):
         ("for i in 0..1000 do { print(i); }", None),
     ],
 )
-def test_trip_counts(source, trips):
+def test_trip_counts(source: str, trips: int | None) -> None:
     f, dom, found = _main_loops(source)
     got = [trip_count(loop, dom, f) for loop in found]
     assert (got[0] if got else None) == trips
 
 
-def test_unrolling_folds_a_loop_over_an_array():
+def test_unrolling_folds_a_loop_over_an_array() -> None:
     source = (
         "let mut a = [0; 8]; for i in 0..8 do { a[i] = i * 3 + 1; } "
         "let mut t = 0; for r in 0..5 do { for i in 0..8 do { t += a[i] * r; } } "
@@ -94,7 +96,7 @@ def test_unrolling_folds_a_loop_over_an_array():
     assert output.text == "print 920\n"
 
 
-def test_unrolling_keeps_break_and_continue():
+def test_unrolling_keeps_break_and_continue() -> None:
     source = (
         "let x = @tick; let mut s = 0; for i in 0..10 do { "
         "if i == x + 5 then { break; } if i % 2 == 0 then { continue; } s += i; } "
@@ -112,7 +114,7 @@ def test_unrolling_keeps_break_and_continue():
     assert same(emulated(program, output.text), reference(slow))
 
 
-def test_duplicated_joins_make_indices_constant():
+def test_duplicated_joins_make_indices_constant() -> None:
     source = (
         "func pick(x: number) -> number { if x % 3 == 0 then { 2 } "
         "else if x % 2 == 0 then { 1 } else { 0 } } "
@@ -128,7 +130,7 @@ def test_duplicated_joins_make_indices_constant():
     assert same(emulated(program, output.text), reference(slow))
 
 
-def test_the_compiler_backs_off_to_fit():
+def test_the_compiler_backs_off_to_fit() -> None:
     # Unrolled fully this would need some 4000 lines.
     source = (
         "let x = @tick; let mut s = 0; "
@@ -140,7 +142,7 @@ def test_the_compiler_backs_off_to_fit():
     assert same(emulated(program, output.text), reference(slow))
 
 
-def test_speed_runs_fewer_instructions():
+def test_speed_runs_fewer_instructions() -> None:
     source = (ROOT / "bench" / "calls.mist").read_text()
     counts = []
     for speed in (False, True):

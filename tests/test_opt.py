@@ -9,21 +9,22 @@ import pytest
 from test_ir import VALID
 
 from mist.ir import lower_source, print_function, verify
-from mist.ir.nodes import Const, OpKind, Symbol
+from mist.ir.nodes import Const, OpKind, Program, Symbol
 from mist.opt import optimize
 from mist.opt.fold import fold
 from mist.semantics.types import BOOL, ITEM, NUMBER, STR, UNIT_REF
 
 
-def n(x):
+def n(x: float) -> Const:
     return Const(x, NUMBER)
 
 
-def folded(kind, *args):
+def folded(kind: OpKind, *args: float | Const | Symbol) -> float | None:
     result = fold(kind, [a if isinstance(a, (Const, Symbol)) else n(a) for a in args])
     if result is None:
         return None
     assert isinstance(result, Const)
+    assert isinstance(result.value, (int, float))
     return result.value
 
 
@@ -96,7 +97,9 @@ def folded(kind, *args):
         (OpKind.ADD, (9007199254740991, 1), 9007199254740992),
     ],
 )
-def test_fold_matches_mlog(kind, args, expected):
+def test_fold_matches_mlog(
+    kind: OpKind, args: tuple[float, ...], expected: float | None
+) -> None:
     result = folded(kind, *args)
     if expected is None or isinstance(expected, bool):
         assert result == expected
@@ -105,7 +108,7 @@ def test_fold_matches_mlog(kind, args, expected):
         assert result == expected
 
 
-def test_fold_typed_constants():
+def test_fold_typed_constants() -> None:
     assert fold(OpKind.NOT, [Const(True, BOOL)]) == Const(False, BOOL)
     assert fold(OpKind.EQUAL, [Const("a", STR), Const("a", STR)]) == Const(True, BOOL)
     copper, lead = Symbol("copper", ITEM), Symbol("lead", ITEM)
@@ -119,25 +122,25 @@ def test_fold_typed_constants():
 # The pipeline.
 
 
-def optimized(source, name="main"):
+def optimized(source: str, name: str = "main") -> str:
     program = lower_source(source)
     optimize(program, check=True)
     f = program.main if name == "main" else program.functions[name]
     return print_function(f)
 
 
-def golden(text):
+def golden(text: str) -> str:
     return textwrap.dedent(text).strip()
 
 
 @pytest.mark.parametrize("source", VALID)
-def test_valid_programs_optimize(source):
+def test_valid_programs_optimize(source: str) -> None:
     program = lower_source(source)
     optimize(program, check=True)
     verify(program)
 
 
-def test_constants_fold_through_branches():
+def test_constants_fold_through_branches() -> None:
     assert optimized(
         "let x = 2 * 3; if x > 5 then { print(1); } else { print(2); }"
     ) == golden("""
@@ -149,7 +152,7 @@ def test_constants_fold_through_branches():
     """)
 
 
-def test_match_on_a_constant_folds():
+def test_match_on_a_constant_folds() -> None:
     text = optimized(
         "enum E { A, B, C } let e = E::B; "
         "print(match e { E::A => 1, E::B => 2, E::C => 3 });"
@@ -158,7 +161,7 @@ def test_match_on_a_constant_folds():
     assert "branch" not in text
 
 
-def test_constant_survives_a_join():
+def test_constant_survives_a_join() -> None:
     # Both sides assign the same constant: SCCP sees through the join.
     text = optimized(
         "func f(c: bool) -> number { let mut x = 0; "
@@ -168,7 +171,7 @@ def test_constant_survives_a_join():
     assert "return 5" in text
 
 
-def test_loop_with_varying_value_is_kept():
+def test_loop_with_varying_value_is_kept() -> None:
     assert optimized(
         "func f() -> number { let mut i = 0; while i < 10 do { i += 1; } i }", "f"
     ) == golden("""
@@ -186,19 +189,19 @@ def test_loop_with_varying_value_is_kept():
     """)
 
 
-def test_null_results_are_not_folded():
+def test_null_results_are_not_folded() -> None:
     text = optimized("print(1 / 0);")
     assert "div 1, 0" in text
 
 
-def test_identities_that_hold_for_null():
+def test_identities_that_hold_for_null() -> None:
     text = optimized(
         "func f(x: number) -> number { let a = x - x; let b = x * 0; a + b }", "f"
     )
     assert "return 0" in text
 
 
-def test_identities_that_need_non_null():
+def test_identities_that_need_non_null() -> None:
     # x may be null, and `null + 0` prints 0: kept.
     assert "add x.0, 0" in optimized("func f(x: number) -> number { x + 0 }", "f")
     # A range-seeded counter can't be null: simplified.
@@ -207,7 +210,7 @@ def test_identities_that_need_non_null():
     assert "mul" not in text
 
 
-def test_constant_chains_merge_when_exact():
+def test_constant_chains_merge_when_exact() -> None:
     # An integer counter's sums and products round once either way (O14).
     text = optimized(
         "for i in 0..10 do { print(i + 1 + 2); print(i - 4 + 1); print(i * 2 * 3); }"
@@ -219,7 +222,7 @@ def test_constant_chains_merge_when_exact():
     assert "mul x.0, 6" in optimized("let x = rand(10); print(x * 2 * 3);")
 
 
-def test_constant_chains_that_could_round_differently_stay():
+def test_constant_chains_that_could_round_differently_stay() -> None:
     # Sums of a non-integer, and a power of two applied after a non-integer
     # product, could round twice where the merged step rounds once.
     text = optimized("let x = rand(10); print(x + 1 + 2); print(x * 3 * 0.5);")
@@ -230,22 +233,22 @@ def test_constant_chains_that_could_round_differently_stay():
     assert "add x.0, 3" not in text
 
 
-def test_a_chain_back_to_zero_is_the_value():
+def test_a_chain_back_to_zero_is_the_value() -> None:
     text = optimized("for i in 0..3 do { print(i - 1 + 1); }")
     assert "print(i.0)" in text
 
 
-def test_dead_code_is_removed():
+def test_dead_code_is_removed() -> None:
     text = optimized("func f(x: number) -> number { let unused = x * 7; x }", "f")
     assert "mul" not in text
 
 
-def test_writes_are_kept():
+def test_writes_are_kept() -> None:
     text = optimized("let a = 1; print(a); print(a);")
     assert text.count("print(1)") == 2
 
 
-def test_out_of_range_elem_is_kept():
+def test_out_of_range_elem_is_kept() -> None:
     # An unused element read with an unknown index may stop the program
     # (IR.md §4.2), so its `elem` stays.
     text = optimized("func f(a: Array<number, 3>, i: number) { let x = a[i]; }", "f")
@@ -253,12 +256,12 @@ def test_out_of_range_elem_is_kept():
     assert "load" not in text
 
 
-def test_in_range_elem_is_removed():
+def test_in_range_elem_is_removed() -> None:
     text = optimized("func f(a: Array<number, 3>) { let x = a[1]; }", "f")
     assert "elem" not in text
 
 
-def test_jump_only_blocks_are_threaded_and_merged():
+def test_jump_only_blocks_are_threaded_and_merged() -> None:
     text = optimized("func f(c: bool) { if c then { print(1); } print(2); }", "f")
     assert text == golden("""
         func f(c.0: bool) -> () effects {
@@ -274,13 +277,13 @@ def test_jump_only_blocks_are_threaded_and_merged():
     """)
 
 
-def test_while_true_loop_stays():
+def test_while_true_loop_stays() -> None:
     text = optimized("while true do { print(1); }")
     assert "print(1)" in text
     assert "end" not in text
 
 
-def test_changing_builtins_are_not_propagated():
+def test_changing_builtins_are_not_propagated() -> None:
     # The snapshot of @unit is kept; @copper is a true constant.
     text = optimized("let u = @unit; let c = @copper; print(u); print(c == @copper);")
     assert "builtin(@unit) reads" in text
@@ -288,7 +291,7 @@ def test_changing_builtins_are_not_propagated():
     assert "print(true)" in text
 
 
-def test_forwarding_blocks_with_parameters_are_threaded():
+def test_forwarding_blocks_with_parameters_are_threaded() -> None:
     text = optimized(
         "func clamp01(x: number) -> number "
         "{ if x < 0 then { 0 } else if x > 1 then { 1 } else { x } }",
@@ -309,7 +312,7 @@ def test_forwarding_blocks_with_parameters_are_threaded():
 # Range analysis (O10).
 
 
-def test_while_counter_gets_a_range_from_its_test():
+def test_while_counter_gets_a_range_from_its_test() -> None:
     text = optimized(
         "func f() -> number { let mut i = 0; while i < 10 do { i += 1; } i + 0 }", "f"
     )
@@ -318,7 +321,7 @@ def test_while_counter_gets_a_range_from_its_test():
     assert "return i.0" in text
 
 
-def test_overflowing_value_gets_no_range():
+def test_overflowing_value_gets_no_range() -> None:
     # x doubles until it overflows to null: no range, so `x + 0` stays.
     text = optimized(
         "func f() -> number { let mut x = 1; while x > 0 do { x = x * 2; } x + 0 }", "f"
@@ -327,7 +330,7 @@ def test_overflowing_value_gets_no_range():
     assert "add x.0, 0" in text
 
 
-def test_branch_proves_an_index_in_bounds():
+def test_branch_proves_an_index_in_bounds() -> None:
     text = optimized(
         "func f(a: Array<number, 4>) -> number { let mut s = 0; let mut i = 0; "
         "while i < 4 do { s += a[i]; i += 1; } s }",
@@ -337,7 +340,7 @@ def test_branch_proves_an_index_in_bounds():
     assert "elem a.a0[i.0] unchecked" in text
 
 
-def test_unproven_index_stays_checked():
+def test_unproven_index_stays_checked() -> None:
     text = optimized(
         "func f(a: Array<number, 4>) -> number { let mut s = 0; let mut i = 0; "
         "while i <= 4 do { s += a[i]; i += 1; } s }",
@@ -346,7 +349,7 @@ def test_unproven_index_stays_checked():
     assert "unchecked" not in text
 
 
-def test_parameters_are_not_narrowed_by_branches():
+def test_parameters_are_not_narrowed_by_branches() -> None:
     # null < 10 holds (null reads as 0), so a test proves nothing about a
     # value that may be null.
     text = optimized(
@@ -357,7 +360,7 @@ def test_parameters_are_not_narrowed_by_branches():
     assert "unchecked" not in text
 
 
-def test_range_rules():
+def test_range_rules() -> None:
     from mist.ir.nodes import Range
     from mist.opt.ranges import apply
 
@@ -393,7 +396,7 @@ def test_range_rules():
     assert apply(OpKind.BIT_NOT, [r(0, 3, True)]) == r(-4, -1, True)
 
 
-def test_interpreter_catches_a_wrong_range():
+def test_interpreter_catches_a_wrong_range() -> None:
     from mist.ir.interp import run
     from mist.ir.nodes import Range
 
@@ -407,7 +410,7 @@ def test_interpreter_catches_a_wrong_range():
 # Common subexpressions and dynamic-key reuse (§3, §4.3).
 
 
-def test_common_subexpressions_are_merged():
+def test_common_subexpressions_are_merged() -> None:
     text = optimized(
         "func f(x: number, y: number) { print(x * y); print(y * x); print(x - y); "
         "print(y - x); }",
@@ -417,7 +420,7 @@ def test_common_subexpressions_are_merged():
     assert text.count("sub") == 2
 
 
-def test_element_is_selected_once():
+def test_element_is_selected_once() -> None:
     text = optimized(
         "func f(a: &mut Array<number, 4>, i: number) -> number { a[i] += 1; a[i] }",
         "f",
@@ -434,12 +437,12 @@ def test_element_is_selected_once():
     """)
 
 
-def test_reads_of_changing_builtins_are_not_merged():
+def test_reads_of_changing_builtins_are_not_merged() -> None:
     text = optimized("let u = @unit; let v = @unit; print(u); print(v);")
     assert text.count("builtin(@unit)") == 2
 
 
-def test_only_dominating_twins_are_merged():
+def test_only_dominating_twins_are_merged() -> None:
     text = optimized(
         "func f(c: bool, x: number) { if c then { print(x + 1); } print(x + 1); }", "f"
     )
@@ -449,7 +452,7 @@ def test_only_dominating_twins_are_merged():
 # Load and store elimination (O5) and call summaries (O6).
 
 
-def test_read_only_call_keeps_known_values():
+def test_read_only_call_keeps_known_values() -> None:
     text = optimized(
         "func peek(a: &Array<number, 2>) -> number { a[0] } "
         "func f(a: &mut Array<number, 2>) -> number { a[0] = 5; let p = peek(a); a[0] + p }",
@@ -459,7 +462,7 @@ def test_read_only_call_keeps_known_values():
     assert "add 5, " in text
 
 
-def test_writing_call_forgets_known_values():
+def test_writing_call_forgets_known_values() -> None:
     text = optimized(
         "func poke(a: &mut Array<number, 2>) { a[0] = 9; } "
         "func f(a: &mut Array<number, 2>) -> number { a[0] = 5; poke(a); a[0] }",
@@ -468,7 +471,7 @@ def test_writing_call_forgets_known_values():
     assert "load" in text
 
 
-def test_aliasing_store_forgets_known_values():
+def test_aliasing_store_forgets_known_values() -> None:
     text = optimized(
         "func f(a: &mut Array<number, 3>, i: number, j: number) -> number "
         "{ a[i] = 1; a[j] = 2; a[i] }",
@@ -483,7 +486,7 @@ def test_aliasing_store_forgets_known_values():
     assert "return 1" in text
 
 
-def test_overwritten_store_is_removed():
+def test_overwritten_store_is_removed() -> None:
     text = optimized(
         "func f(a: &mut Array<number, 3>, i: number) { a[i] = 1; a[i] = 2; }", "f"
     )
@@ -491,18 +494,18 @@ def test_overwritten_store_is_removed():
     assert "store v1, 2" in text
 
 
-def test_array_nobody_reads_is_removed():
+def test_array_nobody_reads_is_removed() -> None:
     text = optimized("let mut a = [0; 3]; a[1] = 5; print(1);")
     assert "store" not in text
     assert "elem" not in text
 
 
-def test_parameter_array_stores_are_kept():
+def test_parameter_array_stores_are_kept() -> None:
     text = optimized("func f(a: &mut Array<number, 3>) { a[1] = 5; }", "f")
     assert "store" in text
 
 
-def test_calls_that_change_nothing_are_removed():
+def test_calls_that_change_nothing_are_removed() -> None:
     text = optimized("func sq(x: number) -> number { x * x } let y = sq(3); print(1);")
     assert "call" not in text
 
@@ -528,11 +531,11 @@ def test_calls_that_change_nothing_are_removed():
         "func say(x: number) -> number { print(x); x } let y = say(3); print(1);",
     ],
 )
-def test_calls_that_might_not_come_back_are_kept(source):
+def test_calls_that_might_not_come_back_are_kept(source: str) -> None:
     assert "call" in optimized(source)
 
 
-def test_summaries():
+def test_summaries() -> None:
     from mist.opt.summary import summarize
 
     program = lower_source(
@@ -553,7 +556,7 @@ def test_summaries():
 # Loops (O7, O8).
 
 
-def test_invariant_code_leaves_the_loop():
+def test_invariant_code_leaves_the_loop() -> None:
     text = optimized(
         "func f(a: Array<number, 4>, n: number) -> number { let mut s = 0; "
         "for i in 0..4 do { s += a[1] + n * n; } s }",
@@ -579,7 +582,7 @@ def test_invariant_code_leaves_the_loop():
     """)
 
 
-def test_unproven_elem_stays_in_the_loop():
+def test_unproven_elem_stays_in_the_loop() -> None:
     # a[k] might stop; the loop might run zero times.
     text = optimized(
         "func f(a: Array<number, 4>, n: number, k: number) -> number { let mut s = 0; "
@@ -590,7 +593,7 @@ def test_unproven_elem_stays_in_the_loop():
     assert "elem a.a0[k.1]" in body
 
 
-def test_load_of_a_written_array_stays_in_the_loop():
+def test_load_of_a_written_array_stays_in_the_loop() -> None:
     text = optimized(
         "func f(a: &mut Array<number, 3>) -> number { let mut s = 0; "
         "for i in 0..3 do { s += a[1]; a[i] = 7; } s }",
@@ -600,7 +603,7 @@ def test_load_of_a_written_array_stays_in_the_loop():
     assert "load" in body
 
 
-def test_multiply_by_counter_is_strength_reduced():
+def test_multiply_by_counter_is_strength_reduced() -> None:
     assert optimized("for i in 0..10 do { print(i * 3); }") == golden("""
         func main() -> () effects {
         b0:
@@ -617,13 +620,13 @@ def test_multiply_by_counter_is_strength_reduced():
     """)
 
 
-def test_negative_factor_flips_the_test():
+def test_negative_factor_flips_the_test() -> None:
     text = optimized("for i in 2..7 do { print(i * -2); }")
     assert "branch greaterThan i*-2.0, -14" in text
     assert "mul" not in text
 
 
-def test_counter_used_elsewhere_is_not_reduced():
+def test_counter_used_elsewhere_is_not_reduced() -> None:
     text = optimized("for i in 0..4 do { print(i * 3); print(i); }")
     assert "mul" in text
 
@@ -638,12 +641,14 @@ def test_counter_used_elsewhere_is_not_reduced():
         ),
     ],
 )
-def test_returned_counter_is_not_reduced(source):
+def test_returned_counter_is_not_reduced(source: str) -> None:
     assert "mul" in optimized(source, "f")
 
 
 @pytest.mark.parametrize("seed", range(4))
-def test_bounds_derived_from_a_result_hold_for_rounded_arithmetic(seed):
+def test_bounds_derived_from_a_result_hold_for_rounded_arithmetic(
+    seed: int,
+) -> None:
     """A value x that makes ``fl(x op k) cmp b`` true, computed in doubles
     as MLOG does, is always within the bound derived for x."""
     import random
@@ -671,6 +676,7 @@ def test_bounds_derived_from_a_result_hold_for_rounded_arithmetic(seed):
         elif kind == "rsub":
             t_value = k - x
         else:
+            assert isinstance(kind, OpKind)
             t_value = ops[kind](x, k)
         cmp = rng.choice(
             [Cmp.LESS_THAN, Cmp.LESS_THAN_EQ, Cmp.GREATER_THAN, Cmp.GREATER_THAN_EQ]
@@ -693,10 +699,12 @@ def test_bounds_derived_from_a_result_hold_for_rounded_arithmetic(seed):
         elif kind == "rsub":
             op = Op(tv, OpKind.SUB, [kv, xv])
         else:
+            assert isinstance(kind, OpKind)
             op = Op(tv, kind, [xv, kv])
         ranges = Ranges.__new__(Ranges)
         ranges.value = {}
         ranges.defs = {tv: op}
+        assert xv.range is not None
         r = ranges._derived(xv.range, xv, cmp, tv, bv)
         assert r.lo <= x <= r.hi, (kind, x, k, cmp, b, r)
 
@@ -704,7 +712,7 @@ def test_bounds_derived_from_a_result_hold_for_rounded_arithmetic(seed):
 # Dead stores to whole arrays (O5): unread elements, overwritten arrays.
 
 
-def _stores(program) -> int:
+def _stores(program: Program) -> int:
     from mist.ir.nodes import Store
 
     return sum(
@@ -715,7 +723,7 @@ def _stores(program) -> int:
     )
 
 
-def _same_behavior(source):
+def _same_behavior(source: str) -> int:
     """Optimize ``source``; check it prints what the unoptimized program
     does, and return the stores left."""
     from mist.ir.interp import run
@@ -756,7 +764,7 @@ T = "floor(@time % 3)"
         (f"let mut a = [7; 9]; print(a[{T}]); a[{T}] = 1;", 9),
     ],
 )
-def test_dead_array_stores_are_removed(source, most):
+def test_dead_array_stores_are_removed(source: str, most: int) -> None:
     assert _same_behavior(source) <= most
 
 
@@ -796,5 +804,5 @@ def test_dead_array_stores_are_removed(source, most):
         ),
     ],
 )
-def test_array_stores_that_may_be_read_stay(source):
+def test_array_stores_that_may_be_read_stay(source: str) -> None:
     _same_behavior(source)

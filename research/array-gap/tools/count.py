@@ -1,8 +1,10 @@
+from typing import override
 import sys
 from mist.codegen.emulate import Emulator
 class C(Emulator):
     n = 0
-    def execute(self, t):
+    @override
+    def execute(self, t: list[str]) -> str | None:
         self.n += 1
         return super().execute(t)
 text = open(sys.argv[1]).read()

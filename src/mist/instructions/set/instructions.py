@@ -1,3 +1,5 @@
+from typing import Self, override
+
 from mist.instructions.common import Instruction
 from mist.instructions.operands import Dest, Mlog, Value, serialize, serialize_dest
 from mist.instructions.set.model import Select
@@ -18,6 +20,11 @@ class Set(Instruction):
         self.dest = dest
         self.value = value
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.dest, self.value)
+
+    @override
     def to_mlog(self) -> Mlog:
         return f"set {serialize_dest(self.dest)} {serialize(self.value)}"
 

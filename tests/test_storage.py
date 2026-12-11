@@ -8,16 +8,30 @@ from test_behavior import PROGRAMS
 from test_ir import VALID
 
 from mist.ir import IRError, lower_source, print_function, verify
-from mist.ir.interp import run
-from mist.ir.nodes import Array, CopyArray, Elem, Keyed, Memory, Scalar
+from mist.ir.interp import Outcome, run
+from mist.ir.nodes import (
+    ELEM_REF,
+    Array,
+    Const,
+    CopyArray,
+    Elem,
+    Keyed,
+    Memory,
+    Operand,
+    Program,
+    Scalar,
+    Value,
+)
 from mist.opt import optimize
+from mist.semantics.types import NUMBER
 from mist.storage import Options, StorageError, load, select_storage
 from mist.storage.moves import eliminate_moves
+from mist.storage.names import Names
 
 DEFAULT = Options()
 
 
-def planned_storage(program, options):
+def planned_storage(program: Program, options: Options) -> None:
     """Storage selection, then call planning: a recursive function's local
     arrays live in storage shared by its activations, so they need the
     saves of call planning (CALLS.md §6)."""
@@ -27,7 +41,7 @@ def planned_storage(program, options):
     plan_calls(program)
 
 
-def same_or_overflow(after, before):
+def same_or_overflow(after: Outcome, before: Outcome) -> bool:
     """The same behavior, or a stop on a full stack after the same output: a
     keyed stack has few slots (CALLS.md C6)."""
     if after == before:
@@ -35,7 +49,9 @@ def same_or_overflow(after, before):
     return after.overflow and before.printed[: len(after.printed)] == after.printed
 
 
-def selected(source, options=DEFAULT, name="main"):
+def selected(
+    source: str, options: Options = DEFAULT, name: str = "main"
+) -> tuple[Program, str, dict[str, Array]]:
     """The program after selection, the text of function ``name``, and its
     arrays by source name, found before the ``elem``s are rewritten."""
     program = lower_source(source)
@@ -47,8 +63,8 @@ def selected(source, options=DEFAULT, name="main"):
     return program, print_function(f), found
 
 
-def arrays(program):
-    found = {}
+def arrays(program: Program) -> dict[str, Array]:
+    found: dict[str, Array] = {}
     for f in [*program.functions.values(), program.main]:
         for p in f.params:
             if isinstance(p, Array):
@@ -65,7 +81,7 @@ def arrays(program):
     return found
 
 
-def golden(text):
+def golden(text: str) -> str:
     return textwrap.dedent(text).strip()
 
 
@@ -93,7 +109,7 @@ CONFIGS = [
     "options", CONFIGS, ids=lambda o: f"{o.prefer}-{len(o.memory)}"
 )
 @pytest.mark.parametrize("source", PROGRAMS + VALID)
-def test_storage_keeps_behavior(source, options):
+def test_storage_keeps_behavior(source: str, options: Options) -> None:
     program = lower_source(source)
     before = run(program)
     optimize(program, check=True)
@@ -105,7 +121,7 @@ def test_storage_keeps_behavior(source, options):
 # Content tables (M5).
 
 
-def test_content_table():
+def test_content_table() -> None:
     table = load()
     assert table.version == "v8"
     assert table.confirmed  # read in game (STORAGE.md §8.1)
@@ -119,7 +135,7 @@ def test_content_table():
     assert not load("146").confirmed
 
 
-def test_unknown_game_version():
+def test_unknown_game_version() -> None:
     with pytest.raises(ValueError, match="no content table for game version"):
         load("0")
 
@@ -127,7 +143,7 @@ def test_unknown_game_version():
 # Moves (M1).
 
 
-def test_whole_array_move_is_merged():
+def test_whole_array_move_is_merged() -> None:
     program = lower_source(
         "let a = [1, 2, 3]; let mut b = a; b[0] = 9; print(b[0] + b[1]);"
     )
@@ -139,7 +155,7 @@ def test_whole_array_move_is_merged():
     assert run(program) == before
 
 
-def test_sub_array_copy_is_retargeted():
+def test_sub_array_copy_is_retargeted() -> None:
     program = lower_source(
         DYNAMIC
         + "let mut g = [[1, 2], [3, 4]]; let i = f(1); g[i] = [5, 6]; print(g[1][0]);"
@@ -156,7 +172,7 @@ def test_sub_array_copy_is_retargeted():
 # Choosing a strategy (M6).
 
 
-def test_constant_indices_are_scalarized():
+def test_constant_indices_are_scalarized() -> None:
     _program, text, found = selected(
         "func bump(a: &mut Array<number, 3>) { a[0] += 1; a[2] += 1; } "
         "let mut a = [1, 2, 3]; bump(&mut a); bump(&mut a); print(a[0] + a[2]);"
@@ -166,7 +182,7 @@ def test_constant_indices_are_scalarized():
     assert "elem" not in text
 
 
-def test_memory_is_used_when_given():
+def test_memory_is_used_when_given() -> None:
     _program, text, found = selected(
         DYNAMIC + "let mut a = [0; 3]; a[f(1)] = 5; print(a[f(2)]);",
         Options(memory=("cell1",)),
@@ -175,7 +191,7 @@ def test_memory_is_used_when_given():
     assert "address cell1" in text
 
 
-def test_keyed_without_memory():
+def test_keyed_without_memory() -> None:
     _program, text, found = selected(
         DYNAMIC + "let mut a = [0; 3]; a[f(1)] = 5; print(a[f(2)]);"
     )
@@ -186,7 +202,9 @@ def test_keyed_without_memory():
 
 
 @pytest.mark.parametrize("keeps", [False, True])
-def test_value_that_may_be_null_goes_in_memory_only_if_it_keeps_null(keeps):
+def test_value_that_may_be_null_goes_in_memory_only_if_it_keeps_null(
+    keeps: bool,
+) -> None:
     _program, _, found = selected(
         DYNAMIC + "let mut a = [0; 3]; a[f(1)] = 1 / f(0); print(a[f(1)]);",
         Options(memory=("cell1",), memory_keeps_null=keeps),
@@ -195,7 +213,7 @@ def test_value_that_may_be_null_goes_in_memory_only_if_it_keeps_null(keeps):
 
 
 @pytest.mark.parametrize("keeps", [False, True])
-def test_strings_go_in_memory_only_if_it_keeps_any_value(keeps):
+def test_strings_go_in_memory_only_if_it_keeps_any_value(keeps: bool) -> None:
     source = (
         DYNAMIC + 'let mut s = ["a", "b", "c"]; s[f(1)] = "z"; print(s[f(1)]); '
         "print(s[f(2)]);"
@@ -207,7 +225,7 @@ def test_strings_go_in_memory_only_if_it_keeps_any_value(keeps):
     assert run(program) == before
 
 
-def test_bools_and_enums_go_in_memory():
+def test_bools_and_enums_go_in_memory() -> None:
     _program, _, found = selected(
         DYNAMIC + "enum E { A, B } let mut e = [E::A; 2]; let mut b = [true; 2]; "
         "e[f(1)] = E::B; b[f(0)] = false; print(e[f(1)] == E::B); print(b[f(0)]);",
@@ -217,7 +235,7 @@ def test_bools_and_enums_go_in_memory():
     assert layouts == {Memory("cell1", 0), Memory("cell1", 2)}
 
 
-def test_memory_is_packed_and_overflows_to_keys():
+def test_memory_is_packed_and_overflows_to_keys() -> None:
     _program, _, found = selected(
         DYNAMIC + "let mut a = [0; 40]; let mut b = [1; 20]; let mut c = [2; 10]; "
         "a[f(1)] = 1; b[f(1)] = 2; c[f(1)] = 3; print(a[f(1)] + b[f(1)] + c[f(1)]);",
@@ -228,7 +246,7 @@ def test_memory_is_packed_and_overflows_to_keys():
     assert isinstance(found["c"].layout, Keyed)
 
 
-def test_keyed_arrays_share_a_category_when_they_run_out():
+def test_keyed_arrays_share_a_category_when_they_run_out() -> None:
     program, _, found = selected(
         # Only `block` (262 names) holds 100: a and b share it.
         DYNAMIC + "let mut a = [1; 100]; let mut b = [2; 100]; let mut c = [3; 50]; "
@@ -239,10 +257,11 @@ def test_keyed_arrays_share_a_category_when_they_run_out():
         key=lambda k: (k.category, k.phase),
     )
     assert layouts == [Keyed("block", 2, 0), Keyed("block", 2, 1), Keyed("unit", 1, 0)]
+    assert program.storage is not None
     assert len(program.storage.declared) == 250
 
 
-def test_array_that_is_only_checked_needs_no_storage():
+def test_array_that_is_only_checked_needs_no_storage() -> None:
     _program, text, _found = selected(
         "func f(i: number) { let mut a = [0; 30]; a[i] = 1; print(a[i]); } f(3);",
         name="f",
@@ -257,7 +276,7 @@ def test_array_that_is_only_checked_needs_no_storage():
     """)
 
 
-def test_index_is_truncated_unless_it_is_an_integer():
+def test_index_is_truncated_unless_it_is_an_integer() -> None:
     # Combined with another index, a fractional index is truncated first.
     _, text, _ = selected(
         DYNAMIC
@@ -309,7 +328,7 @@ def test_index_is_truncated_unless_it_is_an_integer():
         ("print(1);", Options(memory=("switch1",)), "must start with 'cell'"),
     ],
 )
-def test_storage_errors(source, options, message):
+def test_storage_errors(source: str, options: Options, message: str) -> None:
     program = lower_source(source)
     optimize(program)
     with pytest.raises(StorageError, match=message):
@@ -319,7 +338,7 @@ def test_storage_errors(source, options, message):
 # Arrays across calls (M2).
 
 
-def test_parameter_with_one_argument_shares_its_layout():
+def test_parameter_with_one_argument_shares_its_layout() -> None:
     _program, text, found = selected(
         DYNAMIC + "func inc(a: &mut Array<number, 2>, i: number) { a[i] += 1; } "
         "let mut x = [1, 2]; inc(&mut x, f(0)); print(x[0]);"
@@ -328,7 +347,7 @@ def test_parameter_with_one_argument_shares_its_layout():
     assert "copy_array" not in text
 
 
-def test_parameter_with_several_arguments_copies_in_and_out():
+def test_parameter_with_several_arguments_copies_in_and_out() -> None:
     _, text, _ = selected(
         DYNAMIC + "func inc(a: &mut Array<number, 2>, i: number) { a[i] += 1; } "
         "let mut x = [1, 2]; let mut y = [3, 4]; inc(&mut x, f(0)); inc(&mut y, f(1)); "
@@ -338,7 +357,7 @@ def test_parameter_with_several_arguments_copies_in_and_out():
     assert len(re.findall(r"copy_array [xy]\.a\d+\[\], a\.", text)) == 2
 
 
-def test_read_only_parameter_isnt_copied_out():
+def test_read_only_parameter_isnt_copied_out() -> None:
     _, text, _ = selected(
         "func sum(a: &Array<number, 2>) -> number { a[0] + a[1] } "
         "let x = [1, 2]; let y = [5, 6]; print(sum(&x) + sum(&y));"
@@ -350,7 +369,7 @@ def test_read_only_parameter_isnt_copied_out():
 # The IR after selection (M3).
 
 
-def test_verifier_rejects_elem_after_selection():
+def test_verifier_rejects_elem_after_selection() -> None:
     program, _, found = selected(
         DYNAMIC + "let mut a = [0; 3]; a[f(1)] = 5; print(a[f(2)]);"
     )
@@ -359,21 +378,18 @@ def test_verifier_rejects_elem_after_selection():
         verify(program)
 
 
-def _any_elem(found):
-    from mist.ir.nodes import ELEM_REF, Const, Value
-    from mist.semantics.types import NUMBER
-
+def _any_elem(found: dict[str, Array]) -> tuple[Value, Array, list[Operand]]:
     a = found["a"]
     return Value(ELEM_REF), a, [Const(0, NUMBER)]
 
 
-def test_selection_runs_once():
+def test_selection_runs_once() -> None:
     program, _, _found = selected("print(1);")
     with pytest.raises(ValueError, match="already selected"):
         select_storage(program)
 
 
-def test_undeclared_key_is_unreachable():
+def test_undeclared_key_is_unreachable() -> None:
     # A write to a name the program doesn't declare is lost (DOCS §5.5).
     from mist.ir.nodes import ELEM_REF, Const, Key, Load, Mindustry, Store, Value
     from mist.ir.nodes import Effect as E
@@ -394,7 +410,7 @@ def test_undeclared_key_is_unreachable():
 # Names (M7).
 
 
-def named(source, options=DEFAULT):
+def named(source: str, options: Options = DEFAULT) -> tuple[Program, Outcome, Names]:
     from mist.storage.names import name_values
 
     program = lower_source(source)
@@ -417,14 +433,14 @@ def named(source, options=DEFAULT):
         "print(a[f(1)]);",
     ],
 )
-def test_values_keep_their_names_while_live(source, options):
+def test_values_keep_their_names_while_live(source: str, options: Options) -> None:
     # Each value lives in its named variable: a name shared by two values
     # that are live at once would change what the program prints.
     program, before, names = named(source, options)
     assert same_or_overflow(run(program, names=names.values), before)
 
 
-def test_named_run_catches_a_bad_allocation():
+def test_named_run_catches_a_bad_allocation() -> None:
     program, before, names = named(
         "func f(x: number, y: number) -> number { x - y } print(f(5, 2));"
     )
@@ -432,7 +448,7 @@ def test_named_run_catches_a_bad_allocation():
     assert run(program, names=bad) != before
 
 
-def test_names_are_generated_and_reused():
+def test_names_are_generated_and_reused() -> None:
     from mist.storage.content import load as load_table
     from mist.storage.names import color
 
@@ -448,7 +464,7 @@ def test_names_are_generated_and_reused():
     assert len(set(color(program.functions["f"]).values())) <= 2
 
 
-def test_functions_that_cant_be_active_together_share_names():
+def test_functions_that_cant_be_active_together_share_names() -> None:
     from mist.ir.nodes import Value
     from mist.storage.names import name_values
 
@@ -462,7 +478,7 @@ def test_functions_that_cant_be_active_together_share_names():
     select_storage(program)
     names = name_values(program).values
 
-    def used(name):
+    def used(name: str) -> set[str]:
         f = program.functions[name]
         return {
             names[v]
@@ -476,7 +492,7 @@ def test_functions_that_cant_be_active_together_share_names():
     assert not used("c") & (used("a") | used("b"))  # c is active during both
 
 
-def test_loop_variables_share_their_parameter_names():
+def test_loop_variables_share_their_parameter_names() -> None:
     from mist.storage.names import color
 
     program, _, _ = named(
@@ -489,16 +505,20 @@ def test_loop_variables_share_their_parameter_names():
     latch = next(
         b
         for b in f.blocks
-        if any(e.target is header for e in b.terminator.edges()) and b is not f.entry
+        if b.terminator is not None
+        and any(e.target is header for e in b.terminator.edges())
+        and b is not f.entry
     )
+    assert latch.terminator is not None
     edge = next(e for e in latch.terminator.edges() if e.target is header)
     # The values passed around the loop take their parameters' slots: no
     # copy is needed on the back edge.
     for p, a in zip(header.params, edge.args, strict=True):
+        assert isinstance(a, Value)
         assert slots[p] == slots[a]
 
 
-def test_array_passed_on_through_a_parameter_shares_its_layout():
+def test_array_passed_on_through_a_parameter_shares_its_layout() -> None:
     # `get` receives `x` directly and `b`, which is `x` passed on by `twice`:
     # both are the same array, so nothing is copied (M2).
     program, _, found = selected(
@@ -513,7 +533,7 @@ def test_array_passed_on_through_a_parameter_shares_its_layout():
         assert "copy_array" not in print_function(f)
 
 
-def test_dominated_bounds_check_is_dropped():
+def test_dominated_bounds_check_is_dropped() -> None:
     # One check of `p` against 5 covers both of its arrays, and `q`'s check
     # against 4 (for `c`) covers its later one against 5 (for `b`).
     _, text, _ = selected(
@@ -525,7 +545,7 @@ def test_dominated_bounds_check_is_dropped():
     assert sorted(checks) == [("p", "5"), ("q", "4")]
 
 
-def test_local_arrays_come_in_program_order():
+def test_local_arrays_come_in_program_order() -> None:
     # An Array hashes by identity: ordered by a set or by id, arrays would
     # take names and lines by address, differently from run to run.
     from mist.storage.select import _local_arrays
@@ -539,7 +559,9 @@ def test_local_arrays_come_in_program_order():
 
 
 @pytest.mark.parametrize("k", [59, 60, 67])
-def test_storage_never_depends_on_addresses(k, monkeypatch):
+def test_storage_never_depends_on_addresses(
+    k: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # An Array hashes by its address, which changes from run to run: these
     # programs once compiled two ways in different processes. Reversing
     # ``id`` and scrambling the hash stand in for other addresses.

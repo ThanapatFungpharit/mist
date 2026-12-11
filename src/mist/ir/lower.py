@@ -103,7 +103,7 @@ def leaves(t: Type, analysis: Analysis) -> list[Leaf]:
         case RefType(inner=inner):
             return leaves(inner, analysis)
         case StructType(name=name):
-            out = []
+            out: list[Leaf] = []
             for f, ft in analysis.structs[name].fields.items():
                 out.extend(
                     Leaf((f, *leaf.path), leaf.type, leaf.dims)
@@ -187,6 +187,13 @@ class _Body:
     release: tuple[Value, int] | None = None
     """The unit a `ubind … release` block unbinds, and the number of loops
     outside it: an exit past the block unbinds too (MINDUSTRY.md W5)."""
+
+    def reachable(self) -> bool:
+        """Whether code lowered now runs: lowering a ``return``, ``break``
+        or ``continue`` ends the block, so ``block`` is ``None`` after one.
+        A method rather than ``block is not None``, which a type checker
+        would narrow across the calls that end the block."""
+        return self.block is not None
 
 
 class _Lowerer:
@@ -474,11 +481,11 @@ class _Lowerer:
                 )
                 if value is None and id(stmt) in self.analysis.null_init:
                     items = [Symbol("null", binding.type)]
-                if self.b.block is not None:
+                if self.b.reachable():
                     self.bind(binding, items)
             case ast.Assign(target=target, op=op, value=value):
                 items = self.expr(value)
-                if self.b.block is None:
+                if not self.b.reachable():
                     return
                 accesses = self.resolve(self.place(target))
                 if op is AssignOp.ASSIGN:
@@ -640,7 +647,7 @@ class _Lowerer:
         if self.b.block is None:
             return self.undef(self.type_of(expr))
         items = self.expr_inner(expr)
-        if self.b.block is None:
+        if not self.b.reachable():
             # The expression never finishes, so its value is never used.
             return self.undef(self.type_of(expr))
         return items
@@ -851,7 +858,7 @@ class _Lowerer:
         scrutinee = self.scalar(expr.scrutinee)
         join, results = self.join_point(t)
         for i, arm in enumerate(expr.arms):
-            if self.b.block is None:
+            if not self.b.reachable():
                 break
             body = self.new_block()
             last = i == len(expr.arms) - 1
@@ -921,7 +928,7 @@ class _Lowerer:
             self.b.release = (unit, len(self.b.loops))
         self.expr(expr.body)
         self.b.release = None
-        if expr.release and self.b.block is not None:
+        if expr.release and self.b.reachable():
             self.emit(Mindustry([], "Unit.unbind", [unit], Effect.WRITES))
         self.to_join(join, [], [])
         self.b.block = otherwise

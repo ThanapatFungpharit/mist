@@ -1,10 +1,12 @@
 """Semantic types (SEMANTICS.md §2)."""
 
 from dataclasses import dataclass
+from typing import override
 
 
 @dataclass(frozen=True, slots=True)
 class Type:
+    @override
     def __str__(self) -> str:
         raise NotImplementedError
 
@@ -15,6 +17,7 @@ class Prim(Type):
 
     name: str
 
+    @override
     def __str__(self) -> str:
         return self.name
 
@@ -24,6 +27,7 @@ class ArrayType(Type):
     element: Type
     size: int
 
+    @override
     def __str__(self) -> str:
         return f"Array<{self.element}, {self.size}>"
 
@@ -33,6 +37,7 @@ class RefType(Type):
     inner: Type
     mutable: bool
 
+    @override
     def __str__(self) -> str:
         return ("&mut " if self.mutable else "&") + str(self.inner)
 
@@ -41,6 +46,7 @@ class RefType(Type):
 class StructType(Type):
     name: str
 
+    @override
     def __str__(self) -> str:
         return self.name
 
@@ -49,6 +55,7 @@ class StructType(Type):
 class EnumType(Type):
     name: str
 
+    @override
     def __str__(self) -> str:
         return self.name
 
@@ -61,6 +68,7 @@ class ErrorType(Type):
     (SEMANTICS.md S15).
     """
 
+    @override
     def __str__(self) -> str:
         return "{error}"
 
@@ -70,6 +78,7 @@ class NeverType(Type):
     """The type of code that never finishes normally (``return``, ``break``,
     ``continue``). It fits any expected type (SEMANTICS.md §3.3)."""
 
+    @override
     def __str__(self) -> str:
         return "!"
 

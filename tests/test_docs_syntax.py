@@ -10,7 +10,7 @@ from mist.syntax import parse
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def mist_blocks(name):
+def mist_blocks(name: str) -> list[object]:
     text = (ROOT / "docs" / name).read_text()
     return [
         pytest.param(m.group(1), id=f"{name}:{text[: m.start()].count(chr(10)) + 1}")
@@ -22,5 +22,5 @@ def mist_blocks(name):
 # several snippets are fragments (bare `match`, statements using free
 # names). Parsing checks syntax only, so each snippet parses on its own.
 @pytest.mark.parametrize("source", mist_blocks("DOCS.md") + mist_blocks("GRAMMAR.md"))
-def test_example_parses(source):
+def test_example_parses(source: str) -> None:
     parse(source)

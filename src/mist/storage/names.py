@@ -28,10 +28,12 @@ from mist.ir.nodes import (
     Block,
     Branch,
     Function,
+    Instr,
     Key,
     Mindustry,
     Program,
     Scalar,
+    Terminator,
     Value,
 )
 from mist.opt.dom import Dominators
@@ -94,7 +96,7 @@ def liveness(f: Function, dom: Dominators) -> Liveness:
     return Liveness(live_in, live_out, carriers)
 
 
-def _uses(x, carriers: dict[Value, list[Value]]) -> list[Value]:
+def _uses(x: Instr | Terminator, carriers: dict[Value, list[Value]]) -> list[Value]:
     found = []
     for u in x.uses():
         if not isinstance(u, Value):

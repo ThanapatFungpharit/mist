@@ -1,3 +1,5 @@
+from typing import Self, override
+
 from mist.instructions.block.model import RadarSort, RadarTarget
 from mist.instructions.common import Instruction
 from mist.instructions.operands import (
@@ -5,6 +7,7 @@ from mist.instructions.operands import (
     Item,
     Mlog,
     Value,
+    check_keyword,
     serialize,
     serialize_dest,
     serialize_keyword,
@@ -25,6 +28,11 @@ class UBind(Instruction):
         serialize(unit_type)
         self.unit_type = unit_type
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.unit_type)
+
+    @override
     def to_mlog(self) -> Mlog:
         return f"ubind {serialize(self.unit_type)}"
 
@@ -46,7 +54,8 @@ class Stop(UControl):
 class Move(UControl):
     """Move to a position."""
 
-    __slots__ = inputs = ("x", "y")
+    inputs = ("x", "y")
+    __slots__ = ()
     keyword = "move"
 
     def __init__(self, x: Value, y: Value):
@@ -56,7 +65,8 @@ class Move(UControl):
 class Approach(UControl):
     """Move to within a radius of a position."""
 
-    __slots__ = inputs = ("x", "y", "radius")
+    inputs = ("x", "y", "radius")
+    __slots__ = ()
     keyword = "approach"
 
     def __init__(self, x: Value, y: Value, radius: Value):
@@ -66,7 +76,8 @@ class Approach(UControl):
 class Pathfind(UControl):
     """Pathfind to a position."""
 
-    __slots__ = inputs = ("x", "y")
+    inputs = ("x", "y")
+    __slots__ = ()
     keyword = "pathfind"
 
     def __init__(self, x: Value, y: Value):
@@ -83,7 +94,8 @@ class AutoPathfind(UControl):
 class Boost(UControl):
     """Start or stop boosting (mechs that can hover)."""
 
-    __slots__ = inputs = ("enable",)
+    inputs = ("enable",)
+    __slots__ = ()
     keyword = "boost"
 
     def __init__(self, enable: Value):
@@ -93,7 +105,8 @@ class Boost(UControl):
 class Target(UControl):
     """Shoot at a position."""
 
-    __slots__ = inputs = ("x", "y", "shoot")
+    inputs = ("x", "y", "shoot")
+    __slots__ = ()
     keyword = "target"
 
     def __init__(self, x: Value, y: Value, shoot: Value):
@@ -103,7 +116,8 @@ class Target(UControl):
 class TargetP(UControl):
     """Shoot at a unit or building with velocity prediction."""
 
-    __slots__ = inputs = ("target", "shoot")
+    inputs = ("target", "shoot")
+    __slots__ = ()
     keyword = "targetp"
 
     def __init__(self, target: Value, shoot: Value):
@@ -113,7 +127,8 @@ class TargetP(UControl):
 class ItemDrop(UControl):
     """Drop held items into a building (``@air`` drops them on the ground)."""
 
-    __slots__ = inputs = ("to", "amount")
+    inputs = ("to", "amount")
+    __slots__ = ()
     keyword = "itemDrop"
 
     def __init__(self, to: Value, amount: Value):
@@ -123,7 +138,8 @@ class ItemDrop(UControl):
 class ItemTake(UControl):
     """Take an item from a building."""
 
-    __slots__ = inputs = ("source", "item", "amount")
+    inputs = ("source", "item", "amount")
+    __slots__ = ()
     keyword = "itemTake"
 
     def __init__(self, source: Value, item: Value, amount: Value):
@@ -140,7 +156,8 @@ class PayDrop(UControl):
 class PayTake(UControl):
     """Pick up a payload at the unit's position."""
 
-    __slots__ = inputs = ("take_units",)
+    inputs = ("take_units",)
+    __slots__ = ()
     keyword = "payTake"
 
     def __init__(self, take_units: Value):
@@ -157,7 +174,8 @@ class PayEnter(UControl):
 class Mine(UControl):
     """Mine ore at a position."""
 
-    __slots__ = inputs = ("x", "y")
+    inputs = ("x", "y")
+    __slots__ = ()
     keyword = "mine"
 
     def __init__(self, x: Value, y: Value):
@@ -167,7 +185,8 @@ class Mine(UControl):
 class Flag(UControl):
     """Set the unit's numeric flag."""
 
-    __slots__ = inputs = ("value",)
+    inputs = ("value",)
+    __slots__ = ()
     keyword = "flag"
 
     def __init__(self, value: Value):
@@ -177,7 +196,8 @@ class Flag(UControl):
 class Build(UControl):
     """Build a block at a position."""
 
-    __slots__ = inputs = ("x", "y", "block", "rotation", "config")
+    inputs = ("x", "y", "block", "rotation", "config")
+    __slots__ = ()
     keyword = "build"
 
     def __init__(
@@ -189,7 +209,7 @@ class Build(UControl):
 class GetBlock(UControl):
     """Read the block type, building and floor at a position."""
 
-    __slots__ = ("block_type", "building", "floor", "x", "y")
+    __slots__ = ()
     inputs = ("x", "y")
     outputs = ("block_type", "building", "floor")
     keyword = "getBlock"
@@ -203,7 +223,7 @@ class GetBlock(UControl):
 class Within(UControl):
     """Check whether the unit is within a radius of a position."""
 
-    __slots__ = ("radius", "result", "x", "y")
+    __slots__ = ()
     inputs = ("x", "y", "radius")
     outputs = ("result",)
     keyword = "within"
@@ -237,12 +257,20 @@ class URadar(Instruction):
         order: Value = 1,
     ):
         serialize_dest(dest)
-        self.targets = tuple(RadarTarget(t) for t in (target1, target2, target3))
-        self.sort = RadarSort(sort)
+        self.targets = tuple(
+            check_keyword(t, RadarTarget) for t in (target1, target2, target3)
+        )
+        self.sort = check_keyword(sort, RadarSort)
         serialize(order)
         self.dest = dest
         self.order = order
 
+    @override
+    def copy(self) -> Self:
+        t1, t2, t3 = self.targets
+        return type(self)(self.dest, t1, t2, t3, self.sort, self.order)
+
+    @override
     def to_mlog(self) -> Mlog:
         return " ".join(
             [
@@ -279,9 +307,14 @@ class _ULocate(Instruction):
             building,
         )
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.out_x, self.out_y, self.found, self.building)
+
     def _slots(self) -> tuple[str, str, str]:
         return (BlockFlag.CORE.value, "true", serialize(self._DEFAULT_ORE))
 
+    @override
     def to_mlog(self) -> Mlog:
         building = (
             "building" if self.building is None else serialize_dest(self.building)
@@ -315,10 +348,18 @@ class ULocateBuilding(_ULocate):
         building: Dest,
     ):
         super().__init__(out_x, out_y, found, building)
-        self.group = BlockFlag(group)
+        self.group = check_keyword(group, BlockFlag)
         serialize(enemy)
         self.enemy = enemy
 
+    @override
+    def copy(self) -> Self:
+        assert self.building is not None
+        return type(self)(
+            self.group, self.enemy, self.out_x, self.out_y, self.found, self.building
+        )
+
+    @override
     def _slots(self) -> tuple[str, str, str]:
         return (
             serialize_keyword(self.group),
@@ -338,6 +379,11 @@ class ULocateOre(_ULocate):
         serialize(ore)
         self.ore = ore
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.ore, self.out_x, self.out_y, self.found)
+
+    @override
     def _slots(self) -> tuple[str, str, str]:
         return (BlockFlag.CORE.value, "true", serialize(self.ore))
 

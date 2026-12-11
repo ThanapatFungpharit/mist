@@ -25,12 +25,13 @@ from __future__ import annotations
 
 from collections.abc import Collection
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from mist.instructions.operands import Label
 from mist.opt.freq import MAX_CYCLIC
 
 if TYPE_CHECKING:
+    from mist.codegen.post import Item
     from mist.ir.nodes import Program
 
 TOLERANCE = 2 * (1 - MAX_CYCLIC)
@@ -48,6 +49,7 @@ class Violation:
     bound: float
     text: str
 
+    @override
     def __str__(self) -> str:
         return f"{self.kind} at line {self.line} ({self.text}): {self.weight:g} vs {self.bound:g}"
 
@@ -68,7 +70,7 @@ def recursive_entries(program: Program) -> set[Label]:
 
 
 def violations(
-    items: list, weights: dict[Label, float], exempt: Collection[Label] = ()
+    items: list[Item], weights: dict[Label, float], exempt: Collection[Label] = ()
 ) -> list[Violation]:
     """Where the weights of ``items`` (instructions and labels, as the MLOG
     rewrites see them) don't conserve flow. Lines at the labels ``exempt``

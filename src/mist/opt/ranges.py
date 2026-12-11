@@ -40,6 +40,8 @@ from __future__ import annotations
 
 import bisect
 import math
+from collections.abc import Callable
+from typing import override
 
 from mist.ir.nodes import (
     Block,
@@ -50,6 +52,7 @@ from mist.ir.nodes import (
     Edge,
     Elem,
     Function,
+    Instr,
     Mindustry,
     Op,
     Operand,
@@ -73,6 +76,7 @@ PATIENT_SWEEPS = 100
 
 
 class _Bottom:
+    @override
     def __repr__(self) -> str:
         return "BOTTOM"
 
@@ -131,7 +135,9 @@ def meet(a: Range | None, b: Range | None) -> Range | None:
     return r if r is not None else a
 
 
-def _corners(f, a: Range, b: Range) -> tuple[float, float] | None:
+def _corners(
+    f: Callable[[float, float], float], a: Range, b: Range
+) -> tuple[float, float] | None:
     try:
         values = [f(x, y) for x in (a.lo, a.hi) for y in (b.lo, b.hi)]
     except OverflowError, ZeroDivisionError:
@@ -246,14 +252,14 @@ def _narrow(r: Range, cmp: Cmp, bound: Range) -> Range:
         case Cmp.LESS_THAN:
             top = bound.hi
             if r.integer:
-                top = math.ceil(top) - 1
+                top = float(math.ceil(top) - 1)
             hi = min(hi, top)
         case Cmp.LESS_THAN_EQ:
             hi = min(hi, bound.hi)
         case Cmp.GREATER_THAN:
             bottom = bound.lo
             if r.integer:
-                bottom = math.floor(bottom) + 1
+                bottom = float(math.floor(bottom) + 1)
             lo = max(lo, bottom)
         case Cmp.GREATER_THAN_EQ:
             lo = max(lo, bound.lo)
@@ -567,7 +573,7 @@ class Ranges:
                         if self._set(p, self.on_edge(a, b, e), widen=True):
                             changed = True
 
-    def _visit(self, i, b: Block) -> bool:
+    def _visit(self, i: Instr, b: Block) -> bool:
         match i:
             case Copy(dest=d, src=s) if d.type == NUMBER:
                 return self._set(d, self.at(s, b))

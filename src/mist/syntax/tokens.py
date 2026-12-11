@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import override
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,6 +18,7 @@ class Span:
         """The span from the start of ``self`` to the end of ``other``."""
         return Span(self.start, other.end, self.line, self.column)
 
+    @override
     def __str__(self) -> str:
         return f"{self.line}:{self.column}"
 
@@ -144,6 +146,7 @@ class Token:
     the name without ``@`` for AT_IDENT, the name for IDENT."""
     span: Span
 
+    @override
     def __str__(self) -> str:
         if self.kind is TokenKind.EOF:
             return "end of file"

@@ -1,6 +1,7 @@
 import sys, re
 src = [l.strip() for l in open(sys.argv[1]) if l.strip() and not l.strip().startswith('#')]
-labels, out = {}, []
+labels: dict[str, int] = {}
+out: list[str] = []
 for l in src:
     if l.endswith(':'): labels[l[:-1]] = len(out)
     else: out.append(l)

@@ -22,12 +22,12 @@ The operand kinds follow the distinctions in DOCS.md §7.2:
 
 import math
 import re
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import ClassVar
+from typing import override
 
-from mist.numbers import spell
+from mist.numbers import Number, spell
 
 type Mlog = str
 
@@ -51,15 +51,18 @@ def _check_identifier(name: object, kind: str) -> None:
         raise ValueError(f"{kind} name {name!r} is a reserved MLOG constant")
 
 
-class Operand(ABC):
-    """Base class for every non-literal MLOG operand."""
+class Operand:
+    """Base class for every non-literal MLOG operand. Not an ``ABC``, as
+    ``Instruction`` isn't."""
 
     __slots__ = ()
 
     @abstractmethod
     def to_mlog(self) -> Mlog:
         """Serialize this operand into MLOG."""
+        raise NotImplementedError
 
+    @override
     def __str__(self) -> str:
         return self.to_mlog()
 
@@ -73,6 +76,7 @@ class Var(Operand):
     def __post_init__(self) -> None:
         _check_identifier(self.name, "variable")
 
+    @override
     def to_mlog(self) -> Mlog:
         return self.name
 
@@ -86,6 +90,7 @@ class Building(Operand):
     def __post_init__(self) -> None:
         _check_identifier(self.name, "building")
 
+    @override
     def to_mlog(self) -> Mlog:
         return self.name
 
@@ -100,6 +105,7 @@ class Builtin(Operand):
     def __post_init__(self) -> None:
         _check_identifier(self.name, "builtin")
 
+    @override
     def to_mlog(self) -> Mlog:
         return f"@{self.name}"
 
@@ -124,6 +130,7 @@ class Property(Operand):
     def __post_init__(self) -> None:
         _check_identifier(self.name, "property")
 
+    @override
     def to_mlog(self) -> Mlog:
         return f"@{self.name}"
 
@@ -153,6 +160,7 @@ class String(Operand):
                 f"MLOG string literals cannot contain carriage returns: {self.text!r}"
             )
 
+    @override
     def to_mlog(self) -> Mlog:
         escaped = (
             self.text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
@@ -176,7 +184,12 @@ class Content(Operand):
 
     name: str
 
-    category: ClassVar[LookupCategory]
+    @property
+    def category(self) -> LookupCategory:
+        """The ``lookup`` category of this kind of content. A property, not
+        a class constant: mypyc makes a class constant that a subclass of a
+        frozen dataclass sets a read-only attribute."""
+        raise NotImplementedError
 
     def __post_init__(self) -> None:
         if type(self) is Content:
@@ -186,6 +199,7 @@ class Content(Operand):
         ):
             raise ValueError(f"Invalid content name: {self.name!r}")
 
+    @override
     def to_mlog(self) -> Mlog:
         return f"@{self.name}"
 
@@ -194,35 +208,50 @@ class Content(Operand):
 class Item(Content):
     """An item type, e.g. ``@copper``."""
 
-    category: ClassVar[LookupCategory] = LookupCategory.ITEM
+    @property
+    @override
+    def category(self) -> LookupCategory:
+        return LookupCategory.ITEM
 
 
 @dataclass(frozen=True, slots=True)
 class Liquid(Content):
     """A liquid type, e.g. ``@water``."""
 
-    category: ClassVar[LookupCategory] = LookupCategory.LIQUID
+    @property
+    @override
+    def category(self) -> LookupCategory:
+        return LookupCategory.LIQUID
 
 
 @dataclass(frozen=True, slots=True)
 class UnitType(Content):
     """A unit type, e.g. ``@poly``. A unit *instance* is held in a :class:`Var`."""
 
-    category: ClassVar[LookupCategory] = LookupCategory.UNIT
+    @property
+    @override
+    def category(self) -> LookupCategory:
+        return LookupCategory.UNIT
 
 
 @dataclass(frozen=True, slots=True)
 class BlockType(Content):
     """A block type, e.g. ``@router``. A placed block is a :class:`Building`."""
 
-    category: ClassVar[LookupCategory] = LookupCategory.BLOCK
+    @property
+    @override
+    def category(self) -> LookupCategory:
+        return LookupCategory.BLOCK
 
 
 @dataclass(frozen=True, slots=True)
 class Team(Content):
     """A team, e.g. ``@sharded``."""
 
-    category: ClassVar[LookupCategory] = LookupCategory.TEAM
+    @property
+    @override
+    def category(self) -> LookupCategory:
+        return LookupCategory.TEAM
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,6 +266,7 @@ class Label:
     def to_mlog(self) -> Mlog:
         return self.name
 
+    @override
     def __str__(self) -> str:
         return self.name
 
@@ -261,7 +291,7 @@ type Address = int | Label
 """A jump target: a line number or a label."""
 
 
-def _format_number(value: float) -> Mlog:
+def _format_number(value: Number) -> Mlog:
     if isinstance(value, int):
         return str(value)
     if not math.isfinite(value):
@@ -338,6 +368,17 @@ def serialize_address(value: Address) -> Mlog:
             raise ValueError(f"Jump target must be non-negative, got {value}")
         return str(value)
     raise TypeError(f"Invalid jump target: {value!r}")
+
+
+def check_keyword[E: StrEnum](value: E, kind: type[E]) -> E:
+    """Return ``value``, a member of ``kind``, or raise ``TypeError``.
+
+    A plain string is rejected, not converted: compiled code (mypyc) rejects
+    it at the call already, and both builds must behave the same.
+    """
+    if not isinstance(value, kind):
+        raise TypeError(f"Expected a {kind.__name__}, got {value!r}")
+    return value
 
 
 def serialize_keyword(value: StrEnum) -> Mlog:

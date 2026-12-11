@@ -45,6 +45,7 @@ iterations.
 from __future__ import annotations
 
 import math
+from typing import override
 
 from mist.ir.nodes import (
     Array,
@@ -64,6 +65,7 @@ from mist.ir.nodes import (
     OpKind,
     Return,
     Store,
+    Terminator,
     Undef,
     Value,
 )
@@ -92,6 +94,7 @@ class State:
         self.exact: dict[Key, Operand] = exact if exact is not None else {}
         self.loose: dict[Key, Operand] = loose if loose is not None else {}
 
+    @override
     def __eq__(self, other: object) -> bool:
         return (
             isinstance(other, State)
@@ -237,7 +240,9 @@ def _meet(states: list[State]) -> State:
     return State(common("exact"), common("loose"))
 
 
-def _forward(f: Function, elements: _Elements, summaries) -> bool:
+def _forward(
+    f: Function, elements: _Elements, summaries: dict[str, Summary] | None
+) -> bool:
     dom = Dominators(f)
     out: dict[Block, State] = {}
     changed = True
@@ -369,7 +374,8 @@ def _escaping(f: Function) -> tuple[set[Array], dict[Value, Array]]:
             out.update(v for v in t.values if isinstance(v, Array))
     for b in f.blocks:
         assert b.terminator is not None
-        for i in [*b.instrs, b.terminator]:
+        lines: list[Instr | Terminator] = [*b.instrs, b.terminator]
+        for i in lines:
             match i:
                 case Load():
                     uses: list[Operand] = []

@@ -9,6 +9,8 @@ Branches whose condition folds become jumps.
 
 from __future__ import annotations
 
+from typing import override
+
 from mist.ir.nodes import (
     Block,
     Branch,
@@ -21,6 +23,7 @@ from mist.ir.nodes import (
     Operand,
     OpKind,
     Symbol,
+    Terminator,
     Undef,
     Value,
 )
@@ -30,6 +33,7 @@ from mist.semantics.types import BOOL, NUMBER
 
 
 class _Varying:
+    @override
     def __repr__(self) -> str:
         return "VARYING"
 
@@ -99,6 +103,9 @@ class _SCCP:
                             d.type == BOOL
                             and isinstance(new, Const)
                             and new.type == NUMBER
+                            # A number first, as in ``interp``: narrowed to
+                            # 0 or 1, ``1.0`` would fail mypyc's int check.
+                            and isinstance(new.value, (int, float))
                             and new.value in (0, 1)
                         ):
                             # ``and 1`` into a bool (STORAGE.md §5.5).
@@ -136,7 +143,7 @@ class _SCCP:
         result = fold(kind, constants)
         return VARYING if result is None else result
 
-    def live_edges(self, term) -> list[Edge]:
+    def live_edges(self, term: Terminator) -> list[Edge]:
         if isinstance(term, Branch):
             a, b = self.get(term.left), self.get(term.right)
             if a is None or b is None:

@@ -505,7 +505,7 @@ def cost(group: _Group, strategy: str, keyed_room: int = 0) -> Cost:
             )
             lines = 5 if strategy == "table" else 9
             if prefix >= group.size:
-                steps, lines = 2, 2  # keyed throughout: lookup and sensor
+                steps, lines = 2.0, 2  # keyed throughout: lookup and sensor
             size += trunc + linear + lines
             executed += (trunc + linear + steps) * weight
             continue
@@ -842,6 +842,7 @@ class _Selector:
                     reasons += "; packed: its words fit no storage either"
                 raise StorageError(f"no storage fits array '{g.hint}' ({reasons})")
             if forced:
+                assert self.options.prefer is not None  # it is in ``possible``
                 chosen[id(g)] = self.options.prefer
             else:
                 chosen[id(g)] = min(
@@ -1029,7 +1030,7 @@ class _Emitter:
 
     def op(self, kind: OpKind, a: Operand, b: Operand) -> Operand:
         if isinstance(a, Const) and isinstance(b, Const):
-            x, y = float(a.value), float(b.value)  # type: ignore[arg-type]
+            x, y = float(a.value), float(b.value)
             r = {OpKind.ADD: x + y, OpKind.MUL: x * y}[kind]
             return Const(int(r), NUMBER)
         if kind is OpKind.ADD and isinstance(b, Const) and b.value == 0:
@@ -1388,6 +1389,7 @@ def select_storage(program: Program, options: Options = Options()) -> Program:
             # block, off base 0 and paying an add. Then they go where they
             # always did.
             first = dict(chosen)
+            info: StorageInfo | None = None
             try:
                 info = s.layout(groups, first)
                 arrays = [a for g in groups for a in g.arrays]
@@ -1396,7 +1398,7 @@ def select_storage(program: Program, options: Options = Options()) -> Program:
                     first = {}
             except _Repack:
                 first = {}
-            if first != chosen:
+            if info is None or first != chosen:
                 info = s.layout(groups, chosen, head_tables=False)
             break
         except _Repack as failed:

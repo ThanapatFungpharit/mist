@@ -11,7 +11,7 @@ import math
 from dataclasses import dataclass, field
 from functools import partial
 from itertools import repeat
-from typing import cast
+from typing import Literal, Self, cast, override
 
 from mist.calls.bound import stacked_returns
 from mist.calls.graph import call_graph
@@ -53,9 +53,11 @@ from mist.ir.nodes import (
     Edge,
     End,
     Function,
+    Instr,
     Jump,
     Key,
     Keyed,
+    Layout,
     Load,
     Memory,
     Mindustry,
@@ -63,6 +65,7 @@ from mist.ir.nodes import (
     Operand,
     OpKind,
     Program,
+    Range,
     Restore,
     Return,
     Save,
@@ -77,10 +80,11 @@ from mist.ir.nodes import (
     Unreachable,
     Value,
 )
+from mist.numbers import Number
 from mist.opt.cfg import _known
 from mist.opt.dom import Dominators, loops
 from mist.opt.freq import Probabilities, program_frequencies, solve
-from mist.opt.ranges import Range, constant_range
+from mist.opt.ranges import constant_range
 from mist.opt.util import predecessors
 from mist.semantics.mindustry import OPERATIONS, Operation
 from mist.semantics.types import NUMBER, STR, EnumType
@@ -105,6 +109,7 @@ class At(MlogOperand):
 
     name: str
 
+    @override
     def to_mlog(self) -> Mlog:
         return f"@{self.name}"
 
@@ -117,6 +122,7 @@ class ContentName(MlogOperand):
 
     name: str
 
+    @override
     def to_mlog(self) -> Mlog:
         return self.name
 
@@ -131,6 +137,13 @@ class SetLabel(Instruction):
         self.label = label
         self.line: int | None = None
 
+    @override
+    def copy(self) -> Self:
+        new = type(self)(self.dest, self.label)
+        new.line = self.line
+        return new
+
+    @override
     def to_mlog(self) -> Mlog:
         assert self.line is not None, "unresolved label"
         return f"set {serialize_dest(self.dest)} {self.line}"
@@ -148,6 +161,13 @@ class PushLabel(Instruction):
         self.address = address
         self.line: int | None = None
 
+    @override
+    def copy(self) -> Self:
+        new = type(self)(self.label, self.target, self.address)
+        new.line = self.line
+        return new
+
+    @override
     def to_mlog(self) -> Mlog:
         assert self.line is not None, "unresolved label"
         return f"write {self.line} {serialize(self.target)} {serialize(self.address)}"
@@ -163,6 +183,11 @@ class PopReturn(Instruction):
         self.target = target
         self.address = address
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.target, self.address)
+
+    @override
     def to_mlog(self) -> Mlog:
         return f"read @counter {serialize(self.target)} {serialize(self.address)}"
 
@@ -179,6 +204,13 @@ class TableJump(Instruction):
         self.offset = offset
         self.line: int | None = None
 
+    @override
+    def copy(self) -> Self:
+        new = type(self)(self.index, self.label, self.offset)
+        new.line = self.line
+        return new
+
+    @override
     def to_mlog(self) -> Mlog:
         assert self.line is not None, "unresolved label"
         return f"op add @counter {serialize(self.index)} {self.line + self.offset}"
@@ -198,6 +230,12 @@ class TableRead(Instruction):
         self.labels = labels
         self.lines: list[int] | None = None
 
+    @override
+    def copy(self) -> Self:
+        new = type(self)(self.index, self.labels)
+        new.lines = self.lines
+        return new
+
     def text(self) -> str:
         assert self.lines is not None, "unresolved label"
         return "".join(
@@ -205,6 +243,7 @@ class TableRead(Instruction):
             for n in self.lines
         )
 
+    @override
     def to_mlog(self) -> Mlog:
         return f'read @counter "{self.text()}" {serialize(self.index)}'
 
@@ -218,6 +257,11 @@ class Select(Instruction):
     def __init__(self, dest: Var, cmp: Cmp, a: MValue, b: MValue, x: MValue, y: MValue):
         self.dest, self.cmp, self.a, self.b, self.x, self.y = dest, cmp, a, b, x, y
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.dest, self.cmp, self.a, self.b, self.x, self.y)
+
+    @override
     def to_mlog(self) -> Mlog:
         args = " ".join(serialize(v) for v in (self.a, self.b, self.x, self.y))
         return f"select {serialize_dest(self.dest)} {self.cmp.value} {args}"
@@ -299,9 +343,10 @@ def _rotatable(i: object) -> bool:
 
 
 _OPS: dict[str, type] = {
-    cls.keyword: cls
+    keyword: cls
     for cls in vars(op).values()
-    if isinstance(cls, type) and isinstance(getattr(cls, "keyword", None), str)
+    if isinstance(cls, type)
+    and isinstance(keyword := getattr(cls, "keyword", None), str)
 }
 
 
@@ -312,6 +357,11 @@ def function_label(program: Program, name: str) -> Label:
 
 
 type MValue = MlogOperand | int | float | None
+type Place = tuple[Var] | tuple[MemoryTarget, MemoryAddress]
+"""Where a value lives: a variable, or a memory target and an address."""
+type FillStorage = tuple[Literal["mem", "key"], str] | tuple[Literal["table"], Table]
+"""The storage a run of stores fills (``Emitter.fill_place``): a memory block,
+a content category, or a table."""
 
 
 class _Copy:
@@ -614,7 +664,9 @@ class _Emitter:
         if not self.copies and not self.redirects:
             return {b: runs.get(b, 0.0) for b in order}
         given = self.probability.get(self.f, {})
-        probs: dict[Node, dict[Node, float]] = {b: dict(d) for b, d in given.items()}
+        probs: dict[Node, dict[Node, float]] = {
+            b: {k: p for k, p in d.items()} for b, d in given.items()
+        }
 
         def move(source: Node, old: Node, new: Node, chance: float) -> None:
             d = probs.setdefault(source, {})
@@ -626,7 +678,7 @@ class _Emitter:
             d[new] = d.get(new, 0.0) + chance
 
         for copy, latch, chance in self.copies:
-            probs[copy] = dict(given.get(copy.header, {}))
+            probs[copy] = {k: p for k, p in given.get(copy.header, {}).items()}
             move(latch, copy.header, copy, chance)
         for source, e, target, chance in self.redirects:
             move(source, e.target, target, chance)
@@ -642,7 +694,7 @@ class _Emitter:
     def executed_in(self, start: int, end: int) -> float:
         """The estimate of ``Output.executed`` for the lines in a span."""
         total = 0.0
-        weight = 1.0
+        weight: float = 1.0
         for i in self.out[start:end]:
             if isinstance(i, flow.LabelDef):
                 weight = self.weights.get(i.label, weight)
@@ -776,7 +828,9 @@ class _Emitter:
         if any(isinstance(x, Value) and x in target.params for x in (u.left, u.right)):
             # A test of the block's parameters: settled when the ranges of
             # what ``e`` passes decide it (O10).
-            passed = dict(zip(target.params, e.args, strict=True))
+            passed: dict[Operand, Operand] = dict(
+                zip(target.params, e.args, strict=True)
+            )
             holds = _decided(
                 u.cmp, passed.get(u.left, u.left), passed.get(u.right, u.right)
             )
@@ -930,7 +984,7 @@ class _Emitter:
 
     # Instructions (G3). Returns True after a tail call.
 
-    def instr(self, i) -> bool:
+    def instr(self, i: Instr) -> bool:
         match i:
             case Copy(dest=d, src=s):
                 if self.named(d) and not isinstance(s, Undef):
@@ -987,7 +1041,7 @@ class _Emitter:
     def check(self, index: Operand, size: int) -> None:
         lo_ok = hi_ok = False
         if isinstance(index, Const):
-            v = float(index.value)  # type: ignore[arg-type]
+            v = float(index.value)
             lo_ok, hi_ok = v > -1, v < size
         elif isinstance(index, Value) and index.range is not None:
             lo_ok, hi_ok = index.range.lo > -1, index.range.hi < size
@@ -1031,7 +1085,7 @@ class _Emitter:
 
     # Runs of equal stores as loops (DECISIONS.md V8, "Later").
 
-    def fill_place(self, e: Value) -> tuple[tuple, int, int] | None:
+    def fill_place(self, e: Value) -> tuple[FillStorage, int, int] | None:
         """For an element at a constant place in memory or keyed storage:
         what identifies its storage, its position there, and the step
         between consecutive elements."""
@@ -1070,11 +1124,12 @@ class _Emitter:
                 return ("table", a.layout), index[name], 1
         return None
 
-    def fill(self, instrs: list, start: int) -> int | None:
+    def fill(self, instrs: list[Instr], start: int) -> int | None:
         """Emit the run of stores of one value into consecutive elements that
         starts at ``instrs[start]`` as a loop, if that is shorter. Returns
         where the run ends, or ``None`` to emit the store as it is."""
         first = instrs[start]
+        assert isinstance(first, Store)
         head = self.fill_place(first.elem)
         if head is None:
             return None
@@ -1136,7 +1191,7 @@ class _Emitter:
 
     # Whole-array copies (§3.3).
 
-    def elements(self, a: Array, indices: list[Operand]) -> list[tuple]:
+    def elements(self, a: Array, indices: list[Operand]) -> list[Place]:
         """The places of the sub-array ``a[indices…]``, in order: each a
         variable, or a target and an address computed into a temporary."""
         inner = math.prod(a.dims[len(indices) :])
@@ -1218,7 +1273,7 @@ class _Emitter:
                     self.emit(Set(TABLE_NAME, first))
                 self.emit(Set(COUNTER, TABLE_RETURN))
 
-    def static_place(self, layout, k: int) -> tuple:
+    def static_place(self, layout: Layout | None, k: int) -> Place:
         match layout:
             case Scalar():
                 return (Var(element_name(layout, k)),)
@@ -1237,7 +1292,7 @@ class _Emitter:
                 return (THIS, String(name))
         raise CodegenError(f"copy of an array without storage: {layout!r}")
 
-    def dynamic_place(self, layout, lin: Var, k: int) -> tuple:
+    def dynamic_place(self, layout: Layout | None, lin: Var, k: int) -> Place:
         t = self.temp()
         match layout:
             case Spanned(capacity=c):
@@ -1265,14 +1320,14 @@ class _Emitter:
                 return (THIS, t)
         raise CodegenError(f"run-time index into {layout!r}")
 
-    def read(self, place: tuple, into: Var | None = None) -> MlogOperand:
+    def read(self, place: Place, into: Var | None = None) -> MlogOperand:
         if len(place) == 1:
             return place[0]
         dest = into or self.temp()
         self.emit(memory.Read(dest, place[0], place[1]))
         return dest
 
-    def write(self, place: tuple, value: MValue) -> None:
+    def write(self, place: Place, value: MValue) -> None:
         if len(place) == 1:
             if value != place[0]:
                 self.emit(Set(place[0], value))
@@ -1354,11 +1409,11 @@ class _Emitter:
 
     # The stack (§5).
 
-    def stack_items(self, s: Save | Restore) -> list[tuple]:
+    def stack_items(self, s: Save | Restore) -> list[Place]:
         """What a ``save`` pushes, in order: its values, each element of its
         arrays, then the return address. Each is a place as ``elements``
         gives it: a variable, or a target and an address."""
-        items: list[tuple] = [(self.var(v),) for v in s.values]
+        items: list[Place] = [(self.var(v),) for v in s.values]
         for a in s.arrays:
             items += [self.static_place(a.layout, k) for k in range(a.size)]
         if s.ret and self.f.name not in self.stacked:
@@ -1409,7 +1464,7 @@ class _Emitter:
 
     # Mindustry operations.
 
-    def operation(self, op: Operation, dests: list[Value], args: list) -> None:
+    def operation(self, op: Operation, dests: list[Value], args: list[Operand]) -> None:
         """MINDUSTRY.md §5: the table builds the instructions. A unit method
         acts on the bound unit: the checker made sure it is its receiver (W5)."""
         operands: list[object] = []
@@ -1470,7 +1525,7 @@ def _write(value: MValue, target: MlogOperand, address: MValue) -> memory.Write:
     return memory.Write(value, cast(MemoryTarget, target), cast(MemoryAddress, address))
 
 
-def _number(value: float) -> int | float:
+def _number(value: Number) -> Number:
     v = float(value)
     if not math.isfinite(v) or abs(v) >= LONG:
         raise CodegenError(
@@ -1531,6 +1586,7 @@ def dispatch_chain(
     cases: dict[int, Edge] = {}
     chain: list[Block] = []
     value: Value | None = None
+    default: Edge | None = None
     cur = b
     while True:
         t = cur.terminator
@@ -1569,7 +1625,7 @@ def dispatch_chain(
         if nxt.params or nxt.instrs or preds.get(nxt, []) != [cur] or nxt is b:
             break
         cur = nxt
-    if value is None or len(cases) < DISPATCH_MIN:
+    if value is None or default is None or len(cases) < DISPATCH_MIN:
         return None
     r = value.range
     if r is None or not r.integer or r.lo < 0 or r.hi >= DISPATCH_MAX:
@@ -1606,7 +1662,7 @@ def _constant_inits(program: Program) -> list[tuple[Store, str]]:
                         )
     main = program.main
     entry = main.blocks[0]
-    if predecessors(main).get(entry):
+    if predecessors(main).get(entry, []):
         return []
     found: list[tuple[Store, str, Keyed]] = []
     for f, b, i in stores:

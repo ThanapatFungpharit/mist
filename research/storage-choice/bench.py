@@ -9,6 +9,7 @@ one run. Lines are the program's size. Programs print a checksum, which must
 agree across configurations.
 """
 
+from typing import TypedDict
 from __future__ import annotations
 
 import sys
@@ -19,7 +20,7 @@ from mist.codegen import generate
 from mist.codegen.emit import _generate
 from mist.codegen.emulate import Emulator
 from mist.ir import lower_source
-from mist.ir.nodes import Keyed, Memory, Packed, Scalar, Spanned, Table
+from mist.ir.nodes import Keyed, Memory, Packed, Program, Scalar, Spanned, Table
 from mist.opt import optimize
 from mist.storage import Options, select_storage
 
@@ -150,7 +151,7 @@ class Result:
     fills: bool
 
 
-def describe(program) -> str:
+def describe(program: Program) -> str:
     for f in [program.main, *program.functions.values()]:
         for b in f.blocks:
             for i in b.instrs:
@@ -176,7 +177,7 @@ def describe(program) -> str:
 
 
 def measure(source: str, options: Options, loops: bool = False) -> Result:
-    options = replace(options, **EXTRA)  # type: ignore[arg-type]
+    options = replace(options, **EXTRA)
     program = lower_source(source)
     optimize(program)
     prepare_calls(program)
@@ -192,22 +193,19 @@ def measure(source: str, options: Options, loops: bool = False) -> Result:
         keeps_null=program.storage.keeps_null,
         builtins={"time": 12345.6},
     )
-    count = 0
-    run = e.execute
-
-    def counted(t):
-        nonlocal count
-        count += 1
-        return run(t)
-
-    e.execute = counted  # type: ignore[method-assign]
     outcome = e.run(20_000_000)
     assert outcome.ending == "end", outcome.ending
     fills = loops or any("as loops" in r for r in output.resources)
-    return Result(output.lines, count, "".join(outcome.printed), layout, fills)
+    return Result(output.lines, e.executed, "".join(outcome.printed), layout, fills)
 
 
-EXTRA: dict[str, object] = {}
+class Extra(TypedDict, total=False):
+    """Options every measurement takes, from the command line."""
+
+    strip_mine: bool
+
+
+EXTRA: Extra = {}
 """Options set on every configuration, from the command line."""
 
 

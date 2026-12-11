@@ -1,6 +1,7 @@
 """Mindustry operations, links and the world model (MINDUSTRY.md)."""
 
 import re
+from pathlib import Path
 
 import pytest
 from test_codegen import (
@@ -166,7 +167,7 @@ WORLD = [
 
 @pytest.mark.parametrize("setup", range(len(SETUPS)))
 @pytest.mark.parametrize("source", WORLD)
-def test_world_programs_behave_as_planned(source, setup):
+def test_world_programs_behave_as_planned(source: str, setup: int) -> None:
     options, stack = SETUPS[setup]
     program = planned(source, options, stack)
     output = generate(program)
@@ -175,11 +176,11 @@ def test_world_programs_behave_as_planned(source, setup):
 
 
 @pytest.mark.parametrize("source", WORLD)
-def test_the_interpreter_logs_the_same_before_and_after_planning(source):
+def test_the_interpreter_logs_the_same_before_and_after_planning(source: str) -> None:
     assert run(lower_source(source)).log == reference(planned(source)).log
 
 
-def test_a_world_log_shows_each_change_with_its_unit():
+def test_a_world_log_shows_each_change_with_its_unit() -> None:
     program = planned(WORLD[3])
     assert reference(program).log == [
         "ucontrol move <poly> 10 20",
@@ -192,7 +193,7 @@ def test_a_world_log_shows_each_change_with_its_unit():
     ]
 
 
-def test_the_comparison_sees_a_missing_bind():
+def test_the_comparison_sees_a_missing_bind() -> None:
     program = planned(WORLD[4])
     text = generate(program).text
     assert "ubind @mono" in text
@@ -204,7 +205,7 @@ def mlog(source: str) -> list[str]:
     return generate(planned(source)).text.splitlines()
 
 
-def test_a_block_binds_once_and_checks_for_a_unit():
+def test_a_block_binds_once_and_checks_for_a_unit() -> None:
     lines = mlog("ubind @poly as u { u.move(1, 2); u.boost(true); u.stop(); }")
     # Every method acts on @unit: no copy and no second bind (MINDUSTRY.md W5).
     assert lines == [
@@ -216,7 +217,7 @@ def test_a_block_binds_once_and_checks_for_a_unit():
     ]
 
 
-def test_methods_never_bind():
+def test_methods_never_bind() -> None:
     # A block binds once, whatever runs inside it, calls to functions
     # that control the unit included.
     for source in (HAUL, WORLD[3], WORLD[10]):
@@ -226,7 +227,7 @@ def test_methods_never_bind():
         assert sum(x.startswith("ubind") for x in lines) == blocks
 
 
-def test_no_unit_runs_the_else():
+def test_no_unit_runs_the_else() -> None:
     from mist.codegen.emulate import Emulator
 
     program = planned(WORLD[10])
@@ -237,17 +238,17 @@ def test_no_unit_runs_the_else():
     assert outcome.log == []
 
 
-def test_release_unbinds_at_the_end():
+def test_release_unbinds_at_the_end() -> None:
     lines = mlog("ubind @poly as u release { u.move(1, 2); }")
     assert lines[-1] == "ucontrol unbind"
 
 
-def test_a_link_is_its_blocks_name():
+def test_a_link_is_its_blocks_name() -> None:
     lines = mlog("link msg = message1; print(1); msg.printflush();")
     assert lines[:2] == ["print 1", "printflush message1"]
 
 
-def test_a_link_is_not_saved_around_a_recursive_call():
+def test_a_link_is_not_saved_around_a_recursive_call() -> None:
     program = planned(WORLD[8])
     saves = [
         i
@@ -260,7 +261,7 @@ def test_a_link_is_not_saved_around_a_recursive_call():
     assert all(v.type != BUILDING for s in saves for v in s.values)
 
 
-def test_a_bool_sensor_is_normalized():
+def test_a_bool_sensor_is_normalized() -> None:
     lines = mlog("link b = door1; if b.sensor(@enabled) then { print(1); }")
     assert lines[0] == "sensor _v0 door1 @enabled"
     # Only branched on: the jump tests the sensed number itself.
@@ -269,12 +270,12 @@ def test_a_bool_sensor_is_normalized():
     assert lines[1] == "op notEqual _v0 _v0 0"
 
 
-def test_ubind_is_a_block_not_a_function():
+def test_ubind_is_a_block_not_a_function() -> None:
     with pytest.raises(MistSyntaxError, match="expected 'as'"):
         parse("let u = ubind(@poly);")
 
 
-def test_link_syntax():
+def test_link_syntax() -> None:
     program = parse("link msg = message1;")
     assert program.body[0] == Link(
         name="msg", block="message1", span=program.body[0].span
@@ -319,12 +320,12 @@ ERRORS = [
 
 
 @pytest.mark.parametrize(("source", "message"), ERRORS)
-def test_errors(source, message):
+def test_errors(source: str, message: str) -> None:
     errors = check_source(source).errors
     assert any(message in e.message for e in errors), errors
 
 
-def test_links_are_visible_in_functions():
+def test_links_are_visible_in_functions() -> None:
     source = "link m = message1; func f() { m.printflush(); } f();"
     assert check_source(source).ok
 
@@ -333,7 +334,7 @@ def warnings(source: str) -> list[str]:
     return generate(planned(source)).warnings
 
 
-def test_a_loop_that_draws_without_flushing_is_warned():
+def test_a_loop_that_draws_without_flushing_is_warned() -> None:
     assert any(
         "draw buffer" in w
         for w in warnings(
@@ -342,7 +343,7 @@ def test_a_loop_that_draws_without_flushing_is_warned():
     )
 
 
-def test_a_loop_that_flushes_is_not_warned():
+def test_a_loop_that_flushes_is_not_warned() -> None:
     assert warnings(WORLD[7]) == []
     source = (
         "link d = display1; func show() { d.drawflush(); } "
@@ -351,7 +352,7 @@ def test_a_loop_that_flushes_is_not_warned():
     assert warnings(source) == []
 
 
-def test_a_loop_that_draws_through_a_call_is_warned():
+def test_a_loop_that_draws_through_a_call_is_warned() -> None:
     source = (
         "func dot(i: number) { draw_rect(i, i, 1, 1); } "
         "let mut i = 0; while i < 9 do { dot(i); i += 1; }"
@@ -359,7 +360,7 @@ def test_a_loop_that_draws_through_a_call_is_warned():
     assert any("draw buffer" in w for w in warnings(source))
 
 
-def test_long_constant_text_is_warned():
+def test_long_constant_text_is_warned() -> None:
     long = "x" * 250
     source = f'link m = message1; print("{long}"); print("{long}"); m.printflush();'
     assert any("text buffer" in w for w in warnings(source))
@@ -370,7 +371,7 @@ def test_long_constant_text_is_warned():
     assert warnings(flushed) == []
 
 
-def test_a_linked_block_cant_hold_arrays_or_the_stack():
+def test_a_linked_block_cant_hold_arrays_or_the_stack() -> None:
     source = "link c = cell1; let mut a = [0; 70]; a[@tick] = 1; print(a[1]); c.printflush();"
     with pytest.raises(StorageError, match="linked"):
         planned(source, Options(memory=("cell1",)))
@@ -382,7 +383,9 @@ def test_a_linked_block_cant_hold_arrays_or_the_stack():
         planned(recursive, stack="bank1")
 
 
-def test_the_cli_prints_warnings(tmp_path, capsys):
+def test_the_cli_prints_warnings(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     from mist import main
 
     path = tmp_path / "w.mist"
@@ -393,7 +396,7 @@ def test_the_cli_prints_warnings(tmp_path, capsys):
     assert "warning" in capsys.readouterr().err
 
 
-def test_a_link_has_no_variable_name():
+def test_a_link_has_no_variable_name() -> None:
     program = planned(WORLD[8])
     names = name_values(program).values
     links = [
@@ -407,7 +410,7 @@ def test_a_link_has_no_variable_name():
     assert not any(v in names for v in links)
 
 
-def test_print_formats_numbers_as_mlog_does():
+def test_print_formats_numbers_as_mlog_does() -> None:
     from mist.ir.interp import mlog_text
 
     # LExecutor.PrintI: within 0.00001 of an integer prints the integer;
@@ -422,7 +425,7 @@ def test_print_formats_numbers_as_mlog_does():
     assert mlog_text(None) == "null"
 
 
-def test_with_no_unit_within_is_false_and_the_unit_is_dead():
+def test_with_no_unit_within_is_false_and_the_unit_is_dead() -> None:
     from mist.world import World
 
     world = World()
@@ -441,7 +444,7 @@ def test_with_no_unit_within_is_false_and_the_unit_is_dead():
     assert lines[k - 1].startswith("set ") and lines[k - 1].endswith(" 0")
 
 
-def test_within_never_overwrites_its_own_operand():
+def test_within_never_overwrites_its_own_operand() -> None:
     # The result may share a variable with x: it gets a temporary.
     for line in mlog(HAUL):
         if line.startswith("ucontrol within"):
@@ -449,7 +452,7 @@ def test_within_never_overwrites_its_own_operand():
             assert result not in line.split()[2:-1]
 
 
-def test_a_unit_parameter_costs_no_line():
+def test_a_unit_parameter_costs_no_line() -> None:
     # `patrol` only controls its unit, which is @unit: the argument is never
     # read, so its copy is left out, as is the bind's `set v @unit`.
     from mist.codegen.emit import _generate
@@ -491,7 +494,7 @@ RELEASE_EXITS = [
 
 @pytest.mark.parametrize("setup", range(len(SETUPS)))
 @pytest.mark.parametrize("source", RELEASE_EXITS)
-def test_release_unbinds_on_every_exit(source, setup):
+def test_release_unbinds_on_every_exit(source: str, setup: int) -> None:
     options, stack = SETUPS[setup]
     program = planned(source, options, stack)
     got = emulated(program, generate(program).text)
@@ -502,13 +505,13 @@ def test_release_unbinds_on_every_exit(source, setup):
     assert len(unbinds) == {0: 2, 1: 3}[RELEASE_EXITS.index(source)], ref.log
 
 
-def test_out_of_scope_is_reported_only_in_the_same_body():
+def test_out_of_scope_is_reported_only_in_the_same_body() -> None:
     source = "func f() { ubind @poly as u { u.stop(); } } func g() { print(u); }"
     (error,) = check_source(source).errors
     assert "unknown name 'u'" in error.message
 
 
-def test_new_operations_check():
+def test_new_operations_check() -> None:
     ok = """
     link r = reactor1;
     let t: Block = r.sensor(@type);
@@ -528,7 +531,7 @@ def test_new_operations_check():
     assert "takes 1 argument" in error.message
 
 
-def test_waits_with_nothing_logged_between_are_one():
+def test_waits_with_nothing_logged_between_are_one() -> None:
     # Merging waits in the MLOG (CODEGEN.md G10) is invisible in the log.
     source = "wait(1); wait(-1); print(0); wait(2); @this.printflush(); wait(0.5);"
     log = run(lower_source(source)).log

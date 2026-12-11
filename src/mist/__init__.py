@@ -3,15 +3,16 @@
 import argparse
 import os
 import sys
+from collections.abc import Sequence
+
+from mist.codegen import CodegenError
+from mist.compiler import CompileOptions, compile_source
+from mist.diagnostics import SourceErrors, render, summary
+from mist.storage import StorageError
+from mist.syntax.tokens import MistSyntaxError, Span
 
 
 def main(argv: list[str] | None = None) -> int:
-    from mist.codegen import CodegenError
-    from mist.compiler import CompileOptions, compile_source
-    from mist.diagnostics import SourceErrors, render, summary
-    from mist.storage import StorageError
-    from mist.syntax.tokens import MistSyntaxError
-
     parser = argparse.ArgumentParser(prog="mist", description="Compile Mist to MLOG.")
     parser.add_argument("source", help="a .mist file, or - for standard input")
     parser.add_argument("-o", "--output", help="write MLOG here instead of stdout")
@@ -82,7 +83,9 @@ def main(argv: list[str] | None = None) -> int:
         with open(args.source) as f:
             source, path = f.read(), args.source
     color = args.color == "always" or (
-        args.color == "auto" and not os.environ.get("NO_COLOR") and sys.stderr.isatty()
+        args.color == "auto"
+        and os.environ.get("NO_COLOR", "") == ""
+        and sys.stderr.isatty()
     )
     options = CompileOptions(
         memory=tuple(args.memory),
@@ -95,23 +98,18 @@ def main(argv: list[str] | None = None) -> int:
         speed=not args.no_speed_trades,
         **({"version": args.version} if args.version else {}),
     )
+    # A name for each kind of error: compiled by mypyc, one ``e`` would have
+    # the first clause's type.
     try:
         output = compile_source(source, options)
-    except MistSyntaxError as e:
-        errors = [(e.message, e.span)]
-    except SourceErrors as e:
-        errors = list(e.errors)
+    except MistSyntaxError as syntax:
+        return _report(source, [(syntax.message, syntax.span)], path=path, color=color)
+    except SourceErrors as errors:
+        return _report(source, errors.errors, path=path, color=color)
     except (ValueError, StorageError, CodegenError) as e:
         sys.stderr.write(render(source, str(e), color=color))
         return 1
-    else:
-        errors = []
-    if errors:
-        for message, span in errors:
-            sys.stderr.write(render(source, message, span, path=path, color=color))
-            sys.stderr.write("\n")
-        sys.stderr.write(summary(len(errors), color=color))
-        return 1
+
     if args.output:
         with open(args.output, "w") as f:
             f.write(output.text)
@@ -122,3 +120,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.report:
         print(output.report(), file=sys.stderr)
     return 0
+
+
+def _report(
+    source: str, errors: Sequence[tuple[str, Span]], *, path: str, color: bool
+) -> int:
+    """Print source errors as rustc does, then their count; give exit status 1."""
+    for message, span in errors:
+        sys.stderr.write(render(source, message, span, path=path, color=color))
+        sys.stderr.write("\n")
+    sys.stderr.write(summary(len(errors), color=color))
+    return 1

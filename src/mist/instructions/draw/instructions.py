@@ -1,3 +1,5 @@
+from typing import Self, override
+
 from mist.instructions.common import Instruction
 from mist.instructions.draw.model import Draw0, Draw1, Draw2, Draw3, Draw4, Draw5, Draw6
 from mist.instructions.operands import Building, Mlog, Var, serialize_building
@@ -235,5 +237,10 @@ class DrawFlush(Instruction):
         serialize_building(display)
         self.display = display
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.display)
+
+    @override
     def to_mlog(self) -> Mlog:
         return f"drawflush {serialize_building(self.display)}"

@@ -13,27 +13,39 @@ dependencies = []
 mist = "mist:main"
 
 [build-system]
-requires = ["uv_build>=0.12.15,<0.13.0"]
-build-backend = "uv_build"
+# setup.py compiles the package with mypyc when MIST_MYPYC=1.
+requires = ["setuptools>=80", "mypy>=2.4.1"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+mist = ["py.typed", "semantics/*.json", "storage/content/*.json"]
 
 [dependency-groups]
 dev = [
+    "mypy>=2.4.1",
     "pytest>=9.2.0",
     "pytest-xdist>=3.8.0",
     "ruff>=0.17.6",
-    "ty>=1.2.0",
+    "setuptools>=84.2.1",
+    "types-setuptools>=84.2.0.20261204",
     "uv-script>=0.1.9",
 ]
 
 [tool.uvs.scripts]
 lint = "ruff check src/ tests/"
 format = "ruff format src/ tests/"
-typecheck = "ty check"
+# Two runs: research/storage-choice/bench.py shares the module name `bench`.
+typecheck = ["mypy", "mypy research/storage-choice"]
 test = "pytest -n auto"
+build = { cmd = "uv build --wheel", env = { MIST_MYPYC = "1" }, help = "a wheel compiled with mypyc" }
 check = [
     "ruff check src/ tests/",
     "ruff format --check src/ tests/",
-    "ty check",
+    "mypy",
+    "mypy research/storage-choice",
     "pytest -q -n auto",
 ]
 fix = [
@@ -44,9 +56,18 @@ fix = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
-# Tests pass deliberately invalid operands to check runtime validation.
-[[tool.ty.overrides]]
-include = ["tests/**"]
-
-[tool.ty.overrides.rules]
-invalid-argument-type = "ignore"
+[tool.mypy]
+strict = true
+python_version = "3.14"
+# A name may be rebound to a value of another type.
+allow_redefinition = true
+files = [
+    "setup.py",
+    "src",
+    "tests",
+    "bench",
+    "research/array-gap",
+    "research/estimate",
+    "research/mindcode-bench",
+]
+mypy_path = ["src", "tests"]

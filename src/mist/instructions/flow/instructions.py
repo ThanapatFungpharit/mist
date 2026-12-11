@@ -1,3 +1,5 @@
+from typing import Self, override
+
 from mist.instructions.common import Instruction
 from mist.instructions.flow.model import Jump
 from mist.instructions.operands import (
@@ -63,6 +65,11 @@ class Always(Jump):
     def __init__(self, address: Address):
         super().__init__(address, 0, 0)
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.address)
+
+    @override
     def to_mlog(self) -> Mlog:
         return f"jump {serialize_address(self.address)} always"
 
@@ -77,6 +84,11 @@ class LabelDef(Instruction):
             raise TypeError(f"Expected a Label, got {label!r}")
         self.label = label
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.label)
+
+    @override
     def to_mlog(self) -> Mlog:
         return f"{self.label.name}:"
 
@@ -96,6 +108,11 @@ class Wait(Instruction):
         serialize(duration)
         self.duration = duration
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.duration)
+
+    @override
     def to_mlog(self) -> Mlog:
         return f"wait {serialize(self.duration)}"
 
@@ -112,6 +129,7 @@ class Stop(Instruction):
 
     __slots__ = ()
 
+    @override
     def to_mlog(self) -> Mlog:
         return "stop"
 
@@ -129,6 +147,11 @@ class SetRate(Instruction):
         serialize(rate)
         self.rate = rate
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.rate)
+
+    @override
     def to_mlog(self) -> Mlog:
         return f"setrate {serialize(self.rate)}"
 
@@ -142,5 +165,6 @@ class End(Instruction):
 
     __slots__ = ()
 
+    @override
     def to_mlog(self) -> Mlog:
         return "end"

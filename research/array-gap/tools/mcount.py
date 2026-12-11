@@ -1,20 +1,23 @@
+from typing import Unpack, override
 import sys, math
-from mist.codegen.emulate import Emulator
+from mist.codegen.emulate import Emulator, EmulatorOptions
 from mist.ir.interp import evaluate, _num
 from mist.ir.nodes import OpKind
 from mist.world import tokens
 class M(Emulator):
     n = 0
-    def __init__(self, text, **kw):
+    def __init__(self, text: str, **kw: Unpack[EmulatorOptions]) -> None:
         super().__init__("", **kw)
         self.lines = [tokens(x) for x in text.split('\n') if x.strip()]
         self.exists = {t for line in self.lines for t in line[1:]}
-        self.fmt = []
-    def execute(self, t):
+        self.fmt: list[object] = []
+    @override
+    def execute(self, t: list[str]) -> str | None:
         self.n += 1
         v = self.value
         if t[0] == 'read' and t[1] == '@counter' and t[2].startswith('"'):
-            self.counter = ord(v(t[2])[math.trunc(_num(v(t[3])))]); return None  # ty: ignore[not-subscriptable]
+            s = v(t[2]); assert isinstance(s, str)
+            self.counter = ord(s[math.trunc(_num(v(t[3])))]); return None
         if t[0] == 'select':
             c = evaluate(OpKind(t[2]), [v(t[3]), v(t[4])])
             self.set(t[1], v(t[5]) if c else v(t[6])); return None

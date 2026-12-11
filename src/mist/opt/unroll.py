@@ -18,7 +18,7 @@ whose test now fails on entry, becomes unreachable.
 
 from __future__ import annotations
 
-import copy
+import dataclasses
 from itertools import repeat
 
 from mist.ir.nodes import (
@@ -151,7 +151,7 @@ def _close(f: Function, loop: Loop, dom: Dominators) -> bool:
         ]
         if not found:
             continue
-        if not dom.preds.get(b) or any(p not in loop.blocks for p in dom.preds[b]):
+        if not dom.preds.get(b, []) or any(p not in loop.blocks for p in dom.preds[b]):
             return False
         needs[b] = found
     for b, vs in needs.items():
@@ -188,19 +188,23 @@ def _clone(
         nb = blocks[b]
         for i in b.instrs:
             nb.instrs.append(_copy_instr(i, values))
-        t = copy.copy(_term(b))
+        # Shallow copies (see ``_copy_instr``).
+        t = dataclasses.replace(_term(b))
         if isinstance(t, Jump):
-            t.edge = copy.copy(t.edge)
+            t.edge = dataclasses.replace(t.edge)
         elif isinstance(t, Branch):
-            t.then = copy.copy(t.then)
-            t.otherwise = copy.copy(t.otherwise)
+            t.then = dataclasses.replace(t.then)
+            t.otherwise = dataclasses.replace(t.otherwise)
         t.replace_uses(dict[Value, Operand](values))
         nb.terminator = t
     return blocks, values
 
 
 def _copy_instr(i: Instr, values: dict[Value, Value]) -> Instr:
-    new = copy.copy(i)
+    # A shallow copy: IR nodes are dataclasses without ``__post_init__``, so
+    # ``replace`` copies each field; ``copy.copy`` can't make an instance of
+    # a class compiled by mypyc without running its ``__init__``.
+    new = dataclasses.replace(i)
     new.replace_uses(dict[Value, Operand](values))
     # Instructions name their results ``dest`` or ``dests``.
     changes: dict[str, object] = {}
@@ -210,7 +214,8 @@ def _copy_instr(i: Instr, values: dict[Value, Value]) -> Instr:
     dests = getattr(new, "dests", None)
     if isinstance(dests, list):
         changes["dests"] = [values[d] if isinstance(d, Value) else d for d in dests]
-    vars(new).update(changes)
+    for name, value in changes.items():
+        setattr(new, name, value)
     return new
 
 
@@ -241,7 +246,12 @@ def unroll(f: Function, budget: int) -> int:
     dom = Dominators(f)
     for loop in loops(dom):
         n = trip_count(loop, dom, f)
-        if not n or n * loop_size(loop) > budget or not _close(f, loop, dom):
+        if (
+            n is None
+            or n == 0
+            or n * loop_size(loop) > budget
+            or not _close(f, loop, dom)
+        ):
             continue
         cost = n * loop_size(loop)
         if cost > budget:

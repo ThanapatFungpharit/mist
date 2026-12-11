@@ -1,4 +1,4 @@
-from typing import ClassVar
+from typing import ClassVar, Self, override
 
 from mist.instructions.block.model import RadarSort, RadarTarget
 from mist.instructions.common import Instruction
@@ -8,6 +8,7 @@ from mist.instructions.operands import (
     Mlog,
     Value,
     Var,
+    check_keyword,
     serialize,
     serialize_building,
     serialize_dest,
@@ -38,6 +39,11 @@ class Sensor(Instruction):
         self.target = target
         self.prop = prop
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.dest, self.target, self.prop)
+
+    @override
     def to_mlog(self) -> Mlog:
         return (
             f"sensor {serialize_dest(self.dest)} "
@@ -57,6 +63,11 @@ class PrintFlush(Instruction):
         serialize_building(message)
         self.message = message
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.message)
+
+    @override
     def to_mlog(self) -> Mlog:
         return f"printflush {serialize_building(self.message)}"
 
@@ -75,6 +86,11 @@ class GetLink(Instruction):
         self.dest = dest
         self.index = index
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.dest, self.index)
+
+    @override
     def to_mlog(self) -> Mlog:
         return f"getlink {serialize_dest(self.dest)} {serialize(self.index)}"
 
@@ -92,9 +108,14 @@ class Control(Instruction):
             serialize(value)
         self.building = building
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.building, *self.operands())
+
     def operands(self) -> tuple[Value, ...]:
         return ()
 
+    @override
     def to_mlog(self) -> Mlog:
         return " ".join(
             [
@@ -116,6 +137,7 @@ class ControlEnabled(Control):
         super().__init__(building, enabled)
         self.enabled = enabled
 
+    @override
     def operands(self) -> tuple[Value, ...]:
         return (self.enabled,)
 
@@ -130,6 +152,7 @@ class ControlShoot(Control):
         super().__init__(building, x, y, shoot)
         self.x, self.y, self.shoot = x, y, shoot
 
+    @override
     def operands(self) -> tuple[Value, ...]:
         return (self.x, self.y, self.shoot)
 
@@ -144,6 +167,7 @@ class ControlShootP(Control):
         super().__init__(building, unit, shoot)
         self.unit, self.shoot = unit, shoot
 
+    @override
     def operands(self) -> tuple[Value, ...]:
         return (self.unit, self.shoot)
 
@@ -158,6 +182,7 @@ class ControlConfig(Control):
         super().__init__(building, value)
         self.value = value
 
+    @override
     def operands(self) -> tuple[Value, ...]:
         return (self.value,)
 
@@ -172,6 +197,7 @@ class ControlColor(Control):
         super().__init__(building, color)
         self.color = color
 
+    @override
     def operands(self) -> tuple[Value, ...]:
         return (self.color,)
 
@@ -203,13 +229,21 @@ class Radar(Instruction):
     ):
         serialize_dest(dest)
         serialize_building(building)
-        self.targets = tuple(RadarTarget(t) for t in (target1, target2, target3))
-        self.sort = RadarSort(sort)
+        self.targets = tuple(
+            check_keyword(t, RadarTarget) for t in (target1, target2, target3)
+        )
+        self.sort = check_keyword(sort, RadarSort)
         serialize(order)
         self.dest = dest
         self.building = building
         self.order = order
 
+    @override
+    def copy(self) -> Self:
+        t1, t2, t3 = self.targets
+        return type(self)(self.dest, self.building, t1, t2, t3, self.sort, self.order)
+
+    @override
     def to_mlog(self) -> Mlog:
         return " ".join(
             [

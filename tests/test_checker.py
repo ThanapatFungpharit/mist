@@ -18,15 +18,15 @@ from mist.syntax import ast
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def errors(source):
+def errors(source: str) -> list[str]:
     return [d.message for d in check_source(source).errors]
 
 
-def assert_ok(source):
+def assert_ok(source: str) -> None:
     assert errors(source) == []
 
 
-def assert_error(source, fragment):
+def assert_error(source: str, fragment: str) -> None:
     messages = errors(source)
     assert any(fragment in m for m in messages), messages
 
@@ -34,7 +34,7 @@ def assert_error(source, fragment):
 # Programs that must check cleanly.
 
 
-def test_grammar_example_checks():
+def test_grammar_example_checks() -> None:
     text = (ROOT / "docs" / "GRAMMAR.md").read_text()
     example = re.search(
         r"## 8\. A complete example\n\n```mist\n(.*?)```", text, re.DOTALL
@@ -109,7 +109,7 @@ def test_grammar_example_checks():
         "func f() -> number { 1 } let f = f();",
     ],
 )
-def test_valid_programs(source):
+def test_valid_programs(source: str) -> None:
     assert_ok(source)
 
 
@@ -356,7 +356,7 @@ def test_valid_programs(source):
         ("let n = match 1 { 0 => 1, _ => true };", "'match' arms have different types"),
     ],
 )
-def test_errors(source, fragment):
+def test_errors(source: str, fragment: str) -> None:
     if fragment == "expected":
         # A struct literal can't be a match scrutinee: that's a syntax error.
         from mist.syntax import MistSyntaxError
@@ -367,7 +367,7 @@ def test_errors(source, fragment):
     assert_error(source, fragment)
 
 
-def test_errors_are_collected_and_sorted():
+def test_errors_are_collected_and_sorted() -> None:
     result = check_source("let a = x; let b = y; let c: number = true;")
     assert [d.message for d in result.errors] == [
         "unknown name 'x'",
@@ -378,7 +378,7 @@ def test_errors_are_collected_and_sorted():
     assert str(result.errors[0]) == "1:9: unknown name 'x'"
 
 
-def test_errors_do_not_cascade():
+def test_errors_do_not_cascade() -> None:
     # One unknown name yields one error, not one per use of the result.
     assert errors("let a = x + 1; let b = a * 2 == a; print(b);") == [
         "unknown name 'x'"
@@ -409,25 +409,25 @@ def test_errors_do_not_cascade():
         ),
     ],
 )
-def test_reference_errors_do_not_cascade(source, message):
+def test_reference_errors_do_not_cascade(source: str, message: str) -> None:
     assert errors(source) == [message]
 
 
-def test_reference_value_still_reported_without_reference_return():
+def test_reference_value_still_reported_without_reference_return() -> None:
     # Only a rejected `-> &T` silences the reference it returns.
     assert errors("func f(a: &number) -> number { a }") == [
         "a reference can only be dereferenced or passed to a call"
     ]
 
 
-def test_unreachable_reported_once():
+def test_unreachable_reported_once() -> None:
     assert errors("func f() { return; print(1); print(2); }") == ["unreachable code"]
 
 
 # The tables the checker produces (keyed by node identity).
 
 
-def test_expression_types_are_recorded():
+def test_expression_types_are_recorded() -> None:
     result = check_source(
         "struct P { x: number } enum E { A } let p = P { x: 1 }; let e = E::A; "
         'let s = "a"; let b = 1 < 2; let i = @copper; let a = [1, 2];'
@@ -445,7 +445,7 @@ def test_expression_types_are_recorded():
     ]
 
 
-def test_names_resolve_to_bindings_by_identity():
+def test_names_resolve_to_bindings_by_identity() -> None:
     result = check_source("let x = 1; let x = x + 1; print(x);")
     first, second, call = result.program.body
     assert isinstance(first, ast.Let) and isinstance(second, ast.Let)
@@ -459,7 +459,7 @@ def test_names_resolve_to_bindings_by_identity():
     assert result.names[id(printed_x)] is result.bindings[id(second)]
 
 
-def test_recursive_functions_are_recorded():
+def test_recursive_functions_are_recorded() -> None:
     result = check_source(
         "func a() { b(); } func b() { a(); } func c() { c(); } func d() { a(); }"
     )
@@ -486,7 +486,7 @@ def test_recursive_functions_are_recorded():
         "let mut a = [1, 2]; for i in 0..2 do { a[i] = i; }",
     ],
 )
-def test_iterated_array_may_be_read(source):
+def test_iterated_array_may_be_read(source: str) -> None:
     assert_ok(source)
 
 
@@ -513,18 +513,18 @@ def test_iterated_array_may_be_read(source):
         "let mut a = [1, 2]; for x in a do { for y in [1] do { a[1] = y; } }",
     ],
 )
-def test_iterated_array_cannot_change(source):
+def test_iterated_array_cannot_change(source: str) -> None:
     assert_error(source, "while a 'for' loop iterates over it")
 
 
-def test_null_for_units_and_buildings():
+def test_null_for_units_and_buildings() -> None:
     assert_ok("let mut a: Unit; let mut b: Building; a = null; b = null;")
     assert_ok("let mut a: Unit; if a == null then { a = @unit; } print(a != null);")
     assert_ok("let mut a: Unit; print(a);")  # starts as null
     assert_ok("let a: Unit; a = @unit; print(a);")  # still deferred init
 
 
-def test_null_is_rejected_elsewhere():
+def test_null_is_rejected_elsewhere() -> None:
     assert_error("let x = null;", "cannot infer a type from 'null'")
     assert_error("let n: number = null;", "expected a number, found a null")
     assert_error("print(null == null);", "cannot be compared")

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import override
 
 from mist.semantics.types import Type
 
@@ -23,6 +24,7 @@ from mist.semantics.types import Type
 class ElemRefType(Type):
     """The type of an element reference made by ``elem`` (I4)."""
 
+    @override
     def __str__(self) -> str:
         return "elemref"
 
@@ -41,6 +43,7 @@ class Range:
     hi: float
     integer: bool = False
 
+    @override
     def __str__(self) -> str:
         def bound(x: float) -> str:
             return f"{x:g}"
@@ -188,6 +191,7 @@ class ArrayShape:
     element: Type
     dims: tuple[int, ...]
 
+    @override
     def __str__(self) -> str:
         return f"[{self.element}; {', '.join(map(str, self.dims))}]"
 
@@ -295,12 +299,15 @@ class Copy(Instr):
     dest: Value
     src: Operand
 
+    @override
     def defs(self) -> list[Value]:
         return [self.dest]
 
+    @override
     def uses(self) -> list[Operand]:
         return [self.src]
 
+    @override
     def replace_uses(self, sub: dict[Value, Operand]) -> None:
         self.src = _sub(self.src, sub)
 
@@ -311,12 +318,15 @@ class Op(Instr):
     kind: OpKind
     args: list[Operand]
 
+    @override
     def defs(self) -> list[Value]:
         return [self.dest]
 
+    @override
     def uses(self) -> list[Operand]:
         return list(self.args)
 
+    @override
     def replace_uses(self, sub: dict[Value, Operand]) -> None:
         self.args = [_sub(a, sub) for a in self.args]
 
@@ -332,12 +342,15 @@ class Elem(Instr):
     """Whether the indices need a run-time bounds check (IR.md §4.2). Range
     analysis clears it when it proves them in range."""
 
+    @override
     def defs(self) -> list[Value]:
         return [self.dest]
 
+    @override
     def uses(self) -> list[Operand]:
         return list(self.indices)
 
+    @override
     def replace_uses(self, sub: dict[Value, Operand]) -> None:
         self.indices = [_sub(i, sub) for i in self.indices]
 
@@ -349,9 +362,11 @@ class Check(Instr):
     index: Operand
     size: int
 
+    @override
     def uses(self) -> list[Operand]:
         return [self.index]
 
+    @override
     def replace_uses(self, sub: dict[Value, Operand]) -> None:
         self.index = _sub(self.index, sub)
 
@@ -364,6 +379,7 @@ class Slot(Instr):
     array: Array
     index: int
 
+    @override
     def defs(self) -> list[Value]:
         return [self.dest]
 
@@ -379,12 +395,15 @@ class Address(Instr):
     array: Array | None = None
     """The array the element belongs to, for call planning (CALLS.md §6)."""
 
+    @override
     def defs(self) -> list[Value]:
         return [self.dest]
 
+    @override
     def uses(self) -> list[Operand]:
         return [self.offset, *([self.block] if isinstance(self.block, Value) else [])]
 
+    @override
     def replace_uses(self, sub: dict[Value, Operand]) -> None:
         self.offset = _sub(self.offset, sub)
         if isinstance(self.block, Value):
@@ -402,12 +421,15 @@ class Bank(Instr):
     part: Operand
     layout: Spanned
 
+    @override
     def defs(self) -> list[Value]:
         return [self.dest]
 
+    @override
     def uses(self) -> list[Operand]:
         return [self.part]
 
+    @override
     def replace_uses(self, sub: dict[Value, Operand]) -> None:
         self.part = _sub(self.part, sub)
 
@@ -423,12 +445,15 @@ class TableName(Instr):
     index: Operand
     layout: Table
 
+    @override
     def defs(self) -> list[Value]:
         return [self.dest]
 
+    @override
     def uses(self) -> list[Operand]:
         return [self.index]
 
+    @override
     def replace_uses(self, sub: dict[Value, Operand]) -> None:
         self.index = _sub(self.index, sub)
 
@@ -442,12 +467,15 @@ class Key(Instr):
     array: Array | None = None
     """The array the element belongs to, for call planning (CALLS.md §6)."""
 
+    @override
     def defs(self) -> list[Value]:
         return [self.dest]
 
+    @override
     def uses(self) -> list[Operand]:
         return [self.name]
 
+    @override
     def replace_uses(self, sub: dict[Value, Operand]) -> None:
         self.name = _sub(self.name, sub)
 
@@ -457,12 +485,15 @@ class Load(Instr):
     dest: Value
     elem: Value
 
+    @override
     def defs(self) -> list[Value]:
         return [self.dest]
 
+    @override
     def uses(self) -> list[Operand]:
         return [self.elem]
 
+    @override
     def replace_uses(self, sub: dict[Value, Operand]) -> None:
         elem = _sub(self.elem, sub)
         assert isinstance(elem, Value)
@@ -474,9 +505,11 @@ class Store(Instr):
     elem: Value
     value: Operand
 
+    @override
     def uses(self) -> list[Operand]:
         return [self.elem, self.value]
 
+    @override
     def replace_uses(self, sub: dict[Value, Operand]) -> None:
         elem = _sub(self.elem, sub)
         assert isinstance(elem, Value)
@@ -493,9 +526,11 @@ class CopyArray(Instr):
     src: Array
     src_indices: list[Operand]
 
+    @override
     def uses(self) -> list[Operand]:
         return [*self.dest_indices, *self.src_indices]
 
+    @override
     def replace_uses(self, sub: dict[Value, Operand]) -> None:
         self.dest_indices = [_sub(i, sub) for i in self.dest_indices]
         self.src_indices = [_sub(i, sub) for i in self.src_indices]
@@ -516,12 +551,15 @@ class Call(Instr):
     """Set by call planning: the caller returns the results right away, so
     code generation forwards its return address (CALLS.md C4)."""
 
+    @override
     def defs(self) -> list[Value]:
         return [d for d in self.dests if isinstance(d, Value)]
 
+    @override
     def uses(self) -> list[Operand]:
         return [a for a in self.args if not isinstance(a, Array)]
 
+    @override
     def replace_uses(self, sub: dict[Value, Operand]) -> None:
         self.args = [a if isinstance(a, Array) else _sub(a, sub) for a in self.args]
 
@@ -535,12 +573,15 @@ class Mindustry(Instr):
     args: list[Operand]
     effect: Effect
 
+    @override
     def defs(self) -> list[Value]:
         return list(self.dests)
 
+    @override
     def uses(self) -> list[Operand]:
         return list(self.args)
 
+    @override
     def replace_uses(self, sub: dict[Value, Operand]) -> None:
         self.args = [_sub(a, sub) for a in self.args]
 
@@ -560,6 +601,7 @@ class Save(Instr):
     """Whether code generation checks for room first; cleared when the
     recursion depth is proved bounded (CALLS.md §6)."""
 
+    @override
     def uses(self) -> list[Operand]:
         return list(self.values)
 
@@ -615,6 +657,7 @@ class Terminator:
 class Jump(Terminator):
     edge: Edge
 
+    @override
     def edges(self) -> list[Edge]:
         return [self.edge]
 
@@ -629,12 +672,15 @@ class Branch(Terminator):
     then: Edge
     otherwise: Edge
 
+    @override
     def edges(self) -> list[Edge]:
         return [self.then, self.otherwise]
 
+    @override
     def uses(self) -> list[Operand]:
         return [self.left, self.right, *super().uses()]
 
+    @override
     def replace_uses(self, sub: dict[Value, Operand]) -> None:
         self.left = _sub(self.left, sub)
         self.right = _sub(self.right, sub)
@@ -645,9 +691,11 @@ class Branch(Terminator):
 class Return(Terminator):
     values: list[Arg]
 
+    @override
     def uses(self) -> list[Operand]:
         return [v for v in self.values if not isinstance(v, Array)]
 
+    @override
     def replace_uses(self, sub: dict[Value, Operand]) -> None:
         self.values = [v if isinstance(v, Array) else _sub(v, sub) for v in self.values]
 

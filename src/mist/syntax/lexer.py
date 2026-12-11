@@ -1,5 +1,6 @@
 """Lexer for Mist source text (GRAMMAR.md §1)."""
 
+from collections.abc import Callable
 from itertools import repeat
 
 from mist.numbers import literal_value
@@ -117,7 +118,9 @@ class Lexer:
         kind = KEYWORDS.get(text, TokenKind.IDENT)
         return Token(kind, text, text if kind is TokenKind.IDENT else None, span)
 
-    def _digits(self, is_digit, start: tuple[int, int, int], what: str) -> None:
+    def _digits(
+        self, is_digit: Callable[[str], bool], start: tuple[int, int, int], what: str
+    ) -> None:
         if not is_digit(self._peek()):
             raise self._error(f"expected {what} digit", start)
         while is_digit(self._peek()) or self._peek() == "_":

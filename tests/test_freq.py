@@ -6,6 +6,7 @@ import pytest
 from test_behavior import PROGRAMS
 from test_codegen import JOINS, generate, planned
 
+from mist.instructions.operands import Label
 from mist.ir import lower_source
 from mist.ir.nodes import Block, Branch, Call, Program
 from mist.opt import optimize
@@ -26,19 +27,19 @@ def headers(program: Program, name: str = "") -> list[tuple[Block, float]]:
     return [(b, freq[b]) for b in f.blocks if isinstance(b.terminator, Branch)]
 
 
-def test_a_loop_of_known_trips_runs_its_header_once_more():
+def test_a_loop_of_known_trips_runs_its_header_once_more() -> None:
     program = optimized("let t = @tick; for i in 0..4 do { print(i * t); }")
     ((_, header),) = headers(program)
     assert header == pytest.approx(5)
 
 
-def test_a_loop_of_unknown_trips_runs_ten_times():
+def test_a_loop_of_unknown_trips_runs_ten_times() -> None:
     program = optimized("for i in 0..@links do { print(i); }")
     ((_, header),) = headers(program)
     assert header == pytest.approx(LOOP_TRIPS + 1)
 
 
-def test_an_if_takes_each_side_half_the_time():
+def test_an_if_takes_each_side_half_the_time() -> None:
     program = optimized(
         "let x = rand(1); if x < 0.5 then { print(1); } else { print(2); }"
     )
@@ -51,7 +52,7 @@ def test_an_if_takes_each_side_half_the_time():
     assert freq[t.then.target] == pytest.approx(0.5)
 
 
-def test_a_break_leaves_less_often_than_the_test():
+def test_a_break_leaves_less_often_than_the_test() -> None:
     program = optimized(
         "let mut i = 0; while i < @links do { if rand(1) < 0.1 then { break; } i += 1; }"
     )
@@ -61,7 +62,7 @@ def test_a_break_leaves_less_often_than_the_test():
     assert pytest.approx(1 - LOOP_EXIT_STAY) in chances
 
 
-def test_a_function_runs_as_often_as_its_calls():
+def test_a_function_runs_as_often_as_its_calls() -> None:
     program = optimized(
         "func f(x: number) { print(x); print(x * 2); } "
         "let t = @tick; for i in 0..4 do { f(i * t); }"
@@ -72,7 +73,7 @@ def test_a_function_runs_as_often_as_its_calls():
     assert runs["f"] == pytest.approx(4)
 
 
-def test_a_recursive_function_runs_ten_times_its_outside_calls():
+def test_a_recursive_function_runs_ten_times_its_outside_calls() -> None:
     program = optimized(
         "func fib(n: number) -> number { if n < 2 then { n } else "
         "{ fib(n - 1) + fib(n - 2) } } print(fib(@links));"
@@ -82,7 +83,9 @@ def test_a_recursive_function_runs_ten_times_its_outside_calls():
 
 
 @pytest.mark.parametrize("source", [JOINS, *PROGRAMS[:12]])
-def test_a_copy_never_raises_the_estimate(source, monkeypatch):
+def test_a_copy_never_raises_the_estimate(
+    source: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # Tail duplication keeps the weights true (G11): a copy saves its jump
     # or nothing, however the weights were made.
     from mist.codegen import post
@@ -90,7 +93,11 @@ def test_a_copy_never_raises_the_estimate(source, monkeypatch):
     real = post._apply
     steps: list[tuple[float, float]] = []
 
-    def checked(view, chosen, weights):
+    def checked(
+        view: post._View,
+        chosen: tuple[post._Candidate, ...],
+        weights: dict[Label, float],
+    ) -> list[post.Item]:
         before = post._score(view.items, weights)[0]
         new = real(view, chosen, weights)
         steps.append((before, post._score(new, weights)[0]))

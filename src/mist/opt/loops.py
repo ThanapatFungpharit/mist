@@ -252,7 +252,11 @@ def _reduce(f: Function, loop: Loop, enter: Jump, back: Jump, k: int, p: Value) 
             other = i.args[1] if i.args[0] is p else i.args[0]
             if i.kind is OpKind.ADD and i.dest is step_value and step_instr is None:
                 step_instr = i
-            elif i.kind is OpKind.MUL and mul is None and _int_const(other):
+            elif (
+                i.kind is OpKind.MUL
+                and mul is None
+                and _int_const(other) not in (None, 0)
+            ):
                 mul = i
             else:
                 return False
@@ -280,7 +284,7 @@ def _reduce(f: Function, loop: Loop, enter: Jump, back: Jump, k: int, p: Value) 
         step_instr.args[1] if step_instr.args[0] is p else step_instr.args[0]
     )
     c = _int_const(mul.args[1] if mul.args[0] is p else mul.args[0])
-    if not step or not c:
+    if step is None or c is None or step == 0 or c == 0:
         return False
     bounds = [_int_const(t.right if t.left is p else t.left) for t in branches]
     r = p.range

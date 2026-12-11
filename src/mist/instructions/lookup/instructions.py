@@ -1,9 +1,12 @@
+from typing import Self, override
+
 from mist.instructions.common import Instruction
 from mist.instructions.operands import (
     Dest,
     LookupCategory,
     Mlog,
     Value,
+    check_keyword,
     serialize,
     serialize_dest,
     serialize_keyword,
@@ -26,13 +29,17 @@ class Lookup(Instruction):
     __slots__ = ("category", "dest", "index")
 
     def __init__(self, category: LookupCategory, dest: Dest, index: Value):
-        serialize_keyword(LookupCategory(category))
+        self.category = check_keyword(category, LookupCategory)
         serialize_dest(dest)
         serialize(index)
-        self.category = LookupCategory(category)
         self.dest = dest
         self.index = index
 
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.category, self.dest, self.index)
+
+    @override
     def to_mlog(self) -> Mlog:
         return (
             f"lookup {serialize_keyword(self.category)} "
