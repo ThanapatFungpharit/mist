@@ -116,6 +116,7 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [ ] Better branch chances than even for branches that don't leave a loop: an oracle with exact trip counts gained nothing, so these, not trip counts, are what the estimate lacks (CODEGEN.md G11).
 - [x] Helper processors: functions run on helper processors, started early and waited for late, checked by emulating the processors together (CALLS.md C7).
 - [x] `#[parallel(micro, logic, hyper)]` gives the processors; functions move where an estimate of ticks says running at the same time pays, and further only to fit; a stopping helper stops the program; the emulator runs each processor at its kind's speed (GRAMMAR.md D17, CALLS.md C8).
+- [x] An example on four processors: `examples/10_helper_processors.mist`, checked against the reference interpreter and plain Python (GRAMMAR.md D17).
 - [ ] Placement that splits one function's calls between helpers (a copy on each), and that runs a loop's iterations on several helpers.
 
 ## 10. Standard Library / Mindustry Integration (§10)

@@ -144,6 +144,8 @@ let label = match classify(0.6) {
 
 Everything is an expression, statements end with `;`, and `if`, `while` and `for` use `then` or `do` before their block. [`examples/9_tour.mist`](examples/9_tour.mist) uses every feature of the language in one program.
 
+A program can also run on several processors. `#[parallel(logic = 4)]` at the top of a file gives it helper processors, and the compiler moves heavy functions to them so they run at the same time as the main program. [`examples/10_helper_processors.mist`](examples/10_helper_processors.mist) runs four workloads this way, one file per processor.
+
 ---
 
 ## 🏁 Getting started

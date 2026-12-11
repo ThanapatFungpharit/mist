@@ -503,7 +503,7 @@ The following values are the current working target assumptions for Mist.
 
 The program instruction limit is 1,000 instructions per processor.
 
-Increasing processor speed does not increase this program-size limit. Linking more processors does: a processor reads and writes another's variables by name, so a program can hand work to helper processors and run with them at once (CALLS.md C7). `#[parallel(micro = 1, logic = 2, hyper = 1)]` at the top of a file gives the processors a program may use, and the compiler places functions on them for speed (GRAMMAR.md D17, CALLS.md C8). Programs on several processors talk through exported and remote variables (MINDUSTRY.md §2.4).
+Increasing processor speed does not increase this program-size limit. Linking more processors does: a processor reads and writes another's variables by name, so a program can hand work to helper processors and run with them at once (CALLS.md C7). `#[parallel(micro = 1, logic = 2, hyper = 1)]` at the top of a file gives the processors a program may use, and the compiler places functions on them for speed (GRAMMAR.md D17, CALLS.md C8). Programs on several processors talk through exported and remote variables (MINDUSTRY.md §2.4). `examples/10_helper_processors.mist` runs four workloads on four processors this way.
 
 ### 6.2 Link range
 
