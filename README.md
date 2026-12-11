@@ -181,6 +181,7 @@ Copy the MLOG, open a processor in the game, use **Import from clipboard**, and 
 | [`7_conveyor_upgrade`](examples/7_conveyor_upgrade.mist) | A poly replaces copper conveyors with titanium ones |
 | [`8_primes`](examples/8_primes.mist) | Sums the primes below 5,000 with a sieve |
 | [`9_tour`](examples/9_tour.mist) | A tour of every language feature |
+| [`10_helper_processors`](examples/10_helper_processors.mist) | Four workloads on four processors: `#[parallel]` moves the heavy functions to helpers |
 
 [`examples/README.md`](examples/README.md) lists which blocks each one links.
 
