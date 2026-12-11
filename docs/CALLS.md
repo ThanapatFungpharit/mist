@@ -1,8 +1,8 @@
 # Mist — Call Lowering
 
-This document specifies call lowering (TODO §8, DOCS.md §7.3): which calls are inlined, how the rest are marked for code generation, and how recursive calls keep the values they still need. It sits between optimization (OPTIMIZE.md), storage selection (STORAGE.md) and code generation.
+This document specifies call lowering (TODO §8, DOCS.md §7.3): which calls are inlined, how the rest are marked for code generation, how recursive calls keep the values they still need, and which functions run on helper processors (§8). It sits between optimization (OPTIMIZE.md), storage selection (STORAGE.md) and code generation.
 
-DOCS.md stays the source of truth for intent. Where it leaves something open, this document proposes a default marked **Decision C*n***. All decisions are listed in §8 for review.
+DOCS.md stays the source of truth for intent. Where it leaves something open, this document proposes a default marked **Decision C*n***. All decisions are listed in §9 for review.
 
 ---
 
@@ -111,7 +111,44 @@ The reference interpreter (IR.md §8) can run a program **with static frames**: 
 
 ---
 
-## 8. Decisions to review
+## 8. Helper processors
+
+**Decision C7: functions run on helper processors through their variables.** A program given more than one processor (C8) runs on one of them; the others are **helpers**, linked to it, each running a program the compiler writes for it. A call to a function moved to a helper becomes a **remote call**: the program writes the arguments into the helper's variables by name, then the function's number, and waits until the helper sets the number back to 0; the results are then in the helper's variables (MINDUSTRY.md §2.4).
+
+```text
+write a processor1 "mista0"      ; the arguments
+write 1 processor1 "mistcall"    ; the function's number: run it
+read _t0 processor1 "mistcall"   ; wait until it is 0 again
+jump 2 greaterThan _t0 0
+jump stop lessThan _t0 0         ; only if the function may stop
+read r processor1 "mistr0"       ; the result
+```
+
+The helper's program reads its own `mistcall`; when it isn't 0, it reads the arguments, runs that function, writes the results to `mistr<k>`, then 0 to `mistcall`, and starts over. With nothing to do it is one line, `jump 0 equal mistcall 0`. The program writes the number after the arguments, and the helper writes 0 after the results, so neither reads a value the other hasn't finished writing: a processor runs its lines one at a time.
+
+- **Which functions.** A function can move when it touches nothing but its arguments, through everything it calls: no `mindustry` operation (no linked block, no `print`, since each processor has its own text buffer, no `@time`, `@unit` or `rand`), no `@this`, `@thisx`, `@thisy` or `@ipt`, which are each processor's own. It must take and return scalars only, which one variable each can hold, `&mut` scalars included (their final values are results, IR.md I6), and not be marked `inline`. Recursion is fine: the helper has its own stack. What it calls goes with it, and stays in the program too if the program calls it.
+- **When.** Calls become remote calls after optimization and before inlining (C1), so constant arguments are already folded into them and the moved functions are never inlined into the program. The helper's program is compiled from the whole source again, keeping the functions it runs, at the fastest speed level that fits.
+- **At once.** In each block, every helper is started as early as its arguments allow and waited for as late as its results allow (`mist.calls.remote.schedule`): a list schedule that keeps each value after its definition, every instruction that touches the world, an array or the stack in its order, each helper's writes, wait and reads in their order, and calls in place (but see C8 for calls that only compute). So helpers run at the same time as each other and as the program: three independent calls on three helpers take about as long as the longest, not the sum.
+- **Names.** The protocol's variables don't start with `_`, which code generation keeps for its own names and may remove or move (CODEGEN.md §2.2). A helper processor can't also be a memory block.
+- **Stopping.** A function that may stop (a check it can't prove, an array copy out of range, or recursion, whose stack may fill) makes its helper's program set `mistcall` to -1 before it stops. Waiting for such a helper takes a third line that stops the program on a negative value, so the program stops where the run without helpers would have. A helper not linked, or not running its program, gives `null`, which the wait takes for 0: the program goes on with `null` results.
+
+**Decision C8: `#[parallel(…)]` gives the processors, and functions go where the program runs fastest.** `#[parallel(micro = 1, logic = 2, hyper = 1)]` at the top of the file (GRAMMAR.md D17) gives how many processors of each kind the program may use, its own included. Without it, or with one processor, the program compiles exactly as before.
+
+- **The processor model.** Each processor has its own instruction pointer and its own variables, and runs a fixed number of instructions per tick: micro 2, logic 8, hyper 25 (DOCS §6.1). Every processor runs every tick, so processors run at the same time; a processor waiting for a helper spends its instructions on the wait loop. A helper runs one call at a time: a call to a busy helper starts when it is done with the last, and a function lives on one helper, so two calls to it never overlap.
+- **Who runs what.** The program runs on a processor of the fastest kind given. The others are helpers, fastest first, linked as `processor<n>`: the game names a linked processor of any kind `processor<n>` with the lowest free `n`, so helpers are numbered after any processor the program links itself, and must be linked in that order (hyper ones, then logic, then micro). The report (`--report`) and the command's output name each helper with its kind.
+- **The estimate.** Placement ranks assignments of functions to helpers by an estimate of the **ticks** one run takes (`mist.calls.placement.Estimator`). Each function's time per call is its IR instructions weighed by the static block frequencies (CODEGEN.md G11), its local callees' included, a recursive one as a loop. Within each block of the program, laid out as `schedule` will lay it out, time runs on: a start costs its writes and makes the helper busy for the function's time and the protocol's, scaled by the two processors' speeds; a wait costs until the helper is done; a local call costs its callee's time. The ticks are the program's time over its speed. On straight-line code the estimate is within a tenth of the emulated ticks; a loop whose trip count isn't known is taken to run 10 times, as G11 takes it, so the ticks of `bench/parallel.mist` are estimated at 76 and run at 488. It only has to rank placements, and the functions' costs are off by about the same factor.
+- **Working while waiting.** Inlined, a function with a loop is blocks of its own, which a schedule within one block can't move past a wait. So the program is also scheduled before inlining (`schedule(program, movable(program))`), while each call is one instruction: a call to a function that touches nothing but its scalar arguments, through everything it calls, and can't stop (`remote.movable`) moves like a computation, before the waits and the prints of their results, and is inlined there. It may still run forever, so it doesn't pass any other world operation: `print` and `format` only fill the text buffer, which nothing sees before `printflush`, but a `printflush` or a block written would show that the program got there. A function that may stop keeps its place, so whatever was printed before it still is. The estimate moves the same calls.
+- **The search.** Starting with every function in place, each round takes the single move, of a function to a helper or from one helper to another, that cuts the estimate most, if it cuts at least 2% (below that, the estimate's error could make the move a loss); of moves that tie, the one to the helper with the least work. So a program that fits still moves functions, but only where running them at once pays for the protocol: a short function, a slower helper, or two calls to one function keep the work in place.
+- **Fitting.** If the program, so placed, fits no speed level (DECISIONS.md V8), the largest function left moves too, to the helper where it adds the fewest ticks, until it fits. A helper whose program doesn't fit hands its largest function to another helper. When no function can move, or moving them all doesn't fit, compilation fails with the size report and why.
+- **Output.** The program's MLOG goes where it always does; each helper's goes to `out.<processorN>.mlog`, or on standard output after a `# processorN: a <kind> processor` line. The estimated ticks are in the report.
+
+`bench/bench.py` reports the ticks of each program with `#[parallel]` and of the same program alone on one processor of its kind. With four independent loops on scalars, `bench/parallel.mist` takes 488 ticks on four logic processors against 1,343 on one; `bench/mixed_kinds.mist`, the same on a hyper processor with two logic and two micro ones, hands one loop to a logic helper and takes 331 ticks against 430.
+
+The behavior is checked by running the program and its helpers together in the emulator (CODEGEN.md §9, `run_linked`), each at its kind's speed, against the reference interpreter's run of the whole program; the tests compare the emulated ticks with those of the program alone on one processor, check the estimate against them, and lower the instruction limit so that small programs must move functions to fit.
+
+---
+
+## 9. Decisions to review
 
 | #  | Topic                  | Proposal                                                                     |
 |----|------------------------|------------------------------------------------------------------------------|
@@ -121,3 +158,5 @@ The reference interpreter (IR.md §8) can run a program **with static frames**: 
 | C4 | Strategies             | By address for non-recursive functions, stack for recursive ones; tail calls marked for return-address forwarding; results in shared per-position variables `_r<k>` |
 | C5 | Saving                 | Around each call into the caller's own cycle, save the values live after it and the return address; `save`/`restore` added last |
 | C6 | Stack storage          | `--stack` block when every saved value is a non-`null` number (any number once memory is known to keep `null`), else keyed in a free category; error naming the recursive functions otherwise; every push checked |
+| C7 | Helper processors      | Self-contained functions run on helpers through their variables (`mistcall`, `mista<k>`, `mistr<k>`); helpers started early and waited for late; a helper that stops sets `mistcall` to -1 and the program stops too |
+| C8 | Processor allocation   | `#[parallel(micro, logic, hyper)]`; program on the fastest kind, helpers `processor<n>` fastest first; functions placed by a greedy search on an estimate of ticks, then moved further only to fit; calls that can't stop scheduled past waits and prints before inlining |

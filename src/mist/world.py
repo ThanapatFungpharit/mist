@@ -10,7 +10,7 @@ blocks hold numbers, and processors hold variables by name.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, MutableMapping
 
 from mist.ir.interp import _num, show
 from mist.semantics.mindustry import PROPERTIES
@@ -66,7 +66,9 @@ class World:
         """The unit bound to the processor: ``@unit``."""
         self.log: list[str] = []
         self.memory: dict[str, list[object]] = {}
-        self.processors: dict[str, dict[str, object]] = {}
+        self.processors: dict[str, MutableMapping[str, object]] = {}
+        """Other processors' variables, by block name: a dictionary, or an
+        emulated processor's own (``mist.codegen.emulate.run_linked``)."""
         self.keeps_null = keeps_null
         self.units_exist = True
         """When off, ``ubind`` of a unit type binds ``null``, as when no unit

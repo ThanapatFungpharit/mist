@@ -115,6 +115,8 @@ BUILTIN_TYPES: dict[str, Type] = {
 }
 
 CONTENT_TYPES = frozenset({ITEM, LIQUID, UNIT_TYPE, BLOCK, TEAM})
+SHARED_TYPES = frozenset({NUMBER, BOOL, STR, UNIT_REF, BUILDING, *CONTENT_TYPES})
+"""What an exported or remote variable can hold (MINDUSTRY.md W6)."""
 
 
 def is_copy(t: Type) -> bool:
