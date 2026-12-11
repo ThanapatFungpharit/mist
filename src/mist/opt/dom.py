@@ -58,7 +58,13 @@ class Dominators:
         while changed:
             changed = False
             for b in self.rpo[1:]:
+                # The nearest common ancestor of the predecessors doesn't
+                # depend on their order. Deepest first, it climbs from each
+                # to the next rather than from each to the top: a join of a
+                # long `and` chain has hundreds of predecessors in a row.
                 done = [p for p in preds[b] if p in idom]
+                if len(done) > 2:
+                    done.sort(key=index.__getitem__)
                 new = done[0]
                 for p in done[1:]:
                     new = intersect(p, new)
