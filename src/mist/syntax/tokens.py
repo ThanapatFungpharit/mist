@@ -51,6 +51,7 @@ class TokenKind(StrEnum):
     DO = "do"
     ELSE = "else"
     ENUM = "enum"
+    EXPORT = "export"
     FALSE = "false"
     FOR = "for"
     FUNC = "func"
@@ -64,6 +65,7 @@ class TokenKind(StrEnum):
     NOT = "not"
     OR = "or"
     PUBLIC = "public"
+    REMOTE = "remote"
     REPEAT = "repeat"
     RETURN = "return"
     STRUCT = "struct"
@@ -113,6 +115,7 @@ class TokenKind(StrEnum):
     LBRACE = "{"
     RBRACE = "}"
     LBRACKET = "["
+    HASH_LBRACKET = "#["
     RBRACKET = "]"
 
 

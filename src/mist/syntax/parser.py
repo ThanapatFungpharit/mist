@@ -70,7 +70,16 @@ _PREFIX = {K.MINUS, K.TILDE, K.STAR, K.STAR_STAR, K.AMP}
 
 _BLOCK_LIKE_STARTS = {K.LBRACE, K.IF, K.MATCH, K.WHILE, K.FOR, K.UBIND}
 
-_ITEM_STARTS = {K.PUBLIC, K.INLINE, K.FUNC, K.STRUCT, K.ENUM, K.LINK}
+_ITEM_STARTS = {
+    K.PUBLIC,
+    K.INLINE,
+    K.FUNC,
+    K.STRUCT,
+    K.ENUM,
+    K.LINK,
+    K.EXPORT,
+    K.REMOTE,
+}
 
 
 def _is_place(expr: ast.Expr) -> bool:
@@ -170,31 +179,72 @@ class Parser:
 
     def program(self) -> ast.Program:
         start = self.tok.span
-        body: list[ast.Function | ast.Struct | ast.Enum | ast.Link | ast.Stmt] = []
+        attributes: list[ast.Attribute] = []
+        while self._at(K.HASH_LBRACKET):
+            attributes.append(self._attribute())
+        body: list[ast.Item | ast.Stmt] = []
         while not self._at(K.EOF):
             if self._eat(K.SEMICOLON):
                 continue
+            if self._at(K.HASH_LBRACKET):
+                raise self._error(
+                    "an attribute must come at the top of the file, before any "
+                    "declaration or statement"
+                )
             if self._at(*_ITEM_STARTS):
                 body.append(self._item())
             else:
                 stmt = self._statement(allow_tail=False)
                 assert isinstance(stmt, ast.Stmt)
                 body.append(stmt)
-        return ast.Program(body=tuple(body), span=self._span(start))
+        return ast.Program(
+            body=tuple(body), attributes=tuple(attributes), span=self._span(start)
+        )
 
-    def _item(self) -> ast.Function | ast.Struct | ast.Enum | ast.Link:
+    def _attribute(self) -> ast.Attribute:
+        """``#[name(arg = value, …)]`` (D17)."""
+        start = self.tok.span
+        self._expect(K.HASH_LBRACKET)
+        name = self._ident("for the attribute's name").text
+        self._expect(K.LPAREN, "after the attribute's name")
+        args = self._comma_list(K.RPAREN, self._attribute_arg)
+        self._expect(K.RPAREN, "to close the attribute's arguments")
+        self._expect(K.RBRACKET, "to close the attribute")
+        return ast.Attribute(name=name, args=args, span=self._span(start))
+
+    def _attribute_arg(self) -> ast.AttributeArg:
+        name = self._ident("for the argument's name")
+        self._expect(K.EQ, "after the argument's name")
+        if not self._at(K.NUMBER):
+            raise self._error(f"expected a number for '{name.text}', found {self.tok}")
+        value = self._advance().value
+        assert isinstance(value, (int, float))
+        return ast.AttributeArg(name=name.text, value=value, span=self._span(name.span))
+
+    def _item(self) -> ast.Item:
         start = self.tok.span
         if self._eat(K.LINK):
             name = self._ident("for the link name").text
             self._expect(K.EQ, "after the link name")
-            block = self._ident("for the linked block, such as 'message1'")
-            if not block.text[-1].isdigit():
-                raise self._error(
-                    f"'{block.text}' isn't a linked block name: those end in a "
-                    "number, such as 'message1'"
-                )
+            block = self._block_name()
             self._expect(K.SEMICOLON, "after the link")
-            return ast.Link(name=name, block=block.text, span=self._span(start))
+            return ast.Link(name=name, block=block, span=self._span(start))
+        if self._eat(K.EXPORT):
+            name = self._ident("for the exported variable's name").text
+            self._expect(K.COLON, "after the exported variable's name")
+            type_ = self._type()
+            self._expect(K.SEMICOLON, "after the exported variable")
+            return ast.Export(name=name, type=type_, span=self._span(start))
+        if self._eat(K.REMOTE):
+            name = self._ident("for the remote processor's name").text
+            self._expect(K.EQ, "after the remote processor's name")
+            block = self._block_name()
+            self._expect(K.LBRACE, "to list the remote processor's variables")
+            fields = self._comma_list(K.RBRACE, self._struct_field)
+            self._expect(K.RBRACE, "to close the remote processor's variables")
+            return ast.Remote(
+                name=name, block=block, fields=fields, span=self._span(start)
+            )
         public = self._eat(K.PUBLIC) is not None
         if self._eat(K.INLINE):
             if not self._at(K.FUNC):
@@ -212,6 +262,15 @@ class Parser:
         raise self._error(
             f"expected 'func', 'struct' or 'enum' after 'public', found {self.tok}"
         )
+
+    def _block_name(self) -> str:
+        block = self._ident("for the linked block, such as 'message1'")
+        if not block.text[-1].isdigit():
+            raise self._error(
+                f"'{block.text}' isn't a linked block name: those end in a "
+                "number, such as 'message1'"
+            )
+        return block.text
 
     def _function(self, start: Span, public: bool, inline: bool) -> ast.Function:
         self._expect(K.FUNC)

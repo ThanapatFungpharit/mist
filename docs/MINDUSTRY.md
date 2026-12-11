@@ -1,6 +1,6 @@
 # Mindustry Integration
 
-This document specifies Mist's access to the game world (DOCS §10; TODO §10): linked blocks, sensors, building and unit control, radar, displays, memory and processor communication. It follows two decisions taken with the user: **operations are methods on the domain types**, and **linked blocks are declared**.
+This document specifies Mist's access to the game world (DOCS §10; TODO §10): linked blocks, sensors, building and unit control, radar, displays, memory and processor communication (§2.4). It follows two decisions taken with the user: **operations are methods on the domain types**, and **linked blocks are declared**.
 
 ---
 
@@ -44,7 +44,7 @@ Every operation compiles to the MLOG instruction it names, so its cost stays vis
 | `b.write_var(name: str, v: number)`      | `write v b name`                      | `()`       |
 | `b.radar(t1, t2, t3: Target, s: Sort, order: number)` | `radar t1 t2 t3 s b order r` | `Unit`     |
 
-`read` and `write` reach a memory block's numbers by address. `read_var` and `write_var` reach another processor's variables by name: DOCS §5.5 confirmed that a processor's variables can only be reached by name, though only for `@this`, so reaching another processor's is one of the in-game tests (§5.2).
+`read` and `write` reach a memory block's numbers by address. `read_var` and `write_var` reach another processor's variables by name: DOCS §5.5 confirmed that a processor's variables can only be reached by name, though only for `@this`, so reaching another processor's is one of the in-game tests (§5.2). They carry numbers only; a remote processor (W7, §2.4) gives typed access by name to the variables it declares.
 
 ### 2.2 Units (`Unit`)
 
@@ -94,6 +94,43 @@ Every unit method except `sensor` binds its unit (§4), which changes `@unit`, s
 
 Drawing commands go to the processor's one draw buffer, not to a display; `screen.drawflush()` sends the buffer to a display. So they are functions, not methods of a display. Every parameter is a `number`.
 
+### 2.4 Processor communication
+
+MLOG's `read` and `write` reach another processor's variables by name: `write v processor2 "job"` sets its variable `job`, and `read r processor2 "job"` reads it. Each processor runs on its own, so this is how programs on several processors work together, and how a program larger than one processor's 1,000 instructions can be spread over several, or run faster on several at once (CALLS.md C7, C8).
+
+**Decision W6: `export name: T;` declares a variable other processors read and write.**
+
+```mist
+export job: number;
+export ready: bool;
+
+func take() -> number {
+    let j = job;
+    job = 0;
+    j
+}
+```
+
+- An export is a top-level declaration, like a link. It is the processor's MLOG variable `name`, written under that name, which another processor reaches with `read` and `write`. Like a link, it is visible everywhere, inside functions too (S2 is about `let`s): it is the processor's, not the entry point's.
+- Every read reads the variable again, and every write writes it at once: another processor may change it between any two lines, so its value is never kept in another variable across a use. `let j = job;` takes one reading of it.
+- It starts as `null`, as every MLOG variable does, and keeps its value from run to run: a top-level statement that assigns it runs on every run. A `bool` export reads as `!= 0` of what is there, so `null` is `false`, as a `bool` property is (W3).
+- Its type is `number`, `bool`, `str`, a content type, `Team`, `Unit` or `Building`: one variable whose value keeps its meaning whoever wrote it. Not an enum: a `match` on a variant number written by another program could jump anywhere. Not a struct or an array, which are several variables.
+- Its name can't start with `_`, which the compiler's own names do (CODEGEN.md §2.2), end with a digit, which linked blocks' names do, or be a content name (`copper`), which keyed arrays use as variable names (STORAGE.md §5.3). It can't be borrowed: `&job` would copy it in and out of a call, in between which another processor may write it.
+
+**Decision W7: `remote name = block { x: T, … }` declares a linked processor and its variables.**
+
+```mist
+remote worker = processor2 { job: number, busy: bool }
+
+if not worker.busy then {
+    worker.job = 7;
+}
+```
+
+- A remote is a link (W1) to the processor `block`, with a list of the variables of it this program uses, typed as exports are (W6). `worker` is a `Building`, so its methods work too.
+- `worker.job` is `read r processor2 "job"`, read again at each use, and `worker.job = v` is `write v processor2 "job"`. A compound assignment, `worker.job += 1`, is a read then a write: another processor may write between them. A remote variable can't be borrowed either.
+- The other processor's program is compiled on its own, so nothing checks that it declares the variable or gives it the same type. A `write` to a name the other program doesn't use does nothing, and a `read` of one gives `null` (DOCS §5.5).
+
 ---
 
 ## 3. Sensing
@@ -142,7 +179,7 @@ Inside its block, `u` is `@unit` in the generated code: no `set u @unit`, and no
 ## 5. In the compiler
 
 - **Types**: `Property` and the three enums are built in. `Unit` and `Building` values can be `null` at run time; the checker doesn't track it, as MLOG doesn't.
-- **IR**: each operation is a `mindustry` instruction named `Building.sensor`, `Unit.move`, `ubind`, …, with the receiver as first operand and the effect from the table: `sensor`, `read`, `read_var`, `getlink` and a building's `radar` read the world; the rest write it (§2.2). A link is `v = mindustry link("message1")`, `pure`.
+- **IR**: each operation is a `mindustry` instruction named `Building.sensor`, `Unit.move`, `ubind`, …, with the receiver as first operand and the effect from the table: `sensor`, `read`, `read_var`, `getlink` and a building's `radar` read the world; the rest write it (§2.2). A link is `v = mindustry link("message1")`, `pure`. An exported variable is read with `v = mindustry export.read("job")` and written with `mindustry export.write("job", v)` (W6), which read and write the world; a remote processor's with `Building.read_var` and `Building.write_var` on its link, with the type the remote declares (W7).
 - **One table** (`mist.semantics.mindustry`) lists every operation with its parameters, result and effect, and how to build its MLOG instruction from the instruction layer (`mist.instructions`), which knows each instruction's full operand list. The checker, lowering, the interpreter and code generation all read it, and the emulator reads the MLOG.
 - **Code generation** writes each template with its operands. A value made by `link` is written as the block name and emits nothing, as an element reference does (CODEGEN.md G3). It is never saved on the stack, since it never changes.
 
@@ -158,7 +195,7 @@ The tests compare the logs as well as what was printed.
 
 ### 5.2 In-game tests
 
-- `read r processor2 "x"` and `write v processor2 "x"`: does a processor reach another's variables by name?
+- `read r processor2 "x"` and `write v processor2 "x"`: does a processor reach another's variables by name? Exports and remotes (W6, W7) and helper processors (CALLS.md C7) rely on it, for every type W6 allows, not only numbers, and on a `write` to a name the other program doesn't use doing nothing.
 - `ubind` on a unit value that came from `radar`: does it bind that unit? **Answered by the game's source** (§5.3): yes, if the unit is on the processor's team and logic can control its type; otherwise `@unit` becomes `null`.
 
 ### 5.3 Checked against the game's source
@@ -185,6 +222,7 @@ The tests compare the logs as well as what was printed.
 - **Draw log**: a `draw triangle` whose corners are all `null` or `0` draws nothing, so it isn't logged. That covers the declarations on the first run.
 - **Names**: a value made by `link` gets no `_v` variable (STORAGE.md §7). Code generation writes the block's name wherever it is used, so a recursive call can't overwrite it.
 - **Conflicts (W1)**: storage selection rejects a `--memory` block that the program links, and call planning rejects a linked `--stack` block.
+- **Exports and remotes (W6, W7)**: `export` and `remote` are keywords. The checker puts exports beside the links, as mutable bindings of kind `export`, and a remote as a link whose variables it records (`Analysis.exports`, `Analysis.remotes`); flow analysis treats exports as always assigned and never moved. A field access on a remote is that variable's type, and a place that can be assigned. Lowering turns an export or a remote variable into a place read and written by name (`Shared`), never an SSA variable. In code generation, `export.read` and `export.write` are `set`s of the variable itself, and the line rewrites leave its writes in place (CODEGEN.md G10). The interpreter keeps exports in a table of its own, and the world model the other processors' variables.
 - **Warnings** (§6): `Output.warnings`, which the `mist` command prints to stderr.
   - The draw warning follows calls: a loop that calls a function that draws, directly or further down, counts as drawing, and one that calls a function that flushes counts as flushing.
   - The text count is per block and starts over at a call, so text split across blocks or printed by a callee isn't counted.
@@ -213,3 +251,5 @@ Unit binding is safe by W5.
 | W3 | Sensing        | A constant item, liquid or property argument; the property fixes the type    |
 | W4 | Radar, locate  | Built-in enums `Target`, `Sort`, `Group`, constant arguments                  |
 | W5 | Unit binding   | `ubind t as u [release] { } [else { }]`; control only on the block's `u` or a function's unit parameter; no binding inside a block |
+| W6 | Exports        | `export name: T;` at the top level: the processor's variable `name`, visible in every function, read again at each use; a scalar type other than an enum; not borrowed |
+| W7 | Remotes        | `remote name = processor2 { x: T, … }`: a link whose variables `name.x` are read and written by name with `read` and `write` |

@@ -383,10 +383,47 @@ class Link(Node):
     block: str
 
 
-type Item = Function | Struct | Enum | Link
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Export(Node):
+    """``export name: T;``: a variable of this processor that other
+    processors read and write by name (MINDUSTRY.md W6)."""
+
+    name: str
+    type: TypeExpr
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Remote(Node):
+    """``remote name = processor2 { x: T, … }``: a linked processor and the
+    variables of it this program reads and writes (MINDUSTRY.md W7)."""
+
+    name: str
+    block: str
+    fields: tuple[StructField, ...] = ()
+
+
+type Item = Function | Struct | Enum | Link | Export | Remote
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AttributeArg(Node):
+    """``name = value`` in an attribute's arguments."""
+
+    name: str
+    value: int | float
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Attribute(Node):
+    """``#[name(arg = value, …)]`` at the top of the file (GRAMMAR.md D17)."""
+
+    name: str
+    args: tuple[AttributeArg, ...] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Program(Node):
     body: tuple[Item | Stmt, ...] = ()
     """Declarations and top-level statements, in source order (D6)."""
+    attributes: tuple[Attribute, ...] = ()
+    """The file's attributes, before everything else (D17)."""
