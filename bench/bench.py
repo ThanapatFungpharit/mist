@@ -34,7 +34,7 @@ STACK = {"fib": "bank2"}
 SPEED = "--size" not in sys.argv
 
 
-PARALLEL = re.compile(r"#\[parallel\([^)]*\)\]\s*")
+PARALLEL = re.compile(r"^#\[parallel\([^)]*\)\]\s*", re.MULTILINE)
 
 
 def ticks(output: Output, kind: Kind) -> tuple[Emulator, Outcome]:
@@ -82,7 +82,7 @@ def measure_parallel(name: str, source: str) -> dict[str, object]:
 
 
 def measure(name: str, source: str) -> dict[str, object]:
-    if PARALLEL.match(source):
+    if PARALLEL.search(source):
         return measure_parallel(name, source)
     options = CompileOptions(
         memory=MEMORY.get(name, ()), stack=STACK.get(name), speed=SPEED

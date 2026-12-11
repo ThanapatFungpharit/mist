@@ -26,3 +26,18 @@ Settings, such as the item to carry or the area to scan, are `let`s at the top o
 `10_helper_processors.mist` uses `#[parallel(…)]` (GRAMMAR.md D17): compile it with `-o`, which writes `out.mlog` for the main processor and `out.processorN.mlog` for each helper, and paste each file into its own processor.
 
 `tests/test_examples.py` compiles every example and checks that the MLOG behaves as the program does.
+
+`11_inter_processor/` (`boss.mist` and `worker.mist`) is one example for two processors that share variables by name (MINDUSTRY.md W6, W7). The boss runs on the main processor and the worker on another. They are a pair because neither works alone.
+
+| Program | Runs on | What it does | Links |
+|---------|---------|--------------|-------|
+| `11_inter_processor/worker.mist` | a processor of its own | Counts the primes below each size the boss asks for | none |
+| `11_inter_processor/boss.mist` | the main processor | Asks the worker three questions and prints the answers | `processor2`, the worker |
+
+Setup in the game:
+
+1. Compile each program: `uv run mist examples/11_inter_processor/worker.mist` and `uv run mist examples/11_inter_processor/boss.mist`.
+2. Paste `worker.mist` into a logic processor, and `boss.mist` into another.
+3. Link the worker's processor in the boss's program as `processor2`: the boss's `remote` line names that block.
+
+The worker answers each question by number (`request`/`answered`), so the boss never reads an answer meant for another question.

@@ -1,6 +1,6 @@
 # 🌫️ Mist
 
-**A small, statically typed language for Mindustry processors, with a compiler that tries hard to make your logic run fast.**
+**A small, statically typed language for Mindustry processors, with a compiler that tries real hard to make your logic run fast.**
 
 Mindustry Logic (MLOG) is a tiny assembly language: `jump 17 greaterThanEq _v0 0.5`, no functions, no arrays, no types, and a hard limit of 1,000 lines per processor. It's fun until a program grows. Mist lets you write the program you have in mind, with structs, enums, `match`, functions, references and arrays, and compiles it into MLOG you can paste straight into the game.
 
@@ -184,8 +184,11 @@ Copy the MLOG, open a processor in the game, use **Import from clipboard**, and 
 | [`08_primes`](examples/08_primes.mist) | Sums the primes below 5,000 with a sieve |
 | [`09_tour`](examples/09_tour.mist) | A tour of every language feature |
 | [`10_helper_processors`](examples/10_helper_processors.mist) | Four workloads on four processors: `#[parallel]` moves the heavy functions to helpers |
+| [`11_inter_processor`](examples/11_inter_processor) | A boss and a worker on two processors, sharing variables by name with `export` and `remote` |
 
 [`examples/README.md`](examples/README.md) lists which blocks each one links.
+
+[`11_inter_processor/`](examples/11_inter_processor) is one example in two files: `boss.mist` and `worker.mist`, a boss and a worker on two processors that share variables by name. Neither works alone. [`examples/README.md`](examples/README.md) has the setup.
 
 ---
 
