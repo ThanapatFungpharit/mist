@@ -1,7 +1,12 @@
-"""Dominators on random control-flow graphs.
+"""Dominators and branch threading on random control-flow graphs.
 
-``Dominators`` orders a join's predecessors before intersecting them. The
-result must be what the dataflow definition of dominance gives.
+``Dominators`` orders a join's predecessors before intersecting them, and
+branch threading finds the branches that settle a condition through an
+index rather than a walk up the dominator tree, recomputing reachability
+and dominators only when asked (OPTIMIZE.md O9). These must give exactly
+what the definitions give: the dominators by their dataflow definition, and
+the threading of the earlier ``simplify_cfg``, kept here as the reference,
+which rebuilt every fact after each edge it moved.
 """
 
 import random
@@ -21,6 +26,8 @@ from mist.ir.nodes import (
     Symbol,
     Value,
 )
+from mist.opt import cfg
+from mist.opt.cfg import Conditions, _distinct, _implies, _known, simplify_cfg
 from mist.opt.dom import Dominators
 from mist.opt.util import predecessors
 from mist.semantics.types import BOOL, NUMBER, UNIT_REF
@@ -131,3 +138,214 @@ def test_dominators_of_a_join_with_many_predecessors() -> None:
     dom = Dominators(Function("f", [], [], blocks))
     assert dom.idom[join] is blocks[0]
     assert all(dom.idom[blocks[k]] is blocks[k - 1] for k in range(1, n))
+
+
+# The reference: the earlier walk up the dominator tree, and the earlier
+# threading.
+
+
+def walk_known(
+    p: Block, e: Edge, u: Branch, dom: Dominators, preds: dict[Block, list[Block]]
+) -> bool | None:
+    t = p.terminator
+    if isinstance(t, Branch) and _distinct(t):
+        o = _implies(t, u)
+        if o is not None:
+            return o if e is t.then else not o
+    x = p
+    while True:
+        d = dom.idom.get(x)
+        if d is None or d is x:
+            break
+        td = d.terminator
+        if isinstance(td, Branch) and _distinct(td):
+            o = _implies(td, u)
+            if o is not None:
+                for arm, holds in ((td.then, o), (td.otherwise, not o)):
+                    if preds[arm.target] == [d] and dom.dominates(arm.target, p):
+                        return holds
+        x = d
+    return None
+
+
+def thread_by_rebuilding(f: Function) -> bool:
+    """The earlier branch threading, the part of ``simplify_cfg`` that changed:
+    every fact is computed again after each edge it moves."""
+    changed = False
+    entry = f.blocks[0]
+    used_elsewhere = cfg._params_used_elsewhere(f)
+    dom = Dominators(f)
+    preds = predecessors(f)
+    for b in list(f.blocks):
+        if not dom.reachable(b):
+            continue
+        assert b.terminator is not None
+        for e in b.terminator.edges():
+            j = e.target
+            u = j.terminator
+            if (
+                j is entry
+                or j.instrs
+                or not isinstance(u, Branch)
+                or not _distinct(u)
+                or any(p in used_elsewhere for p in j.params)
+                or any(
+                    isinstance(x, Value) and x in j.params for x in (u.left, u.right)
+                )
+            ):
+                continue
+            holds = walk_known(b, e, u, dom, preds)
+            if holds is None:
+                continue
+            side = u.then if holds else u.otherwise
+            if side.target is j:
+                continue
+            e.target = side.target
+            e.args = list(side.args)
+            changed = True
+            dom = Dominators(f)
+            preds = predecessors(f)
+    return changed
+
+
+def thread_lazily(f: Function) -> bool:
+    """The branch threading of ``simplify_cfg`` as it is now, on its own."""
+    changed = False
+    entry = f.blocks[0]
+    used_elsewhere = cfg._params_used_elsewhere(f)
+    facts = cfg._Threading(f)
+    for b in list(f.blocks):
+        if not facts.reachable(b):
+            continue
+        assert b.terminator is not None
+        for e in b.terminator.edges():
+            j = e.target
+            u = j.terminator
+            if (
+                j is entry
+                or j.instrs
+                or not isinstance(u, Branch)
+                or not _distinct(u)
+                or any(p in used_elsewhere for p in j.params)
+                or any(
+                    isinstance(x, Value) and x in j.params for x in (u.left, u.right)
+                )
+            ):
+                continue
+            holds = cfg._direct(b, e, u)
+            if holds is None:
+                holds = cfg._dominating(b, u, facts.conditions(), facts.preds)
+            if holds is None:
+                continue
+            side = u.then if holds else u.otherwise
+            if side.target is j:
+                continue
+            e.target = side.target
+            e.args = list(side.args)
+            changed = True
+            facts.moved(b, j, side.target)
+    return changed
+
+
+def shape(f: Function, blocks: list[Block], operands: list[Operand]) -> list[object]:
+    """The graph, with blocks and operands named by their place in the
+    lists they were made in."""
+    name = {id(b): k for k, b in enumerate(blocks)}
+    operand = {id(x): k for k, x in enumerate(operands)}
+    out: list[object] = []
+    for b in f.blocks:
+        t = b.terminator
+        if isinstance(t, Branch):
+            out.append(
+                (
+                    name[id(b)],
+                    t.cmp,
+                    operand[id(t.left)],
+                    operand[id(t.right)],
+                    name[id(t.then.target)],
+                    name[id(t.otherwise.target)],
+                )
+            )
+        elif isinstance(t, Jump):
+            out.append((name[id(b)], "jump", name[id(t.edge.target)]))
+        else:
+            out.append((name[id(b)], "end"))
+    return out
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_condition_index_matches_a_walk_up_the_tree(seed: int) -> None:
+    f, _, _ = random_function(seed)
+    dom = Dominators(f)
+    conditions = Conditions(dom)
+    preds = predecessors(f)
+    branches = [b.terminator for b in f.blocks if isinstance(b.terminator, Branch)]
+    for p in dom.rpo:
+        assert p.terminator is not None
+        for e in p.terminator.edges():
+            for u in branches:
+                assert isinstance(u, Branch)
+                assert _known(p, e, u, conditions, preds) == walk_known(
+                    p, e, u, dom, preds
+                )
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_threading_matches_rebuilding_after_each_edge(seed: int) -> None:
+    f, blocks, operands = random_function(seed)
+    g, g_blocks, g_operands = random_function(seed)
+    assert thread_by_rebuilding(f) == thread_lazily(g)
+    assert shape(f, blocks, operands) == shape(g, g_blocks, g_operands)
+
+
+@pytest.mark.parametrize("seed", range(100))
+def test_simplify_cfg_on_random_graphs(seed: int) -> None:
+    # The whole pass, threading included, runs to a fixed point on any graph.
+    f, _, _ = random_function(seed)
+    for _ in range(len(f.blocks) + 2):
+        if not simplify_cfg(f):
+            break
+    else:
+        pytest.fail("simplify_cfg kept changing the graph")
+
+
+def edges(b: Block) -> list[Edge]:
+    assert b.terminator is not None
+    return b.terminator.edges()
+
+
+def search(entry: Block) -> set[Block]:
+    seen = {entry}
+    stack = [entry]
+    while stack:
+        for s in stack.pop().successors():
+            if s not in seen:
+                seen.add(s)
+                stack.append(s)
+    return seen
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_reachability_kept_as_edges_move(seed: int) -> None:
+    # Move edges as threading does, out of a reachable block to a block
+    # past their target, and check the reachable set after each move.
+    f, _, _ = random_function(seed)
+    rng = random.Random(seed)
+    facts = cfg._Threading(f)
+    for _ in range(60):
+        reachable = search(f.entry)
+        assert {b for b in f.blocks if facts.reachable(b)} == reachable
+        moves = [
+            (b, e, s)
+            for b in f.blocks
+            if b in reachable
+            for e in edges(b)
+            for s in e.target.successors()
+            if s is not e.target
+        ]
+        if not moves:
+            break
+        b, e, s = rng.choice(moves)
+        old = e.target
+        e.target = s
+        facts.moved(b, old, s)

@@ -7,6 +7,8 @@ walk a chain without recursing down it, and SSA construction reads a variable
 back through any number of blocks, such as an `and` chain's: these programs
 used to exhaust Python's recursion limit at a few hundred terms. A valid field
 chain is as long as its structs nest, so those nest as deep as declared.
+Optimizing a long `and` or `or` chain takes time about linear in its length
+(OPTIMIZE.md O9): the longest chains here took minutes before.
 """
 
 import pytest
@@ -358,3 +360,21 @@ def test_printed_chains(n: int) -> None:
     )
     (stmt,) = parse(f"f(1){'(x - 1)' * n};").body
     assert sexpr(stmt) == "(expr " + "(call " * (n + 1) + "f 1)" + " (- x 1))" * n + ")"
+
+
+@pytest.mark.parametrize(
+    ("op", "term", "printed"), [("and", "t", "1"), ("or", "f", "0")]
+)
+def test_long_logical_chain_compiles(op: str, term: str, printed: str) -> None:
+    # Threading a long `and` or `or` chain moves an edge per term. Each used
+    # to rebuild the dominator tree, quadratic in a chain's join, so this
+    # took minutes; it now takes seconds (OPTIMIZE.md O9).
+    n = 3_000
+    source = (
+        "let t = @time >= 0;\nlet f = not t;\n"
+        f"print({chain(n, op, term)});\n"
+        f"if {chain(n, op, term)} {op} f then {{ print(1); }} else {{ print(2); }}"
+    )
+    program, output = compile_program(source)
+    # MLOG prints a bool as 1 or 0. Both conditions are false.
+    assert "".join(emulated(program, output.text).printed) == printed + "2"
