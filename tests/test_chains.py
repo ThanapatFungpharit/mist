@@ -180,6 +180,83 @@ def structs(n: int) -> str:
     return "\n".join([*decls, f"struct S{n} {{ v: number }}"]) + "\n"
 
 
+def nested(n: int, value: str = "@time") -> str:
+    """``structs(n)`` and a mutable ``a0: S0``, built from the inside out."""
+    lets = [f"let a{n} = S{n} {{ v: {value} }};"]
+    lets += [f"let mut a{i} = S{i} {{ f: a{i + 1} }};" for i in range(n - 1, -1, -1)]
+    return structs(n) + "\n".join(lets) + "\n"
+
+
+@pytest.mark.parametrize("n", LENGTHS)
+def test_postfix_chain_errors(n: int) -> None:
+    # The first link that fails is reported, and none above it (S15).
+    assert errors("let x = 3;\nprint(x" + ".a" * n + ");") == [
+        ("a number has no fields", 17, 20)
+    ]
+    assert errors("let x = 3;\nprint(x" + "[0]" * n + ");") == [
+        ("cannot index a number", 17, 21)
+    ]
+    assert errors("let x = 3;\nprint(x" + ".m()" * n + ");") == [
+        ("only named functions can be called", 17, 20)
+    ]
+    # But every index is checked, at its own span.
+    assert errors("let x = [1];\nprint(x" + "[true]" * n + ");") == [
+        ("cannot index a number", 19, 32),
+        *(
+            ("an index must be a number, found a bool", 21 + 6 * k, 25 + 6 * k)
+            for k in range(n)
+        ),
+    ]
+
+
+@pytest.mark.parametrize("n", (300, 3_000))
+def test_postfix_place_errors(n: int) -> None:
+    v = ".f" * n + ".v"
+    source = nested(n) + f"func copy(s: S0) -> S0 {{ return s; }}\ncopy(a0){v} = 1;"
+    start = source.index("copy(a0)")
+    assert errors(source) == [
+        ("cannot assign to a part of a temporary value", start, start + 8 + len(v))
+    ]
+    source = nested(n) + f"func set(s: &S0) {{ s{v} = 1; }}"
+    start = source.rindex("s.f")
+    assert errors(source) == [
+        (
+            "cannot write through a shared reference '&'; the parameter must be '&mut'",
+            start,
+            start + 1 + len(v),
+        )
+    ]
+    source = nested(n) + f"let b = a0;\nb{v} += 1;"
+    start = source.rindex("b.f")
+    assert errors(source) == [
+        (
+            "cannot assign to immutable variable 'b' (declare it with 'let mut')",
+            start,
+            start + 1 + len(v),
+        )
+    ]
+
+
+@pytest.mark.parametrize("n", (300, 3_000))
+def test_postfix_chain_flow(n: int) -> None:
+    # A struct can't be moved out of a field however deep (S12), and a
+    # chain on an unassigned variable reads it (S10).
+    source = nested(n) + f"let s = a0{'.f' * n};"
+    start = source.rindex("a0")
+    assert errors(source) == [
+        (
+            "cannot move a field out of a struct; pass it by reference instead",
+            start,
+            start + 2 + 2 * n,
+        )
+    ]
+    source = structs(n) + f"let a: S0;\nprint(a{'.f' * n}.v);"
+    start = source.rindex("a.f")
+    assert errors(source) == [
+        ("variable 'a' is used before it is assigned", start, start + 1)
+    ]
+
+
 @pytest.mark.parametrize("n", (300, 3_000))
 def test_long_struct_cycles(n: int) -> None:
     # Each cycle is reported once, at its first struct, and a long
