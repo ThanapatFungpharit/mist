@@ -173,6 +173,32 @@ def test_chain_compiles(n: int, folds: bool) -> None:
 # Postfix chains: fields, indices and method calls.
 
 
+def structs(n: int) -> str:
+    """Structs ``S0`` … ``Sn``, each the field ``f`` of the one before; the
+    last holds ``v: number``."""
+    decls = [f"struct S{i} {{ f: S{i + 1} }}" for i in range(n)]
+    return "\n".join([*decls, f"struct S{n} {{ v: number }}"]) + "\n"
+
+
+@pytest.mark.parametrize("n", (300, 3_000))
+def test_long_struct_cycles(n: int) -> None:
+    # Each cycle is reported once, at its first struct, and a long
+    # chain of structs leading into a cycle reports nothing more.
+    source = "\n".join(f"struct S{i} {{ f: S{(i + 1) % n} }}" for i in range(n))
+    cycle = " -> ".join(f"S{i}" for i in [*range(n), 0])
+    assert errors(source) == [
+        (f"struct 'S0' contains itself ({cycle})", 0, source.index("\n"))
+    ]
+    source = (
+        structs(n).replace(f"struct S{n} {{ v: number }}", f"struct S{n} {{ c: C0 }}")
+        + "struct C0 { d: C1 }\nstruct C1 { d: C0 }"
+    )
+    start = source.index("struct C0")
+    assert errors(source) == [
+        ("struct 'C0' contains itself (C0 -> C1 -> C0)", start, start + 19)
+    ]
+
+
 @pytest.mark.parametrize("n", LENGTHS)
 def test_printed_chains(n: int) -> None:
     # The S-expression printer walks chains in a loop too.
