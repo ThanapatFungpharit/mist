@@ -1,0 +1,33 @@
+// The worker: counts the primes below each size the boss asks for.
+//
+// Run this program on its own processor, and link the boss's processor
+// as `processor2` in the boss's program. The boss writes `size`, then
+// `request`. When `request` changes, this program answers with `answer`
+// and sets `answered` to the same request, so the boss knows the answer
+// is for its question (MINDUSTRY.md W6).
+
+export size: number;      // the job: count the primes below this
+export request: number;   // the boss's question number, counted up from 1
+export answer: number;    // the count for the request in `answered`
+export answered: number;  // the request `answer` belongs to
+
+func primes_below(n: number) -> number {
+    let mut count = 0;
+    for k in 2..n do {
+        let mut d = 2;
+        let mut prime = true;
+        while prime and d * d <= k do {
+            if k % d == 0 then { prime = false; }
+            d += 1;
+        }
+        if prime then { count += 1; }
+    }
+    count
+}
+
+while true do {
+    if request != answered then {
+        answer = primes_below(size);
+        answered = request;
+    }
+}

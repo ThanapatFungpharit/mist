@@ -1,0 +1,26 @@
+// The boss: asks the worker for three counts and prints them.
+//
+// The worker is linked as `processor2` (MINDUSTRY.md W7). `remote` lists
+// the variables this program uses, typed as the worker exports them. Each
+// question writes `size`, then `request`, and waits for `answered` to match.
+
+remote w = processor2 { size: number, request: number, answer: number, answered: number }
+
+// Ask the worker for the primes below `n`, as question number `id`.
+func ask(n: number, id: number) -> number {
+    w.size = n;
+    w.request = id;
+    repeat {} until w.answered == id;
+    w.answer
+}
+
+let below_100 = ask(100, 1);
+let below_300 = ask(300, 2);
+let below_1000 = ask(1000, 3);
+
+print("Primes below 100: ");
+print(below_100);
+print("\nBelow 300: ");
+print(below_300);
+print("\nBelow 1000: ");
+print(below_1000);

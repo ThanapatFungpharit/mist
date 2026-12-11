@@ -16,7 +16,10 @@ from mist.processors import IPT, Kind
 from mist.storage.content import load
 
 EXAMPLES = sorted((Path(__file__).parent.parent / "examples").glob("*.mist"))
-# Programs on several processors (GRAMMAR.md D17) are checked apart.
+# Programs on several processors (GRAMMAR.md D17) are checked apart, and so
+# is the inter-processor pair in examples/11_inter_processor/, which only
+# works with its other half.
+PAIR_FOLDER = Path(__file__).parent.parent / "examples" / "11_inter_processor"
 HELPERS = [p for p in EXAMPLES if "#[parallel(" in p.read_text()]
 ONE = [p for p in EXAMPLES if p not in HELPERS]
 
@@ -24,6 +27,10 @@ ONE = [p for p in EXAMPLES if p not in HELPERS]
 def test_there_are_examples() -> None:
     assert len(EXAMPLES) == 10
     assert [p.stem for p in HELPERS] == ["10_helper_processors"]
+    assert sorted(p.name for p in PAIR_FOLDER.glob("*.mist")) == [
+        "boss.mist",
+        "worker.mist",
+    ]
 
 
 @pytest.mark.parametrize("setup", range(len(SETUPS)))
@@ -64,6 +71,23 @@ def test_an_example_on_helper_processors_prints_what_it_computes(path: Path) -> 
             "Primes below 120: 30\nCollatz steps 1..40: 701"
             "\ngcd sum: 780\nDigit sums: 1988"
         )
+
+
+def test_a_boss_and_a_worker_share_variables() -> None:
+    """examples/11_inter_processor: the boss asks the worker, through exported and
+    remote variables (MINDUSTRY.md W6, W7), and prints the answers."""
+    boss = compile_source((PAIR_FOLDER / "boss.mist").read_text()).text
+    worker = compile_source((PAIR_FOLDER / "worker.mist").read_text()).text
+    content = dict(load("v8").categories)
+    got = run_linked(
+        Emulator(boss, content=content),
+        {"processor2": Emulator(worker, content=content)},
+        steps=300_000,
+    )
+    assert got.ending == "end"
+    assert "".join(got.printed) == (
+        "Primes below 100: 25\nBelow 300: 62\nBelow 1000: 168"
+    )
 
 
 def test_the_prime_sum_is_right() -> None:
