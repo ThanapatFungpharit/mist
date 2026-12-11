@@ -421,8 +421,41 @@ class Checker:
                 return contained(t.element)
             return []
 
+        # Peel off the structs that contain no struct still left, and those
+        # that no struct still left contains: they are on no cycle, so neither
+        # searching from them nor through them can report anything. Without
+        # this, a long chain of structs, each a field of the one before, costs
+        # a search from every struct (GRAMMAR.md D16).
+        contents: dict[str, list[str]] = {}
+        users: dict[str, list[str]] = {name: [] for name in structs}
+        for name, info in structs.items():
+            found = [i for t in info.fields.values() for i in contained(t)]
+            contents[name] = [i for i in found if i in structs]
+            for i in contents[name]:
+                users[i].append(name)
+        outs = {name: len(contents[name]) for name in structs}
+        ins = {name: len(users[name]) for name in structs}
+        cyclic = set(structs)
+        ready = [name for name in structs if outs[name] == 0 or ins[name] == 0]
+        while ready:
+            name = ready.pop()
+            if name not in cyclic:
+                continue
+            cyclic.discard(name)
+            for user in users[name]:
+                outs[user] -= 1
+                if outs[user] == 0:
+                    ready.append(user)
+            for i in contents[name]:
+                ins[i] -= 1
+                if ins[i] == 0:
+                    ready.append(i)
+
         reported: set[str] = set()
         for start in structs:
+            # A struct already in a reported cycle can't report again.
+            if start not in cyclic or start in reported:
+                continue
             stack = [(start, [start])]
             visited: set[str] = set()
             while stack:
@@ -440,7 +473,7 @@ class Checker:
                                     structs[start].node.span,
                                 )
                                 reported.update(path)
-                        elif inner not in visited:
+                        elif inner not in visited and inner in cyclic:
                             visited.add(inner)
                             stack.append((inner, [*path, inner]))
 
