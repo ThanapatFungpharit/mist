@@ -1,10 +1,14 @@
-"""Long left-associative chains, such as ``x + x + … + x`` (GRAMMAR.md D16).
+"""Long chains (GRAMMAR.md D16): left-associative operators, such as
+``x + x + … + x``, and postfix links, such as ``a.f.f.….v`` or ``x[0][0]…``.
 
 A chain is one nesting level however long it is, so the parser accepts any
-length. The checker, the flow analysis and lowering walk a chain without
-recursing down it, and SSA construction reads a variable back through any
-number of blocks, such as an `and` chain's: these programs used to exhaust
-Python's recursion limit at a few hundred terms.
+length. The checker, the flow analysis, lowering and the S-expression printer
+walk a chain without recursing down it, and SSA construction reads a variable
+back through any number of blocks, such as an `and` chain's: these programs
+used to exhaust Python's recursion limit at a few hundred terms. A valid field
+chain is as long as its structs nest, so those nest as deep as declared.
+Optimizing a long `and` or `or` chain takes time about linear in its length
+(OPTIMIZE.md O9): the longest chains here took minutes before.
 """
 
 import pytest
@@ -15,6 +19,8 @@ from mist.compiler import compile_program
 from mist.ir import lower_source
 from mist.ir.interp import run
 from mist.semantics import check_source
+from mist.syntax import parse
+from mist.syntax.printer import sexpr
 
 LENGTHS = (300, 1_000, 3_000, 10_000)
 SHORTER = (300, 1_000, 5_000)
@@ -166,3 +172,209 @@ def test_chain_compiles(n: int, folds: bool) -> None:
     assert "".join(emulated(program, output.text).printed) == (
         f"{value * n}{value - n}"
     )
+
+
+# Postfix chains: fields, indices and method calls.
+
+
+def structs(n: int) -> str:
+    """Structs ``S0`` … ``Sn``, each the field ``f`` of the one before; the
+    last holds ``v: number``."""
+    decls = [f"struct S{i} {{ f: S{i + 1} }}" for i in range(n)]
+    return "\n".join([*decls, f"struct S{n} {{ v: number }}"]) + "\n"
+
+
+def nested(n: int, value: str = "@time") -> str:
+    """``structs(n)`` and a mutable ``a0: S0``, built from the inside out."""
+    lets = [f"let a{n} = S{n} {{ v: {value} }};"]
+    lets += [f"let mut a{i} = S{i} {{ f: a{i + 1} }};" for i in range(n - 1, -1, -1)]
+    return structs(n) + "\n".join(lets) + "\n"
+
+
+@pytest.mark.parametrize("n", SHORTER)
+def test_field_chain(n: int) -> None:
+    # Read, assign, compound-assign and borrow through the chain, directly
+    # and through references.
+    v = f"a0{'.f' * n}.v"
+    source = nested(n, "2") + (
+        f"print({v});\n{v} = 10;\nprint({v});\n{v} += 5;\nprint({v});\n"
+        "func bump(x: &mut number) { *x += 100; }\n"
+        f"bump(&mut {v});\nprint({v});\n"
+        f"func get(s: &S0) -> number {{ return s{'.f' * n}.v; }}\n"
+        "print(get(&a0));\n"
+        f"func double(s: &mut S0) {{ s{'.f' * n}.v *= 2; }}\n"
+        f"double(&mut a0);\nprint({v});"
+    )
+    assert printed(source) == ["2", "10", "15", "115", "115", "230"]
+
+
+@pytest.mark.parametrize("n", (300, 1_000))
+def test_field_chain_compiles(n: int) -> None:
+    # The whole pipeline, in the emulator, where @time is 1.
+    v = f"a0{'.f' * n}.v"
+    program, output = compile_program(
+        nested(n) + f"print({v});\n{v} += 5;\nprint({v});"
+    )
+    assert "".join(emulated(program, output.text).printed) == "16"
+
+
+@pytest.mark.parametrize("n", (300, 1_000))
+def test_mixed_postfix_chain(n: int) -> None:
+    # Indices at both ends of a field chain, one of them computed at run
+    # time, and a field halfway down.
+    half = n // 2
+    decls = [
+        f"struct S{i} {{ f: S{i + 1}" + (", g: number }" if i == half else " }")
+        for i in range(n)
+    ]
+    decls.append(f"struct S{n} {{ v: number, w: Array<number, 3> }}")
+    lets = []
+    for name, v, w in (("a", "@time", "[1, 2, 3]"), ("c", "5", "[4, 5, 6]")):
+        lets.append(f"let {name}{n} = S{n} {{ v: {v}, w: {w} }};")
+        lets += [
+            f"let {name}{i} = S{i} {{ f: {name}{i + 1}"
+            + (f", g: {i} }};" if i == half else " };")
+            for i in range(n - 1, -1, -1)
+        ]
+    fs = ".f" * n
+    source = "\n".join(
+        [
+            *decls,
+            *lets,
+            "let mut arr = [a0, c0];",
+            f"print(arr[1]{fs}.v);",
+            f"arr[1]{fs}.w[2] += 10;",
+            f"print(arr[1]{fs}.w[2]);",
+            f"print(arr[0]{fs}.w[2]);",
+            f"print(arr[1]{'.f' * half}.g);",
+            "func bump(x: &mut number) { *x += 100; }",
+            f"bump(&mut arr[0]{fs}.v);",
+            f"print(arr[0]{fs}.v);",
+            "let i = floor(@time % 2);",
+            f"print(arr[i]{fs}.w[i]);",
+        ]
+    )
+    expected = ["5", "16", "3", str(half), "101", "5"]
+    assert printed(source) == expected
+    program, output = compile_program(source)
+    assert emulated(program, output.text).printed == expected
+
+
+@pytest.mark.parametrize("n", LENGTHS)
+def test_postfix_chain_errors(n: int) -> None:
+    # The first link that fails is reported, and none above it (S15).
+    assert errors("let x = 3;\nprint(x" + ".a" * n + ");") == [
+        ("a number has no fields", 17, 20)
+    ]
+    assert errors("let x = 3;\nprint(x" + "[0]" * n + ");") == [
+        ("cannot index a number", 17, 21)
+    ]
+    assert errors("let x = 3;\nprint(x" + ".m()" * n + ");") == [
+        ("only named functions can be called", 17, 20)
+    ]
+    # But every index is checked, at its own span.
+    assert errors("let x = [1];\nprint(x" + "[true]" * n + ");") == [
+        ("cannot index a number", 19, 32),
+        *(
+            ("an index must be a number, found a bool", 21 + 6 * k, 25 + 6 * k)
+            for k in range(n)
+        ),
+    ]
+
+
+@pytest.mark.parametrize("n", (300, 3_000))
+def test_postfix_place_errors(n: int) -> None:
+    v = ".f" * n + ".v"
+    source = nested(n) + f"func copy(s: S0) -> S0 {{ return s; }}\ncopy(a0){v} = 1;"
+    start = source.index("copy(a0)")
+    assert errors(source) == [
+        ("cannot assign to a part of a temporary value", start, start + 8 + len(v))
+    ]
+    source = nested(n) + f"func set(s: &S0) {{ s{v} = 1; }}"
+    start = source.rindex("s.f")
+    assert errors(source) == [
+        (
+            "cannot write through a shared reference '&'; the parameter must be '&mut'",
+            start,
+            start + 1 + len(v),
+        )
+    ]
+    source = nested(n) + f"let b = a0;\nb{v} += 1;"
+    start = source.rindex("b.f")
+    assert errors(source) == [
+        (
+            "cannot assign to immutable variable 'b' (declare it with 'let mut')",
+            start,
+            start + 1 + len(v),
+        )
+    ]
+
+
+@pytest.mark.parametrize("n", (300, 3_000))
+def test_postfix_chain_flow(n: int) -> None:
+    # A struct can't be moved out of a field however deep (S12), and a
+    # chain on an unassigned variable reads it (S10).
+    source = nested(n) + f"let s = a0{'.f' * n};"
+    start = source.rindex("a0")
+    assert errors(source) == [
+        (
+            "cannot move a field out of a struct; pass it by reference instead",
+            start,
+            start + 2 + 2 * n,
+        )
+    ]
+    source = structs(n) + f"let a: S0;\nprint(a{'.f' * n}.v);"
+    start = source.rindex("a.f")
+    assert errors(source) == [
+        ("variable 'a' is used before it is assigned", start, start + 1)
+    ]
+
+
+@pytest.mark.parametrize("n", (300, 3_000))
+def test_long_struct_cycles(n: int) -> None:
+    # Each cycle is reported once, at its first struct, and a long
+    # chain of structs leading into a cycle reports nothing more.
+    source = "\n".join(f"struct S{i} {{ f: S{(i + 1) % n} }}" for i in range(n))
+    cycle = " -> ".join(f"S{i}" for i in [*range(n), 0])
+    assert errors(source) == [
+        (f"struct 'S0' contains itself ({cycle})", 0, source.index("\n"))
+    ]
+    source = (
+        structs(n).replace(f"struct S{n} {{ v: number }}", f"struct S{n} {{ c: C0 }}")
+        + "struct C0 { d: C1 }\nstruct C1 { d: C0 }"
+    )
+    start = source.index("struct C0")
+    assert errors(source) == [
+        ("struct 'C0' contains itself (C0 -> C1 -> C0)", start, start + 19)
+    ]
+
+
+@pytest.mark.parametrize("n", LENGTHS)
+def test_printed_chains(n: int) -> None:
+    # The S-expression printer walks chains in a loop too.
+    (stmt,) = parse(f"x{' + x' * (n - 1)};").body
+    assert sexpr(stmt) == "(expr " + "(+ " * (n - 1) + "x" + " x)" * (n - 1) + ")"
+    (stmt,) = parse(f"a{'.b[0].c()' * n};").body
+    assert sexpr(stmt) == (
+        "(expr " + "(call (. (index (. " * n + "a" + " b) 0) c))" * n + ")"
+    )
+    (stmt,) = parse(f"f(1){'(x - 1)' * n};").body
+    assert sexpr(stmt) == "(expr " + "(call " * (n + 1) + "f 1)" + " (- x 1))" * n + ")"
+
+
+@pytest.mark.parametrize(
+    ("op", "term", "printed"), [("and", "t", "1"), ("or", "f", "0")]
+)
+def test_long_logical_chain_compiles(op: str, term: str, printed: str) -> None:
+    # Threading a long `and` or `or` chain moves an edge per term. Each used
+    # to rebuild the dominator tree, quadratic in a chain's join, so this
+    # took minutes; it now takes seconds (OPTIMIZE.md O9).
+    n = 3_000
+    source = (
+        "let t = @time >= 0;\nlet f = not t;\n"
+        f"print({chain(n, op, term)});\n"
+        f"if {chain(n, op, term)} {op} f then {{ print(1); }} else {{ print(2); }}"
+    )
+    program, output = compile_program(source)
+    # MLOG prints a bool as 1 or 0. Both conditions are false.
+    assert "".join(emulated(program, output.text).printed) == printed + "2"

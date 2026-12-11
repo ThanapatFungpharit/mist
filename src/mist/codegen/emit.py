@@ -81,7 +81,7 @@ from mist.ir.nodes import (
     Value,
 )
 from mist.numbers import Number
-from mist.opt.cfg import _known
+from mist.opt.cfg import Conditions, _known
 from mist.opt.dom import Dominators, loops
 from mist.opt.freq import Probabilities, program_frequencies, solve
 from mist.opt.ranges import constant_range
@@ -615,6 +615,7 @@ class _Emitter:
         }
         dom = Dominators(f)
         self.dom = dom
+        self.conditions = Conditions(dom)
         order = dom.rpo
         depth = {b: 0 for b in order}
         found = loops(dom)
@@ -835,7 +836,7 @@ class _Emitter:
                 u.cmp, passed.get(u.left, u.left), passed.get(u.right, u.right)
             )
         else:
-            holds = _known(self.current, e, u, self.dom, self.preds)
+            holds = _known(self.current, e, u, self.conditions, self.preds)
         if holds is None:
             return target
         side = u.then if holds else u.otherwise

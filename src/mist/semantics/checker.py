@@ -220,6 +220,17 @@ def _constant_index(expr: ast.Expr) -> int | float | None:
     return None
 
 
+def _postfix_operand(expr: ast.Expr) -> ast.Expr | None:
+    """The operand of a field access, an index or a method call: the next
+    link down a postfix chain such as ``a.b[0].c()``. ``None`` for any
+    other expression."""
+    if isinstance(expr, (ast.FieldAccess, ast.Index)):
+        return expr.target
+    if isinstance(expr, ast.Call) and isinstance(expr.callee, ast.FieldAccess):
+        return expr.callee.target
+    return None
+
+
 @dataclass(frozen=True)
 class _Place:
     """A borrowed place, for overlap checks (SEMANTICS.md §7.2)."""
@@ -421,8 +432,41 @@ class Checker:
                 return contained(t.element)
             return []
 
+        # Peel off the structs that contain no struct still left, and those
+        # that no struct still left contains: they are on no cycle, so neither
+        # searching from them nor through them can report anything. Without
+        # this, a long chain of structs, each a field of the one before, costs
+        # a search from every struct (GRAMMAR.md D16).
+        contents: dict[str, list[str]] = {}
+        users: dict[str, list[str]] = {name: [] for name in structs}
+        for name, info in structs.items():
+            found = [i for t in info.fields.values() for i in contained(t)]
+            contents[name] = [i for i in found if i in structs]
+            for i in contents[name]:
+                users[i].append(name)
+        outs = {name: len(contents[name]) for name in structs}
+        ins = {name: len(users[name]) for name in structs}
+        cyclic = set(structs)
+        ready = [name for name in structs if outs[name] == 0 or ins[name] == 0]
+        while ready:
+            name = ready.pop()
+            if name not in cyclic:
+                continue
+            cyclic.discard(name)
+            for user in users[name]:
+                outs[user] -= 1
+                if outs[user] == 0:
+                    ready.append(user)
+            for i in contents[name]:
+                ins[i] -= 1
+                if ins[i] == 0:
+                    ready.append(i)
+
         reported: set[str] = set()
         for start in structs:
+            # A struct already in a reported cycle can't report again.
+            if start not in cyclic or start in reported:
+                continue
             stack = [(start, [start])]
             visited: set[str] = set()
             while stack:
@@ -440,7 +484,7 @@ class Checker:
                                     structs[start].node.span,
                                 )
                                 reported.update(path)
-                        elif inner not in visited:
+                        elif inner not in visited and inner in cyclic:
                             visited.add(inner)
                             stack.append((inner, [*path, inner]))
 
@@ -921,37 +965,42 @@ class Checker:
                     inner.mutable,
                     _SHARED_WRITE,
                 )
-            case ast.FieldAccess(target=target, name=name):
-                base, mutable, reason = self._place_base(target)
-                return (
-                    self._record(expr, self._field_type(base, name, expr.span)),
-                    mutable,
-                    reason,
-                )
-            case ast.Index(target=target, index=index):
-                base, mutable, reason = self._place_base(target)
-                return (
-                    self._record(expr, self._index_type(base, index, expr.span)),
-                    mutable,
-                    reason,
-                )
+            case ast.FieldAccess() | ast.Index():
+                return self._place_chain(expr)
         self.error(
             "expected a place: a variable, '*expr', a field or an index", expr.span
         )
         self._expr(expr)
         return ERROR, True, ""
 
-    def _place_base(self, target: ast.Expr) -> tuple[Type, bool, str]:
-        """The base of a field or index place, looking through references (S7)."""
-        if not isinstance(
-            target, (ast.Name, ast.Unary, ast.FieldAccess, ast.Index)
-        ) or (isinstance(target, ast.Unary) and target.op is not UnaryOp.DEREF):
-            t = self._value(target)
-            return t, False, "cannot assign to a part of a temporary value"
-        t, mutable, reason = self._place_info(target)
-        if isinstance(t, RefType):
-            reason = _SHARED_WRITE
-            return t.inner, t.mutable, reason
+    def _place_chain(self, expr: ast.FieldAccess | ast.Index) -> tuple[Type, bool, str]:
+        """A field or index place, and the chain of them under it, such as
+        ``a.b[i].c``, without recursing down the chain (GRAMMAR.md D16).
+        Each link looks through a reference to the place it is part of (S7).
+        A chain on a temporary value is not mutable."""
+        spine: list[ast.FieldAccess | ast.Index] = [expr]
+        while isinstance(link := spine[-1].target, (ast.FieldAccess, ast.Index)):
+            spine.append(link)
+        base = spine[-1].target
+        if isinstance(base, ast.Name) or (
+            isinstance(base, ast.Unary) and base.op is UnaryOp.DEREF
+        ):
+            t, mutable, reason = self._place_info(base)
+            through = True
+        else:
+            t = self._value(base)
+            mutable, reason = False, "cannot assign to a part of a temporary value"
+            through = False
+        for link in reversed(spine):
+            if through and isinstance(t, RefType):
+                mutable, reason = t.mutable, _SHARED_WRITE
+                t = t.inner
+            through = True
+            if isinstance(link, ast.FieldAccess):
+                t = self._field_type(t, link.name, link.span)
+            else:
+                t = self._index_type(t, link.index, link.span)
+            self._record(link, t)
         return t, mutable, reason
 
     # Expressions (§3).
@@ -1062,18 +1111,10 @@ class Checker:
                 return self._unary(expr)
             case ast.Binary():
                 return self._binary(expr)
+            case ast.Call(callee=ast.FieldAccess()) | ast.FieldAccess() | ast.Index():
+                return self._postfix(expr)
             case ast.Call():
                 return self._call(expr)
-            case ast.FieldAccess(target=target, name=name):
-                base = self._expr(target)
-                if isinstance(base, RefType):
-                    base = base.inner
-                return self._field_type(base, name, expr.span)
-            case ast.Index(target=target, index=index):
-                base = self._expr(target)
-                if isinstance(base, RefType):
-                    base = base.inner
-                return self._index_type(base, index, expr.span)
             case ast.Block():
                 return self._block(expr)
             case ast.If():
@@ -1380,24 +1421,57 @@ class Checker:
         self._expr(arg)
         return ERROR
 
+    def _postfix(self, expr: ast.Expr) -> Type:
+        """A field access, an index or a method call, and the chain of them
+        under it, such as ``a.b[0].c.d()``, without recursing down the chain
+        (GRAMMAR.md D16). The innermost operand is checked first, then each
+        link outwards, as recursion would; every link but ``expr`` itself
+        has its type recorded here, ``expr``'s by ``_expr``."""
+        spine = [expr]
+        while (link := _postfix_operand(spine[-1])) is not None and (
+            _postfix_operand(link) is not None
+        ):
+            spine.append(link)
+        operand = _postfix_operand(spine[-1])
+        assert operand is not None
+        t = self._expr(operand)
+        for link in reversed(spine[1:]):
+            t = self._record(link, self._postfix_link(link, t))
+        return self._postfix_link(expr, t)
+
+    def _postfix_link(self, expr: ast.Expr, operand: Type) -> Type:
+        """One link of a postfix chain, whose operand has type ``operand``."""
+        if isinstance(expr, ast.Call):
+            assert isinstance(expr.callee, ast.FieldAccess)
+            return self._method_call(expr, self._as_value(expr.callee.target, operand))
+        if isinstance(operand, RefType):
+            operand = operand.inner
+        if isinstance(expr, ast.FieldAccess):
+            return self._field_type(operand, expr.name, expr.span)
+        assert isinstance(expr, ast.Index)
+        return self._index_type(operand, expr.index, expr.span)
+
+    def _method_call(self, expr: ast.Call, receiver: Type) -> Type:
+        """``r.m(…)``, its receiver ``r`` already checked as a value."""
+        callee = expr.callee
+        assert isinstance(callee, ast.FieldAccess)
+        op = METHODS.get((receiver, callee.name))
+        if op is None:
+            if receiver in (BUILDING, UNIT_REF):
+                self.error(f"{_a(receiver)} has no method '{callee.name}'", callee.span)
+            elif not is_lenient(receiver):
+                self.error("only named functions can be called", callee.span)
+            for arg in expr.args:
+                self._expr(arg)
+            return ERROR
+        if op.binds:
+            self._controlled(callee.target, op)
+        return self._operation(expr, op, receiver)
+
     def _call(self, expr: ast.Call) -> Type:
         callee = expr.callee
         if isinstance(callee, ast.FieldAccess):
-            receiver = self._value(callee.target)
-            op = METHODS.get((receiver, callee.name))
-            if op is None:
-                if receiver in (BUILDING, UNIT_REF):
-                    self.error(
-                        f"{_a(receiver)} has no method '{callee.name}'", callee.span
-                    )
-                elif not is_lenient(receiver):
-                    self.error("only named functions can be called", callee.span)
-                for arg in expr.args:
-                    self._expr(arg)
-                return ERROR
-            if op.binds:
-                self._controlled(callee.target, op)
-            return self._operation(expr, op, receiver)
+            return self._method_call(expr, self._value(callee.target))
         if (
             isinstance(callee, ast.Name)
             and callee.name in FUNCTIONS
