@@ -12,6 +12,7 @@ bindings, by node identity) and only runs on programs without errors.
 from __future__ import annotations
 
 import math
+from collections.abc import Generator
 from dataclasses import dataclass, field
 from itertools import repeat
 
@@ -69,6 +70,11 @@ from mist.syntax.ast import AssignOp, BinaryOp, UnaryOp
 
 _FIXED_BUILTINS = frozenset({"this", "thisx", "thisy", "ipt"})
 """Built-in variables that don't change while a processor runs."""
+
+
+_Reads = Generator[tuple[object, Block], Operand, Operand]
+"""A step of SSA construction: yields each ``(variable, block)`` it reads,
+is sent the value read, and returns its result (``_Lowerer._run``)."""
 
 
 def is_fixed(symbol: Symbol) -> bool:
@@ -276,7 +282,7 @@ class _Lowerer:
         i = 0
         while i < len(pending):
             var, param = pending[i]
-            self.add_param_args(block, var, param)
+            self._run(self.add_param_args(block, var, param))
             i += 1
         pending.clear()
 
@@ -301,7 +307,7 @@ class _Lowerer:
         defs = self.b.defs.setdefault(var, {})
         if block in defs:
             return defs[block]
-        return self.read_var_recursive(var, block)
+        return self._run(self.read_var_before(var, block))
 
     def new_param(self, block: Block, var: object) -> Value:
         param = Value(self.b.var_types[var], self.b.var_hints.get(var, ""))
@@ -309,30 +315,72 @@ class _Lowerer:
         self.b.param_vars[param] = var
         return param
 
-    def read_var_recursive(self, var: object, block: Block) -> Operand:
+    # SSA construction reads a variable back through the blocks before it,
+    # one block per step, so a long chain of blocks, from a long `and` chain
+    # or many `if`s in a row, would exhaust Python's recursion. Each step is
+    # a generator that yields the read it needs, and `_run` keeps the steps
+    # on a stack of its own: the same reads, in the same order.
+
+    def read_var_before(self, var: object, block: Block) -> _Reads:
+        """Read ``var`` in ``block``, which doesn't define it. Yields
+        ``(var, pred)`` for each read of a predecessor, sent its value."""
         value: Operand
         preds = self.b.preds[block]
         if block not in self.b.sealed:
             value = self.new_param(block, var)
             self.b.incomplete[block].append((var, value))
         elif len(preds) == 1:
-            value = self.read_var(var, preds[0])
+            value = yield var, preds[0]
         elif not preds:
             value = Undef(self.b.var_types[var])
         else:
             value = self.new_param(block, var)
             self.write_var(var, value, block)
-            self.add_param_args(block, var, value)
+            yield from self.add_param_args(block, var, value)
         self.write_var(var, value, block)
         return value
 
-    def add_param_args(self, block: Block, var: object, param: Value) -> None:
+    def add_param_args(self, block: Block, var: object, param: Value) -> _Reads:
         for pred in list(self.b.preds[block]):
             assert pred.terminator is not None
-            value = self.read_var(var, pred)
+            value = yield var, pred
             for edge in pred.terminator.edges():
                 if edge.target is block:
                     self.b.edge_args[edge][param] = value
+        return param
+
+    def _run(self, step: _Reads) -> Operand:
+        """Run a step of SSA construction and every read it needs, each to
+        the end before the step that needed it goes on, as calls would."""
+        stack = [step]
+        try:
+            var, block = next(step)
+        except StopIteration as done:
+            result: Operand = done.value
+            return result
+        value: Operand
+        while True:
+            # `stack[-1]` needs `var` in `block`.
+            defs = self.b.defs.setdefault(var, {})
+            if block in defs:
+                value = defs[block]
+            else:
+                inner = self.read_var_before(var, block)
+                try:
+                    var, block = next(inner)
+                    stack.append(inner)
+                    continue
+                except StopIteration as done:
+                    value = done.value
+            while True:
+                try:
+                    var, block = stack[-1].send(value)
+                    break
+                except StopIteration as done:
+                    stack.pop()
+                    value = done.value
+                    if not stack:
+                        return value
 
     # Functions.
 
@@ -635,7 +683,10 @@ class _Lowerer:
     # Expressions.
 
     def scalar(self, expr: ast.Expr) -> Operand:
-        items = self.expr(expr)
+        return self.as_scalar(expr, self.expr(expr))
+
+    def as_scalar(self, expr: ast.Expr, items: list[Item]) -> Operand:
+        """The one scalar of ``expr``, lowered to ``items``."""
         if not items:
             # Code after something that never finishes.
             return Undef(self.type_of(expr))
@@ -646,7 +697,10 @@ class _Lowerer:
     def expr(self, expr: ast.Expr) -> list[Item]:
         if self.b.block is None:
             return self.undef(self.type_of(expr))
-        items = self.expr_inner(expr)
+        return self.finished(expr, self.expr_inner(expr))
+
+    def finished(self, expr: ast.Expr, items: list[Item]) -> list[Item]:
+        """``items``, just lowered from ``expr``, as its value."""
         if not self.b.reachable():
             # The expression never finishes, so its value is never used.
             return self.undef(self.type_of(expr))
@@ -706,13 +760,10 @@ class _Lowerer:
                 if op is UnaryOp.NOT:
                     return [self.op(OpKind.NOT, BOOL, x)]
                 raise LoweringError(f"a borrow outside a call argument: {op}")
-            case ast.Binary(op=op, left=left, right=right):
+            case ast.Binary(op=op):
                 if op in (BinaryOp.AND, BinaryOp.OR):
                     return self.bool_value(expr)
-                a = self.scalar(left)
-                b = self.scalar(right)
-                kind = _BINARY[op]
-                return [self.op(kind, self.type_of(expr), a, b)]
+                return [self.binary(expr)]
             case ast.Call():
                 return self.call(expr)
             case ast.Block(statements=statements, tail=tail):
@@ -738,6 +789,28 @@ class _Lowerer:
                 self.for_loop(expr)
                 return []
         raise AssertionError(f"unknown expression {expr!r}")
+
+    def binary(self, expr: ast.Binary) -> Value:
+        """An operator that computes a value, and the left-associative chain
+        of them under it, such as ``a + b + c + …``, without recursing down
+        the chain (GRAMMAR.md D16). Each node is lowered as ``scalar`` would
+        lower it, in the same order. The chain stops at ``and`` and ``or``,
+        which branch (``cond``)."""
+        spine = [expr]
+        while isinstance(left := spine[-1].left, ast.Binary) and left.op not in (
+            BinaryOp.AND,
+            BinaryOp.OR,
+        ):
+            spine.append(left)
+        # Nothing is lowered on the way down, so the block that `expr`
+        # found open is still open at each node below it.
+        a = self.scalar(spine[-1].left)
+        for node in reversed(spine[1:]):
+            v = self.op(
+                _BINARY[node.op], self.type_of(node), a, self.scalar(node.right)
+            )
+            a = self.as_scalar(node, self.finished(node, [v]))
+        return self.op(_BINARY[expr.op], self.type_of(expr), a, self.scalar(expr.right))
 
     def op(self, kind: OpKind, t: Type, *args: Operand) -> Value:
         v = Value(t)
@@ -765,21 +838,29 @@ class _Lowerer:
         """Branch to ``then`` if ``expr`` is true, else to ``otherwise``."""
         if self.b.block is None:
             return
+        # A left-associative chain of `and` and `or`, such as `a and b and
+        # c …`, is lowered without recursing down it (GRAMMAR.md D16). On the
+        # way down, each operator makes the block where its right operand is
+        # tested: `a and b` tests `b` once `a` is true, `a or b` once `a` is
+        # false. Then each right operand is tested, innermost first.
+        rights: list[tuple[Block, ast.Expr, Block, Block]] = []
+        while isinstance(expr, ast.Binary) and expr.op in (BinaryOp.AND, BinaryOp.OR):
+            mid = self.new_block()
+            rights.append((mid, expr.right, then, otherwise))
+            if expr.op is BinaryOp.AND:
+                then = mid
+            else:
+                otherwise = mid
+            expr = expr.left
+        self.cond_operand(expr, then, otherwise)
+        for mid, right, right_then, right_otherwise in reversed(rights):
+            self.seal(mid)
+            self.b.block = mid
+            self.cond(right, right_then, right_otherwise)
+
+    def cond_operand(self, expr: ast.Expr, then: Block, otherwise: Block) -> None:
+        """``cond`` for an expression that is not ``and`` or ``or``."""
         match expr:
-            case ast.Binary(op=BinaryOp.AND, left=left, right=right):
-                mid = self.new_block()
-                self.cond(left, mid, otherwise)
-                self.seal(mid)
-                self.b.block = mid
-                self.cond(right, then, otherwise)
-                return
-            case ast.Binary(op=BinaryOp.OR, left=left, right=right):
-                mid = self.new_block()
-                self.cond(left, then, mid)
-                self.seal(mid)
-                self.b.block = mid
-                self.cond(right, then, otherwise)
-                return
             case ast.Unary(op=UnaryOp.NOT, operand=operand):
                 self.cond(operand, otherwise, then)
                 return

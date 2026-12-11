@@ -235,15 +235,22 @@ class _Flow:
             case ast.Unary(operand=operand):
                 # Borrows don't move (S12); other operators take copy types.
                 self.expr(operand)
-            case ast.Binary(op=op, left=left, right=right):
-                self.expr(left)
-                if op in (BinaryOp.AND, BinaryOp.OR):
-                    # The right operand may not run.
-                    before = _copy(self.state)
-                    self.expr(right)
-                    self.state = _join(before, self.state)
-                else:
-                    self.expr(right)
+            case ast.Binary():
+                # A left-associative chain, such as `a + b + c + …`, is
+                # visited without recursing down it (GRAMMAR.md D16): its
+                # leftmost operand first, then each right operand.
+                spine = [expr]
+                while isinstance(spine[-1].left, ast.Binary):
+                    spine.append(spine[-1].left)
+                self.expr(spine[-1].left)
+                for node in reversed(spine):
+                    if node.op in (BinaryOp.AND, BinaryOp.OR):
+                        # The right operand may not run.
+                        before = _copy(self.state)
+                        self.expr(node.right)
+                        self.state = _join(before, self.state)
+                    else:
+                        self.expr(node.right)
             case ast.Call(args=args):
                 for a in args:
                     self.expr(a, consume=True)

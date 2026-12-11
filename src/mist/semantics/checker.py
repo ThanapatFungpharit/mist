@@ -958,7 +958,10 @@ class Checker:
 
     def _value(self, expr: ast.Expr) -> Type:
         """Check an expression used as a value: references aren't values (S11)."""
-        t = self._expr(expr)
+        return self._as_value(expr, self._expr(expr))
+
+    def _as_value(self, expr: ast.Expr, t: Type) -> Type:
+        """``expr``, already checked to be of type ``t``, used as a value."""
         if isinstance(t, RefType):
             self.error(
                 "a reference can only be dereferenced or passed to a call",
@@ -1199,13 +1202,29 @@ class Checker:
         return expected
 
     def _binary(self, expr: ast.Binary) -> Type:
+        """Check a binary operator and the left-associative chain under it,
+        such as ``a + b + c + …``, without recursing down the chain: a chain
+        is one nesting level however long it is (GRAMMAR.md D16). Each node
+        is checked as recursion would check it, in the same order."""
+        spine = [expr]
+        while isinstance(spine[-1].left, ast.Binary):
+            spine.append(spine[-1].left)
+        for node in spine:
+            # `..` reports before its operands are checked.
+            if node.op is BinaryOp.RANGE:
+                self.error("'..' is only allowed in a 'for' header", node.span)
+        left = self._value(spine[-1].left)
+        for node in reversed(spine[1:]):
+            t = self._record(node, self._binary_node(node, left))
+            left = self._as_value(node, t)
+        return self._binary_node(expr, left)
+
+    def _binary_node(self, expr: ast.Binary, left: Type) -> Type:
+        """Check a binary operator whose left operand has type ``left``."""
         op = expr.op
         if op is BinaryOp.RANGE:
-            self.error("'..' is only allowed in a 'for' header", expr.span)
-            self._value(expr.left)
             self._value(expr.right)
             return ERROR
-        left = self._value(expr.left)
         right = self._value(expr.right)
         if op in _ARITHMETIC or op in _ORDERING:
             for t, side in ((left, expr.left), (right, expr.right)):
