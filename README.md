@@ -142,7 +142,7 @@ let label = match classify(0.6) {
 };
 ```
 
-Everything is an expression, statements end with `;`, and `if`, `while` and `for` use `then` or `do` before their block. [`examples/9_tour.mist`](examples/9_tour.mist) uses every feature of the language in one program.
+Everything is an expression, statements end with `;`, and `if`, `while` and `for` use `then` or `do` before their block. [`examples/09_tour.mist`](examples/09_tour.mist) uses every feature of the language in one program.
 
 A program can also run on several processors. `#[parallel(logic = 4)]` at the top of a file gives it helper processors, and the compiler moves heavy functions to them so they run at the same time as the main program. [`examples/10_helper_processors.mist`](examples/10_helper_processors.mist) runs four workloads this way, one file per processor.
 
@@ -154,9 +154,9 @@ You need [uv](https://docs.astral.sh/uv/). It fetches Python 3.14 for you, and M
 
 ```sh
 git clone https://github.com/ThanapatFungpharit/mist.git && cd mist
-uv run mist examples/2_reactor_safety.mist            # MLOG on stdout
-uv run mist examples/2_reactor_safety.mist -o out.mlog
-uv run mist examples/8_primes.mist --report           # how many lines, where they went
+uv run mist examples/02_reactor_safety.mist            # MLOG on stdout
+uv run mist examples/02_reactor_safety.mist -o out.mlog
+uv run mist examples/08_primes.mist --report           # how many lines, where they went
 ```
 
 Copy the MLOG, open a processor in the game, use **Import from clipboard**, and link the blocks the program names (`reactor1`, `message1`, …). Useful flags:
@@ -174,15 +174,15 @@ Copy the MLOG, open a processor in the game, use **Import from clipboard**, and 
 
 | Program | What it does |
 |---|---|
-| [`1_formation`](examples/1_formation.mist) | Every poly circles the processor on a turning ring |
-| [`2_reactor_safety`](examples/2_reactor_safety.mist) | Shuts a thorium reactor down when its coolant runs low |
-| [`3_reactors_safety`](examples/3_reactors_safety.mist) | The same for every linked reactor |
-| [`4_repair_patrol`](examples/4_repair_patrol.mist) | A poly patrols a building and heals anything damaged nearby |
-| [`5_drone_mining`](examples/5_drone_mining.mist) | A poly mines the nearest ore and unloads into a container |
-| [`6_item_transport`](examples/6_item_transport.mist) | A poly ferries items from the core to a container |
-| [`7_conveyor_upgrade`](examples/7_conveyor_upgrade.mist) | A poly replaces copper conveyors with titanium ones |
-| [`8_primes`](examples/8_primes.mist) | Sums the primes below 5,000 with a sieve |
-| [`9_tour`](examples/9_tour.mist) | A tour of every language feature |
+| [`01_formation`](examples/01_formation.mist) | Every poly circles the processor on a turning ring |
+| [`02_reactor_safety`](examples/02_reactor_safety.mist) | Shuts a thorium reactor down when its coolant runs low |
+| [`03_reactors_safety`](examples/03_reactors_safety.mist) | The same for every linked reactor |
+| [`04_repair_patrol`](examples/04_repair_patrol.mist) | A poly patrols a building and heals anything damaged nearby |
+| [`05_drone_mining`](examples/05_drone_mining.mist) | A poly mines the nearest ore and unloads into a container |
+| [`06_item_transport`](examples/06_item_transport.mist) | A poly ferries items from the core to a container |
+| [`07_conveyor_upgrade`](examples/07_conveyor_upgrade.mist) | A poly replaces copper conveyors with titanium ones |
+| [`08_primes`](examples/08_primes.mist) | Sums the primes below 5,000 with a sieve |
+| [`09_tour`](examples/09_tour.mist) | A tour of every language feature |
 | [`10_helper_processors`](examples/10_helper_processors.mist) | Four workloads on four processors: `#[parallel]` moves the heavy functions to helpers |
 
 [`examples/README.md`](examples/README.md) lists which blocks each one links.

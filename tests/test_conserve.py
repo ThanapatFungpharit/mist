@@ -38,7 +38,7 @@ SOURCES = sorted(
     ]
 )
 OPTIONS = {
-    "8_primes": CompileOptions(memory=("bank1",)),
+    "08_primes": CompileOptions(memory=("bank1",)),
     "fib": CompileOptions(stack="bank2"),
 }
 """The settings bench/bench.py compiles these with."""

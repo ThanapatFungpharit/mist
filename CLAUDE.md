@@ -9,7 +9,7 @@ uv run uvs check        # ruff check, ruff format --check, mypy (strict), pytest
 uv run uvs fix          # ruff --fix and ruff format on src/ and tests/
 uv run uvs test         # pytest -n auto: the full suite in parallel; serial is very slow
 uv run pytest tests/test_checker.py -k cascade   # one file or test
-uv run mist examples/8_primes.mist               # compile to MLOG on stdout (see --help)
+uv run mist examples/08_primes.mist               # compile to MLOG on stdout (see --help)
 uv run uvs build        # a wheel in dist/ compiled with mypyc (~4 min); development stays pure Python
 ```
 
