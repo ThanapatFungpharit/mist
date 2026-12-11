@@ -15,6 +15,8 @@ from mist.compiler import compile_program
 from mist.ir import lower_source
 from mist.ir.interp import run
 from mist.semantics import check_source
+from mist.syntax import parse
+from mist.syntax.printer import sexpr
 
 LENGTHS = (300, 1_000, 3_000, 10_000)
 SHORTER = (300, 1_000, 5_000)
@@ -166,3 +168,19 @@ def test_chain_compiles(n: int, folds: bool) -> None:
     assert "".join(emulated(program, output.text).printed) == (
         f"{value * n}{value - n}"
     )
+
+
+# Postfix chains: fields, indices and method calls.
+
+
+@pytest.mark.parametrize("n", LENGTHS)
+def test_printed_chains(n: int) -> None:
+    # The S-expression printer walks chains in a loop too.
+    (stmt,) = parse(f"x{' + x' * (n - 1)};").body
+    assert sexpr(stmt) == "(expr " + "(+ " * (n - 1) + "x" + " x)" * (n - 1) + ")"
+    (stmt,) = parse(f"a{'.b[0].c()' * n};").body
+    assert sexpr(stmt) == (
+        "(expr " + "(call (. (index (. " * n + "a" + " b) 0) c))" * n + ")"
+    )
+    (stmt,) = parse(f"f(1){'(x - 1)' * n};").body
+    assert sexpr(stmt) == "(expr " + "(call " * (n + 1) + "f 1)" + " (- x 1))" * n + ")"
