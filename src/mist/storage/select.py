@@ -16,7 +16,7 @@ that no ``elem`` is left:
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from mist.ir.interp import table_element
 from mist.ir.nodes import (
@@ -28,7 +28,9 @@ from mist.ir.nodes import (
     Branch,
     Call,
     Check,
+    Cmp,
     Const,
+    Copy,
     CopyArray,
     Elem,
     Function,
@@ -45,6 +47,7 @@ from mist.ir.nodes import (
     OpKind,
     Packed,
     Program,
+    Range,
     Return,
     Scalar,
     Slot,
@@ -54,6 +57,8 @@ from mist.ir.nodes import (
     Symbol,
     Table,
     TableName,
+    Text,
+    TextRead,
     Unreachable,
     Value,
 )
@@ -76,7 +81,7 @@ from mist.semantics.types import (
 from mist.storage.content import DEFAULT_VERSION, ContentTable, load
 from mist.storage.moves import eliminate_moves
 
-STRATEGIES = ("scalar", "memory", "keyed", "spanned", "table", "hybrid")
+STRATEGIES = ("scalar", "text", "memory", "keyed", "spanned", "table", "hybrid")
 TABLE_STRATEGIES = {
     "full": ("table",),
     "hybrid": ("hybrid",),
@@ -95,8 +100,39 @@ PER_WORD = 53
 """Bits packed in a number: below 2^53 a double holds every integer, and
 ``shl``, ``shr``, ``and``, ``or`` and ``not`` work on longs (LogicOp), so
 they are exact there."""
+CHARACTERS = 1 << 16
+"""A character's code is below this: ``read`` gives a Java ``char``."""
+TEXT_MAX = 4096
+"""The most elements a constant string holds (§5.8). The game takes 100 KB
+of code (``LogicBlock.maxByteLen``), and a character is written in up to six
+bytes: one such string leaves three quarters of it."""
+TEXT_TOTAL = 8192
+"""The most elements of all the program's constant strings, half the code
+the game takes: past it, an array has to live elsewhere."""
+DIVISORS = (1, 2, 4, 5, 8, 10, 16, 20, 25, 32, 50, 64, 100, 1000)
+"""What the fractions of a constant string may be divided by (§5.8)."""
 CAPACITY = {"cell": 64, "bank": 512}
 CONTENT_TYPE = {"item": ITEM, "liquid": LIQUID, "block": BLOCK, "unit": UNIT_TYPE}
+
+
+def _text(values: list[float]) -> Text | None:
+    """``values`` as characters: as they are, or with one operation after
+    the read, a subtraction or a division that gives each value back
+    exactly. ``None`` if neither does."""
+    low = min(values)
+    if all(v.is_integer() for v in values):
+        offset = 0 if low >= 0 and max(values) < CHARACTERS else -int(low)
+        if max(values) + offset >= CHARACTERS or abs(low) > 2.0**52:
+            return None
+        return Text(tuple(int(v) + offset for v in values), offset)
+    for d in DIVISORS:
+        codes = [round(v * d) for v in values]
+        if all(
+            0 <= c < CHARACTERS and c / d == v
+            for c, v in zip(codes, values, strict=True)
+        ):
+            return Text(tuple(codes), divisor=d)
+    return None
 
 
 class StorageError(Exception):
@@ -134,6 +170,9 @@ class Options:
     strip_mine: bool = True
     """Split counted loops over spanned and packed arrays at their parts'
     boundaries (§5.6)."""
+    split: bool = False
+    """Give small arrays a jump table at each access (§5.9). When the copies
+    don't fit, the compiler tries without."""
     memory_keeps_null: bool = True
     """Take memory to keep ``null`` and every other value: strings, content,
     units and buildings (STORAGE.md §8.4). Build 160, the target
@@ -188,6 +227,8 @@ class _Group:
     """Copies out of the group."""
     stored: list[Operand] = field(default_factory=list)
     copied_from: list[Array] = field(default_factory=list)
+    text: Text | None = None
+    """The constant string that could hold the group (§5.8)."""
 
     @property
     def element(self) -> Type:
@@ -490,6 +531,8 @@ def cost(group: _Group, strategy: str, keyed_room: int = 0) -> Cost:
 
     prefix = min(keyed_room, group.size) // 2 * 2 if strategy == "hybrid" else 0
     keyed_share = prefix / group.size if group.size else 0.0
+    if strategy == "text":
+        return _text_cost(group)
     for elem, weight in group.elems:
         dynamic = any(isinstance(x, Value) for x in elem.indices)
         if strategy == "scalar" or not dynamic:
@@ -535,6 +578,33 @@ def cost(group: _Group, strategy: str, keyed_room: int = 0) -> Cost:
         add(math.ceil(group.size / 6), 1)
         size += group.size - prefix
     return Cost(size, executed)
+
+
+FIRST_RUN = 4
+"""Steps a program with a constant string pays to guard the build and hold
+the string in a variable, on the first run (CODEGEN.md G9)."""
+
+
+def _text_cost(group: _Group) -> Cost:
+    """A constant string (§5.8): one read per element selected, and one
+    operation more for content, an offset or a divisor. Each is counted an
+    add dearer than that, as ``cost`` counts memory's, whose base is usually
+    0: what matters is how the two compare. The initialization is gone."""
+    size = executed = 0.0
+    extra = 2 if group.text is not None and _adjusted(group.text) else 1
+    for elem, weight in group.elems:
+        if not any(isinstance(x, Value) for x in elem.indices):
+            continue
+        trunc, linear = _dynamic_parts(elem)
+        n = trunc + linear + extra + 1
+        size += n
+        executed += n * weight
+    return Cost(size, executed + FIRST_RUN)
+
+
+def _adjusted(t: Text) -> bool:
+    """Whether a character needs an operation to become its element."""
+    return t.offset != 0 or t.divisor != 1 or t.category is not None
 
 
 FILL_LOOP = 1000
@@ -623,6 +693,16 @@ def _never_null(x: Operand) -> bool:
     return isinstance(x, Symbol) and x.type != NUMBER
 
 
+def _flat(e: Elem) -> int | None:
+    """The row-major index of constant indices, or ``None``."""
+    flat = 0
+    for x, size in zip(e.indices, e.array.dims, strict=True):
+        if not (isinstance(x, Const) and isinstance(x.value, (int, float))):
+            return None
+        flat = flat * size + math.trunc(x.value)
+    return flat
+
+
 class _Selector:
     def __init__(self, program: Program, options: Options):
         self.program = program
@@ -693,6 +773,9 @@ class _Selector:
         )
         if not constant:
             why["scalar"] = "it is indexed at run time"
+        g.text, reason = self.text(g)
+        if g.text is None:
+            why["text"] = reason
         if not (
             g.element in (NUMBER, BOOL)
             or isinstance(g.element, EnumType)
@@ -745,6 +828,56 @@ class _Selector:
                     else "full tables are experimental (--tables)"
                 )
         return why
+
+    def text(self, g: _Group) -> tuple[Text | None, str]:
+        """The constant string that holds ``g``, or ``None`` and why not
+        (§5.8). Every store gives an element the one constant it ever holds,
+        so a read sees it whenever it runs: the checker's definite
+        assignment (SEMANTICS.md S10) puts each read after the stores."""
+        if not self.options.memory_keeps_null:
+            return None, "read on a string needs build 160"
+        if g.copies or g.sources:
+            return None, "it is copied whole"
+        if g.size > TEXT_MAX:
+            return None, f"{g.size} elements make a string past {TEXT_MAX}"
+        stores = [(i, e) for i, e, _ in g.ops if isinstance(i, Store)]
+        written: dict[int, Operand] = {}
+        for i, e in stores:
+            k = _flat(e)
+            if k is None or not 0 <= k < g.size:
+                return None, "it is written at run time"
+            if not isinstance(i.value, (Const, Symbol)):
+                return None, "it holds values that aren't constant"
+            if written.setdefault(k, i.value) != i.value:
+                return None, "an element changes"
+        if not written:
+            return None, "nothing is stored in it"
+        codes = {k: self.character(v, g.element) for k, v in written.items()}
+        values = {k: v for k, v in codes.items() if v is not None}
+        if len(values) != len(codes):
+            return None, f"a character can't stand for each {g.element}"
+        # An element without a store is never read: optimization removed it.
+        some = next(iter(values.values()))
+        category = next((c for c, t in CONTENT_TYPE.items() if t == g.element), None)
+        found = _text([values.get(k, some) for k in range(g.size)])
+        if found is None:
+            return None, "its numbers don't fit characters"
+        return replace(found, category=category), ""
+
+    def character(self, x: Operand, t: Type) -> float | None:
+        """The number that stands for constant ``x`` in a string."""
+        if isinstance(x, Symbol):
+            for c, content in CONTENT_TYPE.items():
+                names = self.table.categories.get(c, ())
+                if t == content and x.type == content and x.name in names:
+                    return float(names.index(x.name))
+            return None
+        assert isinstance(x, Const)
+        if isinstance(t, EnumType):
+            return float(self.program.enums[t.name].index(str(x.value)))
+        if t == BOOL or t == NUMBER:
+            return float(x.value)
+        return None
 
     def fallback(self, g: _Group) -> bool:
         """Whether ``g``, which nothing else holds, takes a hybrid table by
@@ -811,6 +944,7 @@ class _Selector:
 
     def choose(self, groups: list[_Group]) -> dict[int, str]:
         chosen: dict[int, str] = {}
+        characters = 0
         for g in groups:
             if not g.accesses and not g.copies and not g.sources:
                 # Only bounds-checked: the elements are never read or
@@ -818,6 +952,8 @@ class _Selector:
                 chosen[id(g)] = "none"
                 continue
             why = self.eligible(g)
+            if "text" not in why and characters + g.size > TEXT_TOTAL:
+                why["text"] = f"the program's strings would pass {TEXT_TOTAL} elements"
             possible = [s for s in STRATEGIES if s not in why]
             packable = self.packable(g)
             forced = self.options.prefer in possible
@@ -848,6 +984,8 @@ class _Selector:
                 chosen[id(g)] = min(
                     possible, key=lambda s: (self.key(self.cost(g, s)), s in TABLES, s)
                 )
+            if chosen[id(g)] == "text":
+                characters += g.size
         return chosen
 
     def key(self, c: Cost) -> tuple[float, float]:
@@ -1002,6 +1140,9 @@ class _Selector:
                 assert name is not None
                 declared.add(name)
         for g in groups:
+            if chosen[id(g)] == "text":
+                assert g.text is not None
+                layouts[id(g)] = g.text
             for a in g.arrays:
                 a.layout = layouts.get(id(g))
         for g in packed:
@@ -1016,6 +1157,7 @@ class _Selector:
             frozenset(c for c, gs in members.items() if gs),
             tuple(spans),
             tuple((g.hint, g.size, self.words[id(g)][0].size) for g in packed),
+            tuple((g.hint, g.size) for g in groups if chosen[id(g)] == "text"),
             bool(spans)
             or any(chosen[id(g)] == "memory" and not self.plain(g) for g in groups),
         )
@@ -1163,6 +1305,33 @@ def _rewrite_elem(e: Elem, em: _Emitter, table: dict[str, tuple[str, ...]]) -> N
             raise AssertionError(f"array without a layout: {e.array.hint}")
 
 
+def _text_elem(e: Elem, em: _Emitter) -> Operand:
+    """The value of element ``e`` of an array in a constant string (§5.8),
+    read where the element is selected: it never changes."""
+    layout = e.array.layout
+    assert isinstance(layout, Text)
+    if e.checked:
+        em.checks(e.indices, e.array.dims)
+    index = em.linear(e.indices, e.array.dims, direct=True)
+    t = e.array.element
+    adjusted = _adjusted(layout)
+    raw = Value(NUMBER if adjusted else t, "char")
+    if raw.type == NUMBER:
+        # In range once the checks have passed.
+        raw.range = Range(min(layout.codes), max(layout.codes), True)
+    em.out.append(TextRead(raw, layout.codes, index))
+    if layout.category is not None:
+        c = Value(t, "content")
+        category = Const(layout.category, STR)
+        em.out.append(Mindustry([c], "lookup", [category, raw], _Effect.PURE))
+        return c
+    if not adjusted:
+        return raw
+    if layout.offset:
+        return _new(em, OpKind.SUB, raw, Const(layout.offset, NUMBER))
+    return _new(em, OpKind.DIV, raw, Const(layout.divisor, NUMBER))
+
+
 # Packed arrays (STORAGE.md §5.5): each access becomes word accesses.
 
 _Refs = dict[Value, tuple[Value, Operand]]
@@ -1308,6 +1477,8 @@ def _rewrite(program: Program, table: dict[str, tuple[str, ...]]) -> None:
         # Dominators first: a packed element reference is defined before
         # any block that uses it (GVN and LICM can move it to another).
         refs: _Refs = {}
+        texts: dict[Value, Operand] = {}
+        """The value of each element selected from a constant string."""
         dom = Dominators(f)
         rest = [b for b in f.blocks if b not in set(dom.rpo)]
         for b in [*dom.rpo, *rest]:
@@ -1333,6 +1504,18 @@ def _rewrite(program: Program, table: dict[str, tuple[str, ...]]) -> None:
                             break
                         _packed_elem(i, em, table, refs)
                         continue
+                    case Elem() if isinstance(i.array.layout, Text):
+                        if _always_out_of_range(i.indices, i.array.dims):
+                            em.checks(i.indices, i.array.dims)
+                            b.terminator = Unreachable()
+                            break
+                        texts[i.dest] = _text_elem(i, em)
+                        continue
+                    case Load(dest=d, elem=e) if e in texts:
+                        out.append(Copy(d, texts[e]))
+                        continue
+                    case Store(elem=e) if e in texts:
+                        continue  # the string holds it
                     case Load(dest=d, elem=e) if e in refs:
                         _packed_load(d, *refs[e], em)
                         continue
@@ -1362,6 +1545,55 @@ def _rewrite(program: Program, table: dict[str, tuple[str, ...]]) -> None:
             b.instrs = out
 
 
+type _Indices = dict[Value, tuple[tuple[str, ...], Value]]
+"""For each value a ``lookup`` gives, the category's names and the index."""
+
+
+def _compared_index(
+    index: _Indices, v: Operand, c: Operand
+) -> tuple[Operand, Operand] | None:
+    """The index of content ``v`` and that of the constant ``c``."""
+    if not isinstance(v, Value) or v not in index or not isinstance(c, Symbol):
+        return None
+    names, x = index[v]
+    if c.type != v.type or c.name not in names:
+        return None
+    return x, Const(names.index(c.name), NUMBER)
+
+
+def _compare_indices(program: Program, table: dict[str, tuple[str, ...]]) -> bool:
+    """Compare the ``lookup`` index of content, not the content, with a
+    constant: the ``lookup`` then goes if nothing else needs it, and a
+    ``match`` is one on a small integer (CODEGEN.md G4). Only where the
+    index is proven in range: past it, ``lookup`` gives ``null``. Returns
+    whether anything changed."""
+    changed = False
+    for f in _functions(program):
+        index: _Indices = {}
+        for i in _items(f):
+            match i:
+                case Mindustry(
+                    dests=[d], name="lookup", args=[Const(value=c), Value() as x]
+                ):
+                    names = table.get(str(c), ())
+                    r = x.range
+                    if r is not None and r.integer and 0 <= r.lo and r.hi < len(names):
+                        index[d] = (names, x)
+        for i in _items(f) if index else []:
+            match i:
+                case Op(kind=OpKind.EQUAL | OpKind.NOT_EQUAL, args=[a, b]):
+                    found = _compared_index(index, a, b) or _compared_index(index, b, a)
+                    if found is not None:
+                        i.args = list(found)
+                        changed = True
+                case Branch(cmp=Cmp.EQUAL | Cmp.NOT_EQUAL, left=a, right=b):
+                    found = _compared_index(index, a, b) or _compared_index(index, b, a)
+                    if found is not None:
+                        i.left, i.right = found
+                        changed = True
+    return changed
+
+
 def select_storage(program: Program, options: Options = Options()) -> Program:
     """Choose storage for every array of ``program`` and rewrite its element
     accesses (STORAGE.md). Raises ``StorageError`` when an array fits no
@@ -1375,8 +1607,16 @@ def select_storage(program: Program, options: Options = Options()) -> Program:
                 f"'{m}' is linked in the program, so it can't also hold arrays "
                 "(MINDUSTRY.md W1)"
             )
+    from mist.opt import optimize
+
     for f in _functions(program):
         eliminate_moves(f)
+    if options.split and options.memory_keeps_null and not options.prefer_size:
+        from mist.storage.split import split_arrays
+
+        program.split = split_arrays(program, bool(options.memory))
+        if program.split:
+            optimize(program)
     s = _Selector(program, options)
     _rewrite_calls(program, s.groups)
     groups = s.collect()
@@ -1417,9 +1657,14 @@ def select_storage(program: Program, options: Options = Options()) -> Program:
 
         strip_mine(program, PER_WORD)
     # The index arithmetic is folded, shared and cleaned up (§1).
-    from mist.opt import optimize
-
     optimize(program)
+    if options.memory_keeps_null:
+        from mist.opt.tabulate import tabulate
+
+        if _compare_indices(program, info.content):
+            optimize(program)
+        if tabulate(program, {f: _weights(f) for f in _functions(program)}):
+            optimize(program)
     return program
 
 

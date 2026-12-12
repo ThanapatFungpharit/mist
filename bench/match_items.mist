@@ -1,0 +1,18 @@
+// A constant table of items, and a `match` on one of them.
+let order = [
+    @copper, @lead, @graphite, @titanium,
+    @silicon, @thorium, @metaglass, @plastanium,
+];
+let mut score = 0;
+for k in 0..2000 do {
+    match order[(k * 3) % 8] {
+        @copper => { score += 1; },
+        @lead => { score += k; },
+        @graphite => { score -= 2; },
+        @titanium => { score += 5; },
+        @silicon => { score -= k; },
+        @thorium => { score += 9; },
+        _ => { score -= 1; },
+    }
+}
+print(score);

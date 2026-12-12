@@ -81,6 +81,8 @@ v1 never trades speed for size on its own: speed is given up only to fit.
 
 **Built since.** Past the limit, code generation runs again with each run of equal stores to consecutive elements, such as an array's initialization, written as a loop (4 lines for memory, 6 for keyed storage, instead of one per element). The report says how many became loops. Below the limit they stay unrolled.
 
+**Built since.** Small arrays get an arm for each element at every access (STORAGE.md M9). When a speed level doesn't fit with the arms, the same level is compiled without them before the next.
+
 **Built since.** With `#[parallel(…)]` (GRAMMAR.md D17), self-contained functions run on helper processors and are called through the helpers' variables; calls to different helpers run at the same time (CALLS.md C7). They move where an estimate of the ticks a run takes says running at the same time saves more than the protocol costs, even when the program fits; a program that then fits no speed level moves its largest functions left until it fits (CALLS.md C8). With processors of several kinds, ticks, not executed instructions, are what placement minimizes: an instruction on a hyper processor takes a third of the time one on a logic processor does.
 
 **Later.** Past the limit, also pick smaller storage strategies, reporting each choice.

@@ -232,7 +232,9 @@ So the `or` is needed **only before a multiply** when linearizing more than one 
 | Classic jump table: `op add @counter @counter m` plus a `jump` per variant | 2, and available on every build |
 | Value translation, when every arm only yields a constant | 1: `read out "<codes>" m`, plus a `lookup` for content results |
 
-**Soundness.** Enum scrutinees are proven in `0..n−1` by type (I2), so Mist needs no range checks. This is the case Mindcode can only reach through `unsafe-case-optimization`. Content scrutinees go through `sensor @id`. As far as Mist's tables go, content IDs are the `lookup` indices it already loads per build.
+**Soundness.** Enum scrutinees are proven in `0..n−1` by type (I2), so Mist needs no range checks. This is the case Mindcode can only reach through `unsafe-case-optimization`. **Built:** the first and third forms (CODEGEN.md G4, STORAGE.md M8, OPTIMIZE.md O15).
+
+Content scrutinees go through `sensor @id`. As far as Mist's tables go, content IDs are the `lookup` indices it already loads per build.
 
 ### 4.7 Declarations unreached by default
 

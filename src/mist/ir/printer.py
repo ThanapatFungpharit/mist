@@ -41,6 +41,7 @@ from mist.ir.nodes import (
     Symbol,
     TableName,
     Terminator,
+    TextRead,
     Undef,
     Unreachable,
     Value,
@@ -135,6 +136,9 @@ def _instr(n: _Names, instr: Instr) -> str:
             return f"{n.value(d)} = bank {n.operand(x)} of {', '.join(layout.blocks)}"
         case TableName(dest=d, index=x, layout=layout):
             return f"{n.value(d)} = table_name {n.operand(x)} of _a{layout.id}"
+        case TextRead(dest=d, codes=codes, index=x):
+            shown = ", ".join(map(str, codes))
+            return f"{n.decl(d)} = text_read [{shown}], {n.operand(x)}"
         case Key(dest=d, name=name):
             return f"{n.value(d)} = key {n.operand(name)}"
         case CopyArray(dest=d, dest_indices=di, src=s, src_indices=si):

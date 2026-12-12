@@ -29,11 +29,12 @@ from mist.ir.nodes import (
     Slot,
     Store,
     TableName,
+    TextRead,
     Unreachable,
     Value,
 )
 from mist.ir.printer import print_function
-from mist.semantics.types import BUILDING, NUMBER, STR, Type
+from mist.semantics.types import BOOL, BUILDING, NUMBER, STR, EnumType, Type
 
 
 class IRError(Exception):
@@ -213,6 +214,13 @@ class _Verifier:
             case TableName(dest=d, index=x):
                 if x.type != NUMBER or d.type != STR:
                     self.error(f"{where}: malformed table name")
+            case TextRead(dest=d, codes=codes, index=x):
+                if x.type != NUMBER or not (
+                    d.type in (NUMBER, BOOL) or isinstance(d.type, EnumType)
+                ):
+                    self.error(f"{where}: malformed text read")
+                if not codes or not all(0 <= c < 1 << 16 for c in codes):
+                    self.error(f"{where}: text read of a code no character has")
             case Key(dest=d, name=name):
                 if name.type != STR or d.type != ELEM_REF:
                     self.error(f"{where}: malformed key")

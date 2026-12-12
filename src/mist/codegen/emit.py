@@ -8,6 +8,8 @@ in reverse postorder (G4); labels are resolved to line numbers (G1).
 from __future__ import annotations
 
 import math
+from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from functools import partial
 from itertools import repeat
@@ -16,6 +18,7 @@ from typing import Literal, Self, cast, override
 from mist.calls.bound import stacked_returns
 from mist.calls.graph import call_graph
 from mist.calls.remote import CALL, WAIT
+from mist.codegen.dispatch import Arm, Dispatch, Dispatches
 from mist.instructions import draw, flow, lookup, memory, op, text
 from mist.instructions.block import Sensor
 from mist.instructions.common import Instruction
@@ -24,6 +27,7 @@ from mist.instructions.operands import (
     NAME,
     THIS,
     Building,
+    ContentName,
     Label,
     LookupCategory,
     MemoryAddress,
@@ -77,6 +81,7 @@ from mist.ir.nodes import (
     Symbol,
     Table,
     TableName,
+    TextRead,
     Undef,
     Unreachable,
     Value,
@@ -85,15 +90,19 @@ from mist.numbers import Number
 from mist.opt.cfg import Conditions, _known
 from mist.opt.dom import Dominators, loops
 from mist.opt.freq import Probabilities, program_frequencies, solve
-from mist.opt.ranges import constant_range
+from mist.opt.ranges import constant_range, integral_values
 from mist.opt.util import predecessors
 from mist.processors import Helper, Kind
 from mist.semantics.mindustry import EXPORT_READ, EXPORT_WRITE, OPERATIONS, Operation
-from mist.semantics.types import NUMBER, STR, EnumType
+from mist.semantics.types import STR, EnumType
 from mist.storage.names import Names, element_name, name_values
 
 LIMIT = 1000
 """Instructions in one processor (DOCS §6.1)."""
+
+CODE_MAX = 100 * 1024
+"""The most characters of code a processor takes (``LogicBlock.maxByteLen``,
+build 160; generated code is ASCII, a byte each)."""
 
 LONG = 2.0**63
 
@@ -114,19 +123,6 @@ class At(MlogOperand):
     @override
     def to_mlog(self) -> Mlog:
         return f"@{self.name}"
-
-
-@dataclass(frozen=True, slots=True)
-class ContentName(MlogOperand):
-    """A content name used as a variable name, which may have a dash
-    (``phase-fabric``): a key of a keyed array, declared by a ``draw``
-    (CODEGEN.md §8)."""
-
-    name: str
-
-    @override
-    def to_mlog(self) -> Mlog:
-        return self.name
 
 
 class SetLabel(Instruction):
@@ -218,36 +214,82 @@ class TableJump(Instruction):
         return f"op add @counter {serialize(self.index)} {self.line + self.offset}"
 
 
+def characters(codes: Iterable[int]) -> str:
+    """A string literal's contents, with these character codes: printable
+    ASCII as it is, the rest as ``\\uXXXX`` (``LAssembler.unescape``)."""
+    return "".join(
+        chr(n) if 32 <= n < 127 and chr(n) not in '"\\{' else f"\\u{n:04x}"
+        for n in codes
+    )
+
+
 class TableRead(Instruction):
     """``read @counter "<lines>" index``: jump to the line whose number is
     the character at ``index`` of the string (build 160's ``ReadI`` on a
     string). Out of range, the read gives NaN and execution falls through
-    (research/OPTIMIZER-RESEARCH.md §1.2). Code generation emits it only for an index
-    proven an integer within the string (G4)."""
+    (research/OPTIMIZER-RESEARCH.md §1.2): ``falls`` says whether the index
+    may be (G4, ``mist.codegen.dispatch``)."""
 
-    __slots__ = ("index", "labels", "lines")
+    __slots__ = ("falls", "index", "labels", "lines")
 
-    def __init__(self, index: MValue, labels: list[Label]):
+    def __init__(self, index: MValue, labels: list[Label], falls: bool = False):
         self.index = index
         self.labels = labels
+        self.falls = falls
         self.lines: list[int] | None = None
 
     @override
     def copy(self) -> Self:
-        new = type(self)(self.index, self.labels)
+        new = type(self)(self.index, self.labels, self.falls)
         new.lines = self.lines
         return new
 
     def text(self) -> str:
         assert self.lines is not None, "unresolved label"
-        return "".join(
-            chr(n) if 32 <= n < 127 and chr(n) not in '"\\{' else f"\\u{n:04x}"
-            for n in self.lines
-        )
+        return characters(self.lines)
 
     @override
     def to_mlog(self) -> Mlog:
         return f'read @counter "{self.text()}" {serialize(self.index)}'
+
+
+class TextLookup(Instruction):
+    """``read dest "<codes>" index``: the code of a character of a constant
+    string, ``null`` past its ends (STORAGE.md §5.8). ``text`` is the codes,
+    or a variable that holds the string (``SetText``)."""
+
+    __slots__ = ("dest", "index", "text")
+
+    def __init__(self, dest: Var, text: tuple[int, ...] | Var, index: MValue):
+        self.dest, self.text, self.index = dest, text, index
+
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.dest, self.text, self.index)
+
+    @override
+    def to_mlog(self) -> Mlog:
+        held = self.text
+        source = held.to_mlog() if isinstance(held, Var) else f'"{characters(held)}"'
+        return f"read {serialize_dest(self.dest)} {source} {serialize(self.index)}"
+
+
+class SetText(Instruction):
+    """``set dest "<codes>"``: hold a constant string read in several
+    places, once, on the first run."""
+
+    __slots__ = ("codes", "dest")
+
+    def __init__(self, dest: Var, codes: tuple[int, ...]):
+        self.dest, self.codes = dest, codes
+
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.dest, self.codes)
+
+    @override
+    def to_mlog(self) -> Mlog:
+        return f'set {serialize_dest(self.dest)} "{characters(self.codes)}"'
 
 
 class Select(Instruction):
@@ -529,6 +571,12 @@ class _Emitter:
             and i.name == "link"
             and isinstance(i.args[0], Const)
         }
+        self.fused: set[int] = set()
+        """Reads of a constant string already emitted, as their own bounds
+        check, by ``id`` (``check_read``)."""
+        self.texts = _held_texts(program)
+        """The variable that holds each constant string read in more than
+        one place, or too long to repeat."""
         self.tables: dict[Table, Label] = {}
         """The ``@counter`` table of each table array a lookup uses."""
 
@@ -633,6 +681,7 @@ class _Emitter:
         self.dom = dom
         self.conditions = Conditions(dom)
         order = dom.rpo
+        self.dispatches = _dispatches(self.program, f, self.preds, order)
         depth = {b: 0 for b in order}
         found = loops(dom)
         self.loop_of = {loop.header: loop for loop in found}
@@ -641,8 +690,9 @@ class _Emitter:
                 depth[b] += 1
         self.block_labels = {b: self.label("b") for b in order}
         self.depth = depth
-        self.absorbed: set[Block] = set()
-        """Tests of a chain emitted as one dispatch: no code of their own."""
+        self.absorbed = {t for d in self.dispatches.values() for t in d.tests}
+        """Tests that a dispatch makes: they have no code of their own, so
+        nothing may jump to one."""
         for n, b in enumerate(order):
             self.current = b
             self.next = order[n + 1] if n + 1 < len(order) else None
@@ -748,6 +798,8 @@ class _Emitter:
                 if end is not None:
                     skip_to = end
                     continue
+            if isinstance(i, Check) and self.check_read(b.instrs, n):
+                continue
             if self.instr(i):
                 return  # a tail call: the rest is never reached
             if (
@@ -787,6 +839,7 @@ class _Emitter:
             or loop is None
             or self.current not in loop.blocks
             or not isinstance(t, Branch)
+            or h in self.dispatches
             or len(h.instrs) > ROTATE_MAX
             or not all(_rotatable(i) for i in h.instrs)
         ):
@@ -803,9 +856,10 @@ class _Emitter:
         self.current = h
         # The copy is emitted as the header is: with no unit known bound.
         self.bound = None
-        for i in h.instrs:
+        for n, i in enumerate(h.instrs):
             self.temps = 0
-            self.instr(i)
+            if not (isinstance(i, Check) and self.check_read(h.instrs, n)):
+                self.instr(i)
         self.temps = 0
         self.bound = saved_bound
         self.emit(
@@ -856,7 +910,11 @@ class _Emitter:
         if holds is None:
             return target
         side = u.then if holds else u.otherwise
-        if self.edge_copies(side) or side.target is target:
+        if (
+            self.edge_copies(side)
+            or side.target is target
+            or side.target in self.absorbed
+        ):
             return target
         return side.target
 
@@ -901,44 +959,66 @@ class _Emitter:
         self.goto(e.target if e.target is self.next else self.to(e, self.flow))
 
     def dispatch(self, b: Block) -> bool:
-        """Emit a chain of ``==`` tests starting at ``b`` as one
-        ``read @counter`` (``dispatch_chain``), on build 160. Each case
-        whose edge has copies gets lines of its own, after the dispatch.
-        Returns whether it was emitted."""
-        storage = self.program.storage
-        if storage is None or not storage.keeps_null:
-            return False
-        found = dispatch_chain(b, self.preds)
+        """Emit the tests of one value starting at ``b`` as one
+        ``read @counter`` (``mist.codegen.dispatch``), on build 160. The arm
+        for values past the string comes right after it; then each arm
+        whose edge has copies gets lines of its own. Returns whether it was
+        emitted."""
+        found = self.dispatches.get(b)
         if found is None:
             return False
-        value, cases, default, chain = found
-        self.absorbed.update(chain)
-        r = value.range
-        assert r is not None
-        later: list[tuple[Label, Edge]] = []
+        index = self.operand(found.value)
+        if found.content:
+            at = self.temp()
+            self.emit(Sensor(at, index, At("id")))
+            index = at
+        elif found.offset:
+            at = self.temp()
+            self.emit(_OPS["sub"](at, index, found.offset))
+            index = at
+        later: dict[int, tuple[Label, Arm]] = {}
+        """The arms with lines of their own, by their edge's ``id``."""
+        labels: dict[int, Label] = {}
 
-        def label_for(e: Edge) -> Label:
-            if not self.edge_copies(e):
-                source = next(
-                    c
-                    for c in (b, *chain)
-                    if c.terminator is not None
-                    and any(x is e for x in c.terminator.edges())
-                )
-                return self.block_labels[self.to(e, self.edge_weight(source, e))]
-            lb = self.label("case")
-            later.append((lb, e))
-            return lb
+        def label_for(arm: Arm) -> Label:
+            source, e = arm
+            if id(e) not in labels:
+                if self.edge_copies(e):
+                    labels[id(e)] = self.label("case")
+                    later[id(e)] = (labels[id(e)], arm)
+                else:
+                    target = self.to(e, self.edge_weight(source, e))
+                    labels[id(e)] = self.block_labels[target]
+            return labels[id(e)]
 
-        fallback = label_for(default)
-        labels = [
-            label_for(cases[k]) if k in cases else fallback
-            for k in range(int(r.hi) + 1)
-        ]
-        self.emit(TableRead(self.operand(value), labels))
-        for lb, e in later:
-            self.emit(flow.LabelDef(lb))
+        table = [label_for(arm) for arm in found.table]
+        if found.null is not None:
+            # ``null`` reads as index 0 too: that arm tests for it.
+            first = self.label("null")
+            absent, table[0] = label_for(found.null), first
+        # No arm falls through: others may follow it.
+        saved, self.next = self.next, None
+        self.emit(TableRead(index, table, falls=found.outside is not None))
+        if found.outside is not None:
+            source, e = found.outside
+            own = later.pop(id(e), None)
+            self.weigh(self.edge_weight(source, e), own[0] if own else None)
+            if own:
+                self.emit(flow.LabelDef(own[0]))
             self.take(e)
+        if found.null is not None:
+            self.emit(flow.LabelDef(first))
+            self.weigh(self.edge_weight(*found.table[0]), first)
+            self.emit(flow.Equal(absent, self.operand(found.value), None))
+            own = later.pop(id(found.table[0][1]), None)
+            if own:
+                self.emit(flow.LabelDef(own[0]))
+            self.take(found.table[0][1])
+        for lb, (source, e) in later.values():
+            self.emit(flow.LabelDef(lb))
+            self.weigh(self.edge_weight(source, e), lb)
+            self.take(e)
+        self.next = saved
         return True
 
     def terminator(self, b: Block) -> None:
@@ -1013,6 +1093,9 @@ class _Emitter:
                     self.op(d, kind, args)
             case Check(index=index, size=size):
                 self.check(index, size)
+            case TextRead(dest=d, codes=codes, index=x):
+                if self.named(d) and id(i) not in self.fused:
+                    self.text_read(self.var(d), codes, x)
             case Slot() | Address() | Key():
                 pass
             case Bank(dest=d, part=x, layout=layout):
@@ -1055,6 +1138,40 @@ class _Emitter:
             case _:
                 self.emit(_OPS[kind.value](dest, a[0], a[1]))
 
+    def text_read(self, dest: Var, codes: tuple[int, ...], index: Operand) -> None:
+        """Read a constant string (STORAGE.md §5.8)."""
+        if isinstance(index, Const):
+            k = int(index.value)
+            self.emit(Set(dest, codes[k] if 0 <= k < len(codes) else None))
+            return
+        self.emit(TextLookup(dest, self.texts.get(codes, codes), self.operand(index)))
+
+    def check_read(self, instrs: list[Instr], n: int) -> bool:
+        """Emit the bounds check ``instrs[n]`` and the read of a constant
+        string it guards, right after it, as the read and one jump: past
+        either end of the string the read gives ``null``, and every
+        character is a number. ``read`` truncates its index as the check's
+        two jumps allow for (-1 < i < size). Only where the check needs both
+        jumps. Returns whether it was emitted."""
+        check, i = instrs[n], instrs[n + 1] if n + 1 < len(instrs) else None
+        assert isinstance(check, Check)
+        x = check.index
+        if (
+            not isinstance(i, TextRead)
+            or i.index is not x
+            or not isinstance(x, Value)
+            or len(i.codes) != check.size
+            or not self.named(i.dest)
+            or (x.range is not None and (x.range.lo > -1 or x.range.hi < check.size))
+        ):
+            return False
+        dest = self.var(i.dest)
+        self.text_read(dest, i.codes, x)
+        self.stop_used = True
+        self.emit(flow.StrictEqual(self.stop, dest, None))
+        self.fused.add(id(i))
+        return True
+
     def check(self, index: Operand, size: int) -> None:
         lo_ok = hi_ok = False
         if isinstance(index, Const):
@@ -1081,6 +1198,11 @@ class _Emitter:
                 return Building(blk), self.operand(o)
             case Address(block=Value() as held, offset=o):
                 return cast(MlogOperand, self.operand(held)), self.operand(o)
+            case Key(name=Const(value=str() as name)) if not name.startswith("_"):
+                # The variable the key names (STORAGE.md §5.3). Not a table
+                # element's (§5.7): the line rewrites take a name with ``_``
+                # as reached only by name, and a table call reaches it too.
+                return ContentName(name), None
             case Key(name=s):
                 return THIS, self.operand(s)
         raise AssertionError(e)
@@ -1571,6 +1693,31 @@ class _Emitter:
                 raise CodegenError(f"no code for {i.name}")
 
 
+TEXT_REPEAT = 64
+"""The longest string written where it is read: a longer one, or one read
+in several places, is held in a variable, as tail duplication may copy the
+line and the game limits the code's length (``CODE_MAX``)."""
+
+
+def _text_reads(program: Program) -> list[TextRead]:
+    return [
+        i
+        for f in [program.main, *program.functions.values()]
+        for b in f.blocks
+        for i in b.instrs
+        if isinstance(i, TextRead)
+    ]
+
+
+def _held_texts(program: Program) -> dict[tuple[int, ...], Var]:
+    """The variable of each constant string that is held in one."""
+    reads = Counter(
+        i.codes for i in _text_reads(program) if not isinstance(i.index, Const)
+    )
+    held = [c for c, n in reads.items() if n > 1 or len(c) > TEXT_REPEAT]
+    return {codes: Var(f"_s{k}") for k, codes in enumerate(held)}
+
+
 def _read(dest: Var, target: MlogOperand, address: MValue) -> memory.Read:
     return memory.Read(dest, cast(MemoryTarget, target), cast(MemoryAddress, address))
 
@@ -1589,6 +1736,24 @@ def _number(value: Number) -> Number:
     if v.is_integer() and abs(v) <= 2**53:
         return int(v)
     return v
+
+
+def _dispatches(
+    program: Program, f: Function, preds: dict[Block, list[Block]], order: list[Block]
+) -> dict[Block, Dispatch]:
+    """The dispatches of ``f``, on build 160, by the block each starts in."""
+    storage = program.storage
+    if storage is None or not storage.keeps_null:
+        return {}
+    integral = integral_values(f)
+    return Dispatches(preds, integral, program.enums, storage.content).all(order)
+
+
+def _dispatches_any(program: Program) -> bool:
+    return any(
+        _dispatches(program, f, predecessors(f), Dominators(f).rpo)
+        for f in [program.main, *program.functions.values()]
+    )
 
 
 def _needs_build_160(program: Program) -> bool:
@@ -1611,80 +1776,9 @@ def _needs_build_160(program: Program) -> bool:
         or storage.objects
         or (stack is not None and stack.objects)
         or tables
-        or any(
-            dispatch_chain(b, predecessors(f)) is not None
-            for f in [program.main, *program.functions.values()]
-            for b in f.blocks
-        )
-        and storage.keeps_null
+        or bool(_text_reads(program))
+        or _dispatches_any(program)
     )
-
-
-DISPATCH_MIN = 3
-"""The fewest cases a chain of tests needs to become a ``read @counter``
-dispatch: two tests cost two jumps at most, as the dispatch and its arm's
-jump would."""
-DISPATCH_MAX = 256
-"""The longest dispatch string: one character per value of the index."""
-
-
-def dispatch_chain(
-    b: Block, preds: dict[Block, list[Block]]
-) -> tuple[Value, dict[int, Edge], Edge, list[Block]] | None:
-    """A chain of ``==`` tests of one value against distinct integer
-    constants, starting at ``b``: the value, each constant's edge, the
-    default edge, and the blocks of the chain after ``b``. Each later test
-    is alone in a block whose only predecessor is the previous test. The
-    value must be proven an integer in ``0..DISPATCH_MAX - 1`` (O10), since
-    ``read`` truncates its index: a fraction would pick a wrong arm."""
-    cases: dict[int, Edge] = {}
-    chain: list[Block] = []
-    value: Value | None = None
-    default: Edge | None = None
-    cur = b
-    while True:
-        t = cur.terminator
-        if not isinstance(t, Branch) or t.cmp not in (Cmp.EQUAL, Cmp.NOT_EQUAL):
-            break
-        if isinstance(t.left, Value) and isinstance(t.right, Const):
-            v, c = t.left, t.right
-        elif isinstance(t.right, Value) and isinstance(t.left, Const):
-            v, c = t.right, t.left
-        else:
-            break
-        if value is not None and v is not value:
-            break
-        if (
-            c.type != NUMBER
-            or isinstance(c.value, bool)
-            or not isinstance(c.value, (int, float))
-            or not float(c.value).is_integer()
-            or int(c.value) in cases
-        ):
-            break
-        hit, miss = (
-            (t.then, t.otherwise)
-            if t.cmp is Cmp.EQUAL
-            else (
-                t.otherwise,
-                t.then,
-            )
-        )
-        if cur is not b:
-            chain.append(cur)
-        value = v
-        cases[int(c.value)] = hit
-        default = miss
-        nxt = miss.target
-        if nxt.params or nxt.instrs or preds.get(nxt, []) != [cur] or nxt is b:
-            break
-        cur = nxt
-    if value is None or default is None or len(cases) < DISPATCH_MIN:
-        return None
-    r = value.range
-    if r is None or not r.integer or r.lo < 0 or r.hi >= DISPATCH_MAX:
-        return None
-    return value, cases, default, chain
 
 
 def _constant_inits(program: Program) -> list[tuple[Store, str]]:
@@ -1771,6 +1865,7 @@ def _resources(program: Program) -> list[str]:
         f"array {name} packed: {n} bools in {w} numbers (slower to access)"
         for name, n, w in storage.packed
     ]
+    out += [f"array {name} in a string: {n} constants" for name, n in storage.texts]
     out += [
         f"array spanning memory blocks {', '.join(s.blocks)}, its table in {s.table}"
         for s in storage.spans
@@ -2006,6 +2101,9 @@ def generate(
     # become loops only when neither fits.
     from mist.parallel import parallel_map
 
+    def fits(c: Output) -> bool:
+        return c.lines <= LIMIT and len(c.text) <= CODE_MAX
+
     for fills in (False, True):
         # Each layout on a thread of its own (mist.parallel); on a tie, the
         # test at the top: tail duplication has then already saved what the
@@ -2013,7 +2111,13 @@ def generate(
         candidates = parallel_map(
             partial(_generate, program, declare_unreached, fills), (False, True)
         )
-        fitting = [c for c in candidates if c.lines <= LIMIT]
+        fitting = [c for c in candidates if fits(c)]
+        if not fitting and any(c.lines <= LIMIT for c in candidates):
+            # Too many characters: copied lines may repeat long strings.
+            candidates = [
+                _generate(program, declare_unreached, fills, post_duplicate=False)
+            ]
+            fitting = [c for c in candidates if fits(c)]
         output = min(
             fitting or candidates,
             key=lambda c: (c.estimate, c.lines),
@@ -2024,6 +2128,11 @@ def generate(
         raise CodegenError(
             f"the program needs {output.lines} instructions, more than the "
             f"{LIMIT} a processor holds\n{output.report()}"
+        )
+    if check_limit and len(output.text) > CODE_MAX:
+        raise CodegenError(
+            f"the program needs {len(output.text)} characters of code, more than "
+            f"the {CODE_MAX} a processor takes\n{output.report()}"
         )
     return output
 
@@ -2075,6 +2184,8 @@ def _generate(
             assert program.storage is not None
             blocks = len(program.storage.content.get("block", ()))
             em.out.append(flow.NotEqual(guard, At("blockCount"), blocks))
+            for codes, held in em.texts.items():
+                em.out.append(SetText(held, codes))
             for layout in spans:
                 for k, blk in enumerate(layout.blocks):
                     em.out.append(

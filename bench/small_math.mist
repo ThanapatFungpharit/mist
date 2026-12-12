@@ -1,0 +1,8 @@
+// Math on a small range: every step of it depends on `phase` alone, which
+// is an integer from 0 to 63 (OPTIMIZE.md O15).
+let mut total = 0;
+for k in 0..2000 do {
+    let phase = k % 64;
+    total += floor(sqrt(phase * phase + 3 * phase)) % 11;
+}
+print(total);

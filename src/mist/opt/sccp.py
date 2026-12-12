@@ -24,12 +24,13 @@ from mist.ir.nodes import (
     OpKind,
     Symbol,
     Terminator,
+    TextRead,
     Undef,
     Value,
 )
 from mist.opt.fold import Constant, fold, is_number, zero
 from mist.opt.util import reorder, substitute
-from mist.semantics.types import BOOL, NUMBER
+from mist.semantics.types import BOOL, NUMBER, Type
 
 
 class _Varying:
@@ -110,6 +111,8 @@ class _SCCP:
                         ):
                             # ``and 1`` into a bool (STORAGE.md §5.5).
                             new = Const(new.value == 1, BOOL)
+                    case TextRead(codes=codes, index=index):
+                        new = self.character(codes, index, d.type)
                 if new is not None and self.set(d, new):
                     changed = True
         term = b.terminator
@@ -142,6 +145,18 @@ class _SCCP:
         constants = [v for v in values if isinstance(v, (Const, Symbol))]
         result = fold(kind, constants)
         return VARYING if result is None else result
+
+    def character(self, codes: tuple[int, ...], index: Operand, t: Type) -> Lattice:
+        """A character of a constant string at a constant index."""
+        at = self.get(index)
+        if at is None:
+            return None
+        if not (isinstance(at, Const) and isinstance(at.value, (int, float))):
+            return VARYING
+        k = int(at.value)
+        if not 0 <= k < len(codes) or t not in (NUMBER, BOOL):
+            return VARYING  # null, or an enum, whose variants aren't known here
+        return Const(codes[k] != 0, BOOL) if t == BOOL else Const(codes[k], NUMBER)
 
     def live_edges(self, term: Terminator) -> list[Edge]:
         if isinstance(term, Branch):

@@ -55,6 +55,7 @@ from mist.ir.nodes import (
     Symbol,
     Table,
     TableName,
+    TextRead,
     Undef,
     Unreachable,
     Value,
@@ -700,6 +701,10 @@ class _Interpreter:
                     math.trunc(_num(self.get(x, frame))),
                     self.program.storage.content,
                 )
+            case TextRead(dest=d, codes=codes, index=x):
+                k = math.trunc(_num(self.get(x, frame)))
+                raw = float(codes[k]) if 0 <= k < len(codes) else None
+                frame.values[d] = self._decode(raw, d.type)
             case Address() | Key():
                 # As in MLOG, the offset or key is read when the element is
                 # used, from the variable that holds it (STORAGE.md M7).

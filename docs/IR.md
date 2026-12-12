@@ -132,6 +132,7 @@ Optimizations such as load/store elimination (TODO §6) need to know when two ac
 | `e = elem a, i`              | Select an array element (§4).                                                |
 | `v = load e` / `store e, v`  | Read or write a selected element.                                            |
 | `copy_array dst[i…], src[j…]`| Copy a whole array or a sub-array.                                           |
+| `v = text_read [c…], i`      | Code `trunc(i)` of a constant list, `null` past its ends (STORAGE.md M8, OPTIMIZE.md O15). Pure; made only by storage selection and after. |
 | `v1, … = call f(x1, …)`      | Call a function (§6).                                                        |
 | `v1, … = mindustry …`        | A Mindustry operation (§6).                                                  |
 

@@ -132,6 +132,8 @@ The rewrite is not available for an index: Mist truncates indices with `trunc`, 
 
 **Effect.** 1 instruction per constant read; writes become `set`, at no cost.
 
+**Built** in code generation (STORAGE.md §5.3, CODEGEN.md §3.2). The read is left out where the very next line uses the value.
+
 ### A6. Sinking an `if`'s consumer, and the speculative copy
 
 Mindcode's `IfExpressionOptimizer` does two things here. Its documentation describes them; the first report missed them.
@@ -235,6 +237,8 @@ That is 3 executed instructions (2 for the last branch). Mist's keyed form takes
 Out-of-range indices fall through to the first branch, so Mist keeps its proven-or-checked bounds rule.
 
 This is a new storage strategy for small arrays whose accesses are dominated by read-modify-write. Without `read` into `@counter`, `op add @counter @counter k` gives the same table at one more executed instruction.
+
+**Built** for arrays of at most 8 elements with every index proven, as a rewrite of the IR before storage selection rather than a strategy of its own (STORAGE.md M9). An unproven index isn't split.
 
 ### A14. Branch order in tables
 

@@ -82,6 +82,17 @@ class Var(Operand):
 
 
 @dataclass(frozen=True, slots=True)
+class ContentName(Var):
+    """A content name used as a variable name, which may have a dash
+    (``phase-fabric``): a key of a keyed array, declared by a ``draw``
+    (CODEGEN.md §8)."""
+
+    @override
+    def __post_init__(self) -> None:
+        """Any name the game gives content is taken as it is."""
+
+
+@dataclass(frozen=True, slots=True)
 class Building(Operand):
     """A building linked to the processor, e.g. ``cell1`` or ``message1``."""
 

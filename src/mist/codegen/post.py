@@ -37,7 +37,7 @@ from typing import Self, TypeIs, override
 
 from mist.instructions import flow
 from mist.instructions.common import Instruction
-from mist.instructions.operands import Label, Mlog, Value, Var, serialize
+from mist.instructions.operands import ContentName, Label, Mlog, Value, Var, serialize
 from mist.opt.freq import solve_linear
 from mist.world import tokens
 
@@ -117,13 +117,14 @@ def _is_var(t: str) -> bool:
     return bool(_GENERATED.fullmatch(t))
 
 
-_PLAIN = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
+_PLAIN = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 
 
 def _is_shared(t: str) -> bool:
     """A variable that isn't generated: an exported variable, which other
-    processors may read and write at any time (MINDUSTRY.md W6), or a
-    linked block's name."""
+    processors may read and write at any time (MINDUSTRY.md W6), a keyed
+    element, which an access by a run-time key may also reach (STORAGE.md
+    §5.3), or a linked block's name."""
     return bool(_PLAIN.fullmatch(t)) and t not in ("null", "true", "false")
 
 
@@ -201,9 +202,9 @@ class _Line:
             self.is_jump = self.is_always = self.is_end = self.is_stop = False
             self.is_set_label = False
             self.label = None
-            # Its index is proven in range (``dispatch_chain``): it always
-            # jumps.
-            self.ends = True
+            # An index that may be past the string falls through, as a
+            # conditional jump does.
+            self.ends = not i.falls
             return
         if isinstance(i, SetLabel):
             self.toks = ["set", i.dest.to_mlog(), str(i.label)]
@@ -398,7 +399,8 @@ class _View:
                 return self.returns()
             return self.everywhere
         if line.targets:
-            return sorted({self.target(x) for x in line.targets})
+            past = set() if line.ends else {(n + 1) % size}
+            return sorted({self.target(x) for x in line.targets} | past)
         if line.is_stop:
             return []
         if line.is_end:
@@ -524,7 +526,7 @@ def _operand(token: str, old: Value) -> Value:
         v = float(token)
         return int(v) if v.is_integer() and "." not in token and "e" not in token else v
     if _is_var(token) or _is_shared(token):
-        return Var(token)
+        return ContentName(token) if "-" in token else Var(token)
     if token.startswith("@") and token != "@counter":
         from mist.codegen.emit import At
 
@@ -671,6 +673,7 @@ def _fuse(view: _View) -> bool:
             # A line in between may not read or write A, nor leave the run.
             if (
                 b.ends
+                or b.targets
                 or type(b.i) in _JUMP_TYPES
                 or a.dest in b.uses
                 or a.dest in b.writes()
@@ -900,7 +903,10 @@ def _candidates(view: _View, weights: dict[Label, float]) -> list[_Candidate]:
         # the segment leaves it.
         if not closed and (
             seg[-1] + 1 >= len(view.pos)
-            or not any(type(view.lines[m].i) in _JUMP_TYPES for m in seg)
+            or not any(
+                type(view.lines[m].i) in _JUMP_TYPES or view.lines[m].targets
+                for m in seg
+            )
         ):
             continue
         found.append((weight_of[n], n, seg, closed))
@@ -977,7 +983,10 @@ def _falls(view: _View, m: int, weight_of: list[float]) -> float:
     flow the next line has from elsewhere (CODEGEN.md G11). Taking only
     what is sure to fall through was tried, and ran two benchmark programs
     slower."""
-    if type(view.lines[m].i) not in _JUMP_TYPES or m + 1 >= len(weight_of):
+    line = view.lines[m]
+    if (type(line.i) not in _JUMP_TYPES and not line.targets) or m + 1 >= len(
+        weight_of
+    ):
         return 1.0
     here = weight_of[m]
     return min(1.0, weight_of[m + 1] / here) if here > 0 else 0.0
