@@ -17,8 +17,9 @@ tests/*.log.txt
 
 .coverage
 
-# IDE settings (PyCharm)
+# IDE settings
 .idea/
+.vscode/
 
 # Profiler output
 *.prof
