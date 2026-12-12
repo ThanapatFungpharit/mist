@@ -164,7 +164,21 @@ class Table:
     """How many elements are keyed: even, so table entries pair up."""
 
 
-type Layout = Scalar | Memory | Keyed | Spanned | Packed | Table
+@dataclass(frozen=True, slots=True)
+class Text:
+    """Storage: the characters of a constant string, for an array nothing
+    but its initialization writes (STORAGE.md §5.8). Element ``i`` is
+    ``codes[i]``, divided by ``divisor`` and less ``offset``, or the content
+    of ``category`` with that ``lookup`` index. Needs ``read`` on a string
+    (build 160)."""
+
+    codes: tuple[int, ...]
+    offset: int = 0
+    divisor: int = 1
+    category: str | None = None
+
+
+type Layout = Scalar | Memory | Keyed | Spanned | Packed | Table | Text
 
 
 @dataclass(eq=False)
@@ -445,6 +459,31 @@ class TableName(Instr):
     dest: Value
     index: Operand
     layout: Table
+
+    @override
+    def defs(self) -> list[Value]:
+        return [self.dest]
+
+    @override
+    def uses(self) -> list[Operand]:
+        return [self.index]
+
+    @override
+    def replace_uses(self, sub: dict[Value, Operand]) -> None:
+        self.index = _sub(self.index, sub)
+
+
+@dataclass(eq=False)
+class TextRead(Instr):
+    """Character ``trunc(index)`` of a constant string, as its code:
+    ``read dest "<codes>" index`` (build 160's ``ReadI``). ``null`` past
+    either end, so it is pure and may run before the bounds check that
+    guards it. The result is a number, a bool (code 1 or 0) or an enum
+    (its variant's index)."""
+
+    dest: Value
+    codes: tuple[int, ...]
+    index: Operand
 
     @override
     def defs(self) -> list[Value]:
@@ -764,6 +803,9 @@ class StorageInfo:
     """The spanned arrays' layouts, whose tables the first run writes."""
     packed: tuple[tuple[str, int, int], ...] = ()
     """Each packed array's name, elements and words, for the report."""
+    texts: tuple[tuple[str, int], ...] = ()
+    """Each array kept in a constant string: its name and elements, for
+    the report (STORAGE.md §5.8)."""
     objects: bool = False
     """Whether some array relies on memory that keeps objects or ``null``:
     one a build whose memory holds numbers only would have refused
@@ -801,6 +843,9 @@ class Program:
     helper: bool = False
     """A helper processor's program (CALLS.md C7): before it stops, it
     writes -1 to ``mistcall``, so the processor that called it stops too."""
+    split: int = 0
+    """How many array accesses went through a jump table of their own
+    (STORAGE.md §5.9)."""
     storage: StorageInfo | None = None
     """Set by storage selection. From then on no ``elem`` is left, and data
     moves only through ``load``, ``store``, ``copy_array`` and layouts

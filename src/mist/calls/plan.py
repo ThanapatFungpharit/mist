@@ -33,6 +33,7 @@ from mist.ir.nodes import (
     Slot,
     Stack,
     Store,
+    Text,
     Value,
 )
 from mist.opt.dom import Dominators
@@ -54,7 +55,12 @@ def _arrays_used(f: Function, i: Instr, of: dict[Value, Array]) -> set[Array]:
         case CopyArray(dest=d, src=s):
             return {d, s}
         case Call(dests=dests, args=args):
-            return {a for a in [*dests, *args] if isinstance(a, Array)}
+            # A constant string is never written, so it needs no saving.
+            return {
+                a
+                for a in [*dests, *args]
+                if isinstance(a, Array) and not isinstance(a.layout, Text)
+            }
     return set()
 
 

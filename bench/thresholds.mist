@@ -1,0 +1,11 @@
+// Bands of a bounded number: an `if` chain of `<` tests on one value.
+let mut score = 0;
+for k in 0..2000 do {
+    let heat = (k * 37) % 100;
+    if heat < 10 then { score += 1; }
+    else if heat < 25 then { score += k; }
+    else if heat < 50 then { score -= 2; }
+    else if heat < 80 then { score += 5; }
+    else { score -= k; }
+}
+print(score);

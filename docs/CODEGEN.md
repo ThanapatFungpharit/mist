@@ -49,6 +49,7 @@ Generated names all start with `_` (STORAGE.md M7), and no content name does. Co
 | `_r<k>`    | Result `k` of whichever function returned last (CALLS.md C4) |
 | `_sp`      | The stack pointer                                        |
 | `_t<k>`    | A temporary inside one IR instruction's code (§6)        |
+| `_s<k>`    | A constant string read in several places, or longer than 64 characters (§3.4) |
 
 `_v<k>` and `_a<n>_<k>` (STORAGE.md M7) don't clash with these, and labels (`_l…`) are never emitted.
 
@@ -71,6 +72,7 @@ Two kinds of names don't start with `_`, because other processors read and write
 | `slot`, `address`, `key`             | nothing: the `load` or `store` that uses it emits the access |
 | `v = load e`, `store e, x`           | §3.2                                                         |
 | `copy_array`                         | §3.3                                                         |
+| `v = text_read "…", i`               | `read v "…" i`, §3.4                                         |
 | `call`, `save`, `restore`            | §4, §5                                                       |
 | `mindustry print(x)`                 | `print x`                                                    |
 | `v = mindustry builtin(@x)`          | `set v @x`                                                   |
@@ -86,6 +88,8 @@ jump <stop> lessThanEq i -1
 jump <stop> greaterThanEq i N
 ```
 
+A check right before the read of a constant string (STORAGE.md M8) that needs both jumps is one jump after it instead, `jump <stop> strictEqual v null`: past either end the read gives `null`.
+
 A side is left out only when the index's range proves it passes. A constant index that inlining made out of range (STORAGE.md M3) keeps its failing side. `null` passes as `0`, as in `read`.
 
 ### 3.2 Loads and stores
@@ -95,12 +99,17 @@ A side is left out only when the index's range proves it passes. A constant inde
 | `slot a, k`              | `set v _a<n>_<k>`        | `set _a<n>_<k> x`         |
 | `address cell1, o`       | `read v cell1 o`         | `write x cell1 o`         |
 | `key s`                  | `read v @this s`         | `write x @this s`         |
+| `key "name"`             | `set v name`             | `set name x`              |
 
 The offset or key is read when the `load` or `store` runs, as the interpreter models it (STORAGE.md §7.1), and names keep it live until then.
 
 ### 3.3 Whole-array copies
 
 `copy_array dst[i…], src[j…]` copies the `n` elements of the selected sub-arrays one by one, unrolled: one `set` for a scalarized source or destination, a `read` and a `write` through a temporary otherwise. A run-time leading index is linearized once into a temporary, as for an `elem` (STORAGE.md M3), and each element adds its constant offset; a keyed element needs its own `lookup` and `sensor`. The source is read in full before the destination is written when the two arrays share storage.
+
+### 3.4 Constant strings
+
+`text_read` (STORAGE.md M8, OPTIMIZE.md O15) reads a string literal. Tail duplication may copy the line, and the game limits the code's length (G6), so a string read in several places, or longer than 64 characters, is held in a variable `_s<k>`, set in the first-run block (§8): processor variables keep their values from run to run.
 
 ---
 
@@ -113,7 +122,12 @@ The offset or key is read when the `load` or `store` runs, as the interpreter mo
 - `branch cmp x, y ? b1 : b2` emits `jump <b1> cmp x y`, then the `otherwise` edge as for `jump`. An edge that needs copies gets its own few lines: when only `b1`'s edge has copies, the condition is negated so that the copies are on the fall-through side; when both have, the `then` edge jumps to its copies, placed after the `otherwise` edge's jump.
 - **A loop's test is copied to its bottom.** On a back edge that would emit `jump <header> always`, the header's instructions and its test are emitted in its place, jumping back into the loop when the test holds and on to the exit otherwise. Each pass then runs one jump instead of two, for a few more lines, as the header itself stays: the first test, and a loop that runs zero times, are unchanged. The copy runs after the edge's copies, exactly as the header would, once, so `break`, `continue` (which jump to the header or to the update before it) and nested loops behave as before. A header of at most 16 instructions is copied when the edge back into the loop needs no copies and the header neither calls a function nor binds a unit (the emitter tracks return labels and the bound unit along the code); a test that reads the world or calls `rand` is copied too, since the copy runs in place of the header, as often. The copy is emitted with no unit known to be bound, as the header is. **Both layouts are generated**, tests at the bottom and at the top, and the one whose estimated executed count (G11) is lower is kept among those that fit; on a tie, the test at the top, since tail duplication (G10) has then saved the same jumps. A test split over several branches (`while a and b`), for example, gains nothing at the bottom.
 - A jump that is emitted anyway, into a block with no instructions that only branches on a condition settled where the jump leaves (OPTIMIZE.md O9), goes straight to the side that branch takes when that side needs no copies. The IR keeps such a block when its parameters are used further on; in MLOG they are only the copies on the edge. A fall-through stays one, since jumping past the branch would add a line and run as many. When the branch tests one of the block's own parameters, it is settled when the ranges of what the edge passes decide it (OPTIMIZE.md O10): entering `while x > 0` with `x = i` and `i ≥ 1` proved skips the test. `equal` and `notEqual` are never settled this way, for their tolerance.
-- **A chain of `==` tests becomes one `read @counter`** on build 160 (`dispatch_chain`). At least three tests of one value against distinct integer constants, each later test alone in a block reached only from the previous one's miss: a `match`, or an `if` chain. The value must be proved an integer in `0..255` (O10), since `read` truncates its index and a fraction would pick a wrong arm. The string holds one character per value up to the range's top, the line of each case's arm, or of the default for values no case names: `read @counter "<lines>" x` jumps there in one instruction. Out of range, `ReadI` gives NaN and execution would fall through; the proved range rules that out, so the line ends its block. Characters outside printable ASCII, `"`, `\` and `{` are written as `\uXXXX`. The tests of the chain then emit nothing. A program with a dispatch gets the build guard of G9.
+- **Tests of one value become one `read @counter`** on build 160 (`mist.codegen.dispatch`): a `match`, or an `if` chain. `read @counter "<lines>" x` goes straight to the arm, character `x` of the string being the arm's line; the tests then emit nothing.
+  - **Which tests.** At least three tests of one value against constants, each after the first alone in a block reached only from another of them. The value is a number, an enum or content. A number must be an integer or `null`, which reads as 0 in both (`integral_values`), since `read` truncates its index and a fraction would pick a wrong arm. `<` and `>=` with integer constants also work on a fraction that is proven not negative: truncating it changes none of them.
+  - **The index.** Characters stand for the values 0 up, so a value that may be negative, or whose cases start high, takes an `op sub` first. Content takes `sensor x @id` (its `lookup` index). With either, at least four tests. `null` content reads as index 0, so when a case names that content, its arm's entry tests for `null` first. A string is at most 512 characters.
+  - **Past the string.** `read` then gives NaN, `@counter` keeps its value, and the next line runs. So a value with no proven range needs no check: the arm for the values the string doesn't cover, usually the default, is laid out right after the `read`. When every value has a character, the line ends its block.
+  - The dispatches of a function are found before any code is emitted: a jump past a settled branch, and a loop test copied to the bottom, must not go to a test that emits nothing.
+  - Characters outside printable ASCII, `"`, `\` and `{` are written as `\uXXXX`. A program with a dispatch gets the build guard of G9.
 - `end` emits `end`.
 - `unreachable` emits nothing.
 
@@ -214,6 +228,7 @@ The constants are fixed, not fitted to a benchmark. Measured by `research/estima
 **Decision G6: the program size is the number of lines, and it is checked last.**
 
 - Each IR function's lines are counted, including the shared `stop` and the declarations (§8).
+- More than 100 KB of code (`LogicBlock.maxByteLen`) is an error too, which only constant strings can reach. The program is first generated again without tail duplication.
 - More than 1,000 lines is an error. It lists the functions by size, largest first, and for each function that was inlined, how many call sites it was inlined at and its size before inlining (DOCS §7.3, "If the program then exceeds…").
 - The size report is part of the compiler's output in every case.
 
@@ -227,15 +242,15 @@ Every name in `StorageInfo.declared` (STORAGE.md M5, and the keyed stack of CALL
 
 **Decision G7: declarations come first by default.** Until STORAGE.md §8.3 confirms that an instruction that never runs still declares its names, the declarations run at the start of the program, before line 0 of the entry function. They run on the first run only, behind a `_decl` guard (MINDUSTRY.md §6): later runs would draw the previous run's values. An option, `declare_unreached`, puts them after the program's last instruction instead, where they never run.
 
-**Decision G9: a build guard before what only build 160 runs right.** A program relies on memory that keeps objects or `null` (STORAGE.md §8.4) when it has a spanned array (§5.4), an array in memory that memory holding numbers only would have refused (strings, units, buildings, or numbers that may be `null`), or a stack in memory for such values (CALLS.md C6). Its first-run block starts with `jump <here> notEqual @blockCount <n>`, `n` being the size of the target version's `block` table (research/MINDCODE-TECHNIQUES.md A10): on another build the processor waits there instead of running wrong. The block then writes each spanned array's table, and runs once, behind `_decl`, whether or not there are declarations. Programs whose memory holds only what any build keeps get no guard. Keyed arrays rely on the `lookup` order too, and could take the same guard; they don't yet. Whether `@blockCount` tells build 160 from earlier builds with that many blocks is in STORAGE.md §8.7.
+**Decision G9: a build guard before what only build 160 runs right.** A program relies on memory that keeps objects or `null` (STORAGE.md §8.4) when it has a spanned array (§5.4), an array in memory that memory holding numbers only would have refused (strings, units, buildings, or numbers that may be `null`), or a stack in memory for such values (CALLS.md C6). One that reads a constant string (§3.4) or dispatches with `read @counter` (G4) relies on build 160 as well. Its first-run block starts with `jump <here> notEqual @blockCount <n>`, `n` being the size of the target version's `block` table (research/MINDCODE-TECHNIQUES.md A10): on another build the processor waits there instead of running wrong. The block then sets each held constant string (§3.4) and writes each spanned array's table, and runs once, behind `_decl`, whether or not there are declarations. Programs whose memory holds only what any build keeps get no guard. Keyed arrays rely on the `lookup` order too, and could take the same guard; they don't yet. Whether `@blockCount` tells build 160 from earlier builds with that many blocks is in STORAGE.md §8.7.
 
-A content name with a dash (`phase-fabric`) is written as it is (STORAGE.md §8.2). It isn't a valid name for the instruction layer's `Var`, so declarations use an operand of their own that accepts content names; a constant key is a string literal and needs nothing special.
+A content name with a dash (`phase-fabric`) is written as it is (STORAGE.md §8.2). It isn't a valid name for the instruction layer's `Var`, so declarations, and accesses by a constant key (§3.2), use an operand of their own that accepts content names (`ContentName`).
 
 ---
 
 ## 9. Checking it
 
-**An MLOG emulator** (`mist.codegen.emulate`) runs the generated text: it parses each line and executes `set`, `op`, `jump`, `print`, `end`, `stop`, `read` and `write` on memory blocks and `@this`, `lookup`, `sensor @name`, `draw` (which only declares) and writes to `@counter`. Variables exist only if their name appears as an operand (DOCS §5.5), memory blocks hold 64 or 512 numbers, and values are numbers, strings, content or `null`, as in MLOG: `true` is `1`.
+**An MLOG emulator** (`mist.codegen.emulate`) runs the generated text: it parses each line and executes `set`, `op`, `jump`, `print`, `end`, `stop`, `read` and `write` on memory blocks and `@this`, `lookup`, `sensor @name` and `@id`, `read` on a string, `draw` (which only declares) and writes to `@counter`. Variables exist only if their name appears as an operand (DOCS §5.5), memory blocks hold 64 or 512 numbers, and values are numbers, strings, content or `null`, as in MLOG: `true` is `1`.
 
 One run of the program ends at the first `end`, at running past the last line, or at a `set @counter` beyond it: in MLOG all three start the program over.
 
@@ -271,13 +286,13 @@ A **wait for a helper processor** (CALLS.md C7), the IR's `remote.wait(p, stops)
 |----|-----------------------|------------------------------------------------------------------------------|
 | G1 | Labels                | Instructions refer to labels, all resolved to line numbers; none emitted     |
 | G2 | Operands              | `bool` as 1/0, enums as index, plain-decimal number literals, large ones rejected |
-| G3 | Instructions          | A fixed MLOG sequence per IR instruction; `slot`/`address`/`key` emit nothing |
-| G4 | Layout                | Entry function first, only reachable functions, blocks in reverse postorder, fall-through jumps left out, loop tests copied to the bottom when the estimate says that runs fewer instructions |
+| G3 | Instructions          | A fixed MLOG sequence per IR instruction; `slot`/`address`/`key` emit nothing; a constant string's read checks its index with one jump |
+| G4 | Layout                | Entry function first, only reachable functions, blocks in reverse postorder, fall-through jumps left out, loop tests copied to the bottom when the estimate says that runs fewer instructions; three or more tests of one value become a `read @counter`, the arm for values past the string right after it |
 | G5 | Copies                | Parallel copies, cycles broken through a temporary; temporaries per instruction |
-| G6 | Size                  | Lines counted; over 1,000 is an error listing functions and inlining         |
+| G6 | Size                  | Lines counted; over 1,000 is an error listing functions and inlining, and so is more than 100 KB of code |
 | G7 | Declarations          | `draw triangle` at the start until STORAGE.md §8.3 is confirmed, first run only |
 | G8 | Final `end`           | Left out, jumps to it go to line 0, unless something already jumps to line 0 |
-| G9 | Build guard           | `@blockCount` checked on the first run of a program that relies on memory keeping objects or `null`, before spanned tables are written |
+| G9 | Build guard           | `@blockCount` checked on the first run of a program that relies on memory keeping objects or `null`, on constant strings or on `read @counter`, before held strings are set and spanned tables written |
 | G10 | MLOG optimization    | Constants, unreachable and dead lines, copy propagation, built-ins and exported variables in place, fusion (into an exported variable from the next line only), print merging (`format` on build 160), wait merging, jump threading and inversion, tail duplication within the limit, chosen by a beam search 4 states wide (at least 3) |
 | G11 | Frequency estimate   | Static branch probabilities (loop trip counts where known, 10 otherwise), block and function frequencies; weights conserve flow through branches, rotated tests, settled jumps and tail duplication, checked by `tests/test_conserve.py` |
 

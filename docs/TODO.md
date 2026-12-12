@@ -66,6 +66,7 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [x] Load/store elimination, using borrow/aliasing information (§4.4).
 - [x] Dynamic-key reuse.
 - [x] Numeric range analysis.
+- [x] Operations on one small integer, and `match`es that only choose constants, as one `read` of a constant string (OPTIMIZE.md O15).
 
 ## 7. Storage Model (§5, §8.3)
 Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confirm in game.
@@ -82,6 +83,10 @@ Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confir
   - [x] Share a category between *k* arrays via `index = k·i + j`.
   - [x] Account for `draw` side effects on the draw buffer / `drawflush`. The declarations run on the first run only, when every corner is `null` (MINDUSTRY.md §6).
 - [x] Cost model to choose a strategy per array (index range, element type, access pattern, init cost, read/write cost, capacity, total instructions).
+- [x] Arrays that never change as constant strings, read and bounds-checked in two instructions (STORAGE.md M8).
+- [x] Small arrays updated through a jump table (STORAGE.md M9).
+- [x] Keyed elements at a constant index as the variable itself (STORAGE.md §5.3).
+- [ ] Confirm constant strings and `read @counter` in game, and that they survive the logic editor (STORAGE.md §8.8).
 - [x] Struct representation as one variable per field (IR.md I3, I4).
 - [x] Arrays local to recursive functions, saved whole on the stack around re-entering calls (CALLS.md §6).
 
@@ -114,6 +119,7 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [x] Line weights that conserve flow through branches, rotated loop tests, jumps past settled branches and tail duplication, checked as invariants (CODEGEN.md G11).
 - [ ] A frequency estimate on the MLOG lines themselves: branch probabilities carried through the line rewrites (constant jumps, jump threading, unreachable and dead lines), so they keep the flow too, and a copy's fall-through known exactly (CODEGEN.md G11).
 - [ ] Better branch chances than even for branches that don't leave a loop: an oracle with exact trip counts gained nothing, so these, not trip counts, are what the estimate lacks (CODEGEN.md G11).
+- [x] One `read @counter` for `match`es and `if` chains on enums, content, bands of `<`, negative cases and values with no proven range (CODEGEN.md G4).
 - [x] Helper processors: functions run on helper processors, started early and waited for late, checked by emulating the processors together (CALLS.md C7).
 - [x] `#[parallel(micro, logic, hyper)]` gives the processors; functions move where an estimate of ticks says running at the same time pays, and further only to fit; a stopping helper stops the program; the emulator runs each processor at its kind's speed (GRAMMAR.md D17, CALLS.md C8).
 - [x] An example on four processors: `examples/10_helper_processors.mist`, checked against the reference interpreter and plain Python (GRAMMAR.md D17).

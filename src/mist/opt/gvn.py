@@ -43,6 +43,7 @@ from mist.ir.nodes import (
     Slot,
     Symbol,
     TableName,
+    TextRead,
     Undef,
     Value,
 )
@@ -92,6 +93,8 @@ def key(i: Instr) -> Hashable | None:
             return ("bank", layout, part)
         case TableName(index=index, layout=layout):
             return ("table", layout, index)
+        case TextRead(codes=codes, index=index, dest=d):
+            return ("text", codes, index, d.type)
         case Key(name=name):
             return ("key", name)
         case Mindustry(name=name, args=args, effect=Effect.PURE):

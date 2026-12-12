@@ -59,6 +59,7 @@ from mist.ir.nodes import (
     OpKind,
     Range,
     Symbol,
+    TextRead,
     Undef,
     Value,
 )
@@ -579,6 +580,14 @@ class Ranges:
                 return self._set(d, self.at(s, b))
             case Op(dest=d, kind=kind, args=args) if d.type == NUMBER:
                 return self._set(d, apply(kind, [self.at(a, b) for a in args]))
+            case TextRead(dest=d, codes=codes, index=x) if d.type == NUMBER:
+                # Past the string's ends the result is ``null``: no range.
+                # After a bounds check, storage selection gave it one, which
+                # ``_set`` keeps.
+                r = self.at(x, b)
+                inside = r is not None and -1 < r.lo and r.hi < len(codes)
+                codes_range = Range(min(codes), max(codes), True)
+                return self._set(d, codes_range if inside else d.range)
             case Mindustry(dests=[d], name="rand", args=[x]):
                 return self._set(d, rand_range(self.at(x, b)))
             case Mindustry(dests=[d], name="builtin", args=[Symbol(name=name)]) if (
@@ -619,3 +628,85 @@ def range_analysis(f: Function) -> bool:
                 i.checked = False
                 changed = True
     return changed
+
+
+_ALWAYS_INTEGRAL = frozenset(
+    {
+        OpKind.FLOOR,
+        OpKind.CEIL,
+        OpKind.IDIV,
+        OpKind.BIT_AND,
+        OpKind.BIT_OR,
+        OpKind.BIT_XOR,
+        OpKind.BIT_NOT,
+        OpKind.SHL,
+        OpKind.SHR,
+    }
+)
+_INTEGRAL_OF_INTEGRAL = frozenset(
+    {
+        OpKind.ADD,
+        OpKind.SUB,
+        OpKind.MUL,
+        OpKind.MOD,
+        OpKind.NEG,
+        OpKind.ABS,
+        OpKind.MIN,
+        OpKind.MAX,
+    }
+)
+
+
+def integral_values(f: Function) -> set[Value]:
+    """The ``number`` values that are always an integer or ``null``, however
+    large: weaker than a range, which a value that may grow without bound
+    doesn't get. A sum or product of integers rounds to an integer, as every
+    double from 2^53 up is one; one that overflows is ``null``, which the
+    next operation reads as 0."""
+    defs: dict[Value, Instr] = {
+        i_d: i for b in f.blocks for i in b.instrs for i_d in i.defs()
+    }
+    incoming: dict[Value, list[Operand]] = {}
+    for b in f.blocks:
+        assert b.terminator is not None
+        for e in b.terminator.edges():
+            for p, a in zip(e.target.params, e.args, strict=True):
+                incoming.setdefault(p, []).append(a)
+    found = {v for v in [*defs, *incoming] if v.type == NUMBER}
+    known = {v for v in found if v.range is not None and v.range.integer}
+    known |= {
+        p
+        for p in f.params
+        if isinstance(p, Value) and p.range is not None and p.range.integer
+    }
+
+    def integral(x: Operand) -> bool:
+        match x:
+            case Const(value=value):
+                return isinstance(value, (int, float)) and float(value).is_integer()
+            case Value():
+                return x in known or x in found
+        return isinstance(x, Undef)  # an undef is never read
+
+    def holds(v: Value) -> bool:
+        if v in incoming:
+            return all(integral(a) for a in incoming[v])
+        match defs.get(v):
+            case Copy(src=s):
+                return integral(s)
+            case TextRead():
+                return True
+            case Op(kind=kind, args=args):
+                return kind in _ALWAYS_INTEGRAL or (
+                    kind in _INTEGRAL_OF_INTEGRAL and all(integral(a) for a in args)
+                )
+        return False
+
+    # Every value is taken to be one until something shows it isn't: around
+    # a loop, a counter is an integer because it starts as one and stays one.
+    changed = True
+    while changed:
+        out = {v for v in found if v not in known and not holds(v)}
+        found -= out
+        changed = bool(out)
+    return found | known

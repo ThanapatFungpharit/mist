@@ -747,6 +747,8 @@ For example:
 | Dynamically keyed variables   | Dynamic access without memory blocks      |
 | Memory Cell                   | Compact numeric storage                   |
 | Memory Bank                   | Larger numeric storage                    |
+| Constant string               | One-instruction access to an array that never changes (STORAGE.md M8) |
+| Jump table over variables     | Updating a small array in place (STORAGE.md M9) |
 
 The cheapest representation depends on the number of elements, initialization, access frequency, and index behavior.
 

@@ -86,7 +86,9 @@ def compile_program(
     allocation = _allocation(source)
     if allocation is not None and allocation.total > 1:
         return _parallel(source, options, allocation)
-    return _fastest(lambda level: _planned(source, options, *level), options)
+    return _fastest(
+        lambda level, split: _planned(source, options, *level, split=split), options
+    )
 
 
 def _allocation(source: str) -> Allocation | None:
@@ -105,17 +107,26 @@ type Level = tuple[bool, int]
 
 
 def _fastest(
-    make: Callable[[Level], Program], options: CompileOptions
+    make: Callable[[Level, bool], Program], options: CompileOptions
 ) -> tuple[Program, Output]:
-    """The program of the fastest speed level that fits (DECISIONS.md V8)."""
+    """The program of the fastest speed level that fits (DECISIONS.md V8).
+    ``make`` takes the level, and whether to split accesses to small arrays
+    (STORAGE.md §5.9)."""
     levels = SPEED_LEVELS if options.speed else ((False, 0),)
+
+    def generated(program: Program) -> tuple[Program, Output]:
+        return program, generate(program, declare_unreached=options.declare_unreached)
 
     def attempt(level: Level) -> tuple[Program, Output] | Exception:
         try:
-            program = make(level)
-            return program, generate(
-                program, declare_unreached=options.declare_unreached
-            )
+            program = make(level, options.speed)
+            try:
+                return generated(program)
+            except CodegenError:
+                if not program.split:
+                    raise
+            # The arms of split accesses may be what doesn't fit.
+            return generated(make(level, False))
         except Exception as e:  # noqa: BLE001 - raised below, in level order
             return e
 
@@ -226,9 +237,13 @@ def _helper_output(
 
 
 def _at_level(
-    source: str, options: CompileOptions, remotes: dict[str, Remote], level: Level
+    source: str,
+    options: CompileOptions,
+    remotes: dict[str, Remote],
+    level: Level,
+    split: bool,
 ) -> Program:
-    return _planned(source, options, *level, remotes=remotes)
+    return _planned(source, options, *level, remotes=remotes, split=split)
 
 
 def _planned(
@@ -237,6 +252,7 @@ def _planned(
     inline_all: bool,
     budget: int,
     remotes: dict[str, Remote] | None = None,
+    split: bool = False,
 ) -> Program:
     program = lower_source(source)
     optimize(program)
@@ -245,19 +261,27 @@ def _planned(
         # Before inlining, a pure call is one instruction and moves past the
         # waits; inlined, it would be blocks of its own (CALLS.md C8).
         schedule(program, movable(program))
-    return _prepared(program, options, inline_all, budget)
+    return _prepared(program, options, inline_all, budget, split)
 
 
 def _helper(
-    source: str, options: CompileOptions, functions: Sequence[str], level: Level
+    source: str,
+    options: CompileOptions,
+    functions: Sequence[str],
+    level: Level,
+    split: bool,
 ) -> Program:
     program = lower_source(source)
     optimize(program)
-    return _prepared(helper(program, functions), options, *level)
+    return _prepared(helper(program, functions), options, *level, split)
 
 
 def _prepared(
-    program: Program, options: CompileOptions, inline_all: bool, budget: int
+    program: Program,
+    options: CompileOptions,
+    inline_all: bool,
+    budget: int,
+    split: bool,
 ) -> Program:
     prepare_calls(program, inline_all, budget)
     schedule(program)
@@ -270,6 +294,7 @@ def _prepared(
             pack=options.pack,
             prefer_size=options.prefer_size,
             tables=options.tables,
+            split=split,
         ),
     )
     plan_calls(program, options.stack)

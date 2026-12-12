@@ -52,7 +52,7 @@ Storage is static: an array local to a non-recursive function keeps its storage 
 
 ## 4. Element access after selection
 
-**Decision M3: `elem` is replaced by one of four instructions.**
+**Decision M3: `elem` is replaced by one of four instructions**, or, for a constant string (§5.8), by the value it selects.
 
 | Instruction                  | Meaning                                                            |
 |------------------------------|--------------------------------------------------------------------|
@@ -106,6 +106,7 @@ Each element is a processor variable of its own (DOCS §5.2). It is only possibl
 - **Assigning categories.** Keyed arrays are placed largest first, each in the category with the most room left. Sharing is only used when there are more keyed arrays than categories, because it adds up to two instructions per run-time access.
 - **Declarations.** Every name an array can reach is declared, six per `draw triangle` (DOCS §5.5). Code generation places the declarations **after the program's last instruction**, where they never run, if §8.3 confirms that this declares them. Otherwise they run once at the start of the program; a triangle whose corners are all `null` reads as `(0, 0)` three times and has no area, but it takes a place in the draw buffer, so the cost model counts it.
 - **Constant arrays.** A keyed array that only its initialization writes (stores of constants to constant keys in the program's entry block, and no other store, copy or stack restore into it) is initialized in that first-run block too: processor variables keep their values from run to run, so later runs skip those writes. Memory arrays aren't: a memory block outlives the program, and other processors can write it.
+- **Constant keys.** An element at a constant index is the variable its key names, so it needs no `read` or `write`: `print graphite-press` (research/MINDCODE-TECHNIQUES.md A5). An access by a run-time key may reach it too, so the line rewrites of CODEGEN.md §6.1 treat it as they do an exported variable: read in place, or written directly, only by the very next line. A table's elements (§5.7), whose names start with `_`, keep their `read` and `write`: the rewrites take such names as their own.
 - **Names.** A content name is used as a processor variable name exactly as `sensor @name` gives it, dashes included (`phase-fabric`), if §8.2 confirms it works as a key.
 
 Keyed arrays can hold any value: numbers, `null`, strings, units and buildings.
@@ -180,6 +181,39 @@ Initial stores run as a loop of table calls when the program wouldn't fit unroll
 
 **When (research/ARRAY-GAP.md D3).** By default a hybrid table is a **fallback only**: it is used for an array when every other strategy has failed, packing included, the array isn't `bool`, and it has 263 to 800 elements. A program that compiled before keeps every layout it had; only arrays that used to fail compilation get a table. Measured in `research/storage-choice/results-tables.md` (`research/storage-choice/FINDINGS.md` §9): a table runs two to three times memory's steps, and loses to keyed storage and to packing wherever they fit, so the cost model doesn't weigh it against them. `--tables full`, `hybrid` or `both` makes the table forms ordinary candidates of the cost model instead, for benchmarking and overrides; full tables are never used without it.
 
+### 5.8 Constant strings
+
+**Decision M8: an array that never changes is the characters of a string.** On build 160, `read v "<text>" i` gives the code of character `i` in one instruction, with no declarations, memory or initialization:
+
+```text
+let weights = [3, 1, 4, 1];      read v "\u0003\u0001\u0004\u0001" i
+weights[i]                       jump <stop> strictEqual v null
+```
+
+- **When.** Every store writes a constant to a constant index, no element is given two different ones, no whole-array copy reaches the array, and it has at most 4,096 elements. A store in a loop or in a function called many times is fine: it gives the element the one value it ever has, and definite assignment (SEMANTICS.md S10) puts every read after a store. The stores then go.
+- **Elements.** A character is a code from 0 to 65,535. Numbers in that range, `bool`s (0 and 1) and enums (the variant's index) are read as they are. Other integers take an offset, and fractions one divisor (2, 4, 5, 8, 10, … 1,000) that gives every value back exactly: one `op` after the read. Content is its `lookup` index, and the read is followed by `lookup`; a comparison with a constant then compares the index, with no `lookup`. Strings, units and buildings have no code.
+- **Bounds.** Past either end `read` gives `null`, and no character is `null`, so the read does the check's work: one `jump <stop> strictEqual v null` after it replaces the two jumps before it. `strictEqual` tells `null` from 0. `read` truncates its index as M3 does, so the two agree on fractions.
+- **Cost.** In the cost model (M6) a read counts as a memory access does, plus the `op` where one is needed, plus 4 steps once for the first run (CODEGEN.md G9).
+- **Limits.** The game takes 100 KB of code (`LogicBlock.maxByteLen`), and a character is written in up to six bytes. A program's constant strings hold at most 8,192 elements in all; further arrays go elsewhere.
+- Not with `--memory-numbers-only`, which is for builds without `read` on a string.
+
+### 5.9 Small arrays through a jump table
+
+**Decision M9: a small array updated at a run-time index is split into an arm for each element** (`mist.storage.split`, research/MINDCODE-TECHNIQUES.md A13). `counts[i] += x` on a keyed array takes five steps: `lookup`, `sensor`, `read`, `op`, `write`. Split, each arm works on a constant index, so the elements are variables of their own (§5.1) and the tests on `i` are one `read @counter` (CODEGEN.md G4):
+
+```text
+read @counter "<lines>" i
+op add _a0_0 _a0_0 x      ; arm 0
+jump <rest> always
+op add _a0_1 _a0_1 x      ; arm 1
+...
+```
+
+- **When.** The array has 2 to 8 elements and one dimension, and only `elem` touches it: no call, whole-array copy or recursive function. Every access at a run-time index has its index proven in range (OPTIMIZE.md O10), and its element is used only in its own block. One access that can't be split keeps the whole array as it was.
+- **What is copied.** The instructions from the `elem` to the last use of the elements selected there, and the one instruction that takes a loaded value: at most 8. Values they compute for later code become parameters of the block after the arms. Accesses to other arrays at the same index, among those instructions, get a constant index too.
+- **Cost.** An arm costs 2 steps to reach and leave. An access saves its own `read` or `write`, and the `lookup` and `sensor` when no memory block is given (none is counted with one, where an array at base 0 needs no arithmetic), weighted as in M6. The array is split when that comes out ahead and the copies add at most 400 IR instructions to the program.
+- It runs before the rest of storage selection, which then sees an array with constant indices only. When the program doesn't fit with the arms, the same speed level is compiled without any (DECISIONS.md V8). Not with `--prefer-size`, `--memory-numbers-only` or without speed trades.
+
 ---
 
 ## 6. Choosing a strategy
@@ -195,7 +229,7 @@ DOCS §8.1 makes the 1,000-instruction limit a constraint, and code generation m
 
 **Weights.** An access's weight is the product of the trips of the loops around it. A loop's trips come from the counter its header tests: the span of its range, or from its constant start to the constant it's compared with, divided by its step (a constant, or the least value of a step whose range is known). Otherwise a loop counts 10. Only the tested counter is used: in `while p * p <= n do { ...; p += 2; }` the range of `p` reaches `n`, far past where the loop stops. The estimate can still be off several times over: a step that varies is taken at its least, so the sieve's inner loop counts 2.6 times what it runs. It ranks candidates whose costs differ by more than that; closer ones can go either way, and the sieve of 2,500 entries over five banks keeps spanning though packing runs 8% fewer steps.
 
-Eligibility comes first: scalarized only with constant indices (§5.1), memory only with a block of room and an eligible element type (§5.2), keyed only within a category's capacity (§5.3), spanned only for an array no single block holds, with enough blocks and memory that keeps objects (§5.4). When none fits, a `bool` array is packed if its words fit somewhere (§5.5), and any other array of 263 to 800 elements takes a hybrid table (§5.7); otherwise compilation fails, naming the array and why each strategy was ruled out.
+Eligibility comes first: scalarized only with constant indices (§5.1), a constant string only for an array that never changes (§5.8), memory only with a block of room and an eligible element type (§5.2), keyed only within a category's capacity (§5.3), spanned only for an array no single block holds, with enough blocks and memory that keeps objects (§5.4). When none fits, a `bool` array is packed if its words fit somewhere (§5.5), and any other array of 263 to 800 elements takes a hybrid table (§5.7); otherwise compilation fails, naming the array and why each strategy was ruled out.
 
 As built, an array chosen for memory that doesn't fit the room left in the blocks (packing is largest first, first fit) falls back to keyed storage, or fails if it can't be keyed. A test-only option, `prefer`, forces a strategy wherever it is possible, so every program is also run through the strategies the cost model wouldn't pick.
 
@@ -317,6 +351,25 @@ printflush message1
 
 On build 160 this prints the size of `content/v8.json`'s `block` table (262). The guard waits on any other count. **Not checked:** whether an earlier build, whose memory holds numbers only, has the same count. If one does, the guard lets it run, and a spanned array or a string in memory reads back wrong there.
 
+### 8.8 Constant strings (M8) and dispatch (CODEGEN.md G4)
+
+```mlog
+read a "\u0000\u0007\u0022" 1
+read b "\u0000\u0007\u0022" 3
+set c 0
+jump 5 strictEqual b null
+set c 1
+sensor d @lead @id
+print a
+print " "
+print c
+print " "
+print d
+printflush message1
+```
+
+Expected: `7 0 1`. The source of build 160 says so (`LExecutor.ReadI`, `LAssembler`, `ConditionOp`), and that `lookup`, `sensor @id` and the content tables count alike; it has not been run in game. **Also not checked:** that a program with `\u0000` and other control characters in a string survives being opened and saved in the logic editor.
+
 ---
 
 ## 9. Decisions to review
@@ -330,3 +383,5 @@ On build 160 this prints the size of `content/v8.json`'s `block` table (262). Th
 | M5 | Keyed storage      | Content tables per game version; `k·i + j` sharing only when categories run out; declarations after the last instruction if §8.3 allows |
 | M6 | Cost model         | Executed instructions first, weighted by loop trips, then program size (`--prefer-size` swaps them); packing a candidate like the others (§5.5), forced with `--pack`; fail with reasons when nothing fits |
 | M7 | Names              | `_v<slot>`; SSA values share a slot when never live together; coalescing as a preference; functions that can't be active together share slots |
+| M8 | Constant strings   | An array that never changes is a string read by `read` (build 160): one step, and one jump for the bounds check; numbers with an offset or divisor, `bool`, enums, content by `lookup` index (§5.8) |
+| M9 | Small arrays       | At most 8 elements, every run-time index proven: an arm for each element behind one `read @counter`, the elements as variables, when that runs fewer steps and fits (§5.9) |

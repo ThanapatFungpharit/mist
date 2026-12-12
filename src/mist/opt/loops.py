@@ -32,6 +32,7 @@ from mist.ir.nodes import (
     Operand,
     OpKind,
     Store,
+    TextRead,
     Value,
 )
 from mist.opt.dom import Dominators, Loop, loops
@@ -150,8 +151,9 @@ class _Hoister:
         self, i: Instr, pre: Block, hoisted: set[Value], written: set[Array] | None
     ) -> bool:
         match i:
-            case Op() | Copy() | Bank():
-                # A bank's table is written once, before anything else.
+            case Op() | Copy() | Bank() | TextRead():
+                # A bank's table is written once, before anything else, and
+                # a constant string gives ``null`` past its ends.
                 return True
             case Mindustry(effect=Effect.PURE):
                 return True

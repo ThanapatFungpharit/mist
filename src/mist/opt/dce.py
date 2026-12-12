@@ -22,6 +22,7 @@ from mist.ir.nodes import (
     Return,
     Slot,
     TableName,
+    TextRead,
     Value,
 )
 from mist.opt.summary import UNKNOWN, Summary
@@ -47,6 +48,8 @@ def _removable(i: Instr, summaries: dict[str, Summary] | None = None) -> bool:
     """Whether ``i`` may be removed when its results are unused."""
     match i:
         case Op() | Copy() | Load() | Slot() | Address() | Key() | Bank() | TableName():
+            return True
+        case TextRead():
             return True
         case Elem():
             return known_in_bounds(i)

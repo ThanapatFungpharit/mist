@@ -367,12 +367,16 @@ def test_without_threads_levels_stop_at_the_first_that_fits(
     compiled: list[tuple[bool, int]] = []
 
     def recording(
-        source: str, options: CompileOptions, inline_all: bool, budget: int
+        source: str,
+        options: CompileOptions,
+        inline_all: bool,
+        budget: int,
+        split: bool = False,
     ) -> Program:
         compiled.append((inline_all, budget))
         if len(compiled) == 1:
             raise CodegenError("too long")
-        return planned(source, options, inline_all, budget)
+        return planned(source, options, inline_all, budget, split=split)
 
     monkeypatch.setattr(parallel, "threaded", lambda: False)
     monkeypatch.setattr(compiler, "_planned", recording)
@@ -623,7 +627,8 @@ def test_constant_keyed_arrays_are_initialized_on_the_first_run_only() -> None:
     program = planned(
         "let t = [3, 1, 4, 1, 5]; let mut m = [0, 0, 0]; "
         "let i = floor(@time % 5); m[floor(@time % 3)] = t[i]; "
-        "print(t[i] + m[floor(@time % 2)]);"
+        "print(t[i] + m[floor(@time % 2)]);",
+        Options(prefer="keyed"),  # ``t`` would be a string (STORAGE.md §5.8)
     )
     text = generate(program).text
     lines = text.splitlines()
@@ -631,7 +636,7 @@ def test_constant_keyed_arrays_are_initialized_on_the_first_run_only() -> None:
     t_writes = [
         n for n, x in enumerate(lines) if re.fullmatch(r"write [3145] @this \S+", x)
     ]
-    m_writes = [n for n, x in enumerate(lines) if re.fullmatch(r"write 0 @this \S+", x)]
+    m_writes = [n for n, x in enumerate(lines) if re.fullmatch(r"set [a-z]\S* 0", x)]
     assert len(t_writes) == 5 and max(t_writes) < first_run_ends
     assert len(m_writes) == 3 and min(m_writes) > first_run_ends  # it is written later
     once = emulated(program, text).printed

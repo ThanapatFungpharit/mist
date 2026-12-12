@@ -1,0 +1,16 @@
+// A `match` on an integer whose range nothing proves (CODEGEN.md G4).
+let mut seed = 1;
+let mut score = 0;
+for k in 0..2000 do {
+    seed = floor(seed * 1.7) % 4099 - 5;
+    match floor(seed / 300) {
+        0 => { score += 1; },
+        1 => { score += k; },
+        2 => { score -= 2; },
+        3 => { score += 5; },
+        4 => { score -= k; },
+        5 => { score += 9; },
+        _ => { score -= 1; },
+    }
+}
+print(score);

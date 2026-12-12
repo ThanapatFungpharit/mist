@@ -34,6 +34,14 @@ def _unescape(s: str) -> str:
     return re.sub(r"\\(u[0-9a-fA-F]{4}|.)", escape, s[1:-1])
 
 
+def _strictly_equal(a: object, b: object) -> bool:
+    """``ConditionOp.strictEqual``: exactly the same number, or the same
+    object. ``null`` isn't 0, as it is for ``equal``."""
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return float(a) == float(b)
+    return type(a) is type(b) and a == b
+
+
 class Emulator:
     def __init__(
         self,
@@ -149,7 +157,14 @@ class Emulator:
                 self.set(t[2], result)
             case "jump":
                 target = int(t[1])
-                if t[2] == "always" or evaluate(OpKind(t[2]), [v(t[3]), v(t[4])]):
+                if (
+                    t[2] == "always"
+                    or (t[2] == "strictEqual" and _strictly_equal(v(t[3]), v(t[4])))
+                    or (
+                        t[2] != "strictEqual"
+                        and evaluate(OpKind(t[2]), [v(t[3]), v(t[4])])
+                    )
+                ):
                     self.counter = target
                     if target == 0 and self.restarts_at_zero:
                         return "end"
@@ -168,10 +183,12 @@ class Emulator:
                 return "end"
             case "stop":
                 return "stop"
-            case "read" if t[2].startswith('"'):
-                # ReadI on a string: the character code; NaN out of range,
+            case "read" if t[2].startswith('"') or t[2].startswith("_s"):
+                # ReadI on a string, or on a variable that holds one
+                # (``SetText``): the character code; NaN out of range,
                 # which leaves @counter as it is (falls through).
-                text = _unescape(t[2])
+                text = v(t[2])
+                assert isinstance(text, str), f"no string in {t[2]}"
                 k = math.trunc(_num(v(t[3])))
                 code = float(ord(text[k])) if 0 <= k < len(text) else None
                 if t[1] == "@counter":
@@ -183,6 +200,8 @@ class Emulator:
                 self.set(t[1], self.read_self(v(t[3])))
             case "write" if t[2] == "@this":
                 self.write_self(v(t[1]), v(t[3]))
+            case "sensor" if t[3] == "@id" and self.content_id(v(t[2])) is not None:
+                self.set(t[1], self.content_id(v(t[2])))
             case "lookup":
                 names = self.content.get(t[1], ())
                 k = math.trunc(_num(v(t[3])))
@@ -191,6 +210,14 @@ class Emulator:
                 pass
             case _:
                 raise AssertionError(f"the emulator can't run {' '.join(t)!r}")
+        return None
+
+    def content_id(self, x: object) -> float | None:
+        """The ``lookup`` index of content ``x`` (``getLogicId``)."""
+        if isinstance(x, str) and x.startswith("@"):
+            for names in self.content.values():
+                if x[1:] in names:
+                    return float(names.index(x[1:]))
         return None
 
     def format(self, text: str) -> None:

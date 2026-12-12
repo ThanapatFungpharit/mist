@@ -1,0 +1,15 @@
+// A constant table in a function called in a loop: the index needs its
+// bounds check, as nothing proves it in range (STORAGE.md §5.8).
+func weight(slot: number) -> number {
+    let weights = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3];
+    weights[slot]
+}
+
+let mut slot = 0;
+let mut total = 0;
+for k in 0..2000 do {
+    total += weight(slot);
+    slot = slot + 5;
+    if slot >= 16 then { slot -= 16; }
+}
+print(total);
