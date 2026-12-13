@@ -1743,7 +1743,7 @@ def _dispatches(
 ) -> dict[Block, Dispatch]:
     """The dispatches of ``f``, on build 160, by the block each starts in."""
     storage = program.storage
-    if storage is None or not storage.keeps_null:
+    if storage is None or not storage.keeps_object:
         return {}
     integral = integral_values(f)
     return Dispatches(preds, integral, program.enums, storage.content).all(order)
@@ -1954,7 +1954,7 @@ def _format_safe(program: Program) -> bool:
     and ``}``: no constant printed contains ``{``, and no string value is
     printed (other values print as numbers or names)."""
     storage = program.storage
-    if storage is None or not storage.keeps_null:
+    if storage is None or not storage.keeps_object:
         return False
     for f in [program.main, *program.functions.values()]:
         for b in f.blocks:

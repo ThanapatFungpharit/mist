@@ -373,8 +373,8 @@ class _Interpreter:
         variable (MINDUSTRY.md W6)."""
         from mist.world import World
 
-        keeps_null = program.storage is not None and program.storage.keeps_null
-        self.world = World(keeps_null)
+        keeps_object = program.storage is not None and program.storage.keeps_object
+        self.world = World(keeps_object)
 
     def tick(self) -> None:
         self.steps -= 1
@@ -596,7 +596,7 @@ class _Interpreter:
         variant index. Storage selection puts null there only when memory is
         taken to keep it (STORAGE.md §8.4)."""
         storage = self.program.storage
-        keeps = storage is not None and storage.keeps_null
+        keeps = storage is not None and storage.keeps_object
         if value is None and keeps:
             return None
         if t == BOOL:
@@ -672,7 +672,7 @@ class _Interpreter:
                     ]
                 if isinstance(stack.layout, Memory):
                     storage = self.program.storage
-                    keeps = storage is not None and storage.keeps_null
+                    keeps = storage is not None and storage.keeps_object
                     assert keeps or all(x is not None for x in saved), (
                         "null saved in memory"
                     )

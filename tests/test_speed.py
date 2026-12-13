@@ -156,7 +156,7 @@ def test_speed_runs_fewer_instructions() -> None:
             output.text,
             content=program.storage.content,
             builtins=builtins(program),
-            keeps_null=program.storage.keeps_null,
+            keeps_object=program.storage.keeps_object,
             restarts_at_zero=output.restarts_at_zero,
         )
         em.run()

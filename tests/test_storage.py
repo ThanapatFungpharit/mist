@@ -202,12 +202,12 @@ def test_keyed_without_memory() -> None:
 
 
 @pytest.mark.parametrize("keeps", [False, True])
-def test_value_that_may_be_null_goes_in_memory_only_if_it_keeps_null(
+def test_value_that_may_be_null_goes_in_memory_only_if_it_keeps_object(
     keeps: bool,
 ) -> None:
     _program, _, found = selected(
         DYNAMIC + "let mut a = [0; 3]; a[f(1)] = 1 / f(0); print(a[f(1)]);",
-        Options(memory=("cell1",), memory_keeps_null=keeps),
+        Options(memory=("cell1",), memory_keeps_object=keeps),
     )
     assert isinstance(found["a"].layout, Memory if keeps else Keyed)
 
@@ -218,7 +218,7 @@ def test_strings_go_in_memory_only_if_it_keeps_any_value(keeps: bool) -> None:
         DYNAMIC + 'let mut s = ["a", "b", "c"]; s[f(1)] = "z"; print(s[f(1)]); '
         "print(s[f(2)]);"
     )
-    options = Options(memory=("cell1",), memory_keeps_null=keeps)
+    options = Options(memory=("cell1",), memory_keeps_object=keeps)
     program, _, found = selected(source, options)
     assert isinstance(found["s"].layout, Memory if keeps else Keyed)
     before = run(lower_source(source))

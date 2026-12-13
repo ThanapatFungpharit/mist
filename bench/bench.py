@@ -93,7 +93,7 @@ def measure(name: str, source: str) -> dict[str, object]:
         output.text,
         content=program.storage.content,
         builtins=builtins(program),
-        keeps_null=program.storage.keeps_null,
+        keeps_object=program.storage.keeps_object,
         restarts_at_zero=restarts(program),
     )
     got = em.run(STEPS)

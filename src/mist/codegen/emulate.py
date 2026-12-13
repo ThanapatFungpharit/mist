@@ -48,7 +48,7 @@ class Emulator:
         text: str,
         content: dict[str, tuple[str, ...]] | None = None,
         builtins: dict[str, object] | None = None,
-        keeps_null: bool = False,
+        keeps_object: bool = False,
         restarts_at_zero: bool = False,
         block: str | None = None,
         ipt: int = 1,
@@ -67,11 +67,11 @@ class Emulator:
             f"{c}Count": float(len(names)) for c, names in self.content.items()
         }
         self.builtins.update(builtins or {})
-        self.keeps_null = keeps_null
+        self.keeps_object = keeps_object
         # A variable exists only if its name appears in the program (DOCS §5.5).
         self.exists = {t for line in self.lines for t in line[1:]}
         self.variables: dict[str, object] = {}
-        self.world = World(keeps_null)
+        self.world = World(keeps_object)
         self.world.block = block
         self.printed: list[str] = []
         self.flushed = 0
@@ -250,7 +250,7 @@ class EmulatorOptions(TypedDict, total=False):
 
     content: dict[str, tuple[str, ...]] | None
     builtins: dict[str, object] | None
-    keeps_null: bool
+    keeps_object: bool
     restarts_at_zero: bool
     block: str | None
     ipt: int

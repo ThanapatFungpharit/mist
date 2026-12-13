@@ -115,7 +115,7 @@ def measure(name: str, source: str) -> list[tuple[float, float]] | None:
         output.text,
         content=program.storage.content,
         builtins=bench.builtins(program),
-        keeps_null=program.storage.keeps_null,
+        keeps_object=program.storage.keeps_object,
         restarts_at_zero=bench.restarts(program),
     )
     counts = [0.0] * len(em.lines)

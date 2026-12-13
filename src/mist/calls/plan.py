@@ -160,15 +160,15 @@ def _non_null(v: Value) -> bool:
     return v.type in (BOOL,) or isinstance(v.type, EnumType) or v.range is not None
 
 
-def _array_in_memory(a: Array, keeps_null: bool) -> bool:
+def _array_in_memory(a: Array, keeps_object: bool) -> bool:
     """Whether every element of ``a`` can be saved in a memory block."""
-    if a.element == BOOL or isinstance(a.element, EnumType) or keeps_null:
+    if a.element == BOOL or isinstance(a.element, EnumType) or keeps_object:
         return True
     if a.element != NUMBER:
         return False
     # Storage selection put a number array in memory only if no element can
     # be null (STORAGE.md §5.2).
-    return keeps_null or isinstance(a.layout, Memory)
+    return keeps_object or isinstance(a.layout, Memory)
 
 
 def _stack(
@@ -183,12 +183,12 @@ def _stack(
         sorted(n for n, f in program.functions.items() if f.strategy == "stack")
     )
     # Memory that keeps null keeps every value (STORAGE.md §8.4).
-    numbers = storage.keeps_null or all(
+    numbers = storage.keeps_object or all(
         v.type == NUMBER or v.type == BOOL or isinstance(v.type, EnumType)
         for v in saved
     )
-    non_null = storage.keeps_null or all(_non_null(v) for v in saved)
-    in_memory = all(_array_in_memory(a, storage.keeps_null) for a in arrays or [])
+    non_null = storage.keeps_object or all(_non_null(v) for v in saved)
+    in_memory = all(_array_in_memory(a, storage.keeps_object) for a in arrays or [])
     if stack_block is not None and numbers and non_null and in_memory:
         if stack_block in storage.memory:
             raise StorageError(
