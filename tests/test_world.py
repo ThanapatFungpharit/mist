@@ -37,11 +37,11 @@ func go_to(u: Unit, x: number, y: number) -> bool {
 }
 
 ubind @mono as u {
-    let core = u.locate(Group::Core, false);
+    let core = u.locate_building(Group::Core, false);
     if u.sensor(@totalItems) == 0 then {
         // Empty: fetch a load from the core.
-        if go_to(u, core.sensor(@x), core.sensor(@y)) then {
-            u.item_take(core, @copper, 20);
+        if go_to(u, core.x, core.y) then {
+            u.item_take(u.get_building(core.x, core.y), @copper, 20);
         }
     } else {
         // Loaded: drop it in the container.
@@ -100,8 +100,8 @@ WORLD = [
     ubind @flare as u {
         let near = u.radar(Target::Ally, Target::Any, Target::Any, Sort::Distance, 0);
         u.target_unit(near, false);
-        let core = u.locate(Group::Core, false);
-        u.item_take(core, @copper, 5);
+        let core = u.locate_building(Group::Core, false);
+        u.item_take(u.get_building(core.x, core.y), @copper, 5);
     }
     ubind found as f { f.stop(); }
     """,
@@ -519,6 +519,8 @@ def test_new_operations_check() -> None:
         let k: UnitType = u.sensor(@type);
         let s: Spot = u.locate_ore(@copper);
         let d = u.locate_damaged();
+        let c: Spot = u.locate_building(Group::Core, true);
+        if c.found then { u.move(c.x, c.y); }
         if s.found and d.found and u == u and r != r then { u.move(s.x, d.y); }
         let b: Building = u.get_building(1, 2);
         if u.get_block(1, 2) == @conveyor then { u.build(1, 2, @titanium-conveyor, 0); }
@@ -537,3 +539,21 @@ def test_waits_with_nothing_logged_between_are_one() -> None:
     log = run(lower_source(source)).log
     assert log[0] == "wait 3"
     assert log[-1] == "wait 0.5"
+
+
+def test_locate_reads_the_position_outputs() -> None:
+    source = """
+    ubind @poly as u {
+        let c = u.locate_building(Group::Core, true);
+        if c.found then { u.move(c.x, c.y); }
+    }
+    """
+    program = planned(source)
+    text = generate(program).text
+    (locate,) = [x for x in text.splitlines() if x.startswith("ulocate")]
+    x, y, found = locate.split()[5:8]
+    assert f"ucontrol move {x} {y}" in text
+    assert any(
+        line.startswith("jump") and found in line.split() for line in text.splitlines()
+    )
+    assert same(emulated(program, text), reference(program))

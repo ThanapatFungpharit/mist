@@ -66,16 +66,16 @@ Every operation compiles to the MLOG instruction it names, so its cost stays vis
 | `u.unbind()`                                   | `ucontrol unbind`                              | `()`    |
 | `u.within(x, y, radius)`                       | `ucontrol within x y radius r`                 | `bool`  |
 | `u.radar(t1, t2, t3: Target, s: Sort, order)`  | `uradar t1 t2 t3 s 0 order r`                  | `Unit`  |
-| `u.locate(g: Group, enemy: bool)`              | `ulocate building g enemy @copper x y found r` | `Building` |
+| `u.locate_building(g: Group, enemy: bool)`              | `ulocate building g enemy @copper x y found b` | `Spot` |
 | `u.locate_ore(ore: Item)`                      | `ulocate ore core true ore x y found building` | `Spot`  |
 | `u.locate_damaged()`                           | `ulocate damaged core true @copper x y found b` | `Spot` |
 | `u.get_block(x, y)`                            | `ucontrol getBlock x y r b floor`              | `Block` |
 | `u.get_building(x, y)`                         | `ucontrol getBlock x y type r floor`           | `Building` |
 | `u.build(x, y, block: Block, rotation)`        | `ucontrol build x y block rotation 0`          | `()`    |
 
-`number` parameters are left untyped above. `locate` gives `null` when nothing is found. A position is a predeclared struct, `struct Spot { found: bool, x: number, y: number }`, in tiles: `found` is false when nothing was found. `get_block` and `build` work only near the unit, as in the game.
+`number` parameters are left untyped above. A position is a predeclared struct, `struct Spot { found: bool, x: number, y: number }`, in tiles: `found` is false when nothing was found. `ulocate` searches the whole map and always gives the position, but gives the building itself only when it is on the unit's team or near the unit (§5.3), so `locate_building`, `locate_ore` and `locate_damaged` return the position alone. Near the building, `u.get_building(spot.x, spot.y)` gives it. `get_building`, `get_block` and `build` work only near the unit, as in the game.
 
-Every unit method except `sensor` binds its unit (§4), which changes `@unit`, so even `within`, `radar` and `locate` count as **writing** the world: optimization must neither remove nor reorder them.
+Every unit method except `sensor` binds its unit (§4), which changes `@unit`, so even `within`, `radar` and `locate_building` count as **writing** the world: optimization must neither remove nor reorder them.
 
 ### 2.3 Functions
 
@@ -209,6 +209,7 @@ The tests compare the logs as well as what was printed.
 - **Printing** (`PrintI`): a number within 0.00001 of an integer prints as that integer; any other number prints as Java's `Double.toString` (`1.23456785E7`, `1.0E-4`). The interpreter (in MLOG mode) and the emulator now print the same way (`mist.ir.interp.mlog_text`).
 - **Buffers**: `print` stops adding text at 400 characters and `draw` stops at 256 commands, silently, as §6 assumed.
 - **Size**: the parser reads at most 1,000 instructions and ignores the rest, silently. Labels and `#` comments don't count. A line has at most 16 tokens, and an instruction it can't read becomes a no-op without an error.
+- **Locating**: `ulocate` finds at any distance and always sets the position and `found`. The building output is set only for the unit's own team, or within the unit's range or the game's building range, whichever is larger; otherwise it isn't written.
 - **Building control**: `control` only acts on a building linked to the processor. `enable`, `shoot` and `configure` on a building found by `ulocate`, `radar` or sensing do nothing.
 
 ### 5.4 As built
@@ -216,7 +217,7 @@ The tests compare the logs as well as what was printed.
 - **Front end**: `link` is a keyword. The checker puts the links in a scope outside every function's, as immutable `Building` bindings of kind `link`; flow analysis treats them as always assigned. A method call is a call whose callee is a field access on a `Building` or `Unit`; any other receiver keeps the old error, "only named functions can be called". Declaring a function named like an operation (`wait`) or an enum named `Target`, `Sort` or `Group` is an error.
 - **Unit types**: `@poly`, `@mono` and the other unit types are now `UnitType` constants in `constants.json`, as are the blocks (`Block`). Both match the v8 table read in game (STORAGE.md §8.1).
 - **Bools**: a `bool` sensor lowers to the instruction into a number, then `op notEqual r r 0`, so a `null` unit or building gives `false`. `within` is different: with no unit bound, MLOG leaves its result unchanged. So it is written `set r 0` then `ucontrol within x y radius r`, and its 0 or 1 is a `bool` as is. Variable naming keeps `r` apart from `x`, `y` and `radius`, which `set r 0` would otherwise overwrite before they are read.
-- **`locate`**: `ulocate building <group> <enemy> @copper x y found result`. The ore operand is a placeholder that `building` ignores, and the three outputs other than the building go to temporaries nothing reads.
+- **`locate_building`**: `ulocate building <group> <enemy> @copper x y found result`. The ore operand is a placeholder that `building` ignores, and the building goes to a temporary nothing reads.
 - **Binding (W5)**: the checker enforces the block rules, so a unit method never emits `ubind`: its receiver is the bound unit. A `ubind` block lowers to `u = mindustry ubind(t)`, a branch on `u == null` (`Symbol("null")`, written `null`), the body, and `Unit.unbind(u)` for `release`. Code generation tracks the variable that names the bound unit: a block with one predecessor starts with that predecessor's binding, unless the edge's copies write the variable; any other block starts with none. While a unit is bound, a read of that variable reads `@unit` instead. Once the program is emitted, a `set _vN x` that no line reads is left out, repeatedly: the bind's `set u @unit`, and a unit argument a function only controls. The interpreter asserts that each unit method's receiver is the bound unit. A test removes a `ubind` from generated code and checks that the comparison fails.
 - **Stand-ins** (§5.1): the emulator reads an unassigned name ending in a digit, such as `message1`, as that block, `<message1>`. Generated variables all start with `_`, so the two can't clash. A `sensor` of content reads its `@name`, as before; other properties of content are `null`.
 - **Draw log**: a `draw triangle` whose corners are all `null` or `0` draws nothing, so it isn't logged. That covers the declarations on the first run.

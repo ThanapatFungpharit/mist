@@ -2,6 +2,12 @@
 
 All notable changes to Mist are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- **Breaking:** `u.locate(group, enemy)` is renamed `u.locate_building` and returns a `Spot` (`found`, `x`, `y`) instead of a `Building`, so it finds buildings at any distance. Near the building, `u.get_building(x, y)` gives it (MINDUSTRY.md §2.2).
+
 ## [0.1.0] - 2026-12-13
 
 The first release: a compiler from Mist to Mindustry Logic (MLOG), targeting build 160.
