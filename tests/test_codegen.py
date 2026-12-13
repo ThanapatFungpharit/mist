@@ -27,7 +27,7 @@ from mist.semantics.types import NUMBER
 from mist.storage import Options, StorageError, select_storage
 from mist.storage.names import name_values
 
-STACK = (Options(memory=("cell1",), memory_keeps_null=True), "bank1")
+STACK = (Options(memory=("cell1",), memory_keeps_object=True), "bank1")
 SETUPS = [(o, None) for o in CONFIGS] + [STACK]
 
 
@@ -104,7 +104,7 @@ def emulated(
         runs=runs,
         content=program.storage.content,
         builtins=builtins(program),
-        keeps_null=program.storage.keeps_null,
+        keeps_object=program.storage.keeps_object,
         restarts_at_zero=restarts(program, text),
         block=block,
     )
@@ -118,7 +118,7 @@ def executed_lines(program: Program, text: str) -> dict[str, int]:
         text,
         content=program.storage.content,
         builtins=builtins(program),
-        keeps_null=program.storage.keeps_null,
+        keeps_object=program.storage.keeps_object,
         restarts_at_zero=restarts(program, text),
     )
     em.run()
@@ -587,7 +587,7 @@ FILLS = (
 
 
 def test_runs_of_equal_stores_become_loops_only_past_the_limit() -> None:
-    options = Options(memory=("bank1", "bank2"), memory_keeps_null=True)
+    options = Options(memory=("bank1", "bank2"), memory_keeps_object=True)
     program = planned(FILLS, options)
     unrolled = planned(FILLS, options)
     from mist.codegen.emit import _generate
@@ -983,7 +983,7 @@ def test_spanning_needs_memory_that_keeps_objects() -> None:
         "let mut a = [0; 700]; a[floor(@time % 7)] = 1; print(a[floor(@time % 5)]);"
     )
     with pytest.raises(StorageError, match="build 160"):
-        planned(source, Options(memory=("bank1", "bank2"), memory_keeps_null=False))
+        planned(source, Options(memory=("bank1", "bank2"), memory_keeps_object=False))
 
 
 def test_a_spanned_table_goes_where_there_is_room() -> None:
@@ -1440,7 +1440,7 @@ def test_no_fallback_without_build_160() -> None:
     with pytest.raises(StorageError, match="needs build 160"):
         planned(
             FALLBACK["number"].replace("N", "400"),
-            Options(memory_keeps_null=False),
+            Options(memory_keeps_object=False),
         )
 
 

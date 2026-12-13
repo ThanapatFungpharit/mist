@@ -173,7 +173,7 @@ class Options:
     split: bool = False
     """Give small arrays a jump table at each access (§5.9). When the copies
     don't fit, the compiler tries without."""
-    memory_keeps_null: bool = True
+    memory_keeps_object: bool = True
     """Take memory to keep ``null`` and every other value: strings, content,
     units and buildings (STORAGE.md §8.4). Build 160, the target
     (research/ARRAY-GAP.md D2), does (``MemoryBlock.read``/``write`` keep
@@ -779,7 +779,7 @@ class _Selector:
         if not (
             g.element in (NUMBER, BOOL)
             or isinstance(g.element, EnumType)
-            or self.options.memory_keeps_null
+            or self.options.memory_keeps_object
         ):
             why["memory"] = f"memory blocks hold numbers, not {g.element}"
         elif not self.options.memory:
@@ -788,14 +788,14 @@ class _Selector:
             why["memory"] = f"{g.size} elements don't fit a memory block"
         elif (
             g.element == NUMBER
-            and not self.options.memory_keeps_null
+            and not self.options.memory_keeps_object
             and not self.non_null(g)
         ):
             why["memory"] = (
                 "it may hold null, which memory might not keep (STORAGE.md §8.4)"
             )
         span = self.span_capacity()
-        if not self.options.memory_keeps_null:
+        if not self.options.memory_keeps_object:
             why["spanned"] = (
                 "spanning memory blocks needs memory that keeps objects (build 160)"
             )
@@ -816,7 +816,7 @@ class _Selector:
             )
         allowed = TABLE_STRATEGIES.get(self.options.tables or "", ())
         for s in ("table", "hybrid"):
-            if not self.options.memory_keeps_null:
+            if not self.options.memory_keeps_object:
                 why[s] = "a table's select needs build 160"
             elif g.size > TABLE_MAX:
                 why[s] = f"{g.size} elements would make a table past {TABLE_MAX} lines"
@@ -834,7 +834,7 @@ class _Selector:
         (§5.8). Every store gives an element the one constant it ever holds,
         so a read sees it whenever it runs: the checker's definite
         assignment (SEMANTICS.md S10) puts each read after the stores."""
-        if not self.options.memory_keeps_null:
+        if not self.options.memory_keeps_object:
             return None, "read on a string needs build 160"
         if g.copies or g.sources:
             return None, "it is copied whole"
@@ -886,7 +886,7 @@ class _Selector:
         ``TABLE_MAX`` elements."""
         return (
             self.options.tables is None
-            and self.options.memory_keeps_null
+            and self.options.memory_keeps_object
             and g.element != BOOL
             and FALLBACK_MIN <= g.size <= TABLE_MAX
         )
@@ -1153,7 +1153,7 @@ class _Selector:
             dict(self.table.categories),
             frozenset(declared),
             used,
-            self.options.memory_keeps_null,
+            self.options.memory_keeps_object,
             frozenset(c for c, gs in members.items() if gs),
             tuple(spans),
             tuple((g.hint, g.size, self.words[id(g)][0].size) for g in packed),
@@ -1611,7 +1611,7 @@ def select_storage(program: Program, options: Options = Options()) -> Program:
 
     for f in _functions(program):
         eliminate_moves(f)
-    if options.split and options.memory_keeps_null and not options.prefer_size:
+    if options.split and options.memory_keeps_object and not options.prefer_size:
         from mist.storage.split import split_arrays
 
         program.split = split_arrays(program, bool(options.memory))
@@ -1658,7 +1658,7 @@ def select_storage(program: Program, options: Options = Options()) -> Program:
         strip_mine(program, PER_WORD)
     # The index arithmetic is folded, shared and cleaned up (§1).
     optimize(program)
-    if options.memory_keeps_null:
+    if options.memory_keeps_object:
         from mist.opt.tabulate import tabulate
 
         if _compare_indices(program, info.content):

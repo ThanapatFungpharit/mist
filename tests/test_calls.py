@@ -53,7 +53,7 @@ def calls_in(program: Program) -> list[Call]:
 @pytest.mark.parametrize("source", PROGRAMS + VALID)
 def test_static_frames_keep_behavior(source: str) -> None:
     program, before = compiled(
-        source, Options(memory=("cell1",), memory_keeps_null=True), stack="bank1"
+        source, Options(memory=("cell1",), memory_keeps_object=True), stack="bank1"
     )
     assert static_run(program) == before
 
@@ -70,7 +70,7 @@ def test_keyed_stack_keeps_behavior_or_overflows(source: str) -> None:
 
 
 def test_missing_saves_are_caught() -> None:
-    program, before = compiled(FIB, Options(memory_keeps_null=True), stack="bank1")
+    program, before = compiled(FIB, Options(memory_keeps_object=True), stack="bank1")
     for f in program.functions.values():
         for b in f.blocks:
             b.instrs = [i for i in b.instrs if not isinstance(i, (Save, Restore))]
@@ -139,7 +139,7 @@ def test_mutual_recursion_saves_across_functions() -> None:
     program, before = compiled(
         "func a(n: number) -> number { if n > 0 then { 1 + b(n - 1) } else { 0 } } "
         "func b(n: number) -> number { 2 + a(n) } print(a(4));",
-        Options(memory_keeps_null=True),
+        Options(memory_keeps_object=True),
         stack="bank1",
     )
     assert any(
@@ -160,7 +160,7 @@ WALK = (
 
 def test_local_arrays_of_recursive_functions_are_saved() -> None:
     program, before = compiled(
-        WALK, Options(memory=("cell1",), memory_keeps_null=True), stack="bank1"
+        WALK, Options(memory=("cell1",), memory_keeps_object=True), stack="bank1"
     )
     saves = [
         i
@@ -251,7 +251,7 @@ def test_tail_call_with_mut_reference() -> None:
 
 
 def test_fib_saves_only_live_values() -> None:
-    program, _ = compiled(FIB, Options(memory_keeps_null=True), stack="bank1")
+    program, _ = compiled(FIB, Options(memory_keeps_object=True), stack="bank1")
     text = print_function(program.functions["fib"])
     assert "[stack]" in text
     assert text.count("save") == 2
@@ -317,7 +317,7 @@ def test_bounded_recursion_needs_no_overflow_check(
         "func depth(n: number) -> number { if n <= 0 then { 0 } else "
         "{ 1 + depth(n - 1) } } " + calls
     )
-    program, before = compiled(source, Options(memory_keeps_null=True), stack)
+    program, before = compiled(source, Options(memory_keeps_object=True), stack)
     assert set(saves_checked(program)) == {checked}
     assert static_run(program) == before  # an unchecked save asserts it fits
 
@@ -342,7 +342,7 @@ def test_no_bound_when_the_argument_can_grow() -> None:
     program, _ = compiled(
         "func up(n: number) -> number { if n >= 5 then { 0 } else "
         "{ 1 + up(n + 1) } } print(up(3));",
-        Options(memory_keeps_null=True),
+        Options(memory_keeps_object=True),
         "bank1",
     )
     assert saves_checked(program) == [True]
@@ -350,7 +350,7 @@ def test_no_bound_when_the_argument_can_grow() -> None:
 
 def test_stack_is_keyed_when_a_saved_value_may_be_null() -> None:
     # Memory that holds numbers only, as before build 160.
-    program, _ = compiled(FIB, Options(memory_keeps_null=False), stack="bank1")
+    program, _ = compiled(FIB, Options(memory_keeps_object=False), stack="bank1")
     assert program.stack is not None
     assert isinstance(program.stack.layout, Keyed)
 
@@ -389,6 +389,6 @@ def test_stack_block_cant_hold_arrays_too() -> None:
     )
     optimize(program)
     prepare_calls(program)
-    select_storage(program, Options(memory=("cell1",), memory_keeps_null=True))
+    select_storage(program, Options(memory=("cell1",), memory_keeps_object=True))
     with pytest.raises(StorageError, match="also used for arrays"):
         plan_calls(program, "cell1")

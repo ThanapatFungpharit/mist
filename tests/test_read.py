@@ -150,7 +150,7 @@ def test_loops_print_what_the_same_loop_does_in_python(name: str, speed: bool) -
 @pytest.mark.parametrize("name", LOOPS)
 def test_before_build_160_nothing_reads_a_string(name: str) -> None:
     source, expected, _ = LOOPS[name]
-    options = CompileOptions(memory=("cell1",), memory_keeps_null=False)
+    options = CompileOptions(memory=("cell1",), memory_keeps_object=False)
     text, got = ran(source, options)
     assert "".join(got.printed) == expected()
     assert READ not in text and DISPATCH not in text

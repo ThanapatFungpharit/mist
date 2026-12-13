@@ -795,8 +795,8 @@ class StorageInfo:
     """The key names the program declares for keyed arrays."""
     memory: dict[str, int] = field(default_factory=dict)
     """The capacity of each memory block in use."""
-    keeps_null: bool = False
-    """Whether memory is taken to keep ``null`` (STORAGE.md §8.4)."""
+    keeps_object: bool = False
+    """Whether memory is taken to keep ``null`` and objects (STORAGE.md §8.4)."""
     categories: frozenset[str] = frozenset()
     """The content categories keyed arrays use."""
     spans: tuple[Spanned, ...] = ()

@@ -40,7 +40,7 @@ def mist(
     (OUT / f"{name}.mist{'-stack' if stack else ''}.mlog").write_text(output.text)
     assert program.storage is not None
     e = Emulator(output.text, content=program.storage.content,
-                 keeps_null=program.storage.keeps_null, builtins={"links": LINKS})
+                 keeps_object=program.storage.keeps_object, builtins={"links": LINKS})
     out = e.run(50_000_000)
     return output.lines, e.executed, "".join(out.printed), out.ending
 

@@ -11,7 +11,7 @@ class C(Emulator):
         return super().execute(t)
 d = json.load(open(Path(__file__).parents[3] / 'src/mist/storage/content/v8.json'))
 text = open(sys.argv[1]).read()
-e = C(text, content={k: tuple(v) for k, v in d.items() if isinstance(v, list)}, keeps_null=True)
+e = C(text, content={k: tuple(v) for k, v in d.items() if isinstance(v, list)}, keeps_object=True)
 out = e.run(steps=50_000_000)
 lines = sum(1 for x in text.splitlines() if x.strip())
 print(sys.argv[1].split('/')[-1], "lines", lines, "executed", e.n, out.ending, "".join(out.printed).replace("\n"," | "))

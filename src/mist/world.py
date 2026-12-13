@@ -4,7 +4,8 @@ MLOG emulator (MINDUSTRY.md §5.1).
 It runs the MLOG instructions that touch the world, given as tokens. An
 instruction that changes the world is logged, with the values of its
 operands; one that reads it gives a stand-in made from its operands. Memory
-blocks hold numbers, and processors hold variables by name.
+blocks hold numbers, or any value with ``keeps_object``, and processors hold
+variables by name.
 """
 
 from __future__ import annotations
@@ -61,7 +62,7 @@ def capacity(block: str) -> int:
 
 
 class World:
-    def __init__(self, keeps_null: bool = False):
+    def __init__(self, keeps_object: bool = False):
         self.bound: object = "<unit>"
         """The unit bound to the processor: ``@unit``."""
         self.log: list[str] = []
@@ -69,7 +70,7 @@ class World:
         self.processors: dict[str, MutableMapping[str, object]] = {}
         """Other processors' variables, by block name: a dictionary, or an
         emulated processor's own (``mist.codegen.emulate.run_linked``)."""
-        self.keeps_null = keeps_null
+        self.keeps_object = keeps_object
         self.units_exist = True
         """When off, ``ubind`` of a unit type binds ``null``, as when no unit
         of that type exists (``LExecutor.UnitBindI``)."""
@@ -122,7 +123,7 @@ class World:
         k = math.trunc(_num(address))
         if 0 <= k < len(cells):
             # Memory that keeps null keeps every value (STORAGE.md §8.4).
-            cells[k] = value if self.keeps_null else _num(value)
+            cells[k] = value if self.keeps_object else _num(value)
 
     def logged(self, *parts: object) -> None:
         self.log.append(" ".join(str(p) for p in parts))

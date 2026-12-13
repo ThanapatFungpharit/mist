@@ -190,7 +190,7 @@ def measure(source: str, options: Options, loops: bool = False) -> Result:
     e = Emulator(
         text,
         content=program.storage.content,
-        keeps_null=program.storage.keeps_null,
+        keeps_object=program.storage.keeps_object,
         builtins={"time": 12345.6},
     )
     outcome = e.run(20_000_000)

@@ -25,6 +25,6 @@ class M(Emulator):
             self.fmt.append(v(t[1])); return None
         return super().execute(t)
 text = open(sys.argv[1], encoding='utf-8').read()
-e = M(text, keeps_null=True); out = e.run(steps=50_000_000)
+e = M(text, keeps_object=True); out = e.run(steps=50_000_000)
 lines = len(e.lines)
 print(sys.argv[1].split('/')[-1], "lines", lines, "executed", e.n, out.ending, "printed", out.printed, "formats", e.fmt, "sum var", e.variables.get('*tmp0'))

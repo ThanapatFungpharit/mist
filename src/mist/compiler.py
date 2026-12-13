@@ -42,7 +42,7 @@ class CompileOptions:
     tables: str | None = None
     """Experimental ``@counter`` tables: ``"full"``, ``"hybrid"`` or
     ``"both"`` (STORAGE.md §5.7)."""
-    memory_keeps_null: bool = True
+    memory_keeps_object: bool = True
     """Take memory to keep ``null`` and any value, as build 160 does
     (STORAGE.md §8.4)."""
     declare_unreached: bool = False
@@ -290,7 +290,7 @@ def _prepared(
         Options(
             memory=options.memory,
             version=options.version,
-            memory_keeps_null=options.memory_keeps_null,
+            memory_keeps_object=options.memory_keeps_object,
             pack=options.pack,
             prefer_size=options.prefer_size,
             tables=options.tables,
