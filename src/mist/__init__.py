@@ -26,12 +26,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--stack", metavar="BLOCK", help="a memory block for the stack")
     parser.add_argument("--version", default=None, help="target game version")
     parser.add_argument(
-        "--memory-keeps-null",
-        action="store_true",
-        help="memory blocks keep null and any other value, as build 160 does "
-        "(the default)",
-    )
-    parser.add_argument(
         "--pack",
         action="store_true",
         help="pack bool arrays into bits wherever possible (otherwise where "

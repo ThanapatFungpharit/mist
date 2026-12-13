@@ -546,10 +546,7 @@ def test_cli_compiles_a_file(
     source = tmp_path / "fib.mist"
     source.write_text(FIB)
     out = tmp_path / "fib.mlog"
-    assert (
-        main([str(source), "--stack", "bank1", "--memory-keeps-null", "-o", str(out)])
-        == 0
-    )
+    assert main([str(source), "--stack", "bank1", "-o", str(out)]) == 0
     text = out.read_text()
     assert "read @counter bank1 _sp" in text
     # The stack keeps values that might be null: build 160 memory, guarded.
