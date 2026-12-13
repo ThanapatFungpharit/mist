@@ -315,7 +315,9 @@ print r
 printflush message1
 ```
 
-`null` means memory keeps `null`, and the non-`null` rule of §5.2 can go. `0` means the rule stays.
+`null` means memory keeps `null`, as the default assumes. `0` means it doesn't, and the program needs `--memory-numbers-only`.
+
+**Confirmed in game on build 160+:** memory blocks keep non-number values (objects).
 
 **Build 160, from its source.** `MemoryBlock.write` stores `objval` when the value is an object and `numval` otherwise, and `read` gives back whichever was stored, so `null`, strings, content, units and buildings all survive. This is the default (§5.2): memory takes arrays of any element type, the stack holds any value, and blocks can be spanned (§5.4). `--memory-numbers-only` turns it off for an older build.
 

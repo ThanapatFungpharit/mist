@@ -75,7 +75,7 @@ Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confir
 - [x] Array move elimination, so copies don't distort the cost model (STORAGE.md M1).
 - [x] Arrays across calls: shared layouts, or copy-in/copy-out (STORAGE.md M2).
 - [x] Arrays: scalarized processor variables strategy.
-- [x] Arrays: Memory Cell / Memory Bank strategy (numbers only; 64 / 512 capacity).
+- [x] Arrays: Memory Cell / Memory Bank strategy (any value on build 160; 64 / 512 capacity).
 - [x] Arrays: dynamically keyed processor variables strategy (§5.5):
   - [x] Declare every possible key via `draw` operands (up to 6 per `draw triangle`), emitted by code generation (CODEGEN.md §8).
   - [x] Derive keys with `lookup` + `sensor @name`.
@@ -99,7 +99,7 @@ Spec: [CALLS.md](CALLS.md).
 - [x] Tail calls: forward the caller's return address (CODEGEN.md §4.1).
 - [x] Copy-in / copy-out for `&T` / `&mut T` parameters; reuse the computed key for dynamically keyed elements (IR.md I6, STORAGE.md M2).
 - [x] Stack strategy for recursive functions: push/pop only live values; recursive tail calls become loops.
-- [x] Stack storage: memory block via `--stack <block>` for numbers, dynamically keyed variables for non-numbers.
+- [x] Stack storage: memory block via `--stack <block>`, else dynamically keyed variables.
 - [x] Error naming the recursive functions when a stack is needed but no storage is available.
 - [x] Overflow check with `stop` unless depth is provably bounded (CALLS.md §6: a decreasing parameter guarded from below).
 
