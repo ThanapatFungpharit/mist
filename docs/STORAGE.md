@@ -2,7 +2,7 @@
 
 This document specifies storage selection (TODO §7, DOCS.md §5 and §8.3): where each array lives in MLOG, how an element access becomes MLOG operands, and how IR values get MLOG variable names. It runs after optimization (OPTIMIZE.md) and before call lowering (DOCS §7.3) and code generation.
 
-DOCS.md stays the source of truth for intent. Where it leaves something open, this document proposes a default marked **Decision M*n***. All decisions are listed in §9 for review. Facts about MLOG that the design depends on but that haven't been confirmed in game are collected in §8, each with a test program. They are proposals until the passes are built on them.
+DOCS.md stays the source of truth for intent. Where it leaves something open, this document proposes a default marked **Decision M*n***. All decisions are listed in §9 for review. Facts about MLOG that the design depends on are collected in §8, each with a test program and whether the game has confirmed it. They are proposals until the passes are built on them.
 
 ---
 
@@ -255,9 +255,9 @@ The reference interpreter (IR.md §8) runs the program after storage selection o
 
 ---
 
-## 8. Unconfirmed: test in game
+## 8. Behaviors tested in game
 
-The decisions above rest on these behaviors. Each can be checked with one program; the result decides the decision named.
+The decisions above rest on these behaviors. Each can be checked with one program; the result decides the decision named. A section says when its behavior has been confirmed.
 
 ### 8.1 `lookup` order and names (M5)
 
@@ -356,21 +356,40 @@ On build 160 this prints the size of `content/v8.json`'s `block` table (262). Th
 ### 8.8 Constant strings (M8) and dispatch (CODEGEN.md G4)
 
 ```mlog
-read a "\u0000\u0007\u0022" 1
-read b "\u0000\u0007\u0022" 3
-set c 0
-jump 5 strictEqual b null
-set c 1
-sensor d @lead @id
+read a "\u0000\u0007\u0041" 1
+read b "\u0000\u0007\u0041" 2
+read z "\u0000\u0007\u0041" 0
+set zn 0
+jump 6 strictEqual z null
+set zn 1
+read n "\u0000\u0007\u0041" -1
 print a
 print " "
-print c
+print b
 print " "
-print d
+print z
+print " "
+print zn
+print " "
+print n
+print "\n"
+set x 0
+read @counter "\u0015\u0017" x
+print "past"
+jump 24 always
+print "zero"
+jump 24 always
+print "one"
+print " "
+op add x x 1
+jump 18 lessThan x 3
 printflush message1
+stop
 ```
 
-Expected: `7 0 1`. The source of build 160 says so (`LExecutor.ReadI`, `LAssembler`, `ConditionOp`), and that `lookup`, `sensor @id` and the content tables count alike; it has not been run in game. **Also not checked:** that a program with `\u0000` and other control characters in a string survives being opened and saved in the logic editor.
+Expected: `7 65 0 1 null`, then `zero one past `.
+
+**Confirmed in game on build 160:** `read` on a string gives each character's code, `\u0000` included, and `null` before the start and past the end; `strictEqual` tells that 0 from `null`; `read @counter` goes to the line that character `x` names, and a `null` read leaves `@counter` alone, so the next line runs. A program with `\u0000` and other control characters in its strings survives being opened and saved in the logic editor.
 
 ---
 
@@ -385,5 +404,5 @@ Expected: `7 0 1`. The source of build 160 says so (`LExecutor.ReadI`, `LAssembl
 | M5 | Keyed storage      | Content tables per game version; `k·i + j` sharing only when categories run out; declarations after the last instruction if §8.3 allows |
 | M6 | Cost model         | Executed instructions first, weighted by loop trips, then program size (`--prefer-size` swaps them); packing a candidate like the others (§5.5), forced with `--pack`; fail with reasons when nothing fits |
 | M7 | Names              | `_v<slot>`; SSA values share a slot when never live together; coalescing as a preference; functions that can't be active together share slots |
-| M8 | Constant strings   | An array that never changes is a string read by `read` (build 160): one step, and one jump for the bounds check; numbers with an offset or divisor, `bool`, enums, content by `lookup` index (§5.8) |
+| M8 | Constant strings   | An array that never changes is a string read by `read` (build 160, confirmed in game, §8.8): one step, and one jump for the bounds check; numbers with an offset or divisor, `bool`, enums, content by `lookup` index (§5.8) |
 | M9 | Small arrays       | At most 8 elements, every run-time index proven: an arm for each element behind one `read @counter`, the elements as variables, when that runs fewer steps and fits (§5.9) |

@@ -86,7 +86,7 @@ Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confir
 - [x] Arrays that never change as constant strings, read and bounds-checked in two instructions (STORAGE.md M8).
 - [x] Small arrays updated through a jump table (STORAGE.md M9).
 - [x] Keyed elements at a constant index as the variable itself (STORAGE.md §5.3).
-- [ ] Confirm constant strings and `read @counter` in game, and that they survive the logic editor (STORAGE.md §8.8).
+- [x] Confirm constant strings and `read @counter` in game, and that they survive the logic editor (STORAGE.md §8.8).
 - [x] Struct representation as one variable per field (IR.md I3, I4).
 - [x] Arrays local to recursive functions, saved whole on the stack around re-entering calls (CALLS.md §6).
 
@@ -128,7 +128,7 @@ Spec: [CODEGEN.md](CODEGEN.md).
 ## 10. Standard Library / Mindustry Integration (§10)
 - [x] APIs for unit control, building control, item/liquid handling, radar/locate, displays, sensors, processor communication (MINDUSTRY.md).
 - [x] Typed processor communication: exported variables (`export name: T;`) and remote processors (`remote w = processor2 { x: T }`) (MINDUSTRY.md W6, W7).
-- [ ] Confirm in game that `read`/`write` reach another processor's variables by name for every shared type (MINDUSTRY.md §5.2).
+- [x] Confirm in game that `read`/`write` reach another processor's variables by name for every shared type (MINDUSTRY.md §5.2).
 - [x] Domain types that prevent invalid value/operation combinations: methods only on `Building` and `Unit`, constant properties and radar filters, `sensor` typed by its property.
 
 ## 11. Testing
