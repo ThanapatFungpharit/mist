@@ -44,7 +44,7 @@ Every operation compiles to the MLOG instruction it names, so its cost stays vis
 | `b.write_var(name: str, v: number)`      | `write v b name`                      | `()`       |
 | `b.radar(t1, t2, t3: Target, s: Sort, order: number)` | `radar t1 t2 t3 s b order r` | `Unit`     |
 
-`read` and `write` reach a memory block's numbers by address. `read_var` and `write_var` reach another processor's variables by name: DOCS §5.5 confirmed that a processor's variables can only be reached by name, though only for `@this`, so reaching another processor's is one of the in-game tests (§5.2). They carry numbers only; a remote processor (W7, §2.4) gives typed access by name to the variables it declares.
+`read` and `write` reach a memory block's numbers by address. `read_var` and `write_var` reach another processor's variables by name: DOCS §5.5 confirmed that a processor's variables can only be reached by name, though only for `@this`; reaching another processor's is confirmed in game too (§5.2). They carry numbers only; a remote processor (W7, §2.4) gives typed access by name to the variables it declares.
 
 ### 2.2 Units (`Unit`)
 
@@ -195,7 +195,7 @@ The tests compare the logs as well as what was printed.
 
 ### 5.2 In-game tests
 
-- `read r processor2 "x"` and `write v processor2 "x"`: does a processor reach another's variables by name? Exports and remotes (W6, W7) and helper processors (CALLS.md C7) rely on it, for every type W6 allows, not only numbers, and on a `write` to a name the other program doesn't use doing nothing.
+- `read r processor2 "x"` and `write v processor2 "x"`: does a processor reach another's variables by name? Exports and remotes (W6, W7) and helper processors (CALLS.md C7) rely on it, for every type W6 allows, not only numbers, and on a `write` to a name the other program doesn't use doing nothing. **Confirmed in game on build 160.**
 - `ubind` on a unit value that came from `radar`: does it bind that unit? **Answered by the game's source** (§5.3): yes, if the unit is on the processor's team and logic can control its type; otherwise `@unit` becomes `null`.
 
 ### 5.3 Checked against the game's source

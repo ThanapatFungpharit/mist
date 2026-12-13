@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to Mist are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [0.1.0] - 2026-12-13
+
+The first release: a compiler from Mist to Mindustry Logic (MLOG), targeting build 160.
+
+### Language
+
+- Static types, `let` bindings, functions, references (copy-in/copy-out, with borrow rules), structs, enums, `match`, `for` loops and arrays, including array literals (DOCS.md, GRAMMAR.md).
+- Checker diagnostics rendered as rustc does, reporting every error without cascades (SEMANTICS.md S15); definite assignment and moves (S10).
+- Mindustry integration: links, typed methods on `Building` and `Unit`, sensing, `radar`, `locate`, `getBlock`, `build`, unit binding with `ubind t as u { }`, and math functions (MINDUSTRY.md).
+- Processor communication: exported variables (`export name: T;`) and remote processors (`remote w = processor2 { x: T }`) (MINDUSTRY.md W6, W7).
+- `#[parallel(micro, logic, hyper)]` runs functions on helper processors (GRAMMAR.md D17, CALLS.md C7, C8).
+
+### Compiler
+
+- Pipeline: SSA IR with a reference interpreter that follows MLOG's numeric semantics (IR.md); SCCP, GVN, load/store elimination, range analysis, LICM, strength reduction, unrolling and DCE (OPTIMIZE.md).
+- Inlining, recursive tail calls as loops, and a stack for recursion in a memory block (`--stack`) or in keyed variables, with overflow checks left out when the depth is proved bounded (CALLS.md).
+- Array storage chosen per array by a cost model of instructions executed: variables, memory blocks, keyed variables, packed `bool` words, hybrid tables, arrays spanning blocks, constant strings and jump tables for small arrays (STORAGE.md M1–M9).
+- Code generation with tail duplication chosen by a beam search over a static frequency estimate, one `read @counter` for `match`es and `if` chains, and a build guard for programs that rely on build 160 (CODEGEN.md G4, G9–G11).
+- Several speed levels compiled on threads under free-threaded Python, keeping the fastest program that fits in 1,000 instructions (DECISIONS.md V8).
+- The `mist` command: `mist file.mist [-o out.mlog] [--memory cell1 …] [--stack bank1] [--version v8] [--pack] [--prefer-size] [--tables full|hybrid|both] [--memory-numbers-only] [--declare-unreached] [--no-speed-trades] [--report] [--color auto|always|never]`.
+- An MLOG emulator that checks generated programs, linked processors included, against the reference interpreter (CODEGEN.md §9).
+
+### Confirmed in game (build 160)
+
+- Content tables for `item`, `liquid`, `unit` and `block` (STORAGE.md §8.1).
+- Memory blocks keep any value, not only numbers (STORAGE.md §8.4).
+- Constant strings read with `read`, dispatch with `read @counter`, and control characters surviving the logic editor (STORAGE.md §8.8).
+- `read` and `write` reach another processor's variables by name (MINDUSTRY.md §5.2).
+
+[0.1.0]: https://github.com/ThanapatFungpharit/mist/releases/tag/v0.1.0
