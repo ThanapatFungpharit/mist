@@ -41,12 +41,12 @@ DOCS.md §11 lists eight areas left open. This file records what v1 does in each
 **Decision.** Storage selection chooses one of three strategies for each array, from its access pattern and an instruction-cost model (STORAGE.md §5, §6):
 
 - **scalarized variables**: constant indices, or a selection on a small run-time index;
-- **memory blocks**: numbers in a `--memory` cell or bank;
+- **memory blocks**: values in a `--memory` cell or bank;
 - **dynamically keyed processor variables**: `lookup` gives a name that `read` and `write` use on `@this`.
 
 The size report lists the resources each needs.
 
-**Why.** No single representation wins: scalarized variables are free with constant indices, memory needs a block and holds only numbers (and maybe `null`), and keying is limited by a content category's size. The compiler knows the accesses, so it chooses.
+**Why.** No single representation wins: scalarized variables are free with constant indices, memory needs a block (and before build 160 holds only numbers), and keying is limited by a content category's size. The compiler knows the accesses, so it chooses.
 
 ## V6. Keyed array capacity and key domains
 

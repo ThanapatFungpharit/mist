@@ -269,7 +269,7 @@ A **wait for a helper processor** (CALLS.md C7), the IR's `remote.wait(p, stops)
 
 ### 9.2 As built
 
-- The tests run every program of the behavior and IR suites through all six storage setups (the five of STORAGE.md's tests and a `--stack bank1` setup with memory keeping `null`) and compare the emulator with the reference run. Breaking the parallel copy, the order of a `restore` or one branch condition makes them fail.
+- The tests run every program of the behavior and IR suites through ten storage setups (the nine of `tests/test_storage.py` and a `--stack bank1` setup) and compare the emulator with the reference run. Breaking the parallel copy, the order of a `restore` or one branch condition makes them fail.
 - A `copy_array` from an array into itself can't arise, because the checker doesn't let a sub-array be moved out of an array. Code generation asserts it.
 - The `mist` command runs the whole pipeline (`mist.compiler.compile_source`): `mist file.mist [-o out.mlog] [--memory cell1 …] [--stack bank1] [--version v8] [--pack] [--prefer-size] [--tables full|hybrid|both] [--memory-numbers-only] [--declare-unreached] [--no-speed-trades] [--report] [--color auto|always|never]`. It compiles at the fastest speed level that fits (DECISIONS.md V8). With `#[parallel(…)]` and helpers, each helper's program goes to `out.<processorN>.mlog`, or on standard output after a `# processorN: a <kind> processor` line (CALLS.md C8).
 - `bench/bench.py` compiles the examples and the programs in `bench/`, runs them in the emulator, and prints each one's lines and instructions executed, checked against the reference interpreter; `--compare FILE` shows the change from a saved run, `--size` compiles without speed trades.

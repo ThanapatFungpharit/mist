@@ -59,7 +59,7 @@ class Write(Instruction):
     """Write a value to a memory block or a processor variable.
 
     Args:
-        value: Value to write. Memory blocks store numbers only.
+        value: Value to write. Memory blocks before build 160 store numbers only.
         target: A memory block, a variable holding a building, or ``@this``.
         address: A numeric index for memory blocks, or a string key
             (literal or variable) naming a processor variable.

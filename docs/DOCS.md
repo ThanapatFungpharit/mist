@@ -293,12 +293,12 @@ Dynamic allocation should not be assumed to be free.
 
 ### 5.4 Memory blocks
 
-Memory blocks store numeric values.
+Memory blocks hold values at numeric addresses. On build 160, the target, a block keeps any value: numbers, `null`, strings, content, units and buildings. Earlier builds keep numbers only; `--memory-numbers-only` compiles for them (STORAGE.md §8.4).
 
 | Storage     | Capacity    |
 |-------------|-------------|
-| Memory Cell | 64 numbers  |
-| Memory Bank | 512 numbers |
+| Memory Cell | 64 values   |
+| Memory Bank | 512 values  |
 
 Memory capacity can often be expanded by adding more memory blocks.
 
@@ -423,7 +423,7 @@ Mist should model the selected element as one logical operation, rather than tre
 #### Advantages
 
 - Supports dynamic indexing through a string key.
-- Uses processor variables rather than numeric memory-block storage.
+- Uses processor variables rather than memory-block storage.
 - Does not require a separate processor or memory block.
 - Can declare several variable names in a single `draw` instruction.
 - Can store any processor-variable value (references, strings, etc.), not just numbers.
@@ -540,7 +540,7 @@ Additional considerations:
 - Unit actions such as `uradar`, `ulocate`, `build`, `mine`, `itemDrop`, and `itemTake` have per-unit cooldown behavior.
 - Editing processor code resets variables and `@counter`.
 - Off-screen displays may pause updating and drop overflowing draw operations.
-- Memory blocks store numbers only.
+- Before build 160, memory blocks store numbers only (STORAGE.md §8.4).
 - Native arrays are unavailable.
 - MLOG control flow uses flat jumps and `@counter`.
 - Strings do not support general-purpose manipulation.
@@ -653,10 +653,12 @@ Each pushed or popped value costs about 2 instructions: one to move the stack po
 
 **Stack storage.** The stack is an array plus a stack-pointer variable, stored using the strategies in §5:
 
-| Saved values                                | Storage                                   |
+| Stack given                                 | Storage                                   |
 |---------------------------------------------|-------------------------------------------|
-| All numbers (return addresses always are)   | Memory Cell (depth 64) or Memory Bank (depth 512) |
-| Any non-number (units, buildings, strings)  | Dynamically keyed processor variables (§5.5), since memory blocks store numbers only |
+| A memory block (`--stack`)                  | Memory Cell (depth 64) or Memory Bank (depth 512), for values of any type |
+| None                                        | Dynamically keyed processor variables (§5.5) |
+
+With `--memory-numbers-only`, for builds before 160, a memory block holds the stack only if every saved value is a number that can't be `null`, a `bool` or an enum. Otherwise the stack is keyed.
 
 Memory block names (`cell1`, `bank1`) depend on how the processor is linked in the world, so the memory block for the stack is given as a compiler option, for example `--stack cell1`. If a program needs a stack and no usable storage is available, compilation fails with an error that names the recursive functions.
 
@@ -745,8 +747,8 @@ For example:
 |-------------------------------|-------------------------------------------|
 | Scalarized variables          | Minimal access overhead for known indices |
 | Dynamically keyed variables   | Dynamic access without memory blocks      |
-| Memory Cell                   | Compact numeric storage                   |
-| Memory Bank                   | Larger numeric storage                    |
+| Memory Cell                   | Compact storage                           |
+| Memory Bank                   | Larger storage                            |
 | Constant string               | One-instruction access to an array that never changes (STORAGE.md M8) |
 | Jump table over variables     | Updating a small array in place (STORAGE.md M9) |
 
