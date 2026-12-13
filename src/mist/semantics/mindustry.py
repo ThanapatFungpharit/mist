@@ -55,7 +55,7 @@ SPOT = StructType("Spot")
 BUILTIN_STRUCTS: dict[str, dict[str, Type]] = {
     "Spot": {"found": BOOL, "x": NUMBER, "y": NUMBER},
 }
-"""Predeclared structs: ``Spot`` is what ``locate_ore`` and
+"""Predeclared structs: ``Spot`` is what ``locate_building``, ``locate_ore`` and
 ``locate_damaged`` find (MINDUSTRY.md §2.2)."""
 
 TARGET = EnumType("Target")
@@ -452,16 +452,18 @@ _TABLE = [
         True,
         lambda d, o: [unit.URadar(d[0], *_radar_args(o[1:]))],
     ),
+    # `ulocate` gives the position at any distance, but the building only
+    # near by, so the building goes to a temporary.
     _op(
-        "Unit.locate",
+        "Unit.locate_building",
         _U,
         "group:G enemy:b",
-        BUILDING,
+        SPOT,
         True,
         lambda d, o: [
-            unit.ULocateBuilding(BlockFlag(keyword(o[1])), o[2], d[1], d[2], d[3], d[0])
+            unit.ULocateBuilding(BlockFlag(keyword(o[1])), o[2], d[1], d[2], d[0], d[3])
         ],
-        temps=3,
+        temps=1,
     ),
     # Functions (§2.3).
     _op(
