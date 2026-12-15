@@ -12,6 +12,7 @@ from __future__ import annotations
 import math
 
 from mist.ir.nodes import (
+    Address,
     Array,
     Bank,
     Block,
@@ -26,11 +27,13 @@ from mist.ir.nodes import (
     Function,
     Instr,
     Jump,
+    Key,
     Load,
     Mindustry,
     Op,
     Operand,
     OpKind,
+    Slot,
     Store,
     TextRead,
     Value,
@@ -84,8 +87,11 @@ def licm(f: Function) -> bool:
     - an ``elem`` only when its indices are proven in range at the
       preheader, so it can't ``stop`` the program where the loop wouldn't
       have (IR.md §4.2);
-    - a ``load`` of a hoisted or outside ``elem`` when nothing in the loop
-      may write its array.
+    - after storage selection, a ``key``, ``address`` or ``slot``: each only
+      names where an element is and can't trap. The ``check`` guarding its
+      index stays where it is (STORAGE.md M3);
+    - a ``load`` of a hoisted or outside ``elem``, ``key``, ``address`` or
+      ``slot`` when nothing in the loop may write its array.
 
     A moved value loses its range: the range may rest on branch conditions
     that held where it was, not in the preheader (O10).
@@ -94,9 +100,7 @@ def licm(f: Function) -> bool:
     found = loops(dom)
     if not found:
         return False
-    elem_array = {
-        i.dest: i.array for b in f.blocks for i in b.instrs if isinstance(i, Elem)
-    }
+    elem_array = _selected_arrays(f)
     hoister = _Hoister(f, dom, elem_array)
     changed = False
     for loop in found:
@@ -104,6 +108,25 @@ def licm(f: Function) -> bool:
         if pre is not None and hoister.hoist(loop, pre):
             changed = True
     return changed
+
+
+def _selected_arrays(f: Function) -> dict[Value, Array]:
+    """The array of each element reference: made by ``elem``, or after
+    storage selection by ``slot``, or by a ``key`` or ``address`` that
+    records its array (STORAGE.md M3). A reference missing here is taken to
+    reach any array."""
+    arrays: dict[Value, Array] = {}
+    for b in f.blocks:
+        for i in b.instrs:
+            match i:
+                case Elem(dest=d, array=a) | Slot(dest=d, array=a):
+                    arrays[d] = a
+                case (
+                    Key(dest=d, array=Array() as a)
+                    | Address(dest=d, array=Array() as a)
+                ):
+                    arrays[d] = a
+    return arrays
 
 
 class _Hoister:
@@ -151,9 +174,11 @@ class _Hoister:
         self, i: Instr, pre: Block, hoisted: set[Value], written: set[Array] | None
     ) -> bool:
         match i:
-            case Op() | Copy() | Bank() | TextRead():
+            case Op() | Copy() | Bank() | TextRead() | Key() | Address() | Slot():
                 # A bank's table is written once, before anything else, and
-                # a constant string gives ``null`` past its ends.
+                # a constant string gives ``null`` past its ends. A key,
+                # address or slot only names an element; its bounds check is
+                # a ``check`` of its own, which stays in the loop.
                 return True
             case Mindustry(effect=Effect.PURE):
                 return True

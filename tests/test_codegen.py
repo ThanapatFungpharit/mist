@@ -1334,6 +1334,59 @@ def test_strip_mining_splits_only_counted_loops(name: str, split: bool) -> None:
         assert not any(isinstance(x, Bank) for b in inner.blocks for x in b.instrs)
 
 
+@pytest.mark.parametrize(
+    "options", [Options(pack=True), Options(pack=True, memory=("bank1",))]
+)
+def test_strip_mining_hoists_the_word_load(options: Options) -> None:
+    # After the split, the word's ``load`` through a key or an address leaves
+    # the inner loop (STORAGE.md §5.6, OPTIMIZE.md O7). The print before the
+    # loop gives it a single entry edge.
+    from mist.ir.nodes import Load, Store
+    from mist.opt.dom import Dominators, loops
+
+    source = (
+        "let mut a = [false; 600]; for i in 0..600 do { a[i] = i % 7 != 3; } "
+        'print("odd one out:"); '
+        'for i in 2..600 do { if not a[i] then { print(i); print(" "); } }'
+    )
+    program = planned(source, options)
+    plain = planned(source, replace(options, strip_mine=False))
+    assert len(program.main.blocks) > len(plain.main.blocks)
+    reading = [
+        loop
+        for loop in loops(Dominators(program.main))
+        if not any(isinstance(x, Store) for b in loop.blocks for x in b.instrs)
+    ]
+    assert reading
+    innermost = min(reading, key=lambda loop: len(loop.blocks))
+    assert not any(isinstance(x, Load) for b in innermost.blocks for x in b.instrs)
+    text = generate(program).text
+    expected = "odd one out:" + "".join(f"{i} " for i in range(2, 600) if i % 7 == 3)
+    assert "".join(emulated(program, text).printed) == expected
+    assert "".join(reference(program).printed) == expected
+
+
+def test_a_hoisted_load_past_a_block_is_never_used() -> None:
+    # The loop runs zero times, and its unproven index is past the block: the
+    # load moves to the preheader, the check stays in the loop (OPTIMIZE.md
+    # O7), and the value read is never used.
+    from mist.ir.nodes import Load
+    from mist.opt.dom import Dominators, loops
+
+    source = (
+        "let mut a = [3; 40]; a[floor(@time % 3)] = 5; "
+        "let k = floor(@time % 7) + 1000; let n = floor(@time % 1); "
+        "let mut s = 0; let mut i = 0; while i < n do { s += a[k]; i += 1; } "
+        "print(s); print(a[k - 1000]);"
+    )
+    program = planned(source, Options(memory=("cell1",)))
+    (loop,) = loops(Dominators(program.main))
+    assert not any(isinstance(x, Load) for b in loop.blocks for x in b.instrs)
+    text = generate(program).text
+    assert emulated(program, text).printed == ["0", "5"]
+    assert reference(program).printed == ["0", "5"]
+
+
 # Experimental tables (STORAGE.md §5.7): arrays past a content category, with
 # no memory, in processor variables found through a @counter table.
 TABLED = {
