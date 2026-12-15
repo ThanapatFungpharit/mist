@@ -447,6 +447,69 @@ def test_tail_call_forwards_the_return_address() -> None:
     assert emulated(program, text).printed == ["1", "0"]
 
 
+CALLED_IN_A_LOOP = (
+    "func f(k: number, x: number) -> number "
+    "{ let mut a = 0; for j in 0..k do { a += x * j; print(j); } a } "
+    "let n = 3 + @tick; let m = 2 + @tick; let mut s = 0; "
+    "for i in 0..n do { BODY } "
+    "print(s); print(f(1, 1)); print(f(2, 2));"
+)
+"""``f`` is called often enough not to be inlined (CALLS.md C2): in a loop
+of 4 passes (``@tick`` reads 1), then twice after it."""
+
+
+def _first_loop(text: str) -> list[str]:
+    """The lines from the target of the first jump back up to that jump."""
+    lines = text.splitlines()
+    for n, line in enumerate(lines):
+        toks = line.split()
+        if toks[0] == "jump" and int(toks[1]) <= n:
+            return lines[int(toks[1]) : n + 1]
+    raise AssertionError("no loop")
+
+
+def test_invariant_call_frame_setup_moves_out_of_the_loop() -> None:
+    program = planned(CALLED_IN_A_LOOP.replace("BODY", "s += f(m, i);"))
+    text = generate(program).text
+    loop = _first_loop(text)
+    # The return address and ``k = m`` are set once, before the loop; only
+    # ``x = i`` changes from one pass to the next (CODEGEN.md G14).
+    assert not [line for line in loop if line.startswith("set _ret")]
+    before = text.splitlines()[text.splitlines().index(loop[0]) - 2 :][:2]
+    assert re.fullmatch(r"set _v\d+ _v1", before[0])
+    assert re.fullmatch(r"set _ret\d+ \d+", before[1])
+    assert "".join(emulated(program, text).printed) == "0120120120121800012"
+    # Once for the loop, once for each call after it.
+    assert executed_lines(program, text)["set _ret1"] == 3
+
+
+def test_call_frame_setup_on_some_passes_only_stays_in_the_loop() -> None:
+    """A call on every other pass: set before the loop, it would run once
+    more than it does when the loop never calls (CODEGEN.md G14)."""
+    program = planned(
+        CALLED_IN_A_LOOP.replace("BODY", "if i % 2 == 0 then { s += f(m, i); }")
+    )
+    text = generate(program).text
+    assert [line for line in _first_loop(text) if line.startswith("set _ret")]
+    assert "".join(emulated(program, text).printed) == "012012600012"
+    assert executed_lines(program, text)["set _ret1"] == 4
+
+
+def test_two_calls_in_a_loop_each_set_their_frame() -> None:
+    """Two calls to one function in a loop write its parameters and return
+    address twice on each pass: neither is invariant (CODEGEN.md G14)."""
+    program = planned(
+        CALLED_IN_A_LOOP.replace("BODY", "s += f(m, i); s += f(m, i + 1);")
+    )
+    text = generate(program).text
+    loop = _first_loop(text)
+    assert len([line for line in loop if line.startswith("set _ret")]) == 2
+    assert len([line for line in loop if re.fullmatch(r"set _v\d+ _v1", line)]) == 2
+    printed = "".join(emulated(program, text).printed)
+    assert printed == "012" * 8 + "4800012"
+    assert executed_lines(program, text)["set _ret1"] == 10
+
+
 def test_parallel_copy_breaks_cycles() -> None:
     em = _Emitter(planned("print(1);"), name_values(planned("print(1);")))
     a, b, c = Var("a"), Var("b"), Var("c")
