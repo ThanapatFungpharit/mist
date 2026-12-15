@@ -228,6 +228,46 @@ def test_fib_with_a_memory_stack() -> None:
     assert emulated(program, text).printed == ["55"]
 
 
+@pytest.mark.parametrize("setup", range(len(SETUPS)))
+@pytest.mark.parametrize(
+    "source, printed",
+    [
+        (
+            (
+                "func walk(n: number, m: number, limit: number) -> number { if n >= limit "
+                "then { 0 } else { (walk(n + 1, m, limit) * 3 + n) % m } } "
+                "print(walk(0, 1000, 8));"
+            ),
+            ["324"],
+        ),
+        (
+            (
+                "func f(k: number, m: number) -> number { if k <= 0 then { 1 } else "
+                "{ (g(m, k) * 2 + k) % m } } "
+                "func g(m: number, k: number) -> number { (f(k - 1, m) + m) % 97 } "
+                "print(f(6, 1000));"
+            ),
+            ["84"],
+        ),
+        (
+            (
+                "func f(n: number, acc: &mut number, m: &number) { if n > 0 then "
+                "{ *acc = (*acc * 3 + n) % *m; f(n - 1, acc, m); *acc += *m % 7; } } "
+                "let mut t = 1; let m = 1000; f(5, &mut t, &m); print(t);"
+            ),
+            ["820"],
+        ),
+    ],
+)
+def test_unchanged_recursive_parameters_print_the_same(
+    source: str, printed: list[str], setup: int
+) -> None:
+    # Parameters every call passes on unchanged are not saved (CALLS.md C9).
+    program = planned(source, *SETUPS[setup])
+    text = generate(program).text
+    assert emulated(program, text).printed == printed
+
+
 @pytest.mark.parametrize(
     "source, printed",
     [
@@ -261,6 +301,22 @@ def test_borrow_sees_later_argument_writes(source: str, printed: list[str]) -> N
     # catch this, since both come from the same lowering.
     program = planned(source)
     assert emulated(program, generate(program).text).printed == printed
+
+
+def test_and_or_of_bools_print_as_logical_operations() -> None:
+    # O18: `land` and `or` on the encoded booleans (IR.md I2). The expected
+    # output is literal, for every pair of operands.
+    source = (
+        "let ps = [false, false, true, true]; "
+        "let qs = [false, true, false, true]; "
+        "for i in 0..4 do { let p = ps[i]; let q = qs[i]; "
+        'print(p and q); print(q or p); print(";"); }'
+    )
+    program = planned(source)
+    text = generate(program).text
+    assert "op land" in text
+    assert re.search(r"^op or ", text, re.MULTILINE)
+    assert "".join(emulated(program, text).printed) == "00;01;01;11;"
 
 
 def test_constant_waits_merge() -> None:
@@ -1342,6 +1398,14 @@ STRIPPED = {
     "packed": "let mut a = [false; 600]; let mut c = 0; "
     "for i in 0..600 do { a[i] = i % 3 == 0; } "
     "for i in 7..590 do { if a[i] then { c += i; } } print(c);",
+    # Two edges into the loop: an `if` with no `else` falls into it, each
+    # edge with its own sum.
+    "two entries": "let mut a = [1; 200]; let mut s = 0; let c = " + T7 + "; "
+    "if c < 3 then { s = 1000; a[5] = 7; } "
+    "for i in 0..200 do { s += a[i]; } print(s);",
+    "two entries packed": "let mut a = [false; 600]; let c = " + T7 + "; "
+    "let mut n = 0; if c < 9 then { a[100] = true; n = 1; } "
+    "for i in 0..600 do { if a[i] then { n += i; } } print(n);",
 }
 
 
@@ -1350,7 +1414,7 @@ def test_strip_mining_keeps_behavior(name: str) -> None:
     from mist.ir.interp import run
 
     source = STRIPPED[name]
-    options = Options(pack=True) if name == "packed" else CELLS5
+    options = Options(pack=True) if "packed" in name else CELLS5
     expected = run(lower_source(source), mlog_print=True).printed
     for strip in (True, False):
         program = planned(source, replace(options, strip_mine=strip))
@@ -1362,13 +1426,14 @@ def test_strip_mining_keeps_behavior(name: str) -> None:
 @pytest.mark.parametrize(
     ("name", "split"),
     [("whole", True), ("nested", True), ("packed", True), ("short", True)]
+    + [("two entries", True), ("two entries packed", True)]
     + [("break", False), ("negative", False), ("step", False)],
 )
 def test_strip_mining_splits_only_counted_loops(name: str, split: bool) -> None:
     from mist.ir.nodes import Bank
 
     source = STRIPPED[name]
-    options = Options(pack=True) if name == "packed" else CELLS5
+    options = Options(pack=True) if "packed" in name else CELLS5
     program = planned(source, options)
     plain = planned(source, replace(options, strip_mine=False))
 
@@ -1376,12 +1441,65 @@ def test_strip_mining_splits_only_counted_loops(name: str, split: bool) -> None:
         return len(p.main.blocks)
 
     assert (blocks(program) > blocks(plain)) == split
-    if split and name != "packed":
+    if split and "packed" not in name:
         # No bank read is left inside the innermost loops.
         from mist.opt.dom import Dominators, loops
 
         inner = loops(Dominators(program.main))[0]
         assert not any(isinstance(x, Bank) for b in inner.blocks for x in b.instrs)
+
+
+@pytest.mark.parametrize(
+    "options", [Options(pack=True), Options(pack=True, memory=("bank1",))]
+)
+def test_strip_mining_hoists_the_word_load(options: Options) -> None:
+    # After the split, the word's ``load`` through a key or an address leaves
+    # the inner loop (STORAGE.md §5.6, OPTIMIZE.md O7). The print before the
+    # loop gives it a single entry edge.
+    from mist.ir.nodes import Load, Store
+    from mist.opt.dom import Dominators, loops
+
+    source = (
+        "let mut a = [false; 600]; for i in 0..600 do { a[i] = i % 7 != 3; } "
+        'print("odd one out:"); '
+        'for i in 2..600 do { if not a[i] then { print(i); print(" "); } }'
+    )
+    program = planned(source, options)
+    plain = planned(source, replace(options, strip_mine=False))
+    assert len(program.main.blocks) > len(plain.main.blocks)
+    reading = [
+        loop
+        for loop in loops(Dominators(program.main))
+        if not any(isinstance(x, Store) for b in loop.blocks for x in b.instrs)
+    ]
+    assert reading
+    innermost = min(reading, key=lambda loop: len(loop.blocks))
+    assert not any(isinstance(x, Load) for b in innermost.blocks for x in b.instrs)
+    text = generate(program).text
+    expected = "odd one out:" + "".join(f"{i} " for i in range(2, 600) if i % 7 == 3)
+    assert "".join(emulated(program, text).printed) == expected
+    assert "".join(reference(program).printed) == expected
+
+
+def test_a_hoisted_load_past_a_block_is_never_used() -> None:
+    # The loop runs zero times, and its unproven index is past the block: the
+    # load moves to the preheader, the check stays in the loop (OPTIMIZE.md
+    # O7), and the value read is never used.
+    from mist.ir.nodes import Load
+    from mist.opt.dom import Dominators, loops
+
+    source = (
+        "let mut a = [3; 40]; a[floor(@time % 3)] = 5; "
+        "let k = floor(@time % 7) + 1000; let n = floor(@time % 1); "
+        "let mut s = 0; let mut i = 0; while i < n do { s += a[k]; i += 1; } "
+        "print(s); print(a[k - 1000]);"
+    )
+    program = planned(source, Options(memory=("cell1",)))
+    (loop,) = loops(Dominators(program.main))
+    assert not any(isinstance(x, Load) for b in loop.blocks for x in b.instrs)
+    text = generate(program).text
+    assert emulated(program, text).printed == ["0", "5"]
+    assert reference(program).printed == ["0", "5"]
 
 
 # Experimental tables (STORAGE.md §5.7): arrays past a content category, with

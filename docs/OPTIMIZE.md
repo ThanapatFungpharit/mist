@@ -100,7 +100,7 @@ The aliasing rules of IR.md §4.1 decide when two accesses touch the same elemen
 
 - **Store-to-load forwarding.** A `load` that must read what a dominating `store` wrote, with no possibly aliasing store or call in between, is replaced by the stored value.
 - **Redundant loads.** A second `load` of an element that must hold the same value as at a dominating `load` reuses that load's result.
-- **Dead stores.** A `store` that is overwritten before anything could read it is removed.
+- **Dead stores.** A `store` that, on every path from it, is overwritten before anything could read it, or whose array of the function's own is gone first, is removed.
 - **Dead arrays.** An array that is never read, returned, copied from or passed to a call, and isn't a parameter, has all its stores removed.
 - **Unread elements.** An array of the function's own (as above, but loaded), whose every load has constant indices, loses its stores to the other constant indices. `let mut a = [0; 500]` with only `a[3]` read keeps one initial store, not 500.
 - **Overwritten arrays.** For an array of the function's own, a backward data flow finds the stores after which, on every path, the whole array is written before any element is read; they are removed. What writes the whole array is a whole-array `copy_array` into it, or a *covering loop*:
@@ -113,7 +113,7 @@ The aliasing rules of IR.md §4.1 decide when two accesses touch the same elemen
 
 Forwarding and redundant loads use a forward data-flow analysis of "available element values", killed by stores that may alias, by a `copy_array` into the array, and by calls that may write the array (§4.2). An element is named by its array and its indices, constants truncated, so two `elem`s that select the same element agree even when neither dominates the other. Two indices are known to differ when they are different constants or their ranges (§7) don't overlap once truncated. Where control flow joins, an element stays available only with the same value on every incoming path; no block parameter is added to merge different values, since that would add a `set` per edge.
 
-As built, **dead stores are found within a block**: a store followed in its block by a store to the same element, with no load that may alias, no `copy_array` from the array and no call given the array in between. Block merging (§6) makes blocks long, so this covers straight-line code. A store whose only overwrite is in another block is kept.
+**Dead stores are found across blocks**, by a backward data flow over the stored elements: the greatest fixed point of "on every path from here, this element is written again before anything could read it". A `store` to a known element establishes it. A `load` that may alias, an unknown `load` of the array, a `copy_array` from the array, a call given the array (as an argument or a result), and any other use of an element reference end it; a whole-array `copy_array` into the array establishes it for every element. Where control flow splits, an element must be overwritten on every successor. Where the function ends (`return`, `end`), every element of an array of its own (not a parameter, and not among the returned values there) counts as overwritten: the array is gone, and the next run of the program initializes it again. A parameter is copied out to the caller (DOCS §7.3), so a store to it is kept unless written again in the function. Element names hold SSA values, and a value defined in a loop holds another number on the next iteration, so the walk forgets an element when it passes the definition of one of its indices (an instruction, or a block parameter at the start of its block); a later store of `a[i]` on the next iteration is then another element. So `a[0] = 1; if c then { a[0] = x; } else { a[0] = y; }` loses its first store, and a store followed on one path by a store to the same element and on the other by the end of the function goes too.
 
 A removed `store` leaves its `elem` behind, so its bounds check still runs; dead-code elimination removes the `elem` only if it is proven in range.
 
@@ -156,7 +156,12 @@ As built, **a preheader is never created**: a loop without one is left alone. `w
 
 - it is pure (`op`, `copy`, `pure` Mindustry operation); or
 - it is an `elem` whose indices range analysis proves in bounds **at the preheader**; or
-- it is a `load` of an `elem` defined outside the loop or moved out of it, and no `store`, `copy_array` or call in the loop may write the array.
+- after storage selection, it is a `slot`, `address` or `key` (STORAGE.md M3): each only names where an element is and can't stop the program, since the `check` guarding its index is an instruction of its own, which stays where it is; or
+- it is a `load` of an `elem`, `slot`, `address` or `key` defined outside the loop or moved out of it, and no `store`, `copy_array` or call in the loop may write the array. An `address` or `key` that doesn't record its array counts as reaching any array: a `load` through one isn't moved, and a `store` through one may write every array.
+
+A `load` moved past the `check` of its index may run where the loop wouldn't have run it, or before the check stops the program: in MLOG a `read` past a block's end, or of a variable named by `null`, doesn't trap, and the value is never used. The reference interpreter reads such an element as `null`. This is what lets the word of a strip-mined packed loop (STORAGE.md §5.6) be read once per chunk rather than once per element.
+
+A memory block could in principle be written by another processor. Like load and store elimination (O5), this pass takes an array's memory to be the program's own: a block that holds arrays can't also be linked (MINDUSTRY.md W1), so nothing else in the program writes it.
 
 An `elem` may `stop` the program when its index is out of range (IR.md §4.2), so it can't be moved to a place where it runs although the loop body wouldn't have run it. As built, this is narrower than "it dominates the loop's exits": an `elem` that dominates the exits could still stop the program *after* a `print` earlier in the same iteration, and moving it would stop the program before the `print`. A moved `elem` is marked unchecked.
 
@@ -183,6 +188,22 @@ As built, one case is handled, where the count always drops by one: a loop count
 - Remove unreachable blocks.
 
 These remove the jump-only blocks lowering leaves (IR.md §8). The final instruction layout, such as which block falls through to which, is chosen by code generation, because the cost of a jump depends on the order of blocks in MLOG.
+
+**Decision O18: a short-circuit diamond of two `bool` values becomes `land` or `lor`** (`mist.opt.logic`). Lowering gives `a and b` as branches (IR.md §8), so its value is a block parameter that receives a constant from each arm:
+
+```
+h:  branch equal p, true ? m : j(false)          h:  r = land p, q
+m:  branch equal q, true ? j(true) : j(false)    →     jump j(r)
+```
+
+The diamond is replaced when the middle block has no instructions, no other predecessor, and both its edges go to the join; the three edges into the join differ only in one `bool` parameter, with constants on all three; and both branches only test a `bool` value against `true` or `false` in the sense that keeps it (`p == true` or `p != false`), so the value is the operand itself. A short circuit to `false` makes `land`, to `true` makes `lor`. Code generation writes `lor` as the bitwise `op or`, exact on the encoded 1 and 0 (IR.md I2, CODEGEN.md G3). Evaluating both operands is safe: they are values already computed, so nothing traps, has an effect or reads anything again.
+
+Profitability: the operation is one instruction on every path, and every path through the diamond runs at least its first `jump`, usually the second and a `set` of the result as well. It is not applied:
+
+- **When an operand needs an instruction of its own:** a comparison (`p and x < 3`), a `not` (`not p and q`), or code in the middle block. Each path of the diamond then runs one or two jumps, and tail duplication (CODEGEN.md G10) often removes the `set`s, so two or three operations would run more. Measured on programs that store such results, it did (about 10% and 30% more executed instructions), so only the free case is taken.
+- **When the result reaches a `branch` or a `return`,** directly or through block parameters. The branches settle the test on each arm, and threading (O9) and code generation (CODEGEN.md G4) send each arm straight to its side; a returned value may be tested where the function is inlined.
+
+In a chain `p and q and s`, the inner diamond becomes `land q, s` and the outer one, whose middle now has that instruction, stays a branch. The pass runs in the list of O3, just before control-flow simplification, so it sees the diamonds threading leaves, and again after inlining and storage selection.
 
 ---
 
@@ -239,9 +260,9 @@ The compiler computes each character with the folder's arithmetic (O4), and only
 | O2  | Cost model               | Every `op` is one MLOG instruction; rewrites pay only by removing instructions    |
 | O3  | Pass structure           | Passes run to a fixed point; the verifier runs after each pass in tests          |
 | O4  | Constant folding         | Fold with MLOG's confirmed semantics (§2); never fold a result that would be `null`; `x + 0` and `x * 1` only for values proven non-`null` |
-| O5  | Load/store elimination   | Forwarding, redundant loads, dead stores (within a block), dead arrays, unread elements and arrays overwritten before a read, on the IR aliasing rules |
+| O5  | Load/store elimination   | Forwarding, redundant loads, dead stores (across blocks), dead arrays, unread elements and arrays overwritten before a read, on the IR aliasing rules |
 | O6  | Calls                    | Per-function summaries of which array parameters a function writes and whether a call to it might not come back, from its body |
-| O7  | Loop-invariant motion    | Only with an existing preheader; hoist pure code; hoist `elem` only when its indices are proven in range at the preheader, `load` when the loop writes nothing to its array |
+| O7  | Loop-invariant motion    | Only with an existing preheader; hoist pure code and, after storage selection, `slot`, `address` and `key`; hoist `elem` only when its indices are proven in range at the preheader, `load` when the loop writes nothing to its array |
 | O8  | Strength reduction       | Only for induction variables, and only when the instruction count drops; built for a counter used by one multiply and constant tests |
 | O9  | Control flow             | Branch folding, jump and branch threading, branches on stored comparisons and on one shifted bit, block merging, unreachable-block removal |
 | O10 | Range analysis           | Finite intervals on SSA values, widening with thresholds once outer values settle, branch refinement by query (also through `x * x`, `x ± k`, `c * x`); proven `elem`s marked unchecked |
@@ -251,3 +272,4 @@ The compiler computes each character with the folder's arithmetic (O4), and only
 | O14 | Constant chains          | `(y ± c1) ± c2` and `(y * c1) * c2` become one step when one rounding equals two: integer ranges within 2⁵³, or a power-of-two factor |
 | O15 | Tabulation               | Two or more exact pure operations on one integer in `0..1023`, and tests that only choose constants, become one `read` of a constant string (build 160) |
 | O16 | Floor of a quotient      | `floor(x / d)` becomes `idiv x d` when `x / d` is surely finite: `d` never `0`, and `\|d\| >= 1` or the dividend's range can't overflow |
+| O18 | Logical operations       | A short-circuit diamond of two `bool` values, tested by no branch or return, becomes one `land` or `lor` |

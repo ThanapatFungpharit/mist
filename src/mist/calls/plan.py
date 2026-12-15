@@ -1,16 +1,17 @@
-"""Call planning (CALLS.md §5, §6; C4–C6).
+"""Call planning (CALLS.md §5, §6; C4–C6, C9).
 
 After storage selection, every function is marked ``address`` or ``stack``,
 tail calls are marked, and each call that can re-enter an active function
 gets ``save`` and ``restore`` around it, for the values live after it and
-the return address. The stack goes in a memory block given by ``--stack``
+the return address, but not the parameters that every call in the cycle
+passes on unchanged. The stack goes in a memory block given by ``--stack``
 or in keyed variables.
 """
 
 from __future__ import annotations
 
 from mist.calls.bound import covered_saves, unchecked_saves
-from mist.calls.graph import call_graph
+from mist.calls.graph import CallGraph, call_graph
 from mist.calls.tail import tail_call
 from mist.ir.nodes import (
     ELEM_REF,
@@ -38,7 +39,7 @@ from mist.ir.nodes import (
 )
 from mist.opt.dom import Dominators
 from mist.semantics.types import BOOL, NUMBER, EnumType
-from mist.storage.names import _live_after, liveness
+from mist.storage.names import _live_after, color, liveness
 from mist.storage.select import StorageError, block_capacity
 
 
@@ -110,6 +111,101 @@ def _local_arrays_live(f: Function) -> dict[tuple[int, int], list[Array]]:
     return live
 
 
+def _reservable_params(f: Function) -> set[Value]:
+    """The scalar parameters of ``f`` whose slot naming can reserve for
+    them alone at no cost (STORAGE.md M7): no block parameter shares it, so
+    no copy on a jump's edge was merged into it. Other values that share it
+    just move to another slot, which costs no instruction."""
+    slot = color(f)
+    block_param_slots = {
+        slot[p]
+        for b in f.blocks
+        for p in b.params
+        if isinstance(p, Value) and p in slot
+    }
+    return {
+        p
+        for p in f.params
+        if isinstance(p, Value) and p in slot and slot[p] not in block_param_slots
+    }
+
+
+def _group(
+    group_of: dict[tuple[str, int], tuple[str, int]], member: tuple[str, int]
+) -> tuple[str, int]:
+    """The representative of ``member``'s group (union-find)."""
+    while group_of.get(member, member) != member:
+        member = group_of[member]
+    return member
+
+
+def _unchanged_params(program: Program, graph: CallGraph) -> dict[str, list[Value]]:
+    """For each recursive function, the parameters that keep their value
+    across every call into its cycle, so need no save (CALLS.md C9).
+
+    A parameter qualifies when every call in the cycle passes, in its
+    position, a qualifying parameter of the caller, and those parameters
+    form groups with at most one parameter of each function: within one
+    excursion into the cycle every member of a group then holds the value
+    the first call gave it, and a call writes into the callee's variable
+    the value it already holds. Naming reserves each one's slot, so nothing
+    else writes its variable; a parameter whose slot a block parameter
+    shares is left out, since reserving it would cost a copy."""
+    recursive = {name: program.functions[name] for name in graph.recursive}
+    candidates: set[tuple[str, int]] = set()
+    for name, f in recursive.items():
+        reservable = _reservable_params(f)
+        candidates |= {(name, k) for k, p in enumerate(f.params) if p in reservable}
+    index_of = {
+        name: {id(p): k for k, p in enumerate(f.params)}
+        for name, f in recursive.items()
+    }
+    cycle_calls = [
+        (name, i)
+        for name, f in recursive.items()
+        for b in f.blocks
+        for i in b.instrs
+        if isinstance(i, Call) and graph.same_cycle(name, i.function)
+    ]
+    while True:
+        # Each candidate must receive, in every call in the cycle, a
+        # candidate of the caller; record which, to group them.
+        group_of: dict[tuple[str, int], tuple[str, int]] = {}
+        dropped: set[tuple[str, int]] = set()
+        for caller, call in cycle_calls:
+            for k, arg in enumerate(call.args):
+                param = (call.function, k)
+                if param not in candidates:
+                    continue
+                source_index = (
+                    index_of[caller].get(id(arg)) if isinstance(arg, Value) else None
+                )
+                source = (caller, source_index) if source_index is not None else None
+                if source is None or source not in candidates:
+                    dropped.add(param)
+                    continue
+                root_param = _group(group_of, param)
+                root_source = _group(group_of, source)
+                if root_param != root_source:
+                    group_of[root_param] = root_source
+        groups: dict[tuple[str, int], list[tuple[str, int]]] = {}
+        for member in candidates - dropped:
+            groups.setdefault(_group(group_of, member), []).append(member)
+        for members in groups.values():
+            functions = [name for name, _ in members]
+            if len(set(functions)) < len(functions):
+                dropped |= set(members)
+        if not dropped:
+            break
+        candidates -= dropped
+    unchanged: dict[str, list[Value]] = {}
+    for name, k in sorted(candidates):
+        param = recursive[name].params[k]
+        assert isinstance(param, Value)
+        unchanged.setdefault(name, []).append(param)
+    return unchanged
+
+
 def _saves(f: Function, re_entering: set[int]) -> int:
     """Put ``save``/``restore`` around each call in ``re_entering`` (by
     ``id``). Returns the most slots one call saves."""
@@ -117,6 +213,9 @@ def _saves(f: Function, re_entering: set[int]) -> int:
     live = liveness(f, dom)
     arrays_live = _local_arrays_live(f)
     # A link is its block's name in MLOG: nothing to save (MINDUSTRY.md W1).
+    # A parameter every call in the cycle passes on unchanged keeps its value
+    # (CALLS.md C9).
+    unchanged = set(f.unchanged_params)
     links = {
         i.dests[0]
         for b in f.blocks
@@ -137,7 +236,10 @@ def _saves(f: Function, re_entering: set[int]) -> int:
                 (
                     v
                     for v in after
-                    if v not in dests and v.type != ELEM_REF and v not in links
+                    if v not in dests
+                    and v.type != ELEM_REF
+                    and v not in links
+                    and v not in unchanged
                 ),
                 key=lambda v: (v.hint, id(v)),
             )
@@ -234,6 +336,8 @@ def plan_calls(program: Program, stack: str | None = None) -> Program:
     saved_arrays: list[Array] = []
     for name, f in program.functions.items():
         f.strategy = "stack" if name in graph.recursive else "address"
+    for name, params in _unchanged_params(program, graph).items():
+        program.functions[name].unchanged_params = params
     for name, f in [("", program.main), *program.functions.items()]:
         re_entering: set[int] = set()
         for b in f.blocks:

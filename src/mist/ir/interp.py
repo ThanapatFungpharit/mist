@@ -193,6 +193,10 @@ def _evaluate(kind: OpKind, a: list[object]) -> object:
             return not _equal(a[0], a[1])
         case OpKind.NOT:
             return not a[0]
+        case OpKind.AND:
+            return _num(a[0]) != 0 and _num(a[1]) != 0
+        case OpKind.OR:
+            return _num(a[0]) != 0 or _num(a[1]) != 0
         case OpKind.ADD:
             return _result(_num(a[0]) + _num(a[1]))
         case OpKind.SUB:
@@ -564,6 +568,22 @@ class _Interpreter:
                 return Place("var", str(self.get(name, frame)))
         raise AssertionError(f"not an element reference: {ref!r}")
 
+    def load(self, e: Value, t: Type, frame: _Frame) -> object:
+        """Load through element reference ``e``. Moved out of a loop, a load
+        can run before the bounds check that guards its index (OPTIMIZE.md
+        O7): past a block's end, or through a bank that holds no block, MLOG's
+        ``read`` doesn't trap, and the check stops the program before the
+        value is used. It reads as null here."""
+        ref = frame.values[e]
+        if isinstance(ref, Address):
+            if isinstance(ref.block, Value) and self.get(ref.block, frame) is None:
+                return None
+            place = self.resolve(e, frame)
+            if not 0 <= place.offset < self._capacity(place.name):
+                return None
+            return self.read_place(place, t)
+        return self.read_place(self.resolve(e, frame), t)
+
     def declared(self, name: str) -> bool:
         assert self.program.storage is not None
         return name.startswith("_a") or name in self.program.storage.declared
@@ -710,7 +730,7 @@ class _Interpreter:
                 # used, from the variable that holds it (STORAGE.md M7).
                 frame.values[instr.dest] = instr
             case Load(dest=d, elem=e) if self.physical:
-                frame.values[d] = self.read_place(self.resolve(e, frame), d.type)
+                frame.values[d] = self.load(e, d.type, frame)
             case Store(elem=e, value=v) if self.physical:
                 place = self.resolve(e, frame)
                 self.write_place(place, self.get(v, frame), _type_of(v))
