@@ -241,6 +241,13 @@ class OpKind(StrEnum):
     NOT = "lnot"
     """Logical negation of a ``bool``. MLOG has no such ``op``; code
     generation chooses its encoding (I2)."""
+    AND = "land"
+    """Logical conjunction of two ``bool``s: MLOG's ``op land`` (I2,
+    OPTIMIZE.md O18)."""
+    OR = "lor"
+    """Logical disjunction of two ``bool``s. MLOG has no such ``op``; on the
+    encoded booleans 1 and 0 it is the bitwise ``op or`` (I2, OPTIMIZE.md
+    O18)."""
     # Math functions (SEMANTICS.md S18): MLOG's `op` of the same name.
     # Angles are in degrees, as in MLOG.
     MIN = "min"
@@ -779,6 +786,10 @@ class Function:
     """Marked ``inline`` in the source: always inlined (CALLS.md C2)."""
     strategy: str | None = None
     """Set by call planning: ``"address"`` or ``"stack"`` (CALLS.md C4)."""
+    unchanged_params: list[Value] = field(default_factory=list)
+    """Set by call planning: the scalar parameters that every call in the
+    function's cycle passes on unchanged, so they are never saved, and whose
+    variables naming keeps for them alone (CALLS.md C9)."""
 
     @property
     def entry(self) -> Block:
@@ -810,6 +821,11 @@ class StorageInfo:
     """Whether some array relies on memory that keeps objects or ``null``:
     one a build whose memory holds numbers only would have refused
     (STORAGE.md §8.4; CODEGEN.md G9)."""
+    words: frozenset[str] = frozenset()
+    """The processor variables that hold the words of packed arrays: each
+    is ``null`` before its first write and an integer in ``[0, 2^53)``
+    after, as storage writes nothing else there (STORAGE.md §5.5). The
+    line optimizer merges constant bitwise steps on them (CODEGEN.md G10)."""
 
 
 @dataclass(frozen=True)

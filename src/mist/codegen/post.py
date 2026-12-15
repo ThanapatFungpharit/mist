@@ -17,9 +17,19 @@ instructions on any path:
 - **Dead lines**: a ``set`` or ``op`` to a generated variable that no path
   reads before it is written again. Liveness follows every jump; a line
   that writes ``@counter`` may go anywhere.
+- **Return addresses**: a call whose return address is a ``jump … always``
+  returns to that jump's target (``_thread_returns``).
+- **Values kept**: ``set X v`` where ``X`` already holds ``v`` goes, known
+  along a straight run and, once tail duplication is done, across a call
+  that doesn't write ``X`` (``_redundant_sets``).
 - **Jumps**: a jump to a ``jump … always`` goes to its target; a jump to
   the next line is left out; ``jump A if c`` over a ``jump B always`` right
   before ``A`` becomes ``jump B if not c``.
+- **Call frames out of loops**: once, before tail duplication, a ``set``
+  in a loop that every pass runs, of a variable nothing else the loop runs
+  writes (its calls included) to a value that doesn't change, moves into a
+  preheader: a call's arguments and return address (``_hoist_frames``,
+  CODEGEN.md G14).
 - **Tail duplication**: ``jump L always`` is replaced by a copy of the lines
   at ``L`` up to their own unconditional jump (or ``end``, ``stop``, a
   return), saving the jump each time it runs. The copies cost lines, so
@@ -741,6 +751,170 @@ def _jumps(view: _View) -> bool:
     return changed
 
 
+def _thread_returns(view: _View) -> bool:
+    """A return address (``SetLabel``, ``PushLabel``) whose line is a
+    ``jump … always`` becomes that jump's target, as a jump's would: the
+    call then returns past the jump, which it ran on every return
+    (CODEGEN.md G10). Not through a jump past the end, to line 0 (G8)."""
+    from mist.codegen.emit import PushLabel, SetLabel
+
+    size = len(view.pos)
+    changed = False
+    for n, line in enumerate(view.lines):
+        if not (line.is_set_label or line.pushes_label) or line.label is None:
+            continue
+        address = line.label
+        seen = {address}
+        while True:
+            at = view.at.get(address)
+            if at is None or at >= size:
+                break
+            jump = view.lines[at]
+            if not jump.is_always or jump.label is None or jump.label in seen:
+                break
+            if view.at.get(jump.label, size) >= size:
+                break
+            seen.add(jump.label)
+            address = jump.label
+        if address == line.label:
+            continue
+        i = line.i
+        if isinstance(i, SetLabel):
+            view.replace(n, SetLabel(i.dest, address))
+        else:
+            assert isinstance(i, PushLabel)
+            view.replace(n, PushLabel(address, i.target, i.address))
+        changed = True
+    return changed
+
+
+def _redundant_sets(view: _View, across_calls: bool = False) -> bool:
+    """``set X v`` where ``X``, a generated variable, already holds ``v``, a
+    constant or a generated variable: it goes. What each variable holds is
+    known along a straight run of lines and, with ``across_calls``, across
+    a call that returns to the line after its jump, where nothing but that
+    return enters: what the called function writes, and every function it
+    calls, is forgotten there, the rest kept. So a parameter set to the
+    same constant for two calls in a row is set once, when the function
+    doesn't write it (CODEGEN.md G10).
+
+    Across calls only once tail duplication is done (``optimize_mlog``):
+    the second ``set`` is what copy propagation, which stops at the return
+    address, takes the value from into a copy of the function made after
+    the call."""
+    lines = view.lines
+    items = view.items
+    after_call = _call_returns(view) if across_calls else {}
+    known: dict[str, str] = {}
+    carried: dict[int, dict[str, str]] = {}
+    written_by: dict[int, set[str]] = {}
+    changed = False
+    for n, line in enumerate(lines):
+        if view.leader[n]:
+            known = carried.pop(n, {})
+        dest = line.dest
+        value = line.toks[2] if line.kind == "set" else ""
+        tracked = (
+            dest is not None
+            and line.kind == "set"
+            and not line.is_set_label
+            and _is_var(dest)
+            and (_constant(value) or _is_var(value))
+        )
+        if tracked and dest is not None and known.get(dest) == value:
+            items[view.pos[n]] = flow.LabelDef(Label(f"_lsame{id(line)}"))
+            changed = True
+            continue
+        for w in line.written:
+            known.pop(w, None)
+            for k in [k for k, v in known.items() if v == w]:
+                del known[k]
+        if tracked and dest is not None and value != dest:
+            known[dest] = value
+        if n in after_call and known:
+            entry = after_call[n]
+            if entry not in written_by:
+                written_by[entry] = _called_writes(view, entry)
+            writes = written_by[entry]
+            carried[n + 1] = {
+                k: v for k, v in known.items() if k not in writes and v not in writes
+            }
+        if line.ends:
+            known = {}
+    return changed
+
+
+def _call_returns(view: _View) -> dict[int, int]:
+    """The calls whose return address is the line right after their jump,
+    which nothing else enters (no jump, no table, no other return address,
+    and the jump doesn't fall through): what the function each one calls
+    is entered at, by the line of the call's jump. Empty when some line may
+    jump anywhere through ``@counter`` other than to a return address."""
+    lines = view.lines
+    size = len(lines)
+    for line in lines:
+        if line.jumps_anywhere and not (
+            line.pops_return
+            or (line.kind == "set" and line.dest == "@counter" and view.returns_only)
+        ):
+            return {}
+    entered: dict[int, int] = {}
+    """How many lines name each line as a place to go."""
+    addressed: dict[int, list[int]] = {}
+    """The lines that set each line as a return address."""
+    for n, line in enumerate(lines):
+        named = list(line.targets)
+        if line.label is not None:
+            named.append(line.label)
+        for label in named:
+            t = view.target(label)
+            entered[t] = entered.get(t, 0) + 1
+            if line.is_set_label or line.pushes_label:
+                addressed.setdefault(t, []).append(n)
+    found: dict[int, int] = {}
+    for back, setters in addressed.items():
+        jump = back - 1
+        if len(setters) != 1 or entered.get(back) != 1 or jump < 0 or back >= size:
+            continue
+        label = lines[jump].label
+        setter = setters[0]
+        if (
+            not lines[jump].is_always
+            or label is None
+            or not setter < jump
+            or any(view.leader[m] for m in range(setter + 1, jump + 1))
+        ):
+            continue
+        entry = view.target(label)
+        if entry != 0:
+            found[jump] = entry
+    return found
+
+
+def _called_writes(view: _View, entry: int) -> set[str]:
+    """The variables a function entered at ``entry`` may write, and every
+    function it calls: the lines it reaches, a call going on to its return
+    address and a return going nowhere further."""
+    lines = view.lines
+    seen = {entry}
+    work = [entry]
+    while work:
+        n = work.pop()
+        line = lines[n]
+        if line.pops_return or (
+            line.kind == "set" and line.dest == "@counter" and view.returns_only
+        ):
+            continue
+        out = list(view.successors(n))
+        if (line.is_set_label or line.pushes_label) and line.label is not None:
+            out.append(view.target(line.label))
+        for m in out:
+            if m not in seen:
+                seen.add(m)
+                work.append(m)
+    return {w for n in seen for w in lines[n].written}
+
+
 def _constant_jumps(view: _View) -> bool:
     """Fold a conditional jump on two number constants."""
     from mist.ir.interp import evaluate
@@ -914,6 +1088,82 @@ def _constant_content(view: _View, content: Content | None) -> bool:
             held[line.var_dest] = content.content_tokens[line.toks[2]]
         if line.ends:
             held = {}
+
+
+_BITWISE: dict[str, Callable[[int, int], int]] = {
+    "or": operator.or_,
+    "and": operator.and_,
+    "xor": operator.xor,
+}
+"""The bitwise operators whose constant steps chain (``_bit_chains``)."""
+
+_BITS = 2**53
+"""Bitwise operators work on longs (``LogicOp``): from operands in
+``[-2^53, 2^53)``, a 54-bit two's complement range, they give a result in
+that range too, which converts back to a double exactly."""
+
+
+def _bit_constant(token: str) -> int | None:
+    """``token`` as an integer literal in ``[-2^53, 2^53)``, if it is one."""
+    if not _NUMBER.fullmatch(token) or "." in token or "e" in token:
+        return None
+    value = int(token)
+    return value if -_BITS <= value < _BITS else None
+
+
+def _bit_step(line: _Line) -> tuple[str, str, int] | None:
+    """``line`` as ``op <or|and|xor> dest x c``, either way round: its
+    operator, ``x`` and the constant ``c``."""
+    if line.kind != "op" or line.toks[1] not in _BITWISE or len(line.toks) != 5:
+        return None
+    x, y = line.toks[3], line.toks[4]
+    if (c := _bit_constant(y)) is not None:
+        return line.toks[1], x, c
+    if (c := _bit_constant(x)) is not None:
+        return line.toks[1], y, c
+    return None
+
+
+def _bit_chains(view: _View, words: frozenset[str]) -> bool:
+    """``op or A W c1`` then, on the very next line, ``op or B A c2``, where
+    ``W`` holds a packed word, becomes ``op or B W (c1 | c2)`` (and the same
+    for ``and`` and ``xor``) when ``A`` is ``B`` or dead after. A word is an
+    integer in ``[0, 2^53)`` (or ``null``, which reads as 0), so every step
+    stays in the range where one rounding equals two (OPTIMIZE.md O14)."""
+    if not words:
+        return False
+    items = view.items
+    out: list[_Bits] | None = None
+    changed = False
+    done: set[int] = set()
+    for n, first in enumerate(view.lines[:-1]):
+        m = n + 1
+        if n in done or view.leader[m] or first.dest is None:
+            continue
+        step = _bit_step(first)
+        if step is None or step[1] not in words:
+            continue
+        kind, word, c1 = step
+        second = view.lines[m]
+        follow = _bit_step(second)
+        if (
+            follow is None
+            or follow[0] != kind
+            or follow[1] != first.dest
+            or second.dest is None
+        ):
+            continue
+        middle = first.dest
+        if middle != second.dest:
+            if out is None:
+                out = view.live_out()
+            if not _is_var(middle) or middle in out[m]:
+                continue
+        merged = _BITWISE[kind](c1, follow[2])
+        items[view.pos[m]] = Raw(["op", kind, second.dest, word, str(merged)])
+        items[view.pos[n]] = flow.LabelDef(Label(f"_lchain{id(first)}"))
+        done.update((n, m))
+        changed = True
     return changed
 
 
@@ -992,7 +1242,8 @@ def _candidates(view: _View, weights: dict[Label, float]) -> list[_Candidate]:
         closed = view.lines[seg[-1]].ends
         # Open: the copy jumps on to the line after the segment, as often
         # as the original fell through to it. Worth it only if some jump in
-        # the segment leaves it.
+        # the segment leaves it, or if it takes the line that reads a copy
+        # made right before the jump (``_consumer_segment``).
         if not closed and (
             seg[-1] + 1 >= len(view.pos)
             or not any(
@@ -1000,10 +1251,56 @@ def _candidates(view: _View, weights: dict[Label, float]) -> list[_Candidate]:
                 for m in seg
             )
         ):
+            consumer = _consumer_segment(view, n, start)
+            if consumer is not None:
+                found.append((weight_of[n], n, consumer, False))
             continue
         found.append((weight_of[n], n, seg, closed))
     found.sort(key=lambda x: (-x[0], x[1]))
     return found
+
+
+def _consumer_segment(view: _View, n: int, start: int) -> list[int] | None:
+    """The lines from ``start`` to the first that reads ``t``, when the
+    ``jump … always`` at line ``n`` comes right after ``set t x`` (an edge
+    copy into a join's block parameter) and that line is the last to read
+    this ``t``. Copied in place of the jump, the line reads ``x`` by copy
+    propagation and the ``set`` goes; once no jump is left to the join, the
+    predecessor that falls into it loses its copy the same way (CODEGEN.md
+    G10). The copy runs the same lines as the jump did, so it never runs
+    more. ``None`` when that doesn't hold."""
+    if n == 0 or view.leader[n]:
+        return None
+    copy = view.lines[n - 1]
+    if (
+        copy.kind != "set"
+        or copy.dest is None
+        or not _TEMP.fullmatch(copy.dest)
+        or not (_constant(copy.toks[2]) or _is_var(copy.toks[2]))
+        or copy.toks[2] == copy.dest
+    ):
+        return None
+    copied, source = copy.dest, copy.toks[2]
+    seg: list[int] = []
+    for m in range(start, min(start + DUPLICATE_MAX, len(view.pos) - 1)):
+        line = view.lines[m]
+        seg.append(m)
+        if copied in line.uses:
+            if line.ends or line.targets or _replace(line, {copied: source}) is None:
+                return None
+            # The last read of this copy: dead past the line, or written by it.
+            if copied in view.live_out()[m] and copied not in line.writes():
+                return None
+            return None if m == n else seg
+        if (
+            line.ends
+            or line.targets
+            or type(line.i) in _JUMP_TYPES
+            or copied in line.writes()
+            or source in line.writes()
+        ):
+            return None
+    return None
 
 
 def _fill(order: list[_Candidate], room: int) -> tuple[_Candidate, ...]:
@@ -1346,6 +1643,410 @@ def _merge_waits(view: _View) -> bool:
     return changed
 
 
+# Hoisting call-frame setup out of loops (CODEGEN.md G14).
+
+_hoisted = count()
+"""Numbers the labels of the preheaders that hoisting makes."""
+HOIST_ROUNDS = 1_000
+"""A safeguard on the loops hoisted out of, one per round."""
+CALL_LINES = 4
+"""How far after setting a return address its call's jump may come."""
+
+
+class _Frames:
+    """The control flow ``_hoist_frames`` follows (CODEGEN.md G14): the
+    view's, but a call's jump also goes on to the address it returns to, as
+    a line of its caller would fall through. A return (``set @counter
+    _ret…``, or a pop of the stack) goes nowhere, so the flow of a function
+    never leaves through its returns into some other caller; a return
+    address (``SetLabel``, ``PushLabel``) leads to its line as well as on.
+    Edges to line 0 (``end``, the last line, a jump past the end) are left
+    out: what runs after them starts over, through the preheader again."""
+
+    def __init__(self, view: _View):
+        self.view = view
+        lines = view.lines
+        size = len(lines)
+        self.addresses: dict[int, int] = {}
+        """The line each return address leads to, by the line that sets it."""
+        self.returning: dict[int, int] = {}
+        """The line each call's ``jump`` returns to, by the line of the jump."""
+        self.calls: dict[int, int] = {}
+        """The ``jump`` of the call each return address is for, by the line
+        that sets the address."""
+        self.back_to: dict[int, set[int]] = {}
+        """The lines each return may go back to, by the line of the return."""
+        self.precise = self._precise()
+        """Whether every jump through ``@counter`` is a return whose
+        addresses are known: otherwise any line may be entered from
+        anywhere, and nothing is hoisted."""
+        self.restarts = [False] * size
+        """Whether a line may go to line 0, which starts the run over."""
+        self.succ: list[list[int]] = []
+        for n, line in enumerate(lines):
+            if line.pops_return or line.jumps_anywhere:
+                self.succ.append([])
+                continue
+            out = view.successors(n)
+            self.restarts[n] = 0 in out
+            out = [m for m in out if m != 0]
+            if (line.is_set_label or line.pushes_label) and line.label is not None:
+                back = view.target(line.label)
+                if back != 0:
+                    out.append(back)
+                self.addresses[n] = back
+            self.succ.append(sorted(set(out)))
+        for n, back in self.addresses.items():
+            jump = self._call_jump(n)
+            if jump is not None:
+                self.calls[n] = jump
+                self.returning[jump] = back
+                if back not in self.succ[jump]:
+                    self.succ[jump] = sorted([*self.succ[jump], back])
+        self.pred: list[list[int]] = [[] for _ in range(size)]
+        for n, out in enumerate(self.succ):
+            for m in out:
+                self.pred[m].append(n)
+
+    def _call_jump(self, n: int) -> int | None:
+        """The ``jump … always`` that makes the call whose return address
+        line ``n`` sets: the first in the straight run after it, within the
+        few lines a call takes (CODEGEN.md §4.1: a ``PushLabel`` then moves
+        the stack pointer). ``None`` if there is none."""
+        view = self.view
+        for m in range(n + 1, min(n + CALL_LINES, len(view.lines))):
+            if view.leader[m]:
+                return None
+            line = view.lines[m]
+            if line.is_always:
+                return m
+            if line.ends or line.is_jump or line.targets:
+                return None
+        return None
+
+    def _precise(self) -> bool:
+        """Whether every ``set @counter x`` returns to an address set by a
+        ``SetLabel`` into ``x`` (or copied into it from another such
+        variable, a tail call), and no other line jumps through
+        ``@counter``. A pop of the stack returns to some ``PushLabel``."""
+        view = self.view
+        lines = view.lines
+        writers: dict[str, list[_Line]] = {}
+        for line in lines:
+            for w in line.written:
+                writers.setdefault(w, []).append(line)
+        pushed = {
+            view.target(line.label)
+            for line in lines
+            if line.pushes_label and line.label is not None
+        }
+        for n, line in enumerate(lines):
+            if line.pops_return:
+                self.back_to[n] = pushed
+                continue
+            if not line.jumps_anywhere:
+                continue
+            if line.kind != "set" or line.dest != "@counter" or line.is_set_label:
+                return False
+            back: set[int] = set()
+            seen: set[str] = set()
+            work = [line.toks[2]]
+            while work:
+                x = work.pop()
+                if x in seen:
+                    continue
+                seen.add(x)
+                if not _is_var(x):
+                    return False
+                for w in writers.get(x, []):
+                    if w.is_set_label and w.label is not None:
+                        back.add(view.target(w.label))
+                    elif w.kind == "set" and w.dest == x and not w.maybe:
+                        work.append(w.toks[2])
+                    else:
+                        return False
+            self.back_to[n] = back
+        return True
+
+    def components(self, nodes: list[int]) -> list[list[int]]:
+        """The strongly connected components of the flow among ``nodes``
+        that hold a cycle, each sorted, in order of their first line
+        (Tarjan's algorithm, iteratively)."""
+        inside = set(nodes)
+        index: dict[int, int] = {}
+        low: dict[int, int] = {}
+        stack: list[int] = []
+        on: set[int] = set()
+        found: list[list[int]] = []
+        counter = count()
+        for root in nodes:
+            if root in index:
+                continue
+            work = [(root, 0)]
+            index[root] = low[root] = next(counter)
+            stack.append(root)
+            on.add(root)
+            while work:
+                n, k = work[-1]
+                out = self.succ[n]
+                if k < len(out):
+                    work[-1] = (n, k + 1)
+                    m = out[k]
+                    if m not in inside:
+                        continue
+                    if m not in index:
+                        index[m] = low[m] = next(counter)
+                        stack.append(m)
+                        on.add(m)
+                        work.append((m, 0))
+                    elif m in on:
+                        low[n] = min(low[n], index[m])
+                    continue
+                work.pop()
+                if work:
+                    parent = work[-1][0]
+                    low[parent] = min(low[parent], low[n])
+                if low[n] == index[n]:
+                    component: list[int] = []
+                    while True:
+                        m = stack.pop()
+                        on.discard(m)
+                        component.append(m)
+                        if m == n:
+                            break
+                    if len(component) > 1 or n in self.succ[n]:
+                        found.append(sorted(component))
+        return sorted(found)
+
+    def loops(self) -> list[tuple[list[int], int]]:
+        """Each loop with a single entry, as its lines and the line that
+        enters it, outer loops before the loops within them: a component of
+        the flow entered at one line, then the components left without that
+        line, and so on."""
+        out: list[tuple[list[int], int]] = []
+        work = [list(range(len(self.succ)))]
+        while work:
+            nodes = work.pop(0)
+            for component in self.components(nodes):
+                inside = set(component)
+                entries = [
+                    n for n in component if any(p not in inside for p in self.pred[n])
+                ]
+                if len(entries) == 1:
+                    out.append((component, entries[0]))
+                work.append([n for n in component if n not in entries])
+        return out
+
+    def reached(self, starts: list[int]) -> set[int]:
+        seen = set(starts)
+        work = list(starts)
+        while work:
+            n = work.pop()
+            for m in self.succ[n]:
+                if m not in seen:
+                    seen.add(m)
+                    work.append(m)
+        return seen
+
+
+def _hoist_frames(items: list[Item], weights: dict[Label, float]) -> bool:
+    """Move invariant ``set`` lines out of loops, into a preheader that runs
+    once each time the loop is entered (CODEGEN.md G14): above all the
+    arguments and return address of a call (``set <param> <arg>``,
+    ``set _ret<n> <line>``), which the code generator emits on every pass
+    of the loop. Loops are hoisted out of one at a time, outer loops first,
+    until none has a line to move. Returns whether anything moved."""
+    changed = False
+    for _ in repeat(None, HOIST_ROUNDS):
+        if not _hoist_one(items, weights):
+            break
+        changed = True
+    return changed
+
+
+def _hoist_one(items: list[Item], weights: dict[Label, float]) -> bool:
+    view = _View(items)
+    frames = _Frames(view)
+    if not frames.precise or not view.lines:
+        return False
+    for loop, header in frames.loops():
+        moved = _invariant_sets(view, frames, loop, header)
+        if moved and _move(view, frames, loop, header, moved, weights):
+            return True
+    return False
+
+
+def _invariant_sets(
+    view: _View, frames: _Frames, loop: list[int], header: int
+) -> list[int]:
+    """The lines of ``loop`` that can run once before it instead: ``set D V``
+    with ``D`` a generated variable that nothing else the loop runs writes
+    (its own lines and every function it calls, all the way down), not live
+    when the loop is entered, ``V`` a constant, a return address or a
+    generated variable that nothing the loop runs writes, on every path
+    through the loop (so that no path runs more lines)."""
+    lines = view.lines
+    inside = set(loop)
+    # The functions the loop calls: what each call's jump goes to.
+    entries = [
+        m
+        for n in loop
+        if n in frames.returning and frames.returning[n] in inside
+        for m in view.successors(n)
+        if m not in inside and m != 0
+    ]
+    for n in loop:
+        if n in frames.addresses and (
+            frames.addresses[n] not in inside or n not in frames.calls
+        ):
+            return []  # a return address out of the loop, or no call
+    called = frames.reached(entries) if entries else set()
+    runs = inside | called
+    # A return into the loop from a line the loop doesn't run.
+    for n, back in frames.back_to.items():
+        if n not in runs and back & inside:
+            return []
+    writes: dict[str, int] = {}
+    for n in runs:
+        for w in lines[n].written:
+            writes[w] = writes.get(w, 0) + 1
+    out = view.live_out()
+    first = lines[header]
+    returns = set(frames.returning)
+
+    def live_on_entry(x: str) -> bool:
+        if x in first.var_uses:
+            return True
+        if x == first.var_dest:
+            return False
+        return x in out[header]
+
+    may_not_return = {e: _may_not_return(frames, e) for e in entries}
+    found: list[int] = []
+    for n in loop:
+        line = lines[n]
+        if line.kind != "set" or line.maybe or line.dest is None:
+            continue
+        dest = line.dest
+        if not _is_var(dest) or writes.get(dest) != 1 or live_on_entry(dest):
+            continue
+        if not line.is_set_label:
+            value = line.toks[2]
+            if not (_constant(value) or (_is_var(value) and value not in writes)):
+                continue
+        if not _always_passes(frames, inside, header, n, returns, may_not_return):
+            continue
+        found.append(n)
+    return found
+
+
+def _may_not_return(frames: _Frames, entry: int) -> bool:
+    """Whether a function entered at ``entry`` may end the run without
+    returning: some line it reaches goes nowhere and isn't a return."""
+    for m in frames.reached([entry]):
+        if frames.restarts[m] or (not frames.succ[m] and m not in frames.back_to):
+            return True
+    return False
+
+
+def _always_passes(
+    frames: _Frames,
+    inside: set[int],
+    header: int,
+    line: int,
+    returns: set[int],
+    may_not_return: dict[int, bool],
+) -> bool:
+    """Whether every pass through the loop from ``header`` runs ``line``
+    before it comes back to ``header``, leaves the loop or ends the run. A
+    call returns to its loop, unless the function may end the run."""
+    if line == header:
+        return True
+    seen = {header}
+    work = [header]
+    while work:
+        n = work.pop()
+        out = frames.succ[n]
+        if not out or frames.restarts[n]:
+            return False  # ends the run, or returns from the function
+        for m in out:
+            if m == line:
+                continue
+            if m == header:
+                return False
+            if m not in inside:
+                if n in returns and may_not_return.get(m) is False:
+                    continue  # into a function that comes back
+                return False
+            if m not in seen:
+                seen.add(m)
+                work.append(m)
+    return True
+
+
+def _move(
+    view: _View,
+    frames: _Frames,
+    loop: list[int],
+    header: int,
+    moved: list[int],
+    weights: dict[Label, float],
+) -> bool:
+    """Put the lines ``moved`` in a new preheader of ``loop``, right after
+    the line before ``header``, and send every jump into the loop there.
+    The preheader weighs what enters the loop; the header keeps its weight
+    (CODEGEN.md G11). Returns ``False`` when the loop can't have one: it is
+    entered other than by jumps and by falling through from the line before."""
+    if header == 0:
+        return False
+    items = view.items
+    lines = view.lines
+    inside = set(loop)
+    before = header - 1
+    jumps: list[int] = []
+    for p in frames.pred[header]:
+        if p in inside:
+            continue
+        line = lines[p]
+        if (
+            _is_jump(line.i)
+            and line.label is not None
+            and view.target(line.label) == header
+        ):
+            jumps.append(p)
+        elif p != before:
+            return False
+    if not lines[before].ends and before in inside:
+        return False  # the loop falls into its own header
+    # A table entry at the header, or a return address set outside the
+    # loop: entered by @counter. A call in the loop may return to it.
+    for line in lines:
+        if line.targets and header in {view.target(x) for x in line.targets}:
+            return False
+    if any(frames.addresses[n] == header and n not in inside for n in frames.addresses):
+        return False
+    weight_of = _line_weights(view, weights)
+    entering = sum(weight_of[p] for p in frames.pred[header] if p not in inside)
+    k = next(_hoisted)
+    pre, past = Label(f"_lhoist{k}"), Label(f"_lhoistend{k}")
+    weights[pre] = min(entering, weight_of[header])
+    weights[past] = weight_of[header]
+    block: list[Item] = [flow.LabelDef(pre)]
+    block += [lines[n].i for n in moved]
+    block.append(flow.LabelDef(past))
+    for n in moved:
+        items[view.pos[n]] = flow.LabelDef(Label(f"_lhoisted{k}_{n}"))
+    for p in jumps:
+        old = lines[p].i
+        assert _is_jump(old)
+        new = old.copy()
+        new.address = pre
+        items[view.pos[p]] = new
+    at = view.pos[before] + 1
+    items[at:at] = block
+    return True
+
+
 BEAM_MIN = 3
 """The narrowest beam tail duplication's search may have (CODEGEN.md G10)."""
 BEAM_WIDTH = 4
@@ -1360,6 +2061,7 @@ def _cleanup(
     items: list[Item],
     keep: set[int],
     use_format: bool,
+    words: frozenset[str] = frozenset(),
     parsed: _Parsed | None = None,
     content: Content | None = None,
 ) -> _View:
@@ -1388,11 +2090,13 @@ def _cleanup(
             continue
         if run(_constant_content, content):
             continue
-        if run(_copy_propagation) | run(_dead):
+        if run(_copy_propagation) | run(_dead) | run(_bit_chains, words):
             continue
         if (
             run(_fuse)
             or run(_jumps)
+            or run(_thread_returns)
+            or run(_redundant_sets)
             or run(_builtin_reads)
             or run(_merge_prints, use_format)
             or run(_merge_waits)
@@ -1485,13 +2189,14 @@ def _finish(
     weights: dict[Label, float],
     keep: set[int],
     use_format: bool,
+    words: frozenset[str],
     parsed: _Parsed,
     content: Content | None,
 ) -> tuple[_View, float, int, tuple[str, ...]]:
     """Clean up a program just duplicated, in place: its view, its
     ``_score`` and its signature. Successors are finished on threads
     (``mist.parallel``): this touches nothing but ``new`` and ``parsed``."""
-    view = _cleanup(new, keep, use_format, parsed, content)
+    view = _cleanup(new, keep, use_format, words, parsed, content)
     return (view, *_score(new, weights), _signature(view))
 
 
@@ -1503,6 +2208,7 @@ def _beam(
     use_format: bool,
     width: int,
     variants: bool = True,
+    words: frozenset[str] = frozenset(),
     content: Content | None = None,
 ) -> float:
     """Tail duplication as a beam search. Each state is a cleaned-up
@@ -1545,7 +2251,7 @@ def _beam(
                 new = _apply(view, chosen, weights)
                 made.append((new, next(order), s.greedy and n == 0))
         finished = parallel_map(
-            lambda m: _finish(m[0], weights, keep, use_format, parsed, content),
+            lambda m: _finish(m[0], weights, keep, use_format, words, parsed, content),
             made,
         )
         for (_, n, greedy), (view, estimate, lines, sig) in zip(
@@ -1579,18 +2285,30 @@ def optimize_mlog(
     keep: set[int] | None = None,
     use_format: bool = False,
     width: int = BEAM_WIDTH,
+    words: frozenset[str] = frozenset(),
     content: Content | None = None,
 ) -> float:
     """Apply the rewrites above to ``items`` in place until none applies.
     Tail duplication keeps the program within ``limit`` lines, and which
     jumps it replaces is chosen by a beam search ``width`` states wide
-    (``_beam``). With ``content``, constant content folds too
+    (``_beam``). ``words`` are the variables that hold packed words
+    (``StorageInfo.words``), whose constant bitwise steps chain
+    (``_bit_chains``). With ``content``, constant content folds too
     (``_constant_content``). Returns the estimate of the instructions the
     program runs (``_score``)."""
     if width < BEAM_MIN:
         raise ValueError(f"the beam is at least {BEAM_MIN} states wide")
     keep = keep or set()
-    _cleanup(items, keep, use_format, content=content)
+    _cleanup(items, keep, use_format, words, content=content)
+    if _hoist_frames(items, weights):
+        _cleanup(items, keep, use_format, words, content=content)
     if duplicate:
-        return _beam(items, limit, weights, keep, use_format, width, content=content)
-    return _score(items, weights)[0]
+        estimate = _beam(
+            items, limit, weights, keep, use_format, width, words=words, content=content
+        )
+    else:
+        estimate = _score(items, weights)[0]
+    if _redundant_sets(_View(items), across_calls=True):
+        _cleanup(items, keep, use_format, words, content=content)
+        estimate = _score(items, weights)[0]
+    return estimate

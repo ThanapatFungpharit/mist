@@ -189,11 +189,14 @@ def check_emitted(
         keep: set[int] | None = None,
         use_format: bool = False,
         width: int = post.BEAM_WIDTH,
+        words: frozenset[str] = frozenset(),
         content: post.Content | None = None,
     ) -> float:
         exempt = recursive_entries(program[-1])
         found.extend(str(v) for v in violations(items, weights, exempt))
-        return real(items, limit, weights, duplicate, keep, use_format, width, content)
+        return real(
+            items, limit, weights, duplicate, keep, use_format, width, words, content
+        )
 
     monkeypatch.setattr(emit, "_generate", capture)
     monkeypatch.setattr(post, "optimize_mlog", checked)
