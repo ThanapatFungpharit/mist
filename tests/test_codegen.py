@@ -1,5 +1,6 @@
 """Code generation (CODEGEN.md)."""
 
+import math
 import re
 from collections import Counter
 from dataclasses import replace
@@ -14,10 +15,10 @@ from test_storage import CONFIGS
 from mist.calls import plan_calls, prepare_calls
 from mist.codegen import LIMIT, CodegenError, Output, emulate, post
 from mist.codegen import generate as generate_mlog
-from mist.codegen.emit import SetLabel, _Emitter, _generate
+from mist.codegen.emit import Declaring, SetLabel, _Emitter, _generate, unused_operands
 from mist.codegen.emulate import Emulator, EmulatorOptions
 from mist.compiler import CompileOptions, compile_source
-from mist.instructions import flow
+from mist.instructions import draw, flow, op
 from mist.instructions.operands import Label, Var
 from mist.instructions.set.instructions import Set
 from mist.ir import lower_source
@@ -199,6 +200,24 @@ FIB = (
 )
 
 
+def test_floor_of_a_quotient_prints_what_idiv_does() -> None:
+    # floor(x / d) runs as one idiv where the quotient is finite, and keeps
+    # floor's 0 for a division by zero (OPTIMIZE.md O16). Literal output:
+    # the reference interpreter shares the lowering.
+    program = planned(
+        "let mut total = 0; for x in -300..301 do { "
+        "total += floor(x / 2) * 1000 + floor(x / -0.5); "
+        'if x == 300 then { print(floor(x / 0)); } } print(","); print(total);'
+    )
+    text = generate(program).text
+    assert "op idiv" in text
+    assert "op floor" in text
+    expected = sum(
+        math.floor(x / 2) * 1000 + math.floor(x / -0.5) for x in range(-300, 301)
+    )
+    assert "".join(emulated(program, text).printed) == f"0,{expected}"
+
+
 def test_fib_with_a_memory_stack() -> None:
     program = planned(FIB, *STACK)
     text = generate(program).text
@@ -208,6 +227,46 @@ def test_fib_with_a_memory_stack() -> None:
     assert "read @counter bank1 _sp" in text
     assert "_ret1" not in text
     assert emulated(program, text).printed == ["55"]
+
+
+@pytest.mark.parametrize("setup", range(len(SETUPS)))
+@pytest.mark.parametrize(
+    "source, printed",
+    [
+        (
+            (
+                "func walk(n: number, m: number, limit: number) -> number { if n >= limit "
+                "then { 0 } else { (walk(n + 1, m, limit) * 3 + n) % m } } "
+                "print(walk(0, 1000, 8));"
+            ),
+            ["324"],
+        ),
+        (
+            (
+                "func f(k: number, m: number) -> number { if k <= 0 then { 1 } else "
+                "{ (g(m, k) * 2 + k) % m } } "
+                "func g(m: number, k: number) -> number { (f(k - 1, m) + m) % 97 } "
+                "print(f(6, 1000));"
+            ),
+            ["84"],
+        ),
+        (
+            (
+                "func f(n: number, acc: &mut number, m: &number) { if n > 0 then "
+                "{ *acc = (*acc * 3 + n) % *m; f(n - 1, acc, m); *acc += *m % 7; } } "
+                "let mut t = 1; let m = 1000; f(5, &mut t, &m); print(t);"
+            ),
+            ["820"],
+        ),
+    ],
+)
+def test_unchanged_recursive_parameters_print_the_same(
+    source: str, printed: list[str], setup: int
+) -> None:
+    # Parameters every call passes on unchanged are not saved (CALLS.md C9).
+    program = planned(source, *SETUPS[setup])
+    text = generate(program).text
+    assert emulated(program, text).printed == printed
 
 
 @pytest.mark.parametrize(
@@ -243,6 +302,22 @@ def test_borrow_sees_later_argument_writes(source: str, printed: list[str]) -> N
     # catch this, since both come from the same lowering.
     program = planned(source)
     assert emulated(program, generate(program).text).printed == printed
+
+
+def test_and_or_of_bools_print_as_logical_operations() -> None:
+    # O18: `land` and `or` on the encoded booleans (IR.md I2). The expected
+    # output is literal, for every pair of operands.
+    source = (
+        "let ps = [false, false, true, true]; "
+        "let qs = [false, true, false, true]; "
+        "for i in 0..4 do { let p = ps[i]; let q = qs[i]; "
+        'print(p and q); print(q or p); print(";"); }'
+    )
+    program = planned(source)
+    text = generate(program).text
+    assert "op land" in text
+    assert re.search(r"^op or ", text, re.MULTILINE)
+    assert "".join(emulated(program, text).printed) == "00;01;01;11;"
 
 
 def test_constant_waits_merge() -> None:
@@ -567,6 +642,69 @@ def test_tail_call_forwards_the_return_address() -> None:
     assert emulated(program, text).printed == ["1", "0"]
 
 
+CALLED_IN_A_LOOP = (
+    "func f(k: number, x: number) -> number "
+    "{ let mut a = 0; for j in 0..k do { a += x * j; print(j); } a } "
+    "let n = 3 + @tick; let m = 2 + @tick; let mut s = 0; "
+    "for i in 0..n do { BODY } "
+    "print(s); print(f(1, 1)); print(f(2, 2));"
+)
+"""``f`` is called often enough not to be inlined (CALLS.md C2): in a loop
+of 4 passes (``@tick`` reads 1), then twice after it."""
+
+
+def _first_loop(text: str) -> list[str]:
+    """The lines from the target of the first jump back up to that jump."""
+    lines = text.splitlines()
+    for n, line in enumerate(lines):
+        toks = line.split()
+        if toks[0] == "jump" and int(toks[1]) <= n:
+            return lines[int(toks[1]) : n + 1]
+    raise AssertionError("no loop")
+
+
+def test_invariant_call_frame_setup_moves_out_of_the_loop() -> None:
+    program = planned(CALLED_IN_A_LOOP.replace("BODY", "s += f(m, i);"))
+    text = generate(program).text
+    loop = _first_loop(text)
+    # The return address and ``k = m`` are set once, before the loop; only
+    # ``x = i`` changes from one pass to the next (CODEGEN.md G14).
+    assert not [line for line in loop if line.startswith("set _ret")]
+    before = text.splitlines()[text.splitlines().index(loop[0]) - 2 :][:2]
+    assert re.fullmatch(r"set _v\d+ _v1", before[0])
+    assert re.fullmatch(r"set _ret\d+ \d+", before[1])
+    assert "".join(emulated(program, text).printed) == "0120120120121800012"
+    # Once for the loop, once for each call after it.
+    assert executed_lines(program, text)["set _ret1"] == 3
+
+
+def test_call_frame_setup_on_some_passes_only_stays_in_the_loop() -> None:
+    """A call on every other pass: set before the loop, it would run once
+    more than it does when the loop never calls (CODEGEN.md G14)."""
+    program = planned(
+        CALLED_IN_A_LOOP.replace("BODY", "if i % 2 == 0 then { s += f(m, i); }")
+    )
+    text = generate(program).text
+    assert [line for line in _first_loop(text) if line.startswith("set _ret")]
+    assert "".join(emulated(program, text).printed) == "012012600012"
+    assert executed_lines(program, text)["set _ret1"] == 4
+
+
+def test_two_calls_in_a_loop_each_set_their_frame() -> None:
+    """Two calls to one function in a loop write its parameters and return
+    address twice on each pass: neither is invariant (CODEGEN.md G14)."""
+    program = planned(
+        CALLED_IN_A_LOOP.replace("BODY", "s += f(m, i); s += f(m, i + 1);")
+    )
+    text = generate(program).text
+    loop = _first_loop(text)
+    assert len([line for line in loop if line.startswith("set _ret")]) == 2
+    assert len([line for line in loop if re.fullmatch(r"set _v\d+ _v1", line)]) == 2
+    printed = "".join(emulated(program, text).printed)
+    assert printed == "012" * 8 + "4800012"
+    assert executed_lines(program, text)["set _ret1"] == 10
+
+
 def test_parallel_copy_breaks_cycles() -> None:
     em = _Emitter(planned("print(1);"), name_values(planned("print(1);")))
     a, b, c = Var("a"), Var("b"), Var("c")
@@ -593,9 +731,11 @@ def test_bounds_check_jumps_to_one_stop() -> None:
 
 
 def test_declarations_come_first_or_after_the_program() -> None:
+    # A branch before the array: its zero stores don't run before every
+    # access, so they can't declare its names (G16).
     source = (
-        "let i = @tick; let mut a = [0; 22]; a[i] = 4; a[i + 20] = 5; "
-        "print(a[i] + a[21]);"
+        "let i = @tick; if i > 3 then { print(1); } let mut a = [0; 22]; "
+        "a[i] = 4; a[i + 20] = 5; print(a[i] + a[21]);"
     )
     program = planned(source, Options(prefer="keyed"))
     first = generate(program)
@@ -611,11 +751,65 @@ def test_declarations_come_first_or_after_the_program() -> None:
     twice = emulated(program, first.text, runs=2)
     assert twice.printed == ["9", "9"]
     assert twice.log == []
+    # After the program, any line that names them declares them: here the
+    # zero stores do, so no triangle is left (STORAGE.md §8.3, G16).
     program = planned(source, Options(prefer="keyed"))
     last = generate(program, declare_unreached=True)
-    assert last.text.splitlines()[-1].startswith("draw triangle")
-    assert not last.text.startswith("draw")
-    assert emulated(program, last.text).printed == ["9"]
+    assert "draw triangle" not in last.text
+    assert "(declarations)" not in last.sizes
+    assert emulated(program, last.text, runs=2).printed == ["9", "9"]
+
+
+def test_names_set_before_any_access_need_no_declaration() -> None:
+    # The zero stores open every run, before any keyed access: they declare
+    # the names, and the first-run block goes with its guard (G16).
+    source = (
+        "let i = @tick; let mut a = [0; 22]; a[i] = 4; a[i + 20] = 5; "
+        "print(a[i] + a[21]);"
+    )
+    program = planned(source, Options(prefer="keyed"))
+    output = generate(program)
+    lines = output.text.splitlines()
+    assert lines[:2] == ["set _v0 @tick", "set graphite-press 0"]
+    assert "draw triangle" not in output.text
+    assert "_decl" not in output.text
+    assert "(declarations)" not in output.sizes
+    twice = emulated(program, output.text, runs=2)
+    assert twice.printed == ["9", "9"]
+    assert twice.log == []
+
+
+def test_unused_operands_declare_keys() -> None:
+    # A keyed stack's names are never stored by name: after the program,
+    # they go first into operands lines leave unused (G16).
+    program = planned(FIB, Options(prefer="keyed"))
+    assert program.storage is not None
+    names = sorted(program.storage.declared)
+    output = generate(program, declare_unreached=True)
+    lines = output.text.splitlines()
+    hosted = [ln for ln in lines if re.fullmatch(r"jump \d+ always \S+ \S+", ln)]
+    assert hosted
+    triangles = [ln for ln in lines if ln.startswith("draw triangle")]
+    assert len(triangles) < -(-len(names) // 6)
+    words = {w for ln in lines for w in ln.split()}
+    assert all(n in words for n in names)
+    assert emulated(program, output.text, runs=2).printed == ["55", "55"]
+
+
+def test_declaring_writes_names_after_the_operands_used() -> None:
+    floor = Declaring(op.Floor(Var("r"), Var("x")), ("kiln",))
+    assert floor.to_mlog() == "op floor r x kiln"
+    clear = Declaring(draw.Clear(1, 2, 3), ("a", "b", "c"))
+    assert clear.to_mlog() == "draw clear 1 2 3 a b c"
+    assert Declaring(flow.Always(4), ("a", "b")).to_mlog() == "jump 4 always a b"
+    assert unused_operands(op.Add(Var("r"), 1, 2)) == 0
+    assert unused_operands(draw.Triangle(1, 2, 3, 4, 5, 6)) == 0
+    assert unused_operands(draw.Reset()) == 6
+    with pytest.raises(AssertionError):
+        Declaring(op.Floor(Var("r"), Var("x")), ("a", "b"))
+    # The unused operand doesn't change what the line computes.
+    assert emulate("op floor r 2.5 kiln\nprint r").printed == ["2"]
+    assert emulate("op abs r -3 kiln\nprint r").printed == ["3"]
 
 
 def test_large_constants_are_rejected() -> None:
@@ -1228,6 +1422,56 @@ def test_bools_are_packed_where_that_costs_less() -> None:
     assert sum(x.startswith("write") for x in text.splitlines()) <= 38 + 1
 
 
+def test_elements_set_after_a_packed_initialization_join_its_words() -> None:
+    # GVN shares the references of elements 0, 1, 7 and 100 between the
+    # initialization and the later stores, whose own stores of false are
+    # dead: the words are still set whole, once each (STORAGE.md §5.5).
+    source = (
+        "let mut a = [false; 600]; a[0] = true; a[1] = true; a[100] = true; "
+        "a[7] = true; a[7] = false; a[7] = true; "
+        "let k = floor(@time % 1); "
+        "for i in [0, 1, 2, 7, 8, 99, 100, 101] do { print(a[i + k]); }"
+    )
+    program = planned(source, Options(pack=True))
+    assert program.storage is not None and program.storage.packed
+    text = generate(program).text
+    lines = text.splitlines()
+    # 2⁰ + 2¹ + 2⁷, and bit 47 of word 1: no read-modify-write.
+    assert any("131" in x.split() for x in lines)
+    assert any(str(1 << 47) in x.split() for x in lines)
+    # Reads mask with 1 and truncate with 0; a bit set or cleared would not.
+    assert not any(
+        x.startswith(("op and", "op or")) and x.split()[-1] not in ("0", "1")
+        for x in lines
+    )
+    assert "".join(emulated(program, text).printed) == "11010010"
+
+
+@pytest.mark.parametrize(
+    "between",
+    [
+        "print(a[floor(@time % 2)]);",
+        "touch(&mut a);",
+        "a[floor(@time % 2)] = true;",
+    ],
+)
+def test_a_packed_word_is_not_joined_across_an_access(between: str) -> None:
+    # The read, call or store between sees or changes the word, so the
+    # stores on either side of it are separate runs.
+    source = (
+        "let mut a = [false; 60]; a[0] = true; "
+        + between
+        + " a[1] = true; for i in 0..3 do { print(a[i]); } "
+        "func touch(x: &mut Array<bool, 60>) { x[floor(@time % 2) + 1] = false; "
+        "print(x[0]); }"
+    )
+    program = planned(source, Options(pack=True))
+    assert program.storage is not None and program.storage.packed
+    text = generate(program).text
+    expected = run(lower_source(source), mlog_print=True).printed
+    assert emulated(program, text).printed == expected
+
+
 def test_a_packed_index_out_of_range_stops() -> None:
     source = (
         "let mut a = [false; 600]; let i = floor(@time % 7) + 599; a[i] = true; "
@@ -1324,6 +1568,25 @@ def test_a_packed_index_is_truncated(index: str) -> None:
     assert emulated(program, text).printed == reference(program).printed
 
 
+def test_a_packed_bool_read_in_a_branch_tests_its_bit_with_a_mask() -> None:
+    # A constant-index read of a packed bool in a branch: `and` with the
+    # bit's mask and a jump against 0, with no `shr` (OPTIMIZE.md O9).
+    source = (
+        "let mut a = [false; 120]; a[floor(@time % 1) + 37] = true; "
+        'if a[37] then { print("set"); } else { print("clear"); } '
+        'if not a[5] then { print(" five clear"); }'
+    )
+    program = planned(source, Options(pack=True))
+    assert program.storage is not None and program.storage.packed
+    text = generate(program).text
+    assert "op shr" not in text
+    assert re.search(
+        r"op and (\S+) \S+ 137438953472\njump \d+ (equal|notEqual) \1 0", text
+    )
+    assert re.search(r"op and (\S+) \S+ 32\njump \d+ (equal|notEqual) \1 0", text)
+    assert "".join(emulated(program, text).printed) == "set five clear"
+
+
 def test_cells_only_prefer_keyed_to_spanned_unless_size_comes_first() -> None:
     from mist.ir.nodes import Keyed
 
@@ -1374,6 +1637,14 @@ STRIPPED = {
     "packed": "let mut a = [false; 600]; let mut c = 0; "
     "for i in 0..600 do { a[i] = i % 3 == 0; } "
     "for i in 7..590 do { if a[i] then { c += i; } } print(c);",
+    # Two edges into the loop: an `if` with no `else` falls into it, each
+    # edge with its own sum.
+    "two entries": "let mut a = [1; 200]; let mut s = 0; let c = " + T7 + "; "
+    "if c < 3 then { s = 1000; a[5] = 7; } "
+    "for i in 0..200 do { s += a[i]; } print(s);",
+    "two entries packed": "let mut a = [false; 600]; let c = " + T7 + "; "
+    "let mut n = 0; if c < 9 then { a[100] = true; n = 1; } "
+    "for i in 0..600 do { if a[i] then { n += i; } } print(n);",
 }
 
 
@@ -1382,7 +1653,7 @@ def test_strip_mining_keeps_behavior(name: str) -> None:
     from mist.ir.interp import run
 
     source = STRIPPED[name]
-    options = Options(pack=True) if name == "packed" else CELLS5
+    options = Options(pack=True) if "packed" in name else CELLS5
     expected = run(lower_source(source), mlog_print=True).printed
     for strip in (True, False):
         program = planned(source, replace(options, strip_mine=strip))
@@ -1394,13 +1665,14 @@ def test_strip_mining_keeps_behavior(name: str) -> None:
 @pytest.mark.parametrize(
     ("name", "split"),
     [("whole", True), ("nested", True), ("packed", True), ("short", True)]
+    + [("two entries", True), ("two entries packed", True)]
     + [("break", False), ("negative", False), ("step", False)],
 )
 def test_strip_mining_splits_only_counted_loops(name: str, split: bool) -> None:
     from mist.ir.nodes import Bank
 
     source = STRIPPED[name]
-    options = Options(pack=True) if name == "packed" else CELLS5
+    options = Options(pack=True) if "packed" in name else CELLS5
     program = planned(source, options)
     plain = planned(source, replace(options, strip_mine=False))
 
@@ -1408,12 +1680,65 @@ def test_strip_mining_splits_only_counted_loops(name: str, split: bool) -> None:
         return len(p.main.blocks)
 
     assert (blocks(program) > blocks(plain)) == split
-    if split and name != "packed":
+    if split and "packed" not in name:
         # No bank read is left inside the innermost loops.
         from mist.opt.dom import Dominators, loops
 
         inner = loops(Dominators(program.main))[0]
         assert not any(isinstance(x, Bank) for b in inner.blocks for x in b.instrs)
+
+
+@pytest.mark.parametrize(
+    "options", [Options(pack=True), Options(pack=True, memory=("bank1",))]
+)
+def test_strip_mining_hoists_the_word_load(options: Options) -> None:
+    # After the split, the word's ``load`` through a key or an address leaves
+    # the inner loop (STORAGE.md §5.6, OPTIMIZE.md O7). The print before the
+    # loop gives it a single entry edge.
+    from mist.ir.nodes import Load, Store
+    from mist.opt.dom import Dominators, loops
+
+    source = (
+        "let mut a = [false; 600]; for i in 0..600 do { a[i] = i % 7 != 3; } "
+        'print("odd one out:"); '
+        'for i in 2..600 do { if not a[i] then { print(i); print(" "); } }'
+    )
+    program = planned(source, options)
+    plain = planned(source, replace(options, strip_mine=False))
+    assert len(program.main.blocks) > len(plain.main.blocks)
+    reading = [
+        loop
+        for loop in loops(Dominators(program.main))
+        if not any(isinstance(x, Store) for b in loop.blocks for x in b.instrs)
+    ]
+    assert reading
+    innermost = min(reading, key=lambda loop: len(loop.blocks))
+    assert not any(isinstance(x, Load) for b in innermost.blocks for x in b.instrs)
+    text = generate(program).text
+    expected = "odd one out:" + "".join(f"{i} " for i in range(2, 600) if i % 7 == 3)
+    assert "".join(emulated(program, text).printed) == expected
+    assert "".join(reference(program).printed) == expected
+
+
+def test_a_hoisted_load_past_a_block_is_never_used() -> None:
+    # The loop runs zero times, and its unproven index is past the block: the
+    # load moves to the preheader, the check stays in the loop (OPTIMIZE.md
+    # O7), and the value read is never used.
+    from mist.ir.nodes import Load
+    from mist.opt.dom import Dominators, loops
+
+    source = (
+        "let mut a = [3; 40]; a[floor(@time % 3)] = 5; "
+        "let k = floor(@time % 7) + 1000; let n = floor(@time % 1); "
+        "let mut s = 0; let mut i = 0; while i < n do { s += a[k]; i += 1; } "
+        "print(s); print(a[k - 1000]);"
+    )
+    program = planned(source, Options(memory=("cell1",)))
+    (loop,) = loops(Dominators(program.main))
+    assert not any(isinstance(x, Load) for b in loop.blocks for x in b.instrs)
+    text = generate(program).text
+    assert emulated(program, text).printed == ["0", "5"]
+    assert reference(program).printed == ["0", "5"]
 
 
 # Experimental tables (STORAGE.md §5.7): arrays past a content category, with
