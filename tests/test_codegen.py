@@ -1183,6 +1183,56 @@ def test_bools_are_packed_where_that_costs_less() -> None:
     assert sum(x.startswith("write") for x in text.splitlines()) <= 38 + 1
 
 
+def test_elements_set_after_a_packed_initialization_join_its_words() -> None:
+    # GVN shares the references of elements 0, 1, 7 and 100 between the
+    # initialization and the later stores, whose own stores of false are
+    # dead: the words are still set whole, once each (STORAGE.md §5.5).
+    source = (
+        "let mut a = [false; 600]; a[0] = true; a[1] = true; a[100] = true; "
+        "a[7] = true; a[7] = false; a[7] = true; "
+        "let k = floor(@time % 1); "
+        "for i in [0, 1, 2, 7, 8, 99, 100, 101] do { print(a[i + k]); }"
+    )
+    program = planned(source, Options(pack=True))
+    assert program.storage is not None and program.storage.packed
+    text = generate(program).text
+    lines = text.splitlines()
+    # 2⁰ + 2¹ + 2⁷, and bit 47 of word 1: no read-modify-write.
+    assert any("131" in x.split() for x in lines)
+    assert any(str(1 << 47) in x.split() for x in lines)
+    # Reads mask with 1 and truncate with 0; a bit set or cleared would not.
+    assert not any(
+        x.startswith(("op and", "op or")) and x.split()[-1] not in ("0", "1")
+        for x in lines
+    )
+    assert "".join(emulated(program, text).printed) == "11010010"
+
+
+@pytest.mark.parametrize(
+    "between",
+    [
+        "print(a[floor(@time % 2)]);",
+        "touch(&mut a);",
+        "a[floor(@time % 2)] = true;",
+    ],
+)
+def test_a_packed_word_is_not_joined_across_an_access(between: str) -> None:
+    # The read, call or store between sees or changes the word, so the
+    # stores on either side of it are separate runs.
+    source = (
+        "let mut a = [false; 60]; a[0] = true; "
+        + between
+        + " a[1] = true; for i in 0..3 do { print(a[i]); } "
+        "func touch(x: &mut Array<bool, 60>) { x[floor(@time % 2) + 1] = false; "
+        "print(x[0]); }"
+    )
+    program = planned(source, Options(pack=True))
+    assert program.storage is not None and program.storage.packed
+    text = generate(program).text
+    expected = run(lower_source(source), mlog_print=True).printed
+    assert emulated(program, text).printed == expected
+
+
 def test_a_packed_index_out_of_range_stops() -> None:
     source = (
         "let mut a = [false; 600]; let i = floor(@time % 7) + 599; a[i] = true; "
