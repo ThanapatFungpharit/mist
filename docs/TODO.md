@@ -117,6 +117,7 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [x] Final validation and MLOG serialization.
 - [x] The `mist` command: `mist file.mist [-o out.mlog] [--memory cell1 …] [--stack bank1]`.
 - [x] Tail duplication chosen by a beam search, 4 states wide (at least 3), in place of the fixed greedy order (CODEGEN.md G10).
+- [x] A join's one reader of a block parameter copied into each predecessor, so the edge copies go; hoisting one arm's copy above the branch runs no fewer lines and is not done (CODEGEN.md G10).
 - [x] Independent work on threads on free-threaded Python: speed levels past the first, the two loop layouts, the beam's successors (DECISIONS.md V8).
 - [x] A frequency estimate that knows branches and constant trip counts, for tail duplication's beam search, the loop layout and the report (CODEGEN.md G11).
 - [x] Line weights that conserve flow through branches, rotated loop tests, jumps past settled branches and tail duplication, checked as invariants (CODEGEN.md G11).
