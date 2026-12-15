@@ -65,12 +65,13 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [x] A branch on one shifted bit tests a mask: `(w shr k) and 1 == true` as `(w and 2^k) != 0` (OPTIMIZE.md O9).
 - [x] Loop optimization and strength reduction.
 - [x] Loop-invariant motion of `slot`, `address` and `key`, and of loads through them, so a strip-mined packed loop reads each word once per chunk (OPTIMIZE.md O7, STORAGE.md §5.6).
-- [x] Load/store elimination, using borrow/aliasing information (§4.4).
+- [x] Load/store elimination, using borrow/aliasing information (§4.4), with dead stores found across blocks (OPTIMIZE.md O5).
 - [x] Dynamic-key reuse.
 - [x] Numeric range analysis.
 - [x] Operations on one small integer, and `match`es that only choose constants, as one `read` of a constant string (OPTIMIZE.md O15).
 - [x] Constant chains of `|`, `&` and `^` within `[-2⁵³, 2⁵³)`, in the IR and, on packed words, on the MLOG lines (OPTIMIZE.md O14, CODEGEN.md G10).
 - [x] `floor(x / d)` as one `idiv` when the quotient is surely finite (OPTIMIZE.md O16).
+- [x] `and` and `or` of two `bool` values as one `land` or `lor` where the result is stored, not tested (OPTIMIZE.md O18).
 
 ## 7. Storage Model (§5, §8.3)
 Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confirm in game.
@@ -86,10 +87,13 @@ Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confir
   - [x] Load per-category index-to-name tables from the target game version, not hard-coded. `content/v8.json`, read in game, is the default: items, liquids, units and blocks (STORAGE.md §8.1). Its build number is still to be named.
   - [x] Share a category between *k* arrays via `index = k·i + j`.
   - [x] Account for `draw` side effects on the draw buffer / `drawflush`. The declarations run on the first run only, when every corner is `null` (MINDUSTRY.md §6).
+  - [x] Leave out the triangles for names other lines already name, and declare in operands lines leave unused (`jump … always`, unary `op`, `draw`) (CODEGEN.md G16).
 - [x] Cost model to choose a strategy per array (index range, element type, access pattern, init cost, read/write cost, capacity, total instructions).
 - [x] Arrays that never change as constant strings, read and bounds-checked in two instructions (STORAGE.md M8).
 - [x] Small arrays updated through a jump table (STORAGE.md M9).
+- [x] Strip-mine loops over spanned and packed arrays, entered by any number of edges (STORAGE.md §5.6).
 - [x] Keyed elements at a constant index as the variable itself (STORAGE.md §5.3).
+- [x] Packed words set whole when an initialization and the constant stores after it set every bit, even through element references GVN shared (STORAGE.md §5.5).
 - [x] Confirm constant strings and `read @counter` in game, and that they survive the logic editor (STORAGE.md §8.8).
 - [x] Struct representation as one variable per field (IR.md I3, I4).
 - [x] Arrays local to recursive functions, saved whole on the stack around re-entering calls (CALLS.md §6).
@@ -103,6 +107,7 @@ Spec: [CALLS.md](CALLS.md).
 - [x] Tail calls: forward the caller's return address (CODEGEN.md §4.1).
 - [x] Copy-in / copy-out for `&T` / `&mut T` parameters; reuse the computed key for dynamically keyed elements (IR.md I6, STORAGE.md M2).
 - [x] Stack strategy for recursive functions: push/pop only live values; recursive tail calls become loops.
+- [x] Don't save parameters that every call in the cycle passes on unchanged (CALLS.md C9).
 - [x] Stack storage: memory block via `--stack <block>`, else dynamically keyed variables.
 - [x] Error naming the recursive functions when a stack is needed but no storage is available.
 - [x] Overflow check with `stop` unless depth is provably bounded (CALLS.md §6: a decreasing parameter guarded from below).
@@ -118,9 +123,12 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [x] Final validation and MLOG serialization.
 - [x] The `mist` command: `mist file.mist [-o out.mlog] [--memory cell1 …] [--stack bank1]`.
 - [x] Tail duplication chosen by a beam search, 4 states wide (at least 3), in place of the fixed greedy order (CODEGEN.md G10).
+- [x] A join's one reader of a block parameter copied into each predecessor, so the edge copies go; hoisting one arm's copy above the branch runs no fewer lines and is not done (CODEGEN.md G10).
+- [x] Invariant call-frame setup (arguments, return addresses) hoisted out of loops into a preheader, on the MLOG lines, where the IR's loop-invariant code motion can't see it (CODEGEN.md G14).
 - [x] Independent work on threads on free-threaded Python: speed levels past the first, the two loop layouts, the beam's successors (DECISIONS.md V8).
 - [x] A frequency estimate that knows branches and constant trip counts, for tail duplication's beam search, the loop layout and the report (CODEGEN.md G11).
 - [x] Line weights that conserve flow through branches, rotated loop tests, jumps past settled branches and tail duplication, checked as invariants (CODEGEN.md G11).
+- [x] Calls that return past a `jump … always` at their return address, and parameters not set again to a value they still hold after a call that doesn't write them (CODEGEN.md G10).
 - [ ] A frequency estimate on the MLOG lines themselves: branch probabilities carried through the line rewrites (constant jumps, jump threading, unreachable and dead lines), so they keep the flow too, and a copy's fall-through known exactly (CODEGEN.md G11).
 - [ ] Better branch chances than even for branches that don't leave a loop: an oracle with exact trip counts gained nothing, so these, not trip counts, are what the estimate lacks (CODEGEN.md G11).
 - [x] One `read @counter` for `match`es and `if` chains on enums, content, bands of `<`, negative cases and values with no proven range (CODEGEN.md G4).
