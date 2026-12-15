@@ -4,6 +4,9 @@ Runs on the emitted list of instructions and labels, before labels become
 line numbers. Each rewrite keeps what the program does and runs no more
 instructions on any path:
 
+- **Constant content**: ``lookup`` at a constant index, ``sensor @name``
+  of a constant content, and ``read``/``write`` of a keyed element by its
+  constant name fold to ``set`` (``_constant_content``).
 - **Copy propagation** in a straight run of lines: after ``set t x``, a
   read of ``t`` reads ``x`` while neither changes. ``x`` is a constant or a
   generated variable: a built-in such as ``@tick`` may change between lines.
@@ -825,6 +828,95 @@ def _constant_ops(view: _View) -> bool:
     return changed
 
 
+class Content:
+    """What the constants rule folds content with (``_constant_content``):
+    the content table storage selection used for the target version
+    (STORAGE.md M5, §8.1), and the keyed names the program declares."""
+
+    __slots__ = ("categories", "content_tokens", "keyed_names")
+
+    def __init__(
+        self, categories: dict[str, tuple[str, ...]], declared: frozenset[str]
+    ):
+        self.categories = categories
+        """The content names of each ``lookup`` category, in ``lookup``
+        order."""
+        self.content_tokens = {
+            f"@{name}": name for names in categories.values() for name in names
+        }
+        """Each content constant's token (``@graphite-press``) and name."""
+        self.keyed_names = frozenset(
+            name
+            for name in declared
+            if not name.startswith("_") and f"@{name}" in self.content_tokens
+        )
+        """The keyed elements' variable names. A table's elements, whose
+        names start with ``_``, keep their ``read`` and ``write`` (STORAGE.md
+        §5.7)."""
+
+
+_INDEX = re.compile(r"\d+")
+
+
+def _constant_content(view: _View, content: Content | None) -> bool:
+    """Fold content at constant indices, as tail duplication leaves it when
+    it copies a loop's first passes (CODEGEN.md G10):
+
+    - ``lookup block x 0`` becomes ``set x @graphite-press``: the content at
+      that index of the table storage selection used;
+    - ``sensor y @graphite-press @name`` becomes ``set y "graphite-press"``,
+      also when the content is read from a generated variable set to it
+      earlier in the straight run;
+    - ``read x @this "graphite-press"`` becomes ``set x graphite-press``,
+      and ``write v @this "graphite-press"`` becomes
+      ``set graphite-press v``, for a keyed element's name: the variable
+      its key names (STORAGE.md §5.3, "Constant keys")."""
+    if content is None:
+        return False
+    changed = False
+    held: dict[str, str] = {}
+    """The content name each generated variable holds, in this run."""
+    for n, line in enumerate(view.lines):
+        if view.leader[n]:
+            held = {}
+        toks = line.toks
+        new: list[str] | None = None
+        if type(line.i) in _JUMP_TYPES or line.is_set_label or len(toks) != 4:
+            pass
+        elif line.kind == "lookup" and _INDEX.fullmatch(toks[3]):
+            names = content.categories.get(toks[1], ())
+            index = int(toks[3])
+            if index < len(names):
+                new = ["set", toks[2], f"@{names[index]}"]
+        elif line.kind == "sensor" and toks[3] == "@name":
+            name = held.get(toks[2]) or content.content_tokens.get(toks[2])
+            if name is not None:
+                new = ["set", toks[1], f'"{name}"']
+        elif line.kind in ("read", "write") and toks[2] == "@this":
+            name = toks[3][1:-1] if toks[3].startswith('"') else ""
+            if name in content.keyed_names:
+                new = (
+                    ["set", toks[1], name]
+                    if line.kind == "read"
+                    else ["set", name, toks[1]]
+                )
+        if new is not None:
+            line = view.replace(n, Raw(new))
+            changed = True
+        for written in line.writes():
+            held.pop(written, None)
+        if (
+            line.kind == "set"
+            and not line.is_set_label
+            and line.var_dest is not None
+            and line.toks[2] in content.content_tokens
+        ):
+            held[line.var_dest] = content.content_tokens[line.toks[2]]
+        if line.ends:
+            held = {}
+    return changed
+
+
 def _unreachable(view: _View, keep: set[int]) -> bool:
     """Leave out the lines no path from line 0 reaches, except those in
     ``keep`` (by ``id``): keyed names declared after the program are there
@@ -1265,7 +1357,11 @@ BEAM_STEPS = 1_000
 
 
 def _cleanup(
-    items: list[Item], keep: set[int], use_format: bool, parsed: _Parsed | None = None
+    items: list[Item],
+    keep: set[int],
+    use_format: bool,
+    parsed: _Parsed | None = None,
+    content: Content | None = None,
 ) -> _View:
     """Apply every rewrite but tail duplication until none applies. None
     adds a line or runs one more, so their order matters little and they
@@ -1289,6 +1385,8 @@ def _cleanup(
 
     for _ in repeat(None, 10_000):
         if run(_constant_ops) | run(_constant_jumps) | run(_unreachable, keep):
+            continue
+        if run(_constant_content, content):
             continue
         if run(_copy_propagation) | run(_dead):
             continue
@@ -1388,11 +1486,12 @@ def _finish(
     keep: set[int],
     use_format: bool,
     parsed: _Parsed,
+    content: Content | None,
 ) -> tuple[_View, float, int, tuple[str, ...]]:
     """Clean up a program just duplicated, in place: its view, its
     ``_score`` and its signature. Successors are finished on threads
     (``mist.parallel``): this touches nothing but ``new`` and ``parsed``."""
-    view = _cleanup(new, keep, use_format, parsed)
+    view = _cleanup(new, keep, use_format, parsed, content)
     return (view, *_score(new, weights), _signature(view))
 
 
@@ -1404,6 +1503,7 @@ def _beam(
     use_format: bool,
     width: int,
     variants: bool = True,
+    content: Content | None = None,
 ) -> float:
     """Tail duplication as a beam search. Each state is a cleaned-up
     program; its successors are the program with each of ``_selections``
@@ -1445,7 +1545,8 @@ def _beam(
                 new = _apply(view, chosen, weights)
                 made.append((new, next(order), s.greedy and n == 0))
         finished = parallel_map(
-            lambda m: _finish(m[0], weights, keep, use_format, parsed), made
+            lambda m: _finish(m[0], weights, keep, use_format, parsed, content),
+            made,
         )
         for (_, n, greedy), (view, estimate, lines, sig) in zip(
             made, finished, strict=True
@@ -1478,16 +1579,18 @@ def optimize_mlog(
     keep: set[int] | None = None,
     use_format: bool = False,
     width: int = BEAM_WIDTH,
+    content: Content | None = None,
 ) -> float:
     """Apply the rewrites above to ``items`` in place until none applies.
     Tail duplication keeps the program within ``limit`` lines, and which
     jumps it replaces is chosen by a beam search ``width`` states wide
-    (``_beam``). Returns the estimate of the instructions the program runs
-    (``_score``)."""
+    (``_beam``). With ``content``, constant content folds too
+    (``_constant_content``). Returns the estimate of the instructions the
+    program runs (``_score``)."""
     if width < BEAM_MIN:
         raise ValueError(f"the beam is at least {BEAM_MIN} states wide")
     keep = keep or set()
-    _cleanup(items, keep, use_format)
+    _cleanup(items, keep, use_format, content=content)
     if duplicate:
-        return _beam(items, limit, weights, keep, use_format, width)
+        return _beam(items, limit, weights, keep, use_format, width, content=content)
     return _score(items, weights)[0]

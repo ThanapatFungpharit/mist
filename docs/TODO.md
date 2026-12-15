@@ -86,6 +86,7 @@ Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confir
 - [x] Arrays that never change as constant strings, read and bounds-checked in two instructions (STORAGE.md M8).
 - [x] Small arrays updated through a jump table (STORAGE.md M9).
 - [x] Keyed elements at a constant index as the variable itself (STORAGE.md §5.3).
+- [x] Keyed accesses whose key the MLOG rewrites find constant (`lookup`, `sensor @name`, `read`/`write @this`) folded to the variable itself (CODEGEN.md G10).
 - [x] Confirm constant strings and `read @counter` in game, and that they survive the logic editor (STORAGE.md §8.8).
 - [x] Struct representation as one variable per field (IR.md I3, I4).
 - [x] Arrays local to recursive functions, saved whole on the stack around re-entering calls (CALLS.md §6).
