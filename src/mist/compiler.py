@@ -45,7 +45,7 @@ class CompileOptions:
     memory_keeps_object: bool = True
     """Take memory to keep ``null`` and any value, as build 160 does
     (STORAGE.md §8.4)."""
-    declare_unreached: bool = False
+    declare_unreached: bool = True
     """Put keyed-name declarations after the program (CODEGEN.md G7)."""
     speed: bool = True
     """Trade size for fewer executed instructions while the program fits
