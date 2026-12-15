@@ -15,10 +15,10 @@ from test_storage import CONFIGS
 from mist.calls import plan_calls, prepare_calls
 from mist.codegen import LIMIT, CodegenError, Output, emulate
 from mist.codegen import generate as generate_mlog
-from mist.codegen.emit import _Emitter
+from mist.codegen.emit import Declaring, _Emitter, unused_operands
 from mist.codegen.emulate import Emulator, EmulatorOptions
 from mist.compiler import CompileOptions, compile_source
-from mist.instructions import flow
+from mist.instructions import draw, flow, op
 from mist.instructions.operands import Label, Var
 from mist.ir import lower_source
 from mist.ir.interp import Outcome, run
@@ -492,9 +492,11 @@ def test_bounds_check_jumps_to_one_stop() -> None:
 
 
 def test_declarations_come_first_or_after_the_program() -> None:
+    # A branch before the array: its zero stores don't run before every
+    # access, so they can't declare its names (G16).
     source = (
-        "let i = @tick; let mut a = [0; 22]; a[i] = 4; a[i + 20] = 5; "
-        "print(a[i] + a[21]);"
+        "let i = @tick; if i > 3 then { print(1); } let mut a = [0; 22]; "
+        "a[i] = 4; a[i + 20] = 5; print(a[i] + a[21]);"
     )
     program = planned(source, Options(prefer="keyed"))
     first = generate(program)
@@ -510,11 +512,65 @@ def test_declarations_come_first_or_after_the_program() -> None:
     twice = emulated(program, first.text, runs=2)
     assert twice.printed == ["9", "9"]
     assert twice.log == []
+    # After the program, any line that names them declares them: here the
+    # zero stores do, so no triangle is left (STORAGE.md §8.3, G16).
     program = planned(source, Options(prefer="keyed"))
     last = generate(program, declare_unreached=True)
-    assert last.text.splitlines()[-1].startswith("draw triangle")
-    assert not last.text.startswith("draw")
-    assert emulated(program, last.text).printed == ["9"]
+    assert "draw triangle" not in last.text
+    assert "(declarations)" not in last.sizes
+    assert emulated(program, last.text, runs=2).printed == ["9", "9"]
+
+
+def test_names_set_before_any_access_need_no_declaration() -> None:
+    # The zero stores open every run, before any keyed access: they declare
+    # the names, and the first-run block goes with its guard (G16).
+    source = (
+        "let i = @tick; let mut a = [0; 22]; a[i] = 4; a[i + 20] = 5; "
+        "print(a[i] + a[21]);"
+    )
+    program = planned(source, Options(prefer="keyed"))
+    output = generate(program)
+    lines = output.text.splitlines()
+    assert lines[:2] == ["set _v0 @tick", "set graphite-press 0"]
+    assert "draw triangle" not in output.text
+    assert "_decl" not in output.text
+    assert "(declarations)" not in output.sizes
+    twice = emulated(program, output.text, runs=2)
+    assert twice.printed == ["9", "9"]
+    assert twice.log == []
+
+
+def test_unused_operands_declare_keys() -> None:
+    # A keyed stack's names are never stored by name: after the program,
+    # they go first into operands lines leave unused (G16).
+    program = planned(FIB, Options(prefer="keyed"))
+    assert program.storage is not None
+    names = sorted(program.storage.declared)
+    output = generate(program, declare_unreached=True)
+    lines = output.text.splitlines()
+    hosted = [ln for ln in lines if re.fullmatch(r"jump \d+ always \S+ \S+", ln)]
+    assert hosted
+    triangles = [ln for ln in lines if ln.startswith("draw triangle")]
+    assert len(triangles) < -(-len(names) // 6)
+    words = {w for ln in lines for w in ln.split()}
+    assert all(n in words for n in names)
+    assert emulated(program, output.text, runs=2).printed == ["55", "55"]
+
+
+def test_declaring_writes_names_after_the_operands_used() -> None:
+    floor = Declaring(op.Floor(Var("r"), Var("x")), ("kiln",))
+    assert floor.to_mlog() == "op floor r x kiln"
+    clear = Declaring(draw.Clear(1, 2, 3), ("a", "b", "c"))
+    assert clear.to_mlog() == "draw clear 1 2 3 a b c"
+    assert Declaring(flow.Always(4), ("a", "b")).to_mlog() == "jump 4 always a b"
+    assert unused_operands(op.Add(Var("r"), 1, 2)) == 0
+    assert unused_operands(draw.Triangle(1, 2, 3, 4, 5, 6)) == 0
+    assert unused_operands(draw.Reset()) == 6
+    with pytest.raises(AssertionError):
+        Declaring(op.Floor(Var("r"), Var("x")), ("a", "b"))
+    # The unused operand doesn't change what the line computes.
+    assert emulate("op floor r 2.5 kiln\nprint r").printed == ["2"]
+    assert emulate("op abs r -3 kiln\nprint r").printed == ["3"]
 
 
 def test_large_constants_are_rejected() -> None:
