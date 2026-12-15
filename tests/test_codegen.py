@@ -1223,6 +1223,25 @@ def test_a_packed_index_is_truncated(index: str) -> None:
     assert emulated(program, text).printed == reference(program).printed
 
 
+def test_a_packed_bool_read_in_a_branch_tests_its_bit_with_a_mask() -> None:
+    # A constant-index read of a packed bool in a branch: `and` with the
+    # bit's mask and a jump against 0, with no `shr` (OPTIMIZE.md O9).
+    source = (
+        "let mut a = [false; 120]; a[floor(@time % 1) + 37] = true; "
+        'if a[37] then { print("set"); } else { print("clear"); } '
+        'if not a[5] then { print(" five clear"); }'
+    )
+    program = planned(source, Options(pack=True))
+    assert program.storage is not None and program.storage.packed
+    text = generate(program).text
+    assert "op shr" not in text
+    assert re.search(
+        r"op and (\S+) \S+ 137438953472\njump \d+ (equal|notEqual) \1 0", text
+    )
+    assert re.search(r"op and (\S+) \S+ 32\njump \d+ (equal|notEqual) \1 0", text)
+    assert "".join(emulated(program, text).printed) == "set five clear"
+
+
 def test_cells_only_prefer_keyed_to_spanned_unless_size_comes_first() -> None:
     from mist.ir.nodes import Keyed
 
