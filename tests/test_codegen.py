@@ -1,5 +1,6 @@
 """Code generation (CODEGEN.md)."""
 
+import math
 import re
 from collections import Counter
 from dataclasses import replace
@@ -197,6 +198,24 @@ FIB = (
     "func fib(n: number) -> number { if n < 2 then { n } else "
     "{ fib(n - 1) + fib(n - 2) } } print(fib(10));"
 )
+
+
+def test_floor_of_a_quotient_prints_what_idiv_does() -> None:
+    # floor(x / d) runs as one idiv where the quotient is finite, and keeps
+    # floor's 0 for a division by zero (OPTIMIZE.md O16). Literal output:
+    # the reference interpreter shares the lowering.
+    program = planned(
+        "let mut total = 0; for x in -300..301 do { "
+        "total += floor(x / 2) * 1000 + floor(x / -0.5); "
+        'if x == 300 then { print(floor(x / 0)); } } print(","); print(total);'
+    )
+    text = generate(program).text
+    assert "op idiv" in text
+    assert "op floor" in text
+    expected = sum(
+        math.floor(x / 2) * 1000 + math.floor(x / -0.5) for x in range(-300, 301)
+    )
+    assert "".join(emulated(program, text).printed) == f"0,{expected}"
 
 
 def test_fib_with_a_memory_stack() -> None:
@@ -1285,6 +1304,25 @@ def test_a_packed_index_is_truncated(index: str) -> None:
     assert emulated(program, text).printed == reference(program).printed
 
 
+def test_a_packed_bool_read_in_a_branch_tests_its_bit_with_a_mask() -> None:
+    # A constant-index read of a packed bool in a branch: `and` with the
+    # bit's mask and a jump against 0, with no `shr` (OPTIMIZE.md O9).
+    source = (
+        "let mut a = [false; 120]; a[floor(@time % 1) + 37] = true; "
+        'if a[37] then { print("set"); } else { print("clear"); } '
+        'if not a[5] then { print(" five clear"); }'
+    )
+    program = planned(source, Options(pack=True))
+    assert program.storage is not None and program.storage.packed
+    text = generate(program).text
+    assert "op shr" not in text
+    assert re.search(
+        r"op and (\S+) \S+ 137438953472\njump \d+ (equal|notEqual) \1 0", text
+    )
+    assert re.search(r"op and (\S+) \S+ 32\njump \d+ (equal|notEqual) \1 0", text)
+    assert "".join(emulated(program, text).printed) == "set five clear"
+
+
 def test_cells_only_prefer_keyed_to_spanned_unless_size_comes_first() -> None:
     from mist.ir.nodes import Keyed
 
@@ -1375,6 +1413,59 @@ def test_strip_mining_splits_only_counted_loops(name: str, split: bool) -> None:
 
         inner = loops(Dominators(program.main))[0]
         assert not any(isinstance(x, Bank) for b in inner.blocks for x in b.instrs)
+
+
+@pytest.mark.parametrize(
+    "options", [Options(pack=True), Options(pack=True, memory=("bank1",))]
+)
+def test_strip_mining_hoists_the_word_load(options: Options) -> None:
+    # After the split, the word's ``load`` through a key or an address leaves
+    # the inner loop (STORAGE.md §5.6, OPTIMIZE.md O7). The print before the
+    # loop gives it a single entry edge.
+    from mist.ir.nodes import Load, Store
+    from mist.opt.dom import Dominators, loops
+
+    source = (
+        "let mut a = [false; 600]; for i in 0..600 do { a[i] = i % 7 != 3; } "
+        'print("odd one out:"); '
+        'for i in 2..600 do { if not a[i] then { print(i); print(" "); } }'
+    )
+    program = planned(source, options)
+    plain = planned(source, replace(options, strip_mine=False))
+    assert len(program.main.blocks) > len(plain.main.blocks)
+    reading = [
+        loop
+        for loop in loops(Dominators(program.main))
+        if not any(isinstance(x, Store) for b in loop.blocks for x in b.instrs)
+    ]
+    assert reading
+    innermost = min(reading, key=lambda loop: len(loop.blocks))
+    assert not any(isinstance(x, Load) for b in innermost.blocks for x in b.instrs)
+    text = generate(program).text
+    expected = "odd one out:" + "".join(f"{i} " for i in range(2, 600) if i % 7 == 3)
+    assert "".join(emulated(program, text).printed) == expected
+    assert "".join(reference(program).printed) == expected
+
+
+def test_a_hoisted_load_past_a_block_is_never_used() -> None:
+    # The loop runs zero times, and its unproven index is past the block: the
+    # load moves to the preheader, the check stays in the loop (OPTIMIZE.md
+    # O7), and the value read is never used.
+    from mist.ir.nodes import Load
+    from mist.opt.dom import Dominators, loops
+
+    source = (
+        "let mut a = [3; 40]; a[floor(@time % 3)] = 5; "
+        "let k = floor(@time % 7) + 1000; let n = floor(@time % 1); "
+        "let mut s = 0; let mut i = 0; while i < n do { s += a[k]; i += 1; } "
+        "print(s); print(a[k - 1000]);"
+    )
+    program = planned(source, Options(memory=("cell1",)))
+    (loop,) = loops(Dominators(program.main))
+    assert not any(isinstance(x, Load) for b in loop.blocks for x in b.instrs)
+    text = generate(program).text
+    assert emulated(program, text).printed == ["0", "5"]
+    assert reference(program).printed == ["0", "5"]
 
 
 # Experimental tables (STORAGE.md §5.7): arrays past a content category, with
