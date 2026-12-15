@@ -4,6 +4,7 @@ import math
 import re
 from collections import Counter
 from dataclasses import replace
+from itertools import pairwise
 from pathlib import Path
 from typing import Unpack, override
 
@@ -17,7 +18,7 @@ from mist.codegen import LIMIT, CodegenError, Output, emulate, post
 from mist.codegen import generate as generate_mlog
 from mist.codegen.emit import Declaring, SetLabel, _Emitter, _generate, unused_operands
 from mist.codegen.emulate import Emulator, EmulatorOptions
-from mist.compiler import CompileOptions, compile_source
+from mist.compiler import CompileOptions, compile_program, compile_source
 from mist.instructions import draw, flow, op
 from mist.instructions.operands import Label, Var
 from mist.instructions.set.instructions import Set
@@ -402,10 +403,11 @@ def test_the_beam_never_loses_to_greedy_duplication(
         use_format: bool,
         width: int,
         variants: bool = True,
+        words: frozenset[str] = frozenset(),
     ) -> float:
         limit = sum(1 for i in items if type(i) is not flow.LabelDef) + room
-        greedy = real(list(items), limit, weights, keep, use_format, 1, False)
-        beam = real(items, limit, weights, keep, use_format, width, variants)
+        greedy = real(list(items), limit, weights, keep, use_format, 1, False, words)
+        beam = real(items, limit, weights, keep, use_format, width, variants, words)
         estimates.append((beam, greedy))
         return beam
 
@@ -1449,6 +1451,85 @@ def test_packed_bools_behave_as_unpacked(memory: tuple[str, ...], pack: bool) ->
     text = generate(program).text
     expected = run(lower_source(source), mlog_print=True).printed
     assert emulated(program, text).printed == expected
+
+
+def _chained(lines: list[str], words: frozenset[str]) -> list[str]:
+    from mist.codegen import post
+
+    items: list[post.Item] = []
+    for line in lines:
+        if line.endswith(":"):
+            items.append(flow.LabelDef(Label(line[:-1])))
+        elif line.startswith("jump"):
+            items.append(flow.Always(Label(line.split()[1])))
+        else:
+            items.append(post.Raw(line.split()))
+    loops = not lines[-1].startswith("jump")
+    if loops:
+        items.append(flow.Always(Label("top")))
+    post._cleanup(items, set(), False, words)
+    out = [i.to_mlog() for i in items if type(i) is not flow.LabelDef]
+    return out[:-1] if loops else out
+
+
+def test_constant_bitwise_steps_on_a_packed_word_chain() -> None:
+    # A packed word is an integer in [0, 2^53): every step converts back
+    # to a double exactly, so one step equals two (G10, OPTIMIZE.md O14).
+    words = frozenset({"kiln", "_a0_0"})
+    head = ["top:", "print kiln"]
+    assert _chained(
+        [*head, "op or kiln kiln 8", "op or kiln kiln 128", "op or kiln kiln 2048"],
+        words,
+    ) == ["print kiln", "op or kiln kiln 2184"]
+    assert _chained([*head, "op and kiln kiln -9", "op and kiln kiln -129"], words) == [
+        "print kiln",
+        "op and kiln kiln -137",
+    ]
+    assert _chained([*head, "op xor kiln kiln 3", "op xor kiln 5 kiln"], words) == [
+        "print kiln",
+        "op xor kiln kiln 6",
+    ]
+    # Through a generated variable that is dead after.
+    assert _chained(
+        [*head, "op or _v0 _a0_0 1", "op or _a0_0 _v0 2", "print _a0_0"], words
+    ) == ["print kiln", "op or _a0_0 _a0_0 3", "print _a0_0"]
+
+
+def test_bitwise_steps_that_may_round_stay() -> None:
+    words = frozenset({"kiln"})
+    head = ["top:", "print kiln"]
+    # Not a packed word: it may be past 2^53, where a step rounds.
+    stays = [*head, "op or smelter smelter 1", "op or smelter smelter 2"]
+    assert _chained(stays, words) == stays[1:]
+    # Constants past 2^53, different operators, a jump target between, and
+    # a step whose result is still read.
+    for lines in (
+        [*head, "op or kiln kiln 9007199254740992", "op or kiln kiln 1"],
+        [*head, "op or kiln kiln 1", "op and kiln kiln 3"],
+        [*head, "op or kiln kiln 1", "in:", "op or kiln kiln 2", "jump in always"],
+        [*head, "op or _v0 kiln 1", "op or kiln _v0 2", "print _v0"],
+    ):
+        assert _chained(lines, words) == [x for x in lines[1:] if x != "in:"]
+
+
+def test_a_sieve_sets_each_word_once_per_unrolled_run() -> None:
+    source = (
+        "link m = message1; let mut is_composite = [false; 600]; "
+        "for i in 2..sqrt(600) do { if is_composite[i] then { continue; } "
+        "let mut j = i * i; while j < 600 do { is_composite[j] = true; j += i; } } "
+        'for i in 2..600 do { if not is_composite[i] then { print(i); print(" "); } } '
+        "m.printflush();"
+    )
+    program, output = compile_program(source)
+    assert program.storage is not None and program.storage.words
+    lines = output.text.splitlines()
+    for first, second in pairwise(lines):
+        a, b = first.split(), second.split()
+        if a[:2] == ["op", "or"] and a[2] in program.storage.words:
+            assert not (b[:2] == ["op", "or"] and b[2] == b[3] == a[2])
+    primes = [n for n in range(2, 600) if all(n % d for d in range(2, n))]
+    got = emulated(program, output.text)
+    assert "".join(map(str, got.printed)) == "".join(f"{n} " for n in primes)
 
 
 def test_bools_are_packed_where_that_costs_less() -> None:

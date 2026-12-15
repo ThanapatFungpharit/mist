@@ -239,6 +239,32 @@ def test_constant_chains_that_could_round_differently_stay() -> None:
     assert "add x.0, 3" not in text
 
 
+def test_bitwise_chains_merge_when_exact() -> None:
+    # A counter's range is within 2^53, so every step converts back to a
+    # double exactly (O14).
+    text = optimized(
+        "for i in 0..10 do { print(i | 1 | 4); print(i & 7 & 13); "
+        "print(i ^ 3 ^ 5); print(i | -8 | 2); }"
+    )
+    assert "or i.0, 5" in text
+    assert "and i.0, 5" in text
+    assert "xor i.0, 6" in text
+    assert "or i.0, -6" in text
+
+
+def test_bitwise_chains_that_could_round_differently_stay() -> None:
+    # Without a range, or past 2^53, a step's result may round.
+    text = optimized("func f(x: number) -> number { x | 1 | 2 }", "f")
+    assert "or x.0, 3" not in text
+    text = optimized("let x = rand(10); print(x | 1 | 9007199254740992);")
+    assert "9007199254740993" not in text
+    text = optimized("let x = rand(10) * 9007199254740992; print(x | 1 | 2);")
+    assert re.search(r"or v\d+, 2", text)
+    # Different operators don't chain.
+    text = optimized("for i in 0..10 do { print((i | 1) & 4); }")
+    assert "and" in text
+
+
 def test_a_branch_on_one_shifted_bit_tests_a_mask() -> None:
     # `(w >> k) & 1` tested in a branch: `w & 2^k` against 0 (O9).
     text = optimized(

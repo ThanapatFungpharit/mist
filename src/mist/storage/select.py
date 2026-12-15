@@ -80,6 +80,7 @@ from mist.semantics.types import (
 )
 from mist.storage.content import DEFAULT_VERSION, ContentTable, load
 from mist.storage.moves import eliminate_moves
+from mist.storage.names import element_name
 
 STRATEGIES = ("scalar", "text", "memory", "keyed", "spanned", "table", "hybrid")
 TABLE_STRATEGIES = {
@@ -1160,7 +1161,30 @@ class _Selector:
             tuple((g.hint, g.size) for g in groups if chosen[id(g)] == "text"),
             bool(spans)
             or any(chosen[id(g)] == "memory" and not self.plain(g) for g in groups),
+            frozenset(
+                name
+                for g in packed
+                for name in _variable_names(self.words[id(g)][0], self.table)
+            ),
         )
+
+
+def _variable_names(array: Array, table: ContentTable) -> list[str]:
+    """The processor variables that hold the elements of ``array``: none
+    when it lives in memory."""
+    match array.layout:
+        case Scalar():
+            return [element_name(array.layout, k) for k in range(array.size)]
+        case Keyed(category=c, stride=stride, phase=phase):
+            names = table.categories[c]
+            return [names[stride * k + phase] for k in range(array.size)]
+        case Table():
+            found = [
+                table_element(array.layout, k, table.categories)
+                for k in range(array.size)
+            ]
+            return [name for name in found if name is not None]
+    return []
 
 
 # M3: the rewrite.

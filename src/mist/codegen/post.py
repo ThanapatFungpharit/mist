@@ -999,6 +999,83 @@ def _constant_ops(view: _View) -> bool:
     return changed
 
 
+_BITWISE: dict[str, Callable[[int, int], int]] = {
+    "or": operator.or_,
+    "and": operator.and_,
+    "xor": operator.xor,
+}
+"""The bitwise operators whose constant steps chain (``_bit_chains``)."""
+
+_BITS = 2**53
+"""Bitwise operators work on longs (``LogicOp``): from operands in
+``[-2^53, 2^53)``, a 54-bit two's complement range, they give a result in
+that range too, which converts back to a double exactly."""
+
+
+def _bit_constant(token: str) -> int | None:
+    """``token`` as an integer literal in ``[-2^53, 2^53)``, if it is one."""
+    if not _NUMBER.fullmatch(token) or "." in token or "e" in token:
+        return None
+    value = int(token)
+    return value if -_BITS <= value < _BITS else None
+
+
+def _bit_step(line: _Line) -> tuple[str, str, int] | None:
+    """``line`` as ``op <or|and|xor> dest x c``, either way round: its
+    operator, ``x`` and the constant ``c``."""
+    if line.kind != "op" or line.toks[1] not in _BITWISE or len(line.toks) != 5:
+        return None
+    x, y = line.toks[3], line.toks[4]
+    if (c := _bit_constant(y)) is not None:
+        return line.toks[1], x, c
+    if (c := _bit_constant(x)) is not None:
+        return line.toks[1], y, c
+    return None
+
+
+def _bit_chains(view: _View, words: frozenset[str]) -> bool:
+    """``op or A W c1`` then, on the very next line, ``op or B A c2``, where
+    ``W`` holds a packed word, becomes ``op or B W (c1 | c2)`` (and the same
+    for ``and`` and ``xor``) when ``A`` is ``B`` or dead after. A word is an
+    integer in ``[0, 2^53)`` (or ``null``, which reads as 0), so every step
+    stays in the range where one rounding equals two (OPTIMIZE.md O14)."""
+    if not words:
+        return False
+    items = view.items
+    out: list[_Bits] | None = None
+    changed = False
+    done: set[int] = set()
+    for n, first in enumerate(view.lines[:-1]):
+        m = n + 1
+        if n in done or view.leader[m] or first.dest is None:
+            continue
+        step = _bit_step(first)
+        if step is None or step[1] not in words:
+            continue
+        kind, word, c1 = step
+        second = view.lines[m]
+        follow = _bit_step(second)
+        if (
+            follow is None
+            or follow[0] != kind
+            or follow[1] != first.dest
+            or second.dest is None
+        ):
+            continue
+        middle = first.dest
+        if middle != second.dest:
+            if out is None:
+                out = view.live_out()
+            if not _is_var(middle) or middle in out[m]:
+                continue
+        merged = _BITWISE[kind](c1, follow[2])
+        items[view.pos[m]] = Raw(["op", kind, second.dest, word, str(merged)])
+        items[view.pos[n]] = flow.LabelDef(Label(f"_lchain{id(first)}"))
+        done.update((n, m))
+        changed = True
+    return changed
+
+
 def _unreachable(view: _View, keep: set[int]) -> bool:
     """Leave out the lines no path from line 0 reaches, except those in
     ``keep`` (by ``id``): keyed names declared after the program are there
@@ -1890,7 +1967,11 @@ BEAM_STEPS = 1_000
 
 
 def _cleanup(
-    items: list[Item], keep: set[int], use_format: bool, parsed: _Parsed | None = None
+    items: list[Item],
+    keep: set[int],
+    use_format: bool,
+    words: frozenset[str] = frozenset(),
+    parsed: _Parsed | None = None,
 ) -> _View:
     """Apply every rewrite but tail duplication until none applies. None
     adds a line or runs one more, so their order matters little and they
@@ -1915,7 +1996,7 @@ def _cleanup(
     for _ in repeat(None, 10_000):
         if run(_constant_ops) | run(_constant_jumps) | run(_unreachable, keep):
             continue
-        if run(_copy_propagation) | run(_dead):
+        if run(_copy_propagation) | run(_dead) | run(_bit_chains, words):
             continue
         if (
             run(_fuse)
@@ -2014,12 +2095,13 @@ def _finish(
     weights: dict[Label, float],
     keep: set[int],
     use_format: bool,
+    words: frozenset[str],
     parsed: _Parsed,
 ) -> tuple[_View, float, int, tuple[str, ...]]:
     """Clean up a program just duplicated, in place: its view, its
     ``_score`` and its signature. Successors are finished on threads
     (``mist.parallel``): this touches nothing but ``new`` and ``parsed``."""
-    view = _cleanup(new, keep, use_format, parsed)
+    view = _cleanup(new, keep, use_format, words, parsed)
     return (view, *_score(new, weights), _signature(view))
 
 
@@ -2031,6 +2113,7 @@ def _beam(
     use_format: bool,
     width: int,
     variants: bool = True,
+    words: frozenset[str] = frozenset(),
 ) -> float:
     """Tail duplication as a beam search. Each state is a cleaned-up
     program; its successors are the program with each of ``_selections``
@@ -2072,7 +2155,7 @@ def _beam(
                 new = _apply(view, chosen, weights)
                 made.append((new, next(order), s.greedy and n == 0))
         finished = parallel_map(
-            lambda m: _finish(m[0], weights, keep, use_format, parsed), made
+            lambda m: _finish(m[0], weights, keep, use_format, words, parsed), made
         )
         for (_, n, greedy), (view, estimate, lines, sig) in zip(
             made, finished, strict=True
@@ -2105,23 +2188,26 @@ def optimize_mlog(
     keep: set[int] | None = None,
     use_format: bool = False,
     width: int = BEAM_WIDTH,
+    words: frozenset[str] = frozenset(),
 ) -> float:
     """Apply the rewrites above to ``items`` in place until none applies.
     Tail duplication keeps the program within ``limit`` lines, and which
     jumps it replaces is chosen by a beam search ``width`` states wide
-    (``_beam``). Returns the estimate of the instructions the program runs
-    (``_score``)."""
+    (``_beam``). ``words`` are the variables that hold packed words
+    (``StorageInfo.words``), whose constant bitwise steps chain
+    (``_bit_chains``). Returns the estimate of the instructions the program
+    runs (``_score``)."""
     if width < BEAM_MIN:
         raise ValueError(f"the beam is at least {BEAM_MIN} states wide")
     keep = keep or set()
-    _cleanup(items, keep, use_format)
+    _cleanup(items, keep, use_format, words)
     if _hoist_frames(items, weights):
-        _cleanup(items, keep, use_format)
+        _cleanup(items, keep, use_format, words)
     if duplicate:
-        estimate = _beam(items, limit, weights, keep, use_format, width)
+        estimate = _beam(items, limit, weights, keep, use_format, width, words=words)
     else:
         estimate = _score(items, weights)[0]
     if _redundant_sets(_View(items), across_calls=True):
-        _cleanup(items, keep, use_format)
+        _cleanup(items, keep, use_format, words)
         estimate = _score(items, weights)[0]
     return estimate

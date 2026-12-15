@@ -2394,6 +2394,7 @@ def _generate(
         duplicate=post_duplicate,
         keep={id(i) for i in declarations},
         use_format=_format_safe(program),
+        words=program.storage.words if program.storage is not None else frozenset(),
     )
     hosts = (
         _declare_in_place(em.out, declarations, first_run_lines, declare_unreached)
