@@ -80,7 +80,7 @@ emulating it doesn't generate the program again."""
 
 
 def generate(
-    program: Program, declare_unreached: bool = False, check_limit: bool = True
+    program: Program, declare_unreached: bool = True, check_limit: bool = True
 ) -> Output:
     """``mist.codegen.generate``, remembering ``restarts_at_zero`` by text."""
     output = generate_mlog(program, declare_unreached, check_limit)
@@ -826,7 +826,7 @@ def test_declarations_come_first_or_after_the_program() -> None:
         "a[i] = 4; a[i + 20] = 5; print(a[i] + a[21]);"
     )
     program = planned(source, Options(prefer="keyed"))
-    first = generate(program)
+    first = generate(program, declare_unreached=False)
     lines = first.text.splitlines()
     # The first run only (MINDUSTRY.md §6).
     assert lines[0] == "jump 6 notEqual _decl 0"
@@ -842,7 +842,7 @@ def test_declarations_come_first_or_after_the_program() -> None:
     # After the program, any line that names them declares them: here the
     # zero stores do, so no triangle is left (STORAGE.md §8.3, G16).
     program = planned(source, Options(prefer="keyed"))
-    last = generate(program, declare_unreached=True)
+    last = generate(program)  # the default
     assert "draw triangle" not in last.text
     assert "(declarations)" not in last.sizes
     assert emulated(program, last.text, runs=2).printed == ["9", "9"]

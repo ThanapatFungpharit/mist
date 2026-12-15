@@ -104,7 +104,7 @@ Each element is a processor variable of its own (DOCS §5.2). It is only possibl
   Both operations are `pure`, so global value numbering computes a key once, and dynamic-key reuse (OPTIMIZE.md §4.3) carries over to them.
 - **Capacity.** An array of `N` elements fits a category of `C` entries shared by `k` arrays when `N ≤ ⌊C / k⌋`.
 - **Assigning categories.** Keyed arrays are placed largest first, each in the category with the most room left. Sharing is only used when there are more keyed arrays than categories, because it adds up to two instructions per run-time access.
-- **Declarations.** Every name an array can reach is declared, six per `draw triangle` (DOCS §5.5). Code generation places the declarations **after the program's last instruction**, where they never run, if §8.3 confirms that this declares them. Otherwise they run once at the start of the program; a triangle whose corners are all `null` reads as `(0, 0)` three times and has no area, but it takes a place in the draw buffer, so the cost model counts it. A name another line already names, or that fits an operand a line leaves unused, needs no triangle (CODEGEN.md G16).
+- **Declarations.** Every name an array can reach is declared, six per `draw triangle` (DOCS §5.5). Code generation places the declarations **after the program's last instruction**, where they never run, since that declares them (§8.3, CODEGEN.md G7). With `--declare-first` they run once at the start of the program instead; a triangle whose corners are all `null` reads as `(0, 0)` three times and has no area, but it takes a place in the draw buffer, so the cost model counts it. A name another line already names, or that fits an operand a line leaves unused, needs no triangle (CODEGEN.md G16).
 - **Constant arrays.** A keyed array that only its initialization writes (stores of constants to constant keys in the program's entry block, and no other store, copy or stack restore into it) is initialized in that first-run block too: processor variables keep their values from run to run, so later runs skip those writes. Memory arrays aren't: a memory block outlives the program, and other processors can write it.
 - **Constant keys.** An element at a constant index is the variable its key names, so it needs no `read` or `write`: `print graphite-press` (research/MINDCODE-TECHNIQUES.md A5). An access by a run-time key may reach it too, so the line rewrites of CODEGEN.md §6.1 treat it as they do an exported variable: read in place, or written directly, only by the very next line. A run-time key that the MLOG rewrites find constant, as in a loop's first passes copied by tail duplication, folds to the same variable, from this table (CODEGEN.md G10, "Constants"). A table's elements (§5.7), whose names start with `_`, keep their `read` and `write`: the rewrites take such names as their own.
 - **Names.** A content name is used as a processor variable name exactly as `sensor @name` gives it, dashes included (`phase-fabric`), if §8.2 confirms it works as a key.
@@ -308,6 +308,8 @@ draw triangle copper lead 0 0 0 0
 
 `7` means a name is declared just by appearing, and declarations can sit after `end`, where they never run.
 
+**Settled by the game's source.** `LAssembler.var` names every operand of every line when the program is assembled, whether or not the line ever runs (research/OPTIMIZER-RESEARCH.md), so code generation puts the declarations after the program by default (CODEGEN.md G7). The program above has not been run in game.
+
 ### 8.4 `null` in a Memory Cell (M4)
 
 ```mlog
@@ -404,7 +406,7 @@ Expected: `7 65 0 1 null`, then `zero one past `.
 | M2 | Arrays across calls | A parameter receiving one array shares its layout; otherwise copy in, and copy out if the callee writes it; one result array per array result; arrays local to recursive functions are saved by call planning |
 | M3 | Element access     | `check`, `slot`, `address`, `key` replace `elem`; indices truncated with `or i 0` unless proven integers; constant indices fold |
 | M4 | Memory blocks      | Named by `--memory`; capacity from the name; arrays placed at base offsets; any value, as build 160 keeps (§8.4), or numbers, bools, enums and non-`null` values with `--memory-numbers-only`; an array larger than a block spans blocks through a table (§5.4) |
-| M5 | Keyed storage      | Content tables per game version; `k·i + j` sharing only when categories run out; declarations after the last instruction if §8.3 allows |
+| M5 | Keyed storage      | Content tables per game version; `k·i + j` sharing only when categories run out; declarations after the last instruction (§8.3) |
 | M6 | Cost model         | Executed instructions first, weighted by loop trips, then program size (`--prefer-size` swaps them); packing a candidate like the others (§5.5), forced with `--pack`; fail with reasons when nothing fits |
 | M7 | Names              | `_v<slot>`; SSA values share a slot when never live together; coalescing as a preference; a parameter recursion passes on unchanged keeps its slot (CALLS.md C9); functions that can't be active together share slots |
 | M8 | Constant strings   | An array that never changes is a string read by `read` (build 160, confirmed in game, §8.8): one step, and one jump for the bounds check; numbers with an offset or divisor, `bool`, enums, content by `lookup` index (§5.8) |

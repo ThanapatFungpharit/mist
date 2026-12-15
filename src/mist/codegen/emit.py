@@ -2249,7 +2249,7 @@ def _resolve(items: list[Instruction | flow.LabelDef]) -> list[Instruction]:
 
 
 def generate(
-    program: Program, declare_unreached: bool = False, check_limit: bool = True
+    program: Program, declare_unreached: bool = True, check_limit: bool = True
 ) -> Output:
     """MLOG for ``program`` after storage selection and call planning.
 
@@ -2335,7 +2335,13 @@ def _generate(
     first_run_lines: tuple[flow.Jump, Set] | None = None
     spans = program.storage.spans if program.storage is not None else ()
     guarded = _needs_build_160(program)
-    first_run = bool(declarations and not declare_unreached) or guarded
+    # Past the limit, the stores stay where they are, to become loops.
+    inits = [] if loop_fills else _constant_inits(program)
+    # A first-run block costs its guard on every run: it pays for constant
+    # stores of two or more (G7).
+    first_run = (
+        bool(declarations and not declare_unreached) or guarded or len(inits) > 1
+    )
     if first_run:
         # The first run only: later runs would draw the previous run's
         # values (MINDUSTRY.md §6).
@@ -2362,8 +2368,7 @@ def _generate(
                     )
         if not declare_unreached:
             em.out.extend(declarations)
-        # Past the limit, the stores stay where they are, to become loops.
-        for store, name in [] if loop_fills else _constant_inits(program):
+        for store, name in inits:
             em.out.append(memory.Write(em.operand(store.value), THIS, String(name)))
             em.once.add(id(store))
         em.out.append(first_run_lines[1])
@@ -2394,6 +2399,11 @@ def _generate(
         sizes["(stop)"] = sizes.get("(stop)", 0) + 1
     if declarations and declare_unreached:
         start = len(em.out)
+        # Never run: they weigh nothing, so tail duplication and the flow
+        # checks don't count them (CODEGEN.md G7).
+        unreached = em.label("decl")
+        em.emit(flow.LabelDef(unreached))
+        em.weights[unreached] = 0.0
         em.out.extend(declarations)
         counted("(declarations)", start)
     from mist.codegen.post import Content, optimize_mlog
