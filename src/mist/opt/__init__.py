@@ -11,6 +11,7 @@ from mist.ir.verify import verify_function
 from mist.opt.cfg import simplify_cfg
 from mist.opt.dce import copy_propagation, dead_code
 from mist.opt.gvn import gvn
+from mist.opt.logic import logical_operations
 from mist.opt.loops import licm, strength_reduction
 from mist.opt.lse import lse
 from mist.opt.peephole import peephole
@@ -45,6 +46,7 @@ def pipeline(
         licm,
         strength_reduction,
         partial(dead_code, summaries=summaries),
+        logical_operations,
         simplify_cfg,
     )
 
