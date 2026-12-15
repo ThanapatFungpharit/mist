@@ -2239,6 +2239,7 @@ def _generate(
         duplicate=post_duplicate,
         keep={id(i) for i in declarations},
         use_format=_format_safe(program),
+        words=program.storage.words if program.storage is not None else frozenset(),
     )
     for name, begin, finish in counted_spans:
         start = next(k for k, i in enumerate(em.out) if i is begin)
