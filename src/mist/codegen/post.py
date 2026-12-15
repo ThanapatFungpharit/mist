@@ -1088,6 +1088,7 @@ def _constant_content(view: _View, content: Content | None) -> bool:
             held[line.var_dest] = content.content_tokens[line.toks[2]]
         if line.ends:
             held = {}
+    return changed
 
 
 _BITWISE: dict[str, Callable[[int, int], int]] = {
