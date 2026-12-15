@@ -156,7 +156,12 @@ As built, **a preheader is never created**: a loop without one is left alone. `w
 
 - it is pure (`op`, `copy`, `pure` Mindustry operation); or
 - it is an `elem` whose indices range analysis proves in bounds **at the preheader**; or
-- it is a `load` of an `elem` defined outside the loop or moved out of it, and no `store`, `copy_array` or call in the loop may write the array.
+- after storage selection, it is a `slot`, `address` or `key` (STORAGE.md M3): each only names where an element is and can't stop the program, since the `check` guarding its index is an instruction of its own, which stays where it is; or
+- it is a `load` of an `elem`, `slot`, `address` or `key` defined outside the loop or moved out of it, and no `store`, `copy_array` or call in the loop may write the array. An `address` or `key` that doesn't record its array counts as reaching any array: a `load` through one isn't moved, and a `store` through one may write every array.
+
+A `load` moved past the `check` of its index may run where the loop wouldn't have run it, or before the check stops the program: in MLOG a `read` past a block's end, or of a variable named by `null`, doesn't trap, and the value is never used. The reference interpreter reads such an element as `null`. This is what lets the word of a strip-mined packed loop (STORAGE.md §5.6) be read once per chunk rather than once per element.
+
+A memory block could in principle be written by another processor. Like load and store elimination (O5), this pass takes an array's memory to be the program's own: a block that holds arrays can't also be linked (MINDUSTRY.md W1), so nothing else in the program writes it.
 
 An `elem` may `stop` the program when its index is out of range (IR.md §4.2), so it can't be moved to a place where it runs although the loop body wouldn't have run it. As built, this is narrower than "it dominates the loop's exits": an `elem` that dominates the exits could still stop the program *after* a `print` earlier in the same iteration, and moving it would stop the program before the `print`. A moved `elem` is marked unchecked.
 
@@ -241,7 +246,7 @@ The compiler computes each character with the folder's arithmetic (O4), and only
 | O4  | Constant folding         | Fold with MLOG's confirmed semantics (§2); never fold a result that would be `null`; `x + 0` and `x * 1` only for values proven non-`null` |
 | O5  | Load/store elimination   | Forwarding, redundant loads, dead stores (within a block), dead arrays, unread elements and arrays overwritten before a read, on the IR aliasing rules |
 | O6  | Calls                    | Per-function summaries of which array parameters a function writes and whether a call to it might not come back, from its body |
-| O7  | Loop-invariant motion    | Only with an existing preheader; hoist pure code; hoist `elem` only when its indices are proven in range at the preheader, `load` when the loop writes nothing to its array |
+| O7  | Loop-invariant motion    | Only with an existing preheader; hoist pure code and, after storage selection, `slot`, `address` and `key`; hoist `elem` only when its indices are proven in range at the preheader, `load` when the loop writes nothing to its array |
 | O8  | Strength reduction       | Only for induction variables, and only when the instruction count drops; built for a counter used by one multiply and constant tests |
 | O9  | Control flow             | Branch folding, jump and branch threading, branches on stored comparisons and on one shifted bit, block merging, unreachable-block removal |
 | O10 | Range analysis           | Finite intervals on SSA values, widening with thresholds once outer values settle, branch refinement by query (also through `x * x`, `x ± k`, `c * x`); proven `elem`s marked unchecked |
