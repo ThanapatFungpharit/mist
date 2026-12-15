@@ -209,6 +209,46 @@ def test_fib_with_a_memory_stack() -> None:
     assert emulated(program, text).printed == ["55"]
 
 
+@pytest.mark.parametrize("setup", range(len(SETUPS)))
+@pytest.mark.parametrize(
+    "source, printed",
+    [
+        (
+            (
+                "func walk(n: number, m: number, limit: number) -> number { if n >= limit "
+                "then { 0 } else { (walk(n + 1, m, limit) * 3 + n) % m } } "
+                "print(walk(0, 1000, 8));"
+            ),
+            ["324"],
+        ),
+        (
+            (
+                "func f(k: number, m: number) -> number { if k <= 0 then { 1 } else "
+                "{ (g(m, k) * 2 + k) % m } } "
+                "func g(m: number, k: number) -> number { (f(k - 1, m) + m) % 97 } "
+                "print(f(6, 1000));"
+            ),
+            ["84"],
+        ),
+        (
+            (
+                "func f(n: number, acc: &mut number, m: &number) { if n > 0 then "
+                "{ *acc = (*acc * 3 + n) % *m; f(n - 1, acc, m); *acc += *m % 7; } } "
+                "let mut t = 1; let m = 1000; f(5, &mut t, &m); print(t);"
+            ),
+            ["820"],
+        ),
+    ],
+)
+def test_unchanged_recursive_parameters_print_the_same(
+    source: str, printed: list[str], setup: int
+) -> None:
+    # Parameters every call passes on unchanged are not saved (CALLS.md C9).
+    program = planned(source, *SETUPS[setup])
+    text = generate(program).text
+    assert emulated(program, text).printed == printed
+
+
 @pytest.mark.parametrize(
     "source, printed",
     [
