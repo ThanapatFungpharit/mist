@@ -104,6 +104,7 @@ Spec: [CALLS.md](CALLS.md).
 - [x] Tail calls: forward the caller's return address (CODEGEN.md §4.1).
 - [x] Copy-in / copy-out for `&T` / `&mut T` parameters; reuse the computed key for dynamically keyed elements (IR.md I6, STORAGE.md M2).
 - [x] Stack strategy for recursive functions: push/pop only live values; recursive tail calls become loops.
+- [x] Don't save parameters that every call in the cycle passes on unchanged (CALLS.md C9).
 - [x] Stack storage: memory block via `--stack <block>`, else dynamically keyed variables.
 - [x] Error naming the recursive functions when a stack is needed but no storage is available.
 - [x] Overflow check with `stop` unless depth is provably bounded (CALLS.md §6: a decreasing parameter guarded from below).
