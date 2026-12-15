@@ -263,6 +263,36 @@ def test_a_chain_back_to_zero_is_the_value() -> None:
     assert "print(i.0)" in text
 
 
+def test_floor_of_a_quotient_is_idiv() -> None:
+    # floor(x / d) and idiv x d floor the same double quotient (O16).
+    text = optimized(
+        "let x = rand(100) - 50; print(floor(x / 3)); print(floor(x / -2.5));"
+    )
+    assert "idiv x.1, 3" in text
+    assert "idiv x.1, -2.5" in text
+    assert "floor" not in text
+    assert " div " not in text
+    # A divisor below 1 is fine when the dividend's range can't overflow.
+    assert "floor" not in optimized("let x = rand(100); print(floor(x / 0.25));")
+    # A divisor ranged away from 0, at least 1 in magnitude.
+    text = optimized("for i in 1..5 do { print(floor(rand(10) / i)); }")
+    assert "idiv" in text
+    assert "floor" not in text
+
+
+def test_floor_of_a_quotient_that_may_be_null_stays() -> None:
+    # A zero divisor or an overflow stores null, whose floor prints 0 where
+    # idiv keeps null (O16).
+    for source in (
+        "func f(x: number, d: number) -> number { floor(x / d) }",
+        "func f(x: number, d: number) -> number { floor(x / 0.5) }",
+        "func f(x: number, d: number) -> number { floor(x / 0) }",
+    ):
+        text = optimized(source, "f")
+        assert "floor" in text
+        assert "idiv" not in text
+
+
 def test_dead_code_is_removed() -> None:
     text = optimized("func f(x: number) -> number { let unused = x * 7; x }", "f")
     assert "mul" not in text

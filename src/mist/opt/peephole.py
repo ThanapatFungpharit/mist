@@ -11,6 +11,14 @@ integer ``y`` whose sums all stay within 2^53; for products, an integer
 ``y`` whose products do, or a step by a power of two, which only scales
 (O14). The first step stays if anything else uses it.
 
+``floor(x / d)`` becomes ``idiv x d`` when ``x / d`` is surely finite
+(O16): MLOG's ``idiv`` is ``Math.floor(x / d)`` over the same double
+quotient, and only an infinite quotient tells them apart, ``floor`` of the
+stored ``null`` being ``0`` where ``idiv`` keeps ``null``. The divisor must
+be a constant or a ranged value that excludes 0, and either at least 1 in
+magnitude or small enough that the dividend's finite range can't overflow.
+The division stays if anything else uses it.
+
 A branch on ``b == true`` where ``b = a < c`` branches on ``a < c`` itself,
 through any ``not``: ``op`` and ``jump`` compare with the same functions
 (``LogicOp``/``ConditionOp``), so the jump is the same instruction count
@@ -169,6 +177,56 @@ def _reassociate(i: Op, defs: dict[Value, Op]) -> bool:
     return True
 
 
+_QUOTIENT_LIMIT = 2.0**1000
+"""A bound on quotients that stays far from overflow, whatever the rounding."""
+
+
+def _magnitudes(x: Operand) -> tuple[float, float] | None:
+    """The least and greatest ``|x|`` can be, if ``x`` is a number that is
+    never ``null``."""
+    if isinstance(x, Value):
+        r = x.range
+        if r is None:
+            return None
+        lowest = 0.0 if r.lo <= 0 <= r.hi else min(abs(r.lo), abs(r.hi))
+        return lowest, max(abs(r.lo), abs(r.hi))
+    c = _number(x)
+    return None if c is None else (abs(c), abs(c))
+
+
+def _finite_quotient(dividend: Operand, divisor: Operand) -> bool:
+    """Whether ``dividend / divisor`` is surely finite: the divisor is never
+    0 (nor ``null``), and dividing can't overflow."""
+    divisor_magnitudes = _magnitudes(divisor)
+    if divisor_magnitudes is None or divisor_magnitudes[0] == 0:
+        return False
+    least_divisor = divisor_magnitudes[0]
+    if least_divisor >= 1:
+        # A finite dividend (``null`` reads as 0) only shrinks.
+        return True
+    dividend_magnitudes = _magnitudes(dividend)
+    return (
+        dividend_magnitudes is not None
+        and dividend_magnitudes[1] <= _QUOTIENT_LIMIT * least_divisor
+    )
+
+
+def _floor_of_division(i: Op, defs: dict[Value, Op]) -> bool:
+    """Turn ``floor(x / d)`` into ``idiv x d`` where both are the same
+    (O16)."""
+    if i.kind is not OpKind.FLOOR or not isinstance(i.args[0], Value):
+        return False
+    division = defs.get(i.args[0])
+    if division is None or division.kind is not OpKind.DIV:
+        return False
+    dividend, divisor = division.args
+    if not _finite_quotient(dividend, divisor):
+        return False
+    i.kind = OpKind.IDIV
+    i.args = [dividend, divisor]
+    return True
+
+
 def _fuse_branch(t: Branch, defs: dict[Value, Op]) -> bool:
     """Branch on the comparison (or the negation) that defines the bool a
     branch tests. Returns whether ``t`` changed."""
@@ -280,8 +338,9 @@ def _use_counts(f: Function) -> Counter[Value]:
 def peephole(f: Function) -> bool:
     """Rewrite operations that equal one of their operands into copies,
     chains of constant steps into one step, branches on a stored
-    comparison into branches on the comparison, and branches on one
-    shifted bit into branches on a mask."""
+    comparison into branches on the comparison, branches on one
+    shifted bit into branches on a mask, and floor of a quotient
+    into ``idiv``."""
     changed = False
     defs: dict[Value, Op] = {}
     for b in f.blocks:
@@ -292,7 +351,7 @@ def peephole(f: Function) -> bool:
                     b.instrs[n] = Copy(i.dest, x)
                     changed = True
                     continue
-                if _reassociate(i, defs):
+                if _reassociate(i, defs) or _floor_of_division(i, defs):
                     changed = True
                 defs[i.dest] = i
     for b in f.blocks:
