@@ -30,6 +30,7 @@ PROGRAMS = [
     # Arithmetic, folding and null.
     "print(1 + 2 * 3); print(7 / 2); print(idiv(-7, 2)); print(-7 % 3);",
     "print(1 / 0); print(1 / 0 + 0); let z = 0; print(5 / z);",
+    "let mut x = -7; while x < 8 do { print(floor(x / 2)); print(floor(x / -0.5)); x += 3; } print(floor(x / 0));",
     "func f(x: number) -> number { x + 0 } print(f(1 / 0)); print(f(2));",
     "func f(x: number) -> number { (x - x) + x * 0 } print(f(1 / 0)); print(f(3));",
     "print(~6); print(5 & 3); print(1 << 4); print(-5 >> 1); print(2 ** 10);",
@@ -267,6 +268,28 @@ PROGRAMS = [
         "func a(n: number) -> number { if n > 0 then { 1 + b(n - 1) } else { 0 } } "
         "func b(n: number) -> number { 2 + a(n) } print(a(4));"
     ),
+    # Parameters passed on unchanged through recursion need no save
+    # (CALLS.md C9); swapped ones, or ones passed changed, still do.
+    (
+        "func walk(n: number, m: number, limit: number) -> number { if n >= limit "
+        "then { 0 } else { (walk(n + 1, m, limit) * 3 + n) % m } } "
+        "print(walk(0, 1000, 8));"
+    ),
+    (
+        "func f(k: number, m: number) -> number { if k <= 0 then { 1 } else "
+        "{ (g(m, k) * 2 + k) % m } } "
+        "func g(m: number, k: number) -> number { (f(k - 1, m) + m) % 97 } "
+        "print(f(6, 1000));"
+    ),
+    (
+        "func h(a: number, b: number, n: number) -> number { if n <= 0 then "
+        "{ a * 10 + b } else { h(b, a, n - 1) * 100 + a * 10 + b } } print(h(1, 2, 3));"
+    ),
+    (
+        "func f(n: number, acc: &mut number, m: &number) { if n > 0 then "
+        "{ *acc = (*acc * 3 + n) % *m; f(n - 1, acc, m); *acc += *m % 7; } } "
+        "let mut t = 1; let m = 1000; f(5, &mut t, &m); print(t);"
+    ),
     # A recursive function with a local array, saved around its call.
     (
         "func walk(n: number) -> number { let mut a = [n, n * 2, n * 3]; "
@@ -327,6 +350,12 @@ def test_optimization_keeps_behavior(source: str) -> None:
             "end",
         ),
         ("print(1 / 0); print(1 / 0 + 0);", ["null", "0"], "end"),
+        # floor of a null quotient is 0; idiv of the same operands is null.
+        (
+            "print(floor(1 / 0)); print(idiv(1, 0)); print(floor(-7 / 2));",
+            ["0", "null", "-4"],
+            "end",
+        ),
         (
             "print(~6); print(5 & 3); print(1 << 4); print(-5 >> 1);",
             ["-7", "1", "16", "-3"],

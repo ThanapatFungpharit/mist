@@ -80,6 +80,7 @@ from mist.semantics.types import (
 )
 from mist.storage.content import DEFAULT_VERSION, ContentTable, load
 from mist.storage.moves import eliminate_moves
+from mist.storage.names import element_name
 
 STRATEGIES = ("scalar", "text", "memory", "keyed", "spanned", "table", "hybrid")
 TABLE_STRATEGIES = {
@@ -1160,7 +1161,30 @@ class _Selector:
             tuple((g.hint, g.size) for g in groups if chosen[id(g)] == "text"),
             bool(spans)
             or any(chosen[id(g)] == "memory" and not self.plain(g) for g in groups),
+            frozenset(
+                name
+                for g in packed
+                for name in _variable_names(self.words[id(g)][0], self.table)
+            ),
         )
+
+
+def _variable_names(array: Array, table: ContentTable) -> list[str]:
+    """The processor variables that hold the elements of ``array``: none
+    when it lives in memory."""
+    match array.layout:
+        case Scalar():
+            return [element_name(array.layout, k) for k in range(array.size)]
+        case Keyed(category=c, stride=stride, phase=phase):
+            names = table.categories[c]
+            return [names[stride * k + phase] for k in range(array.size)]
+        case Table():
+            found = [
+                table_element(array.layout, k, table.categories)
+                for k in range(array.size)
+            ]
+            return [name for name in found if name is not None]
+    return []
 
 
 # M3: the rewrite.
@@ -1413,31 +1437,58 @@ def _packed_store(ref: Value, bit: Operand, value: Operand, em: _Emitter) -> Non
     em.out.append(Store(ref, new))
 
 
-def _whole_words(instrs: list[Instr], start: int) -> tuple[int, dict[int, int]]:
+type _ConstantElems = dict[Value, tuple[Array, int]]
+"""Each reference to a packed element at a constant index in range: its
+array and the flat index."""
+
+
+def _constant_elems(f: Function) -> _ConstantElems:
+    found: _ConstantElems = {}
+    for b in f.blocks:
+        for i in b.instrs:
+            if (
+                isinstance(i, Elem)
+                and isinstance(i.array.layout, Packed)
+                and all(isinstance(x, Const) for x in i.indices)
+                and not _always_out_of_range(i.indices, i.array.dims)
+            ):
+                flat = 0
+                for x, size in zip(i.indices, i.array.dims, strict=True):
+                    assert isinstance(x, Const) and isinstance(x.value, (int, float))
+                    flat = flat * size + math.trunc(x.value)
+                found[i.dest] = (i.array, flat)
+    return found
+
+
+def _whole_words(
+    instrs: list[Instr], start: int, constant: _ConstantElems
+) -> tuple[int, dict[int, int]]:
     """A run of constant stores to constant elements of packed arrays from
-    ``instrs[start]``, as array initializations are lowered. Returns where
-    it ends and, for each store (by position) that completes a word every
-    element of which the run sets, that word's value; the run's other
-    stores of those words are left out."""
+    ``instrs[start]``, and the references they store through, as array
+    initializations are lowered. A store may go through a reference made
+    earlier, or in a block that dominates this one, as when GVN shares it
+    with a later store; nothing in the run reads a word. Returns where the
+    run ends and, for each store (by position) that is the last of the run
+    to a word every element of which the run's stores set, together, that
+    word's value, the later store to an element winning; the run's other
+    stores of those words are left out (STORAGE.md §5.5)."""
     n = start
     sets: list[tuple[int, Array, int, bool]] = []
-    while n + 1 < len(instrs):
-        e, s = instrs[n], instrs[n + 1]
-        if not (
-            isinstance(e, Elem)
-            and isinstance(e.array.layout, Packed)
-            and all(isinstance(x, Const) for x in e.indices)
-            and isinstance(s, Store)
-            and s.elem is e.dest
-            and isinstance(s.value, Const)
+    while n < len(instrs):
+        i = instrs[n]
+        if isinstance(i, Elem) and i.dest in constant:
+            pass
+        elif (
+            isinstance(i, Store)
+            and isinstance(i.value, Const)
+            and isinstance(i.elem, Value)
+            and i.elem in constant
         ):
+            a, flat = constant[i.elem]
+            sets.append((n, a, flat, bool(i.value.value)))
+        else:
             break
-        flat = 0
-        for x, size in zip(e.indices, e.array.dims, strict=True):
-            assert isinstance(x, Const) and isinstance(x.value, (int, float))
-            flat = flat * size + math.trunc(x.value)
-        sets.append((n + 1, e.array, flat, bool(s.value.value)))
-        n += 2
+        n += 1
     bits: dict[tuple[int, int], dict[int, bool]] = {}
     last: dict[tuple[int, int], int] = {}
     for position, a, flat, value in sets:
@@ -1481,6 +1532,7 @@ def _rewrite(program: Program, table: dict[str, tuple[str, ...]]) -> None:
         """The value of each element selected from a constant string."""
         dom = Dominators(f)
         rest = [b for b in f.blocks if b not in set(dom.rpo)]
+        constant = _constant_elems(f)
         for b in [*dom.rpo, *rest]:
             out: list[Instr] = []
             em = _Emitter(out)
@@ -1488,7 +1540,7 @@ def _rewrite(program: Program, table: dict[str, tuple[str, ...]]) -> None:
             run_end = 0
             for n, i in enumerate(b.instrs):
                 if n >= run_end:
-                    run_end, whole = _whole_words(b.instrs, n)
+                    run_end, whole = _whole_words(b.instrs, n, constant)
                     run_end = max(run_end, n + 1)
                 if n in whole:
                     assert isinstance(i, Store)
