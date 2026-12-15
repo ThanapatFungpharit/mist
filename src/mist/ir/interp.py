@@ -193,6 +193,10 @@ def _evaluate(kind: OpKind, a: list[object]) -> object:
             return not _equal(a[0], a[1])
         case OpKind.NOT:
             return not a[0]
+        case OpKind.AND:
+            return _num(a[0]) != 0 and _num(a[1]) != 0
+        case OpKind.OR:
+            return _num(a[0]) != 0 or _num(a[1]) != 0
         case OpKind.ADD:
             return _result(_num(a[0]) + _num(a[1]))
         case OpKind.SUB:

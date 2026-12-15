@@ -59,6 +59,8 @@ COMMUTATIVE = frozenset(
         OpKind.BIT_AND,
         OpKind.BIT_OR,
         OpKind.BIT_XOR,
+        OpKind.AND,
+        OpKind.OR,
     }
 )
 

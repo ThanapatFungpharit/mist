@@ -51,7 +51,7 @@ Array elements are not SSA values. They live in arrays (§4) and are read and wr
   | content, team  | content or team reference     | no                     |
   | `Unit`, `Building` | reference or `null`       | no                     |
 
-  Until then, operations on `bool` and enum values are typed: `not`, `and`, `or` on `bool`; `equal` on any equatable type (SEMANTICS S5); comparisons and arithmetic on `number` only. An optimization that wants an encoded form, such as using a `bool` directly as a number, runs after the encoding step.
+  Until then, operations on `bool` and enum values are typed: `not`, `and`, `or` on `bool` (`lnot`, `land`, `lor`; lowering branches for `and` and `or`, and OPTIMIZE.md O18 turns a branch into `land` or `lor` where that is cheaper); `equal` on any equatable type (SEMANTICS S5); comparisons and arithmetic on `number` only. An optimization that wants an encoded form, such as using a `bool` directly as a number, runs after the encoding step.
 - `()` has no representation. A `()`-typed expression produces no value.
 
 **Decision I3: structs are split into fields during lowering.** A struct-typed binding becomes one value per field, recursively, so `Q { p: P { a, b }, c }` is three scalars. Field access then costs nothing at run time, a move is a set of copies that copy propagation removes, and §7.3's "one variable per field" calling convention falls out directly.

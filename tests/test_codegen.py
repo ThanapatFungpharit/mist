@@ -263,6 +263,22 @@ def test_borrow_sees_later_argument_writes(source: str, printed: list[str]) -> N
     assert emulated(program, generate(program).text).printed == printed
 
 
+def test_and_or_of_bools_print_as_logical_operations() -> None:
+    # O18: `land` and `or` on the encoded booleans (IR.md I2). The expected
+    # output is literal, for every pair of operands.
+    source = (
+        "let ps = [false, false, true, true]; "
+        "let qs = [false, true, false, true]; "
+        "for i in 0..4 do { let p = ps[i]; let q = qs[i]; "
+        'print(p and q); print(q or p); print(";"); }'
+    )
+    program = planned(source)
+    text = generate(program).text
+    assert "op land" in text
+    assert re.search(r"^op or ", text, re.MULTILINE)
+    assert "".join(emulated(program, text).printed) == "00;01;01;11;"
+
+
 def test_constant_waits_merge() -> None:
     # A wait of 0 or less still yields a tick, so it counts as 0 (G10).
     source = (
