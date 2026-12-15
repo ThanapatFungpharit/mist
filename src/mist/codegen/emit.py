@@ -2055,6 +2055,11 @@ def _referenced_labels(out: list[Instruction | flow.LabelDef]) -> set[Label]:
     return found
 
 
+_OPENING_KINDS = frozenset(("set", "op", "draw", "jump"))
+"""The instructions that may open every run and still count as declaring
+the names they name, before any access (CODEGEN.md G16)."""
+
+
 def _declare_in_place(
     out: list[Instruction | flow.LabelDef],
     declarations: list[Instruction],
@@ -2073,6 +2078,8 @@ def _declare_in_place(
     they run before any access, as the first-run triangles do (G7). When no
     triangle is left and the first-run block holds nothing else, it goes,
     with its ``_decl`` guard (MINDUSTRY.md §6)."""
+    from mist.codegen.post import Raw
+
     triangles = {id(i) for i in declarations}
     names = [
         n.name
@@ -2108,11 +2115,16 @@ def _declare_in_place(
                     if i.label in referenced:
                         break
                     continue
-                if not isinstance(i, (Set, op.Op, Draw, flow.Jump)):
+                # A line the MLOG rewrites made (``Raw``) counts by its
+                # instruction, as the line it replaced would.
+                kind = i.tokens[0] if isinstance(i, Raw) else None
+                if kind is None and not isinstance(i, (Set, op.Op, Draw, flow.Jump)):
+                    break
+                if kind is not None and kind not in _OPENING_KINDS:
                     break
                 words = world.tokens(i.to_mlog())
                 lines.append(i)
-                if isinstance(i, flow.Jump) or "@counter" in words:
+                if isinstance(i, flow.Jump) or kind == "jump" or "@counter" in words:
                     break
     named = {
         t

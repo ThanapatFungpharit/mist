@@ -867,6 +867,27 @@ def test_names_set_before_any_access_need_no_declaration() -> None:
     assert twice.log == []
 
 
+def test_rewritten_lines_before_any_access_declare_names() -> None:
+    # The stores that open every run come out of the MLOG rewrites as new
+    # lines (``Raw``): they name the keyed elements before any access all
+    # the same, so no triangle is left and no first-run guard (G16).
+    source = (
+        "let seed = @tick; let mut a = [0; 16]; "
+        "for i in 0..16 do { a[i] = (i * 7919 + seed * 31) % 101; } "
+        "let k = @tick % 16; print(a[k]);"
+    )
+    program, output = compile_program(source)
+    lines = output.text.splitlines()
+    assert lines[0] == "op mul _v0 @tick 31"
+    assert "op mod graphite-press _v1 101" in lines
+    assert any(line.startswith("lookup block") for line in lines)
+    assert "draw triangle" not in output.text
+    assert "_decl" not in output.text
+    twice = emulated(program, output.text, runs=2)
+    assert twice.printed == reference(program).printed * 2
+    assert twice.log == []
+
+
 def test_unused_operands_declare_keys() -> None:
     # A keyed stack's names are never stored by name: after the program,
     # they go first into operands lines leave unused (G16).
