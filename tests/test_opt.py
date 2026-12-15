@@ -233,9 +233,64 @@ def test_constant_chains_that_could_round_differently_stay() -> None:
     assert "add x.0, 3" not in text
 
 
+def test_a_branch_on_one_shifted_bit_tests_a_mask() -> None:
+    # `(w >> k) & 1` tested in a branch: `w & 2^k` against 0 (O9).
+    text = optimized(
+        "let w = floor(rand(1000)); "
+        "if (w >> 5) & 1 == 1 then { print(1); } else { print(2); } "
+        "if (w >> 6) & 1 == 0 then { print(3); }"
+    )
+    assert "shr" not in text
+    assert re.search(r"(v\d+): .* = and w\.\d+, 32\n  branch notEqual \1, 0", text)
+    assert re.search(r"(v\d+): .* = and w\.\d+, 64\n  branch equal \1, 0", text)
+
+
+def test_a_shifted_bit_used_elsewhere_or_past_bit_52_stays() -> None:
+    # The bit is printed too, so it must stay 0 or 1 (CODEGEN.md G2).
+    text = optimized(
+        "let w = floor(rand(1000)); let b = (w >> 6) & 1; if b == 1 then { print(b); }"
+    )
+    assert "shr w" in text
+    # 2^53 is past the masks tested.
+    text = optimized(
+        "let w = floor(rand(1000)); if (w >> 53) & 1 == 1 then { print(1); }"
+    )
+    assert "shr w" in text
+
+
 def test_a_chain_back_to_zero_is_the_value() -> None:
     text = optimized("for i in 0..3 do { print(i - 1 + 1); }")
     assert "print(i.0)" in text
+
+
+def test_floor_of_a_quotient_is_idiv() -> None:
+    # floor(x / d) and idiv x d floor the same double quotient (O16).
+    text = optimized(
+        "let x = rand(100) - 50; print(floor(x / 3)); print(floor(x / -2.5));"
+    )
+    assert "idiv x.1, 3" in text
+    assert "idiv x.1, -2.5" in text
+    assert "floor" not in text
+    assert " div " not in text
+    # A divisor below 1 is fine when the dividend's range can't overflow.
+    assert "floor" not in optimized("let x = rand(100); print(floor(x / 0.25));")
+    # A divisor ranged away from 0, at least 1 in magnitude.
+    text = optimized("for i in 1..5 do { print(floor(rand(10) / i)); }")
+    assert "idiv" in text
+    assert "floor" not in text
+
+
+def test_floor_of_a_quotient_that_may_be_null_stays() -> None:
+    # A zero divisor or an overflow stores null, whose floor prints 0 where
+    # idiv keeps null (O16).
+    for source in (
+        "func f(x: number, d: number) -> number { floor(x / d) }",
+        "func f(x: number, d: number) -> number { floor(x / 0.5) }",
+        "func f(x: number, d: number) -> number { floor(x / 0) }",
+    ):
+        text = optimized(source, "f")
+        assert "floor" in text
+        assert "idiv" not in text
 
 
 def test_dead_code_is_removed() -> None:
