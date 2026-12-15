@@ -110,6 +110,12 @@ def test_fold_matches_mlog(
 
 def test_fold_typed_constants() -> None:
     assert fold(OpKind.NOT, [Const(True, BOOL)]) == Const(False, BOOL)
+    true, false = Const(True, BOOL), Const(False, BOOL)
+    assert fold(OpKind.AND, [true, false]) == false
+    assert fold(OpKind.AND, [true, true]) == true
+    assert fold(OpKind.OR, [false, true]) == true
+    assert fold(OpKind.OR, [false, false]) == false
+    assert fold(OpKind.AND, [true, n(1)]) is None
     assert fold(OpKind.EQUAL, [Const("a", STR), Const("a", STR)]) == Const(True, BOOL)
     copper, lead = Symbol("copper", ITEM), Symbol("lead", ITEM)
     assert fold(OpKind.EQUAL, [copper, lead]) == Const(False, BOOL)
@@ -362,6 +368,49 @@ def test_forwarding_blocks_with_parameters_are_threaded() -> None:
           return v1
         }
     """)
+
+
+# Logical operations (O18).
+
+
+def test_and_or_of_bools_become_logical_operations() -> None:
+    text = optimized("func f(p: bool, q: bool) { print(p and q); print(p or q); }", "f")
+    assert text == golden("""
+        func f(p.0: bool, q.1: bool) -> () effects {
+        b0:
+          v2: bool = land p.0, q.1
+          mindustry print(v2) writes
+          v3: bool = lor p.0, q.1
+          mindustry print(v3) writes
+          return
+        }
+    """)
+
+
+def test_inner_term_of_a_chain_becomes_a_logical_operation() -> None:
+    # The outer diamond's middle now computes `land`: it stays a branch.
+    text = optimized("func f(p: bool, q: bool, s: bool) { print(p and q and s); }", "f")
+    assert "land q.1, s.2" in text
+    assert text.count("branch") == 1
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        # A comparison would need an `op` of its own.
+        "func f(p: bool, x: number) { print(p and x < 3); }",
+        # So would a `not`.
+        "func f(p: bool, q: bool) { print(not p and q); }",
+        # A tested result is left to branch threading (O9).
+        "func f(p: bool, q: bool) { let r = p or q; if r then { print(1); } print(r); }",
+        # A returned one may be tested where the function is inlined.
+        "func f(p: bool, q: bool) -> bool { p and q }",
+    ],
+)
+def test_short_circuit_diamonds_that_stay(source: str) -> None:
+    text = optimized(source, "f")
+    assert "land" not in text
+    assert "lor" not in text
 
 
 # Range analysis (O10).
