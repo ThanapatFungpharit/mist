@@ -67,6 +67,7 @@ Two kinds of names don't start with `_`, because other processors read and write
 | `v = op x, y`                        | `op <kind> v x y`                                            |
 | `v = neg x`                          | `op sub v 0 x`                                               |
 | `v = lnot x` (a `bool`)              | `op equal v x 0`                                             |
+| `v = lor x, y` (`bool`s)             | `op or v x y`: bitwise on the encoded 1 and 0 (IR.md I2)     |
 | `v = not x` (bitwise)                | `op not v x 0`                                               |
 | `check i, N`                         | §3.1                                                         |
 | `slot`, `address`, `key`             | nothing: the `load` or `store` that uses it emits the access |
