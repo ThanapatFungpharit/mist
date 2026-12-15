@@ -261,6 +261,60 @@ def test_fib_saves_only_live_values() -> None:
     assert program.stack.layout == Memory("bank1", 0)
 
 
+UNCHANGED = (
+    "func walk(n: number, m: number, limit: number) -> number { if n >= limit "
+    "then { 0 } else { (walk(n + 1, m, limit) * 3 + n) % m } } "
+    "print(walk(0, 1000, 8));"
+)
+
+
+def test_parameters_passed_on_unchanged_are_not_saved() -> None:
+    # `m` is live after the call, but every call passes it on as it came
+    # (CALLS.md C9).
+    program, before = compiled(UNCHANGED, Options(memory_keeps_object=True), "bank1")
+    walk = program.functions["walk"]
+    assert [p.hint for p in walk.unchanged_params] == ["m", "limit"]
+    text = print_function(walk)
+    assert "save n.0, @ret" in text
+    assert text.count("save") == 1
+    assert before.printed == ["324"]
+    assert static_run(program).printed == ["324"]
+
+
+def test_unchanged_parameters_follow_their_position_through_a_cycle() -> None:
+    # `m` is f's second parameter and g's first; `k` changes on the way.
+    program, before = compiled(
+        "func f(k: number, m: number) -> number { if k <= 0 then { 1 } else "
+        "{ (g(m, k) * 2 + k) % m } } "
+        "func g(m: number, k: number) -> number { (f(k - 1, m) + m) % 97 } "
+        "print(f(6, 1000));",
+        Options(memory_keeps_object=True),
+        "bank1",
+    )
+    f, g = program.functions["f"], program.functions["g"]
+    assert [p.hint for p in f.unchanged_params] == ["m"]
+    assert [p.hint for p in g.unchanged_params] == ["m"]
+    assert "save k.0, @ret" in print_function(f)
+    assert "save @ret" in print_function(g)
+    # g's `m` is dead after its last use, where naming would give its slot
+    # to another value: it must keep it, or the caller's `m` is overwritten.
+    assert before.printed == ["84"]
+    assert static_run(program).printed == ["84"]
+
+
+def test_swapped_parameters_are_still_saved() -> None:
+    program, before = compiled(
+        "func h(a: number, b: number, n: number) -> number { if n <= 0 then "
+        "{ a * 10 + b } else { h(b, a, n - 1) * 100 + a * 10 + b } } print(h(1, 2, 3));",
+        Options(memory_keeps_object=True),
+        "bank1",
+    )
+    h = program.functions["h"]
+    assert h.unchanged_params == []
+    assert "save a.0, b.1, @ret" in print_function(h)
+    assert static_run(program).printed == before.printed == ["21122112"]
+
+
 def test_non_recursive_calls_are_by_address_and_save_nothing() -> None:
     body = " ".join(f"print(x + {k});" for k in range(10))
     program, _ = compiled(f"func big(x: number) {{ {body} }} big(1); big(2); big(3);")
