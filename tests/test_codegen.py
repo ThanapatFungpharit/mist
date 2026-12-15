@@ -1,5 +1,6 @@
 """Code generation (CODEGEN.md)."""
 
+import math
 import re
 from collections import Counter
 from dataclasses import replace
@@ -196,6 +197,24 @@ FIB = (
     "func fib(n: number) -> number { if n < 2 then { n } else "
     "{ fib(n - 1) + fib(n - 2) } } print(fib(10));"
 )
+
+
+def test_floor_of_a_quotient_prints_what_idiv_does() -> None:
+    # floor(x / d) runs as one idiv where the quotient is finite, and keeps
+    # floor's 0 for a division by zero (OPTIMIZE.md O16). Literal output:
+    # the reference interpreter shares the lowering.
+    program = planned(
+        "let mut total = 0; for x in -300..301 do { "
+        "total += floor(x / 2) * 1000 + floor(x / -0.5); "
+        'if x == 300 then { print(floor(x / 0)); } } print(","); print(total);'
+    )
+    text = generate(program).text
+    assert "op idiv" in text
+    assert "op floor" in text
+    expected = sum(
+        math.floor(x / 2) * 1000 + math.floor(x / -0.5) for x in range(-300, 301)
+    )
+    assert "".join(emulated(program, text).printed) == f"0,{expected}"
 
 
 def test_fib_with_a_memory_stack() -> None:
