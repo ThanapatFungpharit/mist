@@ -460,9 +460,11 @@ def test_a_unit_parameter_costs_no_line() -> None:
     output = generate(planned(WORLD[10]))
     lines = output.text.splitlines()
     assert not any(x.startswith("set _v") and x.endswith("@unit") for x in lines)
-    # Without the copies tail duplication makes to save jumps (G10).
+    # Without the copies tail duplication makes to save jumps (G10). The
+    # last call returns past the jump over the `else` (G10, return addresses
+    # threaded), which then goes.
     plain = _generate(planned(WORLD[10]), False, False, post_duplicate=False)
-    assert plain.sizes[""] == 14
+    assert plain.sizes[""] == 13
 
 
 RELEASE_EXITS = [

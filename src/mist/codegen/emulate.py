@@ -14,6 +14,7 @@ import re
 from collections.abc import Iterator, Mapping, MutableMapping
 from typing import TypedDict, Unpack, override
 
+from mist.instructions import op
 from mist.ir.interp import Outcome, _num, evaluate, mlog_text, rand_stand_in
 from mist.ir.nodes import OpKind
 from mist.numbers import game_value
@@ -23,6 +24,12 @@ _NUMBER = re.compile(r"-?\d+(\.\d+)?")
 _BLOCK = re.compile(r"[a-z][a-zA-Z]*\d+")
 """A linked block's name. Generated variables start with ``_``."""
 _STRING_ESCAPES = {"n": "\n", '"': '"', "\\": "\\"}
+_UNARY = frozenset(
+    c.keyword
+    for c in vars(op).values()
+    if isinstance(c, type) and issubclass(c, op.UnaryOp) and c is not op.UnaryOp
+)
+"""The ``op``s that read one operand (``mist.instructions.op``)."""
 
 
 def _unescape(s: str) -> str:
@@ -149,7 +156,9 @@ class Emulator:
             case "op":
                 args = [v(x) for x in t[3:]]
                 kind = OpKind(t[1])
-                if kind == OpKind.BIT_NOT:
+                if t[1] in _UNARY:
+                    # A unary op's second operand is unused: it may only
+                    # declare a name (CODEGEN.md G16).
                     args = args[:1]
                 result = evaluate(kind, args)
                 if isinstance(result, bool):

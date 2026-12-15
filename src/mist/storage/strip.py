@@ -8,7 +8,7 @@ loop whose counter ``i`` steps by 1, the part stays the same for ``C`` (or
 part an invariant of an inner loop:
 
 ```text
-entry:  ... outer(i0, ...)       ; the one edge into the loop
+entry:  ... outer(i0, ...)       ; every edge into the loop
 outer(i', ...):   branch lessThan i', n ? chunk : exit(...)
 chunk:  part = shr i', s        ; idiv i', K
         off0 = and i', C - 1    ; mod i', K
@@ -31,7 +31,9 @@ passes ``i + 1``; and ``i`` has a range from 0 up, so truncation, ``shr``,
 ``part``, and ``and i, C - 1`` (or ``mod i, K``) is ``i - part · K``,
 which starts at ``off0`` and steps by 1 with ``i``. The loop must run at
 least ``MIN_TRIPS`` times by its counter's range, so the outer loop's
-instructions are paid back.
+instructions are paid back. The loop may have any number of edges in, as
+when an ``if`` with no ``else`` falls into it: each goes to the outer
+header with its own arguments.
 """
 
 from __future__ import annotations
@@ -113,18 +115,18 @@ def _split_one(f: Function, per_word: int, split: set[Block]) -> bool:
         shape = _shape(loop, dom)
         if shape is None:
             continue
-        i, n, entry = shape
+        i, n, entries = shape
         chunks = _candidates(loop, i, per_word)
         if chunks:
             best = max(chunks, key=lambda c: chunks[c])
-            _split(f, loop, i, n, entry, best)
+            _split(f, loop, i, n, entries, best)
             split.add(loop.header)
             return True
     return False
 
 
-def _shape(loop: Loop, dom: Dominators) -> tuple[Value, Operand, Edge] | None:
-    """The counter, its bound and the edge into a loop that can be split."""
+def _shape(loop: Loop, dom: Dominators) -> tuple[Value, Operand, list[Edge]] | None:
+    """The counter, its bound and the edges into a loop that can be split."""
     h = loop.header
     t = h.terminator
     if (
@@ -147,15 +149,16 @@ def _shape(loop: Loop, dom: Dominators) -> tuple[Value, Operand, Edge] | None:
         n in b.params or _defines(b, n) for b in loop.blocks
     ):
         return None
-    # The one edge into the loop, from a jump or either side of a branch.
+    # Every edge into the loop, from a jump or either side of a branch. A
+    # block that reaches the header twice is listed once among its preds.
     entries = [
         e
-        for p in dom.preds[h]
+        for p in dict.fromkeys(dom.preds[h])
         if p not in loop.blocks and p.terminator is not None
         for e in p.terminator.edges()
         if e.target is h
     ]
-    if len(entries) != 1:
+    if not entries:
         return None
     (latch,) = loop.latches
     back = latch.terminator
@@ -164,7 +167,7 @@ def _shape(loop: Loop, dom: Dominators) -> tuple[Value, Operand, Edge] | None:
     k = h.params.index(i)
     if not _is_increment(back.edge.args[k], i, loop):
         return None
-    return i, n, entries[0]
+    return i, n, entries
 
 
 def _defines(b: Block, v: Value) -> bool:
@@ -220,7 +223,7 @@ def _candidates(loop: Loop, i: Value, per_word: int) -> dict[_Chunk, int]:
 
 
 def _split(
-    f: Function, loop: Loop, i: Value, n: Operand, entry: Edge, c: _Chunk
+    f: Function, loop: Loop, i: Value, n: Operand, entries: list[Edge], c: _Chunk
 ) -> None:
     h = loop.header
     t = h.terminator
@@ -268,7 +271,8 @@ def _split(
     step = Value(NUMBER, "off", Range(1, c.size, integer))
     latch.instrs.append(Op(step, OpKind.ADD, [off, Const(1, NUMBER)]))
     back.edge.args.append(step)
-    entry.target = outer
+    for entry in entries:
+        entry.target = outer
 
     # Inside: the part and the offset of i are the chunk's.
     sub_in: dict[Value, Operand] = {}
