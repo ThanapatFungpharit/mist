@@ -2229,7 +2229,7 @@ def _generate(
         start = len(em.out)
         em.out.extend(declarations)
         counted("(declarations)", start)
-    from mist.codegen.post import optimize_mlog
+    from mist.codegen.post import Content, optimize_mlog
 
     _drop_dead_copies(em.out)
     estimate = optimize_mlog(
@@ -2239,6 +2239,12 @@ def _generate(
         duplicate=post_duplicate,
         keep={id(i) for i in declarations},
         use_format=_format_safe(program),
+        content=(
+            # The table and keyed names storage selection chose (STORAGE.md M5).
+            Content(program.storage.content, program.storage.declared)
+            if program.storage is not None
+            else None
+        ),
     )
     for name, begin, finish in counted_spans:
         start = next(k for k, i in enumerate(em.out) if i is begin)
