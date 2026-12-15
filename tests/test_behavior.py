@@ -30,6 +30,7 @@ PROGRAMS = [
     # Arithmetic, folding and null.
     "print(1 + 2 * 3); print(7 / 2); print(idiv(-7, 2)); print(-7 % 3);",
     "print(1 / 0); print(1 / 0 + 0); let z = 0; print(5 / z);",
+    "let mut x = -7; while x < 8 do { print(floor(x / 2)); print(floor(x / -0.5)); x += 3; } print(floor(x / 0));",
     "func f(x: number) -> number { x + 0 } print(f(1 / 0)); print(f(2));",
     "func f(x: number) -> number { (x - x) + x * 0 } print(f(1 / 0)); print(f(3));",
     "print(~6); print(5 & 3); print(1 << 4); print(-5 >> 1); print(2 ** 10);",
@@ -327,6 +328,12 @@ def test_optimization_keeps_behavior(source: str) -> None:
             "end",
         ),
         ("print(1 / 0); print(1 / 0 + 0);", ["null", "0"], "end"),
+        # floor of a null quotient is 0; idiv of the same operands is null.
+        (
+            "print(floor(1 / 0)); print(idiv(1, 0)); print(floor(-7 / 2));",
+            ["0", "null", "-4"],
+            "end",
+        ),
         (
             "print(~6); print(5 & 3); print(1 << 4); print(-5 >> 1);",
             ["-7", "1", "16", "-3"],

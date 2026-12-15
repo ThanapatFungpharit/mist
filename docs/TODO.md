@@ -62,12 +62,15 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [x] Common subexpression elimination.
 - [x] Copy propagation.
 - [x] Control-flow / jump simplification.
+- [x] A branch on one shifted bit tests a mask: `(w shr k) and 1 == true` as `(w and 2^k) != 0` (OPTIMIZE.md O9).
 - [x] Loop optimization and strength reduction.
+- [x] Loop-invariant motion of `slot`, `address` and `key`, and of loads through them, so a strip-mined packed loop reads each word once per chunk (OPTIMIZE.md O7, STORAGE.md §5.6).
 - [x] Load/store elimination, using borrow/aliasing information (§4.4).
 - [x] Dynamic-key reuse.
 - [x] Numeric range analysis.
 - [x] Operations on one small integer, and `match`es that only choose constants, as one `read` of a constant string (OPTIMIZE.md O15).
 - [x] Constant chains of `|`, `&` and `^` within `[-2⁵³, 2⁵³)`, in the IR and, on packed words, on the MLOG lines (OPTIMIZE.md O14, CODEGEN.md G10).
+- [x] `floor(x / d)` as one `idiv` when the quotient is surely finite (OPTIMIZE.md O16).
 
 ## 7. Storage Model (§5, §8.3)
 Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confirm in game.
