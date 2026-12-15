@@ -85,6 +85,7 @@ Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confir
 - [x] Cost model to choose a strategy per array (index range, element type, access pattern, init cost, read/write cost, capacity, total instructions).
 - [x] Arrays that never change as constant strings, read and bounds-checked in two instructions (STORAGE.md M8).
 - [x] Small arrays updated through a jump table (STORAGE.md M9).
+- [x] Strip-mine loops over spanned and packed arrays, entered by any number of edges (STORAGE.md §5.6).
 - [x] Keyed elements at a constant index as the variable itself (STORAGE.md §5.3).
 - [x] Confirm constant strings and `read @counter` in game, and that they survive the logic editor (STORAGE.md §8.8).
 - [x] Struct representation as one variable per field (IR.md I3, I4).

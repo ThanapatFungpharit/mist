@@ -1254,6 +1254,14 @@ STRIPPED = {
     "packed": "let mut a = [false; 600]; let mut c = 0; "
     "for i in 0..600 do { a[i] = i % 3 == 0; } "
     "for i in 7..590 do { if a[i] then { c += i; } } print(c);",
+    # Two edges into the loop: an `if` with no `else` falls into it, each
+    # edge with its own sum.
+    "two entries": "let mut a = [1; 200]; let mut s = 0; let c = " + T7 + "; "
+    "if c < 3 then { s = 1000; a[5] = 7; } "
+    "for i in 0..200 do { s += a[i]; } print(s);",
+    "two entries packed": "let mut a = [false; 600]; let c = " + T7 + "; "
+    "let mut n = 0; if c < 9 then { a[100] = true; n = 1; } "
+    "for i in 0..600 do { if a[i] then { n += i; } } print(n);",
 }
 
 
@@ -1262,7 +1270,7 @@ def test_strip_mining_keeps_behavior(name: str) -> None:
     from mist.ir.interp import run
 
     source = STRIPPED[name]
-    options = Options(pack=True) if name == "packed" else CELLS5
+    options = Options(pack=True) if "packed" in name else CELLS5
     expected = run(lower_source(source), mlog_print=True).printed
     for strip in (True, False):
         program = planned(source, replace(options, strip_mine=strip))
@@ -1274,13 +1282,14 @@ def test_strip_mining_keeps_behavior(name: str) -> None:
 @pytest.mark.parametrize(
     ("name", "split"),
     [("whole", True), ("nested", True), ("packed", True), ("short", True)]
+    + [("two entries", True), ("two entries packed", True)]
     + [("break", False), ("negative", False), ("step", False)],
 )
 def test_strip_mining_splits_only_counted_loops(name: str, split: bool) -> None:
     from mist.ir.nodes import Bank
 
     source = STRIPPED[name]
-    options = Options(pack=True) if name == "packed" else CELLS5
+    options = Options(pack=True) if "packed" in name else CELLS5
     program = planned(source, options)
     plain = planned(source, replace(options, strip_mine=False))
 
@@ -1288,7 +1297,7 @@ def test_strip_mining_splits_only_counted_loops(name: str, split: bool) -> None:
         return len(p.main.blocks)
 
     assert (blocks(program) > blocks(plain)) == split
-    if split and name != "packed":
+    if split and "packed" not in name:
         # No bank read is left inside the innermost loops.
         from mist.opt.dom import Dominators, loops
 
