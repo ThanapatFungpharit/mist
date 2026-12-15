@@ -900,7 +900,8 @@ def _candidates(view: _View, weights: dict[Label, float]) -> list[_Candidate]:
         closed = view.lines[seg[-1]].ends
         # Open: the copy jumps on to the line after the segment, as often
         # as the original fell through to it. Worth it only if some jump in
-        # the segment leaves it.
+        # the segment leaves it, or if it takes the line that reads a copy
+        # made right before the jump (``_consumer_segment``).
         if not closed and (
             seg[-1] + 1 >= len(view.pos)
             or not any(
@@ -908,10 +909,56 @@ def _candidates(view: _View, weights: dict[Label, float]) -> list[_Candidate]:
                 for m in seg
             )
         ):
+            consumer = _consumer_segment(view, n, start)
+            if consumer is not None:
+                found.append((weight_of[n], n, consumer, False))
             continue
         found.append((weight_of[n], n, seg, closed))
     found.sort(key=lambda x: (-x[0], x[1]))
     return found
+
+
+def _consumer_segment(view: _View, n: int, start: int) -> list[int] | None:
+    """The lines from ``start`` to the first that reads ``t``, when the
+    ``jump … always`` at line ``n`` comes right after ``set t x`` (an edge
+    copy into a join's block parameter) and that line is the last to read
+    this ``t``. Copied in place of the jump, the line reads ``x`` by copy
+    propagation and the ``set`` goes; once no jump is left to the join, the
+    predecessor that falls into it loses its copy the same way (CODEGEN.md
+    G10). The copy runs the same lines as the jump did, so it never runs
+    more. ``None`` when that doesn't hold."""
+    if n == 0 or view.leader[n]:
+        return None
+    copy = view.lines[n - 1]
+    if (
+        copy.kind != "set"
+        or copy.dest is None
+        or not _TEMP.fullmatch(copy.dest)
+        or not (_constant(copy.toks[2]) or _is_var(copy.toks[2]))
+        or copy.toks[2] == copy.dest
+    ):
+        return None
+    copied, source = copy.dest, copy.toks[2]
+    seg: list[int] = []
+    for m in range(start, min(start + DUPLICATE_MAX, len(view.pos) - 1)):
+        line = view.lines[m]
+        seg.append(m)
+        if copied in line.uses:
+            if line.ends or line.targets or _replace(line, {copied: source}) is None:
+                return None
+            # The last read of this copy: dead past the line, or written by it.
+            if copied in view.live_out()[m] and copied not in line.writes():
+                return None
+            return None if m == n else seg
+        if (
+            line.ends
+            or line.targets
+            or type(line.i) in _JUMP_TYPES
+            or copied in line.writes()
+            or source in line.writes()
+        ):
+            return None
+    return None
 
 
 def _fill(order: list[_Candidate], room: int) -> tuple[_Candidate, ...]:

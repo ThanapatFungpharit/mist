@@ -924,6 +924,61 @@ def test_a_long_or_effectful_loop_test_is_copied_too() -> None:
     assert counts["op rand"] == counts["print _v0"] + 1
 
 
+# A join whose first line is the one reader of its block parameter, before
+# a long straight run that no jump leaves (so no copy of 12 lines is made).
+JOIN_CONSUMER = """
+let mut s = 0;
+let mut t = 0;
+let mut i = floor(@time % 1);
+while i < 30 do {
+    let v = if i % 3 == 0 then { 7 } else { i };
+    s += v * i;
+    t = (t + s % 7 + abs(t - s) + floor(t / 3) + ceil(s / 5) + max(s, t)) % 1000;
+    s = (s + t % 13 + min(s, t) + floor(s / 7) + ceil(t / 9) + abs(s - t * 2)) % 9973;
+    i += 1;
+}
+print(s); print(" "); print(t);
+"""
+
+
+def test_a_joins_one_reader_of_its_parameter_moves_into_each_predecessor() -> None:
+    # G10: the line that reads the edge copy is copied in place of the jump
+    # to the join, and reads the copied value; the copies go on both edges.
+    program = planned(JOIN_CONSUMER)
+    text = generate(program).text
+    lines = text.splitlines()
+    mod = next(
+        n for n, x in enumerate(lines) if re.fullmatch(r"op mod _v\d+ _v\d+ 3", x)
+    )
+    i = lines[mod].split()[3]
+    arms = lines[mod + 1 : mod + 5]
+    assert arms[0].startswith("jump ") and arms[0].endswith(" 0")
+    assert re.fullmatch(rf"op mul (_v\d+) {i} {i}", arms[1])
+    assert arms[2].endswith(" always")
+    assert re.fullmatch(rf"op mul (_v\d+) 7 {i}", arms[3])
+    assert not any(x.startswith("set ") and x.endswith(" 7") for x in lines)
+    printed = "".join(emulated(program, text).printed)
+    assert printed == "".join(run(lower_source(JOIN_CONSUMER)).printed)
+    assert printed == "5718 998"
+    # No edge copy is left to run in the loop: only the first sets run.
+    counts = executed_lines(program, text)
+    assert all(n == 1 for k, n in counts.items() if k.startswith("set "))
+
+
+def test_a_parameter_read_again_later_keeps_its_edge_copy() -> None:
+    # The value is read past the copied line: its copy would stay, so no
+    # line is copied for it.
+    source = JOIN_CONSUMER.replace("s += v * i;", "s += v * i; t += v;")
+    program = planned(source)
+    text = generate(program).text
+    lines = text.splitlines()
+    assert any(re.fullmatch(r"set _v\d+ 7", x) for x in lines)
+    assert not any(re.fullmatch(r"op mul _v\d+ 7 _v\d+", x) for x in lines)
+    assert "".join(emulated(program, text).printed) == "".join(
+        run(lower_source(source)).printed
+    )
+
+
 def test_loop_tests_at_the_bottom_give_way_to_the_limit() -> None:
     from mist.codegen.emit import _generate
 
