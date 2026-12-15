@@ -13,9 +13,10 @@ indices name the same element even when neither dominates the other.
   summary, O6) forgets it. Where control flow joins, an element stays known
   only with the same value on every incoming path. A ``load`` of a known
   element is replaced by its value.
-- **Dead stores.** Within a block, a ``store`` overwritten by a later one to
-  the same element, with nothing in between that could read the element, is
-  removed.
+- **Dead stores.** A backward data flow finds the ``store``s whose element,
+  on every path from them, is written again, or is in an array of the
+  function's own that the function's end discards, before anything could
+  read it; they are removed.
 - **Dead arrays.** An array that is never read, copied from, passed to a
   call or returned, and isn't a parameter, has its stores removed.
 - **Unread elements.** An array of the function's own, read only at
@@ -56,6 +57,7 @@ from mist.ir.nodes import (
     Const,
     CopyArray,
     Elem,
+    ElemRefType,
     Function,
     Instr,
     Jump,
@@ -277,34 +279,226 @@ def _entry(b: Block, f: Function, dom: Dominators, out: dict[Block, State]) -> S
     return _meet(known) if known else State()
 
 
+class _Overwritten:
+    """What a backward walk knows at a point: elements that, on every path
+    from it, are written before anything could read them (see ``_dead_stores``).
+    ``keys`` names single elements, by array; every element of an array in
+    ``arrays`` is overwritten, or the function ends while it is still the
+    function's own."""
+
+    __slots__ = ("arrays", "keys")
+
+    def __init__(self, keys: dict[Array, set[Key]], arrays: set[Array]):
+        self.keys = keys
+        self.arrays = arrays
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return (
+            isinstance(other, _Overwritten)
+            and self.arrays == other.arrays
+            and self.keys == other.keys
+        )
+
+    def copy(self) -> _Overwritten:
+        return _Overwritten(
+            {a: set(ks) for a, ks in self.keys.items()}, set(self.arrays)
+        )
+
+    def covers(self, k: Key) -> bool:
+        return k[0] in self.arrays or k in self.keys.get(k[0], ())
+
+    def write(self, k: Key) -> None:
+        if k[0] not in self.arrays:
+            self.keys.setdefault(k[0], set()).add(k)
+
+    def read(self, k: Key) -> None:
+        """Something may read the element ``k`` names."""
+        self.arrays.discard(k[0])
+        same_array = self.keys.get(k[0])
+        if not same_array:
+            return
+        if _exact(k):
+            same_array.discard(k)
+            aliasing = [o for o in same_array if not _exact(o) and may_alias(o, k)]
+        else:
+            aliasing = [o for o in same_array if may_alias(o, k)]
+        same_array.difference_update(aliasing)
+        if not same_array:
+            del self.keys[k[0]]
+
+    def read_array(self, a: Array) -> None:
+        self.arrays.discard(a)
+        self.keys.pop(a, None)
+
+    def clear(self) -> None:
+        self.arrays.clear()
+        self.keys.clear()
+
+    def redefine(self, defined: set[Value]) -> None:
+        """Passing the definitions of ``defined`` backward: an index among
+        them may hold another value after them, so its keys say nothing."""
+        for a in list(self.keys):
+            stale = [k for k in self.keys[a] if any(x in defined for x in k[1])]
+            self.keys[a].difference_update(stale)
+            if not self.keys[a]:
+                del self.keys[a]
+
+
+def _meet_overwritten(facts: list[_Overwritten]) -> _Overwritten:
+    first, *rest = facts
+    if not rest:
+        return first.copy()
+    arrays = set(first.arrays)
+    for fact in rest:
+        arrays &= fact.arrays
+    keys: dict[Array, set[Key]] = {}
+    for a in {a for fact in facts for a in fact.keys} - arrays:
+        # A fact without all of ``a`` names each common key of ``a`` itself.
+        narrowest = next(fact for fact in facts if a not in fact.arrays)
+        common = {
+            k
+            for k in narrowest.keys.get(a, ())
+            if all(fact.covers(k) for fact in facts)
+        }
+        if common:
+            keys[a] = common
+    return _Overwritten(keys, arrays)
+
+
 def _dead_stores(f: Function, elements: _Elements) -> bool:
-    changed = False
+    """Remove the stores whose element, on every path from them, is written
+    again before anything could read it (OPTIMIZE.md O5).
+
+    A backward data flow, the greatest fixed point over the stored elements:
+    a ``store`` to a known element makes it overwritten; a ``load`` that may
+    alias, a ``copy_array`` from the array, a call given the array, or any
+    other use of an element reference makes it read. A whole-array
+    ``copy_array`` into an array overwrites all of it. Where the function
+    ends, an array of its own (not a parameter, and not returned there) is
+    gone: the next run initializes it again, so all of it counts as
+    overwritten. Keys name indices by SSA values, and a value defined in a
+    loop holds another number on the next iteration, so the walk forgets a
+    key when it passes the definition of one of its indices (a block
+    parameter, at the start of its block): from a store to the next store
+    of the same key, no index changes."""
+    array_of: dict[Value, Array] = {}
+    stored: dict[Array, set[Key]] = {}
+    every_array: set[Array] = {p for p in f.params if isinstance(p, Array)}
     for b in f.blocks:
-        overwritten: set[Key] = set()
-        kept: list[Instr] = []
+        for i in b.instrs:
+            match i:
+                case Elem(dest=d, array=a):
+                    array_of[d] = a
+                    every_array.add(a)
+                case CopyArray(dest=d, src=s):
+                    every_array.update((d, s))
+                case Call(args=args, dests=dests):
+                    every_array.update(
+                        a for a in [*args, *dests] if isinstance(a, Array)
+                    )
+    for b in f.blocks:
+        for i in b.instrs:
+            if isinstance(i, Store):
+                k = elements.key(i.elem)
+                if k is not None:
+                    stored.setdefault(k[0], set()).add(k)
+    if not stored:
+        return False
+    index_values = {
+        x for ks in stored.values() for k in ks for x in k[1] if isinstance(x, Value)
+    }
+
+    def redefine(fact: _Overwritten, defined: list[Value]) -> None:
+        stale = index_values.intersection(defined)
+        if stale:
+            fact.redefine(stale)
+
+    own = every_array - {p for p in f.params if isinstance(p, Array)}
+
+    def use(fact: _Overwritten, operands: list[Operand]) -> None:
+        for u in operands:
+            if isinstance(u, Value) and isinstance(u.type, ElemRefType):
+                a = array_of.get(u)
+                if a is None:
+                    fact.clear()
+                else:
+                    fact.read_array(a)
+
+    def walk(b: Block, fact: _Overwritten, dead: set[int] | None = None) -> None:
         for i in reversed(b.instrs):
             match i:
-                case Store(elem=e):
+                case Store(elem=e, value=v):
                     k = elements.key(e)
-                    if k is not None and k in overwritten:
-                        changed = True
-                        continue
-                    if k is not None:
-                        overwritten.add(k)
+                    if k is not None and fact.covers(k):
+                        if dead is not None:
+                            dead.add(id(i))
+                    elif k is not None:
+                        fact.write(k)
+                    use(fact, [v])
                 case Load(elem=e):
                     k = elements.key(e)
-                    if k is None:
-                        overwritten.clear()
+                    if k is not None:
+                        fact.read(k)
+                    elif e in array_of:
+                        fact.read_array(array_of[e])
                     else:
-                        overwritten = {o for o in overwritten if not may_alias(o, k)}
-                case CopyArray(src=s):
-                    overwritten = {o for o in overwritten if o[0] is not s}
-                case Call(args=args):
-                    passed = {a for a in args if isinstance(a, Array)}
-                    overwritten = {o for o in overwritten if o[0] not in passed}
-            kept.append(i)
-        b.instrs = kept[::-1]
-    return changed
+                        fact.clear()
+                case CopyArray(dest=d, src=s, dest_indices=dest_indices):
+                    if not dest_indices:
+                        fact.read_array(d)
+                        fact.arrays.add(d)
+                    fact.read_array(s)
+                    use(fact, i.uses())
+                case Call(args=args, dests=dests):
+                    for a in [*args, *dests]:
+                        if isinstance(a, Array):
+                            fact.read_array(a)
+                    use(fact, i.uses())
+                case _:
+                    use(fact, i.uses())
+            redefine(fact, i.defs())
+        redefine(fact, b.params)
+
+    def out(b: Block) -> _Overwritten:
+        t = b.terminator
+        assert t is not None
+        successors = b.successors()
+        if successors:
+            fact = _meet_overwritten([entry[s] for s in successors])
+        else:
+            returned = (
+                {v for v in t.values if isinstance(v, Array)}
+                if isinstance(t, Return)
+                else set()
+            )
+            fact = _Overwritten({}, own - returned)
+        use(fact, t.uses())
+        return fact
+
+    # The greatest fixed point: a cycle that reads nothing keeps every fact.
+    top = _Overwritten({}, every_array)
+    entry = {b: top.copy() for b in f.blocks}
+    order = list(reversed(Dominators(f).rpo))
+    reachable = set(order)
+    order += [b for b in f.blocks if b not in reachable]
+    changed = True
+    while changed:
+        changed = False
+        for b in order:
+            fact = out(b)
+            walk(b, fact)
+            if fact != entry[b]:
+                entry[b] = fact
+                changed = True
+    dead: set[int] = set()
+    for b in f.blocks:
+        walk(b, out(b), dead)
+    if not dead:
+        return False
+    for b in f.blocks:
+        b.instrs = [i for i in b.instrs if id(i) not in dead]
+    return True
 
 
 def _dead_arrays(f: Function) -> bool:

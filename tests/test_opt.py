@@ -861,3 +861,131 @@ def test_dead_array_stores_are_removed(source: str, most: int) -> None:
 )
 def test_array_stores_that_may_be_read_stay(source: str) -> None:
     _same_behavior(source)
+
+
+# Dead stores across blocks (O5): a store is removed when, on every path from
+# it, its element is written again, or the function's own array is gone,
+# before anything could read it. Only ``lse`` runs, so the functions keep
+# their parameters and branches, and the printed output is asserted as is.
+
+
+def _lse_only(source: str, function: str) -> tuple[list[str], int, int]:
+    """Run ``lse`` alone on every function of ``source``: the output it
+    prints, and the stores in ``function`` before and after."""
+    from mist.ir.interp import run
+    from mist.ir.nodes import Store
+    from mist.opt.lse import lse
+
+    program = lower_source(source)
+    before = run(program).printed
+
+    def stores() -> int:
+        f = program.functions[function]
+        return sum(isinstance(i, Store) for b in f.blocks for i in b.instrs)
+
+    initially = stores()
+    for f in [program.main, *program.functions.values()]:
+        lse(f)
+    verify(program)
+    after = run(program).printed
+    assert after == before
+    return after, initially, stores()
+
+
+CALLS = "for k in 0..4 do { print(f(k)); }"
+
+
+@pytest.mark.parametrize(
+    ("source", "printed", "removed"),
+    [
+        # Both arms of the branch store a[0] again: the initial 0 and the 1
+        # go.
+        (
+            "func f(t: number) -> number { let mut a = [0; 3]; a[0] = 1; "
+            "if t > 1 then { a[0] = t; } else { a[0] = 2 * t; } "
+            "return a[0] + a[floor(t % 3)]; } " + CALLS,
+            ["0", "2", "2", "6"],
+            2,
+        ),
+        # Overwritten after the join, past a block that doesn't touch it.
+        (
+            "func f(t: number) -> number { let mut a = [0; 3]; let mut s = 0; "
+            "a[1] = t; if t > 1 then { s = 10; } a[1] = s + t; "
+            "return a[1] + a[floor(t % 3)]; } " + CALLS,
+            ["0", "2", "12", "13"],
+            2,
+        ),
+        # Overwritten on one path; on the other the function returns, and
+        # its own array is gone.
+        (
+            "func f(t: number) -> number { let mut a = [0; 3]; a[0] = 1; "
+            "if t > 1 then { a[0] = t; return a[0] + a[floor(t % 3)]; } "
+            "return t; } " + CALLS,
+            ["0", "1", "2", "6"],
+            2,
+        ),
+    ],
+)
+def test_dead_stores_across_blocks_are_removed(
+    source: str, printed: list[str], removed: int
+) -> None:
+    after, initially, left = _lse_only(source, "f")
+    assert after == printed
+    assert initially - left == removed
+
+
+@pytest.mark.parametrize(
+    ("source", "printed", "removed"),
+    [
+        # Only one arm stores a[0] again: the 1 is read on the other path.
+        (
+            "func f(t: number) -> number { let mut a = [0; 3]; a[0] = 1; "
+            "if t > 1 then { a[0] = t; } return a[0] + a[floor(t % 3)]; } " + CALLS,
+            ["2", "1", "2", "6"],
+            1,
+        ),
+        # Read in between, on one path (at a run-time index, so that the
+        # load isn't forwarded).
+        (
+            "func f(t: number) -> number { let mut a = [0; 3]; let mut s = 0; "
+            "a[0] = t; if t > 1 then { s = a[floor(t % 2)]; } a[0] = 5; "
+            "return s + a[floor(t % 3)]; } " + CALLS,
+            ["5", "0", "2", "5"],
+            1,
+        ),
+        # A parameter: the caller sees the last store, copied out.
+        (
+            "func g(a: &mut Array<number, 3>, t: number) { a[0] = t; "
+            "if t > 1 then { a[0] = 2 * t; } } "
+            "func f(t: number) -> number { let mut a = [0; 3]; g(&mut a, t); "
+            "return a[0]; } " + CALLS,
+            ["0", "1", "4", "6"],
+            0,
+        ),
+        # Returned: the caller reads it.
+        (
+            "func h(t: number) -> Array<number, 3> { let mut a = [0; 3]; "
+            "a[1] = t; if t > 1 then { a[2] = t; } return a; } "
+            "func f(t: number) -> number { let a = h(t); return a[1] + a[2]; } "
+            + CALLS,
+            ["0", "1", "4", "6"],
+            0,
+        ),
+        # Stored on every iteration, but the last one's is read after the
+        # loop; a store of the same index on the next iteration is another
+        # element, a[i] holding the next number.
+        (
+            "func f(t: number) -> number { let mut a = [0; 5]; "
+            "for i in 0..t do { a[i] = i + 1; a[0] = i; } "
+            "return a[0] + a[1] + a[2] + a[3]; } " + CALLS,
+            ["0", "0", "3", "7"],
+            1,  # a[4]'s initial 0: no load reads it
+        ),
+    ],
+)
+def test_stores_that_may_be_read_across_blocks_stay(
+    source: str, printed: list[str], removed: int
+) -> None:
+    after, initially, left = _lse_only(source, "f")
+    assert after == printed
+    assert initially - left <= removed
