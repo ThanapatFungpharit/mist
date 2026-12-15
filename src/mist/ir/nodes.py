@@ -241,6 +241,13 @@ class OpKind(StrEnum):
     NOT = "lnot"
     """Logical negation of a ``bool``. MLOG has no such ``op``; code
     generation chooses its encoding (I2)."""
+    AND = "land"
+    """Logical conjunction of two ``bool``s: MLOG's ``op land`` (I2,
+    OPTIMIZE.md O18)."""
+    OR = "lor"
+    """Logical disjunction of two ``bool``s. MLOG has no such ``op``; on the
+    encoded booleans 1 and 0 it is the bitwise ``op or`` (I2, OPTIMIZE.md
+    O18)."""
     # Math functions (SEMANTICS.md S18): MLOG's `op` of the same name.
     # Angles are in degrees, as in MLOG.
     MIN = "min"
