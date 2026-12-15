@@ -437,7 +437,13 @@ def test_the_sieve_reads_its_first_words_by_name() -> None:
     program, output = compile_program(source)
     text = output.text
     lines = text.splitlines()
-    assert "op or graphite-press graphite-press 16" in lines
+    # The stores into the word go by name. Constant bitwise steps chain
+    # (OPTIMIZE.md O14), so 4 (bit 16) may be set together with others.
+    assert any(
+        line.startswith("op or graphite-press graphite-press ")
+        and int(line.split(" ")[4]) & 16
+        for line in lines
+    )
     assert not any(
         line.startswith("lookup") and line.split(" ")[3].isdigit() for line in lines
     )
