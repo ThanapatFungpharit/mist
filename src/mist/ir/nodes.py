@@ -779,6 +779,10 @@ class Function:
     """Marked ``inline`` in the source: always inlined (CALLS.md C2)."""
     strategy: str | None = None
     """Set by call planning: ``"address"`` or ``"stack"`` (CALLS.md C4)."""
+    unchanged_params: list[Value] = field(default_factory=list)
+    """Set by call planning: the scalar parameters that every call in the
+    function's cycle passes on unchanged, so they are never saved, and whose
+    variables naming keeps for them alone (CALLS.md C9)."""
 
     @property
     def entry(self) -> Block:
