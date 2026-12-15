@@ -1170,6 +1170,9 @@ class _Emitter:
                 self.emit(_OPS["equal"](dest, a[0], 0))
             case OpKind.BIT_NOT:
                 self.emit(_OPS["not"](dest, a[0]))
+            case OpKind.OR:
+                # Booleans are 1 or 0 (IR.md I2): `or` of the bits.
+                self.emit(_OPS["or"](dest, a[0], a[1]))
             case _ if len(a) == 1:
                 self.emit(_OPS[kind.value](dest, a[0]))
             case _:

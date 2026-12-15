@@ -179,9 +179,12 @@ def color(f: Function) -> dict[Value, int]:
         if isinstance(p, Value) and _named(p):
             slot[p] = _lowest(taken, [])
             taken.add(slot[p])
+    # A parameter that keeps its value across recursion has no save, so no
+    # other value may take its slot (CALLS.md C9).
+    reserved = {slot[p] for p in f.unchanged_params if p in slot}
 
     for b in dom.preorder():
-        taken = {slot[v] for v in live.live_in[b] if v in slot}
+        taken = {slot[v] for v in live.live_in[b] if v in slot} | reserved
         if b is f.entry:
             taken |= {slot[p] for p in f.params if isinstance(p, Value) and _named(p)}
         # Parameters whose preferred slot is free take it first, so that
@@ -204,7 +207,7 @@ def color(f: Function) -> dict[Value, int]:
             defs = [d for d in i.defs() if _named(d)]
             if not defs:
                 continue
-            held = {slot[v] for v in after if v in slot and v not in defs}
+            held = {slot[v] for v in after if v in slot and v not in defs} | reserved
             if isinstance(i, Mindustry) and i.name == "Unit.within":
                 # Its result is set to 0 before the operands are read
                 # (MINDUSTRY.md §5.4): it can't share a name with one.

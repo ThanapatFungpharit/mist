@@ -64,11 +64,13 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [x] Control-flow / jump simplification.
 - [x] A branch on one shifted bit tests a mask: `(w shr k) and 1 == true` as `(w and 2^k) != 0` (OPTIMIZE.md O9).
 - [x] Loop optimization and strength reduction.
-- [x] Load/store elimination, using borrow/aliasing information (§4.4).
+- [x] Loop-invariant motion of `slot`, `address` and `key`, and of loads through them, so a strip-mined packed loop reads each word once per chunk (OPTIMIZE.md O7, STORAGE.md §5.6).
+- [x] Load/store elimination, using borrow/aliasing information (§4.4), with dead stores found across blocks (OPTIMIZE.md O5).
 - [x] Dynamic-key reuse.
 - [x] Numeric range analysis.
 - [x] Operations on one small integer, and `match`es that only choose constants, as one `read` of a constant string (OPTIMIZE.md O15).
 - [x] `floor(x / d)` as one `idiv` when the quotient is surely finite (OPTIMIZE.md O16).
+- [x] `and` and `or` of two `bool` values as one `land` or `lor` where the result is stored, not tested (OPTIMIZE.md O18).
 
 ## 7. Storage Model (§5, §8.3)
 Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confirm in game.
@@ -88,7 +90,9 @@ Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confir
 - [x] Cost model to choose a strategy per array (index range, element type, access pattern, init cost, read/write cost, capacity, total instructions).
 - [x] Arrays that never change as constant strings, read and bounds-checked in two instructions (STORAGE.md M8).
 - [x] Small arrays updated through a jump table (STORAGE.md M9).
+- [x] Strip-mine loops over spanned and packed arrays, entered by any number of edges (STORAGE.md §5.6).
 - [x] Keyed elements at a constant index as the variable itself (STORAGE.md §5.3).
+- [x] Packed words set whole when an initialization and the constant stores after it set every bit, even through element references GVN shared (STORAGE.md §5.5).
 - [x] Confirm constant strings and `read @counter` in game, and that they survive the logic editor (STORAGE.md §8.8).
 - [x] Struct representation as one variable per field (IR.md I3, I4).
 - [x] Arrays local to recursive functions, saved whole on the stack around re-entering calls (CALLS.md §6).
@@ -102,6 +106,7 @@ Spec: [CALLS.md](CALLS.md).
 - [x] Tail calls: forward the caller's return address (CODEGEN.md §4.1).
 - [x] Copy-in / copy-out for `&T` / `&mut T` parameters; reuse the computed key for dynamically keyed elements (IR.md I6, STORAGE.md M2).
 - [x] Stack strategy for recursive functions: push/pop only live values; recursive tail calls become loops.
+- [x] Don't save parameters that every call in the cycle passes on unchanged (CALLS.md C9).
 - [x] Stack storage: memory block via `--stack <block>`, else dynamically keyed variables.
 - [x] Error naming the recursive functions when a stack is needed but no storage is available.
 - [x] Overflow check with `stop` unless depth is provably bounded (CALLS.md §6: a decreasing parameter guarded from below).
