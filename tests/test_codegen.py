@@ -12,13 +12,14 @@ from test_ir import VALID
 from test_storage import CONFIGS
 
 from mist.calls import plan_calls, prepare_calls
-from mist.codegen import LIMIT, CodegenError, Output, emulate
+from mist.codegen import LIMIT, CodegenError, Output, emulate, post
 from mist.codegen import generate as generate_mlog
-from mist.codegen.emit import _Emitter
+from mist.codegen.emit import SetLabel, _Emitter, _generate
 from mist.codegen.emulate import Emulator, EmulatorOptions
 from mist.compiler import CompileOptions, compile_source
 from mist.instructions import flow
 from mist.instructions.operands import Label, Var
+from mist.instructions.set.instructions import Set
 from mist.ir import lower_source
 from mist.ir.interp import Outcome, run
 from mist.ir.nodes import Array, Block, Mindustry, Program, Symbol
@@ -421,6 +422,125 @@ def test_a_loop_at_line_0_keeps_the_final_end() -> None:
     assert lines[-2].startswith("jump 0 ")
     assert lines[-1] == "end"
     assert not output.restarts_at_zero
+
+
+CALLED = "func f(k: number, x: number) { for j in 0..k do { print(x * j); } } "
+"""A function called often enough not to be inlined (CALLS.md C2)."""
+
+
+def test_a_call_returns_past_a_jump() -> None:
+    """The call in each arm returns to the join itself, not to a jump to it
+    (CODEGEN.md G10). Tail duplication, which could copy the join into the
+    arm in place of the jump, is left out."""
+    program = planned(
+        CALLED + "let n = 3 + @tick; f(2, n); "
+        "if n > 3 then { f(3, 1); } else { f(4, 2); } print(n);"
+    )
+    text = _generate(program, False, False, post_duplicate=False).text
+    lines = text.splitlines()
+    addresses = [int(m) for m in re.findall(r"^set _ret\d+ (\d+)$", text, re.MULTILINE)]
+    assert len(addresses) == 3
+    for n in addresses:
+        assert not re.fullmatch(r"jump \d+ always", lines[n])
+    assert "".join(emulated(program, text).printed) == "040124"
+
+
+def test_a_parameter_that_still_holds_its_argument_is_not_set_again() -> None:
+    """``k = 2`` for three calls in a row is set once: ``f`` writes ``k``
+    nowhere (CODEGEN.md G10). Tail duplication, which could copy ``f`` into
+    each call with ``k`` known, is left out."""
+    program = planned(
+        CALLED + "let n = 3 + @tick; f(2, n); f(2, n + 1); f(2, 7); print(n);"
+    )
+    text = _generate(program, False, False, post_duplicate=False).text
+    assert len(re.findall(r"^set _v\d+ 2$", text, re.MULTILINE)) == 1
+    assert "".join(emulated(program, text).printed) == "0405074"
+
+
+def test_a_value_kept_across_a_call_still_reaches_copies_of_the_function() -> None:
+    """Across calls, a ``set`` goes only after tail duplication: ``k = 9``
+    before the last call is what folds the copy of ``f`` made there, whose
+    bounds check then always stops (CODEGEN.md G10)."""
+    program = planned(
+        "func f(a: &Array<number, 4>, n: number, k: number) -> number "
+        "{ let mut s = 0; for i in 0..n do { s += a[k] + n * n; } s } "
+        "let a = [1, 2, 3, 4]; print(f(&a, 3, 2)); print(f(&a, 0, 9)); "
+        "print(f(&a, 2, 9));"
+    )
+    text = generate(program).text
+    got = emulated(program, text)
+    assert ("".join(got.printed), got.ending) == ("360", "stop")
+    assert sum(executed_lines(program, text).values()) == 18
+
+
+def _two_calls(body: list[post.Item]) -> list[post.Item]:
+    """``k = 2`` before each of two calls of a function made of ``body``."""
+    f, back, again = Label("_lf"), Label("_lback"), Label("_lagain")
+    k, ret = Var("_v1"), Var("_ret0")
+    return [
+        Set(k, 2),
+        SetLabel(ret, back),
+        flow.Always(f),
+        flow.LabelDef(back),
+        Set(k, 2),
+        SetLabel(ret, again),
+        flow.Always(f),
+        flow.LabelDef(again),
+        post.Raw(["print", "_v1"]),
+        flow.End(),
+        flow.LabelDef(f),
+        *body,
+        post.Raw(["set", "@counter", "_ret0"]),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("body", "sets"),
+    [
+        ([post.Raw(["print", "_v1"])], 1),
+        ([post.Raw(["op", "add", "_v1", "_v1", "1"])], 2),
+        ([post.Raw(["sensor", "_v1", "@unit", "@x"])], 2),
+    ],
+)
+def test_a_frame_value_is_kept_across_a_call_that_doesnt_write_it(
+    body: list[post.Item], sets: int
+) -> None:
+    items = _two_calls(body)
+    post._redundant_sets(post._View(items), across_calls=True)
+    kept = [i for i in items if isinstance(i, Set) and i.to_mlog() == "set _v1 2"]
+    assert len(kept) == sets
+
+
+def test_a_frame_value_is_forgotten_where_a_jump_enters() -> None:
+    items = _two_calls([post.Raw(["print", "_v1"])])
+    # A jump to the first call's return address, which ``k`` may reach
+    # holding anything.
+    items.insert(0, flow.NotEqual(Label("_lback"), Var("_v9"), 0))
+    assert not post._redundant_sets(post._View(items), across_calls=True)
+
+
+def test_a_return_address_threads_through_jumps_but_not_past_the_end() -> None:
+    f, back, join, past = (
+        Label("_lf"),
+        Label("_lback"),
+        Label("_ljoin"),
+        Label("_lpast"),
+    )
+    ret = Var("_ret0")
+    items: list[post.Item] = [
+        SetLabel(ret, back),
+        flow.Always(f),
+        flow.LabelDef(back),
+        flow.Always(join),
+        flow.LabelDef(join),
+        flow.Always(past),
+        flow.LabelDef(f),
+        post.Raw(["set", "@counter", "_ret0"]),
+        flow.LabelDef(past),
+    ]
+    assert post._thread_returns(post._View(items))
+    first = items[0]
+    assert isinstance(first, SetLabel) and first.label == join
 
 
 def test_uncalled_functions_emit_nothing() -> None:

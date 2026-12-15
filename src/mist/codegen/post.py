@@ -14,6 +14,11 @@ instructions on any path:
 - **Dead lines**: a ``set`` or ``op`` to a generated variable that no path
   reads before it is written again. Liveness follows every jump; a line
   that writes ``@counter`` may go anywhere.
+- **Return addresses**: a call whose return address is a ``jump … always``
+  returns to that jump's target (``_thread_returns``).
+- **Values kept**: ``set X v`` where ``X`` already holds ``v`` goes, known
+  along a straight run and, once tail duplication is done, across a call
+  that doesn't write ``X`` (``_redundant_sets``).
 - **Jumps**: a jump to a ``jump … always`` goes to its target; a jump to
   the next line is left out; ``jump A if c`` over a ``jump B always`` right
   before ``A`` becomes ``jump B if not c``.
@@ -738,6 +743,170 @@ def _jumps(view: _View) -> bool:
     return changed
 
 
+def _thread_returns(view: _View) -> bool:
+    """A return address (``SetLabel``, ``PushLabel``) whose line is a
+    ``jump … always`` becomes that jump's target, as a jump's would: the
+    call then returns past the jump, which it ran on every return
+    (CODEGEN.md G10). Not through a jump past the end, to line 0 (G8)."""
+    from mist.codegen.emit import PushLabel, SetLabel
+
+    size = len(view.pos)
+    changed = False
+    for n, line in enumerate(view.lines):
+        if not (line.is_set_label or line.pushes_label) or line.label is None:
+            continue
+        address = line.label
+        seen = {address}
+        while True:
+            at = view.at.get(address)
+            if at is None or at >= size:
+                break
+            jump = view.lines[at]
+            if not jump.is_always or jump.label is None or jump.label in seen:
+                break
+            if view.at.get(jump.label, size) >= size:
+                break
+            seen.add(jump.label)
+            address = jump.label
+        if address == line.label:
+            continue
+        i = line.i
+        if isinstance(i, SetLabel):
+            view.replace(n, SetLabel(i.dest, address))
+        else:
+            assert isinstance(i, PushLabel)
+            view.replace(n, PushLabel(address, i.target, i.address))
+        changed = True
+    return changed
+
+
+def _redundant_sets(view: _View, across_calls: bool = False) -> bool:
+    """``set X v`` where ``X``, a generated variable, already holds ``v``, a
+    constant or a generated variable: it goes. What each variable holds is
+    known along a straight run of lines and, with ``across_calls``, across
+    a call that returns to the line after its jump, where nothing but that
+    return enters: what the called function writes, and every function it
+    calls, is forgotten there, the rest kept. So a parameter set to the
+    same constant for two calls in a row is set once, when the function
+    doesn't write it (CODEGEN.md G10).
+
+    Across calls only once tail duplication is done (``optimize_mlog``):
+    the second ``set`` is what copy propagation, which stops at the return
+    address, takes the value from into a copy of the function made after
+    the call."""
+    lines = view.lines
+    items = view.items
+    after_call = _call_returns(view) if across_calls else {}
+    known: dict[str, str] = {}
+    carried: dict[int, dict[str, str]] = {}
+    written_by: dict[int, set[str]] = {}
+    changed = False
+    for n, line in enumerate(lines):
+        if view.leader[n]:
+            known = carried.pop(n, {})
+        dest = line.dest
+        value = line.toks[2] if line.kind == "set" else ""
+        tracked = (
+            dest is not None
+            and line.kind == "set"
+            and not line.is_set_label
+            and _is_var(dest)
+            and (_constant(value) or _is_var(value))
+        )
+        if tracked and dest is not None and known.get(dest) == value:
+            items[view.pos[n]] = flow.LabelDef(Label(f"_lsame{id(line)}"))
+            changed = True
+            continue
+        for w in line.written:
+            known.pop(w, None)
+            for k in [k for k, v in known.items() if v == w]:
+                del known[k]
+        if tracked and dest is not None and value != dest:
+            known[dest] = value
+        if n in after_call and known:
+            entry = after_call[n]
+            if entry not in written_by:
+                written_by[entry] = _called_writes(view, entry)
+            writes = written_by[entry]
+            carried[n + 1] = {
+                k: v for k, v in known.items() if k not in writes and v not in writes
+            }
+        if line.ends:
+            known = {}
+    return changed
+
+
+def _call_returns(view: _View) -> dict[int, int]:
+    """The calls whose return address is the line right after their jump,
+    which nothing else enters (no jump, no table, no other return address,
+    and the jump doesn't fall through): what the function each one calls
+    is entered at, by the line of the call's jump. Empty when some line may
+    jump anywhere through ``@counter`` other than to a return address."""
+    lines = view.lines
+    size = len(lines)
+    for line in lines:
+        if line.jumps_anywhere and not (
+            line.pops_return
+            or (line.kind == "set" and line.dest == "@counter" and view.returns_only)
+        ):
+            return {}
+    entered: dict[int, int] = {}
+    """How many lines name each line as a place to go."""
+    addressed: dict[int, list[int]] = {}
+    """The lines that set each line as a return address."""
+    for n, line in enumerate(lines):
+        named = list(line.targets)
+        if line.label is not None:
+            named.append(line.label)
+        for label in named:
+            t = view.target(label)
+            entered[t] = entered.get(t, 0) + 1
+            if line.is_set_label or line.pushes_label:
+                addressed.setdefault(t, []).append(n)
+    found: dict[int, int] = {}
+    for back, setters in addressed.items():
+        jump = back - 1
+        if len(setters) != 1 or entered.get(back) != 1 or jump < 0 or back >= size:
+            continue
+        label = lines[jump].label
+        setter = setters[0]
+        if (
+            not lines[jump].is_always
+            or label is None
+            or not setter < jump
+            or any(view.leader[m] for m in range(setter + 1, jump + 1))
+        ):
+            continue
+        entry = view.target(label)
+        if entry != 0:
+            found[jump] = entry
+    return found
+
+
+def _called_writes(view: _View, entry: int) -> set[str]:
+    """The variables a function entered at ``entry`` may write, and every
+    function it calls: the lines it reaches, a call going on to its return
+    address and a return going nowhere further."""
+    lines = view.lines
+    seen = {entry}
+    work = [entry]
+    while work:
+        n = work.pop()
+        line = lines[n]
+        if line.pops_return or (
+            line.kind == "set" and line.dest == "@counter" and view.returns_only
+        ):
+            continue
+        out = list(view.successors(n))
+        if (line.is_set_label or line.pushes_label) and line.label is not None:
+            out.append(view.target(line.label))
+        for m in out:
+            if m not in seen:
+                seen.add(m)
+                work.append(m)
+    return {w for n in seen for w in lines[n].written}
+
+
 def _constant_jumps(view: _View) -> bool:
     """Fold a conditional jump on two number constants."""
     from mist.ir.interp import evaluate
@@ -1295,6 +1464,8 @@ def _cleanup(
         if (
             run(_fuse)
             or run(_jumps)
+            or run(_thread_returns)
+            or run(_redundant_sets)
             or run(_builtin_reads)
             or run(_merge_prints, use_format)
             or run(_merge_waits)
@@ -1489,5 +1660,10 @@ def optimize_mlog(
     keep = keep or set()
     _cleanup(items, keep, use_format)
     if duplicate:
-        return _beam(items, limit, weights, keep, use_format, width)
-    return _score(items, weights)[0]
+        estimate = _beam(items, limit, weights, keep, use_format, width)
+    else:
+        estimate = _score(items, weights)[0]
+    if _redundant_sets(_View(items), across_calls=True):
+        _cleanup(items, keep, use_format)
+        estimate = _score(items, weights)[0]
+    return estimate
