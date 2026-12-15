@@ -110,6 +110,15 @@ def fold(kind: OpKind, args: list[Constant]) -> Constant | None:
         if isinstance(a, Const) and a.type == BOOL:
             return boolean(not a.value)
         return None
+    if kind in (OpKind.AND, OpKind.OR):
+        truths = [
+            bool(x.value) for x in args if isinstance(x, Const) and x.type == BOOL
+        ]
+        if len(truths) != 2:
+            return None
+        if kind is OpKind.AND:
+            return boolean(truths[0] and truths[1])
+        return boolean(truths[0] or truths[1])
 
     values = [_num(a) for a in args]
     if any(v is None for v in values):

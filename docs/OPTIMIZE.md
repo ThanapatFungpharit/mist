@@ -189,6 +189,22 @@ As built, one case is handled, where the count always drops by one: a loop count
 
 These remove the jump-only blocks lowering leaves (IR.md §8). The final instruction layout, such as which block falls through to which, is chosen by code generation, because the cost of a jump depends on the order of blocks in MLOG.
 
+**Decision O18: a short-circuit diamond of two `bool` values becomes `land` or `lor`** (`mist.opt.logic`). Lowering gives `a and b` as branches (IR.md §8), so its value is a block parameter that receives a constant from each arm:
+
+```
+h:  branch equal p, true ? m : j(false)          h:  r = land p, q
+m:  branch equal q, true ? j(true) : j(false)    →     jump j(r)
+```
+
+The diamond is replaced when the middle block has no instructions, no other predecessor, and both its edges go to the join; the three edges into the join differ only in one `bool` parameter, with constants on all three; and both branches only test a `bool` value against `true` or `false` in the sense that keeps it (`p == true` or `p != false`), so the value is the operand itself. A short circuit to `false` makes `land`, to `true` makes `lor`. Code generation writes `lor` as the bitwise `op or`, exact on the encoded 1 and 0 (IR.md I2, CODEGEN.md G3). Evaluating both operands is safe: they are values already computed, so nothing traps, has an effect or reads anything again.
+
+Profitability: the operation is one instruction on every path, and every path through the diamond runs at least its first `jump`, usually the second and a `set` of the result as well. It is not applied:
+
+- **When an operand needs an instruction of its own:** a comparison (`p and x < 3`), a `not` (`not p and q`), or code in the middle block. Each path of the diamond then runs one or two jumps, and tail duplication (CODEGEN.md G10) often removes the `set`s, so two or three operations would run more. Measured on programs that store such results, it did (about 10% and 30% more executed instructions), so only the free case is taken.
+- **When the result reaches a `branch` or a `return`,** directly or through block parameters. The branches settle the test on each arm, and threading (O9) and code generation (CODEGEN.md G4) send each arm straight to its side; a returned value may be tested where the function is inlined.
+
+In a chain `p and q and s`, the inner diamond becomes `land q, s` and the outer one, whose middle now has that instruction, stays a branch. The pass runs in the list of O3, just before control-flow simplification, so it sees the diamonds threading leaves, and again after inlining and storage selection.
+
 ---
 
 ## 7. Numeric range analysis
@@ -256,3 +272,4 @@ The compiler computes each character with the folder's arithmetic (O4), and only
 | O14 | Constant chains          | `(y ± c1) ± c2` and `(y * c1) * c2` become one step when one rounding equals two: integer ranges within 2⁵³, or a power-of-two factor |
 | O15 | Tabulation               | Two or more exact pure operations on one integer in `0..1023`, and tests that only choose constants, become one `read` of a constant string (build 160) |
 | O16 | Floor of a quotient      | `floor(x / d)` becomes `idiv x d` when `x / d` is surely finite: `d` never `0`, and `\|d\| >= 1` or the dividend's range can't overflow |
+| O18 | Logical operations       | A short-circuit diamond of two `bool` values, tested by no branch or return, becomes one `land` or `lor` |
