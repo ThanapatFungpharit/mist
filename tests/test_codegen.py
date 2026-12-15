@@ -371,6 +371,87 @@ def test_the_beam_is_at_least_three_wide() -> None:
         post.optimize_mlog([], LIMIT, {}, width=post.BEAM_MIN - 1)
 
 
+def _folded(lines: list[str], declared: frozenset[str]) -> list[str]:
+    """``lines`` after the MLOG rewrites, with a two-name block table."""
+    from mist.codegen import post
+
+    items: list[post.Item] = [post.Raw(line.split(" ")) for line in lines]
+    content = post.Content({"block": ("graphite-press", "multi-press")}, declared)
+    post.optimize_mlog(items, LIMIT, {}, duplicate=False, content=content)
+    return [i.to_mlog() for i in items if not isinstance(i, flow.LabelDef)]
+
+
+def test_constant_content_folds_to_the_keyed_variable() -> None:
+    # A keyed element at a constant index, as tail duplication leaves it:
+    # lookup, sensor @name, read and write all fold (CODEGEN.md G10).
+    access = [
+        "lookup block _v1 0",
+        "sensor _v1 _v1 @name",
+        "read _v3 @this _v1",
+        "op or _v2 _v3 16",
+        "write _v2 @this _v1",
+    ]
+    assert _folded(access, frozenset({"graphite-press"})) == [
+        "op or graphite-press graphite-press 16"
+    ]
+    # A name the program never declares keeps its read and write: a write
+    # by key to a variable no line names does nothing.
+    assert _folded(access, frozenset()) == [
+        'read _v3 @this "graphite-press"',
+        "op or _v2 _v3 16",
+        'write _v2 @this "graphite-press"',
+    ]
+
+
+def test_constant_content_keeps_what_it_cannot_fold() -> None:
+    declared = frozenset({"graphite-press", "multi-press", "_t0_1"})
+    # Past the table, lookup gives null: left as it is.
+    assert _folded(["lookup block _v1 2", "print _v1"], declared) == [
+        "lookup block _v1 2",
+        "print _v1",
+    ]
+    # A table element, whose name starts with `_`, keeps its read
+    # (STORAGE.md §5.7).
+    assert _folded(['read _v0 @this "_t0_1"', "print _v0"], declared) == [
+        'read _v0 @this "_t0_1"',
+        "print _v0",
+    ]
+    # A generated variable holds its content through the lines in between.
+    assert _folded(
+        ["lookup block _v1 1", "wait 1", "sensor _v2 _v1 @name", "print _v2"],
+        declared,
+    ) == ["wait 1", 'print "multi-press"']
+
+
+def test_the_sieve_reads_its_first_words_by_name() -> None:
+    # Tail duplication copies the sieve's first inner passes, at constant
+    # indices into a packed array: they read and write the keyed word by
+    # name, with no lookup (CODEGEN.md G10, STORAGE.md §5.3).
+    source = (
+        "link m = message1; let mut is_composite = [false; 600]; "
+        "for i in 2..sqrt(600) do { if is_composite[i] then { continue; } "
+        "let mut j = i * i; while j < 600 do { is_composite[j] = true; j += i; } } "
+        'for i in 2..600 do { if not is_composite[i] then { print(i); print(" "); } } '
+        "m.printflush();"
+    )
+    program, output = compile_program(source)
+    text = output.text
+    lines = text.splitlines()
+    # The stores into the word go by name. Constant bitwise steps chain
+    # (OPTIMIZE.md O14), so 4 (bit 16) may be set together with others.
+    assert any(
+        line.startswith("op or graphite-press graphite-press ")
+        and int(line.split(" ")[4]) & 16
+        for line in lines
+    )
+    assert not any(
+        line.startswith("lookup") and line.split(" ")[3].isdigit() for line in lines
+    )
+    primes = [n for n in range(2, 600) if all(n % d for d in range(2, n))]
+    printed = "".join(emulated(program, text).printed)
+    assert printed == "".join(f"{n} " for n in primes)
+
+
 JOINS = (
     "let mut s = 0; let mut i = 0; while i < 5 do { "
     "if i % 2 == 0 then { s += 1; print(s); } else { s += 2; print(i); } "
@@ -404,10 +485,15 @@ def test_the_beam_never_loses_to_greedy_duplication(
         width: int,
         variants: bool = True,
         words: frozenset[str] = frozenset(),
+        content: post.Content | None = None,
     ) -> float:
         limit = sum(1 for i in items if type(i) is not flow.LabelDef) + room
-        greedy = real(list(items), limit, weights, keep, use_format, 1, False, words)
-        beam = real(items, limit, weights, keep, use_format, width, variants, words)
+        greedy = real(
+            list(items), limit, weights, keep, use_format, 1, False, words, content
+        )
+        beam = real(
+            items, limit, weights, keep, use_format, width, variants, words, content
+        )
         estimates.append((beam, greedy))
         return beam
 
@@ -946,8 +1032,9 @@ def test_constant_keyed_arrays_are_initialized_on_the_first_run_only() -> None:
     text = generate(program).text
     lines = text.splitlines()
     first_run_ends = lines.index("set _decl 1")
+    # A write to a constant key is the keyed variable's `set` (G10).
     t_writes = [
-        n for n, x in enumerate(lines) if re.fullmatch(r"write [3145] @this \S+", x)
+        n for n, x in enumerate(lines) if re.fullmatch(r"set [a-z]\S* [3145]", x)
     ]
     m_writes = [n for n, x in enumerate(lines) if re.fullmatch(r"set [a-z]\S* 0", x)]
     assert len(t_writes) == 5 and max(t_writes) < first_run_ends
