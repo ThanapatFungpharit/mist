@@ -162,3 +162,30 @@ def test_speed_runs_fewer_instructions() -> None:
         em.run()
         counts.append(em.executed)
     assert counts[1] < counts[0]
+
+
+def test_strip_mining_splits_a_loop_entered_by_an_unrolled_if() -> None:
+    """The sieve's last unrolled iteration is an ``if`` with no ``else``
+    that falls into the print loop, which then has two edges in. Each goes
+    to the outer header, so the loop is split and its ``idiv`` runs once a
+    word, not once an element (STORAGE.md §5.6)."""
+    from dataclasses import replace
+
+    from test_codegen import executed_lines
+
+    source = (
+        "let mut a = [false; 600]; "
+        "for i in 2..sqrt(600) do { if a[i] then { continue; } "
+        "let mut j = i * i; while j < 600 do { a[j] = true; j += i; } } "
+        'for i in 2..600 do { if not a[i] then { print(i); print(" "); } }'
+    )
+    primes = [n for n in range(2, 600) if all(n % d for d in range(2, n))]
+    expected = "".join(f"{n} " for n in primes)
+    idiv_counts = []
+    for strip in (True, False):
+        program = fast(source, replace(Options(pack=True), strip_mine=strip))
+        text = generate(program).text
+        assert "".join(map(str, emulated(program, text).printed)) == expected
+        idiv_counts.append(executed_lines(program, text)["op idiv"])
+    # The print loop's 598 elements share 12 words.
+    assert idiv_counts[0] < idiv_counts[1] - 500
