@@ -63,6 +63,7 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [x] Copy propagation.
 - [x] Control-flow / jump simplification.
 - [x] Loop optimization and strength reduction.
+- [x] Loop-invariant motion of `slot`, `address` and `key`, and of loads through them, so a strip-mined packed loop reads each word once per chunk (OPTIMIZE.md O7, STORAGE.md §5.6).
 - [x] Load/store elimination, using borrow/aliasing information (§4.4).
 - [x] Dynamic-key reuse.
 - [x] Numeric range analysis.
