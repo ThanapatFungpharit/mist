@@ -15,6 +15,7 @@ from functools import partial
 from itertools import repeat
 from typing import Literal, Self, cast, override
 
+from mist import world
 from mist.calls.bound import stacked_returns
 from mist.calls.graph import call_graph
 from mist.calls.remote import CALL, WAIT
@@ -22,6 +23,7 @@ from mist.codegen.dispatch import Arm, Dispatch, Dispatches
 from mist.instructions import draw, flow, lookup, memory, op, text
 from mist.instructions.block import Sensor
 from mist.instructions.common import Instruction
+from mist.instructions.draw.model import Draw
 from mist.instructions.operands import (
     COUNTER,
     NAME,
@@ -290,6 +292,41 @@ class SetText(Instruction):
     @override
     def to_mlog(self) -> Mlog:
         return f'set {serialize_dest(self.dest)} "{characters(self.codes)}"'
+
+
+class Declaring(Instruction):
+    """A line that also declares keyed names in operands it leaves unused,
+    written after its own (CODEGEN.md G16). Only the final, numbered lines
+    hold one: nothing reads its operands after that."""
+
+    __slots__ = ("line", "names")
+
+    def __init__(self, line: Instruction, names: tuple[str, ...]):
+        assert len(names) <= unused_operands(line)
+        self.line, self.names = line, names
+
+    @override
+    def copy(self) -> Self:
+        return type(self)(self.line.copy(), self.names)
+
+    @override
+    def to_mlog(self) -> Mlog:
+        return " ".join([self.line.to_mlog(), *self.names])
+
+
+def unused_operands(line: Instruction) -> int:
+    """How many operands the game reads for ``line`` that it writes none
+    of, at the end of the line (CODEGEN.md G16): the two values of
+    ``jump … always``, the second operand of a unary ``op``, and what a
+    ``draw`` leaves of its six. The game names every operand of every line
+    when it loads the program, used or not."""
+    if type(line) is flow.Always:
+        return 2
+    if isinstance(line, op.UnaryOp):
+        return 1
+    if isinstance(line, Draw):
+        return 6 - len(line.operands())
+    return 0
 
 
 class Select(Instruction):
@@ -2005,6 +2042,119 @@ def _binders(program: Program) -> set[str]:
     return binders
 
 
+def _referenced_labels(out: list[Instruction | flow.LabelDef]) -> set[Label]:
+    """The labels some line jumps to or takes the number of."""
+    found: set[Label] = set()
+    for i in out:
+        if isinstance(i, flow.Jump) and isinstance(i.address, Label):
+            found.add(i.address)
+        elif isinstance(i, (SetLabel, TableJump, PushLabel)):
+            found.add(i.label)
+        elif isinstance(i, TableRead):
+            found.update(i.labels)
+    return found
+
+
+def _declare_in_place(
+    out: list[Instruction | flow.LabelDef],
+    declarations: list[Instruction],
+    first_run: tuple[flow.Jump, Set] | None,
+    unreached: bool,
+) -> dict[int, tuple[str, ...]]:
+    """Leave out the ``draw triangle`` declarations of names other lines
+    already name, and put the rest in operands lines leave unused
+    (CODEGEN.md G16). Returns the names each such line takes, by ``id``;
+    ``Declaring`` writes them once the lines are numbered.
+
+    With the declarations after the program (``unreached``), any line
+    declares, as the triangles there do without running (STORAGE.md §8.3).
+    Otherwise only the lines every run starts with, after the first-run
+    block, before any line a jump reaches or that reads or writes by name:
+    they run before any access, as the first-run triangles do (G7). When no
+    triangle is left and the first-run block holds nothing else, it goes,
+    with its ``_decl`` guard (MINDUSTRY.md §6)."""
+    triangles = {id(i) for i in declarations}
+    names = [
+        n.name
+        for i in declarations
+        if isinstance(i, draw.Triangle)
+        for n in i.operands()
+        if isinstance(n, ContentName)
+    ]
+    referenced = _referenced_labels(out)
+    lines: list[Instruction] = []
+    block: list[Instruction | flow.LabelDef] = []
+    if unreached:
+        lines = [
+            i
+            for i in out
+            if not isinstance(i, flow.LabelDef) and id(i) not in triangles
+        ]
+    elif first_run is not None and any(i is first_run[0] for i in out):
+        guard, _ = first_run
+        assert isinstance(guard.address, Label)
+        start = next(k for k, i in enumerate(out) if i is guard)
+        past = next(
+            k
+            for k, i in enumerate(out)
+            if isinstance(i, flow.LabelDef) and i.label == guard.address
+        )
+        block = out[start:past]
+        if not any(isinstance(i, memory.Write) and i.target == THIS for i in block):
+            # The first run writes keyed names by key before these lines
+            # run: those names stay declared in the block.
+            for i in out[past + 1 :]:
+                if isinstance(i, flow.LabelDef):
+                    if i.label in referenced:
+                        break
+                    continue
+                if not isinstance(i, (Set, op.Op, Draw, flow.Jump)):
+                    break
+                words = world.tokens(i.to_mlog())
+                lines.append(i)
+                if isinstance(i, flow.Jump) or "@counter" in words:
+                    break
+    named = {
+        t
+        for i in lines
+        # Return addresses and tables name lines, not variables.
+        if not isinstance(i, (SetLabel, PushLabel, TableJump, TableRead))
+        for t in world.tokens(i.to_mlog())[1:]
+    }
+    left = [n for n in names if n not in named]
+    if len(left) == len(names) and not any(unused_operands(i) for i in lines):
+        return {}
+    hosts: dict[int, tuple[str, ...]] = {}
+    for i in lines:
+        free = unused_operands(i)
+        if free and left:
+            hosts[id(i)] = tuple(left[:free])
+            left = left[free:]
+    kept: list[Instruction] = [
+        draw.Triangle(
+            *[ContentName(n) for n in left[k : k + 6]],
+            *[0] * (6 - len(left[k : k + 6])),
+        )
+        for k in range(0, len(left), 6)
+    ]
+    at = next(k for k, i in enumerate(out) if id(i) in triangles)
+    out[:] = [i for i in out if id(i) not in triangles]
+    out[at:at] = kept
+    if not kept and first_run is not None and not unreached:
+        guard, done = first_run
+        rest = [
+            i
+            for i in block
+            if not isinstance(i, flow.LabelDef)
+            and i is not guard
+            and i is not done
+            and id(i) not in triangles
+        ]
+        if not rest:
+            out[:] = [i for i in out if i is not guard and i is not done]
+    return hosts
+
+
 def _drop_dead_copies(out: list[Instruction | flow.LabelDef]) -> None:
     """Leave out ``set _vN x`` when no line reads ``_vN``, repeating until
     none is left. A value's name is read only by the lines that name it
@@ -2170,6 +2320,7 @@ def _generate(
         counted_spans.append((name, begin, end))
 
     declarations = _declarations(program)
+    first_run_lines: tuple[flow.Jump, Set] | None = None
     spans = program.storage.spans if program.storage is not None else ()
     guarded = _needs_build_160(program)
     first_run = bool(declarations and not declare_unreached) or guarded
@@ -2178,7 +2329,8 @@ def _generate(
         # values (MINDUSTRY.md §6).
         past = em.label("decl")
         start = len(em.out)
-        em.out.append(flow.NotEqual(past, DECLARED, 0))
+        first_run_lines = (flow.NotEqual(past, DECLARED, 0), Set(DECLARED, 1))
+        em.out.append(first_run_lines[0])
         if guarded:
             # Memory that keeps objects, or null: on another build, wait
             # here instead of running wrong (G9).
@@ -2202,7 +2354,7 @@ def _generate(
         for store, name in [] if loop_fills else _constant_inits(program):
             em.out.append(memory.Write(em.operand(store.value), THIS, String(name)))
             em.once.add(id(store))
-        em.out.append(Set(DECLARED, 1))
+        em.out.append(first_run_lines[1])
         em.out.append(flow.LabelDef(past))
         counted("(declarations)", start)
     start = len(em.out)
@@ -2243,6 +2395,11 @@ def _generate(
         keep={id(i) for i in declarations},
         use_format=_format_safe(program),
     )
+    hosts = (
+        _declare_in_place(em.out, declarations, first_run_lines, declare_unreached)
+        if declarations
+        else {}
+    )
     for name, begin, finish in counted_spans:
         start = next(k for k, i in enumerate(em.out) if i is begin)
         end = next(k for k, i in enumerate(em.out) if i is finish)
@@ -2251,11 +2408,17 @@ def _generate(
         )
         if not name.startswith("("):
             executed[name] = em.executed_in(start, end)
+    if sizes.get("(declarations)") == 0:
+        del sizes["(declarations)"]  # all in other lines (G16)
     instructions = _resolve(em.out)
     restarts = _drop_final_end(instructions)
     if restarts:
         sizes[""] -= 1
         executed[""] -= 1
+    if hosts:
+        instructions = [
+            Declaring(i, hosts[id(i)]) if id(i) in hosts else i for i in instructions
+        ]
     output = Output(
         instructions,
         sizes,
