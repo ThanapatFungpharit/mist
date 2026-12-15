@@ -62,6 +62,7 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [x] Common subexpression elimination.
 - [x] Copy propagation.
 - [x] Control-flow / jump simplification.
+- [x] A branch on one shifted bit tests a mask: `(w shr k) and 1 == true` as `(w and 2^k) != 0` (OPTIMIZE.md O9).
 - [x] Loop optimization and strength reduction.
 - [x] Load/store elimination, using borrow/aliasing information (§4.4).
 - [x] Dynamic-key reuse.

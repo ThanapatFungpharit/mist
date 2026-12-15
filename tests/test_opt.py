@@ -233,6 +233,31 @@ def test_constant_chains_that_could_round_differently_stay() -> None:
     assert "add x.0, 3" not in text
 
 
+def test_a_branch_on_one_shifted_bit_tests_a_mask() -> None:
+    # `(w >> k) & 1` tested in a branch: `w & 2^k` against 0 (O9).
+    text = optimized(
+        "let w = floor(rand(1000)); "
+        "if (w >> 5) & 1 == 1 then { print(1); } else { print(2); } "
+        "if (w >> 6) & 1 == 0 then { print(3); }"
+    )
+    assert "shr" not in text
+    assert re.search(r"(v\d+): .* = and w\.\d+, 32\n  branch notEqual \1, 0", text)
+    assert re.search(r"(v\d+): .* = and w\.\d+, 64\n  branch equal \1, 0", text)
+
+
+def test_a_shifted_bit_used_elsewhere_or_past_bit_52_stays() -> None:
+    # The bit is printed too, so it must stay 0 or 1 (CODEGEN.md G2).
+    text = optimized(
+        "let w = floor(rand(1000)); let b = (w >> 6) & 1; if b == 1 then { print(b); }"
+    )
+    assert "shr w" in text
+    # 2^53 is past the masks tested.
+    text = optimized(
+        "let w = floor(rand(1000)); if (w >> 53) & 1 == 1 then { print(1); }"
+    )
+    assert "shr w" in text
+
+
 def test_a_chain_back_to_zero_is_the_value() -> None:
     text = optimized("for i in 0..3 do { print(i - 1 + 1); }")
     assert "print(i.0)" in text
