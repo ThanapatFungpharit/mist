@@ -23,11 +23,19 @@ A branch on ``b == true`` where ``b = a < c`` branches on ``a < c`` itself,
 through any ``not``: ``op`` and ``jump`` compare with the same functions
 (``LogicOp``/``ConditionOp``), so the jump is the same instruction count
 and the ``op`` becomes dead once no other use needs ``b``.
+
+A branch on one bit, ``b == true`` where ``b = (w shr k) and 1`` with a
+constant ``k`` from 1 to 52, as a packed ``bool`` is read (STORAGE.md
+§5.5), branches on ``(w and 2^k) != 0``: ``shr`` and ``and`` both truncate
+to a long, so bit ``k`` is the same, and the ``shr`` goes (O9). Only when
+nothing else uses ``b`` or the shifted word: elsewhere ``b`` must stay the
+``bool`` 0 or 1 (CODEGEN.md G2).
 """
 
 from __future__ import annotations
 
 import math
+from collections import Counter
 
 from mist.ir.nodes import (
     Branch,
@@ -249,11 +257,90 @@ def _fuse_branch(t: Branch, defs: dict[Value, Op]) -> bool:
     return False
 
 
+_MAX_TESTED_BIT = 52
+"""The highest bit tested with a mask: ``2^52`` is a literal the game reads
+back exactly (O4)."""
+
+
+def _bool_test(t: Branch) -> tuple[Value, bool] | None:
+    """``t`` as a branch to ``then`` iff a ``bool`` value is the given truth:
+    ``v == true``, ``v != false`` and the like, ``true`` also as ``1``."""
+    if t.cmp not in (Cmp.EQUAL, Cmp.NOT_EQUAL):
+        return None
+    v, c = (t.left, t.right) if isinstance(t.right, Const) else (t.right, t.left)
+    if not (
+        isinstance(v, Value)
+        and isinstance(c, Const)
+        and c.type in (BOOL, NUMBER)
+        and c.value in (0, 1)  # True and False compare equal to 1 and 0
+    ):
+        return None
+    return v, (t.cmp is Cmp.EQUAL) == bool(c.value)
+
+
+def _test_single_bit(
+    t: Branch, defs: dict[Value, Op], use_counts: Counter[Value]
+) -> bool:
+    """Branch on ``(w and 2^k) != 0`` in place of ``((w shr k) and 1) ==
+    true`` (O9). Returns whether ``t`` changed."""
+    test = _bool_test(t)
+    if test is None:
+        return False
+    bit_value, truth = test
+    bit_and = defs.get(bit_value)
+    if (
+        bit_and is None
+        or bit_and.kind is not OpKind.BIT_AND
+        or len(bit_and.args) != 2
+        or use_counts[bit_value] != 1
+    ):
+        return False
+    shifted, one = bit_and.args
+    if not isinstance(shifted, Value):
+        shifted, one = one, shifted
+    if (
+        not (isinstance(shifted, Value) and _number(one) == 1)
+        or use_counts[shifted] != 1
+    ):
+        return False
+    shift = defs.get(shifted)
+    if shift is None or shift.kind is not OpKind.SHR or len(shift.args) != 2:
+        return False
+    word, amount = shift.args
+    if (
+        isinstance(word, Undef)
+        or not isinstance(amount, Const)
+        or isinstance(amount.value, bool)
+        or not isinstance(amount.value, int)
+        or not 1 <= amount.value <= _MAX_TESTED_BIT
+    ):
+        return False
+    masked = Value(NUMBER, bit_value.hint)
+    bit_and.dest = masked
+    bit_and.args = [word, Const(1 << amount.value, NUMBER)]
+    del defs[bit_value]
+    defs[masked] = bit_and
+    t.cmp = Cmp.NOT_EQUAL if truth else Cmp.EQUAL
+    t.left, t.right = masked, Const(0, NUMBER)
+    return True
+
+
+def _use_counts(f: Function) -> Counter[Value]:
+    counts: Counter[Value] = Counter()
+    for b in f.blocks:
+        for i in b.instrs:
+            counts.update(u for u in i.uses() if isinstance(u, Value))
+        if b.terminator is not None:
+            counts.update(u for u in b.terminator.uses() if isinstance(u, Value))
+    return counts
+
+
 def peephole(f: Function) -> bool:
     """Rewrite operations that equal one of their operands into copies,
-    chains of constant steps into one step, the floor of a quotient into
-    ``idiv``, and branches on a stored
-    comparison into branches on the comparison."""
+    chains of constant steps into one step, branches on a stored
+    comparison into branches on the comparison, branches on one
+    shifted bit into branches on a mask, and floor of a quotient
+    into ``idiv``."""
     changed = False
     defs: dict[Value, Op] = {}
     for b in f.blocks:
@@ -270,5 +357,10 @@ def peephole(f: Function) -> bool:
     for b in f.blocks:
         t = b.terminator
         if isinstance(t, Branch) and _fuse_branch(t, defs):
+            changed = True
+    use_counts = _use_counts(f)
+    for b in f.blocks:
+        t = b.terminator
+        if isinstance(t, Branch) and _test_single_bit(t, defs, use_counts):
             changed = True
     return changed
