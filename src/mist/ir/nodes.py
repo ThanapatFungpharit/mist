@@ -810,6 +810,11 @@ class StorageInfo:
     """Whether some array relies on memory that keeps objects or ``null``:
     one a build whose memory holds numbers only would have refused
     (STORAGE.md §8.4; CODEGEN.md G9)."""
+    words: frozenset[str] = frozenset()
+    """The processor variables that hold the words of packed arrays: each
+    is ``null`` before its first write and an integer in ``[0, 2^53)``
+    after, as storage writes nothing else there (STORAGE.md §5.5). The
+    line optimizer merges constant bitwise steps on them (CODEGEN.md G10)."""
 
 
 @dataclass(frozen=True)

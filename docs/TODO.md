@@ -67,6 +67,7 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [x] Dynamic-key reuse.
 - [x] Numeric range analysis.
 - [x] Operations on one small integer, and `match`es that only choose constants, as one `read` of a constant string (OPTIMIZE.md O15).
+- [x] Constant chains of `|`, `&` and `^` within `[-2⁵³, 2⁵³)`, in the IR and, on packed words, on the MLOG lines (OPTIMIZE.md O14, CODEGEN.md G10).
 
 ## 7. Storage Model (§5, §8.3)
 Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confirm in game.

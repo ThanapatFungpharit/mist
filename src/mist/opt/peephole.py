@@ -9,7 +9,9 @@ A chain of constant steps, ``(y + 1) + 2`` or ``(y * 2) * 3``, becomes one
 step, ``y + 3`` or ``y * 6``, when both round the same: for additions, an
 integer ``y`` whose sums all stay within 2^53; for products, an integer
 ``y`` whose products do, or a step by a power of two, which only scales
-(O14). The first step stays if anything else uses it.
+(O14). Bitwise ``|``, ``&`` and ``^`` chain the same way when ``y`` has a
+range within ``[-2^53, 2^53)`` and the constants are integers there. The
+first step stays if anything else uses it.
 
 A branch on ``b == true`` where ``b = a < c`` branches on ``a < c`` itself,
 through any ``not``: ``op`` and ``jump`` compare with the same functions
@@ -20,6 +22,7 @@ and the ``op`` becomes dead once no other use needs ``b``.
 from __future__ import annotations
 
 import math
+import operator
 
 from mist.ir.nodes import (
     Branch,
@@ -122,8 +125,48 @@ def _power_of_two(c: float) -> bool:
     return mantissa == 0.5 and exponent >= 1
 
 
+_BITWISE = {
+    OpKind.BIT_OR: operator.or_,
+    OpKind.BIT_AND: operator.and_,
+    OpKind.BIT_XOR: operator.xor,
+}
+
+
+def _bit_constant(x: float) -> int | None:
+    """``x`` as an integer in ``[-2^53, 2^53)``: there, bitwise operators,
+    which work on longs, give results in the same range, which a double
+    holds exactly."""
+    return int(x) if x.is_integer() and -_EXACT <= x < _EXACT else None
+
+
+def _reassociate_bits(i: Op, defs: dict[Value, Op]) -> bool:
+    """Fold ``(y | c1) | c2`` into ``y | (c1 | c2)``, and the same for
+    ``&`` and ``^``, when ``y`` has a range within ``[-2^53, 2^53)`` and
+    the constants are integers there: every step then converts back to a
+    double exactly, so one step equals two (O14)."""
+    outer = _step(i)
+    d = defs.get(outer[0]) if outer is not None else None
+    if outer is None or d is None or d.kind is not i.kind:
+        return False
+    inner = _step(d)
+    if inner is None:
+        return False
+    (y, c1), c2 = inner, outer[1]
+    r = y.range
+    first, second = _bit_constant(c1), _bit_constant(c2)
+    if r is None or first is None or second is None:
+        return False
+    # Within the range, truncation to a long stays within it too.
+    if not (-_EXACT <= r.lo and r.hi < _EXACT):
+        return False
+    i.args = [y, Const(_BITWISE[i.kind](first, second), NUMBER)]
+    return True
+
+
 def _reassociate(i: Op, defs: dict[Value, Op]) -> bool:
     """Fold ``(y op c1) op c2`` into ``y op (c1 op c2)`` where exact."""
+    if i.kind in _BITWISE:
+        return _reassociate_bits(i, defs)
     additive = i.kind in _ADDITIVE
     if not additive and i.kind is not OpKind.MUL:
         return False
