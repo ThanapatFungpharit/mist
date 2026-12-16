@@ -50,9 +50,17 @@ def main(argv: list[str] | None = None) -> int:
         help="memory blocks hold numbers only, as before build 160",
     )
     parser.add_argument(
+        "--declare-first",
+        dest="declare_unreached",
+        action="store_false",
+        help="run keyed-name declarations at the start, on the first run only, "
+        "instead of after the program where they never run (CODEGEN.md G7)",
+    )
+    parser.add_argument(
         "--declare-unreached",
+        dest="declare_unreached",
         action="store_true",
-        help="put keyed-name declarations after the program (unconfirmed in game)",
+        help="put keyed-name declarations after the program: the default",
     )
     parser.add_argument(
         "--no-speed-trades",

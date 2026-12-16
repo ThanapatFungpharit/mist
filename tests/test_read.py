@@ -310,7 +310,7 @@ def test_a_key_known_at_compile_time_is_its_variable() -> None:
     program = planned(source, Options(prefer="keyed"))
     text = generate(program).text
     assert "print graphite-press" in text
-    assert '@this "graphite-press"' not in text.split("set _decl 1")[1]
+    assert '@this "graphite-press"' not in text
     got = emulated(program, text)
     assert got.printed == ["1"]
     assert same(got, reference(program))
