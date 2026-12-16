@@ -114,6 +114,48 @@ def test_unrolling_keeps_break_and_continue() -> None:
     assert same(emulated(program, output.text), reference(slow))
 
 
+@pytest.mark.parametrize(
+    ("source", "printed"),
+    [
+        # Used past the block right after the loop (OPTIMIZE.md O12).
+        (
+            (
+                "let mut a = [0; 4]; let n = @links + 35; let mut at = -1; "
+                "for i in 0..4 do { a[i] = (n * (i + 3)) % 11; } "
+                "for i in 0..4 do { if a[i] == 1 then { at = i; } } "
+                'if at >= 0 then { print("at "); print(at); } else { print("none"); } '
+                'print(" "); print(at * 2);'
+            ),
+            "at 1 2",
+        ),
+        # A break that does something first joins the loop's normal end.
+        (
+            (
+                "let n = @links + 35; let mut at = -1; let mut t = 0; "
+                "for i in 0..6 do { t += i * n; if t > 100 then { at = i; break; } } "
+                "if n > 5 then { print(t); } print(at);"
+            ),
+            "1082",
+        ),
+        # The same, with a value of each kind of exit used in a later loop.
+        (
+            (
+                "let n = @links + 35; let mut s = 0; for r in 0..n do { let mut t = r; "
+                "for i in 0..5 do { t += i; if t == 20 then { t = 1; break; } "
+                "if t > 30 then { t -= 30; break; } } "
+                "if t % 2 == 0 then { s += t; } else { s -= 1; } } print(s);"
+            ),
+            "140",
+        ),
+    ],
+)
+def test_values_leave_an_unrolled_loop(source: str, printed: str) -> None:
+    program = fast(source)
+    assert len(loops(Dominators(program.main))) == source.count("0..n")
+    assert "".join(reference(program).printed) == printed
+    assert "".join(emulated(program, generate(program).text).printed) == printed
+
+
 def test_duplicated_joins_make_indices_constant() -> None:
     source = (
         "func pick(x: number) -> number { if x % 3 == 0 then { 2 } "

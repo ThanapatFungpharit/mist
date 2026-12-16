@@ -132,40 +132,77 @@ def trip_count(loop: Loop, dom: Dominators, f: Function) -> int | None:
     return None
 
 
-def _close(f: Function, loop: Loop, dom: Dominators) -> bool:
+def _exit_joins(loop: Loop, dom: Dominators) -> set[Block]:
+    """The blocks outside ``loop`` where a value defined in it can arrive
+    from more than one copy of the loop, or along more than one way out of
+    it: the blocks the loop exits to, and their iterated dominance frontier."""
+    frontier: dict[Block, list[Block]] = {}
+    for b in dom.rpo:
+        if len(dom.preds[b]) < 2:
+            continue
+        for p in dom.preds[b]:
+            x: Block | None = p
+            while x is not None and x is not dom.idom[b]:
+                frontier.setdefault(x, []).append(b)
+                x = dom.idom[x]
+    work = [s for b in loop.blocks for s in b.successors() if s not in loop.blocks]
+    joins: set[Block] = set()
+    while work:
+        b = work.pop()
+        if b not in joins:
+            joins.add(b)
+            work.extend(j for j in frontier.get(b, ()) if j not in loop.blocks)
+    return joins
+
+
+def _close(f: Function, loop: Loop, dom: Dominators) -> None:
     """Make every value defined in the loop and used outside it reach its
-    uses through a parameter of an exit block, so that copies of the loop
-    can each pass their own. Handled when every such use is in a block whose
-    predecessors are all in the loop; returns False otherwise (nothing is
-    changed then)."""
+    uses through parameters of the blocks the loop exits to, so that copies
+    of the loop can each pass their own. Where ways out of the loop join
+    again, as after a ``break`` that does something first, the joining block
+    gets a parameter too. ``f`` has no unreachable blocks."""
     defined = {p for b in loop.blocks for p in b.params} | {
         d for b in loop.blocks for i in b.instrs for d in i.defs()
     }
-    needs: dict[Block, list[Value]] = {}
-    for b in f.blocks:
-        if b in loop.blocks:
-            continue
-        used = [u for i in b.instrs for u in i.uses()] + list(_term(b).uses())
-        found = [
-            u for u in dict.fromkeys(used) if isinstance(u, Value) and u in defined
-        ]
-        if not found:
-            continue
-        if not dom.preds.get(b, []) or any(p not in loop.blocks for p in dom.preds[b]):
-            return False
-        needs[b] = found
-    for b, vs in needs.items():
-        fresh = [Value(v.type, v.hint, v.range) for v in vs]
-        sub: dict[Value, Operand] = dict(zip(vs, fresh, strict=True))
+    needs: list[tuple[Block, list[Value]]] = []
+    for b in dom.rpo:
+        if b not in loop.blocks:
+            used = [u for u in _uses(b) if isinstance(u, Value) and u in defined]
+            if used:
+                needs.append((b, list(dict.fromkeys(used))))
+    if not needs:
+        return
+    joins = _exit_joins(loop, dom)
+    passed: dict[tuple[Block, Value], Value] = {}
+    work: list[tuple[Block, Value]] = []
+
+    def at(b: Block, v: Value) -> Value:
+        """What holds ``v`` in ``b``: the parameter of the nearest join that
+        dominates ``b``. There is one below ``v``'s own block, as every way
+        out of the loop starts at a join."""
+        x: Block | None = b
+        while x is not None and x not in joins:
+            if x in loop.blocks:
+                return v
+            x = dom.idom[x]
+        assert x is not None
+        if (x, v) not in passed:
+            passed[x, v] = Value(v.type, v.hint, v.range)
+            work.append((x, v))
+        return passed[x, v]
+
+    for b, vs in needs:
+        sub: dict[Value, Operand] = {v: at(b, v) for v in vs}
         for i in b.instrs:
             i.replace_uses(sub)
         _term(b).replace_uses(sub)
-        b.params.extend(fresh)
-        for p in loop.blocks:
+    while work:
+        b, v = work.pop()
+        b.params.append(passed[b, v])
+        for p in dict.fromkeys(dom.preds[b]):
             for e in _term(p).edges():
                 if e.target is b:
-                    e.args = [*e.args, *vs]
-    return True
+                    e.args = [*e.args, at(p, v)]
 
 
 def _clone(
@@ -246,16 +283,12 @@ def unroll(f: Function, budget: int) -> int:
     dom = Dominators(f)
     for loop in loops(dom):
         n = trip_count(loop, dom, f)
-        if (
-            n is None
-            or n == 0
-            or n * loop_size(loop) > budget
-            or not _close(f, loop, dom)
-        ):
+        if not n:
             continue
         cost = n * loop_size(loop)
         if cost > budget:
             continue
+        _close(f, loop, dom)
         unroll_loop(f, loop, dom, n)
         return max(cost, 1)
     return 0
