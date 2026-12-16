@@ -55,7 +55,9 @@ class CompileOptions:
 
 SPEED_LEVELS: tuple[tuple[bool, int], ...] = (
     (True, 4000),
+    (True, 2000),
     (True, 1500),
+    (True, 1000),
     (True, 500),
     (True, 150),
     (True, 0),
