@@ -4,6 +4,7 @@ from typing import Any, cast
 import pytest
 
 from mist.codegen import emit, post
+from mist.codegen.emulate import Emulator
 from mist.instructions import block, color, draw, flow, memory, op, set, text, unit
 from mist.instructions.common import Instruction
 from mist.instructions.lookup import Lookup
@@ -243,3 +244,9 @@ def test_invalid_numbers_rejected() -> None:
         set.Set(x, float("nan"))
     with pytest.raises(ValueError):
         flow.Always(-1)
+
+
+def test_only_a_newline_ends_a_line() -> None:
+    # A string may hold other characters Python splits lines at.
+    emulator = Emulator('read x "a\x1cb" 1\nprint x\n')
+    assert "".join(emulator.run(2).printed) == "28"

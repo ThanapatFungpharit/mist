@@ -229,7 +229,8 @@ class Emulator:
         """The next line. A ``set`` may leave a fraction, as in game."""
         self.restarts_at_zero = restarts_at_zero
         """A jump to line 0 starts a new run (``Output.restarts_at_zero``)."""
-        self.lines = [tokens(x) for x in text.splitlines() if x.strip()]
+        # Only a newline ends a line (``LParser``): a string may hold "\x1c".
+        self.lines = [tokens(x) for x in text.split("\n") if x.strip()]
         self.content = content or {}
         # The game's @<category>Count: the size of each lookup table.
         self.builtins: dict[str, object] = {
