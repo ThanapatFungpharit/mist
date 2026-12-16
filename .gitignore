@@ -15,6 +15,9 @@ tests/*.log.txt
 # External Mindcode checkout (see research/OPTIMIZER-RESEARCH.md)
 /mindcode/
 
+# External Mindustry checkout (reference for the game's behavior)
+/Mindustry/
+
 .coverage
 
 # IDE settings
