@@ -12,7 +12,7 @@ Investigations behind the optimizer and storage designs. Nothing here is importe
 
 - `array-gap/`: supporting files for ARRAY-GAP.md. `probes/` has Mist programs, `asm/` hand-written MLOG, and `tools/` instruction counters and an assembler.
 - `storage-choice/`: storage-strategy benchmarks (`bench.py`, `mindcode_bench.py`), their `results*.md`, and `FINDINGS.md`. `mindcode/` holds the Mindcode sources and output.
-- `mindcode-bench/`: 17 paired programs against Mindcode 3.21.5 (`run.py`, `RESULTS.md`, generated MLOG in `out/`).
+- `mindcode-bench/`: 142 paired programs against Mindcode 3.21.5 (`run.py`, `programs.py`, `pairs/`, `RESULTS.md`).
 
 ## Reference
 

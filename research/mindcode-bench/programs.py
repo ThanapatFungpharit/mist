@@ -3,7 +3,15 @@
 Every size comes from ``@links`` (36 in both emulators), so neither compiler
 can fold a program away at compile time. Each prints a checksum, then flushes
 ``message1``, so both sides end the same way.
+
+The programs below are the first 17. The rest are in ``pairs/``, one file for
+each category: ``=== name | description``, the Mist source, ``---``, then the
+Mindcode source.
 """
+
+from pathlib import Path
+
+PAIRS = Path(__file__).parent / "pairs"
 
 # name: (description, mist, mindcode)
 P: dict[str, tuple[str, str, str]] = {}
@@ -343,3 +351,20 @@ for var i in 0 ... 2000 do
     sum += x;
 end;
 print(lo, " ", hi, " ", sum);""")
+
+
+def _read_pairs() -> dict[str, str]:
+    """Add every program of ``pairs/`` to ``P``; the category of each."""
+    category = dict.fromkeys(P, "first")
+    for path in sorted(PAIRS.glob("*.txt")):
+        for entry in path.read_text().split("=== ")[1:]:
+            head, body = entry.split("\n", 1)
+            name, desc = head.split(" | ")
+            ms, mc = body.split("\n---\n")
+            assert name not in P, f"{path.name}: {name} is there twice"
+            P[name] = (desc, ms, mc)
+            category[name] = path.stem
+    return category
+
+
+CATEGORY = _read_pairs()

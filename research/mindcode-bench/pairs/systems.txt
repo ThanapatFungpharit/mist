@@ -1,0 +1,717 @@
+=== stack-machine | a bytecode interpreter running a loop
+let ops = [0, 0, 4, 0, 1, 4, 0, 2, 3, 5, 6];
+let args = [0, 0, 0, 3, 0, 0, 1, 0, 0, 2, 0];
+let mut data = [0; 8];
+let mut sp = 0;
+let mut pc = 0;
+let mut steps = 0;
+data[1] = @links * 10;
+sp = 2;
+pc = 2;
+while true do {
+    let code = ops[pc];
+    let arg = args[pc];
+    pc += 1;
+    steps += 1;
+    match code {
+        0 => { data[sp] = arg; sp += 1; }
+        1 => { sp -= 1; data[sp - 1] += data[sp]; }
+        2 => { sp -= 1; data[sp - 1] -= data[sp]; }
+        3 => { data[sp] = data[sp - 1]; sp += 1; }
+        4 => { let t = data[sp - 1]; data[sp - 1] = data[sp - 2]; data[sp - 2] = t; }
+        5 => { sp -= 1; if data[sp] != 0 then { pc = arg; } }
+        _ => { break; }
+    }
+}
+print(steps); print(" "); print(data[0]);
+---
+const PUSH = 0, ADD = 1, SUB = 2, DUP = 3, SWAP = 4, JNZ = 5;
+var ops[] = (0, 0, 4, 0, 1, 4, 0, 2, 3, 5, 6);
+var args[] = (0, 0, 0, 3, 0, 0, 1, 0, 0, 2, 0);
+var data[8];
+var steps = 0;
+data[0] = 0;
+data[1] = @links * 10;
+var sp = 2;
+var pc = 2;
+while true do
+    var code = ops[pc];
+    var arg = args[pc];
+    pc += 1;
+    steps += 1;
+    case code
+        when PUSH then data[sp] = arg; sp += 1;
+        when ADD then sp -= 1; data[sp - 1] += data[sp];
+        when SUB then sp -= 1; data[sp - 1] -= data[sp];
+        when DUP then data[sp] = data[sp - 1]; sp += 1;
+        when SWAP then var t = data[sp - 1]; data[sp - 1] = data[sp - 2]; data[sp - 2] = t;
+        when JNZ then sp -= 1; if data[sp] != 0 then pc = arg; end;
+        else break;
+    end;
+end;
+print(steps, " ", data[0]);
+=== rpn-calculator | evaluates postfix expressions from a token list
+let tokens = [3, 4, -1, 2, -3, 7, -2, 5, 6, -3, -1, 9, 2, -4, -1, 8, -2];
+let mut vals = [0; 8];
+let mut total = 0;
+for round in 0..@links do {
+    let mut sp = 0;
+    for t in tokens do {
+        if t >= 0 then { vals[sp] = t + round; sp += 1; }
+        else {
+            sp -= 1;
+            let b = vals[sp];
+            let a = vals[sp - 1];
+            let r: number;
+            match t {
+                -1 => { r = a + b; }
+                -2 => { r = a - b; }
+                -3 => { r = a * b; }
+                _ => { r = a / b; }
+            }
+            vals[sp - 1] = r;
+        }
+    }
+    total += vals[0];
+}
+print(floor(total));
+---
+var tokens[] = (3, 4, -1, 2, -3, 7, -2, 5, 6, -3, -1, 9, 2, -4, -1, 8, -2);
+var vals[8];
+var total = 0;
+for var round in 0 ... @links do
+    var sp = 0;
+    for var t in tokens do
+        if t >= 0 then vals[sp] = t + round; sp += 1;
+        else
+            sp -= 1;
+            var b = vals[sp];
+            var a = vals[sp - 1];
+            vals[sp - 1] = case t
+                when -1 then a + b;
+                when -2 then a - b;
+                when -3 then a * b;
+                else a / b;
+            end;
+        end;
+    end;
+    total += vals[0];
+end;
+print(floor(total));
+=== state-machine | a door controller with five states
+enum Door { Closed, Opening, Open, Closing, Locked }
+let mut state = Door::Closed;
+let mut timer = 0;
+let mut opened = 0;
+let mut x = @links;
+for tick in 0..1200 do {
+    x = (x * 1103 + 12345) % 65536;
+    let event = x % 10;
+    match state {
+        Door::Closed => {
+            if event == 1 then { state = Door::Opening; timer = 3; }
+            else if event == 2 then { state = Door::Locked; }
+        }
+        Door::Opening => { timer -= 1; if timer == 0 then { state = Door::Open; opened += 1; timer = 5; } }
+        Door::Open => { timer -= 1; if timer == 0 or event == 3 then { state = Door::Closing; timer = 3; } }
+        Door::Closing => {
+            if event == 1 then { state = Door::Opening; }
+            else { timer -= 1; if timer <= 0 then { state = Door::Closed; } }
+        }
+        Door::Locked => { if event == 4 then { state = Door::Closed; } }
+    }
+}
+print(opened); print(" "); print(timer);
+---
+const CLOSED = 0, OPENING = 1, OPEN = 2, CLOSING = 3, LOCKED = 4;
+var state = CLOSED;
+var timer = 0;
+var opened = 0;
+var x = @links;
+for var tick in 0 ... 1200 do
+    x = (x * 1103 + 12345) % 65536;
+    var event = x % 10;
+    case state
+        when CLOSED then
+            if event == 1 then state = OPENING; timer = 3;
+            elsif event == 2 then state = LOCKED; end;
+        when OPENING then timer -= 1; if timer == 0 then state = OPEN; opened += 1; timer = 5; end;
+        when OPEN then timer -= 1; if timer == 0 or event == 3 then state = CLOSING; timer = 3; end;
+        when CLOSING then
+            if event == 1 then state = OPENING;
+            else timer -= 1; if timer <= 0 then state = CLOSED; end; end;
+        when LOCKED then if event == 4 then state = CLOSED; end;
+    end;
+end;
+print(opened, " ", timer);
+=== elevator | a lift serving requests from ten floors
+let mut wanted = [false; 10];
+let mut floor_now = 0;
+let mut dir = 1;
+let mut served = 0;
+let mut moved = 0;
+let mut x = @links;
+for t in 0..500 do {
+    x = (x * 1103 + 12345) % 65536;
+    if x % 3 == 0 then { wanted[x % 10] = true; }
+    if wanted[floor_now] then { wanted[floor_now] = false; served += 1; }
+    else {
+        if floor_now == 9 then { dir = -1; }
+        if floor_now == 0 then { dir = 1; }
+        floor_now += dir;
+        moved += 1;
+    }
+}
+print(served); print(" "); print(moved);
+---
+var wanted[10];
+for var out w in wanted do w = false; end;
+var floor_now = 0;
+var dir = 1;
+var served = 0;
+var moved = 0;
+var x = @links;
+for var t in 0 ... 500 do
+    x = (x * 1103 + 12345) % 65536;
+    if x % 3 == 0 then wanted[x % 10] = true; end;
+    if wanted[floor_now] then wanted[floor_now] = false; served += 1;
+    else
+        if floor_now == 9 then dir = -1; end;
+        if floor_now == 0 then dir = 1; end;
+        floor_now += dir;
+        moved += 1;
+    end;
+end;
+print(served, " ", moved);
+=== vending-machine | coins in, snacks and change out
+let prices = [35, 50, 65, 20];
+let mut stock = [20, 20, 20, 20];
+let mut credit = 0;
+let mut sold = 0;
+let mut cash = 0;
+let mut x = @links;
+for i in 0..500 do {
+    x = (x * 1103 + 12345) % 65536;
+    let act = x % 7;
+    if act == 0 then { credit += 5; }
+    else if act == 1 then { credit += 10; }
+    else if act == 2 then { credit += 25; }
+    else if act < 7 then {
+        let slot = act - 3;
+        if credit >= prices[slot] and stock[slot] > 0 then {
+            stock[slot] -= 1;
+            sold += 1;
+            cash += prices[slot];
+            credit = 0;
+        }
+    }
+}
+print(sold); print(" "); print(cash); print(" "); print(stock[0] + stock[3] * 100);
+---
+const P0 = 35, P1 = 50, P2 = 65, P3 = 20;
+var prices[] = (P0, P1, P2, P3);
+var stock[] = (20, 20, 20, 20);
+var credit = 0;
+var sold = 0;
+var cash = 0;
+var x = @links;
+for var i in 0 ... 500 do
+    x = (x * 1103 + 12345) % 65536;
+    var act = x % 7;
+    if act == 0 then credit += 5;
+    elsif act == 1 then credit += 10;
+    elsif act == 2 then credit += 25;
+    elsif act < 7 then
+        var slot = act - 3;
+        if credit >= prices[slot] and stock[slot] > 0 then
+            stock[slot] -= 1;
+            sold += 1;
+            cash += prices[slot];
+            credit = 0;
+        end;
+    end;
+end;
+print(sold, " ", cash, " ", stock[0] + stock[3] * 100);
+=== bank-ledger | transfers between 20 accounts with checks
+let mut balance = [1000; 20];
+let mut refused = 0;
+let mut x = @links;
+for i in 0..400 do {
+    x = (x * 1103 + 12345) % 65536;
+    let from = x % 20;
+    x = (x * 1103 + 12345) % 65536;
+    let to = x % 20;
+    let amount = x % 700;
+    if from == to or balance[from] < amount then { refused += 1; }
+    else { balance[from] -= amount; balance[to] += amount; }
+}
+let mut sum = 0;
+let mut top = 0;
+for b in balance do { sum += b; top = max(top, b); }
+print(refused); print(" "); print(sum); print(" "); print(top);
+---
+var balance[20];
+for var out b in balance do b = 1000; end;
+var refused = 0;
+var x = @links;
+for var i in 0 ... 400 do
+    x = (x * 1103 + 12345) % 65536;
+    var from = x % 20;
+    x = (x * 1103 + 12345) % 65536;
+    var to = x % 20;
+    var amount = x % 700;
+    if from == to or balance[from] < amount then refused += 1;
+    else balance[from] -= amount; balance[to] += amount; end;
+end;
+var sum = 0;
+var top = 0;
+for var b in balance do sum += b; top = max(top, b); end;
+print(refused, " ", sum, " ", top);
+=== task-queue | producer and consumer over a ring of 16 slots
+let mut ring = [0; 16];
+let mut head = 0;
+let mut tail = 0;
+let mut size = 0;
+let mut dropped = 0;
+let mut done = 0;
+let mut x = @links;
+for t in 0..600 do {
+    x = (x * 1103 + 12345) % 65536;
+    if x % 5 < 3 then {
+        if size < 16 then { ring[tail] = x % 50; tail = (tail + 1) % 16; size += 1; }
+        else { dropped += 1; }
+    }
+    if t % 2 == 0 and size > 0 then { done += ring[head]; head = (head + 1) % 16; size -= 1; }
+}
+print(done); print(" "); print(dropped); print(" "); print(size);
+---
+var ring[16];
+var head = 0;
+var tail = 0;
+var size = 0;
+var dropped = 0;
+var done = 0;
+var x = @links;
+for var t in 0 ... 600 do
+    x = (x * 1103 + 12345) % 65536;
+    if x % 5 < 3 then
+        if size < 16 then ring[tail] = x % 50; tail = (tail + 1) % 16; size += 1;
+        else dropped += 1; end;
+    end;
+    if t % 2 == 0 and size > 0 then done += ring[head]; head = (head + 1) % 16; size -= 1; end;
+end;
+print(done, " ", dropped, " ", size);
+=== priority-queue | binary heap: 60 pushes, then 60 pops
+let mut q = [0; 64];
+let mut n = 0;
+let mut x = @links;
+for k in 0..60 do {
+    x = (x * 1103 + 12345) % 65536;
+    let mut i = n;
+    n += 1;
+    while i > 0 and q[idiv(i - 1, 2)] > x do { q[i] = q[idiv(i - 1, 2)]; i = idiv(i - 1, 2); }
+    q[i] = x;
+}
+let mut chk = 0;
+let mut rank = 1;
+while n > 0 do {
+    chk += q[0] * rank;
+    rank += 1;
+    n -= 1;
+    let last = q[n];
+    let mut i = 0;
+    while 2 * i + 1 < n do {
+        let mut c = 2 * i + 1;
+        if c + 1 < n and q[c + 1] < q[c] then { c += 1; }
+        if q[c] >= last then { break; }
+        q[i] = q[c];
+        i = c;
+    }
+    q[i] = last;
+}
+print(chk);
+---
+var q[64];
+var n = 0;
+var x = @links;
+for var k in 0 ... 60 do
+    x = (x * 1103 + 12345) % 65536;
+    var i = n;
+    n += 1;
+    while i > 0 and q[(i - 1) \ 2] > x do q[i] = q[(i - 1) \ 2]; i = (i - 1) \ 2; end;
+    q[i] = x;
+end;
+var chk = 0;
+var rank = 1;
+while n > 0 do
+    chk += q[0] * rank;
+    rank += 1;
+    n -= 1;
+    var last = q[n];
+    var i = 0;
+    while 2 * i + 1 < n do
+        var c = 2 * i + 1;
+        if c + 1 < n and q[c + 1] < q[c] then c += 1; end;
+        if q[c] >= last then break; end;
+        q[i] = q[c];
+        i = c;
+    end;
+    q[i] = last;
+end;
+print(chk);
+=== round-robin | a time-sliced scheduler of eight jobs
+let mut left = [0; 8];
+let mut finish = [0; 8];
+for i in 0..8 do { left[i] = (i * 13 + @links) % 29 + 3; }
+let mut clock = 0;
+let mut alive = 8;
+let mut j = 0;
+while alive > 0 do {
+    if left[j] > 0 then {
+        let slice = min(left[j], 4);
+        left[j] -= slice;
+        clock += slice;
+        if left[j] == 0 then { finish[j] = clock; alive -= 1; }
+    }
+    j = (j + 1) % 8;
+}
+let mut s = 0;
+for f in finish do { s += f; }
+print(clock); print(" "); print(s);
+---
+var left[8], finish[8];
+for var i in 0 ... 8 do left[i] = (i * 13 + @links) % 29 + 3; end;
+var clock = 0;
+var alive = 8;
+var j = 0;
+while alive > 0 do
+    if left[j] > 0 then
+        var slice = min(left[j], 4);
+        left[j] -= slice;
+        clock += slice;
+        if left[j] == 0 then finish[j] = clock; alive -= 1; end;
+    end;
+    j = (j + 1) % 8;
+end;
+var s = 0;
+for var f in finish do s += f; end;
+print(clock, " ", s);
+=== tic-tac-toe | winners of 60 random boards
+let mut board = [0; 9];
+let mut wins = 0;
+let mut draws = 0;
+let mut x = @links;
+for game in 0..60 do {
+    for i in 0..9 do { x = (x * 1103 + 12345) % 65536; board[i] = x % 2 + 1; }
+    let mut won = 0;
+    for i in 0..3 do {
+        if board[i * 3] == board[i * 3 + 1] and board[i * 3] == board[i * 3 + 2] then { won = board[i * 3]; }
+        if board[i] == board[i + 3] and board[i] == board[i + 6] then { won = board[i]; }
+    }
+    if board[0] == board[4] and board[4] == board[8] then { won = board[4]; }
+    if board[2] == board[4] and board[4] == board[6] then { won = board[4]; }
+    if won == 0 then { draws += 1; } else { wins += won; }
+}
+print(wins); print(" "); print(draws);
+---
+var board[9];
+var wins = 0;
+var draws = 0;
+var x = @links;
+for var game in 0 ... 60 do
+    for var i in 0 ... 9 do x = (x * 1103 + 12345) % 65536; board[i] = x % 2 + 1; end;
+    var won = 0;
+    for var i in 0 ... 3 do
+        if board[i * 3] == board[i * 3 + 1] and board[i * 3] == board[i * 3 + 2] then won = board[i * 3]; end;
+        if board[i] == board[i + 3] and board[i] == board[i + 6] then won = board[i]; end;
+    end;
+    if board[0] == board[4] and board[4] == board[8] then won = board[4]; end;
+    if board[2] == board[4] and board[4] == board[6] then won = board[4]; end;
+    if won == 0 then draws += 1; else wins += won; end;
+end;
+print(wins, " ", draws);
+=== calendar | weekday of the 13th of each month for 30 years
+func leap(y: number) -> bool {
+    if y % 4 != 0 then { return false; }
+    if y % 100 != 0 then { return true; }
+    y % 400 == 0
+}
+let days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+let mut fridays = 0;
+let mut day = 12 + @links - 36;
+for year in 2001..2031 do {
+    for m in 0..12 do {
+        if day % 7 == 4 then { fridays += 1; }
+        day += days[m];
+        if m == 1 and leap(year) then { day += 1; }
+    }
+}
+print(fridays); print(" "); print(day);
+---
+def leap(y)
+    if y % 4 != 0 then return false; end;
+    if y % 100 != 0 then return true; end;
+    return y % 400 == 0;
+end;
+var days[] = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31);
+var fridays = 0;
+var day = 12 + @links - 36;
+for var year in 2001 ... 2031 do
+    for var m in 0 ... 12 do
+        if day % 7 == 4 then fridays += 1; end;
+        day += days[m];
+        if m == 1 and leap(year) then day += 1; end;
+    end;
+end;
+print(fridays, " ", day);
+=== lru-cache | an 8-entry cache with least-recently-used eviction
+let mut key = [-1; 8];
+let mut used = [0; 8];
+let mut hits = 0;
+let mut x = @links;
+for t in 1..400 do {
+    x = (x * 1103 + 12345) % 65536;
+    let k = x % 14;
+    let mut at = -1;
+    let mut oldest = 0;
+    for i in 0..8 do {
+        if key[i] == k then { at = i; }
+        if used[i] < used[oldest] then { oldest = i; }
+    }
+    if at >= 0 then { hits += 1; } else { at = oldest; key[at] = k; }
+    used[at] = t;
+}
+print(hits);
+---
+var key[8], used[8];
+for var i in 0 ... 8 do key[i] = -1; used[i] = 0; end;
+var hits = 0;
+var x = @links;
+for var t in 1 ... 400 do
+    x = (x * 1103 + 12345) % 65536;
+    var k = x % 14;
+    var at = -1;
+    var oldest = 0;
+    for var i in 0 ... 8 do
+        if key[i] == k then at = i; end;
+        if used[i] < used[oldest] then oldest = i; end;
+    end;
+    if at >= 0 then hits += 1; else at = oldest; key[at] = k; end;
+    used[at] = t;
+end;
+print(hits);
+=== battery-guard | generators switched with hysteresis
+let mut charge = 500;
+let mut running = false;
+let mut switches = 0;
+let mut fuel = 0;
+let mut x = @links;
+for t in 0..1000 do {
+    x = (x * 1103 + 12345) % 65536;
+    charge -= x % 30;
+    if running then { charge += 25; fuel += 1; }
+    charge = min(max(charge, 0), 1000);
+    if not running and charge < 200 then { running = true; switches += 1; }
+    else if running and charge > 800 then { running = false; switches += 1; }
+}
+print(switches); print(" "); print(fuel); print(" "); print(charge);
+---
+var charge = 500;
+var running = false;
+var switches = 0;
+var fuel = 0;
+var x = @links;
+for var t in 0 ... 1000 do
+    x = (x * 1103 + 12345) % 65536;
+    charge -= x % 30;
+    if running then charge += 25; fuel += 1; end;
+    charge = min(max(charge, 0), 1000);
+    if !running and charge < 200 then running = true; switches += 1;
+    elsif running and charge > 800 then running = false; switches += 1; end;
+end;
+print(switches, " ", fuel, " ", charge);
+=== reactor-model | fuel, heat and coolant with an emergency stop
+let mut heat = 0;
+let mut fuel = 30;
+let mut coolant = 400;
+let mut stops = 0;
+let mut on = true;
+let mut energy = 0;
+for t in 0..900 do {
+    if on then { heat += fuel * 0.02; energy += fuel; }
+    let used = min(coolant, heat * 2);
+    heat -= used * 0.4;
+    coolant = min(coolant - used + 0.8 * @links / 36, 400);
+    heat = max(heat, 0);
+    if heat > 0.5 and on then { on = false; stops += 1; }
+    else if heat < 0.1 and not on then { on = true; fuel = 30 - t % 7; }
+}
+print(stops); print(" "); print(energy); print(" "); print(floor(coolant));
+---
+var heat = 0;
+var fuel = 30;
+var coolant = 400;
+var stops = 0;
+var on = true;
+var energy = 0;
+for var t in 0 ... 900 do
+    if on then heat += fuel * 0.02; energy += fuel; end;
+    var used = min(coolant, heat * 2);
+    heat -= used * 0.4;
+    coolant = min(coolant - used + 0.8 * @links / 36, 400);
+    heat = max(heat, 0);
+    if heat > 0.5 and on then on = false; stops += 1;
+    elsif heat < 0.1 and !on then on = true; fuel = 30 - t % 7; end;
+end;
+print(stops, " ", energy, " ", floor(coolant));
+=== item-balancer | keeps six stores level by moving from most to least
+let mut store = [0; 6];
+for i in 0..6 do { store[i] = (i * 211 + @links) % 400; }
+let mut moves = 0;
+while true do {
+    let mut most = 0;
+    let mut least = 0;
+    for i in 1..6 do {
+        if store[i] > store[most] then { most = i; }
+        if store[i] < store[least] then { least = i; }
+    }
+    if store[most] - store[least] <= 2 then { break; }
+    let n = min(5, idiv(store[most] - store[least], 2));
+    store[most] -= n;
+    store[least] += n;
+    moves += 1;
+}
+print(moves); print(" "); print(store[0]);
+---
+var store[6];
+for var i in 0 ... 6 do store[i] = (i * 211 + @links) % 400; end;
+var moves = 0;
+while true do
+    var most = 0;
+    var least = 0;
+    for var i in 1 ... 6 do
+        if store[i] > store[most] then most = i; end;
+        if store[i] < store[least] then least = i; end;
+    end;
+    if store[most] - store[least] <= 2 then break; end;
+    var n = min(5, (store[most] - store[least]) \ 2);
+    store[most] -= n;
+    store[least] += n;
+    moves += 1;
+end;
+print(moves, " ", store[0]);
+=== turret-aim | leads a moving target, solving for time of flight
+let mut s = 0;
+for i in 0..200 do {
+    let tx = 40 * cos(i * 7) + @links;
+    let ty = 40 * sin(i * 11);
+    let vx = cos(i * 3);
+    let vy = sin(i * 5);
+    let mut t = 0;
+    for k in 0..4 do { t = len(tx + vx * t, ty + vy * t) / 6; }
+    s += floor(tx + vx * t) * 3 + floor(ty + vy * t);
+}
+print(s);
+---
+var s = 0;
+for var i in 0 ... 200 do
+    var tx = 40 * cos(i * 7) + @links;
+    var ty = 40 * sin(i * 11);
+    var vx = cos(i * 3);
+    var vy = sin(i * 5);
+    var t = 0;
+    for var k in 0 ... 4 do t = len(tx + vx * t, ty + vy * t) / 6; end;
+    s += floor(tx + vx * t) * 3 + floor(ty + vy * t);
+end;
+print(s);
+=== wave-planner | greedy defence buying over 40 waves
+let cost = [35, 85, 105, 225];
+let power = [8, 22, 31, 72];
+let mut money = 100;
+let mut defence = 0;
+let mut lost = 0;
+for wave in 1..41 do {
+    money += 60 + wave * 4 + @links;
+    let mut i = 3;
+    while i >= 0 do {
+        while money >= cost[i] do { money -= cost[i]; defence += power[i]; }
+        i -= 1;
+    }
+    let attack = wave * wave * 2 + 20;
+    if attack > defence then { lost += attack - defence; defence *= 0.8; }
+    else { defence *= 0.97; }
+}
+print(floor(lost)); print(" "); print(floor(defence)); print(" "); print(money);
+---
+var cost[] = (35, 85, 105, 225);
+var power[] = (8, 22, 31, 72);
+var money = 100;
+var defence = 0;
+var lost = 0;
+for var wave in 1 ... 41 do
+    money += 60 + wave * 4 + @links;
+    for var i in 0 ... 4 descending do
+        while money >= cost[i] do money -= cost[i]; defence += power[i]; end;
+    end;
+    var attack = wave * wave * 2 + 20;
+    if attack > defence then lost += attack - defence; defence *= 0.8;
+    else defence *= 0.97; end;
+end;
+print(floor(lost), " ", floor(defence), " ", money);
+=== robot-walk | follows a command list on a bounded grid
+let program = [0, 1, 0, 0, 2, 0, 1, 1, 0, 2, 0, 0];
+let mut x = 10;
+let mut y = 10;
+let mut dir = @links % 4;
+let mut bumps = 0;
+let mut trail = 0;
+for round in 0..60 do {
+    for c in program do {
+        match c {
+            1 => { dir = (dir + 1) % 4; }
+            2 => { dir = (dir + 3) % 4; }
+            _ => {
+                let mut nx = x;
+                let mut ny = y;
+                match dir {
+                    0 => { nx += 1; }
+                    1 => { ny += 1; }
+                    2 => { nx -= 1; }
+                    _ => { ny -= 1; }
+                }
+                if nx < 0 or nx > 14 or ny < 0 or ny > 14 then { bumps += 1; dir = (dir + 2) % 4; }
+                else { x = nx; y = ny; }
+            }
+        }
+    }
+    trail = (trail * 7 + x * 15 + y) % 100003;
+}
+print(bumps); print(" "); print(trail);
+---
+var cmds[] = (0, 1, 0, 0, 2, 0, 1, 1, 0, 2, 0, 0);
+var x = 10;
+var y = 10;
+var dir = @links % 4;
+var bumps = 0;
+var trail = 0;
+for var round in 0 ... 60 do
+    for var c in cmds do
+        case c
+            when 1 then dir = (dir + 1) % 4;
+            when 2 then dir = (dir + 3) % 4;
+            else
+                var nx = x;
+                var ny = y;
+                case dir
+                    when 0 then nx += 1;
+                    when 1 then ny += 1;
+                    when 2 then nx -= 1;
+                    else ny -= 1;
+                end;
+                if nx < 0 or nx > 14 or ny < 0 or ny > 14 then bumps += 1; dir = (dir + 2) % 4;
+                else x = nx; y = ny; end;
+        end;
+    end;
+    trail = (trail * 7 + x * 15 + y) % 100003;
+end;
+print(bumps, " ", trail);

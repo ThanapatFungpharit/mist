@@ -24,6 +24,9 @@ tests/*.log.txt
 .idea/
 .vscode/
 
+# The Mindcode comparison's output for pairs/ (run.py makes it again)
+/research/mindcode-bench/out/pairs/
+
 # Profiler output
 *.prof
 p.out
