@@ -49,14 +49,14 @@ The five `print` calls became two `print`s and a `format`. The `if` doesn't jump
 
 Every processor runs a fixed number of instructions per tick, so **instructions executed** is what makes logic feel fast. Mist optimizes for exactly that. Lines matter only as the 1,000-line limit, so Mist happily spends them: it inlines functions, unrolls loops and duplicates code while the program still fits. It compiles your program at several speed levels and keeps the fastest one that fits.
 
-Against [Mindcode](https://github.com/cardillan/mindcode) 3.21.5 on 17 matching programs that print identical output ([full results](research/mindcode-bench/RESULTS.md)):
+Against [Mindcode](https://github.com/cardillan/mindcode) 3.21.5 on 142 matching programs that print identical output ([full results](research/mindcode-bench/RESULTS.md)):
 
 | | Mist ÷ Mindcode, instructions executed (geometric mean) |
 |---|---|
-| vs Mindcode's speed goal | **0.91** |
-| vs Mindcode's size goal | **0.77** |
+| vs Mindcode's speed goal | **0.87** |
+| vs Mindcode's size goal | **0.68** |
 
-The best case is a matrix multiply, fully unrolled into 128 straight-line instructions: **58% fewer** steps. Mist runs fewer steps on 12 programs, ties on 5, and loses none when both compilers keep the recursion stack in a memory bank.
+Against the better of Mindcode's two goals on each program, Mist runs fewer steps on 91, the same on 11 and more on 40, with both compilers keeping the recursion stack in a memory bank. The best case is a matrix-chain solver, fully unrolled: **85% fewer** steps. The worst counts the ways to pay with six coins, where Mist checks every array index and Mindcode checks none: **43% more**.
 
 ### 🛡️ Mistakes are caught before the game sees them
 

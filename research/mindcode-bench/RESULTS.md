@@ -1,64 +1,202 @@
 # Mist vs Mindcode 3.21.5: paired benchmarks
 
-Reproduce: `cd research/mindcode-bench && PYTHONPATH=.:../../src uv run python run.py [filter]` (needs `mindcode/toolapp/target/mindcode.jar` and a JDK). Sources are in `programs.py`; generated MLOG is in `out/`.
+Reproduce: `cd research/mindcode-bench && PYTHONPATH=.:../../src uv run python run.py [filter]` (needs `mindcode/toolapp/target/mindcode.jar` and a JDK). `filter` is part of a name or a category; `--write` replaces the tables below. The first 17 programs are in `programs.py`, with their MLOG in `out/`. The other 125 are in `pairs/`, one file for each category; their MLOG goes to `out/pairs/`, which isn't in git.
 
-**Method.** 17 programs, each written once per language with the same algorithm. Every size derives from `@links` (36 in both emulators), so neither compiler can fold a program to a constant. Each prints a checksum and flushes `message1`; **all 17 outputs agree across Mist and both Mindcode goals.** *Lines* = MLOG lines. *Steps* = instructions executed in one run, counted in Mist's emulator and in Mindcode's own (`--run`). Mindcode's emulator starts its step counter at 1 (`BasicEmulator.step` in `emulator/mimex/BasicEmulator.java`), so it reports one more than it executes; `run.py` subtracts that 1. Mist is the default pipeline (no memory blocks). Mindcode runs under `#set goal = speed` (its default: loop unrolling, inlining) and `#set goal = size`. `fib-rec` needs `allocate stack in bank1` in Mindcode (without it, Mindcode compiles the program but the run prints no result); Mist needs no memory, and the extra column is Mist with `--stack bank1`, the like-for-like comparison.
+**Method.** 142 programs, each written once per language with the same algorithm. Every size or seed derives from `@links` (36 in both emulators), so neither compiler can fold a program to a constant. Each prints a result and flushes `message1`. *Lines* = MLOG lines. *Steps* = instructions executed in one run. Mindcode's emulator starts its step counter at 1 (`BasicEmulator.step`), so `run.py` subtracts that 1. Mist is the default pipeline. Mindcode runs under `#set goal = speed` (its default) and `#set goal = size`, at its default optimization level and target (8.2). Each program is compared with the better of the two. Recursive programs use `allocate stack in bank1` in Mindcode, so the like-for-like figure for them is the extra column, Mist with `--stack bank1`.
 
-| program | mist lines | mist steps | mist+stack steps | mc speed lines | mc speed steps | mc size lines | mc size steps | output |
-|---|---:|---:|---:|---:|---:|---:|---:|---|
-| sum-squares | 14 | 18006 |  | 11 | 18006 | 11 | 18006 | same |
-| fib-iter | 15 | 187 |  | 12 | 187 | 12 | 187 | same |
-| fib-rec | 999 | 10727 | 5814 | 48 | 6039 | 31 | 6044 | same |
-| gcd-sum | 998 | 22558 |  | 20 | 23008 | 20 | 23008 | same |
-| collatz | 382 | 39012 |  | 20 | 43782 | 20 | 43782 | same |
-| primes-trial | 73 | 7403 |  | 20 | 8700 | 20 | 10124 | same |
-| sieve | 992 | 1878 |  | 233 | 2838 | 75 | 3640 | same |
-| bubble-sort | 996 | 2433 |  | 809 | 2985 | 56 | 4599 | same |
-| matmul | 128 | 128 |  | 490 | 302 | 60 | 1287 | same |
-| match-dispatch | 48 | 8333 |  | 25 | 9167 | 25 | 9167 | same |
-| fizzbuzz | 60 | 5815 |  | 30 | 6395 | 30 | 6395 | same |
-| digit-sum | 999 | 27388 |  | 14 | 31558 | 14 | 31558 | same |
-| float-math | 23 | 10086 |  | 20 | 10086 | 20 | 10086 | same |
-| small-calls | 20 | 7926 |  | 17 | 7926 | 17 | 7926 | same |
-| call-twice | 47 | 13686 |  | 45 | 14046 | 28 | 28447 | same |
-| print-heavy | 10 | 10 |  | 10 | 10 | 10 | 10 | same |
-| unit-ish-search | 20 | 16004 |  | 18 | 16010 | 18 | 16010 | same |
+**Checks.** `run.py` fails unless Mist's output is the same as at least one Mindcode goal's. It also runs Mindcode's MLOG in Mist's emulator: the output and the step count are the same as in Mindcode's own for every run below that ends. Nothing here was run in the real game.
 
-## Summary
+## Where Mindcode's program is wrong
 
-| Measure (geometric mean over 17) | Mist ÷ Mindcode |
-|---|---|
-| Steps vs Mindcode speed | 0.91 (0.88 with `fib-rec` on `--stack bank1`) |
-| Steps vs Mindcode size | 0.77 (0.74) |
+Seven runs print a wrong result or never end, while the other goal and Mist agree on the right one. They are marked in the table and left out of the averages.
 
-Against the better of Mindcode's two goals on steps, Mist wins 11 programs, ties 5 and loses 1 (`fib-rec` with its default keyed stack). With `fib-rec` on `--stack bank1`, as Mindcode's is, Mist wins 12, ties 5 and loses none.
+| program | goal | what happens |
+|---|---|---|
+| merge-sort, union-find, topological-sort | speed | wrong output |
+| n-queens | size | wrong output (40 solutions; there are 4) |
+| binary-search, quick-select, rpn-calculator | size | never ends; in `binary-search`, the assignment `hi = mid - 1` is gone |
 
-Steps are the only measure. Lines matter only as the hard 1,000-line limit, which every program here fits, so Mist spends lines freely when they save steps (`sieve`, `bubble-sort`, `gcd-sum`, `digit-sum` and `fib-rec` use 992 to 999).
+Two sources were changed, in both languages, because Mindcode could not compile the first version right with either goal: `calendar` (`y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)` as a function's whole body is an internal error) and `ackermann` (`ack(m - 1, ack(m, n - 1))` gives 9, not 15; the inner call now has a name).
 
-## Per program (steps, Mist against the better Mindcode goal)
+## Arrays
 
-| program | Mist ÷ Mindcode | Mist runs |
-|---|---:|---|
-| matmul | 0.42 | 58% fewer: fully unrolled, 128 straight-line instructions, no jumps |
-| sieve | 0.66 | 34% fewer |
-| bubble-sort | 0.82 | 18% fewer |
-| primes-trial | 0.85 | 15% fewer |
-| digit-sum | 0.87 | 13% fewer |
-| collatz | 0.89 | 11% fewer |
-| match-dispatch | 0.91 | 9% fewer |
-| fizzbuzz | 0.91 | 9% fewer |
-| call-twice | 0.97 | 3% fewer |
-| gcd-sum | 0.98 | 2% fewer |
-| sum-squares, fib-iter, float-math, small-calls, print-heavy, unit-ish-search | 1.00 | the same; `unit-ish-search` is 6 fewer |
-| fib-rec | 1.78 | 78% more with the default keyed stack; 4% fewer (5814 against 6039) with `--stack bank1` |
-
-**The ties.** `sum-squares`, `fib-iter`, `float-math` and `small-calls` compile to the same loop shape in both compilers: a guard before the loop, a body that ends in the backward jump, and the same instruction count in setup, body and exit. Mist's code also has an `end` for the zero-trip path, which these runs never reach. `print-heavy` is 10 straight-line instructions in both, with prints merged into one `print`/`format`.
-
-**The loss.** Without `--stack`, Mist's recursion saves and restores through keyed processor variables (CALLS.md C6), which cost more per push and pop than a memory bank's `write`/`read`. With `--stack bank1`, the stack is a memory block and return addresses live on it, as in Mindcode.
+Mist has a limit Mindcode doesn't: three arrays of 100 elements don't fit the names `lookup` can give (STORAGE.md M5), so the first version of `bfs-grid`, on a 10 by 10 grid, needed a memory block. The program here is 8 by 8 in both languages.
 
 ## Caveats
 
-- 17 small programs, one input size each. Counts are exact for the given input, not weighted by real workloads, and Mindcode's speed goal is allowed to unroll.
-- The `@links` seed makes `n` a run-time value. Programs with fixed small bounds (`bubble-sort`, `matmul`, `sieve`) are where unrolling is free to fire, in both compilers.
-- Mist's steps are counted by Mist's emulator and Mindcode's by Mindcode's. Earlier versions of this table did not subtract Mindcode's extra 1, so every Mindcode figure was one step too high.
-- Nothing here was run in the real game.
+- Small programs, one input size each. Counts are exact for the given input, not weighted by real workloads.
+- They compute, print and use memory blocks. Neither emulator has units or a world, so no program controls buildings or units.
+- Lines matter only as the 1,000-line limit, so Mist spends them freely to save steps.
+
+<!-- generated by run.py --write -->
+## Summary
+
+| Measure (geometric mean over 142) | Mist ÷ Mindcode | with the stack in `bank1` |
+|---|---:|---:|
+| Steps vs Mindcode speed | 0.885 | 0.874 |
+| Steps vs Mindcode size | 0.687 | 0.678 |
+| Steps vs the better goal of each program | 0.883 | 0.872 |
+
+Steps against the better of Mindcode's goals, by category, with the stack in `bank1`:
+
+| category | programs | Mist ÷ Mindcode | fewer | same | more |
+|---|---:|---:|---:|---:|---:|
+| first | 17 | 0.800 | 12 | 5 | 0 |
+| bits | 13 | 1.010 | 6 | 2 | 5 |
+| dynamic | 12 | 0.768 | 8 | 1 | 3 |
+| graphs | 14 | 0.734 | 12 | 0 | 2 |
+| memory | 6 | 0.971 | 5 | 0 | 1 |
+| numbers | 18 | 0.930 | 11 | 2 | 5 |
+| numeric | 23 | 0.800 | 14 | 0 | 9 |
+| sorting | 16 | 0.950 | 11 | 0 | 5 |
+| systems | 18 | 0.963 | 10 | 0 | 8 |
+| text | 5 | 0.978 | 2 | 1 | 2 |
+| all | 142 | 0.872 | 91 | 11 | 40 |
+
+## Every program
+
+| program | what it does | mist lines | mist steps | mist+stack steps | mc speed lines | mc speed steps | mc size lines | mc size steps | Mist ÷ better goal |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| sum-squares | loop, one accumulator | 14 | 18006 |  | 11 | 18006 | 11 | 18006 | 1.000 |
+| fib-iter | two-variable loop | 15 | 187 |  | 12 | 187 | 12 | 187 | 1.000 |
+| fib-rec | recursion, one parameter | 999 | 10727 | 5814 | 48 | 6039 | 31 | 6044 | 0.963 |
+| gcd-sum | function with a loop, called in nested loops | 998 | 22558 |  | 20 | 23008 | 20 | 23008 | 0.980 |
+| collatz | while loop, branch on parity | 997 | 39163 |  | 20 | 43782 | 20 | 43782 | 0.895 |
+| primes-trial | nested loop with break | 50 | 7411 |  | 20 | 8700 | 20 | 10124 | 0.852 |
+| sieve | array of bool, odd-only sieve | 956 | 1607 |  | 233 | 2838 | 75 | 3640 | 0.566 |
+| bubble-sort | array of numbers, nested loops, swap | 993 | 2098 |  | 809 | 2985 | 56 | 4599 | 0.703 |
+| matmul | 4x4 matrix product, array reads | 128 | 128 |  | 490 | 302 | 60 | 1287 | 0.424 |
+| match-dispatch | match / case on a small integer | 48 | 8333 |  | 25 | 9167 | 25 | 9167 | 0.909 |
+| fizzbuzz | boolean logic, and/or, counters | 60 | 5815 |  | 30 | 6395 | 30 | 6395 | 0.909 |
+| digit-sum | idiv / mod in a while loop | 999 | 27388 |  | 14 | 31558 | 14 | 31558 | 0.868 |
+| float-math | sqrt, sin, cos, floor, min, max | 23 | 10086 |  | 20 | 10086 | 20 | 10086 | 1.000 |
+| small-calls | small non-recursive helpers, many calls | 20 | 7926 |  | 17 | 7926 | 17 | 7926 | 1.000 |
+| call-twice | one 8-line function with two call sites | 23 | 3610 |  | 45 | 14046 | 28 | 28447 | 0.257 |
+| print-heavy | string and number prints, straight line | 10 | 10 |  | 10 | 10 | 10 | 10 | 1.000 |
+| unit-ish-search | min / max tracking over a pseudo-random stream | 20 | 16004 |  | 18 | 16010 | 18 | 16010 | 1.000 |
+| popcount | set bits of 1800 numbers, clearing the lowest each time | 997 | 45240 |  | 14 | 45238 | 14 | 45238 | 1.000 |
+| gray-code | Gray code there and back | 35 | 10089 |  | 24 | 10089 | 22 | 17289 | 1.000 |
+| bit-reverse | reverse the 12 bits of each index | 60 | 17289 |  | 54 | 17286 | 18 | 28086 | 1.000 |
+| crc16 | CRC-16-CCITT of 100 bytes, bit by bit | 259 | 4394 |  | 77 | 4783 | 24 | 6483 | 0.919 |
+| adler32 | Adler-32 checksum of 1000 bytes | 23 | 10003 |  | 18 | 10008 | 18 | 10008 | 1.000 |
+| fnv-hash | 24-bit multiply-and-xor hash of 800 bytes | 15 | 5601 |  | 11 | 5604 | 11 | 5604 | 0.999 |
+| lfsr | period of a 10-bit linear feedback shift register | 13 | 8189 |  | 13 | 8189 | 13 | 8189 | 1.000 |
+| xorshift | 700 rounds of a 32-bit xorshift generator | 26 | 8402 |  | 17 | 8405 | 17 | 8405 | 1.000 |
+| hamming | total Hamming distance between 16 words | 1000 | 3601 |  | 787 | 3507 | 37 | 4495 | 1.027 |
+| luhn | Luhn check digits of 300 card numbers | 41 | 21918 |  | 23 | 21917 | 23 | 21917 | 1.000 |
+| tea-cipher | 16 rounds of a 32-bit Feistel cipher, 12 blocks | 334 | 3931 |  | 334 | 3964 | 40 | 4756 | 0.992 |
+| run-length | run-length encode 120 cells into pairs | 989 | 4682 |  | 786 | 3430 | 218 | 4092 | 1.365 |
+| hash-table | open addressing: 60 inserts, 120 lookups | 962 | 3429 |  | 636 | 3832 | 202 | 5056 | 0.895 |
+| knapsack | 0/1 knapsack, 12 items, capacity 50, one row | 408 | 6817 |  | 264 | 6838 | 64 | 8244 | 0.997 |
+| longest-increasing | longest increasing subsequence of 40 numbers | 984 | 7109 |  | 463 | 11129 | 66 | 12440 | 0.639 |
+| common-subsequence | longest common subsequence of two 30-letter texts | 999 | 3279 |  | 453 | 4774 | 104 | 22423 | 0.687 |
+| edit-distance | Levenshtein distance of two 24-letter words | 999 | 5091 |  | 992 | 5753 | 97 | 15686 | 0.885 |
+| coin-change | ways to pay 100 with six coins | 324 | 9703 |  | 715 | 6785 | 71 | 8805 | 1.430 |
+| fewest-coins | fewest coins for every sum up to 120 | 325 | 4840 |  | 874 | 3614 | 61 | 6369 | 1.339 |
+| max-subarray | Kadane's largest sum over a stream of 1000 | 21 | 10001 |  | 16 | 10006 | 16 | 10006 | 1.000 |
+| grid-paths | cheapest path down a 12 by 12 grid | 825 | 3280 |  | 918 | 4125 | 94 | 4643 | 0.795 |
+| rod-cutting | best way to cut rods up to length 30 | 985 | 2173 |  | 173 | 4954 | 45 | 5631 | 0.439 |
+| matrix-chain | cheapest order for a chain of 9 matrices | 475 | 475 |  | 346 | 3261 | 79 | 3925 | 0.146 |
+| subset-sum | reachable sums of 10 numbers, as booleans | 972 | 10167 |  | 510 | 9065 | 59 | 10183 | 1.122 |
+| stair-climb | ways to climb stairs by 1, 2 or 3, modulo a prime | 19 | 5768 |  | 16 | 5768 | 16 | 5768 | 1.000 |
+| bfs-grid | breadth-first distance across a 8 by 8 maze | 652 | 1060 |  | 980 | 1243 | 288 | 1806 | 0.853 |
+| dijkstra | shortest paths in a dense graph of 12 nodes | 991 | 2181 |  | 403 | 3320 | 100 | 4556 | 0.657 |
+| floyd-warshall | all shortest paths between 8 nodes | 761 | 2866 |  | 525 | 7474 | 63 | 8778 | 0.383 |
+| bellman-ford | shortest paths over a list of 40 edges | 997 | 1566 |  | 982 | 2540 | 152 | 5374 | 0.617 |
+| union-find | disjoint sets with path halving, 50 elements | 120 | 2630 |  | 105 | wrong output | 60 | 3617 | 0.727 |
+| minimum-tree | Prim's minimum spanning tree, 12 nodes | 986 | 1890 |  | 776 | 3452 | 106 | 5120 | 0.548 |
+| topological-sort | Kahn's algorithm on 16 tasks | 991 | 4264 |  | 594 | wrong output | 139 | 5076 | 0.840 |
+| flood-fill | count the islands of a 10 by 10 map with a stack | 897 | 3872 |  | 800 | 3192 | 232 | 3395 | 1.213 |
+| game-of-life | 5 generations on a 10 by 10 torus | 979 | 15222 |  | 889 | 31351 | 244 | 34697 | 0.486 |
+| n-queens | solutions for 6 queens by backtracking | 66 | 33299 |  | 71 | 30899 | 46 | wrong output | 1.078 |
+| permutations | all orders of 6 items by Heap's algorithm | 121 | 17368 |  | 56 | 24486 | 49 | 24530 | 0.709 |
+| hanoi | towers of Hanoi, recursive, 9 discs | 167 | 38892 | 21450 | 91 | 22493 | 53 | 23010 | 0.954 |
+| ackermann | Ackermann's function, recursive | 991 | 1564 | 918 | 67 | 1083 | 41 | 1148 | 0.848 |
+| subsets | sum over all 1024 subsets by bit mask | 95 | 31332 |  | 66 | 38527 | 33 | 78014 | 0.813 |
+| bank-checksum | fill a memory bank, then fold it | 996 | 5454 |  | 17 | 6149 | 17 | 6149 | 0.887 |
+| bank-reverse | reverse a memory bank in place | 995 | 3199 |  | 617 | 3454 | 24 | 4057 | 0.926 |
+| bank-histogram | 800 samples counted into a memory cell | 997 | 7392 |  | 337 | 7402 | 27 | 7722 | 0.999 |
+| bank-sort | insertion sort of 50 numbers in a memory bank | 990 | 5426 |  | 890 | 5436 | 33 | 5839 | 0.998 |
+| bank-transpose | transpose a 16 by 16 matrix in a memory bank | 990 | 2885 |  | 955 | 2602 | 31 | 3982 | 1.109 |
+| message-log | a log of records in a memory bank, newest first | 358 | 3518 |  | 40 | 3811 | 40 | 3811 | 0.923 |
+| prime-factors | sum of the prime factors of 200 numbers | 995 | 8904 |  | 22 | 8839 | 21 | 10599 | 1.007 |
+| perfect-numbers | perfect numbers below 540 | 991 | 46885 |  | 25 | 46350 | 24 | 53907 | 1.012 |
+| amicable | amicable pairs with a divisor-sum function | 994 | 14441 |  | 39 | 14763 | 34 | 17750 | 0.978 |
+| lcm-range | least common multiple of 1 to 20, repeated | 995 | 7531 |  | 169 | 9077 | 23 | 11345 | 0.830 |
+| mod-pow | modular exponentiation by squaring | 30 | 19007 |  | 22 | 19294 | 22 | 19294 | 0.985 |
+| miller-rabin | primes below 2000 by strong tests to bases 2 and 3 | 998 | 107444 |  | 81 | 112022 | 56 | 121488 | 0.959 |
+| totient | Euler's totient summed over 1 to 300 | 992 | 13886 |  | 27 | 13485 | 27 | 16237 | 1.030 |
+| happy-numbers | happy numbers below 360 | 126 | 48436 |  | 22 | 48810 | 22 | 48810 | 0.992 |
+| armstrong | Armstrong numbers of three digits | 27 | 11714 |  | 22 | 13510 | 22 | 13510 | 0.867 |
+| palindromes | numbers that read the same backwards | 989 | 30271 |  | 22 | 32112 | 22 | 32112 | 0.943 |
+| extended-gcd | modular inverses by the extended Euclidean algorithm | 995 | 10509 |  | 26 | 13238 | 26 | 13238 | 0.794 |
+| pythagorean-triples | right triangles with sides up to 72 | 29 | 22420 |  | 21 | 22420 | 21 | 22420 | 1.000 |
+| integer-sqrt | integer square roots by Newton's method | 28 | 18557 |  | 19 | 16243 | 19 | 16243 | 1.142 |
+| goldbach | smallest prime splitting each even number | 999 | 15600 |  | 57 | 18221 | 36 | 25731 | 0.856 |
+| pascal-row | Pascal's triangle in one array, 30 rows | 983 | 2897 |  | 199 | 5330 | 45 | 7041 | 0.544 |
+| base-convert | digits of numbers in bases 2 to 16 | 782 | 15129 |  | 198 | 15113 | 19 | 15144 | 1.001 |
+| russian-multiply | multiplication by doubling and halving | 28 | 7824 |  | 19 | 7824 | 19 | 7824 | 1.000 |
+| digital-root | additive persistence and digital roots | 998 | 34117 |  | 23 | 34747 | 23 | 34747 | 0.982 |
+| mandelbrot | escape counts on a 12 by 12 grid | 821 | 19150 |  | 246 | 30458 | 32 | 31464 | 0.629 |
+| newton-sqrt | square roots by Newton's method to a tolerance | 999 | 9813 |  | 22 | 9632 | 19 | 10777 | 1.019 |
+| bisection | roots of x**3 - x - c by bisection | 994 | 7368 |  | 242 | 8300 | 22 | 10750 | 0.888 |
+| simpson | Simpson's rule on sin(x) / x | 36 | 3242 |  | 17 | 3239 | 17 | 3239 | 1.001 |
+| euler-spring | damped spring by Euler steps | 33 | 18018 |  | 22 | 18019 | 22 | 18019 | 1.000 |
+| runge-kutta | fourth-order Runge-Kutta on logistic growth | 37 | 9306 |  | 39 | 10205 | 43 | 15306 | 0.912 |
+| projectile | best launch angle against drag | 993 | 5553 |  | 287 | 5980 | 31 | 6037 | 0.929 |
+| n-body | four bodies under gravity, 20 steps | 208 | 3286 |  | 188 | 3114 | 101 | 10527 | 1.055 |
+| heat-rod | heat spreading along a rod of 40 cells | 316 | 13886 |  | 448 | 41242 | 71 | 73649 | 0.337 |
+| moving-average | 16-sample moving average with a ring buffer | 46 | 9586 |  | 69 | 10155 | 39 | 9593 | 0.999 |
+| pid-controller | PID loop heating a tank to a set point | 37 | 20012 |  | 36 | 20011 | 36 | 20011 | 1.000 |
+| kalman-filter | one-dimensional Kalman filter on noisy readings | 23 | 10508 |  | 22 | 10507 | 22 | 10507 | 1.000 |
+| linear-regression | least squares line through 500 points | 41 | 7013 |  | 35 | 7021 | 35 | 7021 | 0.999 |
+| statistics | mean, deviation, least and greatest of 50 samples | 509 | 509 |  | 508 | 508 | 55 | 1270 | 1.002 |
+| gauss-elimination | solve a 6 by 6 linear system | 290 | 290 |  | 486 | 1400 | 98 | 2182 | 0.207 |
+| horner | a degree 7 polynomial at 300 points | 26 | 6604 |  | 25 | 6304 | 25 | 6304 | 1.048 |
+| taylor-exp | e to the x by its series | 33 | 8298 |  | 19 | 8512 | 19 | 8512 | 0.975 |
+| fourier | discrete Fourier transform of 24 samples | 272 | 4090 |  | 267 | 4085 | 43 | 8479 | 1.001 |
+| convolution | a 5-tap filter over 60 samples | 691 | 691 |  | 856 | 1700 | 50 | 4248 | 0.406 |
+| polygon-area | shoelace area and winding test of 12 corners | 999 | 6082 |  | 238 | 11671 | 103 | 56541 | 0.521 |
+| bresenham | cells of 70 lines by Bresenham's algorithm | 995 | 16998 |  | 32 | 18029 | 32 | 18029 | 0.943 |
+| nearest-pair | closest two of 30 points | 996 | 5377 |  | 386 | 6543 | 63 | 7655 | 0.822 |
+| monte-carlo-pi | pi from 1500 pseudo-random points | 39 | 22189 |  | 23 | 22188 | 23 | 22188 | 1.000 |
+| insertion-sort | insertion sort of 32 numbers | 1000 | 3006 |  | 720 | 3326 | 56 | 4354 | 0.904 |
+| selection-sort | selection sort of 28 numbers | 990 | 3622 |  | 249 | 3653 | 58 | 4360 | 0.992 |
+| shell-sort | shell sort of 64 numbers, halving gaps | 989 | 9110 |  | 541 | 9416 | 64 | 10075 | 0.968 |
+| heap-sort | heap sort of 48 numbers with a sift-down function | 992 | 4941 |  | 376 | 7190 | 88 | 8069 | 0.687 |
+| merge-sort | bottom-up merge sort of 64 numbers with a second buffer | 979 | 11057 |  | 738 | wrong output | 163 | 13227 | 0.836 |
+| quick-sort | iterative quicksort of 64 numbers with an explicit stack | 523 | 7063 |  | 456 | 6971 | 104 | 7616 | 1.013 |
+| counting-sort | counting sort of a stream into 40 buckets | 988 | 8136 |  | 409 | 7126 | 45 | 8489 | 1.142 |
+| radix-sort | radix sort of 50 numbers, base 10, 4 digits | 995 | 7112 |  | 998 | 5628 | 109 | 8723 | 1.264 |
+| cocktail-sort | cocktail shaker sort of 24 numbers, stops when sorted | 244 | 4033 |  | 199 | 4587 | 82 | 4833 | 0.879 |
+| gnome-sort | gnome sort of 24 numbers | 398 | 5506 |  | 172 | 6098 | 55 | 6344 | 0.903 |
+| comb-sort | comb sort of 48 numbers, shrink factor 1.3 | 352 | 5493 |  | 321 | 5901 | 64 | 6387 | 0.931 |
+| binary-search | 400 binary searches in a sorted array of 100 | 999 | 25495 |  | 191 | 30140 | 51 | never ends | 0.846 |
+| quick-select | median of 61 numbers by quickselect | 870 | 1988 |  | 289 | 1904 | 56 | never ends | 1.044 |
+| linear-search | first index of each of 100 values in an array of 40 | 486 | 3971 |  | 287 | 4027 | 38 | 21415 | 0.986 |
+| two-sum | count pairs with a given sum, two pointers over a sorted array | 415 | 49760 |  | 260 | 56277 | 46 | 61996 | 0.884 |
+| majority-vote | Boyer-Moore majority element of an array | 995 | 1388 |  | 797 | 1297 | 58 | 2110 | 1.070 |
+| stack-machine | a bytecode interpreter running a loop | 131 | 48985 |  | 132 | 50801 | 101 | 53682 | 0.964 |
+| rpn-calculator | evaluates postfix expressions from a token list | 29 | 691 |  | 25 | 690 | 83 | never ends | 1.001 |
+| state-machine | a door controller with five states | 88 | 11119 |  | 43 | 11324 | 41 | 12266 | 0.982 |
+| elevator | a lift serving requests from ten floors | 77 | 8966 |  | 42 | 8068 | 42 | 8068 | 1.111 |
+| vending-machine | coins in, snacks and change out | 78 | 5406 |  | 55 | 6250 | 50 | 6270 | 0.865 |
+| bank-ledger | transfers between 20 accounts with checks | 933 | 7074 |  | 165 | 7380 | 93 | 7453 | 0.959 |
+| task-queue | producer and consumer over a ring of 16 slots | 83 | 9762 |  | 67 | 10343 | 44 | 10661 | 0.944 |
+| priority-queue | binary heap: 60 pushes, then 60 pops | 883 | 8791 |  | 86 | 7768 | 84 | 7976 | 1.132 |
+| round-robin | a time-sliced scheduler of eight jobs | 192 | 622 |  | 69 | 779 | 47 | 833 | 0.798 |
+| tic-tac-toe | winners of 60 random boards | 146 | 3729 |  | 84 | 3728 | 77 | 9609 | 1.000 |
+| calendar | weekday of the 13th of each month for 30 years | 113 | 1280 |  | 69 | 1370 | 44 | 3572 | 0.934 |
+| lru-cache | an 8-entry cache with least-recently-used eviction | 291 | 17722 |  | 136 | 15178 | 51 | 47866 | 1.168 |
+| battery-guard | generators switched with hysteresis | 48 | 13252 |  | 32 | 14255 | 32 | 14255 | 0.930 |
+| reactor-model | fuel, heat and coolant with an emergency stop | 64 | 16142 |  | 38 | 15377 | 38 | 15377 | 1.050 |
+| item-balancer | keeps six stores level by moving from most to least | 994 | 3696 |  | 163 | 2798 | 65 | 7314 | 1.321 |
+| turret-aim | leads a moving target, solving for time of flight | 48 | 8804 |  | 46 | 8404 | 36 | 11204 | 1.048 |
+| wave-planner | greedy defence buying over 40 waves | 999 | 679 |  | 42 | 905 | 48 | 2345 | 0.750 |
+| robot-walk | follows a command list on a bounded grid | 345 | 3451 |  | 167 | 5563 | 80 | 9067 | 0.620 |
+| roman-numerals | 1 to 36 in Roman numerals | 991 | 532 |  | 24 | 651 | 24 | 651 | 0.817 |
+| times-table | a 9 by 9 multiplication table | 998 | 560 |  | 16 | 558 | 16 | 558 | 1.004 |
+| progress-bars | eight status bars with levels | 997 | 229 |  | 377 | 262 | 22 | 551 | 0.874 |
+| clock-format | seconds as hours, minutes and seconds | 341 | 294 |  | 341 | 294 | 25 | 536 | 1.000 |
+| number-names | items counted and named from a table | 995 | 95 |  | 76 | 76 | 21 | 217 | 1.250 |
+<!-- end -->
