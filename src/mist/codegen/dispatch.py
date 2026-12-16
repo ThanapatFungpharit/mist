@@ -78,9 +78,13 @@ class Dispatch:
     """The blocks of the tests after the first, which emit nothing."""
     content: bool
     """Whether the index is ``sensor @id`` of the value."""
-    null: Arm | None = None
-    """For content, where ``null`` goes when that isn't where the content
-    with index 0 does: ``@id`` of ``null`` is ``null``, which reads as 0."""
+    absent: Arm | None = None
+    """For content, where a value without an index goes when that isn't where
+    the content with index 0 does. ``@id`` of ``null`` is ``null``, which
+    reads as 0, and ``@id`` of content ``lookup`` doesn't know, such as
+    ``@air``, floors and missiles, is 0 itself (``GlobalVars``)."""
+    first: str | None = None
+    """With ``absent``, the name of the content with index 0."""
 
 
 @dataclass
@@ -228,9 +232,11 @@ class Dispatches:
             return None  # subtracting may round a fraction up to an integer
         if (offset or content) and len(tests) < TESTS_MIN_INDEXED:
             return None
-        null = None
+        absent = first_name = None
         if content and start == 0 and 0.0 in constants:
-            null = high  # no content equals null: every test fails
+            # Equal to no content tested: every test fails.
+            absent = high
+            first_name = self.content[CATEGORY[value.type]][0]
         return Dispatch(
             value,
             [arm(float(x)) for x in range(start, end + 1)],
@@ -238,7 +244,8 @@ class Dispatches:
             outside,
             [s for s in tests if s is not b],
             content,
-            null,
+            absent,
+            first_name,
         )
 
     def truncates(self, value: Value, tests: Iterable[_Test]) -> bool:

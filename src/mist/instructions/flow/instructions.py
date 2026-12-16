@@ -138,7 +138,8 @@ class SetRate(Instruction):
     """Set the processor's instruction execution rate.
 
     Args:
-        rate: Number of instructions executed per second.
+        rate: Number of instructions executed per tick (60 ticks a second), at
+            most what the processor runs anyway. World processors only.
     """
 
     __slots__ = ("rate",)

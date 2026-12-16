@@ -63,6 +63,7 @@ from mist.ir.nodes import (
     Undef,
     Value,
 )
+from mist.numbers import EQUAL_TOLERANCE
 from mist.opt.dom import Dominators, loops
 from mist.semantics.types import NUMBER
 
@@ -404,6 +405,12 @@ class Ranges:
                 Cmp.GREATER_THAN_EQ,
                 Range(math.floor(bound.lo) + 1, bound.hi, True),
             )
+        if cmp is Cmp.EQUAL and not (exact and bound.integer):
+            # MLOG's equal holds for numbers less than 1e-6 apart.
+            bound = Range(
+                _down(bound.lo - EQUAL_TOLERANCE), _up(bound.hi + EQUAL_TOLERANCE)
+            )
+            exact = False
         up = (lambda v, *_: v) if exact else _up
         down = (lambda v, *_: v) if exact else _down
         if cmp in (Cmp.LESS_THAN, Cmp.LESS_THAN_EQ, Cmp.EQUAL):

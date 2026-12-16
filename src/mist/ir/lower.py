@@ -53,6 +53,7 @@ from mist.semantics.mindustry import (
     EXPORT_READ,
     EXPORT_WRITE,
     MATH_FUNCTIONS,
+    TEAM_OF,
     Operation,
 )
 from mist.semantics.types import (
@@ -61,6 +62,7 @@ from mist.semantics.types import (
     CONTENT_TYPES,
     NUMBER,
     STR,
+    TEAM,
     UNIT,
     UNIT_REF,
     ArrayType,
@@ -1254,10 +1256,16 @@ class _Lowerer:
             self.emit(Mindustry([*fields, *temps], op.name, operands, effect))
             return list(fields)
         normalize = returns == BOOL and op.method != "within"
-        result = Value(NUMBER if normalize else returns)
+        # `sensor @team` gives the team's id (MINDUSTRY.md W3).
+        numbered = returns == TEAM
+        result = Value(NUMBER if normalize or numbered else returns)
         self.emit(Mindustry([result, *temps], op.name, operands, effect))
         if normalize:
             return [self.op(OpKind.NOT_EQUAL, BOOL, result, Const(0, NUMBER))]
+        if numbered:
+            team = Value(TEAM)
+            self.emit(Mindustry([team], TEAM_OF, [result], Effect.PURE))
+            return [team]
         return [result]
 
     def call(self, expr: ast.Call) -> list[Item]:
