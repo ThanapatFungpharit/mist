@@ -73,6 +73,28 @@ _WRITES = {
     "packcolor": 1,
     "select": 1,
 }
+_OUTPUTS: dict[tuple[str, str], tuple[int, ...]] = {
+    ("ucontrol", "getBlock"): (4, 5, 6),
+    ("ucontrol", "within"): (5,),
+    ("ucontrol", ""): (),
+    ("ulocate", ""): (5, 6, 7, 8),
+    ("uradar", ""): (7,),
+    ("radar", ""): (7,),
+    ("unpackcolor", ""): (1, 2, 3, 4),
+    ("control", ""): (),
+    ("ubind", ""): (),
+}
+"""The tokens of other instructions that name their results, by keyword and
+subcommand (``""`` for any other). Without a unit, some are left as they
+were, so a line may write them and never surely does (MINDUSTRY.md §5.3)."""
+
+
+def _outputs(toks: list[str]) -> tuple[int, ...] | None:
+    """Where ``toks`` names its results, or ``None`` if that isn't known."""
+    exact = _OUTPUTS.get((toks[0], toks[1])) if len(toks) > 1 else None
+    return exact if exact is not None else _OUTPUTS.get((toks[0], ""))
+
+
 _PURE = {"set", "op", "lookup", "packcolor", "select"}
 """Instructions that do nothing but write their variable (``sensor`` and
 ``read`` read the world, which a dead result still needn't)."""
@@ -259,6 +281,10 @@ class _Line:
                 self.uses = self.toks[3:]
         elif k in _NO_WRITES:
             self.uses = self.toks[1:]
+        elif (outputs := _outputs(self.toks)) is not None:
+            self.maybe = [self.toks[n] for n in outputs if _is_var(self.toks[n])]
+            self.uses = [t for n, t in enumerate(self.toks[1:], 1) if n not in outputs]
+            self.jumps_anywhere = any(self.toks[n] == "@counter" for n in outputs)
         else:
             self.uses = self.toks[1:]
             self.maybe = [t for t in self.toks[1:] if _is_var(t)]
@@ -518,7 +544,7 @@ def _replace(line: _Line, sub: dict[str, str]) -> Instruction | None:
 
     if (
         isinstance(i, (SetLabel, TableJump))
-        or line.maybe
+        or (line.maybe and _outputs(line.toks) is None)
         or line.targets
         or line.pushes_label
         or line.pops_return
@@ -526,8 +552,9 @@ def _replace(line: _Line, sub: dict[str, str]) -> Instruction | None:
         return None
     toks = list(line.toks)
     first = 3 if line.kind == "op" else 1
+    outputs = _outputs(toks) or ()
     for n in range(first, len(toks)):
-        if line.dest is not None and n == _WRITES.get(line.kind):
+        if n in outputs or line.dest is not None and n == _WRITES.get(line.kind):
             continue
         if toks[n] in sub:
             toks[n] = sub[toks[n]]

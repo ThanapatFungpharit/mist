@@ -587,3 +587,19 @@ def test_the_best_so_far_is_copied_only_when_it_changes() -> None:
     best = copies[0].split()[1]
     test = lines[lines.index(copies[0]) - 1]
     assert test.startswith("jump ") and test.endswith(f" {best}")
+
+
+def test_a_unit_instructions_results_are_not_its_operands() -> None:
+    # A copy that only `getBlock`'s results would "read" is dead (G10).
+    lines = mlog(
+        "ubind @poly as u { let mut x = u.get_block(1, 2); let y = x; "
+        "if x == @duo then { x = u.get_block(3, 4); } print(x); print(y); }"
+    )
+    assert not [x for x in lines if re.fullmatch(r"set _v\d+ _v\d+", x)]
+    # Nor does its line keep the result from starting at null.
+    assert sum(x.startswith("set ") and x.endswith(" null") for x in lines) == 2
+
+
+def test_a_unit_instruction_reads_a_built_in_in_place() -> None:
+    lines = mlog("ubind @poly as u { u.move(@thisx, @time); }")
+    assert lines[-1] == "ucontrol move @thisx @time"
