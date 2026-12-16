@@ -19,6 +19,7 @@ whose test now fails on entry, becomes unreachable.
 from __future__ import annotations
 
 import dataclasses
+import math
 from itertools import repeat
 
 from mist.ir.nodes import (
@@ -294,6 +295,88 @@ def unroll(f: Function, budget: int) -> int:
     return 0
 
 
+# Repeating the body of loops that shift their values (OPTIMIZE.md O19).
+
+SHIFT_MAX = 64
+"""The most IR instructions repeating one loop's body may add."""
+
+
+def _period(loop: Loop) -> int:
+    """After how many passes each value the loop hands from one of its
+    variables to another is back where it started: 2 for ``a, b = b, a % b``,
+    3 for ``a, b, c = b, c, a + b + c``, and 1 when none is handed on."""
+    params = loop.header.params
+    edges = [
+        e for p in loop.latches for e in _term(p).edges() if e.target is loop.header
+    ]
+    after: dict[Value, Value] = {}
+    for k, p in enumerate(params):
+        args = {e.args[k] for e in edges}
+        arg = args.pop()
+        if not args and isinstance(arg, Value) and arg is not p and arg in params:
+            after[p] = arg
+    period = 1
+    for p in after:
+        # ``p`` takes the next one's value, and so on: until a value the pass
+        # computes, or around.
+        length, x = 1, p
+        while x in after and length <= len(params):
+            x = after[x]
+            if x is p:
+                break
+            length += 1
+        kept = all(e.args[params.index(x)] is x for e in edges)
+        if length <= len(params) and not kept:
+            period = math.lcm(period, length)
+    return period
+
+
+def repeat_shifting(f: Function, budget: int) -> int:
+    """Repeat the body of each innermost loop that hands values from one
+    variable to another, so that no pass has to copy them: in the copies,
+    the variables trade places instead. Returns the IR instructions added.
+    ``f`` has no unreachable blocks."""
+    total = 0
+    dom = Dominators(f)
+    found = loops(dom)
+    headers = {loop.header for loop in found}
+    for loop in found:
+        if any(b in headers and b is not loop.header for b in loop.blocks):
+            continue
+        n = _period(loop) - 1
+        cost = n * loop_size(loop)
+        if not n or cost > min(budget - total, SHIFT_MAX):
+            continue
+        if total:
+            # The loops before this one changed the blocks around it; its own
+            # are the same.
+            dom = Dominators(f)
+        _close(f, loop, dom)
+        _repeat(f, loop, n)
+        total += cost
+    return total
+
+
+def _repeat(f: Function, loop: Loop, n: int) -> None:
+    """Put ``n`` copies of ``loop`` in its back edges."""
+    order = [b for b in f.blocks if b in loop.blocks]
+    copies = [_clone(loop, order)[0] for _ in repeat(None, n)]
+    for k, blocks in enumerate(copies):
+        nxt = copies[k + 1][loop.header] if k + 1 < n else loop.header
+        for nb in blocks.values():
+            for e in _term(nb).edges():
+                if e.target is loop.header:
+                    e.target = nxt
+                elif e.target in blocks:
+                    e.target = blocks[e.target]
+    for b in loop.latches:
+        for e in _term(b).edges():
+            if e.target is loop.header:
+                e.target = copies[0][loop.header]
+    at = f.blocks.index(order[-1]) + 1
+    f.blocks[at:at] = [nb for blocks in copies for nb in blocks.values()]
+
+
 # Duplicating joins that receive constants (OPTIMIZE.md O13).
 
 DUPLICATE_MAX = 24
@@ -349,6 +432,7 @@ __all__ = (
     "DUPLICATE_MAX",
     "MAX_TRIPS",
     "duplicate_joins",
+    "repeat_shifting",
     "trip_count",
     "unroll",
     "unroll_loop",
