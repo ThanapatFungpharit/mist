@@ -2077,6 +2077,11 @@ def _referenced_labels(out: list[Instruction | flow.LabelDef]) -> set[Label]:
     return found
 
 
+_OPENING_KINDS = frozenset(("set", "op", "draw", "jump"))
+"""The instructions that may open every run and still count as declaring
+the names they name, before any access (CODEGEN.md G16)."""
+
+
 def _declare_in_place(
     out: list[Instruction | flow.LabelDef],
     declarations: list[Instruction],
@@ -2095,6 +2100,8 @@ def _declare_in_place(
     they run before any access, as the first-run triangles do (G7). When no
     triangle is left and the first-run block holds nothing else, it goes,
     with its ``_decl`` guard (MINDUSTRY.md §6)."""
+    from mist.codegen.post import Raw
+
     triangles = {id(i) for i in declarations}
     names = [
         n.name
@@ -2130,11 +2137,16 @@ def _declare_in_place(
                     if i.label in referenced:
                         break
                     continue
-                if not isinstance(i, (Set, op.Op, Draw, flow.Jump)):
+                # A line the MLOG rewrites made (``Raw``) counts by its
+                # instruction, as the line it replaced would.
+                kind = i.tokens[0] if isinstance(i, Raw) else None
+                if kind is None and not isinstance(i, (Set, op.Op, Draw, flow.Jump)):
+                    break
+                if kind is not None and kind not in _OPENING_KINDS:
                     break
                 words = world.tokens(i.to_mlog())
                 lines.append(i)
-                if isinstance(i, flow.Jump) or "@counter" in words:
+                if isinstance(i, flow.Jump) or kind == "jump" or "@counter" in words:
                     break
     named = {
         t
@@ -2259,7 +2271,7 @@ def _resolve(items: list[Instruction | flow.LabelDef]) -> list[Instruction]:
 
 
 def generate(
-    program: Program, declare_unreached: bool = False, check_limit: bool = True
+    program: Program, declare_unreached: bool = True, check_limit: bool = True
 ) -> Output:
     """MLOG for ``program`` after storage selection and call planning.
 
@@ -2345,7 +2357,13 @@ def _generate(
     first_run_lines: tuple[flow.Jump, Set] | None = None
     spans = program.storage.spans if program.storage is not None else ()
     guarded = _needs_build_160(program)
-    first_run = bool(declarations and not declare_unreached) or guarded
+    # Past the limit, the stores stay where they are, to become loops.
+    inits = [] if loop_fills else _constant_inits(program)
+    # A first-run block costs its guard on every run: it pays for constant
+    # stores of two or more (G7).
+    first_run = (
+        bool(declarations and not declare_unreached) or guarded or len(inits) > 1
+    )
     if first_run:
         # The first run only: later runs would draw the previous run's
         # values (MINDUSTRY.md §6).
@@ -2372,8 +2390,7 @@ def _generate(
                     )
         if not declare_unreached:
             em.out.extend(declarations)
-        # Past the limit, the stores stay where they are, to become loops.
-        for store, name in [] if loop_fills else _constant_inits(program):
+        for store, name in inits:
             em.out.append(memory.Write(em.operand(store.value), THIS, String(name)))
             em.once.add(id(store))
         em.out.append(first_run_lines[1])
@@ -2404,6 +2421,11 @@ def _generate(
         sizes["(stop)"] = sizes.get("(stop)", 0) + 1
     if declarations and declare_unreached:
         start = len(em.out)
+        # Never run: they weigh nothing, so tail duplication and the flow
+        # checks don't count them (CODEGEN.md G7).
+        unreached = em.label("decl")
+        em.emit(flow.LabelDef(unreached))
+        em.weights[unreached] = 0.0
         em.out.extend(declarations)
         counted("(declarations)", start)
     from mist.codegen.post import Content, optimize_mlog

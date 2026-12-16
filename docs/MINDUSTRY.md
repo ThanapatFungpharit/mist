@@ -241,7 +241,7 @@ The tests compare the logs as well as what was printed. Since the two share this
 
 ## 6. Target limits
 
-**The keyed declarations** (CODEGEN.md §8) are `draw triangle`s whose corners are keyed variables. From the second run on, those hold the previous run's values, and a `drawflush` would put real triangles on a display. So the declarations run on the first run only, behind `jump <past> notEqual _decl 0` and `set _decl 1`: on the first run every corner is still `null`, and the triangles have no area. That holds whether or not STORAGE.md §8.3 confirms that unreached declarations work.
+**The keyed declarations** (CODEGEN.md §8) are `draw triangle`s whose corners are keyed variables. By default they sit after the program and never run (CODEGEN.md G7, STORAGE.md §8.3). With `--declare-first` they run, and from the second run on their corners would hold the previous run's values, so a `drawflush` would put real triangles on a display. So they then run on the first run only, behind `jump <past> notEqual _decl 0` and `set _decl 1`: on the first run every corner is still `null`, and the triangles have no area.
 
 DOCS §6.4 limits buffers the compiler can't always count. Code generation reports a **warning**:
 
