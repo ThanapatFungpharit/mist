@@ -13,12 +13,37 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, MutableMapping
 
+from mist.instructions.draw.model import (
+    Draw,
+    Draw0,
+    Draw1,
+    Draw2,
+    Draw3,
+    Draw4,
+    Draw5,
+    Draw6,
+)
 from mist.ir.interp import _num, show
 from mist.semantics.mindustry import PROPERTIES
 from mist.semantics.types import BOOL, ITEM, NUMBER, STR, TEAM
 
 type Get = Callable[[str], object]
 type Put = Callable[[str, object], None]
+
+
+def _draw_operands() -> dict[str, int]:
+    bases: tuple[type[Draw], ...] = (Draw0, Draw1, Draw2, Draw3, Draw4, Draw5, Draw6)
+    found: dict[str, int] = {}
+    for n, base in enumerate(bases):
+        kinds: list[type[Draw]] = base.__subclasses__()
+        for kind in kinds:
+            found[kind.keyword] = n
+    return found
+
+
+_DRAW_OPERANDS = _draw_operands()
+"""How many operands each ``draw`` reads: the game ignores the rest, which
+only name variables (CODEGEN.md G16)."""
 
 _STAND_INS: dict[object, object] = {
     NUMBER: 1.0,
@@ -215,6 +240,7 @@ class World:
             case "printflush" | "drawflush":
                 self.logged(t[0], *values(t[1:]))
             case "draw":
+                t = t[: 2 + _DRAW_OPERANDS.get(t[1], len(t))]
                 operands = [get(x) for x in t[2:]]
                 # A triangle with every corner at 0 draws nothing: so are the
                 # declarations (CODEGEN.md G6).

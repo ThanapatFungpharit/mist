@@ -88,6 +88,8 @@ Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confir
   - [x] Share a category between *k* arrays via `index = k·i + j`.
   - [x] Account for `draw` side effects on the draw buffer / `drawflush`. The declarations run on the first run only, when every corner is `null` (MINDUSTRY.md §6).
   - [x] Leave out the triangles for names other lines already name, and declare in operands lines leave unused (`jump … always`, unary `op`, `draw`) (CODEGEN.md G16).
+  - [x] Count the lines the MLOG rewrites made among those that open every run, so stores computed there declare their names too (CODEGEN.md G16).
+  - [x] Put the declarations after the program by default, settled by the game's source (`LAssembler.var`); keep a first-run block only for what must run once, constant keyed stores counting when there are two or more; `--declare-first` for the old layout (CODEGEN.md G7, STORAGE.md §8.3).
 - [x] Cost model to choose a strategy per array (index range, element type, access pattern, init cost, read/write cost, capacity, total instructions).
 - [x] Arrays that never change as constant strings, read and bounds-checked in two instructions (STORAGE.md M8).
 - [x] Small arrays updated through a jump table (STORAGE.md M9).
