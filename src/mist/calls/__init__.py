@@ -11,6 +11,10 @@ from mist.calls.plan import plan_calls
 from mist.calls.tail import tail_loops
 from mist.ir.nodes import Program
 
+SINGLE_JOINS = 32
+"""How many joins are copied one at a time, with the function optimized after
+each, before twice as many are copied in each round (OPTIMIZE.md O13)."""
+
 
 def prepare_calls(
     program: Program, speed: bool = False, unroll_budget: int = 0
@@ -31,8 +35,18 @@ def prepare_calls(
     optimize(program)
     budget = unroll_budget
     for f in [*program.functions.values(), program.main]:
+        rounds = 0
         while budget > 0:
-            added = unroll(f, budget) or duplicate_joins(f, budget)
+            added = unroll(f, budget)
+            if not added:
+                # One join at a time, so each copy sees what the last one
+                # folded, until there are too many for that.
+                rounds += 1
+                for _ in range(2 ** max(rounds - SINGLE_JOINS, 0)):
+                    more = duplicate_joins(f, budget - added)
+                    added += more
+                    if not more or added >= budget:
+                        break
             if not added:
                 break
             budget -= added

@@ -8,10 +8,12 @@ from itertools import repeat
 import pytest
 from test_ir import VALID
 
+from mist.compiler import compile_source
 from mist.ir import lower_source, print_function, verify
 from mist.ir.nodes import Const, OpKind, Program, Symbol
 from mist.opt import optimize
 from mist.opt.fold import fold
+from mist.opt.ranges import Ranges
 from mist.semantics.types import BOOL, ITEM, NUMBER, STR, UNIT_REF
 
 
@@ -1064,3 +1066,34 @@ def test_stores_that_may_be_read_across_blocks_stay(
     after, initially, left = _lse_only(source, "f")
     assert after == printed
     assert initially - left <= removed
+
+
+BISECTION = """
+let mut s = 0;
+for c in 1..@links do {{
+    let mut lo = 1;
+    let mut hi = 10;
+    for k in 0..{} do {{
+        let mid = (lo + hi) / 2;
+        if mid * mid * mid - mid - c > 0 then {{ hi = mid; }} else {{ lo = mid; }}
+    }}
+    s += floor(lo * 1000);
+}}
+print(s);
+"""
+
+
+def test_ranges_settle_past_hundreds_of_thresholds() -> None:
+    # The counter's range grew to one constant of the loop at a time, a sweep
+    # for each (OPTIMIZE.md O10).
+    tests = "".join(f"if c > {n}.5 then {{ s += {n}; }}" for n in range(0, 2000, 10))
+    program = lower_source(
+        f"let mut s = 0; for c in 1..@links do {{ {tests} }} print(s);"
+    )
+    assert Ranges(program.main).sweeps < 60
+
+
+def test_an_unrolled_bisection_compiles() -> None:
+    # Its joins double with every step; copied one at a time, with the
+    # function optimized after each, they took hours (OPTIMIZE.md O13).
+    assert compile_source(BISECTION.format(12)).lines <= 1000

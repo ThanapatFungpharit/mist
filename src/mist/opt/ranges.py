@@ -71,10 +71,13 @@ LONG = 2.0**63
 """The range of MLOG's 64-bit bitwise results."""
 
 WIDEN_AFTER = 2
+"""How many times a parameter's range may grow before it is widened."""
+WIDEN_FASTER = 16
+"""How many times a range is widened to the next threshold before it skips
+some, twice as many each time: an unrolled loop can leave hundreds."""
 # Past this many sweeps, growth always counts (a backstop: the waiting rule
 # ends on its own, see the module docstring).
 PATIENT_SWEEPS = 100
-"""How many times a parameter's range may grow before it is widened."""
 
 
 class _Bottom:
@@ -514,14 +517,19 @@ class Ranges:
                     found.update({x.range.lo, x.range.hi})
         return sorted(found)
 
-    def _widen(self, old: Range, new: Range) -> Range | None:
+    def _widen(self, old: Range, new: Range, times: int) -> Range | None:
+        """``new`` with the bounds that grew moved out to a threshold: the
+        next one, or past ``WIDEN_FASTER`` ``times`` one further out, but the
+        last one before none."""
         lo, hi = new.lo, new.hi
+        skip = 2 ** min(times - WIDEN_FASTER, 30) if times > WIDEN_FASTER else 0
         if lo < old.lo:
             n = bisect.bisect_right(self.thresholds, lo) - 1
-            lo = self.thresholds[n] if n >= 0 else -math.inf
+            lo = self.thresholds[max(n - skip, 0)] if n >= 0 else -math.inf
         if hi > old.hi:
             n = bisect.bisect_left(self.thresholds, hi)
-            hi = self.thresholds[n] if n < len(self.thresholds) else math.inf
+            last = len(self.thresholds) - 1
+            hi = self.thresholds[min(n + skip, last)] if n <= last else math.inf
         return _make(lo, hi, new.integer)
 
     def _set(self, v: Value, new: Range | None, widen: bool = False) -> bool:
@@ -541,7 +549,7 @@ class Ranges:
         if widen and merged is not None and not self._before_changed(block):
             self.grown[v] = self.grown.get(v, 0) + 1
             if self.grown[v] > WIDEN_AFTER:
-                merged = meet(self._widen(old, merged), v.range)
+                merged = meet(self._widen(old, merged, self.grown[v]), v.range)
         self.value[v] = merged
         return True
 
