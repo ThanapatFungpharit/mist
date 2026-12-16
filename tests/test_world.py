@@ -559,3 +559,31 @@ def test_locate_reads_the_position_outputs() -> None:
         line.startswith("jump") and found in line.split() for line in text.splitlines()
     )
     assert same(emulated(program, text), reference(program))
+
+
+def test_assigning_a_variable_again_writes_its_own_names() -> None:
+    # The second search's results need no copies into `s` (STORAGE.md M7).
+    lines = mlog(
+        "ubind @poly as u { let mut s = u.locate_building(Group::Core, false); "
+        "if not s.found then { s = u.locate_building(Group::Turret, false); } "
+        "print(s.x); print(s.y); }"
+    )
+    first, second = (x.split()[5:7] for x in lines if x.startswith("ulocate"))
+    assert first == second
+    k = next(n for n, x in enumerate(lines) if x.startswith("ulocate building turret"))
+    assert lines[k + 1 :] == [f"print {first[0]}", f"print {first[1]}"]
+
+
+def test_the_best_so_far_is_copied_only_when_it_changes() -> None:
+    # The value after the `if` takes the variable the loop keeps it in
+    # (STORAGE.md M7), so a pass that finds nothing better copies nothing.
+    lines = mlog(
+        "link c = core1; let mut best = 0; for i in 0..@links do { "
+        "let v = getlink(i).sensor(@copper); if v > best then { best = v; } } "
+        "print(best);"
+    )
+    copies = [x for x in lines if re.fullmatch(r"set _v\d+ _v\d+", x)]
+    assert len(copies) == 1
+    best = copies[0].split()[1]
+    test = lines[lines.index(copies[0]) - 1]
+    assert test.startswith("jump ") and test.endswith(f" {best}")
