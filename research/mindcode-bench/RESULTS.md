@@ -18,9 +18,41 @@ Seven runs print a wrong result or never end, while the other goal and Mist agre
 
 Two sources were changed, in both languages, because Mindcode could not compile the first version right with either goal: `calendar` (`y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)` as a function's whole body is an internal error) and `ackermann` (`ack(m - 1, ack(m, n - 1))` gives 9, not 15; the inner call now has a name).
 
-## Arrays
+## What could be improved
 
-Mist has a limit Mindcode doesn't: three arrays of 100 elements don't fit the names `lookup` can give (STORAGE.md M5), so the first version of `bfs-grid`, on a 10 by 10 grid, needed a memory block. The program here is 8 by 8 in both languages.
+From running both compilers' MLOG line by line and comparing the kinds of instruction each executes. A saving is an upper bound: the geometric mean over the 142 programs if every such step went, with no cost for removing it. They overlap, so they don't add up. None of these is built.
+
+| # | what Mist runs | saving | programs over 1% | most |
+|---|---|---:|---:|---|
+| 1 | bounds checks | 2.8% | 29 | `priority-queue`, `stack-machine`, `cocktail-sort` 25% |
+| 2 | copies at the end of a loop | 2.2% | 18 | `gcd-sum` 44%, `fib-iter` 39%, `stair-climb` 37% |
+| 3 | `a[i] += x` as 5 steps, not 3 | 1.3% | 26 | `coin-change`, `heap-sort` 15% |
+| 4 | an element copied before a test | 0.5% | 4 | `common-subsequence` 27%, `lru-cache` 18% |
+| 5 | a jump around one `set` | 0.1% | 6 | `tic-tac-toe`, `item-balancer` 3% |
+| 6 | `x + 0` | 0.1% | 2 | `turret-aim` 5% |
+| 7 | an operation repeated on the same values | 0.0% | 1 | `totient` 2% |
+
+1. **Bounds checks.** Mindcode has none: a wrong index there silently reads or writes another element or nothing. Mist stops the program, so they must stay unless proven, but many can cost less.
+   - *One test for two.* An index unproven at both ends takes two jumps (`i <= -1`, `i >= n`). The second jump alone is 1.0%, in 17 programs. A key looked up past the end of its table is `null`, so one test of the key could do both, where the table ends with the array. That needs checking in the game.
+   - *One check for a loop.* `for s in c..top + 1 do { ways[s] += ways[s - c]; }` checks both elements in every pass. Testing `top` once, before the loop, can choose between a copy without checks and the one with them.
+   - *The stronger check first.* `s < 137` makes `s - 20 < 137` true, but it comes second, so both run.
+2. **Copies at the end of a loop.** `let t = a % b; a = b; b = t;` copies two variables for one `mod`, in both compilers. With the body written twice and the names exchanged in the second copy, nothing is copied: by hand, one gcd takes 60 steps, not 115. Three variables in turn (`stair-climb`) need three copies of the body. In `integer-sqrt`, Mindcode has one copy where Mist has two, because it does `x = y` first and computes the new `y` in place; that alone is the 14% Mist loses there.
+3. **`a[i] += x` with an unknown `i`.** Mist finds the element's name (`lookup`, `sensor`), reads, adds and writes. Mindcode jumps through a table in a string (`read @counter "…" i`) to an `op add` on the element itself, and back. Mist does so for arrays of up to 8 elements whose index is proven (STORAGE.md M9, `SIZE_MAX`); Mindcode does for any size that fits, two lines an element. `counting-sort` and `fewest-coins` lose for this reason, and `radix-sort` in part.
+4. **An element copied before a test.** In an unrolled loop, `set _v9 _a1_3` comes before `jump … _a1_3 …`, though the element doesn't change while the copy is in use.
+5. **`select`.** Mist never emits it, so `if c then { at = i; }` is a jump and at times a `set`. `select` does it in one step whichever way it goes. It also joins paths: `number-names` prints either of two strings, and with `select` Mindcode can merge all its prints into one `format` chain, 76 steps to Mist's 95. The gain in the table is only for the simplest shape; `elevator`, `lru-cache` and `majority-vote` have others.
+6. **`x + 0`.** Unrolling `t = 0; … tx + vx * t` leaves `op add x x 0`, kept because it turns `null` into 0. When every use does that too, as in another `op`, it can go.
+7. **A test repeated at a loop's entry.** `if n % p == 0 then { while n % p == 0 … }` computes the first `n % p` twice. Mindcode reuses it.
+
+Two more have no figure. Arrays too large for any category but `block` share it, so each access multiplies the index and adds an offset first: the 120-element arrays of `run-length`, and those of `flood-fill` and `merge-sort`. And Mist leaves some arithmetic alone on purpose: Mindcode turns `floor(y * 100)` into `idiv y 0.01` (`horner`) and `0.8 * @links / 36` into `@links / 45` (`reactor-model`), which saves a step but can round differently.
+
+**The speed level is a guess.** Mist keeps the program of the highest unrolling budget that fits, which isn't always the fastest: a higher one can use the room that tail duplication would have spent better. With the levels at 2,000 and 1,000 (below), `topological-sort` runs 4,264 steps, not 3,218, and `bank-transpose` 2,885, not 2,556. Comparing the levels' programs by the estimate of CODEGEN.md G4 could choose better, as far as the estimate can be trusted.
+
+**Built from this analysis.** The figure against the better goal went from 0.896 to 0.872, in two steps:
+
+- A loop whose values are used anywhere after it can now be unrolled (OPTIMIZE.md O12): 0.879. `lru-cache` ran 47,349 steps before, `tic-tac-toe` 9,207 and `wave-planner` 1,325.
+- There are speed levels at 2,000 and 1,000 (DECISIONS.md V8): 0.872. Without them, `selection-sort` and `majority-vote`, which no longer fit at one level once more loops unrolled, lost 11% and 16% by falling to the next. `game-of-life` went from 32,210 steps to 15,222 and `dijkstra` from 2,694 to 2,181; three programs besides `topological-sort` and `bank-transpose` lost 1% to 4%.
+
+Mist also has a limit Mindcode doesn't: three arrays of 100 elements don't fit the names `lookup` can give (STORAGE.md M5), so the first version of `bfs-grid`, on a 10 by 10 grid, needed a memory block. The program here is 8 by 8 in both languages.
 
 ## Caveats
 
