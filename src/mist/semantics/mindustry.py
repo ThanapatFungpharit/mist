@@ -130,6 +130,14 @@ PROPERTIES: dict[str, Type] = {
 }
 """What ``sensor`` gives for each property (MINDUSTRY.md W3)."""
 
+TEAMS = ("derelict", "sharded", "crux", "malis", "green", "blue")
+"""The teams with a constant, by id (``Team.baseTeams``)."""
+
+TEAM_OF = "team"
+"""The IR operation that turns the team id ``sensor @team`` gives into the
+``Team``, and ``null`` into ``null``: ``t = mindustry team(n)``, ``pure``
+(MINDUSTRY.md W3)."""
+
 
 MATH_FUNCTIONS: dict[str, int] = {
     **dict.fromkeys(("min", "max", "angle", "len"), 2),
@@ -189,6 +197,10 @@ class Operation:
     """Destinations beyond the result, which nothing reads."""
     binds: bool = False
     """A unit method: binds its receiver first (MINDUSTRY.md W5)."""
+    starts: bool = False
+    """Whether the result is set before the operands are read, since with no
+    unit MLOG leaves it as it was: it can't share a name with an operand
+    (MINDUSTRY.md §5.4)."""
 
     @property
     def method(self) -> str:
@@ -203,6 +215,7 @@ def _op(
     writes: bool,
     build: Build,
     temps: int = 0,
+    starts: bool = False,
 ) -> Operation:
     types = {
         "n": NUMBER,
@@ -229,6 +242,7 @@ def _op(
         build,
         temps,
         binds=receiver == UNIT_REF and name != "Unit.sensor",
+        starts=starts,
     )
 
 
@@ -392,7 +406,8 @@ _TABLE = [
         "ore:i",
         SPOT,
         True,
-        lambda d, o: [unit.ULocateOre(o[1], d[1], d[2], d[0])],
+        lambda d, o: [unit.ULocateOre(o[1], d[1], d[2], d[0], d[3])],
+        temps=1,
     ),
     _op(
         "Unit.locate_damaged",
@@ -403,14 +418,17 @@ _TABLE = [
         lambda d, o: [unit.ULocateDamaged(d[1], d[2], d[0], d[3])],
         temps=1,
     ),
+    # With no unit bound, `getBlock` leaves its results unchanged, and the
+    # unit may have died since its `ubind`: they start at null.
     _op(
         "Unit.get_block",
         _U,
         "x:n y:n",
         BLOCK,
         True,
-        lambda d, o: [unit.GetBlock(o[1], o[2], d[0], d[1], d[2])],
+        lambda d, o: [Set(d[0], None), unit.GetBlock(o[1], o[2], d[0], d[1], d[2])],
         temps=2,
+        starts=True,
     ),
     _op(
         "Unit.get_building",
@@ -418,8 +436,9 @@ _TABLE = [
         "x:n y:n",
         BUILDING,
         True,
-        lambda d, o: [unit.GetBlock(o[1], o[2], d[1], d[0], d[2])],
+        lambda d, o: [Set(d[0], None), unit.GetBlock(o[1], o[2], d[1], d[0], d[2])],
         temps=2,
+        starts=True,
     ),
     _op(
         "Unit.build",
@@ -443,6 +462,7 @@ _TABLE = [
         BOOL,
         True,
         lambda d, o: [Set(d[0], 0), unit.Within(o[1], o[2], o[3], d[0])],
+        starts=True,
     ),
     _op(
         "Unit.radar",

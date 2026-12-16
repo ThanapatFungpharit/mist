@@ -43,7 +43,7 @@ from mist.instructions.operands import (
 from mist.instructions.operands import (
     Operand as MlogOperand,
 )
-from mist.instructions.set import Set
+from mist.instructions.set import Set, StrictEqual
 from mist.ir.interp import table_element
 from mist.ir.nodes import (
     Address,
@@ -95,7 +95,13 @@ from mist.opt.freq import Probabilities, program_frequencies, solve
 from mist.opt.ranges import constant_range, integral_values
 from mist.opt.util import predecessors
 from mist.processors import Helper, Kind
-from mist.semantics.mindustry import EXPORT_READ, EXPORT_WRITE, OPERATIONS, Operation
+from mist.semantics.mindustry import (
+    EXPORT_READ,
+    EXPORT_WRITE,
+    OPERATIONS,
+    TEAM_OF,
+    Operation,
+)
 from mist.semantics.types import STR, EnumType
 from mist.storage.names import Names, element_name, name_values
 
@@ -1029,10 +1035,11 @@ class _Emitter:
             return labels[id(e)]
 
         table = [label_for(arm) for arm in found.table]
-        if found.null is not None:
-            # ``null`` reads as index 0 too: that arm tests for it.
-            first = self.label("null")
-            absent, table[0] = label_for(found.null), first
+        if found.absent is not None:
+            # ``null`` and content without an index read as index 0 too:
+            # that arm tests for the content itself.
+            first = self.label("first")
+            absent, table[0] = label_for(found.absent), first
         # No arm falls through: others may follow it.
         saved, self.next = self.next, None
         self.emit(TableRead(index, table, falls=found.outside is not None))
@@ -1043,10 +1050,11 @@ class _Emitter:
             if own:
                 self.emit(flow.LabelDef(own[0]))
             self.take(e)
-        if found.null is not None:
+        if found.absent is not None:
+            assert found.first is not None
             self.emit(flow.LabelDef(first))
             self.weigh(self.edge_weight(*found.table[0]), first)
-            self.emit(flow.Equal(absent, self.operand(found.value), None))
+            self.emit(flow.NotEqual(absent, self.operand(found.value), At(found.first)))
             own = later.pop(id(found.table[0][1]), None)
             if own:
                 self.emit(flow.LabelDef(own[0]))
@@ -1655,9 +1663,9 @@ class _Emitter:
         names = [self.var(d) if self.named(d) else self.temp() for d in dests]
         names += [self.temp() for _ in repeat(None, 1 + op.temps - len(names))]
         result = names[0]
-        if op.method == "within" and result in operands:
-            # The result starts at 0 before the operands are read: give it
-            # a temporary, so that it can't overwrite one of them.
+        if op.starts and result in operands:
+            # The result is set before the operands are read: give it a
+            # temporary, so that it can't overwrite one of them.
             names[0] = self.temp()
         for instruction in op.build(names, operands):
             self.emit(instruction)
@@ -1708,6 +1716,12 @@ class _Emitter:
                             LookupCategory(str(c)), self.var(d), self.operand(x)
                         )
                     )
+            case Mindustry(dests=[d], name=name, args=[x]) if name == TEAM_OF:
+                if self.named(d):
+                    # A `lookup` of null is one of 0, @derelict.
+                    number, t = self.operand(x), self.temp()
+                    self.emit(lookup.Lookup(LookupCategory.TEAM, t, number))
+                    self.emit(StrictEqual(self.var(d), number, None, None, t))
             case Mindustry(dests=[d], name="sensor", args=[c, Symbol(name=prop)]):
                 if self.named(d):
                     self.emit(Sensor(self.var(d), self.operand(c), At(prop)))
@@ -1800,7 +1814,8 @@ def _needs_build_160(program: Program) -> bool:
     """Whether the program relies on memory that keeps objects or ``null``
     (CODEGEN.md G9): a spanned array, an array or a stack value that memory
     holding numbers only would have refused; or a ``@counter`` table, whose
-    entries use ``select`` (STORAGE.md §5.7)."""
+    entries use ``select`` (STORAGE.md §5.7), as a sensed ``Team`` does
+    (MINDUSTRY.md W3)."""
     storage = program.storage
     if storage is None:
         return False
@@ -1811,11 +1826,18 @@ def _needs_build_160(program: Program) -> bool:
         for b in f.blocks
         for i in b.instrs
     )
+    teams = any(
+        isinstance(i, Mindustry) and i.name == TEAM_OF
+        for f in [program.main, *program.functions.values()]
+        for b in f.blocks
+        for i in b.instrs
+    )
     return (
         bool(storage.spans)
         or storage.objects
         or (stack is not None and stack.objects)
         or tables
+        or teams
         or bool(_text_reads(program))
         or _dispatches_any(program)
     )
@@ -2119,7 +2141,7 @@ def _declare_in_place(
         for i in lines
         # Return addresses and tables name lines, not variables.
         if not isinstance(i, (SetLabel, PushLabel, TableJump, TableRead))
-        for t in world.tokens(i.to_mlog())[1:]
+        for t in world.operands(world.tokens(i.to_mlog()))
     }
     left = [n for n in names if n not in named]
     if len(left) == len(names) and not any(unused_operands(i) for i in lines):

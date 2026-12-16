@@ -122,7 +122,7 @@ def measure(name: str, source: str) -> list[tuple[float, float]] | None:
     execute = em.execute
 
     def counted(t: list[str]) -> str | None:
-        counts[em.counter - 1] += 1
+        counts[int(em.counter) - 1] += 1
         return execute(t)
 
     setattr(em, "execute", counted)  # noqa: B010
