@@ -410,6 +410,31 @@ def test_constant_content_folds_to_the_keyed_variable() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("line", "folded"),
+    [
+        ("op div _v1 8 2", ["print 4"]),
+        ("op div _v1 7 2", ["op div _v1 7 2", "print _v1"]),
+        ("op div _v1 7 0", ["op div _v1 7 0", "print _v1"]),
+        ("op idiv _v1 7 2", ["print 3"]),
+    ],
+)
+def test_a_division_of_constants_folds_to_an_integer_only(
+    line: str, folded: list[str]
+) -> None:
+    # 7 / 2 is a fraction and 7 / 0 is null: neither becomes a literal
+    # (CODEGEN.md G10, OPTIMIZE.md §2).
+    assert _folded([line, "print _v1"], frozenset()) == folded
+
+
+def test_a_constant_quotient_reaches_the_lookup_after_it() -> None:
+    # The index of an odd-only sieve's copied first pass (issue #41).
+    assert _folded(
+        ["op div _v1 2 2", "lookup block _v1 _v1", "sensor _v1 _v1 @name", "print _v1"],
+        frozenset(),
+    ) == ['print "multi-press"']
+
+
 def test_constant_content_keeps_what_it_cannot_fold() -> None:
     declared = frozenset({"graphite-press", "multi-press", "_t0_1"})
     # Past the table, lookup gives null: left as it is.
@@ -689,6 +714,38 @@ def test_a_frame_value_is_forgotten_where_a_jump_enters() -> None:
     # holding anything.
     items.insert(0, flow.NotEqual(Label("_lback"), Var("_v9"), 0))
     assert not post._redundant_sets(post._View(items), across_calls=True)
+
+
+def test_a_branch_turns_around_only_once_tail_duplication_is_done() -> None:
+    # The second `set _v3 2` goes, as `_v3` already holds 2, but the two
+    # jumps around it don't become `jump _lhead lessThan _v1 _v0` until
+    # tail duplication is done: the loop's first pass is copied in place of
+    # `jump _lhead`, where `_v3 * _v3` folds to 4 (CODEGEN.md G10, #42).
+    leave, head = Label("_lexit"), Label("_lhead")
+    items: list[post.Item] = [
+        post.Raw(["set", "_v3", "2"]),
+        flow.GreaterThanEq(leave, Var("_v1"), Var("_v0")),
+        post.Raw(["set", "_v3", "2"]),
+        flow.Always(head),
+        flow.LabelDef(leave),
+        post.Raw(["print", "_v3"]),
+        post.Raw(["end"]),
+        flow.LabelDef(head),
+        post.Raw(["op", "mul", "_v4", "_v3", "_v3"]),
+        post.Raw(["op", "add", "_v3", "_v3", "1"]),
+        post.Raw(["print", "_v4"]),
+        flow.LessThan(head, Var("_v3"), Var("_v1")),
+        flow.Always(leave),
+    ]
+    post.optimize_mlog(items, LIMIT, {head: 10.0})
+    lines = [i.to_mlog() for i in items if not isinstance(i, flow.LabelDef)]
+    assert lines[:5] == [
+        "set _v3 2",
+        "jump _lexit greaterThanEq _v1 _v0",
+        "set _v3 3",
+        "print 4",
+        "jump _lhead lessThan 3 _v1",
+    ]
 
 
 def test_a_return_address_threads_through_jumps_but_not_past_the_end() -> None:
