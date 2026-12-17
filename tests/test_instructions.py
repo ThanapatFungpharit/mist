@@ -4,6 +4,7 @@ from typing import Any, cast
 import pytest
 
 from mist.codegen import emit, post
+from mist.codegen.emulate import Emulator
 from mist.instructions import block, color, draw, flow, memory, op, set, text, unit
 from mist.instructions.common import Instruction
 from mist.instructions.lookup import Lookup
@@ -132,8 +133,8 @@ SERIALIZED: list[tuple[Instruction, str]] = [
         "ulocate building turret true @copper x y z r",
     ),
     (
-        unit.ULocateOre(Item("titanium"), x, y, z),
-        "ulocate ore core true @titanium x y z building",
+        unit.ULocateOre(Item("titanium"), x, y, z, r),
+        "ulocate ore core true @titanium x y z r",
     ),
     (unit.ULocateSpawn(x, y, z, r), "ulocate spawn core true @copper x y z r"),
     (unit.ULocateDamaged(x, y, z, r), "ulocate damaged core true @copper x y z r"),
@@ -205,7 +206,7 @@ def test_each_constructor_has_a_copy() -> None:
         lambda: block.Sensor(cast(Any, NAME), x, NAME),
         lambda: unit.Within(x, y, 1, cast(Any, 5)),
         lambda: unit.GetBlock(x, y, Var("t"), THIS, Var("f")),
-        lambda: unit.ULocateOre(Item("copper"), x, y, cast(Any, 1)),
+        lambda: unit.ULocateOre(Item("copper"), x, y, cast(Any, 1), r),
         # Values must be operands.
         lambda: set.Set(x, cast(Any, "raw string")),
         lambda: op.Add(r, x, cast(Any, object())),
@@ -243,3 +244,9 @@ def test_invalid_numbers_rejected() -> None:
         set.Set(x, float("nan"))
     with pytest.raises(ValueError):
         flow.Always(-1)
+
+
+def test_only_a_newline_ends_a_line() -> None:
+    # A string may hold other characters Python splits lines at.
+    emulator = Emulator('read x "a\x1cb" 1\nprint x\n')
+    assert "".join(emulator.run(2).printed) == "28"

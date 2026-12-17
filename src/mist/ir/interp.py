@@ -61,11 +61,16 @@ from mist.ir.nodes import (
     Value,
 )
 from mist.ir.printer import format_number
-from mist.semantics.mindustry import EXPORT_READ, EXPORT_WRITE, OPERATIONS, Operation
+from mist.numbers import EQUAL_TOLERANCE
+from mist.semantics.mindustry import (
+    EXPORT_READ,
+    EXPORT_WRITE,
+    OPERATIONS,
+    TEAM_OF,
+    TEAMS,
+    Operation,
+)
 from mist.semantics.types import BOOL, NUMBER, EnumType, Type
-
-EQUAL_TOLERANCE = 1e-6
-"""Approximately MLOG's; programs under test stay far from the boundary."""
 
 
 class Stopped(Exception):
@@ -147,8 +152,12 @@ class _Frame:
 
 
 def _num(x: object) -> float:
+    """``x`` as MLOG computes with it (``LVar.num``): ``null`` is 0 and any
+    other object 1."""
     if x is None:
         return 0.0
+    if isinstance(x, str):
+        return 1.0
     assert isinstance(x, (int, float)), x
     return float(x)
 
@@ -171,8 +180,14 @@ def _wrap(n: int) -> int:
     return n - (1 << 64) if n >= 1 << 63 else n
 
 
+def _is_object(x: object) -> bool:
+    return x is None or isinstance(x, str)
+
+
 def _equal(a: object, b: object) -> bool:
-    if isinstance(a, bool) or isinstance(b, bool) or isinstance(a, str):
+    """``LogicOp.equal``: two objects are compared as objects, anything else
+    as numbers."""
+    if _is_object(a) and _is_object(b):
         return a == b
     return abs(_num(a) - _num(b)) < EQUAL_TOLERANCE
 
@@ -243,9 +258,57 @@ def _evaluate(kind: OpKind, a: list[object]) -> object:
 
 def _f32(x: float) -> float:
     """Java's ``(float) x``."""
-    (y,) = struct.unpack("f", struct.pack("f", x))
+    try:
+        (y,) = struct.unpack("f", struct.pack("f", x))
+    except OverflowError:
+        return math.copysign(math.inf, x)
     assert isinstance(y, float)
     return y
+
+
+def _angle(x: float, y: float) -> float | None:
+    """Arc's ``Angles.angle``: a polynomial close to ``atan2``, in floats
+    (``Mathf.atan2``). ``x`` and ``y`` are floats already."""
+    pi, half_pi = _f32(math.pi), _f32(math.pi / 2)
+    if x == 0:
+        n = math.nan if y == 0 else math.copysign(math.inf, x) * y
+    else:
+        n = _f32(y / x)
+    if math.isnan(n):
+        n = 1.0 if y == x else -1.0
+    elif math.isinf(n):
+        x = 0.0
+    if x != 0:
+        m = abs(n)
+        c = (m - 1.0) / (m + 1.0)
+        c2 = c * c
+        c3 = c * c2
+        c5 = c3 * c2
+        c7 = c5 * c2
+        c9 = c7 * c2
+        c11 = c9 * c2
+        a = _f32(
+            math.copysign(
+                math.pi * 0.25
+                + (
+                    0.99997726 * c
+                    - 0.33262347 * c3
+                    + 0.19354346 * c5
+                    - 0.11643287 * c7
+                    + 0.05265332 * c9
+                    - 0.0117212 * c11
+                ),
+                n,
+            )
+        )
+        if x < 0:
+            a = _f32(a + pi) if y >= 0 else _f32(a - pi)
+    elif y != 0:
+        a = half_pi if y > 0 else -half_pi
+    else:
+        a = 0.0
+    degrees = _f32(a * _f32(180 / pi))
+    return _f32(degrees + 360) if degrees < 0 else degrees
 
 
 def _math(kind: OpKind, v: list[float]) -> float | None:
@@ -257,10 +320,10 @@ def _math(kind: OpKind, v: list[float]) -> float | None:
         case OpKind.MAX:
             return max(v[0], v[1])
         case OpKind.ANGLE:
-            d = math.degrees(math.atan2(_f32(v[1]), _f32(v[0])))
-            return _f32(d + 360 if d < 0 else d)
+            return _angle(_f32(v[0]), _f32(v[1]))
         case OpKind.LEN:
-            return _f32(math.hypot(_f32(v[0]), _f32(v[1])))
+            x, y = _f32(v[0]), _f32(v[1])
+            return _result(_f32(math.sqrt(_f32(_f32(x * x) + _f32(y * y)))))
         case OpKind.ABS:
             return abs(v[0])
         case OpKind.FLOOR:
@@ -310,7 +373,9 @@ def _java_round(x: float) -> int:
         return 2**63 - 1
     if x <= -(2.0**63):
         return -(2**63)
-    return math.floor(x + 0.5)
+    # Not floor(x + 0.5), whose sum may round up to the next integer.
+    whole = math.floor(x)
+    return whole + (x - whole >= 0.5)
 
 
 def _java_double(x: float) -> str:
@@ -661,14 +726,18 @@ class _Interpreter:
                     # which mypyc then checks, and ``1.0`` isn't one.
                     result = result == 1
                 frame.values[d] = result
-            case Elem(dest=d, array=a, indices=indices, checked=checked):
+            case Elem(dest=d, array=a, indices=indices):
                 key = []
                 for index, size in zip(indices, a.dims, strict=True):
                     i = math.trunc(_num(self.get(index, frame)))
                     if not 0 <= i < size:
                         # An unchecked elem was proven in range: reaching
-                        # here is a compiler bug, not a program stop.
-                        assert checked, f"unchecked elem out of range: {i}"
+                        # here is a compiler bug, not a program stop. In an
+                        # ``unsafe`` block it is the program's mistake, and
+                        # anything may follow (SEMANTICS.md S20).
+                        assert instr.checked or instr.unsafe, (
+                            f"unchecked elem out of range: {i}"
+                        )
                         raise Stopped
                     key.append(i)
                 frame.values[d] = ElemRef(self.storage(a, frame), tuple(key))
@@ -749,6 +818,9 @@ class _Interpreter:
                 names = self.content(str(self.get(category, frame)))
                 k = math.trunc(_num(self.get(index, frame)))
                 frame.values[d] = f"@{names[k]}" if 0 <= k < len(names) else None
+            case Mindustry(dests=[d], name=name, args=[x]) if name == TEAM_OF:
+                number = self.get(x, frame)
+                frame.values[d] = None if number is None else team(number)
             case Mindustry(dests=[d], name="sensor", args=[c, Symbol(name="name")]):
                 content = self.get(c, frame)
                 frame.values[d] = content[1:] if isinstance(content, str) else None
@@ -842,6 +914,14 @@ def table_element(
         assert layout.keyed is not None
         return content[layout.keyed][k]
     return f"_a{layout.id}_{k}"
+
+
+def team(number: object) -> str | None:
+    """``lookup team``: the team with an id, ``null`` past the last one."""
+    k = math.trunc(_num(number))
+    if not 0 <= k < 256:
+        return None
+    return f"@{TEAMS[k]}" if k < len(TEAMS) else f"@team#{k}"
 
 
 def rand_stand_in(bound: object) -> float:

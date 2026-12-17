@@ -1,0 +1,557 @@
+=== insertion-sort | insertion sort of 32 numbers
+let mut a = [0; 32];
+let mut x = @links;
+for i in 0..32 do { x = (x * 1103 + 12345) % 65536; a[i] = x % 1000; }
+for i in 1..32 do {
+    let key = a[i];
+    let mut j = i - 1;
+    while j >= 0 and a[j] > key do { a[j + 1] = a[j]; j -= 1; }
+    a[j + 1] = key;
+}
+let mut chk = 0;
+for i in 0..32 do { chk += a[i] * (i + 1); }
+print(chk);
+---
+var a[32];
+var x = @links;
+for var i in 0 ... 32 do x = (x * 1103 + 12345) % 65536; a[i] = x % 1000; end;
+for var i in 1 ... 32 do
+    var key = a[i];
+    var j = i - 1;
+    while j >= 0 and a[j] > key do a[j + 1] = a[j]; j -= 1; end;
+    a[j + 1] = key;
+end;
+var chk = 0;
+for var i in 0 ... 32 do chk += a[i] * (i + 1); end;
+print(chk);
+=== selection-sort | selection sort of 28 numbers
+let mut a = [0; 28];
+let mut x = @links;
+for i in 0..28 do { x = (x * 1103 + 12345) % 65536; a[i] = x % 1000; }
+for i in 0..27 do {
+    let mut k = i;
+    for j in i + 1..28 do { if a[j] < a[k] then { k = j; } }
+    if k != i then { let t = a[i]; a[i] = a[k]; a[k] = t; }
+}
+let mut chk = 0;
+for i in 0..28 do { chk += a[i] * (i + 1); }
+print(chk);
+---
+var a[28];
+var x = @links;
+for var i in 0 ... 28 do x = (x * 1103 + 12345) % 65536; a[i] = x % 1000; end;
+for var i in 0 ... 27 do
+    var k = i;
+    for var j in i + 1 ... 28 do if a[j] < a[k] then k = j; end; end;
+    if k != i then var t = a[i]; a[i] = a[k]; a[k] = t; end;
+end;
+var chk = 0;
+for var i in 0 ... 28 do chk += a[i] * (i + 1); end;
+print(chk);
+=== shell-sort | shell sort of 64 numbers, halving gaps
+let mut a = [0; 64];
+let mut x = @links;
+for i in 0..64 do { x = (x * 1103 + 12345) % 65536; a[i] = x; }
+let mut gap = 32;
+while gap > 0 do {
+    for i in gap..64 do {
+        let key = a[i];
+        let mut j = i;
+        while j >= gap and a[j - gap] > key do { a[j] = a[j - gap]; j -= gap; }
+        a[j] = key;
+    }
+    gap = div_floor(gap, 2);
+}
+let mut chk = 0;
+for i in 0..64 do { chk += a[i] * (i + 1); }
+print(chk);
+---
+var a[64];
+var x = @links;
+for var i in 0 ... 64 do x = (x * 1103 + 12345) % 65536; a[i] = x; end;
+var gap = 32;
+while gap > 0 do
+    for var i in gap ... 64 do
+        var key = a[i];
+        var j = i;
+        while j >= gap and a[j - gap] > key do a[j] = a[j - gap]; j -= gap; end;
+        a[j] = key;
+    end;
+    gap = gap \ 2;
+end;
+var chk = 0;
+for var i in 0 ... 64 do chk += a[i] * (i + 1); end;
+print(chk);
+=== heap-sort | heap sort of 48 numbers with a sift-down function
+func sift(a: &mut Array<number, 48>, start: number, size: number) {
+    let mut root = start;
+    while root * 2 + 1 < size do {
+        let mut child = root * 2 + 1;
+        if child + 1 < size and a[child] < a[child + 1] then { child += 1; }
+        if a[root] >= a[child] then { return; }
+        let t = a[root]; a[root] = a[child]; a[child] = t;
+        root = child;
+    }
+}
+let mut a = [0; 48];
+let mut x = @links;
+for i in 0..48 do { x = (x * 1103 + 12345) % 65536; a[i] = x; }
+let mut s = 23;
+while s >= 0 do { sift(&mut a, s, 48); s -= 1; }
+let mut e = 47;
+while e > 0 do {
+    let t = a[0]; a[0] = a[e]; a[e] = t;
+    sift(&mut a, 0, e);
+    e -= 1;
+}
+let mut chk = 0;
+for i in 0..48 do { chk += a[i] * (i + 1); }
+print(chk);
+---
+var a[48];
+void sift(start, size)
+    var root = start;
+    while root * 2 + 1 < size do
+        var child = root * 2 + 1;
+        if child + 1 < size and a[child] < a[child + 1] then child += 1; end;
+        if a[root] >= a[child] then return; end;
+        var t = a[root]; a[root] = a[child]; a[child] = t;
+        root = child;
+    end;
+end;
+begin
+    var x = @links;
+    for var i in 0 ... 48 do x = (x * 1103 + 12345) % 65536; a[i] = x; end;
+    for var s in 0 .. 23 descending do sift(s, 48); end;
+    for var e in 1 .. 47 descending do
+        var t = a[0]; a[0] = a[e]; a[e] = t;
+        sift(0, e);
+    end;
+    var chk = 0;
+    for var i in 0 ... 48 do chk += a[i] * (i + 1); end;
+    print(chk);
+end;
+=== merge-sort | bottom-up merge sort of 64 numbers with a second buffer
+let mut a = [0; 64];
+let mut b = [0; 64];
+let mut x = @links;
+for i in 0..64 do { x = (x * 1103 + 12345) % 65536; a[i] = x; }
+let mut width = 1;
+while width < 64 do {
+    let mut lo = 0;
+    while lo < 64 do {
+        let mid = min(lo + width, 64);
+        let hi = min(lo + 2 * width, 64);
+        let mut i = lo;
+        let mut j = mid;
+        for k in lo..hi do {
+            if i < mid and (j >= hi or a[i] <= a[j]) then { b[k] = a[i]; i += 1; }
+            else { b[k] = a[j]; j += 1; }
+        }
+        lo += 2 * width;
+    }
+    for i in 0..64 do { a[i] = b[i]; }
+    width *= 2;
+}
+let mut chk = 0;
+for i in 0..64 do { chk += a[i] * (i + 1); }
+print(chk);
+---
+var a[64], b[64];
+var x = @links;
+for var i in 0 ... 64 do x = (x * 1103 + 12345) % 65536; a[i] = x; end;
+var width = 1;
+while width < 64 do
+    var lo = 0;
+    while lo < 64 do
+        var mid = min(lo + width, 64);
+        var hi = min(lo + 2 * width, 64);
+        var i = lo;
+        var j = mid;
+        for var k in lo ... hi do
+            if i < mid and (j >= hi or a[i] <= a[j]) then b[k] = a[i]; i += 1;
+            else b[k] = a[j]; j += 1; end;
+        end;
+        lo += 2 * width;
+    end;
+    for var i in 0 ... 64 do a[i] = b[i]; end;
+    width *= 2;
+end;
+var chk = 0;
+for var i in 0 ... 64 do chk += a[i] * (i + 1); end;
+print(chk);
+=== quick-sort | iterative quicksort of 64 numbers with an explicit stack
+let mut a = [0; 64];
+let mut pending = [0; 32];
+let mut x = @links;
+for i in 0..64 do { x = (x * 1103 + 12345) % 65536; a[i] = x; }
+pending[0] = 0;
+pending[1] = 63;
+let mut top = 2;
+while top > 0 do {
+    top -= 2;
+    let lo = pending[top];
+    let hi = pending[top + 1];
+    if lo < hi then {
+        let pivot = a[hi];
+        let mut p = lo;
+        for j in lo..hi do {
+            if a[j] < pivot then { let t = a[p]; a[p] = a[j]; a[j] = t; p += 1; }
+        }
+        a[hi] = a[p];
+        a[p] = pivot;
+        pending[top] = lo; pending[top + 1] = p - 1;
+        pending[top + 2] = p + 1; pending[top + 3] = hi;
+        top += 4;
+    }
+}
+let mut chk = 0;
+for i in 0..64 do { chk += a[i] * (i + 1); }
+print(chk);
+---
+var a[64], pending[32];
+var x = @links;
+for var i in 0 ... 64 do x = (x * 1103 + 12345) % 65536; a[i] = x; end;
+pending[0] = 0;
+pending[1] = 63;
+var top = 2;
+while top > 0 do
+    top -= 2;
+    var lo = pending[top];
+    var hi = pending[top + 1];
+    if lo < hi then
+        var pivot = a[hi];
+        var p = lo;
+        for var j in lo ... hi do
+            if a[j] < pivot then var t = a[p]; a[p] = a[j]; a[j] = t; p += 1; end;
+        end;
+        a[hi] = a[p];
+        a[p] = pivot;
+        pending[top] = lo; pending[top + 1] = p - 1;
+        pending[top + 2] = p + 1; pending[top + 3] = hi;
+        top += 4;
+    end;
+end;
+var chk = 0;
+for var i in 0 ... 64 do chk += a[i] * (i + 1); end;
+print(chk);
+=== counting-sort | counting sort of a stream into 40 buckets
+let mut count = [0; 40];
+let mut x = @links;
+for i in 0..500 do { x = (x * 1103 + 12345) % 65536; count[x % 40] += 1; }
+let mut chk = 0;
+let mut pos = 0;
+for v in 0..40 do {
+    for k in 0..count[v] do { pos += 1; chk += v * pos; }
+}
+print(chk);
+---
+var count[40];
+for var out c in count do c = 0; end;
+var x = @links;
+for var i in 0 ... 500 do x = (x * 1103 + 12345) % 65536; count[x % 40] += 1; end;
+var chk = 0;
+var pos = 0;
+for var v in 0 ... 40 do
+    for var k in 0 ... count[v] do pos += 1; chk += v * pos; end;
+end;
+print(chk);
+=== radix-sort | radix sort of 50 numbers, base 10, 4 digits
+let mut a = [0; 50];
+let mut b = [0; 50];
+let mut x = @links;
+for i in 0..50 do { x = (x * 1103 + 12345) % 65536; a[i] = x % 10000; }
+let mut unit = 1;
+for pass in 0..4 do {
+    let mut count = [0; 10];
+    for v in a do { count[div_floor(v, unit) % 10] += 1; }
+    for d in 1..10 do { count[d] += count[d - 1]; }
+    let mut i = 49;
+    while i >= 0 do {
+        let d = div_floor(a[i], unit) % 10;
+        count[d] -= 1;
+        b[count[d]] = a[i];
+        i -= 1;
+    }
+    for i in 0..50 do { a[i] = b[i]; }
+    unit *= 10;
+}
+let mut chk = 0;
+for i in 0..50 do { chk += a[i] * (i + 1); }
+print(chk);
+---
+var a[50], b[50], count[10];
+var x = @links;
+for var i in 0 ... 50 do x = (x * 1103 + 12345) % 65536; a[i] = x % 10000; end;
+var unit = 1;
+for var pass in 0 ... 4 do
+    for var out c in count do c = 0; end;
+    for var v in a do count[(v \ unit) % 10] += 1; end;
+    for var d in 1 ... 10 do count[d] += count[d - 1]; end;
+    for var i in 0 ... 50 descending do
+        var d = (a[i] \ unit) % 10;
+        count[d] -= 1;
+        b[count[d]] = a[i];
+    end;
+    for var i in 0 ... 50 do a[i] = b[i]; end;
+    unit *= 10;
+end;
+var chk = 0;
+for var i in 0 ... 50 do chk += a[i] * (i + 1); end;
+print(chk);
+=== cocktail-sort | cocktail shaker sort of 24 numbers, stops when sorted
+let mut a = [0; 24];
+let mut x = @links;
+for i in 0..24 do { x = (x * 1103 + 12345) % 65536; a[i] = x; }
+let mut lo = 0;
+let mut hi = 23;
+let mut swapped = true;
+while swapped do {
+    swapped = false;
+    for j in lo..hi do {
+        if a[j] > a[j + 1] then { let t = a[j]; a[j] = a[j + 1]; a[j + 1] = t; swapped = true; }
+    }
+    hi -= 1;
+    let mut j = hi;
+    while j > lo do {
+        if a[j - 1] > a[j] then { let t = a[j]; a[j] = a[j - 1]; a[j - 1] = t; swapped = true; }
+        j -= 1;
+    }
+    lo += 1;
+}
+let mut chk = 0;
+for i in 0..24 do { chk += a[i] * (i + 1); }
+print(chk);
+---
+var a[24];
+var x = @links;
+for var i in 0 ... 24 do x = (x * 1103 + 12345) % 65536; a[i] = x; end;
+var lo = 0;
+var hi = 23;
+var swapped = true;
+while swapped do
+    swapped = false;
+    for var j in lo ... hi do
+        if a[j] > a[j + 1] then var t = a[j]; a[j] = a[j + 1]; a[j + 1] = t; swapped = true; end;
+    end;
+    hi -= 1;
+    var j = hi;
+    while j > lo do
+        if a[j - 1] > a[j] then var t = a[j]; a[j] = a[j - 1]; a[j - 1] = t; swapped = true; end;
+        j -= 1;
+    end;
+    lo += 1;
+end;
+var chk = 0;
+for var i in 0 ... 24 do chk += a[i] * (i + 1); end;
+print(chk);
+=== gnome-sort | gnome sort of 24 numbers
+let mut a = [0; 24];
+let mut x = @links;
+for i in 0..24 do { x = (x * 1103 + 12345) % 65536; a[i] = x; }
+let mut p = 0;
+while p < 24 do {
+    if p == 0 or a[p] >= a[p - 1] then { p += 1; }
+    else { let t = a[p]; a[p] = a[p - 1]; a[p - 1] = t; p -= 1; }
+}
+let mut chk = 0;
+for i in 0..24 do { chk += a[i] * (i + 1); }
+print(chk);
+---
+var a[24];
+var x = @links;
+for var i in 0 ... 24 do x = (x * 1103 + 12345) % 65536; a[i] = x; end;
+var p = 0;
+while p < 24 do
+    if p == 0 or a[p] >= a[p - 1] then p += 1;
+    else var t = a[p]; a[p] = a[p - 1]; a[p - 1] = t; p -= 1; end;
+end;
+var chk = 0;
+for var i in 0 ... 24 do chk += a[i] * (i + 1); end;
+print(chk);
+=== comb-sort | comb sort of 48 numbers, shrink factor 1.3
+let mut a = [0; 48];
+let mut x = @links;
+for i in 0..48 do { x = (x * 1103 + 12345) % 65536; a[i] = x; }
+let mut gap = 48;
+let mut swapped = true;
+while gap > 1 or swapped do {
+    gap = max(1, floor(gap / 1.3));
+    swapped = false;
+    for i in 0..48 - gap do {
+        if a[i] > a[i + gap] then { let t = a[i]; a[i] = a[i + gap]; a[i + gap] = t; swapped = true; }
+    }
+}
+let mut chk = 0;
+for i in 0..48 do { chk += a[i] * (i + 1); }
+print(chk);
+---
+var a[48];
+var x = @links;
+for var i in 0 ... 48 do x = (x * 1103 + 12345) % 65536; a[i] = x; end;
+var gap = 48;
+var swapped = true;
+while gap > 1 or swapped do
+    gap = max(1, floor(gap / 1.3));
+    swapped = false;
+    for var i in 0 ... 48 - gap do
+        if a[i] > a[i + gap] then var t = a[i]; a[i] = a[i + gap]; a[i + gap] = t; swapped = true; end;
+    end;
+end;
+var chk = 0;
+for var i in 0 ... 48 do chk += a[i] * (i + 1); end;
+print(chk);
+=== binary-search | 400 binary searches in a sorted array of 100
+let mut a = [0; 100];
+for i in 0..100 do { a[i] = i * @links + i % 3; }
+let mut found = 0;
+let mut probes = 0;
+for q in 0..400 do {
+    let target = q * 9;
+    let mut lo = 0;
+    let mut hi = 99;
+    while lo <= hi do {
+        let mid = div_floor(lo + hi, 2);
+        probes += 1;
+        let v = a[mid];
+        if v == target then { found += mid; break; }
+        if v < target then { lo = mid + 1; } else { hi = mid - 1; }
+    }
+}
+print(found); print(" "); print(probes);
+---
+var a[100];
+for var i in 0 ... 100 do a[i] = i * @links + i % 3; end;
+var found = 0;
+var probes = 0;
+for var q in 0 ... 400 do
+    var target = q * 9;
+    var lo = 0;
+    var hi = 99;
+    while lo <= hi do
+        var mid = (lo + hi) \ 2;
+        probes += 1;
+        var v = a[mid];
+        if v == target then found += mid; break; end;
+        if v < target then lo = mid + 1; else hi = mid - 1; end;
+    end;
+end;
+print(found, " ", probes);
+=== quick-select | median of 61 numbers by quickselect
+let mut a = [0; 61];
+let mut x = @links;
+for i in 0..61 do { x = (x * 1103 + 12345) % 65536; a[i] = x; }
+let mut lo = 0;
+let mut hi = 60;
+let k = 30;
+while lo < hi do {
+    let pivot = a[hi];
+    let mut p = lo;
+    for j in lo..hi do {
+        if a[j] < pivot then { let t = a[p]; a[p] = a[j]; a[j] = t; p += 1; }
+    }
+    a[hi] = a[p];
+    a[p] = pivot;
+    if p == k then { break; }
+    if p < k then { lo = p + 1; } else { hi = p - 1; }
+}
+print(a[k]);
+---
+var a[61];
+var x = @links;
+for var i in 0 ... 61 do x = (x * 1103 + 12345) % 65536; a[i] = x; end;
+var lo = 0;
+var hi = 60;
+const K = 30;
+while lo < hi do
+    var pivot = a[hi];
+    var p = lo;
+    for var j in lo ... hi do
+        if a[j] < pivot then var t = a[p]; a[p] = a[j]; a[j] = t; p += 1; end;
+    end;
+    a[hi] = a[p];
+    a[p] = pivot;
+    if p == K then break; end;
+    if p < K then lo = p + 1; else hi = p - 1; end;
+end;
+print(a[K]);
+=== linear-search | first index of each of 100 values in an array of 40
+let mut a = [0; 40];
+let mut x = @links;
+for i in 0..40 do { x = (x * 1103 + 12345) % 65536; a[i] = x % 100; }
+let mut s = 0;
+for v in 0..100 do {
+    let mut at = -1;
+    for i in 0..40 do { if a[i] == v then { at = i; break; } }
+    s += at * v;
+}
+print(s);
+---
+var a[40];
+var x = @links;
+for var i in 0 ... 40 do x = (x * 1103 + 12345) % 65536; a[i] = x % 100; end;
+var s = 0;
+for var v in 0 ... 100 do
+    var at = -1;
+    for var i in 0 ... 40 do if a[i] == v then at = i; break; end; end;
+    s += at * v;
+end;
+print(s);
+=== two-sum | count pairs with a given sum, two pointers over a sorted array
+let mut a = [0; 60];
+for i in 0..60 do { a[i] = i * 3 + @links % 5; }
+let mut pairs = 0;
+for target in 50..150 do {
+    let mut lo = 0;
+    let mut hi = 59;
+    while lo < hi do {
+        let s = a[lo] + a[hi];
+        if s == target then { pairs += 1; lo += 1; hi -= 1; }
+        else if s < target then { lo += 1; }
+        else { hi -= 1; }
+    }
+}
+print(pairs);
+---
+var a[60];
+for var i in 0 ... 60 do a[i] = i * 3 + @links % 5; end;
+var pairs = 0;
+for var target in 50 ... 150 do
+    var lo = 0;
+    var hi = 59;
+    while lo < hi do
+        var s = a[lo] + a[hi];
+        if s == target then pairs += 1; lo += 1; hi -= 1;
+        elsif s < target then lo += 1;
+        else hi -= 1; end;
+    end;
+end;
+print(pairs);
+=== majority-vote | Boyer-Moore majority element of an array
+let mut a = [0; 80];
+let mut x = @links;
+for i in 0..80 do { x = (x * 1103 + 12345) % 65536; a[i] = if x % 5 < 3 then { 7 } else { x % 9 }; }
+let mut cand = 0;
+let mut votes = 0;
+for v in a do {
+    if votes == 0 then { cand = v; votes = 1; }
+    else if v == cand then { votes += 1; }
+    else { votes -= 1; }
+}
+let mut n = 0;
+for v in a do { if v == cand then { n += 1; } }
+print(cand); print(" "); print(n);
+---
+var a[80];
+var x = @links;
+for var i in 0 ... 80 do x = (x * 1103 + 12345) % 65536; a[i] = x % 5 < 3 ? 7 : x % 9; end;
+var cand = 0;
+var votes = 0;
+for var v in a do
+    if votes == 0 then cand = v; votes = 1;
+    elsif v == cand then votes += 1;
+    else votes -= 1; end;
+end;
+var n = 0;
+for var v in a do if v == cand then n += 1; end; end;
+print(cand, " ", n);

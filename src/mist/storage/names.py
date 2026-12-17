@@ -36,11 +36,16 @@ from mist.ir.nodes import (
     Terminator,
     Value,
 )
-from mist.opt.dom import Dominators
+from mist.opt.dom import Dominators, loops
+from mist.semantics.mindustry import OPERATIONS
 
 PREFIX = "_"
 """No content name, no MLOG built-in (they start with ``@``) and no number
 starts with an underscore."""
+
+
+_STARTS = frozenset(o.name for o in OPERATIONS.values() if o.starts)
+"""Operations that set their result before they read their operands."""
 
 
 def element_name(layout: Scalar, index: int) -> str:
@@ -140,10 +145,7 @@ def _live_after(
     return after[::-1]
 
 
-def _lowest(taken: set[int], prefer: list[int]) -> int:
-    for p in prefer:
-        if p not in taken:
-            return p
+def _lowest(taken: set[int]) -> int:
     n = 0
     while n in taken:
         n += 1
@@ -156,8 +158,15 @@ def color(f: Function) -> dict[Value, int]:
     dom = Dominators(f)
     live = liveness(f, dom)
     slot: dict[Value, int] = {}
-    incoming: dict[Value, list[Value]] = {}
-    outgoing: dict[Value, list[Value]] = {}
+    depth = dict.fromkeys(dom.rpo, 0)
+    for loop in loops(dom):
+        for b in loop.blocks:
+            depth[b] += 1
+    # Each argument of a parameter, and each parameter of an argument, with
+    # the weight of the copy that sharing a slot saves: ten times more for
+    # each loop the edge is in.
+    incoming: dict[Value, list[tuple[Value, int]]] = {}
+    outgoing: dict[Value, list[tuple[Value, int]]] = {}
     siblings: dict[Value, list[Value]] = {}
     """For each argument, the other parameters of the edges it is passed on:
     holding one of their slots would make the edge's copies a cycle."""
@@ -165,19 +174,44 @@ def color(f: Function) -> dict[Value, int]:
         t = b.terminator
         assert t is not None
         for e in t.edges():
+            weight = 10 ** min(depth[b], depth[e.target])
             for p, a in zip(e.target.params, e.args, strict=True):
                 if isinstance(a, Value):
-                    incoming.setdefault(p, []).append(a)
-                    outgoing.setdefault(a, []).append(p)
+                    incoming.setdefault(p, []).append((a, weight))
+                    outgoing.setdefault(a, []).append((p, weight))
                     siblings.setdefault(a, []).extend(
                         q for q in e.target.params if q is not p
                     )
+
+    def preferred(v: Value) -> list[int]:
+        """The slots that would save copies into or out of ``v``, the most
+        saved first: in ``if x > best then { best = x; }`` in a loop, the
+        value after the ``if`` takes ``best``'s slot, not ``x``'s, which
+        would be copied back on every pass. A parameter without a slot yet
+        will prefer those of its other arguments, so they count too, after
+        the known ones: ``if c then { x = f(); }`` writes ``x``'s own name."""
+        known: dict[int, int] = {}
+        likely: dict[int, int] = {}
+        for a, weight in incoming.get(v, []):
+            if a in slot:
+                known[slot[a]] = known.get(slot[a], 0) + weight
+        for p, weight in outgoing.get(v, []):
+            if p in slot:
+                known[slot[p]] = known.get(slot[p], 0) + weight
+                continue
+            for a, w in incoming[p]:
+                if a in slot:
+                    likely[slot[a]] = likely.get(slot[a], 0) + min(weight, w)
+        return [
+            *sorted(known, key=lambda k: -known[k]),
+            *sorted(likely, key=lambda k: -likely[k]),
+        ]
 
     # Function parameters are all defined on entry.
     taken: set[int] = set()
     for p in f.params:
         if isinstance(p, Value) and _named(p):
-            slot[p] = _lowest(taken, [])
+            slot[p] = _lowest(taken)
             taken.add(slot[p])
     # A parameter that keeps its value across recursion has no save, so no
     # other value may take its slot (CALLS.md C9).
@@ -191,14 +225,13 @@ def color(f: Function) -> dict[Value, int]:
         # one with no free preference doesn't take a sibling's.
         named = [p for p in b.params if _named(p)]
         for p in named:
-            prefer = [slot[a] for a in incoming.get(p, []) if a in slot]
-            free = [x for x in prefer if x not in taken]
+            free = [x for x in preferred(p) if x not in taken]
             if free:
                 slot[p] = free[0]
                 taken.add(slot[p])
         for p in named:
             if p not in slot:
-                slot[p] = _lowest(taken, [])
+                slot[p] = _lowest(taken)
                 taken.add(slot[p])
         after_each = _live_after(b, live.live_out[b], live.carriers)
         for i, after in zip(b.instrs, after_each, strict=True):
@@ -208,21 +241,27 @@ def color(f: Function) -> dict[Value, int]:
             if not defs:
                 continue
             held = {slot[v] for v in after if v in slot and v not in defs} | reserved
-            if isinstance(i, Mindustry) and i.name == "Unit.within":
-                # Its result is set to 0 before the operands are read
+            if isinstance(i, Mindustry) and i.name in _STARTS:
+                # Its result is set before the operands are read
                 # (MINDUSTRY.md §5.4): it can't share a name with one.
                 held |= {slot[a] for a in i.args if isinstance(a, Value) and a in slot}
+            # Results whose preferred slot is free take it first, as for
+            # parameters: the others then can't take it.
+            wanted: list[Value] = []
             for d in defs:
-                prefer = [slot[p] for p in outgoing.get(d, []) if p in slot]
-                if not any(x not in held for x in prefer):
-                    # Its parameter's slot is busy: don't take a slot that
-                    # another parameter of the same edge receives into, or
-                    # the copies would form a cycle (`t = x % y; (x, y) =
-                    # (y, t)` would swap through a temporary).
-                    avoid = {slot[q] for q in siblings.get(d, []) if q in slot}
-                    slot[d] = _lowest(held | avoid, [])
+                free = [x for x in preferred(d) if x not in held]
+                if free:
+                    slot[d] = free[0]
+                    held.add(slot[d])
                 else:
-                    slot[d] = _lowest(held, prefer)
+                    wanted.append(d)
+            for d in wanted:
+                # Its parameter's slot is busy: don't take a slot that
+                # another parameter of the same edge receives into, or the
+                # copies would form a cycle (`t = x % y; (x, y) = (y, t)`
+                # would swap through a temporary).
+                avoid = {slot[q] for q in siblings.get(d, []) if q in slot}
+                slot[d] = _lowest(held | avoid)
                 held.add(slot[d])
     return slot
 

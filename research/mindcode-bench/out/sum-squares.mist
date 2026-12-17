@@ -4,4 +4,4 @@ let n = @links * 100;
 let mut s = 0;
 for i in 0..n do { s += i * i % 7; }
 print(s);
-display.printflush();
+display.print_flush();

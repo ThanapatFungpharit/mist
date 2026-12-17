@@ -53,6 +53,8 @@ from mist.semantics.mindustry import (
     EXPORT_READ,
     EXPORT_WRITE,
     MATH_FUNCTIONS,
+    MATH_OPS,
+    TEAM_OF,
     Operation,
 )
 from mist.semantics.types import (
@@ -61,6 +63,7 @@ from mist.semantics.types import (
     CONTENT_TYPES,
     NUMBER,
     STR,
+    TEAM,
     UNIT,
     UNIT_REF,
     ArrayType,
@@ -255,7 +258,7 @@ class _Body:
 
 
 class _Lowerer:
-    def __init__(self, analysis: Analysis):
+    def __init__(self, analysis: Analysis, unsafe: bool = False):
         self.analysis = analysis
         self.b = _Body()
         self.arrays: dict[tuple[Binding, tuple[str, ...]], Array] = {}
@@ -264,6 +267,9 @@ class _Lowerer:
         self.sig: FunctionSig | None = None
         self.mut_params: list[Binding] = []
         self.leaf_memo: dict[Type, list[Leaf]] = {}
+        self.unsafe = unsafe
+        """Whether what is lowered now is inside an ``unsafe`` block, or the
+        whole program counts as one (SEMANTICS.md S20)."""
 
     # Types and leaves.
 
@@ -294,6 +300,10 @@ class _Lowerer:
         return block
 
     def emit(self, instr: Instr) -> None:
+        if self.unsafe and isinstance(instr, Elem):
+            instr.checked, instr.unsafe = False, True  # (SEMANTICS.md S20)
+        elif self.unsafe and isinstance(instr, CopyArray):
+            instr.unsafe = True
         if self.b.block is not None:
             self.b.block.instrs.append(instr)
 
@@ -876,12 +886,15 @@ class _Lowerer:
                 return [self.binary(expr)]
             case ast.Call():
                 return self.call(expr)
-            case ast.Block(statements=statements, tail=tail):
+            case ast.Block(statements=statements, tail=tail, unsafe=unsafe):
+                saved, self.unsafe = self.unsafe, self.unsafe or unsafe
                 for stmt in statements:
                     self.stmt(stmt)
-                if tail is None:
-                    return self.undef(self.type_of(expr))
-                return self.expr(tail)
+                items = (
+                    self.undef(self.type_of(expr)) if tail is None else self.expr(tail)
+                )
+                self.unsafe = saved
+                return items
             case ast.If():
                 return self.if_expr(expr)
             case ast.Match():
@@ -1254,10 +1267,16 @@ class _Lowerer:
             self.emit(Mindustry([*fields, *temps], op.name, operands, effect))
             return list(fields)
         normalize = returns == BOOL and op.method != "within"
-        result = Value(NUMBER if normalize else returns)
+        # `sensor @team` gives the team's id (MINDUSTRY.md W3).
+        numbered = returns == TEAM
+        result = Value(NUMBER if normalize or numbered else returns)
         self.emit(Mindustry([result, *temps], op.name, operands, effect))
         if normalize:
             return [self.op(OpKind.NOT_EQUAL, BOOL, result, Const(0, NUMBER))]
+        if numbered:
+            team = Value(TEAM)
+            self.emit(Mindustry([team], TEAM_OF, [result], Effect.PURE))
+            return [team]
         return [result]
 
     def call(self, expr: ast.Call) -> list[Item]:
@@ -1328,9 +1347,6 @@ class _Lowerer:
             (arg,) = expr.args
             self.emit(Mindustry([], "print", [self.scalar(arg)], Effect.WRITES))
             return []
-        if name == "idiv":
-            a, b = (self.scalar(x) for x in expr.args)
-            return [self.op(OpKind.IDIV, NUMBER, a, b)]
         if name == "rand":
             # A new number each time: it reads the game's random state, so
             # it is never merged, moved out of a loop or folded.
@@ -1340,7 +1356,7 @@ class _Lowerer:
             return [v]
         if name in MATH_FUNCTIONS:
             args = [self.scalar(x) for x in expr.args]
-            return [self.op(OpKind(name), NUMBER, *args)]
+            return [self.op(OpKind(MATH_OPS.get(name, name)), NUMBER, *args)]
         raise LoweringError(f"built-in '{name}' can't be lowered yet")
 
 
@@ -1382,11 +1398,13 @@ _COMPOUND = {
 }
 
 
-def lower(analysis: Analysis) -> Program:
-    """Lower a checked program (``analysis.ok`` must be true) to IR."""
+def lower(analysis: Analysis, unsafe: bool = False) -> Program:
+    """Lower a checked program (``analysis.ok`` must be true) to IR. With
+    ``unsafe``, all of it counts as inside an ``unsafe`` block, function
+    bodies too (SEMANTICS.md S20)."""
     if not analysis.ok:
         raise ValueError("lowering needs a program without errors")
-    lowerer = _Lowerer(analysis)
+    lowerer = _Lowerer(analysis, unsafe)
     functions = {
         node.name: lowerer.function(node)
         for node in analysis.program.body
@@ -1426,8 +1444,8 @@ def mark_effects(program: Program) -> None:
                         changed = True
 
 
-def lower_source(source: str) -> Program:
-    """Parse, check and lower Mist source. Raise ``SourceErrors`` (a
+def lower_source(source: str, unsafe: bool = False) -> Program:
+    """Parse, check and lower Mist source, as ``lower`` does. Raise ``SourceErrors`` (a
     ``ValueError``) when the checker finds errors."""
     from mist.diagnostics import SourceErrors
     from mist.semantics import check_source
@@ -1435,4 +1453,4 @@ def lower_source(source: str) -> Program:
     analysis = check_source(source)
     if not analysis.ok:
         raise SourceErrors([(e.message, e.span) for e in analysis.errors])
-    return lower(analysis)
+    return lower(analysis, unsafe)

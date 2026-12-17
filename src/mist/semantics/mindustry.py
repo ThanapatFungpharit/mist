@@ -58,12 +58,28 @@ BUILTIN_STRUCTS: dict[str, dict[str, Type]] = {
 """Predeclared structs: ``Spot`` is what ``locate_building``, ``locate_ore`` and
 ``locate_damaged`` find (MINDUSTRY.md §2.2)."""
 
-TARGET = EnumType("Target")
-SORT = EnumType("Sort")
-GROUP = EnumType("Group")
+UNIT_FILTER = EnumType("UnitFilter")
+PICK = EnumType("Pick")
+BLOCK_GROUP = EnumType("BlockGroup")
+
+PICKS: dict[str, tuple[RadarSort, int]] = {
+    "Nearest": (RadarSort.DISTANCE, 1),
+    "Farthest": (RadarSort.DISTANCE, 0),
+    "HighestHealth": (RadarSort.HEALTH, 1),
+    "LowestHealth": (RadarSort.HEALTH, 0),
+    "HighestShield": (RadarSort.SHIELD, 1),
+    "LowestShield": (RadarSort.SHIELD, 0),
+    "HighestArmor": (RadarSort.ARMOR, 1),
+    "LowestArmor": (RadarSort.ARMOR, 0),
+    "HighestMaxHealth": (RadarSort.MAX_HEALTH, 1),
+    "LowestMaxHealth": (RadarSort.MAX_HEALTH, 0),
+}
+"""Which unit a radar picks, as MLOG's sort and order. The game sorts by the
+*negated* distance, so order 1 is the nearest unit but the highest health
+(MINDUSTRY.md W4)."""
 
 BUILTIN_ENUMS: dict[str, tuple[str, ...]] = {
-    "Target": (
+    "UnitFilter": (
         "Any",
         "Enemy",
         "Ally",
@@ -73,8 +89,8 @@ BUILTIN_ENUMS: dict[str, tuple[str, ...]] = {
         "Boss",
         "Ground",
     ),
-    "Sort": ("Distance", "Health", "Shield", "Armor", "MaxHealth"),
-    "Group": (
+    "Pick": tuple(PICKS),
+    "BlockGroup": (
         "Core",
         "Storage",
         "Generator",
@@ -130,9 +146,17 @@ PROPERTIES: dict[str, Type] = {
 }
 """What ``sensor`` gives for each property (MINDUSTRY.md W3)."""
 
+TEAMS = ("derelict", "sharded", "crux", "malis", "green", "blue")
+"""The teams with a constant, by id (``Team.baseTeams``)."""
+
+TEAM_OF = "team"
+"""The IR operation that turns the team id ``sensor @team`` gives into the
+``Team``, and ``null`` into ``null``: ``t = mindustry team(n)``, ``pure``
+(MINDUSTRY.md W3)."""
+
 
 MATH_FUNCTIONS: dict[str, int] = {
-    **dict.fromkeys(("min", "max", "angle", "len"), 2),
+    **dict.fromkeys(("min", "max", "angle", "hypot", "div_floor"), 2),
     **dict.fromkeys(
         (
             "abs",
@@ -152,7 +176,10 @@ MATH_FUNCTIONS: dict[str, int] = {
     ),
 }
 """Math functions and how many numbers each takes: MLOG's ``op`` of the
-same name, angles in degrees (SEMANTICS.md S18)."""
+same name, but for ``MATH_OPS``; angles in degrees (SEMANTICS.md S18)."""
+
+MATH_OPS = {"hypot": "len", "div_floor": "idiv"}
+"""MLOG's ``op`` for the math functions whose name differs from it."""
 
 
 EXPORT_READ = "export.read"
@@ -189,6 +216,10 @@ class Operation:
     """Destinations beyond the result, which nothing reads."""
     binds: bool = False
     """A unit method: binds its receiver first (MINDUSTRY.md W5)."""
+    starts: bool = False
+    """Whether the result is set before the operands are read, since with no
+    unit MLOG leaves it as it was: it can't share a name with an operand
+    (MINDUSTRY.md §5.4)."""
 
     @property
     def method(self) -> str:
@@ -203,6 +234,7 @@ def _op(
     writes: bool,
     build: Build,
     temps: int = 0,
+    starts: bool = False,
 ) -> Operation:
     types = {
         "n": NUMBER,
@@ -213,9 +245,9 @@ def _op(
         "k": BLOCK,
         "i": ITEM,
         "t": UNIT_TYPE,
-        "T": TARGET,
-        "S": SORT,
-        "G": GROUP,
+        "F": UNIT_FILTER,
+        "P": PICK,
+        "G": BLOCK_GROUP,
     }
     parsed = tuple(
         (p.split(":")[0], types[p.split(":")[1]]) for p in params.split() if p
@@ -229,18 +261,18 @@ def _op(
         build,
         temps,
         binds=receiver == UNIT_REF and name != "Unit.sensor",
+        starts=starts,
     )
 
 
 def _radar_args(
     o: list[Any],
-) -> tuple[RadarTarget, RadarTarget, RadarTarget, RadarSort, Any]:
+) -> tuple[RadarTarget, RadarTarget, RadarTarget, RadarSort, int]:
     return (
         RadarTarget(keyword(o[0])),
         RadarTarget(keyword(o[1])),
         RadarTarget(keyword(o[2])),
-        RadarSort(keyword(o[3])),
-        o[4],
+        *PICKS[o[3]],
     )
 
 
@@ -256,10 +288,10 @@ _TABLE = [
         False,
         lambda d, o: [Sensor(d[0], o[0], o[1])],
     ),
-    _op("Building.printflush", _B, "", UNIT, True, lambda d, o: [PrintFlush(o[0])]),
-    _op("Building.drawflush", _B, "", UNIT, True, lambda d, o: [draw.DrawFlush(o[0])]),
+    _op("Building.print_flush", _B, "", UNIT, True, lambda d, o: [PrintFlush(o[0])]),
+    _op("Building.draw_flush", _B, "", UNIT, True, lambda d, o: [draw.DrawFlush(o[0])]),
     _op(
-        "Building.enable",
+        "Building.set_enabled",
         _B,
         "on:b",
         UNIT,
@@ -267,7 +299,7 @@ _TABLE = [
         lambda d, o: [ControlEnabled(o[0], o[1])],
     ),
     _op(
-        "Building.shoot",
+        "Building.aim",
         _B,
         "x:n y:n fire:b",
         UNIT,
@@ -275,7 +307,7 @@ _TABLE = [
         lambda d, o: [ControlShoot(o[0], o[1], o[2], o[3])],
     ),
     _op(
-        "Building.shoot_at",
+        "Building.aim_unit",
         _B,
         "unit:u fire:b",
         UNIT,
@@ -325,7 +357,7 @@ _TABLE = [
     _op(
         "Building.radar",
         _B,
-        "t1:T t2:T t3:T sort:S order:n",
+        "filter1:F filter2:F filter3:F pick:P",
         UNIT_REF,
         False,
         lambda d, o: [Radar(d[0], o[0], *_radar_args(o[1:]))],
@@ -355,7 +387,7 @@ _TABLE = [
     _op("Unit.idle", _U, "", UNIT, True, lambda d, o: [unit.Idle()]),
     _op("Unit.boost", _U, "on:b", UNIT, True, lambda d, o: [unit.Boost(o[1])]),
     _op(
-        "Unit.target",
+        "Unit.aim",
         _U,
         "x:n y:n fire:b",
         UNIT,
@@ -363,7 +395,7 @@ _TABLE = [
         lambda d, o: [unit.Target(o[1], o[2], o[3])],
     ),
     _op(
-        "Unit.target_unit",
+        "Unit.aim_unit",
         _U,
         "unit:u fire:b",
         UNIT,
@@ -371,7 +403,7 @@ _TABLE = [
         lambda d, o: [unit.TargetP(o[1], o[2])],
     ),
     _op(
-        "Unit.item_drop",
+        "Unit.drop_item",
         _U,
         "to:B amount:n",
         UNIT,
@@ -379,7 +411,7 @@ _TABLE = [
         lambda d, o: [unit.ItemDrop(o[1], o[2])],
     ),
     _op(
-        "Unit.item_take",
+        "Unit.take_item",
         _U,
         "source:B item:i amount:n",
         UNIT,
@@ -392,7 +424,8 @@ _TABLE = [
         "ore:i",
         SPOT,
         True,
-        lambda d, o: [unit.ULocateOre(o[1], d[1], d[2], d[0])],
+        lambda d, o: [unit.ULocateOre(o[1], d[1], d[2], d[0], d[3])],
+        temps=1,
     ),
     _op(
         "Unit.locate_damaged",
@@ -403,14 +436,17 @@ _TABLE = [
         lambda d, o: [unit.ULocateDamaged(d[1], d[2], d[0], d[3])],
         temps=1,
     ),
+    # With no unit bound, `getBlock` leaves its results unchanged, and the
+    # unit may have died since its `ubind`: they start at null.
     _op(
         "Unit.get_block",
         _U,
         "x:n y:n",
         BLOCK,
         True,
-        lambda d, o: [unit.GetBlock(o[1], o[2], d[0], d[1], d[2])],
+        lambda d, o: [Set(d[0], None), unit.GetBlock(o[1], o[2], d[0], d[1], d[2])],
         temps=2,
+        starts=True,
     ),
     _op(
         "Unit.get_building",
@@ -418,8 +454,9 @@ _TABLE = [
         "x:n y:n",
         BUILDING,
         True,
-        lambda d, o: [unit.GetBlock(o[1], o[2], d[1], d[0], d[2])],
+        lambda d, o: [Set(d[0], None), unit.GetBlock(o[1], o[2], d[1], d[0], d[2])],
         temps=2,
+        starts=True,
     ),
     _op(
         "Unit.build",
@@ -429,10 +466,11 @@ _TABLE = [
         True,
         lambda d, o: [unit.Build(o[1], o[2], o[3], o[4], 0)],
     ),
-    _op("Unit.pay_drop", _U, "", UNIT, True, lambda d, o: [unit.PayDrop()]),
-    _op("Unit.pay_take", _U, "units:b", UNIT, True, lambda d, o: [unit.PayTake(o[1])]),
+    _op("Unit.drop_payload", _U, "", UNIT, True, lambda d, o: [unit.PayDrop()]),
+    _op("Unit.take_unit", _U, "", UNIT, True, lambda d, o: [unit.PayTake(1)]),
+    _op("Unit.take_building", _U, "", UNIT, True, lambda d, o: [unit.PayTake(0)]),
     _op("Unit.mine", _U, "x:n y:n", UNIT, True, lambda d, o: [unit.Mine(o[1], o[2])]),
-    _op("Unit.flag", _U, "v:n", UNIT, True, lambda d, o: [unit.Flag(o[1])]),
+    _op("Unit.set_flag", _U, "v:n", UNIT, True, lambda d, o: [unit.Flag(o[1])]),
     _op("Unit.unbind", _U, "", UNIT, True, lambda d, o: [unit.Unbind()]),
     # With no unit bound, `within` leaves its result unchanged: it starts
     # at 0 so that it reads false. The result is 0 or 1, a bool as is.
@@ -443,11 +481,12 @@ _TABLE = [
         BOOL,
         True,
         lambda d, o: [Set(d[0], 0), unit.Within(o[1], o[2], o[3], d[0])],
+        starts=True,
     ),
     _op(
         "Unit.radar",
         _U,
-        "t1:T t2:T t3:T sort:S order:n",
+        "filter1:F filter2:F filter3:F pick:P",
         UNIT_REF,
         True,
         lambda d, o: [unit.URadar(d[0], *_radar_args(o[1:]))],
@@ -474,7 +513,7 @@ _TABLE = [
         True,
         lambda d, o: [unit.UBind(o[0]), Set(d[0], UNIT_VAR)],
     ),
-    _op("getlink", None, "i:n", BUILDING, False, lambda d, o: [GetLink(d[0], o[0])]),
+    _op("get_link", None, "i:n", BUILDING, False, lambda d, o: [GetLink(d[0], o[0])]),
     _op("wait", None, "seconds:n", UNIT, True, lambda d, o: [flow.Wait(o[0])]),
     _op("draw_clear", None, "r:n g:n b:n", UNIT, True, lambda d, o: [draw.Clear(*o)]),
     _op(
@@ -486,7 +525,7 @@ _TABLE = [
     ),
     _op("draw_rect", None, "x:n y:n w:n h:n", UNIT, True, lambda d, o: [draw.Rect(*o)]),
     _op(
-        "draw_line_rect",
+        "draw_rect_outline",
         None,
         "x:n y:n w:n h:n",
         UNIT,
@@ -519,3 +558,34 @@ FUNCTIONS: dict[str, Operation] = {
     op.name: op for op in _TABLE if op.receiver is None and op.name != "ubind"
 }
 """Operations called as functions. ``ubind`` is a block (MINDUSTRY.md W5)."""
+
+_RENAMED: dict[tuple[Type | None, str], str] = {
+    (BUILDING, "printflush"): "'print_flush'",
+    (BUILDING, "drawflush"): "'draw_flush'",
+    (BUILDING, "enable"): "'set_enabled'",
+    (BUILDING, "shoot"): "'aim'",
+    (BUILDING, "shoot_at"): "'aim_unit'",
+    (UNIT_REF, "target"): "'aim'",
+    (UNIT_REF, "target_unit"): "'aim_unit'",
+    (UNIT_REF, "item_drop"): "'drop_item'",
+    (UNIT_REF, "item_take"): "'take_item'",
+    (UNIT_REF, "pay_drop"): "'drop_payload'",
+    (UNIT_REF, "pay_take"): "'take_unit' or 'take_building'",
+    (UNIT_REF, "flag"): "'set_flag'",
+    (None, "getlink"): "'get_link'",
+    (None, "draw_line_rect"): "'draw_rect_outline'",
+    (None, "idiv"): "'div_floor'",
+    (None, "len"): "'hypot'",
+    (None, "Target"): "'UnitFilter'",
+    (None, "Sort"): "'Pick', which gives the order too",
+    (None, "Group"): "'BlockGroup'",
+}
+"""What each operation, function and enum that was renamed is called now, by
+the receiver it had (MINDUSTRY.md W8)."""
+
+
+def renamed(name: str, receiver: Type | None = None) -> str:
+    """The end of the error for an unknown ``name``: its new name, if it is
+    an old one."""
+    new = _RENAMED.get((receiver, name))
+    return "" if new is None else f"; it is now {new}"

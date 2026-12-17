@@ -11,6 +11,7 @@ from test_codegen import emulated, generate, planned, reference, same
 
 from mist.calls import plan_calls, prepare_calls
 from mist.codegen import LIMIT
+from mist.codegen.emulate import Emulator
 from mist.compiler import CompileOptions, compile_program
 from mist.ir import lower_source
 from mist.ir.nodes import Branch, Function, Program
@@ -114,6 +115,48 @@ def test_unrolling_keeps_break_and_continue() -> None:
     assert same(emulated(program, output.text), reference(slow))
 
 
+@pytest.mark.parametrize(
+    ("source", "printed"),
+    [
+        # Used past the block right after the loop (OPTIMIZE.md O12).
+        (
+            (
+                "let mut a = [0; 4]; let n = @links + 35; let mut at = -1; "
+                "for i in 0..4 do { a[i] = (n * (i + 3)) % 11; } "
+                "for i in 0..4 do { if a[i] == 1 then { at = i; } } "
+                'if at >= 0 then { print("at "); print(at); } else { print("none"); } '
+                'print(" "); print(at * 2);'
+            ),
+            "at 1 2",
+        ),
+        # A break that does something first joins the loop's normal end.
+        (
+            (
+                "let n = @links + 35; let mut at = -1; let mut t = 0; "
+                "for i in 0..6 do { t += i * n; if t > 100 then { at = i; break; } } "
+                "if n > 5 then { print(t); } print(at);"
+            ),
+            "1082",
+        ),
+        # The same, with a value of each kind of exit used in a later loop.
+        (
+            (
+                "let n = @links + 35; let mut s = 0; for r in 0..n do { let mut t = r; "
+                "for i in 0..5 do { t += i; if t == 20 then { t = 1; break; } "
+                "if t > 30 then { t -= 30; break; } } "
+                "if t % 2 == 0 then { s += t; } else { s -= 1; } } print(s);"
+            ),
+            "140",
+        ),
+    ],
+)
+def test_values_leave_an_unrolled_loop(source: str, printed: str) -> None:
+    program = fast(source)
+    assert len(loops(Dominators(program.main))) == source.count("0..n")
+    assert "".join(reference(program).printed) == printed
+    assert "".join(emulated(program, generate(program).text).printed) == printed
+
+
 def test_duplicated_joins_make_indices_constant() -> None:
     source = (
         "func pick(x: number) -> number { if x % 3 == 0 then { 2 } "
@@ -189,3 +232,52 @@ def test_strip_mining_splits_a_loop_entered_by_an_unrolled_if() -> None:
         idiv_counts.append(executed_lines(program, text)["op idiv"])
     # The print loop's 598 elements share 12 words.
     assert idiv_counts[0] < idiv_counts[1] - 500
+
+
+@pytest.mark.parametrize(
+    ("source", "printed"),
+    [
+        # gcd(3600, 96): two names that trade places (OPTIMIZE.md O19).
+        (
+            (
+                "let n = @links; let mut a = n * 3600; let mut b = n * 96; "
+                "while b != 0 do { let t = a % b; a = b; b = t; } print(a);"
+            ),
+            "48",
+        ),
+        # Three in turn; the loop may end in any of the copies.
+        (
+            (
+                "let n = @links + 10; let mut a = 0; let mut b = 0; let mut c = 1; "
+                "for i in 0..n do { let t = a + b + c; a = b; b = c; c = t; } "
+                'print(a); print(" "); print(b); print(" "); print(c);'
+            ),
+            "149 274 504",
+        ),
+        # A swap, with a way out in the middle.
+        (
+            (
+                "let n = @links * 7; let mut a = n; let mut b = n + 1; let mut s = 0; "
+                "while true do { s = s * 2 + a; if s > 500 then { break; } "
+                'let t = a; a = b; b = t; } print(s); print(" "); print(a);'
+            ),
+            "931 7",
+        ),
+    ],
+)
+def test_a_loop_that_shifts_its_values_copies_none(source: str, printed: str) -> None:
+    program = fast(source)
+    output = generate(program)
+    assert "".join(reference(program).printed) == printed
+    moved = 0
+
+    class Counting(Emulator):
+        def execute(self, t: list[str]) -> str | None:
+            nonlocal moved
+            moved += t[0] == "set" and t[2].startswith("_v")
+            return super().execute(t)
+
+    counting = Counting(output.text, builtins={"links": 1.0})
+    assert "".join(counting.run().printed) == printed
+    # At most the copies of one way out, whatever the number of passes.
+    assert moved <= 3

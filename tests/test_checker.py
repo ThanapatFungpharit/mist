@@ -64,7 +64,7 @@ def test_grammar_example_checks() -> None:
         'let s = "hi"; let same = s == "hi";',
         "let i = @copper; let same = i == @lead; let w = @water; let t = @sharded;",
         "let n = @time + @tick; let u = @unit; let me = @this;",
-        "let n = idiv(7, 2) + 1;",
+        "let n = div_floor(7, 2) + 1;",
         # Structs, enums, arrays.
         "struct P { x: number, y: number } let p = P { y: 2, x: 1 }; print(p.x + p.y);",
         "enum S { A, B } let s = S::A; let b = s == S::B;",

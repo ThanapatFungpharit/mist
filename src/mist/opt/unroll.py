@@ -19,6 +19,7 @@ whose test now fails on entry, becomes unreachable.
 from __future__ import annotations
 
 import dataclasses
+import math
 from itertools import repeat
 
 from mist.ir.nodes import (
@@ -132,40 +133,77 @@ def trip_count(loop: Loop, dom: Dominators, f: Function) -> int | None:
     return None
 
 
-def _close(f: Function, loop: Loop, dom: Dominators) -> bool:
+def _exit_joins(loop: Loop, dom: Dominators) -> set[Block]:
+    """The blocks outside ``loop`` where a value defined in it can arrive
+    from more than one copy of the loop, or along more than one way out of
+    it: the blocks the loop exits to, and their iterated dominance frontier."""
+    frontier: dict[Block, list[Block]] = {}
+    for b in dom.rpo:
+        if len(dom.preds[b]) < 2:
+            continue
+        for p in dom.preds[b]:
+            x: Block | None = p
+            while x is not None and x is not dom.idom[b]:
+                frontier.setdefault(x, []).append(b)
+                x = dom.idom[x]
+    work = [s for b in loop.blocks for s in b.successors() if s not in loop.blocks]
+    joins: set[Block] = set()
+    while work:
+        b = work.pop()
+        if b not in joins:
+            joins.add(b)
+            work.extend(j for j in frontier.get(b, ()) if j not in loop.blocks)
+    return joins
+
+
+def _close(f: Function, loop: Loop, dom: Dominators) -> None:
     """Make every value defined in the loop and used outside it reach its
-    uses through a parameter of an exit block, so that copies of the loop
-    can each pass their own. Handled when every such use is in a block whose
-    predecessors are all in the loop; returns False otherwise (nothing is
-    changed then)."""
+    uses through parameters of the blocks the loop exits to, so that copies
+    of the loop can each pass their own. Where ways out of the loop join
+    again, as after a ``break`` that does something first, the joining block
+    gets a parameter too. ``f`` has no unreachable blocks."""
     defined = {p for b in loop.blocks for p in b.params} | {
         d for b in loop.blocks for i in b.instrs for d in i.defs()
     }
-    needs: dict[Block, list[Value]] = {}
-    for b in f.blocks:
-        if b in loop.blocks:
-            continue
-        used = [u for i in b.instrs for u in i.uses()] + list(_term(b).uses())
-        found = [
-            u for u in dict.fromkeys(used) if isinstance(u, Value) and u in defined
-        ]
-        if not found:
-            continue
-        if not dom.preds.get(b, []) or any(p not in loop.blocks for p in dom.preds[b]):
-            return False
-        needs[b] = found
-    for b, vs in needs.items():
-        fresh = [Value(v.type, v.hint, v.range) for v in vs]
-        sub: dict[Value, Operand] = dict(zip(vs, fresh, strict=True))
+    needs: list[tuple[Block, list[Value]]] = []
+    for b in dom.rpo:
+        if b not in loop.blocks:
+            used = [u for u in _uses(b) if isinstance(u, Value) and u in defined]
+            if used:
+                needs.append((b, list(dict.fromkeys(used))))
+    if not needs:
+        return
+    joins = _exit_joins(loop, dom)
+    passed: dict[tuple[Block, Value], Value] = {}
+    work: list[tuple[Block, Value]] = []
+
+    def at(b: Block, v: Value) -> Value:
+        """What holds ``v`` in ``b``: the parameter of the nearest join that
+        dominates ``b``. There is one below ``v``'s own block, as every way
+        out of the loop starts at a join."""
+        x: Block | None = b
+        while x is not None and x not in joins:
+            if x in loop.blocks:
+                return v
+            x = dom.idom[x]
+        assert x is not None
+        if (x, v) not in passed:
+            passed[x, v] = Value(v.type, v.hint, v.range)
+            work.append((x, v))
+        return passed[x, v]
+
+    for b, vs in needs:
+        sub: dict[Value, Operand] = {v: at(b, v) for v in vs}
         for i in b.instrs:
             i.replace_uses(sub)
         _term(b).replace_uses(sub)
-        b.params.extend(fresh)
-        for p in loop.blocks:
+    while work:
+        b, v = work.pop()
+        b.params.append(passed[b, v])
+        for p in dict.fromkeys(dom.preds[b]):
             for e in _term(p).edges():
                 if e.target is b:
-                    e.args = [*e.args, *vs]
-    return True
+                    e.args = [*e.args, at(p, v)]
 
 
 def _clone(
@@ -246,19 +284,97 @@ def unroll(f: Function, budget: int) -> int:
     dom = Dominators(f)
     for loop in loops(dom):
         n = trip_count(loop, dom, f)
-        if (
-            n is None
-            or n == 0
-            or n * loop_size(loop) > budget
-            or not _close(f, loop, dom)
-        ):
+        if not n:
             continue
         cost = n * loop_size(loop)
         if cost > budget:
             continue
+        _close(f, loop, dom)
         unroll_loop(f, loop, dom, n)
         return max(cost, 1)
     return 0
+
+
+# Repeating the body of loops that shift their values (OPTIMIZE.md O19).
+
+SHIFT_MAX = 64
+"""The most IR instructions repeating one loop's body may add."""
+
+
+def _period(loop: Loop) -> int:
+    """After how many passes each value the loop hands from one of its
+    variables to another is back where it started: 2 for ``a, b = b, a % b``,
+    3 for ``a, b, c = b, c, a + b + c``, and 1 when none is handed on."""
+    params = loop.header.params
+    edges = [
+        e for p in loop.latches for e in _term(p).edges() if e.target is loop.header
+    ]
+    after: dict[Value, Value] = {}
+    for k, p in enumerate(params):
+        args = {e.args[k] for e in edges}
+        arg = args.pop()
+        if not args and isinstance(arg, Value) and arg is not p and arg in params:
+            after[p] = arg
+    period = 1
+    for p in after:
+        # ``p`` takes the next one's value, and so on: until a value the pass
+        # computes, or around.
+        length, x = 1, p
+        while x in after and length <= len(params):
+            x = after[x]
+            if x is p:
+                break
+            length += 1
+        kept = all(e.args[params.index(x)] is x for e in edges)
+        if length <= len(params) and not kept:
+            period = math.lcm(period, length)
+    return period
+
+
+def repeat_shifting(f: Function, budget: int) -> int:
+    """Repeat the body of each innermost loop that hands values from one
+    variable to another, so that no pass has to copy them: in the copies,
+    the variables trade places instead. Returns the IR instructions added.
+    ``f`` has no unreachable blocks."""
+    total = 0
+    dom = Dominators(f)
+    found = loops(dom)
+    headers = {loop.header for loop in found}
+    for loop in found:
+        if any(b in headers and b is not loop.header for b in loop.blocks):
+            continue
+        n = _period(loop) - 1
+        cost = n * loop_size(loop)
+        if not n or cost > min(budget - total, SHIFT_MAX):
+            continue
+        if total:
+            # The loops before this one changed the blocks around it; its own
+            # are the same.
+            dom = Dominators(f)
+        _close(f, loop, dom)
+        _repeat(f, loop, n)
+        total += cost
+    return total
+
+
+def _repeat(f: Function, loop: Loop, n: int) -> None:
+    """Put ``n`` copies of ``loop`` in its back edges."""
+    order = [b for b in f.blocks if b in loop.blocks]
+    copies = [_clone(loop, order)[0] for _ in repeat(None, n)]
+    for k, blocks in enumerate(copies):
+        nxt = copies[k + 1][loop.header] if k + 1 < n else loop.header
+        for nb in blocks.values():
+            for e in _term(nb).edges():
+                if e.target is loop.header:
+                    e.target = nxt
+                elif e.target in blocks:
+                    e.target = blocks[e.target]
+    for b in loop.latches:
+        for e in _term(b).edges():
+            if e.target is loop.header:
+                e.target = copies[0][loop.header]
+    at = f.blocks.index(order[-1]) + 1
+    f.blocks[at:at] = [nb for blocks in copies for nb in blocks.values()]
 
 
 # Duplicating joins that receive constants (OPTIMIZE.md O13).
@@ -316,6 +432,7 @@ __all__ = (
     "DUPLICATE_MAX",
     "MAX_TRIPS",
     "duplicate_joins",
+    "repeat_shifting",
     "trip_count",
     "unroll",
     "unroll_loop",

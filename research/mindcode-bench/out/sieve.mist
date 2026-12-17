@@ -13,4 +13,4 @@ while p * p <= limit do {
 let mut sum = 2;
 for i in 1..200 do { if not c[i] then { sum += 2 * i + 1; } }
 print(sum);
-display.printflush();
+display.print_flush();

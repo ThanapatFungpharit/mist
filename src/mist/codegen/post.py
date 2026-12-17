@@ -73,6 +73,28 @@ _WRITES = {
     "packcolor": 1,
     "select": 1,
 }
+_OUTPUTS: dict[tuple[str, str], tuple[int, ...]] = {
+    ("ucontrol", "getBlock"): (4, 5, 6),
+    ("ucontrol", "within"): (5,),
+    ("ucontrol", ""): (),
+    ("ulocate", ""): (5, 6, 7, 8),
+    ("uradar", ""): (7,),
+    ("radar", ""): (7,),
+    ("unpackcolor", ""): (1, 2, 3, 4),
+    ("control", ""): (),
+    ("ubind", ""): (),
+}
+"""The tokens of other instructions that name their results, by keyword and
+subcommand (``""`` for any other). Without a unit, some are left as they
+were, so a line may write them and never surely does (MINDUSTRY.md §5.3)."""
+
+
+def _outputs(toks: list[str]) -> tuple[int, ...] | None:
+    """Where ``toks`` names its results, or ``None`` if that isn't known."""
+    exact = _OUTPUTS.get((toks[0], toks[1])) if len(toks) > 1 else None
+    return exact if exact is not None else _OUTPUTS.get((toks[0], ""))
+
+
 _PURE = {"set", "op", "lookup", "packcolor", "select"}
 """Instructions that do nothing but write their variable (``sensor`` and
 ``read`` read the world, which a dead result still needn't)."""
@@ -259,6 +281,10 @@ class _Line:
                 self.uses = self.toks[3:]
         elif k in _NO_WRITES:
             self.uses = self.toks[1:]
+        elif (outputs := _outputs(self.toks)) is not None:
+            self.maybe = [self.toks[n] for n in outputs if _is_var(self.toks[n])]
+            self.uses = [t for n, t in enumerate(self.toks[1:], 1) if n not in outputs]
+            self.jumps_anywhere = any(self.toks[n] == "@counter" for n in outputs)
         else:
             self.uses = self.toks[1:]
             self.maybe = [t for t in self.toks[1:] if _is_var(t)]
@@ -507,18 +533,17 @@ def _replace(line: _Line, sub: dict[str, str]) -> Instruction | None:
             return None
         x = _operand(sub.get(line.toks[3], line.toks[3]), i.x)
         y = _operand(sub.get(line.toks[4], line.toks[4]), i.y)
-        if x is i.x and y is i.y:
-            # Nothing a jump can hold, such as ``null``: reporting a change
-            # would repeat this rewrite forever.
-            return None
         new = i.copy()
         new.x, new.y = x, y
-        return new
+        # A jump can't hold every value, such as ``null``. By text, not by
+        # identity: ``_operand`` makes ``@unit`` anew. Reporting a change
+        # when there is none would repeat this rewrite forever.
+        return None if _Line(new).toks == line.toks else new
     from mist.codegen.emit import SetLabel, TableJump
 
     if (
         isinstance(i, (SetLabel, TableJump))
-        or line.maybe
+        or (line.maybe and _outputs(line.toks) is None)
         or line.targets
         or line.pushes_label
         or line.pops_return
@@ -526,8 +551,9 @@ def _replace(line: _Line, sub: dict[str, str]) -> Instruction | None:
         return None
     toks = list(line.toks)
     first = 3 if line.kind == "op" else 1
+    outputs = _outputs(toks) or ()
     for n in range(first, len(toks)):
-        if line.dest is not None and n == _WRITES.get(line.kind):
+        if n in outputs or line.dest is not None and n == _WRITES.get(line.kind):
             continue
         if toks[n] in sub:
             toks[n] = sub[toks[n]]
@@ -610,6 +636,72 @@ def _copy_propagation(view: _View) -> bool:
         if line.ends:
             sub = {}
     return changed
+
+
+def _global_copies(view: _View) -> bool:
+    """Copy propagation past jumps: where every line that writes ``t``, a
+    temporary, is the same ``set t x``, a read of ``t`` reads ``x`` when every
+    path to it runs one of them and none writes ``x`` after it and before the
+    read. Tail duplication makes several of a ``set``. Paths follow the
+    lines' control flow, which takes in every line where it can't tell
+    (CODEGEN.md G10). One variable at a time: the reads it changes are
+    another's to check again."""
+    lines = view.lines
+    succ = view.all_successors()
+    writers: dict[str, list[int]] = {}
+    reads: dict[str, list[int]] = {}
+    for n, line in enumerate(lines):
+        for w in line.written:
+            writers.setdefault(w, []).append(n)
+        for u in line.uses:
+            reads.setdefault(u, []).append(n)
+
+    def reach(starts: list[int], stop: set[int]) -> set[int]:
+        seen: set[int] = set()
+        todo = [s for s in starts if s not in stop]
+        while todo:
+            m = todo.pop()
+            if m in seen:
+                continue
+            seen.add(m)
+            todo += [s for s in succ[m] if s not in stop and s not in seen]
+        return seen
+
+    for t, defs in writers.items():
+        if not _TEMP.fullmatch(t) or not reads.get(t):
+            continue
+        first = lines[defs[0]]
+        x = first.toks[2] if first.kind == "set" else ""
+        if (
+            not (_constant(x) or _is_var(x))
+            or x == t
+            or any(
+                lines[n].kind != "set"
+                or lines[n].is_set_label
+                or lines[n].dest != t
+                or lines[n].toks[2] != x
+                for n in defs
+            )
+        ):
+            continue
+        stop = set(defs)
+        used = set(reads[t])
+        if used & reach([0], stop):
+            continue  # a read no ``set`` comes before
+        if _is_var(x):
+            after = reach([s for n in defs for s in succ[n]], stop)
+            spoilt = [m for m in after if x in lines[m].written]
+            if used & reach([s for m in spoilt for s in succ[m]], stop):
+                continue
+        changed = False
+        for m in sorted(used):
+            new = _replace(lines[m], {t: x})
+            if new is not None:
+                view.replace(m, new)
+                changed = True
+        if changed:
+            return True
+    return False
 
 
 def _dead(view: _View) -> bool:
@@ -749,6 +841,113 @@ def _jumps(view: _View) -> bool:
             touched.update((n, n + 1))
             changed = True
     return changed
+
+
+SELECT_ARM = 4
+"""The most ``set`` lines an arm of a jump may have to become ``select``."""
+
+
+def _arm(view: _View, start: int) -> tuple[list[tuple[str, str]], int, int] | None:
+    """The ``set`` lines from line ``start``: what each writes, the line the
+    run goes on to after them, and the lines it takes. ``None`` unless they
+    only set generated variables to constants or other ones."""
+    sets: list[tuple[str, str]] = []
+    n, steps = start, 0
+    while n < len(view.lines):
+        line = view.lines[n]
+        if line.is_always and line.label is not None:
+            return sets, view.target(line.label), steps + 1
+        if (
+            line.kind != "set"
+            or line.is_set_label
+            or line.dest is None
+            or not _is_var(line.dest)
+            or not (_constant(line.toks[2]) or _is_var(line.toks[2]))
+            or len(sets) == SELECT_ARM
+        ):
+            return sets, n, steps
+        sets.append((line.dest, line.toks[2]))
+        n, steps = n + 1, steps + 1
+    return None
+
+
+def _selects(view: _View) -> bool:
+    """A jump whose two ways only set variables and then meet becomes a
+    ``select`` for each variable, where no way gets longer: ``jump L c`` over
+    one ``set x a`` is ``select x c x a``. A build 160 instruction
+    (CODEGEN.md G9, G17)."""
+    items = view.items
+    changed = False
+    touched = -1
+    references: dict[Label, int] = {}
+    for line in view.lines:
+        for lb in [*line.targets, *([line.label] if line.label is not None else [])]:
+            references[lb] = references.get(lb, 0) + 1
+    for n, line in enumerate(view.lines):
+        i = line.i
+        if n <= touched or type(i) not in _NEGATE and type(i) is not flow.StrictEqual:
+            continue
+        if line.label is None or line.label not in view.at:
+            continue
+        there = view.target(line.label)
+        fall, jump = _arm(view, n + 1), _arm(view, there)
+        if fall is None or jump is None or there <= n:
+            continue
+        # Where the two ways meet: one may have run into the other's start.
+        (near, meet, short), (far, other, long) = fall, jump
+        if meet == there:
+            far, other, long = [], there, 0
+        if meet != other or meet <= n:
+            continue
+        # Every line up to where they meet belongs to one of them, and only
+        # this jump leads to the far one.
+        used = set(range(n + 1, n + 1 + short))
+        if far or long:
+            used |= set(range(there, there + long))
+            if references.get(line.label, 0) != 1:
+                continue
+        if used != set(range(n + 1, meet)) or any(
+            view.leader[m] and m != there for m in used
+        ):
+            continue
+        a, b = dict(far), dict(near)
+        dests = list(dict.fromkeys([*a, *b]))
+        if not dests or len(dests) > 1 + min(short, long):
+            continue
+        if len(a) != len(far) or len(b) != len(near):
+            continue
+        # One after another, none may read what an earlier one wrote. In an
+        # arm, a ``set`` may not read an earlier one's variable either.
+        reads = {line.toks[3], line.toks[4], *a.values(), *b.values()}
+        if len(dests) > 1 and reads & set(dests):
+            continue
+        # Where both ways give a variable the same value, it is a ``set``,
+        # which the cleanup can then copy through.
+        new: list[Item] = [
+            Raw(
+                ["set", x, a.get(x, x)]
+                if a.get(x, x) == b.get(x, x)
+                else ["select", x, line.toks[2], line.toks[3], line.toks[4]]
+                + [a.get(x, x), b.get(x, x)]
+            )
+            for x in dests
+        ]
+        first, last = view.pos[n], view.pos[meet - 1]
+        labels = [x for x in items[first : last + 1] if type(x) is flow.LabelDef]
+        block: list[Item] = [*new, *labels]
+        block += [
+            flow.LabelDef(Label(f"_lselect{n}_{k}"))
+            for k in range(last + 1 - first - len(block))
+        ]
+        items[first : last + 1] = block
+        touched = meet - 1
+        changed = True
+    return changed
+
+
+def selectable(items: list[Item]) -> bool:
+    """Whether some jump of the program could be a ``select``."""
+    return _selects(_View(list(items)))
 
 
 def _thread_returns(view: _View) -> bool:
@@ -969,13 +1168,20 @@ differently, OPTIMIZE.md §2.)"""
 
 def _constant_ops(view: _View) -> bool:
     """``op add x 2 3`` becomes ``set x 5`` when the result is an integer
-    of at most 2^53, which reads back exactly."""
+    of at most 2^53, which reads back exactly; ``select x c a b y y``
+    becomes ``set x y``."""
     from mist.ir.interp import evaluate
     from mist.ir.nodes import OpKind
 
     changed = False
     for n, line in enumerate(view.lines):
         if type(line.i) in _JUMP_TYPES:
+            continue
+        if line.kind == "select" and line.dest is not None and len(line.toks) == 7:
+            # The same value both ways (G17), once copies are read through.
+            if line.toks[5] == line.toks[6]:
+                view.replace(n, Raw(["set", line.dest, line.toks[5]]))
+                changed = True
             continue
         if line.kind != "op" or line.toks[1] not in _FOLDABLE or line.dest is None:
             continue
@@ -2101,6 +2307,7 @@ def _cleanup(
             or run(_builtin_reads)
             or run(_merge_prints, use_format)
             or run(_merge_waits)
+            or run(_global_copies)
         ):
             continue
         break
@@ -2288,6 +2495,7 @@ def optimize_mlog(
     width: int = BEAM_WIDTH,
     words: frozenset[str] = frozenset(),
     content: Content | None = None,
+    select: bool = False,
 ) -> float:
     """Apply the rewrites above to ``items`` in place until none applies.
     Tail duplication keeps the program within ``limit`` lines, and which
@@ -2301,6 +2509,8 @@ def optimize_mlog(
         raise ValueError(f"the beam is at least {BEAM_MIN} states wide")
     keep = keep or set()
     _cleanup(items, keep, use_format, words, content=content)
+    while select and _selects(_View(items)):
+        _cleanup(items, keep, use_format, words, content=content)
     if _hoist_frames(items, weights):
         _cleanup(items, keep, use_format, words, content=content)
     if duplicate:
@@ -2308,6 +2518,9 @@ def optimize_mlog(
             items, limit, weights, keep, use_format, width, words=words, content=content
         )
     else:
+        estimate = _score(items, weights)[0]
+    while select and _selects(_View(items)):
+        _cleanup(items, keep, use_format, words, content=content)
         estimate = _score(items, weights)[0]
     if _redundant_sets(_View(items), across_calls=True):
         _cleanup(items, keep, use_format, words, content=content)

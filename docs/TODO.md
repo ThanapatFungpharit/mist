@@ -93,6 +93,8 @@ Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confir
 - [x] Cost model to choose a strategy per array (index range, element type, access pattern, init cost, read/write cost, capacity, total instructions).
 - [x] Arrays that never change as constant strings, read and bounds-checked in two instructions (STORAGE.md M8).
 - [x] Small arrays updated through a jump table (STORAGE.md M9).
+- [x] Jump tables that check the bounds too, at single accesses to larger arrays (STORAGE.md M10).
+- [x] Bounds checks proven one side at a time (OPTIMIZE.md O20), and left out in `unsafe` blocks, or everywhere with `--unsafe` (SEMANTICS.md S20).
 - [x] Strip-mine loops over spanned and packed arrays, entered by any number of edges (STORAGE.md §5.6).
 - [x] Keyed elements at a constant index as the variable itself (STORAGE.md §5.3).
 - [x] Keyed accesses whose key the MLOG rewrites find constant (`lookup`, `sensor @name`, `read`/`write @this`) folded to the variable itself (CODEGEN.md G10).
@@ -134,6 +136,7 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [x] Calls that return past a `jump … always` at their return address, and parameters not set again to a value they still hold after a call that doesn't write them (CODEGEN.md G10).
 - [ ] A frequency estimate on the MLOG lines themselves: branch probabilities carried through the line rewrites (constant jumps, jump threading, unreachable and dead lines), so they keep the flow too, and a copy's fall-through known exactly (CODEGEN.md G11).
 - [ ] Better branch chances than even for branches that don't leave a loop: an oracle with exact trip counts gained nothing, so these, not trip counts, are what the estimate lacks (CODEGEN.md G11).
+- [x] `select` for jumps that only choose what variables hold (CODEGEN.md G17).
 - [x] One `read @counter` for `match`es and `if` chains on enums, content, bands of `<`, negative cases and values with no proven range (CODEGEN.md G4).
 - [x] Helper processors: functions run on helper processors, started early and waited for late, checked by emulating the processors together (CALLS.md C7).
 - [x] `#[parallel(micro, logic, hyper)]` gives the processors; functions move where an estimate of ticks says running at the same time pays, and further only to fit; a stopping helper stops the program; the emulator runs each processor at its kind's speed (GRAMMAR.md D17, CALLS.md C8).

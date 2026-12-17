@@ -12,4 +12,4 @@ for i in 1..n do {
     if steps > best then { best = steps; }
 }
 print(best);
-display.printflush();
+display.print_flush();

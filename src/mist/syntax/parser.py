@@ -68,7 +68,7 @@ _NON_ASSOCIATIVE = {
 # Prefix operators of level 12. `**` in prefix position is two dereferences.
 _PREFIX = {K.MINUS, K.TILDE, K.STAR, K.STAR_STAR, K.AMP}
 
-_BLOCK_LIKE_STARTS = {K.LBRACE, K.IF, K.MATCH, K.WHILE, K.FOR, K.UBIND}
+_BLOCK_LIKE_STARTS = {K.LBRACE, K.IF, K.MATCH, K.WHILE, K.FOR, K.UBIND, K.UNSAFE}
 
 _ITEM_STARTS = {
     K.PUBLIC,
@@ -360,15 +360,15 @@ class Parser:
 
     # Statements and blocks (§2, §5).
 
-    def _block(self) -> ast.Block:
+    def _block(self, unsafe: bool = False) -> ast.Block:
         # A block is a level: blocks nest through statements without `_expr`.
         self._enter()
         try:
-            return self._block_body()
+            return self._block_body(unsafe)
         finally:
             self.depth -= 1
 
-    def _block_body(self) -> ast.Block:
+    def _block_body(self, unsafe: bool) -> ast.Block:
         start = self._expect(K.LBRACE, "to open a block").span
         saved, self.no_struct = self.no_struct, False
         statements: list[ast.Stmt] = []
@@ -386,7 +386,10 @@ class Parser:
         self._expect(K.RBRACE, "to close the block")
         self.no_struct = saved
         return ast.Block(
-            statements=tuple(statements), tail=tail, span=self._span(start)
+            statements=tuple(statements),
+            tail=tail,
+            unsafe=unsafe,
+            span=self._span(start),
         )
 
     def _statement(self, allow_tail: bool) -> ast.Stmt | ast.Expr:
@@ -625,6 +628,9 @@ class Parser:
         # every frame between two nesting levels counts (GRAMMAR.md D16).
         if kind is K.LBRACE:
             return self._block()
+        if kind is K.UNSAFE:
+            self._advance()
+            return self._block(unsafe=True)
         if kind is K.IF:
             return self._if()
         if kind is K.MATCH:

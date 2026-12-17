@@ -14,4 +14,4 @@ for i in 0..1000 do {
     }
 }
 print(s);
-display.printflush();
+display.print_flush();

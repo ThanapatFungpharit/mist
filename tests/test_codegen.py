@@ -90,6 +90,13 @@ def generate(
     return output
 
 
+def generate_jumps(program: Program) -> Output:
+    """``program``'s MLOG with no ``select`` (CODEGEN.md G17)."""
+    output = _generate(program, False, False)
+    _RESTARTS[output.text] = output.restarts_at_zero
+    return output
+
+
 def restarts(program: Program, text: str | None = None) -> bool:
     """Whether a jump to line 0 starts a new run in ``program``'s MLOG,
     ``text`` if given."""
@@ -432,7 +439,7 @@ def test_the_sieve_reads_its_first_words_by_name() -> None:
         "for i in 2..sqrt(600) do { if is_composite[i] then { continue; } "
         "let mut j = i * i; while j < 600 do { is_composite[j] = true; j += i; } } "
         'for i in 2..600 do { if not is_composite[i] then { print(i); print(" "); } } '
-        "m.printflush();"
+        "m.print_flush();"
     )
     program, output = compile_program(source)
     text = output.text
@@ -608,15 +615,17 @@ def test_a_call_returns_past_a_jump() -> None:
     assert "".join(emulated(program, text).printed) == "040124"
 
 
-def test_a_parameter_that_still_holds_its_argument_is_not_set_again() -> None:
-    """``k = 2`` for three calls in a row is set once: ``f`` writes ``k``
-    nowhere (CODEGEN.md G10). Tail duplication, which could copy ``f`` into
-    each call with ``k`` known, is left out."""
+def test_a_parameter_that_always_holds_one_constant_is_never_set() -> None:
+    """``k = 2`` for every call: ``f`` writes ``k`` nowhere, so it reads 2
+    itself, and ``k`` is set nowhere (copy propagation past jumps, CODEGEN.md
+    G10). Tail duplication, which could copy ``f`` into each call with ``k``
+    known, is left out."""
     program = planned(
         CALLED + "let n = 3 + @tick; f(2, n); f(2, n + 1); f(2, 7); print(n);"
     )
     text = _generate(program, False, False, post_duplicate=False).text
-    assert len(re.findall(r"^set _v\d+ 2$", text, re.MULTILINE)) == 1
+    assert re.findall(r"^set _v\d+ 2$", text, re.MULTILINE) == []
+    assert re.search(r"^jump \d+ lessThan _v\d+ 2$", text, re.MULTILINE)
     assert "".join(emulated(program, text).printed) == "0405074"
 
 
@@ -814,7 +823,8 @@ def test_bounds_check_jumps_to_one_stop() -> None:
     lines = text.splitlines()
     assert lines[-1] == "stop"
     stops = [ln for ln in lines if ln.startswith(f"jump {len(lines) - 1} ")]
-    assert len(stops) == 4
+    # 0 <= i, i < 3 and i + 1 < 3: that i + 1 >= 0 follows (OPTIMIZE.md O20).
+    assert len(stops) == 3
     assert emulated(program, text) == reference(program)
 
 
@@ -1350,7 +1360,7 @@ def test_a_joins_one_reader_of_its_parameter_moves_into_each_predecessor() -> No
     # G10: the line that reads the edge copy is copied in place of the jump
     # to the join, and reads the copied value; the copies go on both edges.
     program = planned(JOIN_CONSUMER)
-    text = generate(program).text
+    text = generate_jumps(program).text
     lines = text.splitlines()
     mod = next(
         n for n, x in enumerate(lines) if re.fullmatch(r"op mod _v\d+ _v\d+ 3", x)
@@ -1375,7 +1385,7 @@ def test_a_parameter_read_again_later_keeps_its_edge_copy() -> None:
     # line is copied for it.
     source = JOIN_CONSUMER.replace("s += v * i;", "s += v * i; t += v;")
     program = planned(source)
-    text = generate(program).text
+    text = generate_jumps(program).text
     lines = text.splitlines()
     assert any(re.fullmatch(r"set _v\d+ 7", x) for x in lines)
     assert not any(re.fullmatch(r"op mul _v\d+ 7 _v\d+", x) for x in lines)
@@ -1626,7 +1636,7 @@ def test_a_sieve_sets_each_word_once_per_unrolled_run() -> None:
         "for i in 2..sqrt(600) do { if is_composite[i] then { continue; } "
         "let mut j = i * i; while j < 600 do { is_composite[j] = true; j += i; } } "
         'for i in 2..600 do { if not is_composite[i] then { print(i); print(" "); } } '
-        "m.printflush();"
+        "m.print_flush();"
     )
     program, output = compile_program(source)
     assert program.storage is not None and program.storage.words
@@ -2166,3 +2176,41 @@ def test_tables_take_only_what_nothing_else_holds(kind: str, keyed: str | None) 
     else:
         assert a.keyed is not None and a.keyed != b.category
         assert a.prefix > 0 and a.prefix % 2 == 0
+
+
+def test_cleanup_settles_when_a_jump_cannot_take_a_copied_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # ``first`` is null on the way into the loop, which a jump can't hold:
+    # the comparison with ``@unit`` stays as it is, and that is no change.
+    source = """
+    let mut first: Unit = null;
+    let mut count = 0;
+    let mut more = true;
+    while more and count < 24 do {
+        ubind @poly as u {
+            if u == first then {
+                more = false;
+            } else {
+                if count == 0 then { first = u; }
+                count += 1;
+                u.move(count, 0);
+            }
+        } else {
+            more = false;
+        }
+    }
+    print(count);
+    """
+    passes = 0
+    first_rewrite = post._constant_ops
+
+    def counted(view: post._View) -> bool:
+        nonlocal passes
+        passes += 1
+        assert passes < 5_000, "cleanup repeats without changing anything"
+        return first_rewrite(view)
+
+    monkeypatch.setattr(post, "_constant_ops", counted)
+    program = planned(source)
+    same(reference(program), emulated(program, generate(program).text))

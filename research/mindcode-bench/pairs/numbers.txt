@@ -1,0 +1,494 @@
+=== prime-factors | sum of the prime factors of 200 numbers
+let mut s = 0;
+for i in 2..200 + @links do {
+    let mut n = i;
+    let mut p = 2;
+    while p * p <= n do {
+        while n % p == 0 do { s += p; n = div_floor(n, p); }
+        p += 1;
+    }
+    if n > 1 then { s += n; }
+}
+print(s);
+---
+var s = 0;
+for var i in 2 ... 200 + @links do
+    var n = i;
+    var p = 2;
+    while p * p <= n do
+        while n % p == 0 do s += p; n = n \ p; end;
+        p += 1;
+    end;
+    if n > 1 then s += n; end;
+end;
+print(s);
+=== perfect-numbers | perfect numbers below 540
+let mut found = 0;
+for n in 2..@links * 15 do {
+    let mut sum = 1;
+    let mut d = 2;
+    while d * d <= n do {
+        if n % d == 0 then {
+            sum += d;
+            if d * d != n then { sum += n / d; }
+        }
+        d += 1;
+    }
+    if sum == n then { found += 1; print(n); print(" "); }
+}
+print(found);
+---
+var found = 0;
+for var n in 2 ... @links * 15 do
+    var sum = 1;
+    var d = 2;
+    while d * d <= n do
+        if n % d == 0 then
+            sum += d;
+            if d * d != n then sum += n / d; end;
+        end;
+        d += 1;
+    end;
+    if sum == n then found += 1; print(n, " "); end;
+end;
+print(found);
+=== amicable | amicable pairs with a divisor-sum function
+func divisors(n: number) -> number {
+    let mut s = 1;
+    let mut d = 2;
+    while d * d <= n do {
+        if n % d == 0 then { s += d; if d * d != n then { s += n / d; } }
+        d += 1;
+    }
+    s
+}
+for a in 200..@links * 9 do {
+    let b = divisors(a);
+    if b > a and divisors(b) == a then { print(a); print(" "); print(b); }
+}
+---
+def divisors(n)
+    var s = 1;
+    var d = 2;
+    while d * d <= n do
+        if n % d == 0 then s += d; if d * d != n then s += n / d; end; end;
+        d += 1;
+    end;
+    s;
+end;
+for var a in 200 ... @links * 9 do
+    var b = divisors(a);
+    if b > a and divisors(b) == a then print(a, " ", b); end;
+end;
+=== lcm-range | least common multiple of 1 to 20, repeated
+func gcd(a: number, b: number) -> number {
+    let mut x = a;
+    let mut y = b;
+    while y != 0 do { let t = x % y; x = y; y = t; }
+    x
+}
+let mut total = 0;
+for r in 0..@links do {
+    let mut l = 1;
+    for i in 1..21 do { l = l / gcd(l, i) * i; }
+    total += l % (r + 1000);
+}
+print(total);
+---
+def gcd(a, b)
+    var x = a;
+    var y = b;
+    while y != 0 do var t = x % y; x = y; y = t; end;
+    x;
+end;
+var total = 0;
+for var r in 0 ... @links do
+    var l = 1;
+    for var i in 1 ... 21 do l = l / gcd(l, i) * i; end;
+    total += l % (r + 1000);
+end;
+print(total);
+=== mod-pow | modular exponentiation by squaring
+func modpow(base: number, exp: number, m: number) -> number {
+    let mut r = 1;
+    let mut b = base % m;
+    let mut e = exp;
+    while e > 0 do {
+        if e % 2 == 1 then { r = r * b % m; }
+        b = b * b % m;
+        e = div_floor(e, 2);
+    }
+    r
+}
+let mut s = 0;
+for i in 1..@links * 8 do { s += modpow(i, i + 100, 10007); }
+print(s);
+---
+def modpow(base, exp, m)
+    var r = 1;
+    var b = base % m;
+    var e = exp;
+    while e > 0 do
+        if e % 2 == 1 then r = r * b % m; end;
+        b = b * b % m;
+        e = e \ 2;
+    end;
+    r;
+end;
+var s = 0;
+for var i in 1 ... @links * 8 do s += modpow(i, i + 100, 10007); end;
+print(s);
+=== miller-rabin | primes below 2000 by strong tests to bases 2 and 3
+func strong(n: number, a: number) -> bool {
+    let mut d = n - 1;
+    let mut r = 0;
+    while d % 2 == 0 do { d = d / 2; r += 1; }
+    let mut x = 1;
+    let mut b = a;
+    while d > 0 do {
+        if d % 2 == 1 then { x = x * b % n; }
+        b = b * b % n;
+        d = div_floor(d, 2);
+    }
+    if x == 1 or x == n - 1 then { return true; }
+    for i in 1..r do {
+        x = x * x % n;
+        if x == n - 1 then { return true; }
+    }
+    false
+}
+let mut count = 2;
+let mut n = 5;
+while n < 1964 + @links do {
+    if strong(n, 2) and strong(n, 3) then { count += 1; }
+    n += 2;
+}
+print(count);
+---
+def strong(n, a)
+    var d = n - 1;
+    var r = 0;
+    while d % 2 == 0 do d = d / 2; r += 1; end;
+    var x = 1;
+    var b = a;
+    while d > 0 do
+        if d % 2 == 1 then x = x * b % n; end;
+        b = b * b % n;
+        d = d \ 2;
+    end;
+    if x == 1 or x == n - 1 then return true; end;
+    for var i in 1 ... r do
+        x = x * x % n;
+        if x == n - 1 then return true; end;
+    end;
+    return false;
+end;
+var count = 2;
+var n = 5;
+while n < 1964 + @links do
+    if strong(n, 2) and strong(n, 3) then count += 1; end;
+    n += 2;
+end;
+print(count);
+=== totient | Euler's totient summed over 1 to 300
+let mut s = 0;
+for i in 1..264 + @links do {
+    let mut n = i;
+    let mut phi = i;
+    let mut p = 2;
+    while p * p <= n do {
+        if n % p == 0 then {
+            while n % p == 0 do { n = n / p; }
+            phi -= phi / p;
+        }
+        p += 1;
+    }
+    if n > 1 then { phi -= phi / n; }
+    s += phi;
+}
+print(s);
+---
+var s = 0;
+for var i in 1 ... 264 + @links do
+    var n = i;
+    var phi = i;
+    var p = 2;
+    while p * p <= n do
+        if n % p == 0 then
+            while n % p == 0 do n = n / p; end;
+            phi -= phi / p;
+        end;
+        p += 1;
+    end;
+    if n > 1 then phi -= phi / n; end;
+    s += phi;
+end;
+print(s);
+=== happy-numbers | happy numbers below 360
+let mut count = 0;
+for i in 1..@links * 10 do {
+    let mut n = i;
+    while n != 1 and n != 4 do {
+        let mut s = 0;
+        while n > 0 do { let d = n % 10; s += d * d; n = div_floor(n, 10); }
+        n = s;
+    }
+    if n == 1 then { count += 1; }
+}
+print(count);
+---
+var count = 0;
+for var i in 1 ... @links * 10 do
+    var n = i;
+    while n != 1 and n != 4 do
+        var s = 0;
+        while n > 0 do var d = n % 10; s += d * d; n = n \ 10; end;
+        n = s;
+    end;
+    if n == 1 then count += 1; end;
+end;
+print(count);
+=== armstrong | Armstrong numbers of three digits
+let mut s = 0;
+for n in 100..964 + @links do {
+    let a = div_floor(n, 100);
+    let b = div_floor(n, 10) % 10;
+    let c = n % 10;
+    if a * a * a + b * b * b + c * c * c == n then { s += n; }
+}
+print(s);
+---
+var s = 0;
+for var n in 100 ... 964 + @links do
+    var a = n \ 100;
+    var b = (n \ 10) % 10;
+    var c = n % 10;
+    if a * a * a + b * b * b + c * c * c == n then s += n; end;
+end;
+print(s);
+=== palindromes | numbers that read the same backwards
+func reversed(x: number) -> number {
+    let mut n = x;
+    let mut r = 0;
+    while n > 0 do { r = r * 10 + n % 10; n = div_floor(n, 10); }
+    r
+}
+let mut count = 0;
+let mut sum = 0;
+for i in 1..@links * 40 do { if reversed(i) == i then { count += 1; sum += i; } }
+print(count); print(" "); print(sum);
+---
+def reversed(x)
+    var n = x;
+    var r = 0;
+    while n > 0 do r = r * 10 + n % 10; n = n \ 10; end;
+    r;
+end;
+var count = 0;
+var sum = 0;
+for var i in 1 ... @links * 40 do if reversed(i) == i then count += 1; sum += i; end; end;
+print(count, " ", sum);
+=== extended-gcd | modular inverses by the extended Euclidean algorithm
+let m = 10007;
+let mut s = 0;
+for a in 1..@links * 6 do {
+    let mut r0 = m;
+    let mut r1 = a;
+    let mut t0 = 0;
+    let mut t1 = 1;
+    while r1 != 0 do {
+        let q = div_floor(r0, r1);
+        let r = r0 - q * r1; r0 = r1; r1 = r;
+        let t = t0 - q * t1; t0 = t1; t1 = t;
+    }
+    if t0 < 0 then { t0 += m; }
+    s += t0;
+}
+print(s);
+---
+const M = 10007;
+var s = 0;
+for var a in 1 ... @links * 6 do
+    var r0 = M;
+    var r1 = a;
+    var t0 = 0;
+    var t1 = 1;
+    while r1 != 0 do
+        var q = r0 \ r1;
+        var r = r0 - q * r1; r0 = r1; r1 = r;
+        var t = t0 - q * t1; t0 = t1; t1 = t;
+    end;
+    if t0 < 0 then t0 += M; end;
+    s += t0;
+end;
+print(s);
+=== pythagorean-triples | right triangles with sides up to 72
+let n = @links * 2;
+let mut count = 0;
+for a in 1..n do {
+    for b in a..n do {
+        let c = floor(sqrt(a * a + b * b));
+        if c <= n and c * c == a * a + b * b then { count += 1; }
+    }
+}
+print(count);
+---
+var n = @links * 2;
+var count = 0;
+for var a in 1 ... n do
+    for var b in a ... n do
+        var c = floor(sqrt(a * a + b * b));
+        if c <= n and c * c == a * a + b * b then count += 1; end;
+    end;
+end;
+print(count);
+=== integer-sqrt | integer square roots by Newton's method
+func isqrt(n: number) -> number {
+    let mut x = n;
+    let mut y = div_floor(x + 1, 2);
+    while y < x do { x = y; y = div_floor(x + div_floor(n, x), 2); }
+    x
+}
+let mut s = 0;
+for i in 1..@links * 10 do { s += isqrt(i * 17); }
+print(s);
+---
+def isqrt(n)
+    var x = n;
+    var y = (x + 1) \ 2;
+    while y < x do x = y; y = (x + n \ x) \ 2; end;
+    x;
+end;
+var s = 0;
+for var i in 1 ... @links * 10 do s += isqrt(i * 17); end;
+print(s);
+=== goldbach | smallest prime splitting each even number
+func prime(n: number) -> bool {
+    if n < 2 then { return false; }
+    let mut d = 2;
+    while d * d <= n do { if n % d == 0 then { return false; } d += 1; }
+    true
+}
+let mut s = 0;
+let mut n = 4;
+while n < @links * 8 do {
+    let mut p = 2;
+    while not (prime(p) and prime(n - p)) do { p += 1; }
+    s += p;
+    n += 2;
+}
+print(s);
+---
+def prime(n)
+    if n < 2 then return false; end;
+    var d = 2;
+    while d * d <= n do if n % d == 0 then return false; end; d += 1; end;
+    return true;
+end;
+var s = 0;
+var n = 4;
+while n < @links * 8 do
+    var p = 2;
+    while !(prime(p) and prime(n - p)) do p += 1; end;
+    s += p;
+    n += 2;
+end;
+print(s);
+=== pascal-row | Pascal's triangle in one array, 30 rows
+let mut row = [0; 31];
+row[0] = 1;
+for n in 1..31 do {
+    let mut k = n;
+    while k > 0 do { row[k] = (row[k] + row[k - 1]) % 1000003; k -= 1; }
+}
+let mut s = 0;
+for i in 0..31 do { s += row[i] * (i + @links); }
+print(s);
+---
+var row[31];
+for var out c in row do c = 0; end;
+row[0] = 1;
+for var n in 1 ... 31 do
+    for var k in 1 .. n descending do row[k] = (row[k] + row[k - 1]) % 1000003; end;
+end;
+var s = 0;
+for var i in 0 ... 31 do s += row[i] * (i + @links); end;
+print(s);
+=== base-convert | digits of numbers in bases 2 to 16
+let mut s = 0;
+for base in 2..17 do {
+    for i in 1..@links do {
+        let mut n = i * 97;
+        let mut len1 = 0;
+        while n > 0 do { s += n % base; n = div_floor(n, base); len1 += 1; }
+        s += len1;
+    }
+}
+print(s);
+---
+var s = 0;
+for var base in 2 ... 17 do
+    for var i in 1 ... @links do
+        var n = i * 97;
+        var len1 = 0;
+        while n > 0 do s += n % base; n = n \ base; len1 += 1; end;
+        s += len1;
+    end;
+end;
+print(s);
+=== russian-multiply | multiplication by doubling and halving
+let mut s = 0;
+for i in 1..@links * 5 do {
+    let mut a = i;
+    let mut b = i + 13;
+    let mut p = 0;
+    while a > 0 do {
+        if a % 2 == 1 then { p += b; }
+        a = a >> 1;
+        b = b << 1;
+    }
+    s += p;
+}
+print(s);
+---
+var s = 0;
+for var i in 1 ... @links * 5 do
+    var a = i;
+    var b = i + 13;
+    var p = 0;
+    while a > 0 do
+        if a % 2 == 1 then p += b; end;
+        a = a >> 1;
+        b = b << 1;
+    end;
+    s += p;
+end;
+print(s);
+=== digital-root | additive persistence and digital roots
+let mut roots = 0;
+let mut steps = 0;
+for i in 1..@links * 30 do {
+    let mut n = i;
+    while n >= 10 do {
+        let mut s = 0;
+        while n > 0 do { s += n % 10; n = div_floor(n, 10); }
+        n = s;
+        steps += 1;
+    }
+    roots += n;
+}
+print(roots); print(" "); print(steps);
+---
+var roots = 0;
+var steps = 0;
+for var i in 1 ... @links * 30 do
+    var n = i;
+    while n >= 10 do
+        var s = 0;
+        while n > 0 do s += n % 10; n = n \ 10; end;
+        n = s;
+        steps += 1;
+    end;
+    roots += n;
+end;
+print(roots, " ", steps);

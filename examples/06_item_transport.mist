@@ -14,7 +14,7 @@ func reach(u: Unit, b: Building) -> bool {
 }
 
 ubind @poly as u {
-    let at = u.locate_building(Group::Core, false);
+    let at = u.locate_building(BlockGroup::Core, false);
     let carried = u.sensor(@totalItems);
     if carried == 0 or u.sensor(@firstItem) != item then {
         // `locate_building` gives where the core is; up close, `get_building` gives it.
@@ -22,12 +22,12 @@ ubind @poly as u {
         if u.within(at.x, at.y, 3) then {
             let core = u.get_building(at.x, at.y);
             if carried == 0 then {
-                u.item_take(core, item, u.sensor(@itemCapacity));
+                u.take_item(core, item, u.sensor(@itemCapacity));
             } else {
-                u.item_drop(core, carried);
+                u.drop_item(core, carried);
             }
         }
     } else {
-        if reach(u, box) then { u.item_drop(box, carried); }
+        if reach(u, box) then { u.drop_item(box, carried); }
     }
 }

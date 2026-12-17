@@ -37,7 +37,7 @@ def _block(b: ast.Block) -> str:
     parts = [sexpr(s) for s in b.statements]
     if b.tail is not None:
         parts.append(f"(tail {sexpr(b.tail)})")
-    return "(block" + "".join(" " + p for p in parts) + ")"
+    return ("(unsafe" if b.unsafe else "(block") + "".join(" " + p for p in parts) + ")"
 
 
 def _number(value: Number) -> str:

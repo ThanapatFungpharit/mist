@@ -1,0 +1,50 @@
+op mul _v0 @links 10
+set _v2 0
+jump 7 greaterThanEq 2 _v0
+set _v3 2
+set _v2 1
+set _v1 3
+jump 10 lessThan 3 _v0
+print _v2
+printflush message1
+end
+op mul _v4 _v3 _v3
+jump 31 lessThanEq _v4 _v1
+op add _v2 _v2 1
+op add _v1 _v1 1
+jump 7 greaterThanEq _v1 _v0
+set _v3 2
+jump 31 lessThanEq 4 _v1
+op add _v2 _v2 1
+op add _v1 _v1 1
+jump 7 greaterThanEq _v1 _v0
+jump 31 lessThanEq 4 _v1
+op add _v2 _v2 1
+op add _v1 _v1 1
+jump 7 greaterThanEq _v1 _v0
+jump 31 lessThanEq 4 _v1
+op add _v2 _v2 1
+op add _v1 _v1 1
+jump 10 lessThan _v1 _v0
+print _v2
+printflush message1
+end
+op mod _v4 _v1 _v3
+jump 37 equal _v4 0
+op add _v3 _v3 1
+op mul _v4 _v3 _v3
+jump 31 lessThanEq _v4 _v1
+op add _v2 _v2 1
+op add _v1 _v1 1
+jump 7 greaterThanEq _v1 _v0
+set _v3 2
+jump 31 lessThanEq 4 _v1
+op add _v2 _v2 1
+op add _v1 _v1 1
+jump 7 greaterThanEq _v1 _v0
+jump 31 lessThanEq 4 _v1
+op add _v2 _v2 1
+op add _v1 _v1 1
+jump 10 lessThan _v1 _v0
+print _v2
+printflush message1

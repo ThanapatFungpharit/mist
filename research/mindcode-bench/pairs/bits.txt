@@ -1,0 +1,329 @@
+=== popcount | set bits of 1800 numbers, clearing the lowest each time
+let mut s = 0;
+for i in 0..@links * 50 do {
+    let mut n = i;
+    while n != 0 do { n = n & (n - 1); s += 1; }
+}
+print(s);
+---
+var s = 0;
+for var i in 0 ... @links * 50 do
+    var n = i;
+    while n != 0 do n = n & (n - 1); s += 1; end;
+end;
+print(s);
+=== gray-code | Gray code there and back
+let mut bad = 0;
+let mut s = 0;
+for i in 0..@links * 20 do {
+    let g = i ^ i >> 1;
+    let mut b = g;
+    let mut shift = 1;
+    while shift < 16 do { b = b ^ b >> shift; shift *= 2; }
+    if b != i then { bad += 1; }
+    s += g;
+}
+print(bad); print(" "); print(s);
+---
+var bad = 0;
+var s = 0;
+for var i in 0 ... @links * 20 do
+    var g = i ^ (i >> 1);
+    var b = g;
+    var shift = 1;
+    while shift < 16 do b = b ^ (b >> shift); shift *= 2; end;
+    if b != i then bad += 1; end;
+    s += g;
+end;
+print(bad, " ", s);
+=== bit-reverse | reverse the 12 bits of each index
+let mut s = 0;
+for i in 0..@links * 10 do {
+    let mut n = i;
+    let mut r = 0;
+    for k in 0..12 do { r = r << 1 | n & 1; n = n >> 1; }
+    s += r;
+}
+print(s);
+---
+var s = 0;
+for var i in 0 ... @links * 10 do
+    var n = i;
+    var r = 0;
+    for var k in 0 ... 12 do r = (r << 1) | (n & 1); n = n >> 1; end;
+    s += r;
+end;
+print(s);
+=== crc16 | CRC-16-CCITT of 100 bytes, bit by bit
+let mut crc = 65535;
+let mut x = @links;
+for i in 0..100 do {
+    x = (x * 1103 + 12345) % 65536;
+    crc = crc ^ (x & 255) << 8;
+    for k in 0..8 do {
+        if (crc & 32768) != 0 then { crc = (crc << 1 ^ 4129) & 65535; }
+        else { crc = crc << 1 & 65535; }
+    }
+}
+print(crc);
+---
+var crc = 65535;
+var x = @links;
+for var i in 0 ... 100 do
+    x = (x * 1103 + 12345) % 65536;
+    crc = crc ^ ((x & 255) << 8);
+    for var k in 0 ... 8 do
+        if (crc & 32768) != 0 then crc = ((crc << 1) ^ 4129) & 65535;
+        else crc = (crc << 1) & 65535; end;
+    end;
+end;
+print(crc);
+=== adler32 | Adler-32 checksum of 1000 bytes
+let mut a = 1;
+let mut b = 0;
+let mut x = @links;
+for i in 0..1000 do {
+    x = (x * 1103 + 12345) % 65536;
+    a = (a + x % 256) % 65521;
+    b = (b + a) % 65521;
+}
+print(b * 65536 + a);
+---
+var a = 1;
+var b = 0;
+var x = @links;
+for var i in 0 ... 1000 do
+    x = (x * 1103 + 12345) % 65536;
+    a = (a + x % 256) % 65521;
+    b = (b + a) % 65521;
+end;
+print(b * 65536 + a);
+=== fnv-hash | 24-bit multiply-and-xor hash of 800 bytes
+let mut h = 2166136;
+for i in 0..800 do {
+    h = h ^ (i * @links & 255);
+    h = h * 403 & 16777215;
+}
+print(h);
+---
+var h = 2166136;
+for var i in 0 ... 800 do
+    h = h ^ ((i * @links) & 255);
+    h = (h * 403) & 16777215;
+end;
+print(h);
+=== lfsr | period of a 10-bit linear feedback shift register
+let start = @links;
+let mut r = start;
+let mut period = 0;
+repeat {
+    let bit = (r ^ r >> 3) & 1;
+    r = r >> 1 | bit << 9;
+    period += 1;
+} until r == start;
+print(period);
+---
+var start = @links;
+var r = start;
+var period = 0;
+do
+    var bit = (r ^ (r >> 3)) & 1;
+    r = (r >> 1) | (bit << 9);
+    period += 1;
+while r != start;
+print(period);
+=== xorshift | 700 rounds of a 32-bit xorshift generator
+let mut r = @links;
+let mut s = 0;
+for i in 0..700 do {
+    r = r ^ (r << 13 & 4294967295);
+    r = r ^ r >> 17;
+    r = r ^ (r << 5 & 4294967295);
+    s = (s + r) % 1000003;
+}
+print(s);
+---
+var r = @links;
+var s = 0;
+for var i in 0 ... 700 do
+    r = r ^ ((r << 13) & 4294967295);
+    r = r ^ (r >> 17);
+    r = r ^ ((r << 5) & 4294967295);
+    s = (s + r) % 1000003;
+end;
+print(s);
+=== hamming | total Hamming distance between 16 words
+let mut w = [0; 16];
+let mut x = @links;
+for i in 0..16 do { x = (x * 1103 + 12345) % 65536; w[i] = x; }
+let mut s = 0;
+for i in 0..16 do {
+    for j in i + 1..16 do {
+        let mut d = w[i] ^ w[j];
+        while d != 0 do { s += 1; d = d & (d - 1); }
+    }
+}
+print(s);
+---
+var w[16];
+var x = @links;
+for var i in 0 ... 16 do x = (x * 1103 + 12345) % 65536; w[i] = x; end;
+var s = 0;
+for var i in 0 ... 16 do
+    for var j in i + 1 ... 16 do
+        var d = w[i] ^ w[j];
+        while d != 0 do s += 1; d = d & (d - 1); end;
+    end;
+end;
+print(s);
+=== luhn | Luhn check digits of 300 card numbers
+let mut valid = 0;
+for i in 0..300 do {
+    let mut n = 79927398 * 10 + i * @links;
+    let mut sum = 0;
+    let mut twice = false;
+    while n > 0 do {
+        let mut d = n % 10;
+        if twice then { d *= 2; if d > 9 then { d -= 9; } }
+        sum += d;
+        twice = not twice;
+        n = div_floor(n, 10);
+    }
+    if sum % 10 == 0 then { valid += 1; }
+}
+print(valid);
+---
+var valid = 0;
+for var i in 0 ... 300 do
+    var n = 79927398 * 10 + i * @links;
+    var sum = 0;
+    var twice = false;
+    while n > 0 do
+        var d = n % 10;
+        if twice then d *= 2; if d > 9 then d -= 9; end; end;
+        sum += d;
+        twice = !twice;
+        n = n \ 10;
+    end;
+    if sum % 10 == 0 then valid += 1; end;
+end;
+print(valid);
+=== tea-cipher | 16 rounds of a 32-bit Feistel cipher, 12 blocks
+let mask = 4294967295;
+let mut s = 0;
+for block in 0..12 do {
+    let mut l = block * 77 + @links;
+    let mut r = block * 131;
+    let mut sum = 0;
+    for k in 0..16 do {
+        sum = sum + 2654435769 & mask;
+        l = l + ((r << 4 & mask) + 11 ^ r + sum ^ (r >> 5) + 22) & mask;
+        r = r + ((l << 4 & mask) + 33 ^ l + sum ^ (l >> 5) + 44) & mask;
+    }
+    s = (s + l % 1009 + r % 1013) % 1000003;
+}
+print(s);
+---
+const MASK = 4294967295;
+var s = 0;
+for var block in 0 ... 12 do
+    var l = block * 77 + @links;
+    var r = block * 131;
+    var sum = 0;
+    for var k in 0 ... 16 do
+        sum = (sum + 2654435769) & MASK;
+        l = (l + ((((r << 4) & MASK) + 11) ^ (r + sum) ^ ((r >> 5) + 22))) & MASK;
+        r = (r + ((((l << 4) & MASK) + 33) ^ (l + sum) ^ ((l >> 5) + 44))) & MASK;
+    end;
+    s = (s + l % 1009 + r % 1013) % 1000003;
+end;
+print(s);
+=== run-length | run-length encode 120 cells into pairs
+let mut data = [0; 120];
+let mut out = [0; 120];
+let mut x = @links;
+let mut v = 0;
+for i in 0..120 do {
+    x = (x * 1103 + 12345) % 65536;
+    if x % 4 == 0 then { v = x % 7; }
+    data[i] = v;
+}
+let mut n = 0;
+let mut i = 0;
+while i < 120 do {
+    let c = data[i];
+    let mut run = 1;
+    while i + run < 120 and data[i + run] == c do { run += 1; }
+    out[n] = c;
+    out[n + 1] = run;
+    n += 2;
+    i += run;
+}
+let mut s = 0;
+for k in 0..n do { s = (s * 5 + out[k]) % 100003; }
+print(n); print(" "); print(s);
+---
+var data[120], output[120];
+var x = @links;
+var v = 0;
+for var i in 0 ... 120 do
+    x = (x * 1103 + 12345) % 65536;
+    if x % 4 == 0 then v = x % 7; end;
+    data[i] = v;
+end;
+var n = 0;
+var i = 0;
+while i < 120 do
+    var c = data[i];
+    var run = 1;
+    while i + run < 120 and data[i + run] == c do run += 1; end;
+    output[n] = c;
+    output[n + 1] = run;
+    n += 2;
+    i += run;
+end;
+var s = 0;
+for var k in 0 ... n do s = (s * 5 + output[k]) % 100003; end;
+print(n, " ", s);
+=== hash-table | open addressing: 60 inserts, 120 lookups
+let mut keys = [-1; 97];
+let mut vals = [0; 97];
+let mut x = @links;
+for i in 0..60 do {
+    x = (x * 1103 + 12345) % 65536;
+    let k = x % 500;
+    let mut h = k * 31 % 97;
+    while keys[h] >= 0 and keys[h] != k do { h = (h + 1) % 97; }
+    keys[h] = k;
+    vals[h] += i;
+}
+let mut hits = 0;
+let mut s = 0;
+for q in 0..120 do {
+    let k = q * 4;
+    let mut h = k * 31 % 97;
+    while keys[h] >= 0 and keys[h] != k do { h = (h + 1) % 97; }
+    if keys[h] == k then { hits += 1; s += vals[h]; }
+}
+print(hits); print(" "); print(s);
+---
+var keys[97], vals[97];
+for var i in 0 ... 97 do keys[i] = -1; vals[i] = 0; end;
+var x = @links;
+for var i in 0 ... 60 do
+    x = (x * 1103 + 12345) % 65536;
+    var k = x % 500;
+    var h = k * 31 % 97;
+    while keys[h] >= 0 and keys[h] != k do h = (h + 1) % 97; end;
+    keys[h] = k;
+    vals[h] += i;
+end;
+var hits = 0;
+var s = 0;
+for var q in 0 ... 120 do
+    var k = q * 4;
+    var h = k * 31 % 97;
+    while keys[h] >= 0 and keys[h] != k do h = (h + 1) % 97; end;
+    if keys[h] == k then hits += 1; s += vals[h]; end;
+end;
+print(hits, " ", s);

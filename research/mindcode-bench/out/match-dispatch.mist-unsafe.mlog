@@ -1,0 +1,48 @@
+jump 3 notEqual _decl 0
+jump 1 notEqual @blockCount 262
+set _decl 1
+set _v0 @links
+set _v1 0
+set _v2 0
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 65536
+op mod _v3 _v0 6
+read @counter "+%\u001f\u0018\u0011\u000b" _v3
+op add _v2 _v2 7
+op add _v1 _v1 1
+jump 6 lessThan _v1 1000
+print _v2
+printflush message1
+end
+op mul _v2 _v2 2
+op mod _v2 _v2 1000003
+op add _v1 _v1 1
+jump 6 lessThan _v1 1000
+print _v2
+printflush message1
+end
+op mod _v3 _v0 5
+op add _v2 _v2 _v3
+op add _v1 _v1 1
+jump 6 lessThan _v1 1000
+print _v2
+printflush message1
+end
+op sub _v2 _v2 2
+op add _v1 _v1 1
+jump 6 lessThan _v1 1000
+print _v2
+printflush message1
+end
+op add _v2 _v2 3
+op add _v1 _v1 1
+jump 6 lessThan _v1 1000
+print _v2
+printflush message1
+end
+op add _v2 _v2 1
+op add _v1 _v1 1
+jump 6 lessThan _v1 1000
+print _v2
+printflush message1
