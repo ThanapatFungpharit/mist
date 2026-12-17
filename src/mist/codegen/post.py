@@ -1139,6 +1139,7 @@ _FOLDABLE = {
     "add",
     "sub",
     "mul",
+    "div",
     "idiv",
     "mod",
     "pow",
@@ -1161,9 +1162,10 @@ _FOLDABLE = {
     "shl",
     "shr",
 }
-"""Operators folded on constant operands: exact on integers. (``div`` and
-the like may give a fraction whose literal the game might read back
-differently, OPTIMIZE.md §2.)"""
+"""Operators folded on constant operands. ``_constant_ops`` keeps only an
+integer result of at most 2^53, so ``div 8 2`` folds while ``div 7 2``,
+whose fraction's literal the game might read back differently, and a
+division by zero, which gives ``null``, stay (OPTIMIZE.md §2)."""
 
 
 def _constant_ops(view: _View) -> bool:
