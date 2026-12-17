@@ -199,496 +199,435 @@ set regen-projector 0
 set titan 0
 set small-deconstructor 0
 set _v0 3
-op div _v2 2 2
-lookup block _v2 _v2
-sensor _v2 _v2 @name
-read _v2 @this _v2
-jump 710 equal _v2 1
+jump 649 equal multi-press 1
 set _v2 6
-op div _v3 8 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 14 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 20 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 26 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 32 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 38 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 44 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 50 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 56 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 62 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 68 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 74 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 80 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 86 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 92 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 98 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 104 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 110 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 116 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 122 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 128 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 134 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-op div _v3 140 2
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-write 1 @this _v3
-set _v1 147
-jump 703 always
+set kiln 1
+set cryofluid-mixer 1
+set melter 1
+set spore-press 1
+set incinerator 1
+set titanium-wall 1
+set plastanium-wall-large 1
+set phase-wall 1
+set surge-wall-large 1
+set scrap-wall 1
+set scrap-wall-gigantic 1
+set overdrive-projector 1
+set shock-mine 1
+set plastanium-conveyor 1
+set bridge-conveyor 1
+set inverted-sorter 1
+set overflow-gate 1
+set duct 1
+set mechanical-pump 1
+set pulse-conduit 1
+set liquid-tank 1
+set phase-conduit 1
+set surge-tower 1
+set battery-large 1
+set steam-generator 1
+set solar-panel 1
+set impact-reactor 1
+set laser-drill 1
+set cultivator 1
+set core-foundation 1
+set container 1
+set scatter 1
+set wave 1
+set parallax 1
+set segment 1
+set _v1 219
+jump 642 always
 set _v0 17
-jump 304 equal plastanium-compressor 1
+jump 243 equal plastanium-compressor 1
 set _v0 28
-jump 306 equal phase-weaver 1
+jump 245 equal phase-weaver 1
 op add _v0 _v0 13
-jump 308 equal cryofluid-mixer 1
+jump 247 equal cryofluid-mixer 1
 op add _v0 _v0 15
-jump 310 equal pyratite-mixer 1
+jump 249 equal pyratite-mixer 1
 op add _v0 _v0 17
-jump 312 equal blast-mixer 1
+jump 251 equal blast-mixer 1
 op add _v0 _v0 19
-jump 314 equal melter 1
+jump 253 equal melter 1
 op add _v0 _v0 21
-jump 316 equal separator 1
+jump 255 equal separator 1
 op add _v0 _v0 23
-jump 318 equal disassembler 1
+jump 257 equal disassembler 1
 op add _v0 _v0 25
-jump 320 equal spore-press 1
+jump 259 equal spore-press 1
 op add _v0 _v0 27
-jump 322 equal pulverizer 1
+jump 261 equal pulverizer 1
 op add _v0 _v0 29
-jump 324 equal coal-centrifuge 1
+jump 263 equal coal-centrifuge 1
 op add _v0 _v0 31
-jump 326 equal incinerator 1
+jump 265 equal incinerator 1
 op add _v0 _v0 33
-jump 328 equal copper-wall 1
+jump 267 equal copper-wall 1
 op add _v0 _v0 35
-jump 330 equal copper-wall-large 1
+jump 269 equal copper-wall-large 1
 op add _v0 _v0 37
-jump 332 equal titanium-wall 1
+jump 271 equal titanium-wall 1
 op add _v0 _v0 39
-jump 334 equal titanium-wall-large 1
+jump 273 equal titanium-wall-large 1
 op add _v0 _v0 41
-jump 336 equal plastanium-wall 1
+jump 275 equal plastanium-wall 1
 op add _v0 _v0 43
-jump 338 equal plastanium-wall-large 1
+jump 277 equal plastanium-wall-large 1
 op add _v0 _v0 45
-jump 340 equal thorium-wall 1
+jump 279 equal thorium-wall 1
 op add _v0 _v0 47
-jump 342 equal thorium-wall-large 1
+jump 281 equal thorium-wall-large 1
 op add _v0 _v0 49
-jump 344 equal phase-wall 1
+jump 283 equal phase-wall 1
 op add _v0 _v0 51
-jump 346 equal phase-wall-large 1
+jump 285 equal phase-wall-large 1
 op add _v0 _v0 53
-jump 348 equal surge-wall 1
+jump 287 equal surge-wall 1
 op add _v0 _v0 55
-jump 350 equal surge-wall-large 1
+jump 289 equal surge-wall-large 1
 op add _v0 _v0 57
-jump 352 equal door 1
+jump 291 equal door 1
 op add _v0 _v0 59
-jump 354 equal door-large 1
+jump 293 equal door-large 1
 op add _v0 _v0 61
-jump 356 equal scrap-wall 1
+jump 295 equal scrap-wall 1
 op add _v0 _v0 63
-jump 358 equal scrap-wall-large 1
+jump 297 equal scrap-wall-large 1
 op add _v0 _v0 65
-jump 360 equal scrap-wall-huge 1
+jump 299 equal scrap-wall-huge 1
 op add _v0 _v0 67
-jump 362 equal scrap-wall-gigantic 1
+jump 301 equal scrap-wall-gigantic 1
 op add _v0 _v0 69
-jump 364 equal mender 1
+jump 303 equal mender 1
 op add _v0 _v0 71
-jump 366 equal mend-projector 1
+jump 305 equal mend-projector 1
 op add _v0 _v0 73
-jump 368 equal overdrive-projector 1
+jump 307 equal overdrive-projector 1
 op add _v0 _v0 75
-jump 370 equal overdrive-dome 1
+jump 309 equal overdrive-dome 1
 op add _v0 _v0 77
-jump 372 equal force-projector 1
+jump 311 equal force-projector 1
 op add _v0 _v0 79
-jump 374 equal shock-mine 1
+jump 313 equal shock-mine 1
 op add _v0 _v0 81
-jump 376 equal conveyor 1
+jump 315 equal conveyor 1
 op add _v0 _v0 83
-jump 378 equal titanium-conveyor 1
+jump 317 equal titanium-conveyor 1
 op add _v0 _v0 85
-jump 380 equal plastanium-conveyor 1
+jump 319 equal plastanium-conveyor 1
 op add _v0 _v0 87
-jump 382 equal armored-conveyor 1
+jump 321 equal armored-conveyor 1
 op add _v0 _v0 89
-jump 384 equal junction 1
+jump 323 equal junction 1
 op add _v0 _v0 91
-jump 386 equal bridge-conveyor 1
+jump 325 equal bridge-conveyor 1
 op add _v0 _v0 93
-jump 388 equal phase-conveyor 1
+jump 327 equal phase-conveyor 1
 op add _v0 _v0 95
-jump 390 equal sorter 1
+jump 329 equal sorter 1
 op add _v0 _v0 97
-jump 392 equal inverted-sorter 1
+jump 331 equal inverted-sorter 1
 op add _v0 _v0 99
-jump 394 equal router 1
+jump 333 equal router 1
 op add _v0 _v0 101
-jump 396 equal distributor 1
+jump 335 equal distributor 1
 op add _v0 _v0 103
-jump 398 equal overflow-gate 1
+jump 337 equal overflow-gate 1
 op add _v0 _v0 105
-jump 400 equal underflow-gate 1
+jump 339 equal underflow-gate 1
 op add _v0 _v0 107
-jump 402 equal mass-driver 1
+jump 341 equal mass-driver 1
 op add _v0 _v0 109
-jump 404 equal duct 1
+jump 343 equal duct 1
 op add _v0 _v0 111
-jump 406 equal duct-router 1
+jump 345 equal duct-router 1
 op add _v0 _v0 113
-jump 408 equal duct-bridge 1
+jump 347 equal duct-bridge 1
 op add _v0 _v0 115
-jump 410 equal mechanical-pump 1
+jump 349 equal mechanical-pump 1
 op add _v0 _v0 117
-jump 412 equal rotary-pump 1
+jump 351 equal rotary-pump 1
 op add _v0 _v0 119
-jump 414 equal conduit 1
+jump 353 equal conduit 1
 op add _v0 _v0 121
-jump 416 equal pulse-conduit 1
+jump 355 equal pulse-conduit 1
 op add _v0 _v0 123
-jump 418 equal plated-conduit 1
+jump 357 equal plated-conduit 1
 op add _v0 _v0 125
-jump 420 equal liquid-router 1
+jump 359 equal liquid-router 1
 op add _v0 _v0 127
-jump 422 equal liquid-tank 1
+jump 361 equal liquid-tank 1
 op add _v0 _v0 129
-jump 424 equal liquid-junction 1
+jump 363 equal liquid-junction 1
 op add _v0 _v0 131
-jump 426 equal bridge-conduit 1
+jump 365 equal bridge-conduit 1
 op add _v0 _v0 133
-jump 428 equal phase-conduit 1
+jump 367 equal phase-conduit 1
 op add _v0 _v0 135
-jump 430 equal power-node 1
+jump 369 equal power-node 1
 op add _v0 _v0 137
-jump 432 equal power-node-large 1
+jump 371 equal power-node-large 1
 op add _v0 _v0 139
-jump 434 equal surge-tower 1
+jump 373 equal surge-tower 1
 op add _v0 _v0 141
-jump 436 equal diode 1
+jump 375 equal diode 1
 op add _v0 _v0 143
-jump 438 equal battery 1
+jump 377 equal battery 1
 op add _v0 _v0 145
-jump 440 equal battery-large 1
+jump 379 equal battery-large 1
 op add _v0 _v0 147
-jump 442 equal combustion-generator 1
+jump 381 equal combustion-generator 1
 op add _v0 _v0 149
-jump 444 equal thermal-generator 1
+jump 383 equal thermal-generator 1
 op add _v0 _v0 151
-jump 446 equal steam-generator 1
+jump 385 equal steam-generator 1
 op add _v0 _v0 153
-jump 448 equal differential-generator 1
+jump 387 equal differential-generator 1
 op add _v0 _v0 155
-jump 450 equal rtg-generator 1
+jump 389 equal rtg-generator 1
 op add _v0 _v0 157
-jump 452 equal solar-panel 1
+jump 391 equal solar-panel 1
 op add _v0 _v0 159
-jump 454 equal solar-panel-large 1
+jump 393 equal solar-panel-large 1
 op add _v0 _v0 161
-jump 456 equal thorium-reactor 1
+jump 395 equal thorium-reactor 1
 op add _v0 _v0 163
-jump 458 equal impact-reactor 1
+jump 397 equal impact-reactor 1
 op add _v0 _v0 165
-jump 460 equal mechanical-drill 1
+jump 399 equal mechanical-drill 1
 op add _v0 _v0 167
-jump 462 equal pneumatic-drill 1
+jump 401 equal pneumatic-drill 1
 op add _v0 _v0 169
-jump 464 equal laser-drill 1
+jump 403 equal laser-drill 1
 op add _v0 _v0 171
-jump 466 equal blast-drill 1
+jump 405 equal blast-drill 1
 op add _v0 _v0 173
-jump 468 equal water-extractor 1
+jump 407 equal water-extractor 1
 op add _v0 _v0 175
-jump 470 equal cultivator 1
+jump 409 equal cultivator 1
 op add _v0 _v0 177
-jump 472 equal oil-extractor 1
+jump 411 equal oil-extractor 1
 op add _v0 _v0 179
-jump 474 equal core-shard 1
+jump 413 equal core-shard 1
 op add _v0 _v0 181
-jump 476 equal core-foundation 1
+jump 415 equal core-foundation 1
 op add _v0 _v0 183
-jump 478 equal core-nucleus 1
+jump 417 equal core-nucleus 1
 op add _v0 _v0 185
-jump 480 equal vault 1
+jump 419 equal vault 1
 op add _v0 _v0 187
-jump 482 equal container 1
+jump 421 equal container 1
 op add _v0 _v0 189
-jump 484 equal unloader 1
+jump 423 equal unloader 1
 op add _v0 _v0 191
-jump 486 equal duo 1
+jump 425 equal duo 1
 op add _v0 _v0 193
-jump 488 equal scatter 1
+jump 427 equal scatter 1
 op add _v0 _v0 195
-jump 490 equal scorch 1
+jump 429 equal scorch 1
 op add _v0 _v0 197
-jump 492 equal hail 1
+jump 431 equal hail 1
 op add _v0 _v0 199
-jump 494 equal wave 1
+jump 433 equal wave 1
 op add _v0 _v0 201
-jump 496 equal lancer 1
+jump 435 equal lancer 1
 op add _v0 _v0 203
-jump 498 equal arc 1
+jump 437 equal arc 1
 op add _v0 _v0 205
-jump 500 equal parallax 1
+jump 439 equal parallax 1
 op add _v0 _v0 207
-jump 502 equal swarmer 1
+jump 441 equal swarmer 1
 op add _v0 _v0 209
-jump 504 equal salvo 1
+jump 443 equal salvo 1
 op add _v0 _v0 211
-jump 506 equal segment 1
+jump 445 equal segment 1
 op add _v0 _v0 213
-jump 508 equal tsunami 1
+jump 447 equal tsunami 1
 op add _v0 _v0 215
-jump 510 equal fuse 1
+jump 449 equal fuse 1
 op add _v0 _v0 217
-jump 512 equal ripple 1
+jump 451 equal ripple 1
 op add _v0 _v0 219
-jump 514 equal cyclone 1
+jump 453 equal cyclone 1
 op add _v0 _v0 221
-jump 516 equal foreshadow 1
+jump 455 equal foreshadow 1
 op add _v0 _v0 223
-jump 518 equal spectre 1
+jump 457 equal spectre 1
 op add _v0 _v0 225
-jump 520 equal meltdown 1
+jump 459 equal meltdown 1
 op add _v0 _v0 227
-jump 522 equal command-center 1
+jump 461 equal command-center 1
 op add _v0 _v0 229
-jump 524 equal ground-factory 1
+jump 463 equal ground-factory 1
 op add _v0 _v0 231
-jump 526 equal air-factory 1
+jump 465 equal air-factory 1
 op add _v0 _v0 233
-jump 528 equal naval-factory 1
+jump 467 equal naval-factory 1
 op add _v0 _v0 235
-jump 530 equal additive-reconstructor 1
+jump 469 equal additive-reconstructor 1
 op add _v0 _v0 237
-jump 532 equal multiplicative-reconstructor 1
+jump 471 equal multiplicative-reconstructor 1
 op add _v0 _v0 239
-jump 534 equal exponential-reconstructor 1
+jump 473 equal exponential-reconstructor 1
 op add _v0 _v0 241
-jump 536 equal tetrative-reconstructor 1
+jump 475 equal tetrative-reconstructor 1
 op add _v0 _v0 243
-jump 538 equal repair-point 1
+jump 477 equal repair-point 1
 op add _v0 _v0 245
-jump 540 equal repair-turret 1
+jump 479 equal repair-turret 1
 op add _v0 _v0 247
-jump 542 equal payload-conveyor 1
+jump 481 equal payload-conveyor 1
 op add _v0 _v0 249
-jump 544 equal payload-router 1
+jump 483 equal payload-router 1
 op add _v0 _v0 251
-jump 546 equal power-source 1
+jump 485 equal power-source 1
 op add _v0 _v0 253
-jump 548 equal power-void 1
+jump 487 equal power-void 1
 op add _v0 _v0 255
-jump 550 equal item-source 1
+jump 489 equal item-source 1
 op add _v0 _v0 257
-jump 552 equal item-void 1
+jump 491 equal item-void 1
 op add _v0 _v0 259
-jump 554 equal liquid-source 1
+jump 493 equal liquid-source 1
 op add _v0 _v0 261
-jump 556 equal liquid-void 1
+jump 495 equal liquid-void 1
 op add _v0 _v0 263
-jump 558 equal payload-void 1
+jump 497 equal payload-void 1
 op add _v0 _v0 265
-jump 560 equal payload-source 1
+jump 499 equal payload-source 1
 op add _v0 _v0 267
-jump 562 equal illuminator 1
+jump 501 equal illuminator 1
 op add _v0 _v0 269
-jump 564 equal launch-pad 1
+jump 503 equal launch-pad 1
 op add _v0 _v0 271
-jump 566 equal interplanetary-accelerator 1
+jump 505 equal interplanetary-accelerator 1
 op add _v0 _v0 273
-jump 568 equal message 1
+jump 507 equal message 1
 op add _v0 _v0 275
-jump 570 equal switch 1
+jump 509 equal switch 1
 op add _v0 _v0 277
-jump 572 equal micro-processor 1
+jump 511 equal micro-processor 1
 op add _v0 _v0 279
-jump 574 equal logic-processor 1
+jump 513 equal logic-processor 1
 op add _v0 _v0 281
-jump 576 equal hyper-processor 1
+jump 515 equal hyper-processor 1
 op add _v0 _v0 283
-jump 578 equal memory-cell 1
+jump 517 equal memory-cell 1
 op add _v0 _v0 285
-jump 580 equal memory-bank 1
+jump 519 equal memory-bank 1
 op add _v0 _v0 287
-jump 582 equal logic-display 1
+jump 521 equal logic-display 1
 op add _v0 _v0 289
-jump 584 equal large-logic-display 1
+jump 523 equal large-logic-display 1
 op add _v0 _v0 291
-jump 586 equal liquid-container 1
+jump 525 equal liquid-container 1
 op add _v0 _v0 293
-jump 588 equal deconstructor 1
+jump 527 equal deconstructor 1
 op add _v0 _v0 295
-jump 590 equal constructor 1
+jump 529 equal constructor 1
 op add _v0 _v0 297
-jump 592 equal thruster 1
+jump 531 equal thruster 1
 op add _v0 _v0 299
-jump 594 equal large-constructor 1
+jump 533 equal large-constructor 1
 op add _v0 _v0 301
-jump 596 equal payload-loader 1
+jump 535 equal payload-loader 1
 op add _v0 _v0 303
-jump 598 equal payload-unloader 1
+jump 537 equal payload-unloader 1
 op add _v0 _v0 305
-jump 600 equal silicon-arc-furnace 1
+jump 539 equal silicon-arc-furnace 1
 op add _v0 _v0 307
-jump 602 equal cliff-crusher 1
+jump 541 equal cliff-crusher 1
 op add _v0 _v0 309
-jump 604 equal plasma-bore 1
+jump 543 equal plasma-bore 1
 op add _v0 _v0 311
-jump 606 equal reinforced-liquid-junction 1
+jump 545 equal reinforced-liquid-junction 1
 op add _v0 _v0 313
-jump 608 equal breach 1
+jump 547 equal breach 1
 op add _v0 _v0 315
-jump 610 equal core-bastion 1
+jump 549 equal core-bastion 1
 op add _v0 _v0 317
-jump 612 equal turbine-condenser 1
+jump 551 equal turbine-condenser 1
 op add _v0 _v0 319
-jump 614 equal beam-node 1
+jump 553 equal beam-node 1
 op add _v0 _v0 321
-jump 616 equal beam-tower 1
+jump 555 equal beam-tower 1
 op add _v0 _v0 323
-jump 618 equal build-tower 1
+jump 557 equal build-tower 1
 op add _v0 _v0 325
-jump 620 equal impact-drill 1
+jump 559 equal impact-drill 1
 op add _v0 _v0 327
-jump 622 equal carbide-crucible 1
+jump 561 equal carbide-crucible 1
 op add _v0 _v0 329
-jump 624 equal surge-conveyor 1
+jump 563 equal surge-conveyor 1
 op add _v0 _v0 331
-jump 626 equal duct-unloader 1
+jump 565 equal duct-unloader 1
 op add _v0 _v0 333
-jump 628 equal surge-router 1
+jump 567 equal surge-router 1
 op add _v0 _v0 335
-jump 630 equal reinforced-conduit 1
+jump 569 equal reinforced-conduit 1
 op add _v0 _v0 337
-jump 632 equal reinforced-liquid-router 1
+jump 571 equal reinforced-liquid-router 1
 op add _v0 _v0 339
-jump 634 equal reinforced-liquid-container 1
+jump 573 equal reinforced-liquid-container 1
 op add _v0 _v0 341
-jump 636 equal reinforced-liquid-tank 1
+jump 575 equal reinforced-liquid-tank 1
 op add _v0 _v0 343
-jump 638 equal reinforced-bridge-conduit 1
+jump 577 equal reinforced-bridge-conduit 1
 op add _v0 _v0 345
-jump 640 equal core-citadel 1
+jump 579 equal core-citadel 1
 op add _v0 _v0 347
-jump 642 equal core-acropolis 1
+jump 581 equal core-acropolis 1
 op add _v0 _v0 349
-jump 644 equal heat-reactor 1
+jump 583 equal heat-reactor 1
 op add _v0 _v0 351
-jump 646 equal impulse-pump 1
+jump 585 equal impulse-pump 1
 op add _v0 _v0 353
-jump 648 equal reinforced-pump 1
+jump 587 equal reinforced-pump 1
 op add _v0 _v0 355
-jump 650 equal electrolyzer 1
+jump 589 equal electrolyzer 1
 op add _v0 _v0 357
-jump 652 equal oxidation-chamber 1
+jump 591 equal oxidation-chamber 1
 op add _v0 _v0 359
-jump 654 equal surge-smelter 1
+jump 593 equal surge-smelter 1
 op add _v0 _v0 361
-jump 656 equal surge-crucible 1
+jump 595 equal surge-crucible 1
 op add _v0 _v0 363
-jump 658 equal overflow-duct 1
+jump 597 equal overflow-duct 1
 op add _v0 _v0 365
-jump 660 equal large-plasma-bore 1
+jump 599 equal large-plasma-bore 1
 op add _v0 _v0 367
-jump 662 equal cyanogen-synthesizer 1
+jump 601 equal cyanogen-synthesizer 1
 op add _v0 _v0 369
-jump 664 equal slag-centrifuge 1
+jump 603 equal slag-centrifuge 1
 op add _v0 _v0 371
-jump 666 equal electric-heater 1
+jump 605 equal electric-heater 1
 op add _v0 _v0 373
-jump 668 equal slag-incinerator 1
+jump 607 equal slag-incinerator 1
 op add _v0 _v0 375
-jump 670 equal phase-synthesizer 1
+jump 609 equal phase-synthesizer 1
 op add _v0 _v0 377
-jump 672 equal sublimate 1
+jump 611 equal sublimate 1
 op add _v0 _v0 379
-jump 674 equal reinforced-container 1
+jump 613 equal reinforced-container 1
 op add _v0 _v0 381
-jump 676 equal reinforced-vault 1
+jump 615 equal reinforced-vault 1
 op add _v0 _v0 383
-jump 678 equal atmospheric-concentrator 1
+jump 617 equal atmospheric-concentrator 1
 op add _v0 _v0 385
-jump 680 equal unit-cargo-loader 1
+jump 619 equal unit-cargo-loader 1
 op add _v0 _v0 387
-jump 682 equal unit-cargo-unload-point 1
+jump 621 equal unit-cargo-unload-point 1
 op add _v0 _v0 389
-jump 684 equal chemical-combustion-chamber 1
+jump 623 equal chemical-combustion-chamber 1
 op add _v0 _v0 391
-jump 686 equal pyrolysis-generator 1
+jump 625 equal pyrolysis-generator 1
 op add _v0 _v0 393
-jump 688 equal regen-projector 1
+jump 627 equal regen-projector 1
 op add _v0 _v0 395
-jump 690 equal titan 1
+jump 629 equal titan 1
 op add _v0 _v0 397
-jump 692 equal small-deconstructor 1
+jump 631 equal small-deconstructor 1
 op add _v0 _v0 399
 print _v0
 printflush message1
@@ -698,259 +637,319 @@ op div _v2 _v2 2
 lookup block _v2 _v2
 sensor _v2 _v2 @name
 read _v2 @this _v2
-jump 710 equal _v2 1
+jump 649 equal _v2 1
 op mul _v2 2 _v0
-jump 710 greaterThan _v1 399
+jump 649 greaterThan _v1 399
 op sub _v3 _v1 1
 op div _v3 _v3 2
 lookup block _v3 _v3
 sensor _v3 _v3 @name
 write 1 @this _v3
 op add _v1 _v1 _v2
-jump 703 lessThanEq _v1 399
+jump 642 lessThanEq _v1 399
 op add _v0 _v0 2
 op mul _v1 _v0 _v0
-jump 695 lessThanEq _v1 399
-jump 301 equal kiln 1
+jump 634 lessThanEq _v1 399
+jump 240 equal kiln 1
 set _v0 26
-jump 304 equal plastanium-compressor 1
+jump 243 equal plastanium-compressor 1
 set _v0 37
-jump 306 equal phase-weaver 1
+jump 245 equal phase-weaver 1
 set _v0 50
-jump 308 equal cryofluid-mixer 1
+jump 247 equal cryofluid-mixer 1
 set _v0 65
-jump 310 equal pyratite-mixer 1
+jump 249 equal pyratite-mixer 1
 set _v0 82
-jump 312 equal blast-mixer 1
+jump 251 equal blast-mixer 1
 set _v0 101
-jump 314 equal melter 1
+jump 253 equal melter 1
 set _v0 122
-jump 316 equal separator 1
+jump 255 equal separator 1
 set _v0 145
-jump 318 equal disassembler 1
+jump 257 equal disassembler 1
 set _v0 170
-jump 320 equal spore-press 1
+jump 259 equal spore-press 1
 set _v0 197
-jump 322 equal pulverizer 1
+jump 261 equal pulverizer 1
 set _v0 226
-jump 324 equal coal-centrifuge 1
+jump 263 equal coal-centrifuge 1
 set _v0 257
-jump 326 equal incinerator 1
+jump 265 equal incinerator 1
 set _v0 290
-jump 328 equal copper-wall 1
+jump 267 equal copper-wall 1
 set _v0 325
-jump 330 equal copper-wall-large 1
+jump 269 equal copper-wall-large 1
 set _v0 362
-jump 332 equal titanium-wall 1
+jump 271 equal titanium-wall 1
 set _v0 401
-jump 334 equal titanium-wall-large 1
+jump 273 equal titanium-wall-large 1
 set _v0 442
-jump 336 equal plastanium-wall 1
+jump 275 equal plastanium-wall 1
 set _v0 485
-jump 338 equal plastanium-wall-large 1
+jump 277 equal plastanium-wall-large 1
 set _v0 530
-jump 340 equal thorium-wall 1
+jump 279 equal thorium-wall 1
 set _v0 577
-jump 342 equal thorium-wall-large 1
+jump 281 equal thorium-wall-large 1
 set _v0 626
-jump 344 equal phase-wall 1
+jump 283 equal phase-wall 1
 set _v0 677
-jump 346 equal phase-wall-large 1
+jump 285 equal phase-wall-large 1
 set _v0 730
-jump 348 equal surge-wall 1
+jump 287 equal surge-wall 1
 set _v0 785
-jump 350 equal surge-wall-large 1
+jump 289 equal surge-wall-large 1
 set _v0 842
-jump 352 equal door 1
+jump 291 equal door 1
 set _v0 901
-jump 354 equal door-large 1
+jump 293 equal door-large 1
 set _v0 962
-jump 356 equal scrap-wall 1
+jump 295 equal scrap-wall 1
 set _v0 1025
-jump 358 equal scrap-wall-large 1
+jump 297 equal scrap-wall-large 1
 set _v0 1090
-jump 360 equal scrap-wall-huge 1
+jump 299 equal scrap-wall-huge 1
 set _v0 1157
-jump 362 equal scrap-wall-gigantic 1
+jump 301 equal scrap-wall-gigantic 1
 set _v0 1226
-jump 364 equal mender 1
+jump 303 equal mender 1
 set _v0 1297
-jump 366 equal mend-projector 1
+jump 305 equal mend-projector 1
 set _v0 1370
-jump 368 equal overdrive-projector 1
+jump 307 equal overdrive-projector 1
 set _v0 1445
-jump 370 equal overdrive-dome 1
+jump 309 equal overdrive-dome 1
 set _v0 1522
-jump 372 equal force-projector 1
+jump 311 equal force-projector 1
 set _v0 1601
-jump 374 equal shock-mine 1
+jump 313 equal shock-mine 1
 set _v0 1682
-jump 376 equal conveyor 1
+jump 315 equal conveyor 1
 set _v0 1765
-jump 378 equal titanium-conveyor 1
+jump 317 equal titanium-conveyor 1
 set _v0 1850
-jump 380 equal plastanium-conveyor 1
+jump 319 equal plastanium-conveyor 1
 set _v0 1937
-jump 382 equal armored-conveyor 1
+jump 321 equal armored-conveyor 1
 set _v0 2026
-jump 384 equal junction 1
+jump 323 equal junction 1
 set _v0 2117
-jump 386 equal bridge-conveyor 1
+jump 325 equal bridge-conveyor 1
 set _v0 2210
-jump 388 equal phase-conveyor 1
+jump 327 equal phase-conveyor 1
 set _v0 2305
-jump 390 equal sorter 1
+jump 329 equal sorter 1
 set _v0 2402
-jump 392 equal inverted-sorter 1
+jump 331 equal inverted-sorter 1
 set _v0 2501
-jump 394 equal router 1
+jump 333 equal router 1
 set _v0 2602
-jump 396 equal distributor 1
+jump 335 equal distributor 1
 set _v0 2705
-jump 398 equal overflow-gate 1
+jump 337 equal overflow-gate 1
 set _v0 2810
-jump 400 equal underflow-gate 1
+jump 339 equal underflow-gate 1
 set _v0 2917
-jump 402 equal mass-driver 1
+jump 341 equal mass-driver 1
 set _v0 3026
-jump 404 equal duct 1
+jump 343 equal duct 1
 set _v0 3137
-jump 406 equal duct-router 1
+jump 345 equal duct-router 1
 set _v0 3250
-jump 408 equal duct-bridge 1
+jump 347 equal duct-bridge 1
 set _v0 3365
-jump 410 equal mechanical-pump 1
+jump 349 equal mechanical-pump 1
 set _v0 3482
-jump 412 equal rotary-pump 1
+jump 351 equal rotary-pump 1
 set _v0 3601
-jump 414 equal conduit 1
+jump 353 equal conduit 1
 set _v0 3722
-jump 416 equal pulse-conduit 1
+jump 355 equal pulse-conduit 1
 set _v0 3845
-jump 418 equal plated-conduit 1
+jump 357 equal plated-conduit 1
 set _v0 3970
-jump 420 equal liquid-router 1
+jump 359 equal liquid-router 1
 set _v0 4097
-jump 422 equal liquid-tank 1
+jump 361 equal liquid-tank 1
 set _v0 4226
-jump 424 equal liquid-junction 1
+jump 363 equal liquid-junction 1
 set _v0 4357
-jump 426 equal bridge-conduit 1
+jump 365 equal bridge-conduit 1
 set _v0 4490
-jump 428 equal phase-conduit 1
+jump 367 equal phase-conduit 1
 set _v0 4625
-jump 430 equal power-node 1
+jump 369 equal power-node 1
 set _v0 4762
-jump 432 equal power-node-large 1
+jump 371 equal power-node-large 1
 set _v0 4901
-jump 434 equal surge-tower 1
+jump 373 equal surge-tower 1
 set _v0 5042
-jump 436 equal diode 1
+jump 375 equal diode 1
 set _v0 5185
-jump 438 equal battery 1
+jump 377 equal battery 1
 set _v0 5330
-jump 440 equal battery-large 1
+jump 379 equal battery-large 1
 set _v0 5477
-jump 442 equal combustion-generator 1
+jump 381 equal combustion-generator 1
 set _v0 5626
-jump 444 equal thermal-generator 1
+jump 383 equal thermal-generator 1
 set _v0 5777
-jump 446 equal steam-generator 1
+jump 385 equal steam-generator 1
 set _v0 5930
-jump 448 equal differential-generator 1
+jump 387 equal differential-generator 1
 set _v0 6085
-jump 450 equal rtg-generator 1
+jump 389 equal rtg-generator 1
 set _v0 6242
-jump 452 equal solar-panel 1
+jump 391 equal solar-panel 1
 set _v0 6401
-jump 454 equal solar-panel-large 1
+jump 393 equal solar-panel-large 1
 set _v0 6562
-jump 456 equal thorium-reactor 1
+jump 395 equal thorium-reactor 1
 set _v0 6725
-jump 458 equal impact-reactor 1
+jump 397 equal impact-reactor 1
 set _v0 6890
-jump 460 equal mechanical-drill 1
+jump 399 equal mechanical-drill 1
 set _v0 7057
-jump 462 equal pneumatic-drill 1
+jump 401 equal pneumatic-drill 1
 set _v0 7226
-jump 464 equal laser-drill 1
+jump 403 equal laser-drill 1
 set _v0 7397
-jump 466 equal blast-drill 1
+jump 405 equal blast-drill 1
 set _v0 7570
-jump 468 equal water-extractor 1
+jump 407 equal water-extractor 1
 set _v0 7745
-jump 470 equal cultivator 1
+jump 409 equal cultivator 1
 set _v0 7922
-jump 472 equal oil-extractor 1
+jump 411 equal oil-extractor 1
 set _v0 8101
-jump 474 equal core-shard 1
+jump 413 equal core-shard 1
 set _v0 8282
-jump 476 equal core-foundation 1
+jump 415 equal core-foundation 1
 set _v0 8465
-jump 478 equal core-nucleus 1
+jump 417 equal core-nucleus 1
 set _v0 8650
-jump 480 equal vault 1
+jump 419 equal vault 1
 set _v0 8837
-jump 482 equal container 1
+jump 421 equal container 1
 set _v0 9026
-jump 484 equal unloader 1
+jump 423 equal unloader 1
 set _v0 9217
-jump 486 equal duo 1
+jump 425 equal duo 1
 set _v0 9410
-jump 488 equal scatter 1
+jump 427 equal scatter 1
 set _v0 9605
-jump 490 equal scorch 1
+jump 429 equal scorch 1
 set _v0 9802
-jump 492 equal hail 1
+jump 431 equal hail 1
 set _v0 10001
-jump 494 equal wave 1
+jump 433 equal wave 1
 set _v0 10202
-jump 496 equal lancer 1
+jump 435 equal lancer 1
 set _v0 10405
-jump 498 equal arc 1
+jump 437 equal arc 1
 set _v0 10610
-jump 500 equal parallax 1
+jump 439 equal parallax 1
 set _v0 10817
-jump 502 equal swarmer 1
+jump 441 equal swarmer 1
 set _v0 11026
-jump 504 equal salvo 1
+jump 443 equal salvo 1
 set _v0 11237
-jump 506 equal segment 1
+jump 445 equal segment 1
 set _v0 11450
-jump 508 equal tsunami 1
+jump 447 equal tsunami 1
 set _v0 11665
-jump 510 equal fuse 1
+jump 449 equal fuse 1
 set _v0 11882
-jump 512 equal ripple 1
+jump 451 equal ripple 1
 set _v0 12101
-jump 514 equal cyclone 1
+jump 453 equal cyclone 1
 set _v0 12322
-jump 516 equal foreshadow 1
+jump 455 equal foreshadow 1
 set _v0 12545
-jump 518 equal spectre 1
+jump 457 equal spectre 1
 set _v0 12770
-jump 520 equal meltdown 1
+jump 459 equal meltdown 1
 set _v0 12997
-jump 522 equal command-center 1
+jump 461 equal command-center 1
 set _v0 13226
-jump 524 equal ground-factory 1
+jump 463 equal ground-factory 1
 set _v0 13457
-jump 526 equal air-factory 1
+jump 465 equal air-factory 1
 set _v0 13690
-jump 528 equal naval-factory 1
+jump 467 equal naval-factory 1
 set _v0 13925
-jump 530 equal additive-reconstructor 1
+jump 469 equal additive-reconstructor 1
 set _v0 14162
-jump 532 equal multiplicative-reconstructor 1
+jump 471 equal multiplicative-reconstructor 1
 set _v0 14401
-jump 534 equal exponential-reconstructor 1
+jump 473 equal exponential-reconstructor 1
 set _v0 14642
-jump 536 equal tetrative-reconstructor 1
+jump 475 equal tetrative-reconstructor 1
 set _v0 14885
-jump 538 equal repair-point 1
+jump 477 equal repair-point 1
 set _v0 15130
-jump 540 equal repair-turret 1
+jump 479 equal repair-turret 1
 set _v0 15377
-jump 542 equal payload-conveyor 1
+jump 481 equal payload-conveyor 1
 set _v0 15626
-jump 542 always
+jump 483 equal payload-router 1
+set _v0 15877
+jump 485 equal power-source 1
+set _v0 16130
+jump 487 equal power-void 1
+set _v0 16385
+jump 489 equal item-source 1
+set _v0 16642
+jump 491 equal item-void 1
+set _v0 16901
+jump 493 equal liquid-source 1
+set _v0 17162
+jump 495 equal liquid-void 1
+set _v0 17425
+jump 497 equal payload-void 1
+set _v0 17690
+jump 499 equal payload-source 1
+set _v0 17957
+jump 501 equal illuminator 1
+set _v0 18226
+jump 503 equal launch-pad 1
+set _v0 18497
+jump 505 equal interplanetary-accelerator 1
+set _v0 18770
+jump 507 equal message 1
+set _v0 19045
+jump 509 equal switch 1
+set _v0 19322
+jump 511 equal micro-processor 1
+set _v0 19601
+jump 513 equal logic-processor 1
+set _v0 19882
+jump 515 equal hyper-processor 1
+set _v0 20165
+jump 517 equal memory-cell 1
+set _v0 20450
+jump 519 equal memory-bank 1
+set _v0 20737
+jump 521 equal logic-display 1
+set _v0 21026
+jump 523 equal large-logic-display 1
+set _v0 21317
+jump 525 equal liquid-container 1
+set _v0 21610
+jump 527 equal deconstructor 1
+set _v0 21905
+jump 529 equal constructor 1
+set _v0 22202
+jump 531 equal thruster 1
+set _v0 22501
+jump 533 equal large-constructor 1
+set _v0 22802
+jump 535 equal payload-loader 1
+set _v0 23105
+jump 537 equal payload-unloader 1
+set _v0 23410
+jump 539 equal silicon-arc-furnace 1
+set _v0 23717
+jump 541 equal cliff-crusher 1
+set _v0 24026
+jump 541 always

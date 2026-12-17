@@ -410,6 +410,31 @@ def test_constant_content_folds_to_the_keyed_variable() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("line", "folded"),
+    [
+        ("op div _v1 8 2", ["print 4"]),
+        ("op div _v1 7 2", ["op div _v1 7 2", "print _v1"]),
+        ("op div _v1 7 0", ["op div _v1 7 0", "print _v1"]),
+        ("op idiv _v1 7 2", ["print 3"]),
+    ],
+)
+def test_a_division_of_constants_folds_to_an_integer_only(
+    line: str, folded: list[str]
+) -> None:
+    # 7 / 2 is a fraction and 7 / 0 is null: neither becomes a literal
+    # (CODEGEN.md G10, OPTIMIZE.md §2).
+    assert _folded([line, "print _v1"], frozenset()) == folded
+
+
+def test_a_constant_quotient_reaches_the_lookup_after_it() -> None:
+    # The index of an odd-only sieve's copied first pass (issue #41).
+    assert _folded(
+        ["op div _v1 2 2", "lookup block _v1 _v1", "sensor _v1 _v1 @name", "print _v1"],
+        frozenset(),
+    ) == ['print "multi-press"']
+
+
 def test_constant_content_keeps_what_it_cannot_fold() -> None:
     declared = frozenset({"graphite-press", "multi-press", "_t0_1"})
     # Past the table, lookup gives null: left as it is.
