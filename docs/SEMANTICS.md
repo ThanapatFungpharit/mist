@@ -304,6 +304,7 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 - If the promise is broken, anything may happen: the access may read `null` or another variable, write over another element, do nothing, or stop the program. Nothing warns of it.
 - An access outside keeps its test even when an `unsafe` one to the same element ran before it: the promise is never taken as a proof.
 - It changes nothing else. Types, borrows, moves, definite assignment and constant indices are checked as everywhere, and a constant index out of range is still an error. The overflow check of the stack (CALLS.md §6) stays too.
+- `mist --unsafe` (`CompileOptions.unsafe`) compiles the whole program as if it were inside an `unsafe` block. Unlike a block, it covers the bodies of functions too, and the programs of helper processors (CALLS.md C8). Without the flag, the source alone says what is unsafe.
 
 **Decision S16: `public` has no effect** until there are modules (DOCS §11.4). It is accepted and recorded.
 
@@ -334,7 +335,7 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S16 | `public`                    | Accepted, no effect until modules exist |
 | S17 | Iterated arrays             | `for x in a` reads `a` in place, without a copy; changing `a` in the loop is an error |
 | S18 | Math functions              | `min`, `max`, `angle`, `hypot`, `abs`, `floor`, `ceil`, `sqrt`, trigonometry in degrees, `log`, `log10`, `rand` |
-| S20 | `unsafe` blocks             | Indices written in one aren't tested at run time; a broken promise may do anything; every other rule holds |
+| S20 | `unsafe` blocks             | Indices written in one aren't tested at run time; a broken promise may do anything; every other rule holds; `--unsafe` covers the whole program |
 
 Not decisions, because DOCS.md specifies them:
 

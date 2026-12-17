@@ -94,7 +94,7 @@ Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confir
 - [x] Arrays that never change as constant strings, read and bounds-checked in two instructions (STORAGE.md M8).
 - [x] Small arrays updated through a jump table (STORAGE.md M9).
 - [x] Jump tables that check the bounds too, at single accesses to larger arrays (STORAGE.md M10).
-- [x] Bounds checks proven one side at a time (OPTIMIZE.md O20), and left out in `unsafe` blocks (SEMANTICS.md S20).
+- [x] Bounds checks proven one side at a time (OPTIMIZE.md O20), and left out in `unsafe` blocks, or everywhere with `--unsafe` (SEMANTICS.md S20).
 - [x] Strip-mine loops over spanned and packed arrays, entered by any number of edges (STORAGE.md §5.6).
 - [x] Keyed elements at a constant index as the variable itself (STORAGE.md §5.3).
 - [x] Keyed accesses whose key the MLOG rewrites find constant (`lookup`, `sensor @name`, `read`/`write @this`) folded to the variable itself (CODEGEN.md G10).

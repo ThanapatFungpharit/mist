@@ -69,6 +69,12 @@ def main(argv: list[str] | None = None) -> int:
         "the program, and unroll no loops (DOCS §8.1)",
     )
     parser.add_argument(
+        "--unsafe",
+        action="store_true",
+        help="compile the whole program as if inside an unsafe block: no array "
+        "index is checked at run time (SEMANTICS.md S20)",
+    )
+    parser.add_argument(
         "--report", action="store_true", help="print the size report to stderr"
     )
     parser.add_argument(
@@ -98,6 +104,7 @@ def main(argv: list[str] | None = None) -> int:
         tables=args.tables,
         declare_unreached=args.declare_unreached,
         speed=not args.no_speed_trades,
+        unsafe=args.unsafe,
         **({"version": args.version} if args.version else {}),
     )
     # A name for each kind of error: compiled by mypyc, one ``e`` would have

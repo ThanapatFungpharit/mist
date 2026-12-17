@@ -104,7 +104,7 @@ ubind @poly as u {
 
 MLOG has neither. Mist chooses where each array lives (plain variables, `@counter` jump tables, memory cells or banks, packed bits) by estimating which choice runs fastest. Recursive functions work even without a memory block: if no bank is linked, the stack lives in processor variables.
 
-An index that can't be proven in range is tested, and the program stops when it is wrong. Where you know better and the steps matter, `unsafe { a[i] }` leaves the test out.
+An index that can't be proven in range is tested, and the program stops when it is wrong. Where you know better and the steps matter, `unsafe { a[i] }` leaves the test out, and the `--unsafe` flag leaves out every one.
 
 ### 🔬 Checked against an emulator
 
@@ -169,6 +169,7 @@ Copy the MLOG, open a processor in the game, use **Import from clipboard**, and 
 | `--stack bank1` | keep the recursion stack in a memory bank |
 | `--report` | print the size report: lines per function, inlining, storage |
 | `--no-speed-trades` | don't grow the code to save steps |
+| `--unsafe` | check no array index at run time, as if the whole program were in an `unsafe` block |
 
 `uv run mist --help` lists the rest.
 

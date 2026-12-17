@@ -258,7 +258,7 @@ class _Body:
 
 
 class _Lowerer:
-    def __init__(self, analysis: Analysis):
+    def __init__(self, analysis: Analysis, unsafe: bool = False):
         self.analysis = analysis
         self.b = _Body()
         self.arrays: dict[tuple[Binding, tuple[str, ...]], Array] = {}
@@ -267,8 +267,9 @@ class _Lowerer:
         self.sig: FunctionSig | None = None
         self.mut_params: list[Binding] = []
         self.leaf_memo: dict[Type, list[Leaf]] = {}
-        self.unsafe = False
-        """Whether what is lowered now is inside an ``unsafe`` block."""
+        self.unsafe = unsafe
+        """Whether what is lowered now is inside an ``unsafe`` block, or the
+        whole program counts as one (SEMANTICS.md S20)."""
 
     # Types and leaves.
 
@@ -1397,11 +1398,13 @@ _COMPOUND = {
 }
 
 
-def lower(analysis: Analysis) -> Program:
-    """Lower a checked program (``analysis.ok`` must be true) to IR."""
+def lower(analysis: Analysis, unsafe: bool = False) -> Program:
+    """Lower a checked program (``analysis.ok`` must be true) to IR. With
+    ``unsafe``, all of it counts as inside an ``unsafe`` block, function
+    bodies too (SEMANTICS.md S20)."""
     if not analysis.ok:
         raise ValueError("lowering needs a program without errors")
-    lowerer = _Lowerer(analysis)
+    lowerer = _Lowerer(analysis, unsafe)
     functions = {
         node.name: lowerer.function(node)
         for node in analysis.program.body
@@ -1441,8 +1444,8 @@ def mark_effects(program: Program) -> None:
                         changed = True
 
 
-def lower_source(source: str) -> Program:
-    """Parse, check and lower Mist source. Raise ``SourceErrors`` (a
+def lower_source(source: str, unsafe: bool = False) -> Program:
+    """Parse, check and lower Mist source, as ``lower`` does. Raise ``SourceErrors`` (a
     ``ValueError``) when the checker finds errors."""
     from mist.diagnostics import SourceErrors
     from mist.semantics import check_source
@@ -1450,4 +1453,4 @@ def lower_source(source: str) -> Program:
     analysis = check_source(source)
     if not analysis.ok:
         raise SourceErrors([(e.message, e.span) for e in analysis.errors])
-    return lower(analysis)
+    return lower(analysis, unsafe)

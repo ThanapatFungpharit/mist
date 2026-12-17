@@ -52,6 +52,9 @@ class CompileOptions:
     """Trade size for fewer executed instructions while the program fits
     (DOCS §8.1): inline every non-recursive function and unroll loops with
     a constant trip count. Without it, only size-neutral inlining (C2)."""
+    unsafe: bool = False
+    """Compile the whole program as if inside an ``unsafe`` block: no index is
+    checked at run time (SEMANTICS.md S20)."""
 
 
 SPEED_LEVELS: tuple[tuple[bool, int], ...] = (
@@ -230,7 +233,7 @@ def _parallel(
     tick estimate takes, then, while the program doesn't fit, the largest
     function left, each to the helper where it costs the fewest ticks. A
     helper that doesn't fit hands its largest function to another."""
-    base = lower_source(source)
+    base = lower_source(source, options.unsafe)
     optimize(base)
     helpers = allocation.helpers(base.links)
     taken = {*options.memory, *([options.stack] if options.stack else [])}
@@ -327,7 +330,7 @@ def _planned(
     remotes: dict[str, Remote] | None = None,
     split: int = 0,
 ) -> Program:
-    program = lower_source(source)
+    program = lower_source(source, options.unsafe)
     optimize(program)
     if remotes:
         call_remotely(program, remotes)
@@ -344,7 +347,7 @@ def _helper(
     level: Level,
     split: int,
 ) -> Program:
-    program = lower_source(source)
+    program = lower_source(source, options.unsafe)
     optimize(program)
     return _prepared(helper(program, functions), options, *level, split)
 
