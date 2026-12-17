@@ -615,15 +615,17 @@ def test_a_call_returns_past_a_jump() -> None:
     assert "".join(emulated(program, text).printed) == "040124"
 
 
-def test_a_parameter_that_still_holds_its_argument_is_not_set_again() -> None:
-    """``k = 2`` for three calls in a row is set once: ``f`` writes ``k``
-    nowhere (CODEGEN.md G10). Tail duplication, which could copy ``f`` into
-    each call with ``k`` known, is left out."""
+def test_a_parameter_that_always_holds_one_constant_is_never_set() -> None:
+    """``k = 2`` for every call: ``f`` writes ``k`` nowhere, so it reads 2
+    itself, and ``k`` is set nowhere (copy propagation past jumps, CODEGEN.md
+    G10). Tail duplication, which could copy ``f`` into each call with ``k``
+    known, is left out."""
     program = planned(
         CALLED + "let n = 3 + @tick; f(2, n); f(2, n + 1); f(2, 7); print(n);"
     )
     text = _generate(program, False, False, post_duplicate=False).text
-    assert len(re.findall(r"^set _v\d+ 2$", text, re.MULTILINE)) == 1
+    assert re.findall(r"^set _v\d+ 2$", text, re.MULTILINE) == []
+    assert re.search(r"^jump \d+ lessThan _v\d+ 2$", text, re.MULTILINE)
     assert "".join(emulated(program, text).printed) == "0405074"
 
 

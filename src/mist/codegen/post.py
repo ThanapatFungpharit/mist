@@ -638,6 +638,72 @@ def _copy_propagation(view: _View) -> bool:
     return changed
 
 
+def _global_copies(view: _View) -> bool:
+    """Copy propagation past jumps: where every line that writes ``t``, a
+    temporary, is the same ``set t x``, a read of ``t`` reads ``x`` when every
+    path to it runs one of them and none writes ``x`` after it and before the
+    read. Tail duplication makes several of a ``set``. Paths follow the
+    lines' control flow, which takes in every line where it can't tell
+    (CODEGEN.md G10). One variable at a time: the reads it changes are
+    another's to check again."""
+    lines = view.lines
+    succ = view.all_successors()
+    writers: dict[str, list[int]] = {}
+    reads: dict[str, list[int]] = {}
+    for n, line in enumerate(lines):
+        for w in line.written:
+            writers.setdefault(w, []).append(n)
+        for u in line.uses:
+            reads.setdefault(u, []).append(n)
+
+    def reach(starts: list[int], stop: set[int]) -> set[int]:
+        seen: set[int] = set()
+        todo = [s for s in starts if s not in stop]
+        while todo:
+            m = todo.pop()
+            if m in seen:
+                continue
+            seen.add(m)
+            todo += [s for s in succ[m] if s not in stop and s not in seen]
+        return seen
+
+    for t, defs in writers.items():
+        if not _TEMP.fullmatch(t) or not reads.get(t):
+            continue
+        first = lines[defs[0]]
+        x = first.toks[2] if first.kind == "set" else ""
+        if (
+            not (_constant(x) or _is_var(x))
+            or x == t
+            or any(
+                lines[n].kind != "set"
+                or lines[n].is_set_label
+                or lines[n].dest != t
+                or lines[n].toks[2] != x
+                for n in defs
+            )
+        ):
+            continue
+        stop = set(defs)
+        used = set(reads[t])
+        if used & reach([0], stop):
+            continue  # a read no ``set`` comes before
+        if _is_var(x):
+            after = reach([s for n in defs for s in succ[n]], stop)
+            spoilt = [m for m in after if x in lines[m].written]
+            if used & reach([s for m in spoilt for s in succ[m]], stop):
+                continue
+        changed = False
+        for m in sorted(used):
+            new = _replace(lines[m], {t: x})
+            if new is not None:
+                view.replace(m, new)
+                changed = True
+        if changed:
+            return True
+    return False
+
+
 def _dead(view: _View) -> bool:
     items = view.items
     out = view.live_out()
@@ -855,9 +921,13 @@ def _selects(view: _View) -> bool:
         reads = {line.toks[3], line.toks[4], *a.values(), *b.values()}
         if len(dests) > 1 and reads & set(dests):
             continue
+        # Where both ways give a variable the same value, it is a ``set``,
+        # which the cleanup can then copy through.
         new: list[Item] = [
             Raw(
-                ["select", x, line.toks[2], line.toks[3], line.toks[4]]
+                ["set", x, a.get(x, x)]
+                if a.get(x, x) == b.get(x, x)
+                else ["select", x, line.toks[2], line.toks[3], line.toks[4]]
                 + [a.get(x, x), b.get(x, x)]
             )
             for x in dests
@@ -1098,13 +1168,20 @@ differently, OPTIMIZE.md §2.)"""
 
 def _constant_ops(view: _View) -> bool:
     """``op add x 2 3`` becomes ``set x 5`` when the result is an integer
-    of at most 2^53, which reads back exactly."""
+    of at most 2^53, which reads back exactly; ``select x c a b y y``
+    becomes ``set x y``."""
     from mist.ir.interp import evaluate
     from mist.ir.nodes import OpKind
 
     changed = False
     for n, line in enumerate(view.lines):
         if type(line.i) in _JUMP_TYPES:
+            continue
+        if line.kind == "select" and line.dest is not None and len(line.toks) == 7:
+            # The same value both ways (G17), once copies are read through.
+            if line.toks[5] == line.toks[6]:
+                view.replace(n, Raw(["set", line.dest, line.toks[5]]))
+                changed = True
             continue
         if line.kind != "op" or line.toks[1] not in _FOLDABLE or line.dest is None:
             continue
@@ -2230,6 +2307,7 @@ def _cleanup(
             or run(_builtin_reads)
             or run(_merge_prints, use_format)
             or run(_merge_waits)
+            or run(_global_copies)
         ):
             continue
         break
