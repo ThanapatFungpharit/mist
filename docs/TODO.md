@@ -134,6 +134,8 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [x] A frequency estimate that knows branches and constant trip counts, for tail duplication's beam search, the loop layout and the report (CODEGEN.md G11).
 - [x] Line weights that conserve flow through branches, rotated loop tests, jumps past settled branches and tail duplication, checked as invariants (CODEGEN.md G11).
 - [x] Calls that return past a `jump … always` at their return address, and parameters not set again to a value they still hold after a call that doesn't write them (CODEGEN.md G10).
+- [x] A branch over a `jump … always` turned around only once tail duplication is done, so the jump may still take a copy that folds (CODEGEN.md G10).
+- [x] Divisions of two constants folded on the MLOG lines when the quotient is an integer (CODEGEN.md G10).
 - [ ] A frequency estimate on the MLOG lines themselves: branch probabilities carried through the line rewrites (constant jumps, jump threading, unreachable and dead lines), so they keep the flow too, and a copy's fall-through known exactly (CODEGEN.md G11).
 - [ ] Better branch chances than even for branches that don't leave a loop: an oracle with exact trip counts gained nothing, so these, not trip counts, are what the estimate lacks (CODEGEN.md G11).
 - [x] `select` for jumps that only choose what variables hold (CODEGEN.md G17).
