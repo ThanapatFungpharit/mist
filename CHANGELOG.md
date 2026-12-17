@@ -4,6 +4,10 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- `unsafe { … }` blocks, in which array indices aren't checked at run time (GRAMMAR.md D18, SEMANTICS.md S20). **Breaking:** `unsafe` is now a keyword.
+
 ### Changed
 
 - **Breaking:** built-ins whose names misled or didn't follow one style are renamed; an old name is an error that gives the new one (MINDUSTRY.md W8, SEMANTICS.md S13, S18).

@@ -774,6 +774,12 @@ Important checks include:
 - Numeric range analysis.
 - Dynamic-key validity.
 
+An array index that can't be proven in range is tested at run time, and the program stops when it is out of range. Where the programmer knows better and the steps matter, an `unsafe` block leaves the tests out (SEMANTICS.md S20):
+
+```mist
+let x = unsafe { a[i] };
+```
+
 ### 9.1 Compiler verification
 
 Lean proofs are a possible future direction.

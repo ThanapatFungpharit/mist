@@ -139,6 +139,12 @@ def gvn(f: Function) -> bool:
                 continue
             k = key(i)
             first = None if k is None else (table.get(k) or find(k, dom.idom[b]))
+            if isinstance(i, Elem) and i.unsafe and first is None:
+                # One ``unsafe`` access may stand for another, or a checked
+                # one for it, but none for a checked one, which keeps its
+                # check (SEMANTICS.md S20).
+                k = ("unsafe", k)
+                first = table.get(k) or find(k, dom.idom[b])
             if first is None:
                 if k is not None:
                     table[k] = i

@@ -112,6 +112,7 @@ Optimizations such as load/store elimination (TODO §6) need to know when two ac
 - After truncation, each index must be in `0 ≤ i < N` for its dimension.
 - **Constant indices are checked by the checker** (SEMANTICS §3.7). An out-of-range constant index never reaches the IR.
 - **Other indices get a run-time check** where needed. If range analysis (§7) can't prove the index is in range, lowering to MLOG inserts a test before the access that executes `stop` when it fails. An `elem` that range analysis proves in range is marked **unchecked** (printed `elem a[i] unchecked`) and gets no test. This matches the stack-overflow rule in DOCS §7.3: the failure is visible instead of reading or writing some other variable or memory slot. The check is attached to `elem`, so it runs once even when the element is both read and written.
+- **An `elem` from an `unsafe` block** (SEMANTICS.md S20) is unchecked from the start and printed `elem a[i] unsafe`: nothing was proven about its index, so no pass may conclude anything from it, and it never replaces a checked `elem` of the same element. Range analysis turns it into an ordinary unchecked one where it proves the index. A `copy_array` carries the same mark for its leading indices.
 - `for x in arr` and other compiler-generated indices carry a range that proves them in bounds, so they never need the check.
 
 ### 4.3 Whole-array operations

@@ -141,7 +141,11 @@ class _Moves:
             if isinstance(i, Elem) and i.array is src:
                 i.array = dst
                 i.indices = [*c.dest_indices, *i.indices]
-                i.checked = i.checked or prefix_checked
+                # Unchecked only if neither part needs a check (S20).
+                i.unsafe = (i.unsafe or (c.unsafe and prefix_checked)) and not (
+                    i.checked or (prefix_checked and not c.unsafe)
+                )
+                i.checked = not i.unsafe and (i.checked or prefix_checked)
         del b.instrs[n]
         return True
 

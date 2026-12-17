@@ -1589,8 +1589,9 @@ def _rewrite(program: Program, table: dict[str, tuple[str, ...]]) -> None:
                     case Elem():
                         _rewrite_elem(i, em, table)
                     case CopyArray():
-                        em.checks(i.dest_indices, i.dest.dims)
-                        em.checks(i.src_indices, i.src.dims)
+                        if not i.unsafe:
+                            em.checks(i.dest_indices, i.dest.dims)
+                            em.checks(i.src_indices, i.src.dims)
                         out.append(i)
                     case _:
                         out.append(i)
