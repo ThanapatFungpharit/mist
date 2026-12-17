@@ -293,6 +293,18 @@ A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding comp
 - `let mut a: Unit;` with no value starts as `null`, and so counts as assigned for S10. An immutable `let a: Unit;` still needs exactly one assignment, and every other type still needs a value before use.
 - The `set a null` costs an instruction only when the optimizer can't prove the variable is assigned before it is read.
 
+**Decision S20: in an `unsafe` block, an index is promised to be in range.** Outside one, an index the compiler can't prove in range is tested before the access, and the program stops when it fails (IR.md §4.2). `unsafe { … }` leaves the tests out for the accesses written in the block:
+
+```mist
+let mut total = 0;
+for i in 0..n do { total += unsafe { prices[order[i]] }; }
+```
+
+- It covers every index in the text of the block: reads, writes, references, whole sub-arrays, and blocks inside it. It doesn't cover the body of a function the block calls, inlined or not.
+- If the promise is broken, anything may happen: the access may read `null` or another variable, write over another element, do nothing, or stop the program. Nothing warns of it.
+- An access outside keeps its test even when an `unsafe` one to the same element ran before it: the promise is never taken as a proof.
+- It changes nothing else. Types, borrows, moves, definite assignment and constant indices are checked as everywhere, and a constant index out of range is still an error. The overflow check of the stack (CALLS.md §6) stays too.
+
 **Decision S16: `public` has no effect** until there are modules (DOCS §11.4). It is accepted and recorded.
 
 **Side tables are keyed by node identity.** AST nodes are frozen dataclasses whose spans don't take part in equality, so two `Name("x")` nodes in different places compare and hash equal. Every table the checker produces, such as resolved names and expression types, is therefore keyed by node identity (`id(node)`), never by the node itself. IR lowering (TODO §5) reads these tables the same way.
@@ -322,6 +334,7 @@ A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding comp
 | S16 | `public`                    | Accepted, no effect until modules exist |
 | S17 | Iterated arrays             | `for x in a` reads `a` in place, without a copy; changing `a` in the loop is an error |
 | S18 | Math functions              | `min`, `max`, `angle`, `hypot`, `abs`, `floor`, `ceil`, `sqrt`, trigonometry in degrees, `log`, `log10`, `rand` |
+| S20 | `unsafe` blocks             | Indices written in one aren't tested at run time; a broken promise may do anything; every other rule holds |
 
 Not decisions, because DOCS.md specifies them:
 

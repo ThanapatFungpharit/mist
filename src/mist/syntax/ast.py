@@ -209,6 +209,9 @@ class Block(Expr):
     statements: tuple[Stmt, ...] = ()
     tail: Expr | None = None
     """The final expression without ``;``: the block's value."""
+    unsafe: bool = False
+    """Whether it is an ``unsafe`` block: the indices written in it aren't
+    checked at run time (SEMANTICS.md S20)."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -71,6 +71,7 @@ class TokenKind(StrEnum):
     STRUCT = "struct"
     THEN = "then"
     UBIND = "ubind"
+    UNSAFE = "unsafe"
     TRUE = "true"
     NULL = "null"
     UNTIL = "until"

@@ -726,14 +726,18 @@ class _Interpreter:
                     # which mypyc then checks, and ``1.0`` isn't one.
                     result = result == 1
                 frame.values[d] = result
-            case Elem(dest=d, array=a, indices=indices, checked=checked):
+            case Elem(dest=d, array=a, indices=indices):
                 key = []
                 for index, size in zip(indices, a.dims, strict=True):
                     i = math.trunc(_num(self.get(index, frame)))
                     if not 0 <= i < size:
                         # An unchecked elem was proven in range: reaching
-                        # here is a compiler bug, not a program stop.
-                        assert checked, f"unchecked elem out of range: {i}"
+                        # here is a compiler bug, not a program stop. In an
+                        # ``unsafe`` block it is the program's mistake, and
+                        # anything may follow (SEMANTICS.md S20).
+                        assert instr.checked or instr.unsafe, (
+                            f"unchecked elem out of range: {i}"
+                        )
                         raise Stopped
                     key.append(i)
                 frame.values[d] = ElemRef(self.storage(a, frame), tuple(key))

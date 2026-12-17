@@ -43,7 +43,7 @@ and       as        break     continue  do        else      enum
 export    false     for       func      if        in        inline
 let       link      match     mut       not       or        public
 remote    repeat    return    struct    then      true      ubind
-until     while
+unsafe    until     while
 ```
 
 Type names such as `number`, `bool`, `str`, `Item` and `Array` are **not** keywords. They are ordinary identifiers resolved during name resolution (TODO §4).
@@ -97,7 +97,7 @@ The lexer always takes the longest operator it can, so `**` is one token and `<=
 **Decision D5: mandatory semicolons, as in Rust.** Every statement ends with `;`, with two exceptions:
 
 1. **A block's final expression** has no `;`. It is the block's value. Adding `;` turns it into a statement, and the block's value becomes `()`.
-2. **An expression statement made of a block-like expression** needs no `;`. Block-like expressions are blocks, `if`, `match`, `while` and `for`. Without `;`, such a statement must have type `()`.
+2. **An expression statement made of a block-like expression** needs no `;`. Block-like expressions are blocks, `unsafe` blocks, `if`, `match`, `while`, `for` and `ubind`. Without `;`, such a statement must have type `()`.
 
 `repeat … until c` is **not** block-like, because it ends with the expression `c`. As a statement it needs `;`.
 
@@ -195,13 +195,16 @@ assign_op   = "=" | "+=" | "-=" | "*=" | "/=" | "%=" ;
 place       = expr ;   (* checked to be a place expression, below *)
 
 block_like_expr = block | if_expr | match_expr | while_expr | for_expr
-                | ubind_expr ;
+                | ubind_expr | unsafe_expr ;
+
+unsafe_expr = "unsafe" block ;
 
 ubind_expr = "ubind" expr "as" IDENT [ "release" ] block [ "else" block ] ;
 ```
 
 - **`ubind`** binds a unit to the processor for its block (MINDUSTRY.md W5). `release` is not a keyword: it means "release" only in that place. The block's value is `()`.
 
+- **Decision D18: `unsafe` blocks.** `unsafe { … }` is a block in which the indices written aren't checked at run time (SEMANTICS.md S20). It is an expression with the block's value, so `let x = unsafe { a[i] };` works. `unsafe` is a keyword, and goes before a block only: a function or a loop can't be `unsafe`, but its body can hold an `unsafe` block.
 - **Block value.** The optional trailing `expr` with no `;` is the block's value. Otherwise the block has type `()`. DOCS §2.1. When a block ends with a block-like expression and no `;`, that expression is the block's value.
 - **`let` without `=`** declares a binding with no value yet (DOCS §5.5, `let x: bool;`). Its type annotation is then required. Reading it before assigning it is an error (TODO §4).
 - **Assignment** is a statement, not an expression, so `a = b = c;` is a syntax error. The left side must be a **place**: a variable, a dereference `*e`, a field `e.f` or an index `e[i]`. DOCS §4.3 needs `*value = *value + 1;`.
@@ -462,6 +465,7 @@ for i in 0..4 do {
 | D15 | Array literals           | `[a, b, c]` and `[e; N]`, as in Rust |
 | D16 | Nesting depth            | At most 128 levels of expressions, blocks and types (§6.8) |
 | D17 | File attributes          | `#[name(key = number, …)]` at the top of the file only; `parallel` is the one known (§3) |
+| D18 | `unsafe` blocks         | `unsafe { … }`: a block expression whose indices aren't checked at run time |
 
 Settled by the language owner:
 

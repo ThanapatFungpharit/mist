@@ -267,6 +267,8 @@ class _Lowerer:
         self.sig: FunctionSig | None = None
         self.mut_params: list[Binding] = []
         self.leaf_memo: dict[Type, list[Leaf]] = {}
+        self.unsafe = False
+        """Whether what is lowered now is inside an ``unsafe`` block."""
 
     # Types and leaves.
 
@@ -297,6 +299,10 @@ class _Lowerer:
         return block
 
     def emit(self, instr: Instr) -> None:
+        if self.unsafe and isinstance(instr, Elem):
+            instr.checked, instr.unsafe = False, True  # (SEMANTICS.md S20)
+        elif self.unsafe and isinstance(instr, CopyArray):
+            instr.unsafe = True
         if self.b.block is not None:
             self.b.block.instrs.append(instr)
 
@@ -879,12 +885,15 @@ class _Lowerer:
                 return [self.binary(expr)]
             case ast.Call():
                 return self.call(expr)
-            case ast.Block(statements=statements, tail=tail):
+            case ast.Block(statements=statements, tail=tail, unsafe=unsafe):
+                saved, self.unsafe = self.unsafe, self.unsafe or unsafe
                 for stmt in statements:
                     self.stmt(stmt)
-                if tail is None:
-                    return self.undef(self.type_of(expr))
-                return self.expr(tail)
+                items = (
+                    self.undef(self.type_of(expr)) if tail is None else self.expr(tail)
+                )
+                self.unsafe = saved
+                return items
             case ast.If():
                 return self.if_expr(expr)
             case ast.Match():

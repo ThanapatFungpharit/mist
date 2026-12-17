@@ -104,6 +104,8 @@ ubind @poly as u {
 
 MLOG has neither. Mist chooses where each array lives (plain variables, `@counter` jump tables, memory cells or banks, packed bits) by estimating which choice runs fastest. Recursive functions work even without a memory block: if no bank is linked, the stack lives in processor variables.
 
+An index that can't be proven in range is tested, and the program stops when it is wrong. Where you know better and the steps matter, `unsafe { a[i] }` leaves the test out.
+
 ### 🔬 Checked against an emulator
 
 The compiler ships with a reference interpreter and an MLOG emulator that follows the game's own `LExecutor`. More than 8,000 tests check that the optimized MLOG does exactly what the source program does, including every world action the program takes.
