@@ -1,4 +1,5 @@
-"""Compile each paired program with Mist and Mindcode, run both emulators.
+"""Compile each paired program with Mist, Mist ``--unsafe`` and Mindcode, run
+both emulators.
 
 Run: python research/mindcode-bench/run.py [filter] [--write]
 
@@ -53,6 +54,10 @@ class Row:
     mist: Run
     stack: Run | None
     """Mist with ``--stack bank1``, where Mindcode allocates its stack."""
+    unsafe: Run
+    """Mist with ``--unsafe``, so without bounds checks, as Mindcode is."""
+    unsafe_stack: Run | None
+    """Mist with ``--unsafe --stack bank1``."""
     speed: Run
     size: Run
     problems: tuple[str, ...]
@@ -71,6 +76,11 @@ class Row:
         """Mist's steps with the stack where Mindcode has it."""
         return (self.stack or self.mist).steps
 
+    @property
+    def unsafe_fair(self) -> int:
+        """Mist's steps with ``--unsafe`` and the stack where Mindcode has it."""
+        return (self.unsafe_stack or self.unsafe).steps
+
 
 def folder(name: str) -> Path:
     """``out`` for the first 17, which are in git; ``out/pairs`` for the rest."""
@@ -79,12 +89,13 @@ def folder(name: str) -> Path:
     return path
 
 
-def mist(name: str, src: str, stack: str | None = None) -> Run:
+def mist(name: str, src: str, stack: str | None = None, unsafe: bool = False) -> Run:
     text = MIST_PRE + src + MIST_POST
     out = folder(name)
     (out / f"{name}.mist").write_text(text)
-    program, output = compile_program(text, CompileOptions(stack=stack))
-    (out / f"{name}.mist{'-stack' if stack else ''}.mlog").write_text(output.text)
+    program, output = compile_program(text, CompileOptions(stack=stack, unsafe=unsafe))
+    kind = ("-unsafe" if unsafe else "") + ("-stack" if stack else "")
+    (out / f"{name}.mist{kind}.mlog").write_text(output.text)
     assert program.storage is not None
     e = Emulator(output.text, content=program.storage.content,
                  keeps_object=program.storage.keeps_object, builtins={"links": LINKS})
@@ -147,20 +158,23 @@ def measure(name: str) -> Row | str:
         row = mist(name, ms)
         uses_stack = STACK in mindcode_text(name, mc, "speed")
         stack = mist(name, ms, "bank1") if uses_stack else None
+        unsafe = mist(name, ms, unsafe=True)
+        unsafe_stack = mist(name, ms, "bank1", unsafe=True) if uses_stack else None
         speed = mindcode(name, mc, "speed", problems)
         size = mindcode(name, mc, "size", problems)
     except Exception as err:  # noqa: BLE001
         return f"{name}: {type(err).__name__}: {err}"
     # Mist's output counts as right only with a Mindcode goal that agrees.
-    if row.output not in (speed.output, size.output) or (
-        stack and stack.output != row.output
+    ours = [r for r in (row, stack, unsafe, unsafe_stack) if r]
+    if row.output not in (speed.output, size.output) or any(
+        r.output != row.output for r in ours
     ):
-        problems.append(f"outputs differ: {[r.output for r in (row, stack, speed, size) if r]}")
+        problems.append(f"outputs differ: {[r.output for r in (*ours, speed, size)]}")
     elif not row.output:
         problems.append("prints nothing")
     if speed.output != row.output != size.output:
         return f"{name}: {'; '.join(problems)}"
-    return Row(name, row, stack, speed, size, tuple(problems))
+    return Row(name, row, stack, unsafe, unsafe_stack, speed, size, tuple(problems))
 
 
 def geomean(ratios: Iterable[float]) -> float:
@@ -171,45 +185,62 @@ def geomean(ratios: Iterable[float]) -> float:
 def tables(rows: list[Row]) -> str:
     out = [
         "## Summary", "",
-        f"| Measure (geometric mean over {len(rows)}) | Mist ÷ Mindcode | with the stack in `bank1` |",
-        "|---|---:|---:|",
+        "Geometric means of the steps, as a share of Mindcode's. The last two columns "
+        "keep the recursion stack in `bank1`, as Mindcode does.", "",
+        f"| Steps over {len(rows)} programs | Mist | Mist `--unsafe` | Mist, `bank1` | Mist `--unsafe`, `bank1` |",
+        "|---|---:|---:|---:|---:|",
     ]
     against: list[tuple[str, Callable[[Row], int]]] = [  # 0: the goal prints the wrong output
-        ("Steps vs Mindcode speed", lambda r: r.speed.steps if r.right(r.speed) else 0),
-        ("Steps vs Mindcode size", lambda r: r.size.steps if r.right(r.size) else 0),
-        ("Steps vs the better goal of each program", lambda r: r.mindcode),
+        ("Mindcode speed", lambda r: r.speed.steps if r.right(r.speed) else 0),
+        ("Mindcode size", lambda r: r.size.steps if r.right(r.size) else 0),
+        ("the better goal of each program", lambda r: r.mindcode),
+    ]
+    ours: list[Callable[[Row], int]] = [
+        lambda r: r.mist.steps, lambda r: r.unsafe.steps,
+        lambda r: r.fair, lambda r: r.unsafe_fair,
     ]
     for title, other in against:
         some = [r for r in rows if other(r)]
-        plain = geomean(r.mist.steps / other(r) for r in some)
-        fair = geomean(r.fair / other(r) for r in some)
-        out.append(f"| {title} | {plain:.3f} | {fair:.3f} |")
+        means = [geomean(mine(r) / other(r) for r in some) for mine in ours]
+        out.append(f"| ÷ {title} | " + " | ".join(f"{m:.3f}" for m in means) + " |")
     out += [
-        "", "Steps against the better of Mindcode's goals, by category, with the stack in `bank1`:", "",
-        "| category | programs | Mist ÷ Mindcode | fewer | same | more |", "|---|---:|---:|---:|---:|---:|",
+        "", "Steps against the better of Mindcode's goals, by category, with the stack in `bank1`. "
+        "*Fewer / same / more* counts the programs where Mist runs that many steps against "
+        "Mindcode. The last column is what the checks cost: Mist `--unsafe` against Mist.", "",
+        "| category | programs | Mist ÷ Mindcode | fewer / same / more | unsafe ÷ Mindcode | fewer / same / more | unsafe ÷ Mist |",
+        "|---|---:|---:|---:|---:|---:|---:|",
     ]
-    names = [*dict.fromkeys(CATEGORY.values()), "all"]
-    for c in names:
+    for c in [*dict.fromkeys(CATEGORY.values()), "all"]:
         some = [r for r in rows if c in (CATEGORY[r.name], "all")]
         if some:
-            fewer = sum(r.fair < r.mindcode for r in some)
-            same = sum(r.fair == r.mindcode for r in some)
-            mean = geomean(r.fair / r.mindcode for r in some)
-            out.append(f"| {c} | {len(some)} | {mean:.3f} | {fewer} | {same} | {len(some) - fewer - same} |")
+            cells = [c, str(len(some))]
+            for mine in ours[2:]:
+                fewer = sum(mine(r) < r.mindcode for r in some)
+                same = sum(mine(r) == r.mindcode for r in some)
+                cells += [f"{geomean(mine(r) / r.mindcode for r in some):.3f}",
+                          f"{fewer} / {same} / {len(some) - fewer - same}"]
+            cells.append(f"{geomean(r.unsafe_fair / r.fair for r in some):.3f}")
+            out.append("| " + " | ".join(cells) + " |")
     out += [
         "", "## Every program", "",
-        "| program | what it does | mist lines | mist steps | mist+stack steps | mc speed lines | mc speed steps | mc size lines | mc size steps | Mist ÷ better goal |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "Steps in `bank1` are for programs that use a stack. The ratios are to the better "
+        "Mindcode goal, with the stack in `bank1`.", "",
+        "| program | what it does | mist lines | mist steps | in `bank1` | unsafe lines | unsafe steps | in `bank1` "
+        "| mc speed lines | mc speed steps | mc size lines | mc size steps | Mist ÷ mc | unsafe ÷ mc |",
+        "|---|---|" + "---:|" * 12,
     ]
     for r in rows:
         stack = r.stack.steps if r.stack else ""
+        unsafe_stack = r.unsafe_stack.steps if r.unsafe_stack else ""
         speed, size = (
             g.steps if r.right(g) else "wrong output" if g.output else "never ends"
             for g in (r.speed, r.size)
         )
         out.append(
             f"| {r.name} | {P[r.name][0]} | {r.mist.lines} | {r.mist.steps} | {stack} "
-            f"| {r.speed.lines} | {speed} | {r.size.lines} | {size} | {r.fair / r.mindcode:.3f} |"
+            f"| {r.unsafe.lines} | {r.unsafe.steps} | {unsafe_stack} "
+            f"| {r.speed.lines} | {speed} | {r.size.lines} | {size} "
+            f"| {r.fair / r.mindcode:.3f} | {r.unsafe_fair / r.mindcode:.3f} |"
         )
     return "\n".join(out) + "\n"
 
