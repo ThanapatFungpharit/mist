@@ -8,4 +8,4 @@ func score(x: number) -> number {
 let mut s = 0;
 for i in 0..@links * 10 do { s += score(i) + score(i + 1); }
 print(s);
-display.printflush();
+display.print_flush();

@@ -451,15 +451,17 @@ def scheduled_main(source: str) -> list[str]:
 def test_a_pure_call_passes_waits_and_prints_but_not_the_world() -> None:
     """Before inlining, a call to a function that can't stop moves past a
     wait and the prints of its result, which only fill the text buffer, but
-    not past `printflush`: if it ran forever, what was flushed would show."""
+    not past `print_flush`: if it ran forever, what was flushed would show."""
     source = chain(3).replace("let s = seed;", "link msg = message1; let s = seed;")
     order = scheduled_main(source)
     assert order.index("f1") < order.index(WAIT) and order.index("f2") < order.index(
         WAIT
     )
-    flushed = source.replace("print(f1(s + 1));", "msg.printflush(); print(f1(s + 1));")
+    flushed = source.replace(
+        "print(f1(s + 1));", "msg.print_flush(); print(f1(s + 1));"
+    )
     order = scheduled_main(flushed)
-    flush = order.index("Building.printflush")
+    flush = order.index("Building.print_flush")
     assert order.index(WAIT) < order.index("print") < flush
     assert order.index("f1") > flush and order.index("f2") > flush
 
@@ -475,7 +477,7 @@ def test_a_function_that_touches_the_world_stays() -> None:
         link msg = message1;
         func shown(x: number) -> number { print(x); x }
         func here(x: number) -> number { x + @thisx }
-        func flushed(x: number) -> number { msg.printflush(); x }
+        func flushed(x: number) -> number { msg.print_flush(); x }
         func pure(x: number) -> number { x * 2 }
         func outer(x: number) -> number { shown(x) }
         func takes(a: Array<number, 2>) -> number { a[0] }

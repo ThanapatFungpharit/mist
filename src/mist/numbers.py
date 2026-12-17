@@ -17,6 +17,7 @@ exponent.
 from __future__ import annotations
 
 import math
+import struct
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_EVEN, Context, Decimal
 from functools import lru_cache
 
@@ -24,6 +25,9 @@ type Number = int | float
 """A number that keeps its kind: an int stays an int, and prints as one.
 For mypy, ``float`` alone would do; mypyc stores a ``float`` as a C double,
 so an int passed as one becomes a float."""
+
+EQUAL_TOLERANCE = 1e-6
+"""MLOG's ``equal`` holds for numbers less than this apart (``LogicOp``)."""
 
 _LONG_MIN = -(2**63)
 _LONG_MAX = 2**63 - 1
@@ -106,6 +110,64 @@ def game_value(text: str) -> float | None:
         return mantissa * sign
     out = _parse_long(text, start, end)
     return None if out is None else float(out * sign)
+
+
+def packed_color(r: int, g: int, b: int, a: int) -> float:
+    """A color as MLOG holds it: the double whose low 32 bits are its
+    channels, 0 to 255 (Arc's ``Color.toDoubleBits``)."""
+    (x,) = struct.unpack(">d", struct.pack(">Q", r << 24 | g << 16 | b << 8 | a))
+    assert isinstance(x, float)
+    return x
+
+
+def _unsigned(digits: str, base: int) -> float | None:
+    """``LAssembler.parseHexOrBin``: 64 bits, read as a ``long``."""
+    digit = "01" if base == 2 else "0123456789abcdefABCDEF"
+    if not digits or any(c not in digit for c in digits):
+        return None
+    n = int(digits, base)
+    if n >= 2**64:
+        return None
+    return float(n - 2**64 if n >= 2**63 else n)
+
+
+def assembler_value(text: str) -> float | None:
+    """The number an MLOG operand reads as (``LAssembler.parseDouble``), or
+    ``None`` if it names a variable. Beyond ``game_value``: hexadecimal,
+    binary, colors and exponents. Not the named colors, ``%[red]``."""
+    if not text or text[0] not in "0123456789.-+%":
+        return None
+    sign = -1.0 if text[0] == "-" else 1.0
+    bare = text[1:] if text[0] in "+-" else text
+    if bare[:2] in ("0b", "0x"):
+        value = _unsigned(bare[2:], 2 if bare[1] == "b" else 16)
+        return None if value is None else value * sign
+    if text[0] == "%":
+        if text.startswith("%["):
+            raise ValueError(f"named colors aren't modelled: {text}")
+        if len(text) not in (7, 9):
+            return None
+        channels = []
+        for k in range(1, len(text), 2):
+            pair = _unsigned(text[k : k + 2], 16)
+            channels.append(0 if pair is None else int(pair))
+        return packed_color(*channels, *([255] if len(text) == 7 else []))
+    mantissa, e, power = text.replace("E", "e").partition("e")
+    if e:
+        if power[-1:] in ("f", "F", "."):
+            power = power[:-1]
+        exponent = _parse_long(power, 0, len(power))
+        # `1.e5` and `1.5fe5`: the marks after a number end all of it.
+        value = None if mantissa[-1:] in ("f", "F") else game_value(mantissa)
+        if exponent is None or value is None:
+            return None
+        scale = 0.0 if exponent < -400 else math.inf
+        if -400 <= exponent <= 308:
+            scale = float(f"1e{exponent}")
+        value *= scale
+    else:
+        value = game_value(text)
+    return value if value is None or math.isfinite(value) else 0.0
 
 
 def _plain(d: Decimal) -> str:

@@ -108,7 +108,7 @@ MATH = """
 let x = @tick;
 print(sin(x * 30)); print(cos(x * 90)); print(tan(x * 45)); print(sqrt(x * 16));
 print(floor(x + 0.5)); print(ceil(x + 0.5)); print(abs(0 - x)); print(min(x, 3));
-print(max(x, 3)); print(angle(0 - x, 0 - x)); print(len(x * 3, x * 4));
+print(max(x, 3)); print(angle(0 - x, 0 - x)); print(hypot(x * 3, x * 4));
 print(asin(x / 2)); print(acos(x / 2)); print(atan(x)); print(log(x)); print(log10(x * 100));
 print(sqrt(0 - x)); print(floor(2.5) + ceil(2.5) + abs(-3) + min(1, 2) + max(1, 2));
 """

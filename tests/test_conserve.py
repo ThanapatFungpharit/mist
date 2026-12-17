@@ -175,9 +175,12 @@ def check_emitted(
         loop_fills: bool,
         rotate: bool = True,
         post_duplicate: bool = True,
+        select: bool = False,
     ) -> Output:
         program.append(p)
-        return real_generate(p, declare_unreached, loop_fills, rotate, post_duplicate)
+        return real_generate(
+            p, declare_unreached, loop_fills, rotate, post_duplicate, select
+        )
 
     real = post.optimize_mlog
 
@@ -191,11 +194,21 @@ def check_emitted(
         width: int = post.BEAM_WIDTH,
         words: frozenset[str] = frozenset(),
         content: post.Content | None = None,
+        select: bool = False,
     ) -> float:
         exempt = recursive_entries(program[-1])
         found.extend(str(v) for v in violations(items, weights, exempt))
         return real(
-            items, limit, weights, duplicate, keep, use_format, width, words, content
+            items,
+            limit,
+            weights,
+            duplicate,
+            keep,
+            use_format,
+            width,
+            words,
+            content,
+            select,
         )
 
     monkeypatch.setattr(emit, "_generate", capture)
@@ -363,6 +376,7 @@ def test_a_function_runs_as_often_as_its_calls_say(
         loop_fills: bool,
         rotate: bool = True,
         post_duplicate: bool = True,
+        select: bool = False,
     ) -> Output:
         runs, per = program_frequencies(program)
         recursive = call_graph(program).recursive
@@ -379,7 +393,7 @@ def test_a_function_runs_as_often_as_its_calls_say(
                 assert near(runs[name], calls[name]), name
                 checked.append(name)
         return real_generate(
-            program, declare_unreached, loop_fills, rotate, post_duplicate
+            program, declare_unreached, loop_fills, rotate, post_duplicate, select
         )
 
     monkeypatch.setattr(emit._Emitter, "__init__", init)

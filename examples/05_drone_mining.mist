@@ -14,7 +14,7 @@ ubind @poly as u {
         let x = box.sensor(@x);
         let y = box.sensor(@y);
         u.approach(x, y, 2);
-        if u.within(x, y, 3) then { u.item_drop(box, carried); }
+        if u.within(x, y, 3) then { u.drop_item(box, carried); }
     } else {
         let spot = u.locate_ore(ore);
         if spot.found then {

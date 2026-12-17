@@ -56,7 +56,7 @@ Storage is static: an array local to a non-recursive function keeps its storage 
 
 | Instruction                  | Meaning                                                            |
 |------------------------------|--------------------------------------------------------------------|
-| `check i, N`                 | Stop the program unless `0 ≤ trunc(i) < N` (IR.md §4.2)            |
+| `check i, N`                 | Stop the program unless `0 ≤ trunc(i) < N` (IR.md §4.2); one side of it may be left out (OPTIMIZE.md O20) |
 | `e = slot a, k`              | Element `k` of a scalarized array: its own variable                |
 | `e = address cell1, o`       | Number `o` of memory block `cell1`                                 |
 | `e = key s`                  | The processor variable named by the string `s`                     |
@@ -214,7 +214,14 @@ op add _a0_1 _a0_1 x      ; arm 1
 - **When.** The array has 2 to 8 elements and one dimension, and only `elem` touches it: no call, whole-array copy or recursive function. Every access at a run-time index has its index proven in range (OPTIMIZE.md O10), and its element is used only in its own block. One access that can't be split keeps the whole array as it was.
 - **What is copied.** The instructions from the `elem` to the last use of the elements selected there, and the one instruction that takes a loaded value: at most 8. Values they compute for later code become parameters of the block after the arms. Accesses to other arrays at the same index, among those instructions, get a constant index too.
 - **Cost.** An arm costs 2 steps to reach and leave. An access saves its own `read` or `write`, and the `lookup` and `sensor` when no memory block is given (none is counted with one, where an array at base 0 needs no arithmetic), weighted as in M6. The array is split when that comes out ahead and the copies add at most 400 IR instructions to the program.
-- It runs before the rest of storage selection, which then sees an array with constant indices only. When the program doesn't fit with the arms, the same speed level is compiled without any (DECISIONS.md V8). Not with `--prefer-size`, `--memory-numbers-only` or without speed trades.
+- It runs before the rest of storage selection, which then sees an array with constant indices only. Not with `--prefer-size`, `--memory-numbers-only` or without speed trades.
+
+**Decision M10: any other access by name may get a jump table of its own.** An element reached by a key is also a variable that a line can name (§5.3), so one access can go through arms `op add graphite-press graphite-press x`, `op add multi-press …` while the array's others keep their `lookup`. Unlike M9, the index needs no proof: `read @counter` with an index past either end of its string goes on to the next line (CODEGEN.md G4), which is the stopping arm. So the table does the work of both bounds checks for nothing, and a checked `a[i] += x` takes 3 steps, not 7.
+
+- **When.** The array has one dimension and 2 to 256 elements, no memory block is given, and it is written at a run-time index (§5.8 is better for one that never changes). The access follows the rules of M9 for what is copied, and no second run-time index is used among it. An index that may be a fraction is truncated first, which costs a step.
+- **Cost.** As in M9, less a step for each bounds check the index needs (OPTIMIZE.md O20). An access must save at least a step. Those that save the most for the lines they add are taken first.
+- **How many.** The compiler makes the program with room for 950 IR instructions, tables included, then 700, then 450, and takes the first that fits a processor. It finishes that program and the one without tables, and keeps the one estimated to run fewer instructions (CODEGEN.md G11).
+- The tests are a tree that halves the arms, not a chain, so that the estimate takes every arm to run as often as another.
 
 ---
 
@@ -248,6 +255,8 @@ DOCS §5.1: source names are never emitted, and storage is reused where safe.
 - **Names** have the form `_v7`: an underscore, `v` and a slot number. No content name starts with `_`, so no generated name can be a key of a keyed array (DOCS §5.5); no MLOG built-in does either (they start with `@`); and none reads as a number. Scalarized array elements are named `_a2_5`, for element 5 of array 2.
 - **Reuse.** Within a function, two SSA values share a name when they are never live at the same time. Values are named in a walk of the dominator tree, each taking the lowest slot not held by a value live at its definition. In SSA this is an optimal coloring of the interference graph, so it uses as few names as the most values live at once.
 - **Coalescing.** A block parameter prefers the name of its incoming arguments, and an argument the name of the parameter it is passed to, so the `set` that leaving SSA puts on the edge disappears (IR.md I1). This is a preference: code generation still emits the copies an edge needs, as one parallel copy.
+- When several names would each save copies, the one that saves the most wins, a copy counting ten times more for each loop it is in. In `if v > best then { best = v; }` in a loop, the value after the `if` takes the name the loop keeps `best` in, not `v`'s, which would be copied back on every pass.
+- A value passed to a block parameter that has no name yet prefers the names of the parameter's other arguments. In `let mut x = u.locate_building(…); if not x.found then { x = u.locate_building(…); }` the second `ulocate` then writes `x`'s own variables, with no copies after it.
 - **Reserved.** A parameter that keeps its value across recursion without a save (CALLS.md C9) keeps its slot for the whole function: no other value takes it, even after the parameter's last use.
 - Element references (`elemref` values) get no name. What a `load` or `store` reads at run time is the offset or key operand of the `address` or `key` instruction, which is an ordinary value.
 - **Across functions** two functions share slots when neither can be active while the other runs: neither can be reached from the other in the call graph. Each function's slots start above those of every function that can be active with it, callers placed before callees, and the functions of a recursive cycle one after another, since each can be active with the others. With static frames (CALLS.md §7) the interpreter checks this, as every value lives in its named variable shared by the whole program.
@@ -408,6 +417,7 @@ Expected: `7 65 0 1 null`, then `zero one past `.
 | M4 | Memory blocks      | Named by `--memory`; capacity from the name; arrays placed at base offsets; any value, as build 160 keeps (§8.4), or numbers, bools, enums and non-`null` values with `--memory-numbers-only`; an array larger than a block spans blocks through a table (§5.4) |
 | M5 | Keyed storage      | Content tables per game version; `k·i + j` sharing only when categories run out; declarations after the last instruction (§8.3) |
 | M6 | Cost model         | Executed instructions first, weighted by loop trips, then program size (`--prefer-size` swaps them); packing a candidate like the others (§5.5), forced with `--pack`; fail with reasons when nothing fits |
-| M7 | Names              | `_v<slot>`; SSA values share a slot when never live together; coalescing as a preference; a parameter recursion passes on unchanged keeps its slot (CALLS.md C9); functions that can't be active together share slots |
+| M7 | Names              | `_v<slot>`; SSA values share a slot when never live together; coalescing as a preference, also with the other values that reach the same block parameter; a parameter recursion passes on unchanged keeps its slot (CALLS.md C9); functions that can't be active together share slots |
 | M8 | Constant strings   | An array that never changes is a string read by `read` (build 160, confirmed in game, §8.8): one step, and one jump for the bounds check; numbers with an offset or divisor, `bool`, enums, content by `lookup` index (§5.8) |
 | M9 | Small arrays       | At most 8 elements, every run-time index proven: an arm for each element behind one `read @counter`, the elements as variables, when that runs fewer steps and fits (§5.9) |
+| M10 | Accesses as tables | An access by name of an array of up to 256 elements gets arms of its own behind one `read @counter`, which checks the bounds too, when that runs fewer steps and fits |

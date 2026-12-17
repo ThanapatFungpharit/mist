@@ -23,7 +23,7 @@ from mist.instructions.draw.model import (
     Draw5,
     Draw6,
 )
-from mist.ir.interp import _num, show
+from mist.ir.interp import _num, show, team
 from mist.semantics.mindustry import PROPERTIES
 from mist.semantics.types import BOOL, ITEM, NUMBER, STR, TEAM
 
@@ -49,9 +49,30 @@ _STAND_INS: dict[object, object] = {
     NUMBER: 1.0,
     BOOL: 1.0,
     ITEM: "@copper",
-    TEAM: "@sharded",
-    STR: "name",
+    TEAM: 1.0,  # its id: @sharded (BuildingComp.sense)
+    STR: None,  # a name: null but for a player's unit (MINDUSTRY.md W3)
 }
+
+
+_OF_CONTENT = {
+    "@color",
+    "@health",
+    "@maxHealth",
+    "@armor",
+    "@solid",
+    "@size",
+    "@itemCapacity",
+    "@liquidCapacity",
+    "@powerCapacity",
+    "@range",
+    "@flying",
+    "@speed",
+    "@payloadCapacity",
+}
+"""What the game also senses of an item, liquid, block or unit type. Mist
+senses only buildings and units, so these values aren't kept."""
+
+_TEAM_IDS = {team(float(k)): float(k) for k in range(256)}
 
 
 def tokens(line: str) -> list[str]:
@@ -75,6 +96,31 @@ def tokens(line: str) -> list[str]:
     return out
 
 
+_KEYWORDS: dict[str, tuple[int, ...]] = {
+    "op": (1,),
+    "jump": (1, 2),
+    "select": (2,),
+    "lookup": (1,),
+    "draw": (1,),
+    "control": (1,),
+    "ucontrol": (1,),
+    "radar": (1, 2, 3, 4),
+    "uradar": (1, 2, 3, 4, 5),
+    "ulocate": (1, 2),
+}
+"""Where each instruction takes a keyword (or a line number), or, for
+``uradar``, a building it never reads (``LStatements``)."""
+
+
+def operands(t: list[str]) -> list[str]:
+    """The operands of an instruction, given as tokens: what the game reads
+    as a variable or a constant, so that a name there declares a variable
+    (DOCS §5.5). A keyword doesn't: ``battery`` in ``ulocate building
+    battery …`` is no variable."""
+    keywords = _KEYWORDS.get(t[0], ())
+    return [x for k, x in enumerate(t[1:], 1) if k not in keywords]
+
+
 def block_name(x: object) -> str | None:
     """The block a building value stands for: ``"<cell1>"`` is ``cell1``."""
     if isinstance(x, str) and x.startswith("<") and x.endswith(">"):
@@ -96,6 +142,8 @@ class World:
         """Other processors' variables, by block name: a dictionary, or an
         emulated processor's own (``mist.codegen.emulate.run_linked``)."""
         self.keeps_object = keeps_object
+        self.links = 16
+        """How many blocks are linked: ``getlink`` past them is ``null``."""
         self.units_exist = True
         """When off, ``ubind`` of a unit type binds ``null``, as when no unit
         of that type exists (``LExecutor.UnitBindI``)."""
@@ -128,27 +176,34 @@ class World:
             self.memory[block] = [0.0] * capacity(block)
         return self.memory[block]
 
-    def target(self, token: str, get: Get) -> str:
-        """The block a ``read``/``write`` target names: a variable holding a
-        building, or the block's own name."""
-        return block_name(get(token)) or token
+    def target(self, token: str, get: Get) -> str | None:
+        """The block a ``read`` or ``write`` reaches: the building its target
+        holds, ``None`` if it holds none (``LExecutor.ReadI``)."""
+        return block_name(get(token))
 
     def read(self, block: str, address: object) -> object:
-        if isinstance(address, str):
-            return self.processors.get(block, {}).get(address)
+        if self.is_processor(block):
+            # A number gives what it links, which isn't modelled.
+            named = isinstance(address, str)
+            return self.processors.get(block, {}).get(str(address)) if named else None
         cells = self.cells(block)
         k = math.trunc(_num(address))
-        return cells[k] if 0 <= k < len(cells) else 0.0
+        return cells[k] if 0 <= k < len(cells) else None
 
     def write(self, value: object, block: str, address: object) -> None:
-        if isinstance(address, str):
-            self.processors.setdefault(block, {})[address] = value
+        if self.is_processor(block):
+            if isinstance(address, str):  # only variables can be written
+                self.processors.setdefault(block, {})[address] = value
             return
         cells = self.cells(block)
         k = math.trunc(_num(address))
         if 0 <= k < len(cells):
             # Memory that keeps null keeps every value (STORAGE.md §8.4).
+            assert self.keeps_object or not isinstance(value, str), value
             cells[k] = value if self.keeps_object else _num(value)
+
+    def is_processor(self, block: str) -> bool:
+        return block in self.processors or block.startswith("processor")
 
     def logged(self, *parts: object) -> None:
         self.log.append(" ".join(str(p) for p in parts))
@@ -204,24 +259,39 @@ class World:
                 found = None if self.bound is None else f"<uradar {show(self.bound)}>"
                 put(t[-1], found)
             case "radar":
-                put(t[-1], f"<radar {self.target(t[5], get)}>")
+                base = get(t[5])
+                name = block_name(base) or base
+                put(t[-1], None if base is None else f"<radar {name}>")
             case "ulocate":
                 # With no unit, only `found` is set (LExecutor.ULocateI).
                 put(t[7], 0.0 if self.bound is None else 1.0)
                 if self.bound is not None:
                     put(t[5], 1.0)
                     put(t[6], 1.0)
-                    if t[1] != "ore":
-                        put(t[8], f"<{t[2] if t[1] == 'building' else t[1]}>")
+                    # For ore, what is built on it: nothing here.
+                    place = f"<{t[2] if t[1] == 'building' else t[1]}>"
+                    put(t[8], None if t[1] == "ore" else place)
             case "sensor":
                 thing = get(t[2])
                 prop = t[3] if t[3].startswith("@") else get(t[3])
                 assert isinstance(prop, str), prop
-                if thing is None:
-                    # Nothing to sense is dead (LExecutor.SenseI).
+                if not isinstance(thing, str):
+                    # Nothing to sense, null or a number, is dead
+                    # (LExecutor.SenseI).
                     put(t[1], 1.0 if prop == "@dead" else None)
-                elif isinstance(thing, str) and thing.startswith("@"):
-                    # Content: only its name (SEMANTICS.md).
+                elif thing[:1] not in ("@", "<"):
+                    # A string has a length and nothing else.
+                    sized = prop in ("@size", "@bufferSize")
+                    put(t[1], float(len(thing)) if sized else None)
+                elif prop == "@id" and thing in _TEAM_IDS:
+                    put(t[1], _TEAM_IDS[thing])
+                elif prop == "@id":
+                    # What `lookup` doesn't know, such as @air: the game's
+                    # table of ids starts as zeros (GlobalVars). The emulator
+                    # finds the ids of the rest. Only content has one.
+                    put(t[1], 0.0 if thing.startswith(("@", "<block ")) else None)
+                elif thing.startswith("@"):
+                    assert prop not in _OF_CONTENT, f"{prop} of content isn't modelled"
                     put(t[1], thing[1:] if prop == "@name" else None)
                 elif prop == "@dead":
                     put(t[1], 0.0)  # what exists is alive
@@ -232,7 +302,8 @@ class World:
                 else:
                     put(t[1], 1.0)  # an amount of an item or liquid
             case "getlink":
-                put(t[1], f"<link{math.trunc(_num(get(t[2])))}>")
+                k = math.trunc(_num(get(t[2])))
+                put(t[1], f"<link{k}>" if 0 <= k < self.links else None)
             case "control":
                 self.logged("control", t[1], *values(t[2:]))
             case "wait":
@@ -248,9 +319,12 @@ class World:
                     return True
                 self.logged("draw", t[1], *values(t[2:]))
             case "read":
-                put(t[1], self.read(self.target(t[2], get), get(t[3])))
+                block = self.target(t[2], get)
+                put(t[1], None if block is None else self.read(block, get(t[3])))
             case "write":
-                self.write(get(t[1]), self.target(t[2], get), get(t[3]))
+                block = self.target(t[2], get)
+                if block is not None:
+                    self.write(get(t[1]), block, get(t[3]))
             case _:
                 return False
         return True

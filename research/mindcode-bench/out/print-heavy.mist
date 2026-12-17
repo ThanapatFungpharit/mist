@@ -11,4 +11,4 @@ print(" ok=");
 print(a > 10);
 print("\n");
 print("done");
-display.printflush();
+display.print_flush();

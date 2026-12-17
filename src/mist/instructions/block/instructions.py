@@ -212,7 +212,8 @@ class Radar(Instruction):
         building: Building to search from.
         target1, target2, target3: Filters; a unit must match all three.
         sort: Sort key.
-        order: ``1`` picks the highest sort value, ``0`` the lowest.
+        order: ``1`` picks the nearest unit, or the one with the highest health,
+            shield or armor; ``0`` the farthest, or the lowest.
     """
 
     __slots__ = ("building", "dest", "order", "sort", "targets")

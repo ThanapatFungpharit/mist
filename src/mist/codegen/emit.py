@@ -43,7 +43,7 @@ from mist.instructions.operands import (
 from mist.instructions.operands import (
     Operand as MlogOperand,
 )
-from mist.instructions.set import Set
+from mist.instructions.set import Set, StrictEqual
 from mist.ir.interp import table_element
 from mist.ir.nodes import (
     Address,
@@ -95,7 +95,13 @@ from mist.opt.freq import Probabilities, program_frequencies, solve
 from mist.opt.ranges import constant_range, integral_values
 from mist.opt.util import predecessors
 from mist.processors import Helper, Kind
-from mist.semantics.mindustry import EXPORT_READ, EXPORT_WRITE, OPERATIONS, Operation
+from mist.semantics.mindustry import (
+    EXPORT_READ,
+    EXPORT_WRITE,
+    OPERATIONS,
+    TEAM_OF,
+    Operation,
+)
 from mist.semantics.types import STR, EnumType
 from mist.storage.names import Names, element_name, name_values
 
@@ -499,6 +505,9 @@ class Output:
     helpers: tuple[tuple[Helper, Output], ...] = ()
     """The program of each helper processor that runs functions for this
     one, with the processor it runs on (CALLS.md C8)."""
+    selectable: bool = False
+    """Whether a ``select``, which needs the build guard, could replace some
+    jump (G17)."""
     processor: Kind | None = None
     """The kind of processor this program is for, with ``#[parallel(…)]``."""
     ticks: float = 0.0
@@ -1029,10 +1038,11 @@ class _Emitter:
             return labels[id(e)]
 
         table = [label_for(arm) for arm in found.table]
-        if found.null is not None:
-            # ``null`` reads as index 0 too: that arm tests for it.
-            first = self.label("null")
-            absent, table[0] = label_for(found.null), first
+        if found.absent is not None:
+            # ``null`` and content without an index read as index 0 too:
+            # that arm tests for the content itself.
+            first = self.label("first")
+            absent, table[0] = label_for(found.absent), first
         # No arm falls through: others may follow it.
         saved, self.next = self.next, None
         self.emit(TableRead(index, table, falls=found.outside is not None))
@@ -1043,10 +1053,11 @@ class _Emitter:
             if own:
                 self.emit(flow.LabelDef(own[0]))
             self.take(e)
-        if found.null is not None:
+        if found.absent is not None:
+            assert found.first is not None
             self.emit(flow.LabelDef(first))
             self.weigh(self.edge_weight(*found.table[0]), first)
-            self.emit(flow.Equal(absent, self.operand(found.value), None))
+            self.emit(flow.NotEqual(absent, self.operand(found.value), At(found.first)))
             own = later.pop(id(found.table[0][1]), None)
             if own:
                 self.emit(flow.LabelDef(own[0]))
@@ -1128,8 +1139,8 @@ class _Emitter:
             case Op(dest=d, kind=kind, args=args):
                 if self.named(d):
                     self.op(d, kind, args)
-            case Check(index=index, size=size):
-                self.check(index, size)
+            case Check():
+                self.check(i)
             case TextRead(dest=d, codes=codes, index=x):
                 if self.named(d) and id(i) not in self.fused:
                     self.text_read(self.var(d), codes, x)
@@ -1202,6 +1213,7 @@ class _Emitter:
             or not isinstance(x, Value)
             or len(i.codes) != check.size
             or not self.named(i.dest)
+            or not (check.low and check.high)
             or (x.range is not None and (x.range.lo > -1 or x.range.hi < check.size))
         ):
             return False
@@ -1212,7 +1224,8 @@ class _Emitter:
         self.fused.add(id(i))
         return True
 
-    def check(self, index: Operand, size: int) -> None:
+    def check(self, check: Check) -> None:
+        index, size = check.index, check.size
         lo_ok = hi_ok = False
         if isinstance(index, Const):
             v = float(index.value)
@@ -1220,9 +1233,9 @@ class _Emitter:
         elif isinstance(index, Value) and index.range is not None:
             lo_ok, hi_ok = index.range.lo > -1, index.range.hi < size
         x = self.operand(index)
-        if not lo_ok:
+        if check.low and not lo_ok:
             self.to_stop(Cmp.LESS_THAN_EQ, x, -1)
-        if not hi_ok:
+        if check.high and not hi_ok:
             self.to_stop(Cmp.GREATER_THAN_EQ, x, size)
 
     # Element access (§3.2).
@@ -1655,9 +1668,9 @@ class _Emitter:
         names = [self.var(d) if self.named(d) else self.temp() for d in dests]
         names += [self.temp() for _ in repeat(None, 1 + op.temps - len(names))]
         result = names[0]
-        if op.method == "within" and result in operands:
-            # The result starts at 0 before the operands are read: give it
-            # a temporary, so that it can't overwrite one of them.
+        if op.starts and result in operands:
+            # The result is set before the operands are read: give it a
+            # temporary, so that it can't overwrite one of them.
             names[0] = self.temp()
         for instruction in op.build(names, operands):
             self.emit(instruction)
@@ -1708,6 +1721,12 @@ class _Emitter:
                             LookupCategory(str(c)), self.var(d), self.operand(x)
                         )
                     )
+            case Mindustry(dests=[d], name=name, args=[x]) if name == TEAM_OF:
+                if self.named(d):
+                    # A `lookup` of null is one of 0, @derelict.
+                    number, t = self.operand(x), self.temp()
+                    self.emit(lookup.Lookup(LookupCategory.TEAM, t, number))
+                    self.emit(StrictEqual(self.var(d), number, None, None, t))
             case Mindustry(dests=[d], name="sensor", args=[c, Symbol(name=prop)]):
                 if self.named(d):
                     self.emit(Sensor(self.var(d), self.operand(c), At(prop)))
@@ -1800,7 +1819,8 @@ def _needs_build_160(program: Program) -> bool:
     """Whether the program relies on memory that keeps objects or ``null``
     (CODEGEN.md G9): a spanned array, an array or a stack value that memory
     holding numbers only would have refused; or a ``@counter`` table, whose
-    entries use ``select`` (STORAGE.md §5.7)."""
+    entries use ``select`` (STORAGE.md §5.7), as a sensed ``Team`` does
+    (MINDUSTRY.md W3)."""
     storage = program.storage
     if storage is None:
         return False
@@ -1811,11 +1831,18 @@ def _needs_build_160(program: Program) -> bool:
         for b in f.blocks
         for i in b.instrs
     )
+    teams = any(
+        isinstance(i, Mindustry) and i.name == TEAM_OF
+        for f in [program.main, *program.functions.values()]
+        for b in f.blocks
+        for i in b.instrs
+    )
     return (
         bool(storage.spans)
         or storage.objects
         or (stack is not None and stack.objects)
         or tables
+        or teams
         or bool(_text_reads(program))
         or _dispatches_any(program)
     )
@@ -1935,7 +1962,7 @@ def _warnings(program: Program) -> list[str]:
         return {i.name for b in f.blocks for i in b.instrs if isinstance(i, Mindustry)}
 
     draws = {n: any(o.startswith("draw_") for o in ops(f)) for n, f in functions}
-    flushes = {n: "Building.drawflush" in ops(f) for n, f in functions}
+    flushes = {n: "Building.draw_flush" in ops(f) for n, f in functions}
     for table in (draws, flushes):
         changed = True
         while changed:
@@ -1956,11 +1983,11 @@ def _warnings(program: Program) -> list[str]:
             }
             drawn = any(n.startswith("draw_") or draws.get(n, False) for n in names)
             flushed = any(
-                n == "Building.drawflush" or flushes.get(n, False) for n in names
+                n == "Building.draw_flush" or flushes.get(n, False) for n in names
             )
             if drawn and not flushed:
                 out.append(
-                    f"{where}: a loop draws without a drawflush; the draw buffer "
+                    f"{where}: a loop draws without a draw_flush; the draw buffer "
                     f"holds {DRAW_BUFFER} commands"
                 )
                 break
@@ -1968,7 +1995,7 @@ def _warnings(program: Program) -> list[str]:
             printed = 0
             for i in b.instrs:
                 if isinstance(i, Call) or (
-                    isinstance(i, Mindustry) and i.name == "Building.printflush"
+                    isinstance(i, Mindustry) and i.name == "Building.print_flush"
                 ):
                     printed = 0
                 elif (
@@ -2131,7 +2158,7 @@ def _declare_in_place(
         for i in lines
         # Return addresses and tables name lines, not variables.
         if not isinstance(i, (SetLabel, PushLabel, TableJump, TableRead))
-        for t in world.tokens(i.to_mlog())[1:]
+        for t in world.operands(world.tokens(i.to_mlog()))
     }
     left = [n for n in names if n not in named]
     if len(left) == len(names) and not any(unused_operands(i) for i in lines):
@@ -2248,8 +2275,16 @@ def _resolve(items: list[Instruction | flow.LabelDef]) -> list[Instruction]:
     return out
 
 
+def _may_select(program: Program) -> bool:
+    """Whether the program may rely on build 160 (STORAGE.md §8.4)."""
+    return program.storage is not None and program.storage.keeps_object
+
+
 def generate(
-    program: Program, declare_unreached: bool = True, check_limit: bool = True
+    program: Program,
+    declare_unreached: bool = True,
+    check_limit: bool = True,
+    duplicate: bool = True,
 ) -> Output:
     """MLOG for ``program`` after storage selection and call planning.
 
@@ -2257,6 +2292,7 @@ def generate(
     such as an array's initialization, as loops: they run slower, so this
     is only done when the program wouldn't fit otherwise, and the report
     says so (DECISIONS.md V8, "Later")."""
+    # Without ``duplicate``, tail duplication is left out: a quick draft.
     if program.storage is None:
         raise ValueError("code generation runs after storage selection and planning")
     # Loop tests at the bottom usually run fewer instructions, but not
@@ -2274,8 +2310,29 @@ def generate(
         # test at the top: tail duplication has then already saved what the
         # copy at the bottom would.
         candidates = parallel_map(
-            partial(_generate, program, declare_unreached, fills), (False, True)
+            partial(
+                _generate,
+                program,
+                declare_unreached,
+                fills,
+                post_duplicate=duplicate,
+            ),
+            (False, True),
         )
+        if any(c.selectable for c in candidates):
+            # A ``select`` needs build 160, and the guard costs a step a run
+            # (G9, G17): both programs are made, and the estimate chooses.
+            candidates += parallel_map(
+                partial(
+                    _generate,
+                    program,
+                    declare_unreached,
+                    fills,
+                    post_duplicate=duplicate,
+                    select=True,
+                ),
+                (False, True),
+            )
         fitting = [c for c in candidates if fits(c)]
         if not fitting and any(c.lines <= LIMIT for c in candidates):
             # Too many characters: copied lines may repeat long strings.
@@ -2308,6 +2365,7 @@ def _generate(
     loop_fills: bool,
     rotate: bool = True,
     post_duplicate: bool = True,
+    select: bool = False,
 ) -> Output:
     names = name_values(program)
     em = _Emitter(program, names)
@@ -2334,7 +2392,7 @@ def _generate(
     declarations = _declarations(program)
     first_run_lines: tuple[flow.Jump, Set] | None = None
     spans = program.storage.spans if program.storage is not None else ()
-    guarded = _needs_build_160(program)
+    guarded = select or _needs_build_160(program)
     # Past the limit, the stores stay where they are, to become loops.
     inits = [] if loop_fills else _constant_inits(program)
     # A first-run block costs its guard on every run: it pays for constant
@@ -2406,9 +2464,10 @@ def _generate(
         em.weights[unreached] = 0.0
         em.out.extend(declarations)
         counted("(declarations)", start)
-    from mist.codegen.post import Content, optimize_mlog
+    from mist.codegen.post import Content, optimize_mlog, selectable
 
     _drop_dead_copies(em.out)
+    could_select = not guarded and _may_select(program) and selectable(em.out)
     estimate = optimize_mlog(
         em.out,
         LIMIT,
@@ -2423,6 +2482,10 @@ def _generate(
             else None
         ),
         words=program.storage.words if program.storage is not None else frozenset(),
+        select=guarded,
+    )
+    could_select = could_select or (
+        not guarded and _may_select(program) and selectable(em.out)
     )
     hosts = (
         _declare_in_place(em.out, declarations, first_run_lines, declare_unreached)
@@ -2462,6 +2525,7 @@ def _generate(
         _warnings(program),
         restarts,
         estimate,
+        selectable=could_select,
     )
     for i in output.instructions:
         i.to_mlog()  # final validation: every operand serializes

@@ -11,4 +11,4 @@ for i in 0..23 do {
 let mut chk = 0;
 for i in 0..24 do { chk += a[i] * (i + 1); }
 print(chk);
-display.printflush();
+display.print_flush();

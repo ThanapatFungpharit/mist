@@ -15,11 +15,17 @@ tests/*.log.txt
 # External Mindcode checkout (see research/OPTIMIZER-RESEARCH.md)
 /mindcode/
 
+# External Mindustry checkout (reference for the game's behavior)
+/Mindustry/
+
 .coverage
 
 # IDE settings
 .idea/
 .vscode/
+
+# The Mindcode comparison's output for pairs/ (run.py makes it again)
+/research/mindcode-bench/out/pairs/
 
 # Profiler output
 *.prof

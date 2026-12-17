@@ -117,15 +117,16 @@ def _instr(n: _Names, instr: Instr) -> str:
             return f"{n.decl(d)} = copy {n.operand(s)}"
         case Op(dest=d, kind=k, args=args):
             return f"{n.decl(d)} = {k} {n.operands(args)}"
-        case Elem(dest=d, array=a, indices=indices, checked=checked):
-            mark = "" if checked else " unchecked"
+        case Elem(dest=d, array=a, indices=indices, checked=checked, unsafe=unsafe):
+            mark = " unsafe" if unsafe else "" if checked else " unchecked"
             return f"{n.value(d)} = elem {n.indexed(a, indices)}{mark}"
         case Load(dest=d, elem=e):
             return f"{n.decl(d)} = load {n.value(e)}"
         case Store(elem=e, value=v):
             return f"store {n.value(e)}, {n.operand(v)}"
-        case Check(index=i, size=size):
-            return f"check {n.operand(i)}, {size}"
+        case Check(index=i, size=size, low=low, high=high):
+            side = "" if low and high else " low" if low else " high"
+            return f"check {n.operand(i)}, {size}{side}"
         case Slot(dest=d, array=a, index=k):
             return f"{n.value(d)} = slot {n.array(a)}, {k}"
         case Address(dest=d, block=str() as block, offset=o):

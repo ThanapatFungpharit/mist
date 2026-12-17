@@ -1,0 +1,106 @@
+=== roman-numerals | 1 to 36 in Roman numerals
+for i in 1..@links + 1 do {
+    let mut n = i;
+    while n >= 10 do { print("X"); n -= 10; }
+    if n == 9 then { print("IX"); n = 0; }
+    if n >= 5 then { print("V"); n -= 5; }
+    if n == 4 then { print("IV"); n = 0; }
+    while n > 0 do { print("I"); n -= 1; }
+    print(" ");
+}
+---
+for var i in 1 .. @links do
+    var n = i;
+    while n >= 10 do print("X"); n -= 10; end;
+    if n == 9 then print("IX"); n = 0; end;
+    if n >= 5 then print("V"); n -= 5; end;
+    if n == 4 then print("IV"); n = 0; end;
+    while n > 0 do print("I"); n -= 1; end;
+    print(" ");
+end;
+=== times-table | a 9 by 9 multiplication table
+let top = floor(@links / 4);
+for a in 1..top + 1 do {
+    for b in 1..top + 1 do {
+        let p = a * b;
+        if p < 10 then { print(" "); }
+        print(p);
+        print(" ");
+    }
+    print("\n");
+}
+---
+var top = floor(@links / 4);
+for var a in 1 .. top do
+    for var b in 1 .. top do
+        var p = a * b;
+        if p < 10 then print(" "); end;
+        print(p, " ");
+    end;
+    print("\n");
+end;
+=== progress-bars | eight status bars with levels
+func bar(value: number) {
+    for i in 0..10 do { if i * 10 < value then { print("#"); } else { print("."); } }
+}
+for i in 0..8 do {
+    let v = (i * 37 + @links) % 101;
+    print("Tank ");
+    print(i);
+    print(": [");
+    bar(v);
+    print("] ");
+    print(v);
+    print(if v < 25 then { "% LOW\n" } else if v < 75 then { "% ok\n" } else { "% FULL\n" });
+}
+---
+void bar(value)
+    for var i in 0 ... 10 do if i * 10 < value then print("#"); else print("."); end; end;
+end;
+begin
+    for var i in 0 ... 8 do
+        var v = (i * 37 + @links) % 101;
+        print("Tank ", i, ": [");
+        bar(v);
+        print("] ", v);
+        print(v < 25 ? "% LOW\n" : v < 75 ? "% ok\n" : "% FULL\n");
+    end;
+end;
+=== clock-format | seconds as hours, minutes and seconds
+func two(n: number) { if n < 10 then { print("0"); } print(n); }
+for i in 0..20 do {
+    let t = i * 4321 + @links;
+    two(div_floor(t, 3600));
+    print(":");
+    two(div_floor(t, 60) % 60);
+    print(":");
+    two(t % 60);
+    print("\n");
+}
+---
+void two(n) if n < 10 then print("0"); end; print(n); end;
+for var i in 0 ... 20 do
+    var t = i * 4321 + @links;
+    two(t \ 3600);
+    print(":");
+    two((t \ 60) % 60);
+    print(":");
+    two(t % 60);
+    print("\n");
+end;
+=== number-names | items counted and named from a table
+let names = ["copper", "lead", "sand", "coal", "titanium"];
+for i in 0..15 do {
+    let n = (i * 7 + @links) % 6;
+    print(n);
+    print(" ");
+    print(names[i % 5]);
+    print(if n == 1 then { " crate\n" } else { " crates\n" });
+}
+---
+var names[] = ("copper", "lead", "sand", "coal", "titanium");
+for var i in 0 ... 15 do
+    var n = (i * 7 + @links) % 6;
+    print(n, " ", names[i % 5]);
+    print(n == 1 ? " crate\n" : " crates\n");
+end;

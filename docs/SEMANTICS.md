@@ -250,24 +250,25 @@ Rules:
 | Function                  | Parameters                                   | Returns  |
 |---------------------------|----------------------------------------------|----------|
 | `print(value)`            | Any copy type except `()`                    | `()`     |
-| `idiv(a, b)`              | `number`, `number`                           | `number` |
+| `div_floor(a, b)`         | `number`, `number`                           | `number` |
 
 `print` is the only function whose parameter accepts more than one type.
 
-**Decision S18: math functions.** Each is MLOG's `op` of the same name, one instruction, and takes and returns `number`s:
+**Decision S18: math functions.** Each is one MLOG `op`, of the same name except `hypot` (`len`, which reads as an array's length) and S13's `div_floor` (`idiv`), and takes and returns `number`s:
 
 | Function | MLOG |
 |----------|------|
 | `min(a, b)`, `max(a, b)` | `op min r a b`, `op max r a b` |
 | `angle(x, y)` | `op angle r x y`: the direction of (x, y), in degrees from 0 to 360 |
-| `len(x, y)` | `op len r x y`: the length of (x, y) |
+| `hypot(x, y)` | `op len r x y`: the length of the vector (x, y) |
+| `div_floor(a, b)` | `op idiv r a b`: the quotient rounded down, so `div_floor(-7, 2)` is -4 |
 | `abs(x)`, `floor(x)`, `ceil(x)`, `sqrt(x)` | `op abs r x` and so on |
 | `sin(x)`, `cos(x)`, `tan(x)` | angles in degrees, as in MLOG |
 | `asin(x)`, `acos(x)`, `atan(x)` | results in degrees |
 | `log(x)`, `log10(x)` | natural and base-10 logarithms |
-| `rand(x)` | `op rand r x`: a random number from 0 up to, not including, `x`; a new one each call, so it is never merged, moved or folded |
+| `rand(x)` | `op rand r x`: a random number from 0 up to, not including, `x`, with a fraction (`floor(rand(6))` is a whole number from 0 to 5); a new one each call, so it is never merged, moved or folded |
 
-A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding computes only `min`, `max`, `abs`, `floor`, `ceil` and `sqrt`, which are exact in Java's doubles. The game computes `angle` and `len` in floats, and the rest is left to run time too.
+A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding computes only `min`, `max`, `abs`, `floor`, `ceil` and `sqrt`, which are exact in Java's doubles. The game computes `angle` and `hypot` in floats, and the rest is left to run time too.
 
 ---
 
@@ -292,6 +293,19 @@ A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding comp
 - `let mut a: Unit;` with no value starts as `null`, and so counts as assigned for S10. An immutable `let a: Unit;` still needs exactly one assignment, and every other type still needs a value before use.
 - The `set a null` costs an instruction only when the optimizer can't prove the variable is assigned before it is read.
 
+**Decision S20: in an `unsafe` block, an index is promised to be in range.** Outside one, an index the compiler can't prove in range is tested before the access, and the program stops when it fails (IR.md §4.2). `unsafe { … }` leaves the tests out for the accesses written in the block:
+
+```mist
+let mut total = 0;
+for i in 0..n do { total += unsafe { prices[order[i]] }; }
+```
+
+- It covers every index in the text of the block: reads, writes, references, whole sub-arrays, and blocks inside it. It doesn't cover the body of a function the block calls, inlined or not.
+- If the promise is broken, anything may happen: the access may read `null` or another variable, write over another element, do nothing, or stop the program. Nothing warns of it.
+- An access outside keeps its test even when an `unsafe` one to the same element ran before it: the promise is never taken as a proof.
+- It changes nothing else. Types, borrows, moves, definite assignment and constant indices are checked as everywhere, and a constant index out of range is still an error. The overflow check of the stack (CALLS.md §6) stays too.
+- `mist --unsafe` (`CompileOptions.unsafe`) compiles the whole program as if it were inside an `unsafe` block. Unlike a block, it covers the bodies of functions too, and the programs of helper processors (CALLS.md C8). Without the flag, the source alone says what is unsafe.
+
 **Decision S16: `public` has no effect** until there are modules (DOCS §11.4). It is accepted and recorded.
 
 **Side tables are keyed by node identity.** AST nodes are frozen dataclasses whose spans don't take part in equality, so two `Name("x")` nodes in different places compare and hash equal. Every table the checker produces, such as resolved names and expression types, is therefore keyed by node identity (`id(node)`), never by the node itself. IR lowering (TODO §5) reads these tables the same way.
@@ -314,13 +328,14 @@ A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding comp
 | S10 | Definite assignment         | Rust rules; `let x: T;` assigned once on each path; loops counted conservatively |
 | S11 | References                  | `&e` only as call arguments; reference types only as parameter types |
 | S12 | Copy vs move                | Scalars, `str`, enums, content and run-time references copy; structs and arrays move |
-| S13 | Built-ins                   | `print`, `idiv` |
+| S13 | Built-ins                   | `print`, `div_floor` |
 | S14 | `match`                     | Exhaustive; duplicate or unreachable arms are errors |
 | S15 | Diagnostics                 | All errors, sorted by position, with cascades suppressed; rendered rustc-style |
 | S19 | `null`                      | Literal for `Unit` and `Building` only; `let mut a: Unit;` starts as `null`; `==`/`!=` against `null` allowed |
 | S16 | `public`                    | Accepted, no effect until modules exist |
 | S17 | Iterated arrays             | `for x in a` reads `a` in place, without a copy; changing `a` in the loop is an error |
-| S18 | Math functions              | `min`, `max`, `angle`, `len`, `abs`, `floor`, `ceil`, `sqrt`, trigonometry in degrees, `log`, `log10`, `rand` |
+| S18 | Math functions              | `min`, `max`, `angle`, `hypot`, `abs`, `floor`, `ceil`, `sqrt`, trigonometry in degrees, `log`, `log10`, `rand` |
+| S20 | `unsafe` blocks             | Indices written in one aren't tested at run time; a broken promise may do anything; every other rule holds; `--unsafe` covers the whole program |
 
 Not decisions, because DOCS.md specifies them:
 

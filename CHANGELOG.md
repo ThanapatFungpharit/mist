@@ -4,9 +4,25 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- `unsafe { … }` blocks, in which array indices aren't checked at run time (GRAMMAR.md D18, SEMANTICS.md S20). **Breaking:** `unsafe` is now a keyword.
+- `--unsafe` compiles the whole program as if it were inside an `unsafe` block, functions included (SEMANTICS.md S20).
+- Bounds checks are proven one side at a time (OPTIMIZE.md O20), accesses to larger arrays can go through jump tables that check the bounds for nothing (STORAGE.md M10), `select` replaces jumps that only choose a value (CODEGEN.md G17), and a program that fills the processor is compared at several speed levels (DECISIONS.md V8).
+- Copies of a value into a temporary are read through past jumps, not only along a straight run of lines, and a `select` whose two ways give the same value is a `set` (CODEGEN.md G10, G17).
+
 ### Changed
 
+- **Breaking:** built-ins whose names misled or didn't follow one style are renamed; an old name is an error that gives the new one (MINDUSTRY.md W8, SEMANTICS.md S13, S18).
+  - Functions: `getlink` → `get_link`, `draw_line_rect` → `draw_rect_outline`, `idiv` → `div_floor`, `len` → `hypot`.
+  - `Building`: `printflush` → `print_flush`, `drawflush` → `draw_flush`, `enable` → `set_enabled`, `shoot` → `aim`, `shoot_at` → `aim_unit`.
+  - `Unit`: `target` → `aim`, `target_unit` → `aim_unit`, `item_drop` → `drop_item`, `item_take` → `take_item`, `pay_drop` → `drop_payload`, `pay_take(true)` → `take_unit()`, `pay_take(false)` → `take_building()`, `flag` → `set_flag`.
+  - Enums: `Target` → `UnitFilter`, `Group` → `BlockGroup`. `radar`'s `Sort` and order are one `Pick`: `Sort::Distance, 1` → `Pick::Nearest`. The order can no longer be computed at run time (MINDUSTRY.md W4).
 - **Breaking:** `u.locate(group, enemy)` is renamed `u.locate_building` and returns a `Spot` (`found`, `x`, `y`) instead of a `Building`, so it finds buildings at any distance. Near the building, `u.get_building(x, y)` gives it (MINDUSTRY.md §2.2).
+
+### Fixed
+
+- Compiling a program that compares a built-in such as `@unit` with a variable just set to `null` could take many minutes: the line-level cleanup repeated up to its pass limit without changing anything (CODEGEN.md G10).
 
 ## [0.1.0] - 2026-12-13
 

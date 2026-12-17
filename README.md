@@ -10,13 +10,13 @@ link display = message1;
 
 let fraction = reactor.sensor(@cryofluid) / reactor.sensor(@liquidCapacity);
 let safe = fraction >= 0.5;
-reactor.enable(safe);
+reactor.set_enabled(safe);
 
 print("Cryofluid: ");
 print(floor(fraction * 100));
 print("%\n");
 if safe then { print("[green]running"); } else { print("[red]stopped: low cryofluid"); }
-display.printflush();
+display.print_flush();
 ```
 
 Mist turns that into 15 lines of MLOG, and each run executes 12 or 13 of them:
@@ -49,14 +49,16 @@ The five `print` calls became two `print`s and a `format`. The `if` doesn't jump
 
 Every processor runs a fixed number of instructions per tick, so **instructions executed** is what makes logic feel fast. Mist optimizes for exactly that. Lines matter only as the 1,000-line limit, so Mist happily spends them: it inlines functions, unrolls loops and duplicates code while the program still fits. It compiles your program at several speed levels and keeps the fastest one that fits.
 
-Against [Mindcode](https://github.com/cardillan/mindcode) 3.21.5 on 17 matching programs that print identical output ([full results](research/mindcode-bench/RESULTS.md)):
+Against [Mindcode](https://github.com/cardillan/mindcode) 3.21.5 on 142 matching programs that print identical output ([full results](research/mindcode-bench/RESULTS.md)):
 
-| | Mist ÷ Mindcode, instructions executed (geometric mean) |
-|---|---|
-| vs Mindcode's speed goal | **0.91** |
-| vs Mindcode's size goal | **0.77** |
+| Instructions executed (geometric mean) | Mist | Mist `--unsafe` |
+|---|---|---|
+| ÷ Mindcode's speed goal | **0.83** | **0.82** |
+| ÷ Mindcode's size goal | **0.65** | **0.64** |
 
-The best case is a matrix multiply, fully unrolled into 128 straight-line instructions: **58% fewer** steps. Mist runs fewer steps on 12 programs, ties on 5, and loses none when both compilers keep the recursion stack in a memory bank.
+`--unsafe` leaves out the array bounds checks, which Mindcode never makes. Most programs have none left to remove, but 23 of the 142 run faster, by up to 20%.
+
+Against the better of Mindcode's two goals on each program, Mist with its checks runs fewer steps on 103, the same on 9 and more on 30, with both compilers keeping the recursion stack in a memory bank. The best case is a matrix-chain solver, fully unrolled: **85% fewer** steps. The worst run-length encodes 120 cells, where Mist checks array indices and Mindcode checks none: **34% more** (24% with `--unsafe`).
 
 ### 🛡️ Mistakes are caught before the game sees them
 
@@ -89,7 +91,7 @@ ubind @poly as u {
     let damaged = u.locate_damaged();
     if damaged.found then {
         u.approach(damaged.x, damaged.y, 4);
-        u.target(damaged.x, damaged.y, true);
+        u.aim(damaged.x, damaged.y, true);
     } else {
         u.move(post.sensor(@x), post.sensor(@y));
     }
@@ -103,6 +105,8 @@ ubind @poly as u {
 ### 🧠 Arrays and recursion
 
 MLOG has neither. Mist chooses where each array lives (plain variables, `@counter` jump tables, memory cells or banks, packed bits) by estimating which choice runs fastest. Recursive functions work even without a memory block: if no bank is linked, the stack lives in processor variables.
+
+An index that can't be proven in range is tested, and the program stops when it is wrong. Where you know better and the steps matter, `unsafe { a[i] }` leaves the test out, and the `--unsafe` flag leaves out every one.
 
 ### 🔬 Checked against an emulator
 
@@ -130,7 +134,7 @@ func swap(a: &mut number, b: &mut number) {
 
 let mut scores = [0; 4];
 for i in 0..@links do {
-    let b = getlink(i);
+    let b = get_link(i);
     if b.sensor(@dead) then { continue; }
     // …
 }
@@ -167,6 +171,7 @@ Copy the MLOG, open a processor in the game, use **Import from clipboard**, and 
 | `--stack bank1` | keep the recursion stack in a memory bank |
 | `--report` | print the size report: lines per function, inlining, storage |
 | `--no-speed-trades` | don't grow the code to save steps |
+| `--unsafe` | check no array index at run time, as if the whole program were in an `unsafe` block |
 
 `uv run mist --help` lists the rest.
 

@@ -52,7 +52,7 @@ func digit_sums(n: number) -> number {
         let mut x = k * 7919;
         while x > 0 do {
             total += x % 10;
-            x = idiv(x, 10);
+            x = div_floor(x, 10);
         }
     }
     total

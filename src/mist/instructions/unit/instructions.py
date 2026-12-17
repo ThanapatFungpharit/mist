@@ -287,7 +287,8 @@ class URadar(Instruction):
 class _ULocate(Instruction):
     """``ulocate <find> <group> <enemy> <ore> outX outY found building``.
 
-    MLOG always takes all slots; unused ones get the game's defaults.
+    MLOG always takes all slots; unused ones get the game's defaults. The
+    game writes every output, ``building`` too: each needs a variable.
     """
 
     __slots__ = ("building", "found", "out_x", "out_y")
@@ -295,11 +296,9 @@ class _ULocate(Instruction):
     find: str
     _DEFAULT_ORE = Item("copper")
 
-    def __init__(self, out_x: Dest, out_y: Dest, found: Dest, building: Dest | None):
-        for dest in (out_x, out_y, found):
+    def __init__(self, out_x: Dest, out_y: Dest, found: Dest, building: Dest):
+        for dest in (out_x, out_y, found, building):
             serialize_dest(dest)
-        if building is not None:
-            serialize_dest(building)
         self.out_x, self.out_y, self.found, self.building = (
             out_x,
             out_y,
@@ -316,9 +315,6 @@ class _ULocate(Instruction):
 
     @override
     def to_mlog(self) -> Mlog:
-        building = (
-            "building" if self.building is None else serialize_dest(self.building)
-        )
         return " ".join(
             [
                 "ulocate",
@@ -327,7 +323,7 @@ class _ULocate(Instruction):
                 serialize_dest(self.out_x),
                 serialize_dest(self.out_y),
                 serialize_dest(self.found),
-                building,
+                serialize_dest(self.building),
             ]
         )
 
@@ -354,7 +350,6 @@ class ULocateBuilding(_ULocate):
 
     @override
     def copy(self) -> Self:
-        assert self.building is not None
         return type(self)(
             self.group, self.enemy, self.out_x, self.out_y, self.found, self.building
         )
@@ -374,14 +369,16 @@ class ULocateOre(_ULocate):
     __slots__ = ("ore",)
     find = "ore"
 
-    def __init__(self, ore: Value, out_x: Dest, out_y: Dest, found: Dest):
-        super().__init__(out_x, out_y, found, None)
+    def __init__(
+        self, ore: Value, out_x: Dest, out_y: Dest, found: Dest, building: Dest
+    ):
+        super().__init__(out_x, out_y, found, building)
         serialize(ore)
         self.ore = ore
 
     @override
     def copy(self) -> Self:
-        return type(self)(self.ore, self.out_x, self.out_y, self.found)
+        return type(self)(self.ore, self.out_x, self.out_y, self.found, self.building)
 
     @override
     def _slots(self) -> tuple[str, str, str]:

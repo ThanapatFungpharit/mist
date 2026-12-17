@@ -115,8 +115,10 @@ def indices_in_bounds(indices: list[Operand], dims: tuple[int, ...]) -> bool:
 def copy_in_bounds(i: CopyArray) -> bool:
     """Whether a ``copy_array``'s leading indices are known to be in range,
     so it can't stop the program (IR.md §4.3)."""
-    return indices_in_bounds(i.dest_indices, i.dest.dims) and indices_in_bounds(
-        i.src_indices, i.src.dims
+    return (
+        i.unsafe
+        or indices_in_bounds(i.dest_indices, i.dest.dims)
+        and indices_in_bounds(i.src_indices, i.src.dims)
     )
 
 

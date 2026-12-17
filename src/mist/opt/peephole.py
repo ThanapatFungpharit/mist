@@ -32,6 +32,11 @@ constant ``k`` from 1 to 52, as a packed ``bool`` is read (STORAGE.md
 to a long, so bit ``k`` is the same, and the ``shr`` goes (O9). Only when
 nothing else uses ``b`` or the shifted word: elsewhere ``b`` must stay the
 ``bool`` 0 or 1 (CODEGEN.md G2).
+
+A sensed team compared with a team constant other than ``@derelict``
+compares the id ``sensor`` gave instead (O9, MINDUSTRY.md W3), so the
+``lookup`` goes if nothing else needs the ``Team``. ``null`` reads as id 0,
+which is ``@derelict``'s: that one is compared as a team.
 """
 
 from __future__ import annotations
@@ -46,13 +51,16 @@ from mist.ir.nodes import (
     Const,
     Copy,
     Function,
+    Mindustry,
     Op,
     Operand,
     OpKind,
+    Symbol,
     Undef,
     Value,
 )
 from mist.opt.fold import is_number
+from mist.semantics.mindustry import TEAM_OF, TEAMS
 from mist.semantics.types import BOOL, NUMBER
 
 _COMPARISONS = frozenset(
@@ -368,6 +376,43 @@ def _test_single_bit(
     return True
 
 
+def _team_id(x: Operand, y: Operand, ids: dict[Value, Operand]) -> list[Operand] | None:
+    """The id of the sensed team ``x`` and that of the constant ``y``."""
+    if not (isinstance(x, Value) and x in ids and isinstance(y, Symbol)):
+        return None
+    if y.name not in TEAMS[1:]:
+        return None
+    return [ids[x], Const(TEAMS.index(y.name), NUMBER)]
+
+
+def _compare_team_ids(f: Function) -> bool:
+    """Compare a sensed team's id, not the team, with a constant's."""
+    ids: dict[Value, Operand] = {
+        i.dests[0]: i.args[0]
+        for b in f.blocks
+        for i in b.instrs
+        if isinstance(i, Mindustry) and i.name == TEAM_OF
+    }
+    if not ids:
+        return False
+    changed = False
+    for b in f.blocks:
+        for i in b.instrs:
+            if isinstance(i, Op) and i.kind in (OpKind.EQUAL, OpKind.NOT_EQUAL):
+                x, y = i.args
+                found = _team_id(x, y, ids) or _team_id(y, x, ids)
+                if found is not None:
+                    i.args = found
+                    changed = True
+        t = b.terminator
+        if isinstance(t, Branch) and t.cmp in (Cmp.EQUAL, Cmp.NOT_EQUAL):
+            found = _team_id(t.left, t.right, ids) or _team_id(t.right, t.left, ids)
+            if found is not None:
+                t.left, t.right = found
+                changed = True
+    return changed
+
+
 def _use_counts(f: Function) -> Counter[Value]:
     counts: Counter[Value] = Counter()
     for b in f.blocks:
@@ -384,7 +429,7 @@ def peephole(f: Function) -> bool:
     comparison into branches on the comparison, branches on one
     shifted bit into branches on a mask, and floor of a quotient
     into ``idiv``."""
-    changed = False
+    changed = _compare_team_ids(f)
     defs: dict[Value, Op] = {}
     for b in f.blocks:
         for n, i in enumerate(b.instrs):

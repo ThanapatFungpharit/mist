@@ -363,6 +363,9 @@ class Elem(Instr):
     checked: bool = True
     """Whether the indices need a run-time bounds check (IR.md §4.2). Range
     analysis clears it when it proves them in range."""
+    unsafe: bool = False
+    """Whether it is unchecked because the program said so, in an ``unsafe``
+    block (SEMANTICS.md S20), and not because anything was proven."""
 
     @override
     def defs(self) -> list[Value]:
@@ -383,6 +386,11 @@ class Check(Instr):
 
     index: Operand
     size: int
+    low: bool = True
+    """Whether ``0 <= trunc(index)`` still needs its test: range analysis
+    clears it where that is proven (OPTIMIZE.md O20)."""
+    high: bool = True
+    """The same for ``trunc(index) < size``."""
 
     @override
     def uses(self) -> list[Operand]:
@@ -572,6 +580,9 @@ class CopyArray(Instr):
     dest_indices: list[Operand]
     src: Array
     src_indices: list[Operand]
+    unsafe: bool = False
+    """Whether its leading indices aren't checked, in an ``unsafe`` block
+    (SEMANTICS.md S20)."""
 
     @override
     def uses(self) -> list[Operand]:

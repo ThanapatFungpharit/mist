@@ -29,6 +29,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from mist.ir.nodes import (
+    ELEM_REF,
     Array,
     Block,
     Branch,
@@ -44,16 +45,20 @@ from mist.ir.nodes import (
     Load,
     Op,
     Operand,
+    OpKind,
     Program,
     Return,
     Store,
     Symbol,
+    Unreachable,
     Value,
 )
 from mist.opt.dom import Loop
+from mist.opt.ranges import Passed, Ranges, integral_values, passed
 from mist.opt.unroll import _clone
 from mist.semantics.types import NUMBER
 
+SIZE_MIN = 2
 SIZE_MAX = 8
 """The largest array split: each access is copied once an element."""
 REGION_MAX = 8
@@ -66,6 +71,10 @@ INDEX_KEYED = 2.0
 """Steps to find an element at run time: ``lookup`` and ``sensor``."""
 INDEX_MEMORY = 0.0
 """The same in a memory block, at base 0."""
+TABLE_MAX = 256
+"""The largest array an access of which gets a jump table of its own."""
+GAIN_MIN = 1.0
+"""The fewest steps an execution such a table must save."""
 
 
 @dataclass
@@ -79,6 +88,9 @@ class _Site:
     index: Value
     first: int
     last: int
+    stops: bool = False
+    """Whether there is one more arm, which stops the program, for an index
+    out of range."""
 
 
 def _instrs(f: Function) -> list[tuple[Block, int, Instr]]:
@@ -213,6 +225,8 @@ def _gain(
 def _split(f: Function, s: _Site) -> None:
     """Split ``s.block`` into the tests, the arms and the rest."""
     b = s.block
+    if s.stops or s.last - s.first >= SIZE_MAX:
+        _truncate(f, s)
     uses = _uses(f)
     region = Block(instrs=b.instrs[s.start : s.end])
     rest = Block(instrs=b.instrs[s.end :], terminator=b.terminator)
@@ -244,6 +258,11 @@ def _split(f: Function, s: _Site) -> None:
         arm.terminator.replace_uses(index)
         arms.append(arm)
     b.instrs = b.instrs[: s.start]
+    if s.stops or len(arms) > SIZE_MAX:
+        tested = _tree(b, s, arms)
+        at = f.blocks.index(b) + 1
+        f.blocks[at:at] = [*tested, *arms, rest]
+        return
     tests = [b, *(Block() for _ in arms[2:])]
     for k, test in enumerate(tests[: len(arms) - 1]):
         last = k == len(arms) - 2
@@ -258,6 +277,234 @@ def _split(f: Function, s: _Site) -> None:
         b.terminator = Jump(Edge(arms[0]))
     at = f.blocks.index(b) + 1
     f.blocks[at:at] = [*tests[1:], *arms, rest]
+
+
+def _truncate(f: Function, s: _Site) -> None:
+    """Truncate the index as the access would (STORAGE.md M3), unless it is
+    an integer: the tests compare it. Only the elements take the truncated
+    number: in ``a[i] += i``, what is added keeps its fraction."""
+    if s.index in integral_values(f):
+        return
+    whole = Value(NUMBER, "index")
+    s.block.instrs.insert(
+        s.start, Op(whole, OpKind.BIT_OR, [s.index, Const(0, NUMBER)])
+    )
+    s.start, s.end = s.start + 1, s.end + 1
+    for i in s.block.instrs[s.start : s.end]:
+        if isinstance(i, Elem):
+            i.replace_uses({s.index: whole})
+    s.index = whole
+
+
+def _tree(b: Block, s: _Site, arms: list[Block]) -> list[Block]:
+    """Tests from ``b`` that halve the arms, so that the estimate (CODEGEN.md
+    G11) takes each arm to run as often as another: they become one ``read
+    @counter`` whatever their shape. Returns the blocks made."""
+    made: list[Block] = []
+
+    def new() -> Block:
+        made.append(Block())
+        return made[-1]
+
+    def halve(test: Block, lo: int, hi: int) -> None:
+        """``test`` goes to the arm of an index in ``lo..hi``."""
+        mid = (lo + hi) // 2
+        sides = [
+            arms[n - s.first] if n == m else new()
+            for n, m in ((lo, mid), (mid + 1, hi))
+        ]
+        test.terminator = Branch(
+            Cmp.LESS_THAN,
+            s.index,
+            Const(mid + 1, NUMBER),
+            Edge(sides[0]),
+            Edge(sides[1]),
+        )
+        for side, (n, m) in zip(sides, ((lo, mid), (mid + 1, hi)), strict=True):
+            if n != m:
+                halve(side, n, m)
+
+    if s.stops:
+        # An element out of range: storage selection makes it stop there.
+        out = new()
+        e = next(i for i in arms[0].instrs if isinstance(i, Elem))
+        out.instrs = [Elem(Value(ELEM_REF), e.array, [Const(-1, NUMBER)])]
+        out.terminator = Unreachable()
+        for cmp, bound in ((Cmp.LESS_THAN, s.first), (Cmp.GREATER_THAN, s.last)):
+            inside = new()
+            b.terminator = Branch(
+                cmp, s.index, Const(bound, NUMBER), Edge(out), Edge(inside)
+            )
+            b = inside
+    if len(arms) == 1:
+        b.terminator = Jump(Edge(arms[0]))
+    else:
+        halve(b, s.first, s.last)
+    return made
+
+
+@dataclass
+class _Table:
+    """An access that may get a jump table of its own."""
+
+    site: _Site
+    array: Array
+    gain: float
+    """The steps a run it is expected to save."""
+    growth: int
+
+
+def _region(
+    b: Block, at: int, uses: Mapping[Value, list[tuple[Block, int]]]
+) -> int | None:
+    """Where the instructions each arm copies for the access ``b.instrs[at]``
+    end, as for ``_site``, whatever is known of the index; ``None`` where the
+    element leaves the block, or another run-time index is used on the way."""
+    e = b.instrs[at]
+    assert isinstance(e, Elem)
+    end, k = at + 1, at
+    while k < end:
+        i = b.instrs[k]
+        if isinstance(i, (Call, CopyArray)):
+            return None
+        if isinstance(i, Elem):
+            if any(isinstance(x, Value) for x in i.indices) and i.indices != e.indices:
+                return None
+            for where, n in uses.get(i.dest, []):
+                if where is not b or n >= len(b.instrs):
+                    return None
+                end = max(end, n + 1)
+        elif isinstance(i, Load):
+            rest = uses.get(i.dest, [])
+            if len(rest) == 1 and rest[0][0] is b and rest[0][1] < len(b.instrs):
+                n = rest[0][1]
+                if n < at + REGION_MAX and not isinstance(
+                    b.instrs[n], (Call, CopyArray, Elem)
+                ):
+                    end = max(end, n + 1)
+        k += 1
+        if end - at > REGION_MAX:
+            return None
+    return end
+
+
+def _tables(f: Function, weights: Mapping[Block, float]) -> list[_Table]:
+    """The accesses of ``f`` at a run-time index that a jump table would run
+    in fewer steps than a ``lookup``, a ``sensor`` and the bounds checks."""
+    uses = _uses(f)
+    written = {i.elem for _, _, i in _instrs(f) if isinstance(i, Store)}
+    # A constant string is better for an array nothing writes (§5.8).
+    changing = {
+        i.array
+        for _, _, i in _instrs(f)
+        if isinstance(i, Elem)
+        and i.dest in written
+        and any(isinstance(x, Value) for x in i.indices)
+    }
+    if not changing:
+        return []
+    ranges = Ranges(f)
+    integral = integral_values(f)
+    found: list[_Table] = []
+    for b in ranges.dom.rpo:
+        checked: list[Passed] = []
+        covered = 0
+        for at, e in enumerate(b.instrs):
+            before = list(checked)
+            checked.extend(passed(e))
+            if at < covered or not isinstance(e, Elem) or len(e.indices) != 1:
+                continue
+            (x,), n = e.indices, e.array.size
+            if not isinstance(x, Value) or e.array not in changing:
+                continue
+            if not SIZE_MIN <= n <= TABLE_MAX:
+                continue
+            end = _region(b, at, uses)
+            if end is None:
+                continue
+            copied = b.instrs[at:end]
+            own = [i for i in copied if isinstance(i, Elem) and i.indices == e.indices]
+            refs = {i.dest for i in own}
+            first, last = 0, n - 1
+            if any(i.array.size != n for i in own):
+                continue
+            gain = INDEX_KEYED * len({i.array for i in own}) - DISPATCH
+            if any(i.checked for i in own):
+                low, high = ranges.sides(x, n, b, before)
+                gain += (not low) + (not high)
+            r = ranges.at(x, b)
+            if r is not None and r.integer:
+                first, last = max(first, int(r.lo)), min(last, int(r.hi))
+            if first > last:
+                continue
+            if x not in integral:
+                gain -= 1
+            # The tests need an arm for an index the range of the value
+            # doesn't rule out, even one proven in range some other way, or
+            # promised to be (S20). It costs no step.
+            r = x.range
+            stops = not (r is not None and r.integer and r.lo >= first and r.hi <= last)
+            kept = 0
+            for i in copied:
+                if isinstance(i, Elem):
+                    continue
+                kept += 1
+                if isinstance(i, Load) and i.elem in refs:
+                    if any(
+                        where is not b or k >= end for where, k in uses.get(i.dest, [])
+                    ):
+                        continue  # copied, for the code after the arms
+                    gain += 1
+                    kept -= 1
+                elif (
+                    isinstance(i, Store)
+                    and i.elem in refs
+                    and any(isinstance(d, Op) and d.dest is i.value for d in copied)
+                ):
+                    gain += 1  # the operation writes the variable itself
+                    kept -= 1
+            covered = end
+            if gain < GAIN_MIN:
+                continue
+            site = _Site(b, at, end, x, first, last, stops)
+            found.append(
+                _Table(
+                    site, e.array, gain * weights[b], (last - first + 1) * (kept + 1)
+                )
+            )
+    return found
+
+
+def split_accesses(program: Program, room: int) -> int:
+    """Give the accesses to arrays by name a jump table each where that runs
+    fewer steps, those that save the most for their lines first, while the
+    copies add at most ``room`` instructions (STORAGE.md M10). Returns how
+    many got one."""
+    from mist.storage.select import _recursive, _weights
+
+    recursive = _recursive(program)
+    functions = [
+        f
+        for f in [*program.functions.values(), program.main]
+        if f.name not in recursive
+    ]
+    found = [(f, t) for f in functions for t in _tables(f, _weights(f))]
+    found.sort(key=lambda x: -x[1].gain / x[1].growth)
+    chosen: list[tuple[Function, _Table]] = []
+    for f, t in found:
+        if t.growth <= room:
+            room -= t.growth
+            chosen.append((f, t))
+    # The last of a block first: the others' positions stay right.
+    for f, t in sorted(chosen, key=lambda x: -x[1].site.start):
+        # An access split before this one may have renamed its index, which
+        # it passes on as a parameter.
+        e = t.site.block.instrs[t.site.start]
+        assert isinstance(e, Elem)
+        assert isinstance(e.indices[0], Value)
+        t.site.index = e.indices[0]
+        _split(f, t.site)
+    return len(chosen)
 
 
 def split_arrays(program: Program, memory: bool) -> int:
@@ -295,4 +542,4 @@ def _next(f: Function, a: Array) -> _Site | None:
     return None
 
 
-__all__ = ("split_arrays",)
+__all__ = ("split_accesses", "split_arrays")
