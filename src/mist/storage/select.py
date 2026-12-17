@@ -171,9 +171,9 @@ class Options:
     strip_mine: bool = True
     """Split counted loops over spanned and packed arrays at their parts'
     boundaries (§5.6)."""
-    split: bool = False
-    """Give small arrays a jump table at each access (§5.9). When the copies
-    don't fit, the compiler tries without."""
+    split: int = 0
+    """The most instructions the program may have with jump tables at array
+    accesses (§5.9), 0 for none. The compiler tries several."""
     memory_keeps_object: bool = True
     """Take memory to keep ``null`` and every other value: strings, content,
     units and buildings (STORAGE.md §8.4). Build 160, the target
@@ -1647,6 +1647,11 @@ def _compare_indices(program: Program, table: dict[str, tuple[str, ...]]) -> boo
     return changed
 
 
+def _instructions(program: Program) -> int:
+    """The program's instructions: about its lines, before tail duplication."""
+    return sum(len(b.instrs) + 1 for f in _functions(program) for b in f.blocks)
+
+
 def select_storage(program: Program, options: Options = Options()) -> Program:
     """Choose storage for every array of ``program`` and rewrite its element
     accesses (STORAGE.md). Raises ``StorageError`` when an array fits no
@@ -1665,10 +1670,15 @@ def select_storage(program: Program, options: Options = Options()) -> Program:
     for f in _functions(program):
         eliminate_moves(f)
     if options.split and options.memory_keeps_object and not options.prefer_size:
-        from mist.storage.split import split_arrays
+        from mist.storage.split import split_accesses, split_arrays
 
         program.split = split_arrays(program, bool(options.memory))
         if program.split:
+            optimize(program)
+        if not options.memory and (
+            tables := split_accesses(program, options.split - _instructions(program))
+        ):
+            program.split += tables
             optimize(program)
     s = _Selector(program, options)
     _rewrite_calls(program, s.groups)

@@ -7,6 +7,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 ### Added
 
 - `unsafe { … }` blocks, in which array indices aren't checked at run time (GRAMMAR.md D18, SEMANTICS.md S20). **Breaking:** `unsafe` is now a keyword.
+- Bounds checks are proven one side at a time (OPTIMIZE.md O20), accesses to larger arrays can go through jump tables that check the bounds for nothing (STORAGE.md M10), `select` replaces jumps that only choose a value (CODEGEN.md G17), and a program that fills the processor is compared at several speed levels (DECISIONS.md V8).
 
 ### Changed
 

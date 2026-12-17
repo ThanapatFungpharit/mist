@@ -34,31 +34,43 @@ ends: the values before a loop change finitely often, by induction on the
 nesting, as the outermost ones depend on no loop. Ranges already on values, such as the ones lowering
 seeds on ``for`` counters (I8), stay true, so each result is intersected
 with them.
+
+An index needs less than a range: the game reads a ``null`` index as 0, as a
+comparison does, so :meth:`Ranges.sides` bounds the number a value *reads
+as*, which a loaded value has too, one side at a time (O20).
 """
 
 from __future__ import annotations
 
 import bisect
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import override
 
 from mist.ir.nodes import (
+    Address,
+    Bank,
     Block,
     Branch,
+    Check,
     Cmp,
     Const,
     Copy,
     Edge,
+    Effect,
     Elem,
     Function,
     Instr,
+    Key,
+    Load,
     Mindustry,
     Op,
     Operand,
     OpKind,
     Range,
+    Slot,
     Symbol,
+    TableName,
     TextRead,
     Undef,
     Value,
@@ -274,6 +286,16 @@ def _narrow(r: Range, cmp: Cmp, bound: Range) -> Range:
     return narrowed if narrowed is not None else r
 
 
+type Fact = tuple[Cmp, Operand, Operand]
+"""A comparison that holds."""
+
+type Passed = tuple[Operand, int, bool, bool]
+"""An index that passed the bounds check of a dimension of this size, and
+which sides were tested: not below it, not past it."""
+
+SIDES_DEPTH = 4
+"""How many operations back ``Ranges.sides`` looks for an index's bounds."""
+
 _FLIPPED = {
     Cmp.LESS_THAN: Cmp.GREATER_THAN,
     Cmp.LESS_THAN_EQ: Cmp.GREATER_THAN_EQ,
@@ -282,6 +304,72 @@ _FLIPPED = {
     Cmp.EQUAL: Cmp.EQUAL,
     Cmp.NOT_EQUAL: Cmp.NOT_EQUAL,
 }
+
+
+def _reads(kind: OpKind, args: list[tuple[float, float]]) -> tuple[float, float]:
+    """Bounds of the number ``kind`` gives, from those of the numbers its
+    operands read as. A result that overflows is ``null`` and reads as 0,
+    so a side without a bound lets 0 in on the other."""
+    lo, hi = -math.inf, math.inf
+    match kind, args:
+        case OpKind.ADD, [(a, b), (c, d)]:
+            lo, hi = a + c, b + d
+        case OpKind.SUB, [(a, b), (c, d)]:
+            lo, hi = a - d, b - c
+        case OpKind.MIN, [(a, b), (c, d)]:
+            return min(a, c), min(b, d)
+        case OpKind.MAX, [(a, b), (c, d)]:
+            return max(a, c), max(b, d)
+        case OpKind.ABS, [_]:
+            return 0.0, hi
+        case OpKind.FLOOR, [(a, b)]:
+            return (
+                math.floor(a) if math.isfinite(a) else a,
+                math.floor(b) if math.isfinite(b) else b,
+            )
+        case OpKind.MOD, [(a, b), (c, d)] if c == d and math.isfinite(c) and c != 0:
+            # The result has the dividend's sign, and is nearer 0 than c.
+            m = math.nextafter(abs(c), 0.0)
+            return (0.0 if a >= 0 else -m), (0.0 if b <= 0 else m)
+        case OpKind.IDIV, [(a, b), (c, d)] if c == d and 1 <= c < math.inf:
+            return (
+                math.floor(a / c) if math.isfinite(a) else a,
+                math.floor(b / c) if math.isfinite(b) else b,
+            )
+        case _:
+            return lo, hi
+    if not math.isfinite(hi):
+        lo = min(lo, 0.0)
+    if not math.isfinite(lo):
+        hi = max(hi, 0.0)
+    return lo, hi
+
+
+def passed(i: Instr) -> list[Passed]:
+    """The indices ``i`` tests. Not those of an ``unsafe`` access, which only
+    promises they are in range (SEMANTICS.md S20), nor a side left out: a
+    later check may be why, which must not be left out in turn because of
+    this one."""
+    match i:
+        case Check(index=x, size=size, low=low, high=high):
+            return [(x, size, low, high)]
+        case Elem(array=a, indices=indices, checked=True):
+            return [(x, n, True, True) for x, n in zip(indices, a.dims, strict=True)]
+    return []
+
+
+def _unseen(i: Instr) -> bool:
+    """Whether stopping the program before ``i`` or after it looks the same:
+    it computes, or reads, without a trap past an array's end. A constant
+    string's character has a range, which holds only in range."""
+    match i:
+        case Op() | Copy() | Load() | Key() | Address() | Slot() | Check():
+            return True
+        case Bank() | TableName():
+            return True
+        case Mindustry(effect=Effect.PURE):
+            return True
+    return False
 
 
 class Ranges:
@@ -309,14 +397,35 @@ class Ranges:
         self.defs: dict[Value, Op] = {
             i.dest: i for b in f.blocks for i in b.instrs if isinstance(i, Op)
         }
-        # The branch conditions known to hold on entry to each block. A
-        # block's immediate dominator comes before it in reverse postorder.
-        self.facts: dict[Block, list[tuple[Cmp, Operand, Operand]]] = {}
+        # What is known of each value: the branch conditions that mention it,
+        # or an operation on it, with the block where each starts to hold,
+        # outermost first. Looked up by value, as a large function has
+        # thousands of conditions, a few of them about any one value.
+        self.facts: dict[Value, list[tuple[Block, Fact]]] = {}
+        # The checks an index passes, with their block (O20).
+        self.passes: dict[Value, list[tuple[Block, Passed]]] = {}
         for b in self.dom.rpo:
-            parent = self.dom.idom[b]
-            self.facts[b] = self._fact(b) + (
-                self.facts[parent] if parent is not None else []
-            )
+            for fact in self._fact(b):
+                about: dict[Value, None] = {}
+                for x in fact[1:]:
+                    if isinstance(x, Value):
+                        about[x] = None
+                        d = self.defs.get(x)
+                        for y in d.args if d is not None else ():
+                            if isinstance(y, Value):
+                                about[y] = None
+                for v in about:
+                    self.facts.setdefault(v, []).append((b, fact))
+            for i in b.instrs:
+                for p in passed(i):
+                    if not isinstance(p[0], Value):
+                        continue
+                    self.passes.setdefault(p[0], []).append((b, p))
+                    d = self.defs.get(p[0])
+                    if d is not None and d.kind in (OpKind.ADD, OpKind.SUB):
+                        for x in d.args:
+                            if isinstance(x, Value) and x is not p[0]:
+                                self.passes.setdefault(x, []).append((b, p))
         for p in f.params:
             if isinstance(p, Value):
                 self.value[p] = p.range
@@ -341,9 +450,16 @@ class Ranges:
         r = self.of(x)
         if r is None or not isinstance(x, Value):
             return r
-        for cmp, left, right in self.facts.get(block, []):
+        for cmp, left, right in self.known(x, block):
             r = self._apply_fact(r, x, cmp, left, right)
         return r
+
+    def known(self, x: Value, block: Block) -> Iterator[Fact]:
+        """The branch conditions about ``x`` that hold in ``block``, the
+        innermost first."""
+        for b, fact in reversed(self.facts.get(x, ())):
+            if b is block or self.dom.dominates(b, block):
+                yield fact
 
     def on_edge(self, x: Operand, block: Block, edge: Edge) -> Range | None:
         """The range of ``x`` passed along ``edge`` out of ``block``."""
@@ -357,12 +473,109 @@ class Ranges:
     def in_bounds(self, elem: Elem, block: Block) -> bool:
         """Whether every index of ``elem`` is in range in ``block`` once
         truncated (IR.md §4.2)."""
-        for index, size in zip(elem.indices, elem.array.dims, strict=True):
-            r = self.at(index, block)
-            # Truncation toward zero: anything above -1 truncates to >= 0.
-            if r is None or not (r.lo > -1 and r.hi < size):
-                return False
-        return True
+        return all(
+            all(self.sides(index, size, block, []))
+            for index, size in zip(elem.indices, elem.array.dims, strict=True)
+        )
+
+    def sides(
+        self, index: Operand, size: int, block: Block, checked: list[Passed]
+    ) -> tuple[bool, bool]:
+        """Whether ``index`` is proven not to be below, and not to be past,
+        a dimension of ``size`` in ``block``, after ``checked``, the checks
+        of the block itself that ran."""
+        lo, hi = self._reads_as(index, block, checked, SIDES_DEPTH)
+        # Truncation toward zero: anything above -1 truncates to >= 0.
+        return lo > -1, hi < size
+
+    def _reads_as(
+        self, x: Operand, block: Block, checked: list[Passed], depth: int
+    ) -> tuple[float, float]:
+        """Bounds, perhaps infinite, of the number ``x`` reads as in
+        ``block``: ``null`` reads as 0. A bound follows the rounding of the
+        operation itself, which is monotonic, so it holds for the rounded
+        result."""
+        r = self.at(x, block)
+        lo, hi = (-math.inf, math.inf) if r is None else (r.lo, r.hi)
+        if not isinstance(x, Value):
+            return lo, hi
+        outside = [
+            p
+            for b, p in self.passes.get(x, ())
+            if b is not block and self.dom.dominates(b, block)
+        ]
+        for index, size, low, high in [*outside, *checked]:
+            if index is x:
+                if low:
+                    lo = max(lo, math.nextafter(-1.0, 0.0))
+                if high:
+                    hi = min(hi, math.nextafter(float(size), 0.0))
+            elif (c := self._offset(index, x)) is not None:
+                # x + c passed. Rounding is monotonic, so x + c itself is
+                # past -1 and below size, and both bounds are exact.
+                if low:
+                    lo = max(lo, math.nextafter(-1.0 - c, math.inf))
+                if high:
+                    hi = min(hi, math.nextafter(size - c, -math.inf))
+        for cmp, left, right in self.known(x, block):
+            if left is x and right is not x:
+                bound = self.of(right)
+            elif right is x and left is not x:
+                bound, cmp = self.of(left), _FLIPPED[cmp]
+            else:
+                continue
+            if bound is None:
+                continue
+            match cmp:
+                case Cmp.LESS_THAN:
+                    hi = min(hi, math.nextafter(bound.hi, -math.inf))
+                case Cmp.LESS_THAN_EQ:
+                    hi = min(hi, bound.hi)
+                case Cmp.GREATER_THAN:
+                    lo = max(lo, math.nextafter(bound.lo, math.inf))
+                case Cmp.GREATER_THAN_EQ:
+                    lo = max(lo, bound.lo)
+                case _:
+                    pass
+        d = self.defs.get(x)
+        if d is not None and depth > 0:
+            args = [self._reads_as(a, block, checked, depth - 1) for a in d.args]
+            found = _reads(d.kind, args)
+            if d.kind is OpKind.SUB and self._not_less(d.args[0], d.args[1], block):
+                found = max(found[0], 0.0), found[1]
+            lo, hi = max(lo, found[0]), min(hi, found[1])
+        return lo, hi
+
+    def _offset(self, index: Operand, x: Value) -> float | None:
+        """``c`` if ``index`` is ``x + c``, for a small integer ``c``."""
+        d = self.defs.get(index) if isinstance(index, Value) else None
+        if d is None or d.kind not in (OpKind.ADD, OpKind.SUB):
+            return None
+        a, b = d.args
+        if d.kind is OpKind.ADD and b is x:
+            a, b = b, a
+        if a is not x or not isinstance(b, Const) or b.type != NUMBER:
+            return None
+        assert isinstance(b.value, int | float)
+        c = float(b.value)
+        if not c.is_integer() or abs(c) > 2**31:
+            return None
+        return c if d.kind is OpKind.ADD else -c
+
+    def _not_less(self, a: Operand, b: Operand, block: Block) -> bool:
+        """Whether a branch that dominates ``block`` showed ``a >= b``."""
+        if not isinstance(a, Value):
+            return False  # a constant has ranges to compare instead
+        for cmp, left, right in self.known(a, block):
+            if left is b and right is a:
+                left, right, cmp = right, left, _FLIPPED[cmp]
+            if (
+                left is a
+                and right is b
+                and cmp in (Cmp.GREATER_THAN, Cmp.GREATER_THAN_EQ)
+            ):
+                return True
+        return False
 
     # The analysis.
 
@@ -388,7 +601,7 @@ class Ranges:
         Both ``t`` and ``k`` must have ranges, so neither is ``null`` and
         ``t`` didn't overflow."""
         d = self.defs.get(t) if isinstance(t, Value) else None
-        if d is None or x not in d.args:
+        if d is None or len(d.args) != 2 or x not in d.args:
             return r
         bound = self.of(other)
         t_range = self.of(t)
@@ -627,9 +840,9 @@ BUILTIN_RANGES: dict[str, Range] = {
 
 
 def range_analysis(f: Function) -> bool:
-    """Store each value's range on it, and mark ``elem`` instructions whose
-    indices are proven in range as unchecked. Returns whether any range or
-    mark changed."""
+    """Store each value's range on it, mark ``elem`` instructions whose
+    indices are proven in range as unchecked, and drop the sides of a
+    ``check`` that are proven (O20). Returns whether anything changed."""
     ranges = Ranges(f)
     changed = False
     for v, r in ranges.value.items():
@@ -638,11 +851,55 @@ def range_analysis(f: Function) -> bool:
         v.range = r
         changed = True
     for b in ranges.dom.rpo:
-        for i in b.instrs:
-            if isinstance(i, Elem) and i.checked and ranges.in_bounds(i, b):
-                i.checked = False
-                changed = True
+        checked: list[Passed] = []
+        kept: list[Instr] = []
+        for n, i in enumerate(b.instrs):
+            if isinstance(i, Elem) and (i.checked or i.unsafe):
+                sides = [
+                    ranges.sides(x, size, b, checked)
+                    for x, size in zip(i.indices, i.array.dims, strict=True)
+                ]
+                if all(low and high for low, high in sides):
+                    i.checked = i.unsafe = False
+                    changed = True
+            elif isinstance(i, Check) and not _fails(i):
+                low, high = ranges.sides(i.index, i.size, b, checked)
+                if not (low and high) and n + 1 < len(b.instrs):
+                    later = [*checked, *_checked_next(b.instrs, n + 1, i.index)]
+                    ahead = ranges.sides(i.index, i.size, b, later)
+                    low, high = low or ahead[0], high or ahead[1]
+                if (i.low and low) or (i.high and high):
+                    i.low, i.high = i.low and not low, i.high and not high
+                    changed = True
+                if not (i.low or i.high):
+                    continue
+            checked.extend(passed(i))
+            kept.append(i)
+        b.instrs = kept
     return changed
+
+
+def _fails(i: Check) -> bool:
+    """Whether ``i`` always stops the program: its failing side stays."""
+    x = i.index
+    return (
+        isinstance(x, Const)
+        and isinstance(x.value, (int, float))
+        and not -1 < x.value < i.size
+    )
+
+
+def _checked_next(instrs: list[Instr], start: int, index: Operand) -> list[Passed]:
+    """The other indices checked from ``instrs[start]`` on, before anything
+    that shows whether the program already stopped: a check that one of them
+    implies needn't run first."""
+    found: list[Passed] = []
+    for i in instrs[start:]:
+        if not _unseen(i):
+            break
+        if isinstance(i, Check) and i.index is not index:
+            found.extend(passed(i))
+    return found
 
 
 _ALWAYS_INTEGRAL = frozenset(

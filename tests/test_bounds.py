@@ -1,18 +1,23 @@
-"""``unsafe`` blocks (SEMANTICS.md S20). What each program prints is written
-out, as the interpreter and the compiler share their lowering."""
+"""Bounds checks: left out in ``unsafe`` blocks (SEMANTICS.md S20), proven one
+side at a time (OPTIMIZE.md O20), done by jump tables (STORAGE.md M10); and
+``select`` (CODEGEN.md G17). What each program prints is written out or worked
+out in Python, as the interpreter and the compiler share their lowering."""
 
+import random
 import re
 
 import pytest
 from test_checker import errors
-from test_codegen import generate, planned
+from test_codegen import emulated, generate, planned
 
 from mist.codegen.emulate import Emulator
-from mist.compiler import compile_program
+from mist.compiler import CompileOptions, compile_program
+from mist.diagnostics import SourceErrors
 from mist.ir import lower_source
-from mist.ir.interp import Outcome
+from mist.ir.interp import Outcome, run
 from mist.ir.nodes import Elem, Value
 from mist.ir.printer import print_program
+from mist.opt import optimize
 from mist.syntax import parse
 from mist.syntax.ast import ExprStmt
 from mist.syntax.printer import sexpr
@@ -136,3 +141,266 @@ def test_an_unsafe_sub_array_is_copied_without_checks() -> None:
     )
     assert printed(source.format("print(unsafe { last(&m[i]) });")) == "4"
     assert behaves(source.format("print(last(&m[i]));"), 2).ending == "stop"
+
+
+# One side at a time (OPTIMIZE.md O20).
+
+
+@pytest.mark.parametrize(
+    ("body", "sides"),
+    [
+        ("print(a[i]);", ["lessThanEq", "greaterThanEq"]),
+        ("if i >= 0 then { print(a[i]); }", ["greaterThanEq"]),
+        ("if i < 3 then { print(a[i]); }", ["lessThanEq"]),
+        ("if i >= 0 and i < 3 then { print(a[i]); }", []),
+        ("if i <= 3 and i >= 0 then { print(a[i]); }", ["greaterThanEq"]),
+        ("print(a[abs(i) % 3]);", []),
+        ("if i >= j then { print(a[i - j]); }", ["greaterThanEq"]),
+        ("if i > j then { print(a[j - i]); }", ["lessThanEq", "greaterThanEq"]),
+    ],
+)
+def test_only_unproven_sides_are_tested(body: str, sides: list[str]) -> None:
+    # Values loaded from an array may be null: no range, yet the tests hold
+    # for the number each reads as.
+    setup = (
+        "let mut a = [1, 2, 3]; a[@links % 3] = 4; let mut v = [0; 4]; v[@links % 4] = 2; "
+        "let i = v[@links * 3 % 4]; let j = v[@links * 7 % 4]; "
+    )
+    assert checks(setup + body) == sides
+
+
+def test_a_later_check_stands_for_an_earlier_one() -> None:
+    both = UNKNOWN + "a[@links % 3] = 4; let s = a[i - 1] + a[i]; print(s);"
+    # 0 <= i - 1 and i < 3: the other two follow.
+    assert sorted(checks(both)) == ["greaterThanEq", "lessThanEq"]
+    for time, ending in [(0, "stop"), (1, "end"), (2, "end"), (3, "stop")]:
+        assert behaves(both, time).ending == ending
+    # Something seen in between keeps the first check where it is.
+    seen = UNKNOWN + 'print(a[i - 1]); print(" "); print(a[i]);'
+    assert "".join(behaves(seen, 3).printed) == "30 "
+    assert behaves(seen, 3).ending == "stop"
+
+
+def test_checks_of_the_same_index_dont_both_go() -> None:
+    # Each implies the other, so one of them has to stay.
+    for other in ("a[i]", "b[i]", "a[i + 0]"):
+        source = (
+            UNKNOWN
+            + f"let mut b = [4, 5, 6]; b[i % 3] = 8; let s = a[i] + {other}; print(s);"
+        )
+        assert behaves(source, 3).ending == "stop"
+        assert behaves(source, -1).ending == "stop"
+        assert behaves(source, 1).ending == "end"
+
+
+def test_a_function_of_one_value_bounds_itself() -> None:
+    # `abs(w) < 3` after a test of `floor(w)`: facts about one-argument
+    # operations once crashed range analysis.
+    source = (
+        "let mut a = [0; 9]; let w = @time * 0.5; let x = floor(w); "
+        "if x <= 4 then { if abs(w) < 3 then { a[w] = 1; } } print(a[x % 9]);"
+    )
+    assert printed(source, 5) == "1"
+
+
+# Jump tables that check the bounds (STORAGE.md M10).
+
+TALLY = (
+    "let mut a = [0; {n}]; for k in 0..{n} do {{ a[k] = k * k % 7; }} "
+    "let mut i = @time; let mut t = 0; "
+    "while t < 200 do {{ a[i] += t; i = (i * 5 + 3) % {n}; t += 1; }} "
+    'for k in 0..{n} do {{ print(a[k]); print(" "); }}'
+)
+
+
+@pytest.mark.parametrize("n", [12, 20])
+@pytest.mark.parametrize("time", [0.0, 3.0, 7.5])
+def test_a_table_updates_the_right_element(n: int, time: float) -> None:
+    source = TALLY.format(n=n)
+    a = [k * k % 7 for k in range(n)]
+    i: float = time
+    for t in range(200):
+        a[int(i)] += t
+        i = (i * 5 + 3) % n
+    _, output = compile_program(source)
+    assert "read @counter" in output.text
+    assert printed(source, time) == "".join(f"{x} " for x in a)
+
+
+@pytest.mark.parametrize("time", [-1.0, -7.0, 12.0, 13.5, 4000.0])
+def test_a_table_stops_out_of_range(time: float) -> None:
+    out = behaves(TALLY.format(n=12), time)
+    assert (out.ending, out.printed) == ("stop", [])
+
+
+def test_a_table_truncates_a_small_negative_index_to_zero() -> None:
+    # (IR.md §4.2)
+    first = "let mut a = [5; 12]; let i = @time; let mut t = 0; " + (
+        "while t < 50 do { a[i] += t; t += 1; } print(a[0]);"
+    )
+    assert printed(first, -0.5) == printed(first, 0) == str(5 + sum(range(50)))
+
+
+def test_a_table_truncates_the_index_and_nothing_else() -> None:
+    source = (
+        "let mut a = [4; 5]; let w = @time * 0.5; "
+        "for q in 0..5 do { a[q] = (q * 7 + @time) % 11; } a[w] += w; print(a[2]);"
+    )
+    assert printed(source, 5) == str((2 * 7 + 5) % 11 + 2.5)
+
+
+def test_the_index_of_a_table_may_come_out_of_another() -> None:
+    # Splitting the first access renames what it loads: the second's index.
+    source = (
+        "let mut a = [0; 12]; let mut b = [0; 12]; "
+        "for k in 0..12 do { b[k] = k; } let i = @time; let mut t = 0; "
+        "while t < i * 10 do { let x = t * 3 + i; a[(x + 1) % 12] += 1; "
+        "let j = a[(x + 1) % 12]; if t % 2 == 0 then { b[j] += t; } t += 1; } "
+        'for k in 0..12 do { print(b[k]); print(" "); }'
+    )
+    a, b = [0] * 12, list(range(12))
+    for t in range(40):
+        k = (t * 3 + 4 + 1) % 12
+        a[k] += 1
+        if t % 2 == 0:
+            b[a[k]] += t
+    assert compile_program(source)[1].text.count("read @counter") >= 1
+    assert printed(source, 4) == "".join(f"{x} " for x in b)
+
+
+def test_a_table_makes_the_program_faster() -> None:
+    source = TALLY.format(n=12)
+    fast = compile_program(source)[1].estimate
+    plain = compile_program(source, CompileOptions(speed=False))[1].estimate
+    assert fast < plain
+
+
+# select (CODEGEN.md G17).
+
+LOOP = "let mut s = 0; for i in 0..floor(@time) * 9 do {{ {} }} print(s);"
+
+
+@pytest.mark.parametrize(
+    ("body", "time", "want"),
+    [
+        ("if i % 4 > s % 5 then { s = i; }", 3.0, None),
+        ("let v = if s > i * 3 then { i } else { s }; s = v + 2;", 2.0, None),
+    ],
+)
+def test_select_chooses_a_value(body: str, time: float, want: int | None) -> None:
+    source = LOOP.format(body)
+    program, output = compile_program(source)
+    assert "select " in output.text
+    # Only build 160 has it, so the program is guarded (G9).
+    assert "@blockCount" in output.text.splitlines()[1]
+    assert printed(source, time) == str(
+        _worked_out(body, time) if want is None else want
+    )
+    assert program.storage is not None
+
+
+def _worked_out(body: str, time: float) -> int:
+    s = 0
+    for i in range(int(time) * 9):
+        if body.startswith("if"):
+            s = i if i % 4 > s % 5 else s
+        else:
+            s = (i if s > i * 3 else s) + 2
+    return s
+
+
+def test_a_program_that_runs_straight_through_gets_no_guard() -> None:
+    # One `select` saves at most a step; the guard costs one.
+    text = text_of("let x = @time; let y = if x > 3 then { 1 } else { x }; print(y);")
+    assert "@blockCount" not in text and "select" not in text
+
+
+def test_arms_that_do_more_than_set_variables_keep_their_jump() -> None:
+    text = text_of(LOOP.format("if i > 4 then { print(i); s = i; }"))
+    assert "select" not in text
+
+
+# Random programs: the unoptimized IR in the interpreter and the compiled MLOG
+# print and stop alike. `@time` is 1 in both, hidden from the optimizer.
+
+
+def _expr(r: random.Random, names: list[str], depth: int = 0) -> str:
+    if depth > 2 or r.random() < 0.35:
+        if r.random() < 0.75:
+            return r.choice(names)
+        return r.choice(["0", "1", "2", "3", "5", "7", "0.5"])
+    a, b = _expr(r, names, depth + 1), _expr(r, names, depth + 1)
+    return r.choice(
+        [
+            f"({a} + {b})",
+            f"({a} - {b})",
+            f"min({a}, {b})",
+            f"max({a}, {b})",
+            f"abs({a})",
+            f"floor({a})",
+            f"({a} % {r.choice(['3', '5', '2.5'])})",
+        ]
+    )
+
+
+def _random_program(seed: int) -> str:
+    r = random.Random(seed)
+    names = ["u", "v", "w"]
+    k = r.choice([1, 2, 3, 5, 8])
+    setup = (
+        f"let mut a = [1; {r.choice([3, 6, 9])}]; let mut b = [2; 12]; let mut s = 0; "
+        f"let mut u = @time * {k}; let mut v = u - 2; let mut w = u * 0.5;"
+    )
+    out = [setup]
+    for _ in range(r.randint(4, 8)):
+        array, i, x = r.choice("ab"), _expr(r, names), _expr(r, names, 2)
+        name, c = r.choice(names), r.choice(["<", "<=", ">", ">="])
+        test = f"{_expr(r, names, 2)} {c} {_expr(r, names, 2)}"
+        out.append(
+            r.choice(
+                [
+                    f"{array}[{i}] += {x};",
+                    f"s += {array}[{i}];",
+                    f"if {test} then {{ {array}[{i}] = {x}; }}",
+                    f"if {test} then {{ {name} = {x}; }}",
+                    f"for q in 0..min({x}, 6) do {{ {array}[{i}] += q; s += b[q]; }}",
+                    "print(s);",
+                ]
+            )
+        )
+    return (
+        " ".join(out) + " print(s); print(a[0]); print(a[2]); print(b[1]); print(b[5]);"
+    )
+
+
+@pytest.mark.parametrize("start", range(0, 160, 20))
+def test_random_indices_stop_where_they_should(start: int) -> None:
+    endings = set()
+    for seed in range(start, start + 20):
+        source = _random_program(seed)
+        try:
+            program = lower_source(source)
+        except SourceErrors:
+            continue  # a constant index out of range
+        want = run(program, mlog_print=True)
+        got = behaves(source)
+        assert got.ending == want.ending, source
+        assert "".join(got.printed) == "".join(want.printed), source
+        endings.add(want.ending)
+    assert endings == {"end", "stop"}
+
+
+def test_optimizing_twice_keeps_the_checks_left() -> None:
+    program = lower_source(UNKNOWN + "print(a[i - 1] + a[i]);")
+    optimize(program)
+    once = print_program(program)
+    optimize(program)
+    assert print_program(program) == once
+
+
+def test_unsafe_runs_fewer_instructions() -> None:
+    source = UNKNOWN + "let mut t = 0; while t < 50 do { %s t += 1; } print(a[1]);"
+    safe = planned(source % "a[(i + t) % 4 - 1] += 1;")
+    quick = planned(source % "unsafe { a[(i + t) % 4 - 1] += 1; }")
+    assert generate(quick).estimate < generate(safe).estimate
+    assert emulated(safe, generate(safe).text).ending == "stop"

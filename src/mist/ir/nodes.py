@@ -386,6 +386,11 @@ class Check(Instr):
 
     index: Operand
     size: int
+    low: bool = True
+    """Whether ``0 <= trunc(index)`` still needs its test: range analysis
+    clears it where that is proven (OPTIMIZE.md O20)."""
+    high: bool = True
+    """The same for ``trunc(index) < size``."""
 
     @override
     def uses(self) -> list[Operand]:

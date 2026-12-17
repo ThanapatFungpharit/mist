@@ -648,19 +648,19 @@ def test_assigning_a_variable_again_writes_its_own_names() -> None:
     assert lines[k + 1 :] == [f"print {first[0]}", f"print {first[1]}"]
 
 
-def test_the_best_so_far_is_copied_only_when_it_changes() -> None:
+def test_the_best_so_far_is_chosen_in_place() -> None:
     # The value after the `if` takes the variable the loop keeps it in
-    # (STORAGE.md M7), so a pass that finds nothing better copies nothing.
+    # (STORAGE.md M7), and one `select` chooses it (CODEGEN.md G17).
     lines = mlog(
         "link c = core1; let mut best = 0; for i in 0..@links do { "
         "let v = get_link(i).sensor(@copper); if v > best then { best = v; } } "
         "print(best);"
     )
     copies = [x for x in lines if re.fullmatch(r"set _v\d+ _v\d+", x)]
-    assert len(copies) == 1
-    best = copies[0].split()[1]
-    test = lines[lines.index(copies[0]) - 1]
-    assert test.startswith("jump ") and test.endswith(f" {best}")
+    assert copies == []
+    chosen = [x.split() for x in lines if x.startswith("select ")]
+    assert len(chosen) == 1
+    assert chosen[0][1] in chosen[0][5:]
 
 
 def test_a_unit_instructions_results_are_not_its_operands() -> None:

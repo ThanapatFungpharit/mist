@@ -53,10 +53,10 @@ Against [Mindcode](https://github.com/cardillan/mindcode) 3.21.5 on 142 matching
 
 | | Mist ÷ Mindcode, instructions executed (geometric mean) |
 |---|---|
-| vs Mindcode's speed goal | **0.86** |
-| vs Mindcode's size goal | **0.67** |
+| vs Mindcode's speed goal | **0.83** |
+| vs Mindcode's size goal | **0.65** |
 
-Against the better of Mindcode's two goals on each program, Mist runs fewer steps on 94, the same on 9 and more on 39, with both compilers keeping the recursion stack in a memory bank. The best case is a matrix-chain solver, fully unrolled: **85% fewer** steps. The worst counts the ways to pay with six coins, where Mist checks every array index and Mindcode checks none: **43% more**.
+Against the better of Mindcode's two goals on each program, Mist runs fewer steps on 102, the same on 9 and more on 31, with both compilers keeping the recursion stack in a memory bank. The best case is a matrix-chain solver, fully unrolled: **85% fewer** steps. The worst run-length encodes 120 cells, where Mist checks array indices and Mindcode checks none: **34% more**.
 
 ### 🛡️ Mistakes are caught before the game sees them
 

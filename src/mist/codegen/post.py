@@ -777,6 +777,109 @@ def _jumps(view: _View) -> bool:
     return changed
 
 
+SELECT_ARM = 4
+"""The most ``set`` lines an arm of a jump may have to become ``select``."""
+
+
+def _arm(view: _View, start: int) -> tuple[list[tuple[str, str]], int, int] | None:
+    """The ``set`` lines from line ``start``: what each writes, the line the
+    run goes on to after them, and the lines it takes. ``None`` unless they
+    only set generated variables to constants or other ones."""
+    sets: list[tuple[str, str]] = []
+    n, steps = start, 0
+    while n < len(view.lines):
+        line = view.lines[n]
+        if line.is_always and line.label is not None:
+            return sets, view.target(line.label), steps + 1
+        if (
+            line.kind != "set"
+            or line.is_set_label
+            or line.dest is None
+            or not _is_var(line.dest)
+            or not (_constant(line.toks[2]) or _is_var(line.toks[2]))
+            or len(sets) == SELECT_ARM
+        ):
+            return sets, n, steps
+        sets.append((line.dest, line.toks[2]))
+        n, steps = n + 1, steps + 1
+    return None
+
+
+def _selects(view: _View) -> bool:
+    """A jump whose two ways only set variables and then meet becomes a
+    ``select`` for each variable, where no way gets longer: ``jump L c`` over
+    one ``set x a`` is ``select x c x a``. A build 160 instruction
+    (CODEGEN.md G9, G17)."""
+    items = view.items
+    changed = False
+    touched = -1
+    references: dict[Label, int] = {}
+    for line in view.lines:
+        for lb in [*line.targets, *([line.label] if line.label is not None else [])]:
+            references[lb] = references.get(lb, 0) + 1
+    for n, line in enumerate(view.lines):
+        i = line.i
+        if n <= touched or type(i) not in _NEGATE and type(i) is not flow.StrictEqual:
+            continue
+        if line.label is None or line.label not in view.at:
+            continue
+        there = view.target(line.label)
+        fall, jump = _arm(view, n + 1), _arm(view, there)
+        if fall is None or jump is None or there <= n:
+            continue
+        # Where the two ways meet: one may have run into the other's start.
+        (near, meet, short), (far, other, long) = fall, jump
+        if meet == there:
+            far, other, long = [], there, 0
+        if meet != other or meet <= n:
+            continue
+        # Every line up to where they meet belongs to one of them, and only
+        # this jump leads to the far one.
+        used = set(range(n + 1, n + 1 + short))
+        if far or long:
+            used |= set(range(there, there + long))
+            if references.get(line.label, 0) != 1:
+                continue
+        if used != set(range(n + 1, meet)) or any(
+            view.leader[m] and m != there for m in used
+        ):
+            continue
+        a, b = dict(far), dict(near)
+        dests = list(dict.fromkeys([*a, *b]))
+        if not dests or len(dests) > 1 + min(short, long):
+            continue
+        if len(a) != len(far) or len(b) != len(near):
+            continue
+        # One after another, none may read what an earlier one wrote. In an
+        # arm, a ``set`` may not read an earlier one's variable either.
+        reads = {line.toks[3], line.toks[4], *a.values(), *b.values()}
+        if len(dests) > 1 and reads & set(dests):
+            continue
+        new: list[Item] = [
+            Raw(
+                ["select", x, line.toks[2], line.toks[3], line.toks[4]]
+                + [a.get(x, x), b.get(x, x)]
+            )
+            for x in dests
+        ]
+        first, last = view.pos[n], view.pos[meet - 1]
+        labels = [x for x in items[first : last + 1] if type(x) is flow.LabelDef]
+        block: list[Item] = [*new, *labels]
+        block += [
+            flow.LabelDef(Label(f"_lselect{n}_{k}"))
+            for k in range(last + 1 - first - len(block))
+        ]
+        items[first : last + 1] = block
+        touched = meet - 1
+        changed = True
+    return changed
+
+
+def selectable(items: list[Item]) -> bool:
+    """Whether some jump of the program could be a ``select``."""
+    return _selects(_View(list(items)))
+
+
 def _thread_returns(view: _View) -> bool:
     """A return address (``SetLabel``, ``PushLabel``) whose line is a
     ``jump … always`` becomes that jump's target, as a jump's would: the
@@ -2314,6 +2417,7 @@ def optimize_mlog(
     width: int = BEAM_WIDTH,
     words: frozenset[str] = frozenset(),
     content: Content | None = None,
+    select: bool = False,
 ) -> float:
     """Apply the rewrites above to ``items`` in place until none applies.
     Tail duplication keeps the program within ``limit`` lines, and which
@@ -2327,6 +2431,8 @@ def optimize_mlog(
         raise ValueError(f"the beam is at least {BEAM_MIN} states wide")
     keep = keep or set()
     _cleanup(items, keep, use_format, words, content=content)
+    while select and _selects(_View(items)):
+        _cleanup(items, keep, use_format, words, content=content)
     if _hoist_frames(items, weights):
         _cleanup(items, keep, use_format, words, content=content)
     if duplicate:
@@ -2334,6 +2440,9 @@ def optimize_mlog(
             items, limit, weights, keep, use_format, width, words=words, content=content
         )
     else:
+        estimate = _score(items, weights)[0]
+    while select and _selects(_View(items)):
+        _cleanup(items, keep, use_format, words, content=content)
         estimate = _score(items, weights)[0]
     if _redundant_sets(_View(items), across_calls=True):
         _cleanup(items, keep, use_format, words, content=content)
