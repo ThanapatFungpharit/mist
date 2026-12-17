@@ -58,7 +58,7 @@ Against [Mindcode](https://github.com/cardillan/mindcode) 3.21.5 on 142 matching
 
 `--unsafe` leaves out the array bounds checks, which Mindcode never makes. Most programs have none left to remove, but 23 of the 142 run faster, by up to 20%.
 
-Against the better of Mindcode's two goals on each program, Mist with its checks runs fewer steps on 102, the same on 9 and more on 31, with both compilers keeping the recursion stack in a memory bank. The best case is a matrix-chain solver, fully unrolled: **85% fewer** steps. The worst run-length encodes 120 cells, where Mist checks array indices and Mindcode checks none: **34% more** (24% with `--unsafe`).
+Against the better of Mindcode's two goals on each program, Mist with its checks runs fewer steps on 103, the same on 9 and more on 30, with both compilers keeping the recursion stack in a memory bank. The best case is a matrix-chain solver, fully unrolled: **85% fewer** steps. The worst run-length encodes 120 cells, where Mist checks array indices and Mindcode checks none: **34% more** (24% with `--unsafe`).
 
 ### 🛡️ Mistakes are caught before the game sees them
 

@@ -12,7 +12,7 @@ from test_checker import errors
 from test_codegen import emulated, generate, planned
 from test_remote import chain
 
-from mist.codegen import emit
+from mist.codegen import emit, post
 from mist.codegen.emulate import Emulator
 from mist.compiler import CompileOptions, compile_program
 from mist.diagnostics import SourceErrors
@@ -389,6 +389,58 @@ def test_a_program_that_runs_straight_through_gets_no_guard() -> None:
 def test_arms_that_do_more_than_set_variables_keep_their_jump() -> None:
     text = text_of(LOOP.format("if i > 4 then { print(i); s = i; }"))
     assert "select" not in text
+
+
+CACHE = """
+let mut key = [-1; 8];
+let mut used = [0; 8];
+let mut hits = 0;
+let mut x = floor(@time);
+for t in 1..400 do {
+    x = (x * 1103 + 12345) % 65536;
+    let k = x % 14;
+    let mut at = -1;
+    let mut oldest = 0;
+    for i in 0..8 do {
+        if key[i] == k then { at = i; }
+        if used[i] < used[oldest] then { oldest = i; }
+    }
+    if at >= 0 then { hits += 1; } else { at = oldest; key[at] = k; }
+    used[at] = t;
+}
+print(hits);
+"""
+"""An 8-entry cache, as `lru-cache` in research/mindcode-bench: worked out
+in Python, it has 242 hits with a seed of 36."""
+
+
+def test_both_ways_the_same_value_is_a_set() -> None:
+    lines = text_of(CACHE).splitlines()
+    same = [
+        x for x in lines if x.startswith("select ") and len(set(x.split()[-2:])) == 1
+    ]
+    assert same == []
+    assert printed(CACHE, 36) == "242"
+
+
+def test_copies_are_read_through_past_jumps(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The cache loads `used[i]` before a table and reads it in each arm (G10).
+    def steps() -> int:
+        program, output = compile_program(CACHE)
+        assert program.storage is not None
+        e = Emulator(
+            output.text,
+            content=program.storage.content,
+            builtins={"time": 36},
+            keeps_object=program.storage.keeps_object,
+            restarts_at_zero=output.restarts_at_zero,
+        )
+        assert "".join(e.run().printed) == "242"
+        return e.executed
+
+    fewer = steps()
+    monkeypatch.setattr(post, "_global_copies", lambda view: False)
+    assert fewer < steps() * 0.95
 
 
 # Random programs: the unoptimized IR in the interpreter and the compiled MLOG

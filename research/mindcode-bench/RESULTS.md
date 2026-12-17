@@ -18,7 +18,7 @@ With `--unsafe`, Mist runs 1.6% fewer steps (geometric mean), and its figure aga
 | quick-sort | 6475 | 5352 | 17.3% | 0.929 | 0.768 |
 | topological-sort | 2975 | 2512 | 15.6% | 0.586 | 0.495 |
 
-So the checks explain little of where Mist loses: 30 programs still run more steps than Mindcode, not 31. Only `elevator` changes sides (1.111 to 0.988). `run-length` goes from 1.339 to 1.236, and `item-balancer` stays at 1.328.
+So the checks explain little of where Mist loses: 29 programs still run more steps than Mindcode, not 30. Only `elevator` changes sides (1.111 to 0.988). `run-length` goes from 1.339 to 1.236, and `item-balancer` stays at 1.328.
 
 ## Where Mindcode's program is wrong
 
@@ -69,7 +69,9 @@ Two more have no figure. Arrays too large for any category but `block` share it,
 
 The two changes of `main` to declarations (CODEGEN.md G7, G16) then made it 0.858: a few steps fewer in 32 programs, and 12% and 21% fewer in `pascal-row` and `grid-paths`. Two run more: `rod-cutting` 24%, from having the declarations after the program (`--declare-first` avoids it); and `heap-sort` 10%, wherever they go.
 
-Cheaper bounds checks, jump tables at single accesses, `select` and comparing speed levels (O20, M10, G17, V8) made it 0.831, and 31 programs lose, not 39. `n-queens` went from 33,295 steps to 24,191, `stack-machine` from 48,984 to 38,544 and `quick-select` from 1,975 to 1,502.
+Cheaper bounds checks, jump tables at single accesses, `select` and comparing speed levels (O20, M10, G17, V8) made it 0.831, and 31 programs lose, not 39.
+
+Copy propagation past jumps (CODEGEN.md G10) made `lru-cache` 14,296 steps, from 16,291: it copied each element of `used` into a temporary before a jump table and read the copy in every arm, often through a `select` that chose between two equal values. It now runs fewer steps than Mindcode, and 30 programs lose. `n-queens` went from 33,295 steps to 24,191, `stack-machine` from 48,984 to 38,544 and `quick-select` from 1,975 to 1,502.
 
 Mist also has a limit Mindcode doesn't: three arrays of 100 elements don't fit the names `lookup` can give (STORAGE.md M5), so the first version of `bfs-grid`, on a 10 by 10 grid, needed a memory block. The program here is 8 by 8 in both languages.
 
@@ -86,9 +88,9 @@ Geometric means of the steps, as a share of Mindcode's. The last two columns kee
 
 | Steps over 142 programs | Mist | Mist `--unsafe` | Mist, `bank1` | Mist `--unsafe`, `bank1` |
 |---|---:|---:|---:|---:|
-| ÷ Mindcode speed | 0.845 | 0.834 | 0.834 | 0.823 |
-| ÷ Mindcode size | 0.656 | 0.646 | 0.648 | 0.638 |
-| ÷ the better goal of each program | 0.841 | 0.828 | 0.831 | 0.818 |
+| ÷ Mindcode speed | 0.844 | 0.833 | 0.834 | 0.823 |
+| ÷ Mindcode size | 0.656 | 0.645 | 0.648 | 0.637 |
+| ÷ the better goal of each program | 0.841 | 0.827 | 0.831 | 0.817 |
 
 Steps against the better of Mindcode's goals, by category, with the stack in `bank1`. *Fewer / same / more* counts the programs where Mist runs that many steps against Mindcode. The last column is what the checks cost: Mist `--unsafe` against Mist.
 
@@ -102,9 +104,9 @@ Steps against the better of Mindcode's goals, by category, with the stack in `ba
 | numbers | 18 | 0.877 | 12 / 2 / 4 | 0.877 | 12 / 2 / 4 | 1.000 |
 | numeric | 23 | 0.795 | 14 / 0 / 9 | 0.795 | 14 / 0 / 9 | 1.000 |
 | sorting | 16 | 0.860 | 15 / 0 / 1 | 0.820 | 15 / 0 / 1 | 0.953 |
-| systems | 18 | 0.931 | 12 / 0 / 6 | 0.908 | 13 / 0 / 5 | 0.976 |
+| systems | 18 | 0.924 | 13 / 0 / 5 | 0.902 | 14 / 0 / 4 | 0.976 |
 | text | 5 | 0.977 | 2 / 1 / 2 | 0.977 | 2 / 1 / 2 | 1.000 |
-| all | 142 | 0.831 | 102 / 9 / 31 | 0.818 | 103 / 9 / 30 | 0.984 |
+| all | 142 | 0.831 | 103 / 9 / 30 | 0.817 | 104 / 9 / 29 | 0.984 |
 
 ## Every program
 
@@ -242,7 +244,7 @@ Steps in `bank1` are for programs that use a stack. The ratios are to the better
 | round-robin | a time-sliced scheduler of eight jobs | 190 | 620 |  | 190 | 620 |  | 69 | 779 | 47 | 833 | 0.796 | 0.796 |
 | tic-tac-toe | winners of 60 random boards | 108 | 3612 |  | 108 | 3612 |  | 84 | 3728 | 77 | 9609 | 0.969 | 0.969 |
 | calendar | weekday of the 13th of each month for 30 years | 113 | 1280 |  | 113 | 1280 |  | 69 | 1370 | 44 | 3572 | 0.934 | 0.934 |
-| lru-cache | an 8-entry cache with least-recently-used eviction | 207 | 16291 |  | 207 | 16291 |  | 136 | 15178 | 51 | 47866 | 1.073 | 1.073 |
+| lru-cache | an 8-entry cache with least-recently-used eviction | 188 | 14296 |  | 188 | 14296 |  | 136 | 15178 | 51 | 47866 | 0.942 | 0.942 |
 | battery-guard | generators switched with hysteresis | 48 | 13252 |  | 48 | 13252 |  | 32 | 14255 | 32 | 14255 | 0.930 | 0.930 |
 | reactor-model | fuel, heat and coolant with an emergency stop | 64 | 16142 |  | 64 | 16142 |  | 38 | 15377 | 38 | 15377 | 1.050 | 1.050 |
 | item-balancer | keeps six stores level by moving from most to least | 76 | 3715 |  | 76 | 3715 |  | 163 | 2798 | 65 | 7314 | 1.328 | 1.328 |
