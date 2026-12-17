@@ -2166,3 +2166,41 @@ def test_tables_take_only_what_nothing_else_holds(kind: str, keyed: str | None) 
     else:
         assert a.keyed is not None and a.keyed != b.category
         assert a.prefix > 0 and a.prefix % 2 == 0
+
+
+def test_cleanup_settles_when_a_jump_cannot_take_a_copied_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # ``first`` is null on the way into the loop, which a jump can't hold:
+    # the comparison with ``@unit`` stays as it is, and that is no change.
+    source = """
+    let mut first: Unit = null;
+    let mut count = 0;
+    let mut more = true;
+    while more and count < 24 do {
+        ubind @poly as u {
+            if u == first then {
+                more = false;
+            } else {
+                if count == 0 then { first = u; }
+                count += 1;
+                u.move(count, 0);
+            }
+        } else {
+            more = false;
+        }
+    }
+    print(count);
+    """
+    passes = 0
+    first_rewrite = post._constant_ops
+
+    def counted(view: post._View) -> bool:
+        nonlocal passes
+        passes += 1
+        assert passes < 5_000, "cleanup repeats without changing anything"
+        return first_rewrite(view)
+
+    monkeypatch.setattr(post, "_constant_ops", counted)
+    program = planned(source)
+    same(reference(program), emulated(program, generate(program).text))
