@@ -1,0 +1,20 @@
+op mul _v0 @links 20
+set _v1 0
+set _v2 0
+jump 7 lessThan 0 _v0
+print 0
+printflush message1
+end
+op sub _v3 500 _v1
+op mod _v4 _v1 100
+op sub _v3 _v3 _v1
+op mul _v3 _v3 _v4
+op div _v3 _v3 100
+op add _v3 _v1 _v3
+op min _v3 300 _v3
+op max _v3 40 _v3
+op add _v2 _v2 _v3
+op add _v1 _v1 1
+jump 7 lessThan _v1 _v0
+print _v2
+printflush message1

@@ -1,0 +1,60 @@
+op mul _v0 @links 20
+set _v1 1
+set _v2 0
+set _v3 0
+set _v4 0
+set _v5 0
+jump 14 lessThan 1 _v0
+print "{0} {0} {0} {0}"
+format 0
+format 0
+format 0
+format 0
+printflush message1
+end
+op mod _v6 _v1 3
+op mod _v7 _v1 5
+jump 40 equal _v6 0
+jump 30 equal _v7 0
+op mod _v6 _v1 7
+jump 30 equal _v6 0
+op add _v5 _v5 1
+op add _v1 _v1 1
+jump 14 lessThan _v1 _v0
+print "{0} {0} {0} {0}"
+format _v2
+format _v3
+format _v4
+format _v5
+printflush message1
+end
+op add _v4 _v4 1
+op add _v1 _v1 1
+jump 14 lessThan _v1 _v0
+print "{0} {0} {0} {0}"
+format _v2
+format _v3
+format _v4
+format _v5
+printflush message1
+end
+jump 51 equal _v7 0
+op add _v3 _v3 1
+op add _v1 _v1 1
+jump 14 lessThan _v1 _v0
+print "{0} {0} {0} {0}"
+format _v2
+format _v3
+format _v4
+format _v5
+printflush message1
+end
+op add _v2 _v2 1
+op add _v1 _v1 1
+jump 14 lessThan _v1 _v0
+print "{0} {0} {0} {0}"
+format _v2
+format _v3
+format _v4
+format _v5
+printflush message1

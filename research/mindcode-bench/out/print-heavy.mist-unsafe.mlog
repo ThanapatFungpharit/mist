@@ -1,0 +1,10 @@
+set _v0 @links
+print "links={0} half={0}\nsq={0} ok={0}\ndone"
+format _v0
+op div _v1 _v0 2
+format _v1
+op mul _v1 _v0 _v0
+format _v1
+op greaterThan _v0 _v0 10
+format _v0
+printflush message1

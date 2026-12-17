@@ -51,12 +51,14 @@ Every processor runs a fixed number of instructions per tick, so **instructions 
 
 Against [Mindcode](https://github.com/cardillan/mindcode) 3.21.5 on 142 matching programs that print identical output ([full results](research/mindcode-bench/RESULTS.md)):
 
-| | Mist ÷ Mindcode, instructions executed (geometric mean) |
-|---|---|
-| vs Mindcode's speed goal | **0.83** |
-| vs Mindcode's size goal | **0.65** |
+| Instructions executed (geometric mean) | Mist | Mist `--unsafe` |
+|---|---|---|
+| ÷ Mindcode's speed goal | **0.83** | **0.82** |
+| ÷ Mindcode's size goal | **0.65** | **0.64** |
 
-Against the better of Mindcode's two goals on each program, Mist runs fewer steps on 102, the same on 9 and more on 31, with both compilers keeping the recursion stack in a memory bank. The best case is a matrix-chain solver, fully unrolled: **85% fewer** steps. The worst run-length encodes 120 cells, where Mist checks array indices and Mindcode checks none: **34% more**.
+`--unsafe` leaves out the array bounds checks, which Mindcode never makes. Most programs have none left to remove, but 23 of the 142 run faster, by up to 20%.
+
+Against the better of Mindcode's two goals on each program, Mist with its checks runs fewer steps on 102, the same on 9 and more on 31, with both compilers keeping the recursion stack in a memory bank. The best case is a matrix-chain solver, fully unrolled: **85% fewer** steps. The worst run-length encodes 120 cells, where Mist checks array indices and Mindcode checks none: **34% more** (24% with `--unsafe`).
 
 ### 🛡️ Mistakes are caught before the game sees them
 
