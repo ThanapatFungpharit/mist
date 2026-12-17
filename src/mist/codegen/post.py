@@ -533,13 +533,12 @@ def _replace(line: _Line, sub: dict[str, str]) -> Instruction | None:
             return None
         x = _operand(sub.get(line.toks[3], line.toks[3]), i.x)
         y = _operand(sub.get(line.toks[4], line.toks[4]), i.y)
-        if x is i.x and y is i.y:
-            # Nothing a jump can hold, such as ``null``: reporting a change
-            # would repeat this rewrite forever.
-            return None
         new = i.copy()
         new.x, new.y = x, y
-        return new
+        # A jump can't hold every value, such as ``null``. By text, not by
+        # identity: ``_operand`` makes ``@unit`` anew. Reporting a change
+        # when there is none would repeat this rewrite forever.
+        return None if _Line(new).toks == line.toks else new
     from mist.codegen.emit import SetLabel, TableJump
 
     if (

@@ -13,6 +13,10 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
   - Enums: `Target` → `UnitFilter`, `Group` → `BlockGroup`. `radar`'s `Sort` and order are one `Pick`: `Sort::Distance, 1` → `Pick::Nearest`. The order can no longer be computed at run time (MINDUSTRY.md W4).
 - **Breaking:** `u.locate(group, enemy)` is renamed `u.locate_building` and returns a `Spot` (`found`, `x`, `y`) instead of a `Building`, so it finds buildings at any distance. Near the building, `u.get_building(x, y)` gives it (MINDUSTRY.md §2.2).
 
+### Fixed
+
+- Compiling a program that compares a built-in such as `@unit` with a variable just set to `null` could take many minutes: the line-level cleanup repeated up to its pass limit without changing anything (CODEGEN.md G10).
+
 ## [0.1.0] - 2026-12-13
 
 The first release: a compiler from Mist to Mindustry Logic (MLOG), targeting build 160.
