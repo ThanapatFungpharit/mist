@@ -5,11 +5,14 @@ out in Python, as the interpreter and the compiler share their lowering."""
 
 import random
 import re
+from pathlib import Path
 
 import pytest
 from test_checker import errors
 from test_codegen import emulated, generate, planned
+from test_remote import chain
 
+from mist.codegen import emit
 from mist.codegen.emulate import Emulator
 from mist.compiler import CompileOptions, compile_program
 from mist.diagnostics import SourceErrors
@@ -32,14 +35,20 @@ def text_of(source: str) -> str:
 
 def checks(source: str) -> list[str]:
     """The sides of bounds checks ``source`` runs, in order."""
-    lines = text_of(source).splitlines()
+    return checks_in(text_of(source))
+
+
+def checks_in(text: str) -> list[str]:
+    lines = text.splitlines()
     found = [x.split() for x in lines if CHECK.match(x)]
     return [x[2] for x in found if lines[int(x[1])] == "stop"]
 
 
-def behaves(source: str, time: float = 1.0) -> Outcome:
+def behaves(
+    source: str, time: float = 1.0, options: CompileOptions | None = None
+) -> Outcome:
     """The run of the compiled program with ``@time`` as given."""
-    program, output = compile_program(source)
+    program, output = compile_program(source, options)
     assert program.storage is not None
     return Emulator(
         output.text,
@@ -141,6 +150,68 @@ def test_an_unsafe_sub_array_is_copied_without_checks() -> None:
     )
     assert printed(source.format("print(unsafe { last(&m[i]) });")) == "4"
     assert behaves(source.format("print(last(&m[i]));"), 2).ending == "stop"
+
+
+# The whole program, with --unsafe (SEMANTICS.md S20).
+
+EVERYWHERE = (
+    "func at(a: &Array<number, 3>, i: number) -> number { a[i] } "
+    + UNKNOWN
+    + "a[i] += 5; print(at(&a, i)); print(a[0]);"
+)
+
+
+def test_the_unsafe_option_covers_the_program_and_its_functions() -> None:
+    program = lower_source(EVERYWHERE, unsafe=True)
+    for f in (program.main, program.functions["at"]):
+        found = [
+            i
+            for b in f.blocks
+            for i in b.instrs
+            if isinstance(i, Elem) and isinstance(i.indices[0], Value)
+        ]
+        assert found and all(i.unsafe and not i.checked for i in found)
+    for speed in (True, False):
+        safe = CompileOptions(speed=speed)
+        unsafe = CompileOptions(speed=speed, unsafe=True)
+        assert behaves(EVERYWHERE, 3, safe).ending == "stop"
+        assert checks_in(compile_program(EVERYWHERE, unsafe)[1].text) == []
+        out = behaves(EVERYWHERE, 1, unsafe)
+        assert (out.ending, "".join(out.printed)) == ("end", "2510")
+
+
+def test_the_unsafe_option_covers_helper_processors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Two functions that don't fit one processor together.
+    monkeypatch.setattr(emit, "LIMIT", 180)
+    source = "#[parallel(logic = 2)]\n" + chain(2).replace(
+        "a }", "let mut t = [1, 2, 3]; t[a % 5] = a; t[a * 7 % 4] }"
+    )
+    for unsafe in (False, True):
+        options = CompileOptions(speed=False, unsafe=unsafe)
+        output = compile_program(source, options)[1]
+        assert output.helpers
+        # A failed check there tells the program before it stops.
+        for _, o in output.helpers:
+            assert ("set mistcall -1\nstop" in o.text) != unsafe
+
+
+def test_the_unsafe_option_still_checks_everything_else() -> None:
+    with pytest.raises(SourceErrors, match="index 2 is out of range"):
+        compile_program("let a = [1, 2]; print(a[2]);", CompileOptions(unsafe=True))
+
+
+def test_the_unsafe_flag(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from mist import main
+
+    source = tmp_path / "a.mist"
+    source.write_text(EVERYWHERE)
+    # Without speed trades: a jump table would test the index for nothing (M10).
+    assert main([str(source), "--no-speed-trades"]) == 0
+    assert checks_in(capsys.readouterr().out) != []
+    assert main([str(source), "--no-speed-trades", "--unsafe"]) == 0
+    assert checks_in(capsys.readouterr().out) == []
 
 
 # One side at a time (OPTIMIZE.md O20).

@@ -780,6 +780,8 @@ An array index that can't be proven in range is tested at run time, and the prog
 let x = unsafe { a[i] };
 ```
 
+The `--unsafe` flag of the `mist` command does so for the whole program, functions included.
+
 ### 9.1 Compiler verification
 
 Lean proofs are a possible future direction.
