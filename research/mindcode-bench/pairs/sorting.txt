@@ -60,7 +60,7 @@ while gap > 0 do {
         while j >= gap and a[j - gap] > key do { a[j] = a[j - gap]; j -= gap; }
         a[j] = key;
     }
-    gap = idiv(gap, 2);
+    gap = div_floor(gap, 2);
 }
 let mut chk = 0;
 for i in 0..64 do { chk += a[i] * (i + 1); }
@@ -264,11 +264,11 @@ for i in 0..50 do { x = (x * 1103 + 12345) % 65536; a[i] = x % 10000; }
 let mut unit = 1;
 for pass in 0..4 do {
     let mut count = [0; 10];
-    for v in a do { count[idiv(v, unit) % 10] += 1; }
+    for v in a do { count[div_floor(v, unit) % 10] += 1; }
     for d in 1..10 do { count[d] += count[d - 1]; }
     let mut i = 49;
     while i >= 0 do {
-        let d = idiv(a[i], unit) % 10;
+        let d = div_floor(a[i], unit) % 10;
         count[d] -= 1;
         b[count[d]] = a[i];
         i -= 1;
@@ -411,7 +411,7 @@ for q in 0..400 do {
     let mut lo = 0;
     let mut hi = 99;
     while lo <= hi do {
-        let mid = idiv(lo + hi, 2);
+        let mid = div_floor(lo + hi, 2);
         probes += 1;
         let v = a[mid];
         if v == target then { found += mid; break; }

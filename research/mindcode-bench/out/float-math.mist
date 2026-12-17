@@ -7,4 +7,4 @@ for i in 0..n do {
     s += floor(max(r, 0)) + min(i, 5);
 }
 print(s);
-display.printflush();
+display.print_flush();

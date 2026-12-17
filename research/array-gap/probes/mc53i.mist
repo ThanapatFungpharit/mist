@@ -2,19 +2,19 @@ link display = message1;
 let value = 5000;
 
 inline func set_bit(data: &mut Array<number, 48>, b: number) {
-    let w = idiv(b, 53);
+    let w = div_floor(b, 53);
     data[w] = data[w] | (1 << (b % 53));
 }
 
 inline func get_bit(data: &Array<number, 48>, b: number) -> number {
-    data[idiv(b, 53)] & (1 << (b % 53))
+    data[div_floor(b, 53)] & (1 << (b % 53))
 }
 
 func test_and_set(data: &mut Array<number, 48>, n: number, maximum: number) -> bool {
-    let fresh = get_bit(data, idiv(n, 2)) == 0;
+    let fresh = get_bit(data, div_floor(n, 2)) == 0;
     if fresh then {
-        let max = idiv(maximum, 2);
-        let mut i = idiv(n * n, 2);
+        let max = div_floor(maximum, 2);
+        let mut i = div_floor(n * n, 2);
         while i <= max do {
             set_bit(data, i);
             i += n;
@@ -34,9 +34,9 @@ func sum_primes(data: &mut Array<number, 48>, maximum: number) -> number {
         i += 4;
     }
     while i <= maximum do {
-        if get_bit(data, idiv(i, 2)) == 0 then { sum += i; }
+        if get_bit(data, div_floor(i, 2)) == 0 then { sum += i; }
         i += 2;
-        if get_bit(data, idiv(i, 2)) == 0 then {
+        if get_bit(data, div_floor(i, 2)) == 0 then {
             if i <= maximum then { sum += i; }
         }
         i += 4;
@@ -51,4 +51,4 @@ print(value);
 print(" is ");
 print(result);
 print(".");
-display.printflush();
+display.print_flush();

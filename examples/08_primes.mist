@@ -37,4 +37,4 @@ print(": ");
 print(count);
 print("\nSum: ");
 print(sum);
-display.printflush();
+display.print_flush();

@@ -432,7 +432,7 @@ def test_the_sieve_reads_its_first_words_by_name() -> None:
         "for i in 2..sqrt(600) do { if is_composite[i] then { continue; } "
         "let mut j = i * i; while j < 600 do { is_composite[j] = true; j += i; } } "
         'for i in 2..600 do { if not is_composite[i] then { print(i); print(" "); } } '
-        "m.printflush();"
+        "m.print_flush();"
     )
     program, output = compile_program(source)
     text = output.text
@@ -1626,7 +1626,7 @@ def test_a_sieve_sets_each_word_once_per_unrolled_run() -> None:
         "for i in 2..sqrt(600) do { if is_composite[i] then { continue; } "
         "let mut j = i * i; while j < 600 do { is_composite[j] = true; j += i; } } "
         'for i in 2..600 do { if not is_composite[i] then { print(i); print(" "); } } '
-        "m.printflush();"
+        "m.print_flush();"
     )
     program, output = compile_program(source)
     assert program.storage is not None and program.storage.words

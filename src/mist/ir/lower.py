@@ -53,6 +53,7 @@ from mist.semantics.mindustry import (
     EXPORT_READ,
     EXPORT_WRITE,
     MATH_FUNCTIONS,
+    MATH_OPS,
     TEAM_OF,
     Operation,
 )
@@ -1336,9 +1337,6 @@ class _Lowerer:
             (arg,) = expr.args
             self.emit(Mindustry([], "print", [self.scalar(arg)], Effect.WRITES))
             return []
-        if name == "idiv":
-            a, b = (self.scalar(x) for x in expr.args)
-            return [self.op(OpKind.IDIV, NUMBER, a, b)]
         if name == "rand":
             # A new number each time: it reads the game's random state, so
             # it is never merged, moved out of a loop or folded.
@@ -1348,7 +1346,7 @@ class _Lowerer:
             return [v]
         if name in MATH_FUNCTIONS:
             args = [self.scalar(x) for x in expr.args]
-            return [self.op(OpKind(name), NUMBER, *args)]
+            return [self.op(OpKind(MATH_OPS.get(name, name)), NUMBER, *args)]
         raise LoweringError(f"built-in '{name}' can't be lowered yet")
 
 

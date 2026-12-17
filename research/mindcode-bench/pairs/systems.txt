@@ -309,7 +309,7 @@ for k in 0..60 do {
     x = (x * 1103 + 12345) % 65536;
     let mut i = n;
     n += 1;
-    while i > 0 and q[idiv(i - 1, 2)] > x do { q[i] = q[idiv(i - 1, 2)]; i = idiv(i - 1, 2); }
+    while i > 0 and q[div_floor(i - 1, 2)] > x do { q[i] = q[div_floor(i - 1, 2)]; i = div_floor(i - 1, 2); }
     q[i] = x;
 }
 let mut chk = 0;
@@ -576,7 +576,7 @@ while true do {
         if store[i] < store[least] then { least = i; }
     }
     if store[most] - store[least] <= 2 then { break; }
-    let n = min(5, idiv(store[most] - store[least], 2));
+    let n = min(5, div_floor(store[most] - store[least], 2));
     store[most] -= n;
     store[least] += n;
     moves += 1;
@@ -608,7 +608,7 @@ for i in 0..200 do {
     let vx = cos(i * 3);
     let vy = sin(i * 5);
     let mut t = 0;
-    for k in 0..4 do { t = len(tx + vx * t, ty + vy * t) / 6; }
+    for k in 0..4 do { t = hypot(tx + vx * t, ty + vy * t) / 6; }
     s += floor(tx + vx * t) * 3 + floor(ty + vy * t);
 }
 print(s);

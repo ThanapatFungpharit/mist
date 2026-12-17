@@ -86,7 +86,7 @@ AT_IDENT = "@" ( letter | digit ) { letter | digit | "-" } ;
 (   )   {   }   [   ]   #[                 #[ opens an attribute (D17)
 ```
 
-`//` always starts a comment (D1), so integer division is the intrinsic `idiv(a, b)` instead (D9).
+`//` always starts a comment (D1), so integer division is the intrinsic `div_floor(a, b)` instead (D9).
 
 The lexer always takes the longest operator it can, so `**` is one token and `<=` is one token.
 
@@ -252,7 +252,7 @@ Rules where levels interact:
 
 **Decision D9: operator spelling.**
 - Logical operators are keywords: `and`, `or`, `not`. That leaves `&`, `|` and `!` free, so `&` can be both bitwise AND (infix) and borrow (prefix), and `*` can be both multiplication and dereference. A token's position decides: at the start of an operand it is prefix, after an operand it is infix.
-- `**` is power. Integer division, which MLOG has as `idiv`, is an intrinsic function rather than an operator (§1.5).
+- `**` is power. Integer division, which MLOG has as `idiv`, is the intrinsic function `div_floor` rather than an operator (§1.5).
 
 ### 6.2 Expression grammar
 
@@ -453,7 +453,7 @@ for i in 0..4 do {
 | D6  | Top-level statements     | Allowed; they form the program entry point |
 | D7  | Modifier order           | `public inline func` |
 | D8  | Declaration keywords     | `struct` and `enum` instead of `type`; kind never inferred from the body |
-| D9  | Operator spelling        | `and`/`or`/`not` keywords; `&` `\|` `^` `~` `<<` `>>` bitwise; `**` power; `idiv` intrinsic |
+| D9  | Operator spelling        | `and`/`or`/`not` keywords; `&` `\|` `^` `~` `<<` `>>` bitwise; `**` power; `div_floor` intrinsic |
 | D10 | Compound assignment      | `+=` `-=` `*=` `/=` `%=` provided |
 | D11 | `break` / `continue`     | Provided, without values |
 | D12 | Enum variants            | `State::Idle` |

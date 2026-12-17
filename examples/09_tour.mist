@@ -47,7 +47,7 @@ func label(h: Health) -> str {
 
 // `match` on a number: literal patterns, a negative one, and `_`.
 func grade(score: number) -> str {
-    match idiv(score, 25) {     // integer division (D9)
+    match div_floor(score, 25) {     // integer division (D9)
         4 => "A+",
         3 => "A",
         2 => { "B" }
@@ -89,18 +89,18 @@ func sort(scores: &mut Array<number, 4>) {
 
 // A read-only `&` borrow of a struct; a field through it with `(*p).x`.
 func distance(p: &Point, x: number, y: number) -> number {
-    len((*p).x - x, p.y - y)
+    hypot((*p).x - x, p.y - y)
 }
 
 // Recursion: a function that calls itself (CALLS.md, DOCS §7.3).
 func digits(n: number) -> number {
-    if n < 10 then { 1 } else { 1 + digits(idiv(n, 10)) }
+    if n < 10 then { 1 } else { 1 + digits(div_floor(n, 10)) }
 }
 
 // A function that controls the unit it is given (W5).
 func go_to(u: Unit, p: &Point) {
     u.approach(p.x, p.y, 2);
-    u.target(p.x, p.y, true);
+    u.aim(p.x, p.y, true);
 }
 
 // ---------------------------------------------------------------------
@@ -116,7 +116,7 @@ let mut weakest = Reading {
 };
 let mut seen = 0;
 for i in 0..@links do {
-    let b = getlink(i);
+    let b = get_link(i);
     if b.sensor(@dead) then { continue; }
     let max = b.sensor(@maxHealth);
     let fraction: number;
@@ -154,14 +154,14 @@ for s in scores do {
         _ => draw_color(shade, shade, ~(-shade - 1), 255),
     }
     draw_rect(8 + k * 20, 8, 16, s * 0.6);
-    draw_line_rect(8 + k * 20, 8, 16, 60);
+    draw_rect_outline(8 + k * 20, 8, 16, 60);
     k += 1;
 }
 draw_stroke(2);
 draw_line(4, 4, 92, 4);
 draw_poly(80, 80, 6, 6, @time / 10 % 360);
 draw_triangle(4, 90, 12, 90, 8, 90 + 2 ** 3);
-screen.drawflush();
+screen.draw_flush();
 
 // ---------------------------------------------------------------------
 // Units: `ubind … as u release { } else { }`, a `bool` from `within`,
@@ -213,4 +213,4 @@ print(floor(distance(&weakest.at, @thisx, @thisy)));
 print("\nhelper: ");
 print(helper != null and not (tries == 0 or seen < 0));
 print("\n");
-display.printflush();
+display.print_flush();

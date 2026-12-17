@@ -4,7 +4,7 @@ for i in 2..200 + @links do {
     let mut n = i;
     let mut p = 2;
     while p * p <= n do {
-        while n % p == 0 do { s += p; n = idiv(n, p); }
+        while n % p == 0 do { s += p; n = div_floor(n, p); }
         p += 1;
     }
     if n > 1 then { s += n; }
@@ -116,7 +116,7 @@ func modpow(base: number, exp: number, m: number) -> number {
     while e > 0 do {
         if e % 2 == 1 then { r = r * b % m; }
         b = b * b % m;
-        e = idiv(e, 2);
+        e = div_floor(e, 2);
     }
     r
 }
@@ -148,7 +148,7 @@ func strong(n: number, a: number) -> bool {
     while d > 0 do {
         if d % 2 == 1 then { x = x * b % n; }
         b = b * b % n;
-        d = idiv(d, 2);
+        d = div_floor(d, 2);
     }
     if x == 1 or x == n - 1 then { return true; }
     for i in 1..r do {
@@ -230,7 +230,7 @@ for i in 1..@links * 10 do {
     let mut n = i;
     while n != 1 and n != 4 do {
         let mut s = 0;
-        while n > 0 do { let d = n % 10; s += d * d; n = idiv(n, 10); }
+        while n > 0 do { let d = n % 10; s += d * d; n = div_floor(n, 10); }
         n = s;
     }
     if n == 1 then { count += 1; }
@@ -251,8 +251,8 @@ print(count);
 === armstrong | Armstrong numbers of three digits
 let mut s = 0;
 for n in 100..964 + @links do {
-    let a = idiv(n, 100);
-    let b = idiv(n, 10) % 10;
+    let a = div_floor(n, 100);
+    let b = div_floor(n, 10) % 10;
     let c = n % 10;
     if a * a * a + b * b * b + c * c * c == n then { s += n; }
 }
@@ -270,7 +270,7 @@ print(s);
 func reversed(x: number) -> number {
     let mut n = x;
     let mut r = 0;
-    while n > 0 do { r = r * 10 + n % 10; n = idiv(n, 10); }
+    while n > 0 do { r = r * 10 + n % 10; n = div_floor(n, 10); }
     r
 }
 let mut count = 0;
@@ -297,7 +297,7 @@ for a in 1..@links * 6 do {
     let mut t0 = 0;
     let mut t1 = 1;
     while r1 != 0 do {
-        let q = idiv(r0, r1);
+        let q = div_floor(r0, r1);
         let r = r0 - q * r1; r0 = r1; r1 = r;
         let t = t0 - q * t1; t0 = t1; t1 = t;
     }
@@ -345,8 +345,8 @@ print(count);
 === integer-sqrt | integer square roots by Newton's method
 func isqrt(n: number) -> number {
     let mut x = n;
-    let mut y = idiv(x + 1, 2);
-    while y < x do { x = y; y = idiv(x + idiv(n, x), 2); }
+    let mut y = div_floor(x + 1, 2);
+    while y < x do { x = y; y = div_floor(x + div_floor(n, x), 2); }
     x
 }
 let mut s = 0;
@@ -420,7 +420,7 @@ for base in 2..17 do {
     for i in 1..@links do {
         let mut n = i * 97;
         let mut len1 = 0;
-        while n > 0 do { s += n % base; n = idiv(n, base); len1 += 1; }
+        while n > 0 do { s += n % base; n = div_floor(n, base); len1 += 1; }
         s += len1;
     }
 }
@@ -471,7 +471,7 @@ for i in 1..@links * 30 do {
     let mut n = i;
     while n >= 10 do {
         let mut s = 0;
-        while n > 0 do { s += n % 10; n = idiv(n, 10); }
+        while n > 0 do { s += n % 10; n = div_floor(n, 10); }
         n = s;
         steps += 1;
     }

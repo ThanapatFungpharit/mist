@@ -158,7 +158,7 @@ while angle < 80 do {
     let mut vx = @links * cos(angle);
     let mut vy = @links * sin(angle);
     while y >= 0 do {
-        let v = len(vx, vy);
+        let v = hypot(vx, vy);
         vx -= 0.002 * v * vx;
         vy -= 0.98 + 0.002 * v * vy;
         x += vx * 0.1;
@@ -486,7 +486,7 @@ for k in 0..24 do {
         re += a[n] * cos(k * n * 15);
         im -= a[n] * sin(k * n * 15);
     }
-    s += floor(len(re, im));
+    s += floor(hypot(re, im));
 }
 print(s);
 ---
@@ -513,7 +513,7 @@ let mut s = 0;
 for i in 2..58 do {
     let mut v = 0;
     for k in 0..5 do { v += kernel[k] * a[i + k - 2]; }
-    s += idiv(v, 16);
+    s += div_floor(v, 16);
 }
 print(s);
 ---
@@ -626,7 +626,7 @@ let mut best = 1000000;
 let mut pair = 0;
 for i in 0..30 do {
     for j in i + 1..30 do {
-        let d = len(px[i] - px[j], py[i] - py[j]);
+        let d = hypot(px[i] - px[j], py[i] - py[j]);
         if d < best then { best = d; pair = i * 100 + j; }
     }
 }
