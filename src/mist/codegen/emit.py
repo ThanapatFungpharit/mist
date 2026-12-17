@@ -1957,7 +1957,7 @@ def _warnings(program: Program) -> list[str]:
         return {i.name for b in f.blocks for i in b.instrs if isinstance(i, Mindustry)}
 
     draws = {n: any(o.startswith("draw_") for o in ops(f)) for n, f in functions}
-    flushes = {n: "Building.drawflush" in ops(f) for n, f in functions}
+    flushes = {n: "Building.draw_flush" in ops(f) for n, f in functions}
     for table in (draws, flushes):
         changed = True
         while changed:
@@ -1978,11 +1978,11 @@ def _warnings(program: Program) -> list[str]:
             }
             drawn = any(n.startswith("draw_") or draws.get(n, False) for n in names)
             flushed = any(
-                n == "Building.drawflush" or flushes.get(n, False) for n in names
+                n == "Building.draw_flush" or flushes.get(n, False) for n in names
             )
             if drawn and not flushed:
                 out.append(
-                    f"{where}: a loop draws without a drawflush; the draw buffer "
+                    f"{where}: a loop draws without a draw_flush; the draw buffer "
                     f"holds {DRAW_BUFFER} commands"
                 )
                 break
@@ -1990,7 +1990,7 @@ def _warnings(program: Program) -> list[str]:
             printed = 0
             for i in b.instrs:
                 if isinstance(i, Call) or (
-                    isinstance(i, Mindustry) and i.name == "Building.printflush"
+                    isinstance(i, Mindustry) and i.name == "Building.print_flush"
                 ):
                     printed = 0
                 elif (

@@ -11,4 +11,4 @@ for i in 0..2000 do {
     sum += x;
 }
 print(lo); print(" "); print(hi); print(" "); print(sum);
-display.printflush();
+display.print_flush();

@@ -6,6 +6,11 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Changed
 
+- **Breaking:** built-ins whose names misled or didn't follow one style are renamed; an old name is an error that gives the new one (MINDUSTRY.md W8, SEMANTICS.md S13, S18).
+  - Functions: `getlink` → `get_link`, `draw_line_rect` → `draw_rect_outline`, `idiv` → `div_floor`, `len` → `hypot`.
+  - `Building`: `printflush` → `print_flush`, `drawflush` → `draw_flush`, `enable` → `set_enabled`, `shoot` → `aim`, `shoot_at` → `aim_unit`.
+  - `Unit`: `target` → `aim`, `target_unit` → `aim_unit`, `item_drop` → `drop_item`, `item_take` → `take_item`, `pay_drop` → `drop_payload`, `pay_take(true)` → `take_unit()`, `pay_take(false)` → `take_building()`, `flag` → `set_flag`.
+  - Enums: `Target` → `UnitFilter`, `Group` → `BlockGroup`. `radar`'s `Sort` and order are one `Pick`: `Sort::Distance, 1` → `Pick::Nearest`. The order can no longer be computed at run time (MINDUSTRY.md W4).
 - **Breaking:** `u.locate(group, enemy)` is renamed `u.locate_building` and returns a `Spot` (`found`, `x`, `y`) instead of a `Building`, so it finds buildings at any distance. Near the building, `u.get_building(x, y)` gives it (MINDUSTRY.md §2.2).
 
 ## [0.1.0] - 2026-12-13

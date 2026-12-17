@@ -187,7 +187,7 @@ for i in 0..300 do {
         if twice then { d *= 2; if d > 9 then { d -= 9; } }
         sum += d;
         twice = not twice;
-        n = idiv(n, 10);
+        n = div_floor(n, 10);
     }
     if sum % 10 == 0 then { valid += 1; }
 }

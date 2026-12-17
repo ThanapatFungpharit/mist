@@ -70,9 +70,9 @@ end;
 func two(n: number) { if n < 10 then { print("0"); } print(n); }
 for i in 0..20 do {
     let t = i * 4321 + @links;
-    two(idiv(t, 3600));
+    two(div_floor(t, 3600));
     print(":");
-    two(idiv(t, 60) % 60);
+    two(div_floor(t, 60) % 60);
     print(":");
     two(t % 60);
     print("\n");

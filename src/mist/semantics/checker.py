@@ -29,6 +29,7 @@ from mist.semantics.mindustry import (
     PROPERTIES,
     PROPERTY,
     Operation,
+    renamed,
 )
 from mist.semantics.types import (
     BLOCK,
@@ -177,7 +178,6 @@ PRINT = "print"
 BUILTIN_FUNCTIONS: dict[str, FunctionSig] = {
     # `print` accepts any printable type; its parameter is checked specially.
     PRINT: FunctionSig(PRINT, (("value", ERROR),), UNIT, None),
-    "idiv": FunctionSig("idiv", (("a", NUMBER), ("b", NUMBER)), NUMBER, None),
     "rand": FunctionSig("rand", (("max", NUMBER),), NUMBER, None),
     **{
         name: FunctionSig(
@@ -688,7 +688,7 @@ class Checker:
             return StructType(t.name)
         if t.name in self.result.enums:
             return EnumType(t.name)
-        self.error(f"unknown type '{t.name}'", t.span)
+        self.error(f"unknown type '{t.name}'{renamed(t.name)}", t.span)
         return ERROR
 
     # Functions (§4).
@@ -1253,7 +1253,7 @@ class Checker:
             case ast.EnumVariant(enum=enum, variant=variant):
                 info = self.result.enums.get(enum)
                 if info is None:
-                    self.error(f"unknown enum '{enum}'", expr.span)
+                    self.error(f"unknown enum '{enum}'{renamed(enum)}", expr.span)
                     return ERROR
                 if variant not in info.variants:
                     self.error(f"enum '{enum}' has no variant '{variant}'", expr.span)
@@ -1630,7 +1630,11 @@ class Checker:
         op = METHODS.get((receiver, callee.name))
         if op is None:
             if receiver in (BUILDING, UNIT_REF):
-                self.error(f"{_a(receiver)} has no method '{callee.name}'", callee.span)
+                self.error(
+                    f"{_a(receiver)} has no method '{callee.name}'"
+                    f"{renamed(callee.name, receiver)}",
+                    callee.span,
+                )
             elif not is_lenient(receiver):
                 self.error("only named functions can be called", callee.span)
             for arg in expr.args:
@@ -1664,7 +1668,10 @@ class Checker:
                     f"'{callee.name}' is a variable, not a function", callee.span
                 )
             else:
-                self.error(f"unknown function '{callee.name}'", callee.span)
+                self.error(
+                    f"unknown function '{callee.name}'{renamed(callee.name)}",
+                    callee.span,
+                )
             for arg in expr.args:
                 self._expr(arg)
             return ERROR
@@ -1912,7 +1919,7 @@ class Checker:
             case ast.VariantPattern(enum=enum, variant=variant):
                 info = self.result.enums.get(enum)
                 if info is None:
-                    self.error(f"unknown enum '{enum}'", pattern.span)
+                    self.error(f"unknown enum '{enum}'{renamed(enum)}", pattern.span)
                     return None
                 if variant not in info.variants:
                     self.error(

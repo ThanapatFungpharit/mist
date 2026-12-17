@@ -5,5 +5,5 @@ while true do {
   let p = floor(@time % 8);
   a[p] += 1; b[p] += 2; c[p] += 3; d[p] += 4; e[p] += 5; f[p] += 6;
   print(a[0] + b[1] + c[2] + d[3] + e[4] + f[5]);
-  display.printflush();
+  display.print_flush();
 }

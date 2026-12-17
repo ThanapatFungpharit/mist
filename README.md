@@ -10,13 +10,13 @@ link display = message1;
 
 let fraction = reactor.sensor(@cryofluid) / reactor.sensor(@liquidCapacity);
 let safe = fraction >= 0.5;
-reactor.enable(safe);
+reactor.set_enabled(safe);
 
 print("Cryofluid: ");
 print(floor(fraction * 100));
 print("%\n");
 if safe then { print("[green]running"); } else { print("[red]stopped: low cryofluid"); }
-display.printflush();
+display.print_flush();
 ```
 
 Mist turns that into 15 lines of MLOG, and each run executes 12 or 13 of them:
@@ -89,7 +89,7 @@ ubind @poly as u {
     let damaged = u.locate_damaged();
     if damaged.found then {
         u.approach(damaged.x, damaged.y, 4);
-        u.target(damaged.x, damaged.y, true);
+        u.aim(damaged.x, damaged.y, true);
     } else {
         u.move(post.sensor(@x), post.sensor(@y));
     }
@@ -130,7 +130,7 @@ func swap(a: &mut number, b: &mut number) {
 
 let mut scores = [0; 4];
 for i in 0..@links do {
-    let b = getlink(i);
+    let b = get_link(i);
     if b.sensor(@dead) then { continue; }
     // …
 }

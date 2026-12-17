@@ -60,7 +60,7 @@ func digit_sum_total(n: number) -> number {
         let mut x = k * 7919;
         while x > 0 do {
             total += x % 10;
-            x = idiv(x, 10);
+            x = div_floor(x, 10);
         }
     }
     total
@@ -78,4 +78,4 @@ print("\ngcd sum: ");
 print(gcd_sum(limit));
 print("\nDigit sums: ");
 print(digit_sum_total(limit - 40));
-display.printflush();
+display.print_flush();

@@ -9,4 +9,4 @@ let n = @links;
 let mut s = 0;
 for i in 1..n do { for j in 1..n do { s += gcd(i, j); } }
 print(s);
-display.printflush();
+display.print_flush();

@@ -178,7 +178,7 @@ def test_a_sensed_team_is_a_team(number: float, name: str) -> None:
 
 def test_the_team_of_nothing_is_null() -> None:
     source = (
-        "let b = getlink(99); let t = b.sensor(@team); print(t); "
+        "let b = get_link(99); let t = b.sensor(@team); print(t); "
         "if t == @derelict then { print(1); } else { print(0); }"
     )
     assert printed(source) == "null0"

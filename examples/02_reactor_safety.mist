@@ -12,7 +12,7 @@ let minimum = 0.5;     // the least fraction of the cryofluid tank to run on
 let cryo = reactor.sensor(@cryofluid);
 let fraction = cryo / reactor.sensor(@liquidCapacity);
 let safe = fraction >= minimum;
-reactor.enable(safe);
+reactor.set_enabled(safe);
 
 print("Cryofluid: ");
 print(floor(fraction * 100));
@@ -21,4 +21,4 @@ if safe then { print("[green]running"); } else { print("[red]stopped: low cryofl
 print("\nHeat: ");
 print(floor(reactor.sensor(@heat) * 100));
 print("%");
-display.printflush();
+display.print_flush();
