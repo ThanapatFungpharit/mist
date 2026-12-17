@@ -787,7 +787,7 @@ def _fuse(view: _View) -> bool:
     return changed
 
 
-def _jumps(view: _View) -> bool:
+def _jumps(view: _View, invert: bool = True) -> bool:
     items = view.items
     changed = False
     touched: set[int] = set()
@@ -827,7 +827,8 @@ def _jumps(view: _View) -> bool:
             continue
         # jump A if c; jump B always; A:  ->  jump B if not c
         if (
-            type(i) in _NEGATE
+            invert
+            and type(i) in _NEGATE
             and n + 1 < len(view.pos)
             and n + 1 not in touched
             and type(view.lines[n + 1].i) is flow.Always
@@ -2273,10 +2274,16 @@ def _cleanup(
     words: frozenset[str] = frozenset(),
     parsed: _Parsed | None = None,
     content: Content | None = None,
+    invert: bool = True,
 ) -> _View:
     """Apply every rewrite but tail duplication until none applies. None
     adds a line or runs one more, so their order matters little and they
     are not searched. Returns the view of the result.
+
+    Without ``invert``, ``jump A if c`` over ``jump B always`` right
+    before ``A`` stays two jumps (``_jumps``), as it must while tail
+    duplication may still replace ``jump B always`` with a copy of ``B``,
+    which may fold with what the lines before it set (CODEGEN.md G10).
 
     Each rewrite returns whether it changed ``items``. The next ones share
     its view, and with it its liveness, until one changes ``items`` other
@@ -2303,7 +2310,7 @@ def _cleanup(
             continue
         if (
             run(_fuse)
-            or run(_jumps)
+            or run(_jumps, invert)
             or run(_thread_returns)
             or run(_redundant_sets)
             or run(_builtin_reads)
@@ -2406,7 +2413,7 @@ def _finish(
     """Clean up a program just duplicated, in place: its view, its
     ``_score`` and its signature. Successors are finished on threads
     (``mist.parallel``): this touches nothing but ``new`` and ``parsed``."""
-    view = _cleanup(new, keep, use_format, words, parsed, content)
+    view = _cleanup(new, keep, use_format, words, parsed, content, invert=False)
     return (view, *_score(new, weights), _signature(view))
 
 
@@ -2510,15 +2517,20 @@ def optimize_mlog(
     if width < BEAM_MIN:
         raise ValueError(f"the beam is at least {BEAM_MIN} states wide")
     keep = keep or set()
-    _cleanup(items, keep, use_format, words, content=content)
+    # Branches over a jump turn around once tail duplication is done
+    # (``_cleanup``).
+    invert = not duplicate
+    _cleanup(items, keep, use_format, words, content=content, invert=invert)
     while select and _selects(_View(items)):
-        _cleanup(items, keep, use_format, words, content=content)
+        _cleanup(items, keep, use_format, words, content=content, invert=invert)
     if _hoist_frames(items, weights):
-        _cleanup(items, keep, use_format, words, content=content)
+        _cleanup(items, keep, use_format, words, content=content, invert=invert)
     if duplicate:
-        estimate = _beam(
+        _beam(
             items, limit, weights, keep, use_format, width, words=words, content=content
         )
+        _cleanup(items, keep, use_format, words, content=content)
+        estimate = _score(items, weights)[0]
     else:
         estimate = _score(items, weights)[0]
     while select and _selects(_View(items)):

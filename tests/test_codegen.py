@@ -716,6 +716,38 @@ def test_a_frame_value_is_forgotten_where_a_jump_enters() -> None:
     assert not post._redundant_sets(post._View(items), across_calls=True)
 
 
+def test_a_branch_turns_around_only_once_tail_duplication_is_done() -> None:
+    # The second `set _v3 2` goes, as `_v3` already holds 2, but the two
+    # jumps around it don't become `jump _lhead lessThan _v1 _v0` until
+    # tail duplication is done: the loop's first pass is copied in place of
+    # `jump _lhead`, where `_v3 * _v3` folds to 4 (CODEGEN.md G10, #42).
+    leave, head = Label("_lexit"), Label("_lhead")
+    items: list[post.Item] = [
+        post.Raw(["set", "_v3", "2"]),
+        flow.GreaterThanEq(leave, Var("_v1"), Var("_v0")),
+        post.Raw(["set", "_v3", "2"]),
+        flow.Always(head),
+        flow.LabelDef(leave),
+        post.Raw(["print", "_v3"]),
+        post.Raw(["end"]),
+        flow.LabelDef(head),
+        post.Raw(["op", "mul", "_v4", "_v3", "_v3"]),
+        post.Raw(["op", "add", "_v3", "_v3", "1"]),
+        post.Raw(["print", "_v4"]),
+        flow.LessThan(head, Var("_v3"), Var("_v1")),
+        flow.Always(leave),
+    ]
+    post.optimize_mlog(items, LIMIT, {head: 10.0})
+    lines = [i.to_mlog() for i in items if not isinstance(i, flow.LabelDef)]
+    assert lines[:5] == [
+        "set _v3 2",
+        "jump _lexit greaterThanEq _v1 _v0",
+        "set _v3 3",
+        "print 4",
+        "jump _lhead lessThan 3 _v1",
+    ]
+
+
 def test_a_return_address_threads_through_jumps_but_not_past_the_end() -> None:
     f, back, join, past = (
         Label("_lf"),
