@@ -481,15 +481,15 @@ def test_unproven_index_stays_checked() -> None:
     assert "unchecked" not in text
 
 
-def test_parameters_are_not_narrowed_by_branches() -> None:
-    # null < 10 holds (null reads as 0), so a test proves nothing about a
-    # value that may be null.
+def test_a_tested_parameter_needs_no_bounds_check() -> None:
+    # i may be null, so it gets no range, but null reads as 0 in the tests
+    # and in the index alike (O20).
     text = optimized(
         "func f(a: Array<number, 4>, i: number) -> number "
         "{ if i >= 0 and i < 4 then { a[i] } else { 0 } }",
         "f",
     )
-    assert "unchecked" not in text
+    assert "unchecked" in text
 
 
 def test_range_rules() -> None:

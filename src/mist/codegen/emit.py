@@ -505,6 +505,9 @@ class Output:
     helpers: tuple[tuple[Helper, Output], ...] = ()
     """The program of each helper processor that runs functions for this
     one, with the processor it runs on (CALLS.md C8)."""
+    selectable: bool = False
+    """Whether a ``select``, which needs the build guard, could replace some
+    jump (G17)."""
     processor: Kind | None = None
     """The kind of processor this program is for, with ``#[parallel(…)]``."""
     ticks: float = 0.0
@@ -1136,8 +1139,8 @@ class _Emitter:
             case Op(dest=d, kind=kind, args=args):
                 if self.named(d):
                     self.op(d, kind, args)
-            case Check(index=index, size=size):
-                self.check(index, size)
+            case Check():
+                self.check(i)
             case TextRead(dest=d, codes=codes, index=x):
                 if self.named(d) and id(i) not in self.fused:
                     self.text_read(self.var(d), codes, x)
@@ -1210,6 +1213,7 @@ class _Emitter:
             or not isinstance(x, Value)
             or len(i.codes) != check.size
             or not self.named(i.dest)
+            or not (check.low and check.high)
             or (x.range is not None and (x.range.lo > -1 or x.range.hi < check.size))
         ):
             return False
@@ -1220,7 +1224,8 @@ class _Emitter:
         self.fused.add(id(i))
         return True
 
-    def check(self, index: Operand, size: int) -> None:
+    def check(self, check: Check) -> None:
+        index, size = check.index, check.size
         lo_ok = hi_ok = False
         if isinstance(index, Const):
             v = float(index.value)
@@ -1228,9 +1233,9 @@ class _Emitter:
         elif isinstance(index, Value) and index.range is not None:
             lo_ok, hi_ok = index.range.lo > -1, index.range.hi < size
         x = self.operand(index)
-        if not lo_ok:
+        if check.low and not lo_ok:
             self.to_stop(Cmp.LESS_THAN_EQ, x, -1)
-        if not hi_ok:
+        if check.high and not hi_ok:
             self.to_stop(Cmp.GREATER_THAN_EQ, x, size)
 
     # Element access (§3.2).
@@ -2270,8 +2275,16 @@ def _resolve(items: list[Instruction | flow.LabelDef]) -> list[Instruction]:
     return out
 
 
+def _may_select(program: Program) -> bool:
+    """Whether the program may rely on build 160 (STORAGE.md §8.4)."""
+    return program.storage is not None and program.storage.keeps_object
+
+
 def generate(
-    program: Program, declare_unreached: bool = True, check_limit: bool = True
+    program: Program,
+    declare_unreached: bool = True,
+    check_limit: bool = True,
+    duplicate: bool = True,
 ) -> Output:
     """MLOG for ``program`` after storage selection and call planning.
 
@@ -2279,6 +2292,7 @@ def generate(
     such as an array's initialization, as loops: they run slower, so this
     is only done when the program wouldn't fit otherwise, and the report
     says so (DECISIONS.md V8, "Later")."""
+    # Without ``duplicate``, tail duplication is left out: a quick draft.
     if program.storage is None:
         raise ValueError("code generation runs after storage selection and planning")
     # Loop tests at the bottom usually run fewer instructions, but not
@@ -2296,8 +2310,29 @@ def generate(
         # test at the top: tail duplication has then already saved what the
         # copy at the bottom would.
         candidates = parallel_map(
-            partial(_generate, program, declare_unreached, fills), (False, True)
+            partial(
+                _generate,
+                program,
+                declare_unreached,
+                fills,
+                post_duplicate=duplicate,
+            ),
+            (False, True),
         )
+        if any(c.selectable for c in candidates):
+            # A ``select`` needs build 160, and the guard costs a step a run
+            # (G9, G17): both programs are made, and the estimate chooses.
+            candidates += parallel_map(
+                partial(
+                    _generate,
+                    program,
+                    declare_unreached,
+                    fills,
+                    post_duplicate=duplicate,
+                    select=True,
+                ),
+                (False, True),
+            )
         fitting = [c for c in candidates if fits(c)]
         if not fitting and any(c.lines <= LIMIT for c in candidates):
             # Too many characters: copied lines may repeat long strings.
@@ -2330,6 +2365,7 @@ def _generate(
     loop_fills: bool,
     rotate: bool = True,
     post_duplicate: bool = True,
+    select: bool = False,
 ) -> Output:
     names = name_values(program)
     em = _Emitter(program, names)
@@ -2356,7 +2392,7 @@ def _generate(
     declarations = _declarations(program)
     first_run_lines: tuple[flow.Jump, Set] | None = None
     spans = program.storage.spans if program.storage is not None else ()
-    guarded = _needs_build_160(program)
+    guarded = select or _needs_build_160(program)
     # Past the limit, the stores stay where they are, to become loops.
     inits = [] if loop_fills else _constant_inits(program)
     # A first-run block costs its guard on every run: it pays for constant
@@ -2428,9 +2464,10 @@ def _generate(
         em.weights[unreached] = 0.0
         em.out.extend(declarations)
         counted("(declarations)", start)
-    from mist.codegen.post import Content, optimize_mlog
+    from mist.codegen.post import Content, optimize_mlog, selectable
 
     _drop_dead_copies(em.out)
+    could_select = not guarded and _may_select(program) and selectable(em.out)
     estimate = optimize_mlog(
         em.out,
         LIMIT,
@@ -2445,6 +2482,10 @@ def _generate(
             else None
         ),
         words=program.storage.words if program.storage is not None else frozenset(),
+        select=guarded,
+    )
+    could_select = could_select or (
+        not guarded and _may_select(program) and selectable(em.out)
     )
     hosts = (
         _declare_in_place(em.out, declarations, first_run_lines, declare_unreached)
@@ -2484,6 +2525,7 @@ def _generate(
         _warnings(program),
         restarts,
         estimate,
+        selectable=could_select,
     )
     for i in output.instructions:
         i.to_mlog()  # final validation: every operand serializes

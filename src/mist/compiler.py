@@ -20,6 +20,7 @@ from mist.calls.remote import (
 from mist.codegen import CodegenError, Output, generate
 from mist.ir import lower_source
 from mist.ir.nodes import Program
+from mist.ir.printer import print_program
 from mist.opt import optimize
 from mist.processors import IPT, Allocation, Helper
 from mist.storage import Options, select_storage
@@ -107,49 +108,119 @@ def _allocation(source: str) -> Allocation | None:
 
 type Level = tuple[bool, int]
 
+TABLE_ROOMS = (950, 700, 450)
+"""How many instructions a program may have with jump tables at its array
+accesses, the most first: the first that fits is compared, by the estimate
+(CODEGEN.md G11), with the program without tables. Tail duplication uses
+the lines left."""
+
 
 def _fastest(
-    make: Callable[[Level, bool], Program], options: CompileOptions
+    make: Callable[[Level, int], Program], options: CompileOptions
 ) -> tuple[Program, Output]:
     """The program of the fastest speed level that fits (DECISIONS.md V8).
-    ``make`` takes the level, and whether to split accesses to small arrays
-    (STORAGE.md §5.9)."""
+    ``make`` takes the level, and how many instructions the program may have
+    with jump tables at array accesses (STORAGE.md §5.9), 0 for no table."""
     levels = SPEED_LEVELS if options.speed else ((False, 0),)
 
-    def generated(program: Program) -> tuple[Program, Output]:
-        return program, generate(program, declare_unreached=options.declare_unreached)
-
-    def attempt(level: Level) -> tuple[Program, Output] | Exception:
+    def quick(level: Level) -> list[_Draft] | Exception:
+        """The programs of ``level`` that fit before tail duplication, with
+        and without jump tables, or why none does."""
+        drafts: list[_Draft] = []
+        error: CodegenError | None = None
         try:
-            program = make(level, options.speed)
-            try:
-                return generated(program)
-            except CodegenError:
+            for room in (*TABLE_ROOMS, 0) if options.speed else (0,):
+                if room and drafts:
+                    continue  # the arms fit
+                program = make(level, room)
+                try:
+                    output = generate(
+                        program,
+                        declare_unreached=options.declare_unreached,
+                        duplicate=False,
+                    )
+                    drafts.append(_Draft(program, output.estimate))
+                except CodegenError as e:
+                    error = e
                 if not program.split:
-                    raise
-            # The arms of split accesses may be what doesn't fit.
-            return generated(make(level, False))
+                    break
         except Exception as e:  # noqa: BLE001 - raised below, in level order
             return e
+        return drafts or error or CodegenError("no program")
 
-    # Most programs fit at the fastest level. Past it, the other levels are
-    # compiled at once on threads (mist.parallel) and taken in order; without
-    # threads they are compiled in turn, stopping at the first that fits.
-    outcomes = [attempt(levels[0])]
-    if isinstance(outcomes[0], CodegenError) and parallel.threaded():
-        outcomes += parallel.parallel_map(attempt, levels[1:])
-    elif isinstance(outcomes[0], CodegenError):
-        for level in levels[1:]:
-            outcomes.append(attempt(level))
-            if not isinstance(outcomes[-1], CodegenError):
-                break
-    for n, outcome in enumerate(outcomes):
-        if isinstance(outcome, CodegenError) and n < len(levels) - 1:
+    def best(drafts: list[_Draft]) -> tuple[Program, Output]:
+        made = parallel.parallel_map(
+            lambda d: (
+                d.program,
+                generate(d.program, declare_unreached=options.declare_unreached),
+            ),
+            drafts,
+        )
+        return min(made, key=lambda x: x[1].estimate)
+
+    # The first level that fits (DECISIONS.md V8). Most programs fit at the
+    # fastest; past it, the others are compiled at once on threads
+    # (mist.parallel), or without threads in turn.
+    outcomes = [quick(levels[0])]
+    while isinstance(outcomes[-1], CodegenError) and len(outcomes) < len(levels):
+        rest = levels[len(outcomes) :]
+        outcomes += parallel.parallel_map(
+            quick, rest if parallel.threaded() else rest[:1]
+        )
+        if any(not isinstance(x, CodegenError) for x in outcomes):
+            break
+    n = next(
+        (k for k, x in enumerate(outcomes) if not isinstance(x, CodegenError)),
+        len(outcomes) - 1,
+    )
+    first = outcomes[n]
+    if isinstance(first, Exception):
+        raise first
+    chosen = best(first)
+    if chosen[1].lines < FULL:
+        return chosen
+    # Lines are short: a level that unrolls less may leave room for something
+    # that saves more. The next ones that give another program are finished
+    # too, and the estimate chooses among those that also fill the processor:
+    # against a short program it compares guesses about loops.
+    outcomes += parallel.parallel_map(quick, levels[len(outcomes) :])
+    seen = {print_program(d.program) for d in first}
+    others: list[list[_Draft]] = []
+    for x in outcomes[n + 1 :]:
+        drafts = x if isinstance(x, list) else []
+        new = [d for d in drafts if print_program(d.program) not in seen]
+        seen.update(print_program(d.program) for d in new)
+        if not new or len(others) == OTHER_LEVELS:
             continue
-        if isinstance(outcome, Exception):
-            raise outcome
-        return outcome
-    raise AssertionError("unreachable")
+        draft = min(new, key=lambda d: d.estimate)
+        if draft.estimate <= HOPELESS * chosen[1].estimate:
+            others.append([draft])
+    finished = [x for x in parallel.parallel_map(best, others) if x[1].lines >= FULL]
+    return min(
+        [chosen, *finished],
+        key=lambda x: x[1].estimate * (1 if x is chosen else 1 / CLEARLY),
+    )
+
+
+@dataclass(frozen=True)
+class _Draft:
+    """A program that fits, before tail duplication."""
+
+    program: Program
+    estimate: float
+
+
+FULL = 900
+"""A program of this many lines is short of them: tail duplication and jump
+tables had more to spend lines on."""
+OTHER_LEVELS = 2
+"""How many other speed levels are finished then."""
+HOPELESS = 2.0
+"""A level whose program is estimated to run this many times the finished
+one's instructions isn't finished: tail duplication seldom saves half."""
+CLEARLY = 0.95
+"""Another speed level is taken where the estimate is below this share of the
+first one's: levels differ in the loops the estimate guesses about."""
 
 
 def _parallel(
@@ -243,7 +314,7 @@ def _at_level(
     options: CompileOptions,
     remotes: dict[str, Remote],
     level: Level,
-    split: bool,
+    split: int,
 ) -> Program:
     return _planned(source, options, *level, remotes=remotes, split=split)
 
@@ -254,7 +325,7 @@ def _planned(
     inline_all: bool,
     budget: int,
     remotes: dict[str, Remote] | None = None,
-    split: bool = False,
+    split: int = 0,
 ) -> Program:
     program = lower_source(source)
     optimize(program)
@@ -271,7 +342,7 @@ def _helper(
     options: CompileOptions,
     functions: Sequence[str],
     level: Level,
-    split: bool,
+    split: int,
 ) -> Program:
     program = lower_source(source)
     optimize(program)
@@ -283,7 +354,7 @@ def _prepared(
     options: CompileOptions,
     inline_all: bool,
     budget: int,
-    split: bool,
+    split: int,
 ) -> Program:
     prepare_calls(program, inline_all, budget)
     schedule(program)

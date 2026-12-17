@@ -124,8 +124,9 @@ def _instr(n: _Names, instr: Instr) -> str:
             return f"{n.decl(d)} = load {n.value(e)}"
         case Store(elem=e, value=v):
             return f"store {n.value(e)}, {n.operand(v)}"
-        case Check(index=i, size=size):
-            return f"check {n.operand(i)}, {size}"
+        case Check(index=i, size=size, low=low, high=high):
+            side = "" if low and high else " low" if low else " high"
+            return f"check {n.operand(i)}, {size}{side}"
         case Slot(dest=d, array=a, index=k):
             return f"{n.value(d)} = slot {n.array(a)}, {k}"
         case Address(dest=d, block=str() as block, offset=o):

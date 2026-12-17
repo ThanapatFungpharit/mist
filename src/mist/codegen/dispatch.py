@@ -95,6 +95,11 @@ class _Test:
     otherwise: Edge
 
 
+def _same(a: Edge, b: Edge) -> bool:
+    """Whether two edges do the same: go to one block, passing nothing."""
+    return a is b or (a.target is b.target and not a.args)
+
+
 class Dispatches:
     """Finds the dispatches of a function."""
 
@@ -208,7 +213,7 @@ class Dispatches:
             start, end = first, last
             below = lo is None or lo < first
             above = hi is None or hi > last
-            if below and above and low[1] is not high[1]:
+            if below and above and not _same(low[1], high[1]):
                 # One of the two sides must fit the string.
                 if lo is not None and last - lo < LENGTH_MAX:
                     start, below = lo, False

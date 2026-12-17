@@ -90,6 +90,13 @@ def generate(
     return output
 
 
+def generate_jumps(program: Program) -> Output:
+    """``program``'s MLOG with no ``select`` (CODEGEN.md G17)."""
+    output = _generate(program, False, False)
+    _RESTARTS[output.text] = output.restarts_at_zero
+    return output
+
+
 def restarts(program: Program, text: str | None = None) -> bool:
     """Whether a jump to line 0 starts a new run in ``program``'s MLOG,
     ``text`` if given."""
@@ -814,7 +821,8 @@ def test_bounds_check_jumps_to_one_stop() -> None:
     lines = text.splitlines()
     assert lines[-1] == "stop"
     stops = [ln for ln in lines if ln.startswith(f"jump {len(lines) - 1} ")]
-    assert len(stops) == 4
+    # 0 <= i, i < 3 and i + 1 < 3: that i + 1 >= 0 follows (OPTIMIZE.md O20).
+    assert len(stops) == 3
     assert emulated(program, text) == reference(program)
 
 
@@ -1350,7 +1358,7 @@ def test_a_joins_one_reader_of_its_parameter_moves_into_each_predecessor() -> No
     # G10: the line that reads the edge copy is copied in place of the jump
     # to the join, and reads the copied value; the copies go on both edges.
     program = planned(JOIN_CONSUMER)
-    text = generate(program).text
+    text = generate_jumps(program).text
     lines = text.splitlines()
     mod = next(
         n for n, x in enumerate(lines) if re.fullmatch(r"op mod _v\d+ _v\d+ 3", x)
@@ -1375,7 +1383,7 @@ def test_a_parameter_read_again_later_keeps_its_edge_copy() -> None:
     # line is copied for it.
     source = JOIN_CONSUMER.replace("s += v * i;", "s += v * i; t += v;")
     program = planned(source)
-    text = generate(program).text
+    text = generate_jumps(program).text
     lines = text.splitlines()
     assert any(re.fullmatch(r"set _v\d+ 7", x) for x in lines)
     assert not any(re.fullmatch(r"op mul _v\d+ 7 _v\d+", x) for x in lines)

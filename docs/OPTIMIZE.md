@@ -231,6 +231,16 @@ As built:
 - Bitwise results are always finite integers, `null` reading as `0`, so they always have a range: `[−2⁶³, 2⁶³]`, or `[0, c]` for `and` with an operand in `[0, c]`.
 - An `elem` whose indices are proven in range in its block is marked **unchecked** (IR.md §4.2): code generation emits no bounds test for it, and dead-code elimination may remove it.
 
+**Decision O20: a bounds check is proven one side at a time** (`Ranges.sides`). A range needs a value that can't be `null`; an index doesn't, because the game reads `null` as 0 in an index, in a comparison and in arithmetic alike. So the bounds of *the number a value reads as* are enough, and even a value loaded from an array has them after a test. They come from:
+
+- the value's range (O10), and the branches that dominate the access: in `while row >= 0`, `col[row]` needs no lower test, whatever `row` is;
+- `x - y` after a branch that showed `x >= y`: it isn't negative;
+- `+`, `-`, `min`, `max`, `abs`, `floor`, `idiv` and `%` by a constant, up to 4 operations back: `x % 10` is below 10, whatever `x` is;
+- a check of the same number or another that dominates it: once `a[i]` was checked, `a[i - 1]` is in range above, and the other way round, `a[i]` is in range below;
+- a check that comes later in the same block, when nothing between them shows whether the program already stopped: with `a[i - 1]` and then `a[i]`, only the second tests the upper side.
+
+An `elem` with both sides proven is marked unchecked. After storage selection, each `check` keeps the sides it still needs, and goes when that is none. A side left out is never used as a proof, so two checks can't each rest on the other. An `unsafe` access (SEMANTICS.md S20) proves nothing.
+
 ---
 
 ## 8. Trades of size for speed
@@ -281,3 +291,4 @@ The compiler computes each character with the folder's arithmetic (O4), and only
 | O16 | Floor of a quotient      | `floor(x / d)` becomes `idiv x d` when `x / d` is surely finite: `d` never `0`, and `\|d\| >= 1` or the dividend's range can't overflow |
 | O18 | Logical operations       | A short-circuit diamond of two `bool` values, tested by no branch or return, becomes one `land` or `lor` |
 | O19 | Shifting loops           | Repeat the body of an innermost loop that hands values from one variable to another, so no pass copies them |
+| O20 | Bounds checks            | Each side proven on its own, for the number the index reads as: branches, `x - y` after `x >= y`, `% c`, checks before and right after it |
