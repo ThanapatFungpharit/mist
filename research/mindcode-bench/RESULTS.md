@@ -8,12 +8,12 @@ Reproduce: `cd research/mindcode-bench && PYTHONPATH=.:../../src uv run python r
 
 ## What the bounds checks cost
 
-With `--unsafe`, Mist runs 1.6% fewer steps (geometric mean), and its figure against the better Mindcode goal goes from 0.831 to 0.818. Most programs have nothing to gain: 23 run fewer steps, 119 the same and none more. The gains are in programs whose indices come from data:
+With `--unsafe`, Mist runs 1.6% fewer steps (geometric mean), and its figure against the better Mindcode goal goes from 0.803 to 0.790. Most programs have nothing to gain: 23 run fewer steps, 119 the same and none more. The gains are in programs whose indices come from data:
 
 | program | Mist steps | `--unsafe` steps | fewer | Mist ÷ Mindcode | unsafe ÷ Mindcode |
 |---|---:|---:|---:|---:|---:|
 | coin-change | 8473 | 6787 | 19.9% | 1.249 | 1.000 |
-| union-find | 2518 | 2022 | 19.7% | 0.696 | 0.559 |
+| union-find | 2518 | 2021 | 19.7% | 0.696 | 0.559 |
 | radix-sort | 4488 | 3699 | 17.6% | 0.797 | 0.657 |
 | quick-sort | 6475 | 5352 | 17.3% | 0.929 | 0.768 |
 | topological-sort | 2975 | 2512 | 15.6% | 0.586 | 0.495 |
@@ -73,6 +73,8 @@ Cheaper bounds checks, jump tables at single accesses, `select` and comparing sp
 
 Copy propagation past jumps (CODEGEN.md G10) made `lru-cache` 14,296 steps, from 16,291: it copied each element of `used` into a temporary before a jump table and read the copy in every arm, often through a `select` that chose between two equal values. It now runs fewer steps than Mindcode, and 30 programs lose. `n-queens` went from 33,295 steps to 24,191, `stack-machine` from 48,984 to 38,544 and `quick-select` from 1,975 to 1,502.
 
+Constant division folded in the MLOG rewrites, and branches turned around only after tail duplication (CODEGEN.md G10), made it 0.803. In `lcm-range` the least common multiple of 1 to 20 doesn't depend on `@links`: once its loop is unrolled, every division has constant operands, so it folds to a constant and the program runs 75 steps, from 5,119. `roman-numerals` went from 532 steps to 358, `sieve` from 1,607 to 1,462 and `primes-trial` from 7,411 to 7,143. `extended-gcd` runs 2% more, 8,376 steps from 8,198. The same 30 programs lose.
+
 Mist also has a limit Mindcode doesn't: three arrays of 100 elements don't fit the names `lookup` can give (STORAGE.md M5), so the first version of `bfs-grid`, on a 10 by 10 grid, needed a memory block. The program here is 8 by 8 in both languages.
 
 ## Caveats
@@ -88,25 +90,25 @@ Geometric means of the steps, as a share of Mindcode's. The last two columns kee
 
 | Steps over 142 programs | Mist | Mist `--unsafe` | Mist, `bank1` | Mist `--unsafe`, `bank1` |
 |---|---:|---:|---:|---:|
-| ÷ Mindcode speed | 0.844 | 0.833 | 0.834 | 0.823 |
-| ÷ Mindcode size | 0.656 | 0.645 | 0.648 | 0.637 |
-| ÷ the better goal of each program | 0.841 | 0.827 | 0.831 | 0.817 |
+| ÷ Mindcode speed | 0.815 | 0.805 | 0.805 | 0.795 |
+| ÷ Mindcode size | 0.633 | 0.623 | 0.626 | 0.616 |
+| ÷ the better goal of each program | 0.813 | 0.800 | 0.803 | 0.790 |
 
 Steps against the better of Mindcode's goals, by category, with the stack in `bank1`. *Fewer / same / more* counts the programs where Mist runs that many steps against Mindcode. The last column is what the checks cost: Mist `--unsafe` against Mist.
 
 | category | programs | Mist ÷ Mindcode | fewer / same / more | unsafe ÷ Mindcode | fewer / same / more | unsafe ÷ Mist |
 |---|---:|---:|---:|---:|---:|---:|
-| first | 17 | 0.760 | 13 / 4 / 0 | 0.760 | 13 / 4 / 0 | 1.000 |
+| first | 17 | 0.754 | 13 / 4 / 0 | 0.754 | 13 / 4 / 0 | 1.000 |
 | bits | 13 | 0.995 | 6 / 2 / 5 | 0.989 | 6 / 2 / 5 | 0.994 |
 | dynamic | 12 | 0.695 | 9 / 0 / 3 | 0.676 | 9 / 0 / 3 | 0.973 |
 | graphs | 14 | 0.682 | 13 / 0 / 1 | 0.650 | 13 / 0 / 1 | 0.953 |
 | memory | 6 | 0.952 | 6 / 0 / 0 | 0.952 | 6 / 0 / 0 | 1.000 |
-| numbers | 18 | 0.877 | 12 / 2 / 4 | 0.877 | 12 / 2 / 4 | 1.000 |
+| numbers | 18 | 0.692 | 12 / 2 / 4 | 0.692 | 12 / 2 / 4 | 1.000 |
 | numeric | 23 | 0.795 | 14 / 0 / 9 | 0.795 | 14 / 0 / 9 | 1.000 |
 | sorting | 16 | 0.860 | 15 / 0 / 1 | 0.820 | 15 / 0 / 1 | 0.953 |
 | systems | 18 | 0.924 | 13 / 0 / 5 | 0.902 | 14 / 0 / 4 | 0.976 |
-| text | 5 | 0.977 | 2 / 1 / 2 | 0.977 | 2 / 1 / 2 | 1.000 |
-| all | 142 | 0.831 | 103 / 9 / 30 | 0.817 | 104 / 9 / 29 | 0.984 |
+| text | 5 | 0.903 | 2 / 1 / 2 | 0.903 | 2 / 1 / 2 | 1.000 |
+| all | 142 | 0.803 | 103 / 9 / 30 | 0.790 | 104 / 9 / 29 | 0.984 |
 
 ## Every program
 
@@ -119,8 +121,8 @@ Steps in `bank1` are for programs that use a stack. The ratios are to the better
 | fib-rec | recursion, one parameter | 996 | 10681 | 5814 | 996 | 10681 | 5814 | 48 | 6039 | 31 | 6044 | 0.963 | 0.963 |
 | gcd-sum | function with a loop, called in nested loops | 998 | 15523 |  | 998 | 15523 |  | 20 | 23008 | 20 | 23008 | 0.675 | 0.675 |
 | collatz | while loop, branch on parity | 997 | 38989 |  | 997 | 38989 |  | 20 | 43782 | 20 | 43782 | 0.891 | 0.891 |
-| primes-trial | nested loop with break | 50 | 7411 |  | 50 | 7411 |  | 20 | 8700 | 20 | 10124 | 0.852 | 0.852 |
-| sieve | array of bool, odd-only sieve | 956 | 1607 |  | 956 | 1607 |  | 233 | 2838 | 75 | 3640 | 0.566 | 0.566 |
+| primes-trial | nested loop with break | 887 | 7143 |  | 887 | 7143 |  | 20 | 8700 | 20 | 10124 | 0.821 | 0.821 |
+| sieve | array of bool, odd-only sieve | 955 | 1462 |  | 955 | 1462 |  | 233 | 2838 | 75 | 3640 | 0.515 | 0.515 |
 | bubble-sort | array of numbers, nested loops, swap | 989 | 2094 |  | 989 | 2094 |  | 809 | 2985 | 56 | 4599 | 0.702 | 0.702 |
 | matmul | 4x4 matrix product, array reads | 128 | 128 |  | 128 | 128 |  | 490 | 302 | 60 | 1287 | 0.424 | 0.424 |
 | match-dispatch | match / case on a small integer | 48 | 8333 |  | 48 | 8333 |  | 25 | 9167 | 25 | 9167 | 0.909 | 0.909 |
@@ -154,13 +156,13 @@ Steps in `bank1` are for programs that use a stack. The ratios are to the better
 | grid-paths | cheapest path down a 12 by 12 grid | 986 | 2592 |  | 986 | 2592 |  | 918 | 4125 | 94 | 4643 | 0.628 | 0.628 |
 | rod-cutting | best way to cut rods up to length 30 | 979 | 2123 |  | 979 | 2123 |  | 173 | 4954 | 45 | 5631 | 0.429 | 0.429 |
 | matrix-chain | cheapest order for a chain of 9 matrices | 475 | 475 |  | 475 | 475 |  | 346 | 3261 | 79 | 3925 | 0.146 | 0.146 |
-| subset-sum | reachable sums of 10 numbers, as booleans | 972 | 9067 |  | 972 | 9067 |  | 510 | 9065 | 59 | 10183 | 1.000 | 1.000 |
+| subset-sum | reachable sums of 10 numbers, as booleans | 973 | 9067 |  | 973 | 9067 |  | 510 | 9065 | 59 | 10183 | 1.000 | 1.000 |
 | stair-climb | ways to climb stairs by 1, 2 or 3, modulo a prime | 52 | 3605 |  | 52 | 3605 |  | 16 | 5768 | 16 | 5768 | 0.625 | 0.625 |
 | bfs-grid | breadth-first distance across a 8 by 8 maze | 633 | 1011 |  | 618 | 957 |  | 980 | 1243 | 288 | 1806 | 0.813 | 0.770 |
 | dijkstra | shortest paths in a dense graph of 12 nodes | 969 | 2004 |  | 971 | 1979 |  | 403 | 3320 | 100 | 4556 | 0.604 | 0.596 |
 | floyd-warshall | all shortest paths between 8 nodes | 748 | 2853 |  | 748 | 2853 |  | 525 | 7474 | 63 | 8778 | 0.382 | 0.382 |
 | bellman-ford | shortest paths over a list of 40 edges | 994 | 1563 |  | 994 | 1563 |  | 982 | 2540 | 152 | 5374 | 0.615 | 0.615 |
-| union-find | disjoint sets with path halving, 50 elements | 991 | 2518 |  | 116 | 2022 |  | 105 | wrong output | 60 | 3617 | 0.696 | 0.559 |
+| union-find | disjoint sets with path halving, 50 elements | 991 | 2518 |  | 136 | 2021 |  | 105 | wrong output | 60 | 3617 | 0.696 | 0.559 |
 | minimum-tree | Prim's minimum spanning tree, 12 nodes | 963 | 1864 |  | 961 | 1785 |  | 776 | 3452 | 106 | 5120 | 0.540 | 0.517 |
 | topological-sort | Kahn's algorithm on 16 tasks | 945 | 2975 |  | 976 | 2512 |  | 594 | wrong output | 139 | 5076 | 0.586 | 0.495 |
 | flood-fill | count the islands of a 10 by 10 map with a stack | 874 | 3778 |  | 838 | 3399 |  | 800 | 3192 | 232 | 3395 | 1.184 | 1.065 |
@@ -178,23 +180,23 @@ Steps in `bank1` are for programs that use a stack. The ratios are to the better
 | message-log | a log of records in a memory bank, newest first | 358 | 3518 |  | 358 | 3518 |  | 40 | 3811 | 40 | 3811 | 0.923 | 0.923 |
 | prime-factors | sum of the prime factors of 200 numbers | 995 | 8904 |  | 995 | 8904 |  | 22 | 8839 | 21 | 10599 | 1.007 | 1.007 |
 | perfect-numbers | perfect numbers below 540 | 991 | 46885 |  | 991 | 46885 |  | 25 | 46350 | 24 | 53907 | 1.012 | 1.012 |
-| amicable | amicable pairs with a divisor-sum function | 994 | 14441 |  | 994 | 14441 |  | 39 | 14763 | 34 | 17750 | 0.978 | 0.978 |
-| lcm-range | least common multiple of 1 to 20, repeated | 998 | 5119 |  | 998 | 5119 |  | 169 | 9077 | 23 | 11345 | 0.564 | 0.564 |
+| amicable | amicable pairs with a divisor-sum function | 996 | 14116 |  | 996 | 14116 |  | 39 | 14763 | 34 | 17750 | 0.956 | 0.956 |
+| lcm-range | least common multiple of 1 to 20, repeated | 996 | 75 |  | 996 | 75 |  | 169 | 9077 | 23 | 11345 | 0.008 | 0.008 |
 | mod-pow | modular exponentiation by squaring | 30 | 19007 |  | 30 | 19007 |  | 22 | 19294 | 22 | 19294 | 0.985 | 0.985 |
 | miller-rabin | primes below 2000 by strong tests to bases 2 and 3 | 998 | 107444 |  | 998 | 107444 |  | 81 | 112022 | 56 | 121488 | 0.959 | 0.959 |
 | totient | Euler's totient summed over 1 to 300 | 992 | 13886 |  | 992 | 13886 |  | 27 | 13485 | 27 | 16237 | 1.030 | 1.030 |
-| happy-numbers | happy numbers below 360 | 126 | 48436 |  | 126 | 48436 |  | 22 | 48810 | 22 | 48810 | 0.992 | 0.992 |
+| happy-numbers | happy numbers below 360 | 994 | 48271 |  | 994 | 48271 |  | 22 | 48810 | 22 | 48810 | 0.989 | 0.989 |
 | armstrong | Armstrong numbers of three digits | 27 | 11714 |  | 27 | 11714 |  | 22 | 13510 | 22 | 13510 | 0.867 | 0.867 |
-| palindromes | numbers that read the same backwards | 989 | 30271 |  | 989 | 30271 |  | 22 | 32112 | 22 | 32112 | 0.943 | 0.943 |
-| extended-gcd | modular inverses by the extended Euclidean algorithm | 996 | 8198 |  | 996 | 8198 |  | 26 | 13238 | 26 | 13238 | 0.619 | 0.619 |
+| palindromes | numbers that read the same backwards | 1000 | 29788 |  | 1000 | 29788 |  | 22 | 32112 | 22 | 32112 | 0.928 | 0.928 |
+| extended-gcd | modular inverses by the extended Euclidean algorithm | 1000 | 8376 |  | 1000 | 8376 |  | 26 | 13238 | 26 | 13238 | 0.633 | 0.633 |
 | pythagorean-triples | right triangles with sides up to 72 | 29 | 22420 |  | 29 | 22420 |  | 21 | 22420 | 21 | 22420 | 1.000 | 1.000 |
 | integer-sqrt | integer square roots by Newton's method | 36 | 13571 |  | 36 | 13571 |  | 19 | 16243 | 19 | 16243 | 0.835 | 0.835 |
-| goldbach | smallest prime splitting each even number | 997 | 15686 |  | 997 | 15686 |  | 57 | 18221 | 36 | 25731 | 0.861 | 0.861 |
+| goldbach | smallest prime splitting each even number | 998 | 15624 |  | 998 | 15624 |  | 57 | 18221 | 36 | 25731 | 0.857 | 0.857 |
 | pascal-row | Pascal's triangle in one array, 30 rows | 999 | 2563 |  | 999 | 2563 |  | 199 | 5330 | 45 | 7041 | 0.481 | 0.481 |
 | base-convert | digits of numbers in bases 2 to 16 | 782 | 15129 |  | 782 | 15129 |  | 198 | 15113 | 19 | 15144 | 1.001 | 1.001 |
 | russian-multiply | multiplication by doubling and halving | 28 | 7824 |  | 28 | 7824 |  | 19 | 7824 | 19 | 7824 | 1.000 | 1.000 |
 | digital-root | additive persistence and digital roots | 998 | 34117 |  | 998 | 34117 |  | 23 | 34747 | 23 | 34747 | 0.982 | 0.982 |
-| mandelbrot | escape counts on a 12 by 12 grid | 821 | 19150 |  | 821 | 19150 |  | 246 | 30458 | 32 | 31464 | 0.629 | 0.629 |
+| mandelbrot | escape counts on a 12 by 12 grid | 816 | 19125 |  | 816 | 19125 |  | 246 | 30458 | 32 | 31464 | 0.628 | 0.628 |
 | newton-sqrt | square roots by Newton's method to a tolerance | 999 | 9813 |  | 999 | 9813 |  | 22 | 9632 | 19 | 10777 | 1.019 | 1.019 |
 | bisection | roots of x**3 - x - c by bisection | 996 | 7354 |  | 996 | 7354 |  | 242 | 8300 | 22 | 10750 | 0.886 | 0.886 |
 | simpson | Simpson's rule on sin(x) / x | 36 | 3242 |  | 36 | 3242 |  | 17 | 3239 | 17 | 3239 | 1.001 | 1.001 |
@@ -219,7 +221,7 @@ Steps in `bank1` are for programs that use a stack. The ratios are to the better
 | monte-carlo-pi | pi from 1500 pseudo-random points | 39 | 22189 |  | 39 | 22189 |  | 23 | 22188 | 23 | 22188 | 1.000 | 1.000 |
 | insertion-sort | insertion sort of 32 numbers | 994 | 2998 |  | 994 | 2998 |  | 720 | 3326 | 56 | 4354 | 0.901 | 0.901 |
 | selection-sort | selection sort of 28 numbers | 987 | 3378 |  | 987 | 3378 |  | 249 | 3653 | 58 | 4360 | 0.925 | 0.925 |
-| shell-sort | shell sort of 64 numbers, halving gaps | 989 | 8184 |  | 979 | 8175 |  | 541 | 9416 | 64 | 10075 | 0.869 | 0.868 |
+| shell-sort | shell sort of 64 numbers, halving gaps | 989 | 8184 |  | 975 | 8175 |  | 541 | 9416 | 64 | 10075 | 0.869 | 0.868 |
 | heap-sort | heap sort of 48 numbers with a sift-down function | 990 | 4888 |  | 990 | 4886 |  | 376 | 7190 | 88 | 8069 | 0.680 | 0.680 |
 | merge-sort | bottom-up merge sort of 64 numbers with a second buffer | 690 | 10742 |  | 680 | 10062 |  | 738 | wrong output | 163 | 13227 | 0.812 | 0.761 |
 | quick-sort | iterative quicksort of 64 numbers with an explicit stack | 984 | 6475 |  | 509 | 5352 |  | 456 | 6971 | 104 | 7616 | 0.929 | 0.768 |
@@ -228,7 +230,7 @@ Steps in `bank1` are for programs that use a stack. The ratios are to the better
 | cocktail-sort | cocktail shaker sort of 24 numbers, stops when sorted | 234 | 3531 |  | 229 | 3035 |  | 199 | 4587 | 82 | 4833 | 0.770 | 0.662 |
 | gnome-sort | gnome sort of 24 numbers | 989 | 4495 |  | 988 | 4160 |  | 172 | 6098 | 55 | 6344 | 0.737 | 0.682 |
 | comb-sort | comb sort of 48 numbers, shrink factor 1.3 | 344 | 5485 |  | 342 | 5043 |  | 321 | 5901 | 64 | 6387 | 0.930 | 0.855 |
-| binary-search | 400 binary searches in a sorted array of 100 | 980 | 25476 |  | 980 | 25476 |  | 191 | 30140 | 51 | never ends | 0.845 | 0.845 |
+| binary-search | 400 binary searches in a sorted array of 100 | 982 | 25232 |  | 982 | 25232 |  | 191 | 30140 | 51 | never ends | 0.837 | 0.837 |
 | quick-select | median of 61 numbers by quickselect | 988 | 1502 |  | 988 | 1502 |  | 289 | 1904 | 56 | never ends | 0.789 | 0.789 |
 | linear-search | first index of each of 100 values in an array of 40 | 486 | 3971 |  | 486 | 3971 |  | 287 | 4027 | 38 | 21415 | 0.986 | 0.986 |
 | two-sum | count pairs with a given sum, two pointers over a sorted array | 403 | 49748 |  | 403 | 49748 |  | 260 | 56277 | 46 | 61996 | 0.884 | 0.884 |
@@ -240,18 +242,18 @@ Steps in `bank1` are for programs that use a stack. The ratios are to the better
 | vending-machine | coins in, snacks and change out | 78 | 5406 |  | 75 | 5125 |  | 55 | 6250 | 50 | 6270 | 0.865 | 0.820 |
 | bank-ledger | transfers between 20 accounts with checks | 430 | 6986 |  | 430 | 6986 |  | 165 | 7380 | 93 | 7453 | 0.947 | 0.947 |
 | task-queue | producer and consumer over a ring of 16 slots | 232 | 9166 |  | 232 | 9166 |  | 67 | 10343 | 44 | 10661 | 0.886 | 0.886 |
-| priority-queue | binary heap: 60 pushes, then 60 pops | 989 | 7320 |  | 313 | 6485 |  | 86 | 7768 | 84 | 7976 | 0.942 | 0.835 |
+| priority-queue | binary heap: 60 pushes, then 60 pops | 989 | 7320 |  | 987 | 6485 |  | 86 | 7768 | 84 | 7976 | 0.942 | 0.835 |
 | round-robin | a time-sliced scheduler of eight jobs | 190 | 620 |  | 190 | 620 |  | 69 | 779 | 47 | 833 | 0.796 | 0.796 |
 | tic-tac-toe | winners of 60 random boards | 108 | 3612 |  | 108 | 3612 |  | 84 | 3728 | 77 | 9609 | 0.969 | 0.969 |
 | calendar | weekday of the 13th of each month for 30 years | 113 | 1280 |  | 113 | 1280 |  | 69 | 1370 | 44 | 3572 | 0.934 | 0.934 |
-| lru-cache | an 8-entry cache with least-recently-used eviction | 188 | 14296 |  | 188 | 14296 |  | 136 | 15178 | 51 | 47866 | 0.942 | 0.942 |
+| lru-cache | an 8-entry cache with least-recently-used eviction | 206 | 14296 |  | 206 | 14296 |  | 136 | 15178 | 51 | 47866 | 0.942 | 0.942 |
 | battery-guard | generators switched with hysteresis | 48 | 13252 |  | 48 | 13252 |  | 32 | 14255 | 32 | 14255 | 0.930 | 0.930 |
 | reactor-model | fuel, heat and coolant with an emergency stop | 64 | 16142 |  | 64 | 16142 |  | 38 | 15377 | 38 | 15377 | 1.050 | 1.050 |
 | item-balancer | keeps six stores level by moving from most to least | 76 | 3715 |  | 76 | 3715 |  | 163 | 2798 | 65 | 7314 | 1.328 | 1.328 |
 | turret-aim | leads a moving target, solving for time of flight | 48 | 8804 |  | 48 | 8804 |  | 46 | 8404 | 36 | 11204 | 1.048 | 1.048 |
 | wave-planner | greedy defence buying over 40 waves | 999 | 679 |  | 999 | 679 |  | 42 | 905 | 48 | 2345 | 0.750 | 0.750 |
 | robot-walk | follows a command list on a bounded grid | 345 | 3451 |  | 345 | 3451 |  | 167 | 5563 | 80 | 9067 | 0.620 | 0.620 |
-| roman-numerals | 1 to 36 in Roman numerals | 991 | 532 |  | 991 | 532 |  | 24 | 651 | 24 | 651 | 0.817 | 0.817 |
+| roman-numerals | 1 to 36 in Roman numerals | 994 | 358 |  | 994 | 358 |  | 24 | 651 | 24 | 651 | 0.550 | 0.550 |
 | times-table | a 9 by 9 multiplication table | 998 | 560 |  | 998 | 560 |  | 16 | 558 | 16 | 558 | 1.004 | 1.004 |
 | progress-bars | eight status bars with levels | 999 | 228 |  | 999 | 228 |  | 377 | 262 | 22 | 551 | 0.870 | 0.870 |
 | clock-format | seconds as hours, minutes and seconds | 341 | 294 |  | 341 | 294 |  | 341 | 294 | 25 | 536 | 1.000 | 1.000 |
