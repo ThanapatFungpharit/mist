@@ -263,18 +263,19 @@ def solve[N](
         members = {b: k for k, b in enumerate(sorted(component, key=index.__getitem__))}
         nodes = list(members)
         k = len(nodes)
-        inner = [[0.0] * k for _ in range(k)]
+        inner: list[dict[int, float]] = [{} for _ in range(k)]
         leaves = 0.0
         for b in nodes:
             for s, p in probs.get(b, {}).items():
                 if s in members:
-                    inner[members[b]][members[s]] += p
+                    row = inner[members[b]]
+                    row[members[s]] = row.get(members[s], 0.0) + p
                 else:
                     leaves += p
-        if k > 1 or inner[0][0]:
+        if k > 1 or inner[0].get(0):
             if leaves <= 1e-12:  # never leaves: as a loop at the cap
-                inner = [[p * MAX_CYCLIC for p in row] for row in inner]
-            values = solve_linear(inner, [inflow[b] for b in nodes])
+                inner = [{j: p * MAX_CYCLIC for j, p in row.items()} for row in inner]
+            values = solve_sparse(inner, [inflow[b] for b in nodes])
         else:
             values = [inflow[nodes[0]]]
         for b, w in zip(nodes, values, strict=True):
@@ -288,23 +289,63 @@ def solve[N](
 def solve_linear(inner: list[list[float]], outside: list[float]) -> list[float]:
     """The ``x`` with ``x = outside + innerᵀ x``, by Gaussian elimination;
     ``0`` where it has no solution."""
+    return solve_sparse(
+        [{j: p for j, p in enumerate(row) if p} for row in inner], outside
+    )
+
+
+def solve_sparse(inner: list[dict[int, float]], outside: list[float]) -> list[float]:
+    """``solve_linear``, each row of ``inner`` given by its entries that
+    aren't 0. A block goes on to one or two others, so nearly all are 0 and
+    stay so: only the others are kept and worked on, in the order and with
+    the arithmetic of elimination on full rows, so the result is the same to
+    the last bit."""
     k = len(outside)
-    a = [
-        [(1.0 if i == j else 0.0) - inner[j][i] for j in range(k)] + [outside[i]]
-        for i in range(k)
-    ]
+    rows: list[dict[int, float]] = [{i: 1.0} for i in range(k)]
+    for j, entries in enumerate(inner):
+        for i, p in entries.items():
+            rows[i][j] = rows[i].get(j, 0.0) - p
+    for i, x in enumerate(outside):
+        rows[i][k] = x
+    # The rows, by name, that have an entry in each column; the row at each
+    # place, and the place of each row, as pivots swap them.
+    having: list[set[int]] = [set() for _ in range(k + 1)]
+    for i, row in enumerate(rows):
+        for j in row:
+            having[j].add(i)
+    at = list(range(k))
+    place = list(range(k))
     for c in range(k):
-        pivot = max(range(c, k), key=lambda i: abs(a[i][c]))
-        a[c], a[pivot] = a[pivot], a[c]
-        if abs(a[c][c]) < 1e-12:
+        # The largest entry, the first of equal ones.
+        best, size = c, abs(rows[at[c]].get(c, 0.0))
+        for r in having[c]:
+            n = place[r]
+            x = abs(rows[r][c])
+            if n > c and (x > size or (x == size and n < best)):
+                best, size = n, x
+        at[c], at[best] = at[best], at[c]
+        place[at[c]], place[at[best]] = c, best
+        if size < 1e-12:
             continue
-        for i in range(k):
-            if i != c and a[i][c]:
-                f = a[i][c] / a[c][c]
-                a[i] = [x - f * y for x, y in zip(a[i], a[c], strict=True)]
-    return [
-        max(a[i][k] / a[i][i], 0.0) if abs(a[i][i]) >= 1e-12 else 0.0 for i in range(k)
-    ]
+        pivot = rows[at[c]]
+        entries = [(j, y) for j, y in pivot.items() if y]
+        for r in list(having[c]):
+            row = rows[r]
+            if r == at[c] or not row[c]:
+                continue
+            f = row[c] / pivot[c]
+            for j, y in entries:
+                if j in row:
+                    row[j] -= f * y
+                else:
+                    row[j] = 0.0 - f * y
+                    having[j].add(r)
+    out: list[float] = []
+    for i in range(k):
+        row = rows[at[i]]
+        d = row.get(i, 0.0)
+        out.append(max(row[k] / d, 0.0) if abs(d) >= 1e-12 else 0.0)
+    return out
 
 
 def _recursion(
@@ -343,4 +384,5 @@ __all__ = (
     "program_frequencies",
     "solve",
     "solve_linear",
+    "solve_sparse",
 )

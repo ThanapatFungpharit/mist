@@ -44,7 +44,8 @@ from __future__ import annotations
 
 import bisect
 import math
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
 from typing import override
 
 from mist.ir.nodes import (
@@ -370,6 +371,24 @@ def _unseen(i: Instr) -> bool:
         case Mindustry(effect=Effect.PURE):
             return True
     return False
+
+
+@dataclass(eq=False)
+class _Step:
+    """What a sweep does at one place: an instruction of ``block``, or an
+    argument that one of its edges passes to a parameter."""
+
+    block: Block
+    instr: Instr | None
+    edge: Edge | None = None
+    param: Value | None = None
+    arg: Operand | None = None
+
+    def sets(self) -> list[Value]:
+        if self.instr is not None:
+            return self.instr.defs()
+        assert self.param is not None
+        return [self.param]
 
 
 class Ranges:
@@ -777,30 +796,77 @@ class Ranges:
         )
 
     def _solve(self) -> None:
+        """Sweep over the function until nothing changes. A step is skipped
+        when nothing it reads changed since it last ran to no effect: it
+        would have none again, so the sweeps find what full ones would."""
+        steps: list[_Step] = []
+        # The steps that read each value, or set it.
+        uses: dict[Value, list[int]] = {}
+
+        def add(step: _Step, values: Iterable[Operand]) -> None:
+            for x in values:
+                if isinstance(x, Value):
+                    uses.setdefault(x, []).append(len(steps))
+            steps.append(step)
+
+        for b in self.dom.rpo:
+            for i in b.instrs:
+                add(_Step(b, i), [*i.uses(), *i.defs()])
+            t = b.terminator
+            assert t is not None
+            tested: list[Operand] = []
+            if isinstance(t, Branch):
+                for x in (t.left, t.right):
+                    tested.extend(self._from(x))
+            for e in t.edges():
+                for p, a in zip(e.target.params, e.args, strict=True):
+                    # An undef is never read.
+                    if p.type == NUMBER and not isinstance(a, Undef):
+                        add(_Step(b, None, e, p, a), [p, a, *tested])
+        # The values whose range in some block each value's range narrows.
+        narrows: dict[Value, dict[Value, None]] = {}
+        for v, facts in self.facts.items():
+            for _, (_, left, right) in facts:
+                for x in (*self._from(left), *self._from(right)):
+                    if isinstance(x, Value) and x is not v:
+                        narrows.setdefault(x, {})[v] = None
+        due = bytearray(b"\x01" * len(steps))
         changed = True
         self.sweeps = 0
         while changed:
             self.sweeps += 1
             self.changed_before, self.changed_in = self.changed_in, set()
             changed = False
-            for b in self.dom.rpo:
-                for i in b.instrs:
-                    if self._visit(i, b):
-                        changed = True
-                t = b.terminator
-                assert t is not None
-                for e in t.edges():
-                    for p, a in zip(e.target.params, e.args, strict=True):
-                        # An undef is never read; an argument not reached yet
-                        # (around a back edge) adds nothing so far.
-                        if p.type != NUMBER or isinstance(a, Undef):
-                            continue
-                        if isinstance(a, Value) and isinstance(
-                            self.value.get(a, BOTTOM), _Bottom
-                        ):
-                            continue
-                        if self._set(p, self.on_edge(a, b, e), widen=True):
-                            changed = True
+            n = due.find(1)
+            while n >= 0:
+                due[n] = 0
+                step = steps[n]
+                if self._step(step):
+                    changed = True
+                    for v in step.sets():
+                        for k in uses.get(v, ()):  # this step among them
+                            due[k] = 1
+                        for w in narrows.get(v, ()):
+                            for k in uses.get(w, ()):
+                                due[k] = 1
+                n = due.find(1, n + 1)
+
+    def _from(self, x: Operand) -> list[Operand]:
+        """What ``_apply_fact`` may read for ``x``, a side of a condition:
+        its range, and those of the operands of the operation it is."""
+        d = self.defs.get(x) if isinstance(x, Value) else None
+        return [x] if d is None else [x, *d.args]
+
+    def _step(self, s: _Step) -> bool:
+        if s.instr is not None:
+            return self._visit(s.instr, s.block)
+        assert s.edge is not None and s.param is not None and s.arg is not None
+        # An argument not reached yet (around a back edge) adds nothing so far.
+        if isinstance(s.arg, Value) and isinstance(
+            self.value.get(s.arg, BOTTOM), _Bottom
+        ):
+            return False
+        return self._set(s.param, self.on_edge(s.arg, s.block, s.edge), widen=True)
 
     def _visit(self, i: Instr, b: Block) -> bool:
         match i:
