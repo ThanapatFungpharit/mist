@@ -567,12 +567,15 @@ def test_without_threads_levels_stop_at_the_first_that_fits(
         options: CompileOptions,
         inline_all: bool,
         budget: int,
-        split: bool = False,
+        split: int = 0,
+        branches: bool = True,
     ) -> Program:
         compiled.append((inline_all, budget))
         if len(compiled) == 1:
             raise CodegenError("too long")
-        return planned(source, options, inline_all, budget, split=split)
+        return planned(
+            source, options, inline_all, budget, split=split, branches=branches
+        )
 
     monkeypatch.setattr(parallel, "threaded", lambda: False)
     monkeypatch.setattr(compiler, "_planned", recording)
