@@ -2087,6 +2087,12 @@ _OPENING_KINDS = frozenset(("set", "op", "draw", "jump"))
 the names they name, before any access (CODEGEN.md G16)."""
 
 
+def _words(i: Instruction) -> list[str]:
+    """The tokens of ``i``'s line. Its own function for mypyc, which recurses
+    without end on the call where ``i`` is narrowed to several classes."""
+    return world.tokens(i.to_mlog())
+
+
 def _declare_in_place(
     out: list[Instruction | flow.LabelDef],
     declarations: list[Instruction],
@@ -2149,7 +2155,7 @@ def _declare_in_place(
                     break
                 if kind is not None and kind not in _OPENING_KINDS:
                     break
-                words = world.tokens(i.to_mlog())
+                words = _words(i)
                 lines.append(i)
                 if isinstance(i, flow.Jump) or kind == "jump" or "@counter" in words:
                     break

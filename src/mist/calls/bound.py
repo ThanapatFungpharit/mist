@@ -59,10 +59,13 @@ def _number(x: object) -> float | None:
 
 def _lower_bound(cmp: Cmp, left: Operand, right: Operand, p: Value) -> float | None:
     """A lower bound on ``p`` when ``left cmp right`` holds."""
-    if right is p and left is not p:
-        left, right, cmp = right, left, _SWAPPED[cmp]
-    k = _number(right)
-    if left is not p or k is None:
+    if left is p:
+        k = _number(right)
+    elif right is p:
+        k, cmp = _number(left), _SWAPPED[cmp]
+    else:
+        return None
+    if k is None:
         return None
     # Not `equal`: MLOG's has a tolerance, so `p == k` allows p just below k.
     if cmp in (Cmp.GREATER_THAN, Cmp.GREATER_THAN_EQ):
