@@ -174,6 +174,9 @@ class Options:
     split: int = 0
     """The most instructions the program may have with jump tables at array
     accesses (§5.9), 0 for none. The compiler tries several."""
+    branches: bool = True
+    """Whether an arm of such a table may end with the block's branch. The
+    compiler tries both."""
     memory_keeps_object: bool = True
     """Take memory to keep ``null`` and every other value: strings, content,
     units and buildings (STORAGE.md §8.4). Build 160, the target
@@ -1672,11 +1675,13 @@ def select_storage(program: Program, options: Options = Options()) -> Program:
     if options.split and options.memory_keeps_object and not options.prefer_size:
         from mist.storage.split import split_accesses, split_arrays
 
-        program.split = split_arrays(program, bool(options.memory))
+        program.split = split_arrays(program, bool(options.memory), options.branches)
         if program.split:
             optimize(program)
         if not options.memory and (
-            tables := split_accesses(program, options.split - _instructions(program))
+            tables := split_accesses(
+                program, options.split - _instructions(program), options.branches
+            )
         ):
             program.split += tables
             optimize(program)
