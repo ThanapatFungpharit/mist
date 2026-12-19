@@ -570,9 +570,9 @@ class Ranges:
         d = self.defs.get(index) if isinstance(index, Value) else None
         if d is None or d.kind not in (OpKind.ADD, OpKind.SUB):
             return None
-        a, b = d.args
-        if d.kind is OpKind.ADD and b is x:
-            a, b = b, a
+        first, second = d.args
+        swapped = d.kind is OpKind.ADD and second is x
+        a, b = (second, first) if swapped else (first, second)
         if a is not x or not isinstance(b, Const) or b.type != NUMBER:
             return None
         assert isinstance(b.value, int | float)
@@ -586,13 +586,13 @@ class Ranges:
         if not isinstance(a, Value):
             return False  # a constant has ranges to compare instead
         for cmp, left, right in self.known(a, block):
-            if left is b and right is a:
-                left, right, cmp = right, left, _FLIPPED[cmp]
-            if (
-                left is a
-                and right is b
-                and cmp in (Cmp.GREATER_THAN, Cmp.GREATER_THAN_EQ)
-            ):
+            if left is a and right is b:
+                shown = cmp
+            elif left is b and right is a:
+                shown = _FLIPPED[cmp]
+            else:
+                continue
+            if shown in (Cmp.GREATER_THAN, Cmp.GREATER_THAN_EQ):
                 return True
         return False
 

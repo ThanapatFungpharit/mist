@@ -152,8 +152,8 @@ def _fastest(
                             duplicate=False,
                         )
                         drafts.append(_Draft(program, output.estimate))
-                    except CodegenError as e:
-                        error = e
+                    except CodegenError as too_long:
+                        error = too_long
                 if any(not p.split for p in made):
                     break
         except Exception as e:  # noqa: BLE001 - raised below, in level order
@@ -215,7 +215,7 @@ def _fastest(
     finished = [x for x in parallel.parallel_map(best, others) if x[1].lines >= FULL]
     return min(
         [chosen, *finished],
-        key=lambda x: x[1].estimate * (1 if x is chosen else 1 / CLEARLY),
+        key=lambda x: x[1].estimate * (1 if x[0] is chosen[0] else 1 / CLEARLY),
     )
 
 
