@@ -8,13 +8,14 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = []
-
-[project.scripts]
-mist = "mist:main"
+# setup.py: `mist`, or `mist-dev` for the editable install.
+dynamic = ["scripts"]
 
 [build-system]
-# setup.py compiles the package with mypyc when MIST_MYPYC=1.
-requires = ["setuptools>=80", "mypy>=2.4.1"]
+# setup.py compiles the package with mypyc, unless MIST_MYPYC=0.
+# The version in uv.lock: a build fetches its own, and a newer mypy may find
+# errors that `uvs check` doesn't.
+requires = ["setuptools>=80", "mypy==2.4.1"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
@@ -40,7 +41,9 @@ format = "ruff format src/ tests/"
 # Two runs: research/storage-choice/bench.py shares the module name `bench`.
 typecheck = ["mypy", "mypy research/storage-choice"]
 test = "pytest -n auto"
-build = { cmd = "uv build --wheel", env = { MIST_MYPYC = "1" }, help = "a wheel compiled with mypyc" }
+build = { cmd = "uv build --wheel", help = "a wheel compiled with mypyc" }
+# --reinstall: uv doesn't see changes under src/ by itself.
+install = { cmd = "uv tool install --reinstall --python 3.14+freethreaded .", help = "install `mist`, compiled with mypyc, from the source as it is now" }
 check = [
     "ruff check src/ tests/",
     "ruff format --check src/ tests/",
