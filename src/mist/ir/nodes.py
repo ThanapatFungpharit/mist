@@ -112,11 +112,10 @@ class Memory:
 @dataclass(frozen=True, slots=True)
 class Keyed:
     """Storage: element ``i`` is the processor variable named after content
-    ``stride * i + phase`` of a ``lookup`` category (STORAGE.md §5.3)."""
+    ``base + i`` of a ``lookup`` category (STORAGE.md §5.3)."""
 
     category: str
-    stride: int = 1
-    phase: int = 0
+    base: int = 0
 
 
 @dataclass(frozen=True, slots=True)

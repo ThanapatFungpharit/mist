@@ -441,23 +441,22 @@ Mist should model the selected element as one logical operation, rather than tre
 
 #### Sharing a category between arrays
 
-Several arrays can share one `lookup` category by interleaving their indices. With two arrays, one uses the even content indices and the other uses the odd ones:
+Several arrays can share one `lookup` category by taking one part of it each, one after another. With an array of 100 elements and one of 50:
 
-| Element | Array A (even) | Array B (odd) |
-|---------|----------------|---------------|
-| `[0]`   | index 0        | index 1       |
-| `[1]`   | index 2        | index 3       |
-| `[2]`   | index 4        | index 5       |
+| Array | Elements  | Content indices |
+|-------|-----------|-----------------|
+| A     | `0..100`  | 0 to 99         |
+| B     | `0..50`   | 100 to 149      |
 
-In general, with *k* arrays sharing a category, element `i` of array `j` (counting from 0) uses content index:
+In general, element `i` of an array whose part starts at index *b*, its **base**, uses content index:
 
 $$
-\text{index} = k \cdot i + j
+\text{index} = b + i
 $$
 
-Each array then gets at most $\lfloor N / k \rfloor$ elements, where *N* is the number of entries in the category.
+The arrays fit as long as their sizes add up to at most *N*, the number of entries in the category.
 
-The mapping costs extra `op` instructions per access when `i` is only known at runtime: up to a multiply and an add. When `i` is a compile-time constant, the compiler folds the mapping away. The compiler should include this cost when comparing storage strategies.
+The array at base 0 needs no arithmetic, so that place goes to the array used most at run-time indices. The others cost one extra instruction per access when `i` is only known at runtime: an `op add`, or a `read` of a constant string that holds the content indices, which also truncates the index and checks its bounds. When `i` is a compile-time constant, the compiler folds the mapping away. The compiler should include this cost when choosing which arrays share a category.
 
 #### Compiler representation
 

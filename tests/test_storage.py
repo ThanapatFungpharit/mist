@@ -20,6 +20,7 @@ from mist.ir.nodes import (
     Operand,
     Program,
     Scalar,
+    TextRead,
     Value,
 )
 from mist.opt import optimize
@@ -254,11 +255,73 @@ def test_keyed_arrays_share_a_category_when_they_run_out() -> None:
     )
     layouts = sorted(
         (a.layout for a in found.values() if isinstance(a.layout, Keyed)),
-        key=lambda k: (k.category, k.phase),
+        key=lambda k: (k.category, k.base),
     )
-    assert layouts == [Keyed("block", 2, 0), Keyed("block", 2, 1), Keyed("unit", 1, 0)]
+    assert layouts == [Keyed("block"), Keyed("block", 100), Keyed("unit")]
     assert program.storage is not None
     assert len(program.storage.declared) == 250
+
+
+SHARED = """
+    let x = @links;
+    let mut a = [1; 130]; let mut b = [2; 130];
+    for i in 0..3 do { a[(x + i) % 130] += i; }
+    for i in 0..40 do { b[(x * i) % 130] += i; }
+    print(a[(x + 1) % 130]); print(" "); print(b[(x * 2) % 130]);
+"""
+
+
+def test_the_array_used_most_has_base_0() -> None:
+    _program, _, found = selected(SHARED)
+    assert found["b"].layout == Keyed("block")
+    assert found["a"].layout == Keyed("block", 130)
+
+
+def test_arrays_of_different_sizes_fill_a_category() -> None:
+    # 200 and 60 fit the 262 blocks together, though not twice 200; `unit`
+    # is too small for 60.
+    _program, _, found = selected(
+        DYNAMIC + "let mut a = [1; 200]; let mut b = [2; 60]; let i = f(3); "
+        "a[i] = 10; b[i] = 20; print(a[f(0)] + b[f(1)]);"
+    )
+    layouts = [found["a"].layout, found["b"].layout]
+    assert sorted(x.base for x in layouts if isinstance(x, Keyed)) in (
+        [0, 60],
+        [0, 200],
+    )
+    assert {x.category for x in layouts if isinstance(x, Keyed)} == {"block"}
+
+
+def test_an_unproven_index_off_base_0_reads_a_string() -> None:
+    # One read gives the content index, truncated, and null past the ends.
+    program, _, found = selected(
+        DYNAMIC + "let mut a = [1; 130]; let mut b = [2; 130]; "
+        "a[f(1)] = 3; b[f(2)] = 4; print(a[f(3)] + b[f(4)]);"
+    )
+    off = next(x for a in found.values() if isinstance(x := a.layout, Keyed) and x.base)
+    reads = [
+        i.codes
+        for f in [program.main, *program.functions.values()]
+        for b in f.blocks
+        for i in b.instrs
+        if isinstance(i, TextRead)
+    ]
+    assert reads == [tuple(range(off.base, off.base + 130))] * 2
+
+
+def test_old_builds_add_the_base() -> None:
+    program, _, found = selected(
+        DYNAMIC + "let mut a = [1; 130]; let mut b = [2; 130]; "
+        "a[f(1)] = 3; b[f(2)] = 4; print(a[f(3)] + b[f(4)]);",
+        Options(memory_keeps_object=False),
+    )
+    assert any(isinstance(a.layout, Keyed) and a.layout.base for a in found.values())
+    assert not any(
+        isinstance(i, TextRead)
+        for f in [program.main, *program.functions.values()]
+        for b in f.blocks
+        for i in b.instrs
+    )
 
 
 def test_array_that_is_only_checked_needs_no_storage() -> None:
