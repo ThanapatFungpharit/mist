@@ -1,9 +1,9 @@
 # Examples
 
-Each program compiles to MLOG that fits a processor:
+Each program compiles to MLOG that fits a processor (`uv run uvs install` installs `mist`; `uv run mist-dev` runs it without installing):
 
 ```sh
-uv run mist examples/02_reactor_safety.mist -o reactor.mlog
+mist examples/02_reactor_safety.mist -o reactor.mlog
 ```
 
 Then paste the MLOG into a processor, using the game's "Import from clipboard". Link the blocks a program names with `link`, such as `reactor1` or `message1`. A program runs again from the top when it ends, so each one is written as a single pass.
@@ -36,7 +36,7 @@ Settings, such as the item to carry or the area to scan, are `let`s at the top o
 
 Setup in the game:
 
-1. Compile each program: `uv run mist examples/11_inter_processor/worker.mist` and `uv run mist examples/11_inter_processor/boss.mist`.
+1. Compile each program: `mist examples/11_inter_processor/worker.mist` and `mist examples/11_inter_processor/boss.mist`.
 2. Paste `worker.mist` into a logic processor, and `boss.mist` into another.
 3. Link the worker's processor in the boss's program as `processor2`: the boss's `remote` line names that block.
 

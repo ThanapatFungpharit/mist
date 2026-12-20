@@ -174,6 +174,9 @@ class Options:
     split: int = 0
     """The most instructions the program may have with jump tables at array
     accesses (§5.9), 0 for none. The compiler tries several."""
+    branches: bool = True
+    """Whether an arm of such a table may end with the block's branch. The
+    compiler tries both."""
     memory_keeps_object: bool = True
     """Take memory to keep ``null`` and every other value: strings, content,
     units and buildings (STORAGE.md §8.4). Build 160, the target
@@ -503,6 +506,16 @@ def _weights(f: Function) -> dict[Block, float]:
         for b in loop.blocks:
             weight[b] = min(MAX_WEIGHT, weight[b] * trips)
     return weight
+
+
+def _run_time(group: _Group) -> float:
+    """How many times an element at a run-time index is expected to be
+    selected: what it costs, in steps, not to have base 0 (§5.3)."""
+    return sum(
+        weight
+        for elem, weight in group.elems
+        if any(isinstance(x, Value) for x in elem.indices)
+    )
 
 
 def _dynamic_parts(elem: Elem) -> tuple[int, int]:
@@ -1092,10 +1105,7 @@ class _Selector:
             fits = [
                 c
                 for c, names in self.table.categories.items()
-                if all(
-                    m.size <= len(names) // (len(members[c]) + 1)
-                    for m in [*members[c], g]
-                )
+                if g.size + sum(m.size for m in members[c]) <= len(names)
             ]
             if not fits:
                 raise _Repack(
@@ -1103,20 +1113,25 @@ class _Selector:
                     f"array '{g.hint}' doesn't fit the content categories left "
                     "for keyed arrays",
                 )
-            best = max(
+            # Only one array of a category is at base 0, and the others pay
+            # to add theirs: share where that adds the fewest steps.
+            best = min(
                 fits,
                 key=lambda c: (
-                    -len(members[c]),
-                    len(self.table.categories[c]),
+                    min(max(map(_run_time, members[c]), default=0.0), _run_time(g)),
+                    len(members[c]),
+                    -len(self.table.categories[c]),
                 ),
             )
             members[best].append(g)
         declared: set[str] = set()
         for c, gs in members.items():
             names = self.table.categories[c]
-            for j, g in enumerate(gs):
-                layouts[id(g)] = Keyed(c, len(gs), j)
-                declared.update(names[len(gs) * i + j] for i in range(g.size))
+            base = 0
+            for g in sorted(gs, key=_run_time, reverse=True):
+                layouts[id(g)] = Keyed(c, base)
+                declared.update(names[base : base + g.size])
+                base += g.size
         n = 0
         for g in groups:
             if chosen[id(g)] == "scalar":
@@ -1175,9 +1190,8 @@ def _variable_names(array: Array, table: ContentTable) -> list[str]:
     match array.layout:
         case Scalar():
             return [element_name(array.layout, k) for k in range(array.size)]
-        case Keyed(category=c, stride=stride, phase=phase):
-            names = table.categories[c]
-            return [names[stride * k + phase] for k in range(array.size)]
+        case Keyed(category=c, base=base):
+            return list(table.categories[c][base : base + array.size])
         case Table():
             found = [
                 table_element(array.layout, k, table.categories)
@@ -1245,17 +1259,56 @@ class _Emitter:
                 self.out.append(Check(x, size))
 
 
-def _rewrite_elem(e: Elem, em: _Emitter, table: dict[str, tuple[str, ...]]) -> None:
+def _reads_base(e: Elem) -> bool:
+    """Whether to find the content of ``e``, an element of a keyed array off
+    base 0, with one ``read`` of a string of its indices (§5.3). The read
+    truncates the index, and past either end it gives ``null``, which checks
+    both bounds in one jump (§5.8): so it saves a step over an ``add`` of
+    the base unless the index is an integer proven in bounds. The ``add``
+    may then fold with the index's own arithmetic."""
+    if len(e.array.dims) != 1 or len(e.indices) != 1:
+        return False
+    x = e.indices[0]
+    if not isinstance(x, Value):
+        return False
+    return e.checked or x.range is None or not x.range.integer
+
+
+def _keyed_elem(e: Elem, content: Operand, em: _Emitter) -> None:
+    """Element ``e`` of a keyed array, named after the content that has the
+    run-time index ``content`` in its category."""
+    assert isinstance(e.array.layout, Keyed)
+    category = e.array.layout.category
+    c = Value(CONTENT_TYPE[category], "content")
+    em.out.append(
+        Mindustry([c], "lookup", [Const(category, STR), content], _Effect.PURE)
+    )
+    name = Value(STR, "key")
+    em.out.append(Mindustry([name], "sensor", [c, Symbol("name", STR)], _Effect.PURE))
+    em.out.append(Key(e.dest, name, e.array))
+
+
+def _rewrite_elem(
+    e: Elem, em: _Emitter, table: dict[str, tuple[str, ...]], texts: bool
+) -> None:
+    """``texts``: whether ``read`` takes a string (build 160)."""
     if e.checked:
         em.checks(e.indices, e.array.dims)
     layout = e.array.layout
     if layout is None:
         return  # an array without storage: nothing reads or writes it
-    direct = (
-        isinstance(layout, (Spanned, Table))
-        or (isinstance(layout, Memory) and layout.base == 0)
-        or (isinstance(layout, Keyed) and layout.stride == 1 and layout.phase == 0)
+    direct = isinstance(layout, (Spanned, Table)) or (
+        isinstance(layout, (Memory, Keyed)) and layout.base == 0
     )
+    if isinstance(layout, Keyed) and layout.base and texts and _reads_base(e):
+        base = layout.base
+        codes = tuple(range(base, base + e.array.size))
+        content = Value(NUMBER, "content")
+        # In range once the checks have passed.
+        content.range = Range(codes[0], codes[-1], True)
+        em.out.append(TextRead(content, codes, e.indices[0]))
+        _keyed_elem(e, content, em)
+        return
     index = em.linear(e.indices, e.array.dims, direct)
     match layout:
         case Scalar():
@@ -1304,27 +1357,15 @@ def _rewrite_elem(e: Elem, em: _Emitter, table: dict[str, tuple[str, ...]]) -> N
             held = Value(STR, "key")
             em.out.append(TableName(held, index, layout))
             em.out.append(Key(e.dest, held, e.array))
-        case Keyed(category=category, stride=stride, phase=phase):
-            content = em.op(
-                OpKind.ADD,
-                em.op(OpKind.MUL, index, Const(stride, NUMBER)),
-                Const(phase, NUMBER),
-            )
+        case Keyed(category=category, base=base):
+            content = em.op(OpKind.ADD, index, Const(base, NUMBER))
             if isinstance(content, Const):
                 assert isinstance(content.value, int)
                 em.out.append(
                     Key(e.dest, Const(table[category][content.value], STR), e.array)
                 )
                 return
-            c = Value(CONTENT_TYPE[category], "content")
-            em.out.append(
-                Mindustry([c], "lookup", [Const(category, STR), content], _Effect.PURE)
-            )
-            name = Value(STR, "key")
-            em.out.append(
-                Mindustry([name], "sensor", [c, Symbol("name", STR)], _Effect.PURE)
-            )
-            em.out.append(Key(e.dest, name, e.array))
+            _keyed_elem(e, content, em)
         case _:
             raise AssertionError(f"array without a layout: {e.array.hint}")
 
@@ -1387,7 +1428,9 @@ def _packed_elem(
         em.out.append(Op(word, OpKind.IDIV, [index, Const(p, NUMBER)]))
         em.out.append(Op(bit, OpKind.MOD, [index, Const(p, NUMBER)]))
     ref = Value(ELEM_REF)
-    _rewrite_elem(Elem(ref, layout.words, [word], checked=False), em, table)
+    _rewrite_elem(
+        Elem(ref, layout.words, [word], checked=False), em, table, texts=False
+    )
     refs[e.dest] = (ref, bit)
 
 
@@ -1523,7 +1566,10 @@ def _always_out_of_range(indices: list[Operand], dims: tuple[int, ...]) -> bool:
     )
 
 
-def _rewrite(program: Program, table: dict[str, tuple[str, ...]]) -> None:
+def _rewrite(
+    program: Program, table: dict[str, tuple[str, ...]], strings: bool
+) -> None:
+    """``strings``: whether ``read`` takes a string (build 160)."""
     for f in _functions(program):
         # Dominators first: a packed element reference is defined before
         # any block that uses it (GVN and LICM can move it to another).
@@ -1587,7 +1633,7 @@ def _rewrite(program: Program, table: dict[str, tuple[str, ...]]) -> None:
                         b.terminator = Unreachable()
                         break
                     case Elem():
-                        _rewrite_elem(i, em, table)
+                        _rewrite_elem(i, em, table, strings)
                     case CopyArray():
                         if not i.unsafe:
                             em.checks(i.dest_indices, i.dest.dims)
@@ -1672,11 +1718,13 @@ def select_storage(program: Program, options: Options = Options()) -> Program:
     if options.split and options.memory_keeps_object and not options.prefer_size:
         from mist.storage.split import split_accesses, split_arrays
 
-        program.split = split_arrays(program, bool(options.memory))
+        program.split = split_arrays(program, bool(options.memory), options.branches)
         if program.split:
             optimize(program)
         if not options.memory and (
-            tables := split_accesses(program, options.split - _instructions(program))
+            tables := split_accesses(
+                program, options.split - _instructions(program), options.branches
+            )
         ):
             program.split += tables
             optimize(program)
@@ -1713,7 +1761,7 @@ def select_storage(program: Program, options: Options = Options()) -> Program:
                 raise StorageError(str(failed)) from None
             chosen[id(g)] = "packed"
     program.storage = info
-    _rewrite(program, info.content)
+    _rewrite(program, info.content, options.memory_keeps_object)
     if options.strip_mine and not options.prefer_size:
         # A few lines a loop for fewer steps (§5.6): not when lines count first.
         from mist.storage.strip import strip_mine

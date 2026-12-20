@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import random
+
 import pytest
 from test_behavior import PROGRAMS
 from test_codegen import JOINS, generate, planned
@@ -10,7 +12,12 @@ from mist.instructions.operands import Label
 from mist.ir import lower_source
 from mist.ir.nodes import Block, Branch, Call, Program
 from mist.opt import optimize
-from mist.opt.freq import LOOP_EXIT_STAY, LOOP_TRIPS, program_frequencies
+from mist.opt.freq import (
+    LOOP_EXIT_STAY,
+    LOOP_TRIPS,
+    program_frequencies,
+    solve_linear,
+)
 
 
 def optimized(source: str) -> Program:
@@ -106,3 +113,37 @@ def test_a_copy_never_raises_the_estimate(
     monkeypatch.setattr(post, "_apply", checked)
     generate(planned(source))
     assert all(after <= before + 1e-9 for before, after in steps)
+
+
+def _dense(inner: list[list[float]], outside: list[float]) -> list[float]:
+    """Elimination on full rows, which ``solve_sparse`` must match exactly."""
+    k = len(outside)
+    a = [
+        [(1.0 if i == j else 0.0) - inner[j][i] for j in range(k)] + [outside[i]]
+        for i in range(k)
+    ]
+    for c in range(k):
+        pivot = max(range(c, k), key=lambda i: abs(a[i][c]))
+        a[c], a[pivot] = a[pivot], a[c]
+        if abs(a[c][c]) < 1e-12:
+            continue
+        for i in range(k):
+            if i != c and a[i][c]:
+                f = a[i][c] / a[c][c]
+                a[i] = [x - f * y for x, y in zip(a[i], a[c], strict=True)]
+    return [
+        max(a[i][k] / a[i][i], 0.0) if abs(a[i][i]) >= 1e-12 else 0.0 for i in range(k)
+    ]
+
+
+def test_skipping_zeros_solves_to_the_same_bits() -> None:
+    rng = random.Random(5)
+    for n in range(400):
+        k = rng.randrange(1, 30)
+        inner = [[0.0] * k for _ in range(k)]
+        for row in inner:
+            for _ in range(rng.randrange(4)):
+                # Whole shares too: they make pivots that swap, tie or vanish.
+                row[rng.randrange(k)] += rng.choice([1.0, 0.5, -0.5, rng.random()])
+        outside = [rng.choice([0.0, 1.0, rng.random() * 100]) for _ in range(k)]
+        assert solve_linear(inner, outside) == _dense(inner, outside), n

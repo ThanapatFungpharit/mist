@@ -93,7 +93,10 @@ def compile_program(
     if allocation is not None and allocation.total > 1:
         return _parallel(source, options, allocation)
     return _fastest(
-        lambda level, split: _planned(source, options, *level, split=split), options
+        lambda level, split, branches: _planned(
+            source, options, *level, split=split, branches=branches
+        ),
+        options,
     )
 
 
@@ -119,11 +122,12 @@ the lines left."""
 
 
 def _fastest(
-    make: Callable[[Level, int], Program], options: CompileOptions
+    make: Callable[[Level, int, bool], Program], options: CompileOptions
 ) -> tuple[Program, Output]:
     """The program of the fastest speed level that fits (DECISIONS.md V8).
     ``make`` takes the level, and how many instructions the program may have
-    with jump tables at array accesses (STORAGE.md §5.9), 0 for no table."""
+    with jump tables at array accesses (STORAGE.md §5.9), 0 for no table, and
+    whether a table's arms may end with a branch."""
     levels = SPEED_LEVELS if options.speed else ((False, 0),)
 
     def quick(level: Level) -> list[_Draft] | Exception:
@@ -133,19 +137,24 @@ def _fastest(
         error: CodegenError | None = None
         try:
             for room in (*TABLE_ROOMS, 0) if options.speed else (0,):
-                if room and drafts:
-                    continue  # the arms fit
-                program = make(level, room)
-                try:
-                    output = generate(
-                        program,
-                        declare_unreached=options.declare_unreached,
-                        duplicate=False,
-                    )
-                    drafts.append(_Draft(program, output.estimate))
-                except CodegenError as e:
-                    error = e
-                if not program.split:
+                made: list[Program] = []
+                for branches in (True, False) if room else (False,):
+                    if room and any(d.branches == branches for d in drafts):
+                        continue  # the arms fit
+                    if made and not made[0].branched:
+                        continue  # the same program
+                    made.append(make(level, room, branches))
+                for program in made:
+                    try:
+                        output = generate(
+                            program,
+                            declare_unreached=options.declare_unreached,
+                            duplicate=False,
+                        )
+                        drafts.append(_Draft(program, output.estimate))
+                    except CodegenError as too_long:
+                        error = too_long
+                if any(not p.split for p in made):
                     break
         except Exception as e:  # noqa: BLE001 - raised below, in level order
             return e
@@ -159,7 +168,12 @@ def _fastest(
             ),
             drafts,
         )
-        return min(made, key=lambda x: x[1].estimate)
+        # Arms that end with a branch take lines from tail duplication, and
+        # a program without them may keep a ``select`` they lose.
+        return min(
+            made,
+            key=lambda x: x[1].estimate / (CLEARLY if x[0].branched else 1),
+        )
 
     # The first level that fits (DECISIONS.md V8). Most programs fit at the
     # fastest; past it, the others are compiled at once on threads
@@ -201,7 +215,7 @@ def _fastest(
     finished = [x for x in parallel.parallel_map(best, others) if x[1].lines >= FULL]
     return min(
         [chosen, *finished],
-        key=lambda x: x[1].estimate * (1 if x is chosen else 1 / CLEARLY),
+        key=lambda x: x[1].estimate * (1 if x[0] is chosen[0] else 1 / CLEARLY),
     )
 
 
@@ -211,6 +225,11 @@ class _Draft:
 
     program: Program
     estimate: float
+
+    @property
+    def branches(self) -> bool:
+        """Whether a jump table's arms end with a branch."""
+        return self.program.branched > 0
 
 
 FULL = 900
@@ -223,7 +242,8 @@ HOPELESS = 2.0
 one's instructions isn't finished: tail duplication seldom saves half."""
 CLEARLY = 0.95
 """Another speed level is taken where the estimate is below this share of the
-first one's: levels differ in the loops the estimate guesses about."""
+first one's: levels differ in the loops the estimate guesses about. So are
+jump tables whose arms end with a branch, against the program without."""
 
 
 def _parallel(
@@ -318,8 +338,11 @@ def _at_level(
     remotes: dict[str, Remote],
     level: Level,
     split: int,
+    branches: bool,
 ) -> Program:
-    return _planned(source, options, *level, remotes=remotes, split=split)
+    return _planned(
+        source, options, *level, remotes=remotes, split=split, branches=branches
+    )
 
 
 def _planned(
@@ -329,6 +352,7 @@ def _planned(
     budget: int,
     remotes: dict[str, Remote] | None = None,
     split: int = 0,
+    branches: bool = True,
 ) -> Program:
     program = lower_source(source, options.unsafe)
     optimize(program)
@@ -337,7 +361,7 @@ def _planned(
         # Before inlining, a pure call is one instruction and moves past the
         # waits; inlined, it would be blocks of its own (CALLS.md C8).
         schedule(program, movable(program))
-    return _prepared(program, options, inline_all, budget, split)
+    return _prepared(program, options, inline_all, budget, split, branches)
 
 
 def _helper(
@@ -346,10 +370,11 @@ def _helper(
     functions: Sequence[str],
     level: Level,
     split: int,
+    branches: bool,
 ) -> Program:
     program = lower_source(source, options.unsafe)
     optimize(program)
-    return _prepared(helper(program, functions), options, *level, split)
+    return _prepared(helper(program, functions), options, *level, split, branches)
 
 
 def _prepared(
@@ -358,6 +383,7 @@ def _prepared(
     inline_all: bool,
     budget: int,
     split: int,
+    branches: bool,
 ) -> Program:
     prepare_calls(program, inline_all, budget)
     schedule(program)
@@ -371,6 +397,7 @@ def _prepared(
             prefer_size=options.prefer_size,
             tables=options.tables,
             split=split,
+            branches=branches,
         ),
     )
     plan_calls(program, options.stack)

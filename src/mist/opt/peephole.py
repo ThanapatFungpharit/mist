@@ -346,9 +346,8 @@ def _test_single_bit(
         or use_counts[bit_value] != 1
     ):
         return False
-    shifted, one = bit_and.args
-    if not isinstance(shifted, Value):
-        shifted, one = one, shifted
+    first, second = bit_and.args
+    shifted, one = (first, second) if isinstance(first, Value) else (second, first)
     if (
         not (isinstance(shifted, Value) and _number(one) == 1)
         or use_counts[shifted] != 1
