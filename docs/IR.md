@@ -87,7 +87,7 @@ Storage selection (TODO §7) later rewrites each `elem` for the array's chosen s
 | Strategy              | `elem a, i` becomes                                                        |
 |-----------------------|----------------------------------------------------------------------------|
 | Separate variables    | The element's own variable, when `i` is a constant                         |
-| Memory Cell or Bank   | A **memory address**: block plus a numeric offset (`k·i + j`, DOCS §5.5 sharing) |
+| Memory Cell or Bank   | A **memory address**: block plus a numeric offset (`b + i`) |
 | Dynamically keyed     | A **dynamic key**: `lookup` then `sensor @name`, computed once            |
 
 STORAGE.md M3 specifies the result: `elem` becomes a `check` per unproven index and a `slot`, `address` or `key`.
@@ -102,7 +102,7 @@ Optimizations such as load/store elimination (TODO §6) need to know when two ac
 - **Within one array, two elements alias exactly when their indices are equal.** `elem a, 1` and `elem a, 2` are disjoint. `elem a, i` and `elem a, j` may alias unless range or value analysis shows `i ≠ j`. Two element references made from the same `elem` instruction always alias, because they are the same SSA value.
 - **An element reference stays valid** for the whole function. It names a position in the array, not a copy of the value. A `load` after a `store` through any reference to the same element sees the stored value.
 - **Arrays of structs split by field (above) never alias across fields.** `a[i].x` and `a[i].y` are in different arrays.
-- Storage selection must keep these guarantees. If two arrays share a `lookup` category (DOCS §5.5 "Sharing a category between arrays"), their content indices are interleaved so that they stay disjoint.
+- Storage selection must keep these guarantees. If two arrays share a `lookup` category (DOCS §5.5 "Sharing a category between arrays"), each takes a part of it of its own, so their content indices stay disjoint.
 
 ### 4.2 Bounds
 

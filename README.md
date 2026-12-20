@@ -158,10 +158,13 @@ You need [uv](https://docs.astral.sh/uv/). It fetches Python 3.14 for you, and M
 
 ```sh
 git clone https://github.com/ThanapatFungpharit/mist.git && cd mist
-uv run mist examples/02_reactor_safety.mist            # MLOG on stdout
-uv run mist examples/02_reactor_safety.mist -o out.mlog
-uv run mist examples/08_primes.mist --report           # how many lines, where they went
+uv run uvs install                              # compiles and installs `mist` (takes several minutes)
+mist examples/02_reactor_safety.mist            # MLOG on stdout
+mist examples/02_reactor_safety.mist -o out.mlog
+mist examples/08_primes.mist --report           # how many lines, where they went
 ```
+
+Installing needs a C compiler, as Mist is compiled to native code with mypyc. Without one, set `MIST_MYPYC=0` to install it as plain Python, or skip the install and run `uv run mist-dev` in place of `mist`. The MLOG is the same; it only takes longer to make.
 
 Copy the MLOG, open a processor in the game, use **Import from clipboard**, and link the blocks the program names (`reactor1`, `message1`, …). Useful flags:
 
@@ -173,7 +176,7 @@ Copy the MLOG, open a processor in the game, use **Import from clipboard**, and 
 | `--no-speed-trades` | don't grow the code to save steps |
 | `--unsafe` | check no array index at run time, as if the whole program were in an `unsafe` block |
 
-`uv run mist --help` lists the rest.
+`mist --help` lists the rest.
 
 ### 📚 Examples
 
@@ -224,8 +227,12 @@ Each spec records its design choices as numbered decisions, such as `S15` or `W5
 ```sh
 uv run uvs check   # ruff, formatting, mypy, and the full test suite: all must pass
 uv run uvs fix     # auto-fix lint and formatting
-uv run uvs build   # a wheel compiled with mypyc, about 1.6x faster
+uv run mist-dev examples/08_primes.mist   # the compiler as the source is now, in plain Python
+uv run uvs install # update `mist`, compiled with mypyc, about 1.4x faster
+uv run uvs build   # the same as a wheel in dist/
 ```
+
+`mist` is the source as it was when you last installed it. While changing the compiler, use `mist-dev`.
 
 [CLAUDE.md](CLAUDE.md) covers the pipeline, conventions and common pitfalls. One rule matters most: optimizations must be general compiler improvements, never tuned for a particular benchmark.
 

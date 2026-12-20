@@ -112,11 +112,10 @@ class Memory:
 @dataclass(frozen=True, slots=True)
 class Keyed:
     """Storage: element ``i`` is the processor variable named after content
-    ``stride * i + phase`` of a ``lookup`` category (STORAGE.md §5.3)."""
+    ``base + i`` of a ``lookup`` category (STORAGE.md §5.3)."""
 
     category: str
-    stride: int = 1
-    phase: int = 0
+    base: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -873,6 +872,8 @@ class Program:
     split: int = 0
     """How many array accesses went through a jump table of their own
     (STORAGE.md §5.9)."""
+    branched: int = 0
+    """How many of their tables have arms that end with a branch."""
     storage: StorageInfo | None = None
     """Set by storage selection. From then on no ``elem`` is left, and data
     moves only through ``load``, ``store``, ``copy_array`` and layouts

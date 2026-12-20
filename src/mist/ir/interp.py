@@ -608,8 +608,8 @@ class _Interpreter:
                 return Place("mem", block, base + flat)
             case Spanned(blocks=blocks, capacity=c):
                 return Place("mem", blocks[flat // c], flat % c)
-            case Keyed(category=c, stride=stride, phase=phase):
-                return Place("var", self.content(c)[stride * flat + phase])
+            case Keyed(category=c, base=base):
+                return Place("var", self.content(c)[base + flat])
             case Table() as layout:
                 assert self.program.storage is not None
                 name = table_element(layout, flat, self.program.storage.content)

@@ -346,6 +346,68 @@ def test_a_table_makes_the_program_faster() -> None:
     assert fast < plain
 
 
+# Each arm of a table can end with the block's branch (STORAGE.md M10).
+
+EXTREMES = (
+    "let mut a = [0; {n}]; for k in 0..{n} do {{ a[k] = (k * 37 + @time) % 23; }} "
+    "let mut t = 0; while t < 40 do {{ let mut most = 0; let mut least = 0; "
+    "for k in 1..{n} do {{ if a[k] > a[most] then {{ most = k; }} "
+    "if a[k] < a[least] then {{ least = k; }} }} "
+    "a[most] -= 2; a[least] += 1; t += 1; }} "
+    'for k in 0..{n} do {{ print(a[k]); print(" "); }}'
+)
+
+
+@pytest.mark.parametrize("n", [3, 6, 10])
+@pytest.mark.parametrize("time", [0.0, 5.0])
+def test_the_arms_of_a_table_test_the_element(n: int, time: float) -> None:
+    a = [(k * 37 + int(time)) % 23 for k in range(n)]
+    for _ in range(40):
+        most, least = a.index(max(a)), a.index(min(a))
+        a[most] -= 2
+        a[least] += 1
+    source = EXTREMES.format(n=n)
+    _, output = compile_program(source)
+    # With 3 elements, copies of the code know each index instead.
+    assert n == 3 or "read @counter" in output.text
+    assert printed(source, time) == "".join(f"{x} " for x in a)
+
+
+def test_the_arms_of_a_table_branch_to_different_blocks() -> None:
+    # The loaded value, the index and a fraction go on past the branch.
+    source = (
+        "let mut a = [0; 12]; for k in 0..12 do { a[k] = k * 5 % 12; } "
+        "let mut i = @time; let mut s = 0; let mut t = 0; while t < 60 do { "
+        "if a[i] > 6 then { a[i] -= 3; s += i; } else { a[i] += 2; s -= t; } "
+        'i = (i * 5 + 3) % 12; t += 1; } print(s); print(" "); '
+        'for k in 0..12 do { print(a[k]); print(" "); }'
+    )
+    for time in (0.0, 3.0, 7.5):
+        a, s = [k * 5 % 12 for k in range(12)], 0.0
+        i = time
+        for t in range(60):
+            if a[int(i)] > 6:
+                a[int(i)] -= 3
+                s += i
+            else:
+                a[int(i)] += 2
+                s -= t
+            i = (i * 5 + 3) % 12
+        want = " ".join(f"{x:g}" for x in [s, *a]) + " "
+        assert printed(source, time) == want
+
+
+@pytest.mark.parametrize("time", [-1.0, 12.0, 4000.0])
+def test_a_table_that_branches_stops_out_of_range(time: float) -> None:
+    source = (
+        "let mut a = [4; 12]; let mut i = @time; let mut s = 0; let mut t = 0; "
+        "while t < 50 do { if a[i] > t then { s += 1; } a[(t * 5) % 12] = t; "
+        "i = (i * 5 + 3) % 12; t += 1; } print(s);"
+    )
+    out = behaves(source, time)
+    assert (out.ending, out.printed) == ("stop", [])
+
+
 # select (CODEGEN.md G17).
 
 LOOP = "let mut s = 0; for i in 0..floor(@time) * 9 do {{ {} }} print(s);"

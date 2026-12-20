@@ -4,16 +4,17 @@ import math
 import re
 import textwrap
 from itertools import repeat
+from typing import override
 
 import pytest
 from test_ir import VALID
 
 from mist.compiler import compile_source
 from mist.ir import lower_source, print_function, verify
-from mist.ir.nodes import Const, OpKind, Program, Symbol
+from mist.ir.nodes import Const, Edge, Operand, OpKind, Program, Symbol, Undef, Value
 from mist.opt import optimize
 from mist.opt.fold import fold
-from mist.opt.ranges import Ranges
+from mist.opt.ranges import Ranges, _Step
 from mist.semantics.types import BOOL, ITEM, NUMBER, STR, UNIT_REF
 
 
@@ -1091,6 +1092,41 @@ def test_ranges_settle_past_hundreds_of_thresholds() -> None:
         f"let mut s = 0; for c in 1..@links do {{ {tests} }} print(s);"
     )
     assert Ranges(program.main).sweeps < 60
+
+
+class _FullSweeps(Ranges):
+    """``Ranges`` that runs every step in every sweep."""
+
+    @override
+    def _solve(self) -> None:
+        self.sweeps, changed = 0, True
+        while changed:
+            self.sweeps += 1
+            self.changed_before, self.changed_in = self.changed_in, set()
+            changed = False
+            for b in self.dom.rpo:
+                for i in b.instrs:
+                    changed = self._step(_Step(b, i)) or changed
+                assert b.terminator is not None
+                args: list[tuple[Edge, Value, Operand]] = [
+                    (e, p, a)
+                    for e in b.terminator.edges()
+                    for p, a in zip(e.target.params, e.args, strict=True)
+                ]
+                for e, p, a in args:
+                    if p.type == NUMBER and not isinstance(a, Undef):
+                        changed = self._step(_Step(b, None, e, p, a)) or changed
+
+
+@pytest.mark.parametrize("source", VALID)
+def test_skipping_steps_finds_the_same_ranges(source: str) -> None:
+    program = lower_source(source)
+    for _ in range(2):  # as lowered, then optimized
+        for f in [program.main, *program.functions.values()]:
+            skipping, full = Ranges(f), _FullSweeps(f)
+            assert skipping.value == full.value
+            assert skipping.sweeps == full.sweeps
+        optimize(program)
 
 
 def test_an_unrolled_bisection_compiles() -> None:

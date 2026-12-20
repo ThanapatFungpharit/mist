@@ -24,7 +24,7 @@ from mist.instructions.operands import Label, Var
 from mist.instructions.set.instructions import Set
 from mist.ir import lower_source
 from mist.ir.interp import Outcome, run
-from mist.ir.nodes import Array, Block, Mindustry, Program, Symbol
+from mist.ir.nodes import Array, Block, Keyed, Mindustry, Program, Symbol
 from mist.opt import optimize
 from mist.semantics.types import NUMBER
 from mist.storage import Options, StorageError, select_storage
@@ -567,12 +567,15 @@ def test_without_threads_levels_stop_at_the_first_that_fits(
         options: CompileOptions,
         inline_all: bool,
         budget: int,
-        split: bool = False,
+        split: int = 0,
+        branches: bool = True,
     ) -> Program:
         compiled.append((inline_all, budget))
         if len(compiled) == 1:
             raise CodegenError("too long")
-        return planned(source, options, inline_all, budget, split=split)
+        return planned(
+            source, options, inline_all, budget, split=split, branches=branches
+        )
 
     monkeypatch.setattr(parallel, "threaded", lambda: False)
     monkeypatch.setattr(compiler, "_planned", recording)
@@ -1604,21 +1607,29 @@ func flip(x: &mut Array<bool, 120>, i: number) -> bool { x[i] = not x[i]; x[i] }
 
 
 @pytest.mark.parametrize(
-    ("memory", "pack"),
-    [((), True), (("bank1",), True), (("bank1",), False), (("cell1",), False)],
+    ("memory", "pack", "row"),
+    [
+        ((), True, 70),
+        (("bank1",), True, 70),
+        (("bank1",), False, 70),
+        (("cell1",), False, 70),
+        (("cell1",), False, 75),
+    ],
 )
-def test_packed_bools_behave_as_unpacked(memory: tuple[str, ...], pack: bool) -> None:
+def test_packed_bools_behave_as_unpacked(
+    memory: tuple[str, ...], pack: bool, row: int
+) -> None:
     source = PACKED.replace(
         "[[false; 70]; 2]",
-        "[[" + ", ".join(["false"] * 70) + "], [" + ", ".join(["false"] * 70) + "]]",
+        "[[" + ", ".join(["false"] * row) + "], [" + ", ".join(["false"] * row) + "]]",
     )
     options = Options(memory=memory, pack=pack)
     program = planned(source, options)
     assert program.storage is not None
     packed = {name for name, _, _ in program.storage.packed}
-    if memory == ("cell1",):
-        # a and c each fit the block category, not both: c, the larger,
-        # is placed first, and a is packed when the layout finds that out
+    if row == 75:
+        # a and c each fit the block category, not both (270 of 262): c, the
+        # larger, is placed first, and a is packed when the layout finds out
         # (research/ARRAY-GAP.md D1).
         assert packed == {"a"}
     else:
@@ -2271,3 +2282,43 @@ def test_cleanup_settles_when_a_jump_cannot_take_a_copied_value(
     monkeypatch.setattr(post, "_constant_ops", counted)
     program = planned(source)
     same(reference(program), emulated(program, generate(program).text))
+
+
+@pytest.mark.parametrize("old", [False, True], ids=["strings", "adds"])
+@pytest.mark.parametrize("name", ["a", "b"])
+@pytest.mark.parametrize(
+    ("offset", "want"),
+    [
+        ("- 2", None),
+        ("- 1.5", "0"),
+        ("+ 2.5", "3"),
+        ("+ 128", "129"),
+        ("+ 128.9", "129"),
+        ("+ 129", None),
+    ],
+)
+def test_arrays_sharing_a_category_keep_their_bounds(
+    offset: str, want: str | None, name: str, old: bool
+) -> None:
+    # `a` and `b` are parts of `block` (STORAGE.md §5.3): an index past one
+    # must stop, not reach the other. @links is 1.
+    other = "b" if name == "a" else "a"
+    program = planned(
+        "let mut a = [0; 130]; let mut b = [0; 130]; "
+        "for i in 0..130 do { a[i] = i; b[i] = i + 1000; } "
+        f'let x = @links {offset}; print({name}[x]); print(" "); print({other}[x]);',
+        Options(memory_keeps_object=not old),
+    )
+    bases = [
+        a.layout.base
+        for a in arrays(program.main.blocks)
+        if isinstance(a.layout, Keyed)
+    ]
+    assert sorted(set(bases)) == [0, 130]
+    out = emulated(program, generate(program).text)
+    if want is None:
+        assert (out.ending, out.printed) == ("stop", [])
+    else:
+        values = {"a": want, "b": str(int(want) + 1000)}
+        shown = f"{values[name]} {values[other]}"
+        assert (out.ending, "".join(map(str, out.printed))) == ("end", shown)

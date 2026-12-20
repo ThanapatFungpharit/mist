@@ -91,6 +91,15 @@ class _Site:
     stops: bool = False
     """Whether there is one more arm, which stops the program, for an index
     out of range."""
+    branches: bool = False
+    """Whether each arm also copies the block's branch, which tests a loaded
+    value: nothing is left of the block after the arms."""
+
+    @property
+    def reach(self) -> int:
+        """The position after the last thing copied, the branch's being the
+        one past the instructions."""
+        return self.end + self.branches
 
 
 def _instrs(f: Function) -> list[tuple[Block, int, Instr]]:
@@ -135,8 +144,38 @@ def _candidates(program: Program, f: Function) -> list[Array]:
     return [a for a in found if a not in shared]
 
 
+def _branches(
+    b: Block, at: int, end: int, uses: Mapping[Value, list[tuple[Block, int]]]
+) -> bool:
+    """Whether the arms for the access ``b.instrs[at:end]`` can each end with
+    the block's branch, which then tests the element's variable itself: the
+    branch takes a value loaded there, and nothing the arms would compute is
+    used in another block."""
+    t, size = b.terminator, len(b.instrs)
+    if not isinstance(t, Branch) or size - at > REGION_MAX:
+        return False
+    loaded = {i.dest for i in b.instrs[at:end] if isinstance(i, Load)}
+    if t.left not in loaded and t.right not in loaded:
+        return False
+    for i in b.instrs[end:]:
+        if isinstance(i, (Call, CopyArray)):
+            return False
+        if isinstance(i, Elem) and any(isinstance(x, Value) for x in i.indices):
+            return False
+    return all(
+        where is b
+        for i in b.instrs[at:]
+        for d in i.defs()
+        for where, _ in uses.get(d, [])
+    )
+
+
 def _site(
-    b: Block, at: int, e: Elem, uses: Mapping[Value, list[tuple[Block, int]]]
+    b: Block,
+    at: int,
+    e: Elem,
+    uses: Mapping[Value, list[tuple[Block, int]]],
+    branching: bool,
 ) -> _Site | None:
     """What to copy for ``e``, instruction ``at`` of ``b``: up to the last
     use of every element selected there, and the one instruction that takes a
@@ -165,9 +204,13 @@ def _site(
         k += 1
         if end - at > REGION_MAX:
             return None
+    branches = branching and _branches(b, at, end, uses)
+    if branches:
+        end = len(b.instrs)
     # Unchecked: the index is proven below the size where it is used, even if
     # the value's own range, from where it is computed, reaches further.
-    return _Site(b, at, end, x, int(r.lo), int(min(r.hi, e.array.size - 1)))
+    last = int(min(r.hi, e.array.size - 1))
+    return _Site(b, at, end, x, int(r.lo), last, branches=branches)
 
 
 def _gain(
@@ -175,6 +218,7 @@ def _gain(
     a: Array,
     weights: Mapping[Block, float],
     index_cost: float,
+    branching: bool,
 ) -> tuple[float, int] | None:
     """The steps a run that splitting ``a`` is expected to save, and the
     instructions it adds, or ``None`` if an access can't be split."""
@@ -204,7 +248,7 @@ def _gain(
                 continue
             if not isinstance(i.indices[0], Value):
                 continue
-            site = _site(b, k, i, uses)
+            site = _site(b, k, i, uses, branching)
             if site is None:
                 return None
             steps += w * index_cost
@@ -214,7 +258,7 @@ def _gain(
                 for n in range(site.start, site.end):
                     d = b.instrs[n]
                     if isinstance(d, Load) and any(
-                        where is not b or at >= site.end
+                        where is not b or at >= site.reach
                         for where, at in uses.get(d.dest, [])
                     ):
                         steps -= w  # copied, for the code after the arms
@@ -228,22 +272,24 @@ def _split(f: Function, s: _Site) -> None:
     if s.stops or s.last - s.first >= SIZE_MAX:
         _truncate(f, s)
     uses = _uses(f)
-    region = Block(instrs=b.instrs[s.start : s.end])
+    region = Block(instrs=b.instrs[s.start : s.end], terminator=b.terminator)
     rest = Block(instrs=b.instrs[s.end :], terminator=b.terminator)
+    after = [] if s.branches else [rest]
     # The values computed in the arms and used later become parameters.
     out = [
         d
         for i in region.instrs
         for d in i.defs()
-        if any(where is not b or n >= s.end for where, n in uses.get(d, []))
+        if any(where is not b or n >= s.reach for where, n in uses.get(d, []))
     ]
     sub: dict[Value, Operand] = {}
     for d in out:
         p = Value(d.type, d.hint, d.range)
         rest.params.append(p)
         sub[d] = p
-    region.terminator = Jump(Edge(rest, list[Operand](out)))
-    for other in [rest, *(x for x in f.blocks if x is not b)]:
+    if not s.branches:
+        region.terminator = Jump(Edge(rest, list[Operand](out)))
+    for other in [*after, *(x for x in f.blocks if x is not b)] if out else []:
         for i in other.instrs:
             i.replace_uses(sub)
         if other.terminator is not None:
@@ -261,7 +307,7 @@ def _split(f: Function, s: _Site) -> None:
     if s.stops or len(arms) > SIZE_MAX:
         tested = _tree(b, s, arms)
         at = f.blocks.index(b) + 1
-        f.blocks[at:at] = [*tested, *arms, rest]
+        f.blocks[at:at] = [*tested, *arms, *after]
         return
     tests = [b, *(Block() for _ in arms[2:])]
     for k, test in enumerate(tests[: len(arms) - 1]):
@@ -276,7 +322,7 @@ def _split(f: Function, s: _Site) -> None:
     if len(arms) == 1:
         b.terminator = Jump(Edge(arms[0]))
     at = f.blocks.index(b) + 1
-    f.blocks[at:at] = [*tests[1:], *arms, rest]
+    f.blocks[at:at] = [*tests[1:], *arms, *after]
 
 
 def _truncate(f: Function, s: _Site) -> None:
@@ -388,7 +434,9 @@ def _region(
     return end
 
 
-def _tables(f: Function, weights: Mapping[Block, float]) -> list[_Table]:
+def _tables(
+    f: Function, weights: Mapping[Block, float], branching: bool
+) -> list[_Table]:
     """The accesses of ``f`` at a run-time index that a jump table would run
     in fewer steps than a ``lookup``, a ``sensor`` and the bounds checks."""
     uses = _uses(f)
@@ -422,6 +470,9 @@ def _tables(f: Function, weights: Mapping[Block, float]) -> list[_Table]:
             end = _region(b, at, uses)
             if end is None:
                 continue
+            branches = branching and _branches(b, at, end, uses)
+            if branches:
+                end = len(b.instrs)
             copied = b.instrs[at:end]
             own = [i for i in copied if isinstance(i, Elem) and i.indices == e.indices]
             refs = {i.dest for i in own}
@@ -444,14 +495,16 @@ def _tables(f: Function, weights: Mapping[Block, float]) -> list[_Table]:
             # promised to be (S20). It costs no step.
             r = x.range
             stops = not (r is not None and r.integer and r.lo >= first and r.hi <= last)
-            kept = 0
+            site = _Site(b, at, end, x, first, last, stops, branches)
+            kept = int(branches)
             for i in copied:
                 if isinstance(i, Elem):
                     continue
                 kept += 1
                 if isinstance(i, Load) and i.elem in refs:
                     if any(
-                        where is not b or k >= end for where, k in uses.get(i.dest, [])
+                        where is not b or k >= site.reach
+                        for where, k in uses.get(i.dest, [])
                     ):
                         continue  # copied, for the code after the arms
                     gain += 1
@@ -466,7 +519,6 @@ def _tables(f: Function, weights: Mapping[Block, float]) -> list[_Table]:
             covered = end
             if gain < GAIN_MIN:
                 continue
-            site = _Site(b, at, end, x, first, last, stops)
             found.append(
                 _Table(
                     site, e.array, gain * weights[b], (last - first + 1) * (kept + 1)
@@ -475,11 +527,12 @@ def _tables(f: Function, weights: Mapping[Block, float]) -> list[_Table]:
     return found
 
 
-def split_accesses(program: Program, room: int) -> int:
+def split_accesses(program: Program, room: int, branching: bool) -> int:
     """Give the accesses to arrays by name a jump table each where that runs
     fewer steps, those that save the most for their lines first, while the
-    copies add at most ``room`` instructions (STORAGE.md M10). Returns how
-    many got one."""
+    copies add at most ``room`` instructions (STORAGE.md M10). With
+    ``branching``, an arm may end with the block's branch. Returns how many
+    got one."""
     from mist.storage.select import _recursive, _weights
 
     recursive = _recursive(program)
@@ -488,7 +541,7 @@ def split_accesses(program: Program, room: int) -> int:
         for f in [*program.functions.values(), program.main]
         if f.name not in recursive
     ]
-    found = [(f, t) for f in functions for t in _tables(f, _weights(f))]
+    found = [(f, t) for f in functions for t in _tables(f, _weights(f), branching)]
     found.sort(key=lambda x: -x[1].gain / x[1].growth)
     chosen: list[tuple[Function, _Table]] = []
     for f, t in found:
@@ -504,14 +557,15 @@ def split_accesses(program: Program, room: int) -> int:
         assert isinstance(e.indices[0], Value)
         t.site.index = e.indices[0]
         _split(f, t.site)
+        program.branched += t.site.branches
     return len(chosen)
 
 
-def split_arrays(program: Program, memory: bool) -> int:
+def split_arrays(program: Program, memory: bool, branching: bool) -> int:
     """Split the accesses to every small array where that is expected to run
     fewer instructions, by the weights storage selection compares strategies
     with (STORAGE.md M6). ``memory``: whether a memory block is given, which
-    the array could use instead. Returns the accesses split."""
+    the array could use instead. ``branching``: as for ``split_accesses``. Returns the accesses split."""
     from mist.storage.select import _recursive, _weights
 
     recursive = _recursive(program)
@@ -521,22 +575,29 @@ def split_arrays(program: Program, memory: bool) -> int:
         if f.name in recursive:
             continue  # its variables are saved at each call
         for a in _candidates(program, f):
-            found = _gain(f, a, _weights(f), INDEX_MEMORY if memory else INDEX_KEYED)
+            found = _gain(
+                f,
+                a,
+                _weights(f),
+                INDEX_MEMORY if memory else INDEX_KEYED,
+                branching,
+            )
             if found is None or found[0] <= 0 or found[1] > room:
                 continue
             room -= found[1]
-            while (site := _next(f, a)) is not None:
+            while (site := _next(f, a, branching)) is not None:
                 _split(f, site)
+                program.branched += site.branches
                 count += 1
     return count
 
 
-def _next(f: Function, a: Array) -> _Site | None:
+def _next(f: Function, a: Array, branching: bool) -> _Site | None:
     """The first access to ``a`` at a run-time index."""
     uses = _uses(f)
     for b, k, i in _instrs(f):
         if isinstance(i, Elem) and i.array is a and isinstance(i.indices[0], Value):
-            site = _site(b, k, i, uses)
+            site = _site(b, k, i, uses, branching)
             assert site is not None  # ``_gain`` found one for each
             return site
     return None
