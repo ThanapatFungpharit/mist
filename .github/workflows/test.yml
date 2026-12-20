@@ -12,15 +12,107 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# The Python version, free-threaded, comes from .python-version.
 jobs:
-  check:
+  lint:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 10
+    env:
+      RUFF_OUTPUT_FORMAT: github
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
-      # The Python version, free-threaded, comes from .python-version.
       - run: uv sync --locked
-      - run: uv run uvs check
+      - run: uv run ruff check src/ tests/
+      # Each step runs even if one before it failed: one push shows them all.
+      - run: uv run ruff format --check src/ tests/
+        if: ${{ !cancelled() }}
+      - run: uv run uvs typecheck
+        if: ${{ !cancelled() }}
+
+  test:
+    name: test ${{ matrix.part }}/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run pytest -q -n auto --shard ${{ matrix.part }}/4 --durations 10
+
+  # `mist` as it is installed: compiled with mypyc.
+  wheel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      # The wheel depends on these files only: a change to the docs or the
+      # tests takes the one built before.
+      - id: built
+        uses: actions/cache@v6
+        with:
+          path: dist
+          key: wheel-${{ runner.os }}-${{ hashFiles('src/**', 'setup.py', 'pyproject.toml', 'README.md', 'LICENSE', '.python-version') }}
+      - uses: astral-sh/setup-uv@v7
+        if: steps.built.outputs.cache-hit != 'true'
+        with:
+          enable-cache: true
+      - run: uv build --wheel
+        if: steps.built.outputs.cache-hit != 'true'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheel
+          path: dist/*.whl
+          if-no-files-found: error
+          retention-days: 7
+
+  compiled:
+    name: compiled ${{ matrix.part }}/5
+    needs: wheel
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - uses: actions/download-artifact@v8
+        with:
+          name: wheel
+          path: dist
+      - name: Install the wheel
+        run: |
+          uv venv compiled
+          uv pip install --python compiled dist/*.whl
+          compiled/bin/mist examples/02_reactor_safety.mist
+          compiled/bin/python -c 'import mist.compiler as m; assert m.__file__.endswith(".so"), m.__file__'
+      - name: Compile every program, compiled
+        run: compiled/bin/python bench/mlog.py mlog/compiled --shard ${{ matrix.part }}/5
+      - name: Compile every program, pure Python
+        run: uv run python bench/mlog.py mlog/pure --shard ${{ matrix.part }}/5
+      - name: The MLOG is the same
+        run: diff -r mlog/pure mlog/compiled
+
+  # One result for all of the above, whatever the parts are called.
+  check:
+    if: always()
+    needs: [lint, test, wheel, compiled]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo '${{ toJSON(needs) }}'
+      - run: exit 1
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
