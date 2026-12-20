@@ -1298,7 +1298,7 @@ class _Emitter:
                     self._content_index[c] = index
                 if name not in index:
                     return None
-                return ("key", c), index[name], a.layout.stride
+                return ("key", c), index[name], 1
             case Key(name=Const(value=str() as name), array=a) if a is not None and (
                 isinstance(a.layout, Table)
             ):
@@ -1473,9 +1473,9 @@ class _Emitter:
                 return (Building(blk), base + k)
             case Spanned(blocks=blocks, capacity=c):
                 return (Building(blocks[k // c]), k % c)
-            case Keyed(category=c, stride=stride, phase=phase):
+            case Keyed(category=c, base=base):
                 assert self.program.storage is not None
-                name = self.program.storage.content[c][stride * k + phase]
+                name = self.program.storage.content[c][base + k]
                 return (THIS, String(name))
             case Table():
                 assert self.program.storage is not None
@@ -1497,12 +1497,8 @@ class _Emitter:
             case Memory(block=blk, base=base):
                 self.emit(_OPS["add"](t, lin, base + k))
                 return (Building(blk), t)
-            case Keyed(category=c, stride=stride, phase=phase):
-                self.emit(_OPS["add"](t, lin, k))
-                if stride != 1:
-                    self.emit(_OPS["mul"](t, t, stride))
-                if phase:
-                    self.emit(_OPS["add"](t, t, phase))
+            case Keyed(category=c, base=base):
+                self.emit(_OPS["add"](t, lin, base + k))
                 self.emit(lookup.Lookup(LookupCategory(c), t, t))
                 self.emit(Sensor(t, t, NAME))
                 return (THIS, t)
@@ -1620,7 +1616,7 @@ class _Emitter:
             case Memory(block=blk, base=base):
                 assert base == 0
                 return Building(blk), sp
-            case Keyed(category=c, stride=1, phase=0):
+            case Keyed(category=c, base=0):
                 t = Var("_t0")
                 self.emit(lookup.Lookup(LookupCategory(c), t, sp))
                 self.emit(Sensor(t, t, NAME))

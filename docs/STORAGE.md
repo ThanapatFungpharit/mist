@@ -64,7 +64,7 @@ Storage is static: an array local to a non-recursive function keeps its storage 
 `load e` and `store e, v` stay as they are; code generation emits `set`, `read` or `write` from what defines `e`.
 
 - **Bounds checks.** A checked `elem` (one range analysis didn't prove, OPTIMIZE.md O10) is preceded by a `check` per index. Code generation emits each as two `jump`s around a `stop`.
-- **Truncation.** Each index is truncated toward zero before it is combined with anything: `op or i 0` truncates exactly like the index of `read`, `write` and `lookup` (OPTIMIZE.md §2: bitwise operands are truncated toward zero). It is left out when range analysis shows the index is an integer (`floor`, `ceil`, `idiv`, and `mod` of integers give integers), and for a one-dimensional index that goes into `read`, `write` or `lookup` with nothing added or multiplied (a memory array at base 0, a keyed array with stride 1 and phase 0): those truncate their operand themselves (`numi()`), exactly as `or i 0` would. With anything added, truncating first matters: `trunc(-0.5) + 5` is 5, but `trunc(4.5)` is 4. `idiv` and floor are not used: they differ from truncation on `(-1, 0)`, which passes the bounds check.
+- **Truncation.** Each index is truncated toward zero before it is combined with anything: `op or i 0` truncates exactly like the index of `read`, `write` and `lookup` (OPTIMIZE.md §2: bitwise operands are truncated toward zero). It is left out when range analysis shows the index is an integer (`floor`, `ceil`, `idiv`, and `mod` of integers give integers), and for a one-dimensional index that goes into `read`, `write` or `lookup` with nothing added or multiplied (a memory array at base 0, a keyed array at base 0): those truncate their operand themselves (`numi()`), exactly as `or i 0` would. With anything added, truncating first matters: `trunc(-0.5) + 5` is 5, but `trunc(4.5)` is 4. `idiv` and floor are not used: they differ from truncation on `(-1, 0)`, which passes the bounds check.
 - **Linearizing.** A multi-dimensional index becomes `i·M + j` (IR.md I4), with truncated indices.
 - **Constant indices** fold completely: `slot a, 3`, `address cell1, 7`, `key "lead"`.
 - **A constant index out of range** can reach storage selection after inlining (CALLS.md C2), although the checker rejects one in the source. Its `check` always stops the program, so the rest of the block is cut off there and ends in `unreachable`.
@@ -93,17 +93,26 @@ Each element is a processor variable of its own (DOCS §5.2). It is only possibl
 **Decision M5: keyed arrays use content names from a table of the target game version.**
 
 - **Content tables.** For each `lookup` category (`item`, `liquid`, `block`, `unit`), a table lists the content names in `lookup` order. Tables live in `src/mist/storage/content/<version>.json`, one per game version, and the version is a compiler option (DOCS §5.5: "from the target game version rather than hard-coding it"). A category without a table can't be used.
-- **Keys.** Element `i` of an array is the content at index `k·i + j` of its category, where `k` arrays share the category and this array is the `j`-th (DOCS §5.5, "Sharing a category between arrays"). For a constant index the key is the content's name as a string constant. For a run-time index, it is:
+- **Keys.** Element `i` of an array is the content at index `b + i` of its category, where `b` is the array's base: arrays that share a category take one part of it each, one after another (DOCS §5.5, "Sharing a category between arrays"). For a constant index the key is the content's name as a string constant. For a run-time index, it is:
 
   ```text
-  c = lookup item, k·trunc(i) + j      ; mindustry lookup, effect pure
+  c = lookup item, b + trunc(i)        ; mindustry lookup, effect pure
   s = sensor c, @name                  ; mindustry sensor, effect pure
   e = key s
   ```
 
   Both operations are `pure`, so global value numbering computes a key once, and dynamic-key reuse (OPTIMIZE.md §4.3) carries over to them.
-- **Capacity.** An array of `N` elements fits a category of `C` entries shared by `k` arrays when `N ≤ ⌊C / k⌋`.
-- **Assigning categories.** Keyed arrays are placed largest first, each in the category with the most room left. Sharing is only used when there are more keyed arrays than categories, because it adds up to two instructions per run-time access.
+- **Base.** The array at base 0 pays nothing: `lookup` truncates the index itself (M3). That place goes to the array selected most often at run-time indices, by weight (M6). For another array the content index is either `op add` of the base, or one `read` of a constant string that holds the indices `b` to `b + N - 1` (research/MINDCODE-TECHNIQUES.md A16):
+
+  ```text
+  read v "<b> <b+1> …" i             ; truncates i, and gives null out of bounds
+  jump <stop> strictEqual v null     ; in place of two jumps (§5.8)
+  lookup item c v
+  ```
+
+  The string is used when the index isn't a proven integer, which an `add` would have to truncate first, or when its bounds aren't proven. The `add` is used for an integer proven in bounds, where both take one step but the `add` folds with the index's own arithmetic, for an array of several dimensions, and with `--memory-numbers-only`.
+- **Capacity.** Arrays fit a category of `C` entries when their sizes add up to at most `C`.
+- **Assigning categories.** Keyed arrays are placed largest first, each in the category with room where it adds the fewest steps: none in an unused one, the largest first; in a shared one, the run-time accesses of whichever array then loses base 0. So arrays share only when the categories that could hold them alone run out.
 - **Declarations.** Every name an array can reach is declared, six per `draw triangle` (DOCS §5.5). Code generation places the declarations **after the program's last instruction**, where they never run, since that declares them (§8.3, CODEGEN.md G7). With `--declare-first` they run once at the start of the program instead; a triangle whose corners are all `null` reads as `(0, 0)` three times and has no area, but it takes a place in the draw buffer, so the cost model counts it. A name another line already names, or that fits an operand a line leaves unused, needs no triangle (CODEGEN.md G16).
 - **Constant arrays.** A keyed array that only its initialization writes (stores of constants to constant keys in the program's entry block, and no other store, copy or stack restore into it) is initialized in that first-run block too: processor variables keep their values from run to run, so later runs skip those writes. Memory arrays aren't: a memory block outlives the program, and other processors can write it.
 - **Constant keys.** An element at a constant index is the variable its key names, so it needs no `read` or `write`: `print graphite-press` (research/MINDCODE-TECHNIQUES.md A5). An access by a run-time key may reach it too, so the line rewrites of CODEGEN.md §6.1 treat it as they do an exported variable: read in place, or written directly, only by the very next line. A run-time key that the MLOG rewrites find constant, as in a loop's first passes copied by tail duplication, folds to the same variable, from this table (CODEGEN.md G10, "Constants"). A table's elements (§5.7), whose names start with `_`, keep their `read` and `write`: the rewrites take such names as their own.
@@ -416,7 +425,7 @@ Expected: `7 65 0 1 null`, then `zero one past `.
 | M2 | Arrays across calls | A parameter receiving one array shares its layout; otherwise copy in, and copy out if the callee writes it; one result array per array result; arrays local to recursive functions are saved by call planning |
 | M3 | Element access     | `check`, `slot`, `address`, `key` replace `elem`; indices truncated with `or i 0` unless proven integers; constant indices fold |
 | M4 | Memory blocks      | Named by `--memory`; capacity from the name; arrays placed at base offsets; any value, as build 160 keeps (§8.4), or numbers, bools, enums and non-`null` values with `--memory-numbers-only`; an array larger than a block spans blocks through a table (§5.4) |
-| M5 | Keyed storage      | Content tables per game version; `k·i + j` sharing only when categories run out; declarations after the last instruction (§8.3) |
+| M5 | Keyed storage      | Content tables per game version; arrays share one, each with a base, only when categories run out, base 0 for the one used most, the others by an `add` or a constant string; declarations after the last instruction (§8.3) |
 | M6 | Cost model         | Executed instructions first, weighted by loop trips, then program size (`--prefer-size` swaps them); packing a candidate like the others (§5.5), forced with `--pack`; fail with reasons when nothing fits |
 | M7 | Names              | `_v<slot>`; SSA values share a slot when never live together; coalescing as a preference, also with the other values that reach the same block parameter; a parameter recursion passes on unchanged keeps its slot (CALLS.md C9); functions that can't be active together share slots |
 | M8 | Constant strings   | An array that never changes is a string read by `read` (build 160, confirmed in game, §8.8): one step, and one jump for the bounds check; numbers with an offset or divisor, `bool`, enums, content by `lookup` index (§5.8) |

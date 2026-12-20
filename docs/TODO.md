@@ -85,7 +85,7 @@ Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confir
   - [x] Declare every possible key via `draw` operands (up to 6 per `draw triangle`), emitted by code generation (CODEGEN.md §8).
   - [x] Derive keys with `lookup` + `sensor @name`.
   - [x] Load per-category index-to-name tables from the target game version, not hard-coded. `content/v8.json`, read in game, is the default: items, liquids, units and blocks (STORAGE.md §8.1). Its build number is still to be named.
-  - [x] Share a category between *k* arrays via `index = k·i + j`.
+  - [x] Share a category between arrays, one after another: `index = b + i`, base 0 for the one used most (STORAGE.md §5.3).
   - [x] Account for `draw` side effects on the draw buffer / `drawflush`. The declarations run on the first run only, when every corner is `null` (MINDUSTRY.md §6).
   - [x] Leave out the triangles for names other lines already name, and declare in operands lines leave unused (`jump … always`, unary `op`, `draw`) (CODEGEN.md G16).
   - [x] Count the lines the MLOG rewrites made among those that open every run, so stores computed there declare their names too (CODEGEN.md G16).

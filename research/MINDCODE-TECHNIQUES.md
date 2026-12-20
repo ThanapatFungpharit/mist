@@ -29,6 +29,8 @@ The first report already covered rotation, threading through constants, `select`
 - **Build-gated array dispatch:** A13 instruction injection and A14 branch order.
 - **Array size:** A15 loops for large array initialization.
 
+Found later: **A16**, plain indices for keyed arrays that share a category.
+
 From Mindcode's **weak spots**, three ideas are worth more to Mist than to Mindcode:
 
 1. **Do soundly what Mindcode does unsoundly.** Reassociation, reciprocals, condition folding and `round` all become exact once ranges prove the edge cases away (§C).
@@ -251,6 +253,16 @@ For Mist's `match` dispatch (OPTIMIZER-RESEARCH §4.6): put the arm with the mos
 Mindcode's `array-iteration-threshold`, default 25, compiles array assignment and initialization of 25 or more elements as a loop, even under the speed goal.
 
 Mist unrolls: 8_primes spends 100 lines on `write 0 bank1 k`. A loop takes 4 lines and runs 301 instructions once per run. As a static rule ("an array of 25 or more elements initializes by loop"), it is a size win that O1 allows. The reverse trade belongs under the budget.
+
+### A16. One array to a content category, with nothing to add
+
+**Mindcode.** A lookup array has a whole category to itself (`LookupArrayConstructor`), so its index goes into `lookup` as it is.
+
+**Mist.** Arrays that shared a category were interleaved, at content index `k·i + j`. Every access then took an `op mul`, often an `op or` to truncate first, and an `op add` for all arrays but one: 17% of the steps of `merge-sort` and 16% of `flood-fill`.
+
+**Rule.** Place the arrays one after another instead, the one used most at base 0, where it needs no arithmetic. The others read their content index from a constant string, as text dispatch reads an address: one step that truncates the index and checks its bounds too.
+
+**Built** (STORAGE.md §5.3).
 
 ---
 
