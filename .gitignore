@@ -9,6 +9,9 @@ wheels/
 # Virtual environments
 .venv
 
+# Settings of this checkout (see .env.example)
+.env
+
 # Pytest per-file logs
 tests/*.log.txt
 
