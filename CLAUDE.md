@@ -11,7 +11,7 @@ uv run uvs test         # pytest -n auto: the full suite in parallel; serial is 
 uv run pytest tests/test_checker.py -k cascade   # one file or test
 uv run pytest -n auto --shard 1/4   # one of 4 parts of the suite, as CI runs it
 uv run mist-dev examples/08_primes.mist           # compile to MLOG on stdout, from the source as it is (see --help)
-uv run uvs install      # install `mist`, compiled with mypyc (4-8 min): the source as it was then, so not for testing changes
+uv run uvs install      # install `mist`, compiled with mypyc (4-8 min): the source as it was then, so not for testing changes; it says when it is outdated (`mist/update.py`)
 uv run uvs build        # the same as a wheel in dist/
 ```
 

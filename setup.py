@@ -4,11 +4,13 @@ compiler. An editable install, the one ``uv run`` makes in the repository, is
 always plain Python and gives ``mist-dev``: each environment has the command
 that says which code it runs."""
 
+import importlib.util
 import os
 import sys
 from pathlib import Path
 
 from setuptools import setup
+from setuptools.command.build_py import build_py
 
 INTERPRETED = {
     "src/mist/__main__.py",
@@ -35,7 +37,33 @@ if not EDITABLE and "bdist_wheel" in sys.argv and os.environ.get("MIST_MYPYC") !
         opt_level="3",
     )
 
+
+def _stamp() -> str:
+    """The checksum of the source (mist.update), without importing Mist."""
+    spec = importlib.util.spec_from_file_location("update", "src/mist/update.py")
+    assert spec is not None and spec.loader is not None
+    update = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(update)
+    text = update.stamp(Path.cwd(), compiled=bool(ext_modules))
+    assert isinstance(text, str)
+    return text
+
+
+STAMP = "" if EDITABLE else _stamp()
+"""Taken before the files are copied: a later change makes it outdated."""
+
+
+class BuildPy(build_py):
+    """Puts the checksum in the package, for `mist` to see it is outdated."""
+
+    def run(self) -> None:
+        super().run()
+        if STAMP:
+            (Path(self.build_lib) / "mist" / "build.json").write_text(STAMP)
+
+
 setup(
+    cmdclass={"build_py": BuildPy},
     ext_modules=ext_modules,
     entry_points={
         "console_scripts": ["mist-dev = mist:main" if EDITABLE else "mist = mist:main"]
