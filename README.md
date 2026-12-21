@@ -232,7 +232,7 @@ uv run uvs install # update `mist`, compiled with mypyc, about 1.4x faster
 uv run uvs build   # the same as a wheel in dist/
 ```
 
-`mist` is the source as it was when you last installed it. While changing the compiler, use `mist-dev`.
+`mist` is the source as it was when you last installed it. When the code has changed since (formatting and comments don't count), it says so on stderr and runs the old build. To have it build and install the new one first, which takes several minutes, copy `.env.example` to `.env`, which sets `MIST_AUTO_BUILD=1`. While changing the compiler, use `mist-dev`.
 
 [CLAUDE.md](CLAUDE.md) covers the pipeline, conventions and common pitfalls. One rule matters most: optimizations must be general compiler improvements, never tuned for a particular benchmark.
 

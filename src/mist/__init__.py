@@ -10,6 +10,7 @@ from mist.compiler import CompileOptions, compile_source
 from mist.diagnostics import SourceErrors, render, summary
 from mist.storage import StorageError
 from mist.syntax.tokens import MistSyntaxError, Span
+from mist.update import check
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -85,6 +86,9 @@ def main(argv: list[str] | None = None) -> int:
         "is unset)",
     )
     args = parser.parse_args(argv)
+    status = check(sys.argv[1:] if argv is None else argv)
+    if status is not None:
+        return status
     if args.source == "-":
         source, path = sys.stdin.read(), "<stdin>"
     else:
