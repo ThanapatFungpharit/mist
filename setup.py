@@ -15,10 +15,12 @@ from setuptools.command.build_py import build_py
 INTERPRETED = {
     "src/mist/__main__.py",
     "src/mist/codegen/emulate.py",
+    "src/mist/lsp/server.py",
     "src/mist/world.py",
 }
 """Modules left as Python: ``python -m mist`` needs ``__main__``'s code
-object, and tests and research scripts subclass ``Emulator`` and ``World``,
+object, the language server subclasses pygls's, which the build doesn't have,
+and tests and research scripts subclass ``Emulator`` and ``World``,
 which a compiled class can't allow."""
 
 EDITABLE = "editable_wheel" in sys.argv or "develop" in sys.argv

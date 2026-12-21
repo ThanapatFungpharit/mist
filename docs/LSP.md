@@ -1,0 +1,68 @@
+# The language server
+
+`mist lsp` (and `mist-dev lsp`) serves the [Language Server
+Protocol](https://microsoft.github.io/language-server-protocol/) on standard
+input and output (DOCS §7.5). It answers from the compiler's own lexer, parser
+and checker, so the editor reports what `mist` would.
+
+## L1. An optional extra
+
+The server needs [pygls](https://pygls.readthedocs.io), which is installed by
+the `lsps` extra, `mist[lsps]`. Mist without it has no dependencies; `mist lsp`
+then says what to install. Only `mist.lsp.server` imports pygls, and `setup.py`
+leaves that module as Python. `mist.lsp.features` holds what the server knows,
+with no dependencies.
+
+`mist lsp` never rebuilds an outdated install (`mist/update.py`): an editor
+wouldn't wait minutes for its server. A rebuild that another run starts keeps
+the extra.
+
+## L2. Diagnostics
+
+Each change sends the whole text, which is parsed and checked again. The
+diagnostics are the checker's errors (SEMANTICS.md S15), or the one syntax
+error: the parser stops at the first. Errors that only compiling finds, such as
+a program that doesn't fit in 1,000 lines, are not reported.
+
+## L3. Positions
+
+The compiler counts code points. The protocol's characters are converted from
+and to the encoding agreed with the client, UTF-16 unless it asks otherwise.
+
+## L4. Names
+
+Hover, go to definition, find references, highlights, renaming and the outline
+use what the checker resolved: variables, functions, structs, fields, enums,
+variants, links and exported and remote variables. When the text doesn't parse,
+they answer nothing rather than from an older version.
+
+## L5. Completion and signatures
+
+Text being written seldom parses. The word at the cursor is replaced by a
+placeholder, and `;`, `then {}`, `do {}` or the closing brackets are added
+until it does, dropping what follows the cursor if need be. The checker then
+gives the type before a `.` and the names in scope. `@` lists the constants and
+properties, `::` the variants of an enum.
+
+## L6. Renaming
+
+A rename is applied to a copy of the text and checked. It is refused if the
+errors change or a name would then stand for something else. Exported and remote
+variables can't be renamed, as other processors read them by name
+(MINDUSTRY.md W6, W7). Built-in names can't either.
+
+## Not provided
+
+Formatting (printing the syntax tree would drop comments), semantic tokens and
+incremental synchronization.
+
+## Summary
+
+| Decision | |
+|---|---|
+| L1 | `mist[lsps]` adds `mist lsp`; Mist alone has no dependencies |
+| L2 | The checker's errors, or the first syntax error |
+| L3 | Positions in the client's encoding |
+| L4 | Names as the checker resolves them |
+| L5 | Completion patches unfinished text until it parses |
+| L6 | A rename that would change the meaning is refused |
