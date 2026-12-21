@@ -15,6 +15,7 @@ checksum of the bytes goes first, and the last answer is kept.
 
 import ast
 import hashlib
+import importlib.util
 import json
 import os
 import subprocess
@@ -154,6 +155,12 @@ def _lock(path: Path) -> IO[bytes] | None:
     return file
 
 
+def _install_script() -> str:
+    """The ``uvs`` script that installs what this install has: with the
+    language server where pygls is there (LSP.md L1)."""
+    return "install-lsps" if importlib.util.find_spec("pygls") else "install"
+
+
 def _build(root: Path, compiled: bool) -> bool:
     """Install the source as it is now; its output goes to stderr, as stdout
     is for MLOG."""
@@ -162,7 +169,7 @@ def _build(root: Path, compiled: bool) -> bool:
         env["MIST_MYPYC"] = "0"
     try:
         done = subprocess.run(
-            ["uv", "run", "uvs", "install"],
+            ["uv", "run", "uvs", _install_script()],
             check=False,
             cwd=root,
             env=env,
@@ -213,7 +220,7 @@ def check(argv: list[str]) -> int | None:
         return None
 
     old = f"outdated: the source in {root} has changed. Running the old build"
-    how = f"update it with `uv run uvs install` in {root}"
+    how = f"update it with `uv run uvs {_install_script()}` in {root}"
     if os.environ.get(REBUILT):
         _say(f"{old}.")
         return None
