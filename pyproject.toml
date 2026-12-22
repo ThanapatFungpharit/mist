@@ -11,6 +11,11 @@ dependencies = []
 # setup.py: `mist`, or `mist-dev` for the editable install.
 dynamic = ["scripts"]
 
+[project.optional-dependencies]
+lsps = [
+    "pygls>=3.0.0",
+]
+
 [build-system]
 # setup.py compiles the package with mypyc, unless MIST_MYPYC=0.
 # The version in uv.lock: a build fetches its own, and a newer mypy may find
@@ -27,6 +32,7 @@ mist = ["py.typed", "semantics/*.json", "storage/content/*.json"]
 [dependency-groups]
 dev = [
     "mypy[mypyc]>=2.4.1",
+    "pygls>=3.0.0",
     "pytest>=9.2.0",
     "pytest-xdist>=3.8.0",
     "ruff>=0.17.6",
@@ -44,6 +50,7 @@ test = "pytest -n auto"
 build = { cmd = "uv build --wheel", help = "a wheel compiled with mypyc" }
 # --reinstall: uv doesn't see changes under src/ by itself.
 install = { cmd = "uv tool install --reinstall --python 3.14+freethreaded .", help = "install `mist`, compiled with mypyc, from the source as it is now" }
+install-lsps = { cmd = "uv tool install --reinstall --python 3.14+freethreaded '.[lsps]'", help = "install, with the language server (`mist lsp`)" }
 check = [
     "ruff check src/ tests/",
     "ruff format --check src/ tests/",
