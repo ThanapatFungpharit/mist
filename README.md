@@ -154,7 +154,7 @@ A program can also run on several processors. `#[parallel(logic = 4)]` at the to
 
 ## 🏁 Getting started
 
-You need [uv](https://docs.astral.sh/uv/). It fetches Python 3.14 for you, and Mist has no other dependencies.
+You need [uv](https://docs.astral.sh/uv/). It fetches Python 3.14 for you, and Mist has no other dependencies, but for the optional [language server](#️-editor-support).
 
 ```sh
 git clone https://github.com/ThanapatFungpharit/mist.git && cd mist
@@ -177,6 +177,24 @@ Copy the MLOG, open a processor in the game, use **Import from clipboard**, and 
 | `--unsafe` | check no array index at run time, as if the whole program were in an `unsafe` block |
 
 `mist --help` lists the rest.
+
+### 🖊️ Editor support
+
+The language server is optional. Install it in place of the plain install, then point your editor at `mist lsp` for `.mist` files:
+
+```sh
+uv run uvs install-lsps   # mist with the `lsps` extra, mist[lsps]
+```
+
+It reports errors as you type and gives hover, go to definition, references, renaming, an outline, completion and signature help ([docs/LSP.md](docs/LSP.md)). While changing the compiler, `uv run mist-dev lsp` serves the source as it is (after `uv sync`). In Neovim 0.11 or later:
+
+```lua
+vim.filetype.add({ extension = { mist = "mist" } })
+vim.lsp.config("mist", { cmd = { "mist", "lsp" }, filetypes = { "mist" }, root_markers = { ".git" } })
+vim.lsp.enable("mist")
+```
+
+In a JetBrains IDE, add a server with the command `mist lsp` and the file pattern `*.mist` in the [LSP4IJ](https://plugins.jetbrains.com/plugin/23257-lsp4ij) plugin.
 
 ### 📚 Examples
 

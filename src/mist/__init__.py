@@ -1,6 +1,8 @@
 """Mist: a statically checked language that compiles to Mindustry Logic."""
 
 import argparse
+import importlib
+import importlib.util
 import os
 import sys
 from collections.abc import Sequence
@@ -13,8 +15,34 @@ from mist.syntax.tokens import MistSyntaxError, Span
 from mist.update import check
 
 
+def _serve(argv: list[str]) -> int:
+    """``mist lsp``: the language server (LSP.md L1). It never builds Mist
+    again, as an editor wouldn't wait for that."""
+    argparse.ArgumentParser(
+        prog="mist lsp",
+        description="Run the language server on standard input and output.",
+    ).parse_args(argv)
+    if importlib.util.find_spec("pygls") is None:
+        print(
+            "mist: 'mist lsp' needs the lsps extra: install mist[lsps]",
+            file=sys.stderr,
+        )
+        return 1
+    # By name, so that the compiled build doesn't follow it to pygls.
+    status = importlib.import_module("mist.lsp.server").main()
+    assert isinstance(status, int)
+    return status
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="mist", description="Compile Mist to MLOG.")
+    words = sys.argv[1:] if argv is None else argv
+    if words[:1] == ["lsp"]:
+        return _serve(words[1:])
+    parser = argparse.ArgumentParser(
+        prog="mist",
+        description="Compile Mist to MLOG.",
+        epilog="'mist lsp' runs the language server (needs mist[lsps]).",
+    )
     parser.add_argument("source", help="a .mist file, or - for standard input")
     parser.add_argument("-o", "--output", help="write MLOG here instead of stdout")
     parser.add_argument(

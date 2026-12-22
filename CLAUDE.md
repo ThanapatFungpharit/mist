@@ -1,6 +1,6 @@
 # Mist
 
-A compiler from Mist, a small statically typed language, to Mindustry Logic (MLOG). Python 3.14t (free-threaded), managed with `uv`, no runtime dependencies. Independent work (speed levels, loop layouts, the tail-duplication beam) runs on threads through `mist.parallel`, which falls back to serial when the GIL is on; combine results in a fixed order so the output never depends on thread timing.
+A compiler from Mist, a small statically typed language, to Mindustry Logic (MLOG). Python 3.14t (free-threaded), managed with `uv`, no runtime dependencies (but for the optional `lsps` extra: the language server). Independent work (speed levels, loop layouts, the tail-duplication beam) runs on threads through `mist.parallel`, which falls back to serial when the GIL is on; combine results in a fixed order so the output never depends on thread timing.
 
 ## Commands
 
@@ -12,6 +12,7 @@ uv run pytest tests/test_checker.py -k cascade   # one file or test
 uv run pytest -n auto --shard 1/4   # one of 4 parts of the suite, as CI runs it
 uv run mist-dev examples/08_primes.mist           # compile to MLOG on stdout, from the source as it is (see --help)
 uv run uvs install      # install `mist`, compiled with mypyc (4-8 min): the source as it was then, so not for testing changes; it says when it is outdated (`mist/update.py`)
+uv run uvs install-lsps # the same as `install`, with the `lsps` extra (`mist lsp`)
 uv run uvs build        # the same as a wheel in dist/
 ```
 
@@ -29,13 +30,15 @@ uv run uvs build        # the same as a wheel in dist/
 6. `storage/`: where each array lives: variables, keyed, memory, packed, tables (STORAGE.md)
 7. `codegen/`: `emit.py` to MLOG, `post.py` MLOG-level passes, `emulate.py` an MLOG emulator (CODEGEN.md)
 
+`lsp/` is the language server (LSP.md): `features.py` answers from the lexer, parser and checker without dependencies, `server.py` speaks the protocol with pygls and isn't compiled.
+
 `instructions/` models MLOG instructions and operands. `world.py` and MINDUSTRY.md describe the game world.
 
 The compiler tries several speed levels (`SPEED_LEVELS`) and keeps the fastest program that fits the 1,000-instruction limit.
 
 ## The docs are the spec
 
-- `docs/DOCS.md` is the source of truth. The other specs in `docs/` refine it, each with numbered decisions: GRAMMAR `D#`, SEMANTICS `S#`, IR `I#`, STORAGE `M#`, CALLS `C#`, CODEGEN `G#`, OPTIMIZE `O#`, MINDUSTRY `W#`, DECISIONS `V#`. Code cites them in docstrings and comments, as in `(SEMANTICS.md S19)`. Keep the citations accurate.
+- `docs/DOCS.md` is the source of truth. The other specs in `docs/` refine it, each with numbered decisions: GRAMMAR `D#`, SEMANTICS `S#`, IR `I#`, STORAGE `M#`, CALLS `C#`, CODEGEN `G#`, OPTIMIZE `O#`, LSP `L#`, MINDUSTRY `W#`, DECISIONS `V#`. Code cites them in docstrings and comments, as in `(SEMANTICS.md S19)`. Keep the citations accurate.
 - A behavior change updates the matching doc and its summary table in the same change. TODO.md tracks progress.
 - Every Mist example in DOCS.md and GRAMMAR.md must parse (`test_docs_syntax.py`), and the MLOG snippets in DOCS.md must build (`test_docs_examples.py`).
 

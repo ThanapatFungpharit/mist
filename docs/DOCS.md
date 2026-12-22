@@ -684,6 +684,13 @@ Code generation converts the optimized intermediate representation into valid ML
 
 The compiler must account for instruction limits, processor execution speed, variable allocation, memory-block access, dynamic variable access, control-flow jumps, external operation costs, and buffer limits.
 
+### 7.5 Editor support
+
+The optional `mist[lsps]` install adds `mist lsp`, a language server: errors as
+you type, hover, go to definition, references, renaming, an outline, completion
+and signature help, all from the compiler's own parser and checker
+([LSP.md](LSP.md)).
+
 ---
 
 ## 8. Optimization
