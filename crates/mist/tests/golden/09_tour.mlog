@@ -1,0 +1,1001 @@
+985 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+    959     243.8  (entry)
+     22      92.5  digits
+      1            (stop)
+  inlined clamp01: 1 call site(s), 3 IR instructions
+  inlined classify: 1 call site(s), 3 IR instructions
+  inlined distance: 1 call site(s), 4 IR instructions
+  inlined go_to: 1 call site(s), 3 IR instructions
+  inlined grade: 1 call site(s), 6 IR instructions
+  inlined label: 1 call site(s), 3 IR instructions
+  inlined sort: 1 call site(s), 15 IR instructions
+  inlined swap: 1 call site(s), 1 IR instructions
+  content category block for keyed arrays
+  60 keyed names declared
+  stack keyed in content category unit, 56 slots
+jump 3 notEqual _decl 0
+jump 1 notEqual @blockCount 262
+set _decl 1
+set graphite-press 0
+set multi-press 0
+set silicon-smelter 0
+set silicon-crucible 0
+set _v0 @links
+set _v1 0
+set _v2 0
+set _v3 101
+set _v4 0
+set _v5 0
+set _v6 0
+jump 465 greaterThanEq 0 _v0
+getlink _v7 0
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v10 "graphite-press"
+set graphite-press 100
+sensor _v5 _v7 @x
+sensor _v6 _v7 @y
+select _v4 lessThan 1 0.75 1 0
+set _v2 1
+set _v3 100
+set _v1 1
+jump 465 greaterThanEq 1 _v0
+getlink _v7 1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v10 "multi-press"
+set multi-press 100
+set _v2 2
+set _v1 2
+jump 465 greaterThanEq 2 _v0
+getlink _v7 2
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v10 "silicon-smelter"
+set silicon-smelter 100
+set _v2 3
+set _v1 3
+jump 465 greaterThanEq 3 _v0
+getlink _v7 3
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 429 always dagger mace
+set _v4 2
+set _v2 1
+set _v3 100
+set _v1 1
+jump 465 greaterThanEq 1 _v0
+getlink _v7 1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v10 "multi-press"
+set multi-press 100
+set _v2 2
+set _v1 2
+jump 465 greaterThanEq 2 _v0
+getlink _v7 2
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v10 "silicon-smelter"
+set silicon-smelter 100
+set _v2 3
+set _v1 3
+jump 465 greaterThanEq 3 _v0
+getlink _v7 3
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+jump 354 always fortress scepter
+set _v2 1
+set _v1 1
+jump 465 greaterThanEq 1 _v0
+getlink _v7 1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+set _v10 "multi-press"
+set multi-press 100
+jump 306 lessThan 100 _v3
+set _v2 2
+set _v1 2
+jump 465 greaterThanEq 2 _v0
+getlink _v7 2
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v10 "silicon-smelter"
+set silicon-smelter 100
+jump 306 lessThan 100 _v3
+set _v2 3
+set _v1 3
+jump 465 greaterThanEq 3 _v0
+getlink _v7 3
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+jump 122 always reign nova
+sensor _v9 _v7 @health
+op div _v8 _v9 _v8
+jump 215 greaterThanEq _v8 0
+set _v8 0
+set _v9 0
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 0 @this _v10
+jump 306 lessThan 0 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+jump 122 always pulsar quasar
+select _v8 lessThanEq _v8 1 _v8 1
+op mul _v9 _v8 100
+op floor _v9 _v9 vela
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write _v9 @this _v10
+jump 306 lessThan _v9 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+jump 288 always corvus crawler
+sensor _v5 _v7 @x
+sensor _v6 _v7 @y
+jump 381 greaterThanEq _v8 0.25
+set _v4 2
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+set _v3 _v9
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 276 always atrax spiroct
+select _v4 lessThan _v8 0.75 1 0
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+set _v3 _v9
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+jump 122 always arkyid toxopid
+set _v3 _v9
+set _v0 graphite-press
+set _v1 multi-press
+jump 487 greaterThan _v0 _v1
+set _v1 1
+set _v7 "multi-press"
+set _v8 multi-press
+set _v0 "silicon-smelter"
+set _v9 silicon-smelter
+jump 869 greaterThan _v8 _v9
+set _v1 2
+set _v7 "silicon-smelter"
+set _v8 silicon-smelter
+set _v0 "silicon-crucible"
+set _v9 silicon-crucible
+jump 853 greaterThan _v8 _v9
+draw clear 0 0 0 flare horizon zenith
+set _v0 graphite-press
+draw color 255 160 60 255 antumbra eclipse
+op mul _v1 _v0 0.6
+draw rect 8 8 16 _v1 mono poly
+draw lineRect 8 8 16 60 mega quad
+jump 540 always oct risso
+set multi-press _v0
+set graphite-press _v1
+set _v1 1
+set _v7 "multi-press"
+set _v8 multi-press
+set _v0 "silicon-smelter"
+set _v9 silicon-smelter
+jump 869 greaterThan _v8 _v9
+set _v1 2
+set _v7 "silicon-smelter"
+set _v8 silicon-smelter
+set _v0 "silicon-crucible"
+set _v9 silicon-crucible
+jump 853 greaterThan _v8 _v9
+draw clear 0 0 0 minke bryde sei
+set _v0 graphite-press
+draw color 255 160 60 255 omura retusa
+op mul _v1 _v0 0.6
+draw rect 8 8 16 _v1 oxynoe cyerce
+draw lineRect 8 8 16 60 aegires navanax
+set _v1 multi-press
+jump 541 always alpha beta
+set _v1 2
+set _v7 "silicon-smelter"
+set _v8 silicon-smelter
+set _v0 "silicon-crucible"
+set _v9 silicon-crucible
+jump 853 greaterThan _v8 _v9
+draw clear 0 0 0 gamma stell locus
+set _v0 graphite-press
+draw color 255 160 60 255 precept vanquish
+op mul _v1 _v0 0.6
+jump 538 always conquer merui
+op sub _v1 _v0 1
+lookup block _v7 _v1
+sensor _v7 _v7 @name
+read _v8 @this _v7
+lookup block _v0 _v0
+sensor _v0 _v0 @name
+read _v9 @this _v0
+jump 869 greaterThan _v8 _v9
+set _v1 2
+set _v7 "silicon-smelter"
+set _v8 silicon-smelter
+set _v0 "silicon-crucible"
+set _v9 silicon-crucible
+jump 853 greaterThan _v8 _v9
+draw clear 0 0 0 cleroi anthicus tecta
+set _v0 graphite-press
+draw color 255 160 60 255 collaris elude
+op mul _v1 _v0 0.6
+draw rect 8 8 16 _v1 avert obviate
+draw lineRect 8 8 16 60 quell disrupt
+set _v1 multi-press
+draw color 15 15 15 255 evoke incite
+op mul _v1 _v1 0.6
+draw rect 28 8 16 _v1 emanate
+draw lineRect 28 8 16 60
+set _v1 silicon-smelter
+draw color 140 140 255 255
+op mul _v1 _v1 0.6
+draw rect 48 8 16 _v1
+draw lineRect 48 8 16 60
+set _v1 silicon-crucible
+draw color 15 15 15 255
+op mul _v7 _v1 0.6
+draw rect 68 8 16 _v7
+draw lineRect 68 8 16 60
+draw stroke 2
+draw line 4 4 92 4
+op div _v7 @time 10
+op mod _v7 _v7 360
+draw poly 80 80 6 6 _v7
+draw triangle 4 90 12 90 8 98
+drawflush display1
+ubind @poly
+set _v7 @unit
+jump 706 equal @unit null
+jump 634 notEqual _v4 0
+ucontrol move @thisx @thisy
+ucontrol unbind
+set _v8 4
+set _v9 16
+jump 716 greaterThan _v1 _v0
+op sub _v0 _v0 _v1
+op max _v0 _v0 0
+print "Base \"monitor\"\\tour\nweakest: "
+jump 731 notEqual _v4 0
+print "good ("
+op idiv _v1 _v3 25
+op sub _t0 _v1 -1
+read @counter "\u02f6\u02e1\u02e1\u030b\u0320\u0335" _t0
+print "C, "
+set _v11 _v3
+set _ret1 744
+jump 966 greaterThanEq _v3 10
+set _v11 1
+set _r0 1
+set @counter _ret1
+jump 716 greaterThan _v1 _v0
+op sub _v0 _v0 _v1
+op max _v0 _v0 0
+print "Base \"monitor\"\\tour\nweakest: "
+jump 731 notEqual _v4 0
+print "good ("
+op idiv _v1 _v3 25
+op sub _t0 _v1 -1
+read @counter "\u02f6\u02e1\u02e1\u030b\u0320\u0335" _t0
+print "C, "
+set _v11 _v3
+set _ret1 744
+jump 966 greaterThanEq _v3 10
+set _v11 1
+set _r0 1
+set @counter _ret1
+jump 716 greaterThan _v1 _v0
+op sub _v0 _v0 _v1
+op max _v0 _v0 0
+print "Base \"monitor\"\\tour\nweakest: "
+jump 731 notEqual _v4 0
+print "good ("
+op idiv _v1 _v3 25
+op sub _t0 _v1 -1
+read @counter "\u02f6\u02e1\u02e1\u030b\u0320\u0335" _t0
+print "C, "
+set _v11 _v3
+set _ret1 744
+jump 966 greaterThanEq _v3 10
+set _v11 1
+set _r0 1
+set @counter _ret1
+jump 716 greaterThan _v1 _v0
+op sub _v0 _v0 _v1
+op max _v0 _v0 0
+print "Base \"monitor\"\\tour\nweakest: "
+jump 731 notEqual _v4 0
+print "good ("
+op idiv _v1 _v3 25
+op sub _t0 _v1 -1
+read @counter "\u02f6\u02e1\u02e1\u030b\u0320\u0335" _t0
+print "C, "
+set _v11 _v3
+set _ret1 744
+jump 966 greaterThanEq _v3 10
+set _v11 1
+set _r0 1
+set @counter _ret1
+set _v8 0
+ucontrol within _v5 _v6 3 _v8
+jump 639 equal _v8 1
+ucontrol approach _v5 _v6 2
+ucontrol target _v5 _v6 1
+ucontrol unbind
+set _v8 4
+set _v9 16
+jump 716 greaterThan _v1 _v0
+op sub _v0 _v0 _v1
+op max _v0 _v0 0
+print "Base \"monitor\"\\tour\nweakest: "
+jump 731 notEqual _v4 0
+print "good ("
+op idiv _v1 _v3 25
+op sub _t0 _v1 -1
+read @counter "\u02f6\u02e1\u02e1\u030b\u0320\u0335" _t0
+print "C, "
+set _v11 _v3
+set _ret1 744
+jump 966 greaterThanEq _v3 10
+set _v11 1
+set _r0 1
+set @counter _ret1
+jump 716 greaterThan _v1 _v0
+op sub _v0 _v0 _v1
+op max _v0 _v0 0
+print "Base \"monitor\"\\tour\nweakest: "
+jump 731 notEqual _v4 0
+print "good ("
+op idiv _v1 _v3 25
+op sub _t0 _v1 -1
+read @counter "\u02f6\u02e1\u02e1\u030b\u0320\u0335" _t0
+print "C, "
+set _v11 _v3
+set _ret1 744
+jump 966 greaterThanEq _v3 10
+set _v11 1
+set _r0 1
+set @counter _ret1
+jump 716 greaterThan _v1 _v0
+op sub _v0 _v0 _v1
+op max _v0 _v0 0
+print "Base \"monitor\"\\tour\nweakest: "
+jump 731 notEqual _v4 0
+print "good ("
+op idiv _v1 _v3 25
+op sub _t0 _v1 -1
+read @counter "\u02f6\u02e1\u02e1\u030b\u0320\u0335" _t0
+print "C, "
+set _v11 _v3
+set _ret1 744
+jump 966 greaterThanEq _v3 10
+set _v11 1
+set _r0 1
+set @counter _ret1
+jump 716 greaterThan _v1 _v0
+op sub _v0 _v0 _v1
+op max _v0 _v0 0
+print "Base \"monitor\"\\tour\nweakest: "
+jump 731 notEqual _v4 0
+print "good ("
+op idiv _v1 _v3 25
+op sub _t0 _v1 -1
+read @counter "\u02f6\u02e1\u02e1\u030b\u0320\u0335" _t0
+print "C, "
+set _v11 _v3
+set _ret1 744
+jump 966 greaterThanEq _v3 10
+set _v11 1
+set _r0 1
+set @counter _ret1
+print "[no poly]\n"
+set _v7 null
+set _v8 0
+op add _v8 _v8 1
+op mul _v9 _v8 _v8
+jump 709 lessThanEq _v9 10
+jump 716 greaterThan _v1 _v0
+set _t0 _v1
+set _v1 _v0
+set _v0 _t0
+op sub _v0 _v1 _v0
+op max _v0 _v0 0
+print "Base \"monitor\"\\tour\nweakest: "
+jump 731 notEqual _v4 0
+print "good ("
+op idiv _v1 _v3 25
+op sub _t0 _v1 -1
+read @counter "\u02f6\u02e1\u02e1\u030b\u0320\u0335" _t0
+print "C, "
+set _v11 _v3
+set _ret1 744
+jump 966 greaterThanEq _v3 10
+set _v11 1
+set _r0 1
+set @counter _ret1
+select _v1 equal _v4 1 "worn" "CRITICAL"
+print _v1
+print " ("
+op idiv _v1 _v3 25
+op sub _t0 _v1 -1
+read @counter "\u02f6\u02e1\u02e1\u030b\u0320\u0335" _t0
+print "C, "
+set _v11 _v3
+set _ret1 744
+jump 966 greaterThanEq _v3 10
+set _v11 1
+set _r0 1
+set @counter _ret1
+print _r0
+print " digits)\nspread: "
+print _v0
+print "  dist: "
+op sub _v0 _v5 @thisx
+op sub _v1 _v6 @thisy
+op len _v0 _v0 _v1
+op floor _v0 _v0
+print _v0
+print "\nhelper: "
+jump 842 notEqual _v7 null
+print "0\n"
+printflush message1
+end
+print "?, "
+set _v11 _v3
+set _ret1 765
+jump 966 greaterThanEq _v3 10
+set _v11 1
+set _r0 1
+set @counter _ret1
+print _r0
+print " digits)\nspread: "
+print _v0
+print "  dist: "
+op sub _v0 _v5 @thisx
+op sub _v1 _v6 @thisy
+op len _v0 _v0 _v1
+op floor _v0 _v0
+print _v0
+print "\nhelper: "
+jump 842 notEqual _v7 null
+print "0\n"
+printflush message1
+end
+print "B, "
+set _v11 _v3
+set _ret1 786
+jump 966 greaterThanEq _v3 10
+set _v11 1
+set _r0 1
+set @counter _ret1
+print _r0
+print " digits)\nspread: "
+print _v0
+print "  dist: "
+op sub _v0 _v5 @thisx
+op sub _v1 _v6 @thisy
+op len _v0 _v0 _v1
+op floor _v0 _v0
+print _v0
+print "\nhelper: "
+jump 842 notEqual _v7 null
+print "0\n"
+printflush message1
+end
+print "A, "
+set _v11 _v3
+set _ret1 807
+jump 966 greaterThanEq _v3 10
+set _v11 1
+set _r0 1
+set @counter _ret1
+print _r0
+print " digits)\nspread: "
+print _v0
+print "  dist: "
+op sub _v0 _v5 @thisx
+op sub _v1 _v6 @thisy
+op len _v0 _v0 _v1
+op floor _v0 _v0
+print _v0
+print "\nhelper: "
+jump 842 notEqual _v7 null
+print "0\n"
+printflush message1
+end
+print "A+, "
+set _v11 _v3
+set _ret1 828
+jump 966 greaterThanEq _v3 10
+set _v11 1
+set _r0 1
+set @counter _ret1
+print _r0
+print " digits)\nspread: "
+print _v0
+print "  dist: "
+op sub _v0 _v5 @thisx
+op sub _v1 _v6 @thisy
+op len _v0 _v0 _v1
+op floor _v0 _v0
+print _v0
+print "\nhelper: "
+jump 842 notEqual _v7 null
+print "0\n"
+printflush message1
+end
+jump 850 equal _v8 0
+jump 847 lessThan _v2 0
+print "1\n"
+printflush message1
+end
+print "0\n"
+printflush message1
+end
+print "0\n"
+printflush message1
+end
+write _v8 @this _v0
+write _v9 @this _v7
+set _v0 _v1
+jump 534 lessThanEq _v1 0
+op sub _v1 _v1 1
+lookup block _v7 _v1
+sensor _v7 _v7 @name
+read _v8 @this _v7
+lookup block _v0 _v0
+sensor _v0 _v0 @name
+read _v9 @this _v0
+jump 853 greaterThan _v8 _v9
+draw clear 0 0 0
+set _v0 graphite-press
+draw color 255 160 60 255
+jump 537 always
+write _v8 @this _v0
+write _v9 @this _v7
+set _v0 _v1
+jump 520 greaterThan _v1 0
+set _v1 2
+set _v7 "silicon-smelter"
+set _v8 silicon-smelter
+set _v0 "silicon-crucible"
+set _v9 silicon-crucible
+jump 853 greaterThan _v8 _v9
+draw clear 0 0 0
+set _v0 graphite-press
+draw color 255 160 60 255
+op mul _v1 _v0 0.6
+jump 538 always
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 222 greaterThanEq _v2 4
+lookup block _v10 _v2
+sensor _v10 _v10 @name
+write 100 @this _v10
+jump 306 lessThan 100 _v3
+set _v9 _v3
+op add _v2 _v2 1
+jump 464 greaterThanEq _v2 16
+op add _v1 _v1 1
+jump 465 greaterThanEq _v1 _v0
+getlink _v7 _v1
+sensor _v8 _v7 @dead
+jump 884 notEqual _v8 0
+sensor _v8 _v7 @maxHealth
+jump 140 greaterThan _v8 0
+set _v8 1
+set _v9 100
+jump 944 always
+jump 966 greaterThanEq _v11 10
+set _v11 1
+set _r0 1
+set @counter _ret1
+op idiv _v11 _v11 10
+jump 984 greaterThan _sp 55
+lookup unit _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 977
+jump 966 greaterThanEq _v11 10
+set _v11 1
+set _r0 1
+set @counter _ret1
+op sub _sp _sp 1
+lookup unit _t0 _sp
+sensor _t0 _t0 @name
+read _ret1 @this _t0
+op add _v11 1 _r0
+set _r0 _v11
+set @counter _ret1
+stop

@@ -1,0 +1,30 @@
+27 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     27      96.5  (entry)
+set _v0 @links
+set _v1 0
+set _v2 0
+set _v3 0
+jump 10 lessThan 0 _v0
+print "{0} reactors, {0} stopped for low cryofluid"
+format 0
+format 0
+printflush message1
+end
+getlink _v4 _v1
+sensor _v5 _v4 @type
+jump 21 notEqual _v5 @thorium-reactor
+op add _v2 _v2 1
+sensor _v5 _v4 @cryofluid
+sensor _v6 _v4 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v4 _v7
+jump 21 greaterThanEq _v5 _v6
+op add _v3 _v3 1
+op add _v1 _v1 1
+jump 10 lessThan _v1 _v0
+print "{0} reactors, {0} stopped for low cryofluid"
+format _v2
+format _v3
+printflush message1

@@ -1,0 +1,50 @@
+45 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     42      70.8  (entry)
+      3            (declarations)
+  array order in a string: 8 constants
+jump 3 notEqual _decl 0
+jump 1 notEqual @blockCount 262
+set _decl 1
+set _v0 0
+set _v1 0
+read _v2 "\u0000\u0001\u0003\u0006\u0009\u0007\u0002\u000a" 0
+read @counter ")$\u000b\u001f\u000b\u000b\u001a\u0010\u000b\u0015\u000b" _v2
+op mul _v2 _v0 3
+op mod _v2 _v2 8
+read _v2 "\u0000\u0001\u0003\u0006\u0009\u0007\u0002\u000a" _v2
+read @counter ")$\u000b\u001f\u000b\u000b\u001a\u0010\u000b\u0015\u000b" _v2
+op sub _v1 _v1 1
+op add _v0 _v0 1
+jump 7 lessThan _v0 2000
+print _v1
+end
+op add _v1 _v1 9
+op add _v0 _v0 1
+jump 7 lessThan _v0 2000
+print _v1
+end
+op sub _v1 _v1 _v0
+op add _v0 _v0 1
+jump 7 lessThan _v0 2000
+print _v1
+end
+op add _v1 _v1 5
+op add _v0 _v0 1
+jump 7 lessThan _v0 2000
+print _v1
+end
+op sub _v1 _v1 2
+op add _v0 _v0 1
+jump 7 lessThan _v0 2000
+print _v1
+end
+op add _v1 _v1 _v0
+op add _v0 _v0 1
+jump 7 lessThan _v0 2000
+print _v1
+end
+op add _v1 _v1 1
+op add _v0 _v0 1
+jump 7 lessThan _v0 2000
+print _v1

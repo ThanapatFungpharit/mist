@@ -11,6 +11,7 @@ mod examples;
 mod flow;
 mod frequency;
 mod game;
+mod golden;
 mod ir;
 mod lexer;
 mod opt;

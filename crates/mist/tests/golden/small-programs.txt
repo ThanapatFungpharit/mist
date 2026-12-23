@@ -1,0 +1,4210 @@
+// let mut a: Unit; print(a == null); a = @unit; print(a == null);
+4 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      4       4.0  (entry)
+op equal _v0 null null
+print _v0
+op equal _v0 @unit null
+print _v0
+
+// let mut b: Building; let mut n = 0; while n < 3 do { if b == null then { b = @this; } n += 1; } print(b != null);
+15 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     15       6.9  (entry)
+jump 8 equal null null
+set _v0 null
+jump 11 notEqual _v0 null
+set _v0 @this
+jump 13 notEqual _v0 null
+op notEqual _v0 @this null
+print _v0
+end
+set _v0 @this
+jump 11 notEqual _v0 null
+set _v0 @this
+jump 13 notEqual _v0 null
+set _v0 @this
+op notEqual _v0 _v0 null
+print _v0
+
+// print(1 + 2 * 3); print(7 / 2); print(div_floor(-7, 2)); print(-7 % 3);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print "73.5-4-1"
+
+// print(1 / 0); print(1 / 0 + 0); let z = 0; print(5 / z);
+6 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      6       6.0  (entry)
+op div _v0 1 0
+print _v0
+op add _v0 _v0 0
+print _v0
+op div _v0 5 0
+print _v0
+
+// let mut x = -7; while x < 8 do { print(floor(x / 2)); print(floor(x / -0.5)); x += 3; } print(floor(x / 0));
+4 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      4       4.0  (entry)
+print "-414-28-121-42-10"
+op div _v0 8 0
+op floor _v0 _v0
+print _v0
+
+// func f(x: number) -> number { x + 0 } print(f(1 / 0)); print(f(2));
+4 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      4       4.0  (entry)
+  inlined f: 2 call site(s), 2 IR instructions
+op div _v0 1 0
+op add _v0 _v0 0
+print _v0
+print 2
+
+// func f(x: number) -> number { (x - x) + x * 0 } print(f(1 / 0)); print(f(3));
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined f: 2 call site(s), 1 IR instructions
+print "00"
+
+// print(~6); print(5 & 3); print(1 << 4); print(-5 >> 1); print(2 ** 10);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print "-7116-31024"
+
+// print(0.1 + 0.2 == 0.3); print(1 < 2 and 2 < 3); print(not (1 > 2) or false);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print "111"
+
+// let mut s = 0; for i in 0..10 do { if i % 3 == 0 then { continue; } if i == 8 then { break; } s += i; } print(s);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print 19
+
+// let mut i = 0; while i < 5 do { i += 1; print(i); }
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print "12345"
+
+// let mut t = 0; repeat { t += 1; if t == 2 then { continue; } print(t); } until t > 3;
+5 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      5      39.5  (entry)
+set _v0 0
+op add _v0 _v0 1
+jump 4 equal _v0 2
+print _v0
+jump 1 lessThanEq _v0 3
+
+// for i in 0..2.5 do { print(i); }
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print "012"
+
+// for i in 3..1 do { print(i); } print(9);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print 9
+
+// enum E { A, B, C } func name(e: E) -> number { match e { E::A => 1, E::B => 2, E::C => 3 } } print(name(E::A)); print(name(E::C));
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined name: 2 call site(s), 3 IR instructions
+print "13"
+
+// let s = "b"; print(match s { "a" => 1, "b" => 2, _ => 3 });
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print 2
+
+// func clamp01(x: number) -> number { if x < 0 then { 0 } else if x > 1 then { 1 } else { x } } for i in 0..5 do { print(clamp01(i / 2 - 1)); }
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined clamp01: 1 call site(s), 3 IR instructions
+print "0000.51"
+
+// func fib(n: number) -> number { if n < 2 then { n } else { fib(n - 1) + fib(n - 2) } } print(fib(10));
+990 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+    680     212.0  fib
+    308      12.0  (entry)
+      2            (declarations)
+  18 keyed names declared
+  stack keyed in content category block, 18 slots
+set _ret1 306
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 10 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 645
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 9 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 645
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 8 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 645
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 7 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 645
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 6 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 645
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 5 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 645
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 4 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 645
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 3 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 645
+set _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 2 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 1
+set _ret1 645
+set _r0 1
+set @counter _ret1
+set _v2 0
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 0
+set _ret1 645
+set _r0 0
+set @counter _ret1
+set _v2 -1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 0 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 -1
+set _ret1 645
+set _r0 -1
+set @counter _ret1
+set _v2 -2
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write -1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 -2
+set _ret1 645
+set _r0 -2
+set @counter _ret1
+set _v2 -3
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write -2 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 -3
+set _ret1 645
+set _r0 -3
+set @counter _ret1
+set _v2 -4
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write -3 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 -4
+set _ret1 645
+set _r0 -4
+set @counter _ret1
+set _v2 -5
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write -4 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 -5
+set _ret1 645
+set _r0 -5
+set @counter _ret1
+set _v2 -6
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write -5 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 -6
+set _ret1 645
+set _r0 -6
+set @counter _ret1
+set _v2 -7
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write -6 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 -7
+set _ret1 645
+set _r0 -7
+set @counter _ret1
+set _v2 -8
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write -7 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 -8
+set _ret1 645
+set _r0 -8
+set @counter _ret1
+set _v2 -9
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write -8 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 -9
+set _ret1 645
+set _r0 -9
+set @counter _ret1
+set _v2 -10
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write -9 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 -10
+set _ret1 645
+set _r0 -10
+set @counter _ret1
+set _v2 -11
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write -10 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 -11
+set _ret1 645
+set _r0 -11
+set @counter _ret1
+set _v2 -12
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write -11 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 -12
+set _ret1 645
+set _r0 -12
+set @counter _ret1
+set _v2 -13
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write -12 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 -13
+set _ret1 645
+set _r0 -13
+set @counter _ret1
+set _v2 -14
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write -13 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 -14
+set _ret1 645
+set _r0 -14
+set @counter _ret1
+set _v2 -15
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write -14 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 -15
+set _ret1 645
+set _r0 -15
+set @counter _ret1
+set _v2 -16
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write -15 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 -16
+set _ret1 645
+jump 620 always graphite-press multi-press
+print _r0
+end
+jump 986 lessThan _v1 2
+op sub _v2 _v1 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v1 2
+op sub _v2 _v1 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v1 2
+op sub _v2 _v1 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 632 always silicon-smelter silicon-crucible
+set _v2 _r0
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _ret1 @this _t0
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _v1 @this _t0
+op sub _v1 _v1 2
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _r0 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 977
+jump 986 lessThan _v1 2
+op sub _v2 _v1 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 986 lessThan _v2 2
+op sub _v2 _v2 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 645
+jump 620 always kiln plastanium-compressor
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _ret1 @this _t0
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _v2 @this _t0
+op add _v1 _v2 _r0
+set _r0 _v1
+set @counter _ret1
+draw triangle phase-weaver cryofluid-mixer pyratite-mixer blast-mixer melter separator
+draw triangle disassembler spore-press pulverizer coal-centrifuge incinerator copper-wall
+
+// struct P { x: number, y: number } func swap(p: P) -> P { P { x: p.y, y: p.x } } let q = swap(P { x: 1, y: 2 }); print(q.x); print(q.y);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined swap: 1 call site(s), 1 IR instructions
+print "21"
+
+// struct P { x: number, y: number } func bump(p: &mut P) { p.x += 1; p.y *= 2; } let mut p = P { x: 1, y: 3 }; bump(&mut p); bump(&mut p); print(p.x); print(p.y);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined bump: 2 call site(s), 3 IR instructions
+print "312"
+
+// let mut a = [1, 2, 3]; a[1] += 10; let i = 2; a[i] = a[0] + a[1]; for x in a do { print(x); }
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print "11213"
+
+// func sum(a: &Array<number, 4>) -> number { let mut s = 0; for x in *a do { s += x; } s } let v = [1, 2, 3, 4]; print(sum(&v));
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined sum: 1 call site(s), 8 IR instructions
+print 10
+
+// func fill(a: &mut Array<number, 3>, v: number) { for i in 0..3 do { a[i] = v + i; } } let mut a = [0; 3]; fill(&mut a, 5); for x in a do { print(x); }
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined fill: 1 call site(s), 8 IR instructions
+print "567"
+
+// func bump(r: &mut number) { *r += 1; } let mut a = [1, 2]; let i = 1; bump(&mut a[i]); bump(&mut a[0]); print(a[0]); print(a[1]);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined bump: 2 call site(s), 2 IR instructions
+print "23"
+
+// let mut g = [[1, 2], [3, 4]]; g[1] = [5, 6]; g[0][1] = 9; for row in 0..2 do { for col in 0..2 do { print(g[row][col]); } }
+7 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      7       7.0  (entry)
+set _a0_0 1
+set _a0_2 5
+set _a0_3 6
+print _a0_0
+print 9
+print _a0_2
+print _a0_3
+
+// struct P { x: number, y: number } let ps = [P { x: 1, y: 2 }, P { x: 3, y: 4 }]; print(ps[1].y + ps[0].x);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print 5
+
+// let a = [1, 2, 3]; let b = a; print(b[2]);
+2 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      2       2.0  (entry)
+set _a0_2 3
+print _a0_2
+
+// let a = [1, 2]; let mut i = 0; while true do { print(a[i]); i += 1; }
+9 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      6   50001.0  (entry)
+      2            (declarations)
+      1            (stop)
+  array a in a string: 2 constants
+jump 2 notEqual _decl 0
+jump 1 notEqual @blockCount 262
+set _v0 0
+read _v1 "\u0001\u0002" _v0
+jump 8 strictEqual _v1 null
+print _v1
+op add _v0 _v0 1
+jump 3 always
+stop
+
+// let u = @unit; print(u); print(@copper == @copper);
+2 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      2       2.0  (entry)
+print @unit
+print 1
+
+// let mut x = 1; while x > 0 do { x = x * 2; } print(x + 0); print(x);
+6 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      6      21.3  (entry)
+set _v0 2
+op mul _v0 _v0 2
+jump 1 greaterThan _v0 0
+op add _v1 _v0 0
+print _v1
+print _v0
+
+// let mut i = 0; while i < 10 do { i += 1; } print(i + 0);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print 10
+
+// let mut i = 10; while i >= 0 do { print(i + 0); i -= 3; }
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print "10741"
+
+// let a = [5, 6, 7]; let mut i = 0; while i < 3 do { print(a[i]); i += 1; } let mut j = 3; while j > 0 do { j -= 1; print(a[j]); }
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print "567765"
+
+// let a = [1, 2]; let mut i = 0; while i <= 2 do { print(a[i]); i += 1; }
+2 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1            (stop)
+      1       1.0  (entry)
+print "12"
+stop
+
+// for i in 0..4 do { print(i / 2 + 0); print(div_floor(i, 2) + 0); print(i % 3 + 0); }
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print "0000.5011121.510"
+
+// for i in 0..3 do { print((i - 5) * 1); print(-i * 1); print((i & 1) + 0); }
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print "-500-4-11-3-20"
+
+// func f(a: &mut Array<number, 3>, i: number, x: number) -> number { a[i] += x * x; a[i] + x * x } let mut a = [1, 2, 3]; print(f(&mut a, 1, 2)); print(a[1]); print(f(&mut a, 7, 1)); print(9);
+2 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1            (stop)
+      1       1.0  (entry)
+  inlined f: 2 call site(s), 7 IR instructions
+print "106"
+stop
+
+// func f(c: bool, x: number) -> number { if c then { print(x + 1); } x + 1 } print(f(true, 1)); print(f(false, 2));
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined f: 2 call site(s), 6 IR instructions
+print "223"
+
+// func peek(a: &Array<number, 2>) -> number { a[0] } let mut a = [1, 2]; a[0] = 5; let p = peek(&a); print(a[0] + p);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined peek: 1 call site(s), 3 IR instructions
+print 10
+
+// func poke(a: &mut Array<number, 2>) { a[0] = 9; } let mut a = [1, 2]; a[0] = 5; poke(&mut a); print(a[0]);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined poke: 1 call site(s), 3 IR instructions
+print 9
+
+// func poke(a: &mut Array<number, 2>, v: number) { a[1] = v; } func twice(a: &mut Array<number, 2>) { poke(a, 3); poke(a, 4); } let mut a = [1, 2]; a[1] = 5; twice(&mut a); print(a[1]);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined poke: 2 call site(s), 3 IR instructions
+  inlined twice: 1 call site(s), 9 IR instructions
+print 4
+
+// let mut a = [1, 2, 3]; let i = 1; let j = 2; a[i] = 10; a[j] = 20; print(a[i]); a[1] = 30; print(a[i]); print(a[j]);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print "103020"
+
+// func f(a: &mut Array<number, 3>, i: number, j: number) -> number { a[i] = 1; a[j] = 2; a[i] } let mut a = [0; 3]; print(f(&mut a, 0, 1)); print(f(&mut a, 2, 2));
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined f: 2 call site(s), 6 IR instructions
+print "12"
+
+// let mut a = [0; 3]; let mut i = 0; while i < 3 do { a[i] = i * 10; i += 1; } for x in a do { print(x); }
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print "01020"
+
+// let mut a = [0; 2]; a[0] = 1 / 0; print(a[0]); a[0] = 2; a[0] = 3; print(a[0]);
+3 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      3       3.0  (entry)
+op div _v0 1 0
+print _v0
+print 3
+
+// let mut a = [0; 2]; let i = 5; a[i] = 1; print(1);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1            (stop)
+      0       0.0  (entry)
+stop
+
+// func g(a: &Array<number, 2>, i: number) -> number { a[i] } let a = [1, 2]; let y = g(&a, 5); print(1);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1            (stop)
+      0       0.0  (entry)
+  inlined g: 1 call site(s), 3 IR instructions
+stop
+
+// func spin(n: number) -> number { let mut i = 0; while i < 1 do { i += n; } i } let y = spin(0); print(1);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1   10000.0  (entry)
+  inlined spin: 1 call site(s), 5 IR instructions
+jump 0 always
+
+// func down(n: number) -> number { if n > 0 then { down(n - 1) } else { 0 } } let y = down(1); print(1);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined down: 1 call site(s), 5 IR instructions
+print 1
+
+// func sq(x: number) -> number { x * x } let y = sq(3); print(1); print(sq(4));
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined sq: 1 call site(s), 2 IR instructions
+print "116"
+
+// func f(a: &Array<number, 4>, n: number, k: number) -> number { let mut s = 0; for i in 0..n do { s += a[k] + n * n; } s } let a = [1, 2, 3, 4]; print(f(&a, 3, 2)); print(f(&a, 0, 9)); print(f(&a, 2, 9));
+2 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1            (stop)
+      1       1.0  (entry)
+  inlined f: 3 call site(s), 10 IR instructions
+print "360"
+stop
+
+// let mut a = [1, 2, 3]; let mut s = 0; for i in 0..3 do { s += a[1]; a[i] = 7; } print(s);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print 11
+
+// let mut s = 0; for i in 0..3 do { for j in 0..2 do { s += i * 10 + 2 * 3; } } print(s);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print 96
+
+// let mut t = 0; let mut i = 0; while i < 4 do { let d = 6 / 2; t += d; i += 1; } print(t);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print 12
+
+// for i in 0..10 do { print(i * 3); }
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print "0369121518212427"
+
+// for i in 2..7 do { print(i * -2); }
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print "-4-6-8-10-12"
+
+// let mut i = 0; while i <= 9 do { print(i * 4); i += 3; }
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print "0122436"
+
+// for i in 0..4 do { print(i * 3); print(i); }
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print "00316293"
+
+// func inc(a: &mut Array<number, 2>, i: number) { a[i] += 1; } let mut x = [1, 2]; let mut y = [5, 6]; inc(&mut x, 0); inc(&mut y, 1); inc(&mut x, 0); print(x[0]); print(y[1]); print(x[1] + y[0]);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined inc: 3 call site(s), 5 IR instructions
+print "377"
+
+// func sum(a: &Array<number, 2>) -> number { a[0] + a[1] } let x = [1, 2]; let y = [5, 6]; print(sum(&x) + sum(&y));
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined sum: 2 call site(s), 6 IR instructions
+print 14
+
+// func pick(c: bool, a: Array<number, 2>, b: Array<number, 2>) -> Array<number, 2> { if c then { a } else { b } } let r = pick(false, [1, 2], [3, 4]); let s = pick(true, [5, 6], [7, 8]); print(r[0] + s[1]); print(r[1]);
+6 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      6       6.0  (entry)
+  inlined pick: 2 call site(s), 6 IR instructions
+set _a0_0 3
+set _a0_1 4
+set _a1_1 6
+op add _v0 _a0_0 _a1_1
+print _v0
+print _a0_1
+
+// enum E { A, B, C } func f(i: number) -> number { i } let mut es = [E::A; 3]; let mut bs = [false; 3]; let k = f(2); es[k] = E::C; bs[k] = true; print(es[k] == E::C); print(es[k]); print(bs[f(1)]); print(bs[k]);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined f: 2 call site(s), 1 IR instructions
+print "1201"
+
+// let mut a = [0; 5]; for i in 0..5 do { a[i] = i * i; } let mut s = 0; for x in a do { s += x; } print(s);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print 30
+
+// func f(i: number) -> number { i } let mut a = [1; 4]; let mut b = [2; 4]; let mut c = [3; 4]; let i = f(3); a[i] = 10; b[i] = 20; c[i] = 30; print(a[i] + b[f(2)] + c[i]); print(a[f(0)] + c[f(1)]);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined f: 4 call site(s), 1 IR instructions
+print "424"
+
+// func f(i: number) -> number { i } let mut g = [[0, 0, 0], [0, 0, 0]]; for r in 0..2 do { for c in 0..3 do { g[r][c] = r * 10 + c; } } print(g[f(1)][f(2)]); print(g[f(0)][1]);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined f: 3 call site(s), 1 IR instructions
+print "121"
+
+// func f(i: number) -> number { i } let mut a = [0; 3]; a[f(1)] = 1 / 0; print(a[1]); print(a[f(0)]);
+3 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      3       3.0  (entry)
+  inlined f: 2 call site(s), 1 IR instructions
+op div _v0 1 0
+print _v0
+print 0
+
+// func f(a: Array<number, 2>) -> number { let mut b = a; b[0] = 1; b[0] + b[1] } print(1);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print 1
+
+// func f(a: Array<number, 2>) -> number { let mut b = a; b[0] = 1; b[0] + b[1] } print(f([3, 4])); print(f([5, 6]));
+6 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      6       6.0  (entry)
+  inlined f: 2 call site(s), 5 IR instructions
+set _a0_1 4
+op add _v0 1 _a0_1
+print _v0
+set _a1_1 6
+op add _v0 1 _a1_1
+print _v0
+
+// func gcd(a: number, b: number) -> number { if b == 0 then { a } else { gcd(b, a % b) } } print(gcd(48, 18)); print(gcd(17, 5));
+19 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     19      24.4  (entry)
+  inlined gcd: 2 call site(s), 5 IR instructions
+set _v0 48
+set _v1 18
+op mod _v0 _v0 _v1
+jump 7 notEqual _v0 0
+print _v1
+print 1
+end
+op mod _v1 _v1 _v0
+jump 2 notEqual _v1 0
+print _v0
+set _v0 17
+set _v1 5
+op mod _v0 _v0 _v1
+jump 16 notEqual _v0 0
+print _v1
+end
+op mod _v1 _v1 _v0
+jump 12 notEqual _v1 0
+print _v0
+
+// func count(n: number, acc: &mut number) { if n > 0 then { *acc += n; count(n - 1, acc); } } let mut t = 0; count(4, &mut t); print(t);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined count: 1 call site(s), 6 IR instructions
+print 10
+
+// func sum(a: &Array<number, 4>, i: number, s: number) -> number { if i >= 4 then { s } else { sum(a, i + 1, s + a[i]) } } let a = [1, 2, 3, 4]; print(sum(&a, 0, 0));
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined sum: 1 call site(s), 8 IR instructions
+print 10
+
+// func even(n: number) -> bool { if n == 0 then { true } else { odd(n - 1) } } func odd(n: number) -> bool { if n == 0 then { false } else { even(n - 1) } } print(even(6)); print(odd(3)); print(even(3));
+85 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     59      36.5  (entry)
+     13      39.0  even
+     13      37.5  odd
+set _ret1 25
+set _ret2 _ret1
+set _v2 0
+set _ret1 _ret2
+set _v1 1
+set _r0 1
+set @counter _ret1
+set _v2 0
+set _r0 0
+set @counter _ret2
+set _v1 1
+set _r0 1
+set @counter _ret1
+set _v2 0
+set _r0 0
+set @counter _ret2
+set _v1 1
+set _r0 1
+set @counter _ret1
+set _v2 0
+set _r0 0
+set @counter _ret2
+set _v1 1
+set _r0 1
+set @counter _ret1
+print _r0
+set _ret2 41
+set _v2 0
+set _ret1 _ret2
+set _v1 1
+set _r0 1
+set @counter _ret1
+set _v2 0
+set _r0 0
+set @counter _ret2
+set _v1 1
+set _r0 1
+set @counter _ret1
+set _v2 0
+set _r0 0
+set @counter _ret2
+print _r0
+set _ret1 57
+set _v1 0
+set _ret2 _ret1
+set _v2 0
+set _r0 0
+set @counter _ret2
+set _v1 1
+set _r0 1
+set @counter _ret1
+set _v2 0
+set _r0 0
+set @counter _ret2
+set _v1 1
+set _r0 1
+set @counter _ret1
+print _r0
+end
+jump 63 notEqual _v1 0
+set _v1 1
+set _r0 1
+set @counter _ret1
+op sub _v1 _v1 1
+set _v2 _v1
+set _ret2 _ret1
+jump 76 notEqual _v1 0
+set _v2 0
+set _r0 0
+set @counter _ret2
+set _r0 _v1
+set @counter _ret1
+jump 76 notEqual _v2 0
+set _v2 0
+set _r0 0
+set @counter _ret2
+op sub _v2 _v2 1
+set _v1 _v2
+set _ret1 _ret2
+jump 63 notEqual _v2 0
+set _v1 1
+set _r0 1
+set @counter _ret1
+set _r0 _v2
+set @counter _ret2
+
+// func depth(n: number) -> number { if n <= 0 then { 0 } else { 1 + depth(n - 1) } } print(depth(3)); print(depth(300));
+998 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+    931      83.0  (entry)
+     44            (declarations)
+     22      90.0  depth
+      1            (stop)
+  262 keyed names declared
+  stack keyed in content category block, 262 slots
+set _ret1 31
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+print _r0
+set _ret1 929
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+set _v1 201
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 935 always graphite-press multi-press
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+print _r0
+end
+jump 935 greaterThan _v1 0
+set _v1 0
+set _r0 0
+set @counter _ret1
+op sub _v1 _v1 1
+jump 953 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 946
+jump 935 greaterThan _v1 0
+set _v1 0
+set _r0 0
+set @counter _ret1
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _ret1 @this _t0
+op add _v1 1 _r0
+set _r0 _v1
+set @counter _ret1
+stop
+draw triangle silicon-smelter silicon-crucible kiln plastanium-compressor phase-weaver cryofluid-mixer
+draw triangle pyratite-mixer blast-mixer melter separator disassembler spore-press
+draw triangle pulverizer coal-centrifuge incinerator copper-wall copper-wall-large titanium-wall
+draw triangle titanium-wall-large plastanium-wall plastanium-wall-large thorium-wall thorium-wall-large phase-wall
+draw triangle phase-wall-large surge-wall surge-wall-large door door-large scrap-wall
+draw triangle scrap-wall-large scrap-wall-huge scrap-wall-gigantic mender mend-projector overdrive-projector
+draw triangle overdrive-dome force-projector shock-mine conveyor titanium-conveyor plastanium-conveyor
+draw triangle armored-conveyor junction bridge-conveyor phase-conveyor sorter inverted-sorter
+draw triangle router distributor overflow-gate underflow-gate mass-driver duct
+draw triangle duct-router duct-bridge mechanical-pump rotary-pump conduit pulse-conduit
+draw triangle plated-conduit liquid-router liquid-tank liquid-junction bridge-conduit phase-conduit
+draw triangle power-node power-node-large surge-tower diode battery battery-large
+draw triangle combustion-generator thermal-generator steam-generator differential-generator rtg-generator solar-panel
+draw triangle solar-panel-large thorium-reactor impact-reactor mechanical-drill pneumatic-drill laser-drill
+draw triangle blast-drill water-extractor cultivator oil-extractor core-shard core-foundation
+draw triangle core-nucleus vault container unloader duo scatter
+draw triangle scorch hail wave lancer arc parallax
+draw triangle swarmer salvo segment tsunami fuse ripple
+draw triangle cyclone foreshadow spectre meltdown command-center ground-factory
+draw triangle air-factory naval-factory additive-reconstructor multiplicative-reconstructor exponential-reconstructor tetrative-reconstructor
+draw triangle repair-point repair-turret payload-conveyor payload-router power-source power-void
+draw triangle item-source item-void liquid-source liquid-void payload-void payload-source
+draw triangle illuminator launch-pad interplanetary-accelerator message switch micro-processor
+draw triangle logic-processor hyper-processor memory-cell memory-bank logic-display large-logic-display
+draw triangle liquid-container deconstructor constructor thruster large-constructor payload-loader
+draw triangle payload-unloader silicon-arc-furnace cliff-crusher plasma-bore reinforced-liquid-junction breach
+draw triangle core-bastion turbine-condenser beam-node beam-tower build-tower impact-drill
+draw triangle carbide-crucible surge-conveyor duct-unloader surge-router reinforced-conduit reinforced-liquid-router
+draw triangle reinforced-liquid-container reinforced-liquid-tank reinforced-bridge-conduit core-citadel core-acropolis heat-reactor
+draw triangle impulse-pump reinforced-pump electrolyzer oxidation-chamber surge-smelter surge-crucible
+draw triangle overflow-duct large-plasma-bore cyanogen-synthesizer slag-centrifuge electric-heater slag-incinerator
+draw triangle phase-synthesizer sublimate reinforced-container reinforced-vault atmospheric-concentrator unit-cargo-loader
+draw triangle unit-cargo-unload-point chemical-combustion-chamber pyrolysis-generator regen-projector titan small-deconstructor
+draw triangle vent-condenser phase-heater heat-redirector tungsten-wall tungsten-wall-large tank-assembler
+draw triangle beryllium-wall beryllium-wall-large eruption-drill ship-assembler mech-assembler shield-projector
+draw triangle beam-link world-processor reinforced-payload-conveyor reinforced-payload-router disperse large-shield-projector
+draw triangle payload-mass-driver world-cell carbide-wall carbide-wall-large tank-fabricator mech-fabricator
+draw triangle ship-fabricator reinforced-surge-wall radar blast-door canvas armored-duct
+draw triangle unit-repair-tower diffuse prime-refabricator basic-assembler-module reinforced-surge-wall-large tank-refabricator
+draw triangle mech-refabricator ship-refabricator slag-heater afflict shielded-wall lustre
+draw triangle scathe smite underflow-duct malign shockwave-tower heat-source
+draw triangle flux-reactor neoplasia-reactor heat-router large-payload-mass-driver reinforced-message world-message
+draw triangle world-switch small-heat-redirector large-cliff-crusher advanced-launch-pad landing-pad tile-logic-display
+draw triangle large-canvas target-dummy 0 0 0 0
+
+// inline func sq(x: number) -> number { x * x } func twice(x: number) -> number { sq(x) + sq(x + 1) } print(twice(2)); print(twice(3)); print(twice(4));
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined sq: 2 call site(s), 2 IR instructions
+  inlined twice: 3 call site(s), 9 IR instructions
+print "132541"
+
+// func get(i: number) -> number { let a = [10, 20, 30]; a[i] } func rec(n: number) -> number { if n <= 0 then { 0 } else { get(n % 3) + rec(n - 1) } } print(rec(5));
+59 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     36     156.5  rec
+     13      11.5  (entry)
+      4       0.0  get
+      2            (declarations)
+      1            (stop)
+  12 keyed names declared
+  array a in a string: 3 constants
+  stack keyed in content category block, 12 slots
+jump 3 notEqual _decl 0
+jump 1 notEqual @blockCount 262
+set _decl 1
+set _v1 5
+set _ret2 14
+set _v2 2
+set _ret1 30
+read _v3 "\u000a\u0014\u001e" 2
+jump 56 strictEqual _v3 null
+set _r0 _v3
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret2
+print _r0
+end
+read _v3 "\u000a\u0014\u001e" _v3
+jump 56 strictEqual _v3 null
+set _r0 _v3
+set @counter _ret1
+jump 24 greaterThan _v1 0
+set _v1 0
+set _r0 0
+set @counter _ret2
+op mod _v2 _v1 3
+set _ret1 30
+read _v3 "\u000a\u0014\u001e" _v2
+jump 56 strictEqual _v3 null
+set _r0 _v3
+set @counter _ret1
+set _v2 _r0
+op sub _v1 _v1 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _r0 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret2 @this _t0
+op add _sp _sp 1
+set _ret2 45
+jump 24 greaterThan _v1 0
+set _v1 0
+set _r0 0
+set @counter _ret2
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _ret2 @this _t0
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _v2 @this _t0
+op add _v1 _v2 _r0
+set _r0 _v1
+set @counter _ret2
+stop
+draw triangle graphite-press multi-press silicon-smelter silicon-crucible kiln plastanium-compressor
+draw triangle phase-weaver cryofluid-mixer pyratite-mixer blast-mixer melter separator
+
+// func a(n: number) -> number { if n > 0 then { 1 + b(n - 1) } else { 0 } } func b(n: number) -> number { 2 + a(n) } print(a(4));
+159 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     67      40.0  (entry)
+     44            (declarations)
+     29      20.7  a
+     18      30.3  b
+      1            (stop)
+  262 keyed names declared
+  stack keyed in content category block, 262 slots
+set _ret1 65
+jump 114 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret2 89
+jump 114 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret2 @this _t0
+op add _sp _sp 1
+set _ret1 107
+jump 114 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret2 89
+jump 114 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret2 @this _t0
+op add _sp _sp 1
+set _ret1 107
+jump 114 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret2 89
+jump 114 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret2 @this _t0
+op add _sp _sp 1
+set _ret1 107
+jump 114 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v2 0
+set _ret2 89
+jump 114 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret2 @this _t0
+op add _sp _sp 1
+set _ret1 107
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+print _r0
+end
+jump 71 greaterThan _v1 0
+set _v1 0
+set _r0 0
+set @counter _ret1
+op sub _v1 _v1 1
+jump 114 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v2 _v1
+set _ret2 89
+jump 114 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret2 @this _t0
+op add _sp _sp 1
+set _ret1 107
+jump 71 greaterThan _v1 0
+set _v1 0
+set _r0 0
+set @counter _ret1
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _ret1 @this _t0
+op add _v1 1 _r0
+set _r0 _v1
+set @counter _ret1
+jump 114 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret2 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 107
+jump 71 greaterThan _v2 0
+set _v1 0
+set _r0 0
+set @counter _ret1
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _ret2 @this _t0
+op add _v2 2 _r0
+set _r0 _v2
+set @counter _ret2
+stop
+draw triangle graphite-press multi-press silicon-smelter silicon-crucible kiln plastanium-compressor
+draw triangle phase-weaver cryofluid-mixer pyratite-mixer blast-mixer melter separator
+draw triangle disassembler spore-press pulverizer coal-centrifuge incinerator copper-wall
+draw triangle copper-wall-large titanium-wall titanium-wall-large plastanium-wall plastanium-wall-large thorium-wall
+draw triangle thorium-wall-large phase-wall phase-wall-large surge-wall surge-wall-large door
+draw triangle door-large scrap-wall scrap-wall-large scrap-wall-huge scrap-wall-gigantic mender
+draw triangle mend-projector overdrive-projector overdrive-dome force-projector shock-mine conveyor
+draw triangle titanium-conveyor plastanium-conveyor armored-conveyor junction bridge-conveyor phase-conveyor
+draw triangle sorter inverted-sorter router distributor overflow-gate underflow-gate
+draw triangle mass-driver duct duct-router duct-bridge mechanical-pump rotary-pump
+draw triangle conduit pulse-conduit plated-conduit liquid-router liquid-tank liquid-junction
+draw triangle bridge-conduit phase-conduit power-node power-node-large surge-tower diode
+draw triangle battery battery-large combustion-generator thermal-generator steam-generator differential-generator
+draw triangle rtg-generator solar-panel solar-panel-large thorium-reactor impact-reactor mechanical-drill
+draw triangle pneumatic-drill laser-drill blast-drill water-extractor cultivator oil-extractor
+draw triangle core-shard core-foundation core-nucleus vault container unloader
+draw triangle duo scatter scorch hail wave lancer
+draw triangle arc parallax swarmer salvo segment tsunami
+draw triangle fuse ripple cyclone foreshadow spectre meltdown
+draw triangle command-center ground-factory air-factory naval-factory additive-reconstructor multiplicative-reconstructor
+draw triangle exponential-reconstructor tetrative-reconstructor repair-point repair-turret payload-conveyor payload-router
+draw triangle power-source power-void item-source item-void liquid-source liquid-void
+draw triangle payload-void payload-source illuminator launch-pad interplanetary-accelerator message
+draw triangle switch micro-processor logic-processor hyper-processor memory-cell memory-bank
+draw triangle logic-display large-logic-display liquid-container deconstructor constructor thruster
+draw triangle large-constructor payload-loader payload-unloader silicon-arc-furnace cliff-crusher plasma-bore
+draw triangle reinforced-liquid-junction breach core-bastion turbine-condenser beam-node beam-tower
+draw triangle build-tower impact-drill carbide-crucible surge-conveyor duct-unloader surge-router
+draw triangle reinforced-conduit reinforced-liquid-router reinforced-liquid-container reinforced-liquid-tank reinforced-bridge-conduit core-citadel
+draw triangle core-acropolis heat-reactor impulse-pump reinforced-pump electrolyzer oxidation-chamber
+draw triangle surge-smelter surge-crucible overflow-duct large-plasma-bore cyanogen-synthesizer slag-centrifuge
+draw triangle electric-heater slag-incinerator phase-synthesizer sublimate reinforced-container reinforced-vault
+draw triangle atmospheric-concentrator unit-cargo-loader unit-cargo-unload-point chemical-combustion-chamber pyrolysis-generator regen-projector
+draw triangle titan small-deconstructor vent-condenser phase-heater heat-redirector tungsten-wall
+draw triangle tungsten-wall-large tank-assembler beryllium-wall beryllium-wall-large eruption-drill ship-assembler
+draw triangle mech-assembler shield-projector beam-link world-processor reinforced-payload-conveyor reinforced-payload-router
+draw triangle disperse large-shield-projector payload-mass-driver world-cell carbide-wall carbide-wall-large
+draw triangle tank-fabricator mech-fabricator ship-fabricator reinforced-surge-wall radar blast-door
+draw triangle canvas armored-duct unit-repair-tower diffuse prime-refabricator basic-assembler-module
+draw triangle reinforced-surge-wall-large tank-refabricator mech-refabricator ship-refabricator slag-heater afflict
+draw triangle shielded-wall lustre scathe smite underflow-duct malign
+draw triangle shockwave-tower heat-source flux-reactor neoplasia-reactor heat-router large-payload-mass-driver
+draw triangle reinforced-message world-message world-switch small-heat-redirector large-cliff-crusher advanced-launch-pad
+draw triangle landing-pad tile-logic-display large-canvas target-dummy 0 0
+
+// func walk(n: number, m: number, limit: number) -> number { if n >= limit then { 0 } else { (walk(n + 1, m, limit) * 3 + n) % m } } print(walk(0, 1000, 8));
+189 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+    111      62.0  (entry)
+     44            (declarations)
+     33      75.0  walk
+      1            (stop)
+  262 keyed names declared
+  stack keyed in content category block, 262 slots
+set _ret1 109
+jump 144 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 0 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 131
+jump 144 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 131
+jump 144 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 2 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 131
+jump 144 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 3 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 131
+jump 144 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 4 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 131
+jump 144 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 5 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 131
+jump 144 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 6 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 131
+set _v4 8
+jump 144 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 7 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 131
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+set _v1 0
+set _r0 0
+set @counter _ret1
+print _r0
+end
+jump 115 lessThan _v1 8
+set _v1 0
+set _r0 0
+set @counter _ret1
+op add _v4 _v1 1
+jump 144 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v4
+set _ret1 131
+jump 115 lessThan _v4 8
+set _v1 0
+set _r0 0
+set @counter _ret1
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _ret1 @this _t0
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _v1 @this _t0
+op mul _v4 _r0 3
+op add _v1 _v4 _v1
+op mod _v1 _v1 1000
+set _r0 _v1
+set @counter _ret1
+stop
+draw triangle graphite-press multi-press silicon-smelter silicon-crucible kiln plastanium-compressor
+draw triangle phase-weaver cryofluid-mixer pyratite-mixer blast-mixer melter separator
+draw triangle disassembler spore-press pulverizer coal-centrifuge incinerator copper-wall
+draw triangle copper-wall-large titanium-wall titanium-wall-large plastanium-wall plastanium-wall-large thorium-wall
+draw triangle thorium-wall-large phase-wall phase-wall-large surge-wall surge-wall-large door
+draw triangle door-large scrap-wall scrap-wall-large scrap-wall-huge scrap-wall-gigantic mender
+draw triangle mend-projector overdrive-projector overdrive-dome force-projector shock-mine conveyor
+draw triangle titanium-conveyor plastanium-conveyor armored-conveyor junction bridge-conveyor phase-conveyor
+draw triangle sorter inverted-sorter router distributor overflow-gate underflow-gate
+draw triangle mass-driver duct duct-router duct-bridge mechanical-pump rotary-pump
+draw triangle conduit pulse-conduit plated-conduit liquid-router liquid-tank liquid-junction
+draw triangle bridge-conduit phase-conduit power-node power-node-large surge-tower diode
+draw triangle battery battery-large combustion-generator thermal-generator steam-generator differential-generator
+draw triangle rtg-generator solar-panel solar-panel-large thorium-reactor impact-reactor mechanical-drill
+draw triangle pneumatic-drill laser-drill blast-drill water-extractor cultivator oil-extractor
+draw triangle core-shard core-foundation core-nucleus vault container unloader
+draw triangle duo scatter scorch hail wave lancer
+draw triangle arc parallax swarmer salvo segment tsunami
+draw triangle fuse ripple cyclone foreshadow spectre meltdown
+draw triangle command-center ground-factory air-factory naval-factory additive-reconstructor multiplicative-reconstructor
+draw triangle exponential-reconstructor tetrative-reconstructor repair-point repair-turret payload-conveyor payload-router
+draw triangle power-source power-void item-source item-void liquid-source liquid-void
+draw triangle payload-void payload-source illuminator launch-pad interplanetary-accelerator message
+draw triangle switch micro-processor logic-processor hyper-processor memory-cell memory-bank
+draw triangle logic-display large-logic-display liquid-container deconstructor constructor thruster
+draw triangle large-constructor payload-loader payload-unloader silicon-arc-furnace cliff-crusher plasma-bore
+draw triangle reinforced-liquid-junction breach core-bastion turbine-condenser beam-node beam-tower
+draw triangle build-tower impact-drill carbide-crucible surge-conveyor duct-unloader surge-router
+draw triangle reinforced-conduit reinforced-liquid-router reinforced-liquid-container reinforced-liquid-tank reinforced-bridge-conduit core-citadel
+draw triangle core-acropolis heat-reactor impulse-pump reinforced-pump electrolyzer oxidation-chamber
+draw triangle surge-smelter surge-crucible overflow-duct large-plasma-bore cyanogen-synthesizer slag-centrifuge
+draw triangle electric-heater slag-incinerator phase-synthesizer sublimate reinforced-container reinforced-vault
+draw triangle atmospheric-concentrator unit-cargo-loader unit-cargo-unload-point chemical-combustion-chamber pyrolysis-generator regen-projector
+draw triangle titan small-deconstructor vent-condenser phase-heater heat-redirector tungsten-wall
+draw triangle tungsten-wall-large tank-assembler beryllium-wall beryllium-wall-large eruption-drill ship-assembler
+draw triangle mech-assembler shield-projector beam-link world-processor reinforced-payload-conveyor reinforced-payload-router
+draw triangle disperse large-shield-projector payload-mass-driver world-cell carbide-wall carbide-wall-large
+draw triangle tank-fabricator mech-fabricator ship-fabricator reinforced-surge-wall radar blast-door
+draw triangle canvas armored-duct unit-repair-tower diffuse prime-refabricator basic-assembler-module
+draw triangle reinforced-surge-wall-large tank-refabricator mech-refabricator ship-refabricator slag-heater afflict
+draw triangle shielded-wall lustre scathe smite underflow-duct malign
+draw triangle shockwave-tower heat-source flux-reactor neoplasia-reactor heat-router large-payload-mass-driver
+draw triangle reinforced-message world-message world-switch small-heat-redirector large-cliff-crusher advanced-launch-pad
+draw triangle landing-pad tile-logic-display large-canvas target-dummy 0 0
+
+// func f(k: number, m: number) -> number { if k <= 0 then { 1 } else { (g(m, k) * 2 + k) % m } } func g(m: number, k: number) -> number { (f(k - 1, m) + m) % 97 } print(f(6, 1000));
+229 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+    123      51.6  (entry)
+     44            (declarations)
+     40      36.5  f
+     21      35.1  g
+      1            (stop)
+  262 keyed names declared
+  stack keyed in content category block, 262 slots
+set _v2 1000
+set _ret1 121
+jump 184 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 6 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret2 150
+jump 184 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret2 @this _t0
+op add _sp _sp 1
+set _ret1 176
+jump 184 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 5 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret2 150
+jump 184 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret2 @this _t0
+op add _sp _sp 1
+set _ret1 176
+jump 184 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 4 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret2 150
+jump 184 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret2 @this _t0
+op add _sp _sp 1
+set _ret1 176
+jump 184 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 3 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret2 150
+jump 184 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret2 @this _t0
+op add _sp _sp 1
+set _ret1 176
+jump 184 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 2 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret2 150
+jump 184 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret2 @this _t0
+op add _sp _sp 1
+set _ret1 176
+jump 184 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v4 1000
+set _ret2 150
+set _v5 0
+jump 184 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret2 @this _t0
+op add _sp _sp 1
+set _ret1 176
+set _v1 1
+set _r0 1
+set @counter _ret1
+set _v1 1
+set _r0 1
+set @counter _ret1
+set _v1 1
+set _r0 1
+set @counter _ret1
+set _v1 1
+set _r0 1
+set @counter _ret1
+set _v1 1
+set _r0 1
+set @counter _ret1
+set _v1 1
+set _r0 1
+set @counter _ret1
+set _v1 1
+set _r0 1
+set @counter _ret1
+print _r0
+end
+jump 127 greaterThan _v1 0
+set _v1 1
+set _r0 1
+set @counter _ret1
+jump 184 greaterThan _sp 260
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v4 _v2
+set _ret2 150
+op sub _v5 _v1 1
+jump 184 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret2 @this _t0
+op add _sp _sp 1
+set _v1 _v5
+set _ret1 176
+jump 127 greaterThan _v5 0
+set _v1 1
+set _r0 1
+set @counter _ret1
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _ret1 @this _t0
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _v1 @this _t0
+op mul _v3 _r0 2
+op add _v1 _v3 _v1
+op mod _v1 _v1 _v2
+set _r0 _v1
+set @counter _ret1
+op sub _v5 _v5 1
+jump 184 greaterThan _sp 261
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret2 @this _t0
+op add _sp _sp 1
+set _v1 _v5
+set _v2 _v4
+set _ret1 176
+jump 127 greaterThan _v5 0
+set _v1 1
+set _r0 1
+set @counter _ret1
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _ret2 @this _t0
+op add _v5 _r0 _v4
+op mod _v5 _v5 97
+set _r0 _v5
+set @counter _ret2
+stop
+draw triangle graphite-press multi-press silicon-smelter silicon-crucible kiln plastanium-compressor
+draw triangle phase-weaver cryofluid-mixer pyratite-mixer blast-mixer melter separator
+draw triangle disassembler spore-press pulverizer coal-centrifuge incinerator copper-wall
+draw triangle copper-wall-large titanium-wall titanium-wall-large plastanium-wall plastanium-wall-large thorium-wall
+draw triangle thorium-wall-large phase-wall phase-wall-large surge-wall surge-wall-large door
+draw triangle door-large scrap-wall scrap-wall-large scrap-wall-huge scrap-wall-gigantic mender
+draw triangle mend-projector overdrive-projector overdrive-dome force-projector shock-mine conveyor
+draw triangle titanium-conveyor plastanium-conveyor armored-conveyor junction bridge-conveyor phase-conveyor
+draw triangle sorter inverted-sorter router distributor overflow-gate underflow-gate
+draw triangle mass-driver duct duct-router duct-bridge mechanical-pump rotary-pump
+draw triangle conduit pulse-conduit plated-conduit liquid-router liquid-tank liquid-junction
+draw triangle bridge-conduit phase-conduit power-node power-node-large surge-tower diode
+draw triangle battery battery-large combustion-generator thermal-generator steam-generator differential-generator
+draw triangle rtg-generator solar-panel solar-panel-large thorium-reactor impact-reactor mechanical-drill
+draw triangle pneumatic-drill laser-drill blast-drill water-extractor cultivator oil-extractor
+draw triangle core-shard core-foundation core-nucleus vault container unloader
+draw triangle duo scatter scorch hail wave lancer
+draw triangle arc parallax swarmer salvo segment tsunami
+draw triangle fuse ripple cyclone foreshadow spectre meltdown
+draw triangle command-center ground-factory air-factory naval-factory additive-reconstructor multiplicative-reconstructor
+draw triangle exponential-reconstructor tetrative-reconstructor repair-point repair-turret payload-conveyor payload-router
+draw triangle power-source power-void item-source item-void liquid-source liquid-void
+draw triangle payload-void payload-source illuminator launch-pad interplanetary-accelerator message
+draw triangle switch micro-processor logic-processor hyper-processor memory-cell memory-bank
+draw triangle logic-display large-logic-display liquid-container deconstructor constructor thruster
+draw triangle large-constructor payload-loader payload-unloader silicon-arc-furnace cliff-crusher plasma-bore
+draw triangle reinforced-liquid-junction breach core-bastion turbine-condenser beam-node beam-tower
+draw triangle build-tower impact-drill carbide-crucible surge-conveyor duct-unloader surge-router
+draw triangle reinforced-conduit reinforced-liquid-router reinforced-liquid-container reinforced-liquid-tank reinforced-bridge-conduit core-citadel
+draw triangle core-acropolis heat-reactor impulse-pump reinforced-pump electrolyzer oxidation-chamber
+draw triangle surge-smelter surge-crucible overflow-duct large-plasma-bore cyanogen-synthesizer slag-centrifuge
+draw triangle electric-heater slag-incinerator phase-synthesizer sublimate reinforced-container reinforced-vault
+draw triangle atmospheric-concentrator unit-cargo-loader unit-cargo-unload-point chemical-combustion-chamber pyrolysis-generator regen-projector
+draw triangle titan small-deconstructor vent-condenser phase-heater heat-redirector tungsten-wall
+draw triangle tungsten-wall-large tank-assembler beryllium-wall beryllium-wall-large eruption-drill ship-assembler
+draw triangle mech-assembler shield-projector beam-link world-processor reinforced-payload-conveyor reinforced-payload-router
+draw triangle disperse large-shield-projector payload-mass-driver world-cell carbide-wall carbide-wall-large
+draw triangle tank-fabricator mech-fabricator ship-fabricator reinforced-surge-wall radar blast-door
+draw triangle canvas armored-duct unit-repair-tower diffuse prime-refabricator basic-assembler-module
+draw triangle reinforced-surge-wall-large tank-refabricator mech-refabricator ship-refabricator slag-heater afflict
+draw triangle shielded-wall lustre scathe smite underflow-duct malign
+draw triangle shockwave-tower heat-source flux-reactor neoplasia-reactor heat-router large-payload-mass-driver
+draw triangle reinforced-message world-message world-switch small-heat-redirector large-cliff-crusher advanced-launch-pad
+draw triangle landing-pad tile-logic-display large-canvas target-dummy 0 0
+
+// func h(a: number, b: number, n: number) -> number { if n <= 0 then { a * 10 + b } else { h(b, a, n - 1) * 100 + a * 10 + b } } print(h(1, 2, 3));
+91 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     65     195.0  h
+     24      12.0  (entry)
+      2            (declarations)
+  12 keyed names declared
+  stack keyed in content category block, 12 slots
+set _ret1 22
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 2 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 2
+set _v2 1
+set _ret1 67
+set _v3 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write 2 @this _t0
+op add _sp _sp 1
+jump 48 always graphite-press multi-press
+print _r0
+end
+jump 85 lessThanEq _v3 0
+op sub _v3 _v3 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v2 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _t0 _v1
+set _v1 _v2
+set _v2 _t0
+set _ret1 67
+jump 85 lessThanEq _v3 0
+op sub _v3 _v3 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v2 @this _t0
+op add _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _t0 _v1
+set _v1 _v2
+set _v2 _t0
+set _ret1 67
+jump 85 lessThanEq _v3 0
+op sub _v3 _v3 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+jump 48 always silicon-smelter silicon-crucible
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _ret1 @this _t0
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _v2 @this _t0
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _v1 @this _t0
+op mul _v3 _r0 100
+op mul _v1 _v1 10
+op add _v1 _v3 _v1
+op add _v1 _v1 _v2
+set _r0 _v1
+set @counter _ret1
+op mul _v1 _v1 10
+op add _v1 _v1 _v2
+set _r0 _v1
+set @counter _ret1
+draw triangle kiln plastanium-compressor phase-weaver cryofluid-mixer pyratite-mixer blast-mixer
+draw triangle melter separator 0 0 0 0
+
+// func f(n: number, acc: &mut number, m: &number) { if n > 0 then { *acc = (*acc * 3 + n) % *m; f(n - 1, acc, m); *acc += *m % 7; } } let mut t = 1; let m = 1000; f(5, &mut t, &m); print(t);
+472 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+    453       8.3  (entry)
+     19      97.9  f
+  6 keyed names declared
+  stack keyed in content category block, 6 slots
+set _ret1 451
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _v2 790
+set _v1 0
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 790
+set @counter _ret1
+set _v2 370
+set _v1 -1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 370
+set @counter _ret1
+set _v2 109
+set _v1 -2
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 109
+set @counter _ret1
+set _v2 325
+set _v1 -3
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 325
+set @counter _ret1
+set _v2 972
+set _v1 -4
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 972
+set @counter _ret1
+set _v2 912
+set _v1 -5
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 912
+set @counter _ret1
+set _v2 731
+set _v1 -6
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 731
+set @counter _ret1
+set _v2 187
+set _v1 -7
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 187
+set @counter _ret1
+set _v2 554
+set _v1 -8
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 554
+set @counter _ret1
+set _v2 654
+set _v1 -9
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 654
+set @counter _ret1
+set _v2 953
+set _v1 -10
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 953
+set @counter _ret1
+set _v2 849
+set _v1 -11
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 849
+set @counter _ret1
+set _v2 536
+set _v1 -12
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 536
+set @counter _ret1
+set _v2 596
+set _v1 -13
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 596
+set @counter _ret1
+set _v2 775
+set _v1 -14
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 775
+set @counter _ret1
+set _v2 311
+set _v1 -15
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 311
+set @counter _ret1
+set _v2 918
+set _v1 -16
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 918
+set @counter _ret1
+set _v2 738
+set _v1 -17
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 738
+set @counter _ret1
+set _v2 197
+set _v1 -18
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 197
+set @counter _ret1
+set _v2 573
+set _v1 -19
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 573
+set @counter _ret1
+set _v2 700
+set _v1 -20
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 700
+set @counter _ret1
+set _v2 80
+set _v1 -21
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 80
+set @counter _ret1
+set _v2 219
+set _v1 -22
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 219
+set @counter _ret1
+set _v2 635
+set _v1 -23
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 635
+set @counter _ret1
+set _v2 882
+set _v1 -24
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 882
+set @counter _ret1
+set _v2 622
+set _v1 -25
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 622
+set @counter _ret1
+set _v2 841
+set _v1 -26
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 841
+set @counter _ret1
+set _v2 497
+set _v1 -27
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 497
+set @counter _ret1
+set _v2 464
+set _v1 -28
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 464
+set @counter _ret1
+set _v2 364
+set _v1 -29
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 364
+set @counter _ret1
+set _v2 63
+set _v1 -30
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 63
+set @counter _ret1
+set _v2 159
+set _v1 -31
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 159
+set @counter _ret1
+set _v2 446
+set _v1 -32
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 446
+set @counter _ret1
+set _v2 306
+set _v1 -33
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 306
+set @counter _ret1
+set _v2 885
+set _v1 -34
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 885
+set @counter _ret1
+set _v2 621
+set _v1 -35
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 621
+set @counter _ret1
+set _v2 828
+set _v1 -36
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 828
+set @counter _ret1
+set _v2 448
+set _v1 -37
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 448
+set @counter _ret1
+set _v2 307
+set _v1 -38
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 307
+set @counter _ret1
+set _v2 883
+set _v1 -39
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 883
+set @counter _ret1
+set _v2 610
+set _v1 -40
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 610
+set @counter _ret1
+set _v2 790
+set _v1 -41
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 790
+set @counter _ret1
+set _v2 329
+set _v1 -42
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 329
+set @counter _ret1
+set _v2 945
+set _v1 -43
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 945
+set @counter _ret1
+set _v2 792
+set _v1 -44
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 792
+set @counter _ret1
+set _v2 332
+set _v1 -45
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+set _r0 332
+set @counter _ret1
+set _v2 951
+set _v1 -46
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+jump 470 always graphite-press multi-press
+set _v2 807
+set _v1 -47
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+jump 453 always silicon-smelter silicon-crucible
+print _r0
+end
+jump 470 lessThanEq _v1 0
+op mul _v2 _v2 3
+op add _v2 _v2 _v1
+op mod _v2 _v2 1000
+op sub _v1 _v1 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 464
+jump 453 always kiln plastanium-compressor
+set _v1 _r0
+op sub _sp _sp 1
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+read _ret1 @this _t0
+op add _v2 _r0 6
+set _r0 _v2
+set @counter _ret1
+
+// func walk(n: number) -> number { let mut a = [n, n * 2, n * 3]; if n <= 0 then { 0 } else { let r = walk(n - 1); a[n % 3] += r; a[0] + a[1] + a[2] } } print(walk(4));
+91 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     76     357.5  walk
+     11       9.5  (entry)
+      4            (declarations)
+  content category block for keyed arrays
+  28 keyed names declared
+  stack keyed in content category unit, 25 slots
+set _v1 4
+set _ret1 9
+set graphite-press 4
+set multi-press 8
+set silicon-smelter 12
+jump 20 always dagger mace
+set _v1 0
+set _r0 0
+set @counter _ret1
+print _r0
+end
+op mul _v2 _v1 2
+op mul _v3 _v1 3
+set graphite-press _v1
+set multi-press _v2
+set silicon-smelter _v3
+jump 20 greaterThan _v1 0
+set _v1 0
+set _r0 0
+set @counter _ret1
+op sub _v2 _v1 1
+lookup unit _t0 _sp
+sensor _t0 _t0 @name
+write _v1 @this _t0
+op add _sp _sp 1
+set _t1 graphite-press
+lookup unit _t0 _sp
+sensor _t0 _t0 @name
+write _t1 @this _t0
+op add _sp _sp 1
+set _t2 multi-press
+lookup unit _t0 _sp
+sensor _t0 _t0 @name
+write _t2 @this _t0
+op add _sp _sp 1
+set _t3 silicon-smelter
+lookup unit _t0 _sp
+sensor _t0 _t0 @name
+write _t3 @this _t0
+op add _sp _sp 1
+lookup unit _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _v1 _v2
+set _ret1 55
+op mul _v2 _v2 2
+op mul _v3 _v1 3
+set graphite-press _v1
+set multi-press _v2
+set silicon-smelter _v3
+jump 20 greaterThan _v1 0
+set _v1 0
+set _r0 0
+set @counter _ret1
+op sub _sp _sp 1
+lookup unit _t0 _sp
+sensor _t0 _t0 @name
+read _ret1 @this _t0
+op sub _sp _sp 1
+lookup unit _t0 _sp
+sensor _t0 _t0 @name
+read silicon-smelter @this _t0
+op sub _sp _sp 1
+lookup unit _t0 _sp
+sensor _t0 _t0 @name
+read multi-press @this _t0
+op sub _sp _sp 1
+lookup unit _t0 _sp
+sensor _t0 _t0 @name
+read _t1 @this _t0
+set graphite-press _t1
+op sub _sp _sp 1
+lookup unit _t0 _sp
+sensor _t0 _t0 @name
+read _v1 @this _t0
+op mod _v1 _v1 3
+lookup block _v1 _v1
+sensor _v1 _v1 @name
+read _v3 @this _v1
+op add _v2 _v3 _r0
+write _v2 @this _v1
+op add _v1 graphite-press multi-press
+set _v2 silicon-smelter
+op add _v1 _v1 _v2
+set _r0 _v1
+set @counter _ret1
+draw triangle fortress scepter reign nova pulsar quasar
+draw triangle vela corvus crawler atrax spiroct arkyid
+draw triangle toxopid flare horizon zenith antumbra eclipse
+draw triangle mono poly mega quad oct 0
+
+// let i = @tick; let mut m = [[1, 2], [3, 4], [5, 6]]; m[i + 1] = [7, 8]; print(m[2][0] + m[i][1]); m[i - 1] = [9, i]; print(m[0][1] + m[0][0]);
+54 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     49      49.0  (entry)
+      1            (stop)
+  content category block for keyed arrays
+  content category item for keyed arrays
+  content category unit for keyed arrays
+  10 keyed names declared
+jump 4 notEqual _decl 0
+set dagger 7
+set mace 8
+set _decl 1
+set _v0 @tick
+set graphite-press 1
+set multi-press 2
+set silicon-smelter 3
+set silicon-crucible 4
+set kiln 5
+set plastanium-compressor 6
+op add _v1 _v0 1
+jump 53 lessThanEq _v1 -1
+jump 53 greaterThanEq _v1 3
+op or _t1 _v1 0
+op add _t0 0 _t1
+op mul _t0 _t0 2
+op add _t2 _t0 0
+lookup block _t2 _t2
+sensor _t2 _t2 @name
+op add _t3 _t0 1
+lookup block _t3 _t3
+sensor _t3 _t3 @name
+write dagger @this _t2
+write mace @this _t3
+set _v1 kiln
+jump 53 lessThanEq _v0 -1
+op or _v2 _v0 0
+op mul _v2 _v2 2
+op add _v2 _v2 1
+lookup block _v2 _v2
+sensor _v2 _v2 @name
+read _v2 @this _v2
+op add _v1 _v1 _v2
+print _v1
+set copper 9
+set lead _v0
+op sub _v0 _v0 1
+jump 53 lessThanEq _v0 -1
+op or _t1 _v0 0
+op add _t0 0 _t1
+op mul _t0 _t0 2
+op add _t2 _t0 0
+lookup block _t2 _t2
+sensor _t2 _t2 @name
+op add _t3 _t0 1
+lookup block _t3 _t3
+sensor _t3 _t3 @name
+write copper @this _t2
+write lead @this _t3
+op add _v0 multi-press graphite-press
+print _v0
+end
+stop
+
+// let i = @tick; let mut c = [[[0, 0], [0, 0]], [[0, 0], [0, 0]]]; c[i][i - 1] = [3, 4]; c[i - 1] = [[i, 2], [5, 6]]; print(c[1][0][1] + c[0][1][0] + c[0][0][0]);
+54 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     49      49.0  (entry)
+      1            (stop)
+  content category block for keyed arrays
+  content category unit for keyed arrays
+  10 keyed names declared
+jump 4 notEqual _decl 0
+set dagger 3
+set mace 4
+set _decl 1
+set _v0 @tick
+set graphite-press 0
+set multi-press 0
+set silicon-smelter 0
+set silicon-crucible 0
+set kiln 0
+set plastanium-compressor 0
+set phase-weaver 0
+set cryofluid-mixer 0
+op sub _v1 _v0 1
+jump 53 greaterThanEq _v0 2
+jump 53 lessThanEq _v1 -1
+op or _t1 _v0 0
+op add _t0 0 _t1
+op mul _t0 _t0 2
+op or _t2 _v1 0
+op add _t0 _t0 _t2
+op mul _t0 _t0 2
+op add _t3 _t0 0
+lookup block _t3 _t3
+sensor _t3 _t3 @name
+op add _t4 _t0 1
+lookup block _t4 _t4
+sensor _t4 _t4 @name
+write dagger @this _t3
+write mace @this _t4
+op or _v1 _v1 0
+op mul _v2 _v1 2
+op mul _v1 _v1 4
+lookup block _v3 _v1
+sensor _v3 _v3 @name
+write _v0 @this _v3
+op add _v0 _v1 1
+lookup block _v0 _v0
+sensor _v0 _v0 @name
+write 2 @this _v0
+op add _v0 _v2 1
+op mul _v0 _v0 2
+lookup block _v1 _v0
+sensor _v1 _v1 @name
+write 5 @this _v1
+op add _v0 _v0 1
+lookup block _v0 _v0
+sensor _v0 _v0 @name
+write 6 @this _v0
+op add _v0 plastanium-compressor silicon-smelter
+op add _v0 _v0 graphite-press
+print _v0
+end
+stop
+
+// let t = @tick; let mut s = 0; for k in 0..4 do { let y = if t > k then { 5 } else { 7 }; s += y; } print(s);
+32 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     32       9.9  (entry)
+set _v0 @tick
+jump 10 greaterThan _v0 0
+set _v1 7
+jump 18 greaterThan _v0 1
+set _v1 14
+jump 25 greaterThan _v0 2
+set _v1 21
+jump 30 greaterThan _v0 3
+print 28
+end
+set _v1 5
+jump 18 greaterThan _v0 1
+set _v1 12
+jump 25 greaterThan _v0 2
+set _v1 19
+jump 30 greaterThan _v0 3
+print 26
+end
+op add _v1 _v1 5
+jump 25 greaterThan _v0 2
+op add _v1 _v1 7
+jump 30 greaterThan _v0 3
+op add _v0 _v1 7
+print _v0
+end
+op add _v1 _v1 5
+jump 30 greaterThan _v0 3
+op add _v0 _v1 7
+print _v0
+end
+op add _v0 _v1 5
+print _v0
+
+// func f(i: number) { let mut g = [[1, 2], [3, 4]]; g[i] = [5, 6]; print(1); } f(7);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1            (stop)
+      0       0.0  (entry)
+  inlined f: 1 call site(s), 7 IR instructions
+stop
+
+// func f(i: number) { let mut g = [[1, 2], [3, 4]]; g[i] = [5, 6]; } f(9); print(2);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1            (stop)
+      0       0.0  (entry)
+  inlined f: 1 call site(s), 6 IR instructions
+stop
+
+// func f() -> number { let mut i = 0; while i < 10 do { print(i * 3); i += 1; } i } print(f());
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined f: 1 call site(s), 7 IR instructions
+print "036912151821242710"
+
+// func f(c: bool) -> number { let mut i = 0; while i < 10 do { print(i * 3); i += 1; if c then { return i; } } 0 } print(f(true)); print(f(false));
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  inlined f: 2 call site(s), 8 IR instructions
+print "0103691215182124270"
+
