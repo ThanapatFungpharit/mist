@@ -34,7 +34,9 @@ def main() -> None:
     dumps = [
         (OUT / f"{stage}.{who}").read_text().rstrip("\n").split("\n") for who in ("python", "rust")
     ]
-    assert len(corpus) == len(dumps[0]) == len(dumps[1]), [len(d) for d in dumps]
+    # Python's may still be going: what it has is compared.
+    done = min(map(len, dumps))
+    corpus, dumps = corpus[:done], [d[:done] for d in dumps]
     different = [
         (source, *map(json.loads, pair))
         for source, *pair in zip(corpus, *dumps, strict=True)

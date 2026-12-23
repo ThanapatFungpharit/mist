@@ -1,0 +1,20 @@
+[package]
+name = "mist-bench"
+description = "Measures the MLOG that Mist generates."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+clap.workspace = true
+mist.workspace = true
+mist-vm.workspace = true
+rayon.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true

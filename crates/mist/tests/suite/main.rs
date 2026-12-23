@@ -1,19 +1,27 @@
 //! The compiler's tests, in one binary: it links once.
 
 mod behavior;
+mod bounds;
 mod calls;
 mod chains;
 mod checker;
+mod codegen;
 mod docs;
+mod examples;
 mod flow;
 mod frequency;
+mod game;
 mod ir;
 mod lexer;
 mod opt;
 mod parser;
+mod reads;
+mod remote;
+mod speed;
 mod storage;
 #[path = "../../src/testing.rs"]
 mod testing;
+mod world;
 
 use std::fmt::Debug;
 

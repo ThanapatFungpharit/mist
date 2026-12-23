@@ -45,8 +45,8 @@ mod interval;
 use rustc_hash::FxHashMap;
 
 pub use self::integral::integral_values;
-use self::interval::{Inverse, constant_range, derived, meet, narrow, rand_range, reads};
-pub use self::interval::{apply, mirrored};
+use self::interval::{Inverse, derived, meet, narrow, rand_range, reads};
+pub use self::interval::{apply, constant_range, mirrored};
 use super::dominators::{Dominators, loops};
 use crate::bits::BitSet;
 use crate::ir::*;

@@ -184,6 +184,8 @@ pub struct Emulator {
     /// The instructions run so far: the dynamic instruction count (DOCS
     /// §8.1).
     pub executed: u64,
+    /// How often each line ran.
+    pub counts: Vec<u64>,
     /// Ticks run by [`run_linked`].
     pub ticks: u64,
     /// The next line. A `set` may leave a fraction, as in game.
@@ -274,6 +276,7 @@ impl Emulator {
             variables: FxHashMap::default(),
             printed: Vec::new(),
             executed: 0,
+            counts: Vec::new(),
             ticks: 0,
             counter: 0.0,
             flushed: 0,
@@ -299,6 +302,7 @@ impl Emulator {
         for line in lines.iter() {
             emulator.exists.extend(operands(&line.tokens));
         }
+        emulator.counts = vec![0; lines.len()];
         emulator.lines = lines;
         emulator
     }
@@ -445,6 +449,7 @@ impl Emulator {
         let at = self.counter as usize;
         self.counter += 1.0;
         self.executed += 1;
+        self.counts[at] += 1;
         self.execute(&lines[at], at)
     }
 

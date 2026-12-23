@@ -9,8 +9,8 @@ use mist::ir::*;
 use mist::storage::{Options, StorageError, Strategy, select_storage};
 use mist_vm::{Ending, Outcome, interpret, interpreter};
 
-use crate::storage::variables;
 use crate::{assert_has, assert_lacks, behavior, count, lowered, optimized, print_of, run};
+use mist_vm::check::variables;
 
 const FIB: &str = "func fib(n: number) -> number { if n < 2 then { n } else \
      { fib(n - 1) + fib(n - 2) } } print(fib(10));";

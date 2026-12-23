@@ -554,4 +554,35 @@ mod tests {
             assert_eq!(solve_linear(&sparse, &outside), dense(&inner, &outside));
         }
     }
+
+    /// Whatever the shape of the graph (code generation redirects edges), each
+    /// node runs as often as the flow into it.
+    #[test]
+    fn the_solution_conserves_flow_on_any_graph() {
+        let mut random = Random::new(11);
+        for _ in 0..400 {
+            let size = 1 + random.below(20);
+            let mut chances = vec![Vec::new(); size];
+            // The last node leaves, and any other may get there.
+            for (n, row) in chances.iter_mut().enumerate().take(size - 1) {
+                let (share, to) = (0.9 * random.share(), random.below(size));
+                row.push((n + 1, 1.0 - share));
+                if to != n + 1 {
+                    row.push((to, share));
+                }
+            }
+            let order: Vec<usize> = (0..size).collect();
+            let runs = solve(&order, &chances, 0, 2.0);
+            let mut inflow = vec![0.0; size];
+            inflow[0] = 2.0;
+            for (row, runs) in chances.iter().zip(&runs) {
+                for (to, share) in row {
+                    inflow[*to] += runs * share;
+                }
+            }
+            for (runs, inflow) in runs.iter().zip(&inflow) {
+                assert!((runs - inflow).abs() <= 1e-6 * inflow.max(1.0));
+            }
+        }
+    }
 }

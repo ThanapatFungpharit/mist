@@ -8,8 +8,10 @@
 //! threading that computes every fact again after each edge it moves.
 
 use super::*;
+use crate::analysis::dominators::Dominators;
 use crate::bits::BitSet;
 use crate::intern::Name;
+use crate::mlog::Cmp;
 use crate::testing::Random;
 
 const SEEDS: std::ops::Range<u64> = 0..400;

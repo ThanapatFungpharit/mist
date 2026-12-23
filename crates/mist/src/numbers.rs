@@ -198,6 +198,11 @@ pub fn short_text(x: f64) -> String {
     }
 }
 
+/// Whether two estimates are the same but for rounding.
+pub fn is_close(a: f64, b: f64) -> bool {
+    (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0)
+}
+
 /// `x` rounded to `places` decimal places, exactly halfway going to even.
 pub fn round_to(x: f64, places: usize) -> f64 {
     if x.is_finite() {

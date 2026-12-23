@@ -11,6 +11,7 @@ use mist::analysis::names::name_values;
 use mist::calls::placement::{Estimator, numbered};
 use mist::calls::remote::{call_remotely, helper, offloadable};
 use mist::calls::{movable, plan_calls, prepare_calls, schedule};
+use mist::codegen::{self, CodegenError, Output, generate_any};
 use mist::intern::Name;
 use mist::ir::{self, Arrays, Layout, Program};
 use mist::mlog::Value as MlogValue;
@@ -482,6 +483,130 @@ fn prepare_stage(source: &str) -> Value {
     summed(out)
 }
 
+/// Everything code generation gives, or the error.
+fn generated(output: Result<Output, CodegenError>) -> String {
+    use mist::numbers::float_text;
+    match output {
+        Err(e) => format!("error {e}"),
+        Ok(o) => {
+            let flags = [o.restarts_at_zero, o.is_selectable].map(u8::from);
+            let (report, warnings) = (o.report(), o.warnings.join("\n"));
+            let estimate = float_text(o.estimate);
+            let flags = joined(flags);
+            format!("{}{report}\n{warnings}\n{estimate} {flags}\n", o.text)
+        }
+    }
+}
+
+/// MLOG for the program with several storage configurations.
+fn generate_with(source: &str, duplicate: bool) -> Value {
+    let Some(program) = optimized(source) else {
+        return Value::Null;
+    };
+    let with = |memory: &[&'static str], prefer| Options {
+        memory: memory.iter().map(|b| Name::new(*b)).collect(),
+        prefer,
+        ..Options::default()
+    };
+    let packed = Options {
+        pack: true,
+        ..with(&["bank1"], None)
+    };
+    let tables = |prefer| Options {
+        tables: Some(Tables::Both),
+        ..with(&[], Some(prefer))
+    };
+    let plain = Options {
+        memory_keeps_object: false,
+        ..with(&["cell1"], None)
+    };
+    let spanned = with(&["cell1", "cell2", "cell3"], Some(Strategy::Spanned));
+    let split = Options {
+        split: 700,
+        ..with(&[], None)
+    };
+    let configs = [
+        (with(&[], None), false, None),
+        (
+            with(&["cell1", "bank1"], Some(Strategy::Memory)),
+            true,
+            None,
+        ),
+        (with(&[], Some(Strategy::Keyed)), true, None),
+        (with(&[], Some(Strategy::Keyed)), false, Some(0)),
+        (packed, true, Some(150)),
+        (tables(Strategy::Table), true, None),
+        (tables(Strategy::Hybrid), false, Some(1000)),
+        (plain, true, None),
+        (spanned, true, Some(0)),
+        (split, true, Some(500)),
+    ];
+    let texts = configs.iter().map(|(options, declare_unreached, budget)| {
+        let mut p = program.clone();
+        if let Some(budget) = budget {
+            prepare_calls(&mut p, true, *budget);
+        }
+        schedule(&mut p, &FxHashSet::default());
+        let stack = (options.memory.len() == 1).then(|| Name::new("bank2"));
+        let planned = select_storage(&mut p, options).and_then(|()| plan_calls(&mut p, stack));
+        if let Err(e) = planned {
+            return format!("error {e}");
+        }
+        let how = codegen::Options {
+            declare_unreached: *declare_unreached,
+            duplicate,
+        };
+        generated(generate_any(&p, how))
+    });
+    summed(texts.collect())
+}
+
+fn draft_stage(source: &str) -> Value {
+    generate_with(source, false)
+}
+
+fn generate_stage(source: &str) -> Value {
+    generate_with(source, true)
+}
+
+/// The whole compiler, with several options.
+fn compile_stage(source: &str) -> Value {
+    use mist::{CompileError, Options, compile};
+    let with = |memory: &[&'static str], stack: Option<&'static str>| Options {
+        memory: memory.iter().map(|b| Name::new(*b)).collect(),
+        stack: stack.map(Name::new),
+        ..Options::default()
+    };
+    let configs = [
+        with(&[], None),
+        Options {
+            is_unsafe: true,
+            declare_unreached: false,
+            ..with(&["cell1", "bank1"], Some("bank2"))
+        },
+        Options {
+            speed: false,
+            ..with(&["cell1"], None)
+        },
+    ];
+    let texts = configs
+        .iter()
+        .map(|options| match compile(source, options) {
+            Err(CompileError::Syntax(e)) => format!("error {}", e.message),
+            Err(e) => format!("error {e}"),
+            Ok(mut output) => {
+                let helpers = std::mem::take(&mut output.helpers);
+                let mut text = String::new();
+                for (h, own) in helpers {
+                    text += &format!("# {}: {}\n{}", h.name, h.kind, generated(Ok(own)));
+                }
+                text += &generated(Ok(output));
+                text
+            }
+        });
+    summed(texts.collect())
+}
+
 /// Which functions helpers run, the ticks, and the programs.
 fn helpers_stage(source: &str) -> Value {
     use mist::numbers::float_text;
@@ -656,6 +781,9 @@ fn main() {
         "storage" => storage_stage,
         "prepare" => prepare_stage,
         "helpers" => helpers_stage,
+        "draft" => draft_stage,
+        "generate" => generate_stage,
+        "compile" => compile_stage,
         "numbers" => numbers_stage,
         "run" => run_stage,
         "emulate" => emulate_stage,
