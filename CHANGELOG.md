@@ -24,6 +24,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
   - `Unit`: `target` → `aim`, `target_unit` → `aim_unit`, `item_drop` → `drop_item`, `item_take` → `take_item`, `pay_drop` → `drop_payload`, `pay_take(true)` → `take_unit()`, `pay_take(false)` → `take_building()`, `flag` → `set_flag`.
   - Enums: `Target` → `UnitFilter`, `Group` → `BlockGroup`. `radar`'s `Sort` and order are one `Pick`: `Sort::Distance, 1` → `Pick::Nearest`. The order can no longer be computed at run time (MINDUSTRY.md W4).
 - **Breaking:** `u.locate(group, enemy)` is renamed `u.locate_building` and returns a `Spot` (`found`, `x`, `y`, `building`) instead of a `Building`, so it finds buildings at any distance. `building` is the building itself, or `null` for another team's that is far from the unit (MINDUSTRY.md §2.2).
+- The estimate of how often lines run, which chooses among programs, guesses what values are likely to be: it is off by a factor of 2.4 on average, from 8.5. Most programs run as many instructions as before; `examples/08_primes.mist` runs 3.5% fewer (CODEGEN.md G11).
 
 ### Fixed
 

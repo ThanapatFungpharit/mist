@@ -1,6 +1,6 @@
 27 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     27       8.0  (entry)
+     27      11.6  (entry)
   inlined reach: 1 call site(s), 7 IR instructions
 ubind @poly
 set _v0 @unit

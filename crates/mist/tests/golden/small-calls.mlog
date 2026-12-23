@@ -1,6 +1,6 @@
 20 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     20     116.0  (entry)
+     20    2206.0  (entry)
   inlined clamp: 1 call site(s), 3 IR instructions
   inlined lerp: 1 call site(s), 5 IR instructions
 op mul _v0 @links 20

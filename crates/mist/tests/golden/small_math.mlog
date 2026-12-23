@@ -1,6 +1,6 @@
 12 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-      9      48.6  (entry)
+      9    9999.0  (entry)
       3            (declarations)
 jump 3 notEqual _decl 0
 jump 1 notEqual @blockCount 262

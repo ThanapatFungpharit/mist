@@ -1,6 +1,6 @@
 955 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    955     827.8  (entry)
+    955     750.0  (entry)
   content category block for keyed arrays
   200 keyed names declared
 set graphite-press 0

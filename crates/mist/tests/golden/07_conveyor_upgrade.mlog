@@ -1,998 +1,830 @@
-995 of 1000 instructions
+827 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    995   11268.0  (entry)
+    827   19048.6  (entry)
 ubind @poly
 jump 0 equal @unit null
 set _v1 10
 set _v2 10
 set _v3 0
 ucontrol within 10 10 10 _v3
-jump 388 equal _v3 1
+jump 292 equal _v3 1
 ucontrol approach 10 10 8
 set _v3 0
 ucontrol within 10 10 10 _v3
-jump 384 notEqual _v3 1
+jump 288 notEqual _v3 1
 set _v3 null
 ucontrol getBlock 10 10 _v4 _v3 _v5
 sensor _v4 _v3 @type
-jump 643 notEqual _v4 @conveyor
+jump 547 notEqual _v4 @conveyor
 sensor _v3 _v3 @rotation
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 10 @titanium-conveyor _v3 0
 wait 0.1
 set _v2 11
-set _v3 0
-ucontrol within 11 10 10 _v3
-jump 388 equal _v3 1
-ucontrol approach 11 10 8
-set _v3 0
-ucontrol within 11 10 10 _v3
-jump 384 notEqual _v3 1
+jump 285 always
 set _v3 null
-ucontrol getBlock 11 10 _v4 _v3 _v5
+ucontrol getBlock 10 _v1 _v4 _v3 _v5
 sensor _v4 _v3 @type
-jump 643 notEqual _v4 @conveyor
+jump 547 notEqual _v4 @conveyor
 sensor _v3 _v3 @rotation
 set _v4 null
-ucontrol getBlock 11 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 11 10 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 11 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 11 10 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 11 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 11 10 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 11 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 11 10 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 11 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 11 10 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 11 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 11 10 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 11 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 11 10 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 11 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 11 10 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 11 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 11 10 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 11 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 11 10 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 11 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 11 10 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 11 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 11 10 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 11 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 11 10 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 11 10 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 11 10 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 11 10 _v4 _v5 _v6
-jump 465 always
-jump 643 equal _v4 @titanium-conveyor
+ucontrol getBlock 10 _v1 _v4 _v5 _v6
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 10 _v1 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 10 _v1 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 10 _v1 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-jump 753 always
+jump 573 always
 ucontrol unbind
 end
 set _v3 0
 ucontrol within _v2 _v1 10 _v3
-jump 388 equal _v3 1
+jump 292 equal _v3 1
 ucontrol approach _v2 _v1 8
 set _v3 0
 ucontrol within _v2 _v1 10 _v3
-jump 384 notEqual _v3 1
+jump 288 notEqual _v3 1
 set _v3 null
 ucontrol getBlock _v2 _v1 _v4 _v3 _v5
 sensor _v4 _v3 @type
-jump 643 notEqual _v4 @conveyor
+jump 547 notEqual _v4 @conveyor
 sensor _v3 _v3 @rotation
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 op add _v2 _v2 1
-jump 381 lessThan _v2 30
+jump 285 lessThan _v2 30
 op add _v1 _v1 1
-jump 379 greaterThanEq _v1 30
+jump 283 greaterThanEq _v1 30
 set _v2 10
 set _v3 0
 ucontrol within 10 _v1 10 _v3
-jump 388 equal _v3 1
+jump 292 equal _v3 1
 ucontrol approach 10 _v1 8
 set _v3 0
 ucontrol within 10 _v1 10 _v3
-jump 384 notEqual _v3 1
+jump 288 notEqual _v3 1
 set _v3 null
 ucontrol getBlock 10 _v1 _v4 _v3 _v5
 sensor _v4 _v3 @type
-jump 643 notEqual _v4 @conveyor
+jump 547 notEqual _v4 @conveyor
 sensor _v3 _v3 @rotation
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build 10 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 set _v4 null
 ucontrol getBlock _v2 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
+jump 547 equal _v4 @titanium-conveyor
 ucontrol build _v2 _v1 @titanium-conveyor _v3 0
 wait 0.1
 op add _v2 _v2 1
-jump 381 lessThan _v2 30
+jump 285 lessThan _v2 30
 op add _v1 _v1 1
-jump 379 greaterThanEq _v1 30
+jump 283 greaterThanEq _v1 30
 set _v2 10
 set _v3 0
 ucontrol within 10 _v1 10 _v3
-jump 388 equal _v3 1
+jump 292 equal _v3 1
 ucontrol approach 10 _v1 8
 set _v3 0
 ucontrol within 10 _v1 10 _v3
-jump 384 notEqual _v3 1
-set _v3 null
-ucontrol getBlock 10 _v1 _v4 _v3 _v5
-sensor _v4 _v3 @type
-jump 643 notEqual _v4 @conveyor
-sensor _v3 _v3 @rotation
-set _v4 null
-ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 10 _v1 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 10 _v1 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 10 _v1 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 10 _v1 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 10 _v1 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 10 _v1 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 10 _v1 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 10 _v1 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 10 _v1 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 10 _v1 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 10 _v1 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 10 _v1 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 643 equal _v4 @titanium-conveyor
-ucontrol build 10 _v1 @titanium-conveyor _v3 0
-wait 0.1
-set _v4 null
-ucontrol getBlock 10 _v1 _v4 _v5 _v6
-jump 352 always
+jump 288 notEqual _v3 1
+jump 268 always

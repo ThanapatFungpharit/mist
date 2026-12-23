@@ -1,6 +1,6 @@
 64 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     64      79.0  (entry)
+     64      97.6  (entry)
   inlined classify: 1 call site(s), 7 IR instructions
 set _a0_0 0
 set _a0_1 0

@@ -137,7 +137,8 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [x] A branch over a `jump … always` turned around only once tail duplication is done, so the jump may still take a copy that folds (CODEGEN.md G10).
 - [x] Divisions of two constants folded on the MLOG lines when the quotient is an integer (CODEGEN.md G10).
 - [ ] A frequency estimate on the MLOG lines themselves: branch probabilities carried through the line rewrites (constant jumps, jump threading, unreachable and dead lines), so they keep the flow too, and a copy's fall-through known exactly (CODEGEN.md G11).
-- [ ] Better branch chances than even for branches that don't leave a loop: an oracle with exact trip counts gained nothing, so these, not trip counts, are what the estimate lacks (CODEGEN.md G11).
+- [x] Branch chances and loop laps from what values are likely to be, measured by `mist-bench estimate` (CODEGEN.md G11).
+- [ ] Loops whose inputs are all constants run while compiling, or unrolled by the laps they take, as in `lcm-range`: copied lines fold them only by luck (OPTIMIZE.md O12, CODEGEN.md G11).
 - [x] `select` for jumps that only choose what variables hold (CODEGEN.md G17).
 - [x] One `read @counter` for `match`es and `if` chains on enums, content, bands of `<`, negative cases and values with no proven range (CODEGEN.md G4).
 - [x] Helper processors: functions run on helper processors, started early and waited for late, checked by emulating the processors together (CALLS.md C7).

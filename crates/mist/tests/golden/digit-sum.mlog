@@ -1,6 +1,6 @@
 999 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    999     462.9  (entry)
+    999    8983.7  (entry)
 op mul _v0 @links 50
 set _v2 0
 jump 159 greaterThanEq 1 _v0

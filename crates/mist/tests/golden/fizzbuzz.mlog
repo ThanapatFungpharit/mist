@@ -1,6 +1,6 @@
 60 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     60      88.0  (entry)
+     60    1618.3  (entry)
 op mul _v0 @links 20
 set _v1 1
 set _v2 0
