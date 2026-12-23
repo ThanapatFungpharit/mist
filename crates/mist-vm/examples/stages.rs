@@ -154,6 +154,103 @@ fn ir_stage(source: &str) -> Value {
     json!(texts)
 }
 
+/// Each function after each pass, as its CRC-32, and the final IR. With SHOW,
+/// the text after that many passes.
+fn opt_stage(source: &str) -> Value {
+    let Ok((program, analysis)) = semantics::check_source(source) else {
+        return Value::Null;
+    };
+    if !analysis.is_ok() || source.chars().count() > 4 * LONG {
+        return Value::Null;
+    }
+    let show = std::env::var("SHOW").map_or(0, |n| n.parse().unwrap());
+    let results: Vec<Value> = [false, true]
+        .into_iter()
+        .map(|is_unsafe| {
+            let mut lowered = ir::lower(&program, &analysis, is_unsafe);
+            let mut trace = Vec::new();
+            mist::opt::optimize_with(&mut lowered, |name, f, arrays| {
+                let text = ir::printer::function(f, arrays);
+                trace.push(format!("{name} {:08x}", crc32(text.as_bytes())));
+                if trace.len() == show {
+                    trace[show - 1] = format!("{name} {text}");
+                }
+            });
+            ir::verify(&lowered).unwrap();
+            json!([trace, ir::printer::program(&lowered)])
+        })
+        .collect();
+    json!(results)
+}
+
+/// How often each block of the optimized program runs, and what copying loops
+/// and joins makes of it.
+fn loops_stage(source: &str) -> Value {
+    use mist::analysis::frequency::{Frequencies, solve};
+    use mist::numbers::float_text;
+    use mist::opt::{duplicate_joins, optimize, repeat_shifting, unroll};
+    let Ok((program, analysis)) = semantics::check_source(source) else {
+        return Value::Null;
+    };
+    if !analysis.is_ok() || source.chars().count() > LONG {
+        return Value::Null;
+    }
+    let mut lowered = ir::lower(&program, &analysis, false);
+    optimize(&mut lowered);
+    let frequencies = Frequencies::new(&lowered);
+    let calls: Vec<String> = (frequencies.calls.iter())
+        .map(|(name, x)| format!("{name} {}", float_text(*x)))
+        .collect();
+    let functions = [&lowered.main]
+        .into_iter()
+        .chain(lowered.functions.values());
+    let blocks: Vec<Value> = (functions.zip(frequencies.blocks.values()))
+        .map(|(f, found)| {
+            let nodes: Vec<usize> = f.order.iter().map(|b| b.index()).collect();
+            let chances: Vec<Vec<(usize, f64)>> = (found.chances.iter())
+                .map(|row| row.iter().map(|(b, p)| (b.index(), *p)).collect())
+                .collect();
+            let solved = solve(&nodes, &chances, nodes[0], 1.0);
+            let texts = |runs: &[f64]| -> Vec<String> {
+                nodes.iter().map(|b| float_text(runs[*b])).collect()
+            };
+            json!([texts(&found.runs), texts(&solved)])
+        })
+        .collect();
+    let mut out = vec![json!([calls, blocks])];
+    for budget in [60, 1000] {
+        let mut copied = lowered.clone();
+        for _ in 0..4 {
+            let added: Vec<[usize; 3]> = [&mut copied.main]
+                .into_iter()
+                .chain(copied.functions.values_mut())
+                .map(|f| {
+                    [
+                        unroll(f, budget),
+                        duplicate_joins(f, budget),
+                        repeat_shifting(f, budget),
+                    ]
+                })
+                .collect();
+            ir::verify(&copied).unwrap();
+            let text = ir::printer::program(&copied);
+            out.push(json!([added, format!("{:08x}", crc32(text.as_bytes()))]));
+            optimize(&mut copied);
+        }
+        out.push(json!(ir::printer::program(&copied)));
+    }
+    json!(out)
+}
+
+/// The checksum that Python's `zlib.crc32` gives.
+fn crc32(bytes: &[u8]) -> u32 {
+    !bytes.iter().fold(!0, |crc, byte| {
+        (0..8).fold(crc ^ u32::from(*byte), |crc, _| {
+            (crc >> 1) ^ (0xEDB8_8320 & (crc & 1).wrapping_neg())
+        })
+    })
+}
+
 /// What a program does, run unoptimized for at most 20,000 steps.
 fn run_stage(source: &str) -> Value {
     let Ok((program, analysis)) = semantics::check_source(source) else {
@@ -263,12 +360,15 @@ fn main() {
         "syntax" => syntax_stage,
         "semantics" => semantics_stage,
         "ir" => ir_stage,
+        "opt" => opt_stage,
+        "loops" => loops_stage,
         "numbers" => numbers_stage,
         "run" => run_stage,
         "emulate" => emulate_stage,
         other => panic!("no stage {other}"),
     };
     std::panic::set_hook(Box::new(|_| {})); // reported as "crash"
-    let lines: Vec<String> = corpus.par_iter().map(|s| stage(s).to_string()).collect();
+    let run = |s: &String| catch_unwind(|| stage(s)).unwrap_or_else(|_| json!("crash"));
+    let lines: Vec<String> = corpus.par_iter().map(|s| run(s).to_string()).collect();
     println!("{}", lines.join("\n"));
 }

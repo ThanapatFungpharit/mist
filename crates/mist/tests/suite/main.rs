@@ -5,9 +5,13 @@ mod chains;
 mod checker;
 mod docs;
 mod flow;
+mod frequency;
 mod ir;
 mod lexer;
+mod opt;
 mod parser;
+#[path = "../../src/testing.rs"]
+mod testing;
 
 use std::fmt::Debug;
 
@@ -33,6 +37,14 @@ fn lowered(source: &str) -> Program {
     let (program, analysis) = check_source(source).unwrap_or_else(|e| panic!("{source}: {e}"));
     assert!(analysis.is_ok(), "{source}: {:?}", analysis.errors);
     mist::ir::lower(&program, &analysis, false)
+}
+
+/// The IR of a valid program, optimized.
+#[track_caller]
+fn optimized(source: &str) -> Program {
+    let mut program = lowered(source);
+    mist::opt::optimize(&mut program);
+    program
 }
 
 /// Every case must hold: all that don't are listed.

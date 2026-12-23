@@ -17,3 +17,10 @@ pub mod semantics;
 pub mod mlog;
 
 pub mod ir;
+
+pub mod analysis;
+
+pub mod opt;
+
+#[cfg(test)]
+mod testing;

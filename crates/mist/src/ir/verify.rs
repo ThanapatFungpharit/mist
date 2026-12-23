@@ -12,14 +12,14 @@ use crate::bits::BitSet;
 pub fn verify(program: &Program) -> Result<(), String> {
     program
         .each_function()
-        .try_for_each(|f| verify_function(f, program))
+        .try_for_each(|f| verify_function(f, program, std::ptr::eq(f, &raw const program.main)))
 }
 
-pub fn verify_function(f: &Function, program: &Program) -> Result<(), String> {
+pub fn verify_function(f: &Function, program: &Program, is_main: bool) -> Result<(), String> {
     let mut v = Verifier {
         f,
         program,
-        is_main: std::ptr::eq(f, &raw const program.main),
+        is_main,
         errors: Vec::new(),
     };
     v.run();

@@ -631,6 +631,35 @@ impl Instr {
         one.into_iter().chain(many.iter().copied()).chain(values)
     }
 
+    /// Calls `f` with each value the instruction defines, to rename it.
+    pub fn for_each_def_mut(&mut self, mut f: impl FnMut(&mut ValueId)) {
+        match self {
+            Instr::Copy { dest, .. }
+            | Instr::Op { dest, .. }
+            | Instr::Elem { dest, .. }
+            | Instr::Slot { dest, .. }
+            | Instr::Address { dest, .. }
+            | Instr::Bank { dest, .. }
+            | Instr::TableName { dest, .. }
+            | Instr::TextRead { dest, .. }
+            | Instr::Key { dest, .. }
+            | Instr::Load { dest, .. } => f(dest),
+            Instr::Mindustry { dests, .. } => dests.iter_mut().for_each(f),
+            Instr::Call { dests, .. } => {
+                for d in dests {
+                    if let Dest::Value(v) = d {
+                        f(v);
+                    }
+                }
+            }
+            Instr::Check { .. }
+            | Instr::Store { .. }
+            | Instr::CopyArray { .. }
+            | Instr::Save { .. }
+            | Instr::Restore(_) => {}
+        }
+    }
+
     /// Calls `f` with each operand the instruction reads, in order.
     pub fn for_each_use(&self, mut f: impl FnMut(Operand)) {
         match self {
@@ -938,6 +967,11 @@ impl Function {
     /// One more than the highest block id: the length of a table by block.
     pub fn block_count(&self) -> usize {
         self.blocks.len()
+    }
+
+    /// Every value made so far, by id.
+    pub fn each_value(&self) -> impl Iterator<Item = &Value> {
+        self.values.iter()
     }
 
     /// The function's blocks, in order.
