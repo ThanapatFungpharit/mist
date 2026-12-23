@@ -1,0 +1,111 @@
+"""What the Python compiler makes of the corpus at one stage, one JSON value a
+line, to compare with ``cargo run --example stages``'s.
+
+Usage: python research/rust-port/reference.py STAGE
+"""
+
+import dataclasses
+import json
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+OUT = ROOT / "target" / "port"
+
+LONG = 5000
+"""Sources longer than this skip the parts that recurse."""
+
+
+def at(span) -> str:
+    return f"{span.start}-{span.end}@{span.line}:{span.column}"
+
+
+def nodes(root):
+    from mist.syntax import ast
+
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (list, tuple)):
+            stack += node
+        elif isinstance(node, ast.Node):
+            yield node
+            stack += [getattr(node, f.name) for f in dataclasses.fields(node)]
+
+
+def syntax(source: str):
+    from mist.syntax.lexer import tokenize
+    from mist.syntax.parser import parse
+    from mist.syntax.printer import sexpr
+    from mist.syntax.tokens import MistSyntaxError
+
+    try:
+        tokens = [f"{t.text}|{t.value!r}|{at(t.span)}" for t in tokenize(source)]
+        program = parse(source)
+    except MistSyntaxError as e:
+        return {"error": f"{at(e.span)} {e.message}"}
+    spans = sorted({at(n.span) for n in nodes(program)}) if len(source) < LONG else []
+    return {"tokens": tokens, "ast": sexpr(program), "spans": spans}
+
+
+def semantics(source: str):
+    from mist.semantics.checker import Binding, check_source
+    from mist.syntax.tokens import MistSyntaxError
+
+    try:
+        r = check_source(source)
+    except MistSyntaxError:
+        return None
+    except (KeyError, RuntimeError, OverflowError) as e:
+        return {"crash": repr(e)}
+    types, names = set(), set()
+    if len(source) < LONG:
+        for n in nodes(r.program):
+            if id(n) in r.types:
+                types.add(f"{at(n.span)} {r.types[id(n)]}")
+            to = r.names.get(id(n))
+            if isinstance(to, Binding):
+                names.add(f"{at(n.span)} {to.name}: {to.type} {at(to.node.span)}")
+            elif to is not None:
+                names.add(f"{at(n.span)} fn {to.name}")
+    return {
+        "errors": [f"{at(e.span)} {e.message}" for e in r.errors],
+        "types": sorted(types),
+        "names": sorted(names),
+        "functions": [
+            f"{f.name}({', '.join(f'{n}: {t}' for n, t in f.params)}) -> {f.returns}"
+            for f in r.functions.values()
+        ],
+        "recursive": sorted(r.recursive),
+        "operations": len(r.operations),
+        "links": r.links,
+        "exports": {n: str(t) for n, t in r.exports.items()},
+        "remotes": {
+            n: {f: str(t) for f, t in fs.items()} for n, fs in r.remotes.items()
+        },
+        "null_init": len(r.null_init),
+        "allocation": r.allocation
+        and [r.allocation.micro, r.allocation.logic, r.allocation.hyper],
+    }
+
+
+STAGES = {"syntax": syntax, "semantics": semantics}
+
+
+def run(job):
+    stage, source = job
+    sys.setrecursionlimit(100_000)
+    return json.dumps(STAGES[stage](source), sort_keys=True)
+
+
+def main() -> None:
+    stage = sys.argv[1]
+    corpus = json.loads((OUT / "corpus.json").read_text())
+    with ProcessPoolExecutor(8) as pool:
+        lines = pool.map(run, [(stage, s) for s in corpus], chunksize=50)
+        (OUT / f"{stage}.python").write_text("\n".join(lines) + "\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,468 @@
+//! Abstract syntax tree for Mist (GRAMMAR.md §3–§6).
+//!
+//! Every node records the source span it was parsed from, and an id that no
+//! other node of the program has: what the checker finds out about a node is
+//! kept under it.
+
+use super::tokens::Str;
+use crate::numbers::Number;
+use crate::source::Span;
+
+/// Tells the nodes of one program apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct NodeId(pub u32);
+
+macro_rules! operators {
+    ($(#[$doc:meta])* $name:ident { $($variant:ident = $text:literal),* $(,)? }) => {
+        $(#[$doc])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        pub enum $name { $($variant),* }
+
+        impl $name {
+            /// The operator as it is written.
+            pub fn text(self) -> &'static str {
+                match self { $($name::$variant => $text),* }
+            }
+        }
+    };
+}
+
+operators! {
+    BinaryOp {
+        Range = "..",
+        Or = "or",
+        And = "and",
+        Eq = "==",
+        Ne = "!=",
+        Lt = "<",
+        Le = "<=",
+        Gt = ">",
+        Ge = ">=",
+        BitOr = "|",
+        BitXor = "^",
+        BitAnd = "&",
+        Shl = "<<",
+        Shr = ">>",
+        Add = "+",
+        Sub = "-",
+        Mul = "*",
+        Div = "/",
+        Mod = "%",
+        Pow = "**",
+    }
+}
+
+operators! {
+    UnaryOp {
+        Not = "not",
+        Neg = "-",
+        BitNot = "~",
+        Deref = "*",
+        Borrow = "&",
+        BorrowMut = "&mut",
+    }
+}
+
+operators! {
+    AssignOp {
+        Assign = "=",
+        Add = "+=",
+        Sub = "-=",
+        Mul = "*=",
+        Div = "/=",
+        Mod = "%=",
+    }
+}
+
+// Types (GRAMMAR.md §4.3).
+
+#[derive(Debug)]
+pub struct TypeExpr {
+    pub span: Span,
+    pub kind: TypeKind,
+}
+
+#[derive(Debug)]
+pub enum TypeKind {
+    /// `number`, `Position`, `Array<number, 4>`.
+    Named { name: Str, args: Vec<TypeArg> },
+    /// `&T` or `&mut T`.
+    Ref { inner: Box<TypeExpr>, mutable: bool },
+    /// `()`.
+    Unit,
+}
+
+#[derive(Debug)]
+pub enum TypeArg {
+    Type(TypeExpr),
+    Size(i128),
+}
+
+// Expressions (GRAMMAR.md §6).
+
+#[derive(Debug)]
+pub struct Expr {
+    pub id: NodeId,
+    pub span: Span,
+    pub kind: ExprKind,
+}
+
+#[derive(Debug)]
+pub enum ExprKind {
+    Number(Number),
+    /// The decoded text, with escapes already applied.
+    Str(Str),
+    Bool(bool),
+    /// `null`: no unit or building (SEMANTICS.md S16).
+    Null,
+    /// A Mindustry constant such as `@copper` (name without `@`).
+    Constant(Str),
+    /// `()`.
+    Unit,
+    /// A plain identifier: a variable or function name.
+    Name(Str),
+    /// `State::Idle`.
+    Variant {
+        enumeration: Str,
+        variant: Str,
+    },
+    /// `Position { x: 1, y: 2 }`.
+    Struct {
+        name: Str,
+        fields: Vec<FieldInit>,
+    },
+    /// `[a, b, c]`: at least one element.
+    Array(Vec<Expr>),
+    /// `[value; count]`: `count` copies of `value`.
+    ArrayRepeat {
+        value: Box<Expr>,
+        count: i128,
+    },
+    Unary {
+        op: UnaryOp,
+        operand: Box<Expr>,
+    },
+    Binary {
+        op: BinaryOp,
+        left: Box<Expr>,
+        right: Box<Expr>,
+    },
+    Call {
+        callee: Box<Expr>,
+        args: Vec<Expr>,
+    },
+    Field {
+        target: Box<Expr>,
+        name: Str,
+    },
+    Index {
+        target: Box<Expr>,
+        index: Box<Expr>,
+    },
+    Block(Block),
+    If(If),
+    Bind(Bind),
+    While {
+        condition: Box<Expr>,
+        body: Block,
+    },
+    /// `repeat { body } until condition`: the body runs at least once.
+    Repeat {
+        body: Block,
+        condition: Box<Expr>,
+    },
+    For {
+        var: Str,
+        iterable: Box<Expr>,
+        body: Block,
+    },
+    Match {
+        scrutinee: Box<Expr>,
+        arms: Vec<MatchArm>,
+    },
+}
+
+impl Expr {
+    /// The operand that starts the expression, for a binary operator, a
+    /// call, a field access or an index: `a` in `a + b`, `a(b)`, `a.b` and
+    /// `a[b]`. Chains of them can be any length (GRAMMAR.md D16), so they
+    /// are walked in a loop, never by recursion.
+    pub fn first_operand(&self) -> Option<&Expr> {
+        match &self.kind {
+            ExprKind::Binary { left: first, .. }
+            | ExprKind::Call { callee: first, .. }
+            | ExprKind::Field { target: first, .. }
+            | ExprKind::Index { target: first, .. } => Some(first),
+            _ => None,
+        }
+    }
+
+    fn first_operand_mut(&mut self) -> Option<&mut Expr> {
+        match &mut self.kind {
+            ExprKind::Binary { left: first, .. }
+            | ExprKind::Call { callee: first, .. }
+            | ExprKind::Field { target: first, .. }
+            | ExprKind::Index { target: first, .. } => Some(first),
+            _ => None,
+        }
+    }
+}
+
+/// Takes a chain apart link by link: dropping it by recursion would overflow
+/// the stack.
+impl Drop for Expr {
+    fn drop(&mut self) {
+        let mut next = self.first_operand_mut().and_then(take_chain);
+        while let Some(mut link) = next {
+            next = link.first_operand_mut().and_then(take_chain);
+        }
+    }
+}
+
+/// What `expr` holds, if it is a link of a chain, leaving `()` in its place.
+fn take_chain(expr: &mut Expr) -> Option<Expr> {
+    expr.first_operand()?;
+    Some(Expr {
+        id: expr.id,
+        span: expr.span,
+        kind: std::mem::replace(&mut expr.kind, ExprKind::Unit),
+    })
+}
+
+#[derive(Debug)]
+pub struct FieldInit {
+    pub id: NodeId,
+    pub span: Span,
+    pub name: Str,
+    pub value: Expr,
+}
+
+/// A block. As an expression, it has the id of the expression.
+#[derive(Debug)]
+pub struct Block {
+    pub id: NodeId,
+    pub span: Span,
+    pub statements: Vec<Stmt>,
+    /// The final expression without `;`: the block's value.
+    pub tail: Option<Box<Expr>>,
+    /// Whether it is an `unsafe` block: the indices written in it aren't
+    /// checked at run time (SEMANTICS.md S20).
+    pub is_unsafe: bool,
+}
+
+#[derive(Debug)]
+pub struct If {
+    pub condition: Box<Expr>,
+    pub then: Block,
+    /// A block, or another `if`.
+    pub otherwise: Option<Box<Expr>>,
+}
+
+/// `ubind target as name [release] { body } [else { otherwise }]`: the body
+/// runs with `name` bound to the processor (MINDUSTRY.md W5).
+#[derive(Debug)]
+pub struct Bind {
+    pub target: Box<Expr>,
+    pub name: Str,
+    pub body: Block,
+    pub otherwise: Option<Block>,
+    pub release: bool,
+}
+
+// Patterns (GRAMMAR.md §6.7).
+
+#[derive(Debug)]
+pub struct Pattern {
+    pub id: NodeId,
+    pub span: Span,
+    pub kind: PatternKind,
+}
+
+#[derive(Debug)]
+pub enum PatternKind {
+    Wildcard,
+    /// A number, a string, a bool or a constant.
+    Literal(Expr),
+    Variant {
+        enumeration: Str,
+        variant: Str,
+    },
+}
+
+#[derive(Debug)]
+pub struct MatchArm {
+    pub span: Span,
+    pub pattern: Pattern,
+    pub body: Expr,
+}
+
+// Statements (GRAMMAR.md §5).
+
+#[derive(Debug)]
+pub struct Stmt {
+    pub id: NodeId,
+    pub span: Span,
+    pub kind: StmtKind,
+}
+
+#[derive(Debug)]
+pub enum StmtKind {
+    Let(Let),
+    Assign {
+        /// A place: a name, a dereference, a field access or an index.
+        target: Expr,
+        op: AssignOp,
+        value: Expr,
+    },
+    Return(Option<Expr>),
+    Break,
+    Continue,
+    Expr {
+        expr: Expr,
+        /// False for a block-like expression statement written without `;`,
+        /// which must have type `()` (GRAMMAR.md §2).
+        terminated: bool,
+    },
+}
+
+#[derive(Debug)]
+pub struct Let {
+    pub name: Str,
+    pub mutable: bool,
+    pub ty: Option<TypeExpr>,
+    pub value: Option<Expr>,
+}
+
+// Declarations (GRAMMAR.md §4).
+
+#[derive(Debug)]
+pub struct Item {
+    pub id: NodeId,
+    pub span: Span,
+    pub kind: ItemKind,
+}
+
+#[derive(Debug)]
+pub enum ItemKind {
+    Function(Function),
+    Struct(Struct),
+    Enum(Enum),
+    Link(Link),
+    Export(Export),
+    Remote(Remote),
+}
+
+#[derive(Debug)]
+pub struct Function {
+    pub name: Str,
+    pub params: Vec<Param>,
+    /// `None` when no `-> T` is written: the function returns `()`.
+    pub return_type: Option<TypeExpr>,
+    pub body: Block,
+    pub public: bool,
+    pub inline: bool,
+}
+
+#[derive(Debug)]
+pub struct Param {
+    pub id: NodeId,
+    pub span: Span,
+    pub name: Str,
+    pub ty: TypeExpr,
+}
+
+#[derive(Debug)]
+pub struct StructField {
+    pub id: NodeId,
+    pub span: Span,
+    pub name: Str,
+    pub ty: TypeExpr,
+}
+
+#[derive(Debug)]
+pub struct Struct {
+    pub name: Str,
+    pub fields: Vec<StructField>,
+    pub public: bool,
+}
+
+#[derive(Debug)]
+pub struct Enum {
+    pub name: Str,
+    pub variants: Vec<Str>,
+    pub public: bool,
+}
+
+/// `link name = block1;`: a block linked to the processor (MINDUSTRY.md W1).
+#[derive(Debug)]
+pub struct Link {
+    pub name: Str,
+    pub block: Str,
+}
+
+/// `export name: T;`: a variable of this processor that other processors read
+/// and write by name (MINDUSTRY.md W6).
+#[derive(Debug)]
+pub struct Export {
+    pub name: Str,
+    pub ty: TypeExpr,
+}
+
+/// `remote name = processor2 { x: T, … }`: a linked processor and the
+/// variables of it this program reads and writes (MINDUSTRY.md W7).
+#[derive(Debug)]
+pub struct Remote {
+    pub name: Str,
+    pub block: Str,
+    pub fields: Vec<StructField>,
+}
+
+/// `name = value` in an attribute's arguments.
+#[derive(Debug)]
+pub struct AttributeArg {
+    pub span: Span,
+    pub name: Str,
+    pub value: Number,
+}
+
+/// `#[name(arg = value, …)]` at the top of the file (GRAMMAR.md D17).
+#[derive(Debug)]
+pub struct Attribute {
+    pub span: Span,
+    pub name: Str,
+    pub args: Vec<AttributeArg>,
+}
+
+/// A declaration or a top-level statement.
+#[derive(Debug)]
+pub enum TopLevel {
+    Item(Item),
+    Stmt(Stmt),
+}
+
+#[derive(Debug)]
+pub struct Program {
+    pub span: Span,
+    /// Declarations and top-level statements, in source order (D6).
+    pub body: Vec<TopLevel>,
+    /// The file's attributes, before everything else (D17).
+    pub attributes: Vec<Attribute>,
+    /// How many ids its nodes have: they are below this.
+    pub nodes: u32,
+}
+
+impl Program {
+    pub fn items(&self) -> impl Iterator<Item = &Item> {
+        self.body.iter().filter_map(|node| match node {
+            TopLevel::Item(item) => Some(item),
+            TopLevel::Stmt(_) => None,
+        })
+    }
+
+    pub fn statements(&self) -> impl Iterator<Item = &Stmt> {
+        self.body.iter().filter_map(|node| match node {
+            TopLevel::Stmt(stmt) => Some(stmt),
+            TopLevel::Item(_) => None,
+        })
+    }
+}

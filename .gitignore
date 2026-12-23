@@ -36,3 +36,6 @@ p.out
 
 # Type checker cache
 .mypy_cache/
+
+# Cargo output
+/target/

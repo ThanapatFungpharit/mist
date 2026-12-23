@@ -1,0 +1,506 @@
+//! Definite assignment and moves (SEMANTICS.md S10 and S12).
+//!
+//! A forward data-flow pass over a type-checked program. A binding holds a
+//! value once it is declared with one, or assigned, and stops holding it when
+//! a move takes the value away. Every use needs a value on every path.
+
+use rustc_hash::{FxHashMap, FxHashSet};
+
+use super::analysis::{Analysis, BindingId, BindingKind};
+use super::types::Type;
+use crate::bits::BitSet;
+use crate::source::{Diagnostic, Span};
+use crate::syntax::ast::{
+    AssignOp, BinaryOp, Block, Expr, ExprKind, Function, ItemKind, NodeId, Program, Stmt, StmtKind,
+    UnaryOp,
+};
+
+/// Check definite assignment and moves (S10, S12) on a typed program.
+pub fn check_flow(program: &Program, analysis: &Analysis) -> Vec<Diagnostic> {
+    let mut flow = Flow {
+        analysis,
+        errors: Vec::new(),
+        state: Some(State::default()),
+        loops: Vec::new(),
+        declared: BitSet::new(),
+        move_sites: FxHashMap::default(),
+        reported_loop_moves: FxHashSet::default(),
+    };
+    for item in program.items() {
+        if let ItemKind::Function(f) = &item.kind {
+            flow.body(f);
+        }
+    }
+    flow.reset();
+    for stmt in program.statements() {
+        flow.stmt(stmt);
+    }
+    flow.errors
+}
+
+/// What holds at a point of the program, as sets of bindings.
+#[derive(Clone, Default)]
+struct State {
+    /// Those that hold a value on every path reaching this point.
+    must: BitSet,
+    /// Those assigned on at least one such path, used to assign an immutable
+    /// `let x: T;` only once.
+    may: BitSet,
+    /// Those moved on at least one such path, used to word errors.
+    moved: BitSet,
+}
+
+/// The state after two paths meet. `None` is an unreachable path, which joins
+/// as the identity.
+fn join(a: Option<State>, b: Option<State>) -> Option<State> {
+    let (Some(mut a), Some(b)) = (a.clone(), b.clone()) else {
+        return a.or(b);
+    };
+    a.must.intersect_with(&b.must);
+    a.may.union_with(&b.may);
+    a.moved.union_with(&b.moved);
+    Some(a)
+}
+
+struct Loop {
+    /// Bindings declared outside the loop.
+    outer: BitSet,
+    entry: Option<State>,
+    breaks: Option<State>,
+    continues: Option<State>,
+}
+
+struct Flow<'a> {
+    analysis: &'a Analysis,
+    errors: Vec<Diagnostic>,
+    state: Option<State>,
+    loops: Vec<Loop>,
+    /// Bindings declared so far in the current body.
+    declared: BitSet,
+    /// Where each binding was last moved.
+    move_sites: FxHashMap<BindingId, Span>,
+    reported_loop_moves: FxHashSet<Span>,
+}
+
+impl Flow<'_> {
+    fn error(&mut self, message: impl Into<String>, span: Span) {
+        self.errors.push(Diagnostic::new(message, span));
+    }
+
+    /// The binding `name` refers to, if it can be without a value: a link
+    /// always holds its block (MINDUSTRY.md W1), and an exported variable is
+    /// never uninitialized or moved: it is the processor's (W6).
+    fn binding(&self, name: NodeId) -> Option<BindingId> {
+        self.analysis.named_binding(name).filter(|&b| {
+            !matches!(
+                self.analysis.binding(b).kind,
+                BindingKind::Link | BindingKind::Remote | BindingKind::Export
+            )
+        })
+    }
+
+    fn moves(&self, expr: &Expr) -> bool {
+        self.analysis
+            .types
+            .get(&expr.id)
+            .is_some_and(|t| !t.is_lenient() && !t.is_copy())
+    }
+
+    // Bodies.
+
+    fn reset(&mut self) {
+        self.state = Some(State::default());
+        self.loops.clear();
+        self.declared.clear();
+    }
+
+    fn body(&mut self, f: &Function) {
+        self.reset();
+        for p in &f.params {
+            self.declare(p.id, true);
+        }
+        self.block(&f.body, true);
+    }
+
+    // Bindings.
+
+    /// Declare what `node` binds, if it was checked.
+    fn declare(&mut self, node: NodeId, assigned: bool) {
+        let Some(&BindingId(b)) = self.analysis.declared.get(&node) else {
+            return;
+        };
+        self.declared.insert(b);
+        let Some(state) = &mut self.state else {
+            return;
+        };
+        // A loop body declares its bindings afresh on each iteration.
+        state.may.remove(b);
+        state.moved.remove(b);
+        if assigned {
+            state.must.insert(b);
+        } else {
+            state.must.remove(b);
+        }
+    }
+
+    /// A use of a binding's value: it must hold one.
+    fn read(&mut self, name: NodeId, span: Span) -> Option<BindingId> {
+        let id = self.binding(name)?;
+        let b = id.0;
+        let Some(state) = &mut self.state else {
+            return Some(id);
+        };
+        if state.must.contains(b) {
+            return Some(id);
+        }
+        let binding = self.analysis.binding(id);
+        let name = &binding.name;
+        let message = if state.moved.contains(b) {
+            let hint = if state.may.contains(b) || !binding.declared_without_value {
+                " (assign it a new value first)"
+            } else {
+                ""
+            };
+            format!("'{name}' is used after it was moved{hint}")
+        } else if state.may.contains(b) {
+            format!("variable '{name}' may be unassigned here")
+        } else {
+            format!("variable '{name}' is used before it is assigned")
+        };
+        // Report each binding once on a path (S15).
+        state.must.insert(b);
+        state.moved.remove(b);
+        self.error(message, span);
+        Some(id)
+    }
+
+    fn take(&mut self, b: BindingId, span: Span) {
+        if let Some(state) = &mut self.state {
+            state.must.remove(b.0);
+            state.moved.insert(b.0);
+            self.move_sites.insert(b, span);
+        }
+    }
+
+    fn assign(&mut self, name: NodeId, span: Span) {
+        let Some(id) = self.binding(name) else {
+            return;
+        };
+        let b = id.0;
+        let binding = self.analysis.binding(id);
+        let Some(state) = &mut self.state else {
+            return;
+        };
+        let mut problem = None;
+        if binding.declared_without_value && !binding.mutable {
+            if self.loops.iter().any(|l| l.outer.contains(b)) {
+                problem = Some(
+                    "is assigned in a loop, which could assign it more than once (declare it \
+                     with 'let mut')",
+                );
+            } else if state.may.contains(b) {
+                problem = Some(if state.must.contains(b) {
+                    "is already assigned (declare it with 'let mut')"
+                } else {
+                    "may already be assigned (declare it with 'let mut')"
+                });
+            }
+        }
+        state.must.insert(b);
+        state.may.insert(b);
+        state.moved.remove(b);
+        if let Some(problem) = problem {
+            self.error(
+                format!("immutable variable '{}' {problem}", binding.name),
+                span,
+            );
+        }
+    }
+
+    // Statements.
+
+    fn stmt(&mut self, stmt: &Stmt) {
+        match &stmt.kind {
+            StmtKind::Let(l) => {
+                if let Some(value) = &l.value {
+                    self.expr(value, true);
+                }
+                let assigned = l.value.is_some() || self.analysis.null_init.contains(&stmt.id);
+                self.declare(stmt.id, assigned);
+            }
+            StmtKind::Assign { target, op, value } => {
+                self.expr(value, true);
+                if matches!(target.kind, ExprKind::Name(_)) && *op == AssignOp::Assign {
+                    self.assign(target.id, target.span);
+                } else {
+                    // `x += e`, `x.f = e` and `a[i] = e` need `x` assigned
+                    // (S10).
+                    self.expr(target, false);
+                }
+            }
+            StmtKind::Return(value) => {
+                if let Some(value) = value {
+                    self.expr(value, true);
+                }
+                self.state = None;
+            }
+            StmtKind::Break => {
+                let state = self.state.take();
+                if let Some(l) = self.loops.last_mut() {
+                    l.breaks = join(l.breaks.take(), state);
+                }
+            }
+            StmtKind::Continue => {
+                let state = self.state.take();
+                if let Some(l) = self.loops.last_mut() {
+                    l.continues = join(l.continues.take(), state);
+                }
+            }
+            StmtKind::Expr { expr, .. } => self.expr(expr, true),
+        }
+    }
+
+    fn block(&mut self, block: &Block, consume: bool) {
+        for stmt in &block.statements {
+            self.stmt(stmt);
+        }
+        if let Some(tail) = &block.tail {
+            self.expr(tail, consume);
+        }
+    }
+
+    // Expressions.
+
+    /// Visit an expression. With `consume`, its value is used by value: a
+    /// place with a move type is moved (S12).
+    fn expr(&mut self, expr: &Expr, consume: bool) {
+        match &expr.kind {
+            ExprKind::Name(_) => {
+                let read = self.read(expr.id, expr.span);
+                if let Some(b) = read.filter(|_| consume && self.moves(expr)) {
+                    self.take(b, expr.span);
+                }
+            }
+            ExprKind::Number(_)
+            | ExprKind::Str(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Null
+            | ExprKind::Unit
+            | ExprKind::Constant(_)
+            | ExprKind::Variant { .. } => {}
+            ExprKind::Struct { fields, .. } => {
+                for f in fields {
+                    self.expr(&f.value, true);
+                }
+            }
+            ExprKind::Array(items) | ExprKind::Call { args: items, .. } => {
+                for e in items {
+                    self.expr(e, true);
+                }
+            }
+            ExprKind::ArrayRepeat { value, .. } => self.expr(value, false),
+            ExprKind::Unary { op, operand } => {
+                // Borrows don't move (S12); other operators take copy types.
+                self.expr(operand, false);
+                if *op == UnaryOp::Deref && consume && self.moves(expr) {
+                    self.move_out(expr);
+                }
+            }
+            ExprKind::Binary { .. } => self.binary(expr),
+            ExprKind::Field { .. } | ExprKind::Index { .. } => {
+                // A chain such as `a.b[i].c` is visited without recursing down
+                // it (GRAMMAR.md D16): its innermost operand first, then each
+                // index, innermost first. Only the whole chain is used by
+                // value.
+                let mut indices = Vec::new();
+                let mut inner = expr;
+                loop {
+                    match &inner.kind {
+                        ExprKind::Field { target, .. } => inner = target,
+                        ExprKind::Index { target, index } => {
+                            indices.push(index);
+                            inner = target;
+                        }
+                        _ => break,
+                    }
+                }
+                self.expr(inner, false);
+                for index in indices.into_iter().rev() {
+                    self.expr(index, false);
+                }
+                if consume && self.moves(expr) {
+                    self.move_out(expr);
+                }
+            }
+            ExprKind::Block(b) => self.block(b, consume),
+            ExprKind::If(i) => {
+                self.expr(&i.condition, false);
+                let before = self.state.clone();
+                self.block(&i.then, consume);
+                let after = std::mem::replace(&mut self.state, before);
+                if let Some(otherwise) = &i.otherwise {
+                    self.expr(otherwise, consume);
+                }
+                self.state = join(after, self.state.take());
+            }
+            ExprKind::Bind(b) => {
+                self.expr(&b.target, false);
+                let before = self.state.clone();
+                self.declare(expr.id, true);
+                self.block(&b.body, true);
+                let after = std::mem::replace(&mut self.state, before);
+                if let Some(otherwise) = &b.otherwise {
+                    self.block(otherwise, true);
+                }
+                self.state = join(after, self.state.take());
+            }
+            ExprKind::Match { scrutinee, arms } => {
+                self.expr(scrutinee, false);
+                if arms.is_empty() {
+                    return;
+                }
+                let before = self.state.take();
+                let mut result = None;
+                for arm in arms {
+                    self.state = before.clone();
+                    self.expr(&arm.body, consume);
+                    result = join(result, self.state.take());
+                }
+                self.state = result;
+            }
+            ExprKind::While { condition, body } => {
+                self.expr(condition, false);
+                self.enter_loop();
+                self.block(body, true);
+                self.leave_checked_first();
+            }
+            ExprKind::For { iterable, body, .. } => {
+                self.expr(iterable, false);
+                self.enter_loop();
+                self.declare(expr.id, true);
+                self.block(body, true);
+                self.leave_checked_first();
+            }
+            ExprKind::Repeat { body, condition } => {
+                self.enter_loop();
+                self.block(body, true);
+                // `continue` jumps to the condition; the body runs at least
+                // once.
+                let continues = self.current_loop().continues.clone();
+                self.state = join(self.state.take(), continues);
+                self.expr(condition, false);
+                let left = self.leave_loop(self.state.clone());
+                self.state = join(self.state.take(), left.breaks);
+            }
+        }
+    }
+
+    /// A left-associative chain, such as `a + b + c + …`, is visited without
+    /// recursing down it (GRAMMAR.md D16): its leftmost operand first, then
+    /// each right operand.
+    fn binary(&mut self, expr: &Expr) {
+        let mut links = Vec::new();
+        let mut first = expr;
+        while let ExprKind::Binary { op, left, right } = &first.kind {
+            links.push((*op, right));
+            first = left;
+        }
+        self.expr(first, false);
+        for (op, right) in links.into_iter().rev() {
+            if matches!(op, BinaryOp::And | BinaryOp::Or) {
+                // The right operand may not run.
+                let before = self.state.clone();
+                self.expr(right, false);
+                self.state = join(before, self.state.take());
+            } else {
+                self.expr(right, false);
+            }
+        }
+    }
+
+    /// Moving out of a field, an element or a reference is an error (S12).
+    fn move_out(&mut self, expr: &Expr) {
+        let mut root = expr;
+        let through_reference = loop {
+            match &root.kind {
+                ExprKind::Field { target, .. } | ExprKind::Index { target, .. } => root = target,
+                ExprKind::Unary {
+                    op: UnaryOp::Deref, ..
+                } => break true,
+                ExprKind::Name(_) => {
+                    break matches!(self.analysis.types.get(&root.id), Some(Type::Ref { .. }));
+                }
+                // A part of a temporary value: nothing else can use it.
+                _ => return,
+            }
+        };
+        let what = if through_reference {
+            "a value out of a reference"
+        } else if matches!(expr.kind, ExprKind::Field { .. }) {
+            "a field out of a struct"
+        } else {
+            "an element out of an array"
+        };
+        self.error(
+            format!("cannot move {what}; pass it by reference instead"),
+            expr.span,
+        );
+    }
+
+    // Loops.
+
+    fn enter_loop(&mut self) {
+        self.loops.push(Loop {
+            outer: self.declared.clone(),
+            entry: self.state.clone(),
+            breaks: None,
+            continues: None,
+        });
+    }
+
+    fn current_loop(&self) -> &Loop {
+        self.loops.last().expect("in a loop")
+    }
+
+    /// Check the state that starts the next iteration (S12, moves in loops).
+    fn leave_loop(&mut self, back: Option<State>) -> Loop {
+        let left = self.loops.pop().expect("in a loop");
+        if let (Some(entry), Some(back)) = (&left.entry, &back) {
+            let mut lost = entry.must.clone();
+            lost.subtract(&back.must);
+            for b in lost.iter() {
+                if !left.outer.contains(b) || !back.moved.contains(b) {
+                    continue;
+                }
+                let id = BindingId(b);
+                let span = self.move_sites[&id];
+                if self.reported_loop_moves.insert(span) {
+                    let name = &self.analysis.binding(id).name;
+                    self.error(
+                        format!(
+                            "'{name}' is moved in a loop; assign it a new value before the next \
+                             iteration"
+                        ),
+                        span,
+                    );
+                }
+            }
+        }
+        left
+    }
+
+    /// Leave a `while` or `for`, whose body may run zero times. The loop ends
+    /// at its head, reached from the entry and from the end of every
+    /// iteration, or at a `break`.
+    fn leave_checked_first(&mut self) {
+        let continues = self.current_loop().continues.clone();
+        let back = join(self.state.take(), continues);
+        let left = self.leave_loop(back.clone());
+        let mut head = join(left.entry.clone(), back);
+        if let (Some(head), Some(entry)) = (&mut head, &left.entry) {
+            // Assignments in the body may have run, but aren't certain.
+            head.must.intersect_with(&entry.must);
+        }
+        self.state = join(head, left.breaks);
+    }
+}
