@@ -1,6 +1,6 @@
 45 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     42      70.8  (entry)
+     42   14001.0  (entry)
       3            (declarations)
   array order in a string: 8 constants
 jump 3 notEqual _decl 0

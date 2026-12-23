@@ -6,6 +6,7 @@ pub mod dispatch;
 pub mod dominators;
 pub mod fold;
 pub mod frequency;
+pub mod guess;
 pub mod liveness;
 pub mod names;
 pub mod ranges;

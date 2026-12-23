@@ -53,12 +53,12 @@ Against [Mindcode](https://github.com/cardillan/mindcode) 3.21.5 on 142 matching
 
 | Instructions executed (geometric mean) | Mist | Mist `--unsafe` |
 |---|---|---|
-| ÷ Mindcode's speed goal | **0.81** | **0.80** |
-| ÷ Mindcode's size goal | **0.63** | **0.62** |
+| ÷ Mindcode's speed goal | **0.82** | **0.81** |
+| ÷ Mindcode's size goal | **0.64** | **0.63** |
 
-`--unsafe` leaves out the array bounds checks, which Mindcode never makes. Most programs have none left to remove, but 23 of the 142 run faster, by up to 20%.
+`--unsafe` leaves out the array bounds checks, which Mindcode never makes. Most programs have none left to remove, but 22 of the 142 run faster, by up to 22%.
 
-Against the better of Mindcode's two goals on each program, Mist with its checks runs fewer steps on 104, the same on 9 and more on 29, with both compilers keeping the recursion stack in a memory bank. The best case computes a least common multiple, which Mist works out while compiling: **99% fewer** steps; next is a matrix-chain solver, fully unrolled: **85% fewer**. The worst counts the ways to pay 100 with six coins, where Mist checks array indices and Mindcode checks none: **25% more** (the same with `--unsafe`).
+Against the better of Mindcode's two goals on each program, Mist with its checks runs fewer steps on 103, the same on 9 and more on 30, with both compilers keeping the recursion stack in a memory bank. The best case computes a least common multiple, which Mist mostly works out while compiling: **96% fewer** steps; next is a matrix-chain solver, fully unrolled: **85% fewer**. The worst names items from a table, in 95 steps where Mindcode takes 76: **25% more**.
 
 ### 🛡️ Mistakes are caught before the game sees them
 

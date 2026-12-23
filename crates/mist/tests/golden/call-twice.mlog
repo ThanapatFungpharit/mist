@@ -1,6 +1,6 @@
 23 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     19     106.0  (entry)
+     19    1006.0  (entry)
       4            (declarations)
   inlined score: 2 call site(s), 8 IR instructions
 jump 4 notEqual _decl 0

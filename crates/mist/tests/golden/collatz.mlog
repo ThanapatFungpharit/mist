@@ -1,6 +1,6 @@
-997 of 1000 instructions
+937 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    994     613.9  (entry)
+    934    2972.1  (entry)
       3            (declarations)
 jump 3 notEqual _decl 0
 jump 1 notEqual @blockCount 262
@@ -26,7 +26,7 @@ set _v3 _v1
 set _v4 0
 jump 16 always
 op mod _v5 _v3 2
-jump 510 equal _v5 0
+jump 480 equal _v5 0
 op mul _v3 3 _v3
 op add _v3 _v3 1
 op add _v4 _v4 1
@@ -481,36 +481,6 @@ select _v2 lessThanEq 0 _v2 _v2 0
 op add _v1 _v1 1
 jump 13 greaterThanEq _v1 _v0
 set _v3 _v1
-jump 23 notEqual _v1 1
-select _v2 lessThanEq 0 _v2 _v2 0
-op add _v1 _v1 1
-jump 13 greaterThanEq _v1 _v0
-set _v3 _v1
-jump 23 notEqual _v1 1
-select _v2 lessThanEq 0 _v2 _v2 0
-op add _v1 _v1 1
-jump 13 greaterThanEq _v1 _v0
-set _v3 _v1
-jump 23 notEqual _v1 1
-select _v2 lessThanEq 0 _v2 _v2 0
-op add _v1 _v1 1
-jump 13 greaterThanEq _v1 _v0
-set _v3 _v1
-jump 23 notEqual _v1 1
-select _v2 lessThanEq 0 _v2 _v2 0
-op add _v1 _v1 1
-jump 13 greaterThanEq _v1 _v0
-set _v3 _v1
-jump 23 notEqual _v1 1
-select _v2 lessThanEq 0 _v2 _v2 0
-op add _v1 _v1 1
-jump 13 greaterThanEq _v1 _v0
-set _v3 _v1
-jump 23 notEqual _v1 1
-select _v2 lessThanEq 0 _v2 _v2 0
-op add _v1 _v1 1
-jump 13 greaterThanEq _v1 _v0
-set _v3 _v1
 jump 16 always
 op div _v3 _v3 2
 op add _v4 _v4 1
@@ -520,36 +490,6 @@ op add _v1 _v1 1
 jump 13 greaterThanEq _v1 _v0
 set _v3 _v1
 set _v4 0
-jump 23 notEqual _v1 1
-select _v2 lessThanEq 0 _v2 _v2 0
-op add _v1 _v1 1
-jump 13 greaterThanEq _v1 _v0
-set _v3 _v1
-jump 23 notEqual _v1 1
-select _v2 lessThanEq 0 _v2 _v2 0
-op add _v1 _v1 1
-jump 13 greaterThanEq _v1 _v0
-set _v3 _v1
-jump 23 notEqual _v1 1
-select _v2 lessThanEq 0 _v2 _v2 0
-op add _v1 _v1 1
-jump 13 greaterThanEq _v1 _v0
-set _v3 _v1
-jump 23 notEqual _v1 1
-select _v2 lessThanEq 0 _v2 _v2 0
-op add _v1 _v1 1
-jump 13 greaterThanEq _v1 _v0
-set _v3 _v1
-jump 23 notEqual _v1 1
-select _v2 lessThanEq 0 _v2 _v2 0
-op add _v1 _v1 1
-jump 13 greaterThanEq _v1 _v0
-set _v3 _v1
-jump 23 notEqual _v1 1
-select _v2 lessThanEq 0 _v2 _v2 0
-op add _v1 _v1 1
-jump 13 greaterThanEq _v1 _v0
-set _v3 _v1
 jump 23 notEqual _v1 1
 select _v2 lessThanEq 0 _v2 _v2 0
 op add _v1 _v1 1

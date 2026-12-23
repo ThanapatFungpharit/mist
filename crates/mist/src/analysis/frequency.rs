@@ -3,16 +3,18 @@
 //! Code generation weighs its choices by how often lines run (loop layout,
 //! tail duplication, the size report): DOCS §8.1 makes the instructions
 //! executed the one objective. Nothing is known at compile time about the
-//! world a program reads, so the estimate rests on the program's shape alone,
-//! in the manner of Wu and Larus, "Static branch frequency and program profile
-//! analysis" (MICRO 1994):
+//! world a program reads, so the estimate rests on the program's shape and on
+//! what its values are likely to be (`guess`), in the manner of Wu and Larus,
+//! "Static branch frequency and program profile analysis" (MICRO 1994):
 //!
-//! - **Edge probabilities.** A branch that stays in a loop or leaves it:
-//!   `T / (T + 1)` to stay, for a loop that runs `T` times, `T` being the
-//!   loop's trip count when the optimizer can tell it (`trip_count`) and
-//!   `LOOP_TRIPS` otherwise. A branch out of a loop elsewhere (a `break`) stays
-//!   with `LOOP_EXIT_STAY`. An edge into a block that ends in `unreachable` is
-//!   never taken. Any other branch is even.
+//! - **Edge probabilities.** A branch that ends a loop stays in it with
+//!   `T / (T + 1)`, for a loop that runs `T` times: as many as it takes when it
+//!   is run on its values' means, and `LOOP_TRIPS` where they aren't known. Any
+//!   other branch has the chance that its test holds for values anywhere in
+//!   their spreads. Where nothing is known of them, a branch out of a loop (a
+//!   `break`) stays with `LOOP_EXIT_STAY`, two values are equal with `EQUAL`,
+//!   and all else is even. An edge into a block that ends in `unreachable` is
+//!   never taken.
 //! - **Block frequencies** per call of the function: the entry runs once, each
 //!   loop is solved innermost first for its header's *cyclic probability* `c`,
 //!   the chance of coming back to it, so the header runs `1 / (1 - c)` times
@@ -37,10 +39,11 @@ use rustc_hash::FxHashMap;
 
 use super::calls::CallGraph;
 use super::dominators::{Dominators, Loop, loops};
-use super::trips::trip_count;
+use super::guess::Guesses;
 use crate::graph::components;
 use crate::intern::Name;
 use crate::ir::*;
+use crate::mlog::Cmp;
 use crate::numbers::sum;
 
 /// The times a loop whose trip count isn't known is taken to run.
@@ -48,6 +51,9 @@ pub const LOOP_TRIPS: f64 = 10.0;
 /// The chance that a branch out of a loop other than its test stays in it (Wu
 /// and Larus's loop exit heuristic).
 pub const LOOP_EXIT_STAY: f64 = 0.8;
+/// The chance that two values are equal when nothing is known of them (Wu and
+/// Larus's opcode heuristic, which holds for 84% of such tests).
+pub const EQUAL: f64 = 0.16;
 /// The highest chance of coming back to a loop's header: a loop that never
 /// leaves still runs a finite number of times by the estimate.
 pub const MAX_CYCLIC: f64 = 1.0 - 1.0 / 10_000.0;
@@ -136,21 +142,22 @@ fn chances(f: &Function, dom: &Dominators, found: &[Loop]) -> Vec<Vec<(BlockId, 
             innermost[b.index()] = Some(k);
         }
     }
-    let stays: Vec<f64> = (found.iter())
-        .map(|l| {
-            let trips = trip_count(f, dom, l).map_or(LOOP_TRIPS, |n| n as f64);
-            trips / (trips + 1.0)
-        })
-        .collect();
+    let guesses = Guesses::new(f, dom, found);
     // The chance of a two-way branch's first side.
-    let first = |b: BlockId, then: BlockId, other: BlockId| {
+    let first = |b: BlockId, cmp: Cmp, left: Operand, right: Operand, then: BlockId, other| {
+        let guessed = guesses.chance(b, cmp, left, right);
         // The innermost loop that one side leaves and the other doesn't.
         let mut around = innermost[b.index()];
         while let Some(k) = around {
             let l = &found[k];
             if l.contains(then) != l.contains(other) {
-                let stay = if b == l.header || l.latches.contains(&b) {
-                    stays[k]
+                let is_test = b == l.header || l.latches.contains(&b);
+                let stay = if let Some(leaving) = guesses.leaving.get(&b) {
+                    leaving.stays / (leaving.stays + 1.0)
+                } else if is_test {
+                    LOOP_TRIPS / (LOOP_TRIPS + 1.0)
+                } else if let Some(first) = guessed {
+                    return first;
                 } else {
                     LOOP_EXIT_STAY
                 };
@@ -158,14 +165,25 @@ fn chances(f: &Function, dom: &Dominators, found: &[Loop]) -> Vec<Vec<(BlockId, 
             }
             around = (k + 1..found.len()).find(|n| l.is_inside(&found[*n]));
         }
-        0.5
+        guessed.unwrap_or(match cmp {
+            _ if matches!(right, Operand::Const(Const::Bool(_))) => 0.5,
+            Cmp::Equal => EQUAL,
+            Cmp::NotEqual => 1.0 - EQUAL,
+            _ => 0.5,
+        })
     };
     let mut out = vec![Vec::new(); f.block_count()];
     for b in &dom.rpo {
         let targets: Vec<BlockId> = f[*b].successors().collect();
         let shares = match targets[..] {
             [then, other] if then != other => {
-                let first = first(*b, then, other);
+                let Terminator::Branch {
+                    cmp, left, right, ..
+                } = &f[*b].terminator
+                else {
+                    unreachable!("two ways without a test");
+                };
+                let first = first(*b, *cmp, *left, *right, then, other);
                 [first, 1.0 - first]
             }
             [_, _] => [0.5, 0.5],

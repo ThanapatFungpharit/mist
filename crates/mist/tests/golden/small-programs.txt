@@ -97,7 +97,7 @@ print "12345"
 // let mut t = 0; repeat { t += 1; if t == 2 then { continue; } print(t); } until t > 3;
 5 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-      5      39.5  (entry)
+      5      16.0  (entry)
 set _v0 0
 op add _v0 _v0 1
 jump 4 equal _v0 2
@@ -1509,7 +1509,7 @@ print _v0
 // func gcd(a: number, b: number) -> number { if b == 0 then { a } else { gcd(b, a % b) } } print(gcd(48, 18)); print(gcd(17, 5));
 19 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     19      24.4  (entry)
+     19       8.5  (entry)
   inlined gcd: 2 call site(s), 5 IR instructions
 set _v0 48
 set _v1 18
@@ -1548,9 +1548,9 @@ print 10
 // func even(n: number) -> bool { if n == 0 then { true } else { odd(n - 1) } } func odd(n: number) -> bool { if n == 0 then { false } else { even(n - 1) } } print(even(6)); print(odd(3)); print(even(3));
 85 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     59      36.5  (entry)
-     13      39.0  even
-     13      37.5  odd
+     59      21.2  (entry)
+     13      57.5  even
+     13      54.7  odd
 set _ret1 25
 set _ret2 _ret1
 set _v2 0

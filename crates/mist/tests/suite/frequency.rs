@@ -2,7 +2,9 @@
 
 use mist::analysis::frequency::{Frequencies, LOOP_EXIT_STAY, LOOP_TRIPS};
 use mist::intern::Name;
-use mist::ir::{BlockId, Terminator};
+use mist::ir::{BlockId, Instr, Range, Terminator};
+use mist::mlog::OpKind;
+use mist::{Options, compile_program};
 
 use crate::optimized;
 
@@ -47,17 +49,121 @@ fn an_if_takes_each_side_half_the_time() {
     let (runs, chances) =
         branch("let x = rand(1); if x < 0.5 then { print(1); } else { print(2); }");
     assert_near(runs, 1.0);
-    assert_eq!(chances, [0.5, 0.5]);
+    chances.iter().for_each(|p| assert_near(*p, 0.5));
+}
+
+/// The chances that the branches of the entry function take their first side,
+/// in order.
+fn firsts(source: &str) -> Vec<f64> {
+    let program = optimized(source);
+    let found = Frequencies::new(&program);
+    let branches = (program.main.each_block())
+        .filter(|(_, block)| matches!(block.terminator, Terminator::Branch { .. }));
+    let chances = branches.map(|(b, _)| found.blocks[0].chances[b.index()][0].1);
+    chances.collect()
+}
+
+/// Whether some branch goes to one side with chance `p`, whichever it is.
+#[track_caller]
+fn assert_some(source: &str, p: f64) {
+    let firsts = firsts(source);
+    let is_near = |x: f64| (x - p).abs() < 1e-3;
+    assert!(
+        firsts.iter().any(|x| is_near(*x) || is_near(1.0 - x)),
+        "{p} is not in {firsts:?}"
+    );
 }
 
 #[test]
-fn a_break_leaves_less_often_than_the_test() {
-    let program = optimized(
-        "let mut i = 0; while i < @links do { if rand(1) < 0.1 then { break; } i += 1; }",
+fn a_break_on_the_unknown_leaves_less_often_than_the_test() {
+    let source = "let mut i = 0; while i < @links do { if @time < 9 then { break; } i += 1; }";
+    assert_some(source, LOOP_EXIT_STAY);
+}
+
+#[test]
+fn a_break_on_known_values_leaves_by_their_chance() {
+    let source = "let mut i = 0; while i < @links do { if rand(1) < 0.1 then { break; } i += 1; }";
+    assert_some(source, 0.9);
+}
+
+#[test]
+fn a_loop_is_run_to_see_when_it_ends() {
+    // 1000, 100, 10 and 1; then 0.
+    let source = "let t = @time; let mut n = 1000; \
+                  while n > 0 do { print(n * t); n = div_floor(n, 10); }";
+    assert_near(branch(source).0, 5.0);
+    // 2 to 10; then 121 > 100.
+    let source = "let t = @time; let mut d = 2; while d * d <= 100 do { print(d * t); d += 1; }";
+    assert_near(branch(source).0, 10.0);
+}
+
+#[test]
+fn a_long_loop_goes_on_in_a_straight_line() {
+    let source = "let t = @time; let mut i = 0; while i < 90000 do { print(i * t); i += 3; }";
+    assert_near(1.0 - 1.0 / branch(source).0, 1.0 - 1.0 / 10_000.0);
+    let source = "let t = @time; let mut i = 0; while i < 9000 do { print(i * t); i += 3; }";
+    assert_near(branch(source).0, 3001.0);
+}
+
+#[test]
+fn a_remainder_is_anywhere_below_what_divides() {
+    assert_some(
+        "if floor(@time) % 5 == 0 then { print(1); } else { print(2); }",
+        0.2,
     );
-    let found = Frequencies::new(&program);
-    let mut chances = found.blocks[0].chances.iter().flatten();
-    assert!(chances.any(|(_, p)| (p - (1.0 - LOOP_EXIT_STAY)).abs() < 1e-9));
+    assert_some(
+        "if floor(@time) % 10 < 3 then { print(1); } else { print(2); }",
+        0.3,
+    );
+}
+
+#[test]
+fn values_told_apart_are_out() {
+    let source = "let x = floor(@time) % 4; if x == 0 then { print(1); } \
+                  else { if x == 1 then { print(2); } else { print(@time); } }";
+    assert_some(source, 0.25);
+    assert_some(source, 1.0 / 3.0);
+}
+
+#[test]
+fn a_bit_is_set_half_the_time() {
+    let source = "if floor(@time) & 32768 != 0 then { print(1); } else { print(@time); }";
+    assert_some(source, 0.5);
+}
+
+/// How often the block of the entry function that runs most does, by the
+/// estimate, in the program as it is compiled: with its jump tables.
+fn most(source: &str) -> f64 {
+    let compiled = compile_program(source, &Options::default()).unwrap();
+    let runs = &Frequencies::new(&compiled.program).blocks[0].runs;
+    runs.iter().copied().fold(0.0, f64::max)
+}
+
+/// A check of an index would stop the program, and isn't how the loop ends:
+/// one that would fail on the lap of the test doesn't share it.
+#[test]
+fn a_check_of_an_index_ends_no_loop() {
+    let source = "let mut a = [0; 50]; for i in 0..50 do { a[i] = @time; } \
+                  let n = @links; let mut i = 0; let mut s = 0; \
+                  while i < 300 do { s += a[i]; a[i] = s; i += 1; if i == n then { s = 0; } } \
+                  print(s);";
+    assert_near(most(source), 301.0);
+}
+
+/// The optimizer widens a range until it holds, often far past every value:
+/// that is no guess of how long a loop to it runs.
+#[test]
+fn a_proven_range_is_no_guess() {
+    let source = "let t = @time; for i in 0..floor(t) do { print(i * t); }";
+    let mut program = optimized(source);
+    let f = &mut program.main;
+    let bound = f.instrs().find_map(|i| match i {
+        Instr::Op { dest, kind, .. } if *kind == OpKind::Floor => Some(*dest),
+        _ => None,
+    });
+    f[bound.unwrap()].range = Some(Range::integers(-1.0, 12345.0));
+    let runs = &Frequencies::new(&program).blocks[0].runs;
+    assert_near(runs.iter().copied().fold(0.0, f64::max), LOOP_TRIPS + 1.0);
 }
 
 fn calls(source: &str, name: &str) -> f64 {

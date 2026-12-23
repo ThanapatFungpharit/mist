@@ -1,15 +1,15 @@
 435 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    435    1240.7  (entry)
+    435    1040.7  (entry)
   inlined collatz_total: 1 call site(s), 15 IR instructions
   inlined digit_sums: 1 call site(s), 12 IR instructions
   inlined gcd_sum: 1 call site(s), 9 IR instructions
   runs on a hyper processor
-  51.9 ticks per run, estimated (CALLS.md C8)
+  43.9 ticks per run, estimated (CALLS.md C8)
 processor1 (logic processor):
-  973 of 1000 instructions
+  997 of 1000 instructions
     lines  executed  function (executed: estimated per run, G11)
-      970     113.8  (entry)
+      994      96.7  (entry)
         3            (declarations)
     inlined primes_below: 1 call site(s), 14 IR instructions
 set _v0 seed
@@ -449,9 +449,9 @@ op add _v1 _v1 1
 jump 7 always
 
 # processor1: a logic processor
-973 of 1000 instructions
+997 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    970     113.8  (entry)
+    994      96.7  (entry)
       3            (declarations)
   inlined primes_below: 1 call site(s), 14 IR instructions
 jump 3 notEqual _decl 0
@@ -491,6 +491,30 @@ op add _v1 _v1 1
 jump 14 greaterThanEq _v1 _v0
 set _v3 1
 set _v4 2
+jump 26 lessThanEq 4 _v1
+op add _v2 _v2 1
+op add _v1 _v1 1
+jump 14 greaterThanEq _v1 _v0
+jump 26 lessThanEq 4 _v1
+op add _v2 _v2 1
+op add _v1 _v1 1
+jump 14 greaterThanEq _v1 _v0
+jump 26 lessThanEq 4 _v1
+op add _v2 _v2 1
+op add _v1 _v1 1
+jump 14 greaterThanEq _v1 _v0
+jump 26 lessThanEq 4 _v1
+op add _v2 _v2 1
+op add _v1 _v1 1
+jump 14 greaterThanEq _v1 _v0
+jump 26 lessThanEq 4 _v1
+op add _v2 _v2 1
+op add _v1 _v1 1
+jump 14 greaterThanEq _v1 _v0
+jump 26 lessThanEq 4 _v1
+op add _v2 _v2 1
+op add _v1 _v1 1
+jump 14 greaterThanEq _v1 _v0
 jump 26 lessThanEq 4 _v1
 op add _v2 _v2 1
 op add _v1 _v1 1

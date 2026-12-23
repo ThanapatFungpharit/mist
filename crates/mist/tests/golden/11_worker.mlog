@@ -1,6 +1,6 @@
 998 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    996  1143370.6  (entry)
+    996  996060.9  (entry)
       2            (declarations)
   inlined primes_below: 1 call site(s), 14 IR instructions
 jump 2 notEqual _decl 0

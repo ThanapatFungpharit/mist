@@ -1,6 +1,6 @@
 27 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     27      96.5  (entry)
+     27      71.0  (entry)
 set _v0 @links
 set _v1 0
 set _v2 0
