@@ -1,0 +1,10 @@
+//! What is true of a program's IR. Nothing here changes it.
+
+pub mod calls;
+pub mod dispatch;
+pub mod dominators;
+pub mod fold;
+pub mod frequency;
+pub mod ranges;
+pub mod summary;
+pub mod trips;

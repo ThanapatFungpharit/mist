@@ -110,6 +110,154 @@ def ir(source: str):
     return out
 
 
+def by_value() -> None:
+    """Makes the passes compare operands by value, as Rust's do, where they
+    compare them by identity, name elements again once loads are gone, and
+    let a loop cover every array it fills, not one of them."""
+    from importlib import import_module
+
+    from mist.ir.nodes import Value
+
+    # By name: the package gives the passes the names of their modules.
+    cfg, logic, lse = (import_module(f"mist.opt.{m}") for m in ("cfg", "logic", "lse"))
+    if getattr(cfg, "by_value", False):
+        return
+    cfg.by_value = True
+    cfg._same = logic._same = lambda a, b: a == b
+    cfg._operand_key = lambda x: x if not isinstance(x, Value) else id(x)
+
+    def meet(states):
+        first, *rest = states
+
+        def common(part):
+            others = [getattr(s, part) for s in rest]
+            known = getattr(first, part).items()
+            return {k: v for k, v in known if all(o.get(k) == v for o in others)}
+
+        return lse.State(common("exact"), common("loose"))
+
+    lse._meet = meet
+    dead_stores = lse._dead_stores
+
+    def dead_stores_renamed(f, elements):
+        elements.keys = lse._Elements(f).keys
+        return dead_stores(f, elements)
+
+    lse._dead_stores = dead_stores_renamed
+
+    def overwritten(f):
+        escaping, array_of = lse._escaping(f)
+        dom = lse.Dominators(f)
+        found = lse.loops(dom)
+        stored = {
+            array_of[i.elem]
+            for b in f.blocks
+            for i in b.instrs
+            if isinstance(i, lse.Store) and i.elem in array_of
+        }
+        changed = False
+        for a in sorted(stored - escaping, key=lambda a: a.hint):
+            its = {v: x for v, x in array_of.items() if x is a}
+            covering = {
+                loop.header: (a, loop.blocks)
+                for loop in found
+                if lse._covers(loop, dom, its) is a
+            }
+            changed |= lse._overwritten_array(f, dom, a, covering, array_of)
+        return changed
+
+    lse._overwritten = overwritten
+
+
+def opt(source: str):
+    """Each function after each pass, as its CRC-32, and the final IR. With
+    SHOW, the text after that many passes."""
+    from functools import partial
+    from zlib import crc32
+
+    from mist.ir import lower, print_function, print_program
+    from mist.opt import optimize_function, pipeline
+    from mist.opt.summary import summarize
+    from mist.semantics.checker import check_source
+    from mist.syntax.tokens import MistSyntaxError
+
+    by_value()
+    try:
+        r = check_source(source)
+    except (MistSyntaxError, KeyError, RuntimeError, OverflowError):
+        return None
+    if not r.ok or len(source) > 4 * LONG:
+        return None
+    show = int(os.environ.get("SHOW", "0"))
+    out = []
+    for unsafe in (False, True):
+        program = lower(r, unsafe)
+        trace = []
+
+        def traced(f, run, name, trace=trace):
+            changed = run(f)
+            text = print_function(f)
+            trace.append(f"{name} {crc32(text.encode()):08x}")
+            if len(trace) == show:
+                trace[-1] = f"{name} {text}"
+            return changed
+
+        for f in [*program.functions.values(), program.main]:
+            names = "sccp ranges peephole copies gvn lse licm strength dce logic simplify"
+            passes = pipeline(summarize(program))
+            optimize_function(
+                f,
+                program,
+                tuple(
+                    partial(traced, run=p, name=n)
+                    for n, p in zip(names.split(), passes, strict=True)
+                ),
+            )
+        out.append([trace, print_program(program)])
+    return out
+
+
+def loops(source: str):
+    """How often each block of the optimized program runs, and what copying
+    loops and joins makes of it."""
+    from zlib import crc32
+
+    from mist.ir import lower, print_program
+    from mist.opt import optimize
+    from mist.opt.freq import program_frequencies, solve
+    from mist.opt.unroll import duplicate_joins, repeat_shifting, unroll
+    from mist.semantics.checker import check_source
+    from mist.syntax.tokens import MistSyntaxError
+
+    by_value()
+    try:
+        r = check_source(source)
+    except (MistSyntaxError, KeyError, RuntimeError, OverflowError):
+        return None
+    if not r.ok or len(source) > LONG:
+        return None
+    program = optimize(lower(r, False))
+    runs, per = program_frequencies(program)
+    blocks = []
+    for f in [program.main, *program.functions.values()]:
+        freq, probs = per["" if f is program.main else f.name]
+        solved = solve(f.blocks, probs, f.entry)
+        blocks.append([[repr(float(x[b])) for b in f.blocks] for x in (freq, solved)])
+    out = [[[f"{n} {float(x)!r}" for n, x in runs.items()], blocks]]
+    for budget in (60, 1000):
+        program = optimize(lower(r, False))
+        for _ in range(4):
+            added = [
+                [unroll(f, budget), duplicate_joins(f, budget), repeat_shifting(f, budget)]
+                for f in [program.main, *program.functions.values()]
+            ]
+            text = print_program(program)
+            out.append([added, f"{crc32(text.encode()):08x}"])
+            optimize(program)
+        out.append(print_program(program))
+    return out
+
+
 def ran(run):
     """An outcome, or that the run crashed."""
     try:
@@ -160,6 +308,8 @@ STAGES = {
     "syntax": syntax,
     "semantics": semantics,
     "ir": ir,
+    "opt": opt,
+    "loops": loops,
     "run": behavior,
     "emulate": emulate,
 }
