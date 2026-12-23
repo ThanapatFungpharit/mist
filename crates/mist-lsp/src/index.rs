@@ -1,0 +1,496 @@
+//! Every name in a source, and what it stands for (LSP.md L4).
+
+use mist::semantics::analysis::BUILTIN_FUNCTIONS;
+use mist::semantics::catalog::{
+    self, BUILTIN_ENUMS, BUILTIN_STRUCTS, is_builtin_enum, is_builtin_struct,
+};
+use mist::semantics::{Analysis, Binding, BindingKind, Resolved, Type};
+use mist::source::Span;
+use mist::syntax::ast::{Expr, ExprKind, Item, ItemKind, NodeId, PatternKind, Program, TypeKind};
+use mist::syntax::tokens::{Str, TokenKind};
+use mist::syntax::walk::{Node, walk};
+use rustc_hash::{FxHashMap, FxHashSet};
+
+use crate::descriptions;
+use crate::document::Document;
+use crate::names::{self, SENSED_TYPE};
+
+/// What a name stands for.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Key {
+    /// A variable, by the node that declares it.
+    Value(NodeId),
+    Function(Str),
+    Struct(Str),
+    Enum(Str),
+    /// Of a struct.
+    Field(Str, Str),
+    /// Of an enum.
+    Variant(Str, Str),
+    /// Of a built-in type.
+    Method(Type, Str),
+    /// Of a remote processor.
+    Remote(Str, Str),
+}
+
+/// A name in the source, between two offsets.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Occurrence {
+    pub start: usize,
+    pub end: usize,
+    pub declaration: bool,
+    pub(crate) key: Key,
+}
+
+/// What a variable is, for semantic tokens.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Value {
+    pub parameter: bool,
+    pub readonly: bool,
+}
+
+/// What to show for a name, between two offsets.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Hover {
+    pub start: usize,
+    pub end: usize,
+    /// The Mist that describes it.
+    pub code: String,
+    /// What it is for, in Markdown.
+    pub doc: String,
+}
+
+#[derive(Default)]
+pub(crate) struct Index {
+    /// In the order of the source.
+    pub occurrences: Vec<Occurrence>,
+    pub values: FxHashMap<NodeId, Value>,
+    details: FxHashMap<Key, String>,
+    docs: FxHashMap<Key, String>,
+}
+
+impl Index {
+    pub fn new(document: &Document, program: &Program, analysis: &Analysis) -> Index {
+        let mut builder = Builder {
+            document,
+            analysis,
+            index: Index::default(),
+            methods: FxHashSet::default(),
+        };
+        for node in walk(Node::Program(program)) {
+            builder.node(node);
+        }
+        let mut index = builder.index;
+        index.occurrences.sort_by_key(|o| (o.start, o.end));
+        index
+    }
+
+    /// The name at `offset`, or ending there.
+    pub fn at(&self, offset: usize) -> Option<&Occurrence> {
+        let mut best = None;
+        for o in &self.occurrences {
+            if o.start <= offset && offset < o.end {
+                return Some(o);
+            }
+            if o.end == offset {
+                best = Some(o);
+            }
+        }
+        best
+    }
+
+    pub fn detail(&self, key: &Key) -> &str {
+        self.details.get(key).map_or("", |s| s)
+    }
+}
+
+struct Builder<'a> {
+    document: &'a Document,
+    analysis: &'a Analysis,
+    index: Index,
+    /// The field accesses that are callees of method calls.
+    methods: FxHashSet<NodeId>,
+}
+
+impl<'a> Builder<'a> {
+    fn add(&mut self, span: Option<Span>, key: Key) {
+        self.occurrences(span, key, false);
+    }
+
+    fn occurrences(&mut self, span: Option<Span>, key: Key, declaration: bool) {
+        self.index.occurrences.extend(span.map(|span| Occurrence {
+            start: span.start,
+            end: span.end,
+            declaration,
+            key,
+        }));
+    }
+
+    /// A built-in name, which has no declaration to describe it.
+    fn builtin(&mut self, span: Option<Span>, key: Key, detail: String, doc: &str) {
+        self.describe(span, &key, detail, doc.to_owned());
+        self.add(span, key);
+    }
+
+    fn describe(&mut self, span: Option<Span>, key: &Key, detail: String, doc: String) {
+        if span.is_some() {
+            self.index.details.insert(key.clone(), detail);
+            if !doc.is_empty() {
+                self.index.docs.insert(key.clone(), doc);
+            }
+        }
+    }
+
+    /// A name where it is declared, in the declaration at `whole`.
+    fn declare(&mut self, name: &str, whole: Span, key: Key, detail: String) {
+        let span = self.document.name(whole, name);
+        let doc = self.document.comment(whole);
+        self.describe(span, &key, detail, doc);
+        self.occurrences(span, key, true);
+    }
+
+    /// The type of a receiver, looking through a reference.
+    fn receiver(&self, expr: &Expr) -> Option<&'a Type> {
+        self.analysis.types.get(&expr.id).map(Type::referent)
+    }
+
+    fn node(&mut self, node: Node<'a>) {
+        match node {
+            Node::Stmt(stmt) => self.local(stmt.id, stmt.span, true),
+            Node::Param(p) => self.local(p.id, p.span, true),
+            Node::Item(item) => self.item(item),
+            Node::Expr(expr) => self.expr(expr),
+            Node::Pattern(p) => {
+                if let PatternKind::Variant {
+                    enumeration,
+                    variant,
+                } = &p.kind
+                {
+                    self.variant(p.span, enumeration, variant);
+                }
+            }
+            Node::Type(t) => {
+                if let TypeKind::Named { name, .. } = &t.kind {
+                    self.type_name(t.span, name);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// A variable that `node` declares. A comment above a loop or a `ubind`
+    /// is about the block.
+    fn local(&mut self, node: NodeId, span: Span, commented: bool) {
+        let Some(&id) = self.analysis.declared.get(&node) else {
+            return;
+        };
+        let b = self.analysis.binding(id);
+        let detail = match b.kind {
+            BindingKind::Let => {
+                let mutable = if b.mutable { "mut " } else { "" };
+                format!("let {mutable}{}: {}", b.name, b.ty)
+            }
+            BindingKind::Param => format!("(parameter) {}: {}", b.name, b.ty),
+            BindingKind::For => format!("(loop variable) {}: {}", b.name, b.ty),
+            _ => format!("(bound unit) {}: {}", b.name, b.ty),
+        };
+        let key = self.value(b);
+        if commented {
+            self.declare(&b.name, span, key, detail);
+        } else {
+            let span = self.document.name(span, &b.name);
+            self.describe(span, &key, detail, String::new());
+            self.occurrences(span, key, true);
+        }
+    }
+
+    fn value(&mut self, b: &Binding) -> Key {
+        // What a `&mut` refers to can be assigned.
+        let through = matches!(b.ty, Type::Ref { mutable: true, .. });
+        self.index.values.entry(b.node).or_insert(Value {
+            parameter: b.kind == BindingKind::Param,
+            readonly: !through && !b.mutable && b.kind != BindingKind::Export,
+        });
+        Key::Value(b.node)
+    }
+
+    fn item(&mut self, item: &'a Item) {
+        let analysis = self.analysis;
+        let declares = |node: Option<NodeId>| node == Some(item.id);
+        let mut global = |name: &Str, readonly: bool, detail: String| {
+            // Entered here, as one that clashes with another has no binding.
+            let value = Value {
+                parameter: false,
+                readonly,
+            };
+            self.index.values.insert(item.id, value);
+            self.declare(name, item.span, Key::Value(item.id), detail);
+        };
+        match &item.kind {
+            ItemKind::Link(l) => global(&l.name, true, format!("link {} = {};", l.name, l.block)),
+            ItemKind::Export(e) => {
+                let ty = analysis.exports.get(&e.name).unwrap_or(&Type::Building);
+                global(&e.name, false, format!("export {}: {ty};", e.name));
+            }
+            ItemKind::Remote(r) => {
+                global(&r.name, true, format!("remote {} = {}", r.name, r.block));
+                let types = analysis.remotes.get(&r.name);
+                for f in &r.fields {
+                    let ty = types.and_then(|t| t.get(&f.name)).unwrap_or(&Type::Error);
+                    self.declare(
+                        &f.name,
+                        f.span,
+                        Key::Remote(r.name.clone(), f.name.clone()),
+                        format!("(remote variable) {}.{}: {ty}", r.name, f.name),
+                    );
+                }
+            }
+            ItemKind::Function(f) => {
+                if let Some(sig) = analysis.functions.get(&f.name)
+                    && declares(sig.node)
+                {
+                    let detail = names::function(sig, Some(f)).label;
+                    self.declare(&f.name, item.span, Key::Function(f.name.clone()), detail);
+                }
+            }
+            ItemKind::Struct(s) => {
+                let Some(info) = analysis.structs.get(&s.name).filter(|i| declares(i.node)) else {
+                    return;
+                };
+                let fields = info.fields.iter().map(|(n, t)| (n, t.clone()));
+                let detail = format!("struct {} {{ {} }}", s.name, names::fields(fields));
+                self.declare(&s.name, item.span, Key::Struct(s.name.clone()), detail);
+                for f in &s.fields {
+                    self.declare(
+                        &f.name,
+                        f.span,
+                        Key::Field(s.name.clone(), f.name.clone()),
+                        format!("(field) {}.{}: {}", s.name, f.name, info.fields[&f.name]),
+                    );
+                }
+            }
+            ItemKind::Enum(e) => {
+                let Some(info) = analysis.enums.get(&e.name).filter(|i| declares(i.node)) else {
+                    return;
+                };
+                let detail = format!("enum {} {{ {} }}", e.name, info.variants.join(", "));
+                self.declare(&e.name, item.span, Key::Enum(e.name.clone()), detail);
+                for token in self.document.variants(item.span) {
+                    self.declare(
+                        &token.text,
+                        token.span,
+                        Key::Variant(e.name.clone(), token.text.clone()),
+                        format!("{}::{}", e.name, token.text),
+                    );
+                }
+            }
+        }
+    }
+
+    fn type_name(&mut self, span: Span, name: &Str) {
+        let key = if is_builtin_struct(name) || is_builtin_enum(name) {
+            return;
+        } else if self.analysis.structs.contains_key(name) {
+            Key::Struct(name.clone())
+        } else if self.analysis.enums.contains_key(name) {
+            Key::Enum(name.clone())
+        } else {
+            return;
+        };
+        self.add(self.document.name(span, name), key);
+    }
+
+    fn variant(&mut self, span: Span, enumeration: &Str, variant: &Str) {
+        let here = self.document.last_name(span, variant);
+        let key = Key::Variant(enumeration.clone(), variant.clone());
+        let builtin = BUILTIN_ENUMS.iter().find(|(n, _)| *n == &**enumeration);
+        if let Some((_, variants)) = builtin {
+            if variants.contains(&&**variant) {
+                let doc =
+                    descriptions::of(descriptions::MEMBERS, &format!("{enumeration}.{variant}"));
+                self.builtin(here, key, format!("{enumeration}::{variant}"), doc);
+            }
+        } else if self.analysis.enums.contains_key(enumeration) {
+            let name = self.document.name(span, enumeration);
+            self.add(name, Key::Enum(enumeration.clone()));
+            self.add(here, key);
+        }
+    }
+
+    fn expr(&mut self, expr: &'a Expr) {
+        match &expr.kind {
+            ExprKind::Name(_) => match self.analysis.names.get(&expr.id) {
+                Some(Resolved::Binding(id)) => {
+                    let key = self.value(self.analysis.binding(*id));
+                    self.add(Some(expr.span), key);
+                }
+                Some(Resolved::Function(name)) if self.analysis.functions.contains_key(name) => {
+                    self.add(Some(expr.span), Key::Function(name.clone()));
+                }
+                _ => {}
+            },
+            ExprKind::For { .. } => self.local(expr.id, expr.span, false),
+            ExprKind::Bind(b) => {
+                let after = Span {
+                    start: b.target.span.end,
+                    ..expr.span
+                };
+                self.local(expr.id, after, false);
+            }
+            ExprKind::Struct { name, fields } if !is_builtin_struct(name) => {
+                let span = self.document.name(expr.span, name);
+                self.add(span, Key::Struct(name.clone()));
+                for f in fields {
+                    let span = self.document.name(f.span, &f.name);
+                    self.add(span, Key::Field(name.clone(), f.name.clone()));
+                }
+            }
+            ExprKind::Variant {
+                enumeration,
+                variant,
+            } => self.variant(expr.span, enumeration, variant),
+            ExprKind::Call { callee, .. } => {
+                if let ExprKind::Field { target, name } = &callee.kind {
+                    self.methods.insert(callee.id);
+                    let op = self.receiver(target).and_then(|t| catalog::method(t, name));
+                    if let Some(op) = op {
+                        let receiver = op.receiver.clone().expect("a method has a receiver");
+                        self.builtin(
+                            self.document.last_name(callee.span, name),
+                            Key::Method(receiver, name.clone()),
+                            names::operation(op).label,
+                            names::operation_doc(op),
+                        );
+                    }
+                }
+            }
+            ExprKind::Field { target, name } if !self.methods.contains(&expr.id) => {
+                self.field(expr.span, target, name);
+            }
+            _ => {}
+        }
+    }
+
+    fn field(&mut self, span: Span, target: &Expr, name: &Str) {
+        let span = self.document.last_name(span, name);
+        if let Some(id) = self.analysis.named_binding(target.id) {
+            let processor = self.analysis.binding(id);
+            if processor.kind == BindingKind::Remote {
+                self.add(span, Key::Remote(processor.name.clone(), name.clone()));
+                return;
+            }
+        }
+        let Some(Type::Struct(s)) = self.receiver(target) else {
+            return;
+        };
+        let key = Key::Field(s.clone(), name.clone());
+        let builtin = BUILTIN_STRUCTS.iter().find(|(n, _)| *n == &**s);
+        let Some((_, fields)) = builtin else {
+            self.add(span, key);
+            return;
+        };
+        if let Some((_, t)) = fields.iter().find(|(n, _)| *n == &**name) {
+            let doc = descriptions::of(descriptions::MEMBERS, &format!("{s}.{name}"));
+            self.builtin(span, key, format!("(field) {s}.{name}: {t}"), doc);
+        }
+    }
+}
+
+// Queries.
+
+impl Document {
+    /// Where the name at `offset` is declared.
+    pub fn definition(&self, offset: usize) -> Option<(usize, usize)> {
+        let here = self.index.at(offset)?;
+        self.index
+            .occurrences
+            .iter()
+            .find(|o| o.key == here.key && o.declaration)
+            .map(|o| (o.start, o.end))
+    }
+
+    /// Everywhere the name at `offset` is written.
+    pub fn references(&self, offset: usize, declarations: bool) -> Vec<(usize, usize)> {
+        let Some(here) = self.index.at(offset) else {
+            return Vec::new();
+        };
+        self.index
+            .occurrences
+            .iter()
+            .filter(|o| o.key == here.key && (declarations || !o.declaration))
+            .map(|o| (o.start, o.end))
+            .collect()
+    }
+
+    /// What to show for the name or the literal at `offset` (L7).
+    pub fn hover(&self, offset: usize) -> Option<Hover> {
+        if let Some(here) = self.index.at(offset)
+            && let Some(detail) = self.index.details.get(&here.key)
+        {
+            let lists = matches!(
+                here.key,
+                Key::Function(_) | Key::Method(..) | Key::Struct(_) | Key::Enum(_)
+            );
+            return Some(Hover {
+                start: here.start,
+                end: here.end,
+                code: if lists {
+                    names::spread(detail)
+                } else {
+                    detail.clone()
+                },
+                doc: self.index.docs.get(&here.key).cloned().unwrap_or_default(),
+            });
+        }
+        let checked = self.checked.as_ref()?;
+        let token = self
+            .tokens
+            .iter()
+            .find(|t| t.span.start <= offset && offset < t.span.end)?;
+        let (code, doc) = match token.kind {
+            TokenKind::Ident => {
+                let (code, doc) = names::builtin(&token.text)?;
+                (names::spread(&code), doc)
+            }
+            TokenKind::AtIdent
+            | TokenKind::Number
+            | TokenKind::String
+            | TokenKind::True
+            | TokenKind::False
+            | TokenKind::Null => {
+                let t = walk(Node::Program(&checked.program)).find_map(|node| match node {
+                    Node::Expr(e) if e.span == token.span => {
+                        Some(checked.analysis.types.get(&e.id))
+                    }
+                    _ => None,
+                })??;
+                match (t, token.text.strip_prefix('@')) {
+                    (Type::Error, _) => return None,
+                    (Type::Property, Some(name)) => {
+                        let t = catalog::property(name)
+                            .map_or(SENSED_TYPE.to_owned(), ToString::to_string);
+                        let doc = descriptions::of(descriptions::PROPERTIES, name);
+                        (format!("{}: {t}", token.text), doc)
+                    }
+                    (t, name) => (
+                        format!("{}: {t}", token.text),
+                        name.map_or("", |n| descriptions::of(descriptions::VARIABLES, n)),
+                    ),
+                }
+            }
+            _ => return None,
+        };
+        Some(Hover {
+            start: token.span.start,
+            end: token.span.end,
+            code,
+            doc: doc.to_owned(),
+        })
+    }
+}
+
+/// Whether a called name is one of the compiler's own functions.
+pub(crate) fn is_builtin_function(analysis: &Analysis, callee: NodeId) -> bool {
+    matches!(analysis.names.get(&callee), Some(Resolved::Function(name))
+        if !analysis.functions.contains_key(name) && BUILTIN_FUNCTIONS.contains_key(&**name))
+}
