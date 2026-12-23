@@ -40,6 +40,11 @@ _SYMBOLS = {
     "variable": lsp.SymbolKind.Variable,
 }
 
+_HINTS = {
+    "type": lsp.InlayHintKind.Type,
+    "parameter": lsp.InlayHintKind.Parameter,
+}
+
 
 def _version() -> str:
     try:
@@ -62,6 +67,13 @@ class MistServer(LanguageServer):
         if isinstance(agreed, lsp.PositionEncodingKind):
             return agreed.value
         return agreed or "utf-16"
+
+    @property
+    def takes_snippets(self) -> bool:
+        text = self.client_capabilities.text_document
+        completion = text.completion if text else None
+        item = completion.completion_item if completion else None
+        return bool(item and item.snippet_support)
 
     def document(self, uri: str) -> Document:
         """The open file at ``uri``, checked again only when it has changed."""
@@ -111,6 +123,26 @@ def _symbol(
     )
 
 
+def _markdown(text: str) -> lsp.MarkupContent:
+    return lsp.MarkupContent(lsp.MarkupKind.Markdown, text)
+
+
+def _item(
+    c: features.Completion, order: int, replace: lsp.Range, snippets: bool
+) -> lsp.CompletionItem:
+    snippet = c.snippet if snippets else ""
+    return lsp.CompletionItem(
+        c.label,
+        kind=_COMPLETIONS[c.kind],
+        detail=c.detail or None,
+        documentation=_markdown(c.doc) if c.doc else None,
+        # Without it, clients order equal matches by name.
+        sort_text=f"{order:04}",
+        insert_text_format=lsp.InsertTextFormat.Snippet if snippet else None,
+        text_edit=lsp.TextEdit(replace, snippet or c.label),
+    )
+
+
 def create_server() -> MistServer:
     server = MistServer()
 
@@ -134,9 +166,10 @@ def create_server() -> MistServer:
         found = document.hover(server.offset(document, params.position))
         if found is None:
             return None
-        start, end, code = found
+        start, end, code, doc = found
+        text = f"```mist\n{code}\n```" + (f"\n\n{doc}" if doc else "")
         return lsp.Hover(
-            lsp.MarkupContent(lsp.MarkupKind.Markdown, f"```mist\n{code}\n```"),
+            _markdown(text),
             server.range(Lines(document.source), start, end),
         )
 
@@ -213,14 +246,10 @@ def create_server() -> MistServer:
             return []
         start = features.word_start(document.source, offset)
         replace = server.range(Lines(document.source), start, offset)
+        snippets = server.takes_snippets
         return [
-            lsp.CompletionItem(
-                c.label,
-                kind=_COMPLETIONS[c.kind],
-                detail=c.detail or None,
-                text_edit=lsp.TextEdit(replace, c.label),
-            )
-            for c in document.completions(offset)
+            _item(c, k, replace, snippets)
+            for k, c in enumerate(document.completions(offset))
         ]
 
     @server.feature(
@@ -234,9 +263,53 @@ def create_server() -> MistServer:
             return None
         signature = lsp.SignatureInformation(
             found.label,
+            documentation=_markdown(found.doc) if found.doc else None,
             parameters=[lsp.ParameterInformation(p) for p in found.parameters],
         )
         return lsp.SignatureHelp([signature], 0, found.active)
+
+    @server.feature(lsp.TEXT_DOCUMENT_INLAY_HINT)
+    def inlay_hints(params: lsp.InlayHintParams) -> list[lsp.InlayHint]:
+        document = server.document(params.text_document.uri)
+        lines = Lines(document.source)
+        found = document.hints(
+            server.offset(document, params.range.start),
+            server.offset(document, params.range.end),
+        )
+        return [
+            lsp.InlayHint(
+                lsp.Position(*lines.position(h.offset, server.encoding)),
+                h.label,
+                kind=_HINTS[h.kind],
+                padding_right=h.kind == "parameter",
+            )
+            for h in found
+        ]
+
+    @server.feature(
+        lsp.TEXT_DOCUMENT_SEMANTIC_TOKENS_FULL,
+        lsp.SemanticTokensLegend(
+            list(features.TOKEN_KINDS), list(features.TOKEN_MODIFIERS)
+        ),
+    )
+    def semantic_tokens(params: lsp.SemanticTokensParams) -> lsp.SemanticTokens:
+        document = server.document(params.text_document.uri)
+        lines = Lines(document.source)
+        data: list[int] = []
+        last_line = last_character = 0
+        for t in document.semantic_tokens():
+            line, character = lines.position(t.start, server.encoding)
+            _, end = lines.position(t.end, server.encoding)
+            # Each position is given from the token before.
+            data += (
+                line - last_line,
+                character - last_character if line == last_line else character,
+                end - character,
+                features.TOKEN_KINDS.index(t.kind),
+                sum(1 << features.TOKEN_MODIFIERS.index(m) for m in t.modifiers),
+            )
+            last_line, last_character = line, character
+        return lsp.SemanticTokens(data)
 
     return server
 

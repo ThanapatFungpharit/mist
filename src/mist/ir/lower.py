@@ -76,8 +76,30 @@ from mist.semantics.types import (
 from mist.syntax import ast
 from mist.syntax.ast import AssignOp, BinaryOp, UnaryOp
 
-_FIXED_BUILTINS = frozenset({"this", "thisx", "thisy", "ipt"})
+_FIXED_BUILTINS = frozenset(
+    {
+        "this",
+        "thisx",
+        "thisy",
+        "ipt",
+        "mapw",
+        "maph",
+        "blockCount",
+        "unitCount",
+        "itemCount",
+        "liquidCount",
+    }
+)
 """Built-in variables that don't change while a processor runs."""
+
+_MATH_CONSTANTS: dict[str, float] = {
+    "pi": 3.1415927410125732,
+    "e": 2.7182817459106445,
+    "degToRad": 0.01745329238474369,
+    "radToDeg": 57.2957763671875,
+}
+"""Built-ins that are numbers, as the game holds them: Java floats
+(``arc.math.Mathf``), widened to doubles (SEMANTICS.md S4)."""
 
 
 _Reads = Generator[tuple[object, Block], Operand, Operand]
@@ -838,6 +860,8 @@ class _Lowerer:
                 return []
             case ast.NullLit():
                 return [Symbol("null", UNIT_REF)]
+            case ast.ConstantLit(name=name) if name in _MATH_CONSTANTS:
+                return [Const(_MATH_CONSTANTS[name], NUMBER)]
             case ast.ConstantLit(name=name):
                 symbol = Symbol(name, self.type_of(expr))
                 if is_fixed(symbol):
@@ -1090,6 +1114,10 @@ class _Lowerer:
         match pattern:
             case ast.VariantPattern(enum=enum, variant=variant):
                 return Const(variant, EnumType(enum))
+            case ast.LiteralPattern(value=ast.ConstantLit(name=name)) if (
+                name in _MATH_CONSTANTS
+            ):
+                return Const(_MATH_CONSTANTS[name], NUMBER)
             case ast.LiteralPattern(value=ast.ConstantLit(name=name) as lit):
                 return Symbol(name, self.type_of(lit))
             case ast.LiteralPattern(value=ast.NumberLit(value=value)):

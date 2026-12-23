@@ -635,6 +635,30 @@ def test_locate_reads_the_position_outputs() -> None:
     assert same(emulated(program, text), reference(program))
 
 
+def test_locate_gives_the_building() -> None:
+    # What `ulocate` writes last, with no other line to get it.
+    source = """
+    ubind @poly as u {
+        let core = u.locate_building(BlockGroup::Core, false);
+        if core.found then { u.take_item(core.building, @copper, 5); }
+        let hurt = u.locate_damaged();
+        if hurt.building != null then { print(hurt.building.sensor(@health)); }
+        let ore = u.locate_ore(@copper);
+        if ore.building == null then { print("free"); }
+    }
+    """
+    program = planned(source)
+    text = generate(program).text
+    core, damaged, _ = (
+        x.split()[8] for x in text.splitlines() if x.startswith("ulocate")
+    )
+    assert f"ucontrol itemTake {core} @copper 5" in text
+    assert re.search(rf"^sensor \S+ {damaged} @health$", text, re.MULTILINE)
+    assert "getBlock" not in text
+    assert same(emulated(program, text), reference(program))
+    assert emulated(program, text).printed == ["1", "free"]
+
+
 def test_assigning_a_variable_again_writes_its_own_names() -> None:
     # The second search's results need no copies into `s` (STORAGE.md M7).
     lines = mlog(
@@ -677,3 +701,29 @@ def test_a_unit_instructions_results_are_not_its_operands() -> None:
 def test_a_unit_instruction_reads_a_built_in_in_place() -> None:
     lines = mlog("ubind @poly as u { u.move(@thisx, @time); }")
     assert lines[-1] == "ucontrol move @thisx @time"
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["mapw", "maph", "blockCount", "unitCount", "itemCount", "liquidCount"],
+)
+def test_a_fixed_built_in_is_an_operand(name: str) -> None:
+    lines = mlog(f"ubind @poly as u {{ wait(1); u.move(@{name}, @{name}); }}")
+    assert lines[-1] == f"ucontrol move @{name} @{name}"
+
+
+@pytest.mark.parametrize("name", ["waveNumber", "waveTime"])
+def test_a_wave_built_in_is_read_each_time(name: str) -> None:
+    lines = mlog(f"let a = @{name}; wait(1); print(@{name} - a);")
+    assert sum(f"@{name}" in x for x in lines) == 2
+
+
+def test_math_constants_are_the_games_floats() -> None:
+    # Java floats widened to doubles, so not Python's math.pi. A pattern
+    # is the same number.
+    assert mlog("print(@pi);") == ["print 3.1415927410125732"]
+    assert mlog("print(@e);") == ["print 2.7182817459106445"]
+    assert mlog("print(@degToRad);") == ["print 0.01745329238474369"]
+    assert mlog("print(@radToDeg);") == ["print 57.2957763671875"]
+    lines = mlog("print(match @tick { @pi => { 1 } _ => { 2 } });")
+    assert any("3.1415927410125732" in x for x in lines)

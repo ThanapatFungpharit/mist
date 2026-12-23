@@ -12,6 +12,9 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - Copies of a value into a temporary are read through past jumps, not only along a straight run of lines, and a `select` whose two ways give the same value is a `set` (CODEGEN.md G10, G17).
 - Arrays that share a content category are placed one after another, the one used most first, where its index needs no arithmetic; the others find theirs with one `read` of a constant string. They fit when their sizes add up to the category's (STORAGE.md §5.3).
 - An installed `mist` says when the source it was built from has changed, and runs as it is. With `MIST_AUTO_BUILD=1` in the source's `.env` it builds and installs the new one first. Formatting and comments don't count as changes.
+- The game's other built-in variables: `@mapw`, `@maph`, `@waveNumber`, `@waveTime`, `@blockCount`, `@unitCount`, `@itemCount`, `@liquidCount`, and the math constants `@pi`, `@e`, `@degToRad` and `@radToDeg` (SEMANTICS.md S4).
+- `mist lsp` describes names on hover, in completion and in signature help: your own by the `//` comment at their declaration, built-in ones by a sentence or two. Completion puts the likeliest names first, and block keywords bring their construct (LSP.md L5, L7).
+- `mist lsp` gives inlay hints, the types of `let` and `for` variables and the names of parameters, and semantic tokens, which colour names by what the checker resolved (LSP.md L8, L9).
 
 ### Changed
 
@@ -20,7 +23,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
   - `Building`: `printflush` → `print_flush`, `drawflush` → `draw_flush`, `enable` → `set_enabled`, `shoot` → `aim`, `shoot_at` → `aim_unit`.
   - `Unit`: `target` → `aim`, `target_unit` → `aim_unit`, `item_drop` → `drop_item`, `item_take` → `take_item`, `pay_drop` → `drop_payload`, `pay_take(true)` → `take_unit()`, `pay_take(false)` → `take_building()`, `flag` → `set_flag`.
   - Enums: `Target` → `UnitFilter`, `Group` → `BlockGroup`. `radar`'s `Sort` and order are one `Pick`: `Sort::Distance, 1` → `Pick::Nearest`. The order can no longer be computed at run time (MINDUSTRY.md W4).
-- **Breaking:** `u.locate(group, enemy)` is renamed `u.locate_building` and returns a `Spot` (`found`, `x`, `y`) instead of a `Building`, so it finds buildings at any distance. Near the building, `u.get_building(x, y)` gives it (MINDUSTRY.md §2.2).
+- **Breaking:** `u.locate(group, enemy)` is renamed `u.locate_building` and returns a `Spot` (`found`, `x`, `y`, `building`) instead of a `Building`, so it finds buildings at any distance. `building` is the building itself, or `null` for another team's that is far from the unit (MINDUSTRY.md §2.2).
 
 ### Fixed
 

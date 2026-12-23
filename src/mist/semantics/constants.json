@@ -373,7 +373,19 @@
     "ipt",
     "links",
     "thisx",
-    "thisy"
+    "thisy",
+    "mapw",
+    "maph",
+    "waveNumber",
+    "waveTime",
+    "blockCount",
+    "unitCount",
+    "itemCount",
+    "liquidCount",
+    "pi",
+    "e",
+    "degToRad",
+    "radToDeg"
   ],
   "Unit": [
     "unit"
