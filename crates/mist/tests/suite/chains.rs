@@ -6,6 +6,9 @@
 
 use mist::semantics::check_source;
 use mist::syntax::{parse, printer};
+use mist_vm::{Ending, interpret, interpreter};
+
+use crate::lowered;
 
 const LENGTHS: [usize; 3] = [300, 3_000, 30_000];
 /// For programs that take time quadratic in the length to write out.
@@ -252,5 +255,161 @@ fn printed_chains() {
                 " (- x 1))".repeat(n)
             )
         );
+    }
+}
+
+// What long chains print, on the reference interpreter, unoptimized.
+
+#[track_caller]
+fn assert_prints(source: &str, printed: &[impl AsRef<str>]) {
+    let options = interpreter::Options {
+        steps: 1_000_000,
+        ..Default::default()
+    };
+    let result = interpret(&lowered(source), &options);
+    assert_eq!(result.ending, Ending::End);
+    let printed: Vec<&str> = printed.iter().map(AsRef::as_ref).collect();
+    assert_eq!(result.printed, printed);
+}
+
+#[test]
+fn arithmetic_chains_run() {
+    for n in LENGTHS {
+        let source = format!(
+            "let x = 3;\nprint({});\nprint(x{});",
+            chain(n, "+", "x"),
+            " - 1".repeat(n)
+        );
+        let left = 3 - n as i64;
+        assert_prints(&source, &[(3 * n).to_string(), left.to_string()]);
+        // Mixed precedence: a `+` chain whose operands are `*`.
+        let source = format!(
+            "let x = 3;\nprint({});\nprint(1{});",
+            chain(n, "+", "x * 2"),
+            " + x - 2".repeat(n / 2)
+        );
+        assert_prints(&source, &[(6 * n).to_string(), (1 + n / 2).to_string()]);
+    }
+}
+
+#[test]
+fn logical_chains_run() {
+    // As values, as an `if` condition, and with `and` under `or`: `t or f and
+    // t and …` is `t or (f and t and …)`, and `f and t or f or …` is
+    // `((f and t) or f) or …`.
+    for n in SHORTER {
+        let and = chain(n, "and", "t");
+        let source = format!(
+            "let t = @time >= 0;\nlet f = not t;\nprint({and});\nprint({} or t);\n\
+             if {and} and f then {{ print(1); }} else {{ print(2); }}\n\
+             print(f or f and {and});\nprint(f and t{});",
+            chain(n - 1, "or", "f"),
+            " or f".repeat(n)
+        );
+        assert_prints(&source, &["true", "true", "2", "false", "false"]);
+    }
+}
+
+#[test]
+fn chains_run_left_to_right() {
+    // And `and` stops at the first false operand.
+    for n in SHORTER {
+        let terms: Vec<String> = (1..=n).map(|k| format!("{{ print({k}); {k} }}")).collect();
+        let source = format!(
+            "print({});\nlet t = @time >= 0;\nlet mut k = 0;\nprint(t{});\nprint(k);",
+            terms.join(" + "),
+            " and { k += 1; k < 7 }".repeat(n)
+        );
+        let mut printed: Vec<String> = (1..=n).map(|k| k.to_string()).collect();
+        printed.extend([(n * (n + 1) / 2).to_string(), "false".into(), "7".into()]);
+        assert_prints(&source, &printed);
+    }
+}
+
+#[test]
+fn a_chain_that_never_finishes() {
+    // An operand that returns: the operands after it are never lowered as
+    // running code.
+    for n in LENGTHS {
+        let x = chain(n, "+", "x");
+        let source = format!(
+            "func f(x: number) -> number {{\n  return {x} + {{ return 1; }} + {x};\n}}\nprint(f(2));"
+        );
+        assert_prints(&source, &["1"]);
+    }
+}
+
+#[test]
+fn long_block_chains_run() {
+    // Not a chain in the source, but the same chain of blocks: `x` is read
+    // back through every `if` before the `print`.
+    for n in SHORTER {
+        let source = format!(
+            "let t = @time >= 0;\nlet mut x = 1;\nlet y = 2;\n{}print(x);\nprint(y);",
+            "if t then { x += 1; }\n".repeat(n)
+        );
+        assert_prints(&source, &[(n + 1).to_string(), "2".into()]);
+    }
+}
+
+#[test]
+fn field_chains_run() {
+    // Read, assign, compound-assign and borrow through the chain, directly
+    // and through references.
+    for n in SHORTER {
+        let fs = ".f".repeat(n);
+        let v = format!("a0{fs}.v");
+        let source = nested(n, "2")
+            + &format!(
+                "print({v});\n{v} = 10;\nprint({v});\n{v} += 5;\nprint({v});\n\
+                 func bump(x: &mut number) {{ *x += 100; }}\n\
+                 bump(&mut {v});\nprint({v});\n\
+                 func get(s: &S0) -> number {{ return s{fs}.v; }}\n\
+                 print(get(&a0));\n\
+                 func double(s: &mut S0) {{ s{fs}.v *= 2; }}\n\
+                 double(&mut a0);\nprint({v});"
+            );
+        assert_prints(&source, &["2", "10", "15", "115", "115", "230"]);
+    }
+}
+
+/// Indices at both ends of a field chain, one of them computed at run time,
+/// and a field halfway down.
+fn mixed_postfix_chain(n: usize) -> String {
+    let half = n / 2;
+    let mut source = String::new();
+    for i in 0..n {
+        let g = if i == half { ", g: number" } else { "" };
+        source += &format!("struct S{i} {{ f: S{}{g} }}\n", i + 1);
+    }
+    source += &format!("struct S{n} {{ v: number, w: Array<number, 3> }}\n");
+    for (name, v, w) in [("a", "@time", "[1, 2, 3]"), ("c", "5", "[4, 5, 6]")] {
+        source += &format!("let {name}{n} = S{n} {{ v: {v}, w: {w} }};\n");
+        for i in (0..n).rev() {
+            let g = if i == half {
+                format!(", g: {i}")
+            } else {
+                String::new()
+            };
+            source += &format!("let {name}{i} = S{i} {{ f: {name}{}{g} }};\n", i + 1);
+        }
+    }
+    let (fs, halfway) = (".f".repeat(n), ".f".repeat(half));
+    source
+        + &format!(
+            "let mut arr = [a0, c0];\nprint(arr[1]{fs}.v);\narr[1]{fs}.w[2] += 10;\n\
+             print(arr[1]{fs}.w[2]);\nprint(arr[0]{fs}.w[2]);\nprint(arr[1]{halfway}.g);\n\
+             func bump(x: &mut number) {{ *x += 100; }}\n\
+             bump(&mut arr[0]{fs}.v);\nprint(arr[0]{fs}.v);\n\
+             let i = floor(@time % 2);\nprint(arr[i]{fs}.w[i]);"
+        )
+}
+
+#[test]
+fn mixed_postfix_chains_run() {
+    for n in SHORTER {
+        let half = (n / 2).to_string();
+        let printed = ["5", "16", "3", &half, "101", "5"];
+        assert_prints(&mixed_postfix_chain(n), &printed);
     }
 }

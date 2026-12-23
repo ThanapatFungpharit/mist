@@ -1,0 +1,400 @@
+//! A stand-in for the game world, shared by the reference interpreter and the
+//! MLOG emulator (MINDUSTRY.md §5.1).
+//!
+//! It runs the MLOG instructions that touch the world, given as tokens. An
+//! instruction that changes the world is logged, with the values of its
+//! operands; one that reads it gives a stand-in made from its operands.
+//! Memory blocks hold numbers, or any value with `keeps_object`, and
+//! processors hold variables by name.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use mist::intern::Name;
+use mist::mlog::Value;
+use mist::mlog::text::draw_operands;
+use mist::semantics::Type;
+use mist::semantics::catalog::{TEAMS, property};
+use rustc_hash::FxHashMap;
+
+/// Another processor, whose variables `read` and `write` reach by name.
+pub trait Processor {
+    fn read(&self, name: Name) -> Value;
+    fn write(&mut self, name: Name, value: Value);
+}
+
+/// A processor that only holds what is written to it.
+impl Processor for FxHashMap<Name, Value> {
+    fn read(&self, name: Name) -> Value {
+        self.get(&name).copied().unwrap_or_default()
+    }
+
+    fn write(&mut self, name: Name, value: Value) {
+        self.insert(name, value);
+    }
+}
+
+pub struct World {
+    /// The unit bound to the processor: `@unit`.
+    pub bound: Value,
+    pub log: Vec<String>,
+    pub memory: FxHashMap<Name, Vec<Value>>,
+    /// Other processors, by block name.
+    pub processors: FxHashMap<Name, Rc<RefCell<dyn Processor>>>,
+    /// Whether memory keeps `null` and objects, as build 160's does
+    /// (STORAGE.md §8.4).
+    pub keeps_object: bool,
+    /// How many blocks are linked: `getlink` past them is `null`.
+    pub links: usize,
+    /// When off, `ubind` of a unit type binds `null`, as when no unit of that
+    /// type exists (`LExecutor.UnitBindI`).
+    pub units_exist: bool,
+    /// When set, such as `@conveyor`, every building is that block, unless a
+    /// `build` replaced it: so tests take a program's paths for one kind of
+    /// block.
+    pub block: Option<Name>,
+    /// Blocks built, by position, while `block` is set.
+    built: FxHashMap<(String, String), Value>,
+    /// The log's length after the last `wait`, and its total seconds.
+    waited: Option<(usize, f64)>,
+}
+
+pub(crate) fn object(text: impl Into<String>) -> Value {
+    Value::Object(Name::new(text.into()))
+}
+
+/// The block a building value stands for: `<cell1>` is `cell1`.
+pub fn block_name(x: Value) -> Option<Name> {
+    let text = x.object()?.as_str();
+    let name = text.strip_prefix('<')?.strip_suffix('>')?;
+    Some(Name::new(name))
+}
+
+/// `lookup team`: the team with an id, `null` past the last one.
+pub fn team(id: Value) -> Value {
+    match usize::try_from(id.integer()) {
+        Ok(k) if k < TEAMS.len() => object(format!("@{}", TEAMS[k])),
+        Ok(k) if k < 256 => object(format!("@team#{k}")),
+        _ => Value::Null,
+    }
+}
+
+fn team_id(name: &str) -> Option<usize> {
+    if let Some(number) = name.strip_prefix("@team#") {
+        return number.parse().ok();
+    }
+    TEAMS.iter().position(|t| name.strip_prefix('@') == Some(t))
+}
+
+/// What the game also senses of an item, liquid, block or unit type. Mist
+/// senses only buildings and units, so these values aren't kept.
+const OF_CONTENT: [&str; 13] = [
+    "@color",
+    "@health",
+    "@maxHealth",
+    "@armor",
+    "@solid",
+    "@size",
+    "@itemCapacity",
+    "@liquidCapacity",
+    "@powerCapacity",
+    "@range",
+    "@flying",
+    "@speed",
+    "@payloadCapacity",
+];
+
+impl World {
+    pub fn new(keeps_object: bool) -> World {
+        World {
+            bound: object("<unit>"),
+            log: Vec::new(),
+            memory: FxHashMap::default(),
+            processors: FxHashMap::default(),
+            keeps_object,
+            links: 16,
+            units_exist: true,
+            block: None,
+            built: FxHashMap::default(),
+            waited: None,
+        }
+    }
+
+    /// `sensor @type`: a stand-in's name without its number, or `block` for a
+    /// building.
+    fn type_of(&self, thing: Name) -> Value {
+        let name = thing.trim_matches(['<', '>']);
+        if let Some(place) = name.strip_prefix("building ") {
+            let (x, y) = place.split_once(' ').expect("a position");
+            return self.block_at(x, y);
+        }
+        match self.block {
+            Some(block) if Value::Object(thing) != self.bound => Value::Object(block),
+            _ => {
+                let kind = name.trim_end_matches(|c: char| c.is_ascii_digit());
+                object(format!("@{kind}"))
+            }
+        }
+    }
+
+    fn block_at(&self, x: &str, y: &str) -> Value {
+        if let Some(built) = self.built.get(&(x.to_owned(), y.to_owned())) {
+            return *built;
+        }
+        match self.block {
+            Some(block) => Value::Object(block),
+            None => object(format!("<block {x} {y}>")),
+        }
+    }
+
+    fn cells(&mut self, block: Name) -> &mut Vec<Value> {
+        let capacity = if block.starts_with("bank") { 512 } else { 64 };
+        self.memory
+            .entry(block)
+            .or_insert_with(|| vec![Value::Number(0.0); capacity])
+    }
+
+    fn is_processor(&self, block: Name) -> bool {
+        self.processors.contains_key(&block) || block.starts_with("processor")
+    }
+
+    fn read(&mut self, block: Name, address: Value) -> Value {
+        if self.is_processor(block) {
+            // A number gives what it links, which isn't modelled.
+            return match (self.processors.get(&block), address) {
+                (Some(processor), Value::Object(name)) => processor.borrow().read(name),
+                _ => Value::Null,
+            };
+        }
+        usize::try_from(address.integer())
+            .ok()
+            .and_then(|k| self.cells(block).get(k).copied())
+            .unwrap_or_default()
+    }
+
+    fn write(&mut self, value: Value, block: Name, address: Value) {
+        if self.is_processor(block) {
+            // Only variables can be written.
+            if let Value::Object(name) = address {
+                self.processors
+                    .entry(block)
+                    .or_insert_with(|| Rc::new(RefCell::new(FxHashMap::default())))
+                    .borrow_mut()
+                    .write(name, value);
+            }
+            return;
+        }
+        let keeps_object = self.keeps_object;
+        let cell = usize::try_from(address.integer())
+            .ok()
+            .and_then(|k| self.cells(block).get_mut(k));
+        if let Some(cell) = cell {
+            // Memory that keeps null keeps every value (STORAGE.md §8.4).
+            assert!(
+                keeps_object || value.object().is_none(),
+                "memory can't hold {value:?}"
+            );
+            *cell = if keeps_object {
+                value
+            } else {
+                Value::Number(value.number())
+            };
+        }
+    }
+
+    /// Logs a `wait`. Waits with nothing logged between them are one wait of
+    /// their total, a time of 0 or less counting as 0: merging them changes
+    /// the time waited by less than a tick each (CODEGEN.md G10).
+    pub(crate) fn wait(&mut self, seconds: f64) {
+        let mut seconds = seconds.max(0.0);
+        if let Some((at, before)) = self.waited
+            && at == self.log.len()
+        {
+            seconds += before;
+            self.log.pop();
+        }
+        self.log
+            .push(format!("wait {}", Value::Number(seconds).show()));
+        self.waited = Some((self.log.len(), seconds));
+    }
+
+    /// Runs one instruction that touches the world, given what its tokens
+    /// hold. Returns what it writes to which variables, or `None` if it isn't
+    /// such an instruction.
+    pub fn execute(
+        &mut self,
+        t: &[Name],
+        get: impl Fn(Name) -> Value,
+    ) -> Option<Vec<(Name, Value)>> {
+        let shown =
+            |tokens: &[Name]| -> Vec<String> { tokens.iter().map(|x| get(*x).show()).collect() };
+        let logged = |start: &[&str], tokens: &[Name]| -> String {
+            let mut parts: Vec<String> = start.iter().map(|s| (*s).to_owned()).collect();
+            parts.extend(shown(tokens));
+            parts.join(" ")
+        };
+        let has_unit = self.bound != Value::Null;
+        let mut out = Vec::new();
+        match (t[0].as_str(), t.get(1).map_or("", |x| x.as_str())) {
+            ("ubind", _) => {
+                let mut x = get(t[1]);
+                if let Some(kind) = x.object().and_then(|x| x.as_str().strip_prefix('@')) {
+                    // The next unit of that type, if there is one.
+                    x = if self.units_exist {
+                        object(format!("<{kind}>"))
+                    } else {
+                        Value::Null
+                    };
+                }
+                self.bound = x;
+            }
+            ("ucontrol", "getBlock") => {
+                // The block at a position: a stand-in made from it.
+                if has_unit {
+                    let (x, y) = (get(t[2]).show(), get(t[3]).show());
+                    out.push((t[4], self.block_at(&x, &y)));
+                    out.push((t[5], object(format!("<building {x} {y}>"))));
+                    out.push((t[6], object("@stone")));
+                }
+            }
+            ("ucontrol", "within") => {
+                // With no unit, MLOG leaves the result as it was; code
+                // generation sets it to 0 first (MINDUSTRY.md §5.4).
+                if has_unit {
+                    out.push((t[5], Value::Number(1.0)));
+                }
+            }
+            ("ucontrol", action) => {
+                let line = logged(&["ucontrol", action, &self.bound.show()], &t[2..]);
+                self.log.push(line);
+                if action == "build" && has_unit && self.block.is_some() {
+                    let at = (get(t[2]).show(), get(t[3]).show());
+                    self.built.insert(at, get(t[4]));
+                }
+            }
+            ("uradar", _) => {
+                let found = if has_unit {
+                    object(format!("<uradar {}>", self.bound.show()))
+                } else {
+                    Value::Null
+                };
+                out.push((*t.last()?, found));
+            }
+            ("radar", _) => {
+                let base = get(t[5]);
+                let found = match (base, block_name(base)) {
+                    (Value::Null, _) => Value::Null,
+                    (_, Some(name)) => object(format!("<radar {name}>")),
+                    (_, None) => object(format!("<radar {}>", base.show())),
+                };
+                out.push((*t.last()?, found));
+            }
+            ("ulocate", find) => {
+                // With no unit, only `found` is set (LExecutor.ULocateI).
+                out.push((t[7], Value::Number(f64::from(u8::from(has_unit)))));
+                if has_unit {
+                    out.push((t[5], Value::Number(1.0)));
+                    out.push((t[6], Value::Number(1.0)));
+                    // For ore, what is built on it: nothing here.
+                    let place = match find {
+                        "ore" => Value::Null,
+                        "building" => object(format!("<{}>", t[2])),
+                        _ => object(format!("<{find}>")),
+                    };
+                    out.push((t[8], place));
+                }
+            }
+            ("sensor", _) => {
+                let property = if t[3].starts_with('@') {
+                    t[3]
+                } else {
+                    get(t[3]).object().expect("a property")
+                };
+                out.push((t[1], self.sense(get(t[2]), &property)));
+            }
+            ("getlink", _) => {
+                let k = get(t[2]).integer();
+                let linked = usize::try_from(k).is_ok_and(|k| k < self.links);
+                let link = object(format!("<link{k}>"));
+                out.push((t[1], if linked { link } else { Value::Null }));
+            }
+            ("control", action) => self.log.push(logged(&["control", action], &t[2..])),
+            ("wait", _) => self.wait(get(t[1]).number()),
+            ("printflush" | "drawflush", _) => self.log.push(logged(&[&t[0]], &t[1..])),
+            ("draw", kind) => {
+                let count = draw_operands(kind).unwrap_or(t.len());
+                let read = &t[2..t.len().min(2 + count)];
+                // A triangle with every corner at 0 draws nothing: so are the
+                // declarations (CODEGEN.md G6).
+                let nothing = |x: &Name| matches!(get(*x), Value::Null | Value::Number(0.0));
+                if kind != "triangle" || !read.iter().all(nothing) {
+                    self.log.push(logged(&["draw", kind], read));
+                }
+            }
+            // A target that holds no building gives nothing
+            // (`LExecutor.ReadI`).
+            ("read", _) => {
+                let value = match block_name(get(t[2])) {
+                    Some(block) => self.read(block, get(t[3])),
+                    None => Value::Null,
+                };
+                out.push((t[1], value));
+            }
+            ("write", _) => {
+                if let Some(block) = block_name(get(t[2])) {
+                    self.write(get(t[1]), block, get(t[3]));
+                }
+            }
+            _ => return None,
+        }
+        Some(out)
+    }
+
+    fn sense(&self, thing: Value, wanted: &str) -> Value {
+        let one = Value::Number(1.0);
+        let Some(name) = thing.object() else {
+            // Nothing to sense, null or a number, is dead (LExecutor.SenseI).
+            return if wanted == "@dead" { one } else { Value::Null };
+        };
+        let is_content = name.starts_with('@');
+        if !is_content && !name.starts_with('<') {
+            // A string has a length and nothing else.
+            return match wanted {
+                "@size" | "@bufferSize" => Value::Number(name.chars().count() as f64),
+                _ => Value::Null,
+            };
+        }
+        match wanted {
+            "@id" => match team_id(&name) {
+                Some(id) => Value::Number(id as f64),
+                // What `lookup` doesn't know, such as @air: the game's table
+                // of ids starts as zeros (GlobalVars). The emulator finds the
+                // ids of the rest. Only content has one.
+                None if is_content || name.starts_with("<block ") => Value::Number(0.0),
+                None => Value::Null,
+            },
+            _ if is_content => {
+                assert!(
+                    !OF_CONTENT.contains(&wanted),
+                    "{wanted} of content isn't modelled"
+                );
+                if wanted == "@name" {
+                    object(&name[1..])
+                } else {
+                    Value::Null
+                }
+            }
+            "@dead" => Value::Number(0.0), // what exists is alive
+            "@type" => self.type_of(name),
+            _ => match property(&wanted[1..]) {
+                Some(Type::Item) => object("@copper"),
+                // A name: null but for a player's unit (MINDUSTRY.md W3).
+                Some(Type::Str) => Value::Null,
+                // A number, a bool, a team's id (BuildingComp.sense), or an
+                // amount of an item or liquid.
+                Some(Type::Number | Type::Bool | Type::Team) | None => one,
+                Some(other) => panic!("no stand-in for a {other}"),
+            },
+        }
+    }
+}

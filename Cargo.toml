@@ -11,6 +11,7 @@ repository = "https://github.com/ThanapatFungpharit/mist"
 
 [workspace.dependencies]
 mist = { path = "crates/mist" }
+mist-vm = { path = "crates/mist-vm" }
 indexmap = "2"
 rayon = "1"
 rustc-hash = "2"

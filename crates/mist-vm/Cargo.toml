@@ -1,0 +1,20 @@
+[package]
+name = "mist-vm"
+description = "Runs Mist programs without the game: a reference interpreter and an MLOG emulator."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+mist.workspace = true
+rustc-hash.workspace = true
+
+[dev-dependencies]
+indexmap.workspace = true
+rayon.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

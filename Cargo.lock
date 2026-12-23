@@ -128,9 +128,9 @@ name = "mist"
 version = "0.1.0"
 dependencies = [
  "indexmap",
+ "mist-vm",
  "rayon",
  "rustc-hash",
- "serde_json",
 ]
 
 [[package]]
@@ -144,6 +144,17 @@ dependencies = [
  "rayon",
  "rustc-hash",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "mist-vm"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
+ "mist",
+ "rayon",
+ "rustc-hash",
  "serde_json",
 ]
 

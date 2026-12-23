@@ -6,6 +6,7 @@ Usage: python research/rust-port/reference.py STAGE
 
 import dataclasses
 import json
+import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -90,7 +91,78 @@ def semantics(source: str):
     }
 
 
-STAGES = {"syntax": syntax, "semantics": semantics}
+def ir(source: str):
+    """The IR, checked and unsafe, right after lowering."""
+    from mist.ir import lower, print_program
+    from mist.semantics.checker import check_source
+    from mist.syntax.tokens import MistSyntaxError
+
+    try:
+        r = check_source(source)
+    except (MistSyntaxError, KeyError, RuntimeError, OverflowError):
+        return None
+    if not r.ok:
+        return None
+    out = []
+    for unsafe in (False, True):
+        # Not verified: that takes gigabytes for a program of 10,000 blocks.
+        out.append(print_program(lower(r, unsafe)))
+    return out
+
+
+def ran(run):
+    """An outcome, or that the run crashed."""
+    try:
+        o = run()
+    except Exception:  # noqa: BLE001 - compared as a crash
+        return "crash"
+    return [o.printed, o.ending, o.log, o.overflow]
+
+
+def behavior(source: str):
+    """What a program does, run unoptimized for at most 20,000 steps."""
+    from mist.ir import lower
+    from mist.ir.interp import run
+    from mist.semantics.checker import check_source
+    from mist.syntax.tokens import MistSyntaxError
+
+    try:
+        r = check_source(source)
+    except (MistSyntaxError, KeyError, RuntimeError, OverflowError):
+        return None
+    if not r.ok:
+        return None
+    program = lower(r, False)
+    return [
+        ran(lambda: run(program, 20_000)),
+        ran(lambda: run(program, 20_000, mlog_print=True, block="@conveyor")),
+    ]
+
+
+def emulate(case: str):
+    """What the emulator makes of MLOG that ``emulate.py`` wrote."""
+    from mist.codegen.emulate import Emulator
+    from mist.ir.interp import show
+
+    options = json.loads(case)
+    text = options.pop("text")
+    out = []
+    for runs, buffers in ((1, False), (2, True)):
+        em = Emulator(text, buffers=buffers, **options)
+        result = ran(lambda em=em, runs=runs: em.run(20_000, runs))
+        out.append(
+            [result, em.executed, {n: show(x) for n, x in em.variables.items()}]
+        )
+    return out
+
+
+STAGES = {
+    "syntax": syntax,
+    "semantics": semantics,
+    "ir": ir,
+    "run": behavior,
+    "emulate": emulate,
+}
 
 
 def run(job):
@@ -101,8 +173,9 @@ def run(job):
 
 def main() -> None:
     stage = sys.argv[1]
-    corpus = json.loads((OUT / "corpus.json").read_text())
-    with ProcessPoolExecutor(8) as pool:
+    own = OUT / f"{stage}.json"
+    corpus = json.loads((own if own.exists() else OUT / "corpus.json").read_text())
+    with ProcessPoolExecutor(int(os.environ.get("JOBS", "8"))) as pool:
         lines = pool.map(run, [(stage, s) for s in corpus], chunksize=50)
         (OUT / f"{stage}.python").write_text("\n".join(lines) + "\n")
 

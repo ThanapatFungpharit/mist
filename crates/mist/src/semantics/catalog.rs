@@ -172,6 +172,15 @@ pub const MATH_FUNCTIONS: [(&str, usize); 17] = [
     ("log10", 1),
 ];
 
+/// The IR operation that gives the team with an id (MINDUSTRY.md W3).
+pub const TEAM_OF: &str = "team";
+/// The IR operations on an exported variable, named by a string constant:
+/// `v = mindustry export.read("job")` and `mindustry export.write("job", v)`
+/// (MINDUSTRY.md W6). Code generation writes them as `set`s of the variable
+/// itself.
+pub const EXPORT_READ: &str = "export.read";
+pub const EXPORT_WRITE: &str = "export.write";
+
 /// An operation of the game.
 #[derive(Debug)]
 pub struct Operation {
