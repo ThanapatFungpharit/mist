@@ -26,5 +26,11 @@ pub mod storage;
 
 pub mod calls;
 
+pub mod codegen;
+
+pub mod driver;
+
+pub use driver::{CompileError, Compiled, Options, compile, compile_program};
+
 #[cfg(test)]
 mod testing;

@@ -6,7 +6,8 @@ use mist::content;
 use mist::intern::Name;
 use mist::ir::*;
 use mist::storage::{Options, Strategy, Tables, select_storage};
-use mist_vm::interpreter::VariableNames;
+use mist_vm::VariableNames;
+use mist_vm::check::variables;
 use mist_vm::{Outcome, interpret, interpreter};
 use rustc_hash::FxHashSet;
 
@@ -17,7 +18,7 @@ use crate::{
 /// A function whose result nothing is known about.
 const DYNAMIC: &str = "func f(i: number) -> number { i } ";
 
-fn memory(blocks: &[&'static str]) -> Options {
+pub fn memory(blocks: &[&'static str]) -> Options {
     Options {
         memory: blocks.iter().map(|b| Name::new(*b)).collect(),
         ..Options::default()
@@ -25,14 +26,14 @@ fn memory(blocks: &[&'static str]) -> Options {
 }
 
 /// Memory that holds numbers only, as before build 160.
-fn numbers_only(options: Options) -> Options {
+pub fn numbers_only(options: Options) -> Options {
     Options {
         memory_keeps_object: false,
         ..options
     }
 }
 
-fn prefer(strategy: Strategy, options: Options) -> Options {
+pub fn prefer(strategy: Strategy, options: Options) -> Options {
     Options {
         prefer: Some(strategy),
         ..options
@@ -78,7 +79,7 @@ fn is_keyed(layout: &Layout) -> bool {
 
 // Behavior is kept, whatever the strategy (M3–M5).
 
-fn configs() -> Vec<Options> {
+pub fn configs() -> Vec<Options> {
     let both = || memory(&["cell1", "bank1"]);
     let tables = || Options {
         tables: Some(Tables::Both),
@@ -122,19 +123,6 @@ fn planned(source: &str, options: &Options) -> Program {
     plan_calls(&mut program, None).unwrap_or_else(|e| panic!("{source}: {e}"));
     verify(&program).unwrap_or_else(|e| panic!("{source}: {e}"));
     program
-}
-
-/// The variable of each value.
-pub fn variables(program: &Program) -> VariableNames {
-    let functions = [&program.main]
-        .into_iter()
-        .chain(program.functions.values());
-    (functions.zip(name_values(program).into_values()))
-        .flat_map(|(f, names)| {
-            let names = names.into_iter().enumerate();
-            names.filter_map(|(v, name)| Some(((f.name, ValueId::from(v)), name?)))
-        })
-        .collect()
 }
 
 /// What the program does with each value in its variable.

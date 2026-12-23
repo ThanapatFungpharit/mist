@@ -6,8 +6,10 @@
 
 use mist::semantics::check_source;
 use mist::syntax::{parse, printer};
+use mist::{CompileError, Options, compile_program};
 use mist_vm::{Ending, interpret, interpreter};
 
+use crate::codegen::emulated;
 use crate::lowered;
 
 const LENGTHS: [usize; 3] = [300, 3_000, 30_000];
@@ -411,5 +413,59 @@ fn mixed_postfix_chains_run() {
         let half = (n / 2).to_string();
         let printed = ["5", "16", "3", &half, "101", "5"];
         assert_prints(&mixed_postfix_chain(n), &printed);
+    }
+}
+
+// The whole compiler, checked in the emulator, where `@time` is 1.
+
+/// What the compiled program prints.
+fn compiled(source: &str) -> String {
+    let compiled = compile_program(source, &Options::default()).unwrap();
+    emulated(&compiled.program, compiled.output, 1).printed()
+}
+
+/// With `@time` nothing folds and the program grows with the chain: past the limit
+/// is an error, not a crash.
+#[test]
+fn arithmetic_chains_compile() {
+    let source = |x: &str, n: usize| {
+        let subtracted = " - 1".repeat(n);
+        format!(
+            "let x = {x};\nprint({});\nprint(x{subtracted});",
+            chain(n, "+", "x")
+        )
+    };
+    for n in [300, 1_000, 5_000] {
+        assert_eq!(
+            compiled(&source("3", n)),
+            format!("{}{}", 3 * n, 3 - n as i64)
+        );
+    }
+    assert_eq!(compiled(&source("@time", 300)), "300-299");
+    let error = compile_program(&source("@time", 1_000), &Options::default());
+    assert!(matches!(error, Err(CompileError::Codegen(_))));
+}
+
+#[test]
+fn field_chains_compile() {
+    for n in [300, 1_000] {
+        let v = format!("a0{}.v", ".f".repeat(n));
+        let source = nested(n, "@time") + &format!("print({v});\n{v} += 5;\nprint({v});");
+        assert_eq!(compiled(&source), "16");
+    }
+}
+
+/// Threading a long `and` or `or` chain moves an edge per term: rebuilding the
+/// dominator tree for each is quadratic in a chain's join, and took minutes
+/// (OPTIMIZE.md O9). MLOG prints a bool as 1 or 0; both conditions are false.
+#[test]
+fn long_logical_chains_compile() {
+    for (op, term, printed) in [("and", "t", "12"), ("or", "f", "02")] {
+        let terms = chain(3_000, op, term);
+        let source = format!(
+            "let t = @time >= 0;\nlet f = not t;\nprint({terms});\n\
+             if {terms} {op} f then {{ print(1); }} else {{ print(2); }}"
+        );
+        assert_eq!(compiled(&source), printed);
     }
 }

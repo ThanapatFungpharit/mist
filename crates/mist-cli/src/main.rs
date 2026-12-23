@@ -1,0 +1,245 @@
+//! The `mist` command: compiles a file, or runs the language server.
+
+use std::io::{self, IsTerminal, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::{env, fs};
+
+use clap::{Parser, Subcommand, ValueEnum};
+use mist::codegen::Output;
+use mist::intern::Name;
+use mist::source::{Diagnostic, Level, Renderer};
+use mist::storage::Tables;
+use mist::{CompileError, Options};
+
+/// Compile Mist to MLOG.
+#[derive(Parser)]
+#[command(name = "mist", args_conflicts_with_subcommands = true)]
+#[command(subcommand_negates_reqs = true)]
+struct Arguments {
+    #[command(subcommand)]
+    command: Option<Command>,
+
+    /// A .mist file, or - for standard input
+    #[arg(required = true)]
+    source: Option<PathBuf>,
+
+    /// Write MLOG here instead of standard output
+    #[arg(short, long, value_name = "FILE")]
+    output: Option<PathBuf>,
+
+    /// Memory blocks for arrays
+    #[arg(long, value_name = "BLOCK", num_args = 1..)]
+    memory: Vec<String>,
+
+    /// A memory block for the stack
+    #[arg(long, value_name = "BLOCK")]
+    stack: Option<String>,
+
+    /// Target game version
+    #[arg(long)]
+    version: Option<String>,
+
+    /// Pack bool arrays into bits wherever possible (otherwise where the cost
+    /// model finds it cheaper)
+    #[arg(long)]
+    pack: bool,
+
+    /// Choose array storage for the smallest program, not the fewest instructions
+    /// executed
+    #[arg(long)]
+    prefer_size: bool,
+
+    /// Weigh @counter tables of variables (all elements, or past a keyed prefix)
+    /// against the other layouts; without it, a hybrid table is only the fallback
+    /// for arrays nothing else holds (STORAGE.md §5.7)
+    #[arg(long, value_enum)]
+    tables: Option<TableKind>,
+
+    /// Memory blocks hold numbers only, as before build 160
+    #[arg(long)]
+    memory_numbers_only: bool,
+
+    /// Run keyed-name declarations at the start, on the first run only, instead of
+    /// after the program where they never run (CODEGEN.md G7)
+    #[arg(long, overrides_with = "declare_unreached")]
+    declare_first: bool,
+
+    /// Put keyed-name declarations after the program: the default
+    #[arg(long, overrides_with = "declare_first")]
+    declare_unreached: bool,
+
+    /// Don't trade size for speed: inline only where that doesn't grow the
+    /// program, and unroll no loops (DOCS §8.1)
+    #[arg(long)]
+    no_speed_trades: bool,
+
+    /// Compile the whole program as if inside an unsafe block: no array index is
+    /// checked at run time (SEMANTICS.md S20)
+    #[arg(long = "unsafe")]
+    is_unsafe: bool,
+
+    /// Print the size report to standard error
+    #[arg(long)]
+    report: bool,
+
+    /// Color diagnostics (auto: when standard error is a terminal and NO_COLOR is
+    /// unset)
+    #[arg(long, value_enum, default_value_t = Color::Auto)]
+    color: Color,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Run the language server on standard input and output
+    Lsp,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum TableKind {
+    Full,
+    Hybrid,
+    Both,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Color {
+    Auto,
+    Always,
+    Never,
+}
+
+impl Color {
+    fn is_on(self) -> bool {
+        match self {
+            Color::Always => true,
+            Color::Never => false,
+            Color::Auto => {
+                env::var_os("NO_COLOR").is_none_or(|v| v.is_empty()) && io::stderr().is_terminal()
+            }
+        }
+    }
+}
+
+impl Arguments {
+    fn options(&self) -> Options {
+        let default = Options::default();
+        let name = |block: &String| Name::new(block.clone());
+        Options {
+            memory: self.memory.iter().map(name).collect(),
+            stack: self.stack.as_ref().map(name),
+            version: self.version.clone().unwrap_or(default.version),
+            pack: self.pack,
+            prefer_size: self.prefer_size,
+            tables: self.tables.map(|tables| match tables {
+                TableKind::Full => Tables::Full,
+                TableKind::Hybrid => Tables::Hybrid,
+                TableKind::Both => Tables::Both,
+            }),
+            memory_keeps_object: !self.memory_numbers_only,
+            declare_unreached: !self.declare_first,
+            speed: !self.no_speed_trades,
+            is_unsafe: self.is_unsafe,
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    let arguments = Arguments::parse();
+    let done = match (&arguments.command, &arguments.source) {
+        (Some(Command::Lsp), _) => mist_lsp::serve().map_err(|e| e.to_string()),
+        (None, Some(source)) => compile(&arguments, source),
+        (None, None) => unreachable!("clap asks for a source"),
+    };
+    match done {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprint!("{message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Compiles the file at `path`. An error is the text to show.
+fn compile(arguments: &Arguments, path: &Path) -> Result<(), String> {
+    let failed = |did: &str, path: &Path, e: io::Error| {
+        format!("mist: can't {did} '{}': {e}\n", path.display())
+    };
+    let (source, shown) = if path == Path::new("-") {
+        let mut source = String::new();
+        let read = io::stdin().read_to_string(&mut source);
+        read.map_err(|e| format!("mist: can't read standard input: {e}\n"))?;
+        (source, "<stdin>".to_owned())
+    } else {
+        let source = fs::read_to_string(path).map_err(|e| failed("read", path, e))?;
+        (source, path.display().to_string())
+    };
+    // One kind of line end, so that a string over two lines prints the same.
+    let source = source.replace("\r\n", "\n").replace('\r', "\n");
+    let renderer = Renderer {
+        source: &source,
+        path: &shown,
+        color: arguments.color.is_on(),
+    };
+    let output = mist::compile(&source, &arguments.options()).map_err(|e| match e {
+        CompileError::Syntax(e) => listed(&renderer, &[e]),
+        CompileError::Source(errors) => listed(&renderer, &errors),
+        e => renderer.header(Level::Error, &e.to_string()),
+    })?;
+    match &arguments.output {
+        Some(path) => {
+            let write = |path: &Path, output: &Output| {
+                fs::write(path, &output.text).map_err(|e| failed("write", path, e))
+            };
+            write(path, &output)?;
+            for (helper, own) in &output.helpers {
+                write(&beside(path, &helper.name), own)?;
+            }
+        }
+        None => {
+            let mut text = output.text.clone();
+            for (helper, own) in &output.helpers {
+                text += &format!("# {}: a {} processor\n", helper.name, helper.kind);
+                text += &own.text;
+            }
+            match io::stdout().write_all(text.as_bytes()) {
+                // Whoever reads it has seen enough, such as `head`.
+                Err(e) if e.kind() != io::ErrorKind::BrokenPipe => {
+                    return Err(format!("mist: can't write the program: {e}\n"));
+                }
+                _ => {}
+            }
+        }
+    }
+    for warning in &output.warnings {
+        eprint!("{}", renderer.header(Level::Warning, warning));
+    }
+    if arguments.report {
+        eprintln!("{}", output.report());
+    }
+    Ok(())
+}
+
+/// Errors in the source as rustc shows them, then their count.
+fn listed(renderer: &Renderer<'_>, errors: &[Diagnostic]) -> String {
+    let mut text = String::new();
+    for e in errors {
+        text += &renderer.render(Level::Error, &e.message, e.span);
+        text.push('\n');
+    }
+    text + &renderer.summary(errors.len())
+}
+
+/// Where the program of the processor `helper` goes, for a program at `path`:
+/// `main.mlog` and `main.processor1.mlog`.
+fn beside(path: &Path, helper: &str) -> PathBuf {
+    match path.extension() {
+        Some(extension) => {
+            let mut last = std::ffi::OsString::from(helper);
+            last.push(".");
+            last.push(extension);
+            path.with_extension(last)
+        }
+        None => path.with_extension(helper),
+    }
+}

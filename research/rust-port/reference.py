@@ -295,6 +295,26 @@ def fixed_order() -> None:
     assert Array.__hash__ is object.__hash__
 
 
+def in_turn() -> None:
+    """Keeps the steps of all calls to one helper in order, as CALLS.md C7
+    says: each call has a value of its own for its helper, which Python takes
+    for another helper."""
+    from importlib import import_module
+    from sys import intern
+
+    remote = import_module("mist.calls.remote")
+    if getattr(remote, "in_turn", False):
+        return
+    remote.in_turn = True
+    role = remote._role
+
+    def by_name(i, free=()):
+        what, processor = role(i, free)
+        return what, processor and intern(processor.hint)
+
+    remote._role = by_name
+
+
 def values_of(f):
     """The values of a function, in the order of their definitions."""
     from mist.ir.nodes import Value
@@ -483,8 +503,106 @@ def prepare(source: str):
     return summed(out)
 
 
+def generated(output) -> str:
+    """Everything code generation gives."""
+    flags = f"{flag(output.restarts_at_zero)} {flag(output.selectable)}"
+    report, warnings = output.report(), "\n".join(output.warnings)
+    return f"{output.text}{report}\n{warnings}\n{float(output.estimate)!r} {flags}\n"
+
+
+def generate_with(source: str, duplicate: bool):
+    """MLOG for the program with several storage configurations."""
+    from mist.calls import plan_calls, prepare_calls
+    from mist.calls.remote import schedule
+    from mist.codegen import generate
+    from mist.codegen.emit import CodegenError
+    from mist.storage import Options, StorageError, select_storage
+
+    copy = optimized(source)
+    if copy is None:
+        return None
+    both = ("cell1", "bank1")
+    spanned = Options(memory=("cell1", "cell2", "cell3"), prefer="spanned")
+    configs = [
+        (Options(), False, None),
+        (Options(memory=both, prefer="memory"), True, None),
+        (Options(prefer="keyed"), True, None),
+        (Options(prefer="keyed"), False, 0),
+        (Options(memory=("bank1",), pack=True), True, 150),
+        (Options(tables="both", prefer="table"), True, None),
+        (Options(tables="both", prefer="hybrid"), False, 1000),
+        (Options(memory=("cell1",), memory_keeps_object=False), True, None),
+        (spanned, True, 0),
+        (Options(split=700), True, 500),
+    ]
+    out = []
+    for options, unreached, budget in configs:
+        program = copy()
+        if budget is not None:
+            prepare_calls(program, True, budget)
+        schedule(program)
+        try:
+            select_storage(program, options)
+            plan_calls(program, "bank2" if len(options.memory) == 1 else None)
+            out.append(
+                generated(generate(program, unreached, False, duplicate=duplicate))
+            )
+        except (StorageError, CodegenError, ValueError) as e:
+            out.append(f"error {e}")
+        except TypeError as e:
+            out.append(f"crash {e}")
+    return summed(out)
+
+
+def draft(source: str):
+    return generate_with(source, False)
+
+
+def full(source: str):
+    return generate_with(source, True)
+
+
+def compiled(source: str):
+    """The whole compiler, with several options."""
+    from dataclasses import replace
+
+    from mist.codegen.emit import CodegenError
+    from mist.compiler import CompileOptions, compile_source
+    from mist.storage import StorageError
+    from mist.syntax.tokens import MistSyntaxError
+
+    by_value()
+    fixed_order()
+    in_turn()
+    both = ("cell1", "bank1")
+    configs = [
+        CompileOptions(),
+        CompileOptions(
+            memory=both, stack="bank2", unsafe=True, declare_unreached=False
+        ),
+        CompileOptions(memory=("cell1",), speed=False),
+    ]
+    out = []
+    for options in configs:
+        try:
+            output = compile_source(source, options)
+        except MistSyntaxError as e:
+            out.append(f"error {e.message}")
+        except (StorageError, CodegenError, ValueError) as e:
+            out.append(f"error {e}")
+        except TypeError as e:
+            out.append(f"crash {e}")
+        else:
+            text = "".join(
+                f"# {h.name}: {h.kind}\n{generated(o)}" for h, o in output.helpers
+            )
+            out.append(text + generated(replace(output, helpers=())))
+    return summed(out)
+
+
 def helpers(source: str):
     """Which functions helpers run, the ticks, and the programs."""
+    in_turn()
     from mist.calls.placement import Estimator, cheapest_helper, fastest, numbered
     from mist.calls.remote import (
         call_remotely,
@@ -578,6 +696,9 @@ STAGES = {
     "storage": storage,
     "prepare": prepare,
     "helpers": helpers,
+    "draft": draft,
+    "generate": full,
+    "compile": compiled,
     "run": behavior,
     "emulate": emulate,
 }
@@ -594,8 +715,11 @@ def main() -> None:
     own = OUT / f"{stage}.json"
     corpus = json.loads((own if own.exists() else OUT / "corpus.json").read_text())
     with ProcessPoolExecutor(int(os.environ.get("JOBS", "8"))) as pool:
-        lines = pool.map(run, [(stage, s) for s in corpus], chunksize=50)
-        (OUT / f"{stage}.python").write_text("\n".join(lines) + "\n")
+        with (OUT / f"{stage}.python").open("w") as out:
+            # In order, as they are done: a part can be compared before the end.
+            for line in pool.map(run, [(stage, s) for s in corpus], chunksize=4):
+                out.write(line + "\n")
+                out.flush()
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@
 //! A value that no correct compiler gives a program is a bug: these panic
 //! rather than report it.
 
+pub mod check;
 pub mod emulator;
 pub mod interpreter;
 pub mod world;

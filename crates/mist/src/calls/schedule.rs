@@ -15,12 +15,17 @@ use crate::ir::*;
 /// inlining, so that what is inlined runs while the helpers do.
 pub fn schedule(program: &mut Program, free: &FxHashSet<Name>) {
     for f in program.each_function_mut() {
+        let links = links(f.instrs());
+        if links.is_empty() {
+            continue;
+        }
         for k in 0..f.order.len() {
             let b = f.order[k];
             let instrs = &mut f[b].instrs;
-            let is_step = |i: &Instr| matches!(role(i, free), Role::Start(_) | Role::Finish(_));
+            let is_step =
+                |i: &Instr| matches!(role(i, free, &links), Role::Start(_) | Role::Finish(_));
             if instrs.iter().any(is_step) {
-                *instrs = scheduled(std::mem::take(instrs), free);
+                *instrs = scheduled(std::mem::take(instrs), free, &links);
             }
         }
     }
@@ -36,14 +41,31 @@ pub fn movable(program: &Program) -> FxHashSet<Name> {
         .collect()
 }
 
-/// What an instruction is to the schedule, with the helper it talks to.
+/// The block that each value made by a `link` is.
+pub(super) type Links = FxHashMap<ValueId, Name>;
+
+pub(super) fn links<'a>(instrs: impl IntoIterator<Item = &'a Instr>) -> Links {
+    let link = |i: &Instr| match i {
+        Instr::Mindustry {
+            dests, name, args, ..
+        } if *name == "link" => match args[0] {
+            Operand::Const(Const::Str(block)) => Some((dests[0], block)),
+            _ => None,
+        },
+        _ => None,
+    };
+    instrs.into_iter().filter_map(link).collect()
+}
+
+/// What an instruction is to the schedule, with the helper it talks to: by name,
+/// as each call has a value of its own for its helper.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Role {
     /// A step of starting a remote call.
-    Start(Operand),
+    Start(Name),
     /// A step of finishing one.
-    Finish(Operand),
-    /// A call, which may talk to any helper.
+    Finish(Name),
+    /// A call, or a step with a helper that isn't known: it may talk to any.
     Barrier,
     /// A call to a `free` function.
     Free,
@@ -61,17 +83,21 @@ impl Role {
     }
 }
 
-fn role(i: &Instr, free: &FxHashSet<Name>) -> Role {
+fn role(i: &Instr, free: &FxHashSet<Name>, links: &Links) -> Role {
+    let step = |processor: &Operand, step: fn(Name) -> Role| {
+        let helper = processor.value().and_then(|v| links.get(&v));
+        helper.map_or(Role::Barrier, |helper| step(*helper))
+    };
     match i {
         Instr::Call { function, .. } if free.contains(function) => Role::Free,
         Instr::Call { .. } => Role::Barrier,
         Instr::Mindustry { name, args, .. } => match &args[..] {
-            [processor, ..] if *name == WAIT => Role::Finish(*processor),
+            [processor, ..] if *name == WAIT => step(processor, Role::Finish),
             [processor, Operand::Const(Const::Str(variable)), ..] if is_protocol(*variable) => {
                 if *name == WRITE {
-                    Role::Start(*processor)
+                    step(processor, Role::Start)
                 } else if *name == READ {
-                    Role::Finish(*processor)
+                    step(processor, Role::Finish)
                 } else {
                     Role::Other
                 }
@@ -135,7 +161,7 @@ impl Order {
 /// run forever: it stays in order with the world, except for `print` and
 /// `format`, which only fill the text buffer, and so it may run while a helper
 /// does, before a wait and what prints its result.
-pub(super) fn scheduled(instrs: Vec<Instr>, free: &FxHashSet<Name>) -> Vec<Instr> {
+pub(super) fn scheduled(instrs: Vec<Instr>, free: &FxHashSet<Name>, links: &Links) -> Vec<Instr> {
     let count = instrs.len();
     let mut order = Order {
         after: vec![Vec::new(); count],
@@ -143,10 +169,10 @@ pub(super) fn scheduled(instrs: Vec<Instr>, free: &FxHashSet<Name>) -> Vec<Instr
         last_hard: None,
         passing: Vec::new(),
     };
-    let roles: Vec<Role> = instrs.iter().map(|i| role(i, free)).collect();
+    let roles: Vec<Role> = instrs.iter().map(|i| role(i, free, links)).collect();
     let mut defined: FxHashMap<ValueId, usize> = FxHashMap::default();
     let mut last_ordered = None;
-    let mut last_on: FxHashMap<Operand, usize> = FxHashMap::default();
+    let mut last_on: FxHashMap<Name, usize> = FxHashMap::default();
     let mut barrier = None;
     for (k, i) in instrs.iter().enumerate() {
         i.for_each_use(|x| {

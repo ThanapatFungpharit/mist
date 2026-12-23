@@ -1,6 +1,13 @@
 //! MLOG as text: the tokens of a line, and which of them the game reads as
 //! variables.
 
+use std::fmt::Write;
+
+use crate::numbers::{is_integer, spell};
+
+/// Every integer up to this one, 2^53, is a `double`.
+pub const EXACT_INTEGER: f64 = 9_007_199_254_740_992.0;
+
 /// Splits a line on spaces, keeping string literals whole.
 pub fn tokens(line: &str) -> Vec<&str> {
     let bytes = line.as_bytes();
@@ -70,6 +77,56 @@ pub fn draw_operands(kind: &str) -> Option<usize> {
     })
 }
 
+/// A string literal of `text`. MLOG has three escapes: a backslash, a quote and
+/// a newline.
+pub fn quoted(text: &str) -> String {
+    let escaped = text
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n");
+    format!("\"{escaped}\"")
+}
+
+/// The text of a literal that [`quoted`] made.
+pub fn unquoted(literal: &str) -> String {
+    let mut out = String::new();
+    let mut chars = literal[1..literal.len() - 1].chars();
+    while let Some(c) = chars.next() {
+        out.push(match c {
+            '\\' => match chars.next().expect("an escaped character") {
+                'n' => '\n',
+                c => c,
+            },
+            c => c,
+        });
+    }
+    out
+}
+
+/// A string literal with these character codes: printable ASCII as it is, the
+/// rest as `\uXXXX` (`LAssembler.unescape`).
+pub fn coded(codes: impl IntoIterator<Item = u16>) -> String {
+    let mut out = String::from("\"");
+    for n in codes {
+        match u8::try_from(n) {
+            Ok(c @ 32..127) if !b"\"\\{".contains(&c) => out.push(char::from(c)),
+            _ => write!(out, "\\u{n:04x}").expect("written to a string"),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// The literal the game reads back as exactly `x`: an integer without a dot,
+/// and never an exponent. `None` if there is none.
+pub fn number(x: f64) -> Option<String> {
+    if is_integer(x) && x.abs() <= EXACT_INTEGER {
+        Some((x as i64).to_string())
+    } else {
+        spell(x)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -92,5 +149,28 @@ mod tests {
             of("ulocate building battery true @copper x y f b"),
             ["true", "@copper", "x", "y", "f", "b"]
         );
+    }
+
+    #[test]
+    fn literals_read_back() {
+        for text in ["", "a b", r#"\n "\" \\"#, "two\nlines", "é"] {
+            assert_eq!(unquoted(&quoted(text)), text);
+        }
+        assert_eq!(quoted("a\\n\n"), r#""a\\n\n""#);
+        assert_eq!(
+            coded([65, 0, 34, 92, 123, 0xd800]),
+            r#""A\u0000\u0022\u005c\u007b\ud800""#
+        );
+    }
+
+    #[test]
+    fn numbers_have_no_exponent() {
+        let of = |x| number(x).unwrap();
+        assert_eq!(
+            [of(-0.0), of(3.0), of(-1e15)],
+            ["0", "3", "-1000000000000000"]
+        );
+        assert_eq!([of(0.5), of(1e-7)], ["0.5", "0.0000001"]);
+        assert_eq!(number(f64::INFINITY), None);
     }
 }

@@ -25,7 +25,7 @@ use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::remote::{CALL, Remote, WAIT, WRITE, protocol, scalar_results};
-use super::schedule::{movable, scheduled};
+use super::schedule::{links, movable, scheduled};
 use crate::analysis::calls::CallGraph;
 use crate::analysis::frequency::{BlockFrequencies, LOOP_TRIPS};
 use crate::intern::Name;
@@ -215,27 +215,27 @@ impl<'a> Estimator<'a> {
                 _ => instrs.push(i.clone()),
             }
         }
-        let mut processors: FxHashMap<Operand, Name> = FxHashMap::default();
+        let links = links(&instrs);
+        let helper_of = |x: &Operand| x.value().and_then(|v| links.get(&v)).copied();
         let mut busy: FxHashMap<Name, f64> = FxHashMap::default();
-        for i in scheduled(instrs, &self.free) {
+        for i in scheduled(instrs, &self.free, &links) {
             match &i {
-                Instr::Mindustry {
-                    dests, name, args, ..
-                } => match &args[..] {
-                    [Operand::Const(Const::Str(block))] if *name == "link" => {
-                        processors.insert(dests[0].into(), *block);
-                    }
+                Instr::Mindustry { name, args, .. } => match &args[..] {
+                    _ if *name == "link" => {}
                     [p, _] if *name == WAIT => {
-                        let done = busy.get(&processors[p]).copied().unwrap_or(0.0);
+                        let helper = helper_of(p).expect("a helper");
+                        let done = busy.get(&helper).copied().unwrap_or(0.0);
                         time = f64::max(time, done) + 2.0;
                     }
                     [
                         p,
                         Operand::Const(Const::Str(variable)),
                         Operand::Const(Const::Number(n)),
-                    ] if *name == WRITE && *variable == CALL && processors.contains_key(p) => {
+                    ] if *name == WRITE
+                        && *variable == CALL
+                        && let Some(helper) = helper_of(p) =>
+                    {
                         time += 1.0;
-                        let helper = processors[p];
                         let number = n.trunc() as usize;
                         let started = Remote {
                             processor: helper,
