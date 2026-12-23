@@ -258,6 +258,271 @@ def loops(source: str):
     return out
 
 
+def fixed_order() -> None:
+    """Gives the orders Python takes from addresses or sets the order Rust
+    does: that of the definitions, or of the blocks."""
+    import builtins
+    import dataclasses
+    from importlib import import_module
+
+    from mist.ir.nodes import Array
+
+    plan, strip = (import_module(f"mist.{m}") for m in ("calls.plan", "storage.strip"))
+    if getattr(plan, "fixed_order", False):
+        return
+    plan.fixed_order = True
+    saves, split_one, candidates = plan._saves, strip._split_one, strip._candidates
+
+    def ordered_saves(f, re_entering):
+        order = {builtins.id(v): k for k, v in enumerate(values_of(f))}
+        order |= {builtins.id(a): k for k, a in enumerate(arrays_of(f, {}))}
+        plan.id = lambda x: order.get(builtins.id(x), builtins.id(x))
+        try:
+            return saves(f, re_entering)
+        finally:
+            plan.id = builtins.id
+
+    def ordered_split(f, *rest):
+        strip.order = f.blocks
+        return split_one(f, *rest)
+
+    def ordered_candidates(loop, *rest):
+        blocks = {b: None for b in strip.order if b in loop.blocks}
+        return candidates(dataclasses.replace(loop, blocks=blocks), *rest)
+
+    plan._saves = ordered_saves
+    strip._split_one, strip._candidates = ordered_split, ordered_candidates
+    assert Array.__hash__ is object.__hash__
+
+
+def values_of(f):
+    """The values of a function, in the order of their definitions."""
+    from mist.ir.nodes import Value
+
+    out = [p for p in f.params if isinstance(p, Value)]
+    for b in f.blocks:
+        out += b.params
+        for i in b.instrs:
+            out += i.defs()
+    return out
+
+
+def arrays_of(f, seen):
+    """The arrays of a function, in the order they are first named."""
+    from mist.ir.nodes import Array, Return
+
+    def add(x):
+        if isinstance(x, Array):
+            seen.setdefault(x)
+        elif isinstance(x, list):
+            for y in x:
+                add(y)
+
+    add(f.params)
+    for b in f.blocks:
+        for i in b.instrs:
+            for name in ("array", "dest", "src", "dests", "args", "arrays"):
+                add(getattr(i, name, None))
+        if isinstance(b.terminator, Return):
+            add(b.terminator.values)
+    return seen
+
+
+def layout(x) -> str:
+    from mist.ir.nodes import Keyed, Memory, Packed, Scalar, Spanned, Table, Text
+
+    match x:
+        case None:
+            return "none"
+        case Scalar(id=n):
+            return f"scalar {n}"
+        case Memory(block=b, base=n):
+            return f"memory {b} {n}"
+        case Keyed(category=c, base=n):
+            return f"keyed {c} {n}"
+        case Spanned():
+            return f"spanned {' '.join(x.blocks)} {x.capacity} {x.table} {x.table_base}"
+        case Packed():
+            return f"packed {x.per_word} {x.bits} of {x.words.size} {layout(x.words.layout)}"
+        case Table():
+            return f"table {x.id} {x.size} {x.keyed or '-'} {x.prefix}"
+        case Text():
+            codes = " ".join(map(str, x.codes))
+            return f"text {codes} / {x.offset} {x.divisor} {x.category or '-'}"
+
+
+def flag(x: bool) -> int:
+    return int(x)
+
+
+def described(program) -> str:
+    """Everything storage selection and call planning decide."""
+    from mist.ir import print_program
+    from mist.storage.names import name_values
+
+    lines = [print_program(program)]
+    names = name_values(program).values
+    seen = {}
+    for f in [program.main, *program.functions.values()]:
+        values = values_of(f)
+        kept = [str(values.index(v)) for v in f.unchanged_params]
+        lines.append(f"{f.name}: {' '.join(names.get(v, '-') for v in values)}")
+        lines.append(f"unchanged {' '.join(kept)}")
+        arrays_of(f, seen)
+    lines += [f"{a.hint} {a.size} {layout(a.layout)}" for a in seen]
+    if s := program.storage:
+        lines += [
+            f"declared {' '.join(sorted(s.declared))}",
+            f"memory {' '.join(f'{b}={n}' for b, n in s.memory.items())}",
+            f"categories {' '.join(sorted(s.categories))}",
+            *(f"span {layout(x)}" for x in s.spans),
+            *(f"packed {' '.join(map(str, x))}" for x in s.packed),
+            *(f"text {' '.join(map(str, x))}" for x in s.texts),
+            f"words {' '.join(sorted(s.words))}",
+            f"flags {flag(s.keeps_object)} {flag(s.objects)}",
+        ]
+    if s := program.stack:
+        lines.append(f"stack {layout(s.layout)} {s.capacity} {flag(s.objects)}")
+    lines.append(f"links {' '.join(program.links)}")
+    lines += [f"inlined {n} {a} {b}" for n, (a, b) in program.inlined.items()]
+    lines.append(f"split {program.split} {program.branched} {flag(program.helper)}")
+    return "\n".join(lines) + "\n"
+
+
+def optimized(source: str):
+    """A function that gives copies of the optimized program, if it checks."""
+    import pickle
+
+    from mist.ir import lower
+    from mist.opt import optimize
+    from mist.semantics.checker import check_source
+    from mist.syntax.tokens import MistSyntaxError
+
+    by_value()
+    fixed_order()
+    try:
+        r = check_source(source)
+    except (MistSyntaxError, KeyError, RuntimeError, OverflowError):
+        return None
+    if not r.ok or len(source) > 4 * LONG:
+        return None
+    program = pickle.dumps(optimize(lower(r, False)))
+    return lambda: pickle.loads(program)
+
+
+def summed(texts):
+    """Each text's CRC-32, or with SHOW, the whole text of that number."""
+    from zlib import crc32
+
+    show = int(os.environ.get("SHOW", "-1"))
+    return [
+        t if k == show else f"{crc32(t.encode()):08x}" for k, t in enumerate(texts)
+    ]
+
+
+def storage(source: str):
+    """The program with each storage configuration, calls planned."""
+    from mist.calls import plan_calls
+    from mist.storage import Options, StorageError, select_storage
+
+    copy = optimized(source)
+    if copy is None:
+        return None
+    both = ("cell1", "bank1")
+    configs = [
+        Options(),
+        Options(memory=both),
+        Options(prefer="scalar"),
+        Options(memory=both, prefer="memory"),
+        Options(prefer="keyed"),
+        Options(pack=True),
+        Options(memory=("bank1",), pack=True),
+        Options(tables="both", prefer="table"),
+        Options(tables="both", prefer="hybrid"),
+        Options(memory=("cell1",), memory_keeps_object=False),
+        Options(memory=("cell1", "cell2", "cell3"), prefer="spanned"),
+        Options(memory=("cell1", "cell2"), prefer_size=True, tables="full"),
+        Options(split=900),
+        Options(memory=both, split=300, branches=False),
+    ]
+    out = []
+    for options in configs:
+        program = copy()
+        try:
+            select_storage(program, options)
+            plan_calls(program, "bank2" if options.memory == ("cell1",) else None)
+        except StorageError as e:
+            out.append(f"error {e}")
+        else:
+            out.append(described(program))
+    return summed(out)
+
+
+def prepare(source: str):
+    """The program prepared at several speed levels, then with storage."""
+    from mist.calls import plan_calls, prepare_calls
+    from mist.calls.remote import schedule
+    from mist.storage import Options, StorageError, select_storage
+
+    copy = optimized(source)
+    if copy is None:
+        return None
+    out = []
+    for inline, budget in ((False, 0), (True, 0), (True, 150), (True, 1000)):
+        program = copy()
+        prepare_calls(program, inline, budget)
+        schedule(program)
+        out.append(described(program))
+        try:
+            select_storage(program, Options(memory=("cell1",), split=600))
+            plan_calls(program)
+        except StorageError as e:
+            out.append(f"error {e}")
+        else:
+            out.append(described(program))
+    return summed(out)
+
+
+def helpers(source: str):
+    """Which functions helpers run, the ticks, and the programs."""
+    from mist.calls.placement import Estimator, cheapest_helper, fastest, numbered
+    from mist.calls.remote import (
+        call_remotely,
+        helper,
+        movable,
+        offloadable,
+        schedule,
+    )
+    from mist.processors import IPT, Allocation
+
+    copy = optimized(source)
+    if copy is None:
+        return None
+    base = copy()
+    names = offloadable(base)
+    out = [f"{' '.join(names)} / {' '.join(sorted(movable(base)))}"]
+    for allocation in (Allocation(1, 2, 0), Allocation(0, 1, 1), Allocation(3, 0, 0)):
+        given = allocation.helpers(base.links)
+        estimator = Estimator(base, IPT[allocation.main])
+        assignment = fastest(estimator, names, given)
+        placed = " ".join(f"{n}={h.name}" for n, h in assignment.items())
+        out.append(f"{placed} {estimator.ticks(assignment)!r}")
+        for name in names:
+            if name not in assignment:
+                h = cheapest_helper(estimator, assignment, name, given)
+                assignment[name] = h
+                out.append(f"{name} {h.name} {estimator.ticks(assignment)!r}")
+        remotes = numbered(assignment, names)
+        program = copy()
+        call_remotely(program, remotes)
+        schedule(program, movable(program))
+        out.append(described(program))
+        for h in given:
+            if own := [n for n, r in remotes.items() if r.processor == h.name]:
+                out.append(described(helper(copy(), own)))
+    return summed(out)
+
+
 def ran(run):
     """An outcome, or that the run crashed."""
     try:
@@ -310,6 +575,9 @@ STAGES = {
     "ir": ir,
     "opt": opt,
     "loops": loops,
+    "storage": storage,
+    "prepare": prepare,
+    "helpers": helpers,
     "run": behavior,
     "emulate": emulate,
 }

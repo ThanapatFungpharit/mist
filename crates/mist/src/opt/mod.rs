@@ -80,24 +80,37 @@ pub fn optimize_function(
 }
 
 /// Optimizes every function of a program, calling `after` with each pass's
-/// name and what it made. Each function is optimized with summaries of the
-/// others as they are then.
+/// name and what it made.
 pub fn optimize_with(program: &mut Program, mut after: impl FnMut(&str, &Function, &Arrays)) {
-    let is_stored = program.storage.is_some();
-    for k in 0..=program.functions.len() {
-        let summaries = summarize(&program.functions, &program.arrays);
-        let context = Context {
-            arrays: &program.arrays,
-            summaries: &summaries,
-        };
-        let f = match program.functions.get_index_mut(k) {
-            Some((_, f)) => f,
-            None => &mut program.main,
-        };
-        optimize_function(f, &context, is_stored, |name, f| {
-            after(name, f, context.arrays);
-        });
+    for n in 0..=program.functions.len() {
+        optimize_nth_with(program, n, &mut after);
     }
+}
+
+/// Optimizes function number `n`, `main` being the one past the last, with
+/// summaries of the others as they are.
+fn optimize_nth_with(
+    program: &mut Program,
+    n: usize,
+    mut after: impl FnMut(&str, &Function, &Arrays),
+) {
+    let is_stored = program.storage.is_some();
+    let summaries = summarize(&program.functions, &program.arrays);
+    let context = Context {
+        arrays: &program.arrays,
+        summaries: &summaries,
+    };
+    let f = match program.functions.get_index_mut(n) {
+        Some((_, f)) => f,
+        None => &mut program.main,
+    };
+    optimize_function(f, &context, is_stored, |name, f| {
+        after(name, f, context.arrays);
+    });
+}
+
+pub fn optimize_nth(program: &mut Program, n: usize) {
+    optimize_nth_with(program, n, |_, _, _| {});
 }
 
 pub fn optimize(program: &mut Program) {
