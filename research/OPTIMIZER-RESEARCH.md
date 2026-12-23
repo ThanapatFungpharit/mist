@@ -79,9 +79,9 @@ Mist's content table is labelled only `v8`. These must sit behind an explicit ta
 
 ### 2.1 C1: number literals don't round-trip
 
-Mist writes non-integer numbers as the shortest round-trip decimal, from Python's `repr` (`operands.py:272`). Arc's parser computes `(double)(whole·10^k + dec) / 10^k` from longs and **truncates past 18 fractional digits**, so it is not correctly rounded.
+Mist writes non-integer numbers as the shortest round-trip decimal. Arc's parser computes `(double)(whole·10^k + dec) / 10^k` from longs and **truncates past 18 fractional digits**, so it is not correctly rounded.
 
-I checked this by running Arc's `parseDouble` and `parseLong` **verbatim in Java 25**, on the plain-decimal literals Mist would emit for 200,005 doubles from five generators. **31,091 (15.5%) read back as a different double**, always by 1 ulp. For example, `0.9452706955539223` is read as `0.9452706955539224`. A Python port (scratchpad `arcparse.py`) agrees with Java on every case.
+I checked this by running Arc's `parseDouble` and `parseLong` **verbatim in Java 25**, on the plain-decimal literals Mist would emit for 200,005 doubles from five generators. **31,091 (15.5%) read back as a different double**, always by 1 ulp. For example, `0.9452706955539223` is read as `0.9452706955539224`. A port of the parser agrees with Java on every case.
 
 Causes: 20,419 have a numerator above 2⁵³, so it is rounded before the division; 10,672 have more than 18 fractional digits.
 
@@ -98,7 +98,7 @@ The three literals confirmed in game (`0.30000000000000004`, `0.3333333333333333
 
 ### 2.2 C2: `mod` range off by one
 
-`ranges.py` `apply(MOD)` returns `[0, min(a.hi, m)]`. For integer operands, `|a % b| ≤ |b| − 1`. In the probe p7 (`a[i % 4]` for `i in 0..20`), the range comes out as `[0, 4]` and `jump <stop> greaterThanEq k 4` stays in the loop.
+The range analysis of `%` returns `[0, min(a.hi, m)]`. For integer operands, `|a % b| ≤ |b| − 1`. In the probe p7 (`a[i % 4]` for `i in 0..20`), the range comes out as `[0, 4]` and `jump <stop> greaterThanEq k 4` stays in the loop.
 
 Fix: when both ranges are integer, use `m − 1`; otherwise keep `m`. This is sound: the bound is closed and the value is strictly below `m`. That removes 1 executed instruction per iteration and 1 line for every `x % N` index.
 

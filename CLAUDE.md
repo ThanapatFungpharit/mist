@@ -60,7 +60,7 @@ The compiler tries several speed levels and keeps the fastest program that fits 
 - **Order:** the output must be the same on every run. Iterate over an `IndexMap` or sorted ids, never a hash table (clippy's `iter_over_hash_type` is an error), and break ties explicitly. Add floats that rank choices with the shared `sum`, which compensates for rounding.
 - **Errors:** what a program can cause is a `CompileError`; a panic is a compiler bug. `unsafe` code is forbidden.
 - **Numbers:** a literal must read back in the game as the same double: write it with `numbers::spell`, never with `format!`.
-- `research/` holds notes and experiments. Only `research/mindcode-bench/run.py` is kept working; it calls `mist-bench`.
+- `research/` holds notes and experiments. `research/mindcode-bench/run.py` calls `mist-bench`.
 
 ## Commits
 

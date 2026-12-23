@@ -4,10 +4,10 @@ This investigation covers research/ARRAY-GAP.md D1–D3. Steps 1–4 of §7 are 
 
 Data sources:
 
-- `bench.py`, for Mist's results, in `results.md`;
-- `mindcode_bench.py`, for Mindcode's results, in `mindcode_results.md`. The sources and mlog are in `mindcode/`.
+- Mist's results, in `results.md`;
+- Mindcode's results, made by `mindcode_bench.py`, in `mindcode_results.md`. The sources and mlog are in `mindcode/`.
 
-"Steps" means instructions executed in one run of Mist's emulator, or of Mindcode's for the Mindcode rows. Mindcode's emulator starts its count at 1 (`BasicEmulator.step`), so its reported figure is reduced by 1. "Lines" means program size. Every configuration of a benchmark prints the same checksum, and the checksums are non-trivial. For `bool-flags` they were checked against a Python model: 1341, 7519 and 140051.
+"Steps" means instructions executed in one run of Mist's emulator, or of Mindcode's for the Mindcode rows. Mindcode's emulator starts its count at 1 (`BasicEmulator.step`), so its reported figure is reduced by 1. "Lines" means program size. Every configuration of a benchmark prints the same checksum, and the checksums are non-trivial. For `bool-flags` they were checked against a separate model: 1341, 7519 and 140051.
 
 ## 1. Cost of one access
 
@@ -24,7 +24,7 @@ The table shows the instructions each layout adds to a dynamic access, read from
 
 ## 2. Benchmarks
 
-The programs are in `bench.py`. "fills as loops" means the same memory layout, with the initialization emitted as a loop.
+The Mindcode versions of the programs are in `mindcode_bench.py`. "fills as loops" means the same memory layout, with the initialization emitted as a loop.
 
 | Benchmark | N | Memory, unrolled | Memory, fills as loops | Keyed | Spanned | Packed (words in bank) |
 |---|---|---|---|---|---|---|
@@ -127,7 +127,7 @@ The fixed hierarchy (scalar, then memory, keyed, spanned, packed) gives way to s
 | sieve, N = 2500, 5 banks | spanned, 55,777 steps | packed in 1 bank, 53,940 steps |
 | const-index, N = 2000 | fails | spanned, 17,021 steps / 44 lines (until §2.5 is fixed, after which it stays scalar) |
 
-Margins are as thin as 3–4%. The weight estimate has not been checked against these measurements and could rank the two sieves either way. Before switching, the model must reproduce the measured ordering on this benchmark set; `bench.py` becomes that check.
+Margins are as thin as 3–4%. The weight estimate has not been checked against these measurements and could rank the two sieves either way. Before switching, the model must reproduce the measured ordering on this benchmark set; the set becomes that check.
 
 **What this means for D1–D3:**
 
@@ -154,7 +154,7 @@ Margins are as thin as 3–4%. The weight estimate has not been checked against 
 1. Fix the dead scalar initialization and the overwritten-before-read initialization (§2.5, §2.6). These are bugs, independent of the design, and they shrink most programs.
 2. Packed cleanups (§5).
 3. Move the spanned table to offset 0 (§4).
-4. Cost-based selection (§6), with `bench.py` as the check that the model ranks candidates the way the measurements do.
+4. Cost-based selection (§6), with these benchmarks as the check that the model ranks candidates the way the measurements do.
 5. Strip-mine spanned and packed sequential loops.
 6. Tables (D3), for arrays above 262 elements with no memory.
 
@@ -179,7 +179,7 @@ Known limits:
 
 ### Step 5: strip-mining (STORAGE.md §5.6)
 
-A counted loop over a spanned or packed array is split at block (or word) boundaries, so `bank` or the word's `load` leaves the inner loop. `results-strip.md` against `results-nostrip.md` (`bench.py --no-strip`), same 126 runs:
+A counted loop over a spanned or packed array is split at block (or word) boundaries, so `bank` or the word's `load` leaves the inner loop. `results-strip.md` against `results-nostrip.md` (without splitting), same 126 runs:
 
 | | runs | steps | lines |
 |---|---:|---|---|
@@ -190,7 +190,7 @@ The biggest gains are on walks of whole banks: `sequential` −23%, `strings`/`e
 
 ### Step 6: `@counter` tables (STORAGE.md §5.7), experimental
 
-`bench.py --tables` → `results-tables.md`: nine workloads at N = 200, 500 and 750, with banks as a reference, without memory (today's default), keyed, packed (bool), a full table, a hybrid (keyed prefix of up to 262, the rest in the table), and both left to the cost model. Every layout printed the same.
+`results-tables.md`: nine workloads at N = 200, 500 and 750, with banks as a reference, without memory (today's default), keyed, packed (bool), a full table, a hybrid (keyed prefix of up to 262, the rest in the table), and both left to the cost model. Every layout printed the same.
 
 Steps executed (lines in brackets), without memory:
 
@@ -221,7 +221,7 @@ Tables are not a consistent improvement where any layout fits, so they are not a
 
 By default a hybrid table is used only for an array every other strategy failed on, packing included, that isn't `bool` and has 263 to 800 elements (STORAGE.md §5.7). `--tables full|hybrid|both` still makes them ordinary candidates, for benchmarking and overrides. Such a program gets the build guard, since entries use `select`; with `--memory-numbers-only` tables are ruled out.
 
-Regression check, `results-fallback.md` (default `bench.py`) against `results-strip.md`, same 138 runs:
+Regression check, `results-fallback.md` against `results-strip.md`, same 138 runs:
 
 - **132 identical** in layout, lines and steps;
 - **6 now compile** that failed before: every workload at 500 elements without memory, except the `bool` ones, which pack as before. They match the `--tables hybrid` rows above plus one line and one step for the build guard (`sequential` 867 lines, 21,925 steps);
