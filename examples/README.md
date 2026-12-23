@@ -1,6 +1,6 @@
 # Examples
 
-Each program compiles to MLOG that fits a processor (`uv run uvs install` installs `mist`; `uv run mist-dev` runs it without installing):
+Each program compiles to MLOG that fits a processor (`cargo install --path crates/mist-cli` installs `mist`; `cargo run -p mist-cli --` runs it without installing):
 
 ```sh
 mist examples/02_reactor_safety.mist -o reactor.mlog
@@ -25,7 +25,7 @@ Settings, such as the item to carry or the area to scan, are `let`s at the top o
 
 `10_helper_processors.mist` uses `#[parallel(…)]` (GRAMMAR.md D17): compile it with `-o`, which writes `out.mlog` for the main processor and `out.processorN.mlog` for each helper, and paste each file into its own processor.
 
-`tests/test_examples.py` compiles every example and checks that the MLOG behaves as the program does.
+`crates/mist/tests/suite/examples.rs` compiles every example and checks that the MLOG behaves as the program does.
 
 `11_inter_processor/` (`boss.mist` and `worker.mist`) is one example for two processors that share variables by name (MINDUSTRY.md W6, W7). The boss runs on the main processor and the worker on another. They are a pair because neither works alone.
 

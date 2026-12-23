@@ -10,7 +10,7 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [x] Audit instruction serializers and route every operand through the appropriate serializer.
 - [x] Include Mindustry content types (`Item`, `Liquid`, `Unit`, `Team`, `Block`, `Building`) in the operand model (§3.2).
 - [x] Remove `keyword` from `Op.__slots__`; it is a class-level `ClassVar`.
-- [x] Complete package exports in `__init__.py` files.
+- [x] Complete module exports.
 - [x] Add tests for instruction serialization and invalid operands.
 
 ## 1. Instruction Coverage
@@ -84,7 +84,7 @@ Spec: [STORAGE.md](STORAGE.md). Its §8 lists the MLOG behaviors still to confir
 - [x] Arrays: dynamically keyed processor variables strategy (§5.5):
   - [x] Declare every possible key via `draw` operands (up to 6 per `draw triangle`), emitted by code generation (CODEGEN.md §8).
   - [x] Derive keys with `lookup` + `sensor @name`.
-  - [x] Load per-category index-to-name tables from the target game version, not hard-coded. `content/v8.json`, read in game, is the default: items, liquids, units and blocks (STORAGE.md §8.1). Its build number is still to be named.
+  - [x] Load per-category index-to-name tables from the target game version, not hard-coded. `content/v8.txt`, read in game, is the default: items, liquids, units and blocks (STORAGE.md §8.1). Its build number is still to be named.
   - [x] Share a category between arrays, one after another: `index = b + i`, base 0 for the one used most (STORAGE.md §5.3).
   - [x] Account for `draw` side effects on the draw buffer / `drawflush`. The declarations run on the first run only, when every corner is `null` (MINDUSTRY.md §6).
   - [x] Leave out the triangles for names other lines already name, and declare in operands lines leave unused (`jump … always`, unary `op`, `draw`) (CODEGEN.md G16).
@@ -130,7 +130,7 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [x] Tail duplication chosen by a beam search, 4 states wide (at least 3), in place of the fixed greedy order (CODEGEN.md G10).
 - [x] A join's one reader of a block parameter copied into each predecessor, so the edge copies go; hoisting one arm's copy above the branch runs no fewer lines and is not done (CODEGEN.md G10).
 - [x] Invariant call-frame setup (arguments, return addresses) hoisted out of loops into a preheader, on the MLOG lines, where the IR's loop-invariant code motion can't see it (CODEGEN.md G14).
-- [x] Independent work on threads on free-threaded Python: speed levels past the first, the two loop layouts, the beam's successors (DECISIONS.md V8).
+- [x] Independent work on threads: speed levels past the first, the two loop layouts, the beam's successors (DECISIONS.md V8).
 - [x] A frequency estimate that knows branches and constant trip counts, for tail duplication's beam search, the loop layout and the report (CODEGEN.md G11).
 - [x] Line weights that conserve flow through branches, rotated loop tests, jumps past settled branches and tail duplication, checked as invariants (CODEGEN.md G11).
 - [x] Calls that return past a `jump … always` at their return address, and parameters not set again to a value they still hold after a call that doesn't write them (CODEGEN.md G10).
@@ -142,7 +142,7 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [x] One `read @counter` for `match`es and `if` chains on enums, content, bands of `<`, negative cases and values with no proven range (CODEGEN.md G4).
 - [x] Helper processors: functions run on helper processors, started early and waited for late, checked by emulating the processors together (CALLS.md C7).
 - [x] `#[parallel(micro, logic, hyper)]` gives the processors; functions move where an estimate of ticks says running at the same time pays, and further only to fit; a stopping helper stops the program; the emulator runs each processor at its kind's speed (GRAMMAR.md D17, CALLS.md C8).
-- [x] An example on four processors: `examples/10_helper_processors.mist`, checked against the reference interpreter and plain Python (GRAMMAR.md D17).
+- [x] An example on four processors: `examples/10_helper_processors.mist`, checked against the reference interpreter (GRAMMAR.md D17).
 - [ ] Placement that splits one function's calls between helpers (a copy on each), and that runs a loop's iterations on several helpers.
 
 ## 10. Standard Library / Mindustry Integration (§10)
@@ -161,7 +161,7 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [x] Validate generated MLOG programs (in game or with a simulator). With the emulator (CODEGEN.md §9); the in-game behaviors it assumes are listed in STORAGE.md §8, CODEGEN.md §9.1 and MINDUSTRY.md §5.2.
 
 ## 12. Editor Support (§7.5)
-- [x] Language server, as the optional `mist[lsps]` extra: diagnostics, hover, definition, references, rename, outline, completion, signature help, inlay hints, semantic tokens (LSP.md L1–L9).
+- [x] Language server, `mist lsp`: diagnostics, hover, definition, references, rename, outline, completion, signature help, inlay hints, semantic tokens (LSP.md L1–L9).
 - [ ] Errors that only compiling finds (the 1,000-line limit), and an editor extension.
 
 ## Open Design Decisions (§11)

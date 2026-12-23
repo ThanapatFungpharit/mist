@@ -1,6 +1,6 @@
 //! Lowers a checked program to IR (IR.md §8).
 //!
-//! SSA is built while walking the AST ([`ssa`]). Every scalar a source
+//! SSA is built while walking the AST (`ssa`). Every scalar a source
 //! binding holds is a variable (I3). Arrays are storage objects, one per
 //! array-typed leaf (I4).
 //!

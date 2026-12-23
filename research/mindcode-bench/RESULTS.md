@@ -1,6 +1,6 @@
 # Mist vs Mindcode 3.21.5: paired benchmarks
 
-Reproduce: `cd research/mindcode-bench && PYTHONPATH=.:../../src uv run python run.py [filter]` (needs `mindcode/toolapp/target/mindcode.jar` and a JDK). `filter` is part of a name or a category; `--write` replaces the tables below. The first 17 programs are in `programs.py`, with their MLOG in `out/`. The other 125 are in `pairs/`, one file for each category; their MLOG goes to `out/pairs/`, which isn't in git.
+Reproduce: `python3 research/mindcode-bench/run.py [filter]` (needs `mindcode/toolapp/target/mindcode.jar` and a JDK). `filter` is part of a name or a category; `--write` replaces the tables below. The first 17 programs are in `programs.py`, with their MLOG in `out/`. The other 125 are in `pairs/`, one file for each category; their MLOG goes to `out/pairs/`, which isn't in git.
 
 **Method.** 142 programs, each written once per language with the same algorithm. Every size or seed derives from `@links` (36 in both emulators), so neither compiler can fold a program to a constant. Each prints a result and flushes `message1`. *Lines* = MLOG lines. *Steps* = instructions executed in one run. Mindcode's emulator starts its step counter at 1 (`BasicEmulator.step`), so `run.py` subtracts that 1. Mist is the default pipeline, and Mist `--unsafe` the same with no bounds checks (SEMANTICS.md S20), as Mindcode has none. Mindcode runs under `#set goal = speed` (its default) and `#set goal = size`, at its default optimization level and target (8.2). Each program is compared with the better of the two. Recursive programs use `allocate stack in bank1` in Mindcode, so the like-for-like figure for them is the extra column after each, with `--stack bank1`.
 
@@ -8,7 +8,7 @@ Reproduce: `cd research/mindcode-bench && PYTHONPATH=.:../../src uv run python r
 
 ## What the bounds checks cost
 
-With `--unsafe`, Mist runs 1.6% fewer steps (geometric mean), and its figure against the better Mindcode goal goes from 0.803 to 0.790. Most programs have nothing to gain: 23 run fewer steps, 119 the same and none more. The gains are in programs whose indices come from data:
+With `--unsafe`, Mist runs 1.6% fewer steps (geometric mean), and its figure against the better Mindcode goal goes from 0.798 to 0.785. Most programs have nothing to gain: 23 run fewer steps, 119 the same and none more. The gains are in programs whose indices come from data:
 
 | program | Mist steps | `--unsafe` steps | fewer | Mist ÷ Mindcode | unsafe ÷ Mindcode |
 |---|---:|---:|---:|---:|---:|
@@ -18,7 +18,7 @@ With `--unsafe`, Mist runs 1.6% fewer steps (geometric mean), and its figure aga
 | quick-sort | 6475 | 5352 | 17.3% | 0.929 | 0.768 |
 | topological-sort | 2975 | 2512 | 15.6% | 0.586 | 0.495 |
 
-So the checks explain little of where Mist loses: 29 programs still run more steps than Mindcode, not 30. Only `elevator` changes sides (1.111 to 0.988). `run-length` goes from 1.339 to 1.236, and `item-balancer` stays at 1.328.
+So the checks explain little of where Mist loses: 28 programs still run more steps than Mindcode, not 29. Only `elevator` changes sides (1.111 to 0.988). `run-length` goes from 1.177 to 1.118, and `number-names` stays at 1.250.
 
 ## Where Mindcode's program is wrong
 
@@ -90,25 +90,25 @@ Geometric means of the steps, as a share of Mindcode's. The last two columns kee
 
 | Steps over 142 programs | Mist | Mist `--unsafe` | Mist, `bank1` | Mist `--unsafe`, `bank1` |
 |---|---:|---:|---:|---:|
-| ÷ Mindcode speed | 0.815 | 0.805 | 0.805 | 0.795 |
-| ÷ Mindcode size | 0.633 | 0.623 | 0.626 | 0.616 |
-| ÷ the better goal of each program | 0.813 | 0.800 | 0.803 | 0.790 |
+| ÷ Mindcode speed | 0.811 | 0.800 | 0.801 | 0.791 |
+| ÷ Mindcode size | 0.629 | 0.619 | 0.621 | 0.611 |
+| ÷ the better goal of each program | 0.807 | 0.795 | 0.798 | 0.785 |
 
 Steps against the better of Mindcode's goals, by category, with the stack in `bank1`. *Fewer / same / more* counts the programs where Mist runs that many steps against Mindcode. The last column is what the checks cost: Mist `--unsafe` against Mist.
 
 | category | programs | Mist ÷ Mindcode | fewer / same / more | unsafe ÷ Mindcode | fewer / same / more | unsafe ÷ Mist |
 |---|---:|---:|---:|---:|---:|---:|
 | first | 17 | 0.754 | 13 / 4 / 0 | 0.754 | 13 / 4 / 0 | 1.000 |
-| bits | 13 | 0.995 | 6 / 2 / 5 | 0.989 | 6 / 2 / 5 | 0.994 |
-| dynamic | 12 | 0.695 | 9 / 0 / 3 | 0.676 | 9 / 0 / 3 | 0.973 |
-| graphs | 14 | 0.682 | 13 / 0 / 1 | 0.650 | 13 / 0 / 1 | 0.953 |
+| bits | 13 | 0.985 | 6 / 2 / 5 | 0.982 | 6 / 2 / 5 | 0.996 |
+| dynamic | 12 | 0.694 | 9 / 0 / 3 | 0.676 | 9 / 0 / 3 | 0.973 |
+| graphs | 14 | 0.666 | 14 / 0 / 0 | 0.635 | 14 / 0 / 0 | 0.953 |
 | memory | 6 | 0.952 | 6 / 0 / 0 | 0.952 | 6 / 0 / 0 | 1.000 |
 | numbers | 18 | 0.692 | 12 / 2 / 4 | 0.692 | 12 / 2 / 4 | 1.000 |
 | numeric | 23 | 0.795 | 14 / 0 / 9 | 0.795 | 14 / 0 / 9 | 1.000 |
-| sorting | 16 | 0.860 | 15 / 0 / 1 | 0.820 | 15 / 0 / 1 | 0.953 |
-| systems | 18 | 0.924 | 13 / 0 / 5 | 0.902 | 14 / 0 / 4 | 0.976 |
+| sorting | 16 | 0.849 | 15 / 0 / 1 | 0.808 | 15 / 0 / 1 | 0.952 |
+| systems | 18 | 0.910 | 13 / 0 / 5 | 0.888 | 14 / 0 / 4 | 0.976 |
 | text | 5 | 0.903 | 2 / 1 / 2 | 0.903 | 2 / 1 / 2 | 1.000 |
-| all | 142 | 0.803 | 103 / 9 / 30 | 0.790 | 104 / 9 / 29 | 0.984 |
+| all | 142 | 0.798 | 104 / 9 / 29 | 0.785 | 105 / 9 / 28 | 0.984 |
 
 ## Every program
 
@@ -144,9 +144,9 @@ Steps in `bank1` are for programs that use a stack. The ratios are to the better
 | hamming | total Hamming distance between 16 words | 1000 | 3601 |  | 1000 | 3601 |  | 787 | 3507 | 37 | 4495 | 1.027 | 1.027 |
 | luhn | Luhn check digits of 300 card numbers | 41 | 21918 |  | 41 | 21918 |  | 23 | 21917 | 23 | 21917 | 1.000 | 1.000 |
 | tea-cipher | 16 rounds of a 32-bit Feistel cipher, 12 blocks | 334 | 3931 |  | 334 | 3931 |  | 334 | 3964 | 40 | 4756 | 0.992 | 0.992 |
-| run-length | run-length encode 120 cells into pairs | 979 | 4593 |  | 968 | 4241 |  | 786 | 3430 | 218 | 4092 | 1.339 | 1.236 |
+| run-length | run-length encode 120 cells into pairs | 972 | 4037 |  | 970 | 3834 |  | 786 | 3430 | 218 | 4092 | 1.177 | 1.118 |
 | hash-table | open addressing: 60 inserts, 120 lookups | 980 | 2880 |  | 980 | 2880 |  | 636 | 3832 | 202 | 5056 | 0.752 | 0.752 |
-| knapsack | 0/1 knapsack, 12 items, capacity 50, one row | 991 | 6297 |  | 991 | 6297 |  | 264 | 6838 | 64 | 8244 | 0.921 | 0.921 |
+| knapsack | 0/1 knapsack, 12 items, capacity 50, one row | 781 | 6267 |  | 781 | 6267 |  | 264 | 6838 | 64 | 8244 | 0.916 | 0.916 |
 | longest-increasing | longest increasing subsequence of 40 numbers | 975 | 7100 |  | 975 | 7100 |  | 463 | 11129 | 66 | 12440 | 0.638 | 0.638 |
 | common-subsequence | longest common subsequence of two 30-letter texts | 994 | 3272 |  | 994 | 3272 |  | 453 | 4774 | 104 | 22423 | 0.685 | 0.685 |
 | edit-distance | Levenshtein distance of two 24-letter words | 431 | 4981 |  | 431 | 4981 |  | 992 | 5753 | 97 | 15686 | 0.866 | 0.866 |
@@ -158,15 +158,15 @@ Steps in `bank1` are for programs that use a stack. The ratios are to the better
 | matrix-chain | cheapest order for a chain of 9 matrices | 475 | 475 |  | 475 | 475 |  | 346 | 3261 | 79 | 3925 | 0.146 | 0.146 |
 | subset-sum | reachable sums of 10 numbers, as booleans | 973 | 9067 |  | 973 | 9067 |  | 510 | 9065 | 59 | 10183 | 1.000 | 1.000 |
 | stair-climb | ways to climb stairs by 1, 2 or 3, modulo a prime | 52 | 3605 |  | 52 | 3605 |  | 16 | 5768 | 16 | 5768 | 0.625 | 0.625 |
-| bfs-grid | breadth-first distance across a 8 by 8 maze | 633 | 1011 |  | 618 | 957 |  | 980 | 1243 | 288 | 1806 | 0.813 | 0.770 |
+| bfs-grid | breadth-first distance across a 8 by 8 maze | 612 | 911 |  | 602 | 872 |  | 980 | 1243 | 288 | 1806 | 0.733 | 0.702 |
 | dijkstra | shortest paths in a dense graph of 12 nodes | 969 | 2004 |  | 971 | 1979 |  | 403 | 3320 | 100 | 4556 | 0.604 | 0.596 |
 | floyd-warshall | all shortest paths between 8 nodes | 748 | 2853 |  | 748 | 2853 |  | 525 | 7474 | 63 | 8778 | 0.382 | 0.382 |
 | bellman-ford | shortest paths over a list of 40 edges | 994 | 1563 |  | 994 | 1563 |  | 982 | 2540 | 152 | 5374 | 0.615 | 0.615 |
 | union-find | disjoint sets with path halving, 50 elements | 991 | 2518 |  | 136 | 2021 |  | 105 | wrong output | 60 | 3617 | 0.696 | 0.559 |
 | minimum-tree | Prim's minimum spanning tree, 12 nodes | 963 | 1864 |  | 961 | 1785 |  | 776 | 3452 | 106 | 5120 | 0.540 | 0.517 |
 | topological-sort | Kahn's algorithm on 16 tasks | 945 | 2975 |  | 976 | 2512 |  | 594 | wrong output | 139 | 5076 | 0.586 | 0.495 |
-| flood-fill | count the islands of a 10 by 10 map with a stack | 874 | 3778 |  | 838 | 3399 |  | 800 | 3192 | 232 | 3395 | 1.184 | 1.065 |
-| game-of-life | 5 generations on a 10 by 10 torus | 956 | 15144 |  | 956 | 15144 |  | 889 | 31351 | 244 | 34697 | 0.483 | 0.483 |
+| flood-fill | count the islands of a 10 by 10 map with a stack | 857 | 3064 |  | 813 | 2758 |  | 800 | 3192 | 232 | 3395 | 0.960 | 0.864 |
+| game-of-life | 5 generations on a 10 by 10 torus | 956 | 14766 |  | 956 | 14766 |  | 889 | 31351 | 244 | 34697 | 0.471 | 0.471 |
 | n-queens | solutions for 6 queens by backtracking | 152 | 24191 |  | 149 | 23147 |  | 71 | 30899 | 46 | wrong output | 0.783 | 0.749 |
 | permutations | all orders of 6 items by Heap's algorithm | 263 | 16003 |  | 260 | 15548 |  | 56 | 24486 | 49 | 24530 | 0.654 | 0.635 |
 | hanoi | towers of Hanoi, recursive, 9 discs | 164 | 38846 | 21450 | 164 | 38846 | 21450 | 91 | 22493 | 53 | 23010 | 0.954 | 0.954 |
@@ -223,7 +223,7 @@ Steps in `bank1` are for programs that use a stack. The ratios are to the better
 | selection-sort | selection sort of 28 numbers | 987 | 3378 |  | 987 | 3378 |  | 249 | 3653 | 58 | 4360 | 0.925 | 0.925 |
 | shell-sort | shell sort of 64 numbers, halving gaps | 989 | 8184 |  | 975 | 8175 |  | 541 | 9416 | 64 | 10075 | 0.869 | 0.868 |
 | heap-sort | heap sort of 48 numbers with a sift-down function | 990 | 4888 |  | 990 | 4886 |  | 376 | 7190 | 88 | 8069 | 0.680 | 0.680 |
-| merge-sort | bottom-up merge sort of 64 numbers with a second buffer | 690 | 10742 |  | 680 | 10062 |  | 738 | wrong output | 163 | 13227 | 0.812 | 0.761 |
+| merge-sort | bottom-up merge sort of 64 numbers with a second buffer | 912 | 8741 |  | 908 | 8059 |  | 738 | wrong output | 163 | 13227 | 0.661 | 0.609 |
 | quick-sort | iterative quicksort of 64 numbers with an explicit stack | 984 | 6475 |  | 509 | 5352 |  | 456 | 6971 | 104 | 7616 | 0.929 | 0.768 |
 | counting-sort | counting sort of a stream into 40 buckets | 997 | 6659 |  | 997 | 6659 |  | 409 | 7126 | 45 | 8489 | 0.934 | 0.934 |
 | radix-sort | radix sort of 50 numbers, base 10, 4 digits | 935 | 4488 |  | 972 | 3699 |  | 998 | 5628 | 109 | 8723 | 0.797 | 0.657 |
@@ -249,7 +249,7 @@ Steps in `bank1` are for programs that use a stack. The ratios are to the better
 | lru-cache | an 8-entry cache with least-recently-used eviction | 206 | 14296 |  | 206 | 14296 |  | 136 | 15178 | 51 | 47866 | 0.942 | 0.942 |
 | battery-guard | generators switched with hysteresis | 48 | 13252 |  | 48 | 13252 |  | 32 | 14255 | 32 | 14255 | 0.930 | 0.930 |
 | reactor-model | fuel, heat and coolant with an emergency stop | 64 | 16142 |  | 64 | 16142 |  | 38 | 15377 | 38 | 15377 | 1.050 | 1.050 |
-| item-balancer | keeps six stores level by moving from most to least | 76 | 3715 |  | 76 | 3715 |  | 163 | 2798 | 65 | 7314 | 1.328 | 1.328 |
+| item-balancer | keeps six stores level by moving from most to least | 435 | 2809 |  | 435 | 2809 |  | 163 | 2798 | 65 | 7314 | 1.004 | 1.004 |
 | turret-aim | leads a moving target, solving for time of flight | 48 | 8804 |  | 48 | 8804 |  | 46 | 8404 | 36 | 11204 | 1.048 | 1.048 |
 | wave-planner | greedy defence buying over 40 waves | 999 | 679 |  | 999 | 679 |  | 42 | 905 | 48 | 2345 | 0.750 | 0.750 |
 | robot-walk | follows a command list on a bounded grid | 345 | 3451 |  | 345 | 3451 |  | 167 | 5563 | 80 | 9067 | 0.620 | 0.620 |

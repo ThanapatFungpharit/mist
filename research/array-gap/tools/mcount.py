@@ -1,3 +1,5 @@
+# Historical: it imports the Python compiler, last in commit 2875478. Check that
+# commit out to run it.
 from typing import Unpack, override
 import sys, math
 from mist.codegen.emulate import Emulator, EmulatorOptions

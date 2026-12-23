@@ -1,21 +1,16 @@
 # The language server
 
-`mist lsp` (and `mist-dev lsp`) serves the [Language Server
+`mist lsp` serves the [Language Server
 Protocol](https://microsoft.github.io/language-server-protocol/) on standard
 input and output (DOCS §7.5). It answers from the compiler's own lexer, parser
 and checker, so the editor reports what `mist` would.
 
-## L1. An optional extra
+## L1. Part of `mist`
 
-The server needs [pygls](https://pygls.readthedocs.io), which is installed by
-the `lsps` extra, `mist[lsps]`. Mist without it has no dependencies; `mist lsp`
-then says what to install. Only `mist.lsp.server` imports pygls, and `setup.py`
-leaves that module as Python. `mist.lsp.features` holds what the server knows,
-with no dependencies.
-
-`mist lsp` never rebuilds an outdated install (`mist/update.py`): an editor
-wouldn't wait minutes for its server. A rebuild that another run starts keeps
-the extra.
+Every `mist` has the server: there is nothing else to install. The crate
+`mist-lsp` holds what the server knows, one module for each feature, without the
+protocol's types. Only its `server` module speaks the protocol (`lsp-server`,
+`lsp-types`).
 
 ## L2. Diagnostics
 
@@ -76,7 +71,7 @@ struct Position {
 An empty line between a comment and a declaration parts them, so a file's header
 describes nothing. A comment above a `for` or a `ubind` is about the block, not
 its variable. Built-in names have descriptions of their own, in
-`mist.lsp.descriptions`; a test checks that none is missing.
+`mist_lsp::descriptions`; a test checks that none is missing.
 
 ## L8. Inlay hints
 
@@ -114,7 +109,7 @@ synchronization.
 
 | Decision | |
 |---|---|
-| L1 | `mist[lsps]` adds `mist lsp`; Mist alone has no dependencies |
+| L1 | `mist lsp` is part of every `mist`; only `server` knows the protocol |
 | L2 | The checker's errors, or the first syntax error |
 | L3 | Positions in the client's encoding |
 | L4 | Names as the checker resolves them |

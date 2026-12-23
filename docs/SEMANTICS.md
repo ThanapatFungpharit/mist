@@ -286,7 +286,7 @@ A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding comp
 ## 11. Diagnostics and implementation notes
 
 **Decision S15: report every error.** The checker reports all errors it finds, sorted by position, each with a span and a message. An expression whose type can't be determined gets an internal error type. That type is compatible with everything, so one mistake doesn't cascade into many. There are no warnings in v1.
-- The command line prints each error as rustc does: `error: message`, then ` --> file:line:column`, then the source line with the span underlined by carets (to the end of its first line), and closes with `error: aborting due to N previous errors`. It colors them when standard error is a terminal and `NO_COLOR` is unset (`--color` overrides). Errors with no span, such as a program too large for a processor, print the header line alone (`mist.diagnostics`).
+- The command line prints each error as rustc does: `error: message`, then ` --> file:line:column`, then the source line with the span underlined by carets (to the end of its first line), and closes with `error: aborting due to N previous errors`. It colors them when standard error is a terminal and `NO_COLOR` is unset (`--color` overrides). Errors with no span, such as a program too large for a processor, print the header line alone (`source::Renderer`).
 
 **Decision S19: `null` for `Unit` and `Building`.** A unit or building reference can be absent at run time: a unit that died, `@unit` before any bind, a `radar` miss. So `Unit` and `Building` hold `null`, and no other type does.
 - `null` is a literal. It fits `Unit` and `Building` only: `let a: Unit = null;`, `a = null;`, passing it as an argument. `let x = null;` is an error because it names no type.
@@ -305,7 +305,7 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 - If the promise is broken, anything may happen: the access may read `null` or another variable, write over another element, do nothing, or stop the program. Nothing warns of it.
 - An access outside keeps its test even when an `unsafe` one to the same element ran before it: the promise is never taken as a proof.
 - It changes nothing else. Types, borrows, moves, definite assignment and constant indices are checked as everywhere, and a constant index out of range is still an error. The overflow check of the stack (CALLS.md §6) stays too.
-- `mist --unsafe` (`CompileOptions.unsafe`) compiles the whole program as if it were inside an `unsafe` block. Unlike a block, it covers the bodies of functions too, and the programs of helper processors (CALLS.md C8). Without the flag, the source alone says what is unsafe.
+- `mist --unsafe` (`Options::is_unsafe`) compiles the whole program as if it were inside an `unsafe` block. Unlike a block, it covers the bodies of functions too, and the programs of helper processors (CALLS.md C8). Without the flag, the source alone says what is unsafe.
 
 **Decision S16: `public` has no effect** until there are modules (DOCS §11.4). It is accepted and recorded.
 

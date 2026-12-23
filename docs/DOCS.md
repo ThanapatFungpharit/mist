@@ -686,10 +686,10 @@ The compiler must account for instruction limits, processor execution speed, var
 
 ### 7.5 Editor support
 
-The optional `mist[lsps]` install adds `mist lsp`, a language server: errors as
-you type, hover, go to definition, references, renaming, an outline, completion,
-signature help, inlay hints and semantic highlighting, all from the compiler's
-own parser and checker ([LSP.md](LSP.md)).
+`mist lsp` is a language server: errors as you type, hover, go to definition,
+references, renaming, an outline, completion, signature help, inlay hints and
+semantic highlighting, all from the compiler's own parser and checker
+([LSP.md](LSP.md)).
 
 ---
 

@@ -1,3 +1,5 @@
+# Historical: it imports the Python compiler, last in commit 2875478. Check that
+# commit out to run it.
 """Storage-layout benchmarks: every feasible layout of each program, measured.
 
 Run: python research/storage-choice/bench.py [filter]

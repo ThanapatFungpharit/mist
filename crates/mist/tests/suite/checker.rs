@@ -69,7 +69,7 @@ pub const VALID: &[&str] = &[
     "let n = 3; match n { 0 => print(0), -1 => print(1), _ => print(2) }",
     r#"let s = "a"; match s { "a" => print(1), _ => print(2) }"#,
     "let i = @copper; match i { @copper => print(1), _ => print(2) }",
-    // Declaration without a value (definite assignment: tests/test_flow.py).
+    // Declaration without a value (definite assignment: flow.rs).
     "let x: bool; x = true;",
     // Block-like statements without ';' of type ().
     "if true then { print(1); } while false do { } let y = 1;",
