@@ -29,7 +29,8 @@ def first_difference(a, b, where=""):
 
 def main() -> None:
     stage, show = sys.argv[1], int((sys.argv[2:] or ["8"])[0])
-    corpus = json.loads((OUT / "corpus.json").read_text())
+    sample = OUT / f"{stage}.json"
+    corpus = json.loads((sample if sample.exists() else OUT / "corpus.json").read_text())
     dumps = [
         (OUT / f"{stage}.{who}").read_text().splitlines() for who in ("python", "rust")
     ]
