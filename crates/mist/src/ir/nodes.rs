@@ -341,8 +341,13 @@ impl Table {
             let category = self.keyed.expect("a hybrid's category");
             return Some(content[&category][k as usize]);
         }
-        Some(Name::new(format!("_a{}_{k}", self.id)))
+        Some(element_name(self.id, k))
     }
+}
+
+/// The variable of element `index` of the scalarized array or table `id`.
+pub fn element_name(id: u32, index: u64) -> Name {
+    Name::new(format!("_a{id}_{index}"))
 }
 
 /// The characters of a constant string, for an array nothing but its
@@ -395,6 +400,10 @@ impl Arrays {
 
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Array> {
+        self.0.iter()
     }
 }
 
@@ -741,6 +750,85 @@ impl Instr {
     }
 }
 
+impl Instr {
+    /// Calls `f` with each array the instruction names, results first. A
+    /// `load` or `store` names none: it goes through an element reference.
+    pub fn for_each_array(&self, mut f: impl FnMut(ArrayId)) {
+        match self {
+            Instr::Elem { array, .. } | Instr::Slot { array, .. } => f(*array),
+            Instr::Address { array, .. } | Instr::Key { array, .. } => {
+                array.iter().copied().for_each(f);
+            }
+            Instr::CopyArray { dest, src, .. } => {
+                f(*dest);
+                f(*src);
+            }
+            Instr::Call { dests, args, .. } => {
+                for d in dests {
+                    if let Dest::Array(a) = d {
+                        f(*a);
+                    }
+                }
+                for a in args {
+                    if let Arg::Array(a) = a {
+                        f(*a);
+                    }
+                }
+            }
+            Instr::Save { saved, .. } | Instr::Restore(saved) => {
+                saved.arrays.iter().copied().for_each(f);
+            }
+            Instr::Copy { .. }
+            | Instr::Op { .. }
+            | Instr::Check { .. }
+            | Instr::Bank { .. }
+            | Instr::TableName { .. }
+            | Instr::TextRead { .. }
+            | Instr::Load { .. }
+            | Instr::Store { .. }
+            | Instr::Mindustry { .. } => {}
+        }
+    }
+
+    /// The same, to put others in their place.
+    pub fn for_each_array_mut(&mut self, mut f: impl FnMut(&mut ArrayId)) {
+        match self {
+            Instr::Elem { array, .. } | Instr::Slot { array, .. } => f(array),
+            Instr::Address { array, .. } | Instr::Key { array, .. } => {
+                array.iter_mut().for_each(f);
+            }
+            Instr::CopyArray { dest, src, .. } => {
+                f(dest);
+                f(src);
+            }
+            Instr::Call { dests, args, .. } => {
+                for d in dests {
+                    if let Dest::Array(a) = d {
+                        f(a);
+                    }
+                }
+                for a in args {
+                    if let Arg::Array(a) = a {
+                        f(a);
+                    }
+                }
+            }
+            Instr::Save { saved, .. } | Instr::Restore(saved) => {
+                saved.arrays.iter_mut().for_each(f);
+            }
+            Instr::Copy { .. }
+            | Instr::Op { .. }
+            | Instr::Check { .. }
+            | Instr::Bank { .. }
+            | Instr::TableName { .. }
+            | Instr::TextRead { .. }
+            | Instr::Load { .. }
+            | Instr::Store { .. }
+            | Instr::Mindustry { .. } => {}
+        }
+    }
+}
+
 fn map_value(v: &mut ValueId, mut f: impl FnMut(Operand) -> Operand) {
     *v = f(Operand::Value(*v)).value().expect("a value");
 }
@@ -835,6 +923,18 @@ impl Terminator {
         let mut out = Vec::new();
         self.for_each_use(|x| out.push(x));
         out
+    }
+
+    /// The whole arrays it returns.
+    pub fn arrays(&self) -> impl Iterator<Item = ArrayId> + '_ {
+        let values = match self {
+            Terminator::Return(values) => &values[..],
+            _ => &[],
+        };
+        values.iter().filter_map(|v| match v {
+            Arg::Array(a) => Some(*a),
+            Arg::Scalar(_) => None,
+        })
     }
 
     pub fn map_uses(&mut self, mut f: impl FnMut(Operand) -> Operand) {
@@ -998,6 +1098,13 @@ impl Function {
             Dest::Array(_) => None,
         })
     }
+
+    pub fn array_params(&self) -> impl Iterator<Item = ArrayId> + '_ {
+        self.params.iter().filter_map(|p| match p {
+            Dest::Array(a) => Some(*a),
+            Dest::Value(_) => None,
+        })
+    }
 }
 
 impl Index<ValueId> for Function {
@@ -1127,6 +1234,14 @@ impl Program {
 
     pub fn each_function_mut(&mut self) -> impl DoubleEndedIterator<Item = &mut Function> {
         self.functions.values_mut().chain([&mut self.main])
+    }
+
+    /// Function number `n`, `main` being the one past the last.
+    pub fn nth_function_mut(&mut self, n: usize) -> &mut Function {
+        match self.functions.get_index_mut(n) {
+            Some((_, f)) => f,
+            None => &mut self.main,
+        }
     }
 
     /// The number that stands for a variant (I2).

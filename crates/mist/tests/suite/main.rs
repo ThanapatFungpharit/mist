@@ -1,6 +1,7 @@
 //! The compiler's tests, in one binary: it links once.
 
 mod behavior;
+mod calls;
 mod chains;
 mod checker;
 mod docs;
@@ -10,14 +11,16 @@ mod ir;
 mod lexer;
 mod opt;
 mod parser;
+mod storage;
 #[path = "../../src/testing.rs"]
 mod testing;
 
 use std::fmt::Debug;
 
-use mist::ir::Program;
+use mist::ir::{Layout, Program, printer};
 use mist::semantics::check_source;
 use mist::source::Diagnostic;
+use mist_vm::{Outcome, interpret, interpreter};
 
 /// The checker's errors, with where they are.
 fn located_errors(source: &str) -> Vec<String> {
@@ -45,6 +48,43 @@ fn optimized(source: &str) -> Program {
     let mut program = lowered(source);
     mist::opt::optimize(&mut program);
     program
+}
+
+/// Where storage put the array of that name in the source.
+#[track_caller]
+fn layout_of(program: &Program, hint: &str) -> Layout {
+    let mut arrays = program.arrays.iter().filter(|a| a.hint == hint);
+    let layout = arrays.find_map(|a| a.layout.clone());
+    layout.unwrap_or_else(|| panic!("no storage for {hint}"))
+}
+
+/// The printed IR of one function.
+fn print_of(program: &Program, name: &str) -> String {
+    let f = program.each_function().find(|f| f.name == name);
+    printer::function(f.unwrap(), &program.arrays)
+}
+
+fn count(text: &str, part: &str) -> usize {
+    text.matches(part).count()
+}
+
+#[track_caller]
+fn assert_has(text: &str, parts: &[&str]) {
+    for part in parts {
+        assert!(text.contains(part), "no {part:?} in\n{text}");
+    }
+}
+
+#[track_caller]
+fn assert_lacks(text: &str, parts: &[&str]) {
+    for part in parts {
+        assert!(!text.contains(part), "{part:?} in\n{text}");
+    }
+}
+
+/// What the program does, run by the interpreter.
+fn run(program: &Program) -> Outcome {
+    interpret(program, &interpreter::Options::default())
 }
 
 /// Every case must hold: all that don't are listed.

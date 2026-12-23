@@ -6,16 +6,24 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+use indexmap::IndexSet;
+use mist::analysis::names::name_values;
+use mist::calls::placement::{Estimator, numbered};
+use mist::calls::remote::{call_remotely, helper, offloadable};
+use mist::calls::{movable, plan_calls, prepare_calls, schedule};
 use mist::intern::Name;
-use mist::ir;
+use mist::ir::{self, Arrays, Layout, Program};
 use mist::mlog::Value as MlogValue;
 use mist::numbers::Number;
+use mist::processors::Allocation;
 use mist::semantics::{self, Resolved};
 use mist::source::{Span, quoted};
+use mist::storage::{Options, Strategy, Tables, select_storage};
 use mist::syntax::tokens::TokenValue;
 use mist::syntax::{self, printer};
 use mist_vm::{Emulator, Ending, Outcome, emulator, interpret, interpreter};
 use rayon::prelude::*;
+use rustc_hash::FxHashSet;
 use serde_json::{Value, json};
 
 /// Sources longer than this skip the parts that recurse.
@@ -242,6 +250,289 @@ fn loops_stage(source: &str) -> Value {
     json!(out)
 }
 
+fn layout_text(layout: Option<&Layout>, arrays: &Arrays) -> String {
+    let or_dash = |name: &Option<Name>| name.map_or("-".to_owned(), |n| n.to_string());
+    match layout {
+        None => "none".to_owned(),
+        Some(Layout::Scalar(id)) => format!("scalar {id}"),
+        Some(Layout::Memory { block, base }) => format!("memory {block} {base}"),
+        Some(Layout::Keyed { category, base }) => format!("keyed {category} {base}"),
+        Some(Layout::Spanned(x)) => {
+            let blocks = joined(&x.blocks);
+            format!(
+                "spanned {blocks} {} {} {}",
+                x.capacity, x.table, x.table_base
+            )
+        }
+        Some(Layout::Packed {
+            words,
+            per_word,
+            bits,
+        }) => {
+            let words = &arrays[*words];
+            let of = layout_text(words.layout.as_ref(), arrays);
+            format!("packed {per_word} {bits} of {} {of}", words.size())
+        }
+        Some(Layout::Table(x)) => {
+            format!(
+                "table {} {} {} {}",
+                x.id,
+                x.size,
+                or_dash(&x.keyed),
+                x.prefix
+            )
+        }
+        Some(Layout::Text(x)) => {
+            let (codes, category) = (joined(&x.codes), or_dash(&x.category));
+            format!("text {codes} / {} {} {category}", x.offset, x.divisor)
+        }
+    }
+}
+
+fn joined<T: ToString>(items: impl IntoIterator<Item = T>) -> String {
+    let texts: Vec<String> = items.into_iter().map(|x| x.to_string()).collect();
+    texts.join(" ")
+}
+
+fn sorted_names<'a>(names: impl IntoIterator<Item = &'a Name>) -> String {
+    joined(names.into_iter().collect::<BTreeSet<_>>())
+}
+
+/// Everything storage selection and call planning decide.
+fn described(p: &Program) -> String {
+    let mut lines = vec![ir::printer::program(p)];
+    let names = name_values(p);
+    let mut seen = IndexSet::new();
+    let functions = [&p.main].into_iter().chain(p.functions.values());
+    for (f, names) in functions.zip(names.values()) {
+        let mut values: Vec<ir::ValueId> = f.scalar_params().collect();
+        seen.extend(f.array_params());
+        for (_, block) in f.each_block() {
+            values.extend(&block.params);
+            for i in &block.instrs {
+                values.extend(i.defs());
+                i.for_each_array(|a| {
+                    seen.insert(a);
+                });
+            }
+            seen.extend(block.terminator.arrays());
+        }
+        let name = |v: &ir::ValueId| names[v.index()].map_or("-".to_owned(), |n| n.to_string());
+        let at = |v: &ir::ValueId| values.iter().position(|x| x == v).unwrap();
+        lines.push(format!("{}: {}", f.name, joined(values.iter().map(name))));
+        let kept = f.unchanged_params.iter().map(at);
+        lines.push(format!("unchanged {}", joined(kept)));
+    }
+    for a in seen {
+        let a = &p.arrays[a];
+        let layout = layout_text(a.layout.as_ref(), &p.arrays);
+        lines.push(format!("{} {} {layout}", a.hint, a.size()));
+    }
+    if let Some(s) = &p.storage {
+        lines.push(format!("declared {}", sorted_names(&s.declared)));
+        let memory = s.memory.iter().map(|(b, n)| format!("{b}={n}"));
+        lines.push(format!("memory {}", joined(memory)));
+        lines.push(format!("categories {}", sorted_names(&s.categories)));
+        for x in &s.spans {
+            let layout = Layout::Spanned(x.clone());
+            lines.push(format!("span {}", layout_text(Some(&layout), &p.arrays)));
+        }
+        lines.extend(
+            s.packed
+                .iter()
+                .map(|(n, a, b)| format!("packed {n} {a} {b}")),
+        );
+        lines.extend(s.texts.iter().map(|(n, a)| format!("text {n} {a}")));
+        lines.push(format!("words {}", sorted_names(&s.words)));
+        let flags = [s.keeps_object, s.objects].map(u8::from);
+        lines.push(format!("flags {}", joined(flags)));
+    }
+    if let Some(s) = &p.stack {
+        let layout = layout_text(Some(&s.layout), &p.arrays);
+        lines.push(format!(
+            "stack {layout} {} {}",
+            s.capacity,
+            u8::from(s.objects)
+        ));
+    }
+    lines.push(format!("links {}", joined(&p.links)));
+    let inlined = p.inlined.iter();
+    lines.extend(inlined.map(|(n, (a, b))| format!("inlined {n} {a} {b}")));
+    let helper = u8::from(p.helper);
+    lines.push(format!("split {} {} {helper}", p.split, p.branched));
+    lines.join("\n") + "\n"
+}
+
+/// The optimized program, if it checks.
+fn optimized(source: &str) -> Option<Program> {
+    let (program, analysis) = semantics::check_source(source).ok()?;
+    if !analysis.is_ok() || source.chars().count() > 4 * LONG {
+        return None;
+    }
+    let mut lowered = ir::lower(&program, &analysis, false);
+    mist::opt::optimize(&mut lowered);
+    Some(lowered)
+}
+
+/// Each text's CRC-32, or with SHOW, the whole text of that number.
+fn summed(texts: Vec<String>) -> Value {
+    let show = std::env::var("SHOW").map_or(usize::MAX, |n| n.parse().unwrap());
+    let sums = texts.into_iter().enumerate().map(|(k, text)| {
+        if k == show {
+            text
+        } else {
+            format!("{:08x}", crc32(text.as_bytes()))
+        }
+    });
+    json!(sums.collect::<Vec<_>>())
+}
+
+/// `storage` and `calls` on a copy of the program, as text or the error.
+fn planned(p: &Program, options: &Options, stack: Option<Name>) -> String {
+    let mut p = p.clone();
+    match select_storage(&mut p, options).and_then(|()| plan_calls(&mut p, stack)) {
+        Ok(()) => {
+            ir::verify(&p).unwrap();
+            described(&p)
+        }
+        Err(e) => format!("error {e}"),
+    }
+}
+
+/// The program with each storage configuration, calls planned.
+fn storage_stage(source: &str) -> Value {
+    let Some(program) = optimized(source) else {
+        return Value::Null;
+    };
+    let with = |memory: &[&'static str], prefer| Options {
+        memory: memory.iter().map(|b| Name::new(*b)).collect(),
+        prefer,
+        ..Options::default()
+    };
+    let both = ["cell1", "bank1"];
+    let configs = [
+        with(&[], None),
+        with(&both, None),
+        with(&[], Some(Strategy::Scalar)),
+        with(&both, Some(Strategy::Memory)),
+        with(&[], Some(Strategy::Keyed)),
+        Options {
+            pack: true,
+            ..with(&[], None)
+        },
+        Options {
+            pack: true,
+            ..with(&["bank1"], None)
+        },
+        Options {
+            tables: Some(Tables::Both),
+            ..with(&[], Some(Strategy::Table))
+        },
+        Options {
+            tables: Some(Tables::Both),
+            ..with(&[], Some(Strategy::Hybrid))
+        },
+        Options {
+            memory_keeps_object: false,
+            ..with(&["cell1"], None)
+        },
+        with(&["cell1", "cell2", "cell3"], Some(Strategy::Spanned)),
+        Options {
+            prefer_size: true,
+            tables: Some(Tables::Full),
+            ..with(&["cell1", "cell2"], None)
+        },
+        Options {
+            split: 900,
+            ..with(&[], None)
+        },
+        Options {
+            split: 300,
+            branches: false,
+            ..with(&both, None)
+        },
+    ];
+    let texts = configs.iter().map(|options| {
+        let stack =
+            (options.memory.len() == 1 && options.memory[0] == "cell1").then(|| Name::new("bank2"));
+        planned(&program, options, stack)
+    });
+    summed(texts.collect())
+}
+
+/// The program prepared at several speed levels, then with storage.
+fn prepare_stage(source: &str) -> Value {
+    let Some(program) = optimized(source) else {
+        return Value::Null;
+    };
+    let options = Options {
+        memory: vec![Name::new("cell1")],
+        split: 600,
+        ..Options::default()
+    };
+    let mut out = Vec::new();
+    for (inline_all, budget) in [(false, 0), (true, 0), (true, 150), (true, 1000)] {
+        let mut p = program.clone();
+        prepare_calls(&mut p, inline_all, budget);
+        schedule(&mut p, &FxHashSet::default());
+        ir::verify(&p).unwrap();
+        out.push(described(&p));
+        out.push(planned(&p, &options, None));
+    }
+    summed(out)
+}
+
+/// Which functions helpers run, the ticks, and the programs.
+fn helpers_stage(source: &str) -> Value {
+    use mist::numbers::float_text;
+    let Some(base) = optimized(source) else {
+        return Value::Null;
+    };
+    let names = offloadable(&base);
+    let free = movable(&base);
+    let mut out = vec![format!("{} / {}", joined(&names), sorted_names(&free))];
+    for (micro, logic, hyper) in [(1, 2, 0), (0, 1, 1), (3, 0, 0)] {
+        let allocation = Allocation {
+            micro,
+            logic,
+            hyper,
+        };
+        let helpers = allocation.helpers(base.links.iter().map(|b| b.as_str()));
+        let estimator = Estimator::new(&base, &helpers, allocation.main());
+        let mut assignment = estimator.fastest(&names);
+        let placed = (assignment.iter()).map(|(n, h)| format!("{n}={}", helpers[*h].name));
+        let ticks = float_text(estimator.ticks(&assignment));
+        out.push(format!("{} {ticks}", joined(placed)));
+        for name in &names {
+            if !assignment.contains_key(name) {
+                let h = estimator.cheapest_helper(&assignment, *name, None).unwrap();
+                assignment.insert(*name, h);
+                let ticks = float_text(estimator.ticks(&assignment));
+                out.push(format!("{name} {} {ticks}", helpers[h].name));
+            }
+        }
+        let remotes = numbered(&assignment, &helpers, &names);
+        let mut program = base.clone();
+        call_remotely(&mut program, &remotes);
+        let free = movable(&program);
+        schedule(&mut program, &free);
+        ir::verify(&program).unwrap();
+        out.push(described(&program));
+        for h in &helpers {
+            let own: Vec<Name> = (remotes.iter())
+                .filter(|(_, r)| r.processor == *h.name)
+                .map(|(n, _)| *n)
+                .collect();
+            if !own.is_empty() {
+                let program = helper(base.clone(), &own);
+                ir::verify(&program).unwrap();
+                out.push(described(&program));
+            }
+        }
+    }
+    summed(out)
+}
+
 /// The checksum that Python's `zlib.crc32` gives.
 fn crc32(bytes: &[u8]) -> u32 {
     !bytes.iter().fold(!0, |crc, byte| {
@@ -362,6 +653,9 @@ fn main() {
         "ir" => ir_stage,
         "opt" => opt_stage,
         "loops" => loops_stage,
+        "storage" => storage_stage,
+        "prepare" => prepare_stage,
+        "helpers" => helpers_stage,
         "numbers" => numbers_stage,
         "run" => run_stage,
         "emulate" => emulate_stage,

@@ -6,10 +6,10 @@ use mist::intern::Name;
 use mist::ir::verify::verify_function;
 use mist::ir::*;
 use mist::opt::{Context, optimize, optimize_function};
-use mist_vm::{Ending, Outcome, interpret, interpreter::Options};
+use mist_vm::Ending;
 
 use crate::testing::Random;
-use crate::{behavior, errors, lowered, optimized};
+use crate::{assert_has, assert_lacks, behavior, count, errors, lowered, optimized, print_of, run};
 
 /// The program optimized, verified after each pass.
 fn verified(source: &str) -> Program {
@@ -35,11 +35,6 @@ fn verified(source: &str) -> Program {
     program
 }
 
-fn print_of(program: &Program, name: &str) -> String {
-    let f = program.each_function().find(|f| f.name == name);
-    printer::function(f.unwrap(), &program.arrays)
-}
-
 /// A function's optimized IR.
 fn function(source: &str, name: &str) -> String {
     print_of(&verified(source), name)
@@ -51,28 +46,6 @@ fn f(source: &str) -> String {
 
 fn main_of(source: &str) -> String {
     function(source, "main")
-}
-
-fn count(text: &str, part: &str) -> usize {
-    text.matches(part).count()
-}
-
-#[track_caller]
-fn assert_has(text: &str, parts: &[&str]) {
-    for part in parts {
-        assert!(text.contains(part), "no {part:?} in\n{text}");
-    }
-}
-
-#[track_caller]
-fn assert_lacks(text: &str, parts: &[&str]) {
-    for part in parts {
-        assert!(!text.contains(part), "{part:?} in\n{text}");
-    }
-}
-
-fn run(program: &Program) -> Outcome {
-    interpret(program, &Options::default())
 }
 
 // Behavior.
