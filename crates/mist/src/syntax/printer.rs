@@ -1,0 +1,251 @@
+//! Render syntax trees as S-expressions, showing structure and grouping.
+//!
+//! `a + b * c` prints as `(+ a (* b c))`. Intended for tests and debugging.
+
+use super::ast::{
+    Block, Expr, ExprKind, Function, Item, ItemKind, Pattern, PatternKind, Program, Stmt, StmtKind,
+    StructField, TopLevel, TypeArg, TypeExpr, TypeKind,
+};
+
+fn joined<T>(items: &[T], render: impl Fn(&T) -> String) -> String {
+    items.iter().map(|x| format!(" {}", render(x))).collect()
+}
+
+fn type_text(t: &TypeExpr) -> String {
+    match &t.kind {
+        TypeKind::Named { name, args } if args.is_empty() => name.to_string(),
+        TypeKind::Named { name, args } => {
+            let args: Vec<String> = args
+                .iter()
+                .map(|a| match a {
+                    TypeArg::Type(t) => type_text(t),
+                    TypeArg::Size(n) => n.to_string(),
+                })
+                .collect();
+            format!("{name}<{}>", args.join(", "))
+        }
+        TypeKind::Ref { inner, mutable } => {
+            format!(
+                "{}{}",
+                if *mutable { "&mut " } else { "&" },
+                type_text(inner)
+            )
+        }
+        TypeKind::Unit => "()".to_owned(),
+    }
+}
+
+fn pattern(p: &Pattern) -> String {
+    match &p.kind {
+        PatternKind::Wildcard => "_".to_owned(),
+        PatternKind::Literal(value) => expr(value),
+        PatternKind::Variant {
+            enumeration,
+            variant,
+        } => format!("{enumeration}::{variant}"),
+    }
+}
+
+fn block(b: &Block) -> String {
+    let tail = b
+        .tail
+        .as_ref()
+        .map_or_else(String::new, |t| format!(" (tail {})", expr(t)));
+    format!(
+        "({}{}{tail})",
+        if b.is_unsafe { "unsafe" } else { "block" },
+        joined(&b.statements, stmt)
+    )
+}
+
+/// A chain of binary operators, calls, field accesses and indices down its
+/// first operand: each link renders as a head, its first operand, then a
+/// tail.
+fn chain(node: &Expr) -> String {
+    let mut heads = String::new();
+    let mut tails = Vec::new();
+    let mut first = node;
+    while let Some(next) = first.first_operand() {
+        match &first.kind {
+            ExprKind::Binary { op, right, .. } => {
+                heads.push_str(&format!("({} ", op.text()));
+                tails.push(format!(" {})", expr(right)));
+            }
+            ExprKind::Call { args, .. } => {
+                heads.push_str("(call ");
+                tails.push(format!("{})", joined(args, expr)));
+            }
+            ExprKind::Field { name, .. } => {
+                heads.push_str("(. ");
+                tails.push(format!(" {name})"));
+            }
+            ExprKind::Index { index, .. } => {
+                heads.push_str("(index ");
+                tails.push(format!(" {})", expr(index)));
+            }
+            _ => unreachable!("only these have a first operand"),
+        }
+        first = next;
+    }
+    tails.reverse();
+    format!("{heads}{}{}", expr(first), tails.concat())
+}
+
+pub fn expr(node: &Expr) -> String {
+    match &node.kind {
+        ExprKind::Number(value) => value.to_string(),
+        ExprKind::Str(value) => format!(
+            "\"{}\"",
+            value
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"")
+                .replace('\n', "\\n")
+        ),
+        ExprKind::Bool(value) => value.to_string(),
+        ExprKind::Null => "null".to_owned(),
+        ExprKind::Constant(name) => format!("@{name}"),
+        ExprKind::Unit => "()".to_owned(),
+        ExprKind::Name(name) => name.to_string(),
+        ExprKind::Variant {
+            enumeration,
+            variant,
+        } => format!("{enumeration}::{variant}"),
+        ExprKind::Struct { name, fields } => format!(
+            "(struct {name}{})",
+            joined(fields, |f| format!("({} {})", f.name, expr(&f.value)))
+        ),
+        ExprKind::Array(elements) => format!("(array{})", joined(elements, expr)),
+        ExprKind::ArrayRepeat { value, count } => {
+            format!("(array-repeat {} {count})", expr(value))
+        }
+        ExprKind::Unary { op, operand } => format!("({} {})", op.text(), expr(operand)),
+        ExprKind::Binary { .. }
+        | ExprKind::Call { .. }
+        | ExprKind::Field { .. }
+        | ExprKind::Index { .. } => chain(node),
+        ExprKind::Block(b) => block(b),
+        ExprKind::If(i) => {
+            let otherwise = i
+                .otherwise
+                .as_ref()
+                .map_or_else(String::new, |o| format!(" {}", expr(o)));
+            format!("(if {} {}{otherwise})", expr(&i.condition), block(&i.then))
+        }
+        ExprKind::Bind(b) => {
+            let otherwise = b
+                .otherwise
+                .as_ref()
+                .map_or_else(String::new, |o| format!(" {}", block(o)));
+            format!(
+                "({} {} {} {}{otherwise})",
+                if b.release { "ubind-release" } else { "ubind" },
+                expr(&b.target),
+                b.name,
+                block(&b.body)
+            )
+        }
+        ExprKind::While { condition, body } => {
+            format!("(while {} {})", expr(condition), block(body))
+        }
+        ExprKind::Repeat { body, condition } => {
+            format!("(repeat {} {})", block(body), expr(condition))
+        }
+        ExprKind::For {
+            var,
+            iterable,
+            body,
+        } => format!("(for {var} {} {})", expr(iterable), block(body)),
+        ExprKind::Match { scrutinee, arms } => format!(
+            "(match {}{})",
+            expr(scrutinee),
+            joined(arms, |a| format!(
+                "({} {})",
+                pattern(&a.pattern),
+                expr(&a.body)
+            ))
+        ),
+    }
+}
+
+pub fn stmt(node: &Stmt) -> String {
+    match &node.kind {
+        StmtKind::Let(l) => {
+            let mut parts = vec!["let".to_owned()];
+            if l.mutable {
+                parts.push("mut".to_owned());
+            }
+            parts.push(l.name.to_string());
+            parts.extend(l.ty.as_ref().map(|t| format!(": {}", type_text(t))));
+            parts.extend(l.value.as_ref().map(|v| format!("= {}", expr(v))));
+            format!("({})", parts.join(" "))
+        }
+        StmtKind::Assign { target, op, value } => {
+            format!("({} {} {})", op.text(), expr(target), expr(value))
+        }
+        StmtKind::Return(None) => "(return)".to_owned(),
+        StmtKind::Return(Some(value)) => format!("(return {})", expr(value)),
+        StmtKind::Break => "(break)".to_owned(),
+        StmtKind::Continue => "(continue)".to_owned(),
+        StmtKind::Expr { expr: e, .. } => format!("(expr {})", expr(e)),
+    }
+}
+
+fn function(f: &Function) -> String {
+    let params: Vec<String> = f
+        .params
+        .iter()
+        .map(|p| format!("({} {})", p.name, type_text(&p.ty)))
+        .collect();
+    format!(
+        "({}{}func {} ({}) {} {})",
+        if f.public { "public " } else { "" },
+        if f.inline { "inline " } else { "" },
+        f.name,
+        params.join(" "),
+        f.return_type
+            .as_ref()
+            .map_or_else(|| "()".to_owned(), type_text),
+        block(&f.body)
+    )
+}
+
+fn fields(fields: &[StructField]) -> String {
+    joined(fields, |f| format!("({} {})", f.name, type_text(&f.ty)))
+}
+
+pub fn item(node: &Item) -> String {
+    let public = |public: bool| if public { "public " } else { "" };
+    match &node.kind {
+        ItemKind::Function(f) => function(f),
+        ItemKind::Struct(s) => format!(
+            "({}struct {}{})",
+            public(s.public),
+            s.name,
+            fields(&s.fields)
+        ),
+        ItemKind::Enum(e) => format!(
+            "({}enum {}{})",
+            public(e.public),
+            e.name,
+            joined(&e.variants, ToString::to_string)
+        ),
+        ItemKind::Link(l) => format!("(link {} {})", l.name, l.block),
+        ItemKind::Export(e) => format!("(export {} {})", e.name, type_text(&e.ty)),
+        ItemKind::Remote(r) => format!("(remote {} {}{})", r.name, r.block, fields(&r.fields)),
+    }
+}
+
+pub fn program(node: &Program) -> String {
+    let attributes = node.attributes.iter().map(|a| {
+        format!(
+            "(#{}{})",
+            a.name,
+            joined(&a.args, |arg| format!("({} {})", arg.name, arg.value))
+        )
+    });
+    let body = node.body.iter().map(|n| match n {
+        TopLevel::Item(i) => item(i),
+        TopLevel::Stmt(s) => stmt(s),
+    });
+    attributes.chain(body).collect::<Vec<_>>().join("\n")
+}

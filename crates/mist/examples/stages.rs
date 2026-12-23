@@ -1,0 +1,160 @@
+//! What the compiler makes of a corpus at one stage, one JSON value a line,
+//! to compare with `research/rust-port/reference.py`'s.
+//!
+//! Usage: cargo run --example stages -- STAGE CORPUS.json
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use mist::numbers::Number;
+use mist::semantics::{self, Resolved};
+use mist::source::{Span, quoted};
+use mist::syntax::tokens::TokenValue;
+use mist::syntax::{self, printer};
+use rayon::prelude::*;
+use serde_json::{Value, json};
+
+/// Sources longer than this skip the parts that recurse.
+const LONG: usize = 5000;
+
+fn at(s: Span) -> String {
+    format!("{}-{}@{}:{}", s.start, s.end, s.line, s.column)
+}
+
+fn value(v: &TokenValue) -> String {
+    match v {
+        TokenValue::None => "None".into(),
+        TokenValue::Text(s) => quoted(s),
+        TokenValue::Number(Number::Int(n)) => n.to_string(),
+        TokenValue::Number(Number::Float(x)) => mist::numbers::float_text(*x),
+    }
+}
+
+fn syntax_stage(source: &str) -> Value {
+    let parsed = syntax::tokenize(source).and_then(|t| Ok((t, syntax::parse(source)?)));
+    let (tokens, program) = match parsed {
+        Ok(p) => p,
+        Err(e) => return json!({"error": format!("{} {}", at(e.span), e.message)}),
+    };
+    let tokens: Vec<String> = tokens
+        .iter()
+        .map(|t| format!("{}|{}|{}", t.text, value(&t.value), at(t.span)))
+        .collect();
+    let spans: BTreeSet<String> = if source.chars().count() < LONG {
+        spans(&format!("{program:?}")).into_iter().map(at).collect()
+    } else {
+        BTreeSet::new()
+    };
+    json!({"tokens": tokens, "ast": printer::program(&program), "spans": spans})
+}
+
+/// The spans in a node's debug text.
+fn spans(debug: &str) -> Vec<Span> {
+    debug.split("Span { ").skip(1).map(span).collect()
+}
+
+fn span(text: &str) -> Span {
+    let mut n = text
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.parse().unwrap());
+    let mut next = || n.next().unwrap();
+    Span {
+        start: next(),
+        end: next(),
+        line: next(),
+        column: next(),
+    }
+}
+
+fn semantics_stage(source: &str) -> Value {
+    let Ok((program, r)) = semantics::check_source(source) else {
+        return Value::Null;
+    };
+    let mut types = BTreeSet::new();
+    let mut names = BTreeSet::new();
+    if source.chars().count() < LONG {
+        let debug = format!("{program:?}");
+        for part in debug.split("id: NodeId(").skip(1) {
+            let (id, rest) = part.split_once(')').unwrap();
+            let id = mist::syntax::ast::NodeId(id.parse().unwrap());
+            let here = at(span(rest.split_once("Span { ").unwrap().1));
+            if let Some(t) = r.types.get(&id) {
+                types.insert(format!("{here} {t}"));
+            }
+            match r.names.get(&id) {
+                Some(Resolved::Binding(b)) => {
+                    let b = r.binding(*b);
+                    names.insert(format!("{here} {}: {} {}", b.name, b.ty, at(b.span)));
+                }
+                Some(Resolved::Function(f)) => {
+                    names.insert(format!("{here} fn {f}"));
+                }
+                None => {}
+            }
+        }
+    }
+    let functions: Vec<String> = r
+        .functions
+        .values()
+        .map(|f| {
+            let params: Vec<String> = f.params.iter().map(|(n, t)| format!("{n}: {t}")).collect();
+            format!("{}({}) -> {}", f.name, params.join(", "), f.returns)
+        })
+        .collect();
+    let errors: Vec<String> = r
+        .errors
+        .iter()
+        .map(|e| format!("{} {}", at(e.span), e.message))
+        .collect();
+    let fields = |fs: &indexmap::IndexMap<mist::syntax::tokens::Str, semantics::Type>| {
+        fs.iter()
+            .map(|(n, t)| (n.to_string(), t.to_string()))
+            .collect::<BTreeMap<_, _>>()
+    };
+    #[allow(clippy::iter_over_hash_type)]
+    let recursive: BTreeSet<String> = r.recursive.iter().map(|n| n.to_string()).collect();
+    json!({
+        "errors": errors,
+        "types": types,
+        "names": names,
+        "functions": functions,
+        "recursive": recursive,
+        "operations": r.operations.len(),
+        "links": r.links.iter().map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect::<BTreeMap<_, _>>(),
+        "exports": fields(&r.exports),
+        "remotes": r.remotes.iter().map(|(n, fs)| (n.to_string(), fields(fs)))
+            .collect::<BTreeMap<_, _>>(),
+        "null_init": r.null_init.len(),
+        "allocation": r.allocation.map(|a| [a.micro, a.logic, a.hyper]),
+    })
+}
+
+/// The spellings of a number, given as its bits.
+fn numbers_stage(bits: &str) -> Value {
+    use mist::numbers::{float_text, literal_value, round_to, short_text, spell};
+    let x = f64::from_bits(bits.parse().unwrap());
+    let text = float_text(x);
+    let unsigned = float_text(x.abs());
+    json!([
+        text,
+        short_text(x),
+        spell(x),
+        float_text(literal_value(&unsigned)),
+        float_text(round_to(x, 6))
+    ])
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let corpus: Vec<String> =
+        serde_json::from_str(&std::fs::read_to_string(&args[2]).unwrap()).unwrap();
+    let stage = match &*args[1] {
+        "syntax" => syntax_stage,
+        "semantics" => semantics_stage,
+        "numbers" => numbers_stage,
+        other => panic!("no stage {other}"),
+    };
+    let lines: Vec<String> = corpus.par_iter().map(|s| stage(s).to_string()).collect();
+    println!("{}", lines.join("\n"));
+}
