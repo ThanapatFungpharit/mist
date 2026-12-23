@@ -11,13 +11,13 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - Bounds checks are proven one side at a time (OPTIMIZE.md O20), accesses to larger arrays can go through jump tables that check the bounds for nothing (STORAGE.md M10), `select` replaces jumps that only choose a value (CODEGEN.md G17), and a program that fills the processor is compared at several speed levels (DECISIONS.md V8).
 - Copies of a value into a temporary are read through past jumps, not only along a straight run of lines, and a `select` whose two ways give the same value is a `set` (CODEGEN.md G10, G17).
 - Arrays that share a content category are placed one after another, the one used most first, where its index needs no arithmetic; the others find theirs with one `read` of a constant string. They fit when their sizes add up to the category's (STORAGE.md §5.3).
-- An installed `mist` says when the source it was built from has changed, and runs as it is. With `MIST_AUTO_BUILD=1` in the source's `.env` it builds and installs the new one first. Formatting and comments don't count as changes.
 - The game's other built-in variables: `@mapw`, `@maph`, `@waveNumber`, `@waveTime`, `@blockCount`, `@unitCount`, `@itemCount`, `@liquidCount`, and the math constants `@pi`, `@e`, `@degToRad` and `@radToDeg` (SEMANTICS.md S4).
 - `mist lsp` describes names on hover, in completion and in signature help: your own by the `//` comment at their declaration, built-in ones by a sentence or two. Completion puts the likeliest names first, and block keywords bring their construct (LSP.md L5, L7).
 - `mist lsp` gives inlay hints, the types of `let` and `for` variables and the names of parameters, and semantic tokens, which colour names by what the checker resolved (LSP.md L8, L9).
 
 ### Changed
 
+- Mist is written in Rust: one native binary with the same language, flags, diagnostics and MLOG, and nothing else to install. It compiles 17 to 57 times faster than the Python version built with mypyc: `examples/08_primes.mist` takes 0.4 seconds, from 10. Install it with `cargo install --path crates/mist-cli`; `mist lsp` is always included.
 - **Breaking:** built-ins whose names misled or didn't follow one style are renamed; an old name is an error that gives the new one (MINDUSTRY.md W8, SEMANTICS.md S13, S18).
   - Functions: `getlink` → `get_link`, `draw_line_rect` → `draw_rect_outline`, `idiv` → `div_floor`, `len` → `hypot`.
   - `Building`: `printflush` → `print_flush`, `drawflush` → `draw_flush`, `enable` → `set_enabled`, `shoot` → `aim`, `shoot_at` → `aim_unit`.
@@ -27,6 +27,9 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Fixed
 
+- Two functions on the same helper processor could run in the wrong order: the second was called before the first one's result was read, and the results were mixed up (CALLS.md C7).
+- A store could be dropped as already overwritten when the later one wrote another element: an index passed on by a copy kept its old name, and a loop stepping by a fraction was taken to fill the whole array (OPTIMIZE.md).
+- `@this.print_flush()` crashed the compiler.
 - Compiling a program that compares a built-in such as `@unit` with a variable just set to `null` could take many minutes: the line-level cleanup repeated up to its pass limit without changing anything (CODEGEN.md G10).
 
 ## [0.1.0] - 2026-12-13

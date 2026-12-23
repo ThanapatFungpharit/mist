@@ -11,10 +11,5 @@ repository.workspace = true
 mist.workspace = true
 rustc-hash.workspace = true
 
-[dev-dependencies]
-indexmap.workspace = true
-rayon.workspace = true
-serde_json.workspace = true
-
 [lints]
 workspace = true

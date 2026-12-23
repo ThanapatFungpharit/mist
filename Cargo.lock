@@ -270,7 +270,6 @@ dependencies = [
  "lsp-server",
  "lsp-types",
  "mist",
- "rayon",
  "rustc-hash",
  "serde",
  "serde_json",
@@ -280,11 +279,8 @@ dependencies = [
 name = "mist-vm"
 version = "0.1.0"
 dependencies = [
- "indexmap",
  "mist",
- "rayon",
  "rustc-hash",
- "serde_json",
 ]
 
 [[package]]

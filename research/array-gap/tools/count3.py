@@ -1,3 +1,5 @@
+# Historical: it imports the Python compiler, last in commit 2875478. Check that
+# commit out to run it.
 from typing import override
 import sys
 import mist.world as W

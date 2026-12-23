@@ -1,3 +1,5 @@
+# Historical: it imports the Python compiler, last in commit 2875478. Check that
+# commit out to run it.
 """How well code generation's estimate of executed lines matches the
 emulator, line by line (CODEGEN.md G11, §9.2).
 

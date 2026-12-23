@@ -1,6 +1,6 @@
 # Research
 
-Investigations behind the optimizer and storage designs. Nothing here is imported by the compiler. Run scripts from the repository root with `uv run python …`.
+Investigations behind the optimizer and storage designs. Nothing here is imported by the compiler. The scripts of `mindcode-bench/` run as they are, from the repository root: `python3 research/mindcode-bench/run.py`. The others are kept as a record of how their numbers were made: they import Mist's first compiler, in Python, which commit 2875478 was the last to have.
 
 ## Notes
 
