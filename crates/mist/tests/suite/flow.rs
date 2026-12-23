@@ -2,7 +2,7 @@
 
 use crate::{assert_each, assert_errors, errors, located_errors};
 
-const ASSIGNED: &[&str] = &[
+pub const ASSIGNED: &[&str] = &[
     "let x: number; x = 1; print(x);",
     "let mut x: number; x = 1; x = 2; print(x);",
     "let x: number; if true then { x = 1; } else { x = 2; } print(x);",
@@ -131,7 +131,7 @@ fn unreachable_code_has_no_errors_of_its_own() {
 
 // Moves (S12).
 
-const MOVED: &[&str] = &[
+pub const MOVED: &[&str] = &[
     "struct P { a: number } struct Q { p: P } func take(p: P) { } let p = P { a: 1 }; let q = p; print(q.a);",
     // Copy types don't move.
     "let x = 1; let y = x; print(x + y);",

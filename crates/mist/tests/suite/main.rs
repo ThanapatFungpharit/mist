@@ -1,14 +1,17 @@
 //! The compiler's tests, in one binary: it links once.
 
+mod behavior;
 mod chains;
 mod checker;
 mod docs;
 mod flow;
+mod ir;
 mod lexer;
 mod parser;
 
 use std::fmt::Debug;
 
+use mist::ir::Program;
 use mist::semantics::check_source;
 use mist::source::Diagnostic;
 
@@ -22,6 +25,14 @@ fn located_errors(source: &str) -> Vec<String> {
 fn errors(source: &str) -> Vec<String> {
     let (_, result) = check_source(source).unwrap_or_else(|e| panic!("{source}: {e}"));
     result.errors.into_iter().map(|e| e.message).collect()
+}
+
+/// The IR of a valid program, right after lowering.
+#[track_caller]
+fn lowered(source: &str) -> Program {
+    let (program, analysis) = check_source(source).unwrap_or_else(|e| panic!("{source}: {e}"));
+    assert!(analysis.is_ok(), "{source}: {:?}", analysis.errors);
+    mist::ir::lower(&program, &analysis, false)
 }
 
 /// Every case must hold: all that don't are listed.

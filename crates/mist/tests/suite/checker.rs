@@ -16,7 +16,7 @@ fn the_grammar_example_checks() {
     assert_eq!(errors(rest.split_once("```").unwrap().0), [""; 0]);
 }
 
-const VALID: &[&str] = &[
+pub const VALID: &[&str] = &[
     // Functions, returns and diverging branches.
     "func add(a: number, b: number) -> number { a + b }",
     "func f(x: number) -> number { if x < 0 then { return 0; } x * 2 }",

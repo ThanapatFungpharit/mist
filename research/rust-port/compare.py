@@ -32,7 +32,7 @@ def main() -> None:
     sample = OUT / f"{stage}.json"
     corpus = json.loads((sample if sample.exists() else OUT / "corpus.json").read_text())
     dumps = [
-        (OUT / f"{stage}.{who}").read_text().splitlines() for who in ("python", "rust")
+        (OUT / f"{stage}.{who}").read_text().rstrip("\n").split("\n") for who in ("python", "rust")
     ]
     assert len(corpus) == len(dumps[0]) == len(dumps[1]), [len(d) for d in dumps]
     different = [

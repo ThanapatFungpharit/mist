@@ -1,0 +1,274 @@
+//! Places: what an assignment writes and a borrow lends.
+
+use super::leaves::Path;
+use super::ssa::VarId;
+use super::{Lowerer, Slot};
+use crate::intern::Name;
+use crate::ir::nodes::*;
+use crate::mlog::OpKind;
+use crate::semantics::catalog::{EXPORT_READ, EXPORT_WRITE};
+use crate::semantics::{BindingKind, Resolved};
+use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
+
+/// A variable read and written by name: this processor's exported variable
+/// when `processor` is `None`, else a remote processor's (MINDUSTRY.md W6,
+/// W7).
+#[derive(Clone, Copy)]
+pub struct Shared {
+    processor: Option<Operand>,
+    name: Name,
+}
+
+/// One leaf of a place.
+pub struct PlaceLeaf {
+    /// The fields still to select.
+    path: Path,
+    pub ty: Scalar,
+    pub at: Location,
+}
+
+#[derive(Clone)]
+pub enum Location {
+    Var(VarId),
+    /// An array, or the part of it that leading indices select.
+    Array(ArrayId, Vec<Operand>),
+    /// A part of a temporary: a fixed value.
+    Value(Operand),
+    Shared(Shared),
+}
+
+/// A place leaf ready to read or write: the `elem` of a full array index is
+/// made once (I4).
+pub struct Access {
+    pub ty: Scalar,
+    pub at: AccessTo,
+}
+
+pub enum AccessTo {
+    Var(VarId),
+    Elem(ValueId),
+    Array(ArrayId, Vec<Operand>),
+    Value(Operand),
+    Shared(Shared),
+}
+
+impl Lowerer<'_> {
+    /// The leaves of a place. A chain of fields and indices, such as
+    /// `a.b[i].c`, is walked without recursing down it (GRAMMAR.md D16): its
+    /// innermost operand first, then each link outwards, each index lowered
+    /// in that order.
+    pub(super) fn place(&mut self, expr: &Expr) -> Vec<PlaceLeaf> {
+        let mut spine = Vec::new();
+        let mut first = expr;
+        while let ExprKind::Field { target, .. } | ExprKind::Index { target, .. } = &first.kind {
+            spine.push(first);
+            first = target;
+        }
+        let mut out = match spine.last() {
+            Some(link) if self.is_remote(first) => {
+                let ExprKind::Field { name, .. } = &link.kind else {
+                    unreachable!("a remote processor has variables only");
+                };
+                // A remote processor's variable (MINDUSTRY.md W7).
+                let shared = Shared {
+                    processor: Some(self.scalar(first)),
+                    name: Name::new(&**name),
+                };
+                let ty = self.scalar_type(link.id);
+                spine.pop();
+                vec![PlaceLeaf {
+                    path: Path::default(),
+                    ty,
+                    at: Location::Shared(shared),
+                }]
+            }
+            _ => self.place_operand(first),
+        };
+        for link in spine.into_iter().rev() {
+            match &link.kind {
+                ExprKind::Field { name, .. } => out.retain_mut(|p| match p.path.enter(name) {
+                    Some(rest) => {
+                        p.path = rest;
+                        true
+                    }
+                    None => false,
+                }),
+                ExprKind::Index { index, .. } => {
+                    let i = self.scalar(index);
+                    for p in &mut out {
+                        let Location::Array(_, indices) = &mut p.at else {
+                            unreachable!("only arrays are indexed");
+                        };
+                        indices.push(i);
+                    }
+                }
+                _ => unreachable!("a link"),
+            }
+        }
+        out
+    }
+
+    fn is_remote(&self, expr: &Expr) -> bool {
+        matches!(expr.kind, ExprKind::Name(_))
+            && self
+                .analysis
+                .named_binding(expr.id)
+                .is_some_and(|b| self.analysis.binding(b).kind == BindingKind::Remote)
+    }
+
+    /// The leaves of a place that is not a field or an index.
+    fn place_operand(&mut self, expr: &Expr) -> Vec<PlaceLeaf> {
+        match &expr.kind {
+            ExprKind::Name(_) => {
+                let Resolved::Binding(id) = self.analysis.names[&expr.id] else {
+                    unreachable!("a function is not a place");
+                };
+                let binding = self.analysis.binding(id);
+                if binding.kind == BindingKind::Export {
+                    return vec![PlaceLeaf {
+                        path: Path::default(),
+                        ty: Scalar::of(&binding.ty).expect("a scalar"),
+                        at: Location::Shared(Shared {
+                            processor: None,
+                            name: Name::new(&*binding.name),
+                        }),
+                    }];
+                }
+                let leaves = self.binding_leaves(id);
+                leaves
+                    .iter()
+                    .zip(&self.slots[&id])
+                    .map(|(leaf, slot)| PlaceLeaf {
+                        path: leaf.path.clone(),
+                        ty: leaf.ty,
+                        at: match slot {
+                            Slot::Var(var) => Location::Var(*var),
+                            Slot::Array(a) => Location::Array(*a, Vec::new()),
+                        },
+                    })
+                    .collect()
+            }
+            ExprKind::Unary {
+                op: UnaryOp::Deref,
+                operand,
+            } => self.place(operand),
+            // A temporary value: its leaves can be read, and arrays indexed.
+            _ => {
+                let leaves = self.leaves.of(self.type_of(expr.id));
+                let items = self.expr(expr);
+                leaves
+                    .iter()
+                    .zip(items)
+                    .map(|(leaf, item)| PlaceLeaf {
+                        path: leaf.path.clone(),
+                        ty: leaf.ty,
+                        at: match item {
+                            Arg::Array(a) => Location::Array(a, Vec::new()),
+                            Arg::Scalar(x) => Location::Value(x),
+                        },
+                    })
+                    .collect()
+            }
+        }
+    }
+
+    /// The dimensions of an array that `indices` leave.
+    pub(super) fn rest(&self, a: ArrayId, indices: &[Operand]) -> &[u64] {
+        &self.arrays[a].dims[indices.len()..]
+    }
+
+    pub(super) fn resolve(&mut self, place: Vec<PlaceLeaf>) -> Vec<Access> {
+        place
+            .into_iter()
+            .map(|p| Access {
+                ty: p.ty,
+                at: match p.at {
+                    Location::Shared(shared) => AccessTo::Shared(shared),
+                    Location::Var(var) => AccessTo::Var(var),
+                    Location::Value(x) => AccessTo::Value(x),
+                    Location::Array(a, indices) if self.rest(a, &indices).is_empty() => {
+                        AccessTo::Elem(self.elem(a, indices))
+                    }
+                    Location::Array(a, indices) => AccessTo::Array(a, indices),
+                },
+            })
+            .collect()
+    }
+
+    pub(super) fn read_place(&mut self, expr: &Expr) -> Vec<Arg> {
+        let place = self.place(expr);
+        let accesses = self.resolve(place);
+        accesses.iter().map(|a| self.read(a)).collect()
+    }
+
+    pub(super) fn read(&mut self, access: &Access) -> Arg {
+        Arg::Scalar(match &access.at {
+            AccessTo::Shared(shared) => self.read_shared(access.ty, *shared),
+            AccessTo::Var(var) => self.b.read(*var),
+            AccessTo::Value(x) => *x,
+            AccessTo::Elem(elem) => {
+                let dest = self.b.value(access.ty);
+                self.b.emit(Instr::Load { dest, elem: *elem });
+                dest.into()
+            }
+            AccessTo::Array(a, indices) if indices.is_empty() => return Arg::Array(*a),
+            AccessTo::Array(a, indices) => {
+                // A sub-array as a value: copy it out.
+                let copy = self.arrays.add(Array {
+                    element: access.ty,
+                    dims: self.rest(*a, indices).to_vec(),
+                    hint: Name::default(),
+                    layout: None,
+                });
+                self.temps.insert(copy);
+                self.copy_array(copy, Vec::new(), *a, indices.clone());
+                return Arg::Array(copy);
+            }
+        })
+    }
+
+    /// Reads a variable another processor may write, afresh each time
+    /// (MINDUSTRY.md W6, W7). A `bool` is whatever was written there, or
+    /// `null`: `!= 0` makes it a `bool`, as for `sensor` (W3).
+    fn read_shared(&mut self, ty: Scalar, shared: Shared) -> Operand {
+        let normalize = ty == Scalar::Bool;
+        let v = self.b.value(if normalize { Scalar::Number } else { ty });
+        let name = Operand::Const(Const::Str(shared.name));
+        match shared.processor {
+            None => self.mindustry(vec![v], EXPORT_READ, vec![name], Effect::Reads),
+            Some(p) => self.mindustry(vec![v], "Building.read_var", vec![p, name], Effect::Reads),
+        }
+        if normalize {
+            let zero = Operand::number(0);
+            return self.b.op(OpKind::NotEqual, Scalar::Bool, &[v.into(), zero]);
+        }
+        v.into()
+    }
+
+    fn write_shared(&mut self, shared: Shared, value: Operand) {
+        let name = Operand::Const(Const::Str(shared.name));
+        match shared.processor {
+            None => self.mindustry(vec![], EXPORT_WRITE, vec![name, value], Effect::Writes),
+            Some(p) => {
+                let args = vec![p, name, value];
+                self.mindustry(vec![], "Building.write_var", args, Effect::Writes);
+            }
+        }
+    }
+
+    pub(super) fn write(&mut self, access: &Access, item: Arg) {
+        match (&access.at, item) {
+            (AccessTo::Shared(shared), Arg::Scalar(x)) => self.write_shared(*shared, x),
+            (AccessTo::Var(var), Arg::Scalar(x)) => self.b.write(*var, x),
+            (AccessTo::Elem(elem), Arg::Scalar(value)) => {
+                self.b.emit(Instr::Store { elem: *elem, value });
+            }
+            (AccessTo::Array(a, indices), Arg::Array(item)) => {
+                if item != *a || !indices.is_empty() {
+                    self.copy_array(*a, indices.clone(), item, Vec::new());
+                }
+            }
+            _ => unreachable!("a value written where its type fits"),
+        }
+    }
+}

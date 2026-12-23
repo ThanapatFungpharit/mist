@@ -1,15 +1,20 @@
 //! What the compiler makes of a corpus at one stage, one JSON value a line,
 //! to compare with `research/rust-port/reference.py`'s.
 //!
-//! Usage: cargo run --example stages -- STAGE CORPUS.json
+//! Usage: cargo run -p mist-vm --example stages -- STAGE CORPUS.json
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
+use mist::intern::Name;
+use mist::ir;
+use mist::mlog::Value as MlogValue;
 use mist::numbers::Number;
 use mist::semantics::{self, Resolved};
 use mist::source::{Span, quoted};
 use mist::syntax::tokens::TokenValue;
 use mist::syntax::{self, printer};
+use mist_vm::{Emulator, Ending, Outcome, emulator, interpret, interpreter};
 use rayon::prelude::*;
 use serde_json::{Value, json};
 
@@ -130,6 +135,111 @@ fn semantics_stage(source: &str) -> Value {
     })
 }
 
+/// The IR, checked and unsafe, right after lowering.
+fn ir_stage(source: &str) -> Value {
+    let Ok((program, analysis)) = semantics::check_source(source) else {
+        return Value::Null;
+    };
+    if !analysis.is_ok() {
+        return Value::Null;
+    }
+    let texts: Vec<String> = [false, true]
+        .into_iter()
+        .map(|is_unsafe| {
+            let lowered = ir::lower(&program, &analysis, is_unsafe);
+            ir::verify(&lowered).unwrap();
+            ir::printer::program(&lowered)
+        })
+        .collect();
+    json!(texts)
+}
+
+/// What a program does, run unoptimized for at most 20,000 steps.
+fn run_stage(source: &str) -> Value {
+    let Ok((program, analysis)) = semantics::check_source(source) else {
+        return Value::Null;
+    };
+    if !analysis.is_ok() {
+        return Value::Null;
+    }
+    let lowered = ir::lower(&program, &analysis, false);
+    let options = |mlog_print, block| interpreter::Options {
+        steps: 20_000,
+        mlog_print,
+        block,
+        ..Default::default()
+    };
+    let conveyor = Some(Name::new("@conveyor"));
+    json!([
+        ran(|| interpret(&lowered, &options(false, None))),
+        ran(|| interpret(&lowered, &options(true, conveyor))),
+    ])
+}
+
+/// An outcome, or that the run panicked.
+fn ran(run: impl FnOnce() -> Outcome) -> Value {
+    match catch_unwind(AssertUnwindSafe(run)) {
+        Ok(o) => {
+            let ending = match o.ending {
+                Ending::End => "end",
+                Ending::Stop => "stop",
+                Ending::Timeout => "timeout",
+            };
+            json!([o.printed, ending, o.log, o.overflow])
+        }
+        Err(_) => json!("crash"),
+    }
+}
+
+/// What the emulator makes of MLOG that Python generated
+/// (`research/rust-port/emulate.py`).
+fn emulate_stage(case: &str) -> Value {
+    let case: Value = serde_json::from_str(case).unwrap();
+    let names = |v: &Value| -> Vec<Name> {
+        let names = v.as_array().unwrap().iter();
+        names
+            .map(|n| Name::new(n.as_str().unwrap().to_owned()))
+            .collect()
+    };
+    let options = emulator::Options {
+        content: (case["content"].as_object().unwrap().iter())
+            .map(|(category, v)| (Name::new(category.clone()), names(v)))
+            .collect(),
+        builtins: (case["builtins"].as_object().unwrap().iter())
+            .map(|(name, x)| {
+                let x = match x {
+                    Value::String(s) => MlogValue::Object(Name::new(s.clone())),
+                    _ => MlogValue::Number(x.as_f64().unwrap()),
+                };
+                (Name::new(name.clone()), x)
+            })
+            .collect(),
+        keeps_object: case["keeps_object"].as_bool().unwrap(),
+        restarts_at_zero: case["restarts_at_zero"].as_bool().unwrap(),
+        ..Default::default()
+    };
+    let results: Vec<Value> = [(1, false), (2, true)]
+        .into_iter()
+        .map(|(runs, buffers)| {
+            let options = emulator::Options {
+                buffers,
+                ..options.clone()
+            };
+            let mut em = Emulator::new(case["text"].as_str().unwrap(), options);
+            let result = ran(|| em.run(20_000, runs));
+            let variables: BTreeMap<String, String> = {
+                #[allow(clippy::iter_over_hash_type)]
+                em.variables
+                    .iter()
+                    .map(|(n, x)| (n.to_string(), x.show()))
+                    .collect()
+            };
+            json!([result, em.executed, variables])
+        })
+        .collect();
+    json!(results)
+}
+
 /// The spellings of a number, given as its bits.
 fn numbers_stage(bits: &str) -> Value {
     use mist::numbers::{float_text, literal_value, round_to, short_text, spell};
@@ -152,9 +262,13 @@ fn main() {
     let stage = match &*args[1] {
         "syntax" => syntax_stage,
         "semantics" => semantics_stage,
+        "ir" => ir_stage,
         "numbers" => numbers_stage,
+        "run" => run_stage,
+        "emulate" => emulate_stage,
         other => panic!("no stage {other}"),
     };
+    std::panic::set_hook(Box::new(|_| {})); // reported as "crash"
     let lines: Vec<String> = corpus.par_iter().map(|s| stage(s).to_string()).collect();
     println!("{}", lines.join("\n"));
 }

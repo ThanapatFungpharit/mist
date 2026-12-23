@@ -25,3 +25,15 @@ pub fn blocks(name: &str, language: &str) -> Vec<(usize, String)> {
     }
     found
 }
+
+/// The program of GRAMMAR.md §8.
+pub fn grammar_example() -> String {
+    let text = read("GRAMMAR.md");
+    let (_, rest) = text
+        .split_once("## 8. A complete example\n\n```mist\n")
+        .expect("the example");
+    rest.split_once("```")
+        .expect("a closed code block")
+        .0
+        .to_owned()
+}

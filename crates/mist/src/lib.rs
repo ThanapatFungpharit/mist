@@ -4,10 +4,16 @@
 
 pub mod bits;
 pub mod graph;
+pub mod intern;
 pub mod numbers;
 pub mod source;
 
+pub mod content;
 pub mod processors;
 pub mod syntax;
 
 pub mod semantics;
+
+pub mod mlog;
+
+pub mod ir;
