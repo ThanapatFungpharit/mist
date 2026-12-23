@@ -76,7 +76,7 @@ fn an_example_on_helper_processors_prints_what_it_computes() {
     assert!(!output.helpers.is_empty());
     let (_, got) = with_helpers(&output);
     assert_eq!(got.ending, Ending::End);
-    // The workloads, for limit 120 (checked against plain Python).
+    // The workloads, for limit 120 (checked independently).
     let printed = "Primes below 120: 30\nCollatz steps 1..40: 701\ngcd sum: 780\nDigit sums: 1988";
     assert_eq!(got.printed.concat(), printed);
 }

@@ -63,7 +63,7 @@ These are fixes, not new strategies. Ranked by effect.
 
 In the port, `data` reaches `get_bit` two ways: directly from `sum_primes`, and through `test_and_set`'s parameter.
 
-**Cause.** `_rewrite_calls` (`src/mist/storage/select.py` 198–222) collects, for each parameter, the set of `Array` objects passed to it. It shares the layout only when `len(arrays - {param}) <= 1`. Inside `test_and_set`, `data` is that function's own parameter, a different `Array` from the caller's `data`. So `get_bit`'s parameter "receives two arrays", gets storage of its own in another category, and every call copies all 53 elements in (106 instructions; `mc48.mlog` lines 65–171).
+**Cause.** Storage selection collects, for each parameter, the set of `Array` objects passed to it. It shares the layout only when they are at most one array besides the parameter itself. Inside `test_and_set`, `data` is that function's own parameter, a different `Array` from the caller's `data`. So `get_bit`'s parameter "receives two arrays", gets storage of its own in another category, and every call copies all 53 elements in (106 instructions; `mc48.mlog` lines 65–171).
 
 **Fix.** Resolve arguments to their group before counting. Union the parameters that are shared, repeat until nothing changes, and compare `find(a)` roots instead of `Array` objects. One root means one shared layout, however many functions the array passes through. Copy-in/copy-out stays for real aliasing of different arrays.
 
@@ -96,7 +96,7 @@ The loop is **faster** too, since Mist's version also keeps bounds checks and tr
 - Seen in a1–a8, `mc48`, and `primes999` (two per access).
 
 **Fix:**
-- give integer ranges to the results of `floor`, `ceil`, `idiv` and `round` in `ranges.py`, whatever the input;
+- give integer ranges to the results of `floor`, `ceil`, `idiv` and `round` in the range analysis, whatever the input;
 - skip the `or` when the index's only use is an instruction that truncates.
 
 ### F4. The same bounds check repeated
@@ -122,7 +122,7 @@ a1, a6 and a8 write their constant values after the `_decl` guard. Those `write`
 
 - A `bool` used twice is materialized (`op equal`, then `jump … notEqual _v2 1`) where each use could test the source condition directly (`mc48ii`, lines 103–104 and 108).
 - The re-test of `fresh` after the inner loop is on a path where it is known to be true: branch threading (OPTIMIZER-RESEARCH §4.2).
-- A syntax error prints a Python traceback instead of a message (`MistSyntaxError` isn't caught in `main`).
+- A syntax error crashes the compiler instead of printing a message.
 - There is no `rand` built-in. MLOG has `op rand`.
 
 **Status:** all four fixed. A branch on a stored comparison now tests the comparison (peephole). A condition already settled is not re-tested (branch threading in `simplify_cfg`, and in code generation where the IR must keep the block). Syntax errors print `mist: line:col: message`. `rand(x)` lowers to `op rand` as a `reads` operation, so it is never merged or hoisted; `floor(rand(n))` is in `0..n-1`, so indexing with it needs no bounds check. Measured: `mc48ii` went from 153 lines and 44,358 executed to 151 and 44,334; `mc48` is unchanged (145 / 58,543).

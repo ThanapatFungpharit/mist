@@ -1,12 +1,8 @@
 # Cargo output
 /target/
 
-# Python-generated files (research/)
+# Made by the scripts in research/
 __pycache__/
-*.py[oc]
-.venv
-/build/
-/dist/
 
 # External Mindcode checkout (see research/OPTIMIZER-RESEARCH.md)
 /mindcode/
@@ -23,4 +19,3 @@ __pycache__/
 
 # Profiler output
 *.prof
-p.out

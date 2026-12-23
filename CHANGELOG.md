@@ -17,7 +17,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Changed
 
-- Mist is written in Rust: one native binary with the same language, flags, diagnostics and MLOG, and nothing else to install. It compiles 17 to 57 times faster than the Python version built with mypyc: `examples/08_primes.mist` takes 0.4 seconds, from 10. Install it with `cargo install --path crates/mist-cli`; `mist lsp` is always included.
+- `mist` is one native binary with nothing else to install, and compiles 17 to 57 times faster: `examples/08_primes.mist` takes 0.4 seconds, from 10. Install it with `cargo install --path crates/mist-cli`; `mist lsp` is always included.
 - **Breaking:** built-ins whose names misled or didn't follow one style are renamed; an old name is an error that gives the new one (MINDUSTRY.md W8, SEMANTICS.md S13, S18).
   - Functions: `getlink` → `get_link`, `draw_line_rect` → `draw_rect_outline`, `idiv` → `div_floor`, `len` → `hypot`.
   - `Building`: `printflush` → `print_flush`, `drawflush` → `draw_flush`, `enable` → `set_enabled`, `shoot` → `aim`, `shoot_at` → `aim_unit`.
@@ -51,7 +51,7 @@ The first release: a compiler from Mist to Mindustry Logic (MLOG), targeting bui
 - Inlining, recursive tail calls as loops, and a stack for recursion in a memory block (`--stack`) or in keyed variables, with overflow checks left out when the depth is proved bounded (CALLS.md).
 - Array storage chosen per array by a cost model of instructions executed: variables, memory blocks, keyed variables, packed `bool` words, hybrid tables, arrays spanning blocks, constant strings and jump tables for small arrays (STORAGE.md M1–M9).
 - Code generation with tail duplication chosen by a beam search over a static frequency estimate, one `read @counter` for `match`es and `if` chains, and a build guard for programs that rely on build 160 (CODEGEN.md G4, G9–G11).
-- Several speed levels compiled on threads under free-threaded Python, keeping the fastest program that fits in 1,000 instructions (DECISIONS.md V8).
+- Several speed levels compiled on threads, keeping the fastest program that fits in 1,000 instructions (DECISIONS.md V8).
 - The `mist` command: `mist file.mist [-o out.mlog] [--memory cell1 …] [--stack bank1] [--version v8] [--pack] [--prefer-size] [--tables full|hybrid|both] [--memory-numbers-only] [--declare-unreached] [--no-speed-trades] [--report] [--color auto|always|never]`.
 - An MLOG emulator that checks generated programs, linked processors included, against the reference interpreter (CODEGEN.md §9).
 
