@@ -82,6 +82,12 @@ def test_exported_variables_are_visible_in_functions() -> None:
     assert errors(source) == []
 
 
+def test_an_export_may_be_named_like_a_built_in_variable() -> None:
+    # Only content names are keyed arrays' variables (MINDUSTRY.md W6).
+    source = "export e: number; export time: number; e = 2; print(e + @e); print(time);"
+    assert errors(source) == []
+
+
 def test_shared_variables_take_scalars_and_safe_names() -> None:
     assert errors(
         """

@@ -6,9 +6,10 @@ checker, so the editor and ``mist`` agree."""
 import dataclasses
 import logging
 from bisect import bisect_left
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
+from mist.lsp import descriptions
 from mist.semantics.checker import (
     BUILTIN_FUNCTIONS,
     CONSTANTS,
@@ -23,11 +24,14 @@ from mist.semantics.mindustry import (
     FUNCTIONS,
     METHODS,
     PROPERTIES,
+    PROPERTY,
     Operation,
 )
 from mist.semantics.types import (
     BUILTIN_TYPES,
+    ArrayType,
     ErrorType,
+    NeverType,
     RefType,
     StructType,
     Type,
@@ -90,6 +94,10 @@ class Completion:
     """``keyword``, ``function``, ``method``, ``variable``, ``field``,
     ``struct``, ``enum``, ``variant``, ``constant`` or ``type``."""
     detail: str = ""
+    doc: str = ""
+    """What it is for, in Markdown."""
+    snippet: str = ""
+    """What to write instead of the label, for a client that takes snippets."""
 
 
 @dataclass(frozen=True)
@@ -97,6 +105,52 @@ class Signature:
     label: str
     parameters: tuple[str, ...]
     active: int
+    doc: str = ""
+
+
+@dataclass(frozen=True)
+class Hint:
+    """What the source leaves out, shown at an offset in it (L8)."""
+
+    offset: int
+    label: str
+    kind: str
+    """``type`` or ``parameter``."""
+
+
+@dataclass(frozen=True)
+class SemanticToken:
+    start: int
+    end: int
+    kind: str
+    """One of ``TOKEN_KINDS``."""
+    modifiers: tuple[str, ...] = ()
+    """Some of ``TOKEN_MODIFIERS``."""
+
+
+TOKEN_KINDS = (
+    "variable",
+    "parameter",
+    "property",
+    "function",
+    "method",
+    "struct",
+    "enum",
+    "enumMember",
+    "type",
+)
+TOKEN_MODIFIERS = ("declaration", "readonly", "defaultLibrary")
+
+_TOKEN_KINDS = {
+    "func": "function",
+    "method": "method",
+    "struct": "struct",
+    "field": "property",
+    "remote": "property",
+    "enum": "enum",
+    "variant": "enumMember",
+}
+"""The kind of token for each kind of ``Key`` but ``value``."""
 
 
 class RenameError(Exception):
@@ -130,7 +184,7 @@ def _operation_signature(op: Operation) -> tuple[str, tuple[str, ...]]:
     params = tuple(f"{name}: {t}" for name, t in op.params)
     if op.method == "sensor":
         # The table's parameter type stands for any of these (MINDUSTRY.md W3).
-        params = ("what: an item, a liquid or a property",)
+        params = ("what: Item | Liquid | Property",)
     receiver = f"{op.receiver}." if op.receiver is not None else ""
     # `sensor`'s type depends on its argument (MINDUSTRY.md W3).
     returns = "" if op.method == "sensor" else _arrow(op.returns)
@@ -139,6 +193,39 @@ def _operation_signature(op: Operation) -> tuple[str, tuple[str, ...]]:
 
 def _arrow(t: Type) -> str:
     return "" if str(t) == "()" else f" -> {t}"
+
+
+def _operation_doc(op: Operation) -> str:
+    receiver = f"{op.receiver}." if op.receiver is not None else ""
+    return descriptions.FUNCTIONS.get(f"{receiver}{op.method}", "")
+
+
+def spread(code: str) -> str:
+    """``code`` with each parameter, field or variant on a line of its own,
+    when there is more than one."""
+    opens = min((i for i in (code.find("("), code.find("{")) if i >= 0), default=-1)
+    if opens < 0:
+        return code
+    items: list[str] = []
+    depth = 0
+    start = closes = opens + 1
+    for i in range(opens + 1, len(code)):
+        c = code[i]
+        if c in "([{<":
+            depth += 1
+        elif c in ")]}>" and depth:
+            depth -= 1
+        elif c == "," and not depth:
+            items.append(code[start:i].strip())
+            start = i + 1
+        elif c in ")}":
+            items.append(code[start:i].strip())
+            closes = i
+            break
+    if len(items) < 2:
+        return code
+    lines = ",\n".join(f"    {item}" for item in items)
+    return f"{code[: opens + 1]}\n{lines}\n{code[closes:]}"
 
 
 def _function_signature(sig: FunctionSig) -> tuple[str, tuple[str, ...]]:
@@ -168,6 +255,8 @@ class Document:
         self.analysis: Analysis | None = None
         self.occurrences: list[Occurrence] = []
         self._details: dict[Key, str] = {}
+        self._docs: dict[Key, str] = {}
+        self._bindings: dict[Key, Binding] = {}
         try:
             self.tokens = tokenize(source)
             self.program = parse(source)
@@ -215,13 +304,47 @@ class Document:
         return found[-1] if found else None
 
     def _add(
-        self, span: Span | None, key: Key, declaration: bool = False, detail: str = ""
+        self,
+        span: Span | None,
+        key: Key,
+        declaration: bool = False,
+        detail: str = "",
+        doc: str = "",
     ) -> None:
         if span is None:
             return
         self.occurrences.append(Occurrence(span.start, span.end, key, declaration))
         if detail:
             self._details[key] = detail
+        if doc:
+            self._docs[key] = doc
+
+    def _comment(self, span: Span) -> str:
+        """The ``//`` comment that describes the declaration at ``span``: the
+        lines right above it, or else the end of its line (L7)."""
+        source = self.source
+        line = source.rfind("\n", 0, span.start) + 1
+        if not source[line : span.start].strip():
+            above: list[str] = []
+            while line > 0:
+                previous = source.rfind("\n", 0, line - 1) + 1
+                text = source[previous : line - 1].strip()
+                if not text.startswith("//"):
+                    break
+                above.append(text)
+                line = previous
+            if above:
+                return _plain(reversed(above))
+        if "\n" in source[span.start : span.end]:
+            return ""
+        end = source.find("\n", span.end)
+        rest = source[span.end : end if end >= 0 else len(source)].lstrip(" \t;,")
+        return _plain([rest]) if rest.startswith("//") else ""
+
+    def _variants(self, node: ast.Enum) -> Iterator[Token]:
+        names = self._names(node.span.start, node.span.end)
+        next(names, None)  # the enum's own name
+        return names
 
     # The index of every name (L4).
 
@@ -229,9 +352,11 @@ class Document:
         values: dict[int, Key] = {}
 
         def value_key(binding: Binding) -> Key:
-            return values.setdefault(
+            key = values.setdefault(
                 id(binding.node), ("value", binding.name, str(len(values)))
             )
+            self._bindings.setdefault(key, binding)
+            return key
 
         def value_detail(binding: Binding) -> str:
             node = binding.node
@@ -251,7 +376,10 @@ class Document:
 
         def declare(node: ast.Node, binding: Binding, after: int = 0) -> None:
             span = self._name(node.span, binding.name, after)
-            self._add(span, value_key(binding), True, value_detail(binding))
+            # Above a loop or a `ubind`, a comment is about the block.
+            block = isinstance(node, (ast.For, ast.Bind))
+            doc = "" if block else self._comment(node.span)
+            self._add(span, value_key(binding), True, value_detail(binding), doc)
 
         def receiver(expr: ast.Expr) -> Type | None:
             t = analysis.types.get(id(expr))
@@ -284,6 +412,7 @@ class Document:
                                 ("remote", node.name, f.name),
                                 True,
                                 f"(remote variable) {node.name}.{f.name}: {t}",
+                                self._comment(f.span),
                             )
                 case ast.Name():
                     found = analysis.names.get(id(node))
@@ -299,6 +428,7 @@ class Document:
                             ("func", node.name, ""),
                             True,
                             _function_signature(sig)[0],
+                            self._comment(node.span),
                         )
                 case ast.Struct():
                     info = analysis.structs.get(node.name)
@@ -310,6 +440,7 @@ class Document:
                         ("struct", node.name, ""),
                         True,
                         f"struct {node.name} {{ {fields} }}",
+                        self._comment(node.span),
                     )
                     for f in node.fields:
                         self._add(
@@ -317,6 +448,7 @@ class Document:
                             ("field", node.name, f.name),
                             True,
                             f"(field) {node.name}.{f.name}: {info.fields.get(f.name)}",
+                            self._comment(f.span),
                         )
                 case ast.Enum():
                     enum = analysis.enums.get(node.name)
@@ -327,15 +459,15 @@ class Document:
                         ("enum", node.name, ""),
                         True,
                         f"enum {node.name} {{ {', '.join(enum.variants)} }}",
+                        self._comment(node.span),
                     )
-                    names = self._names(node.span.start, node.span.end)
-                    next(names, None)  # the enum's own name
-                    for token in names:
+                    for token in self._variants(node):
                         self._add(
                             token.span,
                             ("variant", node.name, token.text),
                             True,
                             f"{node.name}::{token.text}",
+                            self._comment(token.span),
                         )
                 case ast.NamedType(name=name):
                     if name in analysis.structs and name not in BUILTIN_STRUCTS:
@@ -355,6 +487,13 @@ class Document:
                     ast.EnumVariant(enum=name, variant=variant)
                     | ast.VariantPattern(enum=name, variant=variant)
                 ):
+                    if variant in BUILTIN_ENUMS.get(name, ()):
+                        self._add(
+                            self._last_name(node.span, variant),
+                            ("variant", name, variant),
+                            detail=f"{name}::{variant}",
+                            doc=descriptions.MEMBERS.get(f"{name}.{variant}", ""),
+                        )
                     if name not in analysis.enums or name in BUILTIN_ENUMS:
                         continue
                     self._add(self._name(node.span, name), ("enum", name, ""))
@@ -369,6 +508,7 @@ class Document:
                             self._last_name(callee.span, callee.name),
                             ("method", str(t), callee.name),
                             detail=_operation_signature(op)[0],
+                            doc=_operation_doc(op),
                         )
                 case ast.FieldAccess(target=target, name=name):
                     if id(node) in methods:
@@ -382,8 +522,17 @@ class Document:
                             self._add(span, ("remote", found.name, name))
                             continue
                     t = receiver(target)
-                    if isinstance(t, StructType) and t.name not in BUILTIN_STRUCTS:
+                    if not isinstance(t, StructType):
+                        continue
+                    if t.name not in BUILTIN_STRUCTS:
                         self._add(span, ("field", t.name, name))
+                    elif f := BUILTIN_STRUCTS[t.name].get(name):
+                        self._add(
+                            span,
+                            ("field", t.name, name),
+                            detail=f"(field) {t.name}.{name}: {f}",
+                            doc=descriptions.MEMBERS.get(f"{t.name}.{name}", ""),
+                        )
         self.occurrences.sort(key=lambda o: (o.start, o.end))
 
     # Queries.
@@ -419,11 +568,15 @@ class Document:
             if o.key == here.key and (declarations or not o.declaration)
         ]
 
-    def hover(self, offset: int) -> tuple[int, int, str] | None:
-        """The span at ``offset`` and the Mist that describes it."""
+    def hover(self, offset: int) -> tuple[int, int, str, str] | None:
+        """The span at ``offset``, the Mist that describes it, and what it is
+        for, in Markdown (L7)."""
         here = self._at(offset)
         if here is not None and here.key in self._details:
-            return here.start, here.end, self._details[here.key]
+            code = self._details[here.key]
+            if here.key[0] in ("func", "method", "struct", "enum"):
+                code = spread(code)
+            return here.start, here.end, code, self._docs.get(here.key, "")
         if self.analysis is None or self.program is None:
             return None
         token = next(
@@ -433,14 +586,8 @@ class Document:
             return None
         start, end = token.span.start, token.span.end
         if token.kind is K.IDENT:
-            builtin = BUILTIN_FUNCTIONS.get(token.text)
-            if builtin is not None:
-                return start, end, _function_signature(builtin)[0]
-            if op := FUNCTIONS.get(token.text):
-                return start, end, _operation_signature(op)[0]
-            if variants := BUILTIN_ENUMS.get(token.text):
-                return start, end, f"enum {token.text} {{ {', '.join(variants)} }}"
-            return None
+            found = _builtin(token.text)
+            return None if found is None else (start, end, spread(found[0]), found[1])
         if token.kind not in (K.AT_IDENT, K.NUMBER, K.STRING, K.TRUE, K.FALSE, K.NULL):
             return None
         for node in walk(self.program):
@@ -448,7 +595,16 @@ class Document:
                 t = self.analysis.types.get(id(node))
                 if t is None or isinstance(t, ErrorType):
                     return None
-                return start, end, f"{token.text}: {t}"
+                code = f"{token.text}: {t}"
+                doc = ""
+                if token.kind is K.AT_IDENT:
+                    name = token.text[1:]
+                    if t == PROPERTY:
+                        code = f"{token.text}: {PROPERTIES.get(name, _SENSED_TYPE)}"
+                        doc = descriptions.PROPERTIES.get(name, "")
+                    else:
+                        doc = descriptions.VARIABLES.get(name, "")
+                return start, end, code, doc
         return None
 
     def rename(self, offset: int, new: str) -> list[tuple[int, int]]:
@@ -490,6 +646,143 @@ class Document:
             )
         return here
 
+    # Inlay hints (L8).
+
+    def hints(self, start: int, end: int) -> list[Hint]:
+        """The types and parameter names left out between two offsets."""
+        if self.program is None or self.analysis is None:
+            return []
+        found: list[Hint] = []
+        for node in walk(self.program):
+            if node.span.end < start or node.span.start > end:
+                continue
+            if isinstance(node, ast.Call):
+                found.extend(self._argument_hints(node))
+            elif isinstance(node, ast.For) or (
+                isinstance(node, ast.Let)
+                and node.type is None
+                # These name their type.
+                and not isinstance(node.value, (ast.StructLit, ast.EnumVariant))
+            ):
+                binding = self.analysis.bindings.get(id(node))
+                if binding is None or not _is_known(binding.type):
+                    continue
+                if span := self._name(node.span, binding.name):
+                    found.append(Hint(span.end, f": {binding.type}", "type"))
+        return sorted(
+            (h for h in found if start <= h.offset <= end), key=lambda h: h.offset
+        )
+
+    def _argument_hints(self, call: ast.Call) -> list[Hint]:
+        assert self.analysis is not None
+        if op := self.analysis.operations.get(id(call)):
+            names = [name for name, _ in op.params]
+        else:
+            sig = self.analysis.names.get(id(call.callee))
+            # The built-in functions are mathematics: `min(a: 1, b: 2)` says
+            # nothing.
+            if not isinstance(sig, FunctionSig) or sig.node is None:
+                return []
+            names = [name for name, _ in sig.params]
+        if len(names) != len(call.args):
+            return []
+        return [
+            Hint(offset, f"{name}:", "parameter")
+            for offset, name, arg in zip(
+                self._argument_starts(call), names, call.args, strict=False
+            )
+            if _written_name(arg) != name
+            # The function's name is enough to tell what a lone argument is,
+            # unless it is a bare value.
+            and (
+                len(names) > 1
+                or isinstance(arg, (ast.NumberLit, ast.BoolLit, ast.NullLit))
+            )
+        ]
+
+    def _argument_starts(self, call: ast.Call) -> list[int]:
+        """Where each argument begins, with the parentheses around it, which
+        its span may leave out."""
+        at = bisect_left(self.tokens, call.callee.span.end, key=lambda t: t.span.start)
+        while self.tokens[at].kind is not K.LPAREN:
+            at += 1
+        starts = [self.tokens[at + 1].span.start]
+        depth = 0
+        for i in range(at + 1, len(self.tokens)):
+            kind = self.tokens[i].kind
+            if kind in (K.LPAREN, K.LBRACKET, K.LBRACE):
+                depth += 1
+            elif kind in (K.RPAREN, K.RBRACKET, K.RBRACE):
+                if not depth:
+                    break
+                depth -= 1
+            elif kind is K.COMMA and not depth:
+                starts.append(self.tokens[i + 1].span.start)
+        return starts
+
+    # Semantic tokens (L9).
+
+    def semantic_tokens(self) -> list[SemanticToken]:
+        """What each name is, in the order of the source."""
+        if self.program is None or self.analysis is None:
+            return []
+        found: dict[int, SemanticToken] = {}
+        for o in self.occurrences:
+            modifiers: list[str] = ["declaration"] if o.declaration else []
+            if binding := self._bindings.get(o.key):
+                kind = "parameter" if binding.kind == "param" else "variable"
+                if _is_readonly(binding):
+                    modifiers.append("readonly")
+            else:
+                kind = _TOKEN_KINDS[o.key[0]]
+                if o.key[0] == "method" or (
+                    o.key[0] in ("field", "variant")
+                    and (o.key[1] in BUILTIN_STRUCTS or o.key[1] in BUILTIN_ENUMS)
+                ):
+                    modifiers.append("defaultLibrary")
+            found[o.start] = SemanticToken(o.start, o.end, kind, tuple(modifiers))
+
+        def add(span: Span | None, kind: str, *modifiers: str) -> None:
+            if span is not None:
+                found.setdefault(
+                    span.start,
+                    SemanticToken(
+                        span.start, span.end, kind, (*modifiers, "defaultLibrary")
+                    ),
+                )
+
+        # The built-in names, which the index leaves out.
+        for node in walk(self.program):
+            match node:
+                case ast.Call(callee=ast.Name() as callee):
+                    sig = self.analysis.names.get(id(callee))
+                    if id(node) in self.analysis.operations or (
+                        isinstance(sig, FunctionSig) and sig.node is None
+                    ):
+                        add(callee.span, "function")
+                case ast.NamedType(name=name):
+                    if name in BUILTIN_STRUCTS:
+                        add(self._name(node.span, name), "struct")
+                    elif name in BUILTIN_ENUMS:
+                        add(self._name(node.span, name), "enum")
+                    elif name in BUILTIN_TYPES or name == "Array":
+                        add(self._name(node.span, name), "type")
+                case ast.StructLit(name=name, fields=inits) if name in BUILTIN_STRUCTS:
+                    add(self._name(node.span, name), "struct")
+                    for init in inits:
+                        add(self._name(init.span, init.name), "property")
+                case ast.EnumVariant(enum=name) | ast.VariantPattern(enum=name) if (
+                    name in BUILTIN_ENUMS
+                ):
+                    add(self._name(node.span, name), "enum")
+                case ast.ConstantLit():
+                    # In `sensor(@health)` it names a property, not a value.
+                    if self.analysis.types.get(id(node)) == PROPERTY:
+                        add(node.span, "property", "readonly")
+                    else:
+                        add(node.span, "variable", "readonly")
+        return [found[start] for start in sorted(found)]
+
     # The outline.
 
     def outline(self) -> list[Outline]:
@@ -514,8 +807,6 @@ class Document:
                 children = [self._member(f, f.name, "field") for f in fields]
             case ast.Enum(name=name):
                 kind = "enum"
-                names = self._names(node.span.start, node.span.end)
-                next(names, None)
                 children = [
                     Outline(
                         t.text,
@@ -526,7 +817,7 @@ class Document:
                         t.span.start,
                         t.span.end,
                     )
-                    for t in names
+                    for t in self._variants(node)
                 ]
             case ast.Link():
                 kind = "link"
@@ -570,28 +861,48 @@ class Document:
             return []
         previous = tokens[-2] if len(tokens) > 1 else None
         if word.startswith("@"):
-            return [
-                *(
-                    Completion(f"@{n}", "constant", str(t))
-                    for n, t in CONSTANTS.items()
-                ),
-                *(
-                    Completion(f"@{n}", "constant", f"property: {t}")
-                    for n, t in PROPERTIES.items()
-                    if n not in CONSTANTS
-                ),
-            ]
+            return _constants(
+                previous is not None
+                and previous.kind is K.LPAREN
+                and len(tokens) > 2
+                and tokens[-3].text == "sensor"
+            )
         if previous is not None and previous.kind is K.COLON_COLON:
             enum = tokens[-3].text if len(tokens) > 2 else ""
             patched = self._patched(start)
             analysis = patched.analysis if patched else None
             info = analysis.enums.get(enum) if analysis else None
             variants = info.variants if info else BUILTIN_ENUMS.get(enum, ())
-            return [Completion(v, "variant", f"{enum}::{v}") for v in variants]
+            docs = {
+                v: descriptions.MEMBERS.get(f"{enum}.{v}", "")
+                for v in BUILTIN_ENUMS.get(enum, ())
+            }
+            if patched and info and enum not in BUILTIN_ENUMS:
+                docs = {
+                    t.text: patched._comment(t.span)
+                    for t in patched._variants(info.node)
+                }
+            return [
+                Completion(v, "variant", f"{enum}::{v}", docs.get(v, ""))
+                for v in variants
+            ]
         patched = self._patched(start)
         if previous is not None and previous.kind is K.DOT:
             return patched._members(start) if patched else []
-        return (patched or self)._in_scope(start)
+        found = (patched or self)._in_scope(start)
+        end = start
+        while end < len(self.source) and _is_word(self.source[end]):
+            end += 1
+        rest = self.source[end:].split("\n", 1)[0]
+        if rest.strip(" \t\r)]};"):
+            return found
+        # Nothing follows on the line: a keyword may bring its construct.
+        return [
+            dataclasses.replace(c, snippet=descriptions.SNIPPETS.get(c.label, ""))
+            if c.kind == "keyword"
+            else c
+            for c in found
+        ]
 
     def _patched(self, start: int) -> Document | None:
         """The document with the word at ``start`` replaced by a placeholder
@@ -627,58 +938,87 @@ class Document:
                     info = self.analysis.structs.get(t.name)
                     if info is None:
                         return []
+                    docs = {
+                        n: descriptions.MEMBERS.get(f"{t.name}.{n}", "")
+                        for n in info.fields
+                    }
+                    if t.name not in BUILTIN_STRUCTS:
+                        docs = self._field_docs(info.node)
                     return [
-                        Completion(n, "field", str(f)) for n, f in info.fields.items()
+                        Completion(n, "field", str(f), docs.get(n, ""))
+                        for n, f in info.fields.items()
                     ]
                 target = node.target
                 if isinstance(target, ast.Name):
                     remote = self.analysis.remotes.get(target.name)
                     if remote is not None:
+                        docs = {}
+                        for item in self.program.body:
+                            if (
+                                isinstance(item, ast.Remote)
+                                and item.name == target.name
+                            ):
+                                docs = self._field_docs(item)
                         return [
-                            Completion(n, "field", str(f)) for n, f in remote.items()
+                            Completion(n, "field", str(f), docs.get(n, ""))
+                            for n, f in remote.items()
                         ]
                 return [
-                    Completion(name, "method", _operation_signature(op)[0])
+                    Completion(
+                        name, "method", _operation_signature(op)[0], _operation_doc(op)
+                    )
                     for (receiver, name), op in METHODS.items()
                     if receiver == t
                 ]
         return []
 
+    def _field_docs(self, node: ast.Struct | ast.Remote) -> dict[str, str]:
+        return {f.name: self._comment(f.span) for f in node.fields}
+
     def _in_scope(self, offset: int) -> list[Completion]:
-        """Every name that can be written at ``offset``, then the keywords."""
+        """Every name that can be written at ``offset``, the likeliest kinds
+        first and the keywords last."""
         found: dict[str, Completion] = {}
 
-        def add(name: str, kind: str, detail: str = "") -> None:
+        def add(name: str, kind: str, detail: str = "", doc: str = "") -> None:
             if name != PLACEHOLDER:
-                found[name] = Completion(name, kind, detail)
+                found[name] = Completion(name, kind, detail, doc)
 
         for word in KEYWORDS:
             add(word, "keyword")
         for name, t in BUILTIN_TYPES.items():
-            add(name, "type", str(t))
-        add("Array", "type", "Array<T, N>")
-        for name, sig in BUILTIN_FUNCTIONS.items():
-            add(name, "function", _function_signature(sig)[0])
-        for name, op in FUNCTIONS.items():
-            add(name, "function", _operation_signature(op)[0])
+            add(name, "type", str(t), descriptions.TYPES.get(name, ""))
+        add("Array", "type", "Array<T, N>", descriptions.TYPES["Array"])
+        for name in (*BUILTIN_FUNCTIONS, *FUNCTIONS):
+            if builtin := _builtin(name):
+                add(name, "function", *builtin)
         analysis = self.analysis
-        for name in analysis.structs if analysis else BUILTIN_STRUCTS:
-            add(name, "struct")
-        for name in analysis.enums if analysis else BUILTIN_ENUMS:
-            add(name, "enum")
+        for name in (*BUILTIN_STRUCTS, *BUILTIN_ENUMS):
+            if builtin := _builtin(name):
+                add(name, "struct" if name in BUILTIN_STRUCTS else "enum", *builtin)
         if analysis is None or self.program is None:
-            return list(found.values())
+            return _ranked(found)
+        for name, info in analysis.structs.items():
+            if name not in BUILTIN_STRUCTS:
+                add(name, "struct", doc=self._comment(info.node.span))
+        for name, enum in analysis.enums.items():
+            if name not in BUILTIN_ENUMS:
+                add(name, "enum", doc=self._comment(enum.node.span))
         for name, sig in analysis.functions.items():
-            add(name, "function", _function_signature(sig)[0])
+            if sig.node is not None:
+                doc = self._comment(sig.node.span)
+                add(name, "function", _function_signature(sig)[0], doc)
 
         def bind(node: ast.Node) -> None:
             assert analysis is not None
             if binding := analysis.bindings.get(id(node)):
-                add(binding.name, "variable", str(binding.type))
+                block = isinstance(node, (ast.For, ast.Bind))
+                doc = "" if block else self._comment(node.span)
+                add(binding.name, "variable", str(binding.type), doc)
 
         for item in self.program.body:
             if isinstance(item, (ast.Link, ast.Export, ast.Remote)):
-                add(item.name, "variable")
+                add(item.name, "variable", doc=self._comment(item.span))
         # Down the nodes around the cursor, outermost first, so that the
         # nearest of two bindings of a name is kept.
         node: ast.Node | None = self.program
@@ -704,7 +1044,7 @@ class Document:
             for item in self.program.body:
                 if isinstance(item, ast.Let) and item.span.end <= offset:
                     bind(item)
-        return list(found.values())
+        return _ranked(found)
 
     # Signatures.
 
@@ -751,21 +1091,119 @@ class Document:
                     for (receiver, n), op in METHODS.items():
                         if n == name.text and c.detail.startswith(f"{receiver}."):
                             label, params = _operation_signature(op)
-                            return Signature(label, params, active)
+                            return Signature(label, params, active, _operation_doc(op))
             return None
         analysis = (patched or self).analysis
         sig = BUILTIN_FUNCTIONS.get(name.text)
         if analysis is not None:
             sig = analysis.functions.get(name.text) or sig
         if sig is None and (op := FUNCTIONS.get(name.text)):
-            return Signature(*_operation_signature(op), active)
+            return Signature(*_operation_signature(op), active, _operation_doc(op))
+        document = patched or self
         if sig is None:
             # Cut at the call, the source may have lost the function.
             own = self.analysis.functions if self.analysis else {}
             sig = own.get(name.text)
+            document = self
         if sig is None:
             return None
-        return Signature(*_function_signature(sig), active)
+        if sig.node is not None:
+            doc = document._comment(sig.node.span)
+        else:
+            doc = descriptions.FUNCTIONS.get(name.text, "")
+        return Signature(*_function_signature(sig), active, doc)
+
+
+def _is_known(t: Type) -> bool:
+    """Whether ``t`` is worth showing: no part of it is an error, and it has
+    values."""
+    if isinstance(t, ArrayType):
+        return _is_known(t.element)
+    if isinstance(t, RefType):
+        return _is_known(t.inner)
+    return not isinstance(t, (ErrorType, NeverType)) and str(t) != "()"
+
+
+def _is_readonly(binding: Binding) -> bool:
+    if isinstance(binding.type, RefType) and binding.type.mutable:
+        return False  # what it refers to can be assigned
+    return not binding.mutable and binding.kind != "export"
+
+
+def _written_name(arg: ast.Expr) -> str:
+    """The name an argument ends with: ``x`` in ``x``, ``&mut x``, ``p.x`` and
+    ``b.sensor(@x)``."""
+    while isinstance(arg, ast.Unary) and arg.op in (
+        ast.UnaryOp.BORROW,
+        ast.UnaryOp.BORROW_MUT,
+        ast.UnaryOp.DEREF,
+    ):
+        arg = arg.operand
+    match arg:
+        case ast.Call(
+            callee=ast.FieldAccess(name="sensor"), args=(ast.ConstantLit(name=name),)
+        ):
+            return name
+    return arg.name if isinstance(arg, (ast.Name, ast.FieldAccess)) else ""
+
+
+_SENSED_TYPE = "Block or UnitType"
+"""The type of ``sensor(@type)``: a building's or a unit's (MINDUSTRY.md W3)."""
+
+_RANKS = {"variable": 0, "function": 1, "struct": 2, "enum": 2, "type": 3}
+
+
+def _ranked(found: dict[str, Completion]) -> list[Completion]:
+    return sorted(found.values(), key=lambda c: _RANKS.get(c.kind, 4))
+
+
+def _builtin(name: str) -> tuple[str, str] | None:
+    """The Mist that describes a built-in function, type or enum, and what it
+    is for."""
+    doc = descriptions.FUNCTIONS.get(name, "") or descriptions.TYPES.get(name, "")
+    if sig := BUILTIN_FUNCTIONS.get(name):
+        return _function_signature(sig)[0], doc
+    if op := FUNCTIONS.get(name):
+        return _operation_signature(op)[0], doc
+    if variants := BUILTIN_ENUMS.get(name):
+        return f"enum {name} {{ {', '.join(variants)} }}", doc
+    if fields := BUILTIN_STRUCTS.get(name):
+        inner = ", ".join(f"{n}: {t}" for n, t in fields.items())
+        return f"struct {name} {{ {inner} }}", doc
+    if name == "Array":
+        return "Array<T, N>", doc
+    return (name, doc) if name in BUILTIN_TYPES else None
+
+
+def _constants(sensed: bool) -> list[Completion]:
+    """Everything written with ``@``: in ``sensor(…)`` the properties first,
+    elsewhere the built-in variables."""
+    variables = [
+        Completion(f"@{n}", "constant", str(CONSTANTS[n]), doc)
+        for n, doc in descriptions.VARIABLES.items()
+    ]
+    content = [
+        Completion(f"@{n}", "constant", str(t))
+        for n, t in CONSTANTS.items()
+        if n not in descriptions.VARIABLES
+    ]
+    properties = [
+        Completion(
+            f"@{n}", "constant", f"property: {t}", descriptions.PROPERTIES.get(n, "")
+        )
+        for n, t in (*PROPERTIES.items(), ("type", _SENSED_TYPE))
+        if n not in CONSTANTS
+    ]
+    if sensed:
+        return [*properties, *content, *variables]
+    return [*variables, *content, *properties]
+
+
+def _plain(lines: Iterable[str]) -> str:
+    """The text of ``//`` comments. A line of dashes, which Markdown would
+    make a heading of, ends a paragraph as an empty one does."""
+    texts = [line.lstrip("/").strip() for line in lines]
+    return "\n".join(t if any(map(str.isalnum, t)) else "" for t in texts).strip()
 
 
 def _groups(document: Document) -> list[int]:

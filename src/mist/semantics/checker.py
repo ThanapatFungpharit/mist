@@ -36,6 +36,7 @@ from mist.semantics.types import (
     BOOL,
     BUILDING,
     BUILTIN_TYPES,
+    CONTENT_TYPES,
     ERROR,
     ITEM,
     LIQUID,
@@ -516,7 +517,7 @@ class Checker:
                         "the compiler's own variables do",
                         node.span,
                     )
-                elif node.name in CONSTANTS:
+                elif CONSTANTS.get(node.name) in CONTENT_TYPES:
                     self.error(
                         f"exported variable '{node.name}' is named like "
                         f"'@{node.name}', a name keyed arrays use for their "

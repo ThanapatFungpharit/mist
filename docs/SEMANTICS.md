@@ -76,7 +76,8 @@ There are no implicit conversions between types. `bool` is not a number, and not
 - Items, typed `Item`: `@copper`, `@lead`, … the standard item list.
 - Liquids, typed `Liquid`: `@water`, `@slag`, `@oil`, `@cryofluid`, ….
 - Teams, typed `Team`: `@derelict`, `@sharded`, `@crux`, `@malis`, `@green`, `@blue`.
-- Built-in variables: `@time`, `@tick`, `@second`, `@minute`, `@ipt`, `@links`, `@thisx`, `@thisy` (`number`), `@unit` (`Unit`), `@this` (`Building`).
+- Built-in variables: `@time`, `@tick`, `@second`, `@minute`, `@ipt`, `@links`, `@thisx`, `@thisy`, `@mapw`, `@maph`, `@waveNumber`, `@waveTime`, `@blockCount`, `@unitCount`, `@itemCount`, `@liquidCount` (`number`), `@unit` (`Unit`), `@this` (`Building`).
+- Math constants, typed `number`: `@pi`, `@e`, `@degToRad`, `@radToDeg`. They have the game's values, which are 32-bit floats: `@pi` is 3.1415927410125732. The compiler computes with them like any number literal.
 
 Unit types and block types are added when the version tables arrive. An `@name` that is not in the table is an error.
 

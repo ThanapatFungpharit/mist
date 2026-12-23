@@ -161,8 +161,8 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [x] Validate generated MLOG programs (in game or with a simulator). With the emulator (CODEGEN.md §9); the in-game behaviors it assumes are listed in STORAGE.md §8, CODEGEN.md §9.1 and MINDUSTRY.md §5.2.
 
 ## 12. Editor Support (§7.5)
-- [x] Language server, as the optional `mist[lsps]` extra: diagnostics, hover, definition, references, rename, outline, completion, signature help (LSP.md L1–L6).
-- [ ] Errors that only compiling finds (the 1,000-line limit), semantic tokens, and an editor extension.
+- [x] Language server, as the optional `mist[lsps]` extra: diagnostics, hover, definition, references, rename, outline, completion, signature help, inlay hints, semantic tokens (LSP.md L1–L9).
+- [ ] Errors that only compiling finds (the 1,000-line limit), and an editor extension.
 
 ## Open Design Decisions (§11)
 - [x] String ownership and representation. v1: DECISIONS.md V1.

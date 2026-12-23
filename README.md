@@ -186,7 +186,7 @@ The language server is optional. Install it in place of the plain install, then 
 uv run uvs install-lsps   # mist with the `lsps` extra, mist[lsps]
 ```
 
-It reports errors as you type and gives hover, go to definition, references, renaming, an outline, completion and signature help ([docs/LSP.md](docs/LSP.md)). While changing the compiler, `uv run mist-dev lsp` serves the source as it is (after `uv sync`). In Neovim 0.11 or later:
+It reports errors as you type and gives hover, go to definition, references, renaming, an outline, completion, signature help, inlay hints and semantic highlighting ([docs/LSP.md](docs/LSP.md)). While changing the compiler, `uv run mist-dev lsp` serves the source as it is (after `uv sync`). In Neovim 0.11 or later:
 
 ```lua
 vim.filetype.add({ extension = { mist = "mist" } })
