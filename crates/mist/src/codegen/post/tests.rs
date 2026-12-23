@@ -386,6 +386,11 @@ fn tail_duplication_moves_weight_from_originals_to_copies() {
             // A line's copies share its place in memory: a role is the one change.
             let new = View::new(duplicated(&view, &chosen, &mut weights));
             let after = weigh(&new, &weights);
+            // A copy saves its jump or nothing, however the weights were made.
+            assert!(
+                after.iter().sum::<f64>() <= before.iter().sum::<f64>() + 1e-9,
+                "{name}"
+            );
             let mut left: FxHashMap<*const Line, f64> = FxHashMap::default();
             for (n, weight) in after.iter().enumerate() {
                 *left.entry(new.line(n)).or_default() += weight;
