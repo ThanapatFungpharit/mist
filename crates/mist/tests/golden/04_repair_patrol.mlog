@@ -1,0 +1,26 @@
+23 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     23       9.0  (entry)
+ubind @poly
+jump 0 equal @unit null
+sensor _v1 vault1 @x
+sensor _v2 vault1 @y
+ulocate damaged core true @copper _v4 _v5 _v3 _v6
+jump 10 notEqual _v3 1
+op sub _v3 _v4 _v1
+op sub _v6 _v5 _v2
+op len _v3 _v3 _v6
+jump 21 lessThanEq _v3 25
+ucontrol target _v1 _v2 0
+op div _v3 @time 1000
+op mul _v3 _v3 30
+op cos _v4 _v3
+op mul _v4 8 _v4
+op add _v1 _v1 _v4
+op sin _v3 _v3
+op mul _v3 8 _v3
+op add _v2 _v2 _v3
+ucontrol move _v1 _v2
+end
+ucontrol approach _v4 _v5 4
+ucontrol target _v4 _v5 1

@@ -1,0 +1,1001 @@
+995 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+    992    1238.4  (entry)
+      3            (declarations)
+  memory block bank1 (512 numbers) for arrays
+  array composite packed: 2500 bools in 48 numbers (slower to access)
+jump 3 notEqual _decl 0
+jump 1 notEqual @blockCount 262
+set _decl 1
+write 0 bank1 0
+write 0 bank1 1
+write 0 bank1 2
+write 0 bank1 3
+write 0 bank1 4
+write 0 bank1 5
+write 0 bank1 6
+write 0 bank1 7
+write 0 bank1 8
+write 0 bank1 9
+write 0 bank1 10
+write 0 bank1 11
+write 0 bank1 12
+write 0 bank1 13
+write 0 bank1 14
+write 0 bank1 15
+write 0 bank1 16
+write 0 bank1 17
+write 0 bank1 18
+write 0 bank1 19
+write 0 bank1 20
+write 0 bank1 21
+write 0 bank1 22
+write 0 bank1 23
+write 0 bank1 24
+write 0 bank1 25
+write 0 bank1 26
+write 0 bank1 27
+write 0 bank1 28
+write 0 bank1 29
+write 0 bank1 30
+write 0 bank1 31
+write 0 bank1 32
+write 0 bank1 33
+write 0 bank1 34
+write 0 bank1 35
+write 0 bank1 36
+write 0 bank1 37
+write 0 bank1 38
+write 0 bank1 39
+write 0 bank1 40
+write 0 bank1 41
+write 0 bank1 42
+write 0 bank1 43
+write 0 bank1 44
+write 0 bank1 45
+write 0 bank1 46
+write 0 bank1 47
+set _v0 3
+read _v3 bank1 0
+op shr _v2 _v3 1
+op and _v2 _v2 1
+jump 415 equal _v2 1
+set _v2 6
+read _v5 bank1 0
+op or _v3 _v5 16
+write _v3 bank1 0
+read _v5 bank1 0
+op or _v3 _v5 128
+write _v3 bank1 0
+read _v5 bank1 0
+op or _v3 _v5 1024
+write _v3 bank1 0
+read _v5 bank1 0
+op or _v3 _v5 8192
+write _v3 bank1 0
+read _v5 bank1 0
+op or _v3 _v5 65536
+write _v3 bank1 0
+read _v5 bank1 0
+op or _v3 _v5 524288
+write _v3 bank1 0
+read _v5 bank1 0
+op or _v3 _v5 4194304
+write _v3 bank1 0
+read _v5 bank1 0
+op or _v3 _v5 33554432
+write _v3 bank1 0
+read _v5 bank1 0
+op or _v3 _v5 268435456
+write _v3 bank1 0
+read _v5 bank1 0
+op or _v3 _v5 2147483648
+write _v3 bank1 0
+read _v5 bank1 0
+op or _v3 _v5 17179869184
+write _v3 bank1 0
+read _v5 bank1 0
+op or _v3 _v5 137438953472
+write _v3 bank1 0
+read _v5 bank1 0
+op or _v3 _v5 1099511627776
+write _v3 bank1 0
+read _v5 bank1 0
+op or _v3 _v5 8796093022208
+write _v3 bank1 0
+read _v5 bank1 0
+op or _v3 _v5 70368744177664
+write _v3 bank1 0
+read _v5 bank1 0
+op or _v3 _v5 562949953421312
+write _v3 bank1 0
+read _v5 bank1 0
+op or _v3 _v5 4503599627370496
+write _v3 bank1 0
+read _v5 bank1 1
+op or _v3 _v5 4
+write _v3 bank1 1
+read _v5 bank1 1
+op or _v3 _v5 32
+write _v3 bank1 1
+read _v5 bank1 1
+op or _v3 _v5 256
+write _v3 bank1 1
+read _v5 bank1 1
+op or _v3 _v5 2048
+write _v3 bank1 1
+read _v5 bank1 1
+op or _v3 _v5 16384
+write _v3 bank1 1
+read _v5 bank1 1
+op or _v3 _v5 131072
+write _v3 bank1 1
+read _v5 bank1 1
+op or _v3 _v5 1048576
+write _v3 bank1 1
+read _v5 bank1 1
+op or _v3 _v5 8388608
+write _v3 bank1 1
+read _v5 bank1 1
+op or _v3 _v5 67108864
+write _v3 bank1 1
+read _v5 bank1 1
+op or _v3 _v5 536870912
+write _v3 bank1 1
+read _v5 bank1 1
+op or _v3 _v5 4294967296
+write _v3 bank1 1
+read _v5 bank1 1
+op or _v3 _v5 34359738368
+write _v3 bank1 1
+read _v5 bank1 1
+op or _v3 _v5 274877906944
+write _v3 bank1 1
+read _v5 bank1 1
+op or _v3 _v5 2199023255552
+write _v3 bank1 1
+read _v5 bank1 1
+op or _v3 _v5 17592186044416
+write _v3 bank1 1
+read _v5 bank1 1
+op or _v3 _v5 140737488355328
+write _v3 bank1 1
+read _v5 bank1 1
+op or _v3 _v5 1125899906842624
+write _v3 bank1 1
+read _v5 bank1 2
+op or _v3 _v5 1
+write _v3 bank1 2
+read _v5 bank1 2
+op or _v3 _v5 8
+write _v3 bank1 2
+read _v5 bank1 2
+op or _v3 _v5 64
+write _v3 bank1 2
+read _v5 bank1 2
+op or _v3 _v5 512
+write _v3 bank1 2
+read _v5 bank1 2
+op or _v3 _v5 4096
+write _v3 bank1 2
+read _v5 bank1 2
+op or _v3 _v5 32768
+write _v3 bank1 2
+read _v5 bank1 2
+op or _v3 _v5 262144
+write _v3 bank1 2
+read _v5 bank1 2
+op or _v3 _v5 2097152
+write _v3 bank1 2
+read _v5 bank1 2
+op or _v3 _v5 16777216
+write _v3 bank1 2
+read _v5 bank1 2
+op or _v3 _v5 134217728
+write _v3 bank1 2
+read _v5 bank1 2
+op or _v3 _v5 1073741824
+write _v3 bank1 2
+read _v5 bank1 2
+op or _v3 _v5 8589934592
+write _v3 bank1 2
+read _v5 bank1 2
+op or _v3 _v5 68719476736
+write _v3 bank1 2
+read _v5 bank1 2
+op or _v3 _v5 549755813888
+write _v3 bank1 2
+read _v5 bank1 2
+op or _v3 _v5 4398046511104
+write _v3 bank1 2
+read _v5 bank1 2
+op or _v3 _v5 35184372088832
+write _v3 bank1 2
+read _v5 bank1 2
+op or _v3 _v5 281474976710656
+write _v3 bank1 2
+read _v5 bank1 2
+op or _v3 _v5 2251799813685248
+write _v3 bank1 2
+read _v5 bank1 3
+op or _v3 _v5 2
+write _v3 bank1 3
+read _v5 bank1 3
+op or _v3 _v5 16
+write _v3 bank1 3
+read _v5 bank1 3
+op or _v3 _v5 128
+write _v3 bank1 3
+read _v5 bank1 3
+op or _v3 _v5 1024
+write _v3 bank1 3
+read _v5 bank1 3
+op or _v3 _v5 8192
+write _v3 bank1 3
+read _v5 bank1 3
+op or _v3 _v5 65536
+write _v3 bank1 3
+read _v5 bank1 3
+op or _v3 _v5 524288
+write _v3 bank1 3
+read _v5 bank1 3
+op or _v3 _v5 4194304
+write _v3 bank1 3
+read _v5 bank1 3
+op or _v3 _v5 33554432
+write _v3 bank1 3
+read _v5 bank1 3
+op or _v3 _v5 268435456
+write _v3 bank1 3
+read _v5 bank1 3
+op or _v3 _v5 2147483648
+write _v3 bank1 3
+read _v5 bank1 3
+op or _v3 _v5 17179869184
+write _v3 bank1 3
+read _v5 bank1 3
+op or _v3 _v5 137438953472
+write _v3 bank1 3
+read _v5 bank1 3
+op or _v3 _v5 1099511627776
+write _v3 bank1 3
+read _v5 bank1 3
+op or _v3 _v5 8796093022208
+write _v3 bank1 3
+read _v5 bank1 3
+op or _v3 _v5 70368744177664
+write _v3 bank1 3
+read _v5 bank1 3
+op or _v3 _v5 562949953421312
+write _v3 bank1 3
+read _v5 bank1 3
+op or _v3 _v5 4503599627370496
+write _v3 bank1 3
+read _v5 bank1 4
+op or _v3 _v5 4
+write _v3 bank1 4
+read _v5 bank1 4
+op or _v3 _v5 32
+write _v3 bank1 4
+read _v5 bank1 4
+op or _v3 _v5 256
+write _v3 bank1 4
+read _v5 bank1 4
+op or _v3 _v5 2048
+write _v3 bank1 4
+read _v5 bank1 4
+op or _v3 _v5 16384
+write _v3 bank1 4
+read _v5 bank1 4
+op or _v3 _v5 131072
+write _v3 bank1 4
+read _v5 bank1 4
+op or _v3 _v5 1048576
+write _v3 bank1 4
+read _v5 bank1 4
+op or _v3 _v5 8388608
+write _v3 bank1 4
+read _v5 bank1 4
+op or _v3 _v5 67108864
+write _v3 bank1 4
+read _v5 bank1 4
+op or _v3 _v5 536870912
+write _v3 bank1 4
+read _v5 bank1 4
+op or _v3 _v5 4294967296
+write _v3 bank1 4
+read _v5 bank1 4
+op or _v3 _v5 34359738368
+write _v3 bank1 4
+read _v5 bank1 4
+op or _v3 _v5 274877906944
+write _v3 bank1 4
+read _v5 bank1 4
+op or _v3 _v5 2199023255552
+write _v3 bank1 4
+read _v5 bank1 4
+op or _v3 _v5 17592186044416
+write _v3 bank1 4
+read _v5 bank1 4
+op or _v3 _v5 140737488355328
+write _v3 bank1 4
+read _v5 bank1 4
+op or _v3 _v5 1125899906842624
+write _v3 bank1 4
+read _v5 bank1 5
+op or _v3 _v5 1
+write _v3 bank1 5
+read _v5 bank1 5
+op or _v3 _v5 8
+write _v3 bank1 5
+read _v5 bank1 5
+op or _v3 _v5 64
+write _v3 bank1 5
+read _v5 bank1 5
+op or _v3 _v5 512
+write _v3 bank1 5
+read _v5 bank1 5
+op or _v3 _v5 4096
+write _v3 bank1 5
+read _v5 bank1 5
+op or _v3 _v5 32768
+write _v3 bank1 5
+read _v5 bank1 5
+op or _v3 _v5 262144
+write _v3 bank1 5
+read _v5 bank1 5
+op or _v3 _v5 2097152
+write _v3 bank1 5
+read _v5 bank1 5
+op or _v3 _v5 16777216
+write _v3 bank1 5
+read _v5 bank1 5
+op or _v3 _v5 134217728
+write _v3 bank1 5
+read _v5 bank1 5
+op or _v3 _v5 1073741824
+write _v3 bank1 5
+read _v5 bank1 5
+op or _v3 _v5 8589934592
+write _v3 bank1 5
+read _v5 bank1 5
+op or _v3 _v5 68719476736
+write _v3 bank1 5
+read _v5 bank1 5
+op or _v3 _v5 549755813888
+write _v3 bank1 5
+read _v5 bank1 5
+op or _v3 _v5 4398046511104
+write _v3 bank1 5
+read _v5 bank1 5
+op or _v3 _v5 35184372088832
+write _v3 bank1 5
+set _v1 627
+jump 405 always
+jump 374 lessThan _v0 2500
+print "Primes up to 4999: {0}\nSum: {0}"
+format _v2
+format _v1
+printflush message1
+end
+op idiv _v3 _v0 53
+op mod _v4 _v0 53
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" _v3
+read _v3 bank1 _v3
+jump 368 greaterThanEq _v0 _v5
+op shr _v6 _v3 _v4
+op and _v6 _v6 1
+jump 386 equal _v6 1
+op mul _v6 2 _v0
+op add _v6 _v6 1
+op add _v1 _v1 _v6
+op add _v2 _v2 1
+op add _v0 _v0 1
+op add _v4 _v4 1
+jump 379 lessThan _v0 _v5
+jump 374 lessThan _v0 2500
+print "Primes up to 4999: {0}\nSum: {0}"
+format _v2
+format _v1
+printflush message1
+end
+op sub _v2 _v0 1
+op div _v2 _v2 2
+op idiv _v3 _v2 53
+op mod _v2 _v2 53
+read _v3 bank1 _v3
+op shr _v2 _v3 _v2
+op and _v2 _v2 1
+jump 415 equal _v2 1
+op mul _v2 2 _v0
+jump 415 greaterThan _v1 4999
+op sub _v3 _v1 1
+op div _v3 _v3 2
+op idiv _v4 _v3 53
+op mod _v3 _v3 53
+read _v5 bank1 _v4
+op shl _v3 1 _v3
+op or _v3 _v5 _v3
+write _v3 bank1 _v4
+op add _v1 _v1 _v2
+jump 405 lessThanEq _v1 4999
+op add _v0 _v0 2
+op mul _v1 _v0 _v0
+jump 395 lessThanEq _v1 4999
+set _v0 1
+set _v1 2
+set _v2 1
+set _v4 1
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 1 _v5
+op shr _v6 _v3 1
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 5
+set _v2 2
+set _v0 2
+set _v4 2
+jump 379 lessThan 2 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 2 _v5
+op shr _v6 _v3 2
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 10
+set _v2 3
+set _v0 3
+set _v4 3
+jump 379 lessThan 3 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 3 _v5
+op shr _v6 _v3 3
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 17
+set _v2 4
+set _v0 4
+set _v4 4
+jump 379 lessThan 4 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 4 _v5
+op shr _v6 _v3 4
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 26
+set _v2 5
+set _v0 5
+set _v4 5
+jump 379 lessThan 5 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 5 _v5
+op shr _v6 _v3 5
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 37
+set _v2 6
+set _v0 6
+set _v4 6
+jump 379 lessThan 6 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 6 _v5
+op shr _v6 _v3 6
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 50
+set _v2 7
+set _v0 7
+set _v4 7
+jump 379 lessThan 7 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 7 _v5
+op shr _v6 _v3 7
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 65
+set _v2 8
+set _v0 8
+set _v4 8
+jump 379 lessThan 8 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 8 _v5
+op shr _v6 _v3 8
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 82
+set _v2 9
+set _v0 9
+set _v4 9
+jump 379 lessThan 9 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 9 _v5
+op shr _v6 _v3 9
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 101
+set _v2 10
+set _v0 10
+set _v4 10
+jump 379 lessThan 10 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 10 _v5
+op shr _v6 _v3 10
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 122
+set _v2 11
+set _v0 11
+set _v4 11
+jump 379 lessThan 11 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 11 _v5
+op shr _v6 _v3 11
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 145
+set _v2 12
+set _v0 12
+set _v4 12
+jump 379 lessThan 12 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 12 _v5
+op shr _v6 _v3 12
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 170
+set _v2 13
+set _v0 13
+set _v4 13
+jump 379 lessThan 13 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 13 _v5
+op shr _v6 _v3 13
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 197
+set _v2 14
+set _v0 14
+set _v4 14
+jump 379 lessThan 14 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 14 _v5
+op shr _v6 _v3 14
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 226
+set _v2 15
+set _v0 15
+set _v4 15
+jump 379 lessThan 15 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 15 _v5
+op shr _v6 _v3 15
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 257
+set _v2 16
+set _v0 16
+set _v4 16
+jump 379 lessThan 16 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 16 _v5
+op shr _v6 _v3 16
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 290
+set _v2 17
+set _v0 17
+set _v4 17
+jump 379 lessThan 17 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 17 _v5
+op shr _v6 _v3 17
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 325
+set _v2 18
+set _v0 18
+set _v4 18
+jump 379 lessThan 18 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 18 _v5
+op shr _v6 _v3 18
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 362
+set _v2 19
+set _v0 19
+set _v4 19
+jump 379 lessThan 19 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 19 _v5
+op shr _v6 _v3 19
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 401
+set _v2 20
+set _v0 20
+set _v4 20
+jump 379 lessThan 20 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 20 _v5
+op shr _v6 _v3 20
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 442
+set _v2 21
+set _v0 21
+set _v4 21
+jump 379 lessThan 21 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 21 _v5
+op shr _v6 _v3 21
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 485
+set _v2 22
+set _v0 22
+set _v4 22
+jump 379 lessThan 22 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 22 _v5
+op shr _v6 _v3 22
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 530
+set _v2 23
+set _v0 23
+set _v4 23
+jump 379 lessThan 23 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 23 _v5
+op shr _v6 _v3 23
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 577
+set _v2 24
+set _v0 24
+set _v4 24
+jump 379 lessThan 24 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 24 _v5
+op shr _v6 _v3 24
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 626
+set _v2 25
+set _v0 25
+set _v4 25
+jump 379 lessThan 25 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 25 _v5
+op shr _v6 _v3 25
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 677
+set _v2 26
+set _v0 26
+set _v4 26
+jump 379 lessThan 26 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 26 _v5
+op shr _v6 _v3 26
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 730
+set _v2 27
+set _v0 27
+set _v4 27
+jump 379 lessThan 27 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 27 _v5
+op shr _v6 _v3 27
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 785
+set _v2 28
+set _v0 28
+set _v4 28
+jump 379 lessThan 28 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 28 _v5
+op shr _v6 _v3 28
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 842
+set _v2 29
+set _v0 29
+set _v4 29
+jump 379 lessThan 29 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 29 _v5
+op shr _v6 _v3 29
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 901
+set _v2 30
+set _v0 30
+set _v4 30
+jump 379 lessThan 30 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 30 _v5
+op shr _v6 _v3 30
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 962
+set _v2 31
+set _v0 31
+set _v4 31
+jump 379 lessThan 31 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 31 _v5
+op shr _v6 _v3 31
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 1025
+set _v2 32
+set _v0 32
+set _v4 32
+jump 379 lessThan 32 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 32 _v5
+op shr _v6 _v3 32
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 1090
+set _v2 33
+set _v0 33
+set _v4 33
+jump 379 lessThan 33 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 33 _v5
+op shr _v6 _v3 33
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 1157
+set _v2 34
+set _v0 34
+set _v4 34
+jump 379 lessThan 34 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 34 _v5
+op shr _v6 _v3 34
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 1226
+set _v2 35
+set _v0 35
+set _v4 35
+jump 379 lessThan 35 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 35 _v5
+op shr _v6 _v3 35
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 1297
+set _v2 36
+set _v0 36
+set _v4 36
+jump 379 lessThan 36 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 36 _v5
+op shr _v6 _v3 36
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 1370
+set _v2 37
+set _v0 37
+set _v4 37
+jump 379 lessThan 37 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 37 _v5
+op shr _v6 _v3 37
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 1445
+set _v2 38
+set _v0 38
+set _v4 38
+jump 379 lessThan 38 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 38 _v5
+op shr _v6 _v3 38
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 1522
+set _v2 39
+set _v0 39
+set _v4 39
+jump 379 lessThan 39 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 39 _v5
+op shr _v6 _v3 39
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 1601
+set _v2 40
+set _v0 40
+set _v4 40
+jump 379 lessThan 40 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 40 _v5
+op shr _v6 _v3 40
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 1682
+set _v2 41
+set _v0 41
+set _v4 41
+jump 379 lessThan 41 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 41 _v5
+op shr _v6 _v3 41
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 1765
+set _v2 42
+set _v0 42
+set _v4 42
+jump 379 lessThan 42 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 42 _v5
+op shr _v6 _v3 42
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 1850
+set _v2 43
+set _v0 43
+set _v4 43
+jump 379 lessThan 43 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 43 _v5
+op shr _v6 _v3 43
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 1937
+set _v2 44
+set _v0 44
+set _v4 44
+jump 379 lessThan 44 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 44 _v5
+op shr _v6 _v3 44
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 2026
+set _v2 45
+set _v0 45
+set _v4 45
+jump 379 lessThan 45 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 45 _v5
+op shr _v6 _v3 45
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 2117
+set _v2 46
+set _v0 46
+set _v4 46
+jump 379 lessThan 46 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 46 _v5
+op shr _v6 _v3 46
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 2210
+set _v2 47
+set _v0 47
+set _v4 47
+jump 379 lessThan 47 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 47 _v5
+op shr _v6 _v3 47
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 2305
+set _v2 48
+set _v0 48
+set _v4 48
+jump 379 lessThan 48 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 48 _v5
+op shr _v6 _v3 48
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 2402
+set _v2 49
+set _v0 49
+set _v4 49
+jump 379 lessThan 49 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 49 _v5
+op shr _v6 _v3 49
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 2501
+set _v2 50
+set _v0 50
+set _v4 50
+jump 379 lessThan 50 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 50 _v5
+op shr _v6 _v3 50
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 2602
+set _v2 51
+set _v0 51
+set _v4 51
+jump 379 lessThan 51 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 51 _v5
+op shr _v6 _v3 51
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 2705
+set _v2 52
+set _v0 52
+set _v4 52
+jump 379 lessThan 52 _v5
+read _v5 "5j\u009f\u00d4\u0109\u013e\u0173\u01a8\u01dd\u0212\u0247\u027c\u02b1\u02e6\u031b\u0350\u0385\u03ba\u03ef\u0424\u0459\u048e\u04c3\u04f8\u052d\u0562\u0597\u05cc\u0601\u0636\u066b\u06a0\u06d5\u070a\u073f\u0774\u07a9\u07de\u0813\u0848\u087d\u08b2\u08e7\u091c\u0951\u0986\u09bb\u09c4" 0
+read _v3 bank1 0
+jump 368 greaterThanEq 52 _v5
+op shr _v6 _v3 52
+op and _v6 _v6 1
+jump 386 equal _v6 1
+set _v1 2810
+set _v2 53
+set _v0 53
+set _v4 53
+jump 379 lessThan 53 _v5
+jump 374 always

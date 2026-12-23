@@ -1,0 +1,57 @@
+53 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     50      92.8  (entry)
+      3            (declarations)
+jump 3 notEqual _decl 0
+jump 1 notEqual @blockCount 262
+set _decl 1
+set _v0 0
+set _v2 0
+op mul _v1 1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v3 _v1 300
+read @counter "1,'\u0022\u001d\u0018" _v3
+set _v2 -1
+set _v0 1
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v3 _v1 300
+read @counter "1,'\u0022\u001d\u0018" _v3
+op sub _v2 _v2 1
+op add _v0 _v0 1
+jump 13 lessThan _v0 2000
+print _v2
+end
+op add _v2 _v2 9
+op add _v0 _v0 1
+jump 13 lessThan _v0 2000
+print _v2
+end
+op sub _v2 _v2 _v0
+op add _v0 _v0 1
+jump 13 lessThan _v0 2000
+print _v2
+end
+op add _v2 _v2 5
+op add _v0 _v0 1
+jump 13 lessThan _v0 2000
+print _v2
+end
+op sub _v2 _v2 2
+op add _v0 _v0 1
+jump 13 lessThan _v0 2000
+print _v2
+end
+op add _v2 _v2 _v0
+op add _v0 _v0 1
+jump 13 lessThan _v0 2000
+print _v2
+end
+op add _v2 _v2 1
+op add _v0 _v0 1
+jump 13 lessThan _v0 2000
+print _v2

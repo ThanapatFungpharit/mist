@@ -1,0 +1,20 @@
+17 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     17       5.9  (entry)
+ubind @poly
+jump 0 equal @unit null
+sensor _v1 @unit @totalItems
+sensor _v2 @unit @itemCapacity
+jump 10 greaterThanEq _v1 _v2
+ulocate ore core true @copper _v2 _v3 _v1 _v4
+jump 0 notEqual _v1 1
+ucontrol approach _v2 _v3 2
+ucontrol mine _v2 _v3
+end
+sensor _v2 container1 @x
+sensor _v3 container1 @y
+ucontrol approach _v2 _v3 2
+set _v4 0
+ucontrol within _v2 _v3 3 _v4
+jump 0 notEqual _v4 1
+ucontrol itemDrop container1 _v1

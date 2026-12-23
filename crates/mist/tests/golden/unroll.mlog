@@ -1,0 +1,62 @@
+59 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     59     338.0  (entry)
+set _v0 @tick
+op add _v1 0 _v0
+op add _v2 3 _v0
+op add _v3 6 _v0
+op add _v4 9 _v0
+op add _v5 12 _v0
+op add _v6 15 _v0
+op add _v7 18 _v0
+op add _v8 21 _v0
+op add _v9 19 _v0
+set _v10 0
+set _v11 0
+jump 36 lessThan 0 _v9
+set _v1 0
+jump 18 lessThan 0 _v9
+print "0 "
+print _v0
+end
+op mul _v0 _v0 2
+op add _v0 _v0 _v1
+op mod _v0 _v0 1000
+op mul _v0 _v0 3
+op add _v0 _v0 _v1
+op mod _v0 _v0 1000
+op mul _v0 _v0 5
+op add _v0 _v0 _v1
+op mod _v0 _v0 1000
+op mul _v0 _v0 7
+op add _v0 _v0 _v1
+op mod _v0 _v0 1000
+op add _v1 _v1 1
+jump 18 lessThan _v1 _v9
+print _v11
+print " "
+print _v0
+end
+op mul _v12 _v1 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v2 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v3 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v4 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v5 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v6 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v7 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v8 _v10
+op add _v11 _v11 _v12
+op add _v10 _v10 1
+jump 36 lessThan _v10 _v9
+set _v1 0
+jump 18 lessThan 0 _v9
+print _v11
+print " "
+print _v0
