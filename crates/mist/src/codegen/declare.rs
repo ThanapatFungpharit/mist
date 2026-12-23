@@ -170,8 +170,8 @@ impl Emitter<'_> {
 fn unused_operands(line: &Line) -> usize {
     match (&line.code, line.kind) {
         (Code::Jump { test: None, .. }, _) => 2,
-        (Code::Plain(tokens), Kind::Op) if !line.is_rewritten => 5 - tokens.len(),
-        (Code::Plain(tokens), Kind::Draw) if !line.is_rewritten => {
+        (Code::Plain(tokens), Kind::Op) => 5 - tokens.len(),
+        (Code::Plain(tokens), Kind::Draw) => {
             PER_LINE - draw_operands(&tokens[1]).expect("a kind of draw")
         }
         _ => 0,
@@ -214,9 +214,8 @@ pub fn declare_in_place(items: &mut Vec<Item>, names: &[Name], unreached: bool) 
         // When the first run writes keyed names by key before these lines run,
         // those names stay declared in the block.
         let writes_by_key = |item: &Item| {
-            item.line().is_some_and(|line| {
-                line.kind == Kind::Write && !line.is_rewritten && line.tokens()[2] == "@this"
-            })
+            item.line()
+                .is_some_and(|line| line.kind == Kind::Write && line.tokens()[2] == "@this")
         };
         if !items[block.clone()].iter().any(writes_by_key) {
             hosts = opening_lines(items, block.end + 1);

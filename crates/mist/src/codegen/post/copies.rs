@@ -52,7 +52,7 @@ pub fn substituted(line: &Line, f: impl Fn(Name) -> Option<Name>) -> Option<Line
                     *token = f(*token).unwrap_or(*token);
                 }
             }
-            (new != *tokens).then(|| Line::rewritten(new))
+            (new != *tokens).then(|| Line::plain(new))
         }
         _ => None,
     }
@@ -275,7 +275,7 @@ pub fn fuse(view: &mut View) -> bool {
             {
                 let mut tokens = line.tokens().to_vec();
                 tokens[at] = x;
-                view.edit(first, Line::rewritten(tokens));
+                view.edit(first, Line::plain(tokens));
                 view.remove(m);
                 n = m + 1;
                 changed = true;

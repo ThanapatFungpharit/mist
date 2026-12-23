@@ -204,8 +204,6 @@ pub struct Line {
     pub code: Code,
     pub kind: Kind,
     pub role: Role,
-    /// Whether a rewrite made it, and not the emitter.
-    pub is_rewritten: bool,
     /// Keyed names it also declares, in operands it leaves unused, written
     /// after its own (CODEGEN.md G16).
     pub declares: Vec<Name>,
@@ -243,7 +241,6 @@ impl Line {
             code,
             kind,
             role: Role::None,
-            is_rewritten: false,
             declares: Vec::new(),
             dest: None,
             maybe: Vec::new(),
@@ -289,14 +286,6 @@ impl Line {
         line.ends = line.jumps_anywhere || matches!(kind, Kind::End | Kind::Stop);
         line.code = Code::Plain(tokens);
         line
-    }
-
-    /// What a rewrite makes of a line, as its tokens.
-    pub fn rewritten(tokens: Vec<Name>) -> Line {
-        Line {
-            is_rewritten: true,
-            ..Line::plain(tokens)
-        }
     }
 
     pub fn set(dest: Name, value: Name) -> Line {

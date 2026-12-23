@@ -56,7 +56,7 @@ pub fn fold_operations(view: &mut View) -> bool {
             _ => None,
         };
         if let (Some(value), Some(dest)) = (value, line.dest) {
-            view.replace(n, Line::rewritten(vec!["set".into(), dest, value]));
+            view.replace(n, Line::plain(vec!["set".into(), dest, value]));
             changed = true;
         }
     }
@@ -161,7 +161,7 @@ pub fn fold_content(view: &mut View, content: &ContentNames<'_>) -> bool {
             _ => None,
         };
         if let Some((dest, value)) = new {
-            view.replace(n, Line::rewritten(vec!["set".into(), dest, value]));
+            view.replace(n, Line::plain(vec!["set".into(), dest, value]));
             changed = true;
         }
         let line = view.line(n);
@@ -242,7 +242,7 @@ pub fn chain_bits(view: &mut View, words: &FxHashSet<Name>) -> bool {
         };
         let merged = Name::new(merged.to_string());
         let tokens = vec!["op".into(), kind.text().into(), dest, word, merged];
-        view.edit(n, Line::rewritten(tokens));
+        view.edit(n, Line::plain(tokens));
         view.remove(n - 1);
         n += 1;
         changed = true;
