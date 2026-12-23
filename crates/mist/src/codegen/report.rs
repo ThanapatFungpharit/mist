@@ -40,6 +40,8 @@ pub struct Output {
     /// The estimated instructions the whole program runs per run (G11), what
     /// each tail-duplicated copy saves included.
     pub estimate: f64,
+    /// How often each line is estimated to run per run of the program (G11).
+    pub weights: Vec<f64>,
     /// The program of each helper processor that runs functions for this one,
     /// with the processor it runs on (CALLS.md C8).
     pub helpers: Vec<(Helper, Output)>,

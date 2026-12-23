@@ -2,6 +2,7 @@
 //! benchmarks, writes it out to compare two compilers, and runs one program.
 
 mod bench;
+mod estimate;
 mod programs;
 mod run;
 
@@ -22,6 +23,9 @@ struct Arguments {
 enum Command {
     /// Lines and executed instructions of every example and benchmark (DOCS §8.1)
     Bench(Bench),
+    /// How well the estimate of how often lines run matches the emulator
+    /// (CODEGEN.md G11)
+    Estimate(Estimate),
     /// Write every program's MLOG to a directory, to compare two compilers with
     /// `diff -r`
     Mlog(Mlog),
@@ -44,6 +48,16 @@ struct Bench {
     /// Compile without trading size for speed
     #[arg(long)]
     size: bool,
+}
+
+#[derive(Args)]
+struct Estimate {
+    /// Only programs with this in their name
+    filter: Option<String>,
+    /// Show each branch: its program, how often it ran, the chance of its first
+    /// side as estimated and as it was, and its test
+    #[arg(long)]
+    branches: bool,
 }
 
 #[derive(Args)]
@@ -98,6 +112,7 @@ fn builtin(text: &str) -> Result<(String, f64), String> {
 fn main() -> ExitCode {
     let done = match Arguments::parse().command {
         Command::Bench(arguments) => bench::bench(&arguments),
+        Command::Estimate(arguments) => estimate::estimate(&arguments),
         Command::Mlog(arguments) => programs::write_mlog(&arguments.directory),
         Command::Run(arguments) => run::compiled(&arguments),
         Command::Emulate(arguments) => run::emulated(&arguments),
