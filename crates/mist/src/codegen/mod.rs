@@ -317,6 +317,9 @@ fn lay_out(facts: &Facts<'_>, options: Options, attempt: Attempt) -> Result<Outp
         sizes[&entry] -= 1;
         executed[&entry] -= 1.0;
     }
+    let mut line_weights = Vec::with_capacity(lines);
+    each_weight(&out, &weights, |w| line_weights.push(w));
+    line_weights.truncate(lines);
     let mut resources = report::resources(program, storage);
     if fills > 0 {
         resources.push(format!(
@@ -333,6 +336,7 @@ fn lay_out(facts: &Facts<'_>, options: Options, attempt: Attempt) -> Result<Outp
         warnings: report::warnings(program),
         restarts_at_zero,
         estimate,
+        weights: line_weights,
         helpers: Vec::new(),
         is_selectable: could_select,
         processor: None,

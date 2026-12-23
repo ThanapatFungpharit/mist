@@ -11,6 +11,7 @@ cargo fmt --check
 cargo test -p mist --test suite checker::               # one module of the suite, or part of a test's name
 cargo run --release -p mist-cli -- examples/08_primes.mist   # compile to MLOG on stdout (see --help)
 cargo run --release -p mist-bench -- run FILE           # compile and run a program: steps and output, as JSON
+cargo run --release -p mist-bench -- estimate           # how well the estimate of how often lines run matches (G11)
 MIST_GOLDEN=update cargo test -p mist --test suite golden    # write the golden files again
 cargo install --path crates/mist-cli                    # install `mist`
 ```
@@ -21,7 +22,7 @@ cargo install --path crates/mist-cli                    # install `mist`
 - `crates/mist-vm`: the reference interpreter, the MLOG emulator and the game world they share. For tests and measuring only.
 - `crates/mist-lsp`: the language server (LSP.md). One module for each feature, without protocol types; only `server` speaks the protocol.
 - `crates/mist-cli`: the `mist` binary.
-- `crates/mist-bench`: `bench`, `mlog`, `run` and `emulate`, for work on the compiler.
+- `crates/mist-bench`: `bench`, `estimate`, `mlog`, `run` and `emulate`, for work on the compiler.
 
 ## Pipeline
 

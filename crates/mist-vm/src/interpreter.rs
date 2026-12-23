@@ -38,6 +38,8 @@ pub struct Options<'a> {
     pub mlog_print: bool,
     /// [`World::block`].
     pub block: Option<Name>,
+    /// The values of built-in numbers, by their names without `@`: 1 without.
+    pub builtins: FxHashMap<Name, f64>,
 }
 
 impl Default for Options<'_> {
@@ -48,12 +50,22 @@ impl Default for Options<'_> {
             static_frames: false,
             mlog_print: false,
             block: None,
+            builtins: FxHashMap::default(),
         }
     }
 }
 
+/// How often each branch went to its `then` side and to the other, by the name
+/// of its function and its block.
+pub type Branches = FxHashMap<(Name, BlockId), [u64; 2]>;
+
 /// Runs the entry function of `program` once.
 pub fn interpret(program: &Program, options: &Options) -> Outcome {
+    profile(program, options).0
+}
+
+/// [`interpret`], also counting where its branches went.
+pub fn profile(program: &Program, options: &Options) -> (Outcome, Branches) {
     let storage = program.storage.as_ref();
     let mut world = World::new(storage.is_some_and(|s| s.keeps_object));
     world.block = options.block;
@@ -75,6 +87,7 @@ pub fn interpret(program: &Program, options: &Options) -> Outcome {
         memory: FxHashMap::default(),
         exports: FxHashMap::default(),
         world,
+        branches: Branches::default(),
     };
     let halt = loop {
         if let Err(halt) = interpreter.step() {
@@ -86,12 +99,13 @@ pub fn interpret(program: &Program, options: &Options) -> Outcome {
         Halt::Stop { overflow } => (Ending::Stop, overflow),
         Halt::Timeout => (Ending::Timeout, false),
     };
-    Outcome {
+    let outcome = Outcome {
         printed: interpreter.printed,
         ending,
         log: interpreter.world.log,
         overflow,
-    }
+    };
+    (outcome, interpreter.branches)
 }
 
 enum Halt {
@@ -192,6 +206,7 @@ struct Interpreter<'a> {
     /// (MINDUSTRY.md W6).
     exports: FxHashMap<Name, Value>,
     world: World,
+    branches: Branches,
 }
 
 impl<'a> Interpreter<'a> {
@@ -289,6 +304,8 @@ impl<'a> Interpreter<'a> {
                 otherwise,
             } => {
                 let taken = cmp.holds(self.get(*left), self.get(*right));
+                let at = (self.f().name, self.frame().block);
+                self.branches.entry(at).or_default()[usize::from(!taken)] += 1;
                 self.take(if taken { then } else { otherwise });
             }
             Terminator::Return(values) => {
@@ -736,7 +753,8 @@ impl<'a> Interpreter<'a> {
                 if *name == "unit" {
                     self.world.bound
                 } else if f[dests[0]].ty == Scalar::Number {
-                    Value::Number(1.0)
+                    let given = self.options.builtins.get(name);
+                    Value::Number(given.copied().unwrap_or(1.0))
                 } else {
                     object(format!("<{name}>"))
                 }

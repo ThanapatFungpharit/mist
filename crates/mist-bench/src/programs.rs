@@ -68,7 +68,7 @@ fn pairs(text: &str) -> Vec<(String, String)> {
 }
 
 /// Every program to compile, by a name for its file.
-fn sources() -> io::Result<Vec<(String, String)>> {
+pub fn sources() -> io::Result<Vec<(String, String)>> {
     let root = root();
     let mut found = Vec::new();
     for folder in ["examples", "bench"] {
