@@ -471,9 +471,7 @@ impl<'a> Emitter<'a> {
             let mine = copies.filter(|(_, copy)| copy.header == of.header);
             let total = runs[header] + sum(mine.map(|(k, _)| runs[first + k]));
             let before = self.function.runs[header];
-            // `solve` cuts a loop that never leaves off at each of its edges.
-            let is_endless = before >= 0.5 / (1.0 - MAX_CYCLIC);
-            is_endless || (total - before).abs() <= 1e-6 * before.max(1.0)
+            (total - before).abs() <= 2.0 * (1.0 - MAX_CYCLIC) * before.max(1.0)
         })
     }
 

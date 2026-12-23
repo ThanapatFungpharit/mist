@@ -1,0 +1,25 @@
+21 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     21      81.0  (entry)
+  inlined ask: 3 call site(s), 8 IR instructions
+write 100 processor2 "size"
+write 1 processor2 "request"
+read _v0 processor2 "answered"
+jump 2 notEqual _v0 1
+read _v0 processor2 "answer"
+write 300 processor2 "size"
+write 2 processor2 "request"
+read _v1 processor2 "answered"
+jump 7 notEqual _v1 2
+read _v1 processor2 "answer"
+write 1000 processor2 "size"
+write 3 processor2 "request"
+read _v2 processor2 "answered"
+jump 12 notEqual _v2 3
+read _v2 processor2 "answer"
+print "Primes below 100: "
+print _v0
+print "\nBelow 300: "
+print _v1
+print "\nBelow 1000: "
+print _v2

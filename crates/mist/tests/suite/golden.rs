@@ -49,7 +49,20 @@ fn compiled(name: &str, source: &str) -> String {
 #[test]
 fn the_output_is_as_recorded() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
+    // The example in two files, which `programs` leaves out. The worker never ends.
+    let pair = [
+        (
+            "11_boss",
+            include_str!("../../../../examples/11_inter_processor/boss.mist"),
+        ),
+        (
+            "11_worker",
+            include_str!("../../../../examples/11_inter_processor/worker.mist"),
+        ),
+    ];
+    let pair = pair.map(|(name, source)| (name.to_owned(), source.to_owned()));
     let mut all: Vec<(String, String)> = (programs().into_par_iter())
+        .chain(pair.into_par_iter())
         .map(|(name, source)| (format!("{name}.mlog"), compiled(&name, &source)))
         .collect();
     let small = PROGRAMS.par_iter();

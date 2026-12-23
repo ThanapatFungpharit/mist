@@ -30,6 +30,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - Two functions on the same helper processor could run in the wrong order: the second was called before the first one's result was read, and the results were mixed up (CALLS.md C7).
 - A store could be dropped as already overwritten when the later one wrote another element: an index passed on by a copy kept its old name, and a loop stepping by a fraction was taken to fill the whole array (OPTIMIZE.md).
 - `@this.print_flush()` crashed the compiler.
+- A program that loops forever was compiled by wrong estimates of how often its lines run: the longer the loop's body, the fewer times it was taken to run. Of 124 programs put in a `while true`, 16 now run fewer instructions a round (`bellman-ford` 71% fewer), 105 the same and 3 run more (CODEGEN.md G11).
 - Compiling a program that compares a built-in such as `@unit` with a variable just set to `null` could take many minutes: the line-level cleanup repeated up to its pass limit without changing anything (CODEGEN.md G10).
 
 ## [0.1.0] - 2026-12-13
