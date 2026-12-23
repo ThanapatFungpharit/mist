@@ -15,7 +15,7 @@ use self::elements::Run;
 use super::CodegenError;
 use super::facts::{Facts, FunctionFacts};
 use super::line::{Comparison, Item, Label, Line, Test, Weights, is_number};
-use crate::analysis::frequency::solve;
+use crate::analysis::frequency::{MAX_CYCLIC, solve};
 use crate::intern::Name;
 use crate::ir::*;
 use crate::mlog::Cmp;
@@ -389,7 +389,10 @@ impl<'a> Emitter<'a> {
             }
         }
         // Each line weighs as often as it runs.
+        let has_redirects = !self.redirects.is_empty();
         let runs = self.solved();
+        debug_assert!(self.hands_out_its_runs());
+        debug_assert!(has_redirects || self.copies_share_the_headers_runs(&runs));
         for b in order {
             let label = self.block_labels[b.index()];
             self.weights.set(label, runs[b.index()]);
@@ -446,6 +449,32 @@ impl<'a> Emitter<'a> {
         let nodes: Vec<Node> = order.iter().map(|b| b.index()).chain(copies).collect();
         let entry = order[0].index();
         solve(&nodes, &chances, entry, runs[entry])
+    }
+
+    /// Whether the lines of each block's edges run, all told, no more often than
+    /// the block: a jump straight to a block's label has no lines of its own.
+    fn hands_out_its_runs(&self) -> bool {
+        let mut handed: IndexMap<Node, f64> = IndexMap::new();
+        for (_, (node, factor)) in &self.pending {
+            *handed.entry(*node).or_default() += factor;
+        }
+        handed.values().all(|total| *total <= 1.0 + 1e-9)
+    }
+
+    /// Whether each loop header and its copies at the bottom run, all told, as
+    /// often as the header did before it was copied (G4).
+    fn copies_share_the_headers_runs(&self, runs: &[f64]) -> bool {
+        let first = self.function.chances.len();
+        self.copies.iter().all(|of| {
+            let header = of.header.index();
+            let copies = self.copies.iter().enumerate();
+            let mine = copies.filter(|(_, copy)| copy.header == of.header);
+            let total = runs[header] + sum(mine.map(|(k, _)| runs[first + k]));
+            let before = self.function.runs[header];
+            // `solve` cuts a loop that never leaves off at each of its edges.
+            let is_endless = before >= 0.5 / (1.0 - MAX_CYCLIC);
+            is_endless || (total - before).abs() <= 1e-6 * before.max(1.0)
+        })
     }
 
     /// The code after every function that jumps reach: tables, then `stop`.
