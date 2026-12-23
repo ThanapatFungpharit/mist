@@ -296,7 +296,7 @@ fn selected(
         let (a, b) = (far.value(*x), near.value(*x));
         // Where both ways give a variable the same value, it is a `set`, which
         // the cleanup can then copy through.
-        Line::rewritten(if a == b {
+        Line::plain(if a == b {
             vec!["set".into(), *x, a]
         } else {
             let cmp = test.cmp.text().into();

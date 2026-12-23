@@ -57,7 +57,7 @@ fn text_bounds(view: &View) -> Vec<Option<usize>> {
 }
 
 fn print(text: &str) -> Line {
-    Line::rewritten(vec!["print".into(), Name::new(quoted(text))])
+    Line::plain(vec!["print".into(), Name::new(quoted(text))])
 }
 
 /// Merges the prints of a straight run of lines. Adjacent constants always
@@ -132,7 +132,7 @@ fn merge_with_format(view: &mut View, group: &[usize], texts: &[Option<String>])
             view.remove(*g);
         } else {
             let value = view.line(*g).uses[0];
-            view.edit(*g, Line::rewritten(vec!["format".into(), value]));
+            view.edit(*g, Line::plain(vec!["format".into(), value]));
         }
     }
     if texts[0].is_some() {
@@ -161,10 +161,7 @@ pub fn merge_waits(view: &mut View) -> bool {
             && !view.is_leader(n)
             && let Some(total) = number(a.max(0.0) + b.max(0.0))
         {
-            view.edit(
-                n - 1,
-                Line::rewritten(vec!["wait".into(), Name::new(total)]),
-            );
+            view.edit(n - 1, Line::plain(vec!["wait".into(), Name::new(total)]));
             view.remove(n);
             n += 1;
             changed = true;
