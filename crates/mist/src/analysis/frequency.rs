@@ -305,7 +305,8 @@ fn solve_cycle(
 /// control goes by `chances`, exactly: each node runs as often as the flow
 /// into it. The graph may be any shape (code generation redirects edges, G11):
 /// its strongly connected components are solved in turn, each by elimination. A
-/// component that never leaves runs as a loop at `MAX_CYCLIC` does.
+/// component that never leaves runs as a loop at `MAX_CYCLIC` does: the edges back
+/// to where it is entered lose that share, so its length doesn't matter.
 ///
 /// Nodes are numbers below `chances.len()`; the result is by node, 0 for one
 /// not in `order`.
@@ -351,9 +352,12 @@ pub fn solve(order: &[usize], chances: &[Vec<(usize, f64)>], entry: usize, runs:
         let is_cycle = nodes.len() > 1 || inner[0].iter().any(|(_, p)| *p != 0.0);
         let solved = if is_cycle {
             if leaves <= 1e-12 {
-                // It never leaves: as a loop at the cap.
-                for (_, p) in inner.iter_mut().flatten() {
-                    *p *= MAX_CYCLIC;
+                // It never leaves: as a loop at the cap. All its nodes reach the
+                // ones it is entered at, so every round loses its share there.
+                for (to, p) in inner.iter_mut().flatten() {
+                    if outside[*to] > 0.0 {
+                        *p *= MAX_CYCLIC;
+                    }
                 }
             }
             solve_linear(&inner, &outside)
@@ -552,6 +556,21 @@ mod tests {
                 })
                 .collect();
             assert_eq!(solve_linear(&sparse, &outside), dense(&inner, &outside));
+        }
+    }
+
+    /// A loop that never leaves runs 10,000 times, however long its body is.
+    #[test]
+    fn an_endless_loop_runs_as_often_whatever_its_length() {
+        for size in [2, 3, 50, 400] {
+            let next = |n| if n + 1 == size { 1 } else { n + 1 };
+            let chances: Vec<Vec<(usize, f64)>> = (0..size).map(|n| vec![(next(n), 1.0)]).collect();
+            let order: Vec<usize> = (0..size).collect();
+            let runs = solve(&order, &chances, 0, 1.0);
+            assert!((runs[0] - 1.0).abs() < 1e-9);
+            for (n, runs) in runs.iter().enumerate().skip(1) {
+                assert!((runs - 10_000.0).abs() < 1e-3, "{size}, node {n}: {runs}");
+            }
         }
     }
 
