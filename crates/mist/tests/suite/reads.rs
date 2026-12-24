@@ -63,19 +63,19 @@ fn loops() -> Vec<(&'static str, String, Option<&'static str>)> {
     let at = |k: i64, size: i64| usize::try_from(k % size).unwrap();
     vec![
         (
-            "let a = [3, 1, 4, 1, 5, 9, 2, 6]; let mut s = 0; \
+            "let a = [3, 1, 4, 1, 5, 9, 2, 6]; let mut s = @links - 1; \
              for k in 0..500 do { s = s * 3 % 997 + a[(k * 3) % 8]; } print(s);",
             mixed(500, &|k| f64::from(weights[at(k * 3, 8)])),
             Some(READ),
         ),
         (
-            "let a = [0.5, 1.5, -2, 3, 4.5, 0, 1, 2]; let mut s = 0; \
+            "let a = [0.5, 1.5, -2, 3, 4.5, 0, 1, 2]; let mut s = @links - 1; \
              for k in 0..500 do { s = s * 3 % 997 + a[(k * 3) % 8]; } print(s);",
             mixed(500, &|k| halves[at(k * 3, 8)]),
             None,
         ),
         (
-            "let a = [true, false, false, true, true]; let mut s = 0; \
+            "let a = [true, false, false, true, true]; let mut s = @links - 1; \
              for k in 0..500 do { if a[(k * 3) % 5] then { s += k; } else { s -= 1; } } \
              print(s);",
             sum(500, |s, k| {
@@ -88,13 +88,15 @@ fn loops() -> Vec<(&'static str, String, Option<&'static str>)> {
             None,
         ),
         (
-            "let a = [[1, 2, 3], [40, 50, 60]]; let mut s = 0; \
-             for k in 0..300 do { s = s * 3 % 997 + a[k % 2][(k * 2) % 3]; } print(s);",
-            mixed(300, &|k| f64::from(grid[at(k, 2)][at(k * 2, 3)])),
+            "let a = [[1, 2, 3], [40, 50, 60]]; let mut s = @links - 1; \
+             for k in 0..300 do { s = s * 3 % 997 + a[k % 2][s % 3]; } print(s);",
+            sum(300, |s, k| {
+                s * 3.0 % 997.0 + f64::from(grid[at(k, 2)][(s % 3.0) as usize])
+            }),
             Some(READ),
         ),
         (
-            "let mut s = 0; for k in 0..500 do { let q = (k * 13) % 40 - 20; \
+            "let mut s = @links - 1; for k in 0..500 do { let q = (k * 13) % 40 - 20; \
              s = s * 3 % 997; \
              match q { -3 => { s += 1; }, -2 => { s += 20; }, -1 => { s += 300; }, \
              0 => { s += 4; }, 1 => { s += 50; }, _ => { s += 6; }, } } print(s);",
@@ -102,7 +104,7 @@ fn loops() -> Vec<(&'static str, String, Option<&'static str>)> {
             None,
         ),
         (
-            "let mut s = 0; for k in 0..500 do { let h = (k * 37) % 100 + 0.5; \
+            "let mut s = @links - 1; for k in 0..500 do { let h = (k * 37) % 100 + 0.5; \
              s = s * 3 % 997; \
              if h < 10 then { s += 1; } else if h < 25 then { s += 2; } \
              else if h < 50 then { s += 3; } else { s += 4; } } print(s);",
@@ -110,13 +112,14 @@ fn loops() -> Vec<(&'static str, String, Option<&'static str>)> {
             Some(DISPATCH),
         ),
         (
-            "let mut a = [0, 0, 0, 0, 0]; for k in 0..500 do { a[(k * k) % 5] += k; } \
+            "let z = @links - 1; let mut a = [0, 0, 0, 0, 0]; \
+             for k in 0..500 do { a[(k * k + z) % 5] += k; } \
              for i in 0..5 do { print(a[i]); print(\" \"); }",
             (0..5).map(|i| format!("{} ", counted(i))).collect(),
             Some(DISPATCH),
         ),
         (
-            "let mut s = 0; for k in 0..500 do { let b = (k * 7) % 16; \
+            "let mut s = @links - 1; for k in 0..500 do { let b = (k * 7) % 16; \
              s = s * 3 % 997 + (b * b + 3) % 11; } print(s);",
             mixed(500, &|k| (((k * 7 % 16).pow(2) + 3) % 11) as f64),
             Some(READ),

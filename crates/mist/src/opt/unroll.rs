@@ -2,11 +2,14 @@
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use super::sccp::lap;
 use crate::analysis::dominators::{Dominators, Loop, loops};
+use crate::analysis::fold::is_constant;
 use crate::analysis::trips::trip_count;
 use crate::ir::*;
 
-fn size(f: &Function, l: &Loop) -> usize {
+/// The IR instructions of a loop, each block's terminator among them.
+pub(super) fn size(f: &Function, l: &Loop) -> usize {
     l.blocks().map(|b| f[b].instrs.len() + 1).sum()
 }
 
@@ -51,16 +54,18 @@ pub fn unroll(f: &mut Function, budget: usize) -> usize {
 
 /// Copies of a loop, each going on to the next, and the last to the loop
 /// itself.
-struct Copies {
+pub(super) struct Copies {
     /// The loop's own blocks, in the function's order.
-    originals: Vec<BlockId>,
+    pub originals: Vec<BlockId>,
     /// The first copy's header.
-    header: BlockId,
-    blocks: Vec<BlockId>,
+    pub header: BlockId,
+    /// Every copy's blocks, a copy after the other, each in the order of
+    /// `originals`.
+    pub blocks: Vec<BlockId>,
 }
 
 impl Copies {
-    fn new(f: &mut Function, l: &Loop, n: usize) -> Copies {
+    pub fn new(f: &mut Function, l: &Loop, n: usize) -> Copies {
         let originals: Vec<BlockId> = f.order.iter().copied().filter(|b| l.contains(*b)).collect();
         let copies: Vec<Vec<BlockId>> = (0..n).map(|_| f.clone_blocks(&originals)).collect();
         let header = originals.iter().position(|b| *b == l.header);
@@ -152,7 +157,7 @@ impl Closing<'_> {
 /// loop can each pass their own. Where ways out of the loop join again, as
 /// after a `break` that does something first, the joining block gets a
 /// parameter too. `f` has no unreachable blocks.
-fn close(f: &mut Function, l: &Loop, dom: &Dominators) {
+pub(super) fn close(f: &mut Function, l: &Loop, dom: &Dominators) {
     let mut is_inside = vec![false; f.value_count()];
     for b in l.blocks() {
         let block = &f[b];
@@ -219,13 +224,15 @@ fn for_each_use(block: &Block, mut f: impl FnMut(Operand)) {
     block.terminator.for_each_use(f);
 }
 
-/// The most IR instructions repeating one loop's body may add.
+/// The most IR instructions repeating one loop's body may add, to copy nothing
+/// and to make constants of values that cycle.
 const MAX_SHIFT: usize = 64;
+const MAX_CYCLED: usize = 200;
 
 /// After how many passes each value the loop hands from one of its variables to
 /// another is back where it started: 2 for `a, b = b, a % b`, 3 for
 /// `a, b, c = b, c, a + b + c`, and 1 when none is handed on.
-fn period(f: &Function, l: &Loop) -> usize {
+pub(super) fn period(f: &Function, l: &Loop) -> usize {
     let params = &f[l.header].params;
     let edges: Vec<&Edge> = (l.latches.iter())
         .flat_map(|p| f[*p].terminator.edges())
@@ -262,7 +269,7 @@ fn period(f: &Function, l: &Loop) -> usize {
     period
 }
 
-fn least_common_multiple(a: usize, b: usize) -> usize {
+pub(super) fn least_common_multiple(a: usize, b: usize) -> usize {
     let (mut x, mut y) = (a, b);
     while y != 0 {
         (x, y) = (y, x % y);
@@ -270,11 +277,67 @@ fn least_common_multiple(a: usize, b: usize) -> usize {
     (a / x).saturating_mul(b)
 }
 
+/// The most laps after which values are looked for to be back where they were.
+const MAX_CYCLE: usize = 16;
+
+/// How a loop's values repeat from lap to lap.
+pub(super) struct Cycle {
+    /// The laps after which they are back where they started.
+    pub laps: usize,
+    /// The operations and tests settled on each lap, on average, once the body is
+    /// written that many times.
+    pub saved: f64,
+}
+
+/// The cycle of the header's parameters that start as constants and come back to
+/// them, as `up = not up` does after two laps and `k = (k + 1) % 3` after three.
+pub(super) fn cycle(f: &Function, l: &Loop, entry: (BlockId, usize)) -> Option<Cycle> {
+    let start = f.edge(entry).args.iter();
+    let mut state: Vec<Option<Operand>> = start.map(|x| is_constant(*x).then_some(*x)).collect();
+    // Without those found not to come back, the others may not either.
+    'simulated: while state.iter().any(Option::is_some) {
+        let mut seen = vec![state.clone()];
+        let mut settled = 0;
+        for laps in 1..=MAX_CYCLE {
+            let mut lap = lap(f, l, &seen[laps - 1]);
+            settled += lap.settled;
+            let mut is_lost = false;
+            for (known, next) in state.iter_mut().zip(&mut lap.next) {
+                if known.is_none() {
+                    *next = None;
+                } else if next.is_none() {
+                    *known = None;
+                    is_lost = true;
+                }
+            }
+            if is_lost {
+                continue 'simulated;
+            }
+            if lap.next == state {
+                let saved = settled as f64 / laps as f64;
+                return (laps > 1 && settled > 0).then_some(Cycle { laps, saved });
+            }
+            seen.push(lap.next);
+        }
+        let before = state.clone();
+        for (k, known) in state.iter_mut().enumerate() {
+            if !seen[1..].iter().any(|then| then[k] == *known) {
+                *known = None;
+            }
+        }
+        if state == before {
+            return None;
+        }
+    }
+    None
+}
+
 /// Repeats the body of each innermost loop that hands values from one variable
 /// to another, so that no pass has to copy them: in the copies, the variables
-/// trade places instead (O19). Returns the IR instructions added. `f` has no
-/// unreachable blocks.
-pub fn repeat_shifting(f: &mut Function, budget: usize) -> usize {
+/// trade places instead (O19). With `cycles`, also of those whose values come back
+/// to where they were, which are then constants in each copy (O21). Returns the IR
+/// instructions added. `f` has no unreachable blocks.
+pub fn repeat_shifting(f: &mut Function, budget: usize, cycles: bool) -> usize {
     let mut total = 0;
     let mut dom = Dominators::new(f);
     let found = loops(f, &dom);
@@ -282,11 +345,24 @@ pub fn repeat_shifting(f: &mut Function, budget: usize) -> usize {
         if (found.iter()).any(|other| other.header != l.header && l.contains(other.header)) {
             continue;
         }
-        let n = period(f, l) - 1;
-        let cost = n.saturating_mul(size(f, l));
-        if n == 0 || cost > MAX_SHIFT.min(budget.saturating_sub(total)) {
+        let size = size(f, l);
+        let room = budget.saturating_sub(total);
+        let fits = |n: usize, most: usize| (n - 1).saturating_mul(size) <= most.min(room);
+        let shift = Some(period(f, l)).filter(|n| fits(*n, MAX_SHIFT));
+        let entry = l.entry(f, &dom).filter(|_| cycles && fits(2, MAX_CYCLED));
+        let cycle = entry.and_then(|entry| cycle(f, l, entry));
+        let cycle = cycle.map(|c| c.laps).filter(|n| fits(*n, MAX_CYCLED));
+        let n = match (shift.unwrap_or(1), cycle) {
+            (a, None) => a,
+            (a, Some(b)) => Some(least_common_multiple(a, b))
+                .filter(|n| fits(*n, MAX_CYCLED))
+                .unwrap_or(b),
+        };
+        if n == 1 {
             continue;
         }
+        let n = n - 1;
+        let cost = n * size;
         if total > 0 {
             // The loops before this one changed the blocks around it; its own
             // are the same.

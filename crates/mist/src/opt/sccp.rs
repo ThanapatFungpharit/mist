@@ -7,6 +7,7 @@
 //! Branches whose condition folds become jumps.
 
 use super::Context;
+use crate::analysis::dominators::Loop;
 use crate::analysis::fold::{bool_of, fold, is_constant, number_of};
 use crate::ir::*;
 use crate::mlog::OpKind;
@@ -32,6 +33,10 @@ impl Lattice {
 
 struct Propagation<'a> {
     f: &'a Function,
+    /// The loop it stays in, for one lap.
+    within: Option<&'a Loop>,
+    /// What that lap passes back to the header.
+    passed: Vec<Lattice>,
     values: Vec<Lattice>,
     is_reached: Vec<bool>,
     /// Whether each edge of each block can be taken.
@@ -42,6 +47,8 @@ struct Propagation<'a> {
 pub fn sccp(f: &mut Function, _: &Context) -> bool {
     let mut found = Propagation {
         f,
+        within: None,
+        passed: Vec::new(),
         values: vec![Unknown; f.value_count()],
         is_reached: vec![false; f.block_count()],
         is_taken: vec![[false; 2]; f.block_count()],
@@ -100,6 +107,53 @@ pub fn sccp(f: &mut Function, _: &Context) -> bool {
     f.reorder() || changed
 }
 
+/// What one lap of a loop does with what its header's parameters hold.
+pub(super) struct Lap {
+    /// What it passes back to each, where that is constant.
+    pub next: Vec<Option<Operand>>,
+    /// The operations and tests it settles.
+    pub settled: usize,
+}
+
+/// One lap of `l` whose header's parameters hold `state`: a constant, or anything.
+pub(super) fn lap(f: &Function, l: &Loop, state: &[Option<Operand>]) -> Lap {
+    let mut found = Propagation {
+        f,
+        within: Some(l),
+        passed: vec![Unknown; state.len()],
+        values: vec![Varying; f.value_count()],
+        is_reached: vec![false; f.block_count()],
+        is_taken: vec![[false; 2]; f.block_count()],
+    };
+    for b in l.blocks() {
+        let defined = f[b].instrs.iter().flat_map(Instr::defs);
+        for v in f[b].params.iter().copied().chain(defined) {
+            found.values[v.index()] = Unknown;
+        }
+    }
+    for (p, x) in f[l.header].params.iter().zip(state) {
+        found.values[p.index()] = x.map_or(Varying, Constant);
+    }
+    found.is_reached[l.header.index()] = true;
+    found.settle();
+    let is_constant = |x: Lattice| matches!(x, Constant(_));
+    let blocks = l.blocks().filter(|b| found.is_reached[b.index()]);
+    let settled = blocks.map(|b| {
+        let ops = f[b].instrs.iter().flat_map(Instr::defs);
+        let is_branch = matches!(f[b].terminator, Terminator::Branch { .. });
+        ops.filter(|v| is_constant(found.values[v.index()])).count()
+            + usize::from(is_branch && found.is_taken[b.index()] != [true, true])
+    });
+    let settled = settled.sum();
+    let next = found.passed.iter().map(|x| match x {
+        Constant(x) => Some(*x),
+        Unknown | Varying => None,
+    });
+    Lap {
+        next: next.collect(),
+        settled,
+    }
+}
 impl Propagation<'_> {
     fn run(&mut self) {
         let f = self.f;
@@ -107,10 +161,14 @@ impl Propagation<'_> {
         for p in f.scalar_params() {
             self.values[p.index()] = Varying;
         }
+        self.settle();
+    }
+
+    fn settle(&mut self) {
         let mut changed = true;
         while changed {
             changed = false;
-            for (b, block) in f.each_block() {
+            for (b, block) in self.f.each_block() {
                 if self.is_reached[b.index()] {
                     changed |= self.visit(b, block);
                 }
@@ -143,6 +201,18 @@ impl Propagation<'_> {
         let live = self.live_edges(&block.terminator);
         for (n, e) in block.terminator.edges().enumerate() {
             if !live[n] {
+                continue;
+            }
+            if let Some(l) = self.within
+                && (e.target == l.header || !l.contains(e.target))
+            {
+                changed |= !std::mem::replace(&mut self.is_taken[b.index()][n], true);
+                if e.target == l.header {
+                    for (k, a) in e.args.iter().enumerate() {
+                        let met = self.passed[k].meet(self.get(*a));
+                        changed |= std::mem::replace(&mut self.passed[k], met) != met;
+                    }
+                }
                 continue;
             }
             if !std::mem::replace(&mut self.is_taken[b.index()][n], true) {

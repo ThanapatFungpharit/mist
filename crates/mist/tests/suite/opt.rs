@@ -976,7 +976,7 @@ fn a_shifting_loop_is_repeated() {
         let mut program = optimized(&format!("let n = floor(rand(1)) + 1; {source}"));
         assert_eq!(run(&program).printed.concat(), *printed, "{source}");
         assert!(
-            mist::opt::repeat_shifting(&mut program.main, 400) > 0,
+            mist::opt::repeat_shifting(&mut program.main, 400, false) > 0,
             "{source}"
         );
         verify(&program).unwrap();
@@ -998,7 +998,7 @@ fn copying_loops_and_joins_keeps_behavior() {
             for f in program.each_function_mut() {
                 added[0] += unroll(f, budget);
                 added[1] += duplicate_joins(f, budget);
-                repeat_shifting(f, budget);
+                repeat_shifting(f, budget, true);
             }
             verify(&program).unwrap_or_else(|e| panic!("{source}: {e}"));
             assert_eq!(run(&program), before, "{source}");

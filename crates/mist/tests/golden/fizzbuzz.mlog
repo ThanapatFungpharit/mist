@@ -1,13 +1,15 @@
-60 of 1000 instructions
+785 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     60    1618.3  (entry)
+    785    1037.0  (entry)
 op mul _v0 @links 20
-set _v1 1
-set _v2 0
+op sub _v1 _v0 9
+set _v2 1
 set _v3 0
 set _v4 0
 set _v5 0
-jump 14 lessThan 1 _v0
+set _v6 0
+jump 63 lessThan 1 _v1
+jump 16 lessThan 1 _v0
 print "{0} {0} {0} {0}"
 format 0
 format 0
@@ -15,49 +17,772 @@ format 0
 format 0
 printflush message1
 end
-op mod _v6 _v1 3
-op mod _v7 _v1 5
-jump 40 equal _v6 0
-jump 30 equal _v7 0
-op mod _v6 _v1 7
-jump 30 equal _v6 0
-op add _v5 _v5 1
-op add _v1 _v1 1
-jump 14 lessThan _v1 _v0
+op mod _v1 _v2 3
+op mod _v7 _v2 5
+jump 42 equal _v1 0
+jump 32 equal _v7 0
+op mod _v1 _v2 7
+jump 32 equal _v1 0
+op add _v6 _v6 1
+op add _v2 _v2 1
+jump 16 lessThan _v2 _v0
 print "{0} {0} {0} {0}"
-format _v2
 format _v3
 format _v4
 format _v5
+format _v6
+printflush message1
+end
+op add _v5 _v5 1
+op add _v2 _v2 1
+jump 16 lessThan _v2 _v0
+print "{0} {0} {0} {0}"
+format _v3
+format _v4
+format _v5
+format _v6
+printflush message1
+end
+jump 53 equal _v7 0
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 16 lessThan _v2 _v0
+print "{0} {0} {0} {0}"
+format _v3
+format _v4
+format _v5
+format _v6
+printflush message1
+end
+op add _v3 _v3 1
+op add _v2 _v2 1
+jump 16 lessThan _v2 _v0
+print "{0} {0} {0} {0}"
+format _v3
+format _v4
+format _v5
+format _v6
+printflush message1
+end
+op mod _v7 _v2 3
+jump 189 equal _v7 0
+op mod _v7 _v2 7
+jump 128 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 1
+op mod _v8 _v7 3
+jump 305 equal _v8 0
+op mod _v7 _v7 7
+jump 250 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 2
+op mod _v8 _v7 3
+jump 409 equal _v8 0
+op mod _v7 _v7 7
+jump 360 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 3
+op mod _v8 _v7 3
+jump 501 equal _v8 0
+op mod _v7 _v7 7
+jump 458 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 4
+op mod _v7 _v7 3
+jump 544 equal _v7 0
+op add _v5 _v5 1
+op add _v7 _v2 5
+op mod _v8 _v7 3
+jump 616 equal _v8 0
+op mod _v7 _v7 7
+jump 583 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 6
+op mod _v8 _v7 3
+jump 676 equal _v8 0
+op mod _v7 _v7 7
+jump 649 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 7
+op mod _v8 _v7 3
+jump 724 equal _v8 0
+op mod _v7 _v7 7
+jump 703 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 8
+op mod _v8 _v7 3
+jump 760 equal _v8 0
+op mod _v7 _v7 7
+jump 745 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 9
+op mod _v7 _v7 3
+jump 775 equal _v7 0
+op add _v5 _v5 1
+op add _v2 _v2 10
+jump 63 lessThan _v2 _v1
+jump 16 lessThan _v2 _v0
+print "{0} {0} {0} {0}"
+format _v3
+format _v4
+format _v5
+format _v6
+printflush message1
+end
+op add _v5 _v5 1
+op add _v7 _v2 1
+op mod _v8 _v7 3
+jump 305 equal _v8 0
+op mod _v7 _v7 7
+jump 250 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 2
+op mod _v8 _v7 3
+jump 409 equal _v8 0
+op mod _v7 _v7 7
+jump 360 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 3
+op mod _v8 _v7 3
+jump 501 equal _v8 0
+op mod _v7 _v7 7
+jump 458 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 4
+op mod _v7 _v7 3
+jump 544 equal _v7 0
+op add _v5 _v5 1
+op add _v7 _v2 5
+op mod _v8 _v7 3
+jump 616 equal _v8 0
+op mod _v7 _v7 7
+jump 583 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 6
+op mod _v8 _v7 3
+jump 676 equal _v8 0
+op mod _v7 _v7 7
+jump 649 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 7
+op mod _v8 _v7 3
+jump 724 equal _v8 0
+op mod _v7 _v7 7
+jump 703 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 8
+op mod _v8 _v7 3
+jump 760 equal _v8 0
+op mod _v7 _v7 7
+jump 745 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 9
+op mod _v7 _v7 3
+jump 775 equal _v7 0
+op add _v5 _v5 1
+op add _v2 _v2 10
+jump 63 lessThan _v2 _v1
+jump 16 lessThan _v2 _v0
+print "{0} {0} {0} {0}"
+format _v3
+format _v4
+format _v5
+format _v6
 printflush message1
 end
 op add _v4 _v4 1
-op add _v1 _v1 1
-jump 14 lessThan _v1 _v0
+op add _v7 _v2 1
+op mod _v8 _v7 3
+jump 305 equal _v8 0
+op mod _v7 _v7 7
+jump 250 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 2
+op mod _v8 _v7 3
+jump 409 equal _v8 0
+op mod _v7 _v7 7
+jump 360 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 3
+op mod _v8 _v7 3
+jump 501 equal _v8 0
+op mod _v7 _v7 7
+jump 458 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 4
+op mod _v7 _v7 3
+jump 544 equal _v7 0
+op add _v5 _v5 1
+op add _v7 _v2 5
+op mod _v8 _v7 3
+jump 616 equal _v8 0
+op mod _v7 _v7 7
+jump 583 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 6
+op mod _v8 _v7 3
+jump 676 equal _v8 0
+op mod _v7 _v7 7
+jump 649 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 7
+op mod _v8 _v7 3
+jump 724 equal _v8 0
+op mod _v7 _v7 7
+jump 703 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 8
+op mod _v8 _v7 3
+jump 760 equal _v8 0
+op mod _v7 _v7 7
+jump 745 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 9
+op mod _v7 _v7 3
+jump 775 equal _v7 0
+op add _v5 _v5 1
+op add _v2 _v2 10
+jump 63 lessThan _v2 _v1
+jump 16 lessThan _v2 _v0
 print "{0} {0} {0} {0}"
-format _v2
 format _v3
 format _v4
 format _v5
+format _v6
 printflush message1
 end
-jump 51 equal _v7 0
+op add _v5 _v5 1
+op add _v7 _v2 2
+op mod _v8 _v7 3
+jump 409 equal _v8 0
+op mod _v7 _v7 7
+jump 360 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 3
+op mod _v8 _v7 3
+jump 501 equal _v8 0
+op mod _v7 _v7 7
+jump 458 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 4
+op mod _v7 _v7 3
+jump 544 equal _v7 0
+op add _v5 _v5 1
+op add _v7 _v2 5
+op mod _v8 _v7 3
+jump 616 equal _v8 0
+op mod _v7 _v7 7
+jump 583 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 6
+op mod _v8 _v7 3
+jump 676 equal _v8 0
+op mod _v7 _v7 7
+jump 649 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 7
+op mod _v8 _v7 3
+jump 724 equal _v8 0
+op mod _v7 _v7 7
+jump 703 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 8
+op mod _v8 _v7 3
+jump 760 equal _v8 0
+op mod _v7 _v7 7
+jump 745 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 9
+op mod _v7 _v7 3
+jump 775 equal _v7 0
+op add _v5 _v5 1
+op add _v2 _v2 10
+jump 63 lessThan _v2 _v1
+jump 16 lessThan _v2 _v0
+print "{0} {0} {0} {0}"
+format _v3
+format _v4
+format _v5
+format _v6
+printflush message1
+end
+op add _v4 _v4 1
+op add _v7 _v2 2
+op mod _v8 _v7 3
+jump 409 equal _v8 0
+op mod _v7 _v7 7
+jump 360 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 3
+op mod _v8 _v7 3
+jump 501 equal _v8 0
+op mod _v7 _v7 7
+jump 458 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 4
+op mod _v7 _v7 3
+jump 544 equal _v7 0
+op add _v5 _v5 1
+op add _v7 _v2 5
+op mod _v8 _v7 3
+jump 616 equal _v8 0
+op mod _v7 _v7 7
+jump 583 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 6
+op mod _v8 _v7 3
+jump 676 equal _v8 0
+op mod _v7 _v7 7
+jump 649 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 7
+op mod _v8 _v7 3
+jump 724 equal _v8 0
+op mod _v7 _v7 7
+jump 703 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 8
+op mod _v8 _v7 3
+jump 760 equal _v8 0
+op mod _v7 _v7 7
+jump 745 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 9
+op mod _v7 _v7 3
+jump 775 equal _v7 0
+op add _v5 _v5 1
+op add _v2 _v2 10
+jump 63 lessThan _v2 _v1
+jump 16 lessThan _v2 _v0
+print "{0} {0} {0} {0}"
+format _v3
+format _v4
+format _v5
+format _v6
+printflush message1
+end
+op add _v5 _v5 1
+op add _v7 _v2 3
+op mod _v8 _v7 3
+jump 501 equal _v8 0
+op mod _v7 _v7 7
+jump 458 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 4
+op mod _v7 _v7 3
+jump 544 equal _v7 0
+op add _v5 _v5 1
+op add _v7 _v2 5
+op mod _v8 _v7 3
+jump 616 equal _v8 0
+op mod _v7 _v7 7
+jump 583 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 6
+op mod _v8 _v7 3
+jump 676 equal _v8 0
+op mod _v7 _v7 7
+jump 649 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 7
+op mod _v8 _v7 3
+jump 724 equal _v8 0
+op mod _v7 _v7 7
+jump 703 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 8
+op mod _v8 _v7 3
+jump 760 equal _v8 0
+op mod _v7 _v7 7
+jump 745 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 9
+op mod _v7 _v7 3
+jump 775 equal _v7 0
+op add _v5 _v5 1
+op add _v2 _v2 10
+jump 63 lessThan _v2 _v1
+jump 16 lessThan _v2 _v0
+print "{0} {0} {0} {0}"
+format _v3
+format _v4
+format _v5
+format _v6
+printflush message1
+end
+op add _v4 _v4 1
+op add _v7 _v2 3
+op mod _v8 _v7 3
+jump 501 equal _v8 0
+op mod _v7 _v7 7
+jump 458 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 4
+op mod _v7 _v7 3
+jump 544 equal _v7 0
+op add _v5 _v5 1
+op add _v7 _v2 5
+op mod _v8 _v7 3
+jump 616 equal _v8 0
+op mod _v7 _v7 7
+jump 583 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 6
+op mod _v8 _v7 3
+jump 676 equal _v8 0
+op mod _v7 _v7 7
+jump 649 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 7
+op mod _v8 _v7 3
+jump 724 equal _v8 0
+op mod _v7 _v7 7
+jump 703 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 8
+op mod _v8 _v7 3
+jump 760 equal _v8 0
+op mod _v7 _v7 7
+jump 745 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 9
+op mod _v7 _v7 3
+jump 775 equal _v7 0
+op add _v5 _v5 1
+op add _v2 _v2 10
+jump 63 lessThan _v2 _v1
+jump 16 lessThan _v2 _v0
+print "{0} {0} {0} {0}"
+format _v3
+format _v4
+format _v5
+format _v6
+printflush message1
+end
+op add _v5 _v5 1
+op add _v7 _v2 4
+op mod _v7 _v7 3
+jump 544 equal _v7 0
+op add _v5 _v5 1
+op add _v7 _v2 5
+op mod _v8 _v7 3
+jump 616 equal _v8 0
+op mod _v7 _v7 7
+jump 583 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 6
+op mod _v8 _v7 3
+jump 676 equal _v8 0
+op mod _v7 _v7 7
+jump 649 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 7
+op mod _v8 _v7 3
+jump 724 equal _v8 0
+op mod _v7 _v7 7
+jump 703 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 8
+op mod _v8 _v7 3
+jump 760 equal _v8 0
+op mod _v7 _v7 7
+jump 745 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 9
+op mod _v7 _v7 3
+jump 775 equal _v7 0
+op add _v5 _v5 1
+op add _v2 _v2 10
+jump 63 lessThan _v2 _v1
+jump 16 lessThan _v2 _v0
+print "{0} {0} {0} {0}"
+format _v3
+format _v4
+format _v5
+format _v6
+printflush message1
+end
+op add _v4 _v4 1
+op add _v7 _v2 4
+op mod _v7 _v7 3
+jump 544 equal _v7 0
+op add _v5 _v5 1
+op add _v7 _v2 5
+op mod _v8 _v7 3
+jump 616 equal _v8 0
+op mod _v7 _v7 7
+jump 583 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 6
+op mod _v8 _v7 3
+jump 676 equal _v8 0
+op mod _v7 _v7 7
+jump 649 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 7
+op mod _v8 _v7 3
+jump 724 equal _v8 0
+op mod _v7 _v7 7
+jump 703 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 8
+op mod _v8 _v7 3
+jump 760 equal _v8 0
+op mod _v7 _v7 7
+jump 745 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 9
+op mod _v7 _v7 3
+jump 775 equal _v7 0
+op add _v5 _v5 1
+op add _v2 _v2 10
+jump 63 lessThan _v2 _v1
+jump 16 lessThan _v2 _v0
+print "{0} {0} {0} {0}"
+format _v3
+format _v4
+format _v5
+format _v6
+printflush message1
+end
 op add _v3 _v3 1
-op add _v1 _v1 1
-jump 14 lessThan _v1 _v0
+op add _v7 _v2 5
+op mod _v8 _v7 3
+jump 616 equal _v8 0
+op mod _v7 _v7 7
+jump 583 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 6
+op mod _v8 _v7 3
+jump 676 equal _v8 0
+op mod _v7 _v7 7
+jump 649 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 7
+op mod _v8 _v7 3
+jump 724 equal _v8 0
+op mod _v7 _v7 7
+jump 703 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 8
+op mod _v8 _v7 3
+jump 760 equal _v8 0
+op mod _v7 _v7 7
+jump 745 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 9
+op mod _v7 _v7 3
+jump 775 equal _v7 0
+op add _v5 _v5 1
+op add _v2 _v2 10
+jump 63 lessThan _v2 _v1
+jump 16 lessThan _v2 _v0
 print "{0} {0} {0} {0}"
-format _v2
 format _v3
 format _v4
 format _v5
+format _v6
 printflush message1
 end
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 lessThan _v1 _v0
+op add _v5 _v5 1
+op add _v7 _v2 6
+op mod _v8 _v7 3
+jump 676 equal _v8 0
+op mod _v7 _v7 7
+jump 649 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 7
+op mod _v8 _v7 3
+jump 724 equal _v8 0
+op mod _v7 _v7 7
+jump 703 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 8
+op mod _v8 _v7 3
+jump 760 equal _v8 0
+op mod _v7 _v7 7
+jump 745 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 9
+op mod _v7 _v7 3
+jump 775 equal _v7 0
+op add _v5 _v5 1
+op add _v2 _v2 10
+jump 63 lessThan _v2 _v1
+jump 16 lessThan _v2 _v0
 print "{0} {0} {0} {0}"
-format _v2
 format _v3
 format _v4
 format _v5
+format _v6
+printflush message1
+end
+op add _v4 _v4 1
+op add _v7 _v2 6
+op mod _v8 _v7 3
+jump 676 equal _v8 0
+op mod _v7 _v7 7
+jump 649 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 7
+op mod _v8 _v7 3
+jump 724 equal _v8 0
+op mod _v7 _v7 7
+jump 703 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 8
+op mod _v8 _v7 3
+jump 760 equal _v8 0
+op mod _v7 _v7 7
+jump 745 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 9
+op mod _v7 _v7 3
+jump 775 equal _v7 0
+op add _v5 _v5 1
+op add _v2 _v2 10
+jump 63 lessThan _v2 _v1
+jump 16 lessThan _v2 _v0
+print "{0} {0} {0} {0}"
+format _v3
+format _v4
+format _v5
+format _v6
+printflush message1
+end
+op add _v5 _v5 1
+op add _v7 _v2 7
+op mod _v8 _v7 3
+jump 724 equal _v8 0
+op mod _v7 _v7 7
+jump 703 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 8
+op mod _v8 _v7 3
+jump 760 equal _v8 0
+op mod _v7 _v7 7
+jump 745 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 9
+op mod _v7 _v7 3
+jump 775 equal _v7 0
+op add _v5 _v5 1
+op add _v2 _v2 10
+jump 63 lessThan _v2 _v1
+jump 16 lessThan _v2 _v0
+print "{0} {0} {0} {0}"
+format _v3
+format _v4
+format _v5
+format _v6
+printflush message1
+end
+op add _v4 _v4 1
+op add _v7 _v2 7
+op mod _v8 _v7 3
+jump 724 equal _v8 0
+op mod _v7 _v7 7
+jump 703 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 8
+op mod _v8 _v7 3
+jump 760 equal _v8 0
+op mod _v7 _v7 7
+jump 745 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 9
+op mod _v7 _v7 3
+jump 775 equal _v7 0
+op add _v5 _v5 1
+op add _v2 _v2 10
+jump 63 lessThan _v2 _v1
+jump 16 lessThan _v2 _v0
+print "{0} {0} {0} {0}"
+format _v3
+format _v4
+format _v5
+format _v6
+printflush message1
+end
+op add _v5 _v5 1
+op add _v7 _v2 8
+op mod _v8 _v7 3
+jump 760 equal _v8 0
+op mod _v7 _v7 7
+jump 745 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 9
+op mod _v7 _v7 3
+jump 775 equal _v7 0
+op add _v5 _v5 1
+op add _v2 _v2 10
+jump 63 lessThan _v2 _v1
+jump 16 lessThan _v2 _v0
+print "{0} {0} {0} {0}"
+format _v3
+format _v4
+format _v5
+format _v6
+printflush message1
+end
+op add _v4 _v4 1
+op add _v7 _v2 8
+op mod _v8 _v7 3
+jump 760 equal _v8 0
+op mod _v7 _v7 7
+jump 745 equal _v7 0
+op add _v6 _v6 1
+op add _v7 _v2 9
+op mod _v7 _v7 3
+jump 775 equal _v7 0
+op add _v5 _v5 1
+op add _v2 _v2 10
+jump 63 lessThan _v2 _v1
+jump 16 lessThan _v2 _v0
+print "{0} {0} {0} {0}"
+format _v3
+format _v4
+format _v5
+format _v6
+printflush message1
+end
+op add _v5 _v5 1
+op add _v7 _v2 9
+op mod _v7 _v7 3
+jump 775 equal _v7 0
+op add _v5 _v5 1
+op add _v2 _v2 10
+jump 63 lessThan _v2 _v1
+jump 16 lessThan _v2 _v0
+print "{0} {0} {0} {0}"
+format _v3
+format _v4
+format _v5
+format _v6
+printflush message1
+end
+op add _v4 _v4 1
+op add _v7 _v2 9
+op mod _v7 _v7 3
+jump 775 equal _v7 0
+op add _v5 _v5 1
+op add _v2 _v2 10
+jump 63 lessThan _v2 _v1
+jump 16 lessThan _v2 _v0
+print "{0} {0} {0} {0}"
+format _v3
+format _v4
+format _v5
+format _v6
+printflush message1
+end
+op add _v3 _v3 1
+op add _v2 _v2 10
+jump 63 lessThan _v2 _v1
+jump 16 lessThan _v2 _v0
+print "{0} {0} {0} {0}"
+format _v3
+format _v4
+format _v5
+format _v6
 printflush message1

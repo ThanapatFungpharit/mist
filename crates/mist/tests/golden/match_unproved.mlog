@@ -1,6 +1,6 @@
-53 of 1000 instructions
+717 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     50   18002.1  (entry)
+    714   16402.3  (entry)
       3            (declarations)
 jump 3 notEqual _decl 0
 jump 1 notEqual @blockCount 262
@@ -12,46 +12,710 @@ op floor _v1 _v1
 op mod _v1 _v1 4099
 op sub _v1 _v1 5
 op idiv _v3 _v1 300
-read @counter "1,'\u0022\u001d\u0018" _v3
+read @counter "\u0111\u00ec\u00c7\u00a2}X" _v3
 set _v2 -1
-set _v0 1
+set _v3 1
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u01c7\u01aa\u018d\u0170\u0153\u0136" _v4
+set _v2 -2
+set _v3 2
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u024d\u0238\u0223\u020e\u01f9\u01e4" _v4
+set _v2 -3
+set _v3 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+set _v2 -4
+set _v3 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+set _v2 -5
+set _v0 5
 op mul _v1 _v1 1.7
 op floor _v1 _v1
 op mod _v1 _v1 4099
 op sub _v1 _v1 5
 op idiv _v3 _v1 300
-read @counter "1,'\u0022\u001d\u0018" _v3
+read @counter "\u0111\u00ec\u00c7\u00a2}X" _v3
 op sub _v2 _v2 1
-op add _v0 _v0 1
-jump 13 lessThan _v0 2000
+op add _v3 _v0 1
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u01c7\u01aa\u018d\u0170\u0153\u0136" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 2
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u024d\u0238\u0223\u020e\u01f9\u01e4" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
 print _v2
 end
 op add _v2 _v2 9
-op add _v0 _v0 1
-jump 13 lessThan _v0 2000
+op add _v3 _v0 1
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u01c7\u01aa\u018d\u0170\u0153\u0136" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 2
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u024d\u0238\u0223\u020e\u01f9\u01e4" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
 print _v2
 end
 op sub _v2 _v2 _v0
-op add _v0 _v0 1
-jump 13 lessThan _v0 2000
+op add _v3 _v0 1
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u01c7\u01aa\u018d\u0170\u0153\u0136" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 2
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u024d\u0238\u0223\u020e\u01f9\u01e4" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
 print _v2
 end
 op add _v2 _v2 5
-op add _v0 _v0 1
-jump 13 lessThan _v0 2000
+op add _v3 _v0 1
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u01c7\u01aa\u018d\u0170\u0153\u0136" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 2
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u024d\u0238\u0223\u020e\u01f9\u01e4" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
 print _v2
 end
 op sub _v2 _v2 2
-op add _v0 _v0 1
-jump 13 lessThan _v0 2000
+op add _v3 _v0 1
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u01c7\u01aa\u018d\u0170\u0153\u0136" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 2
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u024d\u0238\u0223\u020e\u01f9\u01e4" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
 print _v2
 end
 op add _v2 _v2 _v0
-op add _v0 _v0 1
-jump 13 lessThan _v0 2000
+op add _v3 _v0 1
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u01c7\u01aa\u018d\u0170\u0153\u0136" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 2
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u024d\u0238\u0223\u020e\u01f9\u01e4" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
 print _v2
 end
 op add _v2 _v2 1
-op add _v0 _v0 1
-jump 13 lessThan _v0 2000
+op add _v3 _v0 1
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u01c7\u01aa\u018d\u0170\u0153\u0136" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 2
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u024d\u0238\u0223\u020e\u01f9\u01e4" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op add _v2 _v2 9
+op add _v3 _v0 2
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u024d\u0238\u0223\u020e\u01f9\u01e4" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op sub _v2 _v2 _v3
+op add _v3 _v0 2
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u024d\u0238\u0223\u020e\u01f9\u01e4" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op add _v2 _v2 5
+op add _v3 _v0 2
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u024d\u0238\u0223\u020e\u01f9\u01e4" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op sub _v2 _v2 2
+op add _v3 _v0 2
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u024d\u0238\u0223\u020e\u01f9\u01e4" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op add _v2 _v2 _v3
+op add _v3 _v0 2
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u024d\u0238\u0223\u020e\u01f9\u01e4" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op add _v2 _v2 1
+op add _v3 _v0 2
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u024d\u0238\u0223\u020e\u01f9\u01e4" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op add _v2 _v2 9
+op add _v3 _v0 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op sub _v2 _v2 _v3
+op add _v3 _v0 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op add _v2 _v2 5
+op add _v3 _v0 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op sub _v2 _v2 2
+op add _v3 _v0 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op add _v2 _v2 _v3
+op add _v3 _v0 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op add _v2 _v2 1
+op add _v3 _v0 3
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02a3\u0296\u0289\u027c\u026f\u0262" _v4
+op sub _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op add _v2 _v2 9
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op sub _v2 _v2 _v3
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op add _v2 _v2 5
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op sub _v2 _v2 2
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op add _v2 _v2 _v3
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op add _v2 _v2 1
+op add _v3 _v0 4
+op mul _v1 _v1 1.7
+op floor _v1 _v1
+op mod _v1 _v1 4099
+op sub _v1 _v1 5
+op idiv _v4 _v1 300
+read @counter "\u02c9\u02c4\u02bf\u02ba\u02b5\u02b0" _v4
+op sub _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op add _v2 _v2 9
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op sub _v2 _v2 _v3
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op add _v2 _v2 5
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op sub _v2 _v2 2
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op add _v2 _v2 _v3
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
+print _v2
+end
+op add _v2 _v2 1
+op add _v0 _v0 5
+jump 45 lessThan _v0 1996
 print _v2

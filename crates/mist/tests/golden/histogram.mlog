@@ -1,996 +1,564 @@
-991 of 1000 instructions
+560 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    991   10341.5  (entry)
-  content category block for keyed arrays
-  6 keyed names declared
-set graphite-press 0
-set multi-press 0
-set silicon-smelter 0
-set silicon-crucible 0
-set kiln 0
-set plastanium-compressor 0
-op add graphite-press graphite-press 0
-op add multi-press multi-press 1
-op add silicon-smelter silicon-smelter 2
-op add silicon-crucible silicon-crucible 3
-op add kiln kiln 4
-op add plastanium-compressor plastanium-compressor 5
-op add graphite-press graphite-press 6
-op add multi-press multi-press 7
-op add silicon-smelter silicon-smelter 8
-op add silicon-crucible silicon-crucible 9
-op add kiln kiln 10
-op add plastanium-compressor plastanium-compressor 11
-op add graphite-press graphite-press 12
-op add multi-press multi-press 13
-op add silicon-smelter silicon-smelter 14
-op add silicon-crucible silicon-crucible 15
-op add kiln kiln 16
-op add plastanium-compressor plastanium-compressor 17
-op add graphite-press graphite-press 18
-op add multi-press multi-press 19
-op add silicon-smelter silicon-smelter 20
-op add silicon-crucible silicon-crucible 21
-op add kiln kiln 22
-op add plastanium-compressor plastanium-compressor 23
-op add graphite-press graphite-press 24
-op add multi-press multi-press 25
-op add silicon-smelter silicon-smelter 26
-op add silicon-crucible silicon-crucible 27
-op add kiln kiln 28
-op add plastanium-compressor plastanium-compressor 29
-op add graphite-press graphite-press 30
-op add multi-press multi-press 31
-op add silicon-smelter silicon-smelter 32
-op add silicon-crucible silicon-crucible 33
-op add kiln kiln 34
-op add plastanium-compressor plastanium-compressor 35
-op add graphite-press graphite-press 36
-op add multi-press multi-press 37
-op add silicon-smelter silicon-smelter 38
-op add silicon-crucible silicon-crucible 39
-op add kiln kiln 40
-op add plastanium-compressor plastanium-compressor 41
-op add graphite-press graphite-press 42
-op add multi-press multi-press 43
-op add silicon-smelter silicon-smelter 44
-op add silicon-crucible silicon-crucible 45
-op add kiln kiln 46
-op add plastanium-compressor plastanium-compressor 47
-op add graphite-press graphite-press 48
-op add multi-press multi-press 49
-op add silicon-smelter silicon-smelter 50
-op add silicon-crucible silicon-crucible 51
-op add kiln kiln 52
-op add plastanium-compressor plastanium-compressor 53
-op add graphite-press graphite-press 54
-op add multi-press multi-press 55
-op add silicon-smelter silicon-smelter 56
-op add silicon-crucible silicon-crucible 57
-op add kiln kiln 58
-op add plastanium-compressor plastanium-compressor 59
-op add graphite-press graphite-press 60
-op add multi-press multi-press 61
-op add silicon-smelter silicon-smelter 62
-op add silicon-crucible silicon-crucible 63
-op add kiln kiln 64
-op add plastanium-compressor plastanium-compressor 65
-op add graphite-press graphite-press 66
-op add multi-press multi-press 67
-op add silicon-smelter silicon-smelter 68
-op add silicon-crucible silicon-crucible 69
-op add kiln kiln 70
-op add plastanium-compressor plastanium-compressor 71
-op add graphite-press graphite-press 72
-op add multi-press multi-press 73
-op add silicon-smelter silicon-smelter 74
-op add silicon-crucible silicon-crucible 75
-op add kiln kiln 76
-op add plastanium-compressor plastanium-compressor 77
-op add graphite-press graphite-press 78
-op add multi-press multi-press 79
-op add silicon-smelter silicon-smelter 80
-op add silicon-crucible silicon-crucible 81
-op add kiln kiln 82
-op add plastanium-compressor plastanium-compressor 83
-op add graphite-press graphite-press 84
-op add multi-press multi-press 85
-op add silicon-smelter silicon-smelter 86
-op add silicon-crucible silicon-crucible 87
-op add kiln kiln 88
-op add plastanium-compressor plastanium-compressor 89
-op add graphite-press graphite-press 90
-op add multi-press multi-press 91
-op add silicon-smelter silicon-smelter 92
-op add silicon-crucible silicon-crucible 93
-op add kiln kiln 94
-op add plastanium-compressor plastanium-compressor 95
-op add graphite-press graphite-press 96
-op add multi-press multi-press 97
-op add silicon-smelter silicon-smelter 98
-op add silicon-crucible silicon-crucible 99
-op add kiln kiln 100
-op add plastanium-compressor plastanium-compressor 101
-op add graphite-press graphite-press 102
-op add multi-press multi-press 103
-op add silicon-smelter silicon-smelter 104
-op add silicon-crucible silicon-crucible 105
-op add kiln kiln 106
-op add plastanium-compressor plastanium-compressor 107
-op add graphite-press graphite-press 108
-op add multi-press multi-press 109
-op add silicon-smelter silicon-smelter 110
-op add silicon-crucible silicon-crucible 111
-op add kiln kiln 112
-op add plastanium-compressor plastanium-compressor 113
-op add graphite-press graphite-press 114
-op add multi-press multi-press 115
-op add silicon-smelter silicon-smelter 116
-op add silicon-crucible silicon-crucible 117
-op add kiln kiln 118
-op add plastanium-compressor plastanium-compressor 119
-op add graphite-press graphite-press 120
-op add multi-press multi-press 121
-op add silicon-smelter silicon-smelter 122
-op add silicon-crucible silicon-crucible 123
-op add kiln kiln 124
-op add plastanium-compressor plastanium-compressor 125
-op add graphite-press graphite-press 126
-op add multi-press multi-press 127
-op add silicon-smelter silicon-smelter 128
-op add silicon-crucible silicon-crucible 129
-op add kiln kiln 130
-op add plastanium-compressor plastanium-compressor 131
-op add graphite-press graphite-press 132
-op add multi-press multi-press 133
-op add silicon-smelter silicon-smelter 134
-op add silicon-crucible silicon-crucible 135
-op add kiln kiln 136
-op add plastanium-compressor plastanium-compressor 137
-op add graphite-press graphite-press 138
-op add multi-press multi-press 139
-op add silicon-smelter silicon-smelter 140
-op add silicon-crucible silicon-crucible 141
-op add kiln kiln 142
-op add plastanium-compressor plastanium-compressor 143
-op add graphite-press graphite-press 144
-op add multi-press multi-press 145
-op add silicon-smelter silicon-smelter 146
-op add silicon-crucible silicon-crucible 147
-op add kiln kiln 148
-op add plastanium-compressor plastanium-compressor 149
-op add graphite-press graphite-press 150
-op add multi-press multi-press 151
-op add silicon-smelter silicon-smelter 152
-op add silicon-crucible silicon-crucible 153
-op add kiln kiln 154
-op add plastanium-compressor plastanium-compressor 155
-op add graphite-press graphite-press 156
-op add multi-press multi-press 157
-op add silicon-smelter silicon-smelter 158
-op add silicon-crucible silicon-crucible 159
-op add kiln kiln 160
-op add plastanium-compressor plastanium-compressor 161
-op add graphite-press graphite-press 162
-op add multi-press multi-press 163
-op add silicon-smelter silicon-smelter 164
-op add silicon-crucible silicon-crucible 165
-op add kiln kiln 166
-op add plastanium-compressor plastanium-compressor 167
-op add graphite-press graphite-press 168
-op add multi-press multi-press 169
-op add silicon-smelter silicon-smelter 170
-op add silicon-crucible silicon-crucible 171
-op add kiln kiln 172
-op add plastanium-compressor plastanium-compressor 173
-op add graphite-press graphite-press 174
-op add multi-press multi-press 175
-op add silicon-smelter silicon-smelter 176
-op add silicon-crucible silicon-crucible 177
-op add kiln kiln 178
-op add plastanium-compressor plastanium-compressor 179
-op add graphite-press graphite-press 180
-op add multi-press multi-press 181
-op add silicon-smelter silicon-smelter 182
-op add silicon-crucible silicon-crucible 183
-op add kiln kiln 184
-op add plastanium-compressor plastanium-compressor 185
-op add graphite-press graphite-press 186
-op add multi-press multi-press 187
-op add silicon-smelter silicon-smelter 188
-op add silicon-crucible silicon-crucible 189
-op add kiln kiln 190
-op add plastanium-compressor plastanium-compressor 191
-op add graphite-press graphite-press 192
-op add multi-press multi-press 193
-op add silicon-smelter silicon-smelter 194
-op add silicon-crucible silicon-crucible 195
-op add kiln kiln 196
-op add plastanium-compressor plastanium-compressor 197
-op add graphite-press graphite-press 198
-op add multi-press multi-press 199
-op add silicon-smelter silicon-smelter 200
-op add silicon-crucible silicon-crucible 201
-op add kiln kiln 202
-op add plastanium-compressor plastanium-compressor 203
-op add graphite-press graphite-press 204
-op add multi-press multi-press 205
-op add silicon-smelter silicon-smelter 206
-op add silicon-crucible silicon-crucible 207
-op add kiln kiln 208
-op add plastanium-compressor plastanium-compressor 209
-op add graphite-press graphite-press 210
-op add multi-press multi-press 211
-op add silicon-smelter silicon-smelter 212
-op add silicon-crucible silicon-crucible 213
-op add kiln kiln 214
-op add plastanium-compressor plastanium-compressor 215
-op add graphite-press graphite-press 216
-op add multi-press multi-press 217
-op add silicon-smelter silicon-smelter 218
-op add silicon-crucible silicon-crucible 219
-op add kiln kiln 220
-op add plastanium-compressor plastanium-compressor 221
-op add graphite-press graphite-press 222
-op add multi-press multi-press 223
-op add silicon-smelter silicon-smelter 224
-op add silicon-crucible silicon-crucible 225
-op add kiln kiln 226
-op add plastanium-compressor plastanium-compressor 227
-op add graphite-press graphite-press 228
-op add multi-press multi-press 229
-op add silicon-smelter silicon-smelter 230
-op add silicon-crucible silicon-crucible 231
-op add kiln kiln 232
-op add plastanium-compressor plastanium-compressor 233
-op add graphite-press graphite-press 234
-op add multi-press multi-press 235
-op add silicon-smelter silicon-smelter 236
-op add silicon-crucible silicon-crucible 237
-op add kiln kiln 238
-op add plastanium-compressor plastanium-compressor 239
-op add graphite-press graphite-press 240
-op add multi-press multi-press 241
-op add silicon-smelter silicon-smelter 242
-op add silicon-crucible silicon-crucible 243
-op add kiln kiln 244
-op add plastanium-compressor plastanium-compressor 245
-op add graphite-press graphite-press 246
-op add multi-press multi-press 247
-op add silicon-smelter silicon-smelter 248
-op add silicon-crucible silicon-crucible 249
-op add kiln kiln 250
-op add plastanium-compressor plastanium-compressor 251
-op add graphite-press graphite-press 252
-op add multi-press multi-press 253
-op add silicon-smelter silicon-smelter 254
-op add silicon-crucible silicon-crucible 255
-op add kiln kiln 256
-op add plastanium-compressor plastanium-compressor 257
-op add graphite-press graphite-press 258
-op add multi-press multi-press 259
-op add silicon-smelter silicon-smelter 260
-op add silicon-crucible silicon-crucible 261
-op add kiln kiln 262
-op add plastanium-compressor plastanium-compressor 263
-op add graphite-press graphite-press 264
-op add multi-press multi-press 265
-op add silicon-smelter silicon-smelter 266
-op add silicon-crucible silicon-crucible 267
-op add kiln kiln 268
-op add plastanium-compressor plastanium-compressor 269
-op add graphite-press graphite-press 270
-op add multi-press multi-press 271
-op add silicon-smelter silicon-smelter 272
-op add silicon-crucible silicon-crucible 273
-op add kiln kiln 274
-op add plastanium-compressor plastanium-compressor 275
-op add graphite-press graphite-press 276
-op add multi-press multi-press 277
-op add silicon-smelter silicon-smelter 278
-op add silicon-crucible silicon-crucible 279
-op add kiln kiln 280
-op add plastanium-compressor plastanium-compressor 281
-op add graphite-press graphite-press 282
-op add multi-press multi-press 283
-op add silicon-smelter silicon-smelter 284
-op add silicon-crucible silicon-crucible 285
-op add kiln kiln 286
-op add plastanium-compressor plastanium-compressor 287
-op add graphite-press graphite-press 288
-op add multi-press multi-press 289
-op add silicon-smelter silicon-smelter 290
-op add silicon-crucible silicon-crucible 291
-op add kiln kiln 292
-op add plastanium-compressor plastanium-compressor 293
-op add graphite-press graphite-press 294
-op add multi-press multi-press 295
-op add silicon-smelter silicon-smelter 296
-op add silicon-crucible silicon-crucible 297
-op add kiln kiln 298
-op add plastanium-compressor plastanium-compressor 299
-op add graphite-press graphite-press 300
-op add multi-press multi-press 301
-op add silicon-smelter silicon-smelter 302
-op add silicon-crucible silicon-crucible 303
-op add kiln kiln 304
-op add plastanium-compressor plastanium-compressor 305
-op add graphite-press graphite-press 306
-op add multi-press multi-press 307
-op add silicon-smelter silicon-smelter 308
-op add silicon-crucible silicon-crucible 309
-op add kiln kiln 310
-op add plastanium-compressor plastanium-compressor 311
-op add graphite-press graphite-press 312
-op add multi-press multi-press 313
-op add silicon-smelter silicon-smelter 314
-op add silicon-crucible silicon-crucible 315
-op add kiln kiln 316
-op add plastanium-compressor plastanium-compressor 317
-op add graphite-press graphite-press 318
-op add multi-press multi-press 319
-op add silicon-smelter silicon-smelter 320
-op add silicon-crucible silicon-crucible 321
-op add kiln kiln 322
-op add plastanium-compressor plastanium-compressor 323
-op add graphite-press graphite-press 324
-op add multi-press multi-press 325
-op add silicon-smelter silicon-smelter 326
-op add silicon-crucible silicon-crucible 327
-op add kiln kiln 328
-op add plastanium-compressor plastanium-compressor 329
-op add graphite-press graphite-press 330
-op add multi-press multi-press 331
-op add silicon-smelter silicon-smelter 332
-op add silicon-crucible silicon-crucible 333
-op add kiln kiln 334
-op add plastanium-compressor plastanium-compressor 335
-op add graphite-press graphite-press 336
-op add multi-press multi-press 337
-op add silicon-smelter silicon-smelter 338
-op add silicon-crucible silicon-crucible 339
-op add kiln kiln 340
-op add plastanium-compressor plastanium-compressor 341
-op add graphite-press graphite-press 342
-op add multi-press multi-press 343
-op add silicon-smelter silicon-smelter 344
-op add silicon-crucible silicon-crucible 345
-op add kiln kiln 346
-op add plastanium-compressor plastanium-compressor 347
-op add graphite-press graphite-press 348
-op add multi-press multi-press 349
-op add silicon-smelter silicon-smelter 350
-op add silicon-crucible silicon-crucible 351
-op add kiln kiln 352
-op add plastanium-compressor plastanium-compressor 353
-op add graphite-press graphite-press 354
-op add multi-press multi-press 355
-op add silicon-smelter silicon-smelter 356
-op add silicon-crucible silicon-crucible 357
-op add kiln kiln 358
-op add plastanium-compressor plastanium-compressor 359
-op add graphite-press graphite-press 360
-op add multi-press multi-press 361
-op add silicon-smelter silicon-smelter 362
-op add silicon-crucible silicon-crucible 363
-op add kiln kiln 364
-op add plastanium-compressor plastanium-compressor 365
-op add graphite-press graphite-press 366
-op add multi-press multi-press 367
-op add silicon-smelter silicon-smelter 368
-op add silicon-crucible silicon-crucible 369
-op add kiln kiln 370
-op add plastanium-compressor plastanium-compressor 371
-op add graphite-press graphite-press 372
-op add multi-press multi-press 373
-op add silicon-smelter silicon-smelter 374
-op add silicon-crucible silicon-crucible 375
-op add kiln kiln 376
-op add plastanium-compressor plastanium-compressor 377
-op add graphite-press graphite-press 378
-op add multi-press multi-press 379
-op add silicon-smelter silicon-smelter 380
-op add silicon-crucible silicon-crucible 381
-op add kiln kiln 382
-op add plastanium-compressor plastanium-compressor 383
-op add graphite-press graphite-press 384
-op add multi-press multi-press 385
-op add silicon-smelter silicon-smelter 386
-op add silicon-crucible silicon-crucible 387
-op add kiln kiln 388
-op add plastanium-compressor plastanium-compressor 389
-op add graphite-press graphite-press 390
-op add multi-press multi-press 391
-op add silicon-smelter silicon-smelter 392
-op add silicon-crucible silicon-crucible 393
-op add kiln kiln 394
-op add plastanium-compressor plastanium-compressor 395
-op add graphite-press graphite-press 396
-op add multi-press multi-press 397
-op add silicon-smelter silicon-smelter 398
-op add silicon-crucible silicon-crucible 399
-op add kiln kiln 400
-op add plastanium-compressor plastanium-compressor 401
-op add graphite-press graphite-press 402
-op add multi-press multi-press 403
-op add silicon-smelter silicon-smelter 404
-op add silicon-crucible silicon-crucible 405
-op add kiln kiln 406
-op add plastanium-compressor plastanium-compressor 407
-op add graphite-press graphite-press 408
-op add multi-press multi-press 409
-op add silicon-smelter silicon-smelter 410
-op add silicon-crucible silicon-crucible 411
-op add kiln kiln 412
-op add plastanium-compressor plastanium-compressor 413
-op add graphite-press graphite-press 414
-op add multi-press multi-press 415
-op add silicon-smelter silicon-smelter 416
-op add silicon-crucible silicon-crucible 417
-op add kiln kiln 418
-op add plastanium-compressor plastanium-compressor 419
-op add graphite-press graphite-press 420
-op add multi-press multi-press 421
-op add silicon-smelter silicon-smelter 422
-op add silicon-crucible silicon-crucible 423
-op add kiln kiln 424
-op add plastanium-compressor plastanium-compressor 425
-op add graphite-press graphite-press 426
-op add multi-press multi-press 427
-op add silicon-smelter silicon-smelter 428
-op add silicon-crucible silicon-crucible 429
-op add kiln kiln 430
-op add plastanium-compressor plastanium-compressor 431
-op add graphite-press graphite-press 432
-op add multi-press multi-press 433
-op add silicon-smelter silicon-smelter 434
-op add silicon-crucible silicon-crucible 435
-op add kiln kiln 436
-op add plastanium-compressor plastanium-compressor 437
-op add graphite-press graphite-press 438
-op add multi-press multi-press 439
-op add silicon-smelter silicon-smelter 440
-op add silicon-crucible silicon-crucible 441
-op add kiln kiln 442
-op add plastanium-compressor plastanium-compressor 443
-op add graphite-press graphite-press 444
-op add multi-press multi-press 445
-op add silicon-smelter silicon-smelter 446
-op add silicon-crucible silicon-crucible 447
-op add kiln kiln 448
-op add plastanium-compressor plastanium-compressor 449
-op add graphite-press graphite-press 450
-op add multi-press multi-press 451
-op add silicon-smelter silicon-smelter 452
-op add silicon-crucible silicon-crucible 453
-op add kiln kiln 454
-op add plastanium-compressor plastanium-compressor 455
-op add graphite-press graphite-press 456
-op add multi-press multi-press 457
-op add silicon-smelter silicon-smelter 458
-op add silicon-crucible silicon-crucible 459
-op add kiln kiln 460
-op add plastanium-compressor plastanium-compressor 461
-op add graphite-press graphite-press 462
-op add multi-press multi-press 463
-op add silicon-smelter silicon-smelter 464
-op add silicon-crucible silicon-crucible 465
-op add kiln kiln 466
-op add plastanium-compressor plastanium-compressor 467
-op add graphite-press graphite-press 468
-op add multi-press multi-press 469
-op add silicon-smelter silicon-smelter 470
-op add silicon-crucible silicon-crucible 471
-op add kiln kiln 472
-op add plastanium-compressor plastanium-compressor 473
-op add graphite-press graphite-press 474
-op add multi-press multi-press 475
-op add silicon-smelter silicon-smelter 476
-op add silicon-crucible silicon-crucible 477
-op add kiln kiln 478
-op add plastanium-compressor plastanium-compressor 479
-op add graphite-press graphite-press 480
-op add multi-press multi-press 481
-op add silicon-smelter silicon-smelter 482
-op add silicon-crucible silicon-crucible 483
-op add kiln kiln 484
-op add plastanium-compressor plastanium-compressor 485
-op add graphite-press graphite-press 486
-op add multi-press multi-press 487
-op add silicon-smelter silicon-smelter 488
-op add silicon-crucible silicon-crucible 489
-op add kiln kiln 490
-op add plastanium-compressor plastanium-compressor 491
-op add graphite-press graphite-press 492
-op add multi-press multi-press 493
-op add silicon-smelter silicon-smelter 494
-op add silicon-crucible silicon-crucible 495
-op add kiln kiln 496
-op add plastanium-compressor plastanium-compressor 497
-op add graphite-press graphite-press 498
-op add multi-press multi-press 499
-op add silicon-smelter silicon-smelter 500
-op add silicon-crucible silicon-crucible 501
-op add kiln kiln 502
-op add plastanium-compressor plastanium-compressor 503
-op add graphite-press graphite-press 504
-op add multi-press multi-press 505
-op add silicon-smelter silicon-smelter 506
-op add silicon-crucible silicon-crucible 507
-op add kiln kiln 508
-op add plastanium-compressor plastanium-compressor 509
-op add graphite-press graphite-press 510
-op add multi-press multi-press 511
-op add silicon-smelter silicon-smelter 512
-op add silicon-crucible silicon-crucible 513
-op add kiln kiln 514
-op add plastanium-compressor plastanium-compressor 515
-op add graphite-press graphite-press 516
-op add multi-press multi-press 517
-op add silicon-smelter silicon-smelter 518
-op add silicon-crucible silicon-crucible 519
-op add kiln kiln 520
-op add plastanium-compressor plastanium-compressor 521
-op add graphite-press graphite-press 522
-op add multi-press multi-press 523
-op add silicon-smelter silicon-smelter 524
-op add silicon-crucible silicon-crucible 525
-op add kiln kiln 526
-op add plastanium-compressor plastanium-compressor 527
-op add graphite-press graphite-press 528
-op add multi-press multi-press 529
-op add silicon-smelter silicon-smelter 530
-op add silicon-crucible silicon-crucible 531
-op add kiln kiln 532
-op add plastanium-compressor plastanium-compressor 533
-op add graphite-press graphite-press 534
-op add multi-press multi-press 535
-op add silicon-smelter silicon-smelter 536
-op add silicon-crucible silicon-crucible 537
-op add kiln kiln 538
-op add plastanium-compressor plastanium-compressor 539
-op add graphite-press graphite-press 540
-op add multi-press multi-press 541
-op add silicon-smelter silicon-smelter 542
-op add silicon-crucible silicon-crucible 543
-op add kiln kiln 544
-op add plastanium-compressor plastanium-compressor 545
-op add graphite-press graphite-press 546
-op add multi-press multi-press 547
-op add silicon-smelter silicon-smelter 548
-op add silicon-crucible silicon-crucible 549
-op add kiln kiln 550
-op add plastanium-compressor plastanium-compressor 551
-op add graphite-press graphite-press 552
-op add multi-press multi-press 553
-op add silicon-smelter silicon-smelter 554
-op add silicon-crucible silicon-crucible 555
-op add kiln kiln 556
-op add plastanium-compressor plastanium-compressor 557
-op add graphite-press graphite-press 558
-op add multi-press multi-press 559
-op add silicon-smelter silicon-smelter 560
-op add silicon-crucible silicon-crucible 561
-op add kiln kiln 562
-op add plastanium-compressor plastanium-compressor 563
-op add graphite-press graphite-press 564
-op add multi-press multi-press 565
-op add silicon-smelter silicon-smelter 566
-op add silicon-crucible silicon-crucible 567
-op add kiln kiln 568
-op add plastanium-compressor plastanium-compressor 569
-op add graphite-press graphite-press 570
-op add multi-press multi-press 571
-op add silicon-smelter silicon-smelter 572
-op add silicon-crucible silicon-crucible 573
-op add kiln kiln 574
-op add plastanium-compressor plastanium-compressor 575
-op add graphite-press graphite-press 576
-op add multi-press multi-press 577
-op add silicon-smelter silicon-smelter 578
-op add silicon-crucible silicon-crucible 579
-op add kiln kiln 580
-op add plastanium-compressor plastanium-compressor 581
-op add graphite-press graphite-press 582
-op add multi-press multi-press 583
-op add silicon-smelter silicon-smelter 584
-op add silicon-crucible silicon-crucible 585
-op add kiln kiln 586
-op add plastanium-compressor plastanium-compressor 587
-op add graphite-press graphite-press 588
-op add multi-press multi-press 589
-op add silicon-smelter silicon-smelter 590
-op add silicon-crucible silicon-crucible 591
-op add kiln kiln 592
-op add plastanium-compressor plastanium-compressor 593
-op add graphite-press graphite-press 594
-op add multi-press multi-press 595
-op add silicon-smelter silicon-smelter 596
-op add silicon-crucible silicon-crucible 597
-op add kiln kiln 598
-op add plastanium-compressor plastanium-compressor 599
-op add graphite-press graphite-press 600
-op add multi-press multi-press 601
-op add silicon-smelter silicon-smelter 602
-op add silicon-crucible silicon-crucible 603
-op add kiln kiln 604
-op add plastanium-compressor plastanium-compressor 605
-op add graphite-press graphite-press 606
-op add multi-press multi-press 607
-op add silicon-smelter silicon-smelter 608
-op add silicon-crucible silicon-crucible 609
-op add kiln kiln 610
-op add plastanium-compressor plastanium-compressor 611
-op add graphite-press graphite-press 612
-op add multi-press multi-press 613
-op add silicon-smelter silicon-smelter 614
-op add silicon-crucible silicon-crucible 615
-op add kiln kiln 616
-op add plastanium-compressor plastanium-compressor 617
-op add graphite-press graphite-press 618
-op add multi-press multi-press 619
-op add silicon-smelter silicon-smelter 620
-op add silicon-crucible silicon-crucible 621
-op add kiln kiln 622
-op add plastanium-compressor plastanium-compressor 623
-op add graphite-press graphite-press 624
-op add multi-press multi-press 625
-op add silicon-smelter silicon-smelter 626
-op add silicon-crucible silicon-crucible 627
-op add kiln kiln 628
-op add plastanium-compressor plastanium-compressor 629
-op add graphite-press graphite-press 630
-op add multi-press multi-press 631
-op add silicon-smelter silicon-smelter 632
-op add silicon-crucible silicon-crucible 633
-op add kiln kiln 634
-op add plastanium-compressor plastanium-compressor 635
-op add graphite-press graphite-press 636
-op add multi-press multi-press 637
-op add silicon-smelter silicon-smelter 638
-op add silicon-crucible silicon-crucible 639
-op add kiln kiln 640
-op add plastanium-compressor plastanium-compressor 641
-op add graphite-press graphite-press 642
-op add multi-press multi-press 643
-op add silicon-smelter silicon-smelter 644
-op add silicon-crucible silicon-crucible 645
-op add kiln kiln 646
-op add plastanium-compressor plastanium-compressor 647
-op add graphite-press graphite-press 648
-op add multi-press multi-press 649
-op add silicon-smelter silicon-smelter 650
-op add silicon-crucible silicon-crucible 651
-op add kiln kiln 652
-op add plastanium-compressor plastanium-compressor 653
-op add graphite-press graphite-press 654
-op add multi-press multi-press 655
-op add silicon-smelter silicon-smelter 656
-op add silicon-crucible silicon-crucible 657
-op add kiln kiln 658
-op add plastanium-compressor plastanium-compressor 659
-op add graphite-press graphite-press 660
-op add multi-press multi-press 661
-op add silicon-smelter silicon-smelter 662
-op add silicon-crucible silicon-crucible 663
-op add kiln kiln 664
-op add plastanium-compressor plastanium-compressor 665
-op add graphite-press graphite-press 666
-op add multi-press multi-press 667
-op add silicon-smelter silicon-smelter 668
-op add silicon-crucible silicon-crucible 669
-op add kiln kiln 670
-op add plastanium-compressor plastanium-compressor 671
-op add graphite-press graphite-press 672
-op add multi-press multi-press 673
-op add silicon-smelter silicon-smelter 674
-op add silicon-crucible silicon-crucible 675
-op add kiln kiln 676
-op add plastanium-compressor plastanium-compressor 677
-op add graphite-press graphite-press 678
-op add multi-press multi-press 679
-op add silicon-smelter silicon-smelter 680
-op add silicon-crucible silicon-crucible 681
-op add kiln kiln 682
-op add plastanium-compressor plastanium-compressor 683
-op add graphite-press graphite-press 684
-op add multi-press multi-press 685
-op add silicon-smelter silicon-smelter 686
-op add silicon-crucible silicon-crucible 687
-op add kiln kiln 688
-op add plastanium-compressor plastanium-compressor 689
-op add graphite-press graphite-press 690
-op add multi-press multi-press 691
-op add silicon-smelter silicon-smelter 692
-op add silicon-crucible silicon-crucible 693
-op add kiln kiln 694
-op add plastanium-compressor plastanium-compressor 695
-op add graphite-press graphite-press 696
-op add multi-press multi-press 697
-op add silicon-smelter silicon-smelter 698
-op add silicon-crucible silicon-crucible 699
-op add kiln kiln 700
-op add plastanium-compressor plastanium-compressor 701
-op add graphite-press graphite-press 702
-op add multi-press multi-press 703
-op add silicon-smelter silicon-smelter 704
-op add silicon-crucible silicon-crucible 705
-op add kiln kiln 706
-op add plastanium-compressor plastanium-compressor 707
-op add graphite-press graphite-press 708
-op add multi-press multi-press 709
-op add silicon-smelter silicon-smelter 710
-op add silicon-crucible silicon-crucible 711
-op add kiln kiln 712
-op add plastanium-compressor plastanium-compressor 713
-op add graphite-press graphite-press 714
-op add multi-press multi-press 715
-op add silicon-smelter silicon-smelter 716
-op add silicon-crucible silicon-crucible 717
-op add kiln kiln 718
-op add plastanium-compressor plastanium-compressor 719
-op add graphite-press graphite-press 720
-op add multi-press multi-press 721
-op add silicon-smelter silicon-smelter 722
-op add silicon-crucible silicon-crucible 723
-op add kiln kiln 724
-op add plastanium-compressor plastanium-compressor 725
-op add graphite-press graphite-press 726
-op add multi-press multi-press 727
-op add silicon-smelter silicon-smelter 728
-op add silicon-crucible silicon-crucible 729
-op add kiln kiln 730
-op add plastanium-compressor plastanium-compressor 731
-op add graphite-press graphite-press 732
-op add multi-press multi-press 733
-op add silicon-smelter silicon-smelter 734
-op add silicon-crucible silicon-crucible 735
-op add kiln kiln 736
-op add plastanium-compressor plastanium-compressor 737
-op add graphite-press graphite-press 738
-op add multi-press multi-press 739
-op add silicon-smelter silicon-smelter 740
-op add silicon-crucible silicon-crucible 741
-op add kiln kiln 742
-op add plastanium-compressor plastanium-compressor 743
-op add graphite-press graphite-press 744
-op add multi-press multi-press 745
-op add silicon-smelter silicon-smelter 746
-op add silicon-crucible silicon-crucible 747
-op add kiln kiln 748
-op add plastanium-compressor plastanium-compressor 749
-op add graphite-press graphite-press 750
-op add multi-press multi-press 751
-op add silicon-smelter silicon-smelter 752
-op add silicon-crucible silicon-crucible 753
-op add kiln kiln 754
-op add plastanium-compressor plastanium-compressor 755
-op add graphite-press graphite-press 756
-op add multi-press multi-press 757
-op add silicon-smelter silicon-smelter 758
-op add silicon-crucible silicon-crucible 759
-op add kiln kiln 760
-op add plastanium-compressor plastanium-compressor 761
-op add graphite-press graphite-press 762
-op add multi-press multi-press 763
-op add silicon-smelter silicon-smelter 764
-op add silicon-crucible silicon-crucible 765
-op add kiln kiln 766
-op add plastanium-compressor plastanium-compressor 767
-op add graphite-press graphite-press 768
-op add multi-press multi-press 769
-op add silicon-smelter silicon-smelter 770
-op add silicon-crucible silicon-crucible 771
-op add kiln kiln 772
-op add plastanium-compressor plastanium-compressor 773
-op add graphite-press graphite-press 774
-op add multi-press multi-press 775
-op add silicon-smelter silicon-smelter 776
-op add silicon-crucible silicon-crucible 777
-op add kiln kiln 778
-op add plastanium-compressor plastanium-compressor 779
-op add graphite-press graphite-press 780
-op add multi-press multi-press 781
-op add silicon-smelter silicon-smelter 782
-op add silicon-crucible silicon-crucible 783
-op add kiln kiln 784
-op add plastanium-compressor plastanium-compressor 785
-op add graphite-press graphite-press 786
-op add multi-press multi-press 787
-op add silicon-smelter silicon-smelter 788
-op add silicon-crucible silicon-crucible 789
-op add kiln kiln 790
-op add plastanium-compressor plastanium-compressor 791
-op add graphite-press graphite-press 792
-op add multi-press multi-press 793
-op add silicon-smelter silicon-smelter 794
-op add silicon-crucible silicon-crucible 795
-op add kiln kiln 796
-op add plastanium-compressor plastanium-compressor 797
-op add graphite-press graphite-press 798
-op add multi-press multi-press 799
-op add silicon-smelter silicon-smelter 800
-op add silicon-crucible silicon-crucible 801
-op add kiln kiln 802
-op add plastanium-compressor plastanium-compressor 803
-op add graphite-press graphite-press 804
-op add multi-press multi-press 805
-op add silicon-smelter silicon-smelter 806
-op add silicon-crucible silicon-crucible 807
-op add kiln kiln 808
-op add plastanium-compressor plastanium-compressor 809
-op add graphite-press graphite-press 810
-op add multi-press multi-press 811
-op add silicon-smelter silicon-smelter 812
-op add silicon-crucible silicon-crucible 813
-op add kiln kiln 814
-op add plastanium-compressor plastanium-compressor 815
-op add graphite-press graphite-press 816
-op add multi-press multi-press 817
-op add silicon-smelter silicon-smelter 818
-op add silicon-crucible silicon-crucible 819
-op add kiln kiln 820
-op add plastanium-compressor plastanium-compressor 821
-op add graphite-press graphite-press 822
-op add multi-press multi-press 823
-op add silicon-smelter silicon-smelter 824
-op add silicon-crucible silicon-crucible 825
-op add kiln kiln 826
-op add plastanium-compressor plastanium-compressor 827
-op add graphite-press graphite-press 828
-op add multi-press multi-press 829
-op add silicon-smelter silicon-smelter 830
-op add silicon-crucible silicon-crucible 831
-op add kiln kiln 832
-op add plastanium-compressor plastanium-compressor 833
-op add graphite-press graphite-press 834
-op add multi-press multi-press 835
-op add silicon-smelter silicon-smelter 836
-op add silicon-crucible silicon-crucible 837
-op add kiln kiln 838
-op add plastanium-compressor plastanium-compressor 839
-op add graphite-press graphite-press 840
-op add multi-press multi-press 841
-op add silicon-smelter silicon-smelter 842
-op add silicon-crucible silicon-crucible 843
-op add kiln kiln 844
-op add plastanium-compressor plastanium-compressor 845
-op add graphite-press graphite-press 846
-op add multi-press multi-press 847
-op add silicon-smelter silicon-smelter 848
-op add silicon-crucible silicon-crucible 849
-op add kiln kiln 850
-op add plastanium-compressor plastanium-compressor 851
-op add graphite-press graphite-press 852
-op add multi-press multi-press 853
-op add silicon-smelter silicon-smelter 854
-op add silicon-crucible silicon-crucible 855
-op add kiln kiln 856
-op add plastanium-compressor plastanium-compressor 857
-op add graphite-press graphite-press 858
-op add multi-press multi-press 859
-op add silicon-smelter silicon-smelter 860
-op add silicon-crucible silicon-crucible 861
-op add kiln kiln 862
-op add plastanium-compressor plastanium-compressor 863
-op add graphite-press graphite-press 864
-op add multi-press multi-press 865
-op add silicon-smelter silicon-smelter 866
-op add silicon-crucible silicon-crucible 867
-op add kiln kiln 868
-op add plastanium-compressor plastanium-compressor 869
-op add graphite-press graphite-press 870
-op add multi-press multi-press 871
-op add silicon-smelter silicon-smelter 872
-op add silicon-crucible silicon-crucible 873
-op add kiln kiln 874
-op add plastanium-compressor plastanium-compressor 875
-op add graphite-press graphite-press 876
-op add multi-press multi-press 877
-op add silicon-smelter silicon-smelter 878
-op add silicon-crucible silicon-crucible 879
-op add kiln kiln 880
-op add plastanium-compressor plastanium-compressor 881
-op add graphite-press graphite-press 882
-op add multi-press multi-press 883
-op add silicon-smelter silicon-smelter 884
-op add silicon-crucible silicon-crucible 885
-op add kiln kiln 886
-op add plastanium-compressor plastanium-compressor 887
-op add graphite-press graphite-press 888
-op add multi-press multi-press 889
-op add silicon-smelter silicon-smelter 890
-op add silicon-crucible silicon-crucible 891
-op add kiln kiln 892
-op add plastanium-compressor plastanium-compressor 893
-op add graphite-press graphite-press 894
-op add multi-press multi-press 895
-op add silicon-smelter silicon-smelter 896
-op add silicon-crucible silicon-crucible 897
-op add kiln kiln 898
-op add plastanium-compressor plastanium-compressor 899
-op add graphite-press graphite-press 900
-op add multi-press multi-press 901
-op add silicon-smelter silicon-smelter 902
-op add silicon-crucible silicon-crucible 903
-op add kiln kiln 904
-op add plastanium-compressor plastanium-compressor 905
-op add graphite-press graphite-press 906
-op add multi-press multi-press 907
-op add silicon-smelter silicon-smelter 908
-op add silicon-crucible silicon-crucible 909
-op add kiln kiln 910
-op add plastanium-compressor plastanium-compressor 911
-op add graphite-press graphite-press 912
-op add multi-press multi-press 913
-op add silicon-smelter silicon-smelter 914
-op add silicon-crucible silicon-crucible 915
-op add kiln kiln 916
-op add plastanium-compressor plastanium-compressor 917
-op add graphite-press graphite-press 918
-op add multi-press multi-press 919
-op add silicon-smelter silicon-smelter 920
-op add silicon-crucible silicon-crucible 921
-op add kiln kiln 922
-op add plastanium-compressor plastanium-compressor 923
-op add graphite-press graphite-press 924
-op add multi-press multi-press 925
-op add silicon-smelter silicon-smelter 926
-op add silicon-crucible silicon-crucible 927
-op add kiln kiln 928
-op add plastanium-compressor plastanium-compressor 929
-op add graphite-press graphite-press 930
-op add multi-press multi-press 931
-op add silicon-smelter silicon-smelter 932
-op add silicon-crucible silicon-crucible 933
-op add kiln kiln 934
-op add plastanium-compressor plastanium-compressor 935
-op add graphite-press graphite-press 936
-op add multi-press multi-press 937
-op add silicon-smelter silicon-smelter 938
-op add silicon-crucible silicon-crucible 939
-op add kiln kiln 940
-op add plastanium-compressor plastanium-compressor 941
-op add graphite-press graphite-press 942
-op add multi-press multi-press 943
-op add silicon-smelter silicon-smelter 944
-op add silicon-crucible silicon-crucible 945
-op add kiln kiln 946
-op add plastanium-compressor plastanium-compressor 947
-op add graphite-press graphite-press 948
-op add multi-press multi-press 949
-op add silicon-smelter silicon-smelter 950
-op add silicon-crucible silicon-crucible 951
-op add kiln kiln 952
-op add plastanium-compressor plastanium-compressor 953
-op add graphite-press graphite-press 954
-op add multi-press multi-press 955
-op add silicon-smelter silicon-smelter 956
-op add silicon-crucible silicon-crucible 957
-op add kiln kiln 958
-op add plastanium-compressor plastanium-compressor 959
-set _v0 960
-jump 981 always
-print graphite-press
-print " "
-print multi-press
-print " "
-print silicon-smelter
-print " "
-print silicon-crucible
-print " "
-print kiln
-print " "
-print plastanium-compressor
-print " "
-end
+    557   10142.9  (entry)
+      3            (declarations)
+jump 3 notEqual _decl 0
+jump 1 notEqual @blockCount 262
+set _decl 1
+set _a0_0 0
+set _a0_1 0
+set _a0_2 0
+set _a0_3 0
+set _a0_4 0
+set _a0_5 0
+set _v0 0
+set _v1 0
+read @counter "(#\u001e\u0019\u0014\u000f" _v1
 op mul _v1 _v0 7
 op mod _v1 _v1 6
-lookup block _v1 _v1
-sensor _v1 _v1 @name
-read _v2 @this _v1
-op add _v2 _v2 _v0
-write _v2 @this _v1
-op add _v0 _v0 1
-jump 981 lessThan _v0 2000
-jump 968 always
+read @counter "(#\u001e\u0019\u0014\u000f" _v1
+op add _a0_5 _a0_5 _v0
+op add _v1 _v0 1
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "FA<72-" _v2
+op add _a0_4 _a0_4 _v0
+op add _v1 _v0 1
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "FA<72-" _v2
+op add _a0_3 _a0_3 _v0
+op add _v1 _v0 1
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "FA<72-" _v2
+op add _a0_2 _a0_2 _v0
+op add _v1 _v0 1
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "FA<72-" _v2
+op add _a0_1 _a0_1 _v0
+op add _v1 _v0 1
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "FA<72-" _v2
+op add _a0_0 _a0_0 _v0
+op add _v1 _v0 1
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "FA<72-" _v2
+op add _a0_5 _a0_5 _v1
+op add _v1 _v0 2
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "d_ZUPK" _v2
+op add _a0_4 _a0_4 _v1
+op add _v1 _v0 2
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "d_ZUPK" _v2
+op add _a0_3 _a0_3 _v1
+op add _v1 _v0 2
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "d_ZUPK" _v2
+op add _a0_2 _a0_2 _v1
+op add _v1 _v0 2
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "d_ZUPK" _v2
+op add _a0_1 _a0_1 _v1
+op add _v1 _v0 2
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "d_ZUPK" _v2
+op add _a0_0 _a0_0 _v1
+op add _v1 _v0 2
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "d_ZUPK" _v2
+op add _a0_5 _a0_5 _v1
+op add _v1 _v0 3
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0082}xsni" _v2
+op add _a0_4 _a0_4 _v1
+op add _v1 _v0 3
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0082}xsni" _v2
+op add _a0_3 _a0_3 _v1
+op add _v1 _v0 3
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0082}xsni" _v2
+op add _a0_2 _a0_2 _v1
+op add _v1 _v0 3
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0082}xsni" _v2
+op add _a0_1 _a0_1 _v1
+op add _v1 _v0 3
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0082}xsni" _v2
+op add _a0_0 _a0_0 _v1
+op add _v1 _v0 3
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0082}xsni" _v2
+op add _a0_5 _a0_5 _v1
+op add _v1 _v0 4
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00a0\u009b\u0096\u0091\u008c\u0087" _v2
+op add _a0_4 _a0_4 _v1
+op add _v1 _v0 4
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00a0\u009b\u0096\u0091\u008c\u0087" _v2
+op add _a0_3 _a0_3 _v1
+op add _v1 _v0 4
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00a0\u009b\u0096\u0091\u008c\u0087" _v2
+op add _a0_2 _a0_2 _v1
+op add _v1 _v0 4
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00a0\u009b\u0096\u0091\u008c\u0087" _v2
+op add _a0_1 _a0_1 _v1
+op add _v1 _v0 4
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00a0\u009b\u0096\u0091\u008c\u0087" _v2
+op add _a0_0 _a0_0 _v1
+op add _v1 _v0 4
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00a0\u009b\u0096\u0091\u008c\u0087" _v2
+op add _a0_5 _a0_5 _v1
+op add _v1 _v0 5
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00be\u00b9\u00b4\u00af\u00aa\u00a5" _v2
+op add _a0_4 _a0_4 _v1
+op add _v1 _v0 5
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00be\u00b9\u00b4\u00af\u00aa\u00a5" _v2
+op add _a0_3 _a0_3 _v1
+op add _v1 _v0 5
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00be\u00b9\u00b4\u00af\u00aa\u00a5" _v2
+op add _a0_2 _a0_2 _v1
+op add _v1 _v0 5
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00be\u00b9\u00b4\u00af\u00aa\u00a5" _v2
+op add _a0_1 _a0_1 _v1
+op add _v1 _v0 5
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00be\u00b9\u00b4\u00af\u00aa\u00a5" _v2
+op add _a0_0 _a0_0 _v1
+op add _v1 _v0 5
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00be\u00b9\u00b4\u00af\u00aa\u00a5" _v2
+op add _a0_5 _a0_5 _v1
+op add _v1 _v0 6
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00dc\u00d7\u00d2\u00cd\u00c8\u00c3" _v2
+op add _a0_4 _a0_4 _v1
+op add _v1 _v0 6
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00dc\u00d7\u00d2\u00cd\u00c8\u00c3" _v2
+op add _a0_3 _a0_3 _v1
+op add _v1 _v0 6
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00dc\u00d7\u00d2\u00cd\u00c8\u00c3" _v2
+op add _a0_2 _a0_2 _v1
+op add _v1 _v0 6
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00dc\u00d7\u00d2\u00cd\u00c8\u00c3" _v2
+op add _a0_1 _a0_1 _v1
+op add _v1 _v0 6
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00dc\u00d7\u00d2\u00cd\u00c8\u00c3" _v2
+op add _a0_0 _a0_0 _v1
+op add _v1 _v0 6
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00dc\u00d7\u00d2\u00cd\u00c8\u00c3" _v2
+op add _a0_5 _a0_5 _v1
+op add _v1 _v0 7
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00fa\u00f5\u00f0\u00eb\u00e6\u00e1" _v2
+op add _a0_4 _a0_4 _v1
+op add _v1 _v0 7
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00fa\u00f5\u00f0\u00eb\u00e6\u00e1" _v2
+op add _a0_3 _a0_3 _v1
+op add _v1 _v0 7
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00fa\u00f5\u00f0\u00eb\u00e6\u00e1" _v2
+op add _a0_2 _a0_2 _v1
+op add _v1 _v0 7
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00fa\u00f5\u00f0\u00eb\u00e6\u00e1" _v2
+op add _a0_1 _a0_1 _v1
+op add _v1 _v0 7
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00fa\u00f5\u00f0\u00eb\u00e6\u00e1" _v2
+op add _a0_0 _a0_0 _v1
+op add _v1 _v0 7
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u00fa\u00f5\u00f0\u00eb\u00e6\u00e1" _v2
+op add _a0_5 _a0_5 _v1
+op add _v1 _v0 8
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0118\u0113\u010e\u0109\u0104\u00ff" _v2
+op add _a0_4 _a0_4 _v1
+op add _v1 _v0 8
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0118\u0113\u010e\u0109\u0104\u00ff" _v2
+op add _a0_3 _a0_3 _v1
+op add _v1 _v0 8
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0118\u0113\u010e\u0109\u0104\u00ff" _v2
+op add _a0_2 _a0_2 _v1
+op add _v1 _v0 8
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0118\u0113\u010e\u0109\u0104\u00ff" _v2
+op add _a0_1 _a0_1 _v1
+op add _v1 _v0 8
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0118\u0113\u010e\u0109\u0104\u00ff" _v2
+op add _a0_0 _a0_0 _v1
+op add _v1 _v0 8
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0118\u0113\u010e\u0109\u0104\u00ff" _v2
+op add _a0_5 _a0_5 _v1
+op add _v1 _v0 9
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0136\u0131\u012c\u0127\u0122\u011d" _v2
+op add _a0_4 _a0_4 _v1
+op add _v1 _v0 9
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0136\u0131\u012c\u0127\u0122\u011d" _v2
+op add _a0_3 _a0_3 _v1
+op add _v1 _v0 9
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0136\u0131\u012c\u0127\u0122\u011d" _v2
+op add _a0_2 _a0_2 _v1
+op add _v1 _v0 9
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0136\u0131\u012c\u0127\u0122\u011d" _v2
+op add _a0_1 _a0_1 _v1
+op add _v1 _v0 9
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0136\u0131\u012c\u0127\u0122\u011d" _v2
+op add _a0_0 _a0_0 _v1
+op add _v1 _v0 9
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0136\u0131\u012c\u0127\u0122\u011d" _v2
+op add _a0_5 _a0_5 _v1
+op add _v1 _v0 10
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0154\u014f\u014a\u0145\u0140\u013b" _v2
+op add _a0_4 _a0_4 _v1
+op add _v1 _v0 10
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0154\u014f\u014a\u0145\u0140\u013b" _v2
+op add _a0_3 _a0_3 _v1
+op add _v1 _v0 10
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0154\u014f\u014a\u0145\u0140\u013b" _v2
+op add _a0_2 _a0_2 _v1
+op add _v1 _v0 10
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0154\u014f\u014a\u0145\u0140\u013b" _v2
+op add _a0_1 _a0_1 _v1
+op add _v1 _v0 10
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0154\u014f\u014a\u0145\u0140\u013b" _v2
+op add _a0_0 _a0_0 _v1
+op add _v1 _v0 10
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0154\u014f\u014a\u0145\u0140\u013b" _v2
+op add _a0_5 _a0_5 _v1
+op add _v1 _v0 11
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0172\u016d\u0168\u0163\u015e\u0159" _v2
+op add _a0_4 _a0_4 _v1
+op add _v1 _v0 11
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0172\u016d\u0168\u0163\u015e\u0159" _v2
+op add _a0_3 _a0_3 _v1
+op add _v1 _v0 11
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0172\u016d\u0168\u0163\u015e\u0159" _v2
+op add _a0_2 _a0_2 _v1
+op add _v1 _v0 11
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0172\u016d\u0168\u0163\u015e\u0159" _v2
+op add _a0_1 _a0_1 _v1
+op add _v1 _v0 11
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0172\u016d\u0168\u0163\u015e\u0159" _v2
+op add _a0_0 _a0_0 _v1
+op add _v1 _v0 11
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0172\u016d\u0168\u0163\u015e\u0159" _v2
+op add _a0_5 _a0_5 _v1
+op add _v1 _v0 12
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0190\u018b\u0186\u0181\u017c\u0177" _v2
+op add _a0_4 _a0_4 _v1
+op add _v1 _v0 12
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0190\u018b\u0186\u0181\u017c\u0177" _v2
+op add _a0_3 _a0_3 _v1
+op add _v1 _v0 12
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0190\u018b\u0186\u0181\u017c\u0177" _v2
+op add _a0_2 _a0_2 _v1
+op add _v1 _v0 12
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0190\u018b\u0186\u0181\u017c\u0177" _v2
+op add _a0_1 _a0_1 _v1
+op add _v1 _v0 12
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0190\u018b\u0186\u0181\u017c\u0177" _v2
+op add _a0_0 _a0_0 _v1
+op add _v1 _v0 12
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0190\u018b\u0186\u0181\u017c\u0177" _v2
+op add _a0_5 _a0_5 _v1
+op add _v1 _v0 13
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u01ae\u01a9\u01a4\u019f\u019a\u0195" _v2
+op add _a0_4 _a0_4 _v1
+op add _v1 _v0 13
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u01ae\u01a9\u01a4\u019f\u019a\u0195" _v2
+op add _a0_3 _a0_3 _v1
+op add _v1 _v0 13
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u01ae\u01a9\u01a4\u019f\u019a\u0195" _v2
+op add _a0_2 _a0_2 _v1
+op add _v1 _v0 13
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u01ae\u01a9\u01a4\u019f\u019a\u0195" _v2
+op add _a0_1 _a0_1 _v1
+op add _v1 _v0 13
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u01ae\u01a9\u01a4\u019f\u019a\u0195" _v2
+op add _a0_0 _a0_0 _v1
+op add _v1 _v0 13
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u01ae\u01a9\u01a4\u019f\u019a\u0195" _v2
+op add _a0_5 _a0_5 _v1
+op add _v1 _v0 14
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u01cc\u01c7\u01c2\u01bd\u01b8\u01b3" _v2
+op add _a0_4 _a0_4 _v1
+op add _v1 _v0 14
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u01cc\u01c7\u01c2\u01bd\u01b8\u01b3" _v2
+op add _a0_3 _a0_3 _v1
+op add _v1 _v0 14
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u01cc\u01c7\u01c2\u01bd\u01b8\u01b3" _v2
+op add _a0_2 _a0_2 _v1
+op add _v1 _v0 14
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u01cc\u01c7\u01c2\u01bd\u01b8\u01b3" _v2
+op add _a0_1 _a0_1 _v1
+op add _v1 _v0 14
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u01cc\u01c7\u01c2\u01bd\u01b8\u01b3" _v2
+op add _a0_0 _a0_0 _v1
+op add _v1 _v0 14
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u01cc\u01c7\u01c2\u01bd\u01b8\u01b3" _v2
+op add _a0_5 _a0_5 _v1
+op add _v1 _v0 15
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0221\u0211\u0201\u01f1\u01e1\u01d1" _v2
+op add _a0_4 _a0_4 _v1
+op add _v1 _v0 15
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0221\u0211\u0201\u01f1\u01e1\u01d1" _v2
+op add _a0_3 _a0_3 _v1
+op add _v1 _v0 15
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0221\u0211\u0201\u01f1\u01e1\u01d1" _v2
+op add _a0_2 _a0_2 _v1
+op add _v1 _v0 15
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0221\u0211\u0201\u01f1\u01e1\u01d1" _v2
+op add _a0_1 _a0_1 _v1
+op add _v1 _v0 15
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0221\u0211\u0201\u01f1\u01e1\u01d1" _v2
+op add _a0_0 _a0_0 _v1
+op add _v1 _v0 15
+op mul _v2 _v1 7
+op mod _v2 _v2 6
+read @counter "\u0221\u0211\u0201\u01f1\u01e1\u01d1" _v2
+op add _a0_5 _a0_5 _v1
+op add _v0 _v0 16
+jump 12 lessThan _v0 1985
+print _a0_0
+print " "
+print _a0_1
+print " "
+print _a0_2
+print " "
+print _a0_3
+print " "
+print _a0_4
+print " "
+print _a0_5
+print " "
+end
+op add _a0_4 _a0_4 _v1
+op add _v0 _v0 16
+jump 12 lessThan _v0 1985
+print _a0_0
+print " "
+print _a0_1
+print " "
+print _a0_2
+print " "
+print _a0_3
+print " "
+print _a0_4
+print " "
+print _a0_5
+print " "
+end
+op add _a0_3 _a0_3 _v1
+op add _v0 _v0 16
+jump 12 lessThan _v0 1985
+print _a0_0
+print " "
+print _a0_1
+print " "
+print _a0_2
+print " "
+print _a0_3
+print " "
+print _a0_4
+print " "
+print _a0_5
+print " "
+end
+op add _a0_2 _a0_2 _v1
+op add _v0 _v0 16
+jump 12 lessThan _v0 1985
+print _a0_0
+print " "
+print _a0_1
+print " "
+print _a0_2
+print " "
+print _a0_3
+print " "
+print _a0_4
+print " "
+print _a0_5
+print " "
+end
+op add _a0_1 _a0_1 _v1
+op add _v0 _v0 16
+jump 12 lessThan _v0 1985
+print _a0_0
+print " "
+print _a0_1
+print " "
+print _a0_2
+print " "
+print _a0_3
+print " "
+print _a0_4
+print " "
+print _a0_5
+print " "
+end
+op add _a0_0 _a0_0 _v1
+op add _v0 _v0 16
+jump 12 lessThan _v0 1985
+print _a0_0
+print " "
+print _a0_1
+print " "
+print _a0_2
+print " "
+print _a0_3
+print " "
+print _a0_4
+print " "
+print _a0_5
+print " "

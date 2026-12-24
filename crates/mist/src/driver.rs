@@ -9,7 +9,7 @@ use rustc_hash::FxHashSet;
 
 use crate::calls::placement::{Estimator, numbered};
 use crate::calls::remote::{call_remotely, helper, offloadable};
-use crate::calls::{movable, plan_calls, prepare_calls, schedule};
+use crate::calls::{expand, movable, plan_calls, repeat_loops, schedule};
 use crate::codegen::{self, CodegenError, Output, generate};
 use crate::intern::Name;
 use crate::ir::{self, Program};
@@ -249,17 +249,20 @@ fn fastest(base: &Program, options: &Options) -> Result<Compiled, CompileError> 
         later = quick(&levels[n + 1..]);
     }
     let mut others: Vec<Draft> = Vec::new();
+    let mut taken = 0;
     for mut drafts in later.into_iter().flatten() {
-        if others.len() == OTHER_LEVELS {
+        if taken == OTHER_LEVELS {
             break;
         }
         let texts: Vec<String> = drafts.iter().map(printed).collect();
         let mut is_new = texts.iter().map(|text| !seen.contains(text));
         drafts.retain(|_| is_new.next().expect("a text for each draft"));
         seen.extend(texts);
-        let estimated = drafts.into_iter();
-        let draft = estimated.min_by(|a, b| a.estimate.total_cmp(&b.estimate));
-        others.extend(draft.filter(|d| d.estimate <= HOPELESS * chosen.output.estimate));
+        // All of them: what looks slowest before tail duplication may save the
+        // most by it.
+        drafts.retain(|d| d.estimate <= HOPELESS * chosen.output.estimate);
+        taken += usize::from(!drafts.is_empty());
+        others.extend(drafts);
     }
     let finished: Vec<Result<Compiled, CompileError>> = (others.into_par_iter())
         .map(|draft| finish(draft, options))
@@ -281,11 +284,43 @@ fn printed(draft: &Draft) -> String {
 }
 
 /// The programs of `level` that fit before tail duplication, with and without
-/// jump tables, or why none does.
+/// the bodies of counted loops repeated (OPTIMIZE.md O21), or why none does: the
+/// copies take lines that jump tables and tail duplication may spend better.
 fn drafts(base: &Program, options: &Options, level: Level) -> Result<Vec<Draft>, CompileError> {
-    let mut prepared = base.clone();
-    prepare_calls(&mut prepared, level.inline_all, level.budget);
-    schedule(&mut prepared, &FxHashSet::default());
+    let mut plain = base.clone();
+    let budget = expand(&mut plain, level.inline_all, level.budget);
+    let mut repeated = plain.clone();
+    repeat_loops(&mut repeated, budget, true);
+    repeat_loops(&mut plain, budget, false);
+    let text = ir::printer::program;
+    let mut made = vec![repeated];
+    if text(&plain) != text(&made[0]) {
+        made.push(plain);
+    }
+    let each: Vec<Result<Vec<Draft>, CompileError>> = (made.into_par_iter())
+        .map(|mut prepared| {
+            schedule(&mut prepared, &FxHashSet::default());
+            with_tables(&prepared, options)
+        })
+        .collect();
+    let mut drafts = Vec::new();
+    let mut error = None;
+    for each in each {
+        match each {
+            Ok(own) => drafts.extend(own),
+            Err(e) if e.is_unfit() => error = Some(e),
+            Err(e) => return Err(e),
+        }
+    }
+    match error {
+        Some(e) if drafts.is_empty() => Err(e),
+        _ => Ok(drafts),
+    }
+}
+
+/// `prepared` where it fits before tail duplication, with and without jump
+/// tables, or why it doesn't.
+fn with_tables(prepared: &Program, options: &Options) -> Result<Vec<Draft>, CompileError> {
     let mut drafts: Vec<Draft> = Vec::new();
     let mut error = None;
     let rooms = if options.speed { &TABLE_ROOMS[..] } else { &[] };

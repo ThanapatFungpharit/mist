@@ -1,30 +1,87 @@
-27 of 1000 instructions
+84 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     27      71.0  (entry)
+     84      67.0  (entry)
 set _v0 @links
-set _v1 0
+op sub _v1 _v0 3
 set _v2 0
 set _v3 0
-jump 10 lessThan 0 _v0
+set _v4 0
+jump 30 lessThan 0 _v1
+jump 12 lessThan 0 _v0
 print "{0} reactors, {0} stopped for low cryofluid"
 format 0
 format 0
 printflush message1
 end
-getlink _v4 _v1
-sensor _v5 _v4 @type
-jump 21 notEqual _v5 @thorium-reactor
-op add _v2 _v2 1
-sensor _v5 _v4 @cryofluid
-sensor _v6 _v4 @liquidCapacity
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 23 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
 op mul _v6 _v6 0.5
 op greaterThanEq _v7 _v5 _v6
-control enabled _v4 _v7
-jump 21 greaterThanEq _v5 _v6
-op add _v3 _v3 1
-op add _v1 _v1 1
-jump 10 lessThan _v1 _v0
+control enabled _v1 _v7
+jump 23 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 12 lessThan _v2 _v0
 print "{0} reactors, {0} stopped for low cryofluid"
-format _v2
 format _v3
+format _v4
+printflush message1
+end
+getlink _v5 _v2
+sensor _v6 _v5 @type
+jump 41 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 41 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 1
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 53 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 53 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 2
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 65 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 65 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 3
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 77 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 77 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v2 _v2 4
+jump 30 lessThan _v2 _v1
+jump 12 lessThan _v2 _v0
+print "{0} reactors, {0} stopped for low cryofluid"
+format _v3
+format _v4
 printflush message1
