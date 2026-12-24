@@ -245,6 +245,37 @@ fn loops_whose_values_cycle_print_what_rust_does() {
     );
 }
 
+/// A loop on constants alone is what it ends with, whatever its laps depend on
+/// (O24).
+#[test]
+fn loops_on_constants_run_while_compiling() {
+    let gcd = "func gcd(a: number, b: number) -> number { let mut x = a; let mut y = b; \
+               while y != 0 do { let t = x % y; x = y; y = t; } x } ";
+    let collatz = "let mut longest = 0; let mut at = 0; for n in 1..100 do { let mut x = n; \
+                   let mut steps = 0; while x != 1 do { if x % 2 == 0 then { x = x / 2; } \
+                   else { x = 3 * x + 1; } steps += 1; } \
+                   if steps > longest then { longest = steps; at = n; } } \
+                   print(at); print(\" \"); print(longest);";
+    let sum = format!(
+        "{gcd} let mut s = 0; for a in 1..60 do {{ for b in 1..60 do {{ s += gcd(a, b); }} }} \
+         print(s);"
+    );
+    for (source, printed) in [
+        (sum.as_str(), "print 9500\n"),
+        (collatz, "print \"97 118\"\n"),
+    ] {
+        let output = compile(source, &mist::Options::default()).unwrap();
+        assert_eq!(output.text, printed);
+    }
+    // What a loop does, or an input that isn't known, keeps it.
+    let kept = format!("{gcd} print(gcd(@links + 35, 24));");
+    let program = fast(&kept);
+    assert_eq!(loop_count(&program), 1);
+    assert_eq!(ran(&program).printed(), "12");
+    let endless = optimized("let mut i = 0; while i >= 0 do { i = (i + 1) % 7; }");
+    assert_eq!(loop_count(&endless), 1);
+}
+
 /// What only some paths need is computed on them (O23).
 #[test]
 fn values_are_computed_where_they_are_used() {

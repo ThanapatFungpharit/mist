@@ -2,6 +2,7 @@
 
 mod counted;
 mod dce;
+mod evaluate;
 mod gvn;
 mod joins;
 mod logic;
@@ -114,10 +115,16 @@ fn optimize_nth_with(
     });
 }
 
+/// Optimizes function number `n`, also running its loops on constants (O24).
 pub fn optimize_nth(program: &mut Program, n: usize) {
     optimize_nth_with(program, n, |_, _, _| {});
+    while evaluate::run_constant_loops(program.nth_function_mut(n)) {
+        optimize_nth_with(program, n, |_, _, _| {});
+    }
 }
 
 pub fn optimize(program: &mut Program) {
-    optimize_with(program, |_, _, _| {});
+    for n in 0..=program.functions.len() {
+        optimize_nth(program, n);
+    }
 }

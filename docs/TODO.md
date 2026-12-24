@@ -138,7 +138,9 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [x] Divisions of two constants folded on the MLOG lines when the quotient is an integer (CODEGEN.md G10).
 - [ ] A frequency estimate on the MLOG lines themselves: branch probabilities carried through the line rewrites (constant jumps, jump threading, unreachable and dead lines), so they keep the flow too, and a copy's fall-through known exactly. A first try chose slower programs and was too slow for the beam search (CODEGEN.md G11).
 - [x] Branch chances and loop laps from what values are likely to be, measured by `mist-bench estimate` (CODEGEN.md G11).
-- [ ] Loops whose inputs are all constants run while compiling, or unrolled by the laps they take, as in `lcm-range`: copied lines fold them only by luck (OPTIMIZE.md O12, CODEGEN.md G11).
+- [x] Loops whose inputs are all constants run while compiling (OPTIMIZE.md O24).
+- [ ] Constant loops that fill or read arrays, run while compiling (OPTIMIZE.md O24).
+- [ ] The first laps of a loop peeled while its values are constant, as in `for r in 0..@links` over work that only depends on `r`: tail duplication does it only by luck (OPTIMIZE.md O21, CODEGEN.md G10).
 - [x] One test for several laps of a counted loop, and bodies repeated until their values come back (OPTIMIZE.md O21).
 - [x] Branches, comparisons and operations settled by ranges and remainders (OPTIMIZE.md O22).
 - [x] Values computed only on the paths that use them (OPTIMIZE.md O23).
