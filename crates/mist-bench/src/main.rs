@@ -99,6 +99,9 @@ struct Limits {
     /// The value of a built-in variable, such as `links=36`
     #[arg(long = "builtin", value_name = "NAME=NUMBER", value_parser = builtin)]
     builtins: Vec<(String, f64)>,
+    /// Write the MLOG here, each line after how often it ran
+    #[arg(long, value_name = "FILE")]
+    counts: Option<PathBuf>,
 }
 
 fn builtin(text: &str) -> Result<(String, f64), String> {
