@@ -51,6 +51,7 @@ use super::dominators::{Dominators, loops};
 use crate::bits::BitSet;
 use crate::ir::*;
 use crate::mlog::{Cmp, OpKind};
+use crate::numbers::EXACT_INT;
 
 /// How many times a parameter's range may grow before it is widened.
 const WIDEN_AFTER: u32 = 2;
@@ -63,6 +64,14 @@ const PATIENT_SWEEPS: u32 = 100;
 
 /// How many operations back [`Ranges::sides`] looks for an index's bounds.
 const SIDES_DEPTH: u32 = 4;
+
+/// How far from 0 a counter is taken to stay, and to start: below 2^53, so that
+/// it counts exactly. It takes steps of at most [`MAX_STEP`], so to get there it
+/// would run for years (O10).
+const COUNTED: f64 = EXACT_INT / 2.0;
+const NEAR: f64 = EXACT_INT / 4.0;
+/// The largest step of a counter.
+pub const MAX_STEP: f64 = 4096.0;
 
 /// A comparison that holds.
 #[derive(Clone, Copy)]
@@ -497,6 +506,8 @@ struct Solver<'a> {
     grown: FxHashMap<ValueId, u32>,
     /// The block that defines each value.
     home: Vec<Option<BlockId>>,
+    /// The parameters that count, with the least and the greatest step.
+    counters: FxHashMap<ValueId, (f64, f64)>,
     /// The blocks whose values changed in this sweep and the last one.
     changed_in: BitSet,
     changed_before: BitSet,
@@ -512,9 +523,11 @@ impl<'a> Solver<'a> {
                 home[v.index()] = Some(b);
             }
         }
+        let counters = counters(f, ranges);
         Solver {
             f,
-            thresholds: thresholds(f, &ranges.dom),
+            thresholds: thresholds(f, &ranges.dom, &counters),
+            counters,
             ranges,
             grown: FxHashMap::default(),
             home,
@@ -711,11 +724,30 @@ impl<'a> Solver<'a> {
             let times = self.grown.entry(v).or_default();
             *times += 1;
             if *times > WIDEN_AFTER {
-                merged = meet(widened(&self.thresholds, old, grown, *times), given);
+                let widened = widened(&self.thresholds, old, grown, *times);
+                merged = meet(widened.or_else(|| self.counted(v, old)), given);
             }
+        }
+        // Growth that the given range cuts off again, where a branch contradicts
+        // it, changes nothing: taking it for a change would never end.
+        if merged == Some(old) {
+            return false;
         }
         self.ranges.known[v.index()] = Some(merged);
         true
+    }
+
+    /// The range of a counter that had `old` before it grew past every
+    /// threshold: it only goes one way from where it starts, and not far.
+    fn counted(&self, v: ValueId, old: Range) -> Option<Range> {
+        let (least, most) = *self.counters.get(&v)?;
+        let is_near = old.integer && old.magnitude() <= NEAR;
+        (is_near || old.integer && old.magnitude() == COUNTED).then(|| {
+            Range::integers(
+                if least < 0.0 { -COUNTED } else { old.lo },
+                if most > 0.0 { COUNTED } else { old.hi },
+            )
+        })
     }
 
     /// Whether a value defined in a block strictly dominating `block` changed
@@ -726,6 +758,32 @@ impl<'a> Solver<'a> {
                 .map(BlockId::from)
                 .any(|c| c != block && self.ranges.dom.dominates(c, block))
     }
+}
+
+/// The number parameters of loop headers that every back edge passes themselves
+/// plus a small whole constant, with the least and the greatest of those.
+fn counters(f: &Function, ranges: &Ranges) -> FxHashMap<ValueId, (f64, f64)> {
+    let mut found = FxHashMap::default();
+    for l in loops(f, &ranges.dom) {
+        let back: Vec<&Edge> = (l.latches.iter())
+            .flat_map(|b| f[*b].terminator.edges())
+            .filter(|e| e.target == l.header)
+            .collect();
+        for (k, p) in f[l.header].params.iter().enumerate() {
+            let steps: Option<Vec<f64>> = (back.iter())
+                .map(|e| {
+                    let c = ranges.offset(e.args[k], (*p).into())?;
+                    (c.abs() <= MAX_STEP).then_some(c)
+                })
+                .collect();
+            if let Some(steps) = steps.filter(|steps| !steps.is_empty()) {
+                let least = steps.iter().copied().fold(f64::INFINITY, f64::min);
+                let most = steps.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                found.insert(*p, (least, most));
+            }
+        }
+    }
+    found
 }
 
 /// `new` with the bounds that grew moved out to a threshold: the next one, or
@@ -754,7 +812,23 @@ fn widened(thresholds: &[f64], old: Range, new: Range, times: u32) -> Option<Ran
     Range::checked(lo, hi, new.integer)
 }
 
-fn thresholds(f: &Function, dom: &Dominators) -> Vec<f64> {
+/// The most different steps of counters that make thresholds.
+const MAX_STEPS: usize = 8;
+
+/// Where a growing range may stop: the constants the function computes with, and
+/// where its counters stand once a test against one ends them.
+fn thresholds(
+    f: &Function,
+    dom: &Dominators,
+    counters: &FxHashMap<ValueId, (f64, f64)>,
+) -> Vec<f64> {
+    let mut steps: Vec<f64> = (counters.values())
+        .flat_map(|(least, most)| [*least, *most])
+        .filter(|step| step.abs() > 1.0)
+        .collect();
+    steps.sort_by(f64::total_cmp);
+    steps.dedup();
+    steps.truncate(MAX_STEPS);
     let mut is_looped = vec![false; f.value_count()];
     let mut in_loop = vec![false; f.block_count()];
     for found in loops(f, dom) {
@@ -781,6 +855,10 @@ fn thresholds(f: &Function, dom: &Dominators) -> Vec<f64> {
             if let Some(r) = constant_range(*x) {
                 let c = r.lo;
                 found.extend([c, c - 1.0, c + 1.0, c.floor(), c.ceil()]);
+                if tested.contains(x) {
+                    // From `c - 1` and from `c`, for `<` and `<=`.
+                    found.extend(steps.iter().flat_map(|by| [c + by, c + by - by.signum()]));
+                }
             } else if let Operand::Value(v) = x
                 && let Some(r) = f[*v].range
                 && !tested.is_empty()

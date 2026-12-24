@@ -339,8 +339,8 @@ print _a0_2
 jump 2 notEqual _decl 0
 jump 1 notEqual @blockCount 262
 set _v0 0
+jump 8 greaterThanEq _v0 2
 read _v1 "\u0001\u0002" _v0
-jump 8 strictEqual _v1 null
 print _v1
 op add _v0 _v0 1
 jump 3 always

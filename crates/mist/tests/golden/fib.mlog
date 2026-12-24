@@ -10,480 +10,480 @@ jump 3 notEqual _decl 0
 jump 1 notEqual @blockCount 262
 set _decl 1
 set _v0 @tick
-op add _v4 11 _v0
+op add _v5 11 _v0
 jump 995 greaterThan _sp 511
 write 481 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v4 2
-op sub _v5 _v4 1
+jump 992 lessThan _v5 2
+op sub _v6 _v5 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
 jump 500 always
@@ -497,508 +497,508 @@ jump 490 lessThan 0 _v0
 print 0
 end
 op add _v2 _v2 _v3
-op add _v1 _v1 1
-jump 495 lessThan _v1 _v0
+op add _v4 _v1 1
+jump 495 lessThan _v4 _v0
 print _v3
 end
 op add _v3 _v3 _v2
-op add _v1 _v1 1
+op add _v1 _v1 2
 jump 490 lessThan _v1 _v0
 print _v2
 end
-jump 992 lessThan _v4 2
-op sub _v5 _v4 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 500 always
-op sub _sp _sp 1
-read _v4 bank2 _sp
-op sub _v4 _v4 2
-write _r0 bank2 _sp
-op add _sp _sp 1
-write 989 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v4 2
-op sub _v5 _v4 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
 jump 992 lessThan _v5 2
-op sub _v5 _v5 1
+op sub _v6 _v5 1
 jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
+write _v5 bank2 _sp
 op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
-write 509 bank2 _sp
-op add _sp _sp 1
-jump 992 lessThan _v5 2
-op sub _v5 _v5 1
-jump 995 greaterThan _sp 510
-write _v4 bank2 _sp
-op add _sp _sp 1
-set _v4 _v5
+set _v5 _v6
 write 509 bank2 _sp
 op add _sp _sp 1
 jump 500 always
 op sub _sp _sp 1
 read _v5 bank2 _sp
-op add _v4 _v5 _r0
-set _r0 _v4
+op sub _v5 _v5 2
+write _r0 bank2 _sp
+op add _sp _sp 1
+write 989 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v5 2
+op sub _v6 _v5 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 992 lessThan _v6 2
+op sub _v6 _v6 1
+jump 995 greaterThan _sp 510
+write _v5 bank2 _sp
+op add _sp _sp 1
+set _v5 _v6
+write 509 bank2 _sp
+op add _sp _sp 1
+jump 500 always
+op sub _sp _sp 1
+read _v6 bank2 _sp
+op add _v5 _v6 _r0
+set _r0 _v5
 op sub _sp _sp 1
 read @counter bank2 _sp
 stop
