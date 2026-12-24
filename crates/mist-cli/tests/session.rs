@@ -1,7 +1,6 @@
-//! Sessions with the server over its standard input and output.
+//! Sessions with `mist lsp` over its standard input and output.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use serde_json::{Value, json};
@@ -17,16 +16,12 @@ struct Session {
 
 impl Session {
     fn start() -> Session {
-        // Cargo builds the examples along with the tests, beside them.
-        let mut path: PathBuf = std::env::current_exe().unwrap();
-        path.pop();
-        path.pop();
-        path.push(format!("examples/serve{}", std::env::consts::EXE_SUFFIX));
-        let mut server = Command::new(&path)
+        let mut server = Command::new(env!("CARGO_BIN_EXE_mist"))
+            .arg("lsp")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
-            .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            .unwrap();
         Session {
             input: server.stdin.take().unwrap(),
             output: BufReader::new(server.stdout.take().unwrap()),

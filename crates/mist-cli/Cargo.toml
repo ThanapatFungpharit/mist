@@ -16,5 +16,8 @@ clap.workspace = true
 mist.workspace = true
 mist-lsp.workspace = true
 
+[dev-dependencies]
+serde_json.workspace = true
+
 [lints]
 workspace = true
