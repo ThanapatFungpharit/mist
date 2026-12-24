@@ -244,6 +244,25 @@ fn loops_whose_values_cycle_print_what_rust_does() {
         &(2 - 7 + 9 - 9 + 7 - 2).to_string(),
     );
 }
+
+/// What only some paths need is computed on them (O23).
+#[test]
+fn values_are_computed_where_they_are_used() {
+    let source = "let mut s = 0; for i in 0..n do { let far = sqrt(i * 7 + n); let near = i * i % 11; \
+                  if @time > 5 then { s += far; } else { s += near; } } print(s);";
+    let near: i32 = (0..36).map(|i| i * i % 11).sum();
+    assert_prints(source, &near.to_string());
+    let program = fast(&format!("let n = @links + 35; {source}"));
+    let ran = ran(&program);
+    // The branch is never taken, so no root is ever computed.
+    let roots = (ran.lines().into_iter().zip(&ran.counts)).filter(|(x, _)| x.contains("op sqrt"));
+    let roots: Vec<u64> = roots.map(|(_, count)| *count).collect();
+    assert!(
+        !roots.is_empty() && roots.iter().all(|n| *n == 0),
+        "{roots:?}"
+    );
+}
+
 /// Each element is a variable of its own: no lookup, no memory.
 #[test]
 fn duplicated_joins_make_indices_constant() {
