@@ -56,6 +56,8 @@ pub struct Guesses<'a> {
     spreads: Vec<Option<Range>>,
     /// The branches known to end a loop, by their block.
     pub leaving: FxHashMap<BlockId, Leaving>,
+    /// Where each counter stands once its loop's test ends it.
+    stopped: FxHashMap<ValueId, Range>,
 }
 
 /// A branch that every lap of a loop comes to and that may leave it.
@@ -90,6 +92,7 @@ impl<'a> Guesses<'a> {
             integral: integral_values(f),
             spreads: vec![None; f.value_count()],
             leaving: FxHashMap::default(),
+            stopped: FxHashMap::default(),
         };
         let headed: FxHashMap<BlockId, &Loop> = loops.iter().map(|l| (l.header, l)).collect();
         for b in &dom.rpo {
@@ -139,10 +142,23 @@ impl<'a> Guesses<'a> {
     fn joined(&self, b: BlockId, n: usize, is_from: impl Fn(BlockId) -> bool) -> Option<Range> {
         let mut all: Option<Range> = None;
         for (p, x) in self.passed_from(b, n, is_from) {
-            let one = self.spread_in(x, p)?;
+            let one = self.left_with(x, p, b).or_else(|| self.spread_in(x, p))?;
             all = Some(all.map_or(one, |r| r.join(one)));
         }
         all
+    }
+
+    /// The spread of `x` where the test of a loop's header `from` ends the loop and
+    /// goes to `to`, if `x` is what the loop counts.
+    fn left_with(&self, x: Operand, from: BlockId, to: BlockId) -> Option<Range> {
+        let v = x.value()?;
+        let (home, _) = self.made[v.index()]?;
+        let is_left = home == from
+            && !self
+                .loops
+                .iter()
+                .any(|l| l.header == from && l.contains(to));
+        self.stopped.get(&v).filter(|_| is_left).copied()
     }
 
     /// The values that the blocks `is_from` accepts pass to parameter `n` of `b`.
@@ -344,6 +360,16 @@ impl<'a> Guesses<'a> {
                 self.leaving.insert(e.block, Leaving { stays });
             }
         }
+        if laps.is_some() {
+            for (n, p) in params.iter().enumerate() {
+                if let (Some((step, most)), Some(start)) = (moves[n], first[n])
+                    && step == most
+                    && let Some(end) = self.end(l.header, *p, start, step)
+                {
+                    self.stopped.insert(*p, end);
+                }
+            }
+        }
         let laps = laps.unwrap_or(super::frequency::LOOP_TRIPS);
         for (n, p) in params.iter().enumerate() {
             let found = starts[n].and_then(|start| {
@@ -357,6 +383,33 @@ impl<'a> Guesses<'a> {
             });
             self.spreads[p.index()] = self.within_proven(*p, found);
         }
+    }
+
+    /// Where counter `p`, from `start` in steps of `step`, stands when the test of
+    /// its loop's `header` ends the loop: at the bound or past it, by less than a
+    /// step.
+    fn end(&self, header: BlockId, p: ValueId, start: f64, step: f64) -> Option<Range> {
+        let Terminator::Branch { left, right, .. } = &self.f[header].terminator else {
+            return None;
+        };
+        let bound = match (left, right) {
+            (Operand::Value(v), bound) | (bound, Operand::Value(v)) if *v == p => bound,
+            _ => return None,
+        };
+        let at = self.mean(*bound, header)?;
+        let past = if step.fract() == 0.0 && at.fract() == 0.0 {
+            step - step.signum()
+        } else {
+            step
+        };
+        if (at - start) * step <= 0.0 {
+            return Range::checked(start, start, false);
+        }
+        Range::checked(
+            at.min(at + past),
+            at.max(at + past),
+            self.integral[p.index()],
+        )
     }
 
     /// The branches of `l` that every lap comes to and that may leave it. A check
