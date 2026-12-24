@@ -1,0 +1,330 @@
+//! Semantic checker (SEMANTICS.md).
+//!
+//! This pass covers names and scopes (§1), types (§2–§3), functions (§4),
+//! mutability (§5), references (§7.1), call-local borrow checking (§7.2),
+//! built-ins (§9), `match` (§10) and recursion with `inline` (§4.1).
+//!
+//! Definite assignment (§6) and moves (§8) are flow analyses that build on
+//! the tables produced here ([`super::flow`]).
+
+mod calls;
+mod declarations;
+mod expressions;
+mod patterns;
+mod places;
+mod statements;
+mod units;
+
+use indexmap::{IndexMap, IndexSet};
+use rustc_hash::FxHashMap;
+
+use self::places::Place;
+use self::units::UnitCall;
+use super::analysis::{Analysis, Binding, BindingId, BindingKind};
+use super::flow::check_flow;
+use super::types::Type;
+use crate::graph::components;
+use crate::source::{Diagnostic, Span};
+use crate::syntax::ast::{Expr, Function, Item, ItemKind, NodeId, Program, TypeKind};
+use crate::syntax::tokens::Str;
+
+/// Check a parsed program. Errors are collected in [`Analysis::errors`].
+pub fn check(program: &Program) -> Analysis {
+    let mut checker = Checker {
+        program,
+        result: Analysis::default(),
+        scopes: Vec::new(),
+        ctx: Context::default(),
+        call_graph: IndexMap::new(),
+        globals: FxHashMap::default(),
+        unit_calls: Vec::new(),
+        unit_bodies: IndexMap::new(),
+    };
+    checker.program();
+    let mut result = checker.result;
+    let flow = check_flow(program, &result);
+    result.errors.extend(flow);
+    result
+        .errors
+        .sort_by(|a, b| (a.span.start, &a.message).cmp(&(b.span.start, &b.message)));
+    result
+}
+
+type Scope = FxHashMap<Str, BindingId>;
+
+struct Checker<'a> {
+    program: &'a Program,
+    result: Analysis,
+    scopes: Vec<Scope>,
+    ctx: Context,
+    call_graph: IndexMap<Str, IndexSet<Str>>,
+    /// Links, remote processors and exported variables, visible in every
+    /// function (MINDUSTRY.md W1, W6, W7).
+    globals: Scope,
+    unit_calls: Vec<UnitCall>,
+    /// Each checked body by its function's name, `""` for the entry point.
+    unit_bodies: IndexMap<Str, Context>,
+}
+
+/// The function a body belongs to.
+struct Enclosing {
+    name: Str,
+    returns: Type,
+}
+
+/// Per-body state.
+#[derive(Default)]
+struct Context {
+    /// `None` for the entry point.
+    function: Option<Enclosing>,
+    loop_depth: usize,
+    calls: IndexSet<Str>,
+    /// Arrays that enclosing `for` loops iterate over (S17).
+    iterated: Vec<Place>,
+    /// The function declares a reference return type, already reported:
+    /// returning a reference is then not reported again (S15).
+    ref_return: bool,
+    /// The unit the enclosing `ubind` block binds (MINDUSTRY.md W5).
+    bound: Option<BindingId>,
+    /// Whether the body has a `ubind` block.
+    binds: bool,
+    /// Parameters the body controls as its bound unit.
+    controls: IndexSet<BindingId>,
+    /// Names of units whose `ubind` block in this body has ended.
+    unbound: IndexSet<Str>,
+}
+
+impl<'a> Checker<'a> {
+    fn error(&mut self, message: impl Into<String>, span: Span) {
+        self.result.errors.push(Diagnostic::new(message, span));
+    }
+
+    fn program(&mut self) {
+        self.attributes();
+        self.collect_declarations();
+        for item in self.program.items() {
+            if let ItemKind::Function(f) = &item.kind {
+                self.function(item, f);
+            }
+        }
+
+        // Top-level statements: the entry point (GRAMMAR D6). Functions can't
+        // see these bindings (SEMANTICS.md S2).
+        self.ctx = Context::default();
+        self.scopes = vec![self.globals.clone(), Scope::default()];
+        for stmt in self.program.statements() {
+            self.statement(stmt);
+        }
+        self.leave_body("".into());
+
+        self.check_recursion();
+        self.check_unit_binding();
+    }
+
+    // Functions (§4).
+
+    fn function(&mut self, item: &'a Item, f: &'a Function) {
+        // A duplicate still has its body checked, without parameters.
+        let (params, returns) = match self.result.functions.get(&f.name) {
+            Some(sig) if sig.node == Some(item.id) => (sig.params.clone(), sig.returns.clone()),
+            _ => (Vec::new(), Type::Unit),
+        };
+        self.ctx = Context {
+            function: Some(Enclosing {
+                name: f.name.clone(),
+                returns: returns.clone(),
+            }),
+            ref_return: f
+                .return_type
+                .as_ref()
+                .is_some_and(|t| matches!(t.kind, TypeKind::Ref { .. })),
+            ..Context::default()
+        };
+        self.scopes = vec![self.globals.clone(), Scope::default()];
+        for (p, (_, ty)) in f.params.iter().zip(params) {
+            self.declare(
+                p.id,
+                Binding {
+                    name: p.name.clone(),
+                    ty,
+                    kind: BindingKind::Param,
+                    mutable: false,
+                    declared_without_value: false,
+                    node: p.id,
+                    span: p.span,
+                },
+            );
+        }
+        let body = self.block(&f.body, true);
+        let span = f.body.tail.as_ref().map_or(f.body.span, |t| t.span);
+        self.expect_with(&body, &returns, span, || {
+            if body == Type::Unit {
+                format!(
+                    "function '{}' must return {} on every path",
+                    f.name,
+                    a(&returns)
+                )
+            } else {
+                format!(
+                    "function '{}' returns {}, but its body has type {body}",
+                    f.name,
+                    a(&returns)
+                )
+            }
+        });
+        self.call_graph
+            .insert(f.name.clone(), std::mem::take(&mut self.ctx.calls));
+        self.leave_body(f.name.clone());
+    }
+
+    fn leave_body(&mut self, name: Str) {
+        self.unit_bodies.insert(name, std::mem::take(&mut self.ctx));
+    }
+
+    /// Find call-graph cycles; `inline` is an error on them (DOCS.md §7.3).
+    fn check_recursion(&mut self) {
+        let graph: Vec<Vec<usize>> = self
+            .call_graph
+            .values()
+            .map(|calls| {
+                calls
+                    .iter()
+                    .filter_map(|callee| self.call_graph.get_index_of(callee))
+                    .collect()
+            })
+            .collect();
+        let functions = inline_functions(self.program);
+        for component in components(&graph) {
+            if component.len() == 1 && !graph[component[0]].contains(&component[0]) {
+                continue;
+            }
+            let mut names: Vec<Str> = component
+                .iter()
+                .map(|&n| self.call_graph.get_index(n).expect("a function").0.clone())
+                .collect();
+            names.sort();
+            let list = quote_all(&names);
+            for name in &names {
+                let node = self.result.functions[name].node;
+                if let Some(&span) = node.and_then(|id| functions.get(&id)) {
+                    self.error(
+                        format!(
+                            "recursive function '{name}' cannot be 'inline' (recursive \
+                             functions: {list})"
+                        ),
+                        span,
+                    );
+                }
+            }
+            self.result.recursive.extend(names);
+        }
+    }
+
+    // Scopes (§1.2).
+
+    /// Bind a name in the current scope, declared by `node`.
+    fn declare(&mut self, node: NodeId, binding: Binding) -> BindingId {
+        let name = binding.name.clone();
+        let id = self.bind(binding);
+        self.result.declared.insert(node, id);
+        self.scopes
+            .last_mut()
+            .expect("a body has scopes")
+            .insert(name, id);
+        id
+    }
+
+    fn bind(&mut self, binding: Binding) -> BindingId {
+        self.result.bindings.push(binding);
+        BindingId(self.result.bindings.len() - 1)
+    }
+
+    fn lookup(&self, name: &str) -> Option<BindingId> {
+        self.scopes
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(name).copied())
+    }
+
+    // Type helpers.
+
+    fn record(&mut self, node: NodeId, t: Type) -> Type {
+        self.result.types.insert(node, t.clone());
+        t
+    }
+
+    /// Report a value of a type that isn't the expected one.
+    fn expect(&mut self, actual: &Type, expected: &Type, span: Span) {
+        self.expect_with(actual, expected, span, || {
+            format!("expected {}, found {}", a(expected), a(actual))
+        });
+    }
+
+    fn expect_with(
+        &mut self,
+        actual: &Type,
+        expected: &Type,
+        span: Span,
+        message: impl FnOnce() -> String,
+    ) {
+        let fits = actual.is_lenient()
+            || expected.is_lenient()
+            || actual == expected
+            || (*actual == Type::Null && expected.is_nullable());
+        if !fits {
+            self.error(message(), span);
+        }
+    }
+
+    /// The common type of several branches (§3.3).
+    fn join(&mut self, types: &[(Type, Span)], what: &str) -> Type {
+        let mut result = Type::Never;
+        for (t, span) in types {
+            match (&result, t) {
+                (_, Type::Never) => {}
+                (Type::Never | Type::Error, _) => result = t.clone(),
+                (_, Type::Error) => {}
+                (r, t) if r != t => {
+                    self.error(
+                        format!("{what} have different types: {} and {}", a(r), a(t)),
+                        *span,
+                    );
+                    return Type::Error;
+                }
+                _ => {}
+            }
+        }
+        result
+    }
+
+    fn check_all(&mut self, exprs: &'a [Expr]) {
+        for e in exprs {
+            self.expr(e);
+        }
+    }
+}
+
+/// The span of each function declared `inline`.
+fn inline_functions(program: &Program) -> FxHashMap<NodeId, Span> {
+    program
+        .items()
+        .filter(|item| matches!(&item.kind, ItemKind::Function(f) if f.inline))
+        .map(|item| (item.id, item.span))
+        .collect()
+}
+
+/// `'a', 'b'`.
+fn quote_all<S: AsRef<str>>(names: &[S]) -> String {
+    let quoted: Vec<String> = names.iter().map(|n| format!("'{}'", n.as_ref())).collect();
+    quoted.join(", ")
+}
+
+/// `a number`, `an Item`, `'()'`.
+fn a(t: &Type) -> String {
+    let text = t.to_string();
+    if matches!(t, Type::Unit | Type::Never) {
+        return format!("'{text}'");
+    }
+    let vowel = text.starts_with(|c: char| "aeiouAEIOU".contains(c));
+    format!("{} {text}", if vowel { "an" } else { "a" })
+}

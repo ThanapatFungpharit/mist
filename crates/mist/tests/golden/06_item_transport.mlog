@@ -1,0 +1,31 @@
+27 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     27      11.6  (entry)
+  inlined reach: 1 call site(s), 7 IR instructions
+ubind @poly
+set _v0 @unit
+jump 0 equal @unit null
+ulocate building core 0 @copper _v2 _v3 _v1 _v4
+sensor _v1 @unit @totalItems
+jump 18 equal _v1 0
+sensor _v5 @unit @firstItem
+jump 18 notEqual _v5 @silicon
+sensor _v2 container1 @x
+sensor _v3 container1 @y
+ucontrol approach _v2 _v3 2
+sensor _v2 container1 @x
+sensor _v3 container1 @y
+set _v4 0
+ucontrol within _v2 _v3 3 _v4
+jump 0 notEqual _v4 1
+ucontrol itemDrop container1 _v1
+end
+ucontrol approach _v2 _v3 2
+set _v5 0
+ucontrol within _v2 _v3 3 _v5
+jump 0 notEqual _v5 1
+jump 25 equal _v1 0
+ucontrol itemDrop _v4 _v1
+end
+sensor _v1 _v0 @itemCapacity
+ucontrol itemTake _v4 @silicon _v1

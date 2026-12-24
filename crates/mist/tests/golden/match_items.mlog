@@ -1,0 +1,5 @@
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+  array order in a string: 8 constants
+print 2500

@@ -1,0 +1,161 @@
+//! Statements and blocks (SEMANTICS.md §3.3).
+
+use super::{Checker, a};
+use crate::semantics::analysis::{Binding, BindingKind};
+use crate::semantics::types::Type;
+use crate::syntax::ast::{AssignOp, Block, Expr, Let, Stmt, StmtKind};
+
+pub(super) const LOOSE_REFERENCE: &str = "a reference can only be dereferenced or passed to a call";
+
+impl<'a> Checker<'a> {
+    /// Check a block. `returned` marks a function body, whose tail is the
+    /// function's result.
+    pub(super) fn block(&mut self, block: &'a Block, returned: bool) -> Type {
+        self.scopes.push(Default::default());
+        let mut diverges = false;
+        let mut reported = false;
+        for stmt in &block.statements {
+            if diverges && !reported {
+                self.error("unreachable code", stmt.span);
+                reported = true;
+            }
+            diverges |= self.statement(stmt);
+        }
+        let mut result = Type::Unit;
+        if let Some(tail) = &block.tail {
+            if diverges && !reported {
+                self.error("unreachable code", tail.span);
+            }
+            result = if returned {
+                self.returned(tail)
+            } else {
+                self.value(tail)
+            };
+        }
+        if diverges {
+            result = Type::Never;
+        }
+        self.scopes.pop();
+        self.record(block.id, result)
+    }
+
+    /// Check a statement. Whether it diverges.
+    pub(super) fn statement(&mut self, stmt: &'a Stmt) -> bool {
+        match &stmt.kind {
+            StmtKind::Let(l) => {
+                self.let_(stmt, l);
+                false
+            }
+            StmtKind::Assign { target, op, value } => {
+                self.assign(target, *op, value);
+                false
+            }
+            StmtKind::Return(value) => {
+                self.return_(stmt, value.as_ref());
+                true
+            }
+            StmtKind::Break | StmtKind::Continue => {
+                if self.ctx.loop_depth == 0 {
+                    let keyword = if matches!(stmt.kind, StmtKind::Break) {
+                        "break"
+                    } else {
+                        "continue"
+                    };
+                    self.error(format!("'{keyword}' outside of a loop"), stmt.span);
+                }
+                true
+            }
+            StmtKind::Expr { expr, terminated } => {
+                let t = self.expr(expr);
+                if !terminated && !t.is_lenient() && t != Type::Unit {
+                    self.error(
+                        format!(
+                            "this expression has type {t}; add ';' to discard its value, or use \
+                             it as the block's final expression"
+                        ),
+                        expr.span,
+                    );
+                }
+                if matches!(t, Type::Ref { .. }) {
+                    self.error(LOOSE_REFERENCE, expr.span);
+                }
+                t == Type::Never
+            }
+        }
+    }
+
+    fn let_(&mut self, stmt: &'a Stmt, l: &'a Let) {
+        let declared = l.ty.as_ref().map(|t| self.resolve_type(t, false));
+        let value = l.value.as_ref().map(|value| {
+            let t = self.value(value);
+            if let Some(declared) = &declared {
+                self.expect(&t, declared, value.span);
+            }
+            t
+        });
+        let mut ty = declared
+            .or(value)
+            .expect("the parser wants a type or a value");
+        if ty == Type::Null {
+            self.error(
+                "cannot infer a type from 'null'; write 'let x: Unit = null;'",
+                l.value.as_ref().map_or(stmt.span, |v| v.span),
+            );
+        }
+        if matches!(ty, Type::Never | Type::Null) {
+            ty = Type::Error;
+        }
+        if l.value.is_none() && l.mutable && ty.is_nullable() {
+            self.result.null_init.insert(stmt.id);
+        }
+        self.declare(
+            stmt.id,
+            Binding {
+                name: l.name.clone(),
+                ty,
+                kind: BindingKind::Let,
+                mutable: l.mutable,
+                declared_without_value: l.value.is_none(),
+                node: stmt.id,
+                span: stmt.span,
+            },
+        );
+    }
+
+    fn return_(&mut self, stmt: &'a Stmt, value: Option<&'a Expr>) {
+        let Some(function) = &self.ctx.function else {
+            self.error("'return' outside of a function", stmt.span);
+            if let Some(value) = value {
+                self.value(value);
+            }
+            return;
+        };
+        let returns = function.returns.clone();
+        if let Some(value) = value {
+            let t = self.returned(value);
+            self.expect(&t, &returns, value.span);
+        } else if returns != Type::Unit && !returns.is_lenient() {
+            let message = format!(
+                "'return;' needs a value: '{}' returns {}",
+                function.name,
+                a(&returns)
+            );
+            self.error(message, stmt.span);
+        }
+    }
+
+    fn assign(&mut self, target: &'a Expr, op: AssignOp, value: &'a Expr) {
+        let mut target_type = self.place(target, true, op == AssignOp::Assign);
+        if matches!(target_type, Type::Ref { .. }) {
+            target_type = Type::Error; // assigning to a reference is already reported
+        }
+        let value_type = self.value(value);
+        self.check_not_iterated(target, "assign to", target.span);
+        if op == AssignOp::Assign {
+            self.expect(&value_type, &target_type, value.span);
+        } else {
+            self.expect(&target_type, &Type::Number, target.span);
+            self.expect(&value_type, &Type::Number, value.span);
+        }
+    }
+}

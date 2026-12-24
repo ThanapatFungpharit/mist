@@ -1,0 +1,175 @@
+172 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+    172    2342.0  (entry)
+op mul _v0 @links 20
+op sub _v1 _v0 12
+set _v2 0
+set _v3 0
+jump 155 greaterThanEq 0 _v1
+op sqrt _v4 _v2
+op mul _v5 _v2 3
+op sin _v5 _v5
+op mul _v6 _v2 7
+op cos _v6 _v6
+op mul _v5 _v5 _v6
+op add _v4 _v4 _v5
+op max _v4 _v4 0
+op floor _v4 _v4
+op min _v5 _v2 5
+op add _v4 _v4 _v5
+op add _v3 _v3 _v4
+op add _v4 _v2 1
+op sqrt _v5 _v4
+op mul _v6 _v4 3
+op sin _v6 _v6
+op mul _v7 _v4 7
+op cos _v7 _v7
+op mul _v6 _v6 _v7
+op add _v5 _v5 _v6
+op floor _v5 _v5
+op min _v4 _v4 5
+op add _v4 _v5 _v4
+op add _v3 _v3 _v4
+op add _v4 _v2 2
+op sqrt _v5 _v4
+op mul _v6 _v4 3
+op sin _v6 _v6
+op mul _v7 _v4 7
+op cos _v7 _v7
+op mul _v6 _v6 _v7
+op add _v5 _v5 _v6
+op floor _v5 _v5
+op min _v4 _v4 5
+op add _v4 _v5 _v4
+op add _v3 _v3 _v4
+op add _v4 _v2 3
+op sqrt _v5 _v4
+op mul _v6 _v4 3
+op sin _v6 _v6
+op mul _v7 _v4 7
+op cos _v7 _v7
+op mul _v6 _v6 _v7
+op add _v5 _v5 _v6
+op floor _v5 _v5
+op min _v4 _v4 5
+op add _v4 _v5 _v4
+op add _v3 _v3 _v4
+op add _v4 _v2 4
+op sqrt _v5 _v4
+op mul _v6 _v4 3
+op sin _v6 _v6
+op mul _v7 _v4 7
+op cos _v7 _v7
+op mul _v6 _v6 _v7
+op add _v5 _v5 _v6
+op floor _v5 _v5
+op min _v4 _v4 5
+op add _v4 _v5 _v4
+op add _v3 _v3 _v4
+op add _v4 _v2 5
+op sqrt _v5 _v4
+op mul _v6 _v4 3
+op sin _v6 _v6
+op mul _v4 _v4 7
+op cos _v4 _v4
+op mul _v4 _v6 _v4
+op add _v4 _v5 _v4
+op floor _v4 _v4
+op add _v4 _v4 5
+op add _v3 _v3 _v4
+op add _v4 _v2 6
+op sqrt _v5 _v4
+op mul _v6 _v4 3
+op sin _v6 _v6
+op mul _v4 _v4 7
+op cos _v4 _v4
+op mul _v4 _v6 _v4
+op add _v4 _v5 _v4
+op floor _v4 _v4
+op add _v4 _v4 5
+op add _v3 _v3 _v4
+op add _v4 _v2 7
+op sqrt _v5 _v4
+op mul _v6 _v4 3
+op sin _v6 _v6
+op mul _v4 _v4 7
+op cos _v4 _v4
+op mul _v4 _v6 _v4
+op add _v4 _v5 _v4
+op floor _v4 _v4
+op add _v4 _v4 5
+op add _v3 _v3 _v4
+op add _v4 _v2 8
+op sqrt _v5 _v4
+op mul _v6 _v4 3
+op sin _v6 _v6
+op mul _v4 _v4 7
+op cos _v4 _v4
+op mul _v4 _v6 _v4
+op add _v4 _v5 _v4
+op floor _v4 _v4
+op add _v4 _v4 5
+op add _v3 _v3 _v4
+op add _v4 _v2 9
+op sqrt _v5 _v4
+op mul _v6 _v4 3
+op sin _v6 _v6
+op mul _v4 _v4 7
+op cos _v4 _v4
+op mul _v4 _v6 _v4
+op add _v4 _v5 _v4
+op floor _v4 _v4
+op add _v4 _v4 5
+op add _v3 _v3 _v4
+op add _v4 _v2 10
+op sqrt _v5 _v4
+op mul _v6 _v4 3
+op sin _v6 _v6
+op mul _v4 _v4 7
+op cos _v4 _v4
+op mul _v4 _v6 _v4
+op add _v4 _v5 _v4
+op floor _v4 _v4
+op add _v4 _v4 5
+op add _v3 _v3 _v4
+op add _v4 _v2 11
+op sqrt _v5 _v4
+op mul _v6 _v4 3
+op sin _v6 _v6
+op mul _v4 _v4 7
+op cos _v4 _v4
+op mul _v4 _v6 _v4
+op add _v4 _v5 _v4
+op floor _v4 _v4
+op add _v4 _v4 5
+op add _v3 _v3 _v4
+op add _v4 _v2 12
+op sqrt _v5 _v4
+op mul _v6 _v4 3
+op sin _v6 _v6
+op mul _v4 _v4 7
+op cos _v4 _v4
+op mul _v4 _v6 _v4
+op add _v4 _v5 _v4
+op floor _v4 _v4
+op add _v4 _v4 5
+op add _v3 _v3 _v4
+op add _v2 _v2 13
+jump 5 lessThan _v2 _v1
+jump 170 greaterThanEq _v2 _v0
+op sqrt _v1 _v2
+op mul _v4 _v2 3
+op sin _v4 _v4
+op mul _v5 _v2 7
+op cos _v5 _v5
+op mul _v4 _v4 _v5
+op add _v1 _v1 _v4
+op max _v1 _v1 0
+op floor _v1 _v1
+op min _v4 _v2 5
+op add _v1 _v1 _v4
+op add _v3 _v3 _v1
+op add _v2 _v2 1
+jump 156 lessThan _v2 _v0
+print _v3
+printflush message1

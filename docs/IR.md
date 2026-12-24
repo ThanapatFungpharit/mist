@@ -23,7 +23,7 @@ Three later stages make choices the IR must not make for them:
 - A function is a list of **basic blocks**. Each block is a list of instructions ending in exactly one **terminator** (§5).
 - Scalar values are in **static single assignment** form: each IR value is defined exactly once. A source variable that is assigned several times becomes several IR values.
 - Where control flow merges, a block takes **parameters** instead of phi nodes. A jump passes arguments: `jump loop(i1, sum1)`. This is the phi-free form used by Cranelift and MLIR. It reads the same as phis but keeps each block self-contained.
-- SSA is built **during lowering**, with the on-the-fly algorithm of Braun et al. (2013). It needs no dominance frontiers and fits a direct walk over the AST. Its lookup of a variable through the blocks before it, recursive in the paper, keeps its own stack of pending reads, so a long chain of blocks can't exhaust Python's recursion (GRAMMAR.md D16).
+- SSA is built **during lowering**, with the on-the-fly algorithm of Braun et al. (2013). It needs no dominance frontiers and fits a direct walk over the AST. Its lookup of a variable through the blocks before it, recursive in the paper, keeps its own stack of pending reads, so a long chain of blocks can't overflow the stack (GRAMMAR.md D16).
 
 Why SSA rather than mutable variables, as MLOG has:
 
@@ -58,7 +58,7 @@ Array elements are not SSA values. They live in arrays (§4) and are read and wr
 
 **Operands.** An instruction operand is either:
 
-- a **constant**: a number, a string, a `bool`, an enum variant, a content or team constant (`@copper`), or one of the built-ins that can't change while the processor runs (`@this`, `@thisx`, `@thisy`, `@ipt`); or
+- a **constant**: a number, a string, a `bool`, an enum variant, a content or team constant (`@copper`), or one of the built-ins that can't change while the processor runs (`@this`, `@thisx`, `@thisy`, `@ipt`, `@mapw`, `@maph`, `@blockCount`, `@unitCount`, `@itemCount`, `@liquidCount`); the math constants (`@pi`, `@e`, `@degToRad`, `@radToDeg`) are numbers; or
 - an **SSA value**; or
 - `undef`, where a block parameter has an incoming path on which the source assigned nothing. Definite assignment (SEMANTICS S10) guarantees an `undef` is never read.
 

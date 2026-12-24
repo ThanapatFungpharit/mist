@@ -1,0 +1,159 @@
+//! The Mist that describes a name: declarations, as hover shows them.
+
+use mist::semantics::Type;
+use mist::semantics::analysis::{BUILTIN_FUNCTIONS, FunctionSig};
+use mist::semantics::catalog::{self, BUILTIN_ENUMS, BUILTIN_STRUCTS, Operation};
+use mist::syntax::ast::{Function, Item, ItemKind, NodeId, Program};
+
+use crate::descriptions;
+
+/// The type of `sensor(@type)`: a building's or a unit's (MINDUSTRY.md W3).
+pub const SENSED_TYPE: &str = "Block or UnitType";
+
+/// A function's declaration, and each of its parameters.
+pub struct Declaration {
+    pub label: String,
+    pub parameters: Vec<String>,
+}
+
+fn arrow(t: &Type) -> String {
+    match t {
+        Type::Unit => String::new(),
+        t => format!(" -> {t}"),
+    }
+}
+
+pub fn operation(op: &Operation) -> Declaration {
+    let sensor = op.method() == "sensor";
+    let parameters: Vec<String> = if sensor {
+        // The table's parameter type stands for any of these (MINDUSTRY.md W3).
+        vec!["what: Item | Liquid | Property".to_owned()]
+    } else {
+        op.params.iter().map(|(n, t)| format!("{n}: {t}")).collect()
+    };
+    // `sensor`'s type depends on its argument (MINDUSTRY.md W3).
+    let returns = if sensor {
+        String::new()
+    } else {
+        arrow(&op.returns)
+    };
+    Declaration {
+        label: format!("{}({}){returns}", op.name, parameters.join(", ")),
+        parameters,
+    }
+}
+
+pub fn operation_doc(op: &Operation) -> &'static str {
+    descriptions::of(descriptions::FUNCTIONS, op.name)
+}
+
+/// A function's declaration, given its node if the program declares it.
+pub fn function(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
+    let parameters: Vec<String> = sig
+        .params
+        .iter()
+        .map(|(name, t)| match (t, node) {
+            // `print` takes any type.
+            (Type::Error, None) => "value".to_owned(),
+            _ => format!("{name}: {t}"),
+        })
+        .collect();
+    let public = node.is_some_and(|f| f.public);
+    let inline = node.is_some_and(|f| f.inline);
+    Declaration {
+        label: format!(
+            "{}{}func {}({}){}",
+            if public { "public " } else { "" },
+            if inline { "inline " } else { "" },
+            sig.name,
+            parameters.join(", "),
+            arrow(&sig.returns)
+        ),
+        parameters,
+    }
+}
+
+/// The declaration a table refers to.
+pub fn item(program: &Program, node: Option<NodeId>) -> Option<&Item> {
+    program.items().find(|item| Some(item.id) == node)
+}
+
+pub fn function_of<'a>(
+    program: &'a Program,
+    sig: &FunctionSig,
+) -> Option<(&'a Item, &'a Function)> {
+    let found = item(program, sig.node)?;
+    match &found.kind {
+        ItemKind::Function(f) => Some((found, f)),
+        _ => None,
+    }
+}
+
+/// `a: T, b: U`.
+pub fn fields<N: AsRef<str>>(fields: impl IntoIterator<Item = (N, Type)>) -> String {
+    let list: Vec<String> = fields
+        .into_iter()
+        .map(|(n, t)| format!("{}: {t}", n.as_ref()))
+        .collect();
+    list.join(", ")
+}
+
+/// The Mist that describes a built-in function, type or enum, and what it is
+/// for.
+pub fn builtin(name: &str) -> Option<(String, &'static str)> {
+    let doc = match descriptions::of(descriptions::FUNCTIONS, name) {
+        "" => descriptions::of(descriptions::TYPES, name),
+        doc => doc,
+    };
+    let code = if let Some(sig) = BUILTIN_FUNCTIONS.get(name) {
+        function(sig, None).label
+    } else if let Some(op) = catalog::function(name) {
+        operation(op).label
+    } else if let Some((_, variants)) = BUILTIN_ENUMS.iter().find(|(n, _)| *n == name) {
+        format!("enum {name} {{ {} }}", variants.join(", "))
+    } else if let Some((_, fs)) = BUILTIN_STRUCTS.iter().find(|(n, _)| *n == name) {
+        format!("struct {name} {{ {} }}", fields(fs.iter().cloned()))
+    } else if name == "Array" {
+        "Array<T, N>".to_owned()
+    } else {
+        Type::builtin(name)?.to_string()
+    };
+    Some((code, doc))
+}
+
+/// `code` with each parameter, field or variant on a line of its own, when
+/// there is more than one.
+pub fn spread(code: &str) -> String {
+    let Some(opens) = code.find(['(', '{']) else {
+        return code.to_owned();
+    };
+    let mut items = Vec::new();
+    let mut depth = 0;
+    let mut start = opens + 1;
+    let mut closes = start;
+    for (i, c) in code.char_indices().skip_while(|&(i, _)| i <= opens) {
+        match c {
+            '(' | '[' | '{' | '<' => depth += 1,
+            ')' | ']' | '}' | '>' if depth > 0 => depth -= 1,
+            ',' if depth == 0 => {
+                items.push(code[start..i].trim());
+                start = i + 1;
+            }
+            ')' | '}' => {
+                items.push(code[start..i].trim());
+                closes = i;
+                break;
+            }
+            _ => {}
+        }
+    }
+    if items.len() < 2 {
+        return code.to_owned();
+    }
+    format!(
+        "{}\n    {}\n{}",
+        &code[..=opens],
+        items.join(",\n    "),
+        &code[closes..]
+    )
+}

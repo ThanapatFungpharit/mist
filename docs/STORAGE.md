@@ -92,7 +92,7 @@ Each element is a processor variable of its own (DOCS §5.2). It is only possibl
 
 **Decision M5: keyed arrays use content names from a table of the target game version.**
 
-- **Content tables.** For each `lookup` category (`item`, `liquid`, `block`, `unit`), a table lists the content names in `lookup` order. Tables live in `src/mist/storage/content/<version>.json`, one per game version, and the version is a compiler option (DOCS §5.5: "from the target game version rather than hard-coding it"). A category without a table can't be used.
+- **Content tables.** For each `lookup` category (`item`, `liquid`, `block`, `unit`), a table lists the content names in `lookup` order. Tables live in `crates/mist/content/<version>.txt`, one per game version, and the version is a compiler option (DOCS §5.5: "from the target game version rather than hard-coding it"). A category without a table can't be used.
 - **Keys.** Element `i` of an array is the content at index `b + i` of its category, where `b` is the array's base: arrays that share a category take one part of it each, one after another (DOCS §5.5, "Sharing a category between arrays"). For a constant index the key is the content's name as a string constant. For a run-time index, it is:
 
   ```text
@@ -156,7 +156,7 @@ The `and` gives 1 or 0, which is the `bool` itself (CODEGEN.md G2). A read at a 
 
 ### 5.6 Strip-mining spanned and packed loops
 
-A loop that walks a spanned array finds the same block for `C` steps running, and one over a packed array the same word for 53, but the `shr` (or `idiv`) and `and` (or `mod`) of every access hide that from loop-invariant code motion. After the accesses are rewritten, `storage/strip.py` splits such a loop at those boundaries, so the part is invariant in an inner loop and the offset is a counter of its own:
+A loop that walks a spanned array finds the same block for `C` steps running, and one over a packed array the same word for 53, but the `shr` (or `idiv`) and `and` (or `mod`) of every access hide that from loop-invariant code motion. After the accesses are rewritten, `storage::strip` splits such a loop at those boundaries, so the part is invariant in an inner loop and the offset is a counter of its own:
 
 ```text
 outer(i):  if i < n then chunk else exit        ; the original test
@@ -169,7 +169,7 @@ body:      … shr i, s → part, and i, C-1 → off …
 
 `bank part` (or the word's `key` or `address` and its `load`) then leaves the inner loop by loop-invariant code motion (OPTIMIZE.md O7), in a loop that only reads the array. Only a counted loop is split: one header that tests `i < n`, with `i` a header parameter known not to be negative, `n` defined outside the loop, a single latch passing `i + 1`, every exit from the header, and a span of at least 8. The loop may have any number of edges in: an `if` with no `else` that falls into it, as the last unrolled iteration of a sieve does into the loop after it, reaches the header from both arms, and every such edge goes to the outer header with its own arguments. A loop with a `break`, a negative or varying step, or a counter range analysis can't bound is left as it is, as are loops with no such access. The outer loop keeps the original header's parameters, so values live out of the loop still come from it.
 
-Measured on `research/storage-choice/bench.py` (`results-strip.md` against `results-nostrip.md`): of 126 runs, the 40 it changed all run fewer steps, 0.5% to 23% (23% on a sequential walk of banks, 10–15% on sieves, strings and enums), for 3 to 10 more lines; the other 86 are unchanged. It is on by default, and off with `--prefer-size`, where lines count first.
+Measured in `research/storage-choice/` (`results-strip.md` against `results-nostrip.md`): of 126 runs, the 40 it changed all run fewer steps, 0.5% to 23% (23% on a sequential walk of banks, 10–15% on sieves, strings and enums), for 3 to 10 more lines; the other 86 are unchanged. It is on by default, and off with `--prefer-size`, where lines count first.
 
 ### 5.7 Tables of variable names (fallback)
 
@@ -210,7 +210,7 @@ weights[i]                       jump <stop> strictEqual v null
 
 ### 5.9 Small arrays through a jump table
 
-**Decision M9: a small array updated at a run-time index is split into an arm for each element** (`mist.storage.split`, research/MINDCODE-TECHNIQUES.md A13). `counts[i] += x` on a keyed array takes five steps: `lookup`, `sensor`, `read`, `op`, `write`. Split, each arm works on a constant index, so the elements are variables of their own (§5.1) and the tests on `i` are one `read @counter` (CODEGEN.md G4):
+**Decision M9: a small array updated at a run-time index is split into an arm for each element** (`storage::split`, research/MINDCODE-TECHNIQUES.md A13). `counts[i] += x` on a keyed array takes five steps: `lookup`, `sensor`, `read`, `op`, `write`. Split, each arm works on a constant index, so the elements are variables of their own (§5.1) and the tests on `i` are one `read @counter` (CODEGEN.md G4):
 
 ```text
 read @counter "<lines>" i
@@ -265,7 +265,7 @@ DOCS §5.1: source names are never emitted, and storage is reused where safe.
 - **Names** have the form `_v7`: an underscore, `v` and a slot number. No content name starts with `_`, so no generated name can be a key of a keyed array (DOCS §5.5); no MLOG built-in does either (they start with `@`); and none reads as a number. Scalarized array elements are named `_a2_5`, for element 5 of array 2.
 - **Reuse.** Within a function, two SSA values share a name when they are never live at the same time. Values are named in a walk of the dominator tree, each taking the lowest slot not held by a value live at its definition. In SSA this is an optimal coloring of the interference graph, so it uses as few names as the most values live at once.
 - **Coalescing.** A block parameter prefers the name of its incoming arguments, and an argument the name of the parameter it is passed to, so the `set` that leaving SSA puts on the edge disappears (IR.md I1). This is a preference: code generation still emits the copies an edge needs, as one parallel copy.
-- When several names would each save copies, the one that saves the most wins, a copy counting ten times more for each loop it is in. In `if v > best then { best = v; }` in a loop, the value after the `if` takes the name the loop keeps `best` in, not `v`'s, which would be copied back on every pass.
+- When several names would each save copies, the one that saves the most wins, a copy counting as often as its edge is estimated to run (CODEGEN.md G11). In `if v > best then { best = v; }` in a loop, the value after the `if` takes the name the loop keeps `best` in, not `v`'s, which would be copied back on every pass.
 - A value passed to a block parameter that has no name yet prefers the names of the parameter's other arguments. In `let mut x = u.locate_building(…); if not x.found then { x = u.locate_building(…); }` the second `ulocate` then writes `x`'s own variables, with no copies after it.
 - **Reserved.** A parameter that keeps its value across recursion without a save (CALLS.md C9) keeps its slot for the whole function: no other value takes it, even after the parameter's last use.
 - Element references (`elemref` values) get no name. What a `load` or `store` reads at run time is the offset or key operand of the `address` or `key` instruction, which is an ordinary value.
@@ -283,7 +283,7 @@ The decisions above rest on these behaviors. Each can be checked with one progra
 
 ### 8.1 `lookup` order and names (M5)
 
-**Confirmed for a v8 build.** The default table, `content/v8.json`, was read in game with the program below, for all four categories: `item` has 20 names, `liquid` 11, `unit` 56 and `block` 262. The game build is still to be named: the file is called `v8` until it is. The seeded `146.json` stays as it was, unconfirmed. Against the real data it had two extra items (`fissile-matter`, `dormant-cyst`), its liquids were out of order, and it had no blocks or units. The checker's constants (`constants.json`) now follow the v8 table, and they include the blocks.
+**Confirmed for a v8 build.** The default table, `content/v8.txt`, was read in game with the program below, for all four categories: `item` has 20 names, `liquid` 11, `unit` 56 and `block` 262. The game build is still to be named: the file is called `v8` until it is. The seeded `146.json` stays as it was, unconfirmed. Against the real data it had two extra items (`fissile-matter`, `dormant-cyst`), its liquids were out of order, and it had no blocks or units. The checker's constants (`constants.txt`) now follow the v8 table, and they include the blocks.
 
 With `block` the largest category, keyed arrays and the keyed stack go there first (§6, CALLS.md C6). A keyed stack whose depth is proved bounded declares only the names it can reach. Any other keyed stack declares all 262, which costs 44 declaration lines.
 
@@ -375,7 +375,7 @@ print @blockCount
 printflush message1
 ```
 
-On build 160 this prints the size of `content/v8.json`'s `block` table (262). The guard waits on any other count. **Not checked:** whether an earlier build, whose memory holds numbers only, has the same count. If one does, the guard lets it run, and a spanned array or a string in memory reads back wrong there.
+On build 160 this prints the size of `content/v8.txt`'s `block` table (262). The guard waits on any other count. **Not checked:** whether an earlier build, whose memory holds numbers only, has the same count. If one does, the guard lets it run, and a spanned array or a string in memory reads back wrong there.
 
 ### 8.8 Constant strings (M8) and dispatch (CODEGEN.md G4)
 

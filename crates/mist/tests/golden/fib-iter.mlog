@@ -1,0 +1,27 @@
+24 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     24      26.5  (entry)
+set _v0 @links
+op sub _v1 _v0 3
+set _v2 0
+set _v3 0
+set _v4 1
+jump 12 greaterThanEq 0 _v1
+op add _v3 _v3 _v4
+op add _v4 _v4 _v3
+op add _v3 _v3 _v4
+op add _v4 _v4 _v3
+op add _v2 _v2 4
+jump 6 lessThan _v2 _v1
+jump 22 greaterThanEq _v2 _v0
+op add _v1 _v2 1
+jump 18 lessThan _v1 _v0
+print _v4
+printflush message1
+end
+op add _v3 _v3 _v4
+op add _v4 _v4 _v3
+op add _v2 _v2 2
+jump 13 lessThan _v2 _v0
+print _v3
+printflush message1

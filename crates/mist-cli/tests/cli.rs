@@ -1,0 +1,188 @@
+//! The `mist` command: what it reads, writes and prints.
+
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+/// An empty folder of the test's own.
+fn folder(name: &str) -> PathBuf {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = fs::remove_dir_all(&path);
+    fs::create_dir_all(&path).unwrap();
+    path
+}
+
+fn mist(folder: &Path, arguments: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_mist"));
+    command.current_dir(folder).args(arguments);
+    command
+}
+
+/// The exit status, standard output and standard error.
+fn done(output: Output) -> (bool, String, String) {
+    let text = |bytes| String::from_utf8(bytes).unwrap();
+    (
+        output.status.success(),
+        text(output.stdout),
+        text(output.stderr),
+    )
+}
+
+fn run(folder: &Path, arguments: &[&str]) -> (bool, String, String) {
+    done(mist(folder, arguments).output().unwrap())
+}
+
+fn run_on(input: &str, arguments: &[&str]) -> (bool, String, String) {
+    let mut command = mist(Path::new("."), arguments);
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    stdin.write_all(input.as_bytes()).unwrap();
+    drop(stdin);
+    done(child.wait_with_output().unwrap())
+}
+
+#[test]
+fn a_program_goes_to_standard_output_or_a_file() {
+    let folder = folder("output");
+    fs::write(folder.join("a.mist"), "print(1 + 2);").unwrap();
+    let nothing = String::new;
+    let expected = (true, "print 3\n".to_owned(), nothing());
+    assert_eq!(run(&folder, &["a.mist"]), expected);
+    assert_eq!(run_on("print(1 + 2);", &["-"]), expected);
+    let written = run(&folder, &["a.mist", "-o", "a.mlog"]);
+    assert_eq!(written, (true, nothing(), nothing()));
+    assert_eq!(
+        fs::read_to_string(folder.join("a.mlog")).unwrap(),
+        "print 3\n"
+    );
+}
+
+#[test]
+fn errors_are_shown_as_rustc_does() {
+    let folder = folder("errors");
+    fs::write(
+        folder.join("a.mist"),
+        "let a = 1;\nprint(b);\nprint(c + a);\n",
+    )
+    .unwrap();
+    let (is_ok, out, shown) = run(&folder, &["a.mist"]);
+    assert!(!is_ok && out.is_empty());
+    let expected = "\
+error: unknown name 'b'
+ --> a.mist:2:7
+  |
+2 | print(b);
+  |       ^
+
+error: unknown name 'c'
+ --> a.mist:3:7
+  |
+3 | print(c + a);
+  |       ^
+
+error: aborting due to 2 previous errors
+";
+    assert_eq!(shown, expected);
+    // A syntax error is the only one.
+    let (is_ok, _, shown) = run_on("print(1)\r\nprint(2);", &["-"]);
+    assert!(!is_ok);
+    assert!(shown.contains(" --> <stdin>:2:1\n"), "{shown}");
+    assert!(
+        shown.ends_with("error: aborting due to 1 previous error\n"),
+        "{shown}"
+    );
+}
+
+#[test]
+fn color_is_only_on_when_asked_for() {
+    let colored = "\u{1b}[1;31merror\u{1b}[0m";
+    let shown = |arguments: &[&str]| run_on("print(b);", arguments).2;
+    assert!(!shown(&["-"]).contains('\u{1b}'));
+    assert!(!shown(&["-", "--color", "never"]).contains('\u{1b}'));
+    assert!(shown(&["-", "--color", "always"]).starts_with(colored));
+}
+
+#[test]
+fn a_file_or_flag_that_is_not_there_is_an_error() {
+    let (is_ok, _, shown) = run(Path::new("."), &["missing.mist"]);
+    assert!(
+        !is_ok && shown.starts_with("mist: can't read 'missing.mist'"),
+        "{shown}"
+    );
+    for arguments in [&["-", "--fast"][..], &["-", "--tables", "all"], &[]] {
+        assert!(!run_on("", arguments).0, "{arguments:?}");
+    }
+    // An error without a place in the source has a header only.
+    let (is_ok, _, shown) = run_on("print(1);", &["-", "--memory", "sorter1"]);
+    assert!(
+        !is_ok && shown.starts_with("error: ") && shown.lines().count() == 1,
+        "{shown}"
+    );
+}
+
+#[test]
+fn warnings_and_the_report_go_to_standard_error() {
+    let source = "let n = @tick; let mut i = 0; \
+         while i < n do { draw_rect(i, i, 1, 1); i += 1; }";
+    let (is_ok, out, shown) = run_on(source, &["-"]);
+    assert!(is_ok && out.contains("draw rect"));
+    assert!(shown.starts_with("warning: "), "{shown}");
+    let (is_ok, out, shown) = run_on("print(1);", &["-", "--report"]);
+    assert!(is_ok && out == "print 1\n");
+    assert!(shown.starts_with("1 of 1000 instructions\n"), "{shown}");
+}
+
+/// The options reach the compiler.
+#[test]
+fn flags_change_the_program() {
+    // Without speed trades: a jump table would test the index for nothing (STORAGE.md
+    // M10).
+    let source = "let mut a = [10, 20, 30]; let i = @time; a[i] += 5; print(a[i]); print(a[0]);";
+    let text = |flags: &[&str]| {
+        let (is_ok, out, shown) = run_on(source, &[&["-", "--no-speed-trades"], flags].concat());
+        assert!(is_ok, "{shown}");
+        out
+    };
+    assert!(text(&[]).contains("greaterThanEq"));
+    assert!(!text(&["--unsafe"]).contains("greaterThanEq"));
+    // Names are declared on the first run, or by a line that never runs.
+    let declaring = "let i = @tick; if i > 3 then { print(1); } let mut a = [0; 22]; \
+         a[i] = 4; a[i + 20] = 5; print(a[i] + a[21]);";
+    let first = |flag| run_on(declaring, &["-", "--no-speed-trades", flag]).1;
+    assert!(first("--declare-first").starts_with("jump 6 notEqual _decl 0\n"));
+    assert!(!first("--declare-unreached").contains("_decl"));
+    let in_memory = "let mut a = [0; 200]; for i in 0..200 do { a[(i * 7 + @time) % 200] = i; } \
+         print(a[@tick % 200]);";
+    let (is_ok, out, _) = run_on(in_memory, &["-", "--memory", "bank1"]);
+    assert!(is_ok && out.contains(" bank1 "), "{out}");
+    let recursive = "func f(n: number) -> number { if n < 1 then { return 0; } \
+         f(n - 1) + f(n - 2) + n } print(f(@links));";
+    let (is_ok, out, _) = run_on(recursive, &["-", "--stack", "bank2"]);
+    assert!(is_ok && out.contains(" bank2 "), "{out}");
+}
+
+/// Beside the program's own file, or after it on standard output.
+#[test]
+fn each_helper_has_a_program_of_its_own() {
+    let folder = folder("helpers");
+    let source = include_str!("../../../examples/10_helper_processors.mist");
+    fs::write(folder.join("a.mist"), source).unwrap();
+    assert!(run(&folder, &["a.mist", "-o", "a.mlog"]).0);
+    let own = fs::read_to_string(folder.join("a.mlog")).unwrap();
+    let mut shown = own.clone();
+    for k in 1.. {
+        let path = folder.join(format!("a.processor{k}.mlog"));
+        let Ok(text) = fs::read_to_string(path) else {
+            assert!(k > 1, "no helper");
+            break;
+        };
+        shown += &format!("# processor{k}: a logic processor\n{text}");
+    }
+    assert!(own.contains("processor1"));
+    assert_eq!(run(&folder, &["a.mist"]), (true, shown, String::new()));
+}
