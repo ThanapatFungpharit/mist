@@ -141,6 +141,7 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [ ] Loops whose inputs are all constants run while compiling, or unrolled by the laps they take, as in `lcm-range`: copied lines fold them only by luck (OPTIMIZE.md O12, CODEGEN.md G11).
 - [x] One test for several laps of a counted loop, and bodies repeated until their values come back (OPTIMIZE.md O21).
 - [x] Branches, comparisons and operations settled by ranges and remainders (OPTIMIZE.md O22).
+- [x] Values computed only on the paths that use them (OPTIMIZE.md O23).
 - [x] `select` for jumps that only choose what variables hold (CODEGEN.md G17).
 - [x] One `read @counter` for `match`es and `if` chains on enums, content, bands of `<`, negative cases and values with no proven range (CODEGEN.md G4).
 - [x] Helper processors: functions run on helper processors, started early and waited for late, checked by emulating the processors together (CALLS.md C7).

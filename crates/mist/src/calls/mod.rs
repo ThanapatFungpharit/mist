@@ -20,7 +20,7 @@ use self::inline::inline_calls;
 use self::tail::tail_loops;
 use crate::ir::Program;
 use crate::opt::{
-    duplicate_joins, optimize, optimize_nth, repeat_counted, repeat_shifting, unroll,
+    duplicate_joins, optimize, optimize_nth, repeat_counted, repeat_shifting, sink_copies, unroll,
 };
 
 /// How many joins are copied one at a time, with the function optimized after
@@ -94,6 +94,11 @@ pub fn repeat_loops(program: &mut Program, mut budget: usize, all: bool) {
         // All such loops at once: unrolling can leave a hundred of them.
         let added = repeat_shifting(program.nth_function_mut(n), budget, all);
         if added > 0 {
+            budget = budget.saturating_sub(added);
+            optimize_nth(program, n);
+        }
+        let (added, has_moved) = sink_copies(program.nth_function_mut(n), budget);
+        if has_moved {
             budget = budget.saturating_sub(added);
             optimize_nth(program, n);
         }

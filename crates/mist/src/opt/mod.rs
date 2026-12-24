@@ -12,11 +12,13 @@ mod ranges;
 mod reach;
 mod sccp;
 mod simplify;
+mod sink;
 mod tabulate;
 mod unroll;
 
 pub use counted::repeat_counted;
 pub use joins::duplicate_joins;
+pub use sink::sink_copies;
 pub use tabulate::tabulate;
 pub use unroll::{repeat_shifting, unroll};
 
@@ -36,7 +38,7 @@ pub type Pass = fn(&mut Function, &Context) -> bool;
 
 /// The passes, in order and by name; the list runs until none changes anything
 /// (O3).
-const PASSES: [(&str, Pass); 11] = [
+const PASSES: [(&str, Pass); 12] = [
     ("sccp", sccp::sccp),
     ("ranges", ranges::range_analysis),
     ("peephole", peephole::peephole),
@@ -46,6 +48,7 @@ const PASSES: [(&str, Pass); 11] = [
     ("licm", loops::licm),
     ("strength", loops::strength_reduction),
     ("dce", dce::dead_code),
+    ("sink", sink::sink),
     ("logic", logic::logical_operations),
     ("simplify", simplify::simplify),
 ];
