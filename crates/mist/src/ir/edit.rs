@@ -97,7 +97,7 @@ impl Function {
     /// first successor first. Returns whether any block was dropped.
     pub fn reorder(&mut self) -> bool {
         let before = self.order.len();
-        let mut order = self.postorder(|block| block.successors().rev().collect());
+        let mut order = self.postorder(|b| self[b].successors().rev().collect());
         order.reverse();
         self.order = order;
         self.order.len() != before
@@ -105,11 +105,11 @@ impl Function {
 
     /// The reachable blocks in postorder, the successors of each entered in
     /// the order `successors` gives.
-    pub(crate) fn postorder(&self, successors: impl Fn(&Block) -> Vec<BlockId>) -> Vec<BlockId> {
+    pub(crate) fn postorder(&self, successors: impl Fn(BlockId) -> Vec<BlockId>) -> Vec<BlockId> {
         let mut order = Vec::with_capacity(self.order.len());
         let mut visited = vec![false; self.block_count()];
         visited[self.entry().index()] = true;
-        let mut stack = vec![(self.entry(), successors(&self[self.entry()]), 0)];
+        let mut stack = vec![(self.entry(), successors(self.entry()), 0)];
         while let Some((block, next, k)) = stack.last_mut() {
             let Some(s) = next.get(*k).copied() else {
                 order.push(*block);
@@ -118,7 +118,7 @@ impl Function {
             };
             *k += 1;
             if !std::mem::replace(&mut visited[s.index()], true) {
-                stack.push((s, successors(&self[s]), 0));
+                stack.push((s, successors(s), 0));
             }
         }
         order

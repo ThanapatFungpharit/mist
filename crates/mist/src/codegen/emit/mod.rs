@@ -60,6 +60,9 @@ struct Rotated {
 pub struct Layout {
     /// Whether a loop's test is also put at its bottom (G4).
     pub rotate: bool,
+    /// Whether the blocks of a loop stand together, with what runs after the
+    /// loop past them (G4).
+    pub nested: bool,
     /// Whether runs of equal stores become loops: when the program wouldn't fit
     /// otherwise (DECISIONS.md V8, "Later").
     pub loop_fills: bool,
@@ -375,7 +378,7 @@ impl<'a> Emitter<'a> {
         self.bound_at_end = vec![None; blocks];
         self.block_labels = vec![Label::GONE; blocks];
         self.fused.clear();
-        let order = self.function.order();
+        let order = self.function.order(self.layout.nested);
         for b in order {
             self.block_labels[b.index()] = self.weights.label();
         }
@@ -444,7 +447,7 @@ impl<'a> Emitter<'a> {
                 None => row.push((new, chance)),
             }
         }
-        let order = self.function.order();
+        let order = self.function.order(self.layout.nested);
         let copies = runs.len()..chances.len();
         let nodes: Vec<Node> = order.iter().map(|b| b.index()).chain(copies).collect();
         let entry = order[0].index();

@@ -458,3 +458,15 @@ fn chosen_text_goes_into_a_template() {
         .collect();
     assert_eq!(printed(source), expected + "done");
 }
+
+/// The blocks of a loop stay together (CODEGEN.md G4), so a program of many small
+/// loops needs no jump back from each.
+#[test]
+fn what_follows_a_loop_stands_right_after_it() {
+    let source = "let mut s = 0; for i in 0..60 do { let mut d = (@links * 7919 + i * 104729) % 65536; \
+                  while d != 0 do { s += 1; d = d & (d - 1); } } print(s);";
+    let compiled = compile_program(source, &mist::Options::default()).unwrap();
+    let loops = compiled.output.text.matches("op and").count();
+    let jumps = compiled.output.text.matches(" always").count();
+    assert!(jumps * 4 <= loops.max(4), "{loops} loops, {jumps} jumps");
+}

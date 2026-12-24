@@ -45,13 +45,35 @@ pub struct FunctionFacts<'a> {
     /// The longest text each string value holds, for those that only hold constant
     /// ones without a `{`.
     pub longest: FxHashMap<ValueId, usize>,
+    /// The blocks with those of a loop together ([`nested_order`]).
+    nested: Vec<BlockId>,
 }
 
 impl FunctionFacts<'_> {
-    /// The blocks in the order they are laid out.
-    pub fn order(&self) -> &[BlockId] {
-        &self.conditions.dom.rpo
+    /// The blocks in the order they are laid out, with those of a loop together
+    /// if `nested` (CODEGEN.md G4).
+    pub fn order(&self, nested: bool) -> &[BlockId] {
+        if nested {
+            &self.nested
+        } else {
+            &self.conditions.dom.rpo
+        }
     }
+}
+
+/// The blocks in a reverse postorder that keeps the blocks of a loop together
+/// (CODEGEN.md G4): of the ways out of a block, those that leave the most loops
+/// are followed first, and so come last. What runs after a loop then stands
+/// right after it, where the loop's test at the bottom falls through to it.
+fn nested_order(f: &Function, loops: &[Loop]) -> Vec<BlockId> {
+    let mut order = f.postorder(|b| {
+        let around: Vec<&Loop> = loops.iter().filter(|l| l.contains(b)).collect();
+        let mut next: Vec<BlockId> = f[b].successors().collect();
+        next.sort_by_key(|s| around.iter().filter(|l| l.contains(*s)).count());
+        next
+    });
+    order.reverse();
+    order
 }
 
 pub struct Facts<'a> {
@@ -161,11 +183,13 @@ fn function_facts<'a>(
             _ => {}
         }
     }
+    let loops = loops(f, dom);
     FunctionFacts {
         f,
         names,
+        nested: nested_order(f, &loops),
         longest: constant_texts(f, &predecessors),
-        loops: loops(f, dom).into_iter().map(|l| (l.header, l)).collect(),
+        loops: loops.into_iter().map(|l| (l.header, l)).collect(),
         dispatches,
         absorbed,
         predecessors,

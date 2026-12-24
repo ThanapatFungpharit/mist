@@ -369,6 +369,7 @@ fn tail_duplication_moves_weight_from_originals_to_copies() {
         let attempt = Attempt {
             layout: Layout {
                 rotate: true,
+                nested: false,
                 loop_fills: false,
             },
             duplicate: true,
