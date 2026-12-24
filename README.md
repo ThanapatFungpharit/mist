@@ -178,7 +178,7 @@ Copy the MLOG, open a processor in the game, use **Import from clipboard**, and 
 
 ### 🖊️ Editor support
 
-`mist` has a language server: point your editor at `mist lsp` for `.mist` files. It reports errors as you type and gives hover, go to definition, references, renaming, an outline, completion, signature help, inlay hints and semantic highlighting ([docs/LSP.md](docs/LSP.md)). In Neovim 0.11 or later:
+`mist` has a language server: point your editor at `mist lsp` for `.mist` files. It reports errors as you type and gives hover, go to definition, references, renaming, an outline, completion, signature help, inlay hints and semantic highlighting, and adds the missing `;` or `then { … }` on Enter ([docs/LSP.md](docs/LSP.md)). In Neovim 0.11 or later:
 
 ```lua
 vim.filetype.add({ extension = { mist = "mist" } })

@@ -213,3 +213,21 @@ fn the_agreed_encoding() {
         );
     }
 }
+
+#[test]
+fn enter_completes_a_line() {
+    let mut s = Session::start();
+    let started = s.request("initialize", json!({"capabilities": {}}));
+    let provided = &started["capabilities"]["documentOnTypeFormattingProvider"];
+    assert_eq!(provided["firstTriggerCharacter"], "\n");
+    s.notify("initialized", json!({}));
+    s.open("let x = 1\n");
+    let mut enter = place(1, 0);
+    enter["ch"] = json!("\n");
+    enter["options"] = json!({"tabSize": 4, "insertSpaces": true});
+    let end = json!({"line": 0, "character": 9});
+    assert_eq!(
+        s.request("textDocument/onTypeFormatting", enter),
+        json!([{"range": {"start": end, "end": end}, "newText": ";"}])
+    );
+}

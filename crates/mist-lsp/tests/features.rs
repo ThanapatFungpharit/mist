@@ -724,3 +724,100 @@ fn every_name_in_the_examples_is_told_apart() {
     }
     assert!(found > 5);
 }
+
+/// The source after Enter was pressed at the `|`, with the cursor where the
+/// edits leave it: after an edit that ends there, before one that starts there.
+fn entered(source: &str) -> String {
+    let offset = at(source, "|");
+    let text = source.replacen('|', "", 1);
+    let mut edits = Document::new(&text).on_enter(offset, "    ");
+    edits.reverse();
+    let mut text = text;
+    let mut cursor = offset;
+    for e in edits {
+        text.replace_range(e.start..e.end, &e.text);
+        if e.start < offset {
+            cursor = cursor + e.text.len() - (e.end - e.start);
+        }
+    }
+    text.insert(cursor, '|');
+    text
+}
+
+#[test]
+fn enter_ends_a_statement() {
+    for (before, after) in [
+        ("let x = 1\n|", "let x = 1;\n|"),
+        ("let x = 1 // One.\n|", "let x = 1; // One.\n|"),
+        ("let x = 1\n|\nprint(2);", "let x = 1;\n|\nprint(2);"),
+        ("link d = message1\n|", "link d = message1;\n|"),
+        (
+            "func f() {\n    x = 1\n    |\n}",
+            "func f() {\n    x = 1;\n    |\n}",
+        ),
+        // The line before was the block's value until now.
+        (
+            "if a then {\n    f()\n    g(1)\n    |\n}",
+            "if a then {\n    f();\n    g(1)\n    |\n}",
+        ),
+        (
+            "if a then {\n    f()\n    x = 1\n    |\n}",
+            "if a then {\n    f();\n    x = 1;\n    |\n}",
+        ),
+    ] {
+        assert_eq!(entered(before), after);
+    }
+}
+
+#[test]
+fn enter_opens_a_block() {
+    for (line, header) in [
+        ("if a", "if a then {"),
+        ("if a then", "if a then {"),
+        ("if a then {} else if b", "if a then {} else if b then {"),
+        ("if a then {} else", "if a then {} else {"),
+        ("while a < 1", "while a < 1 do {"),
+        ("for i in 0..3", "for i in 0..3 do {"),
+        (
+            "func f(x: number) -> number",
+            "func f(x: number) -> number {",
+        ),
+        ("match a", "match a {"),
+        ("struct P", "struct P {"),
+        ("repeat", "repeat {"),
+        ("if a // Why.", "if a then { // Why."),
+    ] {
+        assert_eq!(
+            entered(&format!("{line}\n|")),
+            format!("{header}\n    |\n}}")
+        );
+    }
+    assert_eq!(
+        entered("func f() {\n    if a\n    |\n}"),
+        "func f() {\n    if a then {\n        |\n    }\n}"
+    );
+}
+
+#[test]
+fn enter_leaves_the_rest_alone() {
+    for source in [
+        "|",
+        "\n|",
+        "let x = 1;\n|",
+        "let x =\n|",
+        "let x = 1 +\n|",
+        "f(1,\n|",
+        "f(1\n|",
+        "let a = [1, 2\n|]",
+        "// A comment\n|",
+        "let s = \"open\n|",
+        "if a then {\n    |\n}",
+        "func f() -> number {\n    1\n    |\n}",
+        // Enter within a line, and an error further up.
+        "let x = 1\n| + 2;",
+        "let = 1;\nlet x = 1\n|",
+        "if a\n|\n{ }",
+    ] {
+        assert_eq!(entered(source), source);
+    }
+}

@@ -100,9 +100,24 @@ where it names one, as in `sensor(@health)`, and else a `variable`.
 As with other names (L4), there are neither hints nor tokens while the text
 doesn't parse.
 
+## L10. Enter
+
+Enter at the end of a line completes the line, for a client that formats while
+typing (`textDocument/onTypeFormatting`). A statement gets its `;`. A header
+gets its block, with the cursor inside: `if ready` becomes
+`if ready then { … }`, `while` and `for` get `do { … }`, and `func`, `struct`,
+`enum`, `match`, `repeat`, `else` and `unsafe` get `{ … }`.
+
+The parser says what is missing. Only an error right after the line's last
+token counts, so a line that ends inside brackets or after an operator is left
+alone. An expression right before a `}` is the block's value (GRAMMAR.md D5), so
+it gets its `;` only once another statement follows it. An expression that goes
+on with an operator on the next line must have that line already, or it is taken
+to be finished.
+
 ## Not provided
 
-Formatting (printing the syntax tree would drop comments) and incremental
+Formatting a whole file (printing the syntax tree would drop comments) and incremental
 synchronization.
 
 ## Summary
@@ -118,3 +133,4 @@ synchronization.
 | L7 | Descriptions: the `//` comment at a declaration, or the built-in's own |
 | L8 | Hints for types left out and for parameters' names, where they add something |
 | L9 | Semantic tokens for names only, as the checker resolves them |
+| L10 | Enter adds the `;` or the block that the parser says is missing |
