@@ -6,7 +6,7 @@
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::analysis::{Analysis, BindingId, BindingKind};
+use super::analysis::{Analysis, BindingId, BindingKind, Resolved};
 use super::types::Type;
 use crate::bits::BitSet;
 use crate::source::{Diagnostic, Span};
@@ -293,15 +293,31 @@ impl Flow<'_> {
                     self.expr(&f.value, true);
                 }
             }
-            ExprKind::Array(items) | ExprKind::Call { args: items, .. } => {
+            ExprKind::Array(items) => {
                 for e in items {
                     self.expr(e, true);
                 }
             }
+            ExprKind::Call { callee, args } => {
+                let sig = match self.analysis.names.get(&callee.id) {
+                    Some(Resolved::Function(name)) => self.analysis.signature(name),
+                    _ => None,
+                };
+                for (i, e) in args.iter().enumerate() {
+                    // A value given where a reference is due lacks its `&`,
+                    // which is reported already: it isn't moved too (S15).
+                    let param = sig.and_then(|s| s.params.get(i));
+                    let lent = matches!(param, Some((_, Type::Ref { .. })));
+                    self.expr(e, !lent);
+                }
+            }
             ExprKind::ArrayRepeat { value, .. } => self.expr(value, false),
             ExprKind::Unary { op, operand } => {
-                // Borrows don't move (S12); other operators take copy types.
-                self.expr(operand, false);
+                // Borrowing a place doesn't move it, but a temporary value
+                // takes what it is made of, as in `&{ x }` (S12). Other
+                // operators take copy types.
+                let temporary = *op == UnaryOp::Borrow && !operand.is_place();
+                self.expr(operand, temporary);
                 if *op == UnaryOp::Deref && consume && self.moves(expr) {
                     self.move_out(expr);
                 }

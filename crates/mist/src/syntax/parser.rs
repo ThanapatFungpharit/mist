@@ -90,19 +90,6 @@ fn starts_item(kind: TokenKind) -> bool {
     )
 }
 
-fn is_place(expr: &Expr) -> bool {
-    matches!(
-        expr.kind,
-        ExprKind::Name(_)
-            | ExprKind::Field { .. }
-            | ExprKind::Index { .. }
-            | ExprKind::Unary {
-                op: UnaryOp::Deref,
-                ..
-            }
-    )
-}
-
 /// Parse a Mist program.
 pub fn parse(source: &str) -> Parsed<Program> {
     Parser::new(tokenize(source)?).program()
@@ -633,7 +620,7 @@ impl Parser {
         let expr = self.expr()?;
         if let Some(op) = assign_op(self.tok().kind) {
             self.advance();
-            if !is_place(&expr) {
+            if !expr.is_place() {
                 return Err(Diagnostic::new(
                     "invalid assignment target: expected a variable, '*expr', a field or an index",
                     expr.span,

@@ -58,6 +58,11 @@ pub const VALID: &[&str] = &[
     // Re-borrowing reference parameters (S11).
     "func g(r: &number) -> number { *r } func f(r: &mut number) -> number { g(r) }",
     "func g(r: &mut number) { } func f(r: &mut number) { g(r); g(&mut *r); }",
+    // Borrowing a temporary value (S11).
+    "func f(a: &number, b: &number) -> number { *a + *b } print(f(&1, &(2 + 3)));",
+    "func f(u: &Unit, b: &Building) { print(*u == null); } f(&null, &null);",
+    "func f(b: Building) { print(b == null); } f(null);",
+    "func sum(a: &Array<number, 3>) -> number { let mut s = 0; for x in a do { s += x; } s } for i in 0..3 do { print(sum(&[i, i + 1, 2]) + sum(&[i; 3])); }",
     // Borrows that don't overlap (S11 §7.2).
     "struct P { x: number, y: number } func f(a: &mut number, b: &mut number) { } let mut p = P { x: 1, y: 2 }; f(&mut p.x, &mut p.y);",
     "func f(a: &mut number, b: &mut number) { } let mut v = [0; 2]; f(&mut v[0], &mut v[1]);",
@@ -382,7 +387,27 @@ const ERRORS: &[(&str, &str)] = &[
         "func f(r: &number) { } let x = true; f(&x);",
         "expected &number, found &bool",
     ),
-    ("func f(r: &number) { } f(&1);", "can only borrow a place"),
+    (
+        "func f(r: &mut number) { } f(&mut 1);",
+        "cannot borrow a temporary value with '&mut'",
+    ),
+    (
+        "func f(r: &mut number) { } f(&1);",
+        "expected &mut number, found &number; borrow with '&mut'",
+    ),
+    (
+        "func f(r: &number) { } f(&true);",
+        "expected &number, found &bool",
+    ),
+    (
+        "func f(r: &number) { } f(&null);",
+        "expected &number, found &null",
+    ),
+    (
+        "func f(r: &number) { } func g(r: &number) { f(&{ r }); }",
+        "a reference can only be dereferenced",
+    ),
+    ("let x = &1;", "can only be used on a call argument"),
     (
         "func g(r: &number) { } func f(r: &number) { g(&r); }",
         "cannot borrow a reference",
@@ -668,6 +693,22 @@ const NOT_NULL: &[(&str, &str)] = &[
 fn null_is_for_units_and_buildings() {
     assert_each(NULL, |source| errors(source).is_empty());
     assert_errors(NOT_NULL);
+}
+
+#[test]
+fn a_missing_borrow_is_reported_once() {
+    // The value isn't moved too, which would make its next use an error.
+    assert_eq!(
+        errors(
+            "struct P { x: number } func f(p: &P) { } let p = P { x: 1 }; f(p); f(&p); print(p.x);"
+        ),
+        ["expected a &P; pass a borrow such as '&x'"]
+    );
+    assert_eq!(
+        errors("func f(r: &mut number) { } f(&mut 1);").len(),
+        1,
+        "a borrow that failed is accepted as any type"
+    );
 }
 
 #[test]

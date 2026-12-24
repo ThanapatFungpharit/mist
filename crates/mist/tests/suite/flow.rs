@@ -138,6 +138,8 @@ pub const MOVED: &[&str] = &[
     "struct P { a: number } struct Q { p: P } func take(p: P) { } let p = P { a: 1 }; let a = p.a; print(p.a + a);",
     // Borrowing doesn't move.
     "func f(r: &P) { } struct P { a: number } struct Q { p: P } func take(p: P) { } let p = P { a: 1 }; f(&p); take(p);",
+    // Borrowing a temporary value made from a borrow, twice over.
+    "struct P { a: number } func twice(r: &P) -> P { P { a: r.a * 2 } } let p = P { a: 1 }; print(twice(&twice(&p)).a + p.a);",
     // Reassigning after a move.
     "struct P { a: number } struct Q { p: P } func take(p: P) { } let mut p = P { a: 1 }; take(p); p = P { a: 2 }; print(p.a);",
     "struct P { a: number } struct Q { p: P } func take(p: P) { } let mut p = P { a: 1 }; while true do { take(p); p = P { a: 1 }; }",
@@ -192,6 +194,11 @@ const MOVED_WRONGLY: &[(&str, &str)] = &[
     (
         "struct R { a: number } func f(r: R) -> R { let s = r; r }",
         "'r' is used",
+    ),
+    // A temporary value takes what it is made of.
+    (
+        "struct P { a: number } func f(r: &P) { } let p = P { a: 1 }; f(&{ p }); print(p.a);",
+        "'p' is used after it was moved",
     ),
     // Moves in loops.
     (

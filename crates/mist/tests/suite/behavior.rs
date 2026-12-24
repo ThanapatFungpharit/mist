@@ -81,6 +81,38 @@ fn the_interpreter() {
             &["7", "0"],
             End,
         ),
+        // A borrow of a temporary value (SEMANTICS.md S11): computed at its
+        // argument, once, in order with the others.
+        (
+            "func f(a: &number, b: &number) -> number { *a * 10 + *b } let mut x = 1; print(f(&(x + 1), &{ x = 5; x }));",
+            &["25"],
+            End,
+        ),
+        (
+            "struct V { x: number, y: number } func add(a: &V, b: &V) -> V { V { x: a.x + b.x, y: a.y + b.y } } let v = V { x: 1, y: 2 }; let w = add(&add(&v, &v), &V { x: 10, y: 20 }); print(w.x); print(w.y); print(v.x);",
+            &["12", "24", "1"],
+            End,
+        ),
+        (
+            "func sum(a: &Array<number, 3>) -> number { let mut s = 0; for x in a do { s += x; } s } func mk(n: number) -> Array<number, 3> { [n, n + 1, n + 2] } print(sum(&[1, 2, 3])); print(sum(&mk(4))); print(sum(&if sum(&[0; 3]) == 0 then { [7; 3] } else { mk(0) }));",
+            &["6", "15", "21"],
+            End,
+        ),
+        (
+            "func f(a: &mut number, b: &number) { *a += *b; } let mut x = 3; f(&mut x, &(x * 2)); print(x);",
+            &["9"],
+            End,
+        ),
+        (
+            "func fact(n: &number) -> number { if *n <= 1 then { 1 } else { *n * fact(&(*n - 1)) } } print(fact(&5));",
+            &["120"],
+            End,
+        ),
+        (
+            "func none(u: &Unit) -> bool { *u == null } print(none(&null));",
+            &["true"],
+            End,
+        ),
         ("while true do { }", &[], Timeout),
     ];
     for (source, printed, ending) in cases {

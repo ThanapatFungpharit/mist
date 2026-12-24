@@ -7,6 +7,11 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 ### Added
 
 - `mist lsp` completes a line on Enter, in an editor that formats while typing: a statement gets its `;`, and a header such as `if ready` its `then { … }` (LSP.md L10).
+- `&` borrows a temporary value, not only a place, so calls that take references nest: `length(&sub(&a, &b))`, `f(&1)`. `&mut` still needs a place (SEMANTICS.md S11).
+
+### Fixed
+
+- A missing `&`, as in `f(p)` for `f(&p)`, no longer also reports the next use of `p` as a use after a move (SEMANTICS.md S15).
 
 ## [0.2.0] - 2026-12-24
 
