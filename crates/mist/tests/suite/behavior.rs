@@ -14,7 +14,60 @@ pub fn programs() -> Vec<String> {
     for list in [PROGRAMS, checker::VALID, flow::ASSIGNED, flow::MOVED] {
         all.extend(list.iter().map(|p| (*p).to_owned()));
     }
+    all.extend(HELD.iter().map(|(p, _)| (*p).to_owned()));
     all
+}
+
+/// An array used by value keeps its elements while code that runs before the
+/// use changes the variable it came from (IR.md I4), and what each prints.
+const HELD: &[(&str, &[&str])] = &[
+    (
+        "func f(a: Array<number, 2>, n: number) -> number { a[0] + n } func g(a: &Array<number, 2>, n: number) -> number { a[0] + n } struct S { a: Array<number, 2>, n: number } let mut v = [1, 2]; print(f(v, { v = [7, 8]; 0 })); print(v[0]);",
+        &["1", "7"],
+    ),
+    (
+        "func f(a: Array<number, 2>, n: number) -> number { a[0] + n } func g(a: &Array<number, 2>, n: number) -> number { a[0] + n } struct S { a: Array<number, 2>, n: number } let mut v = [1, 2]; print(g(&{ v }, { v = [7, 8]; 0 })); print(v[0]);",
+        &["1", "7"],
+    ),
+    (
+        "func f(a: Array<number, 2>, n: number) -> number { a[0] + n } func g(a: &Array<number, 2>, n: number) -> number { a[0] + n } struct S { a: Array<number, 2>, n: number } let mut s = S { a: [1, 2], n: 0 }; print(g(&{ s }.a, { s.a[0] = 7; 0 })); print(s.a[0]);",
+        &["1", "7"],
+    ),
+    (
+        "func f(a: Array<number, 2>, n: number) -> number { a[0] + n } func g(a: &Array<number, 2>, n: number) -> number { a[0] + n } struct S { a: Array<number, 2>, n: number } let mut v = [1, 2]; let s = S { a: v, n: { v = [7, 8]; 0 } }; print(s.a[0]); print(v[0]);",
+        &["1", "7"],
+    ),
+    (
+        "func f(a: Array<number, 2>, n: number) -> number { a[0] + n } func g(a: &Array<number, 2>, n: number) -> number { a[0] + n } struct S { a: Array<number, 2>, n: number } let mut v = [1, 2]; let m = [v, { v = [7, 8]; [0, 0] }]; print(m[0][0]); print(v[0]);",
+        &["1", "7"],
+    ),
+    (
+        "func f(a: Array<number, 2>, n: number) -> number { a[0] + n } func g(a: &Array<number, 2>, n: number) -> number { a[0] + n } struct S { a: Array<number, 2>, n: number } let mut v = [1, 2]; let mut m = [[0, 0], [0, 0]]; m[{ v = [7, 8]; 0 }] = v; print(m[0][0]);",
+        &["1"],
+    ),
+    (
+        "func f(a: Array<number, 2>, n: number) -> number { a[0] + n } func g(a: &Array<number, 2>, n: number) -> number { a[0] + n } struct S { a: Array<number, 2>, n: number } let mut v = [1, 2]; for x in { v } do { v[1] = 9; print(x); } print(v[1]);",
+        &["1", "2", "9"],
+    ),
+    (
+        "struct S { a: Array<number, 2>, n: number } func k(a: &mut Array<number, 2>, b: Array<number, 2>) -> number { a[0] = 9; b[0] } func q(a: &mut Array<number, 2>, b: &Array<number, 2>) -> number { a[0] = 9; b[0] } func z(a: &mut Array<number, 2>, s: S) -> number { a[0] = 9; s.a[0] } let mut v = [1, 2]; print(k(&mut v, v));",
+        &["1"],
+    ),
+    (
+        "struct S { a: Array<number, 2>, n: number } func k(a: &mut Array<number, 2>, b: Array<number, 2>) -> number { a[0] = 9; b[0] } func q(a: &mut Array<number, 2>, b: &Array<number, 2>) -> number { a[0] = 9; b[0] } func z(a: &mut Array<number, 2>, s: S) -> number { a[0] = 9; s.a[0] } let mut v = [1, 2]; print(q(&mut v, &{ v }));",
+        &["1"],
+    ),
+    (
+        "struct S { a: Array<number, 2>, n: number } func k(a: &mut Array<number, 2>, b: Array<number, 2>) -> number { a[0] = 9; b[0] } func q(a: &mut Array<number, 2>, b: &Array<number, 2>) -> number { a[0] = 9; b[0] } func z(a: &mut Array<number, 2>, s: S) -> number { a[0] = 9; s.a[0] } let mut s = S { a: [1, 2], n: 0 }; print(z(&mut s.a, s));",
+        &["1"],
+    ),
+];
+
+#[test]
+fn a_moved_array_keeps_its_elements() {
+    for (source, printed) in HELD {
+        assert_eq!(run(source).printed, *printed, "{source}");
+    }
 }
 
 fn run(source: &str) -> Outcome {

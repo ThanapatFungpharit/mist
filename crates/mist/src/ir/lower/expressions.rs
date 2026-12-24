@@ -71,10 +71,11 @@ impl Lowerer<'_> {
                 }
             }
             StmtKind::Assign { target, op, value } => {
-                let items = self.expr(value);
+                let mut items = self.expr(value);
                 if !self.b.is_reachable() {
                     return;
                 }
+                self.hold(&mut items, std::iter::once(target));
                 let place = self.place(target);
                 let accesses = self.resolve(place);
                 let Some(kind) = compound(*op) else {
@@ -211,8 +212,10 @@ impl Lowerer<'_> {
             } => return self.read_place(expr),
             ExprKind::Struct { name, fields } => {
                 let mut given: FxHashMap<&str, Vec<Arg>> = FxHashMap::default();
-                for f in fields {
-                    given.insert(&f.name, self.expr(&f.value));
+                for (i, f) in fields.iter().enumerate() {
+                    let mut items = self.expr(&f.value);
+                    self.hold(&mut items, fields[i + 1..].iter().map(|f| &f.value));
+                    given.insert(&f.name, items);
                 }
                 let declared = self.analysis.structs[name].fields.keys();
                 return declared
@@ -220,7 +223,13 @@ impl Lowerer<'_> {
                     .collect();
             }
             ExprKind::Array(elements) => {
-                let elements: Vec<Vec<Arg>> = elements.iter().map(|e| self.expr(e)).collect();
+                let elements: Vec<Vec<Arg>> = (elements.iter().enumerate())
+                    .map(|(i, e)| {
+                        let mut items = self.expr(e);
+                        self.hold(&mut items, elements[i + 1..].iter());
+                        items
+                    })
+                    .collect();
                 return self.array_literal(expr, elements.iter().map(Vec::as_slice));
             }
             ExprKind::ArrayRepeat { value, count } => {

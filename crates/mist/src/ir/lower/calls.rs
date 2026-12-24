@@ -33,8 +33,8 @@ impl Lowerer<'_> {
         // been evaluated, so a later argument's write to it is seen, as it
         // would be through a real reference (DOCS.md §7.3).
         let mut evaluated = Vec::new();
-        for ((_, ty), arg) in sig.params.iter().zip(args) {
-            evaluated.push(match ty {
+        for (i, ((_, ty), arg)) in sig.params.iter().zip(args).enumerate() {
+            let mut entry = match ty {
                 Type::Ref { mutable, .. } => {
                     let lent = match &arg.kind {
                         ExprKind::Unary {
@@ -52,15 +52,40 @@ impl Lowerer<'_> {
                     }
                 }
                 _ => Evaluated::Items(self.given(arg, ty)),
-            });
+            };
+            if let Evaluated::Items(items) = &mut entry {
+                self.hold(items, args[i + 1..].iter());
+            }
+            evaluated.push(entry);
         }
+        // The arrays that the callee writes in place. One that is also given
+        // by value, as in `f(&mut v, v)`, is copied (SEMANTICS.md §7.2).
+        let lent: Vec<ArrayId> = evaluated
+            .iter()
+            .filter_map(|entry| match entry {
+                Evaluated::Place(accesses, true) => Some(accesses),
+                _ => None,
+            })
+            .flatten()
+            .filter_map(|access| match &access.at {
+                AccessTo::Array(a, indices) if indices.is_empty() => Some(*a),
+                _ => None,
+            })
+            .collect();
         let mut given = Vec::new();
         // Each borrowed leaf the callee may write, with the copy it was given
         // if it is a sub-array.
         let mut write_backs: Vec<(Access, Option<ArrayId>)> = Vec::new();
         for entry in evaluated {
             match entry {
-                Evaluated::Items(items) => given.extend(items),
+                Evaluated::Items(items) => {
+                    for item in items {
+                        given.push(match item {
+                            Arg::Array(a) if lent.contains(&a) => Arg::Array(self.snapshot(a)),
+                            _ => item,
+                        });
+                    }
+                }
                 Evaluated::Place(accesses, mutable) => {
                     for access in accesses {
                         let item = self.read(&access);

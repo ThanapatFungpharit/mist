@@ -23,7 +23,8 @@ use self::ssa::{Builder, VarId};
 use super::nodes::*;
 use crate::intern::Name;
 use crate::semantics::{Analysis, BindingId, Type};
-use crate::syntax::ast::{self, ItemKind, NodeId};
+use crate::syntax::ast::{self, Expr, ItemKind, NodeId, StmtKind};
+use crate::syntax::walk::{Node, walk};
 
 /// Lowers a program without errors. With `is_unsafe`, all of it counts as
 /// inside an `unsafe` block, function bodies too (SEMANTICS.md S20).
@@ -200,6 +201,52 @@ impl<'a> Lowerer<'a> {
             src_indices,
             is_unsafe: self.is_unsafe,
         });
+    }
+
+    /// A new array with the elements of `a`.
+    fn snapshot(&mut self, a: ArrayId) -> ArrayId {
+        let copy = self.arrays.add(Array {
+            element: self.arrays[a].element,
+            dims: self.arrays[a].dims.clone(),
+            hint: Name::default(),
+            layout: None,
+        });
+        self.temps.insert(copy);
+        self.copy_array(copy, Vec::new(), a, Vec::new());
+        copy
+    }
+
+    /// Keeps a value while `later` is evaluated. An array moved out of a
+    /// binding is still the binding's storage, so it is copied if `later`
+    /// gives the binding a new value, as in `f(v, { v = [7, 8]; 0 })` (I4).
+    fn hold<'e>(&mut self, items: &mut [Arg], later: impl Iterator<Item = &'e Expr> + Clone) {
+        for item in items {
+            if let Arg::Array(a) = item
+                && !self.temps.contains(a)
+                && later.clone().any(|e| self.assigns(e, *a))
+            {
+                *a = self.snapshot(*a);
+            }
+        }
+    }
+
+    /// Whether `expr` assigns the binding that `a` is the storage of. A moved
+    /// binding takes nothing but a whole new value (SEMANTICS.md S12).
+    fn assigns(&self, expr: &Expr, a: ArrayId) -> bool {
+        walk(Node::Expr(expr)).any(|node| {
+            let Node::Stmt(stmt) = node else {
+                return false;
+            };
+            let StmtKind::Assign { target, .. } = &stmt.kind else {
+                return false;
+            };
+            let binding = self.analysis.named_binding(target.id);
+            let slots = binding.and_then(|b| self.slots.get(&b));
+            slots.is_some_and(|slots| {
+                let holds = |s: &Slot| matches!(s, Slot::Array(b) if *b == a);
+                slots.iter().any(holds)
+            })
+        })
     }
 
     fn mindustry(&mut self, dests: Vec<ValueId>, name: &str, args: Vec<Operand>, effect: Effect) {
