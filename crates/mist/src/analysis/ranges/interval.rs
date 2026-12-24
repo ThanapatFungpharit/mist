@@ -139,6 +139,10 @@ pub fn apply(kind: OpKind, args: &[Option<Range>]) -> Option<Range> {
                 Range::integers(-a.hi.trunc() - 1.0, -a.lo.trunc() - 1.0)
             }));
         }
+        // Any number has a sine and an arc tangent, and `null` reads as 0. A
+        // quarter turn in degrees is rounded.
+        Sin | Cos => return Range::checked(-1.0, 1.0, false),
+        Atan => return Range::checked(-90.1, 90.1, false),
         _ => {}
     }
     let a = args[0]?;
@@ -178,6 +182,11 @@ pub fn apply(kind: OpKind, args: &[Option<Range>]) -> Option<Range> {
         Floor => Range::checked(a.lo.floor(), a.hi.floor(), true),
         Ceil => Range::checked(a.lo.ceil(), a.hi.ceil(), true),
         Abs => Range::checked(a.least_magnitude(), a.magnitude(), a.integer),
+        Sqrt if a.lo >= 0.0 => Range::checked(a.lo.sqrt(), a.hi.sqrt(), false),
+        // Computed in floats, whose squares are finite well past this bound.
+        Len if a.magnitude().max(b.magnitude()) < 1e15 => {
+            Range::checked(0.0, a.magnitude().hypot(b.magnitude()) * 1.000_001, false)
+        }
         Min => Range::checked(a.lo.min(b.lo), a.hi.min(b.hi), integer),
         Max => Range::checked(a.lo.max(b.lo), a.hi.max(b.hi), integer),
         _ => None,
@@ -381,6 +390,7 @@ pub fn small_integer(x: Operand) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mlog::{Value, evaluate};
     use crate::testing::Random;
 
     fn int(lo: i32, hi: i32) -> Option<Range> {
@@ -419,9 +429,46 @@ mod tests {
             // Always finite integers, null reading as 0.
             (BitAnd, &[None, int(0, 7)], int(0, 7)),
             (BitNot, &[int(0, 3)], int(-4, -1)),
+            (Sin, &[None], real(-1.0, 1.0)),
+            (Cos, &[None], real(-1.0, 1.0)),
+            (Sqrt, &[real(4.0, 9.0)], real(2.0, 3.0)),
+            (Sqrt, &[real(-1.0, 9.0)], None), // null below 0
+            (Len, &[real(-3.0, 1.0), None], None),
+            (Len, &[real(0.0, 1e30), real(0.0, 1.0)], None), // floats overflow
         ];
         for (kind, args, expected) in cases {
             assert_eq!(apply(*kind, args), *expected, "{kind:?} {args:?}");
+        }
+    }
+
+    /// What the game computes for angles and lengths stays in their ranges.
+    #[test]
+    fn angles_and_lengths_stay_in_their_ranges() {
+        let mut random = Random::new(7);
+        for _ in 0..5_000 {
+            let scale = 10_f64.powi(random.below(20) as i32 - 6);
+            let mut any = || (random.share() * 2.0 - 1.0) * scale;
+            let (x, y) = (any(), any());
+            for kind in [
+                OpKind::Sin,
+                OpKind::Cos,
+                OpKind::Atan,
+                OpKind::Len,
+                OpKind::Sqrt,
+            ] {
+                let given = [x, y].map(|x| Range::checked(x, x, false));
+                let args = if kind.is_unary() { &given[..1] } else { &given };
+                let Some(range) = apply(kind, args) else {
+                    continue;
+                };
+                let result = evaluate(kind, &[Value::Number(x), Value::Number(y)]);
+                assert!(result != Value::Null, "{kind:?} {x} {y}");
+                let result = result.number();
+                assert!(
+                    range.lo <= result && result <= range.hi,
+                    "{kind:?} {x} {y}: {result}"
+                );
+            }
         }
     }
 
