@@ -159,7 +159,7 @@ Arrays are never implicitly zero-filled. The initialization cost is visible in t
 - Places that don't overlap the iterated array may change. Inside `for x in s.items do`, `s.count += 1` is allowed, and so is writing `g[1][0]` inside `for x in g[0] do`.
 - The array can't be moved and reassigned during the loop either, because reassigning it is an assignment.
 
-The rule applies when the iterable is a place: a variable, a field, an index or a reference parameter. A temporary array, such as `for x in [1, 2, 3] do`, has nothing else that could change it.
+The rule applies when the iterable is a place: a variable, a field, an index or a reference parameter. A temporary array, such as `for x in [1, 2, 3] do`, has nothing else that could change it. That includes a block's value: `for x in { v } do` walks a copy of `v`.
 
 ---
 

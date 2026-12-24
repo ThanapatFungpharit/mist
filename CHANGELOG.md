@@ -11,6 +11,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Fixed
 
+- An array used by value keeps its elements when later code in the same expression changes the variable it came from, as in `f(v, { v = [7, 8]; 0 })`, `f(&mut v, v)` or `for x in { v } do` (IR.md §4.3).
 - A missing `&`, as in `f(p)` for `f(&p)`, no longer also reports the next use of `p` as a use after a move (SEMANTICS.md S15).
 
 ## [0.2.0] - 2026-12-24

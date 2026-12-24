@@ -153,6 +153,10 @@ impl Lowerer<'_> {
                 operand,
             } => self.place(operand),
             // A temporary value: its leaves can be read, and arrays indexed.
+            // It is read after other code has run, such as the body of a
+            // `for` loop over `{ v }`, so an array that is still a binding's
+            // storage is copied. The copy goes if nothing uses `v` again
+            // (STORAGE.md M1).
             _ => {
                 let leaves = self.leaves.of(self.type_of(expr.id));
                 let items = self.expr(expr);
@@ -163,7 +167,10 @@ impl Lowerer<'_> {
                         path: leaf.path.clone(),
                         ty: leaf.ty,
                         at: match item {
-                            Arg::Array(a) => Location::Array(a, Vec::new()),
+                            Arg::Array(a) if self.temps.contains(&a) => {
+                                Location::Array(a, Vec::new())
+                            }
+                            Arg::Array(a) => Location::Array(self.snapshot(a), Vec::new()),
                             Arg::Scalar(x) => Location::Value(x),
                         },
                     })
