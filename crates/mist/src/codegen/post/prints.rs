@@ -12,6 +12,9 @@ pub const TEXT_BUFFER: usize = 400;
 /// characters, `null` 4, a content, block, unit or team name fewer than 64.
 const VALUE_TEXT_MAX: usize = 64;
 
+/// What `format` puts its value in the place of.
+const PLACEHOLDER: &str = "{0}";
+
 /// What `print` appends for a constant operand.
 fn constant_text(token: Name) -> Option<String> {
     if token.starts_with('"') {
@@ -23,8 +26,10 @@ fn constant_text(token: Name) -> Option<String> {
     }
 }
 
-fn length(text: Option<&String>) -> usize {
-    text.map_or(VALUE_TEXT_MAX, |t| t.chars().count())
+/// The most characters a `print` or a `format` appends.
+fn longest(line: &Line) -> usize {
+    let constant = constant_text(line.uses[0]).map(|text| text.chars().count());
+    constant.or(line.longest).unwrap_or(VALUE_TEXT_MAX)
 }
 
 /// An upper bound on the text buffer's length before each line, along every
@@ -39,8 +44,7 @@ fn text_bounds(view: &View) -> Vec<Option<usize>> {
         let length = before[n].expect("a line reached");
         let mut after = match line.kind {
             Kind::PrintFlush => 0,
-            Kind::Print => length + self::length(constant_text(line.uses[0]).as_ref()),
-            Kind::Format => length + VALUE_TEXT_MAX,
+            Kind::Print | Kind::Format => length + longest(line),
             _ => length,
         };
         if after >= TEXT_BUFFER {
@@ -90,11 +94,23 @@ pub fn merge_prints(view: &mut View, use_format: bool) -> bool {
         let texts: Vec<Option<String>> = (group.iter())
             .map(|g| constant_text(view.line(*g).uses[0]))
             .collect();
-        let total: usize = texts.iter().map(|t| length(t.as_ref())).sum();
         if use_format && texts.iter().flatten().count() >= 2 {
             let bounds = bounds.get_or_insert_with(|| text_bounds(view));
-            if bounds[n].unwrap_or(0) + total < TEXT_BUFFER {
-                merge_with_format(view, &group, &texts);
+            // As many of them as are sure to fit, also while each value is still a
+            // placeholder.
+            let mut total = bounds[n].unwrap_or(0);
+            let is_fitting = |(g, text): &(&usize, &Option<String>)| {
+                let length = longest(view.line(**g));
+                total += if text.is_some() {
+                    length
+                } else {
+                    length.max(PLACEHOLDER.len())
+                };
+                total < TEXT_BUFFER
+            };
+            let fitting = group.iter().zip(&texts).take_while(is_fitting).count();
+            if texts[..fitting].iter().flatten().count() >= 2 {
+                merge_with_format(view, &group[..fitting], &texts[..fitting]);
                 return true;
             }
         }
@@ -124,15 +140,16 @@ pub fn merge_prints(view: &mut View, use_format: bool) -> bool {
 /// Prints the constants of `group` at once, with a placeholder for each value.
 fn merge_with_format(view: &mut View, group: &[usize], texts: &[Option<String>]) {
     let template: String = (texts.iter())
-        .map(|t| t.as_deref().unwrap_or("{0}"))
+        .map(|t| t.as_deref().unwrap_or(PLACEHOLDER))
         .collect();
     let head = print(&template);
     for (g, text) in group.iter().zip(texts) {
         if text.is_some() {
             view.remove(*g);
         } else {
-            let value = view.line(*g).uses[0];
-            view.edit(*g, Line::plain(vec!["format".into(), value]));
+            let line = view.line(*g);
+            let format = Line::plain(vec!["format".into(), line.uses[0]]);
+            view.edit(*g, format.with_longest(line.longest));
         }
     }
     if texts[0].is_some() {
@@ -140,6 +157,42 @@ fn merge_with_format(view: &mut View, group: &[usize], texts: &[Option<String>])
     } else {
         view.insert(view.pos[group[0]], vec![Item::from(head)]);
     }
+}
+
+/// `print "…{0}…"` then, in the same straight run, a `format` of a constant that
+/// fills its first placeholder: the text holds the constant itself, and the
+/// `format` goes. A value merged into a template may turn out constant once tail
+/// duplication has copied the lines.
+pub fn fill_placeholders(view: &mut View) -> bool {
+    let mut changed = false;
+    // The template printed last, while no `format` has filled any of it.
+    let mut template: Option<(usize, String)> = None;
+    for n in 0..view.len() {
+        if view.is_leader(n) {
+            template = None;
+        }
+        let line = view.line(n);
+        match line.kind {
+            Kind::Print => {
+                let text = constant_text(line.uses[0]).filter(|text| text.contains(PLACEHOLDER));
+                template = text.map(|text| (n, text));
+            }
+            Kind::Format => {
+                if let Some((at, text)) = template.take()
+                    && let Some(value) = constant_text(line.uses[0])
+                {
+                    let filled = text.replacen(PLACEHOLDER, &value, 1);
+                    view.edit(at, print(&filled));
+                    view.remove(n);
+                    changed = true;
+                }
+            }
+            // Only lines that just write a variable may stand between.
+            _ if line.dest.is_none() || line.ends => template = None,
+            _ => {}
+        }
+    }
+    changed
 }
 
 /// `wait a` then `wait b` with constant times, on adjacent lines that no jump

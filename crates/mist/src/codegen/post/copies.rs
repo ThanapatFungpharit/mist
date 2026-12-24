@@ -52,7 +52,7 @@ pub fn substituted(line: &Line, f: impl Fn(Name) -> Option<Name>) -> Option<Line
                     *token = f(*token).unwrap_or(*token);
                 }
             }
-            (new != *tokens).then(|| Line::plain(new))
+            (new != *tokens).then(|| Line::plain(new).with_longest(line.longest))
         }
         _ => None,
     }

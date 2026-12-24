@@ -42,6 +42,9 @@ pub struct FunctionFacts<'a> {
     pub elements: FxHashMap<ValueId, &'a Instr>,
     /// The blocks that values name (MINDUSTRY.md W1).
     pub links: FxHashMap<ValueId, Name>,
+    /// The longest text each string value holds, for those that only hold constant
+    /// ones without a `{`.
+    pub longest: FxHashMap<ValueId, usize>,
 }
 
 impl FunctionFacts<'_> {
@@ -161,6 +164,7 @@ fn function_facts<'a>(
     FunctionFacts {
         f,
         names,
+        longest: constant_texts(f, &predecessors),
         loops: loops(f, dom).into_iter().map(|l| (l.header, l)).collect(),
         dispatches,
         absorbed,
@@ -207,6 +211,63 @@ fn binders(program: &Program, graph: &CallGraph) -> FxHashSet<Name> {
         }
     }
     found
+}
+
+/// The longest text of each string value that only holds constant texts without a
+/// `{`: a copy of one, or a block parameter that every edge passes one.
+fn constant_texts(f: &Function, predecessors: &[Vec<BlockId>]) -> FxHashMap<ValueId, usize> {
+    let mut sources: Vec<(ValueId, Vec<Operand>)> = Vec::new();
+    let is_text = |v: ValueId| f[v].ty == Scalar::Str;
+    for (b, block) in f.each_block() {
+        for (n, p) in block
+            .params
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| is_text(**p))
+        {
+            let mut from = predecessors[b.index()].clone();
+            from.sort_unstable();
+            from.dedup();
+            let edges = from.iter().flat_map(|p| f[*p].terminator.edges());
+            let edges = edges.filter(|edge| edge.target == b);
+            sources.push((*p, edges.map(|edge| edge.args[n]).collect()));
+        }
+        for i in &block.instrs {
+            if let Instr::Copy { dest, src } = i
+                && is_text(*dest)
+            {
+                sources.push((*dest, vec![*src]));
+            }
+        }
+    }
+    // Every one is taken to hold constants until a source says otherwise.
+    let mut longest: FxHashMap<ValueId, usize> = sources.iter().map(|(v, _)| (*v, 0)).collect();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (v, from) in &sources {
+            let Some(old) = longest.get(v).copied() else {
+                continue;
+            };
+            let lengths = from.iter().map(|x| match x {
+                Operand::Const(Const::Str(text)) => {
+                    (!text.contains('{')).then(|| text.encode_utf16().count())
+                }
+                Operand::Value(from) => longest.get(from).copied(),
+                _ => None,
+            });
+            let new = lengths.collect::<Option<Vec<_>>>();
+            let new = new.and_then(|lengths| lengths.into_iter().max());
+            if new != Some(old) {
+                changed = true;
+                match new {
+                    Some(new) => longest.insert(*v, new),
+                    None => longest.remove(v),
+                };
+            }
+        }
+    }
+    longest
 }
 
 /// The variable of each constant string that is held in one.

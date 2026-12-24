@@ -7,6 +7,7 @@ use crate::intern::Name;
 use crate::ir::*;
 use crate::mlog::text::quoted;
 use crate::mlog::{Cmp, OpKind, operations};
+use crate::numbers::EXACT_INT;
 use crate::semantics::catalog::{EXPORT_READ, EXPORT_WRITE, Operation, TEAM_OF, operation};
 
 impl Emitter<'_> {
@@ -161,14 +162,30 @@ impl Emitter<'_> {
         self.place_label(after);
     }
 
+    /// The most characters `x` prints, for a string that is known to hold constant
+    /// texts and for an integer of a known range: the game prints one without a
+    /// fraction or an exponent.
+    fn longest_text(&self, x: Operand) -> Option<usize> {
+        let v = x.value()?;
+        if let Some(longest) = self.function.longest.get(&v) {
+            return Some(*longest);
+        }
+        let range = self.function.f[v].range?;
+        let is_exact = range.integer && range.magnitude() <= EXACT_INT;
+        let ends = [range.lo, range.hi].map(|end| (end as i64).to_string().len());
+        is_exact.then(|| ends[0].max(ends[1]))
+    }
+
     fn mindustry(&mut self, dests: &[ValueId], name: Name, args: &[Operand]) {
         let dest = dests.first().and_then(|d| self.named(*d));
         match (name.as_str(), args) {
             // Its uses name the block (MINDUSTRY.md W1).
             ("link", _) => {}
             ("print", [x]) => {
+                let longest = self.longest_text(*x);
                 let x = self.operand(*x);
-                self.line(["print".into(), x]);
+                let line = Line::plain(vec!["print".into(), x]);
+                self.emit(line.with_longest(longest));
             }
             (EXPORT_WRITE, [Operand::Const(Const::Str(variable)), x]) => {
                 let value = self.operand(*x);
