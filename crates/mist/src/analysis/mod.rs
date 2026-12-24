@@ -10,6 +10,7 @@ pub mod guess;
 pub mod liveness;
 pub mod names;
 pub mod ranges;
+pub mod residues;
 pub mod summary;
 pub mod trips;
 pub mod weights;

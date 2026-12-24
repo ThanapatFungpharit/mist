@@ -1,6 +1,6 @@
-624 of 1000 instructions
+628 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    598     201.3  (entry)
+    602     199.6  (entry)
      22      92.5  digits
       1            (stop)
   inlined clamp01: 1 call site(s), 3 IR instructions
@@ -31,7 +31,7 @@ set _v6 0
 jump 164 greaterThanEq 0 _v0
 getlink _v7 _v1
 sensor _v8 _v7 @dead
-jump 576 notEqual _v8 0
+jump 580 notEqual _v8 0
 sensor _v8 _v7 @maxHealth
 jump 83 greaterThan _v8 0
 set _v8 1
@@ -46,22 +46,22 @@ sensor _v6 _v7 @y
 set _v3 100
 select _v4 lessThan 1 0.75 1 0
 op add _v2 _v2 1
-jump 576 lessThan _v2 16
+jump 580 lessThan _v2 16
 set _v0 graphite-press
 set _v1 multi-press
 jump 187 greaterThan _v0 _v1
 set _v1 1
-set _v7 "multi-press"
-set _v8 multi-press
+set _v2 "multi-press"
+set _v7 multi-press
 set _v0 "silicon-smelter"
-set _v9 silicon-smelter
-jump 561 greaterThan _v8 _v9
-set _v1 2
-set _v7 "silicon-smelter"
 set _v8 silicon-smelter
+jump 565 greaterThan _v7 _v8
+set _v1 2
+set _v2 "silicon-smelter"
+set _v7 silicon-smelter
 set _v0 "silicon-crucible"
-set _v9 silicon-crucible
-jump 556 greaterThan _v8 _v9
+set _v8 silicon-crucible
+jump 560 greaterThan _v7 _v8
 draw clear 0 0 0 dagger mace fortress
 set _v0 graphite-press
 draw color 255 160 60 255 scepter reign
@@ -73,22 +73,22 @@ jump 244 always corvus crawler
 set _v3 _v9
 set _v4 2
 op add _v2 _v2 1
-jump 576 lessThan _v2 16
+jump 580 lessThan _v2 16
 set _v0 graphite-press
 set _v1 multi-press
 jump 187 greaterThan _v0 _v1
 set _v1 1
-set _v7 "multi-press"
-set _v8 multi-press
+set _v2 "multi-press"
+set _v7 multi-press
 set _v0 "silicon-smelter"
-set _v9 silicon-smelter
-jump 561 greaterThan _v8 _v9
-set _v1 2
-set _v7 "silicon-smelter"
 set _v8 silicon-smelter
+jump 565 greaterThan _v7 _v8
+set _v1 2
+set _v2 "silicon-smelter"
+set _v7 silicon-smelter
 set _v0 "silicon-crucible"
-set _v9 silicon-crucible
-jump 556 greaterThan _v8 _v9
+set _v8 silicon-crucible
+jump 560 greaterThan _v7 _v8
 draw clear 0 0 0 atrax spiroct arkyid
 set _v0 graphite-press
 draw color 255 160 60 255 toxopid flare
@@ -112,22 +112,22 @@ sensor _v6 _v7 @y
 set _v3 0
 set _v4 2
 op add _v2 _v2 1
-jump 576 lessThan _v2 16
+jump 580 lessThan _v2 16
 set _v0 graphite-press
 set _v1 multi-press
 jump 187 greaterThan _v0 _v1
 set _v1 1
-set _v7 "multi-press"
-set _v8 multi-press
+set _v2 "multi-press"
+set _v7 multi-press
 set _v0 "silicon-smelter"
-set _v9 silicon-smelter
-jump 561 greaterThan _v8 _v9
-set _v1 2
-set _v7 "silicon-smelter"
 set _v8 silicon-smelter
+jump 565 greaterThan _v7 _v8
+set _v1 2
+set _v2 "silicon-smelter"
+set _v7 silicon-smelter
 set _v0 "silicon-crucible"
-set _v9 silicon-crucible
-jump 556 greaterThan _v8 _v9
+set _v8 silicon-crucible
+jump 560 greaterThan _v7 _v8
 draw clear 0 0 0 mega quad oct
 set _v0 graphite-press
 draw color 255 160 60 255 risso minke
@@ -150,22 +150,22 @@ jump 160 greaterThanEq _v8 0.25
 set _v3 _v9
 set _v4 2
 op add _v2 _v2 1
-jump 576 lessThan _v2 16
+jump 580 lessThan _v2 16
 set _v0 graphite-press
 set _v1 multi-press
 jump 187 greaterThan _v0 _v1
 set _v1 1
-set _v7 "multi-press"
-set _v8 multi-press
+set _v2 "multi-press"
+set _v7 multi-press
 set _v0 "silicon-smelter"
-set _v9 silicon-smelter
-jump 561 greaterThan _v8 _v9
-set _v1 2
-set _v7 "silicon-smelter"
 set _v8 silicon-smelter
+jump 565 greaterThan _v7 _v8
+set _v1 2
+set _v2 "silicon-smelter"
+set _v7 silicon-smelter
 set _v0 "silicon-crucible"
-set _v9 silicon-crucible
-jump 556 greaterThan _v8 _v9
+set _v8 silicon-crucible
+jump 560 greaterThan _v7 _v8
 draw clear 0 0 0 navanax alpha beta
 set _v0 graphite-press
 draw color 255 160 60 255 gamma stell
@@ -177,22 +177,22 @@ jump 244 always merui cleroi
 set _v3 _v9
 select _v4 lessThan _v8 0.75 1 0
 op add _v2 _v2 1
-jump 576 lessThan _v2 16
+jump 580 lessThan _v2 16
 set _v0 graphite-press
 set _v1 multi-press
 jump 187 greaterThan _v0 _v1
 set _v1 1
-set _v7 "multi-press"
-set _v8 multi-press
+set _v2 "multi-press"
+set _v7 multi-press
 set _v0 "silicon-smelter"
-set _v9 silicon-smelter
-jump 561 greaterThan _v8 _v9
-set _v1 2
-set _v7 "silicon-smelter"
 set _v8 silicon-smelter
+jump 565 greaterThan _v7 _v8
+set _v1 2
+set _v2 "silicon-smelter"
+set _v7 silicon-smelter
 set _v0 "silicon-crucible"
-set _v9 silicon-crucible
-jump 556 greaterThan _v8 _v9
+set _v8 silicon-crucible
+jump 560 greaterThan _v7 _v8
 draw clear 0 0 0 anthicus tecta collaris
 set _v0 graphite-press
 draw color 255 160 60 255 elude avert
@@ -204,17 +204,17 @@ jump 244 always incite emanate
 set multi-press _v0
 set graphite-press _v1
 set _v1 1
-set _v7 "multi-press"
-set _v8 multi-press
+set _v2 "multi-press"
+set _v7 multi-press
 set _v0 "silicon-smelter"
-set _v9 silicon-smelter
-jump 561 greaterThan _v8 _v9
-set _v1 2
-set _v7 "silicon-smelter"
 set _v8 silicon-smelter
+jump 565 greaterThan _v7 _v8
+set _v1 2
+set _v2 "silicon-smelter"
+set _v7 silicon-smelter
 set _v0 "silicon-crucible"
-set _v9 silicon-crucible
-jump 556 greaterThan _v8 _v9
+set _v8 silicon-crucible
+jump 560 greaterThan _v7 _v8
 draw clear 0 0 0
 set _v0 graphite-press
 draw color 255 160 60 255
@@ -224,33 +224,33 @@ draw lineRect 8 8 16 60
 set _v1 multi-press
 jump 244 always
 set _v1 2
-set _v7 "silicon-smelter"
-set _v8 silicon-smelter
+set _v2 "silicon-smelter"
+set _v7 silicon-smelter
 set _v0 "silicon-crucible"
-set _v9 silicon-crucible
-jump 556 greaterThan _v8 _v9
+set _v8 silicon-crucible
+jump 560 greaterThan _v7 _v8
 draw clear 0 0 0
 set _v0 graphite-press
 draw color 255 160 60 255
 op mul _v1 _v0 0.6
 jump 241 always
 op sub _v1 _v0 1
-lookup block _v7 _v1
-sensor _v7 _v7 @name
-read _v8 @this _v7
+lookup block _v2 _v1
+sensor _v2 _v2 @name
+read _v7 @this _v2
 lookup block _v0 _v0
 sensor _v0 _v0 @name
-read _v9 @this _v0
-jump 561 greaterThan _v8 _v9
+read _v8 @this _v0
+jump 565 greaterThan _v7 _v8
 set _v0 3
 op sub _v1 _v0 1
-lookup block _v7 _v1
-sensor _v7 _v7 @name
-read _v8 @this _v7
+lookup block _v2 _v1
+sensor _v2 _v2 @name
+read _v7 @this _v2
 lookup block _v0 _v0
 sensor _v0 _v0 @name
-read _v9 @this _v0
-jump 556 greaterThan _v8 _v9
+read _v8 @this _v0
+jump 560 greaterThan _v7 _v8
 draw clear 0 0 0
 set _v0 graphite-press
 draw color 255 160 60 255
@@ -269,24 +269,24 @@ draw rect 48 8 16 _v1
 draw lineRect 48 8 16 60
 set _v1 silicon-crucible
 draw color 15 15 15 255
-op mul _v7 _v1 0.6
-draw rect 68 8 16 _v7
+op mul _v2 _v1 0.6
+draw rect 68 8 16 _v2
 draw lineRect 68 8 16 60
 draw stroke 2
 draw line 4 4 92 4
-op div _v7 @time 10
-op mod _v7 _v7 360
-draw poly 80 80 6 6 _v7
+op div _v2 @time 10
+op mod _v2 _v2 360
+draw poly 80 80 6 6 _v2
 draw triangle 4 90 12 90 8 98
 drawflush display1
 ubind @poly
-set _v7 @unit
+set _v2 @unit
 jump 409 equal @unit null
 jump 337 notEqual _v4 0
 ucontrol move @thisx @thisy
 ucontrol unbind
-set _v8 4
-set _v9 16
+set _v7 4
+set _v8 16
 jump 419 greaterThan _v1 _v0
 op sub _v0 _v0 _v1
 op max _v0 _v0 0
@@ -295,11 +295,11 @@ jump 434 notEqual _v4 0
 print "good ("
 op idiv _v1 _v3 25
 op sub _t0 _v1 -1
-read @counter "\u01cd\u01b8\u01b8\u01e2\u01f7\u020c" _t0
+read @counter "\u01d0\u01b8\u01b8\u01e8\u0200\u0218" _t0
 print "C, "
 set _v11 _v3
 set _ret1 447
-jump 605 greaterThanEq _v3 10
+jump 609 greaterThanEq _v3 10
 set _v11 1
 set _r0 1
 set @counter _ret1
@@ -311,11 +311,11 @@ jump 434 notEqual _v4 0
 print "good ("
 op idiv _v1 _v3 25
 op sub _t0 _v1 -1
-read @counter "\u01cd\u01b8\u01b8\u01e2\u01f7\u020c" _t0
+read @counter "\u01d0\u01b8\u01b8\u01e8\u0200\u0218" _t0
 print "C, "
 set _v11 _v3
 set _ret1 447
-jump 605 greaterThanEq _v3 10
+jump 609 greaterThanEq _v3 10
 set _v11 1
 set _r0 1
 set @counter _ret1
@@ -327,11 +327,11 @@ jump 434 notEqual _v4 0
 print "good ("
 op idiv _v1 _v3 25
 op sub _t0 _v1 -1
-read @counter "\u01cd\u01b8\u01b8\u01e2\u01f7\u020c" _t0
+read @counter "\u01d0\u01b8\u01b8\u01e8\u0200\u0218" _t0
 print "C, "
 set _v11 _v3
 set _ret1 447
-jump 605 greaterThanEq _v3 10
+jump 609 greaterThanEq _v3 10
 set _v11 1
 set _r0 1
 set @counter _ret1
@@ -343,22 +343,22 @@ jump 434 notEqual _v4 0
 print "good ("
 op idiv _v1 _v3 25
 op sub _t0 _v1 -1
-read @counter "\u01cd\u01b8\u01b8\u01e2\u01f7\u020c" _t0
+read @counter "\u01d0\u01b8\u01b8\u01e8\u0200\u0218" _t0
 print "C, "
 set _v11 _v3
 set _ret1 447
-jump 605 greaterThanEq _v3 10
+jump 609 greaterThanEq _v3 10
 set _v11 1
 set _r0 1
 set @counter _ret1
-set _v8 0
-ucontrol within _v5 _v6 3 _v8
-jump 342 equal _v8 1
+set _v7 0
+ucontrol within _v5 _v6 3 _v7
+jump 342 equal _v7 1
 ucontrol approach _v5 _v6 2
 ucontrol target _v5 _v6 1
 ucontrol unbind
-set _v8 4
-set _v9 16
+set _v7 4
+set _v8 16
 jump 419 greaterThan _v1 _v0
 op sub _v0 _v0 _v1
 op max _v0 _v0 0
@@ -367,11 +367,11 @@ jump 434 notEqual _v4 0
 print "good ("
 op idiv _v1 _v3 25
 op sub _t0 _v1 -1
-read @counter "\u01cd\u01b8\u01b8\u01e2\u01f7\u020c" _t0
+read @counter "\u01d0\u01b8\u01b8\u01e8\u0200\u0218" _t0
 print "C, "
 set _v11 _v3
 set _ret1 447
-jump 605 greaterThanEq _v3 10
+jump 609 greaterThanEq _v3 10
 set _v11 1
 set _r0 1
 set @counter _ret1
@@ -383,11 +383,11 @@ jump 434 notEqual _v4 0
 print "good ("
 op idiv _v1 _v3 25
 op sub _t0 _v1 -1
-read @counter "\u01cd\u01b8\u01b8\u01e2\u01f7\u020c" _t0
+read @counter "\u01d0\u01b8\u01b8\u01e8\u0200\u0218" _t0
 print "C, "
 set _v11 _v3
 set _ret1 447
-jump 605 greaterThanEq _v3 10
+jump 609 greaterThanEq _v3 10
 set _v11 1
 set _r0 1
 set @counter _ret1
@@ -399,11 +399,11 @@ jump 434 notEqual _v4 0
 print "good ("
 op idiv _v1 _v3 25
 op sub _t0 _v1 -1
-read @counter "\u01cd\u01b8\u01b8\u01e2\u01f7\u020c" _t0
+read @counter "\u01d0\u01b8\u01b8\u01e8\u0200\u0218" _t0
 print "C, "
 set _v11 _v3
 set _ret1 447
-jump 605 greaterThanEq _v3 10
+jump 609 greaterThanEq _v3 10
 set _v11 1
 set _r0 1
 set @counter _ret1
@@ -415,20 +415,20 @@ jump 434 notEqual _v4 0
 print "good ("
 op idiv _v1 _v3 25
 op sub _t0 _v1 -1
-read @counter "\u01cd\u01b8\u01b8\u01e2\u01f7\u020c" _t0
+read @counter "\u01d0\u01b8\u01b8\u01e8\u0200\u0218" _t0
 print "C, "
 set _v11 _v3
 set _ret1 447
-jump 605 greaterThanEq _v3 10
+jump 609 greaterThanEq _v3 10
 set _v11 1
 set _r0 1
 set @counter _ret1
 print "[no poly]\n"
-set _v7 null
-set _v8 0
-op add _v8 _v8 1
-op mul _v9 _v8 _v8
-jump 412 lessThanEq _v9 10
+set _v2 null
+set _v7 0
+op add _v7 _v7 1
+op mul _v8 _v7 _v7
+jump 412 lessThanEq _v8 10
 jump 419 greaterThan _v1 _v0
 set _t0 _v1
 set _v1 _v0
@@ -440,11 +440,11 @@ jump 434 notEqual _v4 0
 print "good ("
 op idiv _v1 _v3 25
 op sub _t0 _v1 -1
-read @counter "\u01cd\u01b8\u01b8\u01e2\u01f7\u020c" _t0
+read @counter "\u01d0\u01b8\u01b8\u01e8\u0200\u0218" _t0
 print "C, "
 set _v11 _v3
 set _ret1 447
-jump 605 greaterThanEq _v3 10
+jump 609 greaterThanEq _v3 10
 set _v11 1
 set _r0 1
 set @counter _ret1
@@ -453,11 +453,11 @@ print _v1
 print " ("
 op idiv _v1 _v3 25
 op sub _t0 _v1 -1
-read @counter "\u01cd\u01b8\u01b8\u01e2\u01f7\u020c" _t0
+read @counter "\u01d0\u01b8\u01b8\u01e8\u0200\u0218" _t0
 print "C, "
 set _v11 _v3
 set _ret1 447
-jump 605 greaterThanEq _v3 10
+jump 609 greaterThanEq _v3 10
 set _v11 1
 set _r0 1
 set @counter _ret1
@@ -471,14 +471,17 @@ op len _v0 _v0 _v1
 op floor _v0 _v0
 print _v0
 print "\nhelper: "
-jump 545 notEqual _v7 null
+jump 461 notEqual _v2 null
 print "0\n"
+printflush message1
+end
+print "1\n"
 printflush message1
 end
 print "?, "
 set _v11 _v3
-set _ret1 468
-jump 605 greaterThanEq _v3 10
+set _ret1 471
+jump 609 greaterThanEq _v3 10
 set _v11 1
 set _r0 1
 set @counter _ret1
@@ -492,14 +495,17 @@ op len _v0 _v0 _v1
 op floor _v0 _v0
 print _v0
 print "\nhelper: "
-jump 545 notEqual _v7 null
+jump 485 notEqual _v2 null
 print "0\n"
+printflush message1
+end
+print "1\n"
 printflush message1
 end
 print "B, "
 set _v11 _v3
-set _ret1 489
-jump 605 greaterThanEq _v3 10
+set _ret1 495
+jump 609 greaterThanEq _v3 10
 set _v11 1
 set _r0 1
 set @counter _ret1
@@ -513,14 +519,17 @@ op len _v0 _v0 _v1
 op floor _v0 _v0
 print _v0
 print "\nhelper: "
-jump 545 notEqual _v7 null
+jump 509 notEqual _v2 null
 print "0\n"
+printflush message1
+end
+print "1\n"
 printflush message1
 end
 print "A, "
 set _v11 _v3
-set _ret1 510
-jump 605 greaterThanEq _v3 10
+set _ret1 519
+jump 609 greaterThanEq _v3 10
 set _v11 1
 set _r0 1
 set @counter _ret1
@@ -534,14 +543,17 @@ op len _v0 _v0 _v1
 op floor _v0 _v0
 print _v0
 print "\nhelper: "
-jump 545 notEqual _v7 null
+jump 533 notEqual _v2 null
 print "0\n"
+printflush message1
+end
+print "1\n"
 printflush message1
 end
 print "A+, "
 set _v11 _v3
-set _ret1 531
-jump 605 greaterThanEq _v3 10
+set _ret1 543
+jump 609 greaterThanEq _v3 10
 set _v11 1
 set _r0 1
 set @counter _ret1
@@ -555,36 +567,28 @@ op len _v0 _v0 _v1
 op floor _v0 _v0
 print _v0
 print "\nhelper: "
-jump 545 notEqual _v7 null
+jump 557 notEqual _v2 null
 print "0\n"
 printflush message1
 end
-jump 553 equal _v8 0
-jump 550 lessThan _v2 0
 print "1\n"
 printflush message1
 end
-print "0\n"
-printflush message1
-end
-print "0\n"
-printflush message1
-end
-write _v8 @this _v0
-write _v9 @this _v7
+write _v7 @this _v0
+write _v8 @this _v2
 set _v0 _v1
 jump 229 greaterThan _v1 0
 jump 237 always
-write _v8 @this _v0
-write _v9 @this _v7
+write _v7 @this _v0
+write _v8 @this _v2
 set _v0 _v1
 jump 220 greaterThan _v1 0
 set _v1 2
-set _v7 "silicon-smelter"
-set _v8 silicon-smelter
+set _v2 "silicon-smelter"
+set _v7 silicon-smelter
 set _v0 "silicon-crucible"
-set _v9 silicon-crucible
-jump 556 greaterThan _v8 _v9
+set _v8 silicon-crucible
+jump 560 greaterThan _v7 _v8
 draw clear 0 0 0
 set _v0 graphite-press
 draw color 255 160 60 255
@@ -596,17 +600,17 @@ set _v0 graphite-press
 set _v1 multi-press
 jump 187 greaterThan _v0 _v1
 set _v1 1
-set _v7 "multi-press"
-set _v8 multi-press
+set _v2 "multi-press"
+set _v7 multi-press
 set _v0 "silicon-smelter"
-set _v9 silicon-smelter
-jump 561 greaterThan _v8 _v9
-set _v1 2
-set _v7 "silicon-smelter"
 set _v8 silicon-smelter
+jump 565 greaterThan _v7 _v8
+set _v1 2
+set _v2 "silicon-smelter"
+set _v7 silicon-smelter
 set _v0 "silicon-crucible"
-set _v9 silicon-crucible
-jump 556 greaterThan _v8 _v9
+set _v8 silicon-crucible
+jump 560 greaterThan _v7 _v8
 draw clear 0 0 0
 set _v0 graphite-press
 draw color 255 160 60 255
@@ -615,18 +619,18 @@ draw rect 8 8 16 _v1
 draw lineRect 8 8 16 60
 set _v1 multi-press
 jump 244 always
-jump 605 greaterThanEq _v11 10
+jump 609 greaterThanEq _v11 10
 set _v11 1
 set _r0 1
 set @counter _ret1
 op idiv _v11 _v11 10
-jump 623 greaterThan _sp 55
+jump 627 greaterThan _sp 55
 lookup unit _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 616
-jump 605 greaterThanEq _v11 10
+set _ret1 620
+jump 609 greaterThanEq _v11 10
 set _v11 1
 set _r0 1
 set @counter _ret1

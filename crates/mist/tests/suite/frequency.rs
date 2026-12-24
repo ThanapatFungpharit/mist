@@ -139,13 +139,12 @@ fn most(source: &str) -> f64 {
     runs.iter().copied().fold(0.0, f64::max)
 }
 
-/// A check of an index would stop the program, and isn't how the loop ends:
-/// one that would fail on the lap of the test doesn't share it.
+/// A check of an index would stop the program, and isn't how the loop ends.
 #[test]
 fn a_check_of_an_index_ends_no_loop() {
     let source = "let mut a = [0; 50]; for i in 0..50 do { a[i] = @time; } \
                   let n = @links; let mut i = 0; let mut s = 0; \
-                  while i < 300 do { s += a[i]; a[i] = s; i += 1; if i == n then { s = 0; } } \
+                  while i < 300 do { let k = i * n % 60; s += a[k]; a[k] = s; i += 1; if i == n then { s = 0; } } \
                   print(s);";
     assert_near(most(source), 301.0);
 }

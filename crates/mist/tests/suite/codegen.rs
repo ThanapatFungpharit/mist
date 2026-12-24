@@ -1521,7 +1521,7 @@ fn strip_mining_hoists_the_word_load() {
 fn a_hoisted_load_past_a_block_is_never_used() {
     let program = planned(
         "let mut a = [3; 40]; a[floor(@time % 3)] = 5; \
-         let k = floor(@time % 7) + 1000; let n = floor(@time % 1); \
+         let k = floor(@time % 7) + 1000; let n = floor(@time / 1e12); \
          let mut s = 0; let mut i = 0; while i < n do { s += a[k]; i += 1; } \
          print(s); print(a[k - 1000]);",
         &memory(&["cell1"]),
