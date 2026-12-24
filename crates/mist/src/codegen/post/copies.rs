@@ -295,6 +295,60 @@ pub fn fuse(view: &mut View) -> bool {
     changed
 }
 
+/// An operation on constants and generated variables that a line before it in the
+/// same straight run made already, with nothing it reads written since: it goes
+/// when its variable still holds the result, and copies the variable that does
+/// otherwise. A loop's test copied in front of it leaves such pairs, as does the
+/// first test of a `while` inside an `if` on the same condition.
+pub fn reuse_operations(view: &mut View) -> bool {
+    let mut changed = false;
+    // The operations made, without where their results go, and where those are.
+    let mut made: Vec<(Vec<Name>, Name)> = Vec::new();
+    for n in 0..view.len() {
+        if view.is_leader(n) {
+            made.clear();
+        }
+        let line = view.line(n);
+        let operation = line.generated_dest().filter(|_| {
+            matches!(line.kind, Kind::Op | Kind::Lookup)
+                && line.tokens()[1] != "rand"
+                && (line.uses.iter())
+                    .all(|u| is_constant(u) || is_generated(u) || *u == line.tokens()[1])
+        });
+        let operation = operation.map(|dest| {
+            let mut tokens = line.tokens().to_vec();
+            tokens[line.kind.dest().expect("an operation")] = Name::default();
+            (tokens, dest)
+        });
+        let known = operation.as_ref().and_then(|(tokens, _)| {
+            let found = made.iter().find(|(other, _)| other == tokens);
+            found.map(|(_, holder)| *holder)
+        });
+        if let (Some((_, dest)), Some(holder)) = (&operation, known) {
+            changed = true;
+            if holder == *dest {
+                view.remove(n);
+                continue;
+            }
+            view.edit(n, Line::set(*dest, holder));
+        }
+        let line = view.line(n);
+        for w in line.written() {
+            made.retain(|(tokens, holder)| *holder != w && !tokens.contains(&w));
+        }
+        if let Some((tokens, dest)) = operation
+            && known.is_none()
+            && !tokens.contains(&dest)
+        {
+            made.push((tokens, dest));
+        }
+        if line.ends {
+            made.clear();
+        }
+    }
+    changed
+}
+
 /// `set X v` where `X`, a generated variable, already holds `v`, a constant or
 /// a generated variable: it goes. What each variable holds is known along a
 /// straight run of lines and, with `across_calls`, across a call that returns
