@@ -261,7 +261,8 @@ impl<'a> Checker<'a> {
     }
 
     /// `&operand` or `&mut operand` as an argument: its type, unless it
-    /// can't be borrowed at all.
+    /// can't be borrowed at all. `&` also takes a temporary value, which
+    /// overlaps no place (S11).
     fn borrow(
         &mut self,
         arg: &Expr,
@@ -269,26 +270,22 @@ impl<'a> Checker<'a> {
         mutable: bool,
         borrows: &mut Vec<Borrow>,
     ) -> Option<Type> {
-        let is_place = matches!(
-            operand.kind,
-            ExprKind::Name(_)
-                | ExprKind::Field { .. }
-                | ExprKind::Index { .. }
-                | ExprKind::Unary {
-                    op: UnaryOp::Deref,
-                    ..
-                }
-        );
-        if !is_place {
+        let is_place = operand.is_place();
+        if !is_place && mutable {
             self.error(
-                "can only borrow a place: a variable, a field, an index or '*p'",
+                "cannot borrow a temporary value with '&mut': what is written to it would be \
+                 lost; put it in a 'let mut' first",
                 operand.span,
             );
             self.expr(operand);
             self.record(arg.id, Type::Error);
             return None;
         }
-        let mut t = self.place(operand, mutable, false);
+        let mut t = if is_place {
+            self.place(operand, mutable, false)
+        } else {
+            self.value(operand)
+        };
         if let Some(shared) = self.shared_place(operand) {
             self.error(
                 format!(
@@ -339,7 +336,8 @@ impl<'a> Checker<'a> {
                 inner: wanted,
                 mutable: must,
             } => {
-                if inner != wanted && !inner.is_lenient() {
+                let null = **inner == Type::Null && wanted.is_nullable();
+                if inner != wanted && !inner.is_lenient() && !null {
                     format!("expected {expected}, found {actual}")
                 } else if *must && !mutable {
                     format!("expected {expected}, found {actual}; borrow with '&mut'")

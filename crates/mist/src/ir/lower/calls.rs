@@ -36,16 +36,22 @@ impl Lowerer<'_> {
         for ((_, ty), arg) in sig.params.iter().zip(args) {
             evaluated.push(match ty {
                 Type::Ref { mutable, .. } => {
-                    let place = match &arg.kind {
+                    let lent = match &arg.kind {
                         ExprKind::Unary {
                             op: UnaryOp::Borrow | UnaryOp::BorrowMut,
                             operand,
-                        } => self.place(operand),
-                        _ => self.place(arg),
+                        } => operand,
+                        _ => arg,
                     };
-                    Evaluated::Place(self.resolve(place), *mutable)
+                    if lent.is_place() {
+                        let place = self.place(lent);
+                        Evaluated::Place(self.resolve(place), *mutable)
+                    } else {
+                        // A temporary value: nothing can write it (S11).
+                        Evaluated::Items(self.given(lent, ty.referent()))
+                    }
                 }
-                _ => Evaluated::Items(self.expr(arg)),
+                _ => Evaluated::Items(self.given(arg, ty)),
             });
         }
         let mut given = Vec::new();
@@ -115,6 +121,18 @@ impl Lowerer<'_> {
             }
         }
         results
+    }
+
+    /// The value of an argument for a parameter of type `ty`. A `null` has the
+    /// parameter's type: `Unit` or `Building` (SEMANTICS.md S19).
+    fn given(&mut self, arg: &Expr, ty: &Type) -> Vec<Arg> {
+        let items = self.expr(arg);
+        match (&items[..], ty) {
+            ([Arg::Scalar(x)], Type::Building) if *x == Operand::null(Scalar::Unit) => {
+                vec![Arg::Scalar(Operand::null(Scalar::Building))]
+            }
+            _ => items,
+        }
     }
 
     fn builtin(&mut self, name: &str, args: &[Expr]) -> Vec<Arg> {

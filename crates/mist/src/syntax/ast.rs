@@ -183,6 +183,21 @@ pub enum ExprKind {
 }
 
 impl Expr {
+    /// Whether this is written as a place: a variable, `*p`, a field or an
+    /// index. Any other expression is a temporary value.
+    pub fn is_place(&self) -> bool {
+        matches!(
+            self.kind,
+            ExprKind::Name(_)
+                | ExprKind::Field { .. }
+                | ExprKind::Index { .. }
+                | ExprKind::Unary {
+                    op: UnaryOp::Deref,
+                    ..
+                }
+        )
+    }
+
     /// The operand that starts the expression, for a binary operator, a
     /// call, a field access or an index: `a` in `a + b`, `a(b)`, `a.b` and
     /// `a[b]`. Chains of them can be any length (GRAMMAR.md D16), so they

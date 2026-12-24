@@ -202,6 +202,8 @@ func inspect(value: &number) {
 
 Multiple immutable borrows may coexist.
 
+A temporary value can be borrowed too, so calls that take references nest without a `let` for each result: `inspect(&1)`, or `length(&sub(&a, &b))` (SEMANTICS.md S11).
+
 ### 4.3 Mutable borrowing
 
 `&mut T` provides exclusive mutable access.
@@ -212,7 +214,7 @@ func update(value: &mut number) {
 }
 ```
 
-A mutable borrow cannot coexist with other conflicting borrows.
+A mutable borrow cannot coexist with other conflicting borrows. It needs a place, such as a variable: what is written to a temporary value would be lost.
 
 ### 4.4 Why borrowing matters
 
@@ -636,7 +638,7 @@ Lines 0–2 and 4–6 are the two calls, and lines 9–10 are the function body 
 Further rules:
 
 - **Tail calls.** When a function's last action is calling another function, the caller passes on its own return address (`set g_ret f_ret`) and jumps. The callee then returns directly to the original caller.
-- **Reference parameters use copy-in / copy-out.** A `&T` argument is copied into the frame. A `&mut T` argument is copied in before the call and copied back out afterward. This is equivalent to passing a reference because the borrowing rules (§4) guarantee that nothing else reads or writes the referenced value during the call, so nobody can tell copying from aliasing. If the argument is an element of a dynamically keyed array, its key is computed once and reused for the copy back. The key is computed where the argument appears, but the value is copied in only after every argument has been evaluated, so an argument that writes a borrowed place, such as `f(&mut x, g(&mut x))` or `f(&x, { x = 5; 0 })`, is seen by the callee just as it would be through a real reference.
+- **Reference parameters use copy-in / copy-out.** A `&T` argument is copied into the frame. A `&mut T` argument is copied in before the call and copied back out afterward. This is equivalent to passing a reference because the borrowing rules (§4) guarantee that nothing else reads or writes the referenced value during the call, so nobody can tell copying from aliasing. If the argument is an element of a dynamically keyed array, its key is computed once and reused for the copy back. The key is computed where the argument appears, but the value is copied in only after every argument has been evaluated, so an argument that writes a borrowed place, such as `f(&mut x, g(&mut x))` or `f(&x, { x = 5; 0 })`, is seen by the callee just as it would be through a real reference. A borrowed temporary value, as in `f(&g(x))`, is passed as it is: it has no place that another argument could write.
 - **Structs** are passed and returned as one variable per field.
 
 #### Stack

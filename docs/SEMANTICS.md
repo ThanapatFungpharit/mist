@@ -208,7 +208,9 @@ DOCS §7.3 passes reference parameters by **copy-in/copy-out**. A `&mut` argumen
 ### 7.1 Where references may appear
 
 **Decision S11: references live only for one call.**
-- `&e` and `&mut e` may appear **only as call arguments**, and `e` must be a place (a variable, field, index, or a dereferenced reference parameter).
+- `&e` and `&mut e` may appear **only as call arguments**.
+- `&e` takes a place (a variable, field, index, or a dereferenced reference parameter) or a **temporary value**: any other expression, as in `length(&sub(&a, &b))`, `f(&1)` or `f(&Vec2 { x: 0, y: 0 })`. The value is computed where the argument appears, lives for the call, and overlaps no place (§7.2). `&null` fits `&Unit` and `&Building` (S19).
+- `&mut e` takes only a place. What a function writes to a temporary value would be lost, so `f(&mut 1)` is an error.
 - Reference types may appear **only as parameter types**. They can't be the type of a `let`, a return type, a struct field or an array element, and they can't be nested (`&&T`).
 - A reference parameter may be passed on to another call: `g(p)`, `g(&*p)` and `g(&mut *p)` all re-borrow it for that call. A `&mut T` parameter can be passed where `&T` is expected.
 
@@ -240,7 +242,7 @@ Rules:
 - **Moves in loops.** Moving a binding declared outside a loop, inside the loop body, is an error unless the body assigns it a new value before the next iteration.
 - **No partial moves.** A field or element with a move type can't be moved out: `let q = p.pos;` is an error when `pos` is a struct. Reading copy-type fields and elements is always allowed.
 - **No moves out of references.** `*p`, or a field of `p`, can't be moved out when it has a move type and `p` is a reference parameter.
-- **Borrowing doesn't move**, and a moved binding can't be borrowed.
+- **Borrowing doesn't move**, and a moved binding can't be borrowed. A temporary value takes what it is made of, so `f(&{ p })` moves `p` into the block's value, unlike `f(&p)`.
 
 ---
 
@@ -285,7 +287,7 @@ A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding comp
 
 ## 11. Diagnostics and implementation notes
 
-**Decision S15: report every error.** The checker reports all errors it finds, sorted by position, each with a span and a message. An expression whose type can't be determined gets an internal error type. That type is compatible with everything, so one mistake doesn't cascade into many. There are no warnings in v1.
+**Decision S15: report every error.** The checker reports all errors it finds, sorted by position, each with a span and a message. An expression whose type can't be determined gets an internal error type. That type is compatible with everything, so one mistake doesn't cascade into many. For the same reason, a value passed where a reference is due, `f(p)` for `f(&p)`, doesn't count as moved (S12). There are no warnings in v1.
 - The command line prints each error as rustc does: `error: message`, then ` --> file:line:column`, then the source line with the span underlined by carets (to the end of its first line), and closes with `error: aborting due to N previous errors`. It colors them when standard error is a terminal and `NO_COLOR` is unset (`--color` overrides). Errors with no span, such as a program too large for a processor, print the header line alone (`source::Renderer`).
 
 **Decision S19: `null` for `Unit` and `Building`.** A unit or building reference can be absent at run time: a unit that died, `@unit` before any bind, a `radar` miss. So `Unit` and `Building` hold `null`, and no other type does.
@@ -327,7 +329,7 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S8  | Arrays                      | Initialized whole by `[a, b, c]` or `[e; N]` (copy-type `e`); no implicit zero-fill; `for` copies elements |
 | S9  | Mutability                  | `let mut`; parameters immutable; writing through needs `&mut` |
 | S10 | Definite assignment         | Rust rules; `let x: T;` assigned once on each path; loops counted conservatively |
-| S11 | References                  | `&e` only as call arguments; reference types only as parameter types |
+| S11 | References                  | `&e` only as call arguments, of a place or a temporary value; `&mut e` of a place only; reference types only as parameter types |
 | S12 | Copy vs move                | Scalars, `str`, enums, content and run-time references copy; structs and arrays move |
 | S13 | Built-ins                   | `print`, `div_floor` |
 | S14 | `match`                     | Exhaustive; duplicate or unreachable arms are errors |
