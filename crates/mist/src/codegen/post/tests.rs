@@ -107,6 +107,7 @@ fn cleaned(lines: &[&str], declared: &[&'static str], words: &[&'static str]) ->
     let cleanup = Cleanup {
         content: ContentNames::new(&content, &declared),
         words: &words,
+        elements: &declared,
         use_format: false,
     };
     let options = Options {
@@ -310,6 +311,7 @@ fn a_branch_turns_around_only_once_tail_duplication_is_done() {
     let cleanup = Cleanup {
         content: ContentNames::new(&content, &none),
         words: &none,
+        elements: &none,
         use_format: false,
     };
     let options = Options {
@@ -499,4 +501,96 @@ fn a_failed_jump_settles_the_next_on_the_same_operands() {
         let both = vec![first.to_owned(), second.to_owned()];
         assert_eq!(left(first, between, second), (both, true));
     }
+}
+
+/// `set X A` goes when `X` can hold the value all along.
+#[test]
+fn a_value_is_computed_in_the_element_it_is_stored_in() {
+    let merged = |lines: &[&str]| folded(lines, &["graphite-press"]);
+    // Read again after the copy, and set on both ways of a branch.
+    let read_after = [
+        "sensor _v0 @unit @x",
+        "jump other lessThan _v0 3",
+        "op mod _v1 _v0 9",
+        "jump store always",
+        "other:",
+        "op add _v1 _v0 4",
+        "store:",
+        "print 1",
+        "set graphite-press _v1",
+        "wait 1",
+        "jump out equal _v1 2",
+        "print graphite-press",
+        "out:",
+        "print _v1",
+    ];
+    let expected = [
+        "sensor _v0 @unit @x",
+        "jump other lessThan _v0 3",
+        "op mod graphite-press _v0 9",
+        "jump store always",
+        "op add graphite-press _v0 4",
+        "print 1",
+        "wait 1",
+        "jump out equal graphite-press 2",
+        "print graphite-press",
+        "print graphite-press",
+    ];
+    assert_eq!(merged(&read_after), expected);
+    // The old value of the element is still read, or it is written while the
+    // variable's value is still needed: by its name, or by a key.
+    let value = ["sensor _v0 @unit @x", "op mod _v1 _v0 9"];
+    for rest in [
+        &[
+            "print graphite-press",
+            "set graphite-press _v1",
+            "print _v1",
+        ][..],
+        &[
+            "wait 1",
+            "read _v2 @this _v0",
+            "set graphite-press _v1",
+            "print _v2",
+        ],
+        &[
+            "wait 1",
+            "print 1",
+            "set graphite-press _v1",
+            "wait 1",
+            "set graphite-press 5",
+            "print _v1",
+        ],
+        &[
+            "wait 1",
+            "print 1",
+            "set graphite-press _v1",
+            "wait 1",
+            "write 5 @this _v0",
+            "print _v1",
+        ],
+        // Not an element: another processor may read it at any time.
+        &["wait 1", "print 1", "set shared _v1", "print _v1"],
+    ] {
+        let lines = [&value[..], rest].concat();
+        let copies = |lines: &[String]| {
+            let copies = lines
+                .iter()
+                .filter(|x| x.starts_with("set") && x.ends_with("_v1"));
+            copies.count()
+        };
+        assert_eq!(copies(&merged(&lines)), 1, "{rest:?}");
+    }
+    // A loop: the value of the last pass is still in the element.
+    let around = [
+        "top:",
+        "sensor _v0 @unit @x",
+        "print graphite-press",
+        "op mod _v1 _v0 9",
+        "jump top equal _v1 4",
+        "wait 1",
+        "set graphite-press _v1",
+        "jump top always",
+    ];
+    let kept: Vec<&str> = around.into_iter().filter(|x| *x != "top:").collect();
+    assert_eq!(merged(&around), kept);
 }

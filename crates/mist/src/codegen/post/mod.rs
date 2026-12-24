@@ -5,6 +5,7 @@
 //! path. Generated variables (`_v…`, `_t…`) are only read by the lines that name
 //! them (STORAGE.md §7): no keyed `read` reaches them.
 
+mod coalesce;
 mod copies;
 mod duplicate;
 mod fold;
@@ -28,6 +29,9 @@ pub struct Cleanup<'a> {
     pub content: ContentNames<'a>,
     /// The variables that hold packed words, whose constant bitwise steps chain.
     pub words: &'a FxHashSet<Name>,
+    /// The keyed elements the program declares: only its own lines read and write
+    /// them.
+    pub elements: &'a FxHashSet<Name>,
     /// Whether prints may be merged through `format`.
     pub use_format: bool,
 }
@@ -152,6 +156,9 @@ pub fn optimize(
     view = select(view, true, weights);
     if copies::remove_repeated_sets(&mut view, true) {
         view.apply();
+        view = cleanup.run(view, true, weights);
+    }
+    if coalesce::compute_in_place(&mut view, cleanup.elements) {
         view = cleanup.run(view, true, weights);
     }
     let estimate = score(&view.items, weights).0;

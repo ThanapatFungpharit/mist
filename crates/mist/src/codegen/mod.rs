@@ -281,6 +281,7 @@ fn lay_out(facts: &Facts<'_>, options: Options, attempt: Attempt) -> Result<Outp
     let cleanup = Cleanup {
         content: ContentNames::new(&storage.content, &storage.declared),
         words: &storage.words,
+        elements: &storage.declared,
         use_format: is_format_safe(program, storage),
     };
     let how = post::Options {
