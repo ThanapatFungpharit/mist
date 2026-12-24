@@ -67,6 +67,7 @@ impl Cleanup<'_> {
                 || apply(v, jumps::thread_returns)
                 || apply(v, |v| copies::remove_repeated_sets(v, false))
                 || apply(v, copies::read_builtins)
+                || self.use_format && apply(v, prints::fill_placeholders)
                 || apply(v, |v| prints::merge_prints(v, self.use_format))
                 || apply(v, prints::merge_waits)
                 || apply(v, copies::propagate_across_jumps)

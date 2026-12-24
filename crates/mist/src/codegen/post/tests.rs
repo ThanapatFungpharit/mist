@@ -594,3 +594,69 @@ fn a_value_is_computed_in_the_element_it_is_stored_in() {
     let kept: Vec<&str> = around.into_iter().filter(|x| *x != "top:").collect();
     assert_eq!(merged(&around), kept);
 }
+
+/// The lines after every rewrite but tail duplication, where prints may merge
+/// through `format`. Each value prints at most `longest` characters.
+fn templates(lines: &[&str], longest: Option<usize>) -> Vec<String> {
+    let mut written = written(lines);
+    let (content, none) = (Content::default(), FxHashSet::default());
+    let cleanup = Cleanup {
+        content: ContentNames::new(&content, &none),
+        words: &none,
+        elements: &none,
+        use_format: true,
+    };
+    let options = Options {
+        limit: 1000,
+        duplicate: false,
+        select: false,
+    };
+    let items = std::mem::take(&mut written.items).into_iter();
+    let items = items.map(|item| match item {
+        Item::Line(line) => Line::clone(&line).with_longest(longest).into(),
+        label => label,
+    });
+    let (items, _) = optimize(items.collect(), &mut written.weights, &cleanup, options);
+    written.shown(&items)
+}
+
+#[test]
+fn a_constant_fills_its_placeholder() {
+    let lines = [
+        "sensor _v0 @unit @x",
+        "print \"{0}-{0}!\"",
+        "format \"a\"",
+        "format _v0",
+    ];
+    let expected = ["sensor _v0 @unit @x", "print \"a-{0}!\"", "format _v0"];
+    assert_eq!(templates(&lines, None), expected);
+    // Only the first placeholder left: a value filled one before it.
+    let after = [
+        "sensor _v0 @unit @x",
+        "print \"{0}-{0}!\"",
+        "format _v0",
+        "format \"a\"",
+    ];
+    assert_eq!(templates(&after, None), after);
+}
+
+/// The template takes as many prints as surely fit the text buffer, a
+/// placeholder counting for its own three characters until it is filled.
+#[test]
+fn a_template_takes_the_prints_that_fit() {
+    let text = format!("print \"{}\"", "x".repeat(20));
+    let mut lines = vec!["sensor _v0 @unit @x"];
+    for _ in 0..30 {
+        lines.extend(["print _v0", &text]);
+    }
+    lines.push("printflush message1");
+    let first = |longest: Option<usize>| {
+        let shown = templates(&lines, longest);
+        let formats = shown[2..].iter().take_while(|x| x.starts_with("format"));
+        formats.count()
+    };
+    // Below 400 characters: 84, 23 and 23 a pair, and a value more.
+    assert_eq!(first(None), 4);
+    assert_eq!(first(Some(3)), 18);
+    assert_eq!(first(Some(1)), 18);
+}

@@ -5,6 +5,7 @@
 use mist::analysis::dominators::{Dominators, loops};
 use mist::calls::{plan_calls, prepare_calls};
 use mist::codegen::{LIMIT, generate_any};
+use mist::intern::Name;
 use mist::ir::*;
 use mist::storage::{Options, select_storage};
 use mist::{compile, compile_program};
@@ -441,4 +442,19 @@ fn null_reads_as_zero_in_arithmetic_only() {
     let source = "let n = @links; let x = 5 / (n - n); let y = x + 0; print(y * 2 + n - n); \
                   print(\" \"); print(x); print(\" \"); let z = x + 0; print(z);";
     assert_eq!(printed(source), "0 null 0");
+}
+
+/// One template for text chosen at run time, filled by `format`.
+#[test]
+fn chosen_text_goes_into_a_template() {
+    let source = "link display = message1; let k = @links % 3; for i in 0..4 do { let n = (i + k) % 3; print(n); print(\" full\"); \
+                  print(if n == 1 then { \" crate, \" } else { \" crates, \" }); } print(\"done\"); display.print_flush();";
+    let one = compile_program(source, &mist::Options::default()).unwrap();
+    assert!(one.output.text.contains("format"), "{}", one.output.text);
+    let k = check::options(&one.program, &one.output).builtins[&Name::new("links")].number() % 3.0;
+    let expected: String = (0..4)
+        .map(|i| (i + k as i64) % 3)
+        .map(|n| format!("{n} full crate{}, ", if n == 1 { "" } else { "s" }))
+        .collect();
+    assert_eq!(printed(source), expected + "done");
 }

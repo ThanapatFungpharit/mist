@@ -207,6 +207,9 @@ pub struct Line {
     /// Keyed names it also declares, in operands it leaves unused, written
     /// after its own (CODEGEN.md G16).
     pub declares: Vec<Name>,
+    /// For a `print` or a `format`, the most characters its value takes, where
+    /// that is known (CODEGEN.md G10).
+    pub longest: Option<usize>,
     /// The variable the line writes, if any.
     pub dest: Option<Name>,
     /// Variables the line may write, besides `dest`.
@@ -242,6 +245,7 @@ impl Line {
             kind,
             role: Role::None,
             declares: Vec::new(),
+            longest: None,
             dest: None,
             maybe: Vec::new(),
             uses: Vec::new(),
@@ -364,6 +368,10 @@ impl Line {
 
     pub fn with_role(self, role: Role) -> Line {
         Line { role, ..self }
+    }
+
+    pub fn with_longest(self, longest: Option<usize>) -> Line {
+        Line { longest, ..self }
     }
 
     /// Its tokens, for a line without a label; none otherwise.

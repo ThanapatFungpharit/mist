@@ -19,12 +19,12 @@ use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 
 use self::emit::{Emitter, Layout};
-use self::facts::Facts;
+use self::facts::{Facts, FunctionFacts};
 use self::line::{Code, Item, Kind, Label, Line};
 use self::post::{Cleanup, ContentNames, each_weight, is_selectable};
 pub use self::report::Output;
 use crate::intern::Name;
-use crate::ir::{Const, Function, Instr, Operand, Program, Scalar, StorageInfo};
+use crate::ir::{Const, Instr, Operand, Program, Scalar};
 use crate::mlog::text::coded;
 
 /// Instructions in one processor (DOCS §6.1).
@@ -151,21 +151,20 @@ pub fn generate(program: &Program, options: Options) -> Result<Output, CodegenEr
 
 /// Whether prints may be merged through `format` (G10): on build 160, when no
 /// printed text can hold a placeholder, `{` followed by a digit and `}`: no
-/// constant printed contains `{`, and no string value is printed (other values
-/// print as numbers or names).
-fn is_format_safe(program: &Program, storage: &StorageInfo) -> bool {
-    let is_safe = |f: &Function, i: &Instr| match i {
+/// constant printed contains `{`, and no string value is printed but those that
+/// only hold such constants (other values print as numbers or names).
+fn is_format_safe(facts: &Facts<'_>) -> bool {
+    let is_safe = |function: &FunctionFacts<'_>, i: &Instr| match i {
         Instr::Mindustry { name, args, .. } if *name == "print" => match args[0] {
             Operand::Const(Const::Str(text)) => !text.contains('{'),
             Operand::Const(_) => true,
-            x => f.type_of(x) != Scalar::Str,
+            Operand::Value(v) if function.longest.contains_key(&v) => true,
+            x => function.f.type_of(x) != Scalar::Str,
         },
         _ => true,
     };
-    storage.keeps_object
-        && program
-            .each_function()
-            .all(|f| f.instrs().all(|i| is_safe(f, i)))
+    let mut functions = facts.functions.values();
+    facts.storage.keeps_object && functions.all(|of| of.f.instrs().all(|i| is_safe(of, i)))
 }
 
 /// The part of a program that declares keyed names, with what else only the first
@@ -282,7 +281,7 @@ fn lay_out(facts: &Facts<'_>, options: Options, attempt: Attempt) -> Result<Outp
         content: ContentNames::new(&storage.content, &storage.declared),
         words: &storage.words,
         elements: &storage.declared,
-        use_format: is_format_safe(program, storage),
+        use_format: is_format_safe(facts),
     };
     let how = post::Options {
         limit: LIMIT,
