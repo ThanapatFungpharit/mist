@@ -648,7 +648,7 @@ fn rewritten_lines_before_any_access_declare_names() {
     let twice = emulated(&compiled.program, compiled.output, 2);
     let lines = twice.lines();
     assert_eq!(lines[0], "op mul _v0 @tick 31");
-    assert!(lines.contains(&"op mod graphite-press _v1 101"));
+    assert!(lines.contains(&"op mod graphite-press _v0 101"));
     assert!(lines.iter().any(|x| x.starts_with("lookup block")));
     assert_undeclared(&twice);
     assert_eq!(twice.printed(), expected(source).concat().repeat(2));

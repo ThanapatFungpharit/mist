@@ -71,7 +71,7 @@ So the model is: numbers are 64-bit floats; any result that would be infinite or
 - Operations on `bool`, enum, string and content constants always fold: `not true`, `E::A == E::B`, `@copper == @lead`.
 - **Algebraic identities follow the `null` rule.** A `number` value may be `null` at run time, for example the result of a division by zero, and `null` reads as `0` but prints as `null`:
   - `x - x` and `x * 0` become `0` for any `x`. `null - null` is `0`, and there is no infinity or NaN that could make them differ.
-  - `x + 0` and `x * 1` become `x` only when `x` can't be `null`: when range analysis (§7) gives `x` a finite range. Otherwise `null + 0` would print `0` before the rewrite and `null` after it.
+  - `x + 0` and `x * 1` become `x` only when `x` can't be `null`: when range analysis (§7) gives `x` a finite range. Otherwise `null + 0` would print `0` before the rewrite and `null` after it. Or when nothing could tell: every use of the result is an operand of arithmetic or of an ordered comparison, which read `null` as 0. A sum's first step, `0 + a * b`, mostly is one of these. An equality, a `print`, a store, a call or a block parameter may tell.
 
 The table lives in the code next to the folder, with a test per row.
 
@@ -301,7 +301,7 @@ The compiler computes each character with the folder's arithmetic (O4), and only
 | O1  | Objective                | Minimize executed instructions; cleanup passes never grow the IR; size-for-speed trades are budgeted by the 1,000-instruction limit |
 | O2  | Cost model               | Every `op` is one MLOG instruction; rewrites pay only by removing instructions    |
 | O3  | Pass structure           | Passes run to a fixed point; the verifier runs after each pass in tests          |
-| O4  | Constant folding         | Fold with MLOG's confirmed semantics (§2); never fold a result that would be `null`; `x + 0` and `x * 1` only for values proven non-`null` |
+| O4  | Constant folding         | Fold with MLOG's confirmed semantics (§2); never fold a result that would be `null`; `x + 0` and `x * 1` only for values proven non-`null`, or where every use reads `null` as 0 |
 | O5  | Load/store elimination   | Forwarding, redundant loads, dead stores (across blocks), dead arrays, unread elements and arrays overwritten before a read, on the IR aliasing rules |
 | O6  | Calls                    | Per-function summaries of which array parameters a function writes and whether a call to it might not come back, from its body |
 | O7  | Loop-invariant motion    | Only with an existing preheader; hoist pure code and, after storage selection, `slot`, `address` and `key`; hoist `elem` only when its indices are proven in range at the preheader, `load` when the loop writes nothing to its array |

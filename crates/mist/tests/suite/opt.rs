@@ -252,6 +252,22 @@ fn identities_that_hold_for_null() {
     assert_has(&text, &["return 0"]);
 }
 
+/// x may be null, but arithmetic and ordered comparisons read null as 0, so
+/// `x + 0` is x to them; not to a print, an equality or what a block passes on.
+#[test]
+fn an_identity_holds_for_null_where_only_arithmetic_reads_it() {
+    let f = |body: &str| f(&format!("func f(x: number) -> number {{ {body} }}"));
+    assert_lacks(&f("(x + 0) * 3"), &["add"]);
+    assert_lacks(&f("(1 * x) - 3"), &["mul"]);
+    assert_lacks(&f("if x + 0 < 5 then { 1 } else { 2 }"), &["add"]);
+    assert_has(&f("if x + 0 == 5 then { 1 } else { 2 }"), &["add x.0, 0"]);
+    assert_has(&f("let y = x + 0; print(y); y * 3"), &["add x.0, 0"]);
+    assert_has(
+        &f("let mut y = x + 0; while y > 9 do { y = y / 2; } y"),
+        &["add x.0, 0"],
+    );
+}
+
 /// x may be null, and `null + 0` prints 0: kept. A counter can't be.
 #[test]
 fn identities_that_need_a_number() {

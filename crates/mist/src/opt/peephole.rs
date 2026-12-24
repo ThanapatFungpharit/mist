@@ -3,7 +3,10 @@
 //!
 //! `x + 0` and `x * 1` are `x` only if `x` isn't `null` at run time: `null + 0`
 //! is `0`, which prints differently from `null`. A value is known not to be
-//! `null` when it is a constant or has a range (O10).
+//! `null` when it is a constant or has a range (O10). It may be `null` where
+//! nothing tells the two apart: when the result only goes into arithmetic and
+//! ordered comparisons, which read `null` as 0. A sum's first step, `0 + x`, is
+//! mostly one of these.
 //!
 //! A chain of constant steps, `(y + 1) + 2` or `(y * 2) * 3`, becomes one step,
 //! `y + 3` or `y * 6`, when both round the same: for additions, an integer `y`
@@ -55,6 +58,7 @@ pub fn peephole(f: &mut Function, _: &Context) -> bool {
     let mut ops = Ops {
         places: vec![None; f.value_count()],
     };
+    let shows_null = null_shows(f);
     for k in 0..f.order.len() {
         let b = f.order[k];
         for n in 0..f[b].instrs.len() {
@@ -62,7 +66,7 @@ pub fn peephole(f: &mut Function, _: &Context) -> bool {
                 continue;
             };
             let dest = *dest;
-            if let Some(src) = identity(f, *kind, args) {
+            if let Some(src) = identity(f, *kind, args, !shows_null[dest.index()]) {
                 f[b].instrs[n] = Instr::Copy { dest, src };
                 changed = true;
                 continue;
@@ -98,8 +102,42 @@ impl Ops {
     }
 }
 
-/// The operand the operation always equals, if an identity applies.
-fn identity(f: &Function, kind: OpKind, args: &[Operand]) -> Option<Operand> {
+/// For each value, whether something could tell `null` from 0 in it: any use but
+/// arithmetic and ordered comparisons.
+fn null_shows(f: &Function) -> Vec<bool> {
+    let mut shows = vec![false; f.value_count()];
+    let mut mark = |uses: Vec<Operand>| {
+        for v in uses.iter().filter_map(|x| x.value()) {
+            shows[v.index()] = true;
+        }
+    };
+    for (_, block) in f.each_block() {
+        for i in &block.instrs {
+            use OpKind::*;
+            match i {
+                Instr::Op { kind, .. } if !matches!(kind, Equal | NotEqual | Not | And | Or) => {}
+                _ => mark(i.uses()),
+            }
+        }
+        match &block.terminator {
+            Terminator::Branch {
+                cmp,
+                then,
+                otherwise,
+                ..
+            } if !matches!(cmp, Cmp::Equal | Cmp::NotEqual) => {
+                mark(then.args.clone());
+                mark(otherwise.args.clone());
+            }
+            terminator => mark(terminator.uses()),
+        }
+    }
+    shows
+}
+
+/// The operand the operation always equals, if an identity applies. With
+/// `as_number`, `null` and 0 are the same to every use of the result.
+fn identity(f: &Function, kind: OpKind, args: &[Operand], as_number: bool) -> Option<Operand> {
     let [a, b] = *args else {
         return None;
     };
@@ -113,10 +151,11 @@ fn identity(f: &Function, kind: OpKind, args: &[Operand]) -> Option<Operand> {
         _ => return None,
     };
     let is_unit = |c: Operand| number_of(c) == Some(unit);
-    if is_unit(b) && is_not_null(f, a) {
+    let is_same = |x: Operand| as_number || is_not_null(f, x);
+    if is_unit(b) && is_same(a) {
         Some(a)
     } else {
-        (commutes && is_unit(a) && is_not_null(f, b)).then_some(b)
+        (commutes && is_unit(a) && is_same(b)).then_some(b)
     }
 }
 

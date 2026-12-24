@@ -427,3 +427,18 @@ fn a_program_needs_no_speed_trades() {
         "55"
     );
 }
+
+/// What the fastest program prints, in the emulator.
+fn printed(source: &str) -> String {
+    let compiled = compile_program(source, &mist::Options::default()).unwrap();
+    let run = emulated(&compiled.program, compiled.output, 1);
+    run.outcome.printed.concat()
+}
+
+/// A division by 0 gives null, which prints as such and reads as 0.
+#[test]
+fn null_reads_as_zero_in_arithmetic_only() {
+    let source = "let n = @links; let x = 5 / (n - n); let y = x + 0; print(y * 2 + n - n); \
+                  print(\" \"); print(x); print(\" \"); let z = x + 0; print(z);";
+    assert_eq!(printed(source), "0 null 0");
+}

@@ -1,6 +1,6 @@
-985 of 1000 instructions
+990 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    981    2066.3  (entry)
+    986    2064.7  (entry)
   content category block for keyed arrays
   24 keyed names declared
 jump 4 notEqual _decl 0
@@ -57,7 +57,7 @@ read _v0 _s0 _v0
 set plastanium-wall-large _v0
 read thorium-wall _s0 _v0
 set _v0 0
-jump 916 lessThan _v0 17
+jump 921 lessThan _v0 17
 set _v0 plastanium-wall
 set _v1 plastanium-wall-large
 jump 60 lessThanEq _v0 _v1
@@ -78,23 +78,23 @@ set _v4 silicon-smelter
 jump 79 lessThanEq _v2 _v4
 set multi-press _v4
 set silicon-smelter _v2
-jump 886 always
+jump 891 always
 set plastanium-wall-large _v1
 set thorium-wall _v0
 set _v0 0
-jump 886 lessThan _v0 22
+jump 891 lessThan _v0 22
 set _v0 0
-jump 862 lessThan _v0 21
+jump 861 lessThan _v0 21
 set _v0 0
-jump 838 lessThan _v0 20
+jump 837 lessThan _v0 20
 set _v0 0
-jump 814 lessThan _v0 19
+jump 813 lessThan _v0 19
 set _v0 0
-jump 790 lessThan _v0 18
+jump 789 lessThan _v0 18
 set _v0 0
-jump 766 lessThan _v0 17
+jump 765 lessThan _v0 17
 set _v0 0
-jump 743 lessThan _v0 16
+jump 742 lessThan _v0 16
 set _v0 graphite-press
 set _v1 multi-press
 jump 97 lessThanEq _v0 _v1
@@ -695,8 +695,7 @@ set _v1 multi-press
 jump 692 lessThanEq _v0 _v1
 set graphite-press _v1
 set multi-press _v0
-op mul _v0 graphite-press 1
-op add _v0 0 _v0
+set _v0 graphite-press
 op mul _v1 multi-press 2
 op add _v0 _v0 _v1
 op mul _v1 silicon-smelter 3
@@ -756,7 +755,7 @@ read _v4 @this _v3
 jump 91 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 743 lessThan _v0 16
+jump 742 lessThan _v0 16
 set _v0 graphite-press
 set _v1 multi-press
 jump 97 lessThanEq _v0 _v1
@@ -779,7 +778,7 @@ read _v4 @this _v3
 jump 89 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 766 lessThan _v0 17
+jump 765 lessThan _v0 17
 set _v2 graphite-press
 set _v0 1
 set _v4 multi-press
@@ -792,7 +791,7 @@ set _v4 silicon-smelter
 jump 91 lessThanEq _v2 _v4
 set multi-press _v4
 set silicon-smelter _v2
-jump 743 always
+jump 742 always
 lookup block _v1 _v0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -803,7 +802,7 @@ read _v4 @this _v3
 jump 87 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 790 lessThan _v0 18
+jump 789 lessThan _v0 18
 set _v2 graphite-press
 set _v0 1
 set _v4 multi-press
@@ -816,7 +815,7 @@ set _v4 silicon-smelter
 jump 89 lessThanEq _v2 _v4
 set multi-press _v4
 set silicon-smelter _v2
-jump 766 always
+jump 765 always
 lookup block _v1 _v0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -827,7 +826,7 @@ read _v4 @this _v3
 jump 85 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 814 lessThan _v0 19
+jump 813 lessThan _v0 19
 set _v2 graphite-press
 set _v0 1
 set _v4 multi-press
@@ -840,7 +839,7 @@ set _v4 silicon-smelter
 jump 87 lessThanEq _v2 _v4
 set multi-press _v4
 set silicon-smelter _v2
-jump 790 always
+jump 789 always
 lookup block _v1 _v0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -851,7 +850,7 @@ read _v4 @this _v3
 jump 83 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 838 lessThan _v0 20
+jump 837 lessThan _v0 20
 set _v2 graphite-press
 set _v0 1
 set _v4 multi-press
@@ -864,7 +863,7 @@ set _v4 silicon-smelter
 jump 85 lessThanEq _v2 _v4
 set multi-press _v4
 set silicon-smelter _v2
-jump 814 always
+jump 813 always
 lookup block _v1 _v0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -875,7 +874,7 @@ read _v4 @this _v3
 jump 81 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 862 lessThan _v0 21
+jump 861 lessThan _v0 21
 set _v2 graphite-press
 set _v0 1
 set _v4 multi-press
@@ -888,7 +887,13 @@ set _v4 silicon-smelter
 jump 83 lessThanEq _v2 _v4
 set multi-press _v4
 set silicon-smelter _v2
-jump 838 always
+set _v2 silicon-smelter
+set _v0 3
+set _v4 silicon-crucible
+jump 83 lessThanEq _v2 _v4
+set silicon-smelter _v4
+set silicon-crucible _v2
+jump 837 always
 lookup block _v1 _v0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -899,7 +904,7 @@ read _v4 @this _v3
 jump 79 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
-jump 886 lessThan _v0 22
+jump 891 lessThan _v0 22
 set _v2 graphite-press
 set _v0 1
 set _v4 multi-press
@@ -918,7 +923,7 @@ set _v4 silicon-crucible
 jump 81 lessThanEq _v2 _v4
 set silicon-smelter _v4
 set silicon-crucible _v2
-jump 862 always
+jump 861 always
 lookup block _v1 _v0
 sensor _v1 _v1 @name
 read _v2 @this _v1
@@ -926,7 +931,7 @@ op add _v3 _v0 1
 lookup block _v3 _v3
 sensor _v3 _v3 @name
 read _v4 @this _v3
-jump 926 lessThanEq _v2 _v4
+jump 931 lessThanEq _v2 _v4
 write _v4 @this _v1
 write _v2 @this _v3
 read _v1 @this _v3
@@ -934,7 +939,7 @@ op add _v2 _v0 2
 lookup block _v2 _v2
 sensor _v2 _v2 @name
 read _v4 @this _v2
-jump 934 lessThanEq _v1 _v4
+jump 939 lessThanEq _v1 _v4
 write _v4 @this _v3
 write _v1 @this _v2
 read _v1 @this _v2
@@ -942,7 +947,7 @@ op add _v3 _v0 3
 lookup block _v3 _v3
 sensor _v3 _v3 @name
 read _v4 @this _v3
-jump 942 lessThanEq _v1 _v4
+jump 947 lessThanEq _v1 _v4
 write _v4 @this _v2
 write _v1 @this _v3
 read _v1 @this _v3
@@ -950,7 +955,7 @@ op add _v2 _v0 4
 lookup block _v2 _v2
 sensor _v2 _v2 @name
 read _v4 @this _v2
-jump 950 lessThanEq _v1 _v4
+jump 955 lessThanEq _v1 _v4
 write _v4 @this _v3
 write _v1 @this _v2
 read _v1 @this _v2
@@ -958,7 +963,7 @@ op add _v3 _v0 5
 lookup block _v3 _v3
 sensor _v3 _v3 @name
 read _v4 @this _v3
-jump 958 lessThanEq _v1 _v4
+jump 963 lessThanEq _v1 _v4
 write _v4 @this _v2
 write _v1 @this _v3
 read _v1 @this _v3
@@ -966,7 +971,7 @@ op add _v2 _v0 6
 lookup block _v2 _v2
 sensor _v2 _v2 @name
 read _v4 @this _v2
-jump 966 lessThanEq _v1 _v4
+jump 971 lessThanEq _v1 _v4
 write _v4 @this _v3
 write _v1 @this _v2
 read _v1 @this _v2
@@ -977,7 +982,7 @@ read _v4 @this _v3
 jump 54 lessThanEq _v1 _v4
 write _v4 @this _v2
 write _v1 @this _v3
-jump 916 lessThan _v0 17
+jump 921 lessThan _v0 17
 set _v0 plastanium-wall
 set _v1 plastanium-wall-large
 jump 60 lessThanEq _v0 _v1
@@ -987,4 +992,4 @@ set _v0 plastanium-wall-large
 set _v1 thorium-wall
 jump 76 greaterThan _v0 _v1
 set _v0 0
-jump 886 always
+jump 891 always
