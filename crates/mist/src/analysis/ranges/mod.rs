@@ -65,6 +65,9 @@ const PATIENT_SWEEPS: u32 = 100;
 /// How many operations back [`Ranges::sides`] looks for an index's bounds.
 const SIDES_DEPTH: u32 = 4;
 
+/// Numbers further apart than this aren't `equal`: well past its tolerance.
+const APART: f64 = 1e-3;
+
 /// How far from 0 a counter is taken to stay, and to start: below 2^53, so that
 /// it counts exactly. It takes steps of at most [`MAX_STEP`], so to get there it
 /// would run for years (O10).
@@ -156,6 +159,8 @@ pub struct Ranges {
     /// The ranges the values had.
     given: Vec<Option<Range>>,
     definitions: Vec<Option<Definition>>,
+    /// The values that are numbers.
+    numbers: BitSet,
     /// What is known of each value: the branch conditions that mention it, or
     /// an operation on it, with the block where each starts to hold, outermost
     /// first. Looked up by value, as a large function has thousands of
@@ -188,6 +193,10 @@ impl Ranges {
             known: vec![None; f.value_count()],
             given: f.each_value().map(|v| v.range).collect(),
             definitions,
+            numbers: (f.each_value().enumerate())
+                .filter(|(_, v)| v.ty == Scalar::Number)
+                .map(|(n, _)| n)
+                .collect(),
             facts: FxHashMap::default(),
             passes: FxHashMap::default(),
         };
@@ -419,6 +428,47 @@ impl Ranges {
             hi = hi.min(found.1);
         }
         (lo, hi)
+    }
+
+    /// Whether `x cmp y` in `block`, after `checked`, if the bounds of the two
+    /// settle it. Only for numbers.
+    pub fn compare(
+        &self,
+        cmp: Cmp,
+        x: Operand,
+        y: Operand,
+        block: BlockId,
+        checked: &[Passed],
+    ) -> Option<bool> {
+        if !self.is_number(x) || !self.is_number(y) {
+            return None;
+        }
+        let (a, b) = (
+            self.reads_as(x, block, checked, SIDES_DEPTH),
+            self.reads_as(y, block, checked, SIDES_DEPTH),
+        );
+        // Outside the tolerance of `equal`.
+        let is_apart = a.1 + APART < b.0 || b.1 + APART < a.0;
+        match cmp {
+            Cmp::LessThan if a.1 < b.0 => Some(true),
+            Cmp::LessThan if a.0 >= b.1 => Some(false),
+            Cmp::LessThanEq if a.1 <= b.0 => Some(true),
+            Cmp::LessThanEq if a.0 > b.1 => Some(false),
+            Cmp::GreaterThan if a.0 > b.1 => Some(true),
+            Cmp::GreaterThan if a.1 <= b.0 => Some(false),
+            Cmp::GreaterThanEq if a.0 >= b.1 => Some(true),
+            Cmp::GreaterThanEq if a.1 < b.0 => Some(false),
+            Cmp::Equal => is_apart.then_some(false),
+            Cmp::NotEqual => is_apart.then_some(true),
+            _ => None,
+        }
+    }
+
+    fn is_number(&self, x: Operand) -> bool {
+        match x {
+            Operand::Value(v) => self.numbers.contains(v.index()),
+            _ => constant_range(x).is_some(),
+        }
     }
 
     /// `c` if `index` is `x + c`, for a small integer `c`.

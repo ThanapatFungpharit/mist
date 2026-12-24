@@ -139,6 +139,7 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [ ] A frequency estimate on the MLOG lines themselves: branch probabilities carried through the line rewrites (constant jumps, jump threading, unreachable and dead lines), so they keep the flow too, and a copy's fall-through known exactly. A first try chose slower programs and was too slow for the beam search (CODEGEN.md G11).
 - [x] Branch chances and loop laps from what values are likely to be, measured by `mist-bench estimate` (CODEGEN.md G11).
 - [ ] Loops whose inputs are all constants run while compiling, or unrolled by the laps they take, as in `lcm-range`: copied lines fold them only by luck (OPTIMIZE.md O12, CODEGEN.md G11).
+- [x] Branches, comparisons and operations settled by ranges and remainders (OPTIMIZE.md O22).
 - [x] `select` for jumps that only choose what variables hold (CODEGEN.md G17).
 - [x] One `read @counter` for `match`es and `if` chains on enums, content, bands of `<`, negative cases and values with no proven range (CODEGEN.md G4).
 - [x] Helper processors: functions run on helper processors, started early and waited for late, checked by emulating the processors together (CALLS.md C7).

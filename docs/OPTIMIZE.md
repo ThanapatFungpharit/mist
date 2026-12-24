@@ -233,6 +233,14 @@ As built:
 - **A counter keeps a range.** A header parameter that starts at a whole number within 2⁵¹ of 0 and only ever moves one way, by whole steps of at most 4,096, is taken to stay within 2⁵²: that is over 5·10¹¹ laps away, years on the fastest processor. So a counter compared with a bound of unknown range is still a whole number that isn't `null`, and starts where it starts. Where a loop's own test stops a counter is a threshold too.
 - An `elem` whose indices are proven in range in its block is marked **unchecked** (IR.md §4.2): code generation emits no bounds test for it, and dead-code elimination may remove it.
 
+**Decision O22: what ranges and remainders settle is folded** (`opt::ranges`). In the block where it stands:
+
+- a branch or a comparison whose sides' ranges don't meet, or meet only one way, is decided. `equal` and `notEqual` are only told apart by at least 10⁻³, far over their tolerance;
+- `min` and `max` of ranges that don't overlap are one of the operands; `x % y` with `|x|` always below `|y|` is `x`; `idiv x y` with `0 <= x < y` is 0; `floor` and `ceil` of an integer, and `abs` of a value never negative, are the value; `x & (2ᵏ − 1)` with an integer `x` in `[0, 2ᵏ)` is `x`. All need ranges, so no operand is `null`;
+- a value may also be known to be `r` more than a multiple of `m` (`analysis::residues`): through `+`, `-` and `*` by constants, and where a loop's steps share a divisor. That settles `x % c` and `x & (2ᵏ − 1)` where `c` or `2ᵏ` divides `m`, and equality with a number of another remainder. In a body repeated for `i += 4` (O21), `i % 2` is a constant in each copy.
+
+A branch that is decided becomes a jump, and the blocks only it reached are removed at once.
+
 **Decision O20: a bounds check is proven one side at a time** (`Ranges.sides`). A range needs a value that can't be `null`; an index doesn't, because the game reads `null` as 0 in an index, in a comparison and in arithmetic alike. So the bounds of *the number a value reads as* are enough, and even a value loaded from an array has them after a test. They come from:
 
 - the value's range (O10), and the branches that dominate the access: in `while row >= 0`, `col[row]` needs no lower test, whatever `row` is;
@@ -294,3 +302,4 @@ The compiler computes each character with the folder's arithmetic (O4), and only
 | O18 | Logical operations       | A short-circuit diamond of two `bool` values, tested by no branch or return, becomes one `land` or `lor` |
 | O19 | Shifting loops           | Repeat the body of an innermost loop that hands values from one variable to another, so no pass copies them |
 | O20 | Bounds checks            | Each side proven on its own, for the number the index reads as: branches, `x - y` after `x >= y`, `% c`, checks before and right after it |
+| O22 | Settled by ranges        | Fold branches, comparisons and operations that ranges or remainders decide; counters are taken to stay within 2⁵² |
