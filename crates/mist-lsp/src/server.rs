@@ -13,13 +13,14 @@ use lsp_types::notification::{
 };
 use lsp_types::request::{
     Completion as CompletionRequest, DocumentHighlightRequest, DocumentSymbolRequest,
-    GotoDefinition, HoverRequest, InlayHintRequest, PrepareRenameRequest, References, Rename,
-    Request as _, SemanticTokensFullRequest, SignatureHelpRequest,
+    GotoDefinition, HoverRequest, InlayHintRequest, OnTypeFormatting, PrepareRenameRequest,
+    References, Rename, Request as _, SemanticTokensFullRequest, SignatureHelpRequest,
 };
 use lsp_types::{
     CompletionItem, CompletionItemKind, CompletionOptions, CompletionParams, CompletionTextEdit,
     Diagnostic, DiagnosticSeverity, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
-    DidOpenTextDocumentParams, DocumentHighlight, DocumentHighlightParams, DocumentSymbol,
+    DidOpenTextDocumentParams, DocumentHighlight, DocumentHighlightParams,
+    DocumentOnTypeFormattingOptions, DocumentOnTypeFormattingParams, DocumentSymbol,
     DocumentSymbolParams, Documentation, GotoDefinitionParams, Hover, HoverContents, HoverParams,
     HoverProviderCapability, InitializeParams, InlayHint, InlayHintKind, InlayHintLabel,
     InlayHintParams, InsertTextFormat, Location, MarkupContent, MarkupKind, OneOf,
@@ -34,6 +35,7 @@ use serde_json::{Value, json};
 
 use crate::completion::{Completion, CompletionKind, word_start};
 use crate::document::Document;
+use crate::enter::Edit;
 use crate::hints::HintKind;
 use crate::outline::{Outline, OutlineKind};
 use crate::positions::Encoding;
@@ -120,6 +122,10 @@ impl Server {
                 ..Default::default()
             }),
             inlay_hint_provider: Some(OneOf::Left(true)),
+            document_on_type_formatting_provider: Some(DocumentOnTypeFormattingOptions {
+                first_trigger_character: "\n".to_owned(),
+                more_trigger_character: None,
+            }),
             semantic_tokens_provider: Some(
                 SemanticTokensOptions {
                     legend: SemanticTokensLegend {
@@ -275,6 +281,17 @@ impl Server {
             InlayHintRequest::METHOD => reply(params, |p: InlayHintParams| {
                 let document = self.document(&p.text_document.uri)?;
                 Some(self.inlay_hints(document, p.range))
+            }),
+            OnTypeFormatting::METHOD => reply(params, |p: DocumentOnTypeFormattingParams| {
+                let (document, offset) = self.at(&p.text_document_position)?;
+                let unit = if p.options.insert_spaces {
+                    " ".repeat(p.options.tab_size as usize)
+                } else {
+                    "\t".to_owned()
+                };
+                let edits = document.on_enter(offset, &unit).into_iter();
+                let edit = |e: Edit| TextEdit::new(self.range(document, (e.start, e.end)), e.text);
+                Some(edits.map(edit).collect::<Vec<_>>())
             }),
             SemanticTokensFullRequest::METHOD => reply(params, |p: SemanticTokensParams| {
                 Some(self.semantic_tokens(self.document(&p.text_document.uri)?))

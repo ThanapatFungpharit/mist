@@ -7,6 +7,7 @@
 mod completion;
 pub mod descriptions;
 mod document;
+mod enter;
 mod hints;
 mod index;
 mod names;
@@ -19,6 +20,7 @@ mod signature;
 
 pub use completion::{Completion, CompletionKind, word_start};
 pub use document::{Document, Problem};
+pub use enter::Edit;
 pub use hints::{Hint, HintKind};
 pub use index::{Hover, Occurrence};
 pub use outline::{Outline, OutlineKind};

@@ -4,6 +4,10 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- `mist lsp` completes a line on Enter, in an editor that formats while typing: a statement gets its `;`, and a header such as `if ready` its `then { … }` (LSP.md L10).
+
 ## [0.2.0] - 2026-12-24
 
 The compiler is now written in Rust, has a language server, and generates programs that run fewer instructions. Four changes below are marked **Breaking**.
