@@ -54,6 +54,9 @@ pub const LOOP_EXIT_STAY: f64 = 0.8;
 /// The chance that two values are equal when nothing is known of them (Wu and
 /// Larus's opcode heuristic, which holds for 84% of such tests).
 pub const EQUAL: f64 = 0.16;
+/// The chance that a value passes the greatest or the least one so far, which it
+/// then becomes: ever rarer, `1 / n` for the `n`th of values in no order.
+pub const RECORD: f64 = 0.25;
 /// The highest chance of coming back to a loop's header: a loop that never
 /// leaves still runs a finite number of times by the estimate.
 pub const MAX_CYCLIC: f64 = 1.0 - 1.0 / 10_000.0;
@@ -133,6 +136,57 @@ impl Flow<'_> {
     }
 }
 
+/// Which side of the branch at the end of `b`, on an order of `left` and `right`,
+/// puts one in the place of the other, if one does: `if x > best { best = x; }`.
+fn record(f: &Function, left: Operand, right: Operand, b: BlockId) -> Option<bool> {
+    let Terminator::Branch {
+        cmp,
+        then,
+        otherwise,
+        ..
+    } = &f[b].terminator
+    else {
+        return None;
+    };
+    if matches!(cmp, Cmp::Equal | Cmp::NotEqual) {
+        return None;
+    }
+    // Each side as it arrives where they join: itself, or a block that goes on
+    // there.
+    let after = |e: &Edge| match &f[e.target].terminator {
+        Terminator::Jump(next) => Some(next.clone()),
+        _ => None,
+    };
+    let sides = [
+        (Some(then.clone()), Some(otherwise.clone())),
+        (after(then), Some(otherwise.clone())),
+        (Some(then.clone()), after(otherwise)),
+        (after(then), after(otherwise)),
+    ];
+    sides.into_iter().find_map(|(yes, no)| {
+        let (yes, no) = (yes?, no?);
+        if yes.target != no.target {
+            return None;
+        }
+        // The value kept is the one that was there; the new one comes from the
+        // other side.
+        let both = yes.args.iter().zip(&no.args);
+        let mut both = both.filter(|(y, n)| y != n);
+        both.find_map(|(y, n)| {
+            let is_swap = (*y, *n) == (left, right) || (*y, *n) == (right, left);
+            let is_old = |x: &Operand| {
+                let mut params = f.each_block().flat_map(|(_, block)| &block.params);
+                x.value().is_some_and(|v| params.any(|p| *p == v))
+            };
+            match (is_swap, is_old(y), is_old(n)) {
+                (true, false, true) => Some(true),
+                (true, true, false) => Some(false),
+                _ => None,
+            }
+        })
+    })
+}
+
 /// For each block, the chance of going to each successor.
 fn chances(f: &Function, dom: &Dominators, found: &[Loop]) -> Vec<Vec<(BlockId, f64)>> {
     // The innermost loop of each block, by its place in `found`.
@@ -164,6 +218,10 @@ fn chances(f: &Function, dom: &Dominators, found: &[Loop]) -> Vec<Vec<(BlockId, 
                 return if l.contains(then) { stay } else { 1.0 - stay };
             }
             around = (k + 1..found.len()).find(|n| l.is_inside(&found[*n]));
+        }
+        // Whatever the values are, those before were as likely to be the best.
+        if let Some(is_then) = record(f, left, right, b) {
+            return if is_then { RECORD } else { 1.0 - RECORD };
         }
         guessed.unwrap_or(match cmp {
             _ if matches!(right, Operand::Const(Const::Bool(_))) => 0.5,
