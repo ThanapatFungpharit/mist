@@ -1,23 +1,11 @@
-85 of 1000 instructions
+78 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     85    4078.0  (entry)
+     78    4078.0  (entry)
 op mul _v0 @links 100
 op sub _v1 _v0 15
 set _v2 0
 set _v3 0
-jump 17 lessThan 0 _v1
-jump 9 lessThan 0 _v0
-print 0
-printflush message1
-end
-op mul _v1 _v2 _v2
-op mod _v1 _v1 7
-op add _v3 _v3 _v1
-op add _v2 _v2 1
-jump 9 lessThan _v2 _v0
-print _v3
-printflush message1
-end
+jump 70 greaterThanEq 0 _v1
 op mul _v4 _v2 _v2
 op mod _v4 _v4 7
 op add _v3 _v3 _v4
@@ -82,7 +70,12 @@ op mul _v4 _v4 _v4
 op mod _v4 _v4 7
 op add _v3 _v3 _v4
 op add _v2 _v2 16
-jump 17 lessThan _v2 _v1
-jump 9 lessThan _v2 _v0
+jump 5 lessThan _v2 _v1
+jump 76 greaterThanEq _v2 _v0
+op mul _v1 _v2 _v2
+op mod _v1 _v1 7
+op add _v3 _v3 _v1
+op add _v2 _v2 1
+jump 71 lessThan _v2 _v0
 print _v3
 printflush message1

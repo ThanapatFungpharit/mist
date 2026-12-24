@@ -23,7 +23,7 @@ pub struct Dominators {
 
 impl Dominators {
     pub fn new(f: &Function) -> Dominators {
-        let post = f.postorder(|block| block.successors().collect());
+        let post = f.postorder(|b| f[b].successors().collect());
         let size = f.block_count();
         let mut place = vec![usize::MAX; size];
         for (n, b) in post.iter().enumerate() {

@@ -1,6 +1,6 @@
-63 of 1000 instructions
+56 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     59     708.0  (entry)
+     52     708.0  (entry)
       4            (declarations)
   inlined score: 2 call site(s), 8 IR instructions
 jump 4 notEqual _decl 0
@@ -11,24 +11,7 @@ op mul _v0 @links 10
 op sub _v1 _v0 4
 set _v2 0
 set _v3 0
-jump 26 lessThan 0 _v1
-jump 13 lessThan 0 _v0
-print 0
-printflush message1
-end
-op mul _v1 _v2 31
-op mod _v1 _v1 1009
-read _v1 _s0 _v1
-op add _v2 _v2 1
-op mul _v4 _v2 31
-op mod _v4 _v4 1009
-read _v4 _s0 _v4
-op add _v1 _v1 _v4
-op add _v3 _v3 _v1
-jump 13 lessThan _v2 _v0
-print _v3
-printflush message1
-end
+jump 43 greaterThanEq 0 _v1
 op mul _v4 _v2 31
 op mod _v4 _v4 1009
 read _v4 _s0 _v4
@@ -62,7 +45,17 @@ op mod _v5 _v5 1009
 read _v5 _s0 _v5
 op add _v4 _v4 _v5
 op add _v3 _v3 _v4
-jump 26 lessThan _v2 _v1
-jump 13 lessThan _v2 _v0
+jump 9 lessThan _v2 _v1
+jump 54 greaterThanEq _v2 _v0
+op mul _v1 _v2 31
+op mod _v1 _v1 1009
+read _v1 _s0 _v1
+op add _v2 _v2 1
+op mul _v4 _v2 31
+op mod _v4 _v4 1009
+read _v4 _s0 _v4
+op add _v1 _v1 _v4
+op add _v3 _v3 _v1
+jump 44 lessThan _v2 _v0
 print _v3
 printflush message1

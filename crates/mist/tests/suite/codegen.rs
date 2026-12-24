@@ -983,10 +983,13 @@ fn a_loop_test_is_copied_to_the_bottom_of_the_loop() {
         "let n = floor(@time % 7) + 5; let mut i = 0; while i < n do { print(i); i += 1; }";
     let output = generate(&plain(source), DEFAULT);
     let lines: Vec<&str> = output.text.lines().collect();
-    let is_test = |x: &&str| x.starts_with("jump") && x.contains("lessThan");
     // Once before the first pass, once at the bottom; no jump back up to the
-    // first.
-    assert_eq!(lines.iter().copied().filter(|x| is_test(x)).count(), 2);
+    // first, and the loop's lines stand between the two.
+    let tests: Vec<usize> = (0..lines.len())
+        .filter(|n| lines[*n].starts_with("jump"))
+        .collect();
+    assert_eq!(tests, [4, 7]);
+    assert!(like(lines[7], "jump 5 lessThan _v# _v#"));
     assert!(!some_like(&output.text, "jump # always"));
     // Three instructions before the test, and a test that calls rand, which runs
     // once per test as before.

@@ -74,9 +74,10 @@ struct Attempt {
 /// MLOG for `program`, whether or not it fits a processor.
 ///
 /// Loop tests at the bottom usually run fewer instructions, but not always (a
-/// test split over several branches, an exit placed in the middle): both layouts
-/// are generated, and the one estimated to run fewer instructions is kept among
-/// those that fit (DOCS §8.1). Only when neither fits do runs of equal stores,
+/// test split over several branches, an exit placed in the middle), and neither
+/// does keeping the blocks of a loop together (G4): every layout is generated, and
+/// the one estimated to run the fewest instructions is kept among those that fit
+/// (DOCS §8.1). Only when none fits do runs of equal stores,
 /// such as an array's initialization, become loops: they run slower, and the
 /// report says so (DECISIONS.md V8, "Later").
 pub fn generate_any(program: &Program, options: Options) -> Result<Output, CodegenError> {
@@ -86,15 +87,20 @@ pub fn generate_any(program: &Program, options: Options) -> Result<Output, Codeg
     let fits = |c: &Output| c.lines <= LIMIT && c.text.chars().count() <= CODE_MAX;
     let mut kept = None;
     for loop_fills in [false, true] {
-        let attempt = |rotate, select| Attempt {
-            layout: Layout { rotate, loop_fills },
+        let attempt = |nested, rotate, select| Attempt {
+            layout: Layout {
+                rotate,
+                nested,
+                loop_fills,
+            },
             duplicate: options.duplicate,
             select,
         };
         // On a tie, the test at the top: tail duplication has then already saved
         // what the copy at the bottom would.
         let both = |select| -> Result<Vec<Output>, CodegenError> {
-            let attempts = [false, true].map(|rotate| attempt(rotate, select));
+            let layouts = [(false, false), (false, true), (true, false), (true, true)];
+            let attempts = layouts.map(|(nested, rotate)| attempt(nested, rotate, select));
             let outputs: Vec<_> = (attempts.into_par_iter())
                 .map(|attempt| lay_out(&facts, options, attempt))
                 .collect();
@@ -110,7 +116,7 @@ pub fn generate_any(program: &Program, options: Options) -> Result<Output, Codeg
             // Too many characters: copied lines may repeat long strings.
             let plain = Attempt {
                 duplicate: false,
-                ..attempt(true, false)
+                ..attempt(false, true, false)
             };
             outputs = vec![lay_out(&facts, options, plain)?];
         }

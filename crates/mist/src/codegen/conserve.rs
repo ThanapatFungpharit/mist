@@ -172,7 +172,7 @@ mod tests {
         programs().into_iter().chain(small).collect()
     }
 
-    /// The emitter's lines conserve flow in both layouts of loops.
+    /// The emitter's lines conserve flow in every layout of loops.
     #[test]
     fn emitted_weights_conserve_flow() {
         let failed: Vec<String> = all()
@@ -182,10 +182,12 @@ mod tests {
                 for (k, program) in planned(&source).iter().enumerate() {
                     let facts = Facts::new(program, program.storage.as_ref().unwrap());
                     let recursive = CallGraph::new(program).recursive;
-                    for rotate in [false, true] {
+                    let layouts = [false, true].map(|nested| [false, true].map(|r| (nested, r)));
+                    for (nested, rotate) in layouts.into_iter().flatten() {
                         let attempt = Attempt {
                             layout: Layout {
                                 rotate,
+                                nested,
                                 loop_fills: false,
                             },
                             duplicate: true,
@@ -201,7 +203,11 @@ mod tests {
                         let exempt: Vec<Label> = first.map(|span| span.first).collect();
                         let view = View::new(emitted.emitter.out);
                         let wrong = violations(&view, &emitted.emitter.weights, &exempt);
-                        found.extend(wrong.iter().map(|v| format!("{name} {k} {rotate}: {v}")));
+                        found.extend(
+                            wrong
+                                .iter()
+                                .map(|v| format!("{name} {k} {nested} {rotate}: {v}")),
+                        );
                     }
                 }
                 found
