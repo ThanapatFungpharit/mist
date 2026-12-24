@@ -56,10 +56,16 @@ fn defined(block: &Block) -> impl Iterator<Item = ValueId> + '_ {
 }
 
 /// Whether an instruction of `block`, or its branch's test, uses `v`: then a
-/// constant in its place folds.
+/// constant in its place folds. Not in a `print`, which runs the same with one:
+/// where a copy saves its join's copy of the value, the lines are copied later
+/// (CODEGEN.md G10).
 fn computes(block: &Block, v: ValueId) -> bool {
     let v = Operand::Value(v);
-    block.instrs.iter().any(|i| i.uses().contains(&v))
+    let folds = |i: &Instr| {
+        let is_print = matches!(i, Instr::Mindustry { name, .. } if *name == "print");
+        !is_print && i.uses().contains(&v)
+    };
+    block.instrs.iter().any(folds)
         || matches!(block.terminator, Terminator::Branch { left, right, .. } if v == left || v == right)
 }
 
