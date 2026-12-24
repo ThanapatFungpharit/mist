@@ -4,7 +4,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::view::View;
 use crate::codegen::line::{
-    Code, Comparison, Item, Kind, Label, Line, Weights, is_generated, is_number,
+    Code, Comparison, Item, Kind, Label, Line, Test, Weights, is_constant, is_generated, is_number,
 };
 use crate::content::Content;
 use crate::intern::Name;
@@ -65,26 +65,67 @@ pub fn fold_operations(view: &mut View) -> bool {
     changed
 }
 
-/// Folds a conditional jump on two number constants. The lines after one that is
+/// Whether the jump `test` is taken, where the jumps of `failed` were not and
+/// nothing they compare changed since.
+fn settled(test: Test, failed: &[Test]) -> Option<bool> {
+    failed.iter().find_map(|t| {
+        if (t.x, t.y) != (test.x, test.y) {
+            None
+        } else if t.cmp == test.cmp {
+            Some(false)
+        } else {
+            match (t.cmp, test.cmp) {
+                (Comparison::Cmp(a), Comparison::Cmp(b)) if a == b.negate() => Some(true),
+                _ => None,
+            }
+        }
+    })
+}
+
+/// Folds a conditional jump on two number constants, or on what a jump before it
+/// in the same straight run compared already. The lines after one that is
 /// never taken now run as often as it did, where nothing jumps to them: not as
 /// seldom as a loop is left, once copies of its laps settle its test
 /// (CODEGEN.md G11).
 pub fn fold_jumps(view: &mut View, weights: &Weights) -> bool {
     let mut changed = false;
+    let mut failed: Vec<Test> = Vec::new();
     for n in 0..view.len() {
+        if view.is_leader(n) {
+            failed.clear();
+        }
+        let line = view.line(n);
         let Code::Jump {
             label,
             test: Some(test),
-        } = view.line(n).code
+        } = line.code
         else {
+            if !failed.is_empty() {
+                let is_written = |x| line.written().any(|w| w == x);
+                failed.retain(|t| !is_written(t.x) && !is_written(t.y));
+            }
+            if line.ends {
+                failed.clear();
+            }
             continue;
         };
-        let Comparison::Cmp(cmp) = test.cmp else {
-            continue;
+        let constant = match test.cmp {
+            Comparison::Cmp(cmp) if is_number(&test.x) && is_number(&test.y) => {
+                let [x, y] = [test.x, test.y].map(|t| Value::Number(number(&t)));
+                Some(cmp.holds(x, y))
+            }
+            _ => None,
         };
-        if is_number(&test.x) && is_number(&test.y) {
-            let [x, y] = [test.x, test.y].map(|t| Value::Number(number(&t)));
-            if cmp.holds(x, y) {
+        let is_taken = constant.or_else(|| settled(test, &failed));
+        if is_taken.is_none()
+            && [test.x, test.y]
+                .iter()
+                .all(|x| is_constant(x) || is_generated(x))
+        {
+            failed.push(test);
+        }
+        if let Some(is_taken) = is_taken {
+            if is_taken {
                 view.replace(n, Line::jump(label, None));
             } else {
                 view.remove(n);

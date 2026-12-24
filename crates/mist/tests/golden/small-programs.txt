@@ -3270,9 +3270,9 @@ end
 stop
 
 // let i = @tick; let mut c = [[[0, 0], [0, 0]], [[0, 0], [0, 0]]]; c[i][i - 1] = [3, 4]; c[i - 1] = [[i, 2], [5, 6]]; print(c[1][0][1] + c[0][1][0] + c[0][0][0]);
-54 of 1000 instructions
+53 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     49      49.0  (entry)
+     48      48.0  (entry)
       1            (stop)
   content category block for keyed arrays
   content category unit for keyed arrays
@@ -3291,8 +3291,8 @@ set plastanium-compressor 0
 set phase-weaver 0
 set cryofluid-mixer 0
 op sub _v1 _v0 1
-jump 53 greaterThanEq _v0 2
-jump 53 lessThanEq _v1 -1
+jump 52 greaterThanEq _v0 2
+jump 52 lessThanEq _v1 -1
 op or _t1 _v0 0
 op add _t0 0 _t1
 op mul _t0 _t0 2
@@ -3307,9 +3307,8 @@ lookup block _t4 _t4
 sensor _t4 _t4 @name
 write dagger @this _t3
 write mace @this _t4
-op or _v1 _v1 0
-op mul _v2 _v1 2
-op mul _v1 _v1 4
+op mul _v2 _t2 2
+op mul _v1 _t2 4
 lookup block _v3 _v1
 sensor _v3 _v3 @name
 write _v0 @this _v3

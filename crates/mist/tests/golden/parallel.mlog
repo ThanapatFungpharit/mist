@@ -1,6 +1,6 @@
-998 of 1000 instructions
+144 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    998     450.2  (entry)
+    144     450.0  (entry)
   inlined digit_sums: 1 call site(s), 12 IR instructions
   inlined gcd_sum: 1 call site(s), 9 IR instructions
   runs on a logic processor
@@ -28,330 +28,32 @@ write 1 processor1 "mistcall"
 op add _v1 _v0 90
 set _v2 1
 set _v3 0
-jump 325 greaterThanEq 1 _v1
+jump 27 greaterThanEq 1 _v1
 set _v4 _v1
 set _v5 1
-jump 396 notEqual _v1 0
+jump 95 notEqual _v1 0
 set _v3 1
-set _v2 2
-jump 325 greaterThanEq 2 _v1
-set _v5 2
-jump 396 notEqual _v1 0
+jump 27 greaterThanEq 2 _v1
 set _v3 3
-set _v2 3
-jump 325 greaterThanEq 3 _v1
-set _v5 3
-jump 396 notEqual _v1 0
+jump 27 greaterThanEq 3 _v1
 set _v3 6
-set _v2 4
-jump 325 greaterThanEq 4 _v1
-set _v5 4
-jump 396 notEqual _v1 0
+jump 27 greaterThanEq 4 _v1
 set _v3 10
-set _v2 5
-jump 325 greaterThanEq 5 _v1
-set _v5 5
-jump 396 notEqual _v1 0
+jump 27 greaterThanEq 5 _v1
 set _v3 15
 set _v2 6
-jump 325 greaterThanEq 6 _v1
-set _v5 6
-jump 396 notEqual _v1 0
-set _v3 21
-set _v2 7
-jump 325 greaterThanEq 7 _v1
-set _v5 7
-jump 396 notEqual _v1 0
-set _v3 28
-set _v2 8
-jump 325 greaterThanEq 8 _v1
-set _v5 8
-jump 396 notEqual _v1 0
-set _v3 36
-set _v2 9
-jump 325 greaterThanEq 9 _v1
-set _v5 9
-jump 396 notEqual _v1 0
-set _v3 45
-set _v2 10
-jump 325 greaterThanEq 10 _v1
-set _v5 10
-jump 396 notEqual _v1 0
-set _v3 55
-set _v2 11
-jump 325 greaterThanEq 11 _v1
-set _v5 11
-jump 396 notEqual _v1 0
-set _v3 66
-set _v2 12
-jump 325 greaterThanEq 12 _v1
-set _v5 12
-jump 396 notEqual _v1 0
-set _v3 78
-set _v2 13
-jump 325 greaterThanEq 13 _v1
-set _v5 13
-jump 396 notEqual _v1 0
-set _v3 91
-set _v2 14
-jump 325 greaterThanEq 14 _v1
-set _v5 14
-jump 396 notEqual _v1 0
-set _v3 105
-set _v2 15
-jump 325 greaterThanEq 15 _v1
-set _v5 15
-jump 396 notEqual _v1 0
-set _v3 120
-set _v2 16
-jump 325 greaterThanEq 16 _v1
-set _v5 16
-jump 396 notEqual _v1 0
-set _v3 136
-set _v2 17
-jump 325 greaterThanEq 17 _v1
-set _v5 17
-jump 396 notEqual _v1 0
-set _v3 153
-set _v2 18
-jump 325 greaterThanEq 18 _v1
-set _v5 18
-jump 396 notEqual _v1 0
-set _v3 171
-set _v2 19
-jump 325 greaterThanEq 19 _v1
-set _v5 19
-jump 396 notEqual _v1 0
-set _v3 190
-set _v2 20
-jump 325 greaterThanEq 20 _v1
-set _v5 20
-jump 396 notEqual _v1 0
-set _v3 210
-set _v2 21
-jump 325 greaterThanEq 21 _v1
-set _v5 21
-jump 396 notEqual _v1 0
-set _v3 231
-set _v2 22
-jump 325 greaterThanEq 22 _v1
-set _v5 22
-jump 396 notEqual _v1 0
-set _v3 253
-set _v2 23
-jump 325 greaterThanEq 23 _v1
-set _v5 23
-jump 396 notEqual _v1 0
-set _v3 276
-set _v2 24
-jump 325 greaterThanEq 24 _v1
-set _v5 24
-jump 396 notEqual _v1 0
-set _v3 300
-set _v2 25
-jump 325 greaterThanEq 25 _v1
-set _v5 25
-jump 396 notEqual _v1 0
-set _v3 325
-set _v2 26
-jump 325 greaterThanEq 26 _v1
-set _v5 26
-jump 396 notEqual _v1 0
-set _v3 351
-set _v2 27
-jump 325 greaterThanEq 27 _v1
-set _v5 27
-jump 396 notEqual _v1 0
-set _v3 378
-set _v2 28
-jump 325 greaterThanEq 28 _v1
-set _v5 28
-jump 396 notEqual _v1 0
-set _v3 406
-set _v2 29
-jump 325 greaterThanEq 29 _v1
-set _v5 29
-jump 396 notEqual _v1 0
-set _v3 435
-set _v2 30
-jump 325 greaterThanEq 30 _v1
-set _v5 30
-jump 396 notEqual _v1 0
-set _v3 465
-set _v2 31
-jump 325 greaterThanEq 31 _v1
-set _v5 31
-jump 396 notEqual _v1 0
-set _v3 496
-set _v2 32
-jump 325 greaterThanEq 32 _v1
-set _v5 32
-jump 396 notEqual _v1 0
-set _v3 528
-set _v2 33
-jump 325 greaterThanEq 33 _v1
-set _v5 33
-jump 396 notEqual _v1 0
-set _v3 561
-set _v2 34
-jump 325 greaterThanEq 34 _v1
-set _v5 34
-jump 396 notEqual _v1 0
-set _v3 595
-set _v2 35
-jump 325 greaterThanEq 35 _v1
-set _v5 35
-jump 396 notEqual _v1 0
-set _v3 630
-set _v2 36
-jump 325 greaterThanEq 36 _v1
-set _v5 36
-jump 396 notEqual _v1 0
-set _v3 666
-set _v2 37
-jump 325 greaterThanEq 37 _v1
-set _v5 37
-jump 396 notEqual _v1 0
-set _v3 703
-set _v2 38
-jump 325 greaterThanEq 38 _v1
-set _v5 38
-jump 396 notEqual _v1 0
-set _v3 741
-set _v2 39
-jump 325 greaterThanEq 39 _v1
-set _v5 39
-jump 396 notEqual _v1 0
-set _v3 780
-set _v2 40
-jump 325 greaterThanEq 40 _v1
-set _v5 40
-jump 396 notEqual _v1 0
-set _v3 820
-set _v2 41
-jump 325 greaterThanEq 41 _v1
-set _v5 41
-jump 396 notEqual _v1 0
-set _v3 861
-set _v2 42
-jump 325 greaterThanEq 42 _v1
-set _v5 42
-jump 396 notEqual _v1 0
-set _v3 903
-set _v2 43
-jump 325 greaterThanEq 43 _v1
-set _v5 43
-jump 396 notEqual _v1 0
-set _v3 946
-set _v2 44
-jump 325 greaterThanEq 44 _v1
-set _v5 44
-jump 396 notEqual _v1 0
-set _v3 990
-set _v2 45
-jump 325 greaterThanEq 45 _v1
-set _v5 45
-jump 396 notEqual _v1 0
-set _v3 1035
-set _v2 46
-jump 325 greaterThanEq 46 _v1
-set _v5 46
-jump 396 notEqual _v1 0
-set _v3 1081
-set _v2 47
-jump 325 greaterThanEq 47 _v1
-set _v5 47
-jump 396 notEqual _v1 0
-set _v3 1128
-set _v2 48
-jump 325 greaterThanEq 48 _v1
-set _v5 48
-jump 396 notEqual _v1 0
-set _v3 1176
-set _v2 49
-jump 325 greaterThanEq 49 _v1
-set _v5 49
-jump 396 notEqual _v1 0
-set _v3 1225
-set _v2 50
-jump 325 greaterThanEq 50 _v1
-set _v5 50
-jump 396 notEqual _v1 0
-set _v3 1275
-set _v2 51
-jump 325 greaterThanEq 51 _v1
-set _v5 51
-jump 396 notEqual _v1 0
-set _v3 1326
-set _v2 52
-jump 325 greaterThanEq 52 _v1
-set _v5 52
-jump 396 notEqual _v1 0
-set _v3 1378
-set _v2 53
-jump 325 greaterThanEq 53 _v1
-set _v5 53
-jump 396 notEqual _v1 0
-set _v3 1431
-set _v2 54
-jump 325 greaterThanEq 54 _v1
-set _v5 54
-jump 396 notEqual _v1 0
-set _v3 1485
-set _v2 55
-jump 325 greaterThanEq 55 _v1
-set _v5 55
-jump 396 notEqual _v1 0
-set _v3 1540
-set _v2 56
-jump 325 greaterThanEq 56 _v1
-set _v5 56
-jump 396 notEqual _v1 0
-set _v3 1596
-set _v2 57
-jump 325 greaterThanEq 57 _v1
-set _v5 57
-jump 396 notEqual _v1 0
-set _v3 1653
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v4 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 381 lessThan _v2 _v1
+jump 109 lessThan 6 _v1
 op add _v0 _v0 80
 set _v1 0
 set _v2 0
-jump 343 lessThan 0 _v0
+jump 45 lessThan 0 _v0
 read _t0 processor2 "mistcall"
-jump 329 greaterThan _t0 0
+jump 31 greaterThan _t0 0
 read _v0 processor2 "mistr0"
 print _v0
 print " "
 read _t0 processor1 "mistcall"
-jump 334 greaterThan _t0 0
+jump 36 greaterThan _t0 0
 read _v0 processor1 "mistr0"
 print _v0
 print " "
@@ -360,16 +62,16 @@ print " "
 print _v2
 end
 op mul _v4 _v1 7919
-jump 361 greaterThan _v4 0
+jump 63 greaterThan _v4 0
 op add _v1 _v1 1
-jump 343 lessThan _v1 _v0
+jump 45 lessThan _v1 _v0
 read _t0 processor2 "mistcall"
-jump 329 greaterThan _t0 0
+jump 31 greaterThan _t0 0
 read _v0 processor2 "mistr0"
 print _v0
 print " "
 read _t0 processor1 "mistcall"
-jump 334 greaterThan _t0 0
+jump 36 greaterThan _t0 0
 read _v0 processor1 "mistr0"
 print _v0
 print " "
@@ -380,16 +82,16 @@ end
 op mod _v5 _v4 10
 op add _v2 _v2 _v5
 op idiv _v4 _v4 10
-jump 361 greaterThan _v4 0
+jump 63 greaterThan _v4 0
 op add _v1 _v1 1
-jump 343 lessThan _v1 _v0
+jump 45 lessThan _v1 _v0
 read _t0 processor2 "mistcall"
-jump 329 greaterThan _t0 0
+jump 31 greaterThan _t0 0
 read _v0 processor2 "mistr0"
 print _v0
 print " "
 read _t0 processor1 "mistcall"
-jump 334 greaterThan _t0 0
+jump 36 greaterThan _t0 0
 read _v0 processor1 "mistr0"
 print _v0
 print " "
@@ -397,623 +99,67 @@ print _v3
 print " "
 print _v2
 end
+jump 27 greaterThanEq _v2 _v1
 set _v4 _v1
 set _v5 _v2
-jump 396 notEqual _v1 0
+jump 95 notEqual _v1 0
 op add _v3 _v3 _v2
 op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
+jump 27 greaterThanEq _v2 _v1
 op add _v3 _v3 _v2
 op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-jump 297 always
+jump 27 greaterThanEq _v2 _v1
+set _v4 _v2
+jump 97 always
 op mod _v5 _v5 _v4
-jump 698 notEqual _v5 0
+jump 123 notEqual _v5 0
 op add _v3 _v3 _v4
 op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
+jump 27 greaterThanEq _v2 _v1
 set _v4 _v1
 set _v5 _v2
-jump 396 notEqual _v1 0
+jump 95 notEqual _v1 0
 op add _v3 _v3 _v2
 op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
+jump 27 greaterThanEq _v2 _v1
+op add _v3 _v3 _v2
+op add _v2 _v2 1
+jump 27 greaterThanEq _v2 _v1
 set _v5 _v2
-jump 396 notEqual _v1 0
+jump 95 notEqual _v4 0
 op add _v3 _v3 _v2
 op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
+jump 27 greaterThanEq _v2 _v1
+set _v4 _v1
 set _v5 _v2
-jump 396 notEqual _v1 0
+jump 95 notEqual _v1 0
 op add _v3 _v3 _v2
 op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
+jump 27 greaterThanEq _v2 _v1
 op add _v3 _v3 _v2
 op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-jump 381 always
+jump 83 always
 op mod _v4 _v4 _v5
-jump 396 notEqual _v4 0
+jump 95 notEqual _v4 0
 op add _v3 _v3 _v5
 op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
+jump 27 greaterThanEq _v2 _v1
 set _v4 _v1
 set _v5 _v2
-jump 396 notEqual _v1 0
+jump 95 notEqual _v1 0
 op add _v3 _v3 _v2
 op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
+jump 27 greaterThanEq _v2 _v1
 op add _v3 _v3 _v2
 op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
+jump 27 greaterThanEq _v2 _v1
 op add _v3 _v3 _v2
 op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
+jump 27 greaterThanEq _v2 _v1
 op add _v3 _v3 _v2
 op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-op add _v2 _v2 1
-jump 325 greaterThanEq _v2 _v1
-set _v5 _v2
-jump 396 notEqual _v1 0
-op add _v3 _v3 _v2
-jump 297 always
+jump 27 greaterThanEq _v2 _v1
+jump 109 always
 
 # processor1: a logic processor
 996 of 1000 instructions

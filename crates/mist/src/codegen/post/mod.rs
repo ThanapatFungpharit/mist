@@ -57,6 +57,7 @@ impl Cleanup<'_> {
                 || apply(v, copies::propagate_copies)
                     | apply(v, copies::remove_dead)
                     | apply(v, |v| fold::chain_bits(v, self.words))
+                || apply(v, copies::reuse_operations)
                 || apply(v, copies::fuse)
                 || apply(v, |v| jumps::shorten_jumps(v, invert))
                 || apply(v, jumps::thread_returns)

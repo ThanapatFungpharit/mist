@@ -1,6 +1,6 @@
-58 of 1000 instructions
+56 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     58     337.0  (entry)
+     56     337.1  (entry)
 set _v0 @tick
 op add _v1 3 _v0
 op add _v2 6 _v0
@@ -12,9 +12,7 @@ op add _v7 21 _v0
 op add _v8 19 _v0
 set _v9 0
 set _v10 0
-jump 35 lessThan 0 _v8
-set _v1 0
-jump 17 lessThan 0 _v8
+jump 33 lessThan 0 _v8
 print "0 "
 print _v0
 end
@@ -31,7 +29,7 @@ op mul _v0 _v0 7
 op add _v0 _v0 _v1
 op mod _v0 _v0 1000
 op add _v1 _v1 1
-jump 17 lessThan _v1 _v8
+jump 15 lessThan _v1 _v8
 print _v10
 print " "
 print _v0
@@ -53,9 +51,9 @@ op add _v10 _v10 _v11
 op mul _v11 _v7 _v9
 op add _v10 _v10 _v11
 op add _v9 _v9 1
-jump 35 lessThan _v9 _v8
+jump 33 lessThan _v9 _v8
 set _v1 0
-jump 17 lessThan 0 _v8
+jump 15 lessThan 0 _v8
 print _v10
 print " "
 print _v0

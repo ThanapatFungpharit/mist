@@ -414,3 +414,89 @@ fn tail_duplication_moves_weight_from_originals_to_copies() {
     }
     assert!(checked > 20, "{checked}");
 }
+
+/// An operation made already goes, or copies the variable that holds its result;
+/// not once something it reads changed, past a jump target, or for `rand`.
+#[test]
+fn an_operation_is_made_once_in_a_straight_run() {
+    let twice = |second: &str, between: &str| {
+        let lines = [
+            "sensor _v1 @unit @x",
+            "op mod _v2 _v1 7",
+            "print _v2",
+            between,
+            second,
+            "print _v2",
+            "print _v3",
+        ];
+        let lines: Vec<&str> = lines.into_iter().filter(|x| !x.is_empty()).collect();
+        let shown = folded(&lines, &[]);
+        shown.iter().filter(|x| x.starts_with("op mod")).count()
+    };
+    assert_eq!(twice("op mod _v2 _v1 7", ""), 1);
+    assert_eq!(twice("op mod _v3 _v1 7", ""), 1);
+    assert_eq!(twice("op mod _v2 _v1 8", ""), 2);
+    assert_eq!(twice("op mod _v2 _v1 7", "sensor _v1 @unit @y"), 2);
+    // Written over since: neither variable holds the result.
+    assert_eq!(twice("op mod _v3 _v1 7", "sensor _v2 @unit @y"), 2);
+    let random = ["op rand _v1 9", "print _v1", "op rand _v1 9", "print _v1"];
+    assert_eq!(folded(&random, &[]), random);
+    // An exported variable may change at any time.
+    let exported = [
+        "op add _v1 shared 1",
+        "print _v1",
+        "op add _v1 shared 1",
+        "print _v1",
+    ];
+    assert_eq!(folded(&exported, &[]), exported);
+    let entered = [
+        "sensor _v1 @unit @x",
+        "op mod _v2 _v1 7",
+        "print _v2",
+        "in:",
+        "op mod _v2 _v1 7",
+        "print _v2",
+        "op add _v1 _v1 _v2",
+        "jump in lessThan _v1 50",
+    ];
+    let kept: Vec<&str> = entered.into_iter().filter(|x| *x != "in:").collect();
+    assert_eq!(folded(&entered, &[]), kept);
+}
+
+/// A jump past one that failed on the same operands is settled, until one of them
+/// changes.
+#[test]
+fn a_failed_jump_settles_the_next_on_the_same_operands() {
+    // The jumps left, and whether the lines after the second still are.
+    let left = |first: &str, between: &str, second: &str| {
+        let lines = [
+            "sensor _v1 @unit @x",
+            "sensor _v2 @unit @y",
+            first,
+            between,
+            second,
+            "print _v2",
+            "end",
+            "out:",
+            "print _v1",
+        ];
+        let shown = folded(&lines, &[]);
+        let jumps = shown.iter().filter(|x| x.starts_with("jump"));
+        let is_reached = shown.iter().any(|x| x == "print _v2");
+        (jumps.cloned().collect::<Vec<_>>(), is_reached)
+    };
+    let first = "jump out lessThan _v1 _v2";
+    // The same one never holds, its opposite always does.
+    let one = vec![first.to_owned()];
+    assert_eq!(left(first, "print 1", first), (one.clone(), true));
+    let opposite = "jump out greaterThanEq _v1 _v2";
+    assert_eq!(left(first, "print 1", opposite), (one, false));
+    for (between, second) in [
+        ("print 1", "jump out greaterThan _v1 _v2"),
+        ("print 1", "jump out lessThan _v2 _v1"),
+        ("sensor _v2 @unit @y", first),
+    ] {
+        let both = vec![first.to_owned(), second.to_owned()];
+        assert_eq!(left(first, between, second), (both, true));
+    }
+}
