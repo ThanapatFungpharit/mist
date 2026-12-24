@@ -656,11 +656,11 @@ fn a_multiply_by_the_counter_is_strength_reduced() {
 func main() -> () effects {
 b0:
   jump b1(0)
-b1(i*3.0: number):
+b1(i*3.0: number int [0, 32]):
   branch lessThan i*3.0, 30 ? b2 : b3
 b2:
   mindustry print(i*3.0) writes
-  i*3.1: number = add i*3.0, 3
+  i*3.1: number int [3, 32] = add i*3.0, 3
   jump b1(i*3.1)
 b3:
   end

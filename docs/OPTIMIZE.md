@@ -229,6 +229,7 @@ As built:
 - **Branch facts cross back edges.** A block entered through one edge of a branch, apart from back edges from blocks it dominates, keeps that branch's condition: a back edge is reached only through the block, so through that edge first, and SSA values don't change on the way. An inner loop's header so keeps the outer loop's `i < n`.
 - **Ranges already on values stay true**, such as those lowering seeds on `for` counters (I8). Each result is intersected with them, so a pass only ever narrows a range, and reports a change only when it does.
 - Bitwise results are always finite integers, `null` reading as `0`, so they always have a range: `[−2⁶³, 2⁶³]`, or `[0, c]` for `and` with an operand in `[0, c]`.
+- **A counter keeps a range.** A header parameter that starts at a whole number within 2⁵¹ of 0 and only ever moves one way, by whole steps of at most 4,096, is taken to stay within 2⁵²: that is over 5·10¹¹ laps away, years on the fastest processor. So a counter compared with a bound of unknown range is still a whole number that isn't `null`, and starts where it starts. Where a loop's own test stops a counter is a threshold too.
 - An `elem` whose indices are proven in range in its block is marked **unchecked** (IR.md §4.2): code generation emits no bounds test for it, and dead-code elimination may remove it.
 
 **Decision O20: a bounds check is proven one side at a time** (`Ranges.sides`). A range needs a value that can't be `null`; an index doesn't, because the game reads `null` as 0 in an index, in a comparison and in arithmetic alike. So the bounds of *the number a value reads as* are enough, and even a value loaded from an array has them after a test. They come from:
@@ -282,7 +283,7 @@ The compiler computes each character with the folder's arithmetic (O4), and only
 | O7  | Loop-invariant motion    | Only with an existing preheader; hoist pure code and, after storage selection, `slot`, `address` and `key`; hoist `elem` only when its indices are proven in range at the preheader, `load` when the loop writes nothing to its array |
 | O8  | Strength reduction       | Only for induction variables, and only when the instruction count drops; built for a counter used by one multiply and constant tests |
 | O9  | Control flow             | Branch folding, jump and branch threading, branches on stored comparisons and on one shifted bit, sensed teams compared by id, block merging, unreachable-block removal |
-| O10 | Range analysis           | Finite intervals on SSA values, widening with thresholds once outer values settle, branch refinement by query (also through `x * x`, `x ± k`, `c * x`); proven `elem`s marked unchecked |
+| O10 | Range analysis           | Finite intervals on SSA values, widening with thresholds once outer values settle, branch refinement by query (also through `x * x`, `x ± k`, `c * x`); proven `elem`s marked unchecked; counters keep a range |
 | O11 | Removing calls           | Only when the summary says the call has no effect and surely comes back          |
 | O12 | Unrolling                | Peel loops with a constant trip count (at most 256) within the speed level's budget; innermost first |
 | O13 | Join duplication         | Copy a small join into a predecessor that passes it a constant it computes with |
