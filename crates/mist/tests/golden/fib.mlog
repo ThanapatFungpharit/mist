@@ -1,6 +1,6 @@
 996 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    497      38.9  (entry)
+    497      39.9  (entry)
     495     117.1  fib
       3            (declarations)
       1            (stop)
@@ -490,21 +490,21 @@ jump 500 always
 print _r0
 print " "
 op add _v0 39 _v0
+set _v1 0
 set _v2 0
 set _v3 1
-jump 490 greaterThanEq 0 _v0
-set _v2 1
-set _v1 1
-jump 492 lessThan 1 _v0
-print _v2
+jump 490 lessThan 0 _v0
+print 0
+end
+op add _v2 _v2 _v3
+op add _v1 _v1 1
+jump 495 lessThan _v1 _v0
+print _v3
 end
 op add _v3 _v3 _v2
 op add _v1 _v1 1
-jump 490 greaterThanEq _v1 _v0
-op add _v2 _v2 _v3
-op add _v1 _v1 1
-jump 492 lessThan _v1 _v0
-print _v3
+jump 490 lessThan _v1 _v0
+print _v2
 end
 jump 992 lessThan _v4 2
 op sub _v5 _v4 1

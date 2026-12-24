@@ -1507,29 +1507,26 @@ op add _v0 1 _a1_1
 print _v0
 
 // func gcd(a: number, b: number) -> number { if b == 0 then { a } else { gcd(b, a % b) } } print(gcd(48, 18)); print(gcd(17, 5));
-19 of 1000 instructions
+16 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     19       8.5  (entry)
+     16      16.8  (entry)
   inlined gcd: 2 call site(s), 5 IR instructions
 set _v0 48
 set _v1 18
 op mod _v0 _v0 _v1
-jump 7 notEqual _v0 0
-print _v1
-print 1
-end
+jump 7 equal _v0 0
 op mod _v1 _v1 _v0
 jump 2 notEqual _v1 0
-print _v0
+set _v1 _v0
+print _v1
 set _v0 17
 set _v1 5
 op mod _v0 _v0 _v1
-jump 16 notEqual _v0 0
-print _v1
-end
+jump 15 equal _v0 0
 op mod _v1 _v1 _v0
-jump 12 notEqual _v1 0
-print _v0
+jump 10 notEqual _v1 0
+set _v1 _v0
+print _v1
 
 // func count(n: number, acc: &mut number) { if n > 0 then { *acc += n; count(n - 1, acc); } } let mut t = 0; count(4, &mut t); print(t);
 1 of 1000 instructions

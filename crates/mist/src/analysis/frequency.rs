@@ -61,18 +61,23 @@ pub const RECORD: f64 = 0.25;
 /// leaves still runs a finite number of times by the estimate.
 pub const MAX_CYCLIC: f64 = 1.0 - 1.0 / 10_000.0;
 
+/// For each block, the chance of going on to each successor.
+type Chances = Vec<Vec<(BlockId, f64)>>;
+
 /// How often a function's blocks run for each call of it, by block.
 pub struct BlockFrequencies {
     pub runs: Vec<f64>,
     /// For each block, the chance of going on to each successor.
-    pub chances: Vec<Vec<(BlockId, f64)>>,
+    pub chances: Chances,
+    /// For each block, the chance of each of its edges, two to one block apart.
+    pub sides: Vec<[f64; 2]>,
 }
 
 impl BlockFrequencies {
     pub fn new(f: &Function) -> BlockFrequencies {
         let dom = Dominators::new(f);
         let found = loops(f, &dom);
-        let chances = chances(f, &dom, &found);
+        let (chances, sides) = chances(f, &dom, &found);
         let mut flow = Flow {
             dom: &dom,
             chances: &chances,
@@ -91,7 +96,11 @@ impl BlockFrequencies {
             let scale = 1.0 / (1.0 - around);
             runs.iter_mut().for_each(|x| *x *= scale);
         }
-        BlockFrequencies { runs, chances }
+        BlockFrequencies {
+            runs,
+            chances,
+            sides,
+        }
     }
 }
 
@@ -187,8 +196,8 @@ fn record(f: &Function, left: Operand, right: Operand, b: BlockId) -> Option<boo
     })
 }
 
-/// For each block, the chance of going to each successor.
-fn chances(f: &Function, dom: &Dominators, found: &[Loop]) -> Vec<Vec<(BlockId, f64)>> {
+/// For each block, the chance of going to each successor, and of each edge.
+fn chances(f: &Function, dom: &Dominators, found: &[Loop]) -> (Chances, Vec<[f64; 2]>) {
     // The innermost loop of each block, by its place in `found`.
     let mut innermost: Vec<Option<usize>> = vec![None; f.block_count()];
     for (k, l) in found.iter().enumerate().rev() {
@@ -231,10 +240,11 @@ fn chances(f: &Function, dom: &Dominators, found: &[Loop]) -> Vec<Vec<(BlockId, 
         })
     };
     let mut out = vec![Vec::new(); f.block_count()];
+    let mut sides = vec![[1.0, 0.0]; f.block_count()];
     for b in &dom.rpo {
         let targets: Vec<BlockId> = f[*b].successors().collect();
         let shares = match targets[..] {
-            [then, other] if then != other => {
+            [then, other] => {
                 let Terminator::Branch {
                     cmp, left, right, ..
                 } = &f[*b].terminator
@@ -244,9 +254,9 @@ fn chances(f: &Function, dom: &Dominators, found: &[Loop]) -> Vec<Vec<(BlockId, 
                 let first = first(*b, *cmp, *left, *right, then, other);
                 [first, 1.0 - first]
             }
-            [_, _] => [0.5, 0.5],
             _ => [1.0, 0.0],
         };
+        sides[b.index()] = shares;
         // Never into a block that can't be reached.
         let live = targets.iter().zip(shares).map(|(s, share)| {
             let is_dead = matches!(f[*s].terminator, Terminator::Unreachable);
@@ -262,7 +272,7 @@ fn chances(f: &Function, dom: &Dominators, found: &[Loop]) -> Vec<Vec<(BlockId, 
             }
         }
     }
-    out
+    (out, sides)
 }
 
 /// How often everything runs for each run of the program, by function name;
