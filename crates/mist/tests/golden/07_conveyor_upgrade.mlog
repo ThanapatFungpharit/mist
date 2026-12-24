@@ -1,6 +1,6 @@
 827 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    827   19048.6  (entry)
+    827   19048.9  (entry)
 ubind @poly
 jump 0 equal @unit null
 set _v1 10

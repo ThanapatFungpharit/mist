@@ -403,9 +403,10 @@ pub fn search(view: View, limit: usize, weights: &mut Weights, cleanup: &Cleanup
                 pool.push(s);
             }
         }
+        let known: &Weights = weights;
         let finished: Vec<(View, Signature, bool)> = (new.into_par_iter())
             .map(|(items, is_greedy)| {
-                let view = cleanup.run(View::new(items), false);
+                let view = cleanup.run(View::new(items), false, known);
                 let signature = signature(&view);
                 (view, signature, is_greedy)
             })

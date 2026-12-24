@@ -1,6 +1,6 @@
-84 of 1000 instructions
+82 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     84     928.3  (entry)
+     82     945.8  (entry)
   inlined digit_sum_total: 1 call site(s), 12 IR instructions
   inlined gcd_sum: 1 call site(s), 9 IR instructions
   runs on a logic processor
@@ -11,9 +11,9 @@ processor1 (logic processor):
       996     501.7  (entry)
     inlined collatz_total: 1 call site(s), 15 IR instructions
 processor2 (logic processor):
-  997 of 1000 instructions
+  601 of 1000 instructions
     lines  executed  function (executed: estimated per run, G11)
-      994      96.7  (entry)
+      598      98.4  (entry)
         3            (declarations)
     inlined primes_below: 1 call site(s), 14 IR instructions
 print "Primes below 120: "
@@ -26,7 +26,7 @@ set _v0 1
 set _v1 0
 set _v2 120
 op mod _v3 _v0 120
-jump 73 notEqual _v3 0
+jump 63 notEqual _v3 0
 op add _v1 _v1 120
 op add _v0 _v0 1
 jump 8 lessThan _v0 120
@@ -59,19 +59,9 @@ format _v1
 format _v2
 printflush message1
 end
-read _v0 processor2 "mistr0"
-print "{0}\nCollatz steps 1..40: "
-format _v0
-read _t0 processor1 "mistcall"
-jump 34 greaterThan _t0 0
-read _v0 processor1 "mistr0"
-print "{0}\ngcd sum: {0}\nDigit sums: {0}"
-format _v0
-format _v1
-format _v2
-printflush message1
-end
-op add _v1 _v1 _v3
+op mod _v3 _v3 _v2
+jump 63 notEqual _v3 0
+op add _v1 _v1 _v2
 op add _v0 _v0 1
 jump 8 lessThan _v0 120
 set _v2 1988
@@ -90,16 +80,24 @@ format 1988
 printflush message1
 end
 op mod _v2 _v2 _v3
-jump 55 equal _v2 0
-op mod _v3 _v3 _v2
-jump 73 notEqual _v3 0
-op add _v1 _v1 _v2
+jump 43 notEqual _v2 0
+op add _v1 _v1 _v3
 op add _v0 _v0 1
 jump 8 lessThan _v0 120
 set _v2 1988
 read _t0 processor2 "mistcall"
 jump 29 greaterThan _t0 0
-jump 43 always
+read _v0 processor2 "mistr0"
+print "{0}\nCollatz steps 1..40: "
+format _v0
+read _t0 processor1 "mistcall"
+jump 34 greaterThan _t0 0
+read _v0 processor1 "mistr0"
+print "{0}\ngcd sum: {0}\nDigit sums: {0}"
+format _v0
+format _v1
+format 1988
+printflush message1
 
 # processor1: a logic processor
 996 of 1000 instructions
@@ -1104,9 +1102,9 @@ op add _v0 _v0 1
 jump 4 always
 
 # processor2: a logic processor
-997 of 1000 instructions
+601 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    994      96.7  (entry)
+    598      98.4  (entry)
       3            (declarations)
   inlined primes_below: 1 call site(s), 14 IR instructions
 jump 3 notEqual _decl 0
@@ -1146,402 +1144,6 @@ op add _v1 _v1 1
 jump 14 greaterThanEq _v1 _v0
 set _v3 1
 set _v4 2
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
-jump 26 lessThanEq 4 _v1
-op add _v2 _v2 1
-op add _v1 _v1 1
-jump 14 greaterThanEq _v1 _v0
 jump 26 lessThanEq 4 _v1
 op add _v2 _v2 1
 op add _v1 _v1 1

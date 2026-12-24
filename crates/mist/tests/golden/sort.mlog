@@ -1,6 +1,6 @@
 994 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    994     209.7  (entry)
+    994     209.9  (entry)
   content category block for keyed arrays
   16 keyed names declared
 op mul _v0 @tick 31

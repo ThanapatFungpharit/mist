@@ -3,7 +3,9 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::view::View;
-use crate::codegen::line::{Code, Comparison, Kind, Line, is_generated, is_number};
+use crate::codegen::line::{
+    Code, Comparison, Item, Kind, Label, Line, Weights, is_generated, is_number,
+};
 use crate::content::Content;
 use crate::intern::Name;
 use crate::mlog::text::EXACT_INTEGER;
@@ -63,8 +65,11 @@ pub fn fold_operations(view: &mut View) -> bool {
     changed
 }
 
-/// Folds a conditional jump on two number constants.
-pub fn fold_jumps(view: &mut View) -> bool {
+/// Folds a conditional jump on two number constants. The lines after one that is
+/// never taken now run as often as it did, where nothing jumps to them: not as
+/// seldom as a loop is left, once copies of its laps settle its test
+/// (CODEGEN.md G11).
+pub fn fold_jumps(view: &mut View, weights: &Weights) -> bool {
     let mut changed = false;
     for n in 0..view.len() {
         let Code::Jump {
@@ -83,6 +88,14 @@ pub fn fold_jumps(view: &mut View) -> bool {
                 view.replace(n, Line::jump(label, None));
             } else {
                 view.remove(n);
+                if n + 1 < view.len() && !view.is_leader(n + 1) {
+                    for k in view.pos[n] + 1..view.pos[n + 1] {
+                        let is_weight = |l: &Label| weights.get(*l).is_some();
+                        if matches!(&view.items[k], Item::Label(l) if is_weight(l)) {
+                            view.edit_item(k, Item::Label(Label::GONE));
+                        }
+                    }
+                }
             }
             changed = true;
         }
