@@ -137,14 +137,14 @@ print 2
 print "0000.51"
 
 // func fib(n: number) -> number { if n < 2 then { n } else { fib(n - 1) + fib(n - 2) } } print(fib(10));
-990 of 1000 instructions
+118 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    680     212.0  fib
-    308      12.0  (entry)
+     92     214.0  fib
+     24      24.0  (entry)
       2            (declarations)
   18 keyed names declared
   stack keyed in content category block, 18 slots
-set _ret1 306
+set _ret1 22
 lookup block _t0 _sp
 sensor _t0 _t0 @name
 write 10 @this _t0
@@ -153,7 +153,8 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 645
+set _ret1 61
+set _v2 8
 lookup block _t0 _sp
 sensor _t0 _t0 @name
 write 9 @this _t0
@@ -162,297 +163,12 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 645
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write 8 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 645
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write 7 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 645
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write 6 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 645
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write 5 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 645
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write 4 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 645
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write 3 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 645
-set _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write 2 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 1
-set _ret1 645
-set _r0 1
-set @counter _ret1
-set _v2 0
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write 1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 0
-set _ret1 645
-set _r0 0
-set @counter _ret1
-set _v2 -1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write 0 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 -1
-set _ret1 645
-set _r0 -1
-set @counter _ret1
-set _v2 -2
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write -1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 -2
-set _ret1 645
-set _r0 -2
-set @counter _ret1
-set _v2 -3
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write -2 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 -3
-set _ret1 645
-set _r0 -3
-set @counter _ret1
-set _v2 -4
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write -3 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 -4
-set _ret1 645
-set _r0 -4
-set @counter _ret1
-set _v2 -5
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write -4 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 -5
-set _ret1 645
-set _r0 -5
-set @counter _ret1
-set _v2 -6
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write -5 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 -6
-set _ret1 645
-set _r0 -6
-set @counter _ret1
-set _v2 -7
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write -6 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 -7
-set _ret1 645
-set _r0 -7
-set @counter _ret1
-set _v2 -8
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write -7 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 -8
-set _ret1 645
-set _r0 -8
-set @counter _ret1
-set _v2 -9
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write -8 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 -9
-set _ret1 645
-set _r0 -9
-set @counter _ret1
-set _v2 -10
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write -9 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 -10
-set _ret1 645
-set _r0 -10
-set @counter _ret1
-set _v2 -11
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write -10 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 -11
-set _ret1 645
-set _r0 -11
-set @counter _ret1
-set _v2 -12
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write -11 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 -12
-set _ret1 645
-set _r0 -12
-set @counter _ret1
-set _v2 -13
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write -12 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 -13
-set _ret1 645
-set _r0 -13
-set @counter _ret1
-set _v2 -14
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write -13 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 -14
-set _ret1 645
-set _r0 -14
-set @counter _ret1
-set _v2 -15
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write -14 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 -15
-set _ret1 645
-set _r0 -15
-set @counter _ret1
-set _v2 -16
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write -15 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 -16
-set _ret1 645
-jump 620 always graphite-press multi-press
+set _v1 8
+set _ret1 61
+jump 48 always graphite-press multi-press
 print _r0
 end
-jump 986 lessThan _v1 2
+jump 114 lessThan _v1 2
 op sub _v2 _v1 1
 lookup block _t0 _sp
 sensor _t0 _t0 @name
@@ -463,8 +179,8 @@ sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
 set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
+set _ret1 61
+jump 114 lessThan _v2 2
 op sub _v2 _v2 1
 lookup block _t0 _sp
 sensor _t0 _t0 @name
@@ -475,296 +191,8 @@ sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
 set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v1 2
+set _ret1 61
+jump 114 lessThan _v1 2
 op sub _v2 _v1 1
 lookup block _t0 _sp
 sensor _t0 _t0 @name
@@ -775,20 +203,8 @@ sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
 set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v1 2
-op sub _v2 _v1 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 632 always silicon-smelter silicon-crucible
+set _ret1 61
+jump 48 always silicon-smelter silicon-crucible
 set _v2 _r0
 op sub _sp _sp 1
 lookup block _t0 _sp
@@ -807,8 +223,8 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 977
-jump 986 lessThan _v1 2
+set _ret1 105
+jump 114 lessThan _v1 2
 op sub _v2 _v1 1
 lookup block _t0 _sp
 sensor _t0 _t0 @name
@@ -819,8 +235,8 @@ sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
 set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
+set _ret1 61
+jump 114 lessThan _v2 2
 op sub _v2 _v2 1
 lookup block _t0 _sp
 sensor _t0 _t0 @name
@@ -831,296 +247,8 @@ sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
 set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 986 lessThan _v2 2
-op sub _v2 _v2 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 645
-jump 620 always kiln plastanium-compressor
+set _ret1 61
+jump 48 always kiln plastanium-compressor
 op sub _sp _sp 1
 lookup block _t0 _sp
 sensor _t0 _t0 @name
@@ -1545,7 +673,7 @@ print 10
 // func even(n: number) -> bool { if n == 0 then { true } else { odd(n - 1) } } func odd(n: number) -> bool { if n == 0 then { false } else { even(n - 1) } } print(even(6)); print(odd(3)); print(even(3));
 85 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     59      21.2  (entry)
+     59      28.8  (entry)
      13      57.5  even
      13      54.7  odd
 set _ret1 25
@@ -1637,7 +765,7 @@ set @counter _ret2
 // func depth(n: number) -> number { if n <= 0 then { 0 } else { 1 + depth(n - 1) } } print(depth(3)); print(depth(300));
 998 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    931      83.0  (entry)
+    931      84.5  (entry)
      44            (declarations)
      22      90.0  depth
       1            (stop)
@@ -3333,8 +2461,8 @@ draw triangle landing-pad tile-logic-display large-canvas target-dummy 0 0
 // func h(a: number, b: number, n: number) -> number { if n <= 0 then { a * 10 + b } else { h(b, a, n - 1) * 100 + a * 10 + b } } print(h(1, 2, 3));
 91 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     65     195.0  h
-     24      12.0  (entry)
+     65     190.3  h
+     24      24.0  (entry)
       2            (declarations)
   12 keyed names declared
   stack keyed in content category block, 12 slots
@@ -3431,40 +2559,40 @@ draw triangle kiln plastanium-compressor phase-weaver cryofluid-mixer pyratite-m
 draw triangle melter separator 0 0 0 0
 
 // func f(n: number, acc: &mut number, m: &number) { if n > 0 then { *acc = (*acc * 3 + n) % *m; f(n - 1, acc, m); *acc += *m % 7; } } let mut t = 1; let m = 1000; f(5, &mut t, &m); print(t);
-472 of 1000 instructions
+553 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    453       8.3  (entry)
-     19      97.9  f
+    534      41.0  (entry)
+     19      64.0  f
   6 keyed names declared
   stack keyed in content category block, 6 slots
-set _ret1 451
+set _ret1 532
 lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _v2 790
 set _v1 0
 lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 790
 set @counter _ret1
 set _v2 370
@@ -3473,7 +2601,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 370
 set @counter _ret1
 set _v2 109
@@ -3482,7 +2610,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 109
 set @counter _ret1
 set _v2 325
@@ -3491,7 +2619,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 325
 set @counter _ret1
 set _v2 972
@@ -3500,7 +2628,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 972
 set @counter _ret1
 set _v2 912
@@ -3509,7 +2637,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 912
 set @counter _ret1
 set _v2 731
@@ -3518,7 +2646,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 731
 set @counter _ret1
 set _v2 187
@@ -3527,7 +2655,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 187
 set @counter _ret1
 set _v2 554
@@ -3536,7 +2664,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 554
 set @counter _ret1
 set _v2 654
@@ -3545,7 +2673,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 654
 set @counter _ret1
 set _v2 953
@@ -3554,7 +2682,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 953
 set @counter _ret1
 set _v2 849
@@ -3563,7 +2691,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 849
 set @counter _ret1
 set _v2 536
@@ -3572,7 +2700,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 536
 set @counter _ret1
 set _v2 596
@@ -3581,7 +2709,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 596
 set @counter _ret1
 set _v2 775
@@ -3590,7 +2718,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 775
 set @counter _ret1
 set _v2 311
@@ -3599,7 +2727,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 311
 set @counter _ret1
 set _v2 918
@@ -3608,7 +2736,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 918
 set @counter _ret1
 set _v2 738
@@ -3617,7 +2745,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 738
 set @counter _ret1
 set _v2 197
@@ -3626,7 +2754,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 197
 set @counter _ret1
 set _v2 573
@@ -3635,7 +2763,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 573
 set @counter _ret1
 set _v2 700
@@ -3644,7 +2772,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 700
 set @counter _ret1
 set _v2 80
@@ -3653,7 +2781,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 80
 set @counter _ret1
 set _v2 219
@@ -3662,7 +2790,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 219
 set @counter _ret1
 set _v2 635
@@ -3671,7 +2799,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 635
 set @counter _ret1
 set _v2 882
@@ -3680,7 +2808,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 882
 set @counter _ret1
 set _v2 622
@@ -3689,7 +2817,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 622
 set @counter _ret1
 set _v2 841
@@ -3698,7 +2826,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 841
 set @counter _ret1
 set _v2 497
@@ -3707,7 +2835,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 497
 set @counter _ret1
 set _v2 464
@@ -3716,7 +2844,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 464
 set @counter _ret1
 set _v2 364
@@ -3725,7 +2853,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 364
 set @counter _ret1
 set _v2 63
@@ -3734,7 +2862,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 63
 set @counter _ret1
 set _v2 159
@@ -3743,7 +2871,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 159
 set @counter _ret1
 set _v2 446
@@ -3752,7 +2880,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 446
 set @counter _ret1
 set _v2 306
@@ -3761,7 +2889,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 306
 set @counter _ret1
 set _v2 885
@@ -3770,7 +2898,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 885
 set @counter _ret1
 set _v2 621
@@ -3779,7 +2907,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 621
 set @counter _ret1
 set _v2 828
@@ -3788,7 +2916,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 828
 set @counter _ret1
 set _v2 448
@@ -3797,7 +2925,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 448
 set @counter _ret1
 set _v2 307
@@ -3806,7 +2934,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 307
 set @counter _ret1
 set _v2 883
@@ -3815,7 +2943,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 883
 set @counter _ret1
 set _v2 610
@@ -3824,7 +2952,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 610
 set @counter _ret1
 set _v2 790
@@ -3833,7 +2961,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 790
 set @counter _ret1
 set _v2 329
@@ -3842,7 +2970,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 329
 set @counter _ret1
 set _v2 945
@@ -3851,7 +2979,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 945
 set @counter _ret1
 set _v2 792
@@ -3860,7 +2988,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 792
 set @counter _ret1
 set _v2 332
@@ -3869,7 +2997,7 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
+set _ret1 545
 set _r0 332
 set @counter _ret1
 set _v2 951
@@ -3878,19 +3006,100 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
-jump 470 always graphite-press multi-press
+set _ret1 545
+set _r0 951
+set @counter _ret1
 set _v2 807
 set _v1 -47
 lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
-jump 453 always silicon-smelter silicon-crucible
+set _ret1 545
+set _r0 807
+set @counter _ret1
+set _v2 374
+set _v1 -48
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 545
+set _r0 374
+set @counter _ret1
+set _v2 74
+set _v1 -49
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 545
+set _r0 74
+set @counter _ret1
+set _v2 173
+set _v1 -50
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 545
+set _r0 173
+set @counter _ret1
+set _v2 469
+set _v1 -51
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 545
+set _r0 469
+set @counter _ret1
+set _v2 356
+set _v1 -52
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 545
+set _r0 356
+set @counter _ret1
+set _v2 16
+set _v1 -53
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 545
+set _r0 16
+set @counter _ret1
+set _v2 -5
+set _v1 -54
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 545
+set _r0 -5
+set @counter _ret1
+set _v2 -69
+set _v1 -55
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 545
+jump 551 always graphite-press multi-press
+set _v2 -262
+set _v1 -56
+lookup block _t0 _sp
+sensor _t0 _t0 @name
+write _ret1 @this _t0
+op add _sp _sp 1
+set _ret1 545
+jump 534 always silicon-smelter silicon-crucible
 print _r0
 end
-jump 470 lessThanEq _v1 0
+jump 551 lessThanEq _v1 0
 op mul _v2 _v2 3
 op add _v2 _v2 _v1
 op mod _v2 _v2 1000
@@ -3899,8 +3108,8 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 464
-jump 453 always kiln plastanium-compressor
+set _ret1 545
+jump 534 always kiln plastanium-compressor
 set _v1 _r0
 op sub _sp _sp 1
 lookup block _t0 _sp

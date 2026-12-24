@@ -1,6 +1,6 @@
 624 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    598     200.6  (entry)
+    598     201.3  (entry)
      22      92.5  digits
       1            (stop)
   inlined clamp01: 1 call site(s), 3 IR instructions

@@ -41,7 +41,7 @@ impl Cleanup<'_> {
     /// two jumps, as it must while tail duplication may still replace `jump B
     /// always` with a copy of `B`, which may fold with what the lines before it
     /// set.
-    fn run(&self, mut view: View, invert: bool) -> View {
+    fn run(&self, mut view: View, invert: bool, weights: &Weights) -> View {
         /// Runs a rewrite and then makes the changes it queued.
         fn apply(view: &mut View, rewrite: impl FnOnce(&mut View) -> bool) -> bool {
             let changed = rewrite(view);
@@ -51,7 +51,7 @@ impl Cleanup<'_> {
         for _ in 0..10_000 {
             let v = &mut view;
             if apply(v, fold::fold_operations)
-                | apply(v, fold::fold_jumps)
+                | apply(v, |v| fold::fold_jumps(v, weights))
                 | apply(v, jumps::remove_unreachable)
                 || apply(v, |v| fold::fold_content(v, &self.content))
                 || apply(v, copies::propagate_copies)
@@ -130,27 +130,28 @@ pub fn optimize(
     cleanup: &Cleanup<'_>,
     options: Options,
 ) -> (Vec<Item>, f64) {
-    let select = |mut view: View, invert| {
+    let select = |mut view: View, invert, weights: &Weights| {
         while options.select && jumps::make_selects(&mut view) {
             view.apply();
-            view = cleanup.run(view, invert);
+            view = cleanup.run(view, invert, weights);
         }
         view
     };
     // Branches over a jump turn around once tail duplication is done.
     let invert = !options.duplicate;
-    let mut view = select(cleanup.run(View::new(items), invert), invert);
+    let first = cleanup.run(View::new(items), invert, weights);
+    let mut view = select(first, invert, weights);
     if frames::hoist(&mut view, weights) {
-        view = cleanup.run(view, invert);
+        view = cleanup.run(view, invert, weights);
     }
     if options.duplicate {
         let items = duplicate::search(view, options.limit, weights, cleanup);
-        view = cleanup.run(View::new(items), true);
+        view = cleanup.run(View::new(items), true, weights);
     }
-    view = select(view, true);
+    view = select(view, true, weights);
     if copies::remove_repeated_sets(&mut view, true) {
         view.apply();
-        view = cleanup.run(view, true);
+        view = cleanup.run(view, true, weights);
     }
     let estimate = score(&view.items, weights).0;
     (view.items, estimate)
