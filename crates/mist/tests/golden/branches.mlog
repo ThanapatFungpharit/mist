@@ -1,0 +1,68 @@
+64 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     64      97.6  (entry)
+  inlined classify: 1 call site(s), 7 IR instructions
+set _a0_0 0
+set _a0_1 0
+set _a0_2 0
+set _a0_3 0
+set _v0 @tick
+op add _v1 199 @tick
+jump 15 lessThanEq _v0 _v1
+print _a0_0
+print " "
+print _a0_1
+print " "
+print _a0_2
+print " "
+print _a0_3
+end
+op mod _v2 _v0 15
+jump 54 equal _v2 0
+op mod _v2 _v0 5
+jump 43 equal _v2 0
+op mod _v2 _v0 3
+jump 32 equal _v2 0
+op add _a0_0 _a0_0 1
+op add _v0 _v0 1
+jump 15 lessThanEq _v0 _v1
+print _a0_0
+print " "
+print _a0_1
+print " "
+print _a0_2
+print " "
+print _a0_3
+end
+op add _a0_1 _a0_1 1
+op add _v0 _v0 1
+jump 15 lessThanEq _v0 _v1
+print _a0_0
+print " "
+print _a0_1
+print " "
+print _a0_2
+print " "
+print _a0_3
+end
+op add _a0_2 _a0_2 1
+op add _v0 _v0 1
+jump 15 lessThanEq _v0 _v1
+print _a0_0
+print " "
+print _a0_1
+print " "
+print _a0_2
+print " "
+print _a0_3
+end
+op add _a0_3 _a0_3 1
+op add _v0 _v0 1
+jump 15 lessThanEq _v0 _v1
+print _a0_0
+print " "
+print _a0_1
+print " "
+print _a0_2
+print " "
+print _a0_3

@@ -53,12 +53,12 @@ Against [Mindcode](https://github.com/cardillan/mindcode) 3.21.5 on 142 matching
 
 | Instructions executed (geometric mean) | Mist | Mist `--unsafe` |
 |---|---|---|
-| ÷ Mindcode's speed goal | **0.83** | **0.82** |
-| ÷ Mindcode's size goal | **0.65** | **0.64** |
+| ÷ Mindcode's speed goal | **0.82** | **0.81** |
+| ÷ Mindcode's size goal | **0.64** | **0.63** |
 
-`--unsafe` leaves out the array bounds checks, which Mindcode never makes. Most programs have none left to remove, but 23 of the 142 run faster, by up to 20%.
+`--unsafe` leaves out the array bounds checks, which Mindcode never makes. Most programs have none left to remove, but 22 of the 142 run faster, by up to 22%.
 
-Against the better of Mindcode's two goals on each program, Mist with its checks runs fewer steps on 103, the same on 9 and more on 30, with both compilers keeping the recursion stack in a memory bank. The best case is a matrix-chain solver, fully unrolled: **85% fewer** steps. The worst run-length encodes 120 cells, where Mist checks array indices and Mindcode checks none: **34% more** (24% with `--unsafe`).
+Against the better of Mindcode's two goals on each program, Mist with its checks runs fewer steps on 103, the same on 9 and more on 30, with both compilers keeping the recursion stack in a memory bank. The best case computes a least common multiple, which Mist mostly works out while compiling: **96% fewer** steps; next is a matrix-chain solver, fully unrolled: **85% fewer**. The worst names items from a table, in 95 steps where Mindcode takes 76: **25% more**.
 
 ### 🛡️ Mistakes are caught before the game sees them
 
@@ -110,7 +110,7 @@ An index that can't be proven in range is tested, and the program stops when it 
 
 ### 🔬 Checked against an emulator
 
-The compiler ships with a reference interpreter and an MLOG emulator that follows the game's own `LExecutor`. More than 8,000 tests check that the optimized MLOG does exactly what the source program does, including every world action the program takes.
+The compiler ships with a reference interpreter and an MLOG emulator that follows the game's own `LExecutor`. The tests compile hundreds of programs, with arrays in every kind of storage, and check that the optimized MLOG does exactly what the source program does, including every world action the program takes.
 
 ---
 
@@ -154,17 +154,15 @@ A program can also run on several processors. `#[parallel(logic = 4)]` at the to
 
 ## 🏁 Getting started
 
-You need [uv](https://docs.astral.sh/uv/). It fetches Python 3.14 for you, and Mist has no other dependencies, but for the optional [language server](#️-editor-support).
+You need [Rust](https://rustup.rs/) 1.96 or later.
 
 ```sh
 git clone https://github.com/ThanapatFungpharit/mist.git && cd mist
-uv run uvs install                              # compiles and installs `mist` (takes several minutes)
+cargo install --path crates/mist-cli            # compiles and installs `mist`
 mist examples/02_reactor_safety.mist            # MLOG on stdout
 mist examples/02_reactor_safety.mist -o out.mlog
 mist examples/08_primes.mist --report           # how many lines, where they went
 ```
-
-Installing needs a C compiler, as Mist is compiled to native code with mypyc. Without one, set `MIST_MYPYC=0` to install it as plain Python, or skip the install and run `uv run mist-dev` in place of `mist`. The MLOG is the same; it only takes longer to make.
 
 Copy the MLOG, open a processor in the game, use **Import from clipboard**, and link the blocks the program names (`reactor1`, `message1`, …). Useful flags:
 
@@ -180,13 +178,7 @@ Copy the MLOG, open a processor in the game, use **Import from clipboard**, and 
 
 ### 🖊️ Editor support
 
-The language server is optional. Install it in place of the plain install, then point your editor at `mist lsp` for `.mist` files:
-
-```sh
-uv run uvs install-lsps   # mist with the `lsps` extra, mist[lsps]
-```
-
-It reports errors as you type and gives hover, go to definition, references, renaming, an outline, completion and signature help ([docs/LSP.md](docs/LSP.md)). While changing the compiler, `uv run mist-dev lsp` serves the source as it is (after `uv sync`). In Neovim 0.11 or later:
+`mist` has a language server: point your editor at `mist lsp` for `.mist` files. It reports errors as you type and gives hover, go to definition, references, renaming, an outline, completion, signature help, inlay hints and semantic highlighting ([docs/LSP.md](docs/LSP.md)). In Neovim 0.11 or later:
 
 ```lua
 vim.filetype.add({ extension = { mist = "mist" } })
@@ -224,7 +216,7 @@ In a JetBrains IDE, add a server with the command `mist lsp` and the file patter
 source ─▶ parse ─▶ check ─▶ SSA IR ─▶ optimize & inline ─▶ choose storage ─▶ plan calls ─▶ MLOG ─▶ MLOG passes
 ```
 
-The optimizer runs SCCP, GVN, load/store elimination, loop optimizations, unrolling and inlining on an SSA IR. A cost model then places each array, and each remaining call is planned: by return address, or with a stack for recursion. The last stage is an MLOG-level pass that, among other things, beam-searches which code paths to duplicate, guided by a static estimate of how often each line runs. Where the stages are independent, they run on threads (Python 3.14 free-threaded).
+The optimizer runs SCCP, GVN, load/store elimination, loop optimizations, unrolling and inlining on an SSA IR. A cost model then places each array, and each remaining call is planned: by return address, or with a stack for recursion. The last stage is an MLOG-level pass that, among other things, beam-searches which code paths to duplicate, guided by a static estimate of how often each line runs. Independent work, such as the speed levels, runs on all cores.
 
 ## 📖 Learn more
 
@@ -243,14 +235,12 @@ Each spec records its design choices as numbered decisions, such as `S15` or `W5
 ## 🤝 Contributing
 
 ```sh
-uv run uvs check   # ruff, formatting, mypy, and the full test suite: all must pass
-uv run uvs fix     # auto-fix lint and formatting
-uv run mist-dev examples/08_primes.mist   # the compiler as the source is now, in plain Python
-uv run uvs install # update `mist`, compiled with mypyc, about 1.4x faster
-uv run uvs build   # the same as a wheel in dist/
+cargo test --workspace                                  # all of these must pass
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --check
+cargo run --release -p mist-cli -- examples/08_primes.mist   # the compiler as the source is now
+cargo run --release -p mist-bench -- bench               # instructions executed by every example and benchmark
 ```
-
-`mist` is the source as it was when you last installed it. When the code has changed since (formatting and comments don't count), it says so on stderr and runs the old build. To have it build and install the new one first, which takes several minutes, copy `.env.example` to `.env`, which sets `MIST_AUTO_BUILD=1`. While changing the compiler, use `mist-dev`.
 
 [CLAUDE.md](CLAUDE.md) covers the pipeline, conventions and common pitfalls. One rule matters most: optimizations must be general compiler improvements, never tuned for a particular benchmark.
 

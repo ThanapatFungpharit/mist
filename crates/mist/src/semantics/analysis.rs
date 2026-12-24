@@ -1,0 +1,158 @@
+//! What the checker finds out about a program.
+
+use std::sync::LazyLock;
+
+use indexmap::IndexMap;
+use rustc_hash::{FxHashMap, FxHashSet};
+
+use super::catalog::{MATH_FUNCTIONS, Operation};
+use super::types::Type;
+use crate::processors::Allocation;
+use crate::source::{Diagnostic, Span};
+use crate::syntax::ast::NodeId;
+use crate::syntax::tokens::Str;
+
+/// Tells the bindings of one program apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct BindingId(pub usize);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BindingKind {
+    Let,
+    Param,
+    For,
+    /// The unit a `ubind` block binds (MINDUSTRY.md W5).
+    Bound,
+    Link,
+    Remote,
+    Export,
+}
+
+/// A value binding: a `let`, a parameter, a loop variable, or one of the
+/// names every function sees.
+#[derive(Clone, Debug)]
+pub struct Binding {
+    pub name: Str,
+    pub ty: Type,
+    pub kind: BindingKind,
+    pub mutable: bool,
+    pub declared_without_value: bool,
+    /// The node that declares it.
+    pub node: NodeId,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug)]
+pub struct FunctionSig {
+    pub name: Str,
+    pub params: Vec<(Str, Type)>,
+    pub returns: Type,
+    /// The declaration, `None` for a built-in.
+    pub node: Option<NodeId>,
+}
+
+#[derive(Clone, Debug)]
+pub struct StructInfo {
+    pub fields: IndexMap<Str, Type>,
+    /// The declaration, `None` for a built-in.
+    pub node: Option<NodeId>,
+}
+
+#[derive(Clone, Debug)]
+pub struct EnumInfo {
+    pub variants: Vec<Str>,
+    /// The declaration, `None` for a built-in.
+    pub node: Option<NodeId>,
+}
+
+/// What a name refers to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Resolved {
+    Binding(BindingId),
+    /// A function of the program, or a built-in one ([`Analysis::signature`]).
+    Function(Str),
+}
+
+/// The result of checking a program.
+#[derive(Debug, Default)]
+pub struct Analysis {
+    /// In the order of the source.
+    pub errors: Vec<Diagnostic>,
+    /// The type of every checked expression.
+    pub types: FxHashMap<NodeId, Type>,
+    /// What each name (and each call's callee) refers to.
+    pub names: FxHashMap<NodeId, Resolved>,
+    /// Every binding, by [`BindingId`].
+    pub bindings: Vec<Binding>,
+    /// The binding each `let`, parameter, `for` and `ubind` declares.
+    pub declared: FxHashMap<NodeId, BindingId>,
+    pub functions: IndexMap<Str, FunctionSig>,
+    pub structs: IndexMap<Str, StructInfo>,
+    pub enums: IndexMap<Str, EnumInfo>,
+    /// Functions that are part of a call-graph cycle (DOCS.md §7.3).
+    pub recursive: FxHashSet<Str>,
+    /// The Mindustry operation each call of one performs (MINDUSTRY.md).
+    pub operations: FxHashMap<NodeId, &'static Operation>,
+    /// Each link's block, by link name (MINDUSTRY.md W1), remote processors
+    /// included.
+    pub links: IndexMap<Str, Str>,
+    /// Each exported variable's type, by name (MINDUSTRY.md W6).
+    pub exports: IndexMap<Str, Type>,
+    /// The processors `#[parallel(…)]` gives the program (CALLS.md C8).
+    pub allocation: Option<Allocation>,
+    /// The variables declared for each remote processor, by its name
+    /// (MINDUSTRY.md W7).
+    pub remotes: IndexMap<Str, IndexMap<Str, Type>>,
+    /// `let mut` of a `Unit` or `Building` without a value, which starts as
+    /// `null` (SEMANTICS.md S16).
+    pub null_init: FxHashSet<NodeId>,
+}
+
+impl Analysis {
+    pub fn is_ok(&self) -> bool {
+        self.errors.is_empty()
+    }
+
+    pub fn binding(&self, id: BindingId) -> &Binding {
+        &self.bindings[id.0]
+    }
+
+    /// The binding a name refers to, if it refers to one.
+    pub fn named_binding(&self, name: NodeId) -> Option<BindingId> {
+        match self.names.get(&name) {
+            Some(Resolved::Binding(id)) => Some(*id),
+            _ => None,
+        }
+    }
+
+    /// The function `name`: the program's, or else a built-in one.
+    pub fn signature(&self, name: &str) -> Option<&FunctionSig> {
+        self.functions
+            .get(name)
+            .or_else(|| BUILTIN_FUNCTIONS.get(name))
+    }
+}
+
+/// Functions every program has. `print` accepts any printable type; its
+/// parameter is checked specially.
+pub static BUILTIN_FUNCTIONS: LazyLock<IndexMap<&'static str, FunctionSig>> = LazyLock::new(|| {
+    let builtin = |name: &'static str, params: &[&str], ty: Type, returns: Type| {
+        let sig = FunctionSig {
+            name: name.into(),
+            params: params.iter().map(|&p| (p.into(), ty.clone())).collect(),
+            returns,
+            node: None,
+        };
+        (name, sig)
+    };
+    [
+        builtin("print", &["value"], Type::Error, Type::Unit),
+        builtin("rand", &["max"], Type::Number, Type::Number),
+    ]
+    .into_iter()
+    .chain(MATH_FUNCTIONS.map(|(name, arity)| {
+        let params: &[&str] = if arity == 2 { &["a", "b"] } else { &["x"] };
+        builtin(name, params, Type::Number, Type::Number)
+    }))
+    .collect()
+});

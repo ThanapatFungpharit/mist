@@ -1,6 +1,6 @@
 # Research
 
-Investigations behind the optimizer and storage designs. Nothing here is imported by the compiler. Run scripts from the repository root with `uv run python …`.
+Investigations behind the optimizer and storage designs. Nothing here is imported by the compiler. The notes describe the compiler as it was when they were written. Run scripts from the repository root, as in `python3 research/mindcode-bench/run.py`.
 
 ## Notes
 
@@ -10,8 +10,8 @@ Investigations behind the optimizer and storage designs. Nothing here is importe
 
 ## Experiments
 
-- `array-gap/`: supporting files for ARRAY-GAP.md. `probes/` has Mist programs, `asm/` hand-written MLOG, and `tools/` instruction counters and an assembler.
-- `storage-choice/`: storage-strategy benchmarks (`bench.py`, `mindcode_bench.py`), their `results*.md`, and `FINDINGS.md`. `mindcode/` holds the Mindcode sources and output.
+- `array-gap/`: supporting files for ARRAY-GAP.md. `probes/` has Mist programs, `asm/` hand-written MLOG, and `tools/` an assembler for it.
+- `storage-choice/`: storage-strategy benchmarks: Mist's results (`results*.md`), Mindcode's (`mindcode_bench.py`, `mindcode_results.md`), and `FINDINGS.md`. `mindcode/` holds the Mindcode sources and output.
 - `mindcode-bench/`: 142 paired programs, Mist and Mist `--unsafe` against Mindcode 3.21.5 (`run.py`, `programs.py`, `pairs/`, `RESULTS.md`).
 
 ## Reference

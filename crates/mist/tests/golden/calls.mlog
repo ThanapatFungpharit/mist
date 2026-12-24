@@ -1,0 +1,77 @@
+71 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     71     206.2  (entry)
+  inlined clamp: 2 call site(s), 3 IR instructions
+  inlined dist2: 2 call site(s), 10 IR instructions
+  inlined sq: 2 call site(s), 2 IR instructions
+set _v0 @tick
+op add _v1 40 _v0
+set _v2 0
+set _v3 0
+jump 7 lessThan 0 _v1
+print 0
+end
+op div _v4 _v2 2
+op sub _v5 _v2 3
+op mul _v5 _v5 _v5
+op sub _v4 _v0 _v4
+op mul _v4 _v4 _v4
+op add _v4 _v5 _v4
+jump 45 lessThan _v4 10
+jump 30 greaterThan _v4 400
+op add _v3 _v3 _v4
+op add _v2 _v2 1
+jump 7 lessThan _v2 _v1
+set _v2 0
+jump 70 greaterThanEq 0 _v1
+op sub _v4 0 _v0
+op mul _v4 _v4 _v4
+op add _v4 _v4 49
+jump 67 lessThan _v4 0
+jump 62 greaterThan _v4 900
+op add _v3 _v3 _v4
+set _v2 1
+jump 50 lessThan 1 _v1
+print _v3
+end
+op add _v3 _v3 400
+op add _v2 _v2 1
+jump 7 lessThan _v2 _v1
+set _v2 0
+jump 70 greaterThanEq 0 _v1
+op sub _v4 0 _v0
+op mul _v4 _v4 _v4
+op add _v4 _v4 49
+jump 67 lessThan _v4 0
+jump 62 greaterThan _v4 900
+op add _v3 _v3 _v4
+set _v2 1
+jump 50 lessThan 1 _v1
+print _v3
+end
+op add _v3 _v3 10
+op add _v2 _v2 1
+jump 7 lessThan _v2 _v1
+set _v2 0
+jump 70 greaterThanEq 0 _v1
+op sub _v4 _v2 _v0
+op mul _v4 _v4 _v4
+op sub _v5 7 _v2
+op mul _v5 _v5 _v5
+op add _v4 _v4 _v5
+jump 67 lessThan _v4 0
+jump 62 greaterThan _v4 900
+op add _v3 _v3 _v4
+op add _v2 _v2 1
+jump 50 lessThan _v2 _v1
+print _v3
+end
+op add _v3 _v3 900
+op add _v2 _v2 1
+jump 50 lessThan _v2 _v1
+print _v3
+end
+op add _v3 _v3 0
+op add _v2 _v2 1
+jump 50 lessThan _v2 _v1
+print _v3

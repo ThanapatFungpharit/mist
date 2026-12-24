@@ -187,7 +187,7 @@ This saves 1 line at the same speed on average. It is legal when the branch does
 - `x`'s range is integer and finite;
 - every intermediate value and the result are within 2⁵³ in magnitude.
 
-Then both forms are exact. `*` folds under the same rule; `/` does not fold. This fits `peephole.py`, using `Ranges`. With A7, `@links + 1 + 2` folds. The common source is address arithmetic: `k·(i+1)+j`, and `(m − 1) / 2` after inlining.
+Then both forms are exact. `*` folds under the same rule; `/` does not fold. This fits the peephole pass, using the range analysis. With A7, `@links + 1 + 2` folds. The common source is address arithmetic: `k·(i+1)+j`, and `(m − 1) / 2` after inlining.
 
 ### A9. Teams: a fifth `lookup` category
 

@@ -1,0 +1,20 @@
+[package]
+name = "mist-lsp"
+description = "The language server for Mist."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+indexmap.workspace = true
+lsp-server = "0.7"
+lsp-types = "0.97"
+mist.workspace = true
+rustc-hash.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

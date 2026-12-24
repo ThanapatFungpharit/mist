@@ -1,0 +1,498 @@
+//! Completion (LSP.md L5).
+
+use indexmap::IndexMap;
+use mist::semantics::analysis::BUILTIN_FUNCTIONS;
+use mist::semantics::catalog::{
+    BUILTIN_ENUMS, BUILTIN_STRUCTS, CONSTANTS, OPERATIONS, PROPERTIES, functions, is_builtin_enum,
+    is_builtin_struct,
+};
+use mist::semantics::types::BUILTIN_TYPES;
+use mist::semantics::{BindingKind, Type};
+use mist::syntax::ast::{Expr, ExprKind, ItemKind, NodeId, StmtKind, StructField};
+use mist::syntax::tokenize;
+use mist::syntax::tokens::{KEYWORDS, Token, TokenKind};
+use mist::syntax::walk::{Node, walk};
+use rustc_hash::FxHashMap;
+
+use crate::descriptions;
+use crate::document::{Checked, Document};
+use crate::names::{self, SENSED_TYPE};
+
+/// Stands for the word being written, so that the source parses.
+const PLACEHOLDER: &str = "mist__completion";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CompletionKind {
+    Keyword,
+    Function,
+    Method,
+    Variable,
+    Field,
+    Struct,
+    Enum,
+    Variant,
+    Constant,
+    Type,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Completion {
+    pub label: String,
+    pub kind: CompletionKind,
+    pub detail: String,
+    /// What it is for, in Markdown.
+    pub doc: String,
+    /// What to write instead of the label, for a client that takes snippets.
+    pub snippet: &'static str,
+}
+
+impl Completion {
+    fn new(
+        label: impl Into<String>,
+        kind: CompletionKind,
+        detail: impl Into<String>,
+        doc: impl Into<String>,
+    ) -> Completion {
+        Completion {
+            label: label.into(),
+            kind,
+            detail: detail.into(),
+            doc: doc.into(),
+            snippet: "",
+        }
+    }
+}
+
+/// What stands before the `.` of the word being written.
+pub(crate) enum Receiver<'a> {
+    /// A struct of this name.
+    Struct(&'a str),
+    /// A remote processor of this name.
+    Remote(&'a str),
+    /// Something with methods, if any.
+    Value(&'a Type),
+}
+
+impl Document {
+    /// What can be written at `offset`.
+    pub fn completions(&self, offset: usize) -> Vec<Completion> {
+        let chars = self.lines.chars();
+        let start = word_start(chars, offset);
+        // An error: in a string or a comment left open.
+        let Ok(tokens) = tokenize(&self.text(0, start)) else {
+            return Vec::new();
+        };
+        if self.in_line_comment(start) {
+            return Vec::new();
+        }
+        let before = |n: usize| tokens.iter().rev().nth(n);
+        let previous = before(1).map(|t| t.kind);
+        if chars[start..offset].first() == Some(&'@') {
+            let sensed = previous == Some(TokenKind::LParen)
+                && before(2).is_some_and(|t| &*t.text == "sensor");
+            return constants(sensed);
+        }
+        let patched = self.patched(start);
+        match previous {
+            Some(TokenKind::ColonColon) => {
+                variants(patched.as_ref(), before(2).map_or("", |t| &t.text))
+            }
+            Some(TokenKind::Dot) => patched.map_or(Vec::new(), |p| p.members()),
+            _ => {
+                let mut found = patched.as_ref().unwrap_or(self).in_scope(start);
+                let word = chars[start..].iter().take_while(|&&c| is_word(c)).count();
+                let rest = chars[start + word..].iter().take_while(|&&c| c != '\n');
+                if rest.copied().all(|c| " \t\r)]};".contains(c)) {
+                    // Nothing follows on the line: a keyword may bring its
+                    // construct.
+                    for c in &mut found {
+                        if c.kind == CompletionKind::Keyword {
+                            c.snippet = descriptions::of(descriptions::SNIPPETS, &c.label);
+                        }
+                    }
+                }
+                found
+            }
+        }
+    }
+
+    /// The document with the word at `start` replaced by a placeholder and as
+    /// much added as makes it parse; what follows is dropped if need be.
+    pub(crate) fn patched(&self, start: usize) -> Option<Document> {
+        let chars = self.lines.chars();
+        let word = chars[start..].iter().take_while(|&&c| is_word(c)).count();
+        let head = self.text(0, start) + PLACEHOLDER;
+        let rest = self.text(start + word, chars.len());
+        let closers = closers(&head);
+        let suffixes = ["", ";", " then {}", " do {}", " {}"];
+        [format!("{head}{rest}"), format!("{head};{rest}")]
+            .into_iter()
+            .chain(suffixes.iter().map(|s| format!("{head}{s}{closers}")))
+            // Past the innermost open bracket, a statement may need its `;`.
+            .chain(
+                (1..=closers.len()).map(|i| format!("{head}{};{}", &closers[..i], &closers[i..])),
+            )
+            .map(|text| Document::new(&text))
+            .find(|document| document.checked.is_some())
+    }
+
+    /// What the placeholder is a member of, in a patched document.
+    pub(crate) fn receiver(&self) -> Option<Receiver<'_>> {
+        let Checked { program, analysis } = self.checked.as_ref()?;
+        let target: &Expr = walk(Node::Program(program)).find_map(|node| match node {
+            Node::Expr(e) => match &e.kind {
+                ExprKind::Field { target, name } if &**name == PLACEHOLDER => Some(&**target),
+                _ => None,
+            },
+            _ => None,
+        })?;
+        let t = analysis.types.get(&target.id)?.referent();
+        if let Type::Struct(name) = t {
+            return Some(Receiver::Struct(name));
+        }
+        if let ExprKind::Name(name) = &target.kind
+            && analysis.remotes.contains_key(name)
+        {
+            return Some(Receiver::Remote(name));
+        }
+        Some(Receiver::Value(t))
+    }
+
+    fn members(&self) -> Vec<Completion> {
+        let (Some(Checked { program, analysis }), Some(receiver)) =
+            (&self.checked, self.receiver())
+        else {
+            return Vec::new();
+        };
+        let (fields, docs) = match receiver {
+            Receiver::Value(t) => {
+                return OPERATIONS
+                    .iter()
+                    .filter(|op| op.receiver.as_ref() == Some(t))
+                    .map(|op| {
+                        Completion::new(
+                            op.method(),
+                            CompletionKind::Method,
+                            names::operation(op).label,
+                            names::operation_doc(op),
+                        )
+                    })
+                    .collect();
+            }
+            Receiver::Struct(name) => {
+                let Some(info) = analysis.structs.get(name) else {
+                    return Vec::new();
+                };
+                let docs: FxHashMap<&str, String> = if is_builtin_struct(name) {
+                    let member =
+                        |n| descriptions::of(descriptions::MEMBERS, &format!("{name}.{n}"));
+                    let names = info.fields.keys();
+                    names.map(|n| (&**n, member(n).to_owned())).collect()
+                } else {
+                    match names::item(program, info.node).map(|item| &item.kind) {
+                        Some(ItemKind::Struct(s)) => self.field_docs(&s.fields),
+                        _ => FxHashMap::default(),
+                    }
+                };
+                (&info.fields, docs)
+            }
+            Receiver::Remote(name) => {
+                let docs = program.items().find_map(|item| match &item.kind {
+                    ItemKind::Remote(r) if &*r.name == name => Some(self.field_docs(&r.fields)),
+                    _ => None,
+                });
+                (&analysis.remotes[name], docs.unwrap_or_default())
+            }
+        };
+        fields
+            .iter()
+            .map(|(n, t)| {
+                let doc = docs.get(&**n).cloned().unwrap_or_default();
+                Completion::new(&**n, CompletionKind::Field, t.to_string(), doc)
+            })
+            .collect()
+    }
+
+    fn field_docs<'a>(&self, fields: &'a [StructField]) -> FxHashMap<&'a str, String> {
+        fields
+            .iter()
+            .map(|f| (&*f.name, self.comment(f.span)))
+            .collect()
+    }
+
+    /// Every name that can be written at `offset`, the likeliest kinds first
+    /// and the keywords last.
+    fn in_scope(&self, offset: usize) -> Vec<Completion> {
+        let mut found = Found::default();
+        found.builtins();
+        if let Some(checked) = &self.checked {
+            self.declared_names(checked, &mut found);
+            self.visible_variables(checked, offset, &mut found);
+        }
+        let mut found: Vec<Completion> = found.0.into_values().collect();
+        found.sort_by_key(|c| match c.kind {
+            CompletionKind::Variable => 0,
+            CompletionKind::Function => 1,
+            CompletionKind::Struct | CompletionKind::Enum => 2,
+            CompletionKind::Type => 3,
+            _ => 4,
+        });
+        found
+    }
+
+    fn declared_names(&self, Checked { program, analysis }: &Checked, found: &mut Found) {
+        let doc = |node| names::item(program, node).map(|item| self.comment(item.span));
+        for (name, info) in analysis.structs.iter().filter(|(_, i)| i.node.is_some()) {
+            found.add(name, CompletionKind::Struct, "", doc(info.node));
+        }
+        for (name, info) in analysis.enums.iter().filter(|(_, i)| i.node.is_some()) {
+            found.add(name, CompletionKind::Enum, "", doc(info.node));
+        }
+        for (name, sig) in &analysis.functions {
+            let node = names::function_of(program, sig).map(|(_, f)| f);
+            let label = names::function(sig, node).label;
+            found.add(name, CompletionKind::Function, label, doc(sig.node));
+        }
+        for item in program.items() {
+            let name = match &item.kind {
+                ItemKind::Link(l) => &l.name,
+                ItemKind::Export(e) => &e.name,
+                ItemKind::Remote(r) => &r.name,
+                _ => continue,
+            };
+            let doc = Some(self.comment(item.span));
+            found.add(name, CompletionKind::Variable, "", doc);
+        }
+    }
+
+    fn visible_variables(
+        &self,
+        Checked { program, analysis }: &Checked,
+        offset: usize,
+        found: &mut Found,
+    ) {
+        let mut bind = |node: NodeId| {
+            if let Some(&id) = analysis.declared.get(&node) {
+                let b = analysis.binding(id);
+                // Above a loop or a `ubind`, a comment is about the block.
+                let block = matches!(b.kind, BindingKind::For | BindingKind::Bound);
+                let doc = (!block).then(|| self.comment(b.span));
+                found.add(&b.name, CompletionKind::Variable, b.ty.to_string(), doc);
+            }
+        };
+        let covers = |node: Node<'_>| {
+            let span = node.span();
+            span.start <= offset && offset < span.end
+        };
+        // Down the nodes around the cursor, outermost first, so that the
+        // nearest of two bindings of a name is kept.
+        let mut in_function = false;
+        let mut next = Some(Node::Program(program));
+        while let Some(node) = next {
+            match node {
+                Node::Item(item) => {
+                    if let ItemKind::Function(f) = &item.kind {
+                        in_function = true;
+                        f.params.iter().for_each(|p| bind(p.id));
+                    }
+                }
+                Node::Expr(e) => match &e.kind {
+                    ExprKind::For { body, .. } if covers(Node::Block(body)) => bind(e.id),
+                    ExprKind::Bind(b) if covers(Node::Block(&b.body)) => bind(e.id),
+                    _ => {}
+                },
+                Node::Block(b) => {
+                    for s in &b.statements {
+                        if matches!(s.kind, StmtKind::Let(_)) && s.span.end <= offset {
+                            bind(s.id);
+                        }
+                    }
+                }
+                _ => {}
+            }
+            let mut inside = Vec::new();
+            node.children(&mut inside);
+            next = inside.into_iter().find(|&n| covers(n));
+        }
+        // Top-level bindings aren't visible in functions (SEMANTICS.md S2).
+        if !in_function {
+            for s in program.statements() {
+                if matches!(s.kind, StmtKind::Let(_)) && s.span.end <= offset {
+                    bind(s.id);
+                }
+            }
+        }
+    }
+
+    /// Whether `offset` is in a `//` comment.
+    fn in_line_comment(&self, offset: usize) -> bool {
+        let before = &self.lines.chars()[..offset];
+        let start = before.iter().rposition(|&c| c == '\n').map_or(0, |n| n + 1);
+        let line = &before[start..];
+        tokenize(&line.iter().collect::<String>()).is_ok_and(|tokens| {
+            let end = tokens.iter().rev().nth(1).map_or(0, |t| t.span.end);
+            line[end..].windows(2).any(|pair| pair == ['/', '/'])
+        })
+    }
+}
+
+/// Completions by name: the last one added for a name counts, at the place of
+/// the first.
+#[derive(Default)]
+struct Found(IndexMap<String, Completion>);
+
+impl Found {
+    fn add(
+        &mut self,
+        name: &str,
+        kind: CompletionKind,
+        detail: impl Into<String>,
+        doc: Option<impl Into<String>>,
+    ) {
+        if name != PLACEHOLDER {
+            let doc = doc.map(Into::into).unwrap_or_default();
+            let completion = Completion::new(name, kind, detail, doc);
+            self.0.insert(name.to_owned(), completion);
+        }
+    }
+
+    fn builtins(&mut self) {
+        for word in KEYWORDS.iter().map(|k| k.text()) {
+            self.add(word, CompletionKind::Keyword, "", None::<&str>);
+        }
+        for t in &BUILTIN_TYPES {
+            let name = t.to_string();
+            let doc = descriptions::of(descriptions::TYPES, &name);
+            self.add(&name, CompletionKind::Type, name.clone(), Some(doc));
+        }
+        let functions = BUILTIN_FUNCTIONS
+            .keys()
+            .copied()
+            .chain(functions().map(|op| op.name))
+            .map(|n| (n, CompletionKind::Function));
+        let structs = BUILTIN_STRUCTS
+            .iter()
+            .map(|(n, _)| (*n, CompletionKind::Struct));
+        let enums = BUILTIN_ENUMS
+            .iter()
+            .map(|(n, _)| (*n, CompletionKind::Enum));
+        for (name, kind) in [("Array", CompletionKind::Type)]
+            .into_iter()
+            .chain(functions)
+            .chain(structs)
+            .chain(enums)
+        {
+            if let Some((code, doc)) = names::builtin(name) {
+                self.add(name, kind, code, Some(doc));
+            }
+        }
+    }
+}
+
+/// The variants of an enum, given the patched document.
+fn variants(patched: Option<&Document>, name: &str) -> Vec<Completion> {
+    let variant = |v: &str, doc: String| {
+        Completion::new(v, CompletionKind::Variant, format!("{name}::{v}"), doc)
+    };
+    if is_builtin_enum(name) {
+        let (_, variants) = BUILTIN_ENUMS
+            .iter()
+            .find(|(n, _)| *n == name)
+            .expect("a built-in enum");
+        let doc = |v| descriptions::of(descriptions::MEMBERS, &format!("{name}.{v}")).to_owned();
+        return variants.iter().map(|v| variant(v, doc(v))).collect();
+    }
+    let Some((document, Checked { program, analysis })) =
+        patched.and_then(|p| Some((p, p.checked.as_ref()?)))
+    else {
+        return Vec::new();
+    };
+    let Some(info) = analysis.enums.get(name) else {
+        return Vec::new();
+    };
+    let docs: FxHashMap<&str, String> = names::item(program, info.node)
+        .map(|item| {
+            let tokens = document.variants(item.span);
+            tokens
+                .map(|t| (&*t.text, document.comment(t.span)))
+                .collect()
+        })
+        .unwrap_or_default();
+    info.variants
+        .iter()
+        .map(|v| variant(v, docs.get(&**v).cloned().unwrap_or_default()))
+        .collect()
+}
+
+/// Everything written with `@`: in `sensor(…)` the properties first,
+/// elsewhere the built-in variables.
+fn constants(sensed: bool) -> Vec<Completion> {
+    let constant = |name: &str, detail: String, doc: &str| {
+        Completion::new(format!("@{name}"), CompletionKind::Constant, detail, doc)
+    };
+    let is_variable = |name: &str| descriptions::VARIABLES.iter().any(|(n, _)| *n == name);
+    let variables: Vec<Completion> = descriptions::VARIABLES
+        .iter()
+        .map(|(n, doc)| constant(n, CONSTANTS[n].to_string(), doc))
+        .collect();
+    let content: Vec<Completion> = CONSTANTS
+        .iter()
+        .filter(|(n, _)| !is_variable(n))
+        .map(|(n, t)| constant(n, t.to_string(), ""))
+        .collect();
+    let properties: Vec<Completion> = PROPERTIES
+        .iter()
+        .map(|(n, t)| (*n, t.to_string()))
+        .chain([("type", SENSED_TYPE.to_owned())])
+        .filter(|(n, _)| !CONSTANTS.contains_key(n))
+        .map(|(n, t)| {
+            let doc = descriptions::of(descriptions::PROPERTIES, n);
+            constant(n, format!("property: {t}"), doc)
+        })
+        .collect();
+    if sensed {
+        [properties, content, variables].concat()
+    } else {
+        [variables, content, properties].concat()
+    }
+}
+
+fn is_word(c: char) -> bool {
+    c == '_' || c.is_ascii_alphanumeric()
+}
+
+/// Where the word, or `@constant`, ending at `offset` begins.
+pub fn word_start(chars: &[char], offset: usize) -> usize {
+    let before = &chars[..offset];
+    let start = before
+        .iter()
+        .rposition(|&c| !is_word(c) && c != '-')
+        .map_or(0, |n| n + 1);
+    if start > 0 && before[start - 1] == '@' {
+        return start - 1;
+    }
+    // A `-` outside a constant is an operator.
+    before[start..]
+        .iter()
+        .rposition(|&c| c == '-')
+        .map_or(start, |n| start + n + 1)
+}
+
+/// The brackets that close those left open in `source`.
+fn closers(source: &str) -> String {
+    use TokenKind::*;
+    let tokens: Vec<Token> = tokenize(source).unwrap_or_default();
+    let mut open = Vec::new();
+    for t in &tokens {
+        match t.kind {
+            LParen => open.push(')'),
+            LBracket | HashLBracket => open.push(']'),
+            LBrace => open.push('}'),
+            RParen | RBracket | RBrace => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    open.into_iter().rev().collect()
+}

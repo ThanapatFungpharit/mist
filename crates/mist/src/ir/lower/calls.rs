@@ -1,0 +1,227 @@
+//! Calls (I6), and operations of the game (I7).
+
+use super::Lowerer;
+use super::places::{Access, AccessTo};
+use crate::intern::Name;
+use crate::ir::nodes::*;
+use crate::mlog::OpKind;
+use crate::semantics::catalog::{MATH_FUNCTIONS, Operation, TEAM_OF};
+use crate::semantics::{Resolved, Type};
+use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
+
+/// An argument, before any is copied in.
+enum Evaluated {
+    Items(Vec<Arg>),
+    /// A borrowed place, and whether the callee may write it.
+    Place(Vec<Access>, bool),
+}
+
+impl Lowerer<'_> {
+    pub(super) fn call(&mut self, expr: &Expr, callee: &Expr, args: &[Expr]) -> Vec<Arg> {
+        if let Some(op) = self.analysis.operations.get(&expr.id) {
+            return self.operation(expr, op, callee, args);
+        }
+        let Resolved::Function(name) = &self.analysis.names[&callee.id] else {
+            unreachable!("only named functions are called");
+        };
+        let sig = self.analysis.signature(name).expect("a function");
+        if sig.node.is_none() {
+            return self.builtin(name, args);
+        }
+        // A borrowed place is resolved at its argument (an index key is
+        // computed there, once), but copied in only after every argument has
+        // been evaluated, so a later argument's write to it is seen, as it
+        // would be through a real reference (DOCS.md §7.3).
+        let mut evaluated = Vec::new();
+        for ((_, ty), arg) in sig.params.iter().zip(args) {
+            evaluated.push(match ty {
+                Type::Ref { mutable, .. } => {
+                    let place = match &arg.kind {
+                        ExprKind::Unary {
+                            op: UnaryOp::Borrow | UnaryOp::BorrowMut,
+                            operand,
+                        } => self.place(operand),
+                        _ => self.place(arg),
+                    };
+                    Evaluated::Place(self.resolve(place), *mutable)
+                }
+                _ => Evaluated::Items(self.expr(arg)),
+            });
+        }
+        let mut given = Vec::new();
+        // Each borrowed leaf the callee may write, with the copy it was given
+        // if it is a sub-array.
+        let mut write_backs: Vec<(Access, Option<ArrayId>)> = Vec::new();
+        for entry in evaluated {
+            match entry {
+                Evaluated::Items(items) => given.extend(items),
+                Evaluated::Place(accesses, mutable) => {
+                    for access in accesses {
+                        let item = self.read(&access);
+                        given.push(item);
+                        let copy = match (&access.at, item) {
+                            (AccessTo::Array(_, indices), Arg::Array(copy))
+                                if !indices.is_empty() =>
+                            {
+                                Some(copy)
+                            }
+                            _ => None,
+                        };
+                        if mutable {
+                            write_backs.push((access, copy));
+                        }
+                    }
+                }
+            }
+        }
+        let mut dests = Vec::new();
+        for leaf in self.leaves.of(&sig.returns).iter() {
+            dests.push(if leaf.is_array() {
+                Dest::Array(self.temp_array(leaf))
+            } else {
+                Dest::Value(self.b.value(leaf.ty))
+            });
+        }
+        let results = dests
+            .iter()
+            .map(|d| match d {
+                Dest::Value(v) => Arg::Scalar((*v).into()),
+                Dest::Array(a) => Arg::Array(*a),
+            })
+            .collect();
+        let mut back = Vec::new();
+        for (access, _) in &write_backs {
+            if !matches!(access.at, AccessTo::Array(..)) {
+                back.push(self.b.value(access.ty));
+            }
+        }
+        dests.extend(back.iter().map(|v| Dest::Value(*v)));
+        self.b.emit(Instr::Call {
+            dests,
+            function: Name::new(&**name),
+            args: given,
+            tail: false,
+        });
+        let mut back = back.into_iter();
+        for (access, copy) in write_backs {
+            if let AccessTo::Array(a, indices) = access.at {
+                if let Some(copy) = copy {
+                    // A sub-array passed by reference: copy it back out.
+                    self.copy_array(a, indices, copy, Vec::new());
+                }
+            } else {
+                let value = back.next().expect("a value for each scalar");
+                self.write(&access, Arg::Scalar(value.into()));
+            }
+        }
+        results
+    }
+
+    fn builtin(&mut self, name: &str, args: &[Expr]) -> Vec<Arg> {
+        let values: Vec<Operand> = args.iter().map(|a| self.scalar(a)).collect();
+        let result = match name {
+            "print" => {
+                self.mindustry(vec![], "print", values, Effect::Writes);
+                return Vec::new();
+            }
+            "rand" => {
+                // A new number each time: it reads the game's random state, so
+                // it is never merged, moved out of a loop or folded.
+                let v = self.b.value(Scalar::Number);
+                self.mindustry(vec![v], "rand", values, Effect::Reads);
+                v.into()
+            }
+            _ => {
+                debug_assert!(MATH_FUNCTIONS.iter().any(|(f, _)| *f == name));
+                let kind = match name {
+                    "hypot" => OpKind::Len,
+                    "div_floor" => OpKind::IDiv,
+                    _ => OpKind::parse(name).expect("an operation of MLOG"),
+                };
+                self.b.op(kind, Scalar::Number, &values)
+            }
+        };
+        vec![Arg::Scalar(result)]
+    }
+
+    /// A Mindustry operation (MINDUSTRY.md §5): one `mindustry` instruction,
+    /// its receiver first.
+    fn operation(&mut self, expr: &Expr, op: &Operation, callee: &Expr, args: &[Expr]) -> Vec<Arg> {
+        let mut operands = Vec::new();
+        if op.receiver.is_some() {
+            let ExprKind::Field { target, .. } = &callee.kind else {
+                unreachable!("a method is called on its receiver");
+            };
+            operands.push(self.scalar(target));
+        }
+        for (arg, (_, ty)) in args.iter().zip(&op.params) {
+            operands.push(match &arg.kind {
+                ExprKind::Constant(name) if op.method() == "sensor" => {
+                    Operand::Symbol(Name::new(&**name), self.scalar_type(arg.id))
+                }
+                ExprKind::Variant {
+                    enumeration,
+                    variant,
+                } if matches!(ty, Type::Enum(_)) => Operand::Const(Const::Variant {
+                    enumeration: Name::new(&**enumeration),
+                    variant: Name::new(&**variant),
+                }),
+                _ => self.scalar(arg),
+            });
+        }
+        let effect = if op.writes {
+            Effect::Writes
+        } else {
+            Effect::Reads
+        };
+        let returns = self.type_of(expr.id);
+        if *returns == Type::Unit {
+            self.mindustry(vec![], op.name, operands, effect);
+            return Vec::new();
+        }
+        if matches!(returns, Type::Struct(_)) {
+            // One destination per field: `Spot` (MINDUSTRY.md §2.2).
+            let leaves = self.leaves.of(returns);
+            let fields: Vec<ValueId> = leaves.iter().map(|l| self.b.value(l.ty)).collect();
+            let results = fields.iter().map(|v| Arg::Scalar((*v).into())).collect();
+            self.with_temps(op, fields, operands, effect);
+            return results;
+        }
+        let ty = self.scalar_type(expr.id);
+        // MLOG gives a bool as 1 or 0, or null for a null unit or building:
+        // `!= 0` makes it a bool (MINDUSTRY.md W3).
+        let normalize = ty == Scalar::Bool && op.method() != "within";
+        // `sensor @team` gives the team's id (MINDUSTRY.md W3).
+        let numbered = ty == Scalar::Team;
+        let result = self.b.value(if normalize || numbered {
+            Scalar::Number
+        } else {
+            ty
+        });
+        self.with_temps(op, vec![result], operands, effect);
+        let mut value: Operand = result.into();
+        if normalize {
+            let zero = Operand::number(0);
+            value = self.b.op(OpKind::NotEqual, Scalar::Bool, &[value, zero]);
+        } else if numbered {
+            let team = self.b.value(Scalar::Team);
+            self.mindustry(vec![team], TEAM_OF, vec![value], Effect::Pure);
+            value = team.into();
+        }
+        vec![Arg::Scalar(value)]
+    }
+
+    /// Adds an operation, with the destinations nothing reads.
+    fn with_temps(
+        &mut self,
+        op: &Operation,
+        mut dests: Vec<ValueId>,
+        operands: Vec<Operand>,
+        effect: Effect,
+    ) {
+        for _ in 0..op.temps {
+            dests.push(self.b.value(Scalar::Number));
+        }
+        self.mindustry(dests, op.name, operands, effect);
+    }
+}

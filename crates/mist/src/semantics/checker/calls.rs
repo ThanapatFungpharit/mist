@@ -1,0 +1,354 @@
+//! Calls and borrowing (SEMANTICS.md §3.5, §7, §9).
+
+use std::sync::Arc;
+
+use super::places::Place;
+use super::units::UnitCall;
+use super::{Checker, a};
+use crate::semantics::analysis::Resolved;
+use crate::semantics::catalog::{CONSTANTS, Operation, function, method, property, renamed};
+use crate::semantics::types::Type;
+use crate::source::Span;
+use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
+
+const NOT_A_FUNCTION: &str = "only named functions can be called";
+
+/// A place borrowed for a call.
+struct Borrow {
+    place: Place,
+    mutable: bool,
+    span: Span,
+}
+
+impl<'a> Checker<'a> {
+    /// `f(…)`. Method calls are links of postfix chains.
+    pub(super) fn call(&mut self, expr: &'a Expr, callee: &'a Expr, args: &'a [Expr]) -> Type {
+        let ExprKind::Name(name) = &callee.kind else {
+            self.error(NOT_A_FUNCTION, callee.span);
+            self.check_all(args);
+            return Type::Error;
+        };
+        if let Some(op) = function(name)
+            && !self.result.functions.contains_key(name)
+        {
+            return self.operation(expr, args, op, None);
+        }
+        let Some(sig) = self.result.signature(name).cloned() else {
+            let message = if self.lookup(name).is_some() {
+                format!("'{name}' is a variable, not a function")
+            } else {
+                format!("unknown function '{name}'{}", renamed(name, None))
+            };
+            self.error(message, callee.span);
+            self.check_all(args);
+            return Type::Error;
+        };
+        self.result
+            .names
+            .insert(callee.id, Resolved::Function(name.clone()));
+        if sig.node.is_some() {
+            self.ctx.calls.insert(name.clone());
+        }
+        self.check_count(name, sig.params.len(), args.len(), expr.span);
+
+        if sig.node.is_none() && &**name == "print" {
+            for arg in args {
+                self.printed(arg);
+            }
+            return sig.returns;
+        }
+        let mut borrows = Vec::new();
+        for (i, arg) in args.iter().enumerate() {
+            let expected = sig.params.get(i).map_or(&Type::Error, |(_, t)| t);
+            self.argument(arg, expected, &mut borrows);
+        }
+        self.check_borrows(&borrows);
+        if sig.node.is_some() {
+            self.unit_calls.push(UnitCall {
+                caller: match &self.ctx.function {
+                    Some(f) => f.name.clone(),
+                    None => "".into(),
+                },
+                callee: name.clone(),
+                bound: self.ctx.bound,
+                args: args
+                    .iter()
+                    .map(|arg| self.result.named_binding(arg.id))
+                    .collect(),
+                span: expr.span,
+            });
+        }
+        sig.returns
+    }
+
+    fn check_count(&mut self, name: &str, takes: usize, given: usize, span: Span) {
+        if takes != given {
+            self.error(
+                format!("'{name}' takes {takes} argument(s), but {given} were given"),
+                span,
+            );
+        }
+    }
+
+    fn printed(&mut self, arg: &'a Expr) {
+        if let ExprKind::Unary {
+            op: UnaryOp::Borrow | UnaryOp::BorrowMut,
+            operand,
+        } = &arg.kind
+        {
+            self.error("'print' takes a value, not a borrow", arg.span);
+            self.expr(operand);
+            return;
+        }
+        let t = self.value(arg);
+        if !t.is_lenient() && (t == Type::Unit || !t.is_copy()) {
+            self.error(format!("cannot print {}", a(&t)), arg.span);
+        }
+    }
+
+    // Operations of the game (MINDUSTRY.md §2).
+
+    /// `r.m(…)`, its receiver `r` already checked as a value.
+    pub(super) fn method_call(
+        &mut self,
+        expr: &'a Expr,
+        callee: &'a Expr,
+        args: &'a [Expr],
+        receiver: &Type,
+    ) -> Type {
+        let ExprKind::Field { target, name } = &callee.kind else {
+            unreachable!("a method call's callee is a field access");
+        };
+        let Some(op) = method(receiver, name) else {
+            if matches!(receiver, Type::Building | Type::UnitRef) {
+                self.error(
+                    format!(
+                        "{} has no method '{name}'{}",
+                        a(receiver),
+                        renamed(name, Some(receiver))
+                    ),
+                    callee.span,
+                );
+            } else if !receiver.is_lenient() {
+                self.error(NOT_A_FUNCTION, callee.span);
+            }
+            self.check_all(args);
+            return Type::Error;
+        };
+        if op.binds() {
+            self.controlled(target, op);
+        }
+        self.operation(expr, args, op, Some(receiver))
+    }
+
+    /// Check a call of a Mindustry operation.
+    fn operation(
+        &mut self,
+        expr: &Expr,
+        args: &'a [Expr],
+        op: &'static Operation,
+        receiver: Option<&Type>,
+    ) -> Type {
+        self.result.operations.insert(expr.id, op);
+        self.check_count(op.method(), op.params.len(), args.len(), expr.span);
+        if op.method() == "sensor" {
+            return self.sensed(args, receiver);
+        }
+        for (arg, (_, expected)) in args.iter().zip(&op.params) {
+            // Radar filters and the like are MLOG keywords: constants.
+            if let Type::Enum(name) = expected
+                && !matches!(&arg.kind, ExprKind::Variant { enumeration, .. } if enumeration == name)
+            {
+                self.error(format!("expected a constant {name}::… variant"), arg.span);
+                self.expr(arg);
+                continue;
+            }
+            let t = self.value(arg);
+            self.expect(&t, expected, arg.span);
+        }
+        self.check_all(args.get(op.params.len()..).unwrap_or_default());
+        op.returns.clone()
+    }
+
+    /// `sensor` takes a constant, which sets the type (MINDUSTRY.md W3).
+    fn sensed(&mut self, args: &'a [Expr], receiver: Option<&Type>) -> Type {
+        let [arg] = args else {
+            return Type::Error;
+        };
+        if let ExprKind::Constant(name) = &arg.kind {
+            // A building's block, or a unit's type.
+            let sensed = match (&**name, receiver) {
+                ("type", Some(Type::UnitRef)) => Some(Type::UnitType),
+                ("type", _) => Some(Type::Block),
+                _ => property(name).cloned(),
+            };
+            if let Some(t) = sensed {
+                self.record(arg.id, Type::Property);
+                return t;
+            }
+            if let Some(Type::Item | Type::Liquid) = CONSTANTS.get(&**name) {
+                self.expr(arg);
+                return Type::Number;
+            }
+        }
+        self.error(
+            "'sensor' takes an item, a liquid or a property constant, such as @copper or @health",
+            arg.span,
+        );
+        self.expr(arg);
+        Type::Error
+    }
+
+    // Arguments and borrows (§7).
+
+    /// Call-local borrow check (§7.2).
+    fn check_borrows(&mut self, borrows: &[Borrow]) {
+        for (i, b) in borrows.iter().enumerate() {
+            let clash = borrows[..i]
+                .iter()
+                .find(|other| (b.mutable || other.mutable) && b.place.overlaps(&other.place));
+            if let Some(other) = clash {
+                let name = &self.result.binding(b.place.root).name;
+                let kind = if b.mutable && other.mutable {
+                    "mutably "
+                } else {
+                    ""
+                };
+                let message = format!(
+                    "'{name}' is {kind}borrowed twice in one call while one borrow is '&mut'"
+                );
+                self.error(message, b.span);
+            }
+        }
+    }
+
+    fn argument(&mut self, arg: &'a Expr, expected: &Type, borrows: &mut Vec<Borrow>) {
+        if let ExprKind::Unary {
+            op: op @ (UnaryOp::Borrow | UnaryOp::BorrowMut),
+            operand,
+        } = &arg.kind
+        {
+            let mutable = *op == UnaryOp::BorrowMut;
+            let t = self.borrow(arg, operand, mutable, borrows);
+            if let Some(t) = t {
+                self.check_reference(&t, expected, arg.span);
+            }
+            return;
+        }
+        let t = self.expr(arg);
+        if let Type::Ref { mutable, .. } = t {
+            // Passing a reference parameter on: an implicit re-borrow (S11).
+            borrows.extend(self.borrowed_place(arg).map(|place| Borrow {
+                place,
+                mutable,
+                span: arg.span,
+            }));
+            if mutable {
+                self.check_not_iterated(arg, "pass '&mut'", arg.span);
+            }
+            self.check_reference(&t, expected, arg.span);
+        } else if let Type::Ref { mutable, .. } = expected {
+            if !t.is_lenient() {
+                let amp = if *mutable { "&mut " } else { "&" };
+                self.error(
+                    format!("expected {}; pass a borrow such as '{amp}x'", a(expected)),
+                    arg.span,
+                );
+            }
+        } else {
+            self.expect(&t, expected, arg.span);
+        }
+    }
+
+    /// `&operand` or `&mut operand` as an argument: its type, unless it
+    /// can't be borrowed at all.
+    fn borrow(
+        &mut self,
+        arg: &Expr,
+        operand: &'a Expr,
+        mutable: bool,
+        borrows: &mut Vec<Borrow>,
+    ) -> Option<Type> {
+        let is_place = matches!(
+            operand.kind,
+            ExprKind::Name(_)
+                | ExprKind::Field { .. }
+                | ExprKind::Index { .. }
+                | ExprKind::Unary {
+                    op: UnaryOp::Deref,
+                    ..
+                }
+        );
+        if !is_place {
+            self.error(
+                "can only borrow a place: a variable, a field, an index or '*p'",
+                operand.span,
+            );
+            self.expr(operand);
+            self.record(arg.id, Type::Error);
+            return None;
+        }
+        let mut t = self.place(operand, mutable, false);
+        if let Some(shared) = self.shared_place(operand) {
+            self.error(
+                format!(
+                    "cannot borrow {shared}: another processor may change it; copy it into a \
+                     'let' first"
+                ),
+                operand.span,
+            );
+            self.record(arg.id, Type::Error);
+            return None;
+        }
+        if matches!(t, Type::Ref { .. }) {
+            self.error(
+                "cannot borrow a reference; pass it directly, or borrow what it points to with \
+                 '&*' or '&mut *'",
+                operand.span,
+            );
+            t = Type::Error;
+        }
+        let actual = if t.is_lenient() {
+            Type::Error
+        } else {
+            Type::Ref {
+                inner: Arc::new(t),
+                mutable,
+            }
+        };
+        self.record(arg.id, actual.clone());
+        borrows.extend(self.borrowed_place(operand).map(|place| Borrow {
+            place,
+            mutable,
+            span: arg.span,
+        }));
+        if mutable {
+            self.check_not_iterated(operand, "borrow '&mut'", arg.span);
+        }
+        Some(actual)
+    }
+
+    /// Report a reference that isn't what the parameter takes.
+    fn check_reference(&mut self, actual: &Type, expected: &Type, span: Span) {
+        let Type::Ref { inner, mutable } = actual else {
+            return; // already reported
+        };
+        let message = match expected {
+            t if t.is_lenient() => return,
+            Type::Ref {
+                inner: wanted,
+                mutable: must,
+            } => {
+                if inner != wanted && !inner.is_lenient() {
+                    format!("expected {expected}, found {actual}")
+                } else if *must && !mutable {
+                    format!("expected {expected}, found {actual}; borrow with '&mut'")
+                } else {
+                    return;
+                }
+            }
+            _ => format!("expected {}, found a reference {actual}", a(expected)),
+        };
+        self.error(message, span);
+    }
+}

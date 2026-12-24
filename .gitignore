@@ -1,27 +1,14 @@
-# Python-generated files
+# Cargo output
+/target/
+
+# Made by the scripts in research/
 __pycache__/
-*.py[oc]
-build/
-dist/
-wheels/
-*.egg-info
-
-# Virtual environments
-.venv
-
-# Settings of this checkout (see .env.example)
-.env
-
-# Pytest per-file logs
-tests/*.log.txt
 
 # External Mindcode checkout (see research/OPTIMIZER-RESEARCH.md)
 /mindcode/
 
 # External Mindustry checkout (reference for the game's behavior)
 /Mindustry/
-
-.coverage
 
 # IDE settings
 .idea/
@@ -32,7 +19,3 @@ tests/*.log.txt
 
 # Profiler output
 *.prof
-p.out
-
-# Type checker cache
-.mypy_cache/

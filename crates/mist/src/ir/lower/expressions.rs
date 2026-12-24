@@ -1,0 +1,777 @@
+//! Statements, expressions and control flow.
+
+use rustc_hash::FxHashMap;
+
+use super::{Loop, Lowerer, Slot};
+use crate::intern::Name;
+use crate::ir::lower::places::Location;
+use crate::ir::nodes::*;
+use crate::mlog::{Cmp, OpKind};
+use crate::numbers::Number;
+use crate::semantics::{BindingId, BindingKind, Type};
+use crate::syntax::ast::{
+    self, AssignOp, BinaryOp, Expr, ExprKind, PatternKind, StmtKind, UnaryOp,
+};
+
+/// Built-in variables that don't change while a processor runs.
+const FIXED_BUILTINS: [&str; 10] = [
+    "this",
+    "thisx",
+    "thisy",
+    "ipt",
+    "mapw",
+    "maph",
+    "blockCount",
+    "unitCount",
+    "itemCount",
+    "liquidCount",
+];
+
+/// Whether a symbol names the same value for the whole run: content, teams
+/// and a few built-ins. Others, such as `@unit` (changed by `ubind`) and
+/// `@time`, are read with a `reads` operation.
+pub fn is_fixed(name: Name, ty: Scalar) -> bool {
+    ty.is_content() || FIXED_BUILTINS.contains(&name.as_str())
+}
+
+/// Built-ins that are numbers, as the game holds them: Java floats
+/// (`arc.math.Mathf`), widened to doubles (SEMANTICS.md S4).
+fn math_constant(name: &str) -> Option<Const> {
+    let x = match name {
+        "pi" => 3.141_592_741_012_573_2,
+        "e" => 2.718_281_745_910_644_5,
+        "degToRad" => 0.017_453_292_384_743_69,
+        "radToDeg" => 57.295_776_367_187_5,
+        _ => return None,
+    };
+    Some(Const::Number(Number::Float(x)))
+}
+
+impl Lowerer<'_> {
+    // Statements.
+
+    pub(super) fn stmt(&mut self, stmt: &ast::Stmt) {
+        if !self.b.is_reachable() {
+            return;
+        }
+        match &stmt.kind {
+            StmtKind::Let(node) => {
+                let binding = self.analysis.declared[&stmt.id];
+                let items = match &node.value {
+                    Some(value) => Some(self.expr(value)),
+                    None if self.analysis.null_init.contains(&stmt.id) => {
+                        let ty = Scalar::of(&self.analysis.binding(binding).ty);
+                        let null = Operand::null(ty.expect("a scalar"));
+                        Some(vec![Arg::Scalar(null)])
+                    }
+                    None => None,
+                };
+                if self.b.is_reachable() {
+                    self.bind(binding, items.as_deref());
+                }
+            }
+            StmtKind::Assign { target, op, value } => {
+                let items = self.expr(value);
+                if !self.b.is_reachable() {
+                    return;
+                }
+                let place = self.place(target);
+                let accesses = self.resolve(place);
+                let Some(kind) = compound(*op) else {
+                    for (access, item) in accesses.iter().zip(items) {
+                        self.write(access, item);
+                    }
+                    return;
+                };
+                let access = &accesses[0];
+                let (Arg::Scalar(current), Arg::Scalar(rhs)) = (self.read(access), items[0]) else {
+                    unreachable!("only numbers are added to");
+                };
+                let result = self.b.op(kind, Scalar::Number, &[current, rhs]);
+                self.write(access, Arg::Scalar(result));
+            }
+            StmtKind::Return(value) => {
+                let items = value.as_ref().map(|v| self.expr(v)).unwrap_or_default();
+                self.unbind_on_exit(None);
+                self.ret(items);
+            }
+            StmtKind::Break | StmtKind::Continue => {
+                self.unbind_on_exit(Some(self.loops.len() - 1));
+                let inner = self.loops.last().expect("a loop");
+                let target = match stmt.kind {
+                    StmtKind::Break => inner.break_to,
+                    _ => inner.continue_to,
+                };
+                self.b.jump(target);
+            }
+            StmtKind::Expr { expr, .. } => {
+                self.expr(expr);
+            }
+        }
+    }
+
+    /// Declares a binding, with a value or without one.
+    fn bind(&mut self, binding: BindingId, items: Option<&[Arg]>) {
+        let name = &self.analysis.binding(binding).name;
+        let mut slots = Vec::new();
+        for (i, leaf) in self.binding_leaves(binding).iter().enumerate() {
+            let hint = leaf.path.hint(name);
+            let item = items.map(|items| items[i]);
+            if !leaf.is_array() {
+                let var = self.b.declare(leaf.ty, hint);
+                if let Some(Arg::Scalar(x)) = item {
+                    self.b.write(var, x);
+                }
+                slots.push(Slot::Var(var));
+                continue;
+            }
+            slots.push(Slot::Array(match item {
+                Some(Arg::Array(made)) if self.temps.remove(&made) => {
+                    let array = &mut self.arrays[made];
+                    if array.hint.is_empty() {
+                        array.hint = hint;
+                    }
+                    made
+                }
+                _ => {
+                    let a = self.new_array(leaf, hint);
+                    if let Some(Arg::Array(value)) = item {
+                        self.copy_array(a, Vec::new(), value, Vec::new());
+                    }
+                    a
+                }
+            }));
+        }
+        self.slots.insert(binding, slots);
+    }
+
+    // Expressions.
+
+    pub(super) fn scalar(&mut self, expr: &Expr) -> Operand {
+        let items = self.expr(expr);
+        self.as_scalar(expr, &items)
+    }
+
+    /// The one scalar of `expr`, lowered to `items`.
+    fn as_scalar(&self, expr: &Expr, items: &[Arg]) -> Operand {
+        match items {
+            // Code after something that never finishes.
+            [] => Operand::Undef(self.scalar_type(expr.id)),
+            [Arg::Scalar(x)] => *x,
+            _ => unreachable!("a scalar"),
+        }
+    }
+
+    pub(super) fn expr(&mut self, expr: &Expr) -> Vec<Arg> {
+        if !self.b.is_reachable() {
+            return self.undef(self.type_of(expr.id));
+        }
+        let items = self.reached(expr);
+        self.finished(expr.id, items)
+    }
+
+    /// `items`, just lowered from the node `id`, as its value.
+    fn finished(&mut self, id: ast::NodeId, items: Vec<Arg>) -> Vec<Arg> {
+        if self.b.is_reachable() {
+            items
+        } else {
+            // It never finishes, so its value is never used.
+            self.undef(self.type_of(id))
+        }
+    }
+
+    /// Lowers an expression where code runs.
+    fn reached(&mut self, expr: &Expr) -> Vec<Arg> {
+        let value: Operand = match &expr.kind {
+            ExprKind::Number(x) => Const::Number(*x).into(),
+            ExprKind::Str(text) => Const::Str(Name::new(&**text)).into(),
+            ExprKind::Bool(b) => Const::Bool(*b).into(),
+            ExprKind::Unit => return Vec::new(),
+            ExprKind::Null => Operand::null(Scalar::Unit),
+            ExprKind::Constant(name) => self.constant(expr, name),
+            ExprKind::Variant {
+                enumeration,
+                variant,
+            } => variant_const(enumeration, variant).into(),
+            ExprKind::Name(name) => match self.link(expr) {
+                Some(block) => {
+                    // A link is its block (MINDUSTRY.md W1); code generation
+                    // writes the block's name.
+                    let v = self.b.named_value(Scalar::Building, Name::new(&**name));
+                    let block = Const::Str(block).into();
+                    self.mindustry(vec![v], "link", vec![block], Effect::Pure);
+                    v.into()
+                }
+                None => return self.read_place(expr),
+            },
+            ExprKind::Field { .. }
+            | ExprKind::Index { .. }
+            | ExprKind::Unary {
+                op: UnaryOp::Deref, ..
+            } => return self.read_place(expr),
+            ExprKind::Struct { name, fields } => {
+                let mut given: FxHashMap<&str, Vec<Arg>> = FxHashMap::default();
+                for f in fields {
+                    given.insert(&f.name, self.expr(&f.value));
+                }
+                let declared = self.analysis.structs[name].fields.keys();
+                return declared
+                    .flat_map(|f| given.remove(&**f).expect("every field"))
+                    .collect();
+            }
+            ExprKind::Array(elements) => {
+                let elements: Vec<Vec<Arg>> = elements.iter().map(|e| self.expr(e)).collect();
+                return self.array_literal(expr, elements.iter().map(Vec::as_slice));
+            }
+            ExprKind::ArrayRepeat { value, count } => {
+                let items = self.expr(value);
+                return self.array_literal(expr, (0..*count).map(|_| &items[..]));
+            }
+            ExprKind::Unary { op, operand } => {
+                let x = self.scalar(operand);
+                match op {
+                    UnaryOp::Neg => self.b.op(OpKind::Neg, Scalar::Number, &[x]),
+                    UnaryOp::BitNot => self.b.op(OpKind::BitNot, Scalar::Number, &[x]),
+                    UnaryOp::Not => self.b.op(OpKind::Not, Scalar::Bool, &[x]),
+                    UnaryOp::Deref | UnaryOp::Borrow | UnaryOp::BorrowMut => {
+                        unreachable!("a borrow is an argument, and a dereference a place")
+                    }
+                }
+            }
+            ExprKind::Binary {
+                op: BinaryOp::And | BinaryOp::Or,
+                ..
+            } => self.bool_value(expr),
+            ExprKind::Binary { .. } => self.binary(expr),
+            ExprKind::Call { callee, args } => return self.call(expr, callee, args),
+            ExprKind::Block(block) => return self.block_inner(block),
+            ExprKind::If(node) => return self.if_expr(expr, node),
+            ExprKind::Match { scrutinee, arms } => return self.match_expr(expr, scrutinee, arms),
+            ExprKind::While { condition, body } => {
+                self.while_loop(condition, body);
+                return Vec::new();
+            }
+            ExprKind::Bind(node) => {
+                self.bind_unit(expr, node);
+                return Vec::new();
+            }
+            ExprKind::Repeat { body, condition } => {
+                self.repeat_loop(body, condition);
+                return Vec::new();
+            }
+            ExprKind::For { iterable, body, .. } => {
+                self.for_loop(expr, iterable, body);
+                return Vec::new();
+            }
+        };
+        vec![Arg::Scalar(value)]
+    }
+
+    fn constant(&mut self, expr: &Expr, name: &str) -> Operand {
+        if let Some(x) = math_constant(name) {
+            return x.into();
+        }
+        let ty = self.scalar_type(expr.id);
+        let symbol = Operand::Symbol(Name::new(name), ty);
+        if is_fixed(Name::new(name), ty) {
+            return symbol;
+        }
+        // A built-in that changes while the program runs, such as @unit or
+        // @time: read it once, here.
+        let v = self.b.value(ty);
+        self.mindustry(vec![v], "builtin", vec![symbol], Effect::Reads);
+        v.into()
+    }
+
+    /// The block a name links, if it names a link or a remote processor.
+    fn link(&self, name: &Expr) -> Option<Name> {
+        let binding = self.analysis.binding(self.analysis.named_binding(name.id)?);
+        matches!(binding.kind, BindingKind::Link | BindingKind::Remote)
+            .then(|| Name::new(&*self.analysis.links[&binding.name]))
+    }
+
+    pub(super) fn block(&mut self, block: &ast::Block) -> Vec<Arg> {
+        if !self.b.is_reachable() {
+            return self.undef(self.type_of(block.id));
+        }
+        let items = self.block_inner(block);
+        self.finished(block.id, items)
+    }
+
+    fn block_inner(&mut self, block: &ast::Block) -> Vec<Arg> {
+        let outside = self.is_unsafe;
+        self.is_unsafe |= block.is_unsafe;
+        for stmt in &block.statements {
+            self.stmt(stmt);
+        }
+        let items = match &block.tail {
+            Some(tail) => self.expr(tail),
+            None => self.undef(self.type_of(block.id)),
+        };
+        self.is_unsafe = outside;
+        items
+    }
+
+    /// An operator that computes a value, and the left-associative chain of
+    /// them under it, such as `a + b + c + …`, without recursing down the
+    /// chain (GRAMMAR.md D16). Each node is lowered as `scalar` would lower
+    /// it, in the same order. The chain stops at `and` and `or`, which branch
+    /// (`cond`).
+    fn binary(&mut self, expr: &Expr) -> Operand {
+        let mut spine = Vec::new();
+        let mut first = expr;
+        while let ExprKind::Binary { op, left, right } = &first.kind
+            && let Some(kind) = operator(*op)
+        {
+            spine.push((first, kind, right));
+            first = left;
+        }
+        // Nothing is lowered on the way down, so the block that `expr` found
+        // open is still open at each node below it.
+        let mut a = self.scalar(first);
+        for (node, kind, right) in spine.into_iter().rev() {
+            let b = self.scalar(right);
+            a = self.b.op(kind, self.scalar_type(node.id), &[a, b]);
+            if !self.b.is_reachable() {
+                a = Operand::Undef(self.scalar_type(node.id));
+            }
+        }
+        a
+    }
+
+    fn array_literal<'x>(
+        &mut self,
+        expr: &Expr,
+        elements: impl Iterator<Item = &'x [Arg]>,
+    ) -> Vec<Arg> {
+        let leaves = self.leaves.of(self.type_of(expr.id));
+        let arrays: Vec<ArrayId> = leaves.iter().map(|leaf| self.temp_array(leaf)).collect();
+        for (k, items) in elements.enumerate() {
+            let index = vec![Operand::number(k as i128)];
+            for (a, item) in arrays.iter().zip(items) {
+                match item {
+                    Arg::Array(item) => self.copy_array(*a, index.clone(), *item, Vec::new()),
+                    Arg::Scalar(value) => {
+                        let elem = self.elem(*a, index.clone());
+                        self.b.emit(Instr::Store {
+                            elem,
+                            value: *value,
+                        });
+                    }
+                }
+            }
+        }
+        arrays.into_iter().map(Arg::Array).collect()
+    }
+
+    // Control flow.
+
+    /// Branches to `then` if `expr` is true, else to `otherwise`.
+    fn cond(&mut self, expr: &Expr, mut then: BlockId, mut otherwise: BlockId) {
+        if !self.b.is_reachable() {
+            return;
+        }
+        // A left-associative chain of `and` and `or`, such as `a and b and c
+        // …`, is lowered without recursing down it (GRAMMAR.md D16). On the
+        // way down, each operator makes the block where its right operand is
+        // tested: `a and b` tests `b` once `a` is true, `a or b` once `a` is
+        // false. Then each right operand is tested, innermost first.
+        let mut rights = Vec::new();
+        let mut first = expr;
+        while let ExprKind::Binary {
+            op: op @ (BinaryOp::And | BinaryOp::Or),
+            left,
+            right,
+        } = &first.kind
+        {
+            let mid = self.b.new_block();
+            rights.push((mid, right, then, otherwise));
+            if *op == BinaryOp::And {
+                then = mid;
+            } else {
+                otherwise = mid;
+            }
+            first = left;
+        }
+        self.cond_operand(first, then, otherwise);
+        for (mid, right, then, otherwise) in rights.into_iter().rev() {
+            self.b.seal(mid);
+            self.b.block = Some(mid);
+            self.cond(right, then, otherwise);
+        }
+    }
+
+    /// `cond` for an expression that is not `and` or `or`.
+    fn cond_operand(&mut self, expr: &Expr, then: BlockId, otherwise: BlockId) {
+        match &expr.kind {
+            ExprKind::Unary {
+                op: UnaryOp::Not,
+                operand,
+            } => return self.cond(operand, otherwise, then),
+            ExprKind::Bool(value) => {
+                return self.b.jump(if *value { then } else { otherwise });
+            }
+            ExprKind::Binary { op, left, right } => {
+                if let Some(cmp) = operator(*op).and_then(OpKind::cmp) {
+                    let a = self.scalar(left);
+                    let b = self.scalar(right);
+                    return self.b.branch(cmp, a, b, then, otherwise);
+                }
+            }
+            _ => {}
+        }
+        let v = self.scalar(expr);
+        let yes = Const::Bool(true).into();
+        self.b.branch(Cmp::Equal, v, yes, then, otherwise);
+    }
+
+    fn bool_value(&mut self, expr: &Expr) -> Operand {
+        let then = self.b.new_block();
+        let otherwise = self.b.new_block();
+        let join = self.b.new_block();
+        let result = self.b.value(Scalar::Bool);
+        self.b.f[join].params.push(result);
+        self.cond(expr, then, otherwise);
+        self.b.seal(then);
+        self.b.seal(otherwise);
+        for (block, value) in [(then, true), (otherwise, false)] {
+            self.b.block = Some(block);
+            let value = Const::Bool(value).into();
+            self.b.jump_with(join, vec![(result, value)]);
+        }
+        self.b.seal(join);
+        self.b.block = Some(join);
+        result.into()
+    }
+
+    /// A block where branches meet, with parameters for their value.
+    fn join_point(&mut self, ty: &Type) -> (BlockId, Vec<Arg>) {
+        let join = self.b.new_block();
+        let mut items = Vec::new();
+        for leaf in self.leaves.of(ty).iter() {
+            items.push(if leaf.is_array() {
+                Arg::Array(self.temp_array(leaf))
+            } else {
+                let p = self.b.value(leaf.ty);
+                self.b.f[join].params.push(p);
+                Arg::Scalar(p.into())
+            });
+        }
+        (join, items)
+    }
+
+    fn enter_join(&mut self, join: BlockId, results: &[Arg], items: &[Arg]) {
+        if !self.b.is_reachable() {
+            return;
+        }
+        let mut args = Vec::new();
+        for (result, item) in results.iter().zip(items) {
+            match (result, item) {
+                (Arg::Array(result), Arg::Array(item)) => {
+                    self.copy_array(*result, Vec::new(), *item, Vec::new());
+                }
+                (Arg::Scalar(Operand::Value(param)), Arg::Scalar(x)) => args.push((*param, *x)),
+                _ => unreachable!("a value where its type fits"),
+            }
+        }
+        self.b.jump_with(join, args);
+    }
+
+    fn if_expr(&mut self, expr: &Expr, node: &ast::If) -> Vec<Arg> {
+        let (join, results) = self.join_point(self.type_of(expr.id));
+        let then = self.b.new_block();
+        let otherwise = self.b.new_block();
+        self.cond(&node.condition, then, otherwise);
+        self.b.seal(then);
+        self.b.seal(otherwise);
+        self.b.block = Some(then);
+        let items = self.block(&node.then);
+        self.enter_join(join, &results, &items);
+        self.b.block = Some(otherwise);
+        let items = node.otherwise.as_ref().map(|e| self.expr(e));
+        self.enter_join(join, &results, &items.unwrap_or_default());
+        self.b.seal(join);
+        self.b.block = Some(join);
+        results
+    }
+
+    fn match_expr(&mut self, expr: &Expr, scrutinee: &Expr, arms: &[ast::MatchArm]) -> Vec<Arg> {
+        let scrutinee = self.scalar(scrutinee);
+        let (join, results) = self.join_point(self.type_of(expr.id));
+        for (i, arm) in arms.iter().enumerate() {
+            if !self.b.is_reachable() {
+                break;
+            }
+            let body = self.b.new_block();
+            // The checker proved the match exhaustive (S14).
+            let pattern = match self.pattern(&arm.pattern) {
+                Some(pattern) if i + 1 < arms.len() => pattern,
+                _ => {
+                    self.b.jump(body);
+                    self.b.seal(body);
+                    self.b.block = Some(body);
+                    let items = self.expr(&arm.body);
+                    self.enter_join(join, &results, &items);
+                    break;
+                }
+            };
+            let following = self.b.new_block();
+            self.b
+                .branch(Cmp::Equal, scrutinee, pattern, body, following);
+            self.b.seal(body);
+            self.b.seal(following);
+            self.b.block = Some(body);
+            let items = self.expr(&arm.body);
+            self.enter_join(join, &results, &items);
+            self.b.block = Some(following);
+        }
+        self.b.seal(join);
+        self.b.block = Some(join);
+        results
+    }
+
+    /// The constant a pattern matches, `None` for `_`.
+    fn pattern(&self, pattern: &ast::Pattern) -> Option<Operand> {
+        let literal = match &pattern.kind {
+            PatternKind::Wildcard => return None,
+            PatternKind::Variant {
+                enumeration,
+                variant,
+            } => return Some(variant_const(enumeration, variant).into()),
+            PatternKind::Literal(literal) => literal,
+        };
+        Some(match &literal.kind {
+            ExprKind::Constant(name) => match math_constant(name) {
+                Some(x) => x.into(),
+                None => Operand::Symbol(Name::new(&**name), self.scalar_type(literal.id)),
+            },
+            ExprKind::Number(x) => Const::Number(*x).into(),
+            ExprKind::Str(text) => Const::Str(Name::new(&**text)).into(),
+            ExprKind::Bool(b) => Const::Bool(*b).into(),
+            _ => unreachable!("a literal"),
+        })
+    }
+
+    fn loop_body(&mut self, body: &ast::Block, continue_to: BlockId, break_to: BlockId) {
+        self.loops.push(Loop {
+            continue_to,
+            break_to,
+        });
+        self.block(body);
+        self.loops.pop();
+    }
+
+    /// Before a jump out of loop `target` (its index in `loops`; `None` for a
+    /// return): unbinds if the jump leaves a `release` block.
+    fn unbind_on_exit(&mut self, target: Option<usize>) {
+        if let Some((unit, outside)) = self.release
+            && target.is_none_or(|t| t < outside)
+        {
+            self.unbind(unit);
+        }
+    }
+
+    fn unbind(&mut self, unit: ValueId) {
+        self.mindustry(vec![], "Unit.unbind", vec![unit.into()], Effect::Writes);
+    }
+
+    /// `ubind target as u { body } else { otherwise }` (MINDUSTRY.md W5):
+    /// binds, then runs the body only if a unit was bound.
+    fn bind_unit(&mut self, expr: &Expr, node: &ast::Bind) {
+        let target = self.scalar(&node.target);
+        let binding = self.analysis.declared[&expr.id];
+        let unit = self.b.named_value(Scalar::Unit, Name::new(&*node.name));
+        self.mindustry(vec![unit], "ubind", vec![target], Effect::Writes);
+        let join = self.b.new_block();
+        let body = self.b.new_block();
+        let otherwise = self.b.new_block();
+        let null = Operand::null(Scalar::Unit);
+        self.b
+            .branch(Cmp::Equal, unit.into(), null, otherwise, body);
+        self.b.seal(body);
+        self.b.seal(otherwise);
+        self.b.block = Some(body);
+        self.bind(binding, Some(&[Arg::Scalar(unit.into())]));
+        if node.release {
+            self.release = Some((unit, self.loops.len()));
+        }
+        self.block(&node.body);
+        self.release = None;
+        if node.release {
+            self.unbind(unit);
+        }
+        self.enter_join(join, &[], &[]);
+        self.b.block = Some(otherwise);
+        if let Some(otherwise) = &node.otherwise {
+            self.block(otherwise);
+        }
+        self.enter_join(join, &[], &[]);
+        self.b.seal(join);
+        self.b.block = Some(join);
+    }
+
+    fn while_loop(&mut self, condition: &Expr, node: &ast::Block) {
+        let header = self.b.new_block();
+        let body = self.b.new_block();
+        let exit = self.b.new_block();
+        self.b.jump(header);
+        self.b.block = Some(header);
+        self.cond(condition, body, exit);
+        self.b.seal(body);
+        self.b.block = Some(body);
+        self.loop_body(node, header, exit);
+        self.b.jump(header);
+        self.b.seal(header);
+        self.b.seal(exit);
+        self.b.block = Some(exit);
+    }
+
+    fn repeat_loop(&mut self, node: &ast::Block, until: &Expr) {
+        let body = self.b.new_block();
+        let condition = self.b.new_block();
+        let exit = self.b.new_block();
+        self.b.jump(body);
+        self.b.block = Some(body);
+        self.loop_body(node, condition, exit);
+        self.b.jump(condition);
+        self.b.seal(condition);
+        self.b.block = Some(condition);
+        // `until c`: leave when c is true.
+        self.cond(until, exit, body);
+        self.b.seal(body);
+        self.b.seal(exit);
+        self.b.block = Some(exit);
+    }
+
+    fn for_loop(&mut self, expr: &Expr, iterable: &Expr, node: &ast::Block) {
+        let binding = self.analysis.declared[&expr.id];
+        let (name, ty) = {
+            let b = self.analysis.binding(binding);
+            (Name::new(&*b.name), Scalar::of(&b.ty).expect("a scalar"))
+        };
+        let counter = self.b.declare(Scalar::Number, name);
+        // The array walked, with its leading indices, if it isn't a range.
+        let mut element = None;
+        let (start, stop) = if let ExprKind::Binary {
+            op: BinaryOp::Range,
+            left,
+            right,
+        } = &iterable.kind
+        {
+            (self.scalar(left), self.scalar(right))
+        } else {
+            let leaf = self.place(iterable).remove(0);
+            let Location::Array(array, indices) = leaf.at else {
+                unreachable!("only arrays are walked");
+            };
+            let size = self.rest(array, &indices)[0];
+            element = Some((array, indices));
+            (Operand::number(0), Operand::number(size))
+        };
+        self.b.write(counter, start);
+        let header = self.b.new_block();
+        let body = self.b.new_block();
+        let latch = self.b.new_block();
+        let exit = self.b.new_block();
+        self.b.jump(header);
+        self.b.block = Some(header);
+        let i = self.b.read(counter);
+        if let Operand::Value(v) = i {
+            self.b.f[v].range = counter_range(start, stop);
+        }
+        self.b.branch(Cmp::LessThan, i, stop, body, exit);
+        self.b.seal(body);
+        self.b.block = Some(body);
+        let var = self.b.declare(ty, name);
+        self.slots.insert(binding, vec![Slot::Var(var)]);
+        let value = match element {
+            None => i,
+            Some((array, mut indices)) => {
+                indices.push(i);
+                let elem = self.elem(array, indices);
+                let dest = self.b.value(ty);
+                self.b.emit(Instr::Load { dest, elem });
+                dest.into()
+            }
+        };
+        self.b.write(var, value);
+        self.loop_body(node, latch, exit);
+        self.b.jump(latch);
+        self.b.seal(latch);
+        if self.b.is_entered(latch) {
+            self.b.block = Some(latch);
+            let i = self.b.read(counter);
+            let next = self
+                .b
+                .op(OpKind::Add, Scalar::Number, &[i, Operand::number(1)]);
+            self.b.write(counter, next);
+            self.b.jump(header);
+        }
+        self.b.seal(header);
+        self.b.seal(exit);
+        self.b.block = Some(exit);
+    }
+}
+
+/// The range of a counted loop's counter in its header (I8), between
+/// constants. It includes the value that ends the loop: the first
+/// `start + k >= stop`.
+fn counter_range(start: Operand, stop: Operand) -> Option<Range> {
+    let (
+        Operand::Const(Const::Number(start @ Number::Int(_))),
+        Operand::Const(Const::Number(stop)),
+    ) = (start, stop)
+    else {
+        return None;
+    };
+    let lo = start.to_f64();
+    Some(Range {
+        lo,
+        hi: lo + (stop.to_f64() - lo).ceil().max(0.0),
+        integer: true,
+    })
+}
+
+fn variant_const(enumeration: &str, variant: &str) -> Const {
+    Const::Variant {
+        enumeration: Name::new(enumeration),
+        variant: Name::new(variant),
+    }
+}
+
+/// The operation a binary operator computes; `None` for `and`, `or` and
+/// `..`.
+fn operator(op: BinaryOp) -> Option<OpKind> {
+    Some(match op {
+        BinaryOp::Add => OpKind::Add,
+        BinaryOp::Sub => OpKind::Sub,
+        BinaryOp::Mul => OpKind::Mul,
+        BinaryOp::Div => OpKind::Div,
+        BinaryOp::Mod => OpKind::Mod,
+        BinaryOp::Pow => OpKind::Pow,
+        BinaryOp::BitAnd => OpKind::BitAnd,
+        BinaryOp::BitOr => OpKind::BitOr,
+        BinaryOp::BitXor => OpKind::BitXor,
+        BinaryOp::Shl => OpKind::Shl,
+        BinaryOp::Shr => OpKind::Shr,
+        BinaryOp::Eq => OpKind::Equal,
+        BinaryOp::Ne => OpKind::NotEqual,
+        BinaryOp::Lt => OpKind::LessThan,
+        BinaryOp::Le => OpKind::LessThanEq,
+        BinaryOp::Gt => OpKind::GreaterThan,
+        BinaryOp::Ge => OpKind::GreaterThanEq,
+        BinaryOp::And | BinaryOp::Or | BinaryOp::Range => return None,
+    })
+}
+
+/// The operation of a compound assignment, `None` for `=`.
+fn compound(op: AssignOp) -> Option<OpKind> {
+    Some(match op {
+        AssignOp::Assign => return None,
+        AssignOp::Add => OpKind::Add,
+        AssignOp::Sub => OpKind::Sub,
+        AssignOp::Mul => OpKind::Mul,
+        AssignOp::Div => OpKind::Div,
+        AssignOp::Mod => OpKind::Mod,
+    })
+}

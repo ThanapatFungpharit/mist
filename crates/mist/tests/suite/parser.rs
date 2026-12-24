@@ -1,0 +1,482 @@
+//! The syntax tree, as S-expressions (GRAMMAR.md).
+
+use mist::source::Diagnostic;
+use mist::syntax::ast::{ExprKind, Program, StmtKind, TopLevel};
+use mist::syntax::parser::MAX_EXPRESSION_DEPTH;
+use mist::syntax::{parse, parse_expr, printer};
+
+use crate::{assert_each, assert_rejected, docs};
+
+fn expr(source: &str) -> String {
+    printer::expr(&parse_expr(source).unwrap_or_else(|e| panic!("{source}: {e}")))
+}
+
+fn program(source: &str) -> String {
+    printer::program(&parse(source).unwrap_or_else(|e| panic!("{source}: {e}")))
+}
+
+/// Every Mist example in the specs parses. Several are fragments, which is
+/// fine: parsing checks syntax only.
+#[test]
+fn examples_in_the_specs_parse() {
+    for file in ["DOCS.md", "GRAMMAR.md"] {
+        let blocks = docs::blocks(file, "mist");
+        assert!(!blocks.is_empty(), "{file}");
+        for (line, source) in blocks {
+            if let Err(e) = parse(&source) {
+                panic!("{file}:{line}: {e}\n{source}");
+            }
+        }
+    }
+}
+
+// GRAMMAR.md §6.1: every level and associativity rule.
+const PRECEDENCE: &[(&str, &str)] = &[
+    // Left associativity at every left level.
+    ("a or b or c", "(or (or a b) c)"),
+    ("a and b and c", "(and (and a b) c)"),
+    ("a | b | c", "(| (| a b) c)"),
+    ("a ^ b ^ c", "(^ (^ a b) c)"),
+    ("a & b & c", "(& (& a b) c)"),
+    ("a << b >> c", "(>> (<< a b) c)"),
+    ("a - b + c", "(+ (- a b) c)"),
+    ("a / b * c % d", "(% (* (/ a b) c) d)"),
+    // Right associativity of **.
+    ("a ** b ** c", "(** a (** b c))"),
+    // Levels, lowest to highest.
+    ("a or b and c", "(or a (and b c))"),
+    ("not a and b", "(and (not a) b)"),
+    ("not a == b", "(not (== a b))"),
+    ("a == b | c", "(== a (| b c))"),
+    ("a | b ^ c", "(| a (^ b c))"),
+    ("a ^ b & c", "(^ a (& b c))"),
+    ("a & b << c", "(& a (<< b c))"),
+    ("a << b + c", "(<< a (+ b c))"),
+    ("a + b * c", "(+ a (* b c))"),
+    ("a * -b", "(* a (- b))"),
+    ("-a ** b", "(- (** a b))"),
+    ("a ** b.c", "(** a (. b c))"),
+    ("0..n - 1", "(.. 0 (- n 1))"),
+    ("a..b or c", "(.. a (or b c))"),
+    // Rules where levels interact.
+    ("a & 1 == 0", "(== (& a 1) 0)"),
+    ("x ** -y", "(** x (- y))"),
+    ("*p.x", "(* (. p x))"),
+    ("(*p).x", "(. (* p) x)"),
+    ("-f(x)", "(- (call f x))"),
+    // Prefix operators nest.
+    ("- - x", "(- (- x))"),
+    ("not not p", "(not (not p))"),
+    ("&*p", "(& (* p))"),
+    ("&mut x", "(&mut x)"),
+    ("**p", "(* (* p))"),
+    ("~x", "(~ x)"),
+    // Postfix operators apply left to right.
+    ("a.b[i](x)", "(call (index (. a b) i) x)"),
+    ("f()(1, 2,)", "(call (call f) 1 2)"),
+    // Parentheses override.
+    ("(a + b) * c", "(* (+ a b) c)"),
+    ("(a < b) == c", "(== (< a b) c)"),
+];
+
+const PRIMARY: &[(&str, &str)] = &[
+    ("42", "42"),
+    ("1.5", "1.5"),
+    (r#""hi\n""#, r#""hi\n""#),
+    ("true", "true"),
+    ("false", "false"),
+    ("@copper", "@copper"),
+    ("()", "()"),
+    ("x", "x"),
+    ("State::Idle", "State::Idle"),
+    ("Position { x: 1, y: 2 }", "(struct Position (x 1) (y 2))"),
+    ("Position { x: 1, }", "(struct Position (x 1))"),
+    ("Empty {}", "(struct Empty)"),
+    ("{ 1 }", "(block (tail 1))"),
+    ("{ f(); 1 }", "(block (expr (call f)) (tail 1))"),
+    ("{ f(); }", "(block (expr (call f)))"),
+    ("{}", "(block)"),
+    ("[1, 2, 3]", "(array 1 2 3)"),
+    ("[x,]", "(array x)"),
+    ("[@copper, @lead]", "(array @copper @lead)"),
+    ("[0; 4]", "(array-repeat 0 4)"),
+    ("[a + 1; 2][0]", "(index (array-repeat (+ a 1) 2) 0)"),
+    ("[[0; 2]; 3]", "(array-repeat (array-repeat 0 2) 3)"),
+    ("[P { x: 1 }]", "(array (struct P (x 1)))"),
+    // Block-like expressions.
+    (
+        "if x < 0 then { 0 } else if x > 1 then { 1 } else { x }",
+        "(if (< x 0) (block (tail 0)) (if (> x 1) (block (tail 1)) (block (tail x))))",
+    ),
+    ("if c then { f(); }", "(if c (block (expr (call f))))"),
+    (
+        "if P { x: 1 }.x == 1 then { }",
+        "(if (== (. (struct P (x 1)) x) 1) (block))",
+    ),
+    ("while c do { f(); }", "(while c (block (expr (call f))))"),
+    (
+        "repeat { f(); } until c",
+        "(repeat (block (expr (call f))) c)",
+    ),
+    ("for i in 0..n do { }", "(for i (.. 0 n) (block))"),
+    (
+        r#"match state {
+            0 => idle(),
+            -1 => back(),
+            "s" => s(),
+            true => t(),
+            @copper => c(),
+            State::Idle => { a(); }
+            _ => stopped()
+        }"#,
+        r#"(match state (0 (call idle)) (-1 (call back)) ("s" (call s)) (true (call t)) (@copper (call c)) (State::Idle (block (expr (call a)))) (_ (call stopped)))"#,
+    ),
+    ("match x { _ => 1, }", "(match x (_ 1))"),
+    ("match x { }", "(match x)"),
+    // A match scrutinee is not a struct literal, but may hold one.
+    ("match state { _ => 1 }", "(match state (_ 1))"),
+    (
+        "match (P { x: 1 }) { _ => 1 }",
+        "(match (struct P (x 1)) (_ 1))",
+    ),
+    (
+        "match f(P { x: 1 }) { _ => 1 }",
+        "(match (call f (struct P (x 1))) (_ 1))",
+    ),
+];
+
+#[test]
+fn expressions() {
+    assert_each(PRECEDENCE, |(source, tree)| expr(source) == tree);
+    assert_each(PRIMARY, |(source, tree)| expr(source) == tree);
+}
+
+const EXPRESSION_ERRORS: &[(&str, &str)] = &[
+    ("a < b < c", "cannot be chained"),
+    ("a == b != c", "cannot be chained"),
+    ("a..b..c", "cannot be chained"),
+    ("a +", "expected an expression"),
+    ("(a", "expected ')'"),
+    ("f(a b)", "expected ')'"),
+    ("[]", "at least one element"),
+    ("[0; 0]", "at least 1"),
+    ("[0; 1.5]", "whole number"),
+    ("[0; n]", "expected 'number' for the array length"),
+    ("[1, 2", "expected ']'"),
+    ("[1 2]", "expected ']'"),
+    ("match x { a => 1 }", "'a' is not a pattern"),
+    ("match x { 1 => a 2 => b }", "expected ','"),
+    ("match x { - y => 1 }", "expected a number"),
+    ("match x { (1) => 1 }", "expected a pattern"),
+];
+
+#[test]
+fn expression_errors() {
+    assert_rejected(EXPRESSION_ERRORS, parse_expr);
+}
+
+// Statements and semicolons (GRAMMAR.md §2, §5).
+
+const STATEMENTS: &[(&str, &str)] = &[
+    ("let x = 1;", "(let x = 1)"),
+    ("let mut x: number = 1;", "(let mut x : number = 1)"),
+    ("let x: bool;", "(let x : bool)"),
+    ("let v: Array<number, 4>;", "(let v : Array<number, 4>)"),
+    (
+        "let v: Array<Array<number, 2>, 3>;",
+        "(let v : Array<Array<number, 2>, 3>)",
+    ),
+    (
+        "let v: Array<Array<number, 2>>;",
+        "(let v : Array<Array<number, 2>>)",
+    ),
+    (
+        "let v: Array<number, 4>= x;",
+        "(let v : Array<number, 4> = x)",
+    ),
+    ("let r: &mut &number;", "(let r : &mut &number)"),
+    ("let u: ();", "(let u : ())"),
+    (
+        "let mut v: Array<number, 4> = [0; 4];",
+        "(let mut v : Array<number, 4> = (array-repeat 0 4))",
+    ),
+    ("[1, 2][0];", "(expr (index (array 1 2) 0))"),
+    (
+        "match [1][0] { _ => 1 }",
+        "(expr (match (index (array 1) 0) (_ 1)))",
+    ),
+    ("x = 1;", "(= x 1)"),
+    ("*p = *p + 1;", "(= (* p) (+ (* p) 1))"),
+    ("p.x += 1;", "(+= (. p x) 1)"),
+    ("a[i] -= 1;", "(-= (index a i) 1)"),
+    ("x *= 2; x /= 2; x %= 2;", "(*= x 2)\n(/= x 2)\n(%= x 2)"),
+    ("f();", "(expr (call f))"),
+    ("repeat { } until c;", "(expr (repeat (block) c))"),
+    (";;", ""),
+    (
+        "func f() { while c do { break; continue; } return; }",
+        "(func f () () (block (expr (while c (block (break) (continue)))) (return)))",
+    ),
+    (
+        "func f() -> number { return 1; }",
+        "(func f () number (block (return 1)))",
+    ),
+    // Block-like statements need no semicolon.
+    (
+        "if c then { } while c do { } for i in 0..1 do { } match x { _ => 1 } { } f();",
+        "(expr (if c (block)))\n(expr (while c (block)))\n(expr (for i (.. 0 1) (block)))\n(expr (match x (_ 1)))\n(expr (block))\n(expr (call f))",
+    ),
+    // They end at their brace: this isn't a subtraction.
+    (
+        "func f() -> number { if c then { } - 1 }",
+        "(func f () number (block (expr (if c (block))) (tail (- 1))))",
+    ),
+    (
+        "func f() -> number { if c then { 1 } else { 2 } }",
+        "(func f () number (block (tail (if c (block (tail 1)) (block (tail 2))))))",
+    ),
+    // With a semicolon, one isn't the tail.
+    (
+        "func f() { if c then { }; }",
+        "(func f () () (block (expr (if c (block)))))",
+    ),
+    (
+        "let x = (if c then { 1 } else { 2 }) + 1;",
+        "(let x = (+ (if c (block (tail 1)) (block (tail 2))) 1))",
+    ),
+    // Declarations (GRAMMAR.md §4).
+    (
+        "func add(a: number, b: number,) -> number { a + b }",
+        "(func add ((a number) (b number)) number (block (tail (+ a b))))",
+    ),
+    (
+        "public func get() -> number { 42 }",
+        "(public func get () number (block (tail 42)))",
+    ),
+    (
+        "inline func id(x: number) -> number { x }",
+        "(inline func id ((x number)) number (block (tail x)))",
+    ),
+    (
+        "public inline func both() { }",
+        "(public inline func both () () (block))",
+    ),
+    (
+        "func inspect(value: &number) { print(*value) }",
+        "(func inspect ((value &number)) () (block (tail (call print (* value)))))",
+    ),
+    (
+        "struct Position { x: number, y: number, }",
+        "(struct Position (x number) (y number))",
+    ),
+    ("public struct Empty {}", "(public struct Empty)"),
+    (
+        "enum State { Idle, Running, Finished }",
+        "(enum State Idle Running Finished)",
+    ),
+    ("public enum Never {}", "(public enum Never)"),
+];
+
+#[test]
+fn statements_and_declarations() {
+    assert_each(STATEMENTS, |(source, tree)| program(source) == tree);
+}
+
+const STATEMENT_ERRORS: &[(&str, &str)] = &[
+    ("let x = 1", "expected ';'"),
+    ("x = 1", "expected ';'"),
+    ("f()", "expected ';'"),
+    ("repeat { } until c", "expected ';'"),
+    ("func f() { let x = 1 }", "expected ';'"),
+    ("func f() { return 1 }", "expected ';'"),
+    ("func f() { break }", "expected ';'"),
+    ("func f() { a b }", "expected ';'"),
+    ("let x;", "needs a type annotation or a value"),
+    ("1 = x;", "invalid assignment target"),
+    ("f() = x;", "invalid assignment target"),
+    ("a = b = c;", "expected ';'"),
+    ("func f() { 1", "or '}' to end the block, found end of file"),
+    (
+        "func f() { if c then { }",
+        "expected '}' to close the block",
+    ),
+    ("}", "expected an expression"),
+    (
+        "inline public func f() { }",
+        "expected 'func' after 'inline'",
+    ),
+    ("public let x = 1;", "expected 'func', 'struct' or 'enum'"),
+    ("inline struct S { }", "expected 'func' after 'inline'"),
+    ("func f(x) { }", "expected ':'"),
+    ("func f() -> { }", "expected an identifier for a type"),
+    ("struct S { x }", "expected ':'"),
+    ("enum E { A: number }", "expected '}'"),
+    ("type S { x: number }", "expected ';'"),
+    ("let v: Array<number, 1.5>;", "whole numbers"),
+    ("let v: Array<number;", "expected '>'"),
+];
+
+#[test]
+fn statement_and_declaration_errors() {
+    assert_rejected(STATEMENT_ERRORS, parse);
+}
+
+#[test]
+fn top_level_order_is_preserved() {
+    let tree = parse("let a = 1; func f() { } let b = 2;").unwrap();
+    let items: Vec<bool> = tree
+        .body
+        .iter()
+        .map(|node| matches!(node, TopLevel::Item(_)))
+        .collect();
+    assert_eq!(items, [false, true, false]);
+}
+
+#[test]
+fn spans_cover_nodes() {
+    let source = "let total = a + b * c;";
+    let tree = parse(source).unwrap();
+    let stmt = tree.statements().next().unwrap();
+    assert_eq!(&source[stmt.span.start..stmt.span.end], source);
+    let StmtKind::Let(l) = &stmt.kind else {
+        panic!("a let");
+    };
+    let value = l.value.as_ref().unwrap();
+    assert_eq!(&source[value.span.start..value.span.end], "a + b * c");
+    let ExprKind::Binary { right, .. } = &value.kind else {
+        panic!("a sum");
+    };
+    assert_eq!(&source[right.span.start..right.span.end], "b * c");
+    let error = parse("let x = 1;\nlet y = ;").unwrap_err();
+    assert_eq!((error.span.line, error.span.column), (2, 9));
+}
+
+// The nesting limit (GRAMMAR.md D16).
+
+/// A way the grammar nests, by the deepest level.
+type Nesting = fn(usize) -> String;
+
+fn around(open: &str, inner: &str, close: &str, levels: usize) -> String {
+    format!("{}{inner}{}", open.repeat(levels), close.repeat(levels))
+}
+
+/// Sources whose deepest level, `k`, starts at the only `z` (or `Z` in a
+/// type).
+const NESTINGS: &[(&str, Nesting)] = &[
+    ("parentheses", |k| around("(", "z", ")", k - 1) + ";"),
+    ("call arguments", |k| around("f(", "z", ")", k - 1) + ";"),
+    ("indices", |k| around("a[", "z", "]", k - 1) + ";"),
+    ("array elements", |k| around("[", "z", "]", k - 1) + ";"),
+    ("array repeats", |k| around("[", "z", "; 2]", k - 1) + ";"),
+    ("struct fields", |k| {
+        around("S { a: ", "z", " }", k - 1) + ";"
+    }),
+    ("blocks in expressions", |k| {
+        // The value is level 1; each `-{ … }` adds the operand, the block and
+        // the block's tail. (A tail starting with `{` would be a block-like
+        // statement.)
+        let inner = around("(", "z", ")", (k - 1) % 3);
+        format!("y = {};", around("-{ ", &inner, " }", (k - 1) / 3))
+    }),
+    ("statement blocks", |k| around("{ ", "z", " }", k - 1)),
+    ("if conditions", |k| around("if ", "z", " then {}", k)),
+    ("if bodies", |k| around("if c then { ", "z", " }", k - 1)),
+    ("else if", |k| "if c then {} else ".repeat(k - 1) + "{ z }"),
+    ("while conditions", |k| around("while ", "z", " do {}", k)),
+    ("for iterables", |k| around("for i in ", "z", " do {}", k)),
+    ("repeat conditions", |k| {
+        "repeat {} until ".repeat(k - 2) + "(z);"
+    }),
+    ("match scrutinees", |k| around("match ", "z", " {}", k)),
+    ("match arms", |k| {
+        around("match x { _ => ", "(z)", " }", k - 1)
+    }),
+    ("ubind targets", |k| around("ubind ", "z", " as u {}", k)),
+    ("return values", |k| {
+        format!("return {};", around("(", "z", ")", k - 1))
+    }),
+    ("assigned values", |k| {
+        format!("a = {}z;", "-".repeat(k - 1))
+    }),
+    ("negation", |k| "-".repeat(k - 1) + "z;"),
+    ("borrows", |k| "&mut ".repeat(k - 1) + "z;"),
+    ("double dereference", |k| {
+        // The statement's expression is level 1; `**` adds two, `*` one.
+        "*".repeat((k - 1) % 2) + &"**".repeat((k - 1) / 2) + "z;"
+    }),
+    ("not", |k| "not ".repeat(k - 1) + "z;"),
+    ("not after and", |k| {
+        format!("a and {}z;", "not ".repeat(k - 1))
+    }),
+    ("power", |k| "a ** ".repeat(k - 1) + "z;"),
+    ("reference types", |k| {
+        format!("let a: {}Z = 1;", "&".repeat(k - 1))
+    }),
+    ("type arguments", |k| {
+        format!("let a: {};", around("A<", "Z", ">", k - 1))
+    }),
+    ("parameter types", |k| {
+        format!("func f(a: {}Z) {{}}", "&mut ".repeat(k - 1))
+    }),
+    ("mixed", |k| {
+        // The condition is level 1; each step adds an argument, an element, a
+        // field, an operand and a parenthesized expression.
+        let inner = around("(", "z", ")", (k - 1) % 5);
+        let steps = around("f([S { a: -(", &inner, ")}])", (k - 1) / 5);
+        format!("if {steps} then {{}}")
+    }),
+];
+
+fn parse_error(source: &str) -> Diagnostic {
+    parse(source).expect_err("too deep")
+}
+
+#[test]
+fn the_nesting_limit_is_exact() {
+    for (name, make) in NESTINGS {
+        if let Err(e) = parse(&make(MAX_EXPRESSION_DEPTH)) {
+            panic!("{name}: {e}");
+        }
+        let source = make(MAX_EXPRESSION_DEPTH + 1);
+        let error = parse_error(&source);
+        assert!(
+            error.message.contains("the limit is 128 levels"),
+            "{name}: {error}"
+        );
+        // It is reported at the level past it.
+        let leaf = source.find('Z').or_else(|| source.find('z'));
+        assert_eq!(Some(error.span.start), leaf, "{name}");
+    }
+}
+
+#[test]
+fn the_nesting_limit_counts_nesting_not_length() {
+    let ok = |source: &str| {
+        let parsed: Result<Program, _> = parse(source);
+        assert!(parsed.is_ok(), "{:.60}…: {}", source, parsed.unwrap_err());
+    };
+    // Each statement starts again from level 0.
+    ok(&(around("(", "z", ")", 127) + ";").repeat(3));
+    for joined in [
+        vec!["not a"; 300].join(" and "),
+        vec!["-a"; 300].join(" + "),
+        vec!["a ** b"; 300].join(" + "),
+        [&*around("(", "a", ")", 120); 5].join(", "),
+    ] {
+        ok(&format!("f({joined});"));
+    }
+    // Left-associative chains and precedence levels are not nesting.
+    ok(&format!("y = {};", vec!["a"; 2000].join(" + ")));
+    ok("y = a .. b or c and d == e | f ^ g & h << i + j * k ** l;");
+    ok(&format!(
+        "if c then {{}} {}else {{}}",
+        "else if c then {} ".repeat(126)
+    ));
+}
+
+#[test]
+fn the_nesting_limit_holds_on_huge_input() {
+    let error = parse_error(&format!("y = {};", around("(", "1", ")", 100_000)));
+    // The value is level 1, so level 129 starts after the 128th `(`.
+    assert_eq!(error.span.start, "y = ".len() + MAX_EXPRESSION_DEPTH);
+}
