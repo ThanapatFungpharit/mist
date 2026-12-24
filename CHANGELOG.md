@@ -4,6 +4,10 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
+The compiler is now written in Rust, has a language server, and generates programs that run fewer instructions. Four changes below are marked **Breaking**.
+
 ### Added
 
 - `unsafe { … }` blocks, in which array indices aren't checked at run time (GRAMMAR.md D18, SEMANTICS.md S20). **Breaking:** `unsafe` is now a keyword.
@@ -12,12 +16,13 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - Copies of a value into a temporary are read through past jumps, not only along a straight run of lines, and a `select` whose two ways give the same value is a `set` (CODEGEN.md G10, G17).
 - Arrays that share a content category are placed one after another, the one used most first, where its index needs no arithmetic; the others find theirs with one `read` of a constant string. They fit when their sizes add up to the category's (STORAGE.md §5.3).
 - The game's other built-in variables: `@mapw`, `@maph`, `@waveNumber`, `@waveTime`, `@blockCount`, `@unitCount`, `@itemCount`, `@liquidCount`, and the math constants `@pi`, `@e`, `@degToRad` and `@radToDeg` (SEMANTICS.md S4).
+- `mist lsp`, a language server: errors as you type, hover, go to definition, references, renaming, an outline, completion and signature help (LSP.md).
 - `mist lsp` describes names on hover, in completion and in signature help: your own by the `//` comment at their declaration, built-in ones by a sentence or two. Completion puts the likeliest names first, and block keywords bring their construct (LSP.md L5, L7).
 - `mist lsp` gives inlay hints, the types of `let` and `for` variables and the names of parameters, and semantic tokens, which colour names by what the checker resolved (LSP.md L8, L9).
 
 ### Changed
 
-- `mist` is one native binary with nothing else to install, and compiles 17 to 57 times faster: `examples/08_primes.mist` takes 0.4 seconds, from 10. Install it with `cargo install --path crates/mist-cli`; `mist lsp` is always included.
+- `mist` is one native binary with nothing else to install, and compiles faster: `examples/08_primes.mist` takes 1.7 seconds, from 10. Install it with `cargo install --path crates/mist-cli`; `mist lsp` is always included.
 - **Breaking:** built-ins whose names misled or didn't follow one style are renamed; an old name is an error that gives the new one (MINDUSTRY.md W8, SEMANTICS.md S13, S18).
   - Functions: `getlink` → `get_link`, `draw_line_rect` → `draw_rect_outline`, `idiv` → `div_floor`, `len` → `hypot`.
   - `Building`: `printflush` → `print_flush`, `drawflush` → `draw_flush`, `enable` → `set_enabled`, `shoot` → `aim`, `shoot_at` → `aim_unit`.
@@ -25,9 +30,18 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
   - Enums: `Target` → `UnitFilter`, `Group` → `BlockGroup`. `radar`'s `Sort` and order are one `Pick`: `Sort::Distance, 1` → `Pick::Nearest`. The order can no longer be computed at run time (MINDUSTRY.md W4).
 - **Breaking:** `u.locate(group, enemy)` is renamed `u.locate_building` and returns a `Spot` (`found`, `x`, `y`, `building`) instead of a `Building`, so it finds buildings at any distance. `building` is the building itself, or `null` for another team's that is far from the unit (MINDUSTRY.md §2.2).
 - The estimate of how often lines run, which chooses among programs, guesses what values are likely to be: it is off by a factor of 2.4 on average, from 8.5. Most programs run as many instructions as before; `examples/08_primes.mist` runs 3.5% fewer (CODEGEN.md G11).
+- Loops run fewer instructions: one test serves several laps of a counted loop, loops that shift their values copy nothing, and loops on constants run while compiling (OPTIMIZE.md O19, O21, O24).
+- Branches and operations that ranges and remainders settle are folded, and values are computed only on the paths that use them (OPTIMIZE.md O22, O23).
+- The blocks of a loop can be laid out together, more prints merge into one template, and operations made already are reused (CODEGEN.md G4, G10).
+- Declarations of keyed names go after the program, where they cost nothing; `--declare-first` puts them first, as before (CODEGEN.md G7).
+
+### Removed
+
+- **Breaking:** the Python package. Uninstall it before you install the new `mist`.
 
 ### Fixed
 
+- Arithmetic, `sensor(@team)`, `get_block`, `locate` and a `match` on content give what the game gives in cases where they didn't, such as objects read as numbers and results without a unit (OPTIMIZE.md O9, O10, MINDUSTRY.md W3, §5.4, CODEGEN.md G4).
 - Two functions on the same helper processor could run in the wrong order: the second was called before the first one's result was read, and the results were mixed up (CALLS.md C7).
 - A store could be dropped as already overwritten when the later one wrote another element: an index passed on by a copy kept its old name, and a loop stepping by a fraction was taken to fill the whole array (OPTIMIZE.md).
 - `@this.print_flush()` crashed the compiler.
@@ -63,4 +77,6 @@ The first release: a compiler from Mist to Mindustry Logic (MLOG), targeting bui
 - Constant strings read with `read`, dispatch with `read @counter`, and control characters surviving the logic editor (STORAGE.md §8.8).
 - `read` and `write` reach another processor's variables by name (MINDUSTRY.md §5.2).
 
+[Unreleased]: https://github.com/ThanapatFungpharit/mist/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ThanapatFungpharit/mist/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ThanapatFungpharit/mist/releases/tag/v0.1.0
