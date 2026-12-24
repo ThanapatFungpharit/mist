@@ -243,6 +243,8 @@ The constants are fixed, not fitted to a benchmark. `mist-bench estimate` measur
 
 What is left are tests on what arrays hold and on the world, which no static estimate knows.
 
+On the programs as OPTIMIZE.md O21 to O24 leave them, which have fewer loops that are easy to tell, the four are 2.34, 0.187, +0.67 and 0.167.
+
 **A better estimate hardly makes faster programs.** Of the 162, 11 run fewer instructions than with the estimate on shape alone (`two-sum` 5.7% fewer, `08_primes` 3.5%) and 12 more (`roman-numerals` 10.6%, `priority-queue` 6.7%); without `lcm-range` the mean changes by less than 0.1%. `lcm-range` runs 384 instructions where it ran 75, because its copied lines no longer happen to fold to constants all the way, and in a `while true` 95% fewer than before. This agrees with an earlier trial, in which an oracle with each loop's real trips made no program faster. The estimate also has to be right for programs that aren't kept: one wrong about the jump tables of STORAGE.md §5.9 chooses the wrong program, though it is right about the one chosen.
 
 ## 7. Size and the instruction limit

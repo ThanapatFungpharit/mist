@@ -292,6 +292,8 @@ The compiler computes each character with the folder's arithmetic (O4), and only
 - **Values that cycle.** Where a loop isn't counted, its header's parameters are followed with constants for up to 16 laps (`unroll::cycle`): in `sign = -sign`, `up = not up` or `phase = (phase + 1) % 3` they come back, and the body is repeated that many times, each copy knowing them. O19's limits hold, with 200 IR instructions in place of 64.
 - Innermost loops only, the ones estimated to run the most first. The copies take lines that jump tables (STORAGE.md M10) or tail duplication (CODEGEN.md G10) might use better, so each speed level is compiled with and without them (DECISIONS.md V8).
 
+**Decision O24: a loop on constants alone is run while compiling** (`opt::evaluate`). Where every branch a loop takes is decided by constants, from the one edge into it to the edge it leaves by, it is replaced by a jump along that edge, with the last value of each of its values. Its laps may depend on one another in any way: a greatest common divisor, the steps of a Collatz sequence, a loop in a loop. It only computes: a load, a store, a call, a check or an operation of the world, other than a `pure` one, keeps it, as does a value that isn't constant and is used after it. A loop that takes more than 100,000 IR instructions stays. Outer loops are tried before inner ones, after the passes of §1 and again after each time they run.
+
 ## 9. Decisions to review
 
 | #   | Topic                    | Proposal                                                                         |
@@ -318,3 +320,4 @@ The compiler computes each character with the folder's arithmetic (O4), and only
 | O21 | Counted loops            | Repeat the body 2 to 16 times behind one test, the loop itself doing the laps left over; also loops whose values come back after some laps |
 | O22 | Settled by ranges        | Fold branches, comparisons and operations that ranges or remainders decide; counters are taken to stay within 2⁵² |
 | O23 | Sinking                  | Compute a pure value only on the paths that use it, where that runs less often; in up to 6 places within the budget |
+| O24 | Constant loops           | Run a loop that computes on constants alone while compiling, up to 100,000 instructions |

@@ -154,6 +154,73 @@ pub(super) fn lap(f: &Function, l: &Loop, state: &[Option<Operand>]) -> Lap {
         settled,
     }
 }
+
+/// How a loop that runs on constants ends.
+pub(super) struct Ended {
+    /// The edge it leaves by.
+    pub exit: Edge,
+    /// The last value of each of its values that is constant.
+    pub values: Substitution,
+}
+
+/// Runs `l` from `entry`, the edge into it, for at most `steps` instructions:
+/// `None` when it takes more, does something, or a branch isn't settled.
+pub(super) fn run_loop(f: &Function, l: &Loop, entry: &Edge, steps: usize) -> Option<Ended> {
+    let mut found = Propagation {
+        f,
+        within: None,
+        passed: Vec::new(),
+        values: vec![Varying; f.value_count()],
+        is_reached: Vec::new(),
+        is_taken: Vec::new(),
+    };
+    let mut edge = entry;
+    let mut left = steps;
+    while l.contains(edge.target) {
+        let block = &f[edge.target];
+        left = left.checked_sub(block.instrs.len() + 1)?;
+        // All at once: an argument may be another of the block's parameters.
+        let args: Vec<Lattice> = edge.args.iter().map(|a| found.get(*a)).collect();
+        for (p, x) in block.params.iter().zip(args) {
+            found.values[p.index()] = x;
+        }
+        for i in &block.instrs {
+            let only_computes = matches!(
+                i,
+                Instr::Op { .. }
+                    | Instr::Copy { .. }
+                    | Instr::TextRead { .. }
+                    | Instr::Mindustry {
+                        effect: Effect::Pure,
+                        ..
+                    }
+            );
+            if !only_computes {
+                return None;
+            }
+            for d in i.defs() {
+                found.values[d.index()] = found.result(i, f[d].ty);
+            }
+        }
+        let live = found.live_edges(&block.terminator);
+        let mut taken = (block.terminator.edges().zip(live)).filter(|(_, is_live)| *is_live);
+        edge = taken.next()?.0;
+        if taken.next().is_some() {
+            return None;
+        }
+    }
+    let values = (found.values.iter().enumerate())
+        .filter_map(|(v, x)| match x {
+            Constant(c) => Some((ValueId::from(v), *c)),
+            Unknown | Varying => None,
+        })
+        .collect();
+    Some(Ended {
+        exit: edge.clone(),
+        values,
+    })
+}
+
 impl Propagation<'_> {
     fn run(&mut self) {
         let f = self.f;

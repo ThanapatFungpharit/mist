@@ -58,7 +58,8 @@ fn loops() -> Vec<(&'static str, String, Option<&'static str>)> {
         _ => 4,
     };
     let counted = |i: i64| (0..500).filter(|k| k * k % 5 == i).sum::<i64>();
-    // Most mix a value into the sum this way.
+    // Most mix a value into the sum this way. It starts from a 0 that isn't known
+    // while compiling, or the loop would run then (OPTIMIZE.md O24).
     let mixed = |n: i64, value: &dyn Fn(i64) -> f64| sum(n, |s, k| s * 3.0 % 997.0 + value(k));
     let at = |k: i64, size: i64| usize::try_from(k % size).unwrap();
     vec![

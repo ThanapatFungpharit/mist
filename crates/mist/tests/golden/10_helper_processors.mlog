@@ -1,6 +1,6 @@
-82 of 1000 instructions
+17 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     82     945.8  (entry)
+     17      17.0  (entry)
   inlined digit_sum_total: 1 call site(s), 12 IR instructions
   inlined gcd_sum: 1 call site(s), 9 IR instructions
   runs on a logic processor
@@ -22,81 +22,16 @@ write 1 processor2 "mistcall"
 write 1 processor1 "mista0"
 write 40 processor1 "mista1"
 write 1 processor1 "mistcall"
-set _v0 1
-set _v1 0
-set _v2 120
-op mod _v3 _v0 120
-jump 63 notEqual _v3 0
-op add _v1 _v1 120
-op add _v0 _v0 1
-jump 8 lessThan _v0 120
-set _v2 1988
 read _t0 processor2 "mistcall"
-jump 29 greaterThan _t0 0
+jump 6 greaterThan _t0 0
 read _v0 processor2 "mistr0"
 print "{0}\nCollatz steps 1..40: "
 format _v0
 read _t0 processor1 "mistcall"
-jump 34 greaterThan _t0 0
+jump 11 greaterThan _t0 0
 read _v0 processor1 "mistr0"
-print "{0}\ngcd sum: {0}\nDigit sums: {0}"
+print "{0}\ngcd sum: 780\nDigit sums: 1988"
 format _v0
-format _v1
-format 1988
-printflush message1
-end
-read _t0 processor2 "mistcall"
-jump 29 greaterThan _t0 0
-read _v0 processor2 "mistr0"
-print "{0}\nCollatz steps 1..40: "
-format _v0
-read _t0 processor1 "mistcall"
-jump 34 greaterThan _t0 0
-read _v0 processor1 "mistr0"
-print "{0}\ngcd sum: {0}\nDigit sums: {0}"
-format _v0
-format _v1
-format _v2
-printflush message1
-end
-op mod _v3 _v3 _v2
-jump 63 notEqual _v3 0
-op add _v1 _v1 _v2
-op add _v0 _v0 1
-jump 8 lessThan _v0 120
-set _v2 1988
-read _t0 processor2 "mistcall"
-jump 29 greaterThan _t0 0
-read _v0 processor2 "mistr0"
-print "{0}\nCollatz steps 1..40: "
-format _v0
-read _t0 processor1 "mistcall"
-jump 34 greaterThan _t0 0
-read _v0 processor1 "mistr0"
-print "{0}\ngcd sum: {0}\nDigit sums: {0}"
-format _v0
-format _v1
-format 1988
-printflush message1
-end
-op mod _v2 _v2 _v3
-jump 43 notEqual _v2 0
-op add _v1 _v1 _v3
-op add _v0 _v0 1
-jump 8 lessThan _v0 120
-set _v2 1988
-read _t0 processor2 "mistcall"
-jump 29 greaterThan _t0 0
-read _v0 processor2 "mistr0"
-print "{0}\nCollatz steps 1..40: "
-format _v0
-read _t0 processor1 "mistcall"
-jump 34 greaterThan _t0 0
-read _v0 processor1 "mistr0"
-print "{0}\ngcd sum: {0}\nDigit sums: {0}"
-format _v0
-format _v1
-format 1988
 printflush message1
 
 # processor1: a logic processor
