@@ -495,15 +495,15 @@ fn first_loop(ran: &Ran) -> (usize, Vec<&str>) {
     found.expect("a loop")
 }
 
-/// The return address and `k = m` are set once, before the loop; only `x = i`
-/// changes from one pass to the next (G14).
+/// The return address is set once, before the loop, and `m` is computed in `k`
+/// itself (G10); only `x = i` changes from one pass to the next (G14).
 #[test]
 fn invariant_call_frame_setup_moves_out_of_the_loop() {
     let ran = called_in_a_loop("s += f(m, i);");
     let (start, body) = first_loop(&ran);
     assert!(!body.iter().any(|x| x.starts_with("set _ret")));
-    let before = &ran.lines()[start - 2..start];
-    assert!(like(before[0], "set _v# _v1") && like(before[1], "set _ret# #"));
+    assert!(ran.lines()[..start].iter().any(|x| like(x, "set _ret# #")));
+    assert_eq!(body.iter().filter(|x| x.starts_with("set")).count(), 1);
     assert_eq!(ran.printed(), "0120120120121800012");
     // Once for the loop, once for each call after it.
     assert_eq!(ran.executed("set _ret1"), 3);
