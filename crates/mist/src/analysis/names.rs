@@ -17,7 +17,8 @@
 use indexmap::IndexMap;
 
 use super::calls::CallGraph;
-use super::dominators::{Dominators, loops};
+use super::dominators::Dominators;
+use super::frequency::BlockFrequencies;
 use super::liveness::{Liveness, is_named};
 use crate::bits::BitSet;
 use crate::intern::Name;
@@ -25,7 +26,8 @@ use crate::ir::*;
 use crate::semantics::catalog;
 
 /// Copies on edges between values: the other value, and what sharing a slot
-/// with it saves, ten times more for each loop the edge is in.
+/// with it saves: how often the edge is estimated to be taken (CODEGEN.md G11), in
+/// millionths, which add up exactly.
 type Copies = Vec<Vec<(ValueId, u64)>>;
 
 struct Coloring<'a> {
@@ -56,12 +58,7 @@ fn lowest(taken: &BitSet) -> usize {
 
 impl<'a> Coloring<'a> {
     fn new(f: &'a Function, dom: &Dominators) -> Coloring<'a> {
-        let mut depth = vec![0; f.block_count()];
-        for l in loops(f, dom) {
-            for b in l.blocks() {
-                depth[b.index()] += 1;
-            }
-        }
+        let frequencies = BlockFrequencies::new(f);
         let count = f.value_count();
         let mut coloring = Coloring {
             f,
@@ -71,9 +68,10 @@ impl<'a> Coloring<'a> {
             siblings: vec![Vec::new(); count],
         };
         for b in &dom.rpo {
-            for e in f[*b].terminator.edges() {
-                let inside: u32 = depth[b.index()].min(depth[e.target.index()]);
-                let weight = 10_u64.saturating_pow(inside);
+            let runs = frequencies.runs[b.index()];
+            let sides = frequencies.sides[b.index()];
+            for (e, chance) in f[*b].terminator.edges().zip(sides) {
+                let weight = (runs * chance * 1e6).round() as u64;
                 let params = &f[e.target].params;
                 for (p, a) in params.iter().zip(&e.args) {
                     let Some(a) = a.value() else {
