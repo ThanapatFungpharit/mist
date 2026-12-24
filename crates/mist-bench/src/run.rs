@@ -27,8 +27,7 @@ pub fn compiled(arguments: &Run) -> Done {
         fs::write(path, text)?;
     }
     let options = check::options(&compiled.program, &compiled.output);
-    show(text, options, &arguments.limits);
-    Ok(())
+    show(text, options, &arguments.limits)
 }
 
 /// An MLOG file, run.
@@ -38,8 +37,7 @@ pub fn emulated(arguments: &Emulate) -> Done {
         keeps_object: true,
         ..emulator::Options::default()
     };
-    show(&read(&arguments.file)?, options, &arguments.limits);
-    Ok(())
+    show(&read(&arguments.file)?, options, &arguments.limits)
 }
 
 fn read(path: &Path) -> Result<String, String> {
@@ -47,7 +45,7 @@ fn read(path: &Path) -> Result<String, String> {
 }
 
 /// Runs `text` once and prints what it did.
-fn show(text: &str, mut options: emulator::Options, limits: &Limits) {
+fn show(text: &str, mut options: emulator::Options, limits: &Limits) -> Done {
     let given = limits.builtins.iter();
     options
         .builtins
@@ -62,6 +60,12 @@ fn show(text: &str, mut options: emulator::Options, limits: &Limits) {
         "printed": outcome.printed.concat(),
     });
     println!("{result}");
+    if let Some(path) = &limits.counts {
+        let lines = text.lines().zip(&emulator.counts).enumerate();
+        let counted = lines.map(|(n, (line, count))| format!("{count:>8} {n:>4}  {line}\n"));
+        fs::write(path, counted.collect::<String>())?;
+    }
+    Ok(())
 }
 
 pub fn ending(ending: Ending) -> &'static str {
