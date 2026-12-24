@@ -1,50 +1,219 @@
-45 of 1000 instructions
+214 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     42   14001.0  (entry)
-      3            (declarations)
+    210   12401.0  (entry)
+      4            (declarations)
   array order in a string: 8 constants
-jump 3 notEqual _decl 0
+jump 4 notEqual _decl 0
 jump 1 notEqual @blockCount 262
+set _s0 "\u0000\u0001\u0003\u0006\u0009\u0007\u0002\u000a"
 set _decl 1
 set _v0 0
 set _v1 0
-read _v2 "\u0000\u0001\u0003\u0006\u0009\u0007\u0002\u000a" 0
-read @counter ")$\u000b\u001f\u000b\u000b\u001a\u0010\u000b\u0015\u000b" _v2
+read _v2 _s0 0
+read @counter "0*\u000c$\u000c\u000c\u001e\u0012\u000c\u0018\u000c" _v2
 op mul _v2 _v0 3
 op mod _v2 _v2 8
-read _v2 "\u0000\u0001\u0003\u0006\u0009\u0007\u0002\u000a" _v2
-read @counter ")$\u000b\u001f\u000b\u000b\u001a\u0010\u000b\u0015\u000b" _v2
+read _v2 _s0 _v2
+read @counter "0*\u000c$\u000c\u000c\u001e\u0012\u000c\u0018\u000c" _v2
 op sub _v1 _v1 1
-op add _v0 _v0 1
-jump 7 lessThan _v0 2000
+op add _v2 _v0 1
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "ZT6N66H<6B6" _v3
+op add _v1 _v1 9
+op add _v2 _v0 1
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "ZT6N66H<6B6" _v3
+op sub _v1 _v1 _v0
+op add _v2 _v0 1
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "ZT6N66H<6B6" _v3
+op add _v1 _v1 5
+op add _v2 _v0 1
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "ZT6N66H<6B6" _v3
+op sub _v1 _v1 2
+op add _v2 _v0 1
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "ZT6N66H<6B6" _v3
+op add _v1 _v1 _v0
+op add _v2 _v0 1
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "ZT6N66H<6B6" _v3
+op add _v1 _v1 1
+op add _v2 _v0 1
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "ZT6N66H<6B6" _v3
+op sub _v1 _v1 1
+op add _v2 _v0 2
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u0084~`x``rf`l`" _v3
+op add _v1 _v1 9
+op add _v2 _v0 2
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u0084~`x``rf`l`" _v3
+op sub _v1 _v1 _v2
+op add _v2 _v0 2
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u0084~`x``rf`l`" _v3
+op add _v1 _v1 5
+op add _v2 _v0 2
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u0084~`x``rf`l`" _v3
+op sub _v1 _v1 2
+op add _v2 _v0 2
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u0084~`x``rf`l`" _v3
+op add _v1 _v1 _v2
+op add _v2 _v0 2
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u0084~`x``rf`l`" _v3
+op add _v1 _v1 1
+op add _v2 _v0 2
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u0084~`x``rf`l`" _v3
+op sub _v1 _v1 1
+op add _v2 _v0 3
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u00ae\u00a8\u008a\u00a2\u008a\u008a\u009c\u0090\u008a\u0096\u008a" _v3
+op add _v1 _v1 9
+op add _v2 _v0 3
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u00ae\u00a8\u008a\u00a2\u008a\u008a\u009c\u0090\u008a\u0096\u008a" _v3
+op sub _v1 _v1 _v2
+op add _v2 _v0 3
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u00ae\u00a8\u008a\u00a2\u008a\u008a\u009c\u0090\u008a\u0096\u008a" _v3
+op add _v1 _v1 5
+op add _v2 _v0 3
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u00ae\u00a8\u008a\u00a2\u008a\u008a\u009c\u0090\u008a\u0096\u008a" _v3
+op sub _v1 _v1 2
+op add _v2 _v0 3
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u00ae\u00a8\u008a\u00a2\u008a\u008a\u009c\u0090\u008a\u0096\u008a" _v3
+op add _v1 _v1 _v2
+op add _v2 _v0 3
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u00ae\u00a8\u008a\u00a2\u008a\u008a\u009c\u0090\u008a\u0096\u008a" _v3
+op add _v1 _v1 1
+op add _v2 _v0 3
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u00ae\u00a8\u008a\u00a2\u008a\u008a\u009c\u0090\u008a\u0096\u008a" _v3
+op sub _v1 _v1 1
+op add _v2 _v0 4
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u00d2\u00cd\u00b4\u00c8\u00b4\u00b4\u00c3\u00b9\u00b4\u00be\u00b4" _v3
+op add _v1 _v1 9
+op add _v2 _v0 4
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u00d2\u00cd\u00b4\u00c8\u00b4\u00b4\u00c3\u00b9\u00b4\u00be\u00b4" _v3
+op sub _v1 _v1 _v2
+op add _v2 _v0 4
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u00d2\u00cd\u00b4\u00c8\u00b4\u00b4\u00c3\u00b9\u00b4\u00be\u00b4" _v3
+op add _v1 _v1 5
+op add _v2 _v0 4
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u00d2\u00cd\u00b4\u00c8\u00b4\u00b4\u00c3\u00b9\u00b4\u00be\u00b4" _v3
+op sub _v1 _v1 2
+op add _v2 _v0 4
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u00d2\u00cd\u00b4\u00c8\u00b4\u00b4\u00c3\u00b9\u00b4\u00be\u00b4" _v3
+op add _v1 _v1 _v2
+op add _v2 _v0 4
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u00d2\u00cd\u00b4\u00c8\u00b4\u00b4\u00c3\u00b9\u00b4\u00be\u00b4" _v3
+op add _v1 _v1 1
+op add _v2 _v0 4
+op mul _v3 _v2 3
+op mod _v3 _v3 8
+read _v3 _s0 _v3
+read @counter "\u00d2\u00cd\u00b4\u00c8\u00b4\u00b4\u00c3\u00b9\u00b4\u00be\u00b4" _v3
+op sub _v1 _v1 1
+op add _v0 _v0 5
+jump 8 lessThan _v0 1996
 print _v1
 end
 op add _v1 _v1 9
-op add _v0 _v0 1
-jump 7 lessThan _v0 2000
+op add _v0 _v0 5
+jump 8 lessThan _v0 1996
 print _v1
 end
-op sub _v1 _v1 _v0
-op add _v0 _v0 1
-jump 7 lessThan _v0 2000
+op sub _v1 _v1 _v2
+op add _v0 _v0 5
+jump 8 lessThan _v0 1996
 print _v1
 end
 op add _v1 _v1 5
-op add _v0 _v0 1
-jump 7 lessThan _v0 2000
+op add _v0 _v0 5
+jump 8 lessThan _v0 1996
 print _v1
 end
 op sub _v1 _v1 2
-op add _v0 _v0 1
-jump 7 lessThan _v0 2000
+op add _v0 _v0 5
+jump 8 lessThan _v0 1996
 print _v1
 end
-op add _v1 _v1 _v0
-op add _v0 _v0 1
-jump 7 lessThan _v0 2000
+op add _v1 _v1 _v2
+op add _v0 _v0 5
+jump 8 lessThan _v0 1996
 print _v1
 end
 op add _v1 _v1 1
-op add _v0 _v0 1
-jump 7 lessThan _v0 2000
+op add _v0 _v0 5
+jump 8 lessThan _v0 1996
 print _v1

@@ -1,26 +1,59 @@
-19 of 1000 instructions
+52 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     15   14623.4  (entry)
-      3            (declarations)
+     47   11288.5  (entry)
+      4            (declarations)
       1            (stop)
   inlined weight: 1 call site(s), 35 IR instructions
   array weights in a string: 16 constants
-jump 3 notEqual _decl 0
+jump 4 notEqual _decl 0
 jump 1 notEqual @blockCount 262
+set _s0 "\u0003\u0001\u0004\u0001\u0005\u0009\u0002\u0006\u0005\u0003\u0005\u0008\u0009\u0007\u0009\u0003"
 set _decl 1
-read _v3 "\u0003\u0001\u0004\u0001\u0005\u0009\u0002\u0006\u0005\u0003\u0005\u0008\u0009\u0007\u0009\u0003" 0
-jump 18 strictEqual _v3 null
+read _v3 _s0 0
 op add _v2 0 _v3
-set _v1 5
-set _v0 1
-read _v3 "\u0003\u0001\u0004\u0001\u0005\u0009\u0002\u0006\u0005\u0003\u0005\u0008\u0009\u0007\u0009\u0003" _v1
-jump 18 strictEqual _v3 null
+read _v1 _s0 5
+op add _v1 _v2 _v1
+read _v3 _s0 10
+op add _v1 _v1 _v3
+read _v2 _s0 15
+op add _v1 _v1 _v2
+read _v3 _s0 4
+op add _v2 _v1 _v3
+set _v1 9
+set _v0 5
+jump 51 lessThanEq _v1 -1
+read _v3 _s0 _v1
 op add _v2 _v2 _v3
-op add _v1 _v1 5
-jump 14 lessThan _v1 16
-op sub _v1 _v1 16
-op add _v0 _v0 1
-jump 8 lessThan _v0 2000
-print _v2
+op add _v3 _v1 5
+jump 22 lessThan _v3 16
+op add _v3 _v1 -11
+jump 51 lessThanEq _v3 -1
+read _v1 _s0 _v3
+op add _v1 _v2 _v1
+op add _v2 _v3 5
+jump 28 lessThan _v2 16
+op add _v2 _v3 -11
+jump 51 lessThanEq _v2 -1
+read _v3 _s0 _v2
+op add _v1 _v1 _v3
+op add _v3 _v2 5
+jump 34 lessThan _v3 16
+op add _v3 _v2 -11
+jump 51 lessThanEq _v3 -1
+read _v2 _s0 _v3
+op add _v1 _v1 _v2
+op add _v2 _v3 5
+jump 40 lessThan _v2 16
+op add _v2 _v3 -11
+jump 51 lessThanEq _v2 -1
+read _v3 _s0 _v2
+op add _v3 _v1 _v3
+op add _v1 _v2 5
+jump 46 lessThan _v1 16
+op add _v1 _v2 -11
+op add _v0 _v0 5
+set _v2 _v3
+jump 16 lessThan _v0 1996
+print _v3
 end
 stop

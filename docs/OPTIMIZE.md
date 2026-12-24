@@ -279,6 +279,16 @@ The compiler computes each character with the folder's arithmetic (O4), and only
 - Every copy keeps the loop's tests, so the loop may end after any pass. Values used after it leave as in O12.
 - Innermost loops only, after O12 and O13, with what they leave of the budget, and when the copies add at most 64 IR instructions. All such loops are changed at once, before the function is optimized again: unrolling an outer loop can leave a hundred copies of one. A chain that ends in a parameter the loop never changes is left out, as no number of copies saves anything there.
 
+**Decision O21: a counted loop makes one test for several laps** (`opt::counted`). `for i in 0..n { … }` tests `i < n` on every lap. With its body written `k` times, a lap of the new loop tests `i < n - (k - 1)` once and does `k` laps' work; the loop as it was follows, for the up to `k - 1` laps left over.
+
+- The loop's header has no instructions and branches on `i cmp bound`: `i` a counter whose range is of whole numbers within 2⁵² (O10) and that moves by the same whole step, of at most 4,096, on every back edge, and `bound` not changing in the loop. `<`, `<=`, `>` and `>=` count, up or down.
+- **The one test holds for any bound.** For a whole `i`, `i < b - a` with a whole `a` implies `i + a < b` for every double `b`: the subtraction rounds monotonically, `null` reads as 0 on both sides, and a fraction only makes the test stricter. For `<=` this needs `b` to be whole; where that isn't proven, the test is the strict `<`, and the loop left over does the lap in question.
+- `break` and `continue` keep their meaning: each copy is the loop's own code (O12). Only the counted test goes.
+- **How often** is chosen between 2 and 16 to run the fewest tests by the estimate of its laps (CODEGEN.md G11), the leftover laps included, and the work that the copies settle taken off: a value handed on (O19), values that come back after some laps, and `i % c` or `i & c` where the copies' step is a multiple of `c` (O22). The copies of one loop add at most 200 IR instructions.
+- When the laps are constant but too many to unroll, so are those left over, and O12 unrolls them.
+- **Values that cycle.** Where a loop isn't counted, its header's parameters are followed with constants for up to 16 laps (`unroll::cycle`): in `sign = -sign`, `up = not up` or `phase = (phase + 1) % 3` they come back, and the body is repeated that many times, each copy knowing them. O19's limits hold, with 200 IR instructions in place of 64.
+- Innermost loops only, the ones estimated to run the most first. The copies take lines that jump tables (STORAGE.md M10) or tail duplication (CODEGEN.md G10) might use better, so each speed level is compiled with and without them (DECISIONS.md V8).
+
 ## 9. Decisions to review
 
 | #   | Topic                    | Proposal                                                                         |
@@ -302,4 +312,5 @@ The compiler computes each character with the folder's arithmetic (O4), and only
 | O18 | Logical operations       | A short-circuit diamond of two `bool` values, tested by no branch or return, becomes one `land` or `lor` |
 | O19 | Shifting loops           | Repeat the body of an innermost loop that hands values from one variable to another, so no pass copies them |
 | O20 | Bounds checks            | Each side proven on its own, for the number the index reads as: branches, `x - y` after `x >= y`, `% c`, checks before and right after it |
+| O21 | Counted loops            | Repeat the body 2 to 16 times behind one test, the loop itself doing the laps left over; also loops whose values come back after some laps |
 | O22 | Settled by ranges        | Fold branches, comparisons and operations that ranges or remainders decide; counters are taken to stay within 2⁵² |

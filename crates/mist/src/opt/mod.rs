@@ -1,5 +1,6 @@
 //! IR-to-IR optimization (OPTIMIZE.md; DOCS §8).
 
+mod counted;
 mod dce;
 mod gvn;
 mod joins;
@@ -14,6 +15,7 @@ mod simplify;
 mod tabulate;
 mod unroll;
 
+pub use counted::repeat_counted;
 pub use joins::duplicate_joins;
 pub use tabulate::tabulate;
 pub use unroll::{repeat_shifting, unroll};

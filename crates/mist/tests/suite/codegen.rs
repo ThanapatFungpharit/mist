@@ -466,15 +466,21 @@ fn a_tail_call_forwards_the_return_address() {
 }
 
 /// `f` is called often enough not to be inlined (CALLS.md C2): in a loop of 4
-/// passes (`@tick` reads 1), then twice after it.
+/// passes (`@tick` reads 1), then twice after it. Before tail duplication, which
+/// copies the loops' passes and comes after the frames move (G14).
 fn called_in_a_loop(body: &str) -> Ran {
-    ran(&plain(&format!(
+    let program = plain(&format!(
         "func f(k: number, x: number) -> number \
          {{ let mut a = 0; for j in 0..k do {{ a += x * j; print(j); }} a }} \
          let n = 3 + @tick; let m = 2 + @tick; let mut s = 0; \
          for i in 0..n do {{ {body} }} \
          print(s); print(f(1, 1)); print(f(2, 2));"
-    )))
+    ));
+    let options = codegen::Options {
+        duplicate: false,
+        ..DEFAULT
+    };
+    emulated(&program, generate(&program, options), 1)
 }
 
 /// The lines from the target of the first jump back up to that jump, and where
@@ -513,14 +519,14 @@ fn call_frame_setup_on_some_passes_only_stays_in_the_loop() {
     assert_eq!(ran.executed("set _ret1"), 4);
 }
 
-/// Two calls to one function in a loop write its parameters and return address
-/// twice on each pass: neither is invariant (G14).
+/// Two calls to one function in a loop write its return address twice on each
+/// pass: it isn't invariant (G14).
 #[test]
 fn two_calls_in_a_loop_each_set_their_frame() {
     let ran = called_in_a_loop("s += f(m, i); s += f(m, i + 1);");
     let body = first_loop(&ran).1;
-    let sets = |pattern| body.iter().filter(|x| starts_like(x, pattern)).count();
-    assert_eq!((sets("set _ret#"), sets("set _v# _v1")), (2, 2));
+    let returns = body.iter().filter(|x| starts_like(x, "set _ret#"));
+    assert_eq!(returns.count(), 2);
     assert_eq!(ran.printed(), format!("{}4800012", "012".repeat(8)));
     assert_eq!(ran.executed("set _ret1"), 10);
 }

@@ -19,7 +19,9 @@ pub use self::schedule::{movable, schedule};
 use self::inline::inline_calls;
 use self::tail::tail_loops;
 use crate::ir::Program;
-use crate::opt::{duplicate_joins, optimize, optimize_nth, repeat_shifting, unroll};
+use crate::opt::{
+    duplicate_joins, optimize, optimize_nth, repeat_counted, repeat_shifting, unroll,
+};
 
 /// How many joins are copied one at a time, with the function optimized after
 /// each, before twice as many are copied in each round (OPTIMIZE.md O13).
@@ -29,10 +31,18 @@ const SINGLE_JOINS: u32 = 32;
 ///
 /// With `inline_all`, every non-recursive function is inlined (C2), and loops
 /// with a constant trip count are unrolled while the copies fit `budget` IR
-/// instructions (OPTIMIZE.md O12), as are copies of joins (O13) and of loops that
-/// shift their values (O19). All trade size for fewer executed instructions (DOCS
-/// §8.1); the compiler lowers them when the program would not fit.
-pub fn prepare_calls(program: &mut Program, inline_all: bool, mut budget: usize) {
+/// instructions (OPTIMIZE.md O12), as are copies of joins (O13) and the bodies of
+/// loops that are repeated (O19, O21). All trade size for fewer executed
+/// instructions (DOCS §8.1); the compiler lowers them when the program would not
+/// fit.
+pub fn prepare_calls(program: &mut Program, inline_all: bool, budget: usize) {
+    let left = expand(program, inline_all, budget);
+    repeat_loops(program, left, true);
+}
+
+/// [`prepare_calls`] up to the loops whose bodies are repeated. Returns what is
+/// left of `budget`.
+pub fn expand(program: &mut Program, inline_all: bool, mut budget: usize) -> usize {
     for f in program.functions.values_mut() {
         tail_loops(f);
     }
@@ -61,8 +71,28 @@ pub fn prepare_calls(program: &mut Program, inline_all: bool, mut budget: usize)
             budget = budget.saturating_sub(added);
             optimize_nth(program, n);
         }
+    }
+    budget
+}
+
+/// Repeats the bodies of loops within `budget` IR instructions: of those that
+/// hand values from one variable to another (O19), and with `all`, of those that
+/// count, one test for all the copies, and those whose values cycle (O21).
+pub fn repeat_loops(program: &mut Program, mut budget: usize, all: bool) {
+    for n in 0..=program.functions.len() {
+        let mut added = if all {
+            repeat_counted(program.nth_function_mut(n), budget)
+        } else {
+            0
+        };
+        // Then the passes left over, where their number is constant.
+        while added > 0 {
+            budget = budget.saturating_sub(added);
+            optimize_nth(program, n);
+            added = unroll(program.nth_function_mut(n), budget);
+        }
         // All such loops at once: unrolling can leave a hundred of them.
-        let added = repeat_shifting(program.nth_function_mut(n), budget);
+        let added = repeat_shifting(program.nth_function_mut(n), budget, all);
         if added > 0 {
             budget = budget.saturating_sub(added);
             optimize_nth(program, n);

@@ -110,12 +110,140 @@ fn values_leave_an_unrolled_loop() {
     ];
     for (source, printed) in cases {
         let program = fast(source);
-        assert_eq!(loop_count(&program), source.matches("0..n").count());
+        // A loop to `n` may be two: its repeated body, and the laps left (O21).
+        assert!(loop_count(&program) <= 2 * source.matches("0..n").count());
         assert_eq!(check::reference(&program, None).printed.concat(), printed);
         assert_eq!(ran(&program).printed(), printed);
     }
 }
 
+/// What `source` prints, compiled as a whole and at the fastest level alone: with
+/// the loops whose bodies are repeated, whatever the estimate prefers. `@links` is
+/// 1, and `n` 36.
+#[track_caller]
+fn assert_prints(source: &str, printed: &str) {
+    let source = format!("let n = @links + 35; {source}");
+    assert_eq!(ran(&fast(&source)).printed(), printed, "{source}");
+    let whole = compile_program(&source, &mist::Options::default()).unwrap();
+    let ran = emulated(&whole.program, whole.output, 1);
+    assert_eq!(ran.printed(), printed, "{source}");
+}
+
+/// One test for several copies of a counted loop's body, with what is left over
+/// done by the loop itself (OPTIMIZE.md O21).
+#[test]
+fn counted_loops_print_what_rust_does() {
+    // Every number of laps, none included.
+    for laps in -1..20 {
+        let sum = (0..laps).fold(0, |s, i| (s * 3 + i) % 1009);
+        assert_prints(
+            &format!(
+                "let mut s = 0; for i in 0..n - {} do {{ s = (s * 3 + i) % 1009; }} print(s);",
+                36 - laps
+            ),
+            &sum.to_string(),
+        );
+    }
+    let mut kept = Vec::new();
+    for i in 0..36 {
+        if i % 3 != 0 {
+            if i * i > 900 {
+                kept.push(-i);
+                break;
+            }
+            kept.push(i);
+        }
+    }
+    let (last, sum) = (-kept.pop().unwrap(), kept.iter().sum::<i32>());
+    assert_prints(
+        "let mut s = 0; let mut last = 0; for i in 0..n do { if i % 3 == 0 then { continue; } \
+         if i * i > n * 25 then { last = i; break; } s += i; } print(s); print(\" \"); print(last);",
+        &format!("{sum} {last}"),
+    );
+    // Down, by more than 1, to a bound that isn't whole.
+    let down: i32 = (0..).map(|k| 36 - 3 * k).take_while(|j| *j >= 4).sum();
+    assert_prints(
+        "let mut s = 0; let mut j = n; while j >= 3.5 do { s += j; j -= 3; } print(s);",
+        &down.to_string(),
+    );
+    let short = (0..36).flat_map(|a| (0..a % 7).map(move |b| a * b + 1));
+    assert_prints(
+        "let mut s = 0; for a in 0..n do { for b in 0..a % 7 do { s += a * b + 1; } } print(s);",
+        &short.sum::<i32>().to_string(),
+    );
+}
+
+/// The test of all copies at once holds for bounds that aren't whole, and `null`
+/// reads as 0 in it as in the loop's own (O21).
+#[test]
+fn counted_loops_end_at_any_bound() {
+    let laps = |bound: f64, is_through: bool| {
+        let is_in = |i: &i32| {
+            let i = f64::from(*i);
+            if is_through { i <= bound } else { i < bound }
+        };
+        (0..).take_while(is_in).count()
+    };
+    // What `n / 0` is reads as 0.
+    let bounds = [
+        ("n / 0", 0.0),
+        ("n / 8", 4.5),
+        ("n / 9", 4.0),
+        ("n / -8", -4.5),
+        ("n / 5 + 0.99", 8.19),
+        ("n / 7", 36.0 / 7.0),
+    ];
+    for (bound, value) in bounds {
+        for (cmp, is_through) in [("<", false), ("<=", true)] {
+            assert_prints(
+                &format!(
+                    "let b = {bound}; let mut laps = 0; let mut i = 0; \
+                     while i {cmp} b do {{ laps += 1; i += 1; }} print(laps);"
+                ),
+                &laps(value, is_through).to_string(),
+            );
+        }
+    }
+}
+
+/// A body repeated until its values come back needs no test of them (O21).
+#[test]
+fn loops_whose_values_cycle_print_what_rust_does() {
+    let (mut up, mut s) = (true, 0);
+    let mut by_phase = [0; 3];
+    let (mut k, mut hits) = (0, 0);
+    for i in 0..36 {
+        s += if up { i } else { -2 * i };
+        up = !up;
+        by_phase[i as usize % 3] += i;
+        k += 1;
+        if k == 4 {
+            (k, hits) = (0, hits + i);
+        }
+    }
+    assert_prints(
+        "let mut up = true; let mut s = 0; \
+         for i in 0..n do { if up then { s += i; } else { s -= 2 * i; } up = not up; } print(s);",
+        &s.to_string(),
+    );
+    assert_prints(
+        "let mut p = 0; let mut a = 0; let mut b = 0; let mut c = 0; for i in 0..n do { \
+         if p == 0 then { a += i; } else if p == 1 then { b += i; } else { c += i; } \
+         p = (p + 1) % 3; } print(a); print(\" \"); print(b); print(\" \"); print(c);",
+        &by_phase.map(|x| x.to_string()).join(" "),
+    );
+    assert_prints(
+        "let mut k = 0; let mut s = 0; \
+         for i in 0..n do { k += 1; if k == 4 then { k = 0; s += i; } } print(s);",
+        &hits.to_string(),
+    );
+    // The digits of 7777 * 36 = 279972, from the last, of alternating signs.
+    assert_prints(
+        "let mut x = n * 7777; let mut sign = 1; let mut s = 0; while x > 0 do { \
+         s += sign * (x % 10); sign = -sign; x = div_floor(x, 10); } print(s);",
+        &(2 - 7 + 9 - 9 + 7 - 2).to_string(),
+    );
+}
 /// Each element is a variable of its own: no lookup, no memory.
 #[test]
 fn duplicated_joins_make_indices_constant() {
