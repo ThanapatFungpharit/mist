@@ -1,0 +1,75 @@
+<idea-plugin>
+    <id>io.github.thanapatfungpharit.mist</id>
+    <name>Mist</name>
+    <vendor url="https://github.com/ThanapatFungpharit/mist">ThanapatFungpharit</vendor>
+    <description><![CDATA[
+        <p><a href="https://github.com/ThanapatFungpharit/mist">Mist</a> is a small typed language that compiles to Mindustry Logic (MLOG).</p>
+        <ul>
+            <li>Errors as you type with quick fixes, completion, hover, go to definition, find usages, renaming, structure, parameter info, inlay hints and semantic colors, all from <code>mist lsp</code></li>
+            <li>Syntax colors, folding, indentation and matching brackets, which work without the server</li>
+            <li>Compile a program and copy its MLOG, or show it beside the program</li>
+            <li>Colors for <code>.mlog</code> files</li>
+        </ul>
+        <p>It needs the <code>mist</code> compiler.</p>
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.redhat.devtools.lsp4ij</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <fileType name="Mist" language="Mist" extensions="mist" fieldName="INSTANCE"
+                  implementationClass="io.github.thanapatfungpharit.mist.lang.MistFileType"/>
+        <lang.parserDefinition language="Mist" implementationClass="io.github.thanapatfungpharit.mist.lang.MistParserDefinition"/>
+        <lang.syntaxHighlighterFactory language="Mist" implementationClass="io.github.thanapatfungpharit.mist.editor.MistSyntaxHighlighterFactory"/>
+        <colorSettingsPage implementation="io.github.thanapatfungpharit.mist.editor.MistColorSettingsPage"/>
+        <lang.commenter language="Mist" implementationClass="io.github.thanapatfungpharit.mist.editor.MistCommenter"/>
+        <lang.braceMatcher language="Mist" implementationClass="io.github.thanapatfungpharit.mist.editor.MistBraceMatcher"/>
+        <lang.quoteHandler language="Mist" implementationClass="io.github.thanapatfungpharit.mist.editor.MistQuoteHandler"/>
+        <lang.foldingBuilder language="Mist" implementationClass="io.github.thanapatfungpharit.mist.editor.MistFoldingBuilder"/>
+        <typedHandler implementation="io.github.thanapatfungpharit.mist.editor.MistClosingBraceHandler"/>
+        <lineIndentProvider implementation="io.github.thanapatfungpharit.mist.editor.MistLineIndentProvider"/>
+
+        <!-- LSP4IJ binds these to a language only where the plugin says so. -->
+        <codeInsight.parameterInfo language="Mist"
+                                   implementationClass="com.redhat.devtools.lsp4ij.features.signatureHelp.LSPParameterInfoHandler"/>
+        <lang.psiStructureViewFactory language="Mist"
+                                      implementationClass="com.redhat.devtools.lsp4ij.features.documentSymbol.LSPDocumentSymbolStructureViewFactory"/>
+
+        <fileType name="MLOG" language="MLOG" extensions="mlog" fieldName="INSTANCE"
+                  implementationClass="io.github.thanapatfungpharit.mist.mlog.MlogFileType"/>
+        <lang.syntaxHighlighterFactory language="MLOG" implementationClass="io.github.thanapatfungpharit.mist.mlog.MlogSyntaxHighlighterFactory"/>
+
+        <projectConfigurable parentId="language" id="io.github.thanapatfungpharit.mist.settings" displayName="Mist"
+                             instance="io.github.thanapatfungpharit.mist.settings.MistConfigurable"/>
+        <editorNotificationProvider implementation="io.github.thanapatfungpharit.mist.lsp.MistMissingNotification"/>
+        <notificationGroup id="Mist" displayType="BALLOON"/>
+        <internalFileTemplate name="Mist File"/>
+        <internalFileTemplate name="Mist World File"/>
+    </extensions>
+
+    <extensions defaultExtensionNs="com.redhat.devtools.lsp4ij">
+        <server id="mist" name="Mist" factoryClass="io.github.thanapatfungpharit.mist.lsp.MistLanguageServerFactory">
+            <description><![CDATA[<code>mist lsp</code>, the language server that is part of the Mist compiler]]></description>
+        </server>
+        <languageMapping language="Mist" serverId="mist" languageId="mist"/>
+        <semanticTokensColorsProvider serverId="mist" class="io.github.thanapatfungpharit.mist.editor.MistSemanticColors"/>
+    </extensions>
+
+    <actions>
+        <group id="Mist.Compile">
+            <action id="Mist.CopyMlog" class="io.github.thanapatfungpharit.mist.mlog.CopyMlogAction" icon="AllIcons.Actions.Copy"
+                    text="Compile and Copy MLOG" description="Compile the program and copy its MLOG, to paste it into a processor">
+                <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt shift M"/>
+            </action>
+            <action id="Mist.ShowMlog" class="io.github.thanapatfungpharit.mist.mlog.ShowMlogAction" icon="AllIcons.Actions.PreviewDetails"
+                    text="Compile and Show MLOG" description="Compile the program and show its MLOG beside it"/>
+            <separator/>
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </group>
+        <action id="Mist.NewFile" class="io.github.thanapatfungpharit.mist.editor.NewMistFileAction" text="Mist File">
+            <add-to-group group-id="NewGroup" anchor="after" relative-to-action="NewFile"/>
+        </action>
+    </actions>
+</idea-plugin>
