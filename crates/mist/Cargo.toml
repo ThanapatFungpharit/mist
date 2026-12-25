@@ -11,6 +11,7 @@ repository.workspace = true
 indexmap.workspace = true
 rayon.workspace = true
 rustc-hash.workspace = true
+unicode-width.workspace = true
 
 [dev-dependencies]
 mist-vm.workspace = true

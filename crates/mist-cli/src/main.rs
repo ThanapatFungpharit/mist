@@ -189,11 +189,7 @@ fn compile(arguments: &Arguments, path: &Path) -> Result<(), String> {
     };
     // One kind of line end, so that a string over two lines prints the same.
     let source = source.replace("\r\n", "\n").replace('\r', "\n");
-    let renderer = Renderer {
-        source: &source,
-        path: &shown,
-        color: arguments.color.is_on(),
-    };
+    let renderer = Renderer::new(&source, &shown, arguments.color.is_on());
     let output = mist::compile(&source, &arguments.options()).map_err(|e| match e {
         CompileError::Syntax(e) => listed(&renderer, &[e], arguments.docs),
         CompileError::Source(errors) => listed(&renderer, &errors, arguments.docs),
