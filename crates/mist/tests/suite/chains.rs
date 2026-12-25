@@ -152,8 +152,8 @@ fn a_place_at_the_end_of_a_chain() {
         let structs = nested(n, "@time");
         for (rest, base, message) in [
             (
-                format!("func copy(s: S0) -> S0 {{ return s; }}\ncopy(a0){v} = 1;"),
-                "copy(a0)",
+                format!("func same(s: S0) -> S0 {{ return s; }}\nsame(a0){v} = 1;"),
+                "same(a0)",
                 "cannot assign to a part of a temporary value",
             ),
             (

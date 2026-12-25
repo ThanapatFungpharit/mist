@@ -135,6 +135,23 @@ fn the_interpreter() {
             &["0", "21", "2", "2", "1", "24", "5", "5", "7", "4"],
             End,
         ),
+        // `print` takes several values, each evaluated before any is printed (S13).
+        (
+            "func f(x: number) -> number { print(\"f\", x); x * 2 } let b = true; print(1, f(2), \"s\", f(3)); print(b and f(4) == 8);",
+            &["f", "2", "f", "3", "1", "4", "s", "6", "f", "4", "true"],
+            End,
+        ),
+        // A copy has storage of its own (S24).
+        (
+            "struct P { x: number, v: Array<number, 2> } func f(q: P) -> number { let mut p = q; p.x += 1; p.v[0] = 9; p.x } let mut p = P { x: 1, v: [2, 3] }; let mut q = copy(&p); q.v[1] = 7; q.x = 5; p.v[0] = 4; print(p.x, p.v[0], p.v[1], q.x, q.v[0], q.v[1]); print(f(copy(&p)), p.x, p.v[0]);",
+            &["1", "4", "3", "5", "2", "7", "2", "1", "4"],
+            End,
+        ),
+        (
+            "func f(m: &mut Array<number, 2>) -> Array<number, 2> { let old = copy(m); m[0] = 8; old } let mut g = [[1, 2], [3, 4]]; let i = floor(rand(3)); let r = copy(&g[i]); g[i][0] = 5; let o = f(&mut g[i]); print(r[0], r[1], o[0], g[1][0], g[0][0]);",
+            &["3", "4", "5", "8", "1"],
+            End,
+        ),
         // `match` (S14): the first arm that fits is taken, and its condition only
         // runs once a pattern matches.
         (

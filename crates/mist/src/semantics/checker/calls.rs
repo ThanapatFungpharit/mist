@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::places::Place;
 use super::units::UnitCall;
 use super::{Checker, a};
-use crate::semantics::analysis::Resolved;
+use crate::semantics::analysis::{COPY, Resolved};
 use crate::semantics::catalog::{CONSTANTS, Operation, function, method, property, renamed};
 use crate::semantics::types::Type;
 use crate::source::Span;
@@ -49,13 +49,19 @@ impl<'a> Checker<'a> {
         if sig.node.is_some() {
             self.ctx.calls.insert(name.clone());
         }
-        self.check_count(name, sig.params.len(), args.len(), expr.span);
-
         if sig.node.is_none() && &**name == "print" {
+            if args.is_empty() {
+                self.error("S13", "'print' takes at least 1 argument", expr.span);
+            }
             for arg in args {
                 self.printed(arg);
             }
             return sig.returns;
+        }
+        self.check_count(name, sig.params.len(), args.len(), expr.span);
+        if sig.node.is_none() && &**name == COPY {
+            let copied = args.iter().map(|arg| self.copied(arg)).next();
+            return copied.unwrap_or(Type::Error);
         }
         let mut borrows = Vec::new();
         for (i, arg) in args.iter().enumerate() {
@@ -88,6 +94,32 @@ impl<'a> Checker<'a> {
                 format!("'{name}' takes {takes} argument(s), but {given} were given"),
                 span,
             );
+        }
+    }
+
+    /// The argument of `copy`: the type that it refers to (S24).
+    fn copied(&mut self, arg: &'a Expr) -> Type {
+        let t = match &arg.kind {
+            ExprKind::Unary {
+                op: op @ (UnaryOp::Borrow | UnaryOp::BorrowMut),
+                operand,
+            } => {
+                if *op == UnaryOp::BorrowMut {
+                    self.error("S24", "'copy' only reads: pass '&', not '&mut'", arg.span);
+                }
+                let found = self.borrow(arg, operand, false, &mut Vec::new());
+                found.unwrap_or(Type::Error)
+            }
+            _ => self.expr(arg),
+        };
+        match t {
+            Type::Ref { inner, .. } => (*inner).clone(),
+            t if t.is_lenient() => Type::Error,
+            t => {
+                let message = format!("'copy' takes a reference, such as '&x', not {}", a(&t));
+                self.error("S24", message, arg.span);
+                Type::Error
+            }
         }
     }
 

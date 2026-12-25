@@ -1,7 +1,7 @@
 //! The Mist that describes a name: declarations, as hover shows them.
 
 use mist::semantics::Type;
-use mist::semantics::analysis::{BUILTIN_FUNCTIONS, FunctionSig};
+use mist::semantics::analysis::{BUILTIN_FUNCTIONS, COPY, FunctionSig};
 use mist::semantics::catalog::{self, BUILTIN_ENUMS, BUILTIN_STRUCTS, Operation};
 use mist::syntax::ast::{Function, Item, ItemKind, NodeId, Program};
 
@@ -47,16 +47,28 @@ pub fn operation_doc(op: &Operation) -> &'static str {
     descriptions::of(descriptions::FUNCTIONS, op.name)
 }
 
+/// The parameter that stands for any number of further ones.
+pub const MORE: &str = "...";
+
 /// A function's declaration, given its node if the program declares it.
 pub fn function(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
+    // The built-in functions that take any type.
+    let any = match &*sig.name {
+        _ if sig.node.is_some() => None,
+        "print" => Some(("func print(value, ...)", vec!["value", MORE])),
+        COPY => Some(("func copy(value: &T) -> T", vec!["value: &T"])),
+        _ => None,
+    };
+    if let Some((label, parameters)) = any {
+        return Declaration {
+            label: label.to_owned(),
+            parameters: parameters.into_iter().map(str::to_owned).collect(),
+        };
+    }
     let parameters: Vec<String> = sig
         .params
         .iter()
-        .map(|(name, t)| match (t, node) {
-            // `print` takes any type.
-            (Type::Error, None) => "value".to_owned(),
-            _ => format!("{name}: {t}"),
-        })
+        .map(|(name, t)| format!("{name}: {t}"))
         .collect();
     let public = node.is_some_and(|f| f.public);
     let inline = node.is_some_and(|f| f.inline);
@@ -147,7 +159,7 @@ pub fn spread(code: &str) -> String {
             _ => {}
         }
     }
-    if items.len() < 2 {
+    if items.len() < 2 || items.contains(&MORE) {
         return code.to_owned();
     }
     format!(
