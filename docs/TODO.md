@@ -173,7 +173,7 @@ Spec: [CODEGEN.md](CODEGEN.md).
 ## Open Design Decisions (§11)
 - [x] String ownership and representation. v1: DECISIONS.md V1.
 - [x] Generics and trait system. v1: DECISIONS.md V2.
-- [x] Dynamic collection (`Vec`) allocation strategy. v1: DECISIONS.md V3.
+- [x] Dynamic collection (`Vec`) allocation strategy: a fixed capacity, DECISIONS.md V3.
 - [x] Module and package system. v1: DECISIONS.md V4.
 - [x] Fixed-size array representation. v1: DECISIONS.md V5.
 - [x] Dynamically keyed array capacity and key domains. v1: DECISIONS.md V6.

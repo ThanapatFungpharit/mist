@@ -705,6 +705,8 @@ pub struct Program {
     /// Modules that couldn't be read, or don't parse: nothing is known of what
     /// they declare.
     pub missing: Vec<Str>,
+    /// The library's file, if the program uses it (SEMANTICS.md S31).
+    pub library: Option<u32>,
     /// Each use of a name of another file.
     pub foreign: Vec<(Str, Span)>,
     /// What is wrong with the files as such.

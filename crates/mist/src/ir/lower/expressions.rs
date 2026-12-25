@@ -4,7 +4,7 @@ use rustc_hash::FxHashMap;
 
 use super::{Loop, Lowerer, Slot};
 use crate::intern::Name;
-use crate::ir::lower::places::{Location, PlaceLeaf};
+use crate::ir::lower::places::{Location, PlaceLeaf, vec_items};
 use crate::ir::nodes::*;
 use crate::mlog::{Cmp, OpKind};
 use crate::numbers::{EXACT_INT, Number};
@@ -762,10 +762,17 @@ impl Lowerer<'_> {
                 None => (start, stop, inclusive),
             }
         } else {
-            let size = self.type_of(node.iterable.id).array_len();
-            walked = Some(self.place(&node.iterable));
-            let size = size.expect("only arrays are walked");
-            (Operand::number(0), Operand::number(size), false)
+            let places = self.place(&node.iterable);
+            let size = if self.is_vec(&node.iterable) {
+                let len = self.vec_len(&places);
+                walked = Some(vec_items(places));
+                len
+            } else {
+                walked = Some(places);
+                let size = self.type_of(node.iterable.id).referent().array_len();
+                Operand::number(size.expect("only arrays and Vecs are walked"))
+            };
+            (Operand::number(0), size, false)
         };
         self.b.write(counter, start);
         let header = self.b.new_block();

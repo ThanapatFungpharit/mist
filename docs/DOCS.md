@@ -363,19 +363,15 @@ Compile-time-known indices may resolve to direct variable selection. Runtime ind
 
 ### 5.3 Dynamic collections
 
-Dynamic collections such as `Vec` require additional storage management.
+`Vec<T, CAP>` holds a number of elements that varies, up to a capacity that is part of its type (SEMANTICS.md S31):
 
-MLOG does not provide a native general-purpose heap or dynamically indexed array.
+```mist
+let mut waiting: Vec<number, 8> = Vec::new();
+waiting.push(4);
+for x in waiting do { print(x); }
+```
 
-Possible implementation strategies include:
-
-- Statically reserved storage.
-- Fixed-capacity collections.
-- Memory-cell or memory-bank allocation.
-- Custom allocation across multiple memory blocks.
-- Content-indexed processor-variable storage.
-
-Dynamic allocation should not be assumed to be free.
+MLOG has no heap, so the capacity is reserved when the program is compiled, and the elements are stored like those of any array of that length. A full `Vec` stops the program when one more is added.
 
 ### 5.4 Memory blocks
 
@@ -915,7 +911,7 @@ The following remain areas for investigation rather than finalized language guar
 
 1. Exact string ownership and representation.
 2. Traits: what a type parameter must be able to do.
-3. Dynamic collection allocation strategy.
+3. Collections without a fixed capacity.
 4. Packages: modules from elsewhere, with versions.
 5. Exact fixed-size array representation.
 6. Dynamically keyed array capacity and supported key domains.

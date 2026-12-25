@@ -23,6 +23,7 @@ use crate::syntax::ast::{
     Attribute, Function, Item, ItemKind, NodeId, SELF, Struct, StructField, TypeArg, TypeExpr,
     TypeKind, Variant,
 };
+use crate::syntax::parser::VEC;
 use crate::syntax::tokens::Str;
 
 /// The most processors of one kind `#[parallel(…)]` takes.
@@ -132,7 +133,9 @@ impl<'a> Checker<'a> {
             let file = &self.program.files[item.span.file as usize];
             let name = match &item.kind {
                 ItemKind::Import(i) => {
-                    let message = if file.types.contains(&i.module) {
+                    let message = if &*i.module == VEC {
+                        "'Vec' is a type of the library".to_owned()
+                    } else if file.types.contains(&i.module) {
                         format!("module '{}' has the name of a type of this file", i.module)
                     } else if !imported.insert((item.span.file, &i.module)) {
                         format!("module '{}' is already imported", i.module)
@@ -281,7 +284,10 @@ impl<'a> Checker<'a> {
                 _ => continue,
             };
             let own: &str = name.rsplit("::").next().expect("a name");
-            let problem = if is_builtin_enum(own) {
+            let is_library = self.program.library == Some(item.span.file);
+            let problem = if own == VEC && !is_library {
+                "is a type of the library"
+            } else if is_builtin_enum(own) {
                 "is a built-in enum"
             } else if is_builtin_struct(own) {
                 "is a built-in struct"
@@ -402,6 +408,14 @@ impl<'a> Checker<'a> {
                 continue;
             };
             let name = &block.name;
+            if &**name == VEC {
+                if self.program.library != Some(item.span.file) {
+                    let message = "'Vec' is a type of the library: 'impl' is for the program's own \
+                                   types";
+                    self.error("S26", message, block.name_span);
+                }
+                continue;
+            }
             let is_generic = self.generic.structs.contains_key(name);
             if is_generic || self.is_declared(name) {
                 self.check_impl_generics(name, &block.generics, block.name_span);

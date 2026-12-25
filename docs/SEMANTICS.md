@@ -425,6 +425,33 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 - A module that can't be read, or doesn't parse, is one error, and what is used of it none (S15).
 - Modules change names only. The program is compiled as if it were one file, so a call into a module is inlined like any other and costs nothing more.
 
+**Decision S31: `Vec<T, CAP>` holds up to `CAP` elements.** It is a struct of the library, an array and the number of its elements that are in use, for collections that grow and shrink:
+
+```mist
+let mut queue: Vec<Item, 8> = Vec::new();
+queue.push(@copper);
+queue.push(@lead);
+if queue.contains(@lead) then { print(queue.len); }
+for item in queue do { print(item); }
+let last = queue.pop();
+```
+
+| Function | |
+|----------|-|
+| `Vec::new()`, `Vec::from(&items)` | An empty one; one with a copy of an array's elements |
+| `v.push(x)`, `v.pop()`, `v.last()` | Add an element at the end, take the last one, copy it |
+| `v.insert(i, x)`, `v.remove(i)` | Add and take one at an index, and move those after it |
+| `v.swap_remove(i)` | Take one, and put the last in its place |
+| `v.index_of(x)`, `v.contains(x)` | Where an element is first, or -1; whether there is one. For types that `==` compares |
+| `v.clear()`, `v.is_empty()`, `v.is_full()`, `v.capacity()` | |
+
+- `v[i]` is a place, like an array's element, and `v.len` the number of elements. The index is tested against `v.len`, so that an element that isn't in use can't be reached: like an index past the end of an array it stops the program, and so do `push` on a full one and `pop` and `last` on an empty one. In an `unsafe` block (S20) `v[i]` isn't tested.
+- `for x in v` and `for i, x in v` go over the elements (S17). The loop reads the length once: the `Vec` can't change while it runs.
+- `v.len` can't be assigned, the array isn't a field that a program can name, and `Vec { … }` can't be written: the length and the elements stay in step.
+- It has a move type, like every struct (S12). Its capacity is part of its type; `func f<const N>(v: &Vec<number, N>)` takes any.
+- It is written in Mist (`crates/mist/src/syntax/vec.mist`) and read with a program that names it. Its functions are generic ones (S29), inlined like any other, and its elements are an array, stored as any (STORAGE.md). What is wrong with an instance of it is reported where the program asks for it.
+- The name `Vec` can't be given to another type, a type parameter or a module.
+
 **Decision S16: `public` has no effect.** It is accepted and recorded. What other files may use is marked with `export` (S30).
 
 **Side tables are keyed by node identity.** AST nodes are frozen dataclasses whose spans don't take part in equality, so two `Name("x")` nodes in different places compare and hash equal. Every table the checker produces, such as resolved names and expression types, is therefore keyed by node identity (`id(node)`), never by the node itself. IR lowering (TODO §5) reads these tables the same way.
@@ -465,6 +492,7 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S28 | Tuples                      | A struct whose fields are numbers: moves, borrows and compares as one |
 | S29 | Generics                    | One function or struct for each use with other types; parameters come from the call, its arguments or its result |
 | S30 | Modules                     | Only declarations; `export` for what other files use; compiled as one program |
+| S31 | `Vec<T, CAP>`               | A library struct with a fixed capacity: `v[i]` and `for` go by its length; a full `push` or an index past the length stops |
 
 Not decisions, because DOCS.md specifies them:
 

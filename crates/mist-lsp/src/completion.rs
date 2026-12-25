@@ -11,6 +11,7 @@ use mist::semantics::{BindingKind, Type};
 use mist::syntax::ast::{
     Expr, ExprKind, ItemKind, NodeId, Stmt, StmtKind, StructField, member_path,
 };
+use mist::syntax::parser::VEC;
 use mist::syntax::tokenize;
 use mist::syntax::tokens::{KEYWORDS, Token, TokenKind};
 use mist::syntax::walk::{Node, walk};
@@ -210,6 +211,13 @@ impl Document {
                     }
                 };
                 own = self.own_functions(name, true);
+                let is_vec = info.origin.as_ref().is_some_and(|o| &*o.name == VEC);
+                if is_vec {
+                    // Its elements aren't reached as a field (SEMANTICS.md S31).
+                    let len = Completion::new("len", CompletionKind::Field, "number", "");
+                    own.insert(0, len);
+                    return own;
+                }
                 (&info.fields, docs)
             }
             Receiver::Remote(name) => {
@@ -476,11 +484,14 @@ impl Found {
         let enums = BUILTIN_ENUMS
             .iter()
             .map(|(n, _)| (*n, CompletionKind::Enum));
-        for (name, kind) in [("Array", CompletionKind::Type)]
-            .into_iter()
-            .chain(functions)
-            .chain(structs)
-            .chain(enums)
+        for (name, kind) in [
+            ("Array", CompletionKind::Type),
+            (VEC, CompletionKind::Struct),
+        ]
+        .into_iter()
+        .chain(functions)
+        .chain(structs)
+        .chain(enums)
         {
             if let Some((code, doc)) = names::builtin(name, true) {
                 self.add(name, kind, code, Some(doc));

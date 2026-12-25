@@ -21,7 +21,7 @@ use crate::syntax::ast::{
     Expr, FieldInit, Function, Generic, Item, ItemKind, Path, SELF, Struct, TypeArg, TypeExpr,
     TypeKind, member_path,
 };
-use crate::syntax::parser::instance;
+use crate::syntax::parser::{VEC, instance};
 use crate::syntax::tokens::Str;
 use crate::syntax::walk::{Node, walk};
 
@@ -44,6 +44,9 @@ pub(super) struct Env {
     pub scope: Scope,
     /// The instance, for its errors.
     pub instance: Option<Str>,
+    /// Where the program first asked for it. What is wrong with an instance of the
+    /// library is told there (SEMANTICS.md S31).
+    pub asked: Span,
 }
 
 /// The generic declarations of the program.
@@ -79,7 +82,7 @@ impl<'a> Checker<'a> {
         for (n, g) in list.iter().enumerate() {
             let message = if list[..n].iter().any(|other| other.name == g.name) {
                 format!("type parameter '{}' is declared twice", g.name)
-            } else if Type::builtin(&g.name).is_some() || &*g.name == "Array" {
+            } else if Type::builtin(&g.name).is_some() || matches!(&*g.name, "Array" | VEC) {
                 format!("'{}' is a built-in type", g.name)
             } else {
                 continue;
@@ -123,6 +126,7 @@ impl<'a> Checker<'a> {
         params: &[Generic],
         instance: Str,
         declaration: Span,
+        asked: Span,
     ) -> Rc<Env> {
         let mut scope = Scope::default();
         for g in params {
@@ -147,6 +151,7 @@ impl<'a> Checker<'a> {
             args,
             scope,
             instance: Some(instance),
+            asked: self.told_at(asked),
         })
     }
 
@@ -281,6 +286,7 @@ impl<'a> Checker<'a> {
             &s.generics,
             own.clone(),
             item.span,
+            span,
         );
         // First without fields: they may name it.
         let info = StructInfo {
@@ -358,7 +364,8 @@ impl<'a> Checker<'a> {
         let mut types = Vec::new();
         for f in fields {
             let declared = s.fields.iter().find(|d| d.name == f.name).map(|d| &d.ty);
-            let expected = declared.and_then(|t| self.settled(name, t, &s.generics, &found));
+            let expected =
+                declared.and_then(|t| self.settled(name, t, &s.generics, &found, expr.span));
             self.hint = expected;
             let t = self.value(&f.value);
             if let Some(declared) = declared {
@@ -387,6 +394,7 @@ impl<'a> Checker<'a> {
         t: &TypeExpr,
         params: &[Generic],
         found: &Arguments,
+        span: Span,
     ) -> Option<Type> {
         let is_open = walk(Node::Type(t)).any(|node| {
             matches!(node, Node::Type(TypeExpr { kind: TypeKind::Named { name, .. }, .. })
@@ -395,7 +403,7 @@ impl<'a> Checker<'a> {
         if is_open {
             return None;
         }
-        let env = self.new_env(found.clone(), params, name.clone(), t.span);
+        let env = self.new_env(found.clone(), params, name.clone(), t.span, span);
         Some(self.within(env, |checker| checker.resolve_type(t, true)))
     }
 
@@ -598,7 +606,8 @@ impl<'a> Checker<'a> {
         let mut types = Vec::new();
         for (i, arg) in args.iter().enumerate() {
             let declared = params.get(i).map(|p| &p.ty);
-            let expected = declared.and_then(|t| self.settled(&f.name, t, &generics, &found));
+            let expected =
+                declared.and_then(|t| self.settled(&f.name, t, &generics, &found, expr.span));
             let t = self.argument_type(arg, expected, &mut borrows);
             if let Some(declared) = declared {
                 self.unify(declared, &t, &generics, &mut found);
@@ -652,12 +661,13 @@ impl<'a> Checker<'a> {
         if let Some(of) = f.owner.as_ref().filter(|_| !outer.is_empty()) {
             // Its parameters may be the first to name the type.
             let t = self.struct_instance(of, outer.to_vec(), span);
-            if t.is_lenient() {
+            if t.is_lenient() || self.is_broken(&t) {
                 return None;
             }
         }
         let names = generics.iter().map(|g| g.name.clone());
-        let env = self.new_env(names.zip(args).collect(), generics, name.clone(), item.span);
+        let args = names.zip(args).collect();
+        let env = self.new_env(args, generics, name.clone(), item.span, span);
         let (made, nodes) = instance(self.program, item, (name.clone(), owner), self.nodes);
         self.nodes = nodes;
         let made = self.program.instances.push(made);
@@ -669,6 +679,24 @@ impl<'a> Checker<'a> {
         let sig = &mut self.result.functions[&name];
         sig.origin = Some(f.name.clone());
         Some(sig.clone())
+    }
+
+    /// Whether `t` is a struct of the library that can't be made of its arguments,
+    /// which is reported.
+    fn is_broken(&self, t: &Type) -> bool {
+        let Type::Struct(name) = t else {
+            return false;
+        };
+        self.result.vec_parts(t).is_some()
+            && (self.result.structs[name].fields.values()).any(Type::is_lenient)
+    }
+
+    /// Where to report what is wrong at `span`: in the program, not in the library.
+    pub(super) fn told_at(&self, span: Span) -> Span {
+        if self.program.library == Some(span.file) {
+            return self.env.asked;
+        }
+        span
     }
 
     /// `impl Stack<T, N>` names each parameter of its type (S29).
