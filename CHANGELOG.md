@@ -33,6 +33,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
   - `stop()` ends the program for good.
 - `round`, `sign`, `mod_floor`, `angle_diff`, `log_base` and `noise` (SEMANTICS.md S18).
 - Items, liquids, kinds of unit, blocks and teams can be `null`, as what the game gives for them can: `chest.sensor(@firstItem) == null` (SEMANTICS.md S19).
+- `make install` compiles and installs `mist`, and `make uninstall` removes it.
 - `mist --docs` says under each error where the docs give the rule it is about, and `mist explain S17` prints that rule. An editor shows the rule as the error's code, with a link (SEMANTICS.md S15, LSP.md L2).
 
 ### Changed

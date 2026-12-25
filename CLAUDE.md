@@ -13,7 +13,7 @@ cargo run --release -p mist-cli -- examples/08_primes.mist   # compile to MLOG o
 cargo run --release -p mist-bench -- run FILE           # compile and run a program: steps and output, as JSON
 cargo run --release -p mist-bench -- estimate           # how well the estimate of how often lines run matches (G11)
 MIST_GOLDEN=update cargo test -p mist --test suite golden    # write the golden files again
-cargo install --path crates/mist-cli                    # install `mist`
+make install                                            # install `mist`; `make uninstall` removes it
 ```
 
 ## Crates
