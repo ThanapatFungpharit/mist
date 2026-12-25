@@ -71,6 +71,12 @@ operators! {
         Mul = "*=",
         Div = "/=",
         Mod = "%=",
+        Pow = "**=",
+        BitAnd = "&=",
+        BitOr = "|=",
+        BitXor = "^=",
+        Shl = "<<=",
+        Shr = ">>=",
     }
 }
 

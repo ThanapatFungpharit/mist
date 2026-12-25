@@ -33,6 +33,12 @@ fn assign_op(kind: TokenKind) -> Option<AssignOp> {
         K::StarEq => AssignOp::Mul,
         K::SlashEq => AssignOp::Div,
         K::PercentEq => AssignOp::Mod,
+        K::StarStarEq => AssignOp::Pow,
+        K::AmpEq => AssignOp::BitAnd,
+        K::PipeEq => AssignOp::BitOr,
+        K::CaretEq => AssignOp::BitXor,
+        K::LtLtEq => AssignOp::Shl,
+        K::GtGtEq => AssignOp::Shr,
         _ => return None,
     })
 }
@@ -238,12 +244,13 @@ impl Parser {
 
     /// Consume `>` closing type arguments (GRAMMAR.md §4.3).
     ///
-    /// `>>` and `>=` are split: their first `>` is consumed and the rest is
-    /// left as a token, so `Array<Array<T, 1>>` and `Array<T, 1>= x` parse.
+    /// `>>`, `>=` and `>>=` are split: their first `>` is consumed and the rest
+    /// is left as a token, so `Array<Array<T, 1>>` and `Array<T, 1>= x` parse.
     fn expect_gt(&mut self) -> Parsed<()> {
         let rest = match self.tok().kind {
             K::GtGt => K::Gt,
             K::GtEq => K::Eq,
+            K::GtGtEq => K::GtEq,
             _ => return self.expect(K::Gt, "to close the type arguments").map(drop),
         };
         let token = &mut self.tokens[self.pos];
@@ -983,8 +990,13 @@ impl Parser {
     fn field_init(&mut self) -> Parsed<FieldInit> {
         let id = self.id();
         let field = self.ident("for the field name")?;
-        self.expect(K::Colon, "after the field name")?;
-        let value = self.expr()?;
+        // `P { x }` is `P { x: x }` (D21).
+        let value = if self.at(K::Comma) || self.at(K::RBrace) {
+            self.node(field.span, ExprKind::Name(field.text.clone()))
+        } else {
+            self.expect(K::Colon, "after the field name")?;
+            self.expr()?
+        };
         Ok(FieldInit {
             id,
             span: self.span(field.span),
@@ -1173,7 +1185,7 @@ impl Parser {
     }
 }
 
-/// The span of the second character of a two-character token.
+/// The span of a token without its first character.
 fn second_half(span: Span) -> Span {
     Span {
         start: span.start + 1,

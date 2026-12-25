@@ -142,7 +142,10 @@ fn renaming() {
     let (declared, used) = (at(SHAPES, "p = P"), at(SHAPES, "p));"));
     assert_eq!(
         document.rename(declared, "origin").unwrap(),
-        [(declared, declared + 1), (used, used + 1)]
+        [
+            (declared, declared + 1, "origin".to_owned()),
+            (used, used + 1, "origin".to_owned())
+        ]
     );
 }
 
@@ -152,13 +155,43 @@ fn a_constant_is_renamed_in_array_types_too() {
         "const N = 2;\nfunc f(a: &Array<number, N>) -> number { a[N - 1] }\nlet a = [0; N];";
     let document = Document::new(source);
     assert_eq!(document.problems, []);
-    let uses = source.match_indices('N').map(|(k, _)| (k, k + 1));
+    let uses = (source.match_indices('N')).map(|(k, _)| (k, k + 1, "SIZE".to_owned()));
     assert_eq!(
         document.rename(at(source, "N"), "SIZE").unwrap(),
         uses.collect::<Vec<_>>()
     );
     let hover = document.hover(at(source, "N>")).unwrap();
     assert_eq!(hover.code, "const N: number = 2");
+}
+
+/// `P { x }` names a field and a variable (GRAMMAR.md D21).
+#[test]
+fn a_field_shorthand_is_spelled_out() {
+    let source = "struct P { x: number }\nlet x = 1;\nlet p = P { x };\nprint(p.x + x);";
+    let renamed = |offset: usize| {
+        let edits = Document::new(source).rename(offset, "a").unwrap();
+        let mut text = source.to_owned();
+        for (start, end, new) in edits.into_iter().rev() {
+            text.replace_range(start..end, &new);
+        }
+        text
+    };
+    assert_eq!(
+        renamed(at(source, "x = 1")),
+        "struct P { x: number }\nlet a = 1;\nlet p = P { x: a };\nprint(p.x + a);"
+    );
+    assert_eq!(
+        renamed(at(source, "x: number")),
+        "struct P { a: number }\nlet x = 1;\nlet p = P { a: x };\nprint(p.a + x);"
+    );
+}
+
+#[test]
+fn the_length_of_an_array() {
+    let source = "let a = [1, 2];\nprint(a.len);";
+    let hover = Document::new(source).hover(at(source, "len")).unwrap();
+    assert_eq!(hover.code, "(field) Array.len: number");
+    assert_eq!(labels("let a = [1, 2];\nprint(a.|"), ["len"]);
 }
 
 const REFUSED: &[(&str, &str, &str, &str)] = &[
@@ -508,7 +541,7 @@ fn every_built_in_has_a_description() {
     types.extend(BUILTIN_ENUMS.iter().map(|(n, _)| owned(n)));
     types.extend(BUILTIN_STRUCTS.iter().map(|(n, _)| owned(n)));
     check(TYPES, types);
-    let mut members = Vec::new();
+    let mut members = vec!["Array.len".to_owned()];
     for (e, variants) in &*BUILTIN_ENUMS {
         members.extend(variants.iter().map(|v| format!("{e}.{v}")));
     }

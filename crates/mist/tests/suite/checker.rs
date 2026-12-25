@@ -88,6 +88,11 @@ pub const VALID: &[&str] = &[
     "const A = 1; const B = A + 1; func f(x: number) -> number { match x { A => 10, B => 20, _ => 30 } } print(f(1)); print(f(2)); print(f(3));",
     "const A = 1; func f(x: &number) -> number { *x } print(f(&A)); { let A = true; print(A); }",
     "const N = 2; func f(a: &mut number, b: &mut number) { *a += 1; *b += 2; } let mut v = [0; N]; f(&mut v[N - 1], &mut v[N - 2]); print(v[0]); print(v[1]);",
+    // The length of an array (S22), also as a constant.
+    "func last(a: &Array<number, 3>) -> number { a[a.len - 1] } let v = [1, 2, 3]; let g = [[0; v.len], [1; v.len]]; print(last(&v)); print(g.len * g[0].len); for i in 0..v.len do { print(v[i]); }",
+    "struct S { items: Array<bool, 4>, len: number } func f(s: &S) -> number { s.items.len + s.len } print(f(&S { items: [true; 4], len: 9 })); print([1, 2].len);",
+    // A field from a variable of its name (GRAMMAR.md D21).
+    "struct P { x: number, y: number } func p(x: number, y: number) -> P { P { x, y } } let y = 5; let q = P { y, x: 1 }; print(p(3, 4).y + q.y);",
     // A function and a variable may share a name (S1).
     "func f() -> number { 1 } let f = f();",
 ];
@@ -130,6 +135,27 @@ const ERRORS: &[(&str, &str)] = &[
         "field 'a' is declared twice",
     ),
     ("enum E { A, A }", "variant 'A' is declared twice"),
+    // The length of an array (S22).
+    (
+        "let mut a = [1]; a.len = 2;",
+        "an array's length can't change",
+    ),
+    (
+        "let a = [1]; print(a.size);",
+        "has no field 'size', only 'len'",
+    ),
+    (
+        "let a = [1, 2]; print(a[a.len]);",
+        "index 2 is out of range",
+    ),
+    (
+        "struct P { x: number } print(P { x }.x);",
+        "unknown name 'x'",
+    ),
+    (
+        "let mut b = true; b |= true;",
+        "expected a number, found a bool",
+    ),
     // Constants (S21).
     ("const A = 1; const A = 2;", "'A' is already declared"),
     ("link a = cell1; const a = 2;", "'a' is already declared"),

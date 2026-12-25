@@ -49,7 +49,9 @@ takes snippets.
 A rename is applied to a copy of the text and checked. It is refused if the
 errors change or a name would then stand for something else. Exposed and remote
 variables can't be renamed, as other processors read them by name
-(MINDUSTRY.md W6, W7). Built-in names can't either.
+(MINDUSTRY.md W6, W7). Built-in names can't either. In `P { x }`, `x` is a field
+and a variable (GRAMMAR.md D21): renaming one of them writes `P { x: new }` or
+`P { new: x }`.
 
 ## L7. Descriptions
 

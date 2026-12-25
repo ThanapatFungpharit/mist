@@ -74,6 +74,10 @@ pub const TYPES: Table = &[
 /// The fields of built-in structs and the variants of built-in enums.
 pub const MEMBERS: Table = &[
     (
+        "Array.len",
+        "How many elements it has. It is known when the program is compiled.",
+    ),
+    (
         "Spot.found",
         "Whether anything was found. If not, the other fields mean nothing.",
     ),

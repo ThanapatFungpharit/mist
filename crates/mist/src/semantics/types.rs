@@ -127,6 +127,15 @@ impl Type {
         matches!(self, Type::Error | Type::Never)
     }
 
+    /// The length of an array, or of the one a reference refers to: `a.len`
+    /// (SEMANTICS.md S22).
+    pub fn array_len(&self) -> Option<u64> {
+        match self.referent() {
+            Type::Array(_, size) => Some(*size),
+            _ => None,
+        }
+    }
+
     /// What a reference refers to, and any other type itself.
     pub fn referent(&self) -> &Type {
         match self {
