@@ -50,8 +50,8 @@ fn show(text: &str, mut options: emulator::Options, limits: &Limits) -> Done {
     options
         .builtins
         .extend(given.map(|(name, x)| (Name::new(name.clone()), Value::Number(*x))));
-    let mut emulator = Emulator::new(text, options);
-    let outcome = emulator.run(limits.steps, 1);
+    let mut emulator = Emulator::new(text, options)?;
+    let outcome = emulator.run(limits.steps, 1)?;
     let ending = ending(outcome.ending);
     let result = json!({
         "lines": emulator.line_count(),

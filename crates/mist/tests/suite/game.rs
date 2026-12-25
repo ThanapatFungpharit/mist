@@ -21,12 +21,14 @@ fn emulator_of(source: &str, block: Option<&str>, edit: impl Fn(&str) -> String)
         ..check::options(&compiled.program, &compiled.output)
     };
     let lines: Vec<String> = compiled.output.text.lines().map(edit).collect();
-    Emulator::new(&lines.join("\n"), options)
+    Emulator::new(&lines.join("\n"), options).unwrap()
 }
 
 /// What the compiled program prints, checked against the reference interpreter.
 fn printed(source: &str, block: Option<&str>) -> String {
-    let out = emulator_of(source, block, str::to_owned).run(emulator::STEPS, 1);
+    let out = emulator_of(source, block, str::to_owned)
+        .run(emulator::STEPS, 1)
+        .unwrap();
     assert_eq!(out.ending, Ending::End);
     let options = interpreter::Options {
         mlog_print: true,
@@ -46,7 +48,9 @@ fn printed_of_team(rest: &str, team: u32) -> String {
         ["sensor", result, _, "@team"] => format!("set {result} {team}"),
         _ => line.to_owned(),
     };
-    let out = emulator_of(&format!("{TEAM}{rest}"), None, edit).run(emulator::STEPS, 1);
+    let out = emulator_of(&format!("{TEAM}{rest}"), None, edit)
+        .run(emulator::STEPS, 1)
+        .unwrap();
     assert_eq!(out.ending, Ending::End);
     out.printed.concat()
 }
@@ -109,7 +113,9 @@ fn a_unit_type_without_an_index_takes_no_case() {
     assert_has(&text(source), &["read @counter"]);
     for (kind, arm) in [("poly", "2"), ("dagger", "0"), ("quell-missile", "9")] {
         let edit = |line: &str| line.replace("ubind @poly", &format!("ubind @{kind}"));
-        let out = emulator_of(source, None, edit).run(emulator::STEPS, 1);
+        let out = emulator_of(source, None, edit)
+            .run(emulator::STEPS, 1)
+            .unwrap();
         assert_eq!(out.printed, [arm], "{kind}");
     }
 }
@@ -127,7 +133,9 @@ fn a_lost_unit_senses_nothing() {
             true => format!("{line}\nubind nothing"),
             false => line.to_owned(),
         };
-        let out = emulator_of(&source, None, edit).run(emulator::STEPS, 1);
+        let out = emulator_of(&source, None, edit)
+            .run(emulator::STEPS, 1)
+            .unwrap();
         assert_eq!(out.printed, ["null", "null"], "{method}");
     }
 }

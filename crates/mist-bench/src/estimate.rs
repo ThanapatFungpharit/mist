@@ -79,8 +79,9 @@ fn measure(name: &str, source: &str) -> Result<Option<Errors>, String> {
     }
     let mut options = check::options(&program, &output);
     (options.builtins).insert("links".into(), Value::Number(LINKS));
-    let mut emulator = Emulator::new(&output.text, options);
-    if emulator.run(STEPS, 1).ending == Ending::Timeout {
+    let failed = |e| format!("{name}: {e}");
+    let mut emulator = Emulator::new(&output.text, options).map_err(failed)?;
+    if emulator.run(STEPS, 1).map_err(failed)?.ending == Ending::Timeout {
         return Ok(None);
     }
     let counts: Vec<f64> = emulator.counts.iter().map(|n| *n as f64).collect();

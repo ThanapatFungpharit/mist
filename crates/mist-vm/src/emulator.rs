@@ -3,10 +3,14 @@
 //! It runs MLOG text, one line per instruction, for the instructions code
 //! generation emits. Values follow the reference interpreter's model, so the
 //! two can be compared; `true` and `false` are 1 and 0, as in MLOG.
+//!
+//! The text may be anyone's. What it can't run is a [`Fault`], which says where.
 
 mod extra;
 
 use std::cell::RefCell;
+use std::error::Error;
+use std::fmt;
 use std::rc::Rc;
 
 use mist::content::Content;
@@ -65,6 +69,35 @@ impl Default for Options {
     }
 }
 
+/// An instruction that the emulator can't run: one that isn't MLOG, or that it
+/// doesn't model.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fault {
+    /// Its line, counted from 0 as jumps count.
+    pub line: usize,
+    pub text: String,
+    pub message: String,
+}
+
+impl Fault {
+    fn new(line: usize, text: impl Into<String>, message: String) -> Fault {
+        let text = text.into();
+        Fault {
+            line,
+            text,
+            message,
+        }
+    }
+}
+
+impl fmt::Display for Fault {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "line {}, '{}': {}", self.line, self.text, self.message)
+    }
+}
+
+impl Error for Fault {}
+
 /// What a token stands for.
 #[derive(Clone, Copy)]
 enum Meaning {
@@ -85,12 +118,12 @@ enum Test {
 }
 
 impl Test {
-    fn parse(text: &str) -> Test {
-        match text {
+    fn parse(text: &str) -> Result<Test, String> {
+        Ok(match text {
             "always" => Test::Always,
             "strictEqual" => Test::StrictEqual,
-            _ => Test::Cmp(Cmp::parse(text).unwrap_or_else(|| panic!("no test {text}"))),
-        }
+            _ => Test::Cmp(Cmp::parse(text).ok_or_else(|| format!("no test '{text}'"))?),
+        })
     }
 
     fn holds(self, a: Value, b: Value) -> bool {
@@ -138,24 +171,31 @@ struct Line {
 }
 
 impl Line {
-    fn parse(text: &str, meaning: &mut impl FnMut(Name) -> Meaning) -> Line {
+    fn parse(text: &str, meaning: &mut impl FnMut(Name) -> Meaning) -> Result<Line, String> {
         let tokens: Vec<Name> = tokens(text).into_iter().map(Name::new).collect();
+        if let Some(open) = tokens.iter().find(|t| t.starts_with('"') && !is_closed(t)) {
+            return Err(format!("the string {open} isn't closed"));
+        }
+        let least = least_tokens(&tokens);
+        if tokens.len() < least {
+            let given = tokens.len() - 1;
+            return Err(format!("it needs {} operands, not {given}", least - 1));
+        }
         let word = |n: usize| tokens[n].as_str();
         let action = match word(0) {
             "set" => Action::Set,
             "op" => match OpKind::parse(word(1)) {
-                Some(kind) => {
-                    assert!(
-                        kind.is_unary() || tokens.len() > 4,
-                        "'op {kind}' takes two operands"
-                    );
-                    Action::Op(kind)
-                }
+                Some(kind) if kind.is_unary() || tokens.len() > 4 => Action::Op(kind),
                 None if word(1) == "rand" => Action::Rand,
-                None => Action::Extra(Extra::parse(word(1), tokens.len() - 3)),
+                None => Action::Extra(Extra::parse(word(1), tokens.len() - 3)?),
+                Some(kind) => return Err(format!("'op {kind}' takes two operands")),
             },
-            "jump" => Action::Jump(word(1).parse().expect("a line"), Test::parse(word(2))),
-            "select" => Action::Select(Test::parse(word(2))),
+            "jump" => {
+                let line = word(1).parse();
+                let line = line.map_err(|_| format!("'{}' isn't a line", word(1)))?;
+                Action::Jump(line, Test::parse(word(2))?)
+            }
+            "select" => Action::Select(Test::parse(word(2))?),
             "read" => Action::Read,
             "write" => Action::Write,
             "lookup" => Action::Lookup,
@@ -163,11 +203,47 @@ impl Line {
             _ => Action::Other,
         };
         let meanings = tokens.iter().map(|t| meaning(*t)).collect();
-        Line {
+        Ok(Line {
             action,
             tokens,
             meanings,
-        }
+        })
+    }
+
+    fn text(&self) -> String {
+        let words: Vec<&str> = self.tokens.iter().map(|t| t.as_str()).collect();
+        words.join(" ")
+    }
+}
+
+/// Whether a string literal ends with a quote of its own.
+fn is_closed(literal: &str) -> bool {
+    let Some(text) = literal[1..].strip_suffix('"') else {
+        return false;
+    };
+    let escapes = text.bytes().rev().take_while(|b| *b == b'\\').count();
+    escapes % 2 == 0
+}
+
+/// The fewest tokens with which an instruction says all that running it reads.
+fn least_tokens(tokens: &[Name]) -> usize {
+    let word = |n: usize| tokens.get(n).map_or("", |t| t.as_str());
+    match word(0) {
+        "set" | "getlink" => 3,
+        "op" | "read" | "write" | "lookup" | "sensor" => 4,
+        "jump" if word(2) == "always" => 3,
+        "jump" => 5,
+        "packcolor" | "unpackcolor" => 6,
+        "select" => 7,
+        "radar" | "uradar" => 8,
+        "ulocate" => 9,
+        "ucontrol" => match word(1) {
+            "getBlock" | "build" => 7,
+            "within" => 6,
+            _ => 2,
+        },
+        "end" | "stop" => 1,
+        _ => 2,
     }
 }
 
@@ -207,8 +283,8 @@ pub struct Emulator {
 }
 
 /// Runs `text` from line 0 until it ends, stops or times out.
-pub fn emulate(text: &str, options: Options) -> Outcome {
-    Emulator::new(text, options).run(STEPS, 1)
+pub fn emulate(text: &str, options: Options) -> Result<Outcome, Fault> {
+    Emulator::new(text, options)?.run(STEPS, 1)
 }
 
 /// What a string literal holds. A code that is no character, half of a
@@ -266,7 +342,10 @@ fn names_block(token: &str) -> bool {
 }
 
 impl Emulator {
-    pub fn new(text: &str, options: Options) -> Emulator {
+    /// Reads the whole program: a line that lacks an operand is a fault even if
+    /// nothing reaches it. An instruction that isn't modelled is one only when
+    /// it runs.
+    pub fn new(text: &str, options: Options) -> Result<Emulator, Fault> {
         let mut world = World::new(options.keeps_object);
         world.block = options.block;
         let mut emulator = Emulator {
@@ -293,8 +372,12 @@ impl Emulator {
         let lines: Rc<[Line]> = text
             .split('\n')
             .filter(|line| !line.trim().is_empty())
-            .map(|line| Line::parse(line, &mut |t| emulator.meaning(t)))
-            .collect();
+            .enumerate()
+            .map(|(n, line)| {
+                Line::parse(line, &mut |t| emulator.meaning(t))
+                    .map_err(|message| Fault::new(n, line, message))
+            })
+            .collect::<Result<_, _>>()?;
         // Every processor has one, named or not.
         let counter = Name::new("@counter");
         emulator.meaning(counter);
@@ -304,7 +387,7 @@ impl Emulator {
         }
         emulator.counts = vec![0; lines.len()];
         emulator.lines = lines;
-        emulator
+        Ok(emulator)
     }
 
     /// The instructions of the program.
@@ -402,7 +485,7 @@ impl Emulator {
     /// Runs from line 0. MLOG starts the program over at `end` or past the
     /// last line, keeping every variable: `runs` runs happen before the
     /// outcome is [`Ending::End`].
-    pub fn run(&mut self, steps: u64, mut runs: u32) -> Outcome {
+    pub fn run(&mut self, steps: u64, mut runs: u32) -> Result<Outcome, Fault> {
         self.counter = 0.0;
         let mut steps = steps;
         loop {
@@ -410,20 +493,20 @@ impl Emulator {
                 // Also past a `set @counter` this far.
                 runs -= 1;
                 if runs == 0 {
-                    return self.outcome(Ending::End);
+                    return Ok(self.outcome(Ending::End));
                 }
                 self.counter = 0.0;
             }
             let Some(left) = steps.checked_sub(1) else {
-                return self.outcome(Ending::Timeout);
+                return Ok(self.outcome(Ending::Timeout));
             };
             steps = left;
-            match self.step() {
+            match self.step()? {
                 Some(Ending::End) if runs > 1 => {
                     runs -= 1;
                     self.counter = 0.0;
                 }
-                Some(ending) => return self.outcome(ending),
+                Some(ending) => return Ok(self.outcome(ending)),
                 None => {}
             }
         }
@@ -440,8 +523,11 @@ impl Emulator {
 
     /// Runs the next line (`LExecutor.runOnce`). Returns how the run ended,
     /// if it did.
-    fn step(&mut self) -> Option<Ending> {
+    fn step(&mut self) -> Result<Option<Ending>, Fault> {
         self.yielded = false;
+        if self.lines.is_empty() {
+            return Ok(Some(Ending::End));
+        }
         if !(0.0..self.lines.len() as f64).contains(&self.counter) {
             self.counter = 0.0;
         }
@@ -450,7 +536,9 @@ impl Emulator {
         self.counter += 1.0;
         self.executed += 1;
         self.counts[at] += 1;
-        self.execute(&lines[at], at)
+        let line = &lines[at];
+        self.execute(line, at)
+            .map_err(|message| Fault::new(at, line.text(), message))
     }
 
     /// `WaitI`: ends the tick, and comes back to this line until the time is
@@ -475,13 +563,13 @@ impl Emulator {
     fn tick<T>(
         &mut self,
         mut after: impl FnMut(&mut Emulator, Option<Ending>) -> Option<T>,
-    ) -> Option<T> {
+    ) -> Result<Option<T>, Fault> {
         let ipt = f64::from(self.options.ipt);
         self.accumulator = self.accumulator.min(ACCUMULATED_MAX * ipt);
         while self.accumulator >= 1.0 {
-            let ending = self.step();
+            let ending = self.step()?;
             if let Some(result) = after(self, ending) {
-                return Some(result);
+                return Ok(Some(result));
             }
             if self.yielded {
                 break;
@@ -489,10 +577,10 @@ impl Emulator {
             self.accumulator -= 1.0;
         }
         self.accumulator += ipt;
-        None
+        Ok(None)
     }
 
-    fn execute(&mut self, line: &Line, at: usize) -> Option<Ending> {
+    fn execute(&mut self, line: &Line, at: usize) -> Result<Option<Ending>, String> {
         let t = &line.tokens;
         let v = |n: usize| self.value(line, n);
         let restarts = self.options.restarts_at_zero;
@@ -500,7 +588,7 @@ impl Emulator {
             Action::Set => {
                 self.set(t[1], v(2));
                 if t[1] == "@counter" && self.counter == 0.0 && restarts {
-                    return Some(Ending::End);
+                    return Ok(Some(Ending::End));
                 }
             }
             Action::Op(kind) => {
@@ -523,7 +611,7 @@ impl Emulator {
                 if taken {
                     self.counter = target as f64;
                     if target == 0 && restarts {
-                        return Some(Ending::End);
+                        return Ok(Some(Ending::End));
                     }
                 }
             }
@@ -533,7 +621,7 @@ impl Emulator {
                 self.set(t[1], if taken { v(5) } else { v(6) });
             }
             Action::Read => {
-                let value = self.read(line);
+                let value = self.read(line)?;
                 self.set(t[1], value);
             }
             Action::Write if t[2] == "@this" => {
@@ -560,10 +648,10 @@ impl Emulator {
                 let seconds = v(1).number();
                 self.wait(at, seconds);
             }
-            Action::Write | Action::Wait => self.act(line),
+            Action::Write | Action::Wait => self.act(line)?,
             Action::Other => return self.other(line),
         }
-        None
+        Ok(None)
     }
 
     /// MLOG has no bools: a comparison gives 1 or 0.
@@ -574,11 +662,11 @@ impl Emulator {
         }
     }
 
-    fn read(&mut self, line: &Line) -> Value {
+    fn read(&mut self, line: &Line) -> Result<Value, String> {
         let (source, address) = (self.value(line, 2), self.value(line, 3));
         let token = line.tokens[2];
         if token == "@this" {
-            return match address {
+            return Ok(match address {
                 Value::Object(name) => self.variable(name),
                 _ => {
                     let k = address.integer();
@@ -589,7 +677,7 @@ impl Emulator {
                         Value::Null
                     }
                 }
-            };
+            });
         }
         // ReadI on a string, or on a variable that holds one: the character
         // code; NaN out of range, which leaves @counter as it is (falls
@@ -605,18 +693,17 @@ impl Emulator {
             let code = usize::try_from(address.integer())
                 .ok()
                 .and_then(|k| codes.get(k));
-            return code.map_or(Value::Null, |c| Value::Number(f64::from(*c)));
+            return Ok(code.map_or(Value::Null, |c| Value::Number(f64::from(*c))));
         }
         let index = line.tokens[3];
         let written = self
             .world
-            .execute(&line.tokens, |t| if t == index { address } else { source })
-            .expect("a read");
-        written[0].1
+            .execute(&line.tokens, |t| if t == index { address } else { source })?;
+        Ok(written[0].1)
     }
 
     /// Runs a line in the world.
-    fn act(&mut self, line: &Line) {
+    fn act(&mut self, line: &Line) -> Result<(), String> {
         let values: Vec<Value> = (0..line.tokens.len())
             .map(|n| self.value(line, n))
             .collect();
@@ -624,25 +711,22 @@ impl Emulator {
             let n = line.tokens.iter().position(|x| *x == t);
             values[n.expect("a token of the line")]
         };
-        let Some(written) = self.world.execute(&line.tokens, get) else {
-            panic!("the emulator can't run {:?}", line.tokens);
-        };
-        for (name, value) in written {
+        for (name, value) in self.world.execute(&line.tokens, get)? {
             self.set(name, value);
         }
+        Ok(())
     }
 
-    fn other(&mut self, line: &Line) -> Option<Ending> {
+    fn other(&mut self, line: &Line) -> Result<Option<Ending>, String> {
         let t = &line.tokens;
         let v = |n: usize| self.value(line, n);
         match t[0].as_str() {
             "print" => self.print(v(1)),
             "printchar" => {
                 let x = v(1);
-                assert!(
-                    x.object().is_none_or(|x| !x.starts_with('@')),
-                    "the icons of content aren't modelled"
-                );
+                if x.object().is_some_and(|x| x.starts_with('@')) {
+                    return Err("the icons of content aren't modelled".to_owned());
+                }
                 if let Value::Number(x) = x {
                     let code = x.floor() as i64 as u32 & 0xFFFF;
                     let c = char::from_u32(code).or_else(|| char::from_u32(code + SURROGATES));
@@ -652,16 +736,16 @@ impl Emulator {
             "format" => self.format(&v(1).printed()),
             "printflush" => {
                 self.flushed = self.printed.len();
-                self.act(line);
+                self.act(line)?;
             }
-            "end" => return Some(Ending::End),
+            "end" => return Ok(Some(Ending::End)),
             "stop" => {
                 self.counter -= 1.0; // it stays on this line (StopI)
-                return Some(Ending::Stop);
+                return Ok(Some(Ending::Stop));
             }
             "sensor" => match self.content_id(line) {
                 Some(id) => self.set(t[1], id),
-                None => self.act(line),
+                None => self.act(line)?,
             },
             "packcolor" => {
                 let channel = |n: usize| {
@@ -682,17 +766,17 @@ impl Emulator {
             "setrate" => {}
             "draw" => {
                 if !self.options.buffers || self.drawn < DRAW_BUFFER {
-                    self.act(line);
+                    self.act(line)?;
                     self.drawn += 1;
                 }
             }
             "drawflush" => {
-                self.act(line);
+                self.act(line)?;
                 self.drawn = 0;
             }
-            _ => self.act(line),
+            _ => self.act(line)?,
         }
-        None
+        Ok(None)
     }
 
     /// The `lookup` index `sensor … @id` gives for content (`getLogicId`).
@@ -804,7 +888,7 @@ pub fn run_linked(
     main: &mut Emulator,
     helpers: &[(Name, Rc<RefCell<Emulator>>)],
     steps: u64,
-) -> Outcome {
+) -> Result<Outcome, Fault> {
     let start = |processor: &mut Emulator| {
         processor.counter = 0.0;
         processor.accumulator = f64::from(processor.options.ipt);
@@ -835,11 +919,11 @@ pub fn run_linked(
                 }
                 None => Some(Ending::Timeout),
             }
-        });
+        })?;
         if let Some(ending) = ending {
-            return main.outcome(ending);
+            return Ok(main.outcome(ending));
         }
-        for ((_, helper), stopped) in helpers.iter().zip(&mut stopped) {
+        for ((name, helper), stopped) in helpers.iter().zip(&mut stopped) {
             if *stopped {
                 continue;
             }
@@ -851,6 +935,10 @@ pub fn run_linked(
                 }
                 _ => None,
             });
+            let stop = stop.map_err(|mut fault| {
+                fault.message += &format!(" (on {name})");
+                fault
+            })?;
             *stopped = stop.is_some();
         }
     }

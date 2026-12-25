@@ -47,7 +47,10 @@ fn behaves_with(source: &str, time: f64, options: &Options) -> Outcome {
         builtins: [("time".into(), Value::Number(time))].into_iter().collect(),
         ..check::options(&compiled.program, &compiled.output)
     };
-    Emulator::new(&compiled.output.text, options).run(emulator::STEPS, 1)
+    Emulator::new(&compiled.output.text, options)
+        .unwrap()
+        .run(emulator::STEPS, 1)
+        .unwrap()
 }
 
 #[track_caller]

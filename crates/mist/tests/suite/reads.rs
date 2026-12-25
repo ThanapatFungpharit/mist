@@ -404,7 +404,10 @@ fn the_emulator_reads_strings_as_the_game_does() {
             keeps_object: false,
             ..check::options(&program, &output)
         };
-        let outcome = Emulator::new(&lines.join("\n"), options).run(1000, 1);
+        let outcome = Emulator::new(&lines.join("\n"), options)
+            .unwrap()
+            .run(1000, 1)
+            .unwrap();
         assert_eq!(outcome.printed.concat(), printed, "{lines:?}");
     }
 }

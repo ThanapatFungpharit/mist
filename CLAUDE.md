@@ -60,7 +60,7 @@ The compiler tries several speed levels and keeps the fastest program that fits 
 - **Side tables** produced by the checker and read by lowering are keyed by `NodeId`. IR values, blocks and arrays are `ValueId`, `BlockId` and `ArrayId`, indices into their function's or program's arenas.
 - **References** are copy-in/copy-out (DOCS §7.3). A borrowed place is resolved at its argument but copied in after all arguments are evaluated. The borrow rules (SEMANTICS §7) are what make copying indistinguishable from aliasing; keep them that way.
 - **Order:** the output must be the same on every run. Iterate over an `IndexMap` or sorted ids, never a hash table (clippy's `iter_over_hash_type` is an error), and break ties explicitly. Add floats that rank choices with the shared `sum`, which compensates for rounding.
-- **Errors:** what a program can cause is a `CompileError`; a panic is a compiler bug. `unsafe` code is forbidden.
+- **Errors:** what a program can cause is a `CompileError`; a panic is a compiler bug. The interpreter runs only the compiler's IR, so it may panic; the emulator runs any text, so what it can't run is a `mist_vm::Fault`. `unsafe` code is forbidden.
 - **Numbers:** a literal must read back in the game as the same double: write it with `numbers::spell`, never with `format!`.
 - `research/` holds notes and experiments. `research/mindcode-bench/run.py` calls `mist-bench`.
 

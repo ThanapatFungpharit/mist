@@ -24,7 +24,11 @@ fn shown(text: &str) -> String {
         keeps_object: true,
         ..Options::default()
     };
-    emulate(text, options).printed.concat().replace('@', "")
+    emulate(text, options)
+        .unwrap()
+        .printed
+        .concat()
+        .replace('@', "")
 }
 
 /// Each line, then `print r` (and `stop`), and the text the game printed.
@@ -149,7 +153,7 @@ fn the_text_buffer_holds_400_characters() {
             buffers,
             ..Options::default()
         };
-        emulate(text, options).printed.concat()
+        emulate(text, options).unwrap().printed.concat()
     };
     assert_eq!(printed(true), "1234567".repeat(57) + "a");
     assert_eq!(printed(false).len(), 407);
@@ -167,7 +171,8 @@ fn a_keyword_declares_no_variable() {
     let mut em = Emulator::new(
         "ulocate building battery true @copper x y found b",
         Options::default(),
-    );
+    )
+    .unwrap();
     for (name, exists) in [("battery", false), ("b", true)] {
         let name = Name::new(name);
         em.write(name, mist::mlog::Value::Number(3.0));
@@ -183,8 +188,8 @@ fn only_a_newline_ends_a_line() {
 
 #[test]
 fn a_run_keeps_every_variable() {
-    let mut em = Emulator::new("op add n n 1\nprint n", Options::default());
-    assert_eq!(em.run(STEPS, 3).printed, ["1", "2", "3"]);
+    let mut em = Emulator::new("op add n n 1\nprint n", Options::default()).unwrap();
+    assert_eq!(em.run(STEPS, 3).unwrap().printed, ["1", "2", "3"]);
 }
 
 // Time (LogicBlock.updateTile, LExecutor.WaitI).
@@ -195,8 +200,8 @@ fn timed(text: &str) -> (u64, String) {
         ipt: 8,
         ..Options::default()
     };
-    let mut main = Emulator::new(text, options);
-    let printed = run_linked(&mut main, &[], STEPS).printed.concat();
+    let mut main = Emulator::new(text, options).unwrap();
+    let printed = run_linked(&mut main, &[], STEPS).unwrap().printed.concat();
     (main.ticks, printed)
 }
 
@@ -218,14 +223,129 @@ fn a_waiting_processor_saves_up_five_ticks() {
 
 #[test]
 fn processors_read_each_others_variables_as_in_game() {
-    let helper = Emulator::new("set n 5\nstop", Options::default());
+    let helper = Emulator::new("set n 5\nstop", Options::default()).unwrap();
     let mut main = Emulator::new(
         "read r processor2 \"n\"\njump 0 notEqual r 5\n\
          read a processor2 \"@counter\"\nread b processor2 \"nothing\"\n\
          read c processor2 0\nprint a\nprint b\nprint c",
         Options::default(),
-    );
+    )
+    .unwrap();
     let helpers = [(Name::new("processor2"), Rc::new(RefCell::new(helper)))];
-    let out = run_linked(&mut main, &helpers, STEPS);
+    let out = run_linked(&mut main, &helpers, STEPS).unwrap();
     assert_eq!(out.printed, ["1", "null", "null"]);
+}
+
+// Text that isn't a program (`Fault`).
+
+fn fault(text: &str) -> String {
+    emulate(text, Options::default()).unwrap_err().to_string()
+}
+
+#[test]
+fn a_fault_says_which_line_and_why() {
+    for (text, expected) in [
+        (
+            "print 1\n\nop foo a b c",
+            "line 1, 'op foo a b c': no operation 'foo'",
+        ),
+        ("print", "line 0, 'print': it needs 1 operands, not 0"),
+        ("jump x always", "line 0, 'jump x always': 'x' isn't a line"),
+        (
+            "jump 0 near a b",
+            "line 0, 'jump 0 near a b': no test 'near'",
+        ),
+        (
+            "op add r 1",
+            "line 0, 'op add r 1': 'op add' takes two operands",
+        ),
+        (
+            "print \"abc",
+            "line 0, 'print \"abc': the string \"abc isn't closed",
+        ),
+        (
+            "print \"a\\\"",
+            "line 0, 'print \"a\\\"': the string \"a\\\" isn't closed",
+        ),
+        (
+            "print 1\nfly up",
+            "line 1, 'fly up': the emulator doesn't model this instruction",
+        ),
+        (
+            "sensor x @copper @color",
+            "line 0, 'sensor x @copper @color': @color of content isn't modelled",
+        ),
+        (
+            "write \"a\" cell1 0",
+            "line 0, 'write \"a\" cell1 0': this memory holds only numbers, not a",
+        ),
+    ] {
+        assert_eq!(fault(text), expected);
+    }
+}
+
+#[test]
+fn a_fault_of_a_helper_names_it() {
+    let new = |text| Emulator::new(text, Options::default()).unwrap();
+    let mut main = new("wait 1");
+    let helpers = [(
+        Name::new("processor1"),
+        Rc::new(RefCell::new(new("fly up"))),
+    )];
+    let found = run_linked(&mut main, &helpers, STEPS).unwrap_err();
+    assert!(found.message.ends_with("(on processor1)"), "{found}");
+}
+
+/// Whatever the text, the emulator runs it or says why not.
+#[test]
+fn no_text_panics() {
+    let words: Vec<&str> = "set op jump select read write lookup wait print printchar format \
+        printflush drawflush draw end stop sensor packcolor unpackcolor setrate ubind ucontrol \
+        uradar radar ulocate getlink control add not rand noise logn div shl always equal \
+        strictEqual lessThan item team unit block getBlock within build move ore building core \
+        triangle color x y _s0 cell1 bank2 processor1 message1 @this @unit @counter @links \
+        @itemCount @copper @poly @health @type @id @name @size @color @air 0 1 -1 1.5 1e300 -1e300 \
+        0x10 % %ff0000 null true false \" \"\" \"a \"a\" \"日本\" \"\\ \"\\\\\" \"\\ud800\" \
+        \"\\u12\" \"@dead\" \"<building\" \"<building 1>\" \"{0}\" 日 # ; a: \t \r"
+        .split(' ')
+        .collect();
+    let mut state = 1_u64;
+    let mut below = |size: usize| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        (state >> 33) as usize % size
+    };
+    let (mut ran, mut faults) = (0, 0);
+    for round in 0..300_000 {
+        let lines: Vec<String> = (0..below(6))
+            .map(|_| {
+                // A line of the shape of an instruction, or of anything.
+                let first = if below(20) == 0 { words.len() } else { 26 };
+                let mut line = vec![words[below(first)]];
+                line.extend((0..below(10)).map(|_| words[below(words.len())]));
+                line.join(" ")
+            })
+            .collect();
+        let options = Options {
+            keeps_object: round % 2 == 0,
+            buffers: round % 3 == 0,
+            block: (round % 5 == 0).then(|| Name::new("@conveyor")),
+            restarts_at_zero: round % 7 == 0,
+            ..Options::default()
+        };
+        let outcome = Emulator::new(&lines.join("\n"), options).and_then(|mut emulator| {
+            if round % 4 == 0 {
+                run_linked(&mut emulator, &[], 50)
+            } else {
+                emulator.run(50, 2)
+            }
+        });
+        if outcome.is_ok() {
+            ran += 1;
+        } else {
+            faults += 1;
+        }
+    }
+    assert!(ran > 10_000 && faults > 10_000, "{ran} {faults}");
 }

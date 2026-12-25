@@ -279,9 +279,9 @@ fn methods_never_bind() {
 fn no_unit_runs_the_else() {
     let program = plain(PATROL);
     let output = generate(&program, DEFAULT);
-    let mut emulator = Emulator::new(&output.text, check::options(&program, &output));
+    let mut emulator = Emulator::new(&output.text, check::options(&program, &output)).unwrap();
     emulator.world.units_exist = false;
-    let outcome = emulator.run(100_000, 1);
+    let outcome = emulator.run(100_000, 1).unwrap();
     assert_eq!(outcome.printed, ["none"]);
     assert_eq!(outcome.log, [""; 0]);
 }

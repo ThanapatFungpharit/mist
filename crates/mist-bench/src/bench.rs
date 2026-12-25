@@ -127,8 +127,9 @@ fn measure(name: &str, source: &str, speed: bool) -> Result<Measured, CompileErr
     let Compiled { program, output } = compile_program(source, &options)?;
     let (executed, outcome, parallel) = match output.processor {
         None => {
-            let mut emulator = Emulator::new(&output.text, check::options(&program, &output));
-            let outcome = emulator.run(STEPS, 1);
+            let emulator = Emulator::new(&output.text, check::options(&program, &output));
+            let mut emulator = emulator.expect(RUNS);
+            let outcome = emulator.run(STEPS, 1).expect(RUNS);
             (emulator.executed, outcome, None)
         }
         Some(kind) => {
@@ -184,6 +185,9 @@ fn alone(source: &str) -> String {
     kept.collect()
 }
 
+/// A program that the compiler made is one the emulator can run.
+const RUNS: &str = "a compiled program runs";
+
 /// Runs `output` once with its helpers, each at its kind's speed.
 fn linked(output: &Output, kind: Kind) -> (Emulator, Outcome) {
     let version = storage::Options::default().version;
@@ -198,7 +202,7 @@ fn linked(output: &Output, kind: Kind) -> (Emulator, Outcome) {
             ipt: kind.ipt(),
             ..emulator::Options::default()
         };
-        Emulator::new(&own.text, options)
+        Emulator::new(&own.text, options).expect(RUNS)
     };
     let helpers = output.helpers.iter();
     let helpers: Vec<(Name, Rc<RefCell<Emulator>>)> = helpers
@@ -208,6 +212,6 @@ fn linked(output: &Output, kind: Kind) -> (Emulator, Outcome) {
         })
         .collect();
     let mut main = processor(output, kind);
-    let outcome = run_linked(&mut main, &helpers, STEPS);
+    let outcome = run_linked(&mut main, &helpers, STEPS).expect(RUNS);
     (main, outcome)
 }

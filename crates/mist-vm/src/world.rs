@@ -122,19 +122,21 @@ impl World {
 
     /// `sensor @type`: a stand-in's name without its number, or `block` for a
     /// building.
-    fn type_of(&self, thing: Name) -> Value {
+    fn type_of(&self, thing: Name) -> Result<Value, String> {
         let name = thing.trim_matches(['<', '>']);
         if let Some(place) = name.strip_prefix("building ") {
-            let (x, y) = place.split_once(' ').expect("a position");
-            return self.block_at(x, y);
+            let Some((x, y)) = place.split_once(' ') else {
+                return Err(format!("no building is '{thing}'"));
+            };
+            return Ok(self.block_at(x, y));
         }
-        match self.block {
+        Ok(match self.block {
             Some(block) if Value::Object(thing) != self.bound => Value::Object(block),
             _ => {
                 let kind = name.trim_end_matches(|c: char| c.is_ascii_digit());
                 object(format!("@{kind}"))
             }
-        }
+        })
     }
 
     fn block_at(&self, x: &str, y: &str) -> Value {
@@ -172,7 +174,7 @@ impl World {
             .unwrap_or_default()
     }
 
-    fn write(&mut self, value: Value, block: Name, address: Value) {
+    fn write(&mut self, value: Value, block: Name, address: Value) -> Result<(), String> {
         if self.is_processor(block) {
             // Only variables can be written.
             if let Value::Object(name) = address {
@@ -182,7 +184,7 @@ impl World {
                     .borrow_mut()
                     .write(name, value);
             }
-            return;
+            return Ok(());
         }
         let keeps_object = self.keeps_object;
         let cell = usize::try_from(address.integer())
@@ -190,16 +192,19 @@ impl World {
             .and_then(|k| self.cells(block).get_mut(k));
         if let Some(cell) = cell {
             // Memory that keeps null keeps every value (STORAGE.md §8.4).
-            assert!(
-                keeps_object || value.object().is_none(),
-                "memory can't hold {value:?}"
-            );
+            if !keeps_object && value.is_object() && value != Value::Null {
+                return Err(format!(
+                    "this memory holds only numbers, not {}",
+                    value.show()
+                ));
+            }
             *cell = if keeps_object {
                 value
             } else {
                 Value::Number(value.number())
             };
         }
+        Ok(())
     }
 
     /// Logs a `wait`. Waits with nothing logged between them are one wait of
@@ -219,13 +224,13 @@ impl World {
     }
 
     /// Runs one instruction that touches the world, given what its tokens
-    /// hold. Returns what it writes to which variables, or `None` if it isn't
-    /// such an instruction.
+    /// hold. Returns what it writes to which variables. An error says why it
+    /// can't run: it isn't such an instruction, or does what isn't modelled.
     pub fn execute(
         &mut self,
         t: &[Name],
         get: impl Fn(Name) -> Value,
-    ) -> Option<Vec<(Name, Value)>> {
+    ) -> Result<Vec<(Name, Value)>, String> {
         let shown =
             |tokens: &[Name]| -> Vec<String> { tokens.iter().map(|x| get(*x).show()).collect() };
         let logged = |start: &[&str], tokens: &[Name]| -> String {
@@ -278,7 +283,7 @@ impl World {
                 } else {
                     Value::Null
                 };
-                out.push((*t.last()?, found));
+                out.push((t[t.len() - 1], found));
             }
             ("radar", _) => {
                 let base = get(t[5]);
@@ -287,7 +292,7 @@ impl World {
                     (_, Some(name)) => object(format!("<radar {name}>")),
                     (_, None) => object(format!("<radar {}>", base.show())),
                 };
-                out.push((*t.last()?, found));
+                out.push((t[t.len() - 1], found));
             }
             ("ulocate", find) => {
                 // With no unit, only `found` is set (LExecutor.ULocateI).
@@ -308,9 +313,11 @@ impl World {
                 let property = if t[3].starts_with('@') {
                     t[3]
                 } else {
-                    get(t[3]).object().expect("a property")
+                    let held = get(t[3]);
+                    held.object()
+                        .ok_or_else(|| format!("{} can't be sensed", held.show()))?
                 };
-                out.push((t[1], self.sense(get(t[2]), &property)));
+                out.push((t[1], self.sense(get(t[2]), &property)?));
             }
             ("getlink", _) => {
                 let k = get(t[2]).integer();
@@ -342,29 +349,32 @@ impl World {
             }
             ("write", _) => {
                 if let Some(block) = block_name(get(t[2])) {
-                    self.write(get(t[1]), block, get(t[3]));
+                    self.write(get(t[1]), block, get(t[3]))?;
                 }
             }
-            _ => return None,
+            _ => return Err("the emulator doesn't model this instruction".to_owned()),
         }
-        Some(out)
+        Ok(out)
     }
 
-    fn sense(&self, thing: Value, wanted: &str) -> Value {
+    fn sense(&self, thing: Value, wanted: &str) -> Result<Value, String> {
         let one = Value::Number(1.0);
         let Some(name) = thing.object() else {
             // Nothing to sense, null or a number, is dead (LExecutor.SenseI).
-            return if wanted == "@dead" { one } else { Value::Null };
+            return Ok(if wanted == "@dead" { one } else { Value::Null });
         };
         let is_content = name.starts_with('@');
         if !is_content && !name.starts_with('<') {
             // A string has a length and nothing else.
-            return match wanted {
+            return Ok(match wanted {
                 "@size" | "@bufferSize" => Value::Number(name.chars().count() as f64),
                 _ => Value::Null,
-            };
+            });
         }
-        match wanted {
+        let Some(plain) = wanted.strip_prefix('@') else {
+            return Err(format!("'{wanted}' can't be sensed"));
+        };
+        Ok(match wanted {
             "@id" => match team_id(&name) {
                 Some(id) => Value::Number(id as f64),
                 // What `lookup` doesn't know, such as @air: the game's table
@@ -374,10 +384,9 @@ impl World {
                 None => Value::Null,
             },
             _ if is_content => {
-                assert!(
-                    !OF_CONTENT.contains(&wanted),
-                    "{wanted} of content isn't modelled"
-                );
+                if OF_CONTENT.contains(&wanted) {
+                    return Err(format!("{wanted} of content isn't modelled"));
+                }
                 if wanted == "@name" {
                     object(&name[1..])
                 } else {
@@ -385,16 +394,16 @@ impl World {
                 }
             }
             "@dead" => Value::Number(0.0), // what exists is alive
-            "@type" => self.type_of(name),
-            _ => match property(&wanted[1..]) {
+            "@type" => self.type_of(name)?,
+            _ => match property(plain) {
                 Some(Type::Item) => object("@copper"),
                 // A name: null but for a player's unit (MINDUSTRY.md W3).
                 Some(Type::Str) => Value::Null,
                 // A number, a bool, a team's id (BuildingComp.sense), or an
                 // amount of an item or liquid.
                 Some(Type::Number | Type::Bool | Type::Team) | None => one,
-                Some(other) => panic!("no stand-in for a {other}"),
+                Some(other) => return Err(format!("no stand-in for a {other}")),
             },
-        }
+        })
     }
 }
