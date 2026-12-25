@@ -35,11 +35,17 @@ impl Lowerer<'_> {
         // computed there, once), but copied in only after every argument has
         // been evaluated, so a later argument's write to it is seen, as it
         // would be through a real reference (DOCS.md §7.3).
+        // A method's receiver is its first argument (SEMANTICS.md S26).
+        let receiver = match &callee.kind {
+            ExprKind::Field { target, .. } => Some(&**target),
+            _ => None,
+        };
+        let args: Vec<&Expr> = receiver.into_iter().chain(args).collect();
         let mut evaluated = Vec::new();
-        for (i, ((_, ty), arg)) in sig.params.iter().zip(args).enumerate() {
+        for (i, ((_, ty), arg)) in sig.params.iter().zip(&args).enumerate() {
             let mut entry = match ty {
                 Type::Ref { mutable, .. } => {
-                    let lent = match &arg.kind {
+                    let lent: &Expr = match &arg.kind {
                         ExprKind::Unary {
                             op: UnaryOp::Borrow | UnaryOp::BorrowMut,
                             operand,
@@ -57,7 +63,7 @@ impl Lowerer<'_> {
                 _ => Evaluated::Items(self.given(arg, ty)),
             };
             if let Evaluated::Items(items) = &mut entry {
-                self.hold(items, args[i + 1..].iter());
+                self.hold(items, args[i + 1..].iter().copied());
             }
             evaluated.push(entry);
         }

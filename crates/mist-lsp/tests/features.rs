@@ -5,9 +5,10 @@ use std::path::Path;
 use mist::semantics::analysis::BUILTIN_FUNCTIONS;
 use mist::semantics::catalog::{BUILTIN_ENUMS, BUILTIN_STRUCTS, CONSTANTS, OPERATIONS, PROPERTIES};
 use mist::semantics::types::BUILTIN_TYPES;
-use mist::syntax::ast::ItemKind;
+use mist::syntax::ast::{ExprKind, ItemKind};
 use mist::syntax::parse;
 use mist::syntax::tokens::{KEYWORDS, TokenKind};
+use mist::syntax::walk::{Node, walk};
 use mist_lsp::descriptions::{self, FUNCTIONS, MEMBERS, SNIPPETS, TYPES, VARIABLES};
 use mist_lsp::{Completion, Document, Encoding, Lines, OutlineKind, modifiers};
 
@@ -265,6 +266,104 @@ fn the_outline() {
             ("s", OutlineKind::Variable, vec![]),
         ]
     );
+}
+
+// The functions of a type (SEMANTICS.md S26).
+
+const METHODS: &str = "\
+struct P { x: number }
+enum E { A }
+impl P {
+    // One from its position.
+    func new(x: number) -> P { P { x } }
+    // How far it is.
+    func far(&self, from: number, twice: bool) -> number { self.x - from }
+    func add(&mut self, n: number) { self.x += n; }
+}
+impl E { func next(self) -> E { self } }
+let mut p = P::new(1);
+p.add(2);
+print(p.far(1, true), E::A.next() == E::A);
+";
+
+#[test]
+fn methods_are_found_and_renamed() {
+    let document = Document::new(METHODS);
+    assert_eq!(document.problems, []);
+    let far = "func P::far(&self, from: number, twice: bool) -> number";
+    let hover = document.hover(at(METHODS, "far(1")).unwrap();
+    assert_eq!(names_on_a_line(&hover.code), far);
+    assert_eq!(hover.doc, "How far it is.");
+    assert_eq!(
+        document.definition(at(METHODS, "new(1")),
+        Some((at(METHODS, "new(x"), at(METHODS, "new(x") + 3))
+    );
+    let edits = document.rename(at(METHODS, "far(1"), "away").unwrap();
+    let starts: Vec<usize> = edits.iter().map(|(start, ..)| *start).collect();
+    assert_eq!(starts, [at(METHODS, "far(&"), at(METHODS, "far(1")]);
+    // The type is renamed where its functions are declared and called too.
+    let edits = document.rename(at(METHODS, "P {"), "Q").unwrap();
+    let uses = METHODS.matches('P').count();
+    assert_eq!(edits.len(), uses);
+    // `self` can't be, nor can a method take another's name.
+    assert!(document.rename(at(METHODS, "self.x - "), "me").is_err());
+    assert!(document.rename(at(METHODS, "add(2"), "far").is_err());
+}
+
+/// A declaration shown over several lines, on one.
+fn names_on_a_line(code: &str) -> String {
+    let words: Vec<&str> = code.split_whitespace().collect();
+    words.join(" ").replace("( ", "(").replace(" )", ")")
+}
+
+#[test]
+fn methods_in_the_outline() {
+    let outline = Document::new(METHODS).outline();
+    let block = outline.iter().find(|o| o.kind == OutlineKind::Impl);
+    let block = block.unwrap();
+    let functions: Vec<&str> = block.children.iter().map(|c| &*c.name).collect();
+    assert_eq!((&*block.name, functions), ("P", vec!["new", "far", "add"]));
+}
+
+#[test]
+fn methods_complete() {
+    let at_the_end = |line: &str| labels(&format!("{METHODS}{line}"));
+    assert_eq!(at_the_end("p.|"), ["x", "far", "add"]);
+    assert_eq!(at_the_end("let q = P::|"), ["new"]);
+    assert_eq!(at_the_end("let e = E::|"), ["A"]);
+    assert_eq!(at_the_end("let e = E::A.|"), ["next"]);
+    assert!(!at_the_end("|").iter().any(|l| l.contains("far")));
+    let inside = "struct P { x: number } impl P { func f(&self) { self.| } }";
+    assert_eq!(labels(inside), ["x", "f"]);
+}
+
+#[test]
+fn methods_have_signatures_hints_and_tokens() {
+    let signature = |line: &str| {
+        let source = format!("{METHODS}{line}");
+        Document::new(&source)
+            .signature(source.chars().count())
+            .unwrap()
+    };
+    let far = signature("print(p.far(1, ");
+    assert_eq!(far.parameters, ["from: number", "twice: bool"]);
+    assert_eq!((far.active, &*far.doc), (1, "How far it is."));
+    let new = signature("let q = P::new(");
+    assert_eq!(new.label, "func P::new(x: number) -> P");
+    assert_eq!(new.doc, "One from its position.");
+    let hinted = hinted(METHODS);
+    assert!(hinted.contains("P::new(‹x:›1)"), "{hinted}");
+    assert!(hinted.contains("p.far(‹from:›1, ‹twice:›true)"), "{hinted}");
+    let tokens = tokens(METHODS);
+    for line in [
+        "new function declaration",
+        "far method declaration",
+        "self parameter readonly",
+        "add method",
+        "new function",
+    ] {
+        assert!(tokens.lines().any(|l| l == line), "{line} in {tokens}");
+    }
 }
 
 // Completion.
@@ -774,9 +873,10 @@ fn every_name_in_the_examples_is_told_apart() {
         assert!(!tokens.is_empty());
         assert!(tokens.windows(2).all(|w| w[0].end <= w[1].start));
         // But for those in the file's attributes, the blocks of links, which
-        // are the game's, and `ubind`'s `release`.
+        // are the game's, the labels of loops, which the protocol has no kind
+        // for, and the `release` of `ubind` and the `step` of `for`.
         let program = document.program().unwrap();
-        let mut allowed = vec!["release"];
+        let mut allowed = vec!["release", "step"];
         for item in program.items() {
             match &item.kind {
                 ItemKind::Link(l) => allowed.push(&l.block),
@@ -784,6 +884,19 @@ fn every_name_in_the_examples_is_told_apart() {
                 _ => {}
             }
         }
+        allowed.extend(walk(Node::Program(program)).filter_map(|node| {
+            match node {
+                Node::Expr(e) => match &e.kind {
+                    ExprKind::While { label, .. } | ExprKind::Repeat { label, .. } => {
+                        label.as_ref()
+                    }
+                    ExprKind::For(node) => node.label.as_ref(),
+                    _ => None,
+                },
+                _ => None,
+            }
+            .map(|label| &*label.name)
+        }));
         for attribute in &program.attributes {
             allowed.push(&attribute.name);
             allowed.extend(attribute.args.iter().map(|a| &*a.name));

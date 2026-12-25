@@ -428,6 +428,7 @@ pub enum ItemKind {
     Struct(Struct),
     Enum(Enum),
     Const(Const),
+    Impl(Impl),
     Link(Link),
     Expose(Expose),
     Remote(Remote),
@@ -435,13 +436,44 @@ pub enum ItemKind {
 
 #[derive(Debug)]
 pub struct Function {
+    /// Its path, `Position::length`, for a function of an `impl` block.
     pub name: Str,
+    /// The type whose `impl` block it is in.
+    pub owner: Option<Str>,
     pub params: Vec<Param>,
     /// `None` when no `-> T` is written: the function returns `()`.
     pub return_type: Option<TypeExpr>,
     pub body: Block,
     pub public: bool,
     pub inline: bool,
+}
+
+impl Function {
+    /// The name as it is declared, without its type's.
+    pub fn own_name(&self) -> &str {
+        match &self.owner {
+            Some(owner) => &self.name[owner.len() + "::".len()..],
+            None => &self.name,
+        }
+    }
+}
+
+/// The path of a function of an `impl` block.
+pub fn member_path(owner: &str, name: &str) -> Str {
+    format!("{owner}::{name}").into()
+}
+
+/// What a method calls the value it is called on (GRAMMAR.md D24).
+pub const SELF: &str = "self";
+
+/// `impl Position { func length(&self) … }`: the functions of a struct or an
+/// enum (GRAMMAR.md D24).
+#[derive(Debug)]
+pub struct Impl {
+    pub name: Str,
+    pub name_span: Span,
+    /// Each a [`Function`].
+    pub functions: Vec<Item>,
 }
 
 #[derive(Debug)]
@@ -551,10 +583,18 @@ pub struct Program {
 }
 
 impl Program {
+    /// Every declaration, those in an `impl` block after it.
     pub fn items(&self) -> impl Iterator<Item = &Item> {
-        self.body.iter().filter_map(|node| match node {
+        let items = self.body.iter().filter_map(|node| match node {
             TopLevel::Item(item) => Some(item),
             TopLevel::Stmt(_) => None,
+        });
+        items.flat_map(|item| {
+            let inner = match &item.kind {
+                ItemKind::Impl(block) => &block.functions[..],
+                _ => &[],
+            };
+            std::iter::once(item).chain(inner)
         })
     }
 

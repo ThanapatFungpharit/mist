@@ -340,6 +340,18 @@ const STATEMENTS: &[(&str, &str)] = &[
         "public const N: number = 4; let v: Array<bool, N>;",
         "(public const N : number = 4)\n(let v : Array<bool, N>)",
     ),
+    // `impl` (D24).
+    (
+        "impl P { func new() -> P { P { } } public inline func f(&self, n: number,) { } func g(&mut self,) { } func h(self) { } }",
+        "(impl P (func new () P (block (tail (struct P)))) (public inline func f ((self &P) (n number)) () (block)) (func g ((self &mut P)) () (block)) (func h ((self P)) () (block)))",
+    ),
+    ("impl P { }", "(impl P)"),
+    (
+        "p.a[0].f(1).g(); P::new(2);",
+        "(expr (call (. (call (. (index (. p a) 0) f) 1) g)))\n(expr (call P::new 2))",
+    ),
+    // `self` is a name everywhere else.
+    ("let self = 1;", "(let self = 1)"),
 ];
 
 #[test]
@@ -391,6 +403,41 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("func f(x) { }", "expected ':'"),
     ("func f() -> { }", "expected an identifier for a type"),
     ("struct S { x }", "expected ':'"),
+    // `impl` (D24).
+    ("impl { }", "expected an identifier for the type"),
+    ("impl P;", "expected '{' to open the 'impl' block"),
+    (
+        "impl P { x: number }",
+        "expected 'func' or '}' in an 'impl' block",
+    ),
+    ("impl P { func f()", "expected '{'"),
+    (
+        "impl P { func f(&self) { }",
+        "expected 'func' or '}' in an 'impl' block",
+    ),
+    (
+        "public impl P { }",
+        "expected 'func', 'struct', 'enum' or 'const'",
+    ),
+    ("func f() { impl P { } }", "expected"),
+    (
+        "func f(self) { }",
+        "'self' is the first parameter of a function in an 'impl' block",
+    ),
+    ("func f(self: number) { }", "'self' is the first parameter"),
+    (
+        "impl P { func f(self: P) { } }",
+        "'self' is the first parameter",
+    ),
+    (
+        "impl P { func f(a: number, &self) { } }",
+        "'self' is the first parameter",
+    ),
+    (
+        "impl P { func f(&self, &mut self) { } }",
+        "'self' is the first parameter",
+    ),
+    ("impl P { func f(&self a: number) { } }", "expected ')'"),
     ("enum E { A: number }", "expected '}'"),
     (
         "enum E { A = N }",

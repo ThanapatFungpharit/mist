@@ -19,8 +19,8 @@ use crate::semantics::constants::Constant;
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
-    Attribute, Function, Item, ItemKind, NodeId, Struct, StructField, TypeArg, TypeExpr, TypeKind,
-    Variant,
+    Attribute, Function, Item, ItemKind, NodeId, SELF, Struct, StructField, TypeArg, TypeExpr,
+    TypeKind, Variant,
 };
 use crate::syntax::tokens::Str;
 
@@ -125,6 +125,7 @@ impl<'a> Checker<'a> {
         self.collect_fields(structs);
         self.check_struct_cycles();
         self.collect_shared();
+        self.check_impls();
         for item in self.program.items() {
             if let ItemKind::Function(f) = &item.kind {
                 self.signature(item, f);
@@ -290,10 +291,57 @@ impl<'a> Checker<'a> {
         );
     }
 
+    /// `impl` blocks are for the types that the program declares (S26).
+    fn check_impls(&mut self) {
+        for item in self.program.items() {
+            let ItemKind::Impl(block) = &item.kind else {
+                continue;
+            };
+            let name = &block.name;
+            let message = if self.is_declared(name) {
+                let Some(info) = self.result.enums.get(name) else {
+                    continue;
+                };
+                let functions = block.functions.iter().filter_map(|item| match &item.kind {
+                    ItemKind::Function(f) => Some((item, f)),
+                    _ => None,
+                });
+                let clashes = functions.filter(|(_, f)| info.variants.contains_key(f.own_name()));
+                for (item, f) in clashes.collect::<Vec<_>>() {
+                    let message = format!("'{}' is already a variant", f.name);
+                    self.error("S26", message, item.span);
+                }
+                continue;
+            } else if Type::builtin(name).is_some()
+                || &**name == "Array"
+                || is_builtin_struct(name)
+                || is_builtin_enum(name)
+            {
+                format!("'{name}' is a built-in type: 'impl' is for the program's own types")
+            } else {
+                format!("unknown type '{name}'")
+            };
+            self.error("S26", message, block.name_span);
+        }
+    }
+
+    /// Whether the program declares a struct or an enum `name`.
+    fn is_declared(&self, name: &str) -> bool {
+        let structs = self.result.structs.get(name).map(|s| s.node);
+        let node = structs.or_else(|| self.result.enums.get(name).map(|e| e.node));
+        node.flatten().is_some()
+    }
+
     fn signature(&mut self, item: &Item, f: &Function) {
         let mut params: Vec<(Str, Type)> = Vec::new();
+        // The block says it if its type is unknown (S15).
+        let is_lost = f.owner.as_ref().is_some_and(|o| !self.is_declared(o));
         for p in &f.params {
-            let ty = self.resolve_type(&p.ty, true);
+            let ty = if is_lost && &*p.name == SELF {
+                Type::Error
+            } else {
+                self.resolve_type(&p.ty, true)
+            };
             if params.iter().any(|(name, _)| *name == p.name) {
                 self.error(
                     "S1",

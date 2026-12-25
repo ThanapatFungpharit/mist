@@ -238,7 +238,7 @@ fn function(f: &Function) -> String {
         "({}{}func {} ({}) {} {})",
         if f.public { "public " } else { "" },
         if f.inline { "inline " } else { "" },
-        f.name,
+        f.own_name(),
         params.join(" "),
         f.return_type
             .as_ref()
@@ -280,6 +280,7 @@ pub fn item(node: &Item) -> String {
                 expr(&c.value)
             )
         }
+        ItemKind::Impl(i) => format!("(impl {}{})", i.name, joined(&i.functions, item)),
         ItemKind::Link(l) => format!("(link {} {})", l.name, l.block),
         ItemKind::Expose(e) => format!("(expose {} {})", e.name, type_text(&e.ty)),
         ItemKind::Remote(r) => format!("(remote {} {}{})", r.name, r.block, fields(&r.fields)),

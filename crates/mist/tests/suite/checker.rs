@@ -106,6 +106,13 @@ pub const VALID: &[&str] = &[
     "struct S { items: Array<bool, 4>, len: number } func f(s: &S) -> number { s.items.len + s.len } print(f(&S { items: [true; 4], len: 9 })); print([1, 2].len);",
     // A field from a variable of its name (GRAMMAR.md D21).
     "struct P { x: number, y: number } func p(x: number, y: number) -> P { P { x, y } } let y = 5; let q = P { y, x: 1 }; print(p(3, 4).y + q.y);",
+    // Methods (S26).
+    "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let mut p = P::new(1); p.add(p.get()); let mut q = p.take(); let mut o = P::new(5); q.swap(&mut o); print(q.get()); print(P::get(&q)); print(P::new(3).take().get());",
+    "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } func f(p: &mut P, o: &P) -> number { p.add(o.get()); p.get() + copy(o).take().x } let mut p = P::new(1); print(f(&mut p, &P::new(2)));",
+    "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let mut ps = [P::new(1), P::new(2)]; for i in 0..2 do { ps[i].add(i); } for p in ps do { print(p.get()); }",
+    "enum E { A, B } impl E { func next(self) -> E { match self { E::A => E::B, E::B => E::A } } func first() -> E { E::A } } let mut e = E::first(); e = e.next().next().next(); func f(e: &E) -> E { e.next() } print(f(&e) == E::A); print(E::A.next() == E::next(E::A));",
+    "impl P { func x(&self) -> number { self.x } } struct P { x: number } impl P { func f(&self) -> number { self.x() } } func f() -> number { 2 } print(P { x: 1 }.f() + f());",
+    "let self = 1; print(self);",
     // A function and a variable may share a name (S1).
     "func f() -> number { 1 } let f = f();",
 ];
@@ -285,7 +292,7 @@ const ERRORS: &[(&str, &str)] = &[
     ("let x = 1; x(2);", "'x' is a variable"),
     (
         "struct P { f: number } let p = P { f: 1 }; p.f();",
-        "only named functions",
+        "'f' is a field of a P, not a method",
     ),
     (
         "let x = 1; let r = &x;",
@@ -732,6 +739,128 @@ const ERRORS: &[(&str, &str)] = &[
     (
         "let n = match 1 { _ if 2 => 1, _ => 2 };",
         "a condition must be a bool",
+    ),
+    // `impl` and methods (S26).
+    (
+        "impl Q { func f(&self) -> number { self.x } }",
+        "unknown type 'Q'",
+    ),
+    (
+        "impl Unit { func f(&self) { } }",
+        "'Unit' is a built-in type",
+    ),
+    ("impl Array { }", "'Array' is a built-in type"),
+    ("impl Spot { }", "'Spot' is a built-in type"),
+    (
+        "enum E { A } impl E { func A() { } }",
+        "'E::A' is already a variant",
+    ),
+    (
+        "struct P { x: number } impl P { func f() { } } impl P { func f(&self) { } }",
+        "function 'P::f' is already declared",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let p = P::new(1); p.add(1);",
+        "cannot assign to immutable variable 'p' (declare it with 'let mut')",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } func f(p: &P) { p.add(1); }",
+        "cannot write through a shared reference",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } func f(p: &mut P) { p.take(); }",
+        "'P::take' takes 'self' by value, which can't be moved out of a reference",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } func f(p: P) { p.add(1); }",
+        "cannot assign to immutable parameter 'p'",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } P::new(1).add(2);",
+        "'P::add' changes what it is called on, which is a temporary value here",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let p = P::new(1); p.new(2);",
+        "'P::new' takes no 'self': call it as 'P::new(…)'",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let p = P::new(1); p.nope(2);",
+        "a P has no method 'nope'",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let p = P::new(1); p.x();",
+        "'x' is a field of a P, not a method",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let p = P::new(1); print(p.get);",
+        "'P::get' is a function; functions can only be called",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let f = P::new;",
+        "'P::new' is a function; functions can only be called",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let f = P::nope;",
+        "'P' is a struct, which has no variants",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } P::nope(1);",
+        "struct 'P' has no function 'nope'",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let p = P::new(1); print(p.get(1));",
+        "'P::get' takes 0 argument(s), but 1 were given",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let p = P::new(true);",
+        "expected a number, found a bool",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } print(P::get(P::new(1)));",
+        "&",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let mut p = P::new(1); p.swap(&mut p);",
+        "'p' is mutably borrowed twice in one call while one borrow is '&mut'",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let p = P::new(1); let q = p.take(); print(p.x);",
+        "'p' is used after it was moved",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let p: P; print(p.get());",
+        "variable 'p' is used before it is assigned",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } struct Q { p: P } let q = Q { p: P::new(1) }; let p = q.p.take();",
+        "cannot move a field out of a struct",
+    ),
+    (
+        "struct S { v: Array<number, 2> } impl S { func set(&mut self, n: number) { self.v[0] = n; } } let mut s = S { v: [1, 2] }; for x in s.v do { s.set(x); }",
+        "while a 'for' loop iterates over it",
+    ),
+    (
+        "enum E { A, B } impl E { func next(self) -> E { match self { E::A => E::B, E::B => E::A } } func first() -> E { E::A } } E::B();",
+        "'E::B' is a variant, not a function",
+    ),
+    (
+        "enum E { A, B } impl E { func next(self) -> E { match self { E::A => E::B, E::B => E::A } } func first() -> E { E::A } } E::nope();",
+        "enum 'E' has no function 'nope'",
+    ),
+    (
+        "enum E { A, B } impl E { func next(self) -> E { match self { E::A => E::B, E::B => E::A } } func first() -> E { E::A } } E::A.nope();",
+        "has no method 'nope'",
+    ),
+    ("Nope::f();", "unknown type 'Nope'"),
+    ("Unit::f();", "'Unit' has no function 'f'"),
+    ("let x = 1; x.f();", "a number has no method 'f'"),
+    (
+        "struct P { x: number } impl P { inline func f(&self) { self.g(); } func g(&self) { self.f(); } }",
+        "recursive function 'P::f' cannot be 'inline'",
+    ),
+    (
+        "struct J { x: number } impl J { func go(&self, u: Unit) { u.move(self.x, 0); } } J { x: 1 }.go(@unit);",
+        "'J::go' controls its unit 'u'",
     ),
 ];
 

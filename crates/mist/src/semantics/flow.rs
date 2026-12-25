@@ -313,23 +313,8 @@ impl Flow<'_> {
                     self.expr(e, true);
                 }
             }
-            ExprKind::Call { callee, args } => {
-                let sig = match self.analysis.names.get(&callee.id) {
-                    Some(Resolved::Function(name)) => self.analysis.signature(name),
-                    _ => None,
-                };
-                for (i, e) in args.iter().enumerate() {
-                    // A value given where a reference is due lacks its `&`,
-                    // which is reported already: it isn't moved too (S15).
-                    let param = sig.and_then(|s| s.params.get(i));
-                    let lent = matches!(param, Some((_, Type::Ref { .. })));
-                    self.expr(e, !lent);
-                }
-                // `stop()`: nothing runs after it.
-                let operation = self.analysis.operations.get(&expr.id);
-                if operation.is_some_and(|op| op.returns == Type::Never) {
-                    self.state = None;
-                }
+            ExprKind::Call { callee, args } if !matches!(callee.kind, ExprKind::Field { .. }) => {
+                self.call(expr, callee, args);
             }
             ExprKind::ArrayRepeat { value, .. } => self.expr(value, false),
             ExprKind::Unary { op, operand } => {
@@ -343,30 +328,8 @@ impl Flow<'_> {
                 }
             }
             ExprKind::Binary { .. } => self.binary(expr),
-            ExprKind::Field { .. } | ExprKind::Index { .. } => {
-                // A chain such as `a.b[i].c` is visited without recursing down
-                // it (GRAMMAR.md D16): its innermost operand first, then each
-                // index, innermost first. Only the whole chain is used by
-                // value.
-                let mut indices = Vec::new();
-                let mut inner = expr;
-                loop {
-                    match &inner.kind {
-                        ExprKind::Field { target, .. } => inner = target,
-                        ExprKind::Index { target, index } => {
-                            indices.push(index);
-                            inner = target;
-                        }
-                        _ => break,
-                    }
-                }
-                self.expr(inner, false);
-                for index in indices.into_iter().rev() {
-                    self.expr(index, false);
-                }
-                if consume && self.moves(expr) {
-                    self.move_out(expr);
-                }
+            ExprKind::Field { .. } | ExprKind::Index { .. } | ExprKind::Call { .. } => {
+                self.postfix(expr, consume);
             }
             ExprKind::Block(b) => self.block(b, consume),
             ExprKind::If(i) => {
@@ -444,6 +407,75 @@ impl Flow<'_> {
                 self.state = join(self.state.take(), left.breaks);
             }
         }
+    }
+
+    /// The arguments of a call, but for the receiver of a method.
+    fn call(&mut self, expr: &Expr, callee: &Expr, args: &[Expr]) {
+        let sig = match self.analysis.names.get(&callee.id) {
+            Some(Resolved::Function(name)) => self.analysis.signature(name),
+            _ => None,
+        };
+        let is_method = matches!(callee.kind, ExprKind::Field { .. });
+        for (i, e) in args.iter().enumerate() {
+            // A value given where a reference is due lacks its `&`, which is
+            // reported already: it isn't moved too (S15).
+            let param = sig.and_then(|s| s.params.get(i + usize::from(is_method)));
+            let lent = matches!(param, Some((_, Type::Ref { .. })));
+            self.expr(e, !lent);
+        }
+        // `stop()`: nothing runs after it.
+        let operation = self.analysis.operations.get(&expr.id);
+        if operation.is_some_and(|op| op.returns == Type::Never) {
+            self.state = None;
+        }
+    }
+
+    /// A chain such as `a.b[i].c()`, visited without recursing down it
+    /// (GRAMMAR.md D16): its innermost operand first, then each index and each
+    /// method's arguments, innermost first.
+    fn postfix(&mut self, expr: &Expr, consume: bool) {
+        // Each link, and whether what is above it uses it by value.
+        let mut spine = Vec::new();
+        let mut inner = expr;
+        let mut taken = consume;
+        loop {
+            let (target, takes) = match &inner.kind {
+                ExprKind::Field { target, .. } | ExprKind::Index { target, .. } => (target, false),
+                ExprKind::Call { callee, .. } => match &callee.kind {
+                    ExprKind::Field { target, .. } => (target, self.takes_self(callee, target)),
+                    _ => break,
+                },
+                _ => break,
+            };
+            spine.push((inner, taken));
+            inner = target;
+            taken = takes;
+        }
+        self.expr(inner, taken);
+        for (link, taken) in spine.into_iter().rev() {
+            match &link.kind {
+                ExprKind::Index { index, .. } => self.expr(index, false),
+                ExprKind::Call { callee, args } => {
+                    self.call(link, callee, args);
+                    continue;
+                }
+                _ => {}
+            }
+            if taken && self.moves(link) {
+                self.move_out(link);
+            }
+        }
+    }
+
+    /// Whether a method takes the value it is called on, or, if it borrows it, a
+    /// temporary value takes what it is made of (S12).
+    fn takes_self(&self, callee: &Expr, target: &Expr) -> bool {
+        let Some(Resolved::Function(name)) = self.analysis.names.get(&callee.id) else {
+            return false; // an operation of the game
+        };
+        let sig = self.analysis.signature(name);
+        let is_lent = sig.is_some_and(|s| matches!(s.params[0].1, Type::Ref { .. }));
+        !is_lent || !target.is_place()
     }
 
     /// A left-associative chain, such as `a + b + c + …`, is visited without

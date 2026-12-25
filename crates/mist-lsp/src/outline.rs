@@ -1,7 +1,7 @@
 //! The outline of a source.
 
 use mist::source::Span;
-use mist::syntax::ast::{ItemKind, StmtKind, StructField, TopLevel};
+use mist::syntax::ast::{Item, ItemKind, StmtKind, StructField, TopLevel};
 
 use crate::document::Document;
 
@@ -17,6 +17,8 @@ pub enum OutlineKind {
     Expose,
     Remote,
     Variable,
+    /// An `impl` block, with its functions.
+    Impl,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,42 +40,61 @@ impl Document {
     }
 
     fn outlined(&self, node: &TopLevel) -> Option<Outline> {
+        match node {
+            TopLevel::Item(item) => Some(self.outlined_item(item)),
+            TopLevel::Stmt(stmt) => match &stmt.kind {
+                StmtKind::Let(l) => {
+                    Some(self.outlined_as(&l.name, OutlineKind::Variable, stmt.span, Vec::new()))
+                }
+                _ => None,
+            },
+        }
+    }
+
+    fn outlined_item(&self, item: &Item) -> Outline {
         let members = |fields: &[StructField]| {
             fields
                 .iter()
                 .map(|f| self.entry(&f.name, OutlineKind::Field, f.span))
                 .collect()
         };
-        let (name, kind, span, children) = match node {
-            TopLevel::Item(item) => {
-                let (name, kind, children) = match &item.kind {
-                    ItemKind::Function(f) => (&f.name, OutlineKind::Function, Vec::new()),
-                    ItemKind::Struct(s) => (&s.name, OutlineKind::Struct, members(&s.fields)),
-                    ItemKind::Remote(r) => (&r.name, OutlineKind::Remote, members(&r.fields)),
-                    ItemKind::Link(l) => (&l.name, OutlineKind::Link, Vec::new()),
-                    ItemKind::Const(c) => (&c.name, OutlineKind::Constant, Vec::new()),
-                    ItemKind::Expose(e) => (&e.name, OutlineKind::Expose, Vec::new()),
-                    ItemKind::Enum(e) => {
-                        let variants = self.variants(item.span).map(|t| Outline {
-                            detail: e.name.to_string(),
-                            ..self.entry(&t.text, OutlineKind::Variant, t.span)
-                        });
-                        (&e.name, OutlineKind::Enum, variants.collect())
-                    }
-                };
-                (name, kind, item.span, children)
+        let (name, kind, children) = match &item.kind {
+            ItemKind::Function(f) => (f.own_name(), OutlineKind::Function, Vec::new()),
+            ItemKind::Impl(i) => {
+                let functions = i.functions.iter().map(|f| self.outlined_item(f));
+                (&*i.name, OutlineKind::Impl, functions.collect())
             }
-            TopLevel::Stmt(stmt) => match &stmt.kind {
-                StmtKind::Let(l) => (&l.name, OutlineKind::Variable, stmt.span, Vec::new()),
-                _ => return None,
-            },
+            ItemKind::Struct(s) => (&*s.name, OutlineKind::Struct, members(&s.fields)),
+            ItemKind::Remote(r) => (&*r.name, OutlineKind::Remote, members(&r.fields)),
+            ItemKind::Link(l) => (&*l.name, OutlineKind::Link, Vec::new()),
+            ItemKind::Const(c) => (&*c.name, OutlineKind::Constant, Vec::new()),
+            ItemKind::Expose(e) => (&*e.name, OutlineKind::Expose, Vec::new()),
+            ItemKind::Enum(e) => {
+                let variants = self.variants(item.span).map(|t| Outline {
+                    detail: e.name.to_string(),
+                    ..self.entry(&t.text, OutlineKind::Variant, t.span)
+                });
+                (&*e.name, OutlineKind::Enum, variants.collect())
+            }
         };
+        self.outlined_as(name, kind, item.span, children)
+    }
+
+    fn outlined_as(
+        &self,
+        name: &str,
+        kind: OutlineKind,
+        span: Span,
+        children: Vec<Outline>,
+    ) -> Outline {
         let mut entry = self.entry(name, kind, span);
-        if let Some(found) = self.index.at(entry.name_range.0) {
+        if kind != OutlineKind::Impl
+            && let Some(found) = self.index.at(entry.name_range.0)
+        {
             entry.detail = self.index.detail(&found.key).to_owned();
         }
         entry.children = children;
-        Some(entry)
+        entry
     }
 
     fn entry(&self, name: &str, kind: OutlineKind, span: Span) -> Outline {

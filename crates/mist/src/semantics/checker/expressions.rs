@@ -13,7 +13,10 @@ use crate::semantics::catalog::{CONSTANTS, property, renamed};
 use crate::semantics::constants::{Constant, Unknown};
 use crate::semantics::types::Type;
 use crate::source::Span;
-use crate::syntax::ast::{BinaryOp, Block, Expr, ExprKind, FieldInit, For, If, Label, UnaryOp};
+use crate::syntax::ast::{
+    BinaryOp, Block, Expr, ExprKind, FieldInit, For, If, Label, UnaryOp, member_path,
+};
+use crate::syntax::parser::MAX_EXPRESSION_DEPTH;
 use crate::syntax::tokens::Str;
 
 impl<'a> Checker<'a> {
@@ -52,7 +55,7 @@ impl<'a> Checker<'a> {
             return Some(id);
         }
         let message = if self.result.signature(name).is_some() {
-            format!("'{name}' is a function; functions can only be called")
+            only_called(name)
         } else if self.ctx.unbound.contains(name) {
             format!("'{name}' is out of scope: a unit is bound only inside its 'ubind' block")
         } else {
@@ -164,12 +167,15 @@ impl<'a> Checker<'a> {
 
     /// Report a variant that doesn't exist. Whether it does.
     pub(super) fn variant(&mut self, enumeration: &Str, variant: &Str, span: Span) -> bool {
+        let path = member_path(enumeration, variant);
         let message = match self.result.enums.get(enumeration) {
-            None => format!("unknown enum '{enumeration}'{}", renamed(enumeration, None)),
-            Some(info) if !info.variants.contains_key(variant) => {
-                format!("enum '{enumeration}' has no variant '{variant}'")
+            Some(info) if info.variants.contains_key(variant) => return true,
+            _ if self.result.functions.contains_key(&path) => only_called(&path),
+            None if self.result.structs.contains_key(enumeration) => {
+                format!("'{enumeration}' is a struct, which has no variants")
             }
-            Some(_) => return true,
+            None => format!("unknown enum '{enumeration}'{}", renamed(enumeration, None)),
+            Some(_) => format!("enum '{enumeration}' has no variant '{variant}'"),
         };
         self.error("D12", message, span);
         false
@@ -256,6 +262,9 @@ impl<'a> Checker<'a> {
         let message = match base {
             Type::Struct(s) => match self.result.structs[s].fields.get(name) {
                 Some(t) => return t.clone(),
+                None if self.result.functions.contains_key(&member_path(s, name)) => {
+                    only_called(&member_path(s, name))
+                }
                 None => format!("struct '{s}' has no field '{name}'"),
             },
             Type::Array(..) if &**name == "len" => return Type::Number,
@@ -584,9 +593,18 @@ impl<'a> Checker<'a> {
             spine.push((base, operand));
             base = operand;
         }
+        // Lowering goes from a method call down to what it is called on, as to
+        // an argument, so together with those around it they may only nest so
+        // deep (D16).
+        let around = self.ctx.method_depth;
+        let is_call = |link: &Expr| matches!(link.kind, ExprKind::Call { .. });
+        self.ctx.method_depth += spine.iter().filter(|(link, _)| is_call(link)).count();
         let mut t = self.expr(base);
         for (link, operand) in spine.into_iter().rev() {
             t = match &link.kind {
+                ExprKind::Call { callee, args } if self.has_methods(t.referent()) => {
+                    self.own_method(link, callee, operand, args, &t)
+                }
                 ExprKind::Call { callee, args } => {
                     let receiver = self.as_value(operand, t);
                     self.method_call(link, callee, args, &receiver)
@@ -598,10 +616,24 @@ impl<'a> Checker<'a> {
                 ExprKind::Index { index, .. } => self.index_type(t.referent(), index, link.span),
                 _ => unreachable!("a link of a postfix chain"),
             };
+            if is_call(link) && self.ctx.method_depth > MAX_EXPRESSION_DEPTH && !t.is_lenient() {
+                let message = format!(
+                    "too many method calls in one chain: the limit is {MAX_EXPRESSION_DEPTH}; \
+                     put a part of it in a variable"
+                );
+                self.error("D16", message, link.span);
+                t = Type::Error;
+            }
             self.record(link.id, t.clone());
+            self.ctx.method_depth -= usize::from(is_call(link));
         }
+        debug_assert_eq!(self.ctx.method_depth, around);
         t
     }
+}
+
+fn only_called(name: &str) -> String {
+    format!("'{name}' is a function; functions can only be called")
 }
 
 /// The operand of a field access, an index or a method call: the next link

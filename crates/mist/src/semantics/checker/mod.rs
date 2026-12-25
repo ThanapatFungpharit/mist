@@ -94,6 +94,9 @@ struct Context {
     controls: IndexSet<BindingId>,
     /// Names of units whose `ubind` block in this body has ended.
     unbound: IndexSet<Str>,
+    /// How many method calls the current expression is a receiver or an argument
+    /// of, in the chains around it (GRAMMAR.md D16).
+    method_depth: usize,
 }
 
 impl<'a> Checker<'a> {

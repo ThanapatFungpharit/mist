@@ -375,6 +375,7 @@ impl Server {
             kind: match o.kind {
                 OutlineKind::Function => SymbolKind::FUNCTION,
                 OutlineKind::Struct => SymbolKind::STRUCT,
+                OutlineKind::Impl => SymbolKind::NAMESPACE,
                 OutlineKind::Enum => SymbolKind::ENUM,
                 OutlineKind::Field => SymbolKind::FIELD,
                 OutlineKind::Variant => SymbolKind::ENUM_MEMBER,

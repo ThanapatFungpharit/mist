@@ -28,7 +28,7 @@ and to the encoding agreed with the client, UTF-16 unless it asks otherwise.
 ## L4. Names
 
 Hover, go to definition, find references, highlights, renaming and the outline
-use what the checker resolved: variables, functions, structs, fields, enums,
+use what the checker resolved: variables, functions, methods, structs, fields, enums,
 variants, constants, links and exposed and remote variables. When the text doesn't parse,
 they answer nothing rather than from an older version.
 
@@ -38,7 +38,8 @@ Text being written seldom parses. The word at the cursor is replaced by a
 placeholder, and `;`, `then {}`, `do {}` or the closing brackets are added
 until it does, dropping what follows the cursor if need be. The checker then
 gives the type before a `.` and the names in scope. `@` lists the constants and
-properties, `::` the variants of an enum.
+properties, `::` the variants of an enum and the functions of a type. A method is
+offered after the `.` of a value, and nowhere else.
 
 The likeliest come first: names of the program before functions, types and
 keywords; after `sensor(@`, the properties. Where nothing follows on the line, a
@@ -50,7 +51,7 @@ takes snippets.
 A rename is applied to a copy of the text and checked. It is refused if the
 errors change or a name would then stand for something else. Exposed and remote
 variables can't be renamed, as other processors read them by name
-(MINDUSTRY.md W6, W7). Built-in names can't either. In `P { x }`, `x` is a field
+(MINDUSTRY.md W6, W7). Built-in names and `self` can't either. In `P { x }`, `x` is a field
 and a variable (GRAMMAR.md D21): renaming one of them writes `P { x: new }` or
 `P { new: x }`.
 
@@ -98,7 +99,8 @@ identifiers: variables, parameters, fields, functions, methods, structs, enums,
 variants and types. Keywords, literals, comments and operators are left to the
 editor's grammar. The modifiers are `declaration`, `readonly` for what can't be
 assigned, and `defaultLibrary` for built-in names. A `@` name is a `property`
-where it names one, as in `sensor(@health)`, and else a `variable`.
+where it names one, as in `sensor(@health)`, and else a `variable`. The label of a
+loop has no token, as the protocol has no kind for it.
 
 As with other names (L4), there are neither hints nor tokens while the text
 doesn't parse.

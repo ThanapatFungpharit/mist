@@ -73,6 +73,7 @@ impl<'a> Node<'a> {
                     out.extend(c.ty.as_ref().map(Node::Type));
                     out.push(Node::Expr(&c.value));
                 }
+                ItemKind::Impl(i) => out.extend(i.functions.iter().map(Node::Item)),
                 ItemKind::Enum(_) | ItemKind::Link(_) => {}
             },
             Node::Param(p) => out.push(Node::Type(&p.ty)),

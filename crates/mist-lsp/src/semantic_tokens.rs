@@ -11,6 +11,7 @@ use mist::syntax::walk::{Node, walk};
 
 use crate::document::{Checked, Document};
 use crate::index::{Key, is_builtin_function};
+use crate::names;
 
 /// In the order of the legend the client is given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,7 +136,17 @@ impl Document {
                     },
                 )
             }
-            Key::Function(_) => (SemanticKind::Function, 0),
+            Key::Function(name) => {
+                let functions = self.checked.as_ref().map(|c| &c.analysis.functions);
+                let sig = functions.and_then(|f| f.get(name));
+                let is_method = sig.is_some_and(names::is_method);
+                let kind = if is_method {
+                    SemanticKind::Method
+                } else {
+                    SemanticKind::Function
+                };
+                (kind, 0)
+            }
             Key::Method(..) => (SemanticKind::Method, library(true)),
             Key::Struct(_) => (SemanticKind::Struct, 0),
             Key::Enum(_) => (SemanticKind::Enum, 0),

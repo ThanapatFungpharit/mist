@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use mist::syntax::ast::SELF;
 use mist::syntax::tokenize;
 use mist::syntax::tokens::TokenKind;
 use rustc_hash::FxHashMap;
@@ -34,6 +35,11 @@ impl Document {
         let here = self.index.at(offset).filter(declared).ok_or_else(|| {
             RenameError("only names declared in this file can be renamed".to_owned())
         })?;
+        if &*self.text(here.start, here.end) == SELF {
+            return Err(RenameError(
+                "'self' is how a method names what it is called on (GRAMMAR.md D24)".to_owned(),
+            ));
+        }
         let shared = matches!(here.key, Key::Remote(..))
             || self.index.detail(&here.key).starts_with("expose ");
         if shared {
