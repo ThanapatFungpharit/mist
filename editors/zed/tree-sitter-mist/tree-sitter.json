@@ -1,0 +1,19 @@
+{
+  "grammars": [
+    {
+      "name": "mist",
+      "camelcase": "Mist",
+      "scope": "source.mist",
+      "path": ".",
+      "file-types": ["mist"],
+      "highlights": "../languages/mist/highlights.scm"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT",
+    "description": "Mist grammar for tree-sitter",
+    "links": { "repository": "https://github.com/ThanapatFungpharit/mist" }
+  },
+  "bindings": { "c": false, "go": false, "node": false, "python": false, "rust": false, "swift": false }
+}

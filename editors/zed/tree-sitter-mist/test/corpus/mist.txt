@@ -1,0 +1,474 @@
+================================================================================
+Declarations
+================================================================================
+
+#[parallel(logic = 3)]
+link post = vault1;
+expose job: number;
+remote w = processor2 { job: number, done: bool, }
+enum State { Idle, Running }
+export inline func f(s: &mut State, a: Array<Array<number, 2>, 3>) -> () { }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (attribute
+    (identifier)
+    (attribute_argument
+      (identifier)
+      (number)))
+  (link_declaration
+    (identifier)
+    (identifier))
+  (expose_declaration
+    (identifier)
+    (type_identifier))
+  (remote_declaration
+    (identifier)
+    (identifier)
+    (field_list
+      (field
+        (identifier)
+        (type_identifier))
+      (field
+        (identifier)
+        (type_identifier))))
+  (enum_declaration
+    (identifier)
+    (variant_list
+      (variant
+        (identifier))
+      (variant
+        (identifier))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (reference_type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (type_identifier)
+                (number)))
+            (number)))))
+    (unit_type)
+    (block)))
+
+================================================================================
+A match on a name opens the arms, not a struct literal
+================================================================================
+
+match state { State::Idle => { 1 } -2 => (), _ => Position { x: 1 } }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (match_expression
+      (identifier)
+      (match_block
+        (match_arm
+          (scoped_identifier
+            (identifier)
+            (identifier))
+          (block
+            (number)))
+        (match_arm
+          (negative_number
+            (number))
+          (unit))
+        (match_arm
+          (wildcard)
+          (struct_literal
+            (identifier)
+            (field_initializer
+              (field_identifier)
+              (number))))))))
+
+================================================================================
+A block-like expression ends its statement
+================================================================================
+
+if c then { 1; } else if d then { } -1;
+let x = if c then { 1 } else { 2 } - 1;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (if_expression
+      (identifier)
+      (block
+        (expression_statement
+          (number)))
+      (if_expression
+        (identifier)
+        (block))))
+  (expression_statement
+    (unary_expression
+      (number)))
+  (let_statement
+    (identifier)
+    (binary_expression
+      (if_expression
+        (identifier)
+        (block
+          (number))
+        (block
+          (number)))
+      (number))))
+
+================================================================================
+Prefixes and powers
+================================================================================
+
+let y = -x ** 2 + **p * not_a;
+let z = not a == b and c;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_statement
+    (identifier)
+    (binary_expression
+      (unary_expression
+        (binary_expression
+          (identifier)
+          (number)))
+      (binary_expression
+        (unary_expression
+          (unary_expression
+            (identifier)))
+        (identifier))))
+  (let_statement
+    (identifier)
+    (binary_expression
+      (unary_expression
+        (binary_expression
+          (identifier)
+          (identifier)))
+      (identifier))))
+
+================================================================================
+Units: release is a word of its place only
+================================================================================
+
+ubind @poly as u release { u.move(@mapw, 0x1F); } else { print("no\n"); }
+let release = 0..4;
+repeat { x += 1; } until x == 4;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (ubind_expression
+      (constant)
+      (identifier)
+      (block
+        (expression_statement
+          (call_expression
+            (field_expression
+              (identifier)
+              (field_identifier))
+            (arguments
+              (constant)
+              (number)))))
+      (block
+        (expression_statement
+          (call_expression
+            (identifier)
+            (arguments
+              (string
+                (string_content)
+                (escape_sequence))))))))
+  (let_statement
+    (identifier)
+    (range_expression
+      (number)
+      (number)))
+  (expression_statement
+    (repeat_expression
+      (block
+        (assignment_statement
+          (identifier)
+          (number)))
+      (binary_expression
+        (identifier)
+        (number)))))
+
+================================================================================
+Modules, constants and generics
+================================================================================
+
+import shapes;
+export const SIZE: number = 2 * 4;
+struct Stack<T, const N> { items: Array<T, N>, at: shapes::Point }
+impl Stack<T, N> { func new() -> Stack<T, N> { x } func len(&self, by: number = 1) -> number { self.len } }
+let s: Array<Array<number, SIZE>> = Stack::<number, 8>::new();
+largest::<number>(shapes::Kind::Dot, shapes::Point { x, y: 1 });
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (import_declaration
+    (identifier))
+  (const_declaration
+    (identifier)
+    (type_identifier)
+    (binary_expression
+      (number)
+      (number)))
+  (struct_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (identifier))
+      (type_parameter
+        (identifier)))
+    (field_list
+      (field
+        (identifier)
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier)
+            (type_identifier))))
+      (field
+        (identifier)
+        (scoped_type_identifier
+          (identifier)
+          (type_identifier)))))
+  (impl_block
+    (type_identifier)
+    (type_parameters
+      (type_parameter
+        (identifier))
+      (type_parameter
+        (identifier)))
+    (method_list
+      (function_declaration
+        (identifier)
+        (parameters)
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier)
+            (type_identifier)))
+        (block
+          (identifier)))
+      (function_declaration
+        (identifier)
+        (parameters
+          (self_parameter
+            (self))
+          (parameter
+            (identifier)
+            (type_identifier)
+            (number)))
+        (type_identifier)
+        (block
+          (field_expression
+            (identifier)
+            (field_identifier))))))
+  (let_statement
+    (identifier)
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier)
+            (type_identifier)))))
+    (call_expression
+      (scoped_identifier
+        (generic_path
+          (identifier)
+          (type_arguments
+            (type_identifier)
+            (number)))
+        (identifier))
+      (arguments)))
+  (expression_statement
+    (call_expression
+      (generic_path
+        (identifier)
+        (type_arguments
+          (type_identifier)))
+      (arguments
+        (scoped_identifier
+          (scoped_identifier
+            (identifier)
+            (identifier))
+          (identifier))
+        (struct_literal
+          (scoped_identifier
+            (identifier)
+            (identifier))
+          (field_initializer
+            (field_identifier))
+          (field_initializer
+            (field_identifier)
+            (number)))))))
+
+================================================================================
+Tuples and closures
+================================================================================
+
+func each(f: func(number, bool) -> number, g: func()) { }
+let (a, mut b, _): (number, bool, str) = t;
+t.0.1 = -t.0 ** 2;
+each(|x, y: number| x | y, || { }, |x| -> number { x });
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (function_type
+          (type_identifier)
+          (type_identifier)
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (function_type)))
+    (block))
+  (let_statement
+    (tuple_pattern
+      (tuple_binding
+        (identifier))
+      (tuple_binding
+        (identifier))
+      (wildcard))
+    (tuple_type
+      (type_identifier)
+      (type_identifier)
+      (type_identifier))
+    (identifier))
+  (assignment_statement
+    (field_expression
+      (field_expression
+        (identifier)
+        (tuple_index))
+      (tuple_index))
+    (unary_expression
+      (binary_expression
+        (field_expression
+          (identifier)
+          (tuple_index))
+        (number))))
+  (expression_statement
+    (call_expression
+      (identifier)
+      (arguments
+        (closure_expression
+          (closure_parameters
+            (closure_parameter
+              (identifier))
+            (closure_parameter
+              (identifier)
+              (type_identifier)))
+          (binary_expression
+            (identifier)
+            (identifier)))
+        (closure_expression
+          (closure_parameters)
+          (block))
+        (closure_expression
+          (closure_parameters
+            (closure_parameter
+              (identifier)))
+          (type_identifier)
+          (block
+            (identifier)))))))
+
+================================================================================
+Loops: step is a word of its place only
+================================================================================
+
+rows: for i, x in 9..=0 step -1 do { break rows; continue; }
+let step = a--b;
+again: repeat { step <<= 1; } until !step == 1;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (labeled_statement
+    (label
+      (identifier))
+    (for_expression
+      (identifier)
+      (identifier)
+      (range_expression
+        (number)
+        (number))
+      (unary_expression
+        (number))
+      (block
+        (break_statement
+          (label
+            (identifier)))
+        (continue_statement))))
+  (let_statement
+    (identifier)
+    (binary_expression
+      (identifier)
+      (unary_expression
+        (identifier))))
+  (labeled_statement
+    (label
+      (identifier))
+    (repeat_expression
+      (block
+        (assignment_statement
+          (identifier)
+          (number)))
+      (binary_expression
+        (unary_expression
+          (identifier))
+        (number)))))
+
+================================================================================
+Patterns
+================================================================================
+
+match n { ..0 => 1, 1..5 | ..=LAST if ready => 2, 10.. => { } shapes::UNIT => 3 }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (match_expression
+      (identifier)
+      (match_block
+        (match_arm
+          (range_pattern
+            (number))
+          (number))
+        (match_arm
+          (range_pattern
+            (number)
+            (number))
+          (range_pattern
+            (identifier))
+          (identifier)
+          (number))
+        (match_arm
+          (range_pattern
+            (number))
+          (block))
+        (match_arm
+          (scoped_identifier
+            (identifier)
+            (identifier))
+          (number))))))
