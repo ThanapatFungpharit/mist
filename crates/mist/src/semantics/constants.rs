@@ -65,7 +65,7 @@ fn operand(expr: &Expr, named: &impl Fn(&Expr) -> Known) -> Known {
         ExprKind::Str(text) => Ok(Constant::Str(text.clone())),
         ExprKind::Constant(name) => match (math_constant(name), CONSTANTS.get(&**name)) {
             (Some(x), _) => Ok(Constant::Number(Number::Float(x))),
-            (_, Some(t)) if t.is_content() => Ok(Constant::Content(name.clone())),
+            (_, Some(t)) if t.is_named() => Ok(Constant::Content(name.clone())),
             (_, Some(_)) => varies,
             (_, None) => Err(Unknown::Wrong),
         },

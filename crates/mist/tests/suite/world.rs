@@ -234,6 +234,45 @@ fn text(source: &str) -> String {
     generate(&plain(source), DEFAULT).text
 }
 
+/// Much of what a world processor can do, together.
+const WORLD_PROCESSOR: &str = r#"#[world]
+    expose job: number;
+    func spawned(team: Team, x: number) -> number {
+        let mut n = 0;
+        for i in 0..count_units(team) do {
+            let u = fetch_unit(team, i);
+            u.set_prop(@health, u.sensor(@health) + x);
+            u.set_prop(@team, @crux);
+            u.set_prop(@copper, 5);
+            apply_status(u, @status-boss, x);
+            n += 1;
+        }
+        n
+    }
+    print(spawned(@sharded, 3), spawned(null, 4));
+    let team = lookup_team(rand(3));
+    print(count_units_of(team, @dagger), fetch_core(team, 0), fetch_core(team, 9) == null, fetch_unit(null, 0) == null);
+    let made = spawn_unit(@dagger, 1, 2, 90, team, true);
+    if made != null then { clear_status(made, @status-wet); }
+    for i in 0..find_units(null, 5, 6, 7) do { print(found_unit(i)); }
+    for i in 0..find_buildings(@crux, 5, 6, 7) do { found_building(i).set_prop(@totalPower, i); }
+    print("a", 1, "b"); print_locale("intro"); print("c", rand(3), "d");
+    let mut wait_for: number = 3;
+    let shown = try_show_message(MessageKind::Announce, wait_for);
+    print("x", rand(3), "y"); show_message(MessageKind::Toast, wait_for);
+    if !shown then { print("busy"); }
+    if !get_flag("started") then { set_flag("started", true); }
+    print(get_flag("started"), get_flag("other"));
+    let mut sound = @sfx-shoot; if rand(2) > 5 then { sound = @sfx-door; }
+    play_sound_at(sound, 1, 2, 3, 4);
+    let mut weather = @rain; if weather_active(weather) then { set_weather(weather, false); }
+    job = rand(9); sync(job); job += 1; sync(job);
+    if get_block(1, 2) != @air then { set_block(1, 2, @router, team, 0); }
+    if @server or @clientMobile then { print(@clientName, @clientUnit.sensor(@health), @clientTeam); }
+    print("p"); set_marker_text(3); print("q");
+    if cutscene_active() and hud_shown() then { end_cutscene(); }
+    "#;
+
 /// The operands of the first line that starts with `keyword`.
 fn operands_of(text: &str, keyword: &str) -> Vec<String> {
     let line = text.lines().find(|line| starts_like(line, keyword));
@@ -245,7 +284,12 @@ fn operands_of(text: &str, keyword: &str) -> Vec<String> {
 fn world_programs_behave_as_planned() {
     let setups = setups();
     let exits = RELEASE_EXITS.map(|(source, _)| source);
-    let all: Vec<&str> = WORLD.iter().chain(&exits).copied().collect();
+    let all: Vec<&str> = WORLD
+        .iter()
+        .chain(&exits)
+        .copied()
+        .chain([WORLD_PROCESSOR])
+        .collect();
     all.par_iter().for_each(|source| {
         for (options, stack) in &setups {
             ran_right(&try_planned(source, options, *stack).unwrap());
@@ -343,6 +387,181 @@ fn a_unit_parameter_costs_no_line() {
     // returns past the jump over the `else` (G10, return addresses threaded), which
     // then goes.
     assert_eq!(generate(&program, DRAFT).sizes[&Name::default()], 13);
+}
+
+/// What only a world processor can do (W10), in the order of the fields that
+/// `LStatements` reads.
+#[test]
+fn world_operations_are_the_instructions_they_name() {
+    let cases = [
+        ("print(get_ore(1, 2));", "getblock ore _v# 1 2"),
+        ("print(get_building(1, 2));", "getblock building _v# 1 2"),
+        (
+            "set_block(1, 2, @router, @crux, 3);",
+            "setblock block @router 1 2 @crux 3",
+        ),
+        ("set_floor(1, 2, @router);", "setblock floor @router 1 2"),
+        (
+            "print(spawn_unit(@dagger, 1, 2, 90, @crux, true));",
+            "spawn @dagger 1 2 90 @crux _v# 1",
+        ),
+        (
+            "spawn_bullet(@duo, @graphite, 1, 2, 3, @crux, null, -1, 4, 5, 6, 7);",
+            "bullet null @duo @graphite 1 2 3 @crux null -1 4 5 6 7",
+        ),
+        (
+            "apply_status(@unit, @status-wet, 5);",
+            "status false @status-wet @unit 5",
+        ),
+        (
+            "clear_status(@unit, @status-wet);",
+            "status true @status-wet @unit",
+        ),
+        ("print(weather_active(@rain));", "weathersense _v# @rain"),
+        ("set_weather(@rain, false);", "weatherset @rain 0"),
+        ("spawn_wave(1, 2);", "spawnwave 1 2 false"),
+        (
+            "set_rule(WorldRule::WaveSpacing, 30);",
+            "setrule waveSpacing 30",
+        ),
+        (
+            "switch_rule(WorldSwitch::CanGameOver, false);",
+            "setrule canGameOver 0",
+        ),
+        (
+            "set_team_rule(TeamRule::UnitDamage, @crux, 2);",
+            "setrule unitDamage 2 @crux",
+        ),
+        ("set_map_area(1, 2, 3, 4);", "setrule mapArea 0 1 2 3 4"),
+        ("ban(@router);", "setrule ban @router"),
+        (
+            "show_message(MessageKind::Toast, 3);",
+            "message toast 3 @wait",
+        ),
+        (
+            "print(try_show_message(MessageKind::Notify, 3));",
+            "message notify 3 _v#",
+        ),
+        (r#"print_locale("intro");"#, r#"localeprint "intro""#),
+        ("pan_camera(1, 2, 3);", "cutscene pan 1 2 3"),
+        ("print(hud_shown());", "cutscene getHud _v#"),
+        (
+            "show_effect(EffectKind::SmokeSquareBig, 1, 2, 3, 4);",
+            "effect smokeSquareBig 1 2 3 4",
+        ),
+        (
+            "show_block_fall(1, 2, @router);",
+            "effect blockFall 1 2 0 0 @router",
+        ),
+        (
+            "explode(@crux, 1, 2, 3, 4, true, false, true, false);",
+            "explosion @crux 1 2 3 4 1 0 1 0",
+        ),
+        ("set_rate(500);", "setrate 500"),
+        ("print(fetch_unit(@crux, 1));", "fetch unit _v# @crux 1"),
+        (
+            "print(fetch_unit_of(@crux, @dagger, 1));",
+            "fetch unit _v# @crux 1 @dagger",
+        ),
+        (
+            "print(count_buildings_of(@crux, @router));",
+            "fetch buildCount _v# @crux 0 @router",
+        ),
+        (
+            "print(find_units(null, 1, 2, 3));",
+            "query circle unit null 1 2 3",
+        ),
+        (
+            "print(find_buildings_in(@crux, 1, 2, 3, 4));",
+            "query rect building @crux 1 2 3 4",
+        ),
+        ("print(found_unit(1));", "read _v# @queries 1"),
+        (r#"print(get_flag("a"));"#, r#"getflag _v# "a""#),
+        (r#"set_flag("a", true);"#, r#"setflag "a" 1"#),
+        ("@this.set_prop(@health, 5);", "setprop @health @this 5"),
+        (
+            "@unit.set_prop(@payloadType, null);",
+            "setprop @payloadType @unit null",
+        ),
+        ("@this.set_prop(@copper, 5);", "setprop @copper @this 5"),
+        (
+            "play_sound(@sfx-shoot, 1, 2, 3);",
+            "playsound false @sfx-shoot 1 2 3",
+        ),
+        (
+            "play_sound_at(@sfx-shoot, 1, 2, 3, 4);",
+            "playsound true @sfx-shoot 3 4 0 1 2",
+        ),
+        (r#"play_music("game1");"#, r#"playmusic "game1" true"#),
+        ("expose job: number; job = 3; sync(job);", "sync job"),
+        (
+            r#"send_to_clients("a", @copper, true);"#,
+            r#"clientdata "a" @copper 1"#,
+        ),
+        (
+            "make_marker(MarkerKind::ShapeText, 7, 1, 2);",
+            "makemarker shapeText 7 1 2 true",
+        ),
+        ("set_marker_text(7);", "setmarker flushText 7 false"),
+        (
+            "set_marker_text_align(7, TextAlign::TopLeft);",
+            "setmarker textAlign 7 @topLeft",
+        ),
+        (
+            "set_marker_texture(7, @router);",
+            "setmarker texture 7 false @router",
+        ),
+        ("set_quad_position(7, 1, 2, 3);", "setmarker posi 7 1 2 3"),
+    ];
+    for (source, line) in cases {
+        let text = text(&format!("#[world] {source}"));
+        assert!(some_like(&text, line), "no '{line}' in\n{text}");
+    }
+}
+
+/// A constant team is never null, so a result needs no value of its own first.
+#[test]
+fn a_known_team_saves_the_initial_value() {
+    let known = text("#[world] print(fetch_core(@crux, 0));");
+    assert!(!known.contains("set "), "{known}");
+    let read = text("#[world] print(fetch_core(lookup_team(@tick), 0));");
+    assert!(some_like(&read, "set _v# null"), "{read}");
+}
+
+#[test]
+fn what_a_world_processor_reads_is_printed() {
+    let source = r#"#[world]
+        expose job: number;
+        print(count_cores(@crux), fetch_core(@crux, 1), fetch_core(@crux, 2), fetch_core(null, 1), count_units(null));
+        print(get_flag("a")); set_flag("a", true); print(get_flag("a")); set_flag("a", false); print(get_flag("a"));
+        print(find_units(@crux, 1, 2, 3), found_unit(0), found_unit(5));
+        print(try_show_message(MessageKind::Toast, 1), weather_active(@fog));
+        job = 7; sync(job);"#;
+    let outcome = ran_right(&plain(source)).outcome;
+    let printed = [
+        "2",
+        "<core @crux 1>",
+        "null",
+        "null",
+        "0",
+        "0",
+        "1",
+        "0",
+        "2",
+        "<unit 0>",
+        "null",
+        "1",
+        "1",
+    ];
+    assert_eq!(outcome.printed, printed);
+    let log = [
+        "setflag a 1",
+        "setflag a 0",
+        "query circle unit @crux 1 2 3",
+        "message toast 1",
+        "sync 7",
+    ];
+    assert_eq!(outcome.log, log);
 }
 
 /// The MLOG of an operation, as the game reads it: the interpreter and the

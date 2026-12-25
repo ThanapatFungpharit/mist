@@ -161,8 +161,8 @@ func take() -> number {
 - An exposed variable is a top-level declaration, like a link. It is the processor's MLOG variable `name`, written under that name, which another processor reaches with `read` and `write`. Like a link, it is visible everywhere, inside functions too (S2 is about `let`s): it is the processor's, not the entry point's.
 - Every read reads the variable again, and every write writes it at once: another processor may change it between any two lines, so its value is never kept in another variable across a use. `let j = job;` takes one reading of it.
 - It starts as `null`, as every MLOG variable does, and keeps its value from run to run: a top-level statement that assigns it runs on every run. A `bool` one reads as `!= 0` of what is there, so `null` is `false`, as a `bool` property is (W3).
-- Its type is `number`, `bool`, `str`, a content type, `Team`, `Unit` or `Building`: one variable whose value keeps its meaning whoever wrote it. Not an enum: a `match` on a variant number written by another program could jump anywhere. Not a struct or an array, which are several variables.
-- Its name can't start with `_`, which the compiler's own names do (CODEGEN.md §2.2), end with a digit, which linked blocks' names do, or be a content name (`copper`), which keyed arrays use as variable names (STORAGE.md §5.3). It can't be borrowed: `&job` would copy it in and out of a call, in between which another processor may write it.
+- Its type is `number`, `bool`, `str`, a content type, `Team`, `Unit`, `Building` or one of W10's, `StatusEffect`, `Weather` and `Sound`: one variable whose value keeps its meaning whoever wrote it. Not an enum: a `match` on a variant number written by another program could jump anywhere. Not a struct or an array, which are several variables.
+- Its name can't start with `_`, which the compiler's own names do (CODEGEN.md §2.2), end with a digit, which linked blocks' names do, or be a content name that `lookup` knows (`copper`), which keyed arrays use as variable names (STORAGE.md §5.3). It can't be borrowed: `&job` would copy it in and out of a call, in between which another processor may write it.
 
 **Decision W7: `remote name = block { x: T, … }` declares a linked processor and its variables.**
 
@@ -177,6 +177,134 @@ if not worker.busy then {
 - A remote is a link (W1) to the processor `block`, with a list of the variables of it this program uses, typed as exposed variables are (W6). `worker` is a `Building`, so its methods work too.
 - `worker.job` is `read r processor2 "job"`, read again at each use, and `worker.job = v` is `write v processor2 "job"`. A compound assignment, `worker.job += 1`, is a read then a write: another processor may write between them. A remote variable can't be borrowed either.
 - The other processor's program is compiled on its own, so nothing checks that it declares the variable or gives it the same type. A `write` to a name the other program doesn't use does nothing, and a `read` of one gives `null` (DOCS §5.5).
+
+### 2.5 World processors
+
+**Decision W10: `#[world]` at the top of a file says that the program is for a world processor**, the block of the map editor, and gives it the operations and variables below. Without it, using one is an error, `only a world processor has 'explode': put '#[world]' at the top of the file`, since any other processor skips the line without a word. Their names are free then: a program without `#[world]` can have a function `ban` of its own.
+
+```mist
+#[world]
+
+// Two daggers for every core that crux has, every 30 seconds.
+for i in 0..count_cores(@crux) do {
+    let core = fetch_core(@crux, i);
+    for k in 0..2 do {
+        spawn_unit(@dagger, core.sensor(@x) + k, core.sensor(@y), 90, @crux, true);
+    }
+}
+print("Attack!");
+show_message(MessageKind::Announce, 3);
+wait(30);
+```
+
+A parameter without a type is a `number`. `r` is the result.
+
+| Operation | MLOG | Returns |
+|---|---|---|
+| `get_block(x, y)` | `getblock block r x y` | `Block` |
+| `get_floor(x, y)` | `getblock floor r x y` | `Block` |
+| `get_ore(x, y)` | `getblock ore r x y` | `Block` |
+| `get_building(x, y)` | `getblock building r x y` | `Building` |
+| `set_block(x, y, block: Block, team: Team, rotation)` | `setblock block block x y team rotation` | `()` |
+| `set_floor(x, y, floor: Block)` | `setblock floor floor x y` | `()` |
+| `set_ore(x, y, ore: Block)` | `setblock ore ore x y` | `()` |
+| `spawn_unit(type: UnitType, x, y, rotation, team: Team, effect: bool)` | `set r null`, `spawn type x y rotation team r effect` | `Unit` |
+| `spawn_bullet(source, ammo, x, y, rotation, team: Team, owner, damage, speed, life, aim_x, aim_y)` | `bullet null source ammo x y rotation team owner damage speed life aim_x aim_y` | `()` |
+| `apply_status(unit: Unit, status: StatusEffect, seconds)` | `status false status unit seconds` | `()` |
+| `clear_status(unit: Unit, status: StatusEffect)` | `status true status unit` | `()` |
+| `weather_active(weather: Weather)` | `weathersense r weather` | `bool` |
+| `set_weather(weather: Weather, on: bool)` | `weatherset weather on` | `()` |
+| `spawn_wave(x, y)` | `spawnwave x y false` | `()` |
+| `next_wave()` | `spawnwave 0 0 true` | `()` |
+| `set_rule(rule: WorldRule, value)` | `setrule rule value` | `()` |
+| `switch_rule(rule: WorldSwitch, on: bool)` | `setrule rule on` | `()` |
+| `set_team_rule(rule: TeamRule, team: Team, value)` | `setrule rule value team` | `()` |
+| `set_map_area(x, y, w, h)` | `setrule mapArea 0 x y w h` | `()` |
+| `ban(content)` | `setrule ban content` | `()` |
+| `unban(content)` | `setrule unban content` | `()` |
+| `show_message(kind: MessageKind, seconds)` | `message kind seconds @wait` | `()` |
+| `try_show_message(kind: MessageKind, seconds)` | `message kind seconds r` | `bool` |
+| `print_locale(name: str)` | `localeprint name` | `()` |
+| `pan_camera(x, y, speed)` | `cutscene pan x y speed` | `()` |
+| `zoom_camera(level)` | `cutscene zoom level` | `()` |
+| `shake_camera(strength, seconds)` | `cutscene shake strength seconds` | `()` |
+| `end_cutscene()` | `cutscene stop` | `()` |
+| `cutscene_active()` | `set r 0`, `cutscene active r` | `bool` |
+| `show_hud(on: bool)` | `cutscene setHud on` | `()` |
+| `hud_shown()` | `set r 0`, `cutscene getHud r` | `bool` |
+| `show_effect(effect: EffectKind, x, y, size, color)` | `effect effect x y size color` | `()` |
+| `show_block_fall(x, y, block: Block)` | `effect blockFall x y 0 0 block` | `()` |
+| `explode(team: Team, x, y, radius, damage, air: bool, ground: bool, pierce: bool, effect: bool)` | `explosion team x y radius damage air ground pierce effect` | `()` |
+| `set_rate(instructions)` | `setrate instructions` | `()` |
+| `fetch_unit(team: Team, i)` | `set r null`, `fetch unit r team i` | `Unit` |
+| `fetch_unit_of(team: Team, type: UnitType, i)` | `set r null`, `fetch unit r team i type` | `Unit` |
+| `fetch_player(team: Team, i)` | `set r null`, `fetch player r team i` | `Unit` |
+| `fetch_core(team: Team, i)` | `set r null`, `fetch core r team i` | `Building` |
+| `fetch_building(team: Team, i)` | `set r null`, `fetch build r team i` | `Building` |
+| `fetch_building_of(team: Team, block: Block, i)` | `set r null`, `fetch build r team i block` | `Building` |
+| `count_units(team: Team)` | `set r 0`, `fetch unitCount r team` | `number` |
+| `count_units_of(team: Team, type: UnitType)` | `set r 0`, `fetch unitCount r team 0 type` | `number` |
+| `count_players(team: Team)` | `set r 0`, `fetch playerCount r team` | `number` |
+| `count_cores(team: Team)` | `set r 0`, `fetch coreCount r team` | `number` |
+| `count_buildings(team: Team)` | `set r 0`, `fetch buildCount r team` | `number` |
+| `count_buildings_of(team: Team, block: Block)` | `set r 0`, `fetch buildCount r team 0 block` | `number` |
+| `find_units(team: Team, x, y, radius)` | `query circle unit team x y radius`, `sensor r @queries @size` | `number` |
+| `find_units_in(team: Team, x, y, w, h)` | `query rect unit team x y w h`, `sensor r @queries @size` | `number` |
+| `found_unit(i)` | `read r @queries i` | `Unit` |
+| `find_buildings(team: Team, x, y, radius)` | `query circle building team x y radius`, `sensor r @queries @size` | `number` |
+| `find_buildings_in(team: Team, x, y, w, h)` | `query rect building team x y w h`, `sensor r @queries @size` | `number` |
+| `found_building(i)` | `read r @queries i` | `Building` |
+| `get_flag(name: str)` | `getflag r name` | `bool` |
+| `set_flag(name: str, on: bool)` | `setflag name on` | `()` |
+| `b.set_prop(@p, v)` | `setprop @p b v` | `()` |
+| `u.set_prop(@p, v)` | `setprop @p u v` | `()` |
+| `play_sound(sound: Sound, volume, pitch, pan)` | `playsound false sound volume pitch pan` | `()` |
+| `play_sound_at(sound: Sound, x, y, volume, pitch)` | `playsound true sound volume pitch 0 x y` | `()` |
+| `play_music(name: str)` | `playmusic name true` | `()` |
+| `stop_music()` | `playmusic null true` | `()` |
+| `sync(variable)` | `sync name` | `()` |
+| `send_to_clients(channel: str, value, reliable: bool)` | `clientdata channel value reliable` | `()` |
+| `make_marker(kind: MarkerKind, id, x, y)` | `makemarker kind id x y true` | `()` |
+| `remove_marker(id)` | `setmarker remove id` | `()` |
+| `set_marker_position(id, x, y)` | `setmarker pos id x y` | `()` |
+| `set_marker_end(id, x, y)` | `setmarker endPos id x y` | `()` |
+| `set_marker_text(id)` | `setmarker flushText id false` | `()` |
+| `set_marker_locale(id)` | `setmarker flushText id true` | `()` |
+| `set_marker_color(id, color)` | `setmarker color id color` | `()` |
+| `set_marker_radius(id, radius)` | `setmarker radius id radius` | `()` |
+| `set_marker_stroke(id, width)` | `setmarker stroke id width` | `()` |
+| `set_marker_outline(id, on: bool)` | `setmarker outline id on` | `()` |
+| `set_marker_rotation(id, angle)` | `setmarker rotation id angle` | `()` |
+| `set_marker_shape(id, sides, fill: bool, outline: bool)` | `setmarker shape id sides fill outline` | `()` |
+| `set_marker_arc(id, start, end)` | `setmarker arc id start end` | `()` |
+| `set_marker_font_size(id, size)` | `setmarker fontSize id size` | `()` |
+| `set_marker_text_height(id, height)` | `setmarker textHeight id height` | `()` |
+| `set_marker_text_align(id, align: TextAlign)` | `setmarker textAlign id @align` | `()` |
+| `set_marker_line_align(id, align: TextAlign)` | `setmarker lineAlign id @align` | `()` |
+| `set_marker_label(id, background: bool, outline: bool)` | `setmarker labelFlags id background outline` | `()` |
+| `set_marker_texture(id, image)` | `setmarker texture id false image` | `()` |
+| `set_marker_size(id, w, h)` | `setmarker textureSize id w h` | `()` |
+| `set_marker_layer(id, layer)` | `setmarker drawLayer id layer` | `()` |
+| `show_marker(id, on: bool)` | `setmarker world id on` | `()` |
+| `show_marker_on_minimap(id, on: bool)` | `setmarker minimap id on` | `()` |
+| `set_marker_light(id, on: bool)` | `setmarker light id on` | `()` |
+| `set_marker_autoscale(id, on: bool)` | `setmarker autoscale id on` | `()` |
+| `set_quad_position(id, corner, x, y)` | `setmarker posi id corner x y` | `()` |
+| `set_quad_texture(id, corner, u, v)` | `setmarker uvi id corner u v` | `()` |
+| `set_quad_color(id, corner, color)` | `setmarker colori id corner color` | `()` |
+
+- **Results.** `fetch` does nothing for a team that is `null`, `spawn` for one that can have no more units, and `cutscene active` on a server without a screen, and each leaves its result as it was. So the result is set first, to `null` or `0`; that line is left out where the team is a constant, such as `@crux`.
+- **Teams, status effects, weather and sounds** are constants: `@crux`, `@status-wet` (`StatusEffect`), `@rain` (`Weather`), `@sfx-shoot` (`Sound`). They are values like items, and can be `null`. `lookup_team(i)` gives a team by its id.
+- **Rules.** `set_rule` takes the rules that are numbers (`WorldRule`: `CurrentWaveTime`, `Wave`, `WaveSpacing`, `EnemyCoreBuildRadius`, `DropZoneRadius`, `UnitCap`, `AmbientLight`, `SolarMultiplier`, `DragMultiplier`, `MusicVolume`), `switch_rule` those that are on or off (`WorldSwitch`: `WaveTimer`, `Waves`, `WaveSending`, `AttackMode`, `Lighting`, `CanGameOver`, `UnitLight`, `PauseDisabled`), and `set_team_rule` those of one team (`TeamRule`: `BuildSpeed`, `UnitHealth`, `UnitBuildSpeed`, `UnitMineSpeed`, `UnitCost`, `UnitDamage`, `BlockHealth`, `BlockDamage`, `RtsMinWeight`, `RtsMinSquad`).
+- **Messages** show what was printed, as `print_flush` does. `show_message` waits until nothing is in the way; `try_show_message` tells whether it showed the text, which stays in the buffer if not.
+- **`fetch_unit_of(team, null, i)`**, and the other operations that end in `_of`, count every type.
+- **Finding.** `find_units` and `find_buildings` fill one list, which the next of either empties: `for i in 0..find_units(@crux, x, y, 10) do { let u = found_unit(i); … }`. With `null` as the team they find every team's.
+- **`set_prop`** changes `@health`, `@team`, `@totalPower` or an amount of an item or liquid of a building, and `@health`, `@shield`, `@armor`, `@x`, `@y`, `@velocityX`, `@velocityY`, `@rotation`, `@speed`, `@flag`, `@team`, `@payloadType` or an amount of an item of a unit. It needs no `ubind`: `@payloadType` with a unit type or a block adds one, and `null` drops the last.
+- **`sync(name)`** takes an exposed variable (W6), not a value: the program runs in each player's game, and this gives them all the server's value.
+- **Effects** (`EffectKind`), **markers** (`MarkerKind`) and **messages** (`MessageKind`) are named as in the game: `EffectKind::SmokeSquareBig` is `smokeSquareBig`.
+- **Variables**: `@server`, `@client`, `@clientMobile` and `@clientMusicPlaying` (`bool`), `@clientTeam` (a `number`, the team's id), `@clientName`, `@clientLocale` and `@clientCurrentMusic` (`str`) and `@clientUnit` (`Unit`) differ from player to player.
+- **Processors**: a world processor runs up to 1,000 instructions a tick (`set_rate`) and has no helpers, so `#[world]` and `#[parallel(…)]` exclude each other.
+- What is here is build 160.8's. An older game lacks some of it and skips those lines.
 
 ---
 
@@ -295,6 +423,8 @@ The tests compare the logs as well as what was printed. Since the two share this
 ### 5.4 As built
 
 - **Front end**: `link` is a keyword. The checker puts the links in a scope outside every function's, as immutable `Building` bindings of kind `link`; flow analysis treats them as always assigned. A method call is a call whose callee is a field access on a `Building` or `Unit`; any other receiver keeps the old error, "only named functions can be called". Declaring a function named like an operation (`wait`) or an enum named `UnitFilter`, `Pick`, `BlockGroup` or `TextAlign` is an error.
+- **Air, floors and ores**: `@air`, `@stone`, `@ore-copper` and the others are `Block` constants too, though `lookup` doesn't know them, so a `match` on them never becomes a table (CODEGEN.md G4).
+- **World processors (W10)**: the operations are entries of the same table with a flag, `world`, which the checker compares with `Analysis.world`. `sync` alone has code of its own, since its operand is a name. The world model gives two units, buildings or cores of a team for its indexes 0 and 1, two results of a `query`, and the flags as they were set. A text of the map's locale bundle might hold `{0}`, so no print after a `localeprint` becomes a `format` until the buffer is known to be empty (CODEGEN.md G10).
 - **Unit types**: `@poly`, `@mono` and the other unit types are now `UnitType` constants in `constants.txt`, as are the blocks (`Block`). Both match the v8 table read in game (STORAGE.md §8.1).
 - **Bools**: a `bool` sensor lowers to the instruction into a number, then `op notEqual r r 0`, so a `null` unit or building gives `false`. `within` is different: with no unit bound, MLOG leaves its result unchanged. So it is written `set r 0` then `ucontrol within x y radius r`, and its 0 or 1 is a `bool` as is. Variable naming keeps `r` apart from `x`, `y` and `radius`, which `set r 0` would otherwise overwrite before they are read. `get_block`, `get_building` and `get_floor` are the same with `set r null`: the unit can die while its block runs, as during a `wait`, and `r` may hold an earlier value.
 - **`locate_building`**: `ulocate building <group> <enemy> @copper x y found result`. The ore operand is a placeholder that `building` ignores. The four outputs are `Spot`'s four fields.
@@ -336,3 +466,4 @@ Unit binding is safe by W5.
 | W7 | Remotes        | `remote name = processor2 { x: T, … }`: a link whose variables `name.x` are read and written by name with `read` and `write` |
 | W8 | Names          | MLOG's word where clear, in `snake_case`, verb first, unabbreviated; an old name is an error that gives the new one |
 | W9 | Content        | `sensor` on an `Item`, `Liquid`, `UnitType`, `Block` or `Team`: its own properties, which never change; of a `Block` also what it costs |
+| W10 | World processors | `#[world]` at the top of the file; functions for what only they can do, `set_prop` and the `@client…` variables; an error without it |

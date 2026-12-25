@@ -16,7 +16,7 @@ use mist::mlog::Value;
 use mist::mlog::text::draw_operands;
 use mist::semantics::Type;
 use mist::semantics::catalog::{CONSTANTS, TEAMS, content_properties, property};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 /// Another processor, whose variables `read` and `write` reach by name.
 pub trait Processor {
@@ -58,6 +58,10 @@ pub struct World {
     built: FxHashMap<(String, String), Value>,
     /// The log's length after the last `wait`, and its total seconds.
     waited: Option<(usize, f64)>,
+    /// The flags of the map that are set (MINDUSTRY.md W10).
+    flags: FxHashSet<Name>,
+    /// What the last `query` looked for.
+    found: Name,
 }
 
 pub(crate) fn object(text: impl Into<String>) -> Value {
@@ -137,6 +141,8 @@ impl World {
             block: None,
             built: FxHashMap::default(),
             waited: None,
+            flags: FxHashSet::default(),
+            found: "unit".into(),
         }
     }
 
@@ -329,6 +335,8 @@ impl World {
                     out.push((t[8], place));
                 }
             }
+            // How many the last `query` found.
+            ("sensor", _) if t[2] == "@queries" => out.push((t[1], Value::Number(2.0))),
             ("sensor", _) => {
                 let property = if t[3].starts_with('@') {
                     Some(t[3])
@@ -362,6 +370,14 @@ impl World {
             }
             // A target that holds no building gives nothing
             // (`LExecutor.ReadI`).
+            // What the last `query` found: two of them.
+            ("read", _) if t[2] == "@queries" => {
+                let i = get(t[3]).integer();
+                let found = (0..2)
+                    .contains(&i)
+                    .then(|| object(format!("<{} {i}>", self.found)));
+                out.push((t[1], found.unwrap_or_default()));
+            }
             ("read", _) => {
                 let value = match block_name(get(t[2])) {
                     Some(block) => self.read(block, get(t[3])),
@@ -374,6 +390,79 @@ impl World {
                     self.write(get(t[1]), block, get(t[3]))?;
                 }
             }
+            // World processors (MINDUSTRY.md W10): stand-ins for what they read,
+            // and the log of what they do.
+            ("getblock", layer) => {
+                let (x, y) = (get(t[3]).show(), get(t[4]).show());
+                let found = match layer {
+                    "building" => object(format!("<building {x} {y}>")),
+                    "block" => self.block_at(&x, &y),
+                    _ => object("@stone"),
+                };
+                out.push((t[2], found));
+            }
+            ("fetch", kind) => {
+                let given: Vec<String> = shown(&t[3..]);
+                // Without a team, the result stays as it was.
+                if get(t[3]) != Value::Null {
+                    let found = if kind.ends_with("Count") {
+                        Value::Number(2.0)
+                    } else if usize::try_from(get(t[4]).integer()).is_ok_and(|i| i < 2) {
+                        object(format!("<{kind} {}>", given.join(" ")))
+                    } else {
+                        Value::Null
+                    };
+                    out.push((t[2], found));
+                }
+            }
+            ("spawn", _) => {
+                self.log
+                    .push(logged(&["spawn"], &[&t[1..6], &t[7..]].concat()));
+                if get(t[1]) != Value::Null && get(t[5]) != Value::Null {
+                    out.push((t[6], object("<spawned>")));
+                }
+            }
+            ("weathersense", _) => out.push((t[1], Value::Number(1.0))),
+            ("getflag", _) => {
+                let flag = match get(t[2]) {
+                    Value::Object(name) => {
+                        Value::Number(f64::from(u8::from(self.flags.contains(&name))))
+                    }
+                    _ => Value::Null,
+                };
+                out.push((t[1], flag));
+            }
+            ("setflag", _) => {
+                self.log.push(logged(&["setflag"], &t[1..]));
+                if let Value::Object(name) = get(t[1]) {
+                    if get(t[2]).number() == 0.0 {
+                        self.flags.remove(&name);
+                    } else {
+                        self.flags.insert(name);
+                    }
+                }
+            }
+            ("message", kind) => {
+                self.log.push(logged(&["message", kind], &t[2..3]));
+                if t[3] != "@wait" {
+                    out.push((t[3], Value::Number(1.0)));
+                }
+            }
+            ("cutscene", "active" | "getHud") => out.push((t[2], Value::Number(1.0))),
+            ("query", shape) => {
+                self.log.push(logged(&["query", shape, &t[2]], &t[3..]));
+                self.found = t[2];
+            }
+            (
+                "setblock" | "setrule" | "cutscene" | "effect" | "status" | "playsound"
+                | "makemarker" | "setmarker",
+                kind,
+            ) => self.log.push(logged(&[&t[0], kind], &t[2..])),
+            (
+                "bullet" | "weatherset" | "spawnwave" | "explosion" | "setrate" | "setprop"
+                | "playmusic" | "sync" | "clientdata",
+                _,
+            ) => self.log.push(logged(&[&t[0]], &t[1..])),
             _ => return Err("the emulator doesn't model this instruction".to_owned()),
         }
         Ok(out)

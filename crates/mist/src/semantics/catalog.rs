@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use indexmap::IndexMap;
 
-use super::types::Type;
+use super::types::{BUILTIN_TYPES, Type};
 use crate::mlog::OpKind;
 use crate::syntax::tokens::Str;
 
@@ -88,6 +88,103 @@ pub static BUILTIN_ENUMS: LazyLock<Vec<(&'static str, Vec<&'static str>)>> = Laz
                 "TopRight",
                 "BottomLeft",
                 "BottomRight",
+            ],
+        ),
+        // For world processors (MINDUSTRY.md W10).
+        (
+            "MessageKind",
+            vec!["Announce", "Notify", "Toast", "Mission"],
+        ),
+        (
+            "WorldRule",
+            vec![
+                "CurrentWaveTime",
+                "Wave",
+                "WaveSpacing",
+                "EnemyCoreBuildRadius",
+                "DropZoneRadius",
+                "UnitCap",
+                "AmbientLight",
+                "SolarMultiplier",
+                "DragMultiplier",
+                "MusicVolume",
+            ],
+        ),
+        (
+            "WorldSwitch",
+            vec![
+                "WaveTimer",
+                "Waves",
+                "WaveSending",
+                "AttackMode",
+                "Lighting",
+                "CanGameOver",
+                "UnitLight",
+                "PauseDisabled",
+            ],
+        ),
+        (
+            "TeamRule",
+            vec![
+                "BuildSpeed",
+                "UnitHealth",
+                "UnitBuildSpeed",
+                "UnitMineSpeed",
+                "UnitCost",
+                "UnitDamage",
+                "BlockHealth",
+                "BlockDamage",
+                "RtsMinWeight",
+                "RtsMinSquad",
+            ],
+        ),
+        (
+            "EffectKind",
+            vec![
+                "Warn",
+                "Cross",
+                "PlaceBlock",
+                "PlaceBlockSpark",
+                "BreakBlock",
+                "Spawn",
+                "Trail",
+                "BreakProp",
+                "SmokeCloud",
+                "Vapor",
+                "Hit",
+                "HitSquare",
+                "ShootSmall",
+                "ShootBig",
+                "SmokeSmall",
+                "SmokeBig",
+                "SmokeColor",
+                "SmokeSquare",
+                "SmokeSquareBig",
+                "Spark",
+                "SparkBig",
+                "SparkShoot",
+                "SparkShootBig",
+                "Drill",
+                "DrillBig",
+                "LightBlock",
+                "Explosion",
+                "SmokePuff",
+                "SparkExplosion",
+                "CrossExplosion",
+                "Wave",
+                "Bubble",
+            ],
+        ),
+        (
+            "MarkerKind",
+            vec![
+                "ShapeText",
+                "Point",
+                "Shape",
+                "Text",
+                "Line",
+                "Texture",
+                "Quad",
             ],
         ),
     ]
@@ -234,6 +331,13 @@ pub static CONSTANTS: LazyLock<IndexMap<&'static str, Type>> = LazyLock::new(|| 
     table
 });
 
+/// Whether `lookup` gives the content `name`: not air, floors and the like,
+/// which `constants.txt` lists from `air` on (MINDUSTRY.md §5.3).
+pub fn is_indexed_content(name: &str) -> bool {
+    let air = CONSTANTS.get_index_of("air");
+    matches!(CONSTANTS.get_full(name), Some((at, _, t)) if t.is_content() && Some(at) < air)
+}
+
 /// Math functions and how many numbers each takes: MLOG's `op` of the same
 /// name in most cases; angles in degrees (SEMANTICS.md S18).
 pub const MATH_FUNCTIONS: [(&str, usize); 23] = [
@@ -324,6 +428,8 @@ pub struct Operation {
     /// unit MLOG leaves it as it was: it can't share a name with an operand
     /// (MINDUSTRY.md §5.4).
     pub starts: bool,
+    /// Whether only a world processor can do it (MINDUSTRY.md W10).
+    pub world: bool,
 }
 
 impl Operation {
@@ -335,7 +441,7 @@ impl Operation {
     /// Whether it is a unit method that binds its receiver first
     /// (MINDUSTRY.md W5).
     pub fn binds(&self) -> bool {
-        self.receiver == Some(Type::UnitRef) && self.touches == Touches::Writes
+        self.receiver == Some(Type::UnitRef) && self.touches == Touches::Writes && !self.world
     }
 
     fn returning(self, returns: Type) -> Operation {
@@ -356,12 +462,28 @@ fn param_types(letter: &str) -> Vec<Type> {
         "u" => Type::UnitRef,
         "B" => Type::Building,
         "k" => Type::Block,
+        "T" => Type::Team,
+        "S" => Type::StatusEffect,
+        "w" => Type::Weather,
+        "o" => Type::Sound,
         "i" => Type::Item,
         "t" => Type::UnitType,
         "F" => enumeration("UnitFilter"),
         "P" => enumeration("Pick"),
         "G" => enumeration("BlockGroup"),
         "A" => enumeration("TextAlign"),
+        "M" => enumeration("MessageKind"),
+        "R" => enumeration("WorldRule"),
+        "W" => enumeration("WorldSwitch"),
+        "Q" => enumeration("TeamRule"),
+        "E" => enumeration("EffectKind"),
+        "K" => enumeration("MarkerKind"),
+        "tk" => return vec![Type::UnitType, Type::Block],
+        "kt" => return vec![Type::Block, Type::UnitType],
+        "nil" => return vec![Type::Number, Type::Item, Type::Liquid],
+        "uB" => return vec![Type::UnitRef, Type::Building],
+        "cs" => return content().chain([Type::Str]).collect(),
+        "a" => return BUILTIN_TYPES.to_vec(),
         "c" => return content().collect(),
         "cB" => return content().chain([Type::Building]).collect(),
         "nc" => return [Type::Number].into_iter().chain(content()).collect(),
@@ -390,6 +512,7 @@ pub static OPERATIONS: LazyLock<Vec<Operation>> = LazyLock::new(|| {
         touches,
         temps: 0,
         starts: false,
+        world: false,
     };
     let pure = |name, params, returns| op(name, params, returns, Touches::Nothing);
     let reads = |name, params, returns| op(name, params, returns, Touches::Reads);
@@ -397,7 +520,117 @@ pub static OPERATIONS: LazyLock<Vec<Operation>> = LazyLock::new(|| {
     let does = |name, params| op(name, params, Type::Unit, Touches::Writes);
     let spot = || Type::Struct("Spot".into());
     let filters = "filter1:F filter2:F filter3:F pick:P";
-    vec![
+    let starts = |op| Operation { starts: true, ..op };
+    // For world processors (§2.5). Those that start may leave their result as
+    // it was, for want of a team or a screen.
+    let world = [
+        reads("get_block", "x:n y:n", Type::Block),
+        reads("get_floor", "x:n y:n", Type::Block),
+        reads("get_ore", "x:n y:n", Type::Block),
+        reads("get_building", "x:n y:n", Type::Building),
+        does("set_block", "x:n y:n block:k team:T rotation:n"),
+        does("set_floor", "x:n y:n floor:k"),
+        does("set_ore", "x:n y:n ore:k"),
+        starts(gives(
+            "spawn_unit",
+            "type:t x:n y:n rotation:n team:T effect:b",
+            Type::UnitRef,
+        )),
+        does(
+            "spawn_bullet",
+            "source:tk ammo:nil x:n y:n rotation:n team:T owner:uB damage:n speed:n life:n aim_x:n aim_y:n",
+        ),
+        does("apply_status", "unit:u status:S seconds:n"),
+        does("clear_status", "unit:u status:S"),
+        reads("weather_active", "weather:w", Type::Bool),
+        does("set_weather", "weather:w on:b"),
+        does("spawn_wave", "x:n y:n"),
+        does("next_wave", ""),
+        does("set_rule", "rule:R value:n"),
+        does("switch_rule", "rule:W on:b"),
+        does("set_team_rule", "rule:Q team:T value:n"),
+        does("set_map_area", "x:n y:n w:n h:n"),
+        does("ban", "content:kt"),
+        does("unban", "content:kt"),
+        does("show_message", "kind:M seconds:n"),
+        gives("try_show_message", "kind:M seconds:n", Type::Bool),
+        does("print_locale", "name:s"),
+        does("pan_camera", "x:n y:n speed:n"),
+        does("zoom_camera", "level:n"),
+        does("shake_camera", "strength:n seconds:n"),
+        does("end_cutscene", ""),
+        starts(reads("cutscene_active", "", Type::Bool)),
+        does("show_hud", "on:b"),
+        starts(reads("hud_shown", "", Type::Bool)),
+        does("show_effect", "effect:E x:n y:n size:n color:n"),
+        does("show_block_fall", "x:n y:n block:k"),
+        does(
+            "explode",
+            "team:T x:n y:n radius:n damage:n air:b ground:b pierce:b effect:b",
+        ),
+        does("set_rate", "instructions:n"),
+        starts(reads("fetch_unit", "team:T i:n", Type::UnitRef)),
+        starts(reads("fetch_unit_of", "team:T type:t i:n", Type::UnitRef)),
+        starts(reads("fetch_player", "team:T i:n", Type::UnitRef)),
+        starts(reads("fetch_core", "team:T i:n", Type::Building)),
+        starts(reads("fetch_building", "team:T i:n", Type::Building)),
+        starts(reads(
+            "fetch_building_of",
+            "team:T block:k i:n",
+            Type::Building,
+        )),
+        starts(reads("count_units", "team:T", Type::Number)),
+        starts(reads("count_units_of", "team:T type:t", Type::Number)),
+        starts(reads("count_players", "team:T", Type::Number)),
+        starts(reads("count_cores", "team:T", Type::Number)),
+        starts(reads("count_buildings", "team:T", Type::Number)),
+        starts(reads("count_buildings_of", "team:T block:k", Type::Number)),
+        gives("find_units", "team:T x:n y:n radius:n", Type::Number),
+        gives("find_units_in", "team:T x:n y:n w:n h:n", Type::Number),
+        reads("found_unit", "i:n", Type::UnitRef),
+        gives("find_buildings", "team:T x:n y:n radius:n", Type::Number),
+        gives("find_buildings_in", "team:T x:n y:n w:n h:n", Type::Number),
+        reads("found_building", "i:n", Type::Building),
+        reads("get_flag", "name:s", Type::Bool),
+        does("set_flag", "name:s on:b"),
+        does("Building.set_prop", "p:n value:n"),
+        does("Unit.set_prop", "p:n value:n"),
+        does("play_sound", "sound:o volume:n pitch:n pan:n"),
+        does("play_sound_at", "sound:o x:n y:n volume:n pitch:n"),
+        does("play_music", "name:s"),
+        does("stop_music", ""),
+        does("sync", "variable:a"),
+        does("send_to_clients", "channel:s value:a reliable:b"),
+        does("make_marker", "kind:K id:n x:n y:n"),
+        does("remove_marker", "id:n"),
+        does("set_marker_position", "id:n x:n y:n"),
+        does("set_marker_end", "id:n x:n y:n"),
+        does("set_marker_text", "id:n"),
+        does("set_marker_locale", "id:n"),
+        does("set_marker_color", "id:n color:n"),
+        does("set_marker_radius", "id:n radius:n"),
+        does("set_marker_stroke", "id:n width:n"),
+        does("set_marker_outline", "id:n on:b"),
+        does("set_marker_rotation", "id:n angle:n"),
+        does("set_marker_shape", "id:n sides:n fill:b outline:b"),
+        does("set_marker_arc", "id:n start:n end:n"),
+        does("set_marker_font_size", "id:n size:n"),
+        does("set_marker_text_height", "id:n height:n"),
+        does("set_marker_text_align", "id:n align:A"),
+        does("set_marker_line_align", "id:n align:A"),
+        does("set_marker_label", "id:n background:b outline:b"),
+        does("set_marker_texture", "id:n image:cs"),
+        does("set_marker_size", "id:n w:n h:n"),
+        does("set_marker_layer", "id:n layer:n"),
+        does("show_marker", "id:n on:b"),
+        does("show_marker_on_minimap", "id:n on:b"),
+        does("set_marker_light", "id:n on:b"),
+        does("set_marker_autoscale", "id:n on:b"),
+        does("set_quad_position", "id:n corner:n x:n y:n"),
+        does("set_quad_texture", "id:n corner:n u:n v:n"),
+        does("set_quad_color", "id:n corner:n color:n"),
+    ];
+    let mut operations = vec![
         // Buildings (MINDUSTRY.md §2.1).
         reads("Building.sensor", "p:n", Type::Number),
         does("Building.print_flush", ""),
@@ -476,7 +709,7 @@ pub static OPERATIONS: LazyLock<Vec<Operation>> = LazyLock::new(|| {
         // `ulocate` gives the position at any distance, but another team's
         // building only near by: `building` is null otherwise.
         gives("Unit.locate_building", "group:G enemy:b", spot()),
-        // Content (§2.5). It never changes.
+        // Content (W9). It never changes.
         pure("Content.sensor", "p:n", Type::Number),
         // Functions (§2.3).
         gives("ubind", "type:t", Type::UnitRef),
@@ -507,8 +740,48 @@ pub static OPERATIONS: LazyLock<Vec<Operation>> = LazyLock::new(|| {
         does("draw_scale", "x:n y:n"),
         does("draw_rotate", "angle:n"),
         does("draw_reset", ""),
-    ]
+    ];
+    operations.extend(world.map(|op| Operation { world: true, ..op }));
+    operations
 });
+
+/// The properties that `set_prop` changes, by their receiver, with the types
+/// each takes (MINDUSTRY.md W10).
+pub fn settable(receiver: &Type) -> &'static [(&'static str, &'static [Type])] {
+    const N: &[Type] = &[Type::Number];
+    const TEAM: &[Type] = &[Type::Team];
+    match receiver {
+        Type::Building => &[("health", N), ("team", TEAM), ("totalPower", N)],
+        Type::UnitRef => &[
+            ("health", N),
+            ("shield", N),
+            ("armor", N),
+            ("x", N),
+            ("y", N),
+            ("velocityX", N),
+            ("velocityY", N),
+            ("rotation", N),
+            ("speed", N),
+            ("flag", N),
+            ("team", TEAM),
+            ("payloadType", &[Type::UnitType, Type::Block]),
+        ],
+        _ => &[],
+    }
+}
+
+/// The name of `set_prop`, whose first argument is a property.
+pub const SET_PROP: &str = "set_prop";
+
+/// The name of `sync`, and the IR operation that it is: it takes an exposed
+/// variable, not a value (MINDUSTRY.md W10).
+pub const SYNC: &str = "sync";
+
+/// Whether only a world processor knows this built-in variable (MINDUSTRY.md
+/// W10).
+pub fn is_world_constant(name: &str) -> bool {
+    name == "server" || name.starts_with("client")
+}
 
 /// The operation with this IR name.
 pub fn operation(name: &str) -> Option<&'static Operation> {

@@ -9,7 +9,7 @@ use super::statements::LOOSE_REFERENCE;
 use super::{Checker, a, quote_all};
 use crate::numbers::short_text;
 use crate::semantics::analysis::{Binding, BindingId, BindingKind, Resolved, StructInfo};
-use crate::semantics::catalog::{CONSTANTS, property, renamed};
+use crate::semantics::catalog::{CONSTANTS, is_world_constant, property, renamed};
 use crate::semantics::constants::{Constant, Unknown};
 use crate::semantics::types::Type;
 use crate::source::Span;
@@ -167,6 +167,9 @@ impl<'a> Checker<'a> {
 
     fn constant(&mut self, name: &Str, span: Span) -> Type {
         if let Some(t) = CONSTANTS.get(&**name) {
+            if is_world_constant(name) && !self.result.world {
+                self.only_world(&format!("@{name}"), span);
+            }
             return t.clone();
         }
         let message = if property(name).is_some() {

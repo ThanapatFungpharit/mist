@@ -8,7 +8,9 @@ use crate::ir::nodes::*;
 use crate::mlog::OpKind;
 use crate::numbers::{Number, pack_color};
 use crate::semantics::analysis::{COPY, NUMBER};
-use crate::semantics::catalog::{Operation, PACK_COLOR, TEAM_OF, Touches, math_operation};
+use crate::semantics::catalog::{
+    Operation, PACK_COLOR, SET_PROP, SYNC, TEAM_OF, Touches, math_operation,
+};
 use crate::semantics::{Resolved, Type};
 use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
 
@@ -264,7 +266,8 @@ impl Lowerer<'_> {
         }
         for (arg, (_, ty)) in args.iter().zip(&op.params) {
             operands.push(match &arg.kind {
-                ExprKind::Constant(name) if op.method() == "sensor" => {
+                ExprKind::Name(name) if op.name == SYNC => Const::Str(Name::new(&**name)).into(),
+                ExprKind::Constant(name) if matches!(op.method(), "sensor" | SET_PROP) => {
                     Operand::Symbol(Name::new(&**name), self.scalar_type(arg.id))
                 }
                 ExprKind::Variant {
@@ -312,8 +315,12 @@ impl Lowerer<'_> {
         }
         let ty = self.scalar_type(expr.id);
         // MLOG gives a bool as 1 or 0, or null for a null unit or building:
-        // `!= 0` makes it a bool (MINDUSTRY.md W3).
-        let normalize = ty == Scalar::Bool && op.method() != "within";
+        // `!= 0` makes it a bool (MINDUSTRY.md W3). What answers for a world
+        // processor is 1 or 0, but for a flag without a name (W10).
+        let is_bit = op.method() == "within"
+            || op.world
+                && (op.name != "get_flag" || matches!(operands[0], Operand::Const(Const::Str(_))));
+        let normalize = ty == Scalar::Bool && !is_bit;
         // `sensor @team` gives the team's id (MINDUSTRY.md W3).
         let numbered = ty == Scalar::Team && op.touches == Touches::Reads;
         let result = self.b.value(if normalize || numbered {

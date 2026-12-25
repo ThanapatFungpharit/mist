@@ -120,6 +120,9 @@ pub const VALID: &[&str] = &[
     "struct P { x: number } func f(p: P, u: (Unit, number)) -> (P, bool) { (p, u.0 == null) } let t = f(P { x: 1 }, (null, 2)); print(t.0.x, t.1); let (p, mut b) = t; b = !b; print(p.x, b);",
     "let mut t: ((number, number), Array<number, 2>) = ((1, 2), [3, 4]); t.0.1 = 5; t.1[0] += t.0.0; let (_, a) = t; print(a[0]);",
     "func g(t: &mut (number, number)) { let (a, b) = copy(t); t.0 = b; t.1 = a; } let mut t = (1, 2); g(&mut t); print(t.0); let ts = [(1, \"a\"), (2, \"b\")]; for t in ts do { print(t.0, t.1); } let u: (Building, Item) = if t.0 > 1 then { (null, null) } else { (@this, @copper) }; print(u.1);",
+    // Without `#[world]`, its functions leave their names free (MINDUSTRY.md W10).
+    "func ban(n: number) { print(n); } ban(3);",
+    "#[world()] ban(@router); let mut s: StatusEffect = null; s = @status-wet; if s == @status-wet then { apply_status(@unit, s, 1); }",
     // A function and a variable may share a name (S1).
     "func f() -> number { 1 } let f = f();",
 ];
@@ -936,6 +939,53 @@ const ERRORS: &[(&str, &str)] = &[
     (
         "struct P { t: (P, number) }",
         "struct 'P' contains itself (P -> (P, number) -> P)",
+    ),
+    // What only a world processor has (MINDUSTRY.md W10).
+    (
+        "explode(@crux, 1, 2, 3, 4, true, true, true, true);",
+        "only a world processor has 'explode': put '#[world]' at the top of the file",
+    ),
+    (
+        "@this.set_prop(@health, 1);",
+        "only a world processor has 'set_prop'",
+    ),
+    ("print(@server);", "only a world processor has '@server'"),
+    (
+        "#[world] #[parallel(micro = 2)] print(1);",
+        "a world processor has no helpers",
+    ),
+    ("#[world(size = 1)] print(1);", "'world' takes no arguments"),
+    (
+        "#[world] #[world] print(1);",
+        "attribute 'world' is given twice",
+    ),
+    (
+        "#[world] func ban(n: number) { print(n); } ",
+        "'ban' is a built-in function",
+    ),
+    (
+        "#[world] @this.set_prop(@efficiency, 1);",
+        "'@efficiency' of a Building can't be changed, only @health, @team, @totalPower",
+    ),
+    (
+        "#[world] @unit.set_prop(@team, 1);",
+        "expected a Team, found a number",
+    ),
+    (
+        "#[world] @unit.set_prop(@water, 1);",
+        "'set_prop' takes a property, such as @health, or an item or liquid, not a Liquid",
+    ),
+    (
+        "#[world] let x = 1; sync(x);",
+        "'sync' takes the name of an exposed variable",
+    ),
+    (
+        "#[world] let r = WorldRule::Wave; set_rule(r, 1);",
+        "expected a constant WorldRule::… variant",
+    ),
+    (
+        "#[world] apply_status(@unit, @rain, 1);",
+        "expected a StatusEffect, found a Weather",
     ),
 ];
 

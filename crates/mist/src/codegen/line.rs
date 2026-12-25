@@ -235,7 +235,19 @@ pub fn outputs(tokens: &[Name]) -> Option<&'static [usize]> {
         ("ulocate", _) => Some(&[5, 6, 7, 8]),
         ("uradar" | "radar", _) => Some(&[7]),
         ("unpackcolor", _) => Some(&[1, 2, 3, 4]),
-        ("ucontrol" | "control" | "ubind" | "drawflush", _) => Some(&[]),
+        // For world processors (MINDUSTRY.md W10).
+        ("fetch" | "getblock", _) => Some(&[2]),
+        ("spawn", _) => Some(&[6]),
+        ("weathersense" | "getflag", _) => Some(&[1]),
+        ("cutscene", "active" | "getHud") => Some(&[2]),
+        ("message", _) => Some(&[3]),
+        (
+            "ucontrol" | "control" | "ubind" | "drawflush" | "setblock" | "bullet" | "status"
+            | "weatherset" | "spawnwave" | "setrule" | "cutscene" | "effect" | "explosion"
+            | "setrate" | "query" | "setflag" | "setprop" | "playsound" | "playmusic" | "sync"
+            | "clientdata" | "localeprint" | "makemarker" | "setmarker",
+            _,
+        ) => Some(&[]),
         _ => None,
     }
 }
@@ -297,6 +309,11 @@ impl Line {
     /// Whether it draws the text buffer, and so empties it.
     pub fn is_draw_print(&self) -> bool {
         matches!(&self.code, Code::Plain(tokens) if self.kind == Kind::Draw && tokens[1] == "print")
+    }
+
+    /// Whether it adds a text of the map's locale bundle to the text buffer.
+    pub fn is_locale_print(&self) -> bool {
+        matches!(&self.code, Code::Plain(tokens) if tokens[0] == "localeprint")
     }
 
     pub fn set(dest: Name, value: Name) -> Line {

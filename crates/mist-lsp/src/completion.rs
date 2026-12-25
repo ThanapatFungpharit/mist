@@ -253,7 +253,7 @@ impl Document {
     /// and the keywords last.
     fn in_scope(&self, offset: usize) -> Vec<Completion> {
         let mut found = Found::default();
-        found.builtins();
+        found.builtins(self.checked.as_ref().is_some_and(|c| c.analysis.world));
         if let Some(checked) = &self.checked {
             self.declared_names(checked, &mut found);
             self.visible_variables(checked, offset, &mut found);
@@ -395,7 +395,7 @@ impl Found {
         }
     }
 
-    fn builtins(&mut self) {
+    fn builtins(&mut self, is_world: bool) {
         // `export` has no use yet (GRAMMAR.md D20).
         let words = KEYWORDS.iter().filter(|k| **k != TokenKind::Export);
         for word in words.map(|k| k.text()) {
@@ -406,10 +406,15 @@ impl Found {
             let doc = descriptions::of(descriptions::TYPES, &name);
             self.add(&name, CompletionKind::Type, name.clone(), Some(doc));
         }
+        // Only a world processor's file can use some (MINDUSTRY.md W10).
         let functions = BUILTIN_FUNCTIONS
             .keys()
             .copied()
-            .chain(functions().map(|op| op.name))
+            .chain(
+                functions()
+                    .filter(|op| is_world || !op.world)
+                    .map(|op| op.name),
+            )
             // `number` is a type too, which is where it is written most.
             .filter(|n| Type::builtin(n).is_none())
             .map(|n| (n, CompletionKind::Function));

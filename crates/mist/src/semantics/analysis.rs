@@ -128,6 +128,9 @@ pub struct Analysis {
     pub exposed: IndexMap<Str, Type>,
     /// The processors `#[parallel(…)]` gives the program (CALLS.md C8).
     pub allocation: Option<Allocation>,
+    /// Whether the program is for a world processor, by `#[world]` (MINDUSTRY.md
+    /// W10).
+    pub world: bool,
     /// The variables declared for each remote processor, by its name
     /// (MINDUSTRY.md W7).
     pub remotes: IndexMap<Str, IndexMap<Str, Type>>,

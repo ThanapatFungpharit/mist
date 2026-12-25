@@ -11,6 +11,7 @@ use crate::semantics::catalog::{self, Operation, PICKS};
 /// `%n` its destination `n`: the result, or a structure's fields, and then
 /// the temporaries. `#n` is the keyword of a variant given as operand `n`, `@#n`
 /// the built-in variable of that name, and `sort` and `order` are what the last operand, a `Pick`, stands for.
+/// A line after `unless@0` is left out when operand 0 is a built-in constant.
 const LINES: &[(&str, &str)] = &[
     ("Building.sensor", "sensor %0 $0 $1"),
     ("Building.print_flush", "printflush $0"),
@@ -114,6 +115,137 @@ const LINES: &[(&str, &str)] = &[
     ("draw_scale", "draw scale $0 $1"),
     ("draw_rotate", "draw rotate 0 0 $0"),
     ("draw_reset", "draw reset"),
+    // For world processors (MINDUSTRY.md W10).
+    ("get_block", "getblock block %0 $0 $1"),
+    ("get_floor", "getblock floor %0 $0 $1"),
+    ("get_ore", "getblock ore %0 $0 $1"),
+    ("get_building", "getblock building %0 $0 $1"),
+    ("set_block", "setblock block $2 $0 $1 $3 $4"),
+    ("set_floor", "setblock floor $2 $0 $1"),
+    ("set_ore", "setblock ore $2 $0 $1"),
+    ("spawn_unit", "set %0 null; spawn $0 $1 $2 $3 $4 %0 $5"),
+    (
+        "spawn_bullet",
+        "bullet null $0 $1 $2 $3 $4 $5 $6 $7 $8 $9 $10 $11",
+    ),
+    ("apply_status", "status false $1 $0 $2"),
+    ("clear_status", "status true $1 $0"),
+    ("weather_active", "weathersense %0 $0"),
+    ("set_weather", "weatherset $0 $1"),
+    ("spawn_wave", "spawnwave $0 $1 false"),
+    ("next_wave", "spawnwave 0 0 true"),
+    ("set_rule", "setrule #0 $1"),
+    ("switch_rule", "setrule #0 $1"),
+    ("set_team_rule", "setrule #0 $2 $1"),
+    ("set_map_area", "setrule mapArea 0 $0 $1 $2 $3"),
+    ("ban", "setrule ban $0"),
+    ("unban", "setrule unban $0"),
+    ("show_message", "message #0 $1 @wait"),
+    ("try_show_message", "message #0 $1 %0"),
+    ("print_locale", "localeprint $0"),
+    ("pan_camera", "cutscene pan $0 $1 $2"),
+    ("zoom_camera", "cutscene zoom $0"),
+    ("shake_camera", "cutscene shake $0 $1"),
+    ("end_cutscene", "cutscene stop"),
+    ("cutscene_active", "set %0 0; cutscene active %0"),
+    ("show_hud", "cutscene setHud $0"),
+    ("hud_shown", "set %0 0; cutscene getHud %0"),
+    ("show_effect", "effect #0 $1 $2 $3 $4"),
+    ("show_block_fall", "effect blockFall $0 $1 0 0 $2"),
+    ("explode", "explosion $0 $1 $2 $3 $4 $5 $6 $7 $8"),
+    ("set_rate", "setrate $0"),
+    ("fetch_unit", "unless@0 set %0 null; fetch unit %0 $0 $1"),
+    (
+        "fetch_unit_of",
+        "unless@0 set %0 null; fetch unit %0 $0 $2 $1",
+    ),
+    (
+        "fetch_player",
+        "unless@0 set %0 null; fetch player %0 $0 $1",
+    ),
+    ("fetch_core", "unless@0 set %0 null; fetch core %0 $0 $1"),
+    (
+        "fetch_building",
+        "unless@0 set %0 null; fetch build %0 $0 $1",
+    ),
+    (
+        "fetch_building_of",
+        "unless@0 set %0 null; fetch build %0 $0 $2 $1",
+    ),
+    ("count_units", "unless@0 set %0 0; fetch unitCount %0 $0"),
+    (
+        "count_units_of",
+        "unless@0 set %0 0; fetch unitCount %0 $0 0 $1",
+    ),
+    (
+        "count_players",
+        "unless@0 set %0 0; fetch playerCount %0 $0",
+    ),
+    ("count_cores", "unless@0 set %0 0; fetch coreCount %0 $0"),
+    (
+        "count_buildings",
+        "unless@0 set %0 0; fetch buildCount %0 $0",
+    ),
+    (
+        "count_buildings_of",
+        "unless@0 set %0 0; fetch buildCount %0 $0 0 $1",
+    ),
+    (
+        "find_units",
+        "query circle unit $0 $1 $2 $3; sensor %0 @queries @size",
+    ),
+    (
+        "find_units_in",
+        "query rect unit $0 $1 $2 $3 $4; sensor %0 @queries @size",
+    ),
+    ("found_unit", "read %0 @queries $0"),
+    (
+        "find_buildings",
+        "query circle building $0 $1 $2 $3; sensor %0 @queries @size",
+    ),
+    (
+        "find_buildings_in",
+        "query rect building $0 $1 $2 $3 $4; sensor %0 @queries @size",
+    ),
+    ("found_building", "read %0 @queries $0"),
+    ("get_flag", "getflag %0 $0"),
+    ("set_flag", "setflag $0 $1"),
+    ("Building.set_prop", "setprop $1 $0 $2"),
+    ("Unit.set_prop", "setprop $1 $0 $2"),
+    ("play_sound", "playsound false $0 $1 $2 $3"),
+    ("play_sound_at", "playsound true $0 $3 $4 0 $1 $2"),
+    ("play_music", "playmusic $0 true"),
+    ("stop_music", "playmusic null true"),
+    ("sync", "sync #0"),
+    ("send_to_clients", "clientdata $0 $1 $2"),
+    ("make_marker", "makemarker #0 $1 $2 $3 true"),
+    ("remove_marker", "setmarker remove $0"),
+    ("set_marker_position", "setmarker pos $0 $1 $2"),
+    ("set_marker_end", "setmarker endPos $0 $1 $2"),
+    ("set_marker_text", "setmarker flushText $0 false"),
+    ("set_marker_locale", "setmarker flushText $0 true"),
+    ("set_marker_color", "setmarker color $0 $1"),
+    ("set_marker_radius", "setmarker radius $0 $1"),
+    ("set_marker_stroke", "setmarker stroke $0 $1"),
+    ("set_marker_outline", "setmarker outline $0 $1"),
+    ("set_marker_rotation", "setmarker rotation $0 $1"),
+    ("set_marker_shape", "setmarker shape $0 $1 $2 $3"),
+    ("set_marker_arc", "setmarker arc $0 $1 $2"),
+    ("set_marker_font_size", "setmarker fontSize $0 $1"),
+    ("set_marker_text_height", "setmarker textHeight $0 $1"),
+    ("set_marker_text_align", "setmarker textAlign $0 @#1"),
+    ("set_marker_line_align", "setmarker lineAlign $0 @#1"),
+    ("set_marker_label", "setmarker labelFlags $0 $1 $2"),
+    ("set_marker_texture", "setmarker texture $0 false $1"),
+    ("set_marker_size", "setmarker textureSize $0 $1 $2"),
+    ("set_marker_layer", "setmarker drawLayer $0 $1"),
+    ("show_marker", "setmarker world $0 $1"),
+    ("show_marker_on_minimap", "setmarker minimap $0 $1"),
+    ("set_marker_light", "setmarker light $0 $1"),
+    ("set_marker_autoscale", "setmarker autoscale $0 $1"),
+    ("set_quad_position", "setmarker posi $0 $1 $2 $3"),
+    ("set_quad_texture", "setmarker uvi $0 $1 $2 $3"),
+    ("set_quad_color", "setmarker colori $0 $1 $2"),
 ];
 
 #[derive(Clone, Copy)]
@@ -128,7 +260,14 @@ enum Part {
     Order,
 }
 
-type Template = Vec<Vec<Part>>;
+struct TemplateLine {
+    parts: Vec<Part>,
+    /// Whether a constant first operand makes it unnecessary: only a team that is
+    /// `null` leaves a result as it was (MINDUSTRY.md W10).
+    unless_constant: bool,
+}
+
+type Template = Vec<TemplateLine>;
 
 static TEMPLATES: LazyLock<FxHashMap<&str, Template>> = LazyLock::new(|| {
     let part = |word: &str| {
@@ -143,7 +282,13 @@ static TEMPLATES: LazyLock<FxHashMap<&str, Template>> = LazyLock::new(|| {
             _ => Part::Text(word.into()),
         }
     };
-    let line = |text: &str| text.split_whitespace().map(part).collect();
+    let line = |text: &str| {
+        let rest = text.strip_prefix("unless@0 ");
+        TemplateLine {
+            parts: rest.unwrap_or(text).split_whitespace().map(part).collect(),
+            unless_constant: rest.is_some(),
+        }
+    };
     LINES
         .iter()
         .map(|(name, lines)| (*name, lines.split(';').map(line).collect()))
@@ -169,7 +314,8 @@ pub fn lines(op: &Operation, dests: &[Name], operands: &[Name]) -> Vec<Vec<Name>
     };
     TEMPLATES[op.name]
         .iter()
-        .map(|line| line.iter().map(token).collect())
+        .filter(|line| !(line.unless_constant && operands[0].starts_with('@')))
+        .map(|line| line.parts.iter().map(token).collect())
         .collect()
 }
 
