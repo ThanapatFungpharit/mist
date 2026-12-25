@@ -87,7 +87,7 @@ impl<'a> Node<'a> {
                 }
                 StmtKind::Return(value) => out.extend(value.as_ref().map(Node::Expr)),
                 StmtKind::Expr { expr, .. } => out.push(Node::Expr(expr)),
-                StmtKind::Break | StmtKind::Continue => {}
+                StmtKind::Break(_) | StmtKind::Continue(_) => {}
             },
             Node::Block(b) => {
                 out.extend(b.statements.iter().map(Node::Stmt));
@@ -151,14 +151,20 @@ fn expr_children<'a>(expr: &'a Expr, out: &mut Vec<Node<'a>>) {
             out.extend([Node::Expr(&b.target), Node::Block(&b.body)]);
             out.extend(b.otherwise.as_ref().map(Node::Block));
         }
-        ExprKind::While { condition, body } => {
+        ExprKind::While {
+            condition, body, ..
+        } => {
             out.extend([Node::Expr(condition), Node::Block(body)]);
         }
-        ExprKind::Repeat { body, condition } => {
+        ExprKind::Repeat {
+            body, condition, ..
+        } => {
             out.extend([Node::Block(body), Node::Expr(condition)]);
         }
-        ExprKind::For { iterable, body, .. } => {
-            out.extend([Node::Expr(iterable), Node::Block(body)]);
+        ExprKind::For(node) => {
+            out.push(Node::Expr(&node.iterable));
+            out.extend(node.step.as_deref().map(Node::Expr));
+            out.push(Node::Block(&node.body));
         }
         ExprKind::Match { scrutinee, arms } => {
             out.push(Node::Expr(scrutinee));

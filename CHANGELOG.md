@@ -14,6 +14,10 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - `**=`, `<<=`, `>>=`, `&=`, `^=` and `|=` (GRAMMAR.md D10).
 - `Position { x, y: 2 }` takes the field `x` from the variable `x` (GRAMMAR.md D21).
 - `a.len` is the number of elements of an array, known when the program is compiled (SEMANTICS.md S22).
+- `for i in 0..=9` includes the last number, and `step` says how far to go: `for i in 9..=0 step -1` counts down (GRAMMAR.md D13, SEMANTICS.md S23). **Breaking:** a range of constants that counts the wrong way, such as `3..0`, is now an error; it never ran.
+- `for i, x in a do` gives the index of each element too (GRAMMAR.md D13).
+- `for` goes over arrays of structs and of arrays. Each element is read in place, without a copy (SEMANTICS.md S17).
+- `outer: for …` names a loop, for `break outer;` and `continue outer;` (GRAMMAR.md D22).
 
 ### Changed
 

@@ -10,9 +10,9 @@
 
 use super::ast::{
     AssignOp, Attribute, AttributeArg, BinaryOp, Bind, Block, Const, Enum, Expose, Expr, ExprKind,
-    FieldInit, Function, If, Item, ItemKind, Let, Link, MatchArm, NodeId, Param, Pattern,
-    PatternKind, Program, Remote, Stmt, StmtKind, Struct, StructField, TopLevel, TypeArg, TypeExpr,
-    TypeKind, UnaryOp,
+    FieldInit, For, Function, If, Item, ItemKind, Label, Let, Link, LoopIndex, MatchArm, NodeId,
+    Param, Pattern, PatternKind, Program, Remote, Stmt, StmtKind, Struct, StructField, TopLevel,
+    TypeArg, TypeExpr, TypeKind, UnaryOp,
 };
 use super::lexer::tokenize;
 use super::tokens::TokenKind as K;
@@ -48,6 +48,7 @@ fn assign_op(kind: TokenKind) -> Option<AssignOp> {
 fn binary_op(kind: TokenKind) -> Option<(u8, BinaryOp)> {
     Some(match kind {
         K::DotDot => (1, BinaryOp::Range),
+        K::DotDotEq => (1, BinaryOp::RangeInclusive),
         K::Or => (2, BinaryOp::Or),
         K::And => (3, BinaryOp::And),
         K::EqEq => (5, BinaryOp::Eq),
@@ -131,6 +132,8 @@ struct Parser {
     depth: usize,
     /// How many nodes have an id.
     nodes: u32,
+    /// The label just read, for the loop that starts at the current token.
+    label: Option<Label>,
 }
 
 /// An operator waiting for its right operand: its level, the operator, or
@@ -151,6 +154,7 @@ impl Parser {
             no_struct: false,
             depth: 0,
             nodes: 0,
+            label: None,
         }
     }
 
@@ -643,10 +647,23 @@ impl Parser {
             return self.finish(StmtKind::Return(value), start);
         }
         if self.eat(K::Break) {
-            return self.finish(StmtKind::Break, start);
+            let label = self.jump_label();
+            return self.finish(StmtKind::Break(label), start);
         }
         if self.eat(K::Continue) {
-            return self.finish(StmtKind::Continue, start);
+            let label = self.jump_label();
+            return self.finish(StmtKind::Continue(label), start);
+        }
+        // No other statement starts with `name:` (GRAMMAR.md D22).
+        if self.at(K::Ident) && self.tokens[self.pos + 1].kind == K::Colon {
+            self.label = self.jump_label();
+            self.advance();
+            if !matches!(self.tok().kind, K::While | K::Repeat | K::For) {
+                return Err(self.error(format!(
+                    "expected 'while', 'repeat' or 'for' after a label, found {}",
+                    self.tok()
+                )));
+            }
         }
 
         if self.at(K::Const) {
@@ -690,6 +707,14 @@ impl Parser {
         }
         let terminated = true;
         self.finish(StmtKind::Expr { expr, terminated }, start)
+    }
+
+    /// The label at the current token, if one is there.
+    fn jump_label(&mut self) -> Option<Label> {
+        self.at(K::Ident).then(|| {
+            let Token { text, span, .. } = self.advance();
+            Label { name: text, span }
+        })
     }
 
     fn stmt(&mut self, kind: StmtKind, start: Span) -> Statement {
@@ -1080,30 +1105,60 @@ impl Parser {
     }
 
     fn while_loop(&mut self) -> Parsed<ExprKind> {
+        let label = self.label.take();
         let condition = self.boxed_expr()?;
         self.expect(K::Do, "after the 'while' condition")?;
         let body = self.block(false)?;
-        Ok(ExprKind::While { condition, body })
+        Ok(ExprKind::While {
+            label,
+            condition,
+            body,
+        })
     }
 
     fn repeat(&mut self) -> Parsed<ExprKind> {
+        let label = self.label.take();
         let body = self.block(false)?;
         self.expect(K::Until, "after the 'repeat' body")?;
         let condition = self.boxed_expr()?;
-        Ok(ExprKind::Repeat { body, condition })
+        Ok(ExprKind::Repeat {
+            label,
+            body,
+            condition,
+        })
     }
 
     fn for_loop(&mut self) -> Parsed<ExprKind> {
-        let var = self.name("for the loop variable")?;
+        let label = self.label.take();
+        let span = self.tok().span;
+        let mut var = self.name("for the loop variable")?;
+        let mut index = None;
+        if self.eat(K::Comma) {
+            let name = std::mem::replace(&mut var, self.name("for the element")?);
+            index = Some(LoopIndex {
+                id: self.id(),
+                name,
+                span,
+            });
+        }
         self.expect(K::In, "after the loop variable")?;
         let iterable = self.boxed_expr()?;
+        // `step` is a word of its own only here.
+        let mut step = None;
+        if self.at(K::Ident) && &*self.tok().text == "step" {
+            self.advance();
+            step = Some(self.boxed_expr()?);
+        }
         self.expect(K::Do, "after the 'for' header")?;
         let body = self.block(false)?;
-        Ok(ExprKind::For {
+        Ok(ExprKind::For(For {
+            label,
+            index,
             var,
             iterable,
+            step,
             body,
-        })
+        }))
     }
 
     fn matching(&mut self) -> Parsed<ExprKind> {

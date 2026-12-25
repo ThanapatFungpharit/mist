@@ -84,7 +84,7 @@ AT_IDENT = "@" ( letter | digit ) { letter | digit | "-" } ;
 !                               not (also written `not`, D9)
 =   +=  -=  *=  /=  %=  **=     assignment
 <<= >>= &=  ^=  |=
-->  =>  ..  .   ,   :   ::  ;
+->  =>  ..  ..= .   ,   :   ::  ;
 (   )   {   }   [   ]   #[                 #[ opens an attribute (D17)
 ```
 
@@ -200,8 +200,8 @@ block = "{" { statement | ";" } [ expr ] "}" ;
 statement = let_stmt ";"
           | assign_stmt ";"
           | "return" [ expr ] ";"
-          | "break" ";"
-          | "continue" ";"
+          | "break" [ IDENT ] ";"
+          | "continue" [ IDENT ] ";"
           | block_like_expr [ ";" ]
           | expr ";" ;
 
@@ -239,7 +239,7 @@ Every operator is listed. Levels run from **lowest** binding (1) to **highest** 
 | Level | Operators                               | Kind    | Associativity       |
 |-------|-----------------------------------------|---------|---------------------|
 | —     | `=` `+=` `-=` `*=` `/=` `%=` `**=` `<<=` `>>=` `&=` `^=` `\|=` | statement | non-associative (not an expression, §5) |
-| 1     | `..`                                    | infix   | non-associative     |
+| 1     | `..` `..=`                              | infix   | non-associative     |
 | 2     | `or`                                    | infix   | left                |
 | 3     | `and`                                   | infix   | left                |
 | 4     | `not`                                   | prefix  | right (nests)       |
@@ -365,12 +365,24 @@ Without `else`, an `if` has type `()` and its block must have type `()` too. Wit
 ```ebnf
 while_expr  = "while" expr "do" block ;
 repeat_expr = "repeat" block "until" expr ;
-for_expr    = "for" IDENT "in" expr "do" block ;
+for_expr    = "for" [ IDENT "," ] IDENT "in" expr [ "step" expr ] "do" block ;
+label       = IDENT ":" ;      (* before a loop that starts a statement *)
 ```
 
 - Loops have type `()`.
 - `repeat … until c` always runs the body at least once. After each run it evaluates `c` and stops when `c` is true. Like a `while` condition, `c` is outside the body's scope, so bindings declared in the body are not visible in it. As a statement it needs `;` (§2).
-- **Decision D13: what `for` iterates.** `for i in a..b do` counts from `a` up to but not including `b`. `for x in arr do` iterates over the elements of an `Array<T, N>`. `..` is accepted only directly in a `for` header in v1. Elsewhere it is a type error, not a syntax error.
+- **Decision D13: what `for` iterates.** `for i in a..b do` counts from `a` up to but not including `b`, and `a..=b` includes it. `step` after a range says how far to go each time (SEMANTICS.md S23): `for i in 9..=0 step -1 do`. It is a word of its own only there, and a name anywhere else. `for x in arr do` iterates over the elements of an `Array<T, N>`, and `for i, x in arr do` counts them too, from 0. `..` and `..=` are accepted only directly in a `for` header in v1. Elsewhere it is a type error, not a syntax error.
+- **Decision D22: labels.** A loop that starts a statement may have a name before it, and `break` and `continue` may say which loop they are about. Without a name, it is the innermost one.
+
+```mist
+let grid = [[1, 2], [3, 4]];
+rows: for y, row in grid do {
+    for x, cell in row do {
+        if cell == 3 then { break rows; }
+        print(x + y);
+    }
+}
+```
 
 ### 6.7 Pattern matching
 
@@ -480,7 +492,7 @@ for i in 0..4 do {
 | D10 | Compound assignment      | `+=` `-=` `*=` `/=` `%=` `**=` `<<=` `>>=` `&=` `^=` `\|=` provided |
 | D11 | `break` / `continue`     | Provided, without values |
 | D12 | Enum variants            | `State::Idle` |
-| D13 | `for` iteration          | `a..b` ranges (exclusive, only in `for`) and arrays |
+| D13 | `for` iteration          | `a..b` and `a..=b` ranges (only in `for`), with a `step`, and arrays, with an index |
 | D14 | `match` patterns         | Literals, `_`, enum variants, content constants, names of constants; no bindings or guards in v1 |
 | D15 | Array literals           | `[a, b, c]` and `[e; N]`, as in Rust |
 | D16 | Nesting depth            | At most 128 levels of expressions, blocks and types (§6.8) |
@@ -489,6 +501,7 @@ for i in 0..4 do {
 | D19 | Constants                | `const NAME: T = value;` at the top level only |
 | D20 | Shared variables         | `expose name: T;`; `export` is kept for modules |
 | D21 | Field shorthand          | `P { x }` means `P { x: x }` |
+| D22 | Loop labels              | `name: for …`, `break name;`, `continue name;` |
 
 Settled by the language owner:
 

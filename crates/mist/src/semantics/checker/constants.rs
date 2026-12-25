@@ -200,4 +200,4 @@ impl<'a> Checker<'a> {
     }
 }
 
-const NO_RESULT: &str = "this calculation has no result: it isn't a finite number";
+pub(super) const NO_RESULT: &str = "this calculation has no result: it isn't a finite number";

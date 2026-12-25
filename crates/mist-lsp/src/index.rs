@@ -7,7 +7,8 @@ use mist::semantics::catalog::{
 use mist::semantics::{Analysis, Binding, BindingKind, Resolved, Type};
 use mist::source::Span;
 use mist::syntax::ast::{
-    Expr, ExprKind, Item, ItemKind, NodeId, PatternKind, Program, TypeArg, TypeKind,
+    Expr, ExprKind, Item, ItemKind, Label, NodeId, PatternKind, Program, StmtKind, TypeArg,
+    TypeKind,
 };
 use mist::syntax::tokens::{Str, TokenKind};
 use mist::syntax::walk::{Node, walk};
@@ -33,6 +34,8 @@ pub(crate) enum Key {
     Method(Type, Str),
     /// Of a remote processor.
     Remote(Str, Str),
+    /// A loop's, by the loop.
+    Label(NodeId),
 }
 
 /// A name in the source, between two offsets.
@@ -161,7 +164,14 @@ impl<'a> Builder<'a> {
 
     fn node(&mut self, node: Node<'a>) {
         match node {
-            Node::Stmt(stmt) => self.local(stmt.id, stmt.span, true),
+            Node::Stmt(stmt) => {
+                self.local(stmt.id, stmt.span, true);
+                if let StmtKind::Break(Some(label)) | StmtKind::Continue(Some(label)) = &stmt.kind
+                    && let Some(node) = self.analysis.labels.get(&stmt.id)
+                {
+                    self.add(Some(label.span), Key::Label(*node));
+                }
+            }
             Node::Param(p) => self.local(p.id, p.span, true),
             Node::Item(item) => self.item(item),
             Node::Expr(expr) => self.expr(expr),
@@ -213,6 +223,18 @@ impl<'a> Builder<'a> {
             let span = self.document.name(span, &b.name);
             self.describe(span, &key, detail, String::new());
             self.occurrences(span, key, true);
+        }
+    }
+
+    /// Where a loop gets its label (GRAMMAR.md D22).
+    fn label(&mut self, node: NodeId, label: Option<&Label>) {
+        if let Some(l) = label {
+            self.declare(
+                &l.name,
+                l.span,
+                Key::Label(node),
+                format!("(label) {}", l.name),
+            );
         }
     }
 
@@ -358,7 +380,16 @@ impl<'a> Builder<'a> {
                 }
                 _ => {}
             },
-            ExprKind::For { .. } => self.local(expr.id, expr.span, false),
+            ExprKind::For(node) => {
+                self.local(expr.id, expr.span, false);
+                if let Some(index) = &node.index {
+                    self.local(index.id, index.span, false);
+                }
+                self.label(expr.id, node.label.as_ref());
+            }
+            ExprKind::While { label, .. } | ExprKind::Repeat { label, .. } => {
+                self.label(expr.id, label.as_ref());
+            }
             ExprKind::Bind(b) => {
                 let after = Span {
                     start: b.target.span.end,

@@ -81,7 +81,10 @@ impl Document {
         };
         let mut found = BTreeMap::new();
         for o in &self.index.occurrences {
-            let (kind, mut modifiers) = self.meaning(&o.key);
+            // The protocol has no kind for labels.
+            let Some((kind, mut modifiers)) = self.meaning(&o.key) else {
+                continue;
+            };
             if o.declaration {
                 modifiers |= modifiers::DECLARATION;
             }
@@ -107,7 +110,7 @@ impl Document {
         found.into_values().collect()
     }
 
-    fn meaning(&self, key: &Key) -> (SemanticKind, u32) {
+    fn meaning(&self, key: &Key) -> Option<(SemanticKind, u32)> {
         let library = |builtin: bool| {
             if builtin {
                 modifiers::DEFAULT_LIBRARY
@@ -115,7 +118,8 @@ impl Document {
                 0
             }
         };
-        match key {
+        Some(match key {
+            Key::Label(_) => return None,
             Key::Value(node) => {
                 let value = self.index.values[node];
                 (
@@ -138,7 +142,7 @@ impl Document {
             Key::Remote(..) => (SemanticKind::Property, 0),
             Key::Field(s, _) => (SemanticKind::Property, library(is_builtin_struct(s))),
             Key::Variant(e, _) => (SemanticKind::EnumMember, library(is_builtin_enum(e))),
-        }
+        })
     }
 
     /// The built-in names written right in a node.

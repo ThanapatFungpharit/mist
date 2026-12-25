@@ -303,7 +303,10 @@ impl Document {
                     }
                 }
                 Node::Expr(e) => match &e.kind {
-                    ExprKind::For { body, .. } if covers(Node::Block(body)) => bind(e.id),
+                    ExprKind::For(node) if covers(Node::Block(&node.body)) => {
+                        bind(e.id);
+                        node.index.iter().for_each(|i| bind(i.id));
+                    }
                     ExprKind::Bind(b) if covers(Node::Block(&b.body)) => bind(e.id),
                     _ => {}
                 },

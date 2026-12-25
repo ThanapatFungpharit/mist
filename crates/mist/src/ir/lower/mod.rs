@@ -96,13 +96,16 @@ pub fn mark_effects(program: &mut Program) {
 }
 
 /// Where one leaf of a binding is kept.
-#[derive(Clone, Copy)]
 enum Slot {
     Var(VarId),
     Array(ArrayId),
+    /// The element that indices select, which a `for` loop's variable refers
+    /// to (SEMANTICS.md S17).
+    Part(ArrayId, Vec<Operand>),
 }
 
 struct Loop {
+    node: NodeId,
     continue_to: BlockId,
     break_to: BlockId,
 }

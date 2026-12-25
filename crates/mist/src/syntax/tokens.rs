@@ -96,6 +96,7 @@ tokens! {
         CaretEq = "^=",
         Arrow = "->",
         FatArrow = "=>",
+        DotDotEq = "..=",
         DotDot = "..",
         ColonColon = "::",
         HashLBracket = "#[",

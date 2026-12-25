@@ -8,6 +8,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use super::catalog::{MATH_FUNCTIONS, Operation};
 use super::constants::Constant;
 use super::types::Type;
+use crate::numbers::Number;
 use crate::processors::Allocation;
 use crate::source::{Diagnostic, Span};
 use crate::syntax::ast::NodeId;
@@ -108,6 +109,11 @@ pub struct Analysis {
     pub remotes: IndexMap<Str, IndexMap<Str, Type>>,
     /// The value of each constant, by name (SEMANTICS.md S21).
     pub constants: IndexMap<Str, Constant>,
+    /// The step of each `for` loop that has one (SEMANTICS.md S23).
+    pub steps: FxHashMap<NodeId, Number>,
+    /// The loop that each `break` or `continue` with a label leaves or goes
+    /// on with (GRAMMAR.md D22).
+    pub labels: FxHashMap<NodeId, NodeId>,
     /// `let mut` of a `Unit` or `Building` without a value, which starts as
     /// `null` (SEMANTICS.md S16).
     pub null_init: FxHashSet<NodeId>,

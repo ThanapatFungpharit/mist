@@ -117,6 +117,24 @@ fn the_interpreter() {
             &["27", "26", "31", "24", "96", "12"],
             End,
         ),
+        // Loops (SEMANTICS.md S17, S23, GRAMMAR.md D22).
+        (
+            "for i in 1..=3 do { print(i); } for i in 10..0 step -4 do { print(i); } for i in 2..=0 step -1 do { print(i); } for i in 0..1 step 0.5 do { print(i); } let n = 2; for i in 0..=n step 2 do { print(i); } for i in 5..n do { print(i); }",
+            &[
+                "1", "2", "3", "10", "6", "2", "2", "1", "0", "0", "0.5", "0", "2",
+            ],
+            End,
+        ),
+        (
+            "outer: for i in 0..9 do { for j in 0..9 do { if j > i then { continue outer; } if i * j == 4 then { break outer; } print(i * 10 + j); } }",
+            &["0", "10", "11", "20", "21"],
+            End,
+        ),
+        (
+            "struct P { x: number, v: Array<number, 2> } func f(p: &P) -> number { p.x * p.v[1] } let mut ps = [P { x: 1, v: [2, 3] }, P { x: 4, v: [5, 6] }]; ps[floor(rand(1))].x = 7; for i, p in ps do { print(i); print(f(p)); for k, y in p.v do { print(y - k); } } for p in { ps } do { print(p.x); }",
+            &["0", "21", "2", "2", "1", "24", "5", "5", "7", "4"],
+            End,
+        ),
         // An array's length (S22). What it is the length of still runs.
         (
             "func f() -> Array<number, 3> { print(7); [1; 3] } let mut i = 0; let g = [[0; 4], [0; 4]]; print(f().len); print(g[{ i += 1; i }].len); print(i); print(g.len);",
