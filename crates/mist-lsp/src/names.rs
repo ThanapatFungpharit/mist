@@ -94,8 +94,7 @@ pub fn declaration(analysis: &Analysis, f: &Function) -> Option<Declaration> {
     };
     Some(Declaration {
         label: format!(
-            "{}{}func {name}{}({}){}",
-            if f.public { "public " } else { "" },
+            "{}func {name}{}({}){}",
             if f.inline { "inline " } else { "" },
             printer::generics(f.generics.own()),
             parameters.join(", "),
@@ -139,12 +138,10 @@ pub fn function(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
     let parameters: Vec<String> = (sig.params.iter().zip(defaults))
         .map(|(param, default)| written(param) + &default)
         .collect();
-    let public = node.is_some_and(|f| f.public);
     let inline = node.is_some_and(|f| f.inline);
     Declaration {
         label: format!(
-            "{}{}func {}({}){}",
-            if public { "public " } else { "" },
+            "{}func {}({}){}",
             if inline { "inline " } else { "" },
             sig.name,
             parameters.join(", "),

@@ -19,7 +19,7 @@ fn program(source: &str) -> String {
 /// fine: parsing checks syntax only.
 #[test]
 fn examples_in_the_specs_parse() {
-    for file in ["DOCS.md", "GRAMMAR.md"] {
+    for file in ["DOCS.md", "GRAMMAR.md", "SEMANTICS.md", "MINDUSTRY.md"] {
         let blocks = docs::blocks(file, "mist");
         assert!(!blocks.is_empty(), "{file}");
         for (line, source) in blocks {
@@ -66,6 +66,8 @@ const PRECEDENCE: &[(&str, &str)] = &[
     ("-f(x)", "(- (call f x))"),
     // Prefix operators nest.
     ("- - x", "(- (- x))"),
+    // `--` is an error only at the end (D10).
+    ("a--b", "(- a (- b))"),
     ("not not p", "(not (not p))"),
     ("&*p", "(& (* p))"),
     ("&mut x", "(&mut x)"),
@@ -306,16 +308,12 @@ const STATEMENTS: &[(&str, &str)] = &[
         "(func add ((a number) (b number)) number (block (tail (+ a b))))",
     ),
     (
-        "public func get() -> number { 42 }",
-        "(public func get () number (block (tail 42)))",
+        "func get() -> number { 42 }",
+        "(func get () number (block (tail 42)))",
     ),
     (
         "inline func id(x: number) -> number { x }",
         "(inline func id ((x number)) number (block (tail x)))",
-    ),
-    (
-        "public inline func both() { }",
-        "(public inline func both () () (block))",
     ),
     (
         "func inspect(value: &number) { print(*value) }",
@@ -325,25 +323,25 @@ const STATEMENTS: &[(&str, &str)] = &[
         "struct Position { x: number, y: number, }",
         "(struct Position (x number) (y number))",
     ),
-    ("public struct Empty {}", "(public struct Empty)"),
+    ("struct Empty {}", "(struct Empty)"),
     (
         "enum State { Idle, Running, Finished }",
         "(enum State Idle Running Finished)",
     ),
-    ("public enum Never {}", "(public enum Never)"),
+    ("enum Never {}", "(enum Never)"),
     (
         "enum State { Idle = 1, Running, Failed = -1 }",
         "(enum State (Idle 1) Running (Failed -1))",
     ),
     ("const A = 1 + 2;", "(const A = (+ 1 2))"),
     (
-        "public const N: number = 4; let v: Array<bool, N>;",
-        "(public const N : number = 4)\n(let v : Array<bool, N>)",
+        "const N: number = 4; let v: Array<bool, N>;",
+        "(const N : number = 4)\n(let v : Array<bool, N>)",
     ),
     // `impl` (D24).
     (
-        "impl P { func new() -> P { P { } } public inline func f(&self, n: number,) { } func g(&mut self,) { } func h(self) { } }",
-        "(impl P (func new () P (block (tail (struct P)))) (public inline func f ((self &P) (n number)) () (block)) (func g ((self &mut P)) () (block)) (func h ((self P)) () (block)))",
+        "impl P { func new() -> P { P { } } inline func f(&self, n: number,) { } func g(&mut self,) { } func h(self) { } }",
+        "(impl P (func new () P (block (tail (struct P)))) (inline func f ((self &P) (n number)) () (block)) (func g ((self &mut P)) () (block)) (func h ((self P)) () (block)))",
     ),
     ("impl P { }", "(impl P)"),
     (
@@ -388,8 +386,8 @@ const STATEMENTS: &[(&str, &str)] = &[
         "(import shapes)\n(let a : shapes::Point = (struct shapes::Point (x 1)))",
     ),
     (
-        "export public inline func f() {}",
-        "(export (public inline func f () () (block)))",
+        "export inline func f() {}",
+        "(export (inline func f () () (block)))",
     ),
     (
         "import s; s::f::<number>(s::S::<bool>::new(), s::E::A, s::N);",
@@ -439,12 +437,32 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("}", "expected an expression"),
     (
         "inline public func f() { }",
-        "expected 'func' after 'inline'",
+        "Mist has no 'public': write 'export'",
     ),
+    ("public let x = 1;", "Mist has no 'public': write 'export'"),
+    ("public func f() { }", "Mist has no 'public'"),
+    ("export public func f() { }", "Mist has no 'public'"),
+    ("impl P { public func f() { } }", "Mist has no 'public'"),
+    ("func f() { public func g() { } }", "Mist has no 'public'"),
+    // The words of other languages.
+    ("fn f() { }", "declared with 'func', not 'fn'"),
+    ("export fn f() { }", "declared with 'func', not 'fn'"),
     (
-        "public let x = 1;",
-        "expected 'func', 'struct', 'enum' or 'const'",
+        "inline function f() { }",
+        "declared with 'func', not 'function'",
     ),
+    ("impl P { def f() { } }", "declared with 'func', not 'def'"),
+    ("func f() { fn g() { } }", "declared with 'func', not 'fn'"),
+    ("i++;", "Mist has no '++': use '+= 1'"),
+    ("i--;", "Mist has no '--': use '-= 1'"),
+    ("func f() { i-- }", "Mist has no '--': use '-= 1'"),
+    // Declarations inside of others.
+    (
+        "func f() { func g() { } }",
+        "'func' starts a declaration, which goes outside of functions and blocks",
+    ),
+    ("func f() { struct S { } }", "'struct' starts a declaration"),
+    ("if c then { import a; }", "'import' starts a declaration"),
     (
         "export job: number;",
         "declared with 'expose', as in 'expose job: number;'",
@@ -513,11 +531,8 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
         "impl P { func f(&self) { }",
         "expected 'func' or '}' in an 'impl' block",
     ),
-    (
-        "public impl P { }",
-        "expected 'func', 'struct', 'enum' or 'const'",
-    ),
-    ("func f() { impl P { } }", "expected"),
+    ("public impl P { }", "Mist has no 'public'"),
+    ("func f() { impl P { } }", "'impl' starts a declaration"),
     (
         "func f(self) { }",
         "'self' is the first parameter of a function in an 'impl' block",

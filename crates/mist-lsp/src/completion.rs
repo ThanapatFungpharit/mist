@@ -466,8 +466,8 @@ impl Found {
     }
 
     fn builtins(&mut self, is_world: bool) {
-        // `export` has no use yet (GRAMMAR.md D20).
-        let words = KEYWORDS.iter().filter(|k| **k != TokenKind::Export);
+        // `public` is only there to be refused (SEMANTICS.md S16).
+        let words = KEYWORDS.iter().filter(|k| **k != TokenKind::Public);
         for word in words.map(|k| k.text()) {
             self.add(word, CompletionKind::Keyword, "", None::<&str>);
         }

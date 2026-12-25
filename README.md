@@ -228,7 +228,7 @@ In a JetBrains IDE, add a server with the command `mist lsp` and the file patter
 | [`06_item_transport`](examples/06_item_transport.mist) | A poly ferries items from the core to a container |
 | [`07_conveyor_upgrade`](examples/07_conveyor_upgrade.mist) | A poly replaces copper conveyors with titanium ones |
 | [`08_primes`](examples/08_primes.mist) | Sums the primes below 5,000 with a sieve |
-| [`09_tour`](examples/09_tour.mist) | A tour of every language feature |
+| [`09_tour`](examples/09_tour.mist) | A tour of nearly every language feature |
 | [`10_helper_processors`](examples/10_helper_processors.mist) | Four workloads on four processors: `#[parallel]` moves the heavy functions to helpers |
 | [`11_inter_processor`](examples/11_inter_processor) | A boss and a worker on two processors, sharing variables by name with `expose` and `remote` |
 

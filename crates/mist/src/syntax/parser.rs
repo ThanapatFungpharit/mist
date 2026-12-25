@@ -303,7 +303,7 @@ pub fn instance(
     let outer = &generic.generics.params[..generic.generics.outer];
     parser.open = outer.iter().map(|g| g.name.clone()).collect();
     let owner_name = generic.owner.as_ref().map(|name| (name, outer));
-    let parsed = parser.function(generic.public, generic.inline, owner_name);
+    let parsed = parser.function(generic.inline, owner_name);
     let mut function = parsed.expect("a function that was parsed before");
     function.name = name;
     function.owner = owner;
@@ -436,6 +436,10 @@ impl Parser {
 
     fn at(&self, kind: TokenKind) -> bool {
         self.tok().kind == kind
+    }
+
+    fn next_is(&self, kind: TokenKind) -> bool {
+        (self.tokens.get(self.pos + 1)).is_some_and(|t| t.kind == kind)
     }
 
     fn advance(&mut self) -> Token {
@@ -651,9 +655,11 @@ impl Parser {
         let start = self.tok().span;
         let exported = self.eat(K::Export);
         self.open.clear();
+        self.reject_public()?;
+        self.reject_fn()?;
         let is_alone = !matches!(
             self.tok().kind,
-            K::Public | K::Inline | K::Func | K::Struct | K::Enum | K::Const
+            K::Inline | K::Func | K::Struct | K::Enum | K::Const
         );
         if exported && is_alone {
             let found = self.tok();
@@ -719,27 +725,44 @@ impl Parser {
         if self.eat(K::Impl) {
             return self.implementation().map(ItemKind::Impl);
         }
-        let public = self.eat(K::Public);
         if self.eat(K::Inline) {
+            self.reject_public()?;
+            self.reject_fn()?;
             if !self.at(K::Func) {
-                return Err(self.error(format!(
-                    "expected 'func' after 'inline', found {} (modifiers are written 'public \
-                     inline func')",
-                    self.tok()
-                )));
+                let message = format!("expected 'func' after 'inline', found {}", self.tok());
+                return Err(self.error(message));
             }
-            return self.function(public, true, None).map(ItemKind::Function);
+            return self.function(true, None).map(ItemKind::Function);
         }
         match self.tok().kind {
-            K::Func => self.function(public, false, None).map(ItemKind::Function),
-            K::Struct => self.structure(public).map(ItemKind::Struct),
-            K::Enum => self.enumeration(public).map(ItemKind::Enum),
-            K::Const => self.constant(public).map(ItemKind::Const),
-            _ => Err(self.error(format!(
-                "expected 'func', 'struct', 'enum' or 'const' after 'public', found {}",
-                self.tok()
-            ))),
+            K::Func => self.function(false, None).map(ItemKind::Function),
+            K::Struct => self.structure().map(ItemKind::Struct),
+            K::Enum => self.enumeration().map(ItemKind::Enum),
+            K::Const => self.constant().map(ItemKind::Const),
+            _ => unreachable!("`starts_item` names what starts a declaration"),
         }
+    }
+
+    /// `public`, which other languages have for `export` (SEMANTICS.md S16).
+    fn reject_public(&self) -> Parsed<()> {
+        if !self.at(K::Public) {
+            return Ok(());
+        }
+        let message = "Mist has no 'public': write 'export' before a declaration that other \
+                       files may use; the functions of an exported type are exported with it";
+        Err(self.error(message).about("S16"))
+    }
+
+    /// `fn f` and the like, which other languages have for `func f`. Two names in a
+    /// row mean nothing in Mist, so a variable may still be called `fn`.
+    fn reject_fn(&self) -> Parsed<()> {
+        let word = self.tok();
+        let is_word = matches!(&*word.text, "fn" | "fun" | "def" | "function");
+        if !(is_word && self.next_is(K::Ident)) {
+            return Ok(());
+        }
+        let message = format!("a function is declared with 'func', not {word}");
+        Err(self.error(message).about("GRAMMAR.md §4.1"))
     }
 
     fn block_name(&mut self) -> Parsed<Str> {
@@ -762,8 +785,10 @@ impl Parser {
         while !self.eat(K::RBrace) {
             let id = self.id();
             let start = self.tok().span;
-            let public = self.eat(K::Public);
+            self.reject_public()?;
             let inline = self.eat(K::Inline);
+            self.reject_public()?;
+            self.reject_fn()?;
             if !self.at(K::Func) {
                 let message = format!(
                     "expected 'func' or '}}' in an 'impl' block, found {}",
@@ -772,7 +797,7 @@ impl Parser {
                 return Err(self.error(message));
             }
             self.open.truncate(generics.len());
-            let function = self.function(public, inline, Some((&full, &generics)))?;
+            let function = self.function(inline, Some((&full, &generics)))?;
             functions.push(Item {
                 id,
                 span: self.span(start),
@@ -845,12 +870,7 @@ impl Parser {
 
     /// `owner` is the type whose `impl` block it is in, and that block's names for
     /// what the type leaves open.
-    fn function(
-        &mut self,
-        public: bool,
-        inline: bool,
-        owner: Option<(&Str, &[Generic])>,
-    ) -> Parsed<Function> {
+    fn function(&mut self, inline: bool, owner: Option<(&Str, &[Generic])>) -> Parsed<Function> {
         let start = self.pos;
         self.expect(K::Func, "")?;
         let name = self.name("for the function name")?;
@@ -899,7 +919,6 @@ impl Parser {
             params,
             return_type,
             body,
-            public,
             inline,
         })
     }
@@ -1034,7 +1053,7 @@ impl Parser {
         })
     }
 
-    fn structure(&mut self, public: bool) -> Parsed<Struct> {
+    fn structure(&mut self) -> Parsed<Struct> {
         self.expect(K::Struct, "")?;
         let name = self.name("for the struct name")?;
         let name = self.names.full(&name);
@@ -1046,7 +1065,6 @@ impl Parser {
             name,
             generics,
             fields,
-            public,
         })
     }
 
@@ -1063,7 +1081,7 @@ impl Parser {
         })
     }
 
-    fn enumeration(&mut self, public: bool) -> Parsed<Enum> {
+    fn enumeration(&mut self) -> Parsed<Enum> {
         self.expect(K::Enum, "")?;
         let name = self.name("for the enum name")?;
         let name = self.names.full(&name);
@@ -1074,11 +1092,7 @@ impl Parser {
         self.expect(K::LBrace, "to open the enum body")?;
         let variants = self.comma_list(K::RBrace, Self::variant)?;
         self.expect(K::RBrace, "to close the enum body")?;
-        Ok(Enum {
-            name,
-            variants,
-            public,
-        })
+        Ok(Enum { name, variants })
     }
 
     fn variant(&mut self) -> Parsed<Variant> {
@@ -1106,7 +1120,7 @@ impl Parser {
     }
 
     /// `const NAME: T = value;` (D19).
-    fn constant(&mut self, public: bool) -> Parsed<Const> {
+    fn constant(&mut self) -> Parsed<Const> {
         self.expect(K::Const, "")?;
         let name = self.name("for the constant's name")?;
         let ty = if self.eat(K::Colon) {
@@ -1117,12 +1131,7 @@ impl Parser {
         self.expect(K::Eq, "after the constant's name: it needs a value")?;
         let value = self.expr()?;
         self.expect(K::Semicolon, "after the constant")?;
-        Ok(Const {
-            name,
-            ty,
-            value,
-            public,
-        })
+        Ok(Const { name, ty, value })
     }
 
     // Types (§4.3).
@@ -1279,6 +1288,16 @@ impl Parser {
             let message =
                 "a constant is declared outside of functions and blocks, where all of them see it";
             return Err(self.error(message).about("D19"));
+        }
+        self.reject_fn()?;
+        // At the top level, a declaration isn't parsed as a statement.
+        if starts_item(self.tok().kind) {
+            self.reject_public()?;
+            let message = format!(
+                "{} starts a declaration, which goes outside of functions and blocks",
+                self.tok()
+            );
+            return Err(self.error(message).about("D6"));
         }
 
         if starts_block_like(self.tok().kind) {
@@ -1469,13 +1488,16 @@ impl Parser {
     }
 
     /// Report `&&` or `||` after an operand, which other languages have for
-    /// `and` and `or` (D9). Neither has a meaning there: a borrow is no
-    /// operand of `&`, and nothing starts with `|`.
+    /// `and` and `or` (D9), and `++` or `--`, for `+= 1` and `-= 1` (D10). None
+    /// has a meaning there: a borrow is no operand of `&`, and nothing starts with
+    /// `|` or `+`. `a--b` is `a - (-b)`, so `--` counts only at the end.
     fn reject_doubled(&self) -> Parsed<()> {
         let first = self.tok();
-        let word = match first.kind {
-            K::Amp => "and",
-            K::Pipe => "or",
+        let (word, rule) = match first.kind {
+            K::Amp => ("and", "D9"),
+            K::Pipe => ("or", "D9"),
+            K::Plus => ("+= 1", "D10"),
+            K::Minus => ("-= 1", "D10"),
             _ => return Ok(()),
         };
         // The end of the file comes after any other token.
@@ -1483,9 +1505,13 @@ impl Parser {
         if second.kind != first.kind || second.span.start != first.span.end {
             return Ok(());
         }
+        let ends = |t: &Token| matches!(t.kind, K::Semicolon | K::RBrace | K::Eof);
+        if first.kind == K::Minus && !self.tokens.get(self.pos + 2).is_some_and(ends) {
+            return Ok(());
+        }
         let sign = first.kind.text();
         Err(Diagnostic::new(
-            "D9",
+            rule,
             format!("Mist has no '{sign}{sign}': use '{word}'"),
             first.span.to(second.span),
         ))
@@ -2048,7 +2074,8 @@ impl Parser {
             }
             K::Number | K::String | K::True | K::False | K::AtIdent => self.primary(),
             K::Ident => {
-                let name = self.advance().text;
+                let first = self.advance();
+                let name = self.foreign(&first)?.unwrap_or(first.text);
                 Ok(self.node(start, ExprKind::Name(name)))
             }
             _ => Err(self.error(format!("expected a pattern, found {}", self.tok()))),
