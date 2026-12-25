@@ -1,7 +1,7 @@
 //! The Mist that describes a name: declarations, as hover shows them.
 
 use mist::semantics::Type;
-use mist::semantics::analysis::{BUILTIN_FUNCTIONS, COPY, FunctionSig};
+use mist::semantics::analysis::{BUILTIN_FUNCTIONS, COPY, FunctionSig, NUMBER};
 use mist::semantics::catalog::{self, BUILTIN_ENUMS, BUILTIN_STRUCTS, Operation};
 use mist::syntax::ast::{Function, Item, ItemKind, NodeId, Program};
 
@@ -56,6 +56,10 @@ pub fn function(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
     let any = match &*sig.name {
         _ if sig.node.is_some() => None,
         "print" => Some(("func print(value, ...)", vec!["value", MORE])),
+        NUMBER => Some((
+            "func number(value: bool | enum) -> number",
+            vec!["value: bool | enum"],
+        )),
         COPY => Some(("func copy(value: &T) -> T", vec!["value: &T"])),
         _ => None,
     };
@@ -111,8 +115,11 @@ pub fn fields<N: AsRef<str>>(fields: impl IntoIterator<Item = (N, Type)>) -> Str
 }
 
 /// The Mist that describes a built-in function, type or enum, and what it is
-/// for.
-pub fn builtin(name: &str) -> Option<(String, &'static str)> {
+/// for. `number` is a type, and a function where it is called.
+pub fn builtin(name: &str, is_called: bool) -> Option<(String, &'static str)> {
+    if !is_called && let Some(t) = Type::builtin(name) {
+        return Some((t.to_string(), descriptions::of(descriptions::TYPES, name)));
+    }
     let doc = match descriptions::of(descriptions::FUNCTIONS, name) {
         "" => descriptions::of(descriptions::TYPES, name),
         doc => doc,
@@ -128,7 +135,7 @@ pub fn builtin(name: &str) -> Option<(String, &'static str)> {
     } else if name == "Array" {
         "Array<T, N>".to_owned()
     } else {
-        Type::builtin(name)?.to_string()
+        return None;
     };
     Some((code, doc))
 }

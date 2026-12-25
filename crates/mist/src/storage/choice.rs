@@ -85,7 +85,6 @@ pub(super) struct Selection<'a> {
     group_of: FxHashMap<ArrayId, usize>,
     /// The arrays a recursive function saves.
     saved: FxHashSet<ArrayId>,
-    enums: FxHashMap<Name, Vec<Name>>,
 }
 
 /// `values` as characters: as they are, or with one operation after the read, a
@@ -152,7 +151,6 @@ impl<'a> Selection<'a> {
             words: IndexMap::new(),
             group_of,
             saved,
-            enums: program.enums.clone(),
         }
     }
 
@@ -417,9 +415,9 @@ impl<'a> Selection<'a> {
                 let names = self.table.categories.get(&Name::new(*category))?;
                 names.iter().position(|n| *n == name).map(|k| k as f64)
             }
-            (Operand::Const(Const::Variant { variant, .. }), Scalar::Enum(name)) => {
-                let k = self.enums[&name].iter().position(|v| *v == variant);
-                Some(k.expect("a variant of the enum") as f64)
+            // Read as it is: an enum has no offset.
+            (Operand::Const(Const::Variant { number, .. }), Scalar::Enum(_)) => {
+                Some(number as f64).filter(|n| (0.0..CHARACTERS).contains(n))
             }
             (Operand::Const(Const::Number(n)), Scalar::Number) => Some(n.to_f64()),
             (Operand::Const(Const::Bool(b)), Scalar::Bool) => Some(b.into()),

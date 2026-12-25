@@ -146,11 +146,10 @@ impl Lowerer<'_> {
                     }];
                 }
                 if binding.kind == BindingKind::Const {
-                    let value = &self.analysis.constants[&binding.name];
                     return vec![PlaceLeaf {
                         path: Path::default(),
                         ty: Scalar::of(&binding.ty).expect("a scalar"),
-                        at: Location::Value(constant_operand(value)),
+                        at: Location::Value(constant_operand(self.analysis, &binding.name)),
                     }];
                 }
                 let leaves = self.binding_leaves(id);

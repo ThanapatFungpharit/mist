@@ -133,6 +133,10 @@ pub const FUNCTIONS: Table = &[
          block shows the text.",
     ),
     (
+        "number",
+        "The number that stands for an enum's variant, or 1 for `true` and 0 for `false`.",
+    ),
+    (
         "copy",
         "A copy of what a reference refers to, such as a struct or an array: `copy(&p)` \
          leaves `p` as it is, where using `p` by value would move it.",

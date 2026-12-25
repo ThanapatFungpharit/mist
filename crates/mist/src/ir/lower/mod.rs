@@ -50,14 +50,15 @@ pub fn lower(program: &ast::Program, analysis: &Analysis, is_unsafe: bool) -> Pr
         })
         .collect();
     let main = lowerer.main(program.statements());
-    let names = |texts: &[crate::syntax::tokens::Str]| -> Vec<Name> {
-        texts.iter().map(|t| Name::new(&**t)).collect()
-    };
     let mut lowered = Program {
         functions,
         arrays: lowerer.arrays,
         enums: (analysis.enums.iter())
-            .map(|(name, info)| (Name::new(&**name), names(&info.variants)))
+            .map(|(name, info)| {
+                let variants = info.variants.iter();
+                let variants = variants.map(|(v, n)| (Name::new(&**v), *n)).collect();
+                (Name::new(&**name), variants)
+            })
             .collect(),
         links: analysis.links.values().map(|b| Name::new(&**b)).collect(),
         allocation: analysis.allocation,

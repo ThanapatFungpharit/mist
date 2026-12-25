@@ -282,11 +282,19 @@ Rules:
 |---------------------------|----------------------------------------------|----------|
 | `print(value, …)`         | One or more, each of any copy type except `()` | `()`     |
 | `copy(&x)`                | A reference to a value of any type (S24)      | That type |
+| `number(x)`               | An enum or a `bool` (S25)                    | `number` |
 | `div_floor(a, b)`         | `number`, `number`                           | `number` |
 
 `print` adds its values to the text buffer in order, with nothing between them: `print(name, ": ", count)`. As with any call, every argument is evaluated before the first is printed.
 
-**Decision S24: `copy(&x)` copies.** It takes a reference to anything and returns what it refers to, so a struct or an array can be kept where using it by value would move it (S12): `store(copy(&p))`. The copy has storage of its own. A parameter that is a reference is passed as it is, `copy(p)`. Copying is written out because it costs an instruction for each number in the value. Only `print` and `copy` take more than one type.
+**Decision S24: `copy(&x)` copies.** It takes a reference to anything and returns what it refers to, so a struct or an array can be kept where using it by value would move it (S12): `store(copy(&p))`. The copy has storage of its own. A parameter that is a reference is passed as it is, `copy(p)`. Copying is written out because it costs an instruction for each number in the value. Only `print`, `copy` and `number` take more than one type.
+
+**Decision S25: `number(e)` gives the number of a variant or a `bool`.** Each variant of an enum is a number in MLOG (IR.md I2), which nothing shows unless the program asks for it: `print(e)` prints it, and `number(e)` gives it, to put in an exposed variable, for example, whose type can't be an enum (MINDUSTRY.md W6).
+- The first variant is 0 and each other one is 1 more than the one before it, unless the declaration says otherwise (GRAMMAR.md D23): in `enum E { A, B = 5, C }`, `C` is 6. A number is whole, between -2^53 and 2^53, and stands for one variant only.
+- `number(true)` is 1 and `number(false)` is 0.
+- It costs nothing by itself: the number is there already. On a constant it is a constant, which a `const` can hold.
+- The built-in enums, such as `BlockGroup`, name words of an instruction and have no numbers.
+- There is no way back, from a number to a variant: a `match` on the number gives one, and says what to do with the others.
 
 **Decision S18: math functions.** Each is one MLOG `op`, of the same name except `hypot` (`len`, which reads as an array's length) and S13's `div_floor` (`idiv`), and takes and returns `number`s:
 
@@ -374,7 +382,7 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S10 | Definite assignment         | Rust rules; `let x: T;` assigned once on each path; loops counted conservatively |
 | S11 | References                  | `&e` only as call arguments, of a place or a temporary value; `&mut e` of a place only; reference types only as parameter types |
 | S12 | Copy vs move                | Scalars, `str`, enums, content and run-time references copy; structs and arrays move |
-| S13 | Built-ins                   | `print`, of one or more values; `copy`; `div_floor` |
+| S13 | Built-ins                   | `print`, of one or more values; `copy`; `number`; `div_floor` |
 | S14 | `match`                     | Exhaustive, also by ranges; patterns that match nothing new are errors; arms with a condition count for neither |
 | S15 | Diagnostics                 | All errors, sorted by position, with cascades suppressed; rendered rustc-style |
 | S19 | `null`                      | Literal for `Unit` and `Building` only; `let mut a: Unit;` starts as `null`; `==`/`!=` against `null` allowed |
@@ -386,6 +394,7 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S22 | Array length                | `a.len`: a number known when the program is compiled |
 | S23 | Ranges and steps            | `a..=b` includes `b`; `step` is a constant other than 0, whose sign says which way to count |
 | S24 | Copies                      | `copy(&x)` returns what a reference refers to, a struct or an array too |
+| S25 | Numbers of variants         | `number(e)`, of an enum or a `bool`; variants count from 0, or from the number one is given |
 
 Not decisions, because DOCS.md specifies them:
 

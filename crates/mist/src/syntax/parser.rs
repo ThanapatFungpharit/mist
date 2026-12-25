@@ -12,7 +12,7 @@ use super::ast::{
     AssignOp, Attribute, AttributeArg, BinaryOp, Bind, Block, Const, Enum, Expose, Expr, ExprKind,
     FieldInit, For, Function, If, Item, ItemKind, Label, Let, Link, LoopIndex, MatchArm, NodeId,
     Param, Pattern, PatternKind, Program, Remote, Stmt, StmtKind, Struct, StructField, TopLevel,
-    TypeArg, TypeExpr, TypeKind, UnaryOp,
+    TypeArg, TypeExpr, TypeKind, UnaryOp, Variant,
 };
 use super::lexer::tokenize;
 use super::tokens::TokenKind as K;
@@ -540,12 +540,36 @@ impl Parser {
         self.expect(K::Enum, "")?;
         let name = self.name("for the enum name")?;
         self.expect(K::LBrace, "to open the enum body")?;
-        let variants = self.comma_list(K::RBrace, |p| p.name("for the variant name"))?;
+        let variants = self.comma_list(K::RBrace, Self::variant)?;
         self.expect(K::RBrace, "to close the enum body")?;
         Ok(Enum {
             name,
             variants,
             public,
+        })
+    }
+
+    fn variant(&mut self) -> Parsed<Variant> {
+        let start = self.tok().span;
+        let name = self.name("for the variant name")?;
+        let number = if self.eat(K::Eq) {
+            let is_negative = self.eat(K::Minus);
+            let TokenValue::Number(n) = self.tok().value else {
+                let error = self.error(format!(
+                    "expected the variant's number, found {}",
+                    self.tok()
+                ));
+                return Err(error.about("D23"));
+            };
+            self.advance();
+            Some(if is_negative { -n } else { n })
+        } else {
+            None
+        };
+        Ok(Variant {
+            name,
+            number,
+            span: self.span(start),
         })
     }
 

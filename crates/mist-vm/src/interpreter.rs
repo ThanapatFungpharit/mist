@@ -13,7 +13,7 @@ use std::rc::Rc;
 use mist::codegen::operations;
 use mist::intern::Name;
 use mist::ir::*;
-use mist::mlog::{Value, evaluate};
+use mist::mlog::{OpKind, Value, evaluate};
 use mist::numbers::is_integer;
 use mist::semantics::catalog::{EXPOSED_READ, EXPOSED_WRITE, Operation, TEAM_OF, operation};
 use rustc_hash::FxHashMap;
@@ -490,7 +490,7 @@ impl<'a> Interpreter<'a> {
             (Value::Null, _) if keeps_object => Value::Null,
             (Value::Bool(_), Scalar::Bool) => Value::Number(value.number()),
             (Value::Object(variant), Scalar::Enum(name)) => {
-                Value::Number(self.program.variant_index(name, variant) as f64)
+                Value::Number(self.variant_number(name, variant))
             }
             (Value::Number(_), _) => value,
             (_, _) if keeps_object => value, // build 160 keeps objects
@@ -498,11 +498,22 @@ impl<'a> Interpreter<'a> {
         }
     }
 
+    /// The number that stands for a variant (IR.md I2).
+    fn variant_number(&self, enumeration: Name, variant: Name) -> f64 {
+        let mut variants = self.program.enums[&enumeration].iter();
+        let found = variants.find(|(v, _)| *v == variant);
+        found.expect("a variant of the enum").1 as f64
+    }
+
     fn decode(&self, raw: Value, ty: Scalar) -> Value {
         match ty {
             _ if raw == Value::Null => Value::Null,
             Scalar::Bool => Value::Bool(raw.number() != 0.0),
-            Scalar::Enum(name) => Value::Object(self.program.enums[&name][raw.integer() as usize]),
+            Scalar::Enum(name) => {
+                let mut variants = self.program.enums[&name].iter();
+                let found = variants.find(|(_, n)| *n == raw.integer());
+                Value::Object(found.expect("a variant's number").0)
+            }
             _ => raw,
         }
     }
@@ -514,8 +525,14 @@ impl<'a> Interpreter<'a> {
         match instr {
             Instr::Copy { dest, src } => self.set(*dest, self.get(*src)),
             Instr::Op { dest, kind, args } => {
+                let ty = f.type_of(args[0]);
                 let args: Vec<Value> = args.iter().map(|a| self.get(*a)).collect();
-                let mut result = evaluate(*kind, &args);
+                let mut result = match (kind, args[0], ty) {
+                    (OpKind::Number, Value::Object(variant), Scalar::Enum(name)) => {
+                        Value::Number(self.variant_number(name, variant))
+                    }
+                    _ => evaluate(*kind, &args),
+                };
                 // A bool is 1 or 0 (CODEGEN.md G2): `and 1` gives one
                 // (STORAGE.md §5.5).
                 if f[*dest].ty == Scalar::Bool
@@ -777,7 +794,7 @@ impl<'a> Interpreter<'a> {
         }
         match (value, self.f().type_of(x)) {
             (Value::Object(variant), Scalar::Enum(name)) => {
-                self.program.variant_index(name, variant).to_string()
+                self.variant_number(name, variant).to_string()
             }
             _ => value.printed(),
         }

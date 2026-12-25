@@ -64,7 +64,8 @@ pub struct StructInfo {
 
 #[derive(Clone, Debug)]
 pub struct EnumInfo {
-    pub variants: Vec<Str>,
+    /// The number that stands for each (S25).
+    pub variants: IndexMap<Str, i64>,
     /// The declaration, `None` for a built-in.
     pub node: Option<NodeId>,
 }
@@ -144,12 +145,15 @@ impl Analysis {
     }
 }
 
+/// The function that gives the number of a variant or a bool (SEMANTICS.md S25).
+pub const NUMBER: &str = "number";
+
 /// The function that copies what a reference refers to (SEMANTICS.md S24).
 pub const COPY: &str = "copy";
 
 /// Functions every program has. `print` takes any number of values of any
-/// printable type, and `copy` a reference to any type, which it returns: the
-/// checker sees to both.
+/// printable type, `copy` a reference to any type, which it returns, and `number`
+/// a `bool` or an enum: the checker sees to them.
 pub static BUILTIN_FUNCTIONS: LazyLock<IndexMap<&'static str, FunctionSig>> = LazyLock::new(|| {
     let builtin = |name: &'static str, params: &[&str], ty: Type, returns: Type| {
         let sig = FunctionSig {
@@ -167,6 +171,7 @@ pub static BUILTIN_FUNCTIONS: LazyLock<IndexMap<&'static str, FunctionSig>> = La
     [
         builtin("print", &["value"], Type::Error, Type::Unit),
         builtin(COPY, &["value"], any.clone(), Type::Error),
+        builtin(NUMBER, &["value"], Type::Error, Type::Number),
         builtin("rand", &["max"], Type::Number, Type::Number),
     ]
     .into_iter()

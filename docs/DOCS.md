@@ -197,7 +197,18 @@ enum State {
 }
 ```
 
-The exact representation of these types is determined by the compiler.
+The representation of a struct is determined by the compiler. A variant of an enum is a number, counted from 0 or as the declaration says, and `number(state)` gives it:
+
+```mist
+enum Order {
+    Mine = 1,
+    Build,
+    Attack = 10,
+}
+
+expose order: number;
+order = number(Order::Build);
+```
 
 ---
 

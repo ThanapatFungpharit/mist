@@ -470,8 +470,16 @@ pub struct Struct {
 #[derive(Debug)]
 pub struct Enum {
     pub name: Str,
-    pub variants: Vec<Str>,
+    pub variants: Vec<Variant>,
     pub public: bool,
+}
+
+/// `Idle`, or `Idle = 1` (GRAMMAR.md D23).
+#[derive(Debug)]
+pub struct Variant {
+    pub name: Str,
+    pub number: Option<Number>,
+    pub span: Span,
 }
 
 /// `const NAME: T = value;`: a value every function sees, known when the

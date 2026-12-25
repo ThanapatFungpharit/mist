@@ -320,6 +320,22 @@ const ERRORS: &[(&str, &str)] = &[
     ),
     ("print();", "'print' takes at least 1 argument"),
     ("print(1, [2], 3);", "cannot print an Array<number, 1>"),
+    // The numbers of variants (S25).
+    ("enum E { A, B = 0 }", "'B' has the number of 'A', 0"),
+    ("enum E { A = 2, B = 1, C }", "'C' has the number of 'A', 2"),
+    (
+        "enum E { A = 1.5 }",
+        "a variant's number must be a whole number up to 2^53, found 1.5",
+    ),
+    (
+        "let x = number(1);",
+        "'number' takes a bool or an enum that the program declares, not a number",
+    ),
+    ("let x = number(BlockGroup::Core);", "BlockGroup"),
+    (
+        "enum E { A } let x: E = number(E::A);",
+        "expected an E, found a number",
+    ),
     // copy (S24).
     (
         "let a = [1]; copy(a);",

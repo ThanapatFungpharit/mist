@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::places::Place;
 use super::units::UnitCall;
 use super::{Checker, a};
-use crate::semantics::analysis::{COPY, Resolved};
+use crate::semantics::analysis::{COPY, NUMBER, Resolved};
 use crate::semantics::catalog::{CONSTANTS, Operation, function, method, property, renamed};
 use crate::semantics::types::Type;
 use crate::source::Span;
@@ -62,6 +62,12 @@ impl<'a> Checker<'a> {
         if sig.node.is_none() && &**name == COPY {
             let copied = args.iter().map(|arg| self.copied(arg)).next();
             return copied.unwrap_or(Type::Error);
+        }
+        if sig.node.is_none() && &**name == NUMBER {
+            for arg in args {
+                self.numbered(arg);
+            }
+            return sig.returns;
         }
         let mut borrows = Vec::new();
         for (i, arg) in args.iter().enumerate() {
@@ -120,6 +126,23 @@ impl<'a> Checker<'a> {
                 self.error("S24", message, arg.span);
                 Type::Error
             }
+        }
+    }
+
+    /// The argument of `number` (S25).
+    fn numbered(&mut self, arg: &'a Expr) {
+        let t = self.value(arg);
+        let is_numbered = match &t {
+            Type::Bool => true,
+            Type::Enum(name) => self.result.enums[name].node.is_some(),
+            t => t.is_lenient(),
+        };
+        if !is_numbered {
+            let message = format!(
+                "'number' takes a bool or an enum that the program declares, not {}",
+                a(&t)
+            );
+            self.error("S25", message, arg.span);
         }
     }
 

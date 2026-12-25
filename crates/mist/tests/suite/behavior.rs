@@ -152,6 +152,17 @@ fn the_interpreter() {
             &["3", "4", "5", "8", "1"],
             End,
         ),
+        // The numbers of variants and bools (S25).
+        (
+            "enum E { A = 3, B, C = -2, D } const N: number = number(E::D) * 10; func f(e: E) -> number { number(e) } let es = [E::A, E::B, E::C, E::D]; for e in es do { print(f(e)); } print(N, number(true), number(1 > 2), number(rand(1) < 2) + 1); let a = [1, 2, 3]; let i = floor(rand(2)) + 1; print(a[number(i == 2)]);",
+            &["3", "4", "-2", "-1", "-10", "1", "0", "2", "2"],
+            End,
+        ),
+        (
+            "enum E { A = 5, B = 70000, C } let mut n = 0; for i in 0..9 do { let e = if i % 3 == 0 then { E::A } else if i % 3 == 1 then { E::B } else { E::C }; match e { E::A => { n += 1; }, E::B => { n += 10; }, E::C => { n += 100; } } } print(n); let es = [E::B, E::C, E::A]; print(number(es[floor(rand(3))]), es[2] == E::A);",
+            &["333", "70001", "true"],
+            End,
+        ),
         // `match` (S14): the first arm that fits is taken, and its condition only
         // runs once a pattern matches.
         (

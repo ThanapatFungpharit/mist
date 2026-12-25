@@ -47,6 +47,9 @@ keywords! {
         Mod = "mod",
         Pow = "pow",
         Neg = "neg",
+        /// The number that stands for a `bool` or an enum variant (SEMANTICS.md
+        /// S25), which MLOG holds already: a `set`.
+        Number = "number",
         Equal = "equal",
         NotEqual = "notEqual",
         LessThan = "lessThan",
@@ -161,7 +164,8 @@ impl OpKind {
         use OpKind::*;
         matches!(
             self,
-            Neg | BitNot
+            Neg | Number
+                | BitNot
                 | Not
                 | Abs
                 | Floor
@@ -225,6 +229,8 @@ pub fn evaluate(kind: OpKind, args: &[Value]) -> Value {
         Mod => finite(x % y),
         Pow => finite(x.powf(y)),
         Neg => Value::Number(-x),
+        Number if a == Value::Null => a,
+        Number => Value::Number(x),
         BitAnd => Value::Number((m & n) as f64),
         BitOr => Value::Number((m | n) as f64),
         BitXor => Value::Number((m ^ n) as f64),

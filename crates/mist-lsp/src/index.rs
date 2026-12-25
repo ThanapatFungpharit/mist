@@ -314,7 +314,17 @@ impl<'a> Builder<'a> {
                 let Some(info) = analysis.enums.get(&e.name).filter(|i| declares(i.node)) else {
                     return;
                 };
-                let detail = format!("enum {} {{ {} }}", e.name, info.variants.join(", "));
+                let mut next = 0;
+                let variants = info.variants.iter().map(|(name, n)| {
+                    let is_next = *n == std::mem::replace(&mut next, n + 1);
+                    if is_next {
+                        name.to_string()
+                    } else {
+                        format!("{name} = {n}")
+                    }
+                });
+                let variants: Vec<String> = variants.collect();
+                let detail = format!("enum {} {{ {} }}", e.name, variants.join(", "));
                 self.declare(&e.name, item.span, Key::Enum(e.name.clone()), detail);
                 for token in self.document.variants(item.span) {
                     self.declare(
@@ -510,13 +520,18 @@ impl Document {
             });
         }
         let checked = self.checked.as_ref()?;
-        let token = self
-            .tokens
-            .iter()
-            .find(|t| t.span.start <= offset && offset < t.span.end)?;
+        let at =
+            (self.tokens.iter()).position(|t| t.span.start <= offset && offset < t.span.end)?;
+        let token = &self.tokens[at];
         let (code, doc) = match token.kind {
             TokenKind::Ident => {
-                let (code, doc) = names::builtin(&token.text)?;
+                let (code, doc) = {
+                    let next = self.tokens.get(at + 1);
+                    names::builtin(
+                        &token.text,
+                        next.is_some_and(|t| t.kind == TokenKind::LParen),
+                    )?
+                };
                 (names::spread(&code), doc)
             }
             TokenKind::AtIdent

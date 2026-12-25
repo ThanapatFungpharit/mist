@@ -1,11 +1,12 @@
 //! Calls (I6), and operations of the game (I7).
 
 use super::Lowerer;
+use super::expressions::variant_const;
 use super::places::{Access, AccessTo};
 use crate::intern::Name;
 use crate::ir::nodes::*;
 use crate::mlog::OpKind;
-use crate::semantics::analysis::COPY;
+use crate::semantics::analysis::{COPY, NUMBER};
 use crate::semantics::catalog::{Operation, TEAM_OF, math_operation};
 use crate::semantics::{Resolved, Type};
 use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
@@ -161,6 +162,27 @@ impl Lowerer<'_> {
         }
     }
 
+    /// `number(e)`: what stands for `e` in MLOG already (SEMANTICS.md S25).
+    fn number(&mut self, arg: &Expr) -> Vec<Arg> {
+        let value = self.scalar(arg);
+        let numbers = match self.scalar_type(arg.id) {
+            Scalar::Enum(name) => {
+                let variants = &self.analysis.enums[&*name].variants;
+                variants.values().copied().collect()
+            }
+            _ => vec![0, 1],
+        };
+        let ends = numbers.iter().min().zip(numbers.iter().max());
+        let number = self.b.value(Scalar::Number);
+        self.b.f[number].range = ends.map(|(a, b)| Range::integers(*a as f64, *b as f64));
+        self.b.emit(Instr::Op {
+            dest: number,
+            kind: OpKind::Number,
+            args: vec![value],
+        });
+        vec![Arg::Scalar(number.into())]
+    }
+
     /// `copy(&x)`: what `x` holds, in storage of its own (SEMANTICS.md S24).
     fn copied(&mut self, arg: &Expr) -> Vec<Arg> {
         let lent = match &arg.kind {
@@ -186,6 +208,9 @@ impl Lowerer<'_> {
     }
 
     fn builtin(&mut self, name: &str, args: &[Expr]) -> Vec<Arg> {
+        if name == NUMBER {
+            return self.number(&args[0]);
+        }
         if name == COPY {
             return self.copied(&args[0]);
         }
@@ -231,10 +256,9 @@ impl Lowerer<'_> {
                 ExprKind::Variant {
                     enumeration,
                     variant,
-                } if matches!(ty, Type::Enum(_)) => Operand::Const(Const::Variant {
-                    enumeration: Name::new(&**enumeration),
-                    variant: Name::new(&**variant),
-                }),
+                } if matches!(ty, Type::Enum(_)) => {
+                    variant_const(self.analysis, enumeration, variant).into()
+                }
                 _ => self.scalar(arg),
             });
         }

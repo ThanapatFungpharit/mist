@@ -255,10 +255,9 @@ impl<'a> Emitter<'a> {
                 }
             }
             Operand::Const(Const::Bool(x)) => integer(u8::from(x)),
-            Operand::Const(Const::Variant {
-                enumeration,
-                variant,
-            }) => integer(self.facts.program.variant_index(enumeration, variant)),
+            Operand::Const(Const::Variant { number, .. }) => {
+                self.number(Number::Int(number.into()))
+            }
             Operand::Const(Const::Str(text)) => {
                 if text.contains('\r') {
                     self.fail(CodegenError::Invalid(format!(

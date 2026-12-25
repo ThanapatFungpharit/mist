@@ -99,6 +99,13 @@ pub fn fold(kind: OpKind, args: &[Operand]) -> Option<Const> {
         (Equal, [a, b]) => return equal(*a, *b).map(Const::Bool),
         (NotEqual, [a, b]) => return equal(*a, *b).map(|e| Const::Bool(!e)),
         (Not, [a]) => return bool_of(*a).map(|a| Const::Bool(!a)),
+        (Number, [a]) => {
+            return match *a {
+                Operand::Const(Const::Bool(b)) => Some(Const::int(b)),
+                Operand::Const(Const::Variant { number, .. }) => Some(Const::int(number)),
+                _ => None,
+            };
+        }
         (And, [a, b]) => return Some(Const::Bool(bool_of(*a)? && bool_of(*b)?)),
         (Or, [a, b]) => return Some(Const::Bool(bool_of(*a)? || bool_of(*b)?)),
         _ => {}
