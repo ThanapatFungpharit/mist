@@ -9,6 +9,9 @@ use rustc_hash::FxHashMap;
 use crate::document::Document;
 use crate::index::{Key, Occurrence};
 
+/// The text to write between two offsets.
+pub type Edit = (usize, usize, String);
+
 /// Why a name can't be renamed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RenameError(pub String);
@@ -41,9 +44,9 @@ impl Document {
         Ok(here)
     }
 
-    /// The spans to replace with `new`. Refused when the program would then
+    /// What to write where, to call the name at `offset` `new`. Refused when the program would then
     /// mean something else.
-    pub fn rename(&self, offset: usize, new: &str) -> Result<Vec<(usize, usize)>, RenameError> {
+    pub fn rename(&self, offset: usize, new: &str) -> Result<Vec<Edit>, RenameError> {
         let here = self.renameable(offset)?;
         let is_name = tokenize(new).is_ok_and(|tokens| {
             tokens.len() == 2 && tokens[0].kind == TokenKind::Ident && &*tokens[0].text == new
@@ -51,13 +54,15 @@ impl Document {
         if !is_name {
             return Err(RenameError(format!("'{new}' isn't a name")));
         }
-        let spans = self.references(offset, true);
+        let edits: Vec<Edit> = (self.references(offset, true).into_iter())
+            .map(|(start, end)| (start, end, self.written(here, (start, end), new)))
+            .collect();
         let mut renamed = String::new();
         let mut last = 0;
-        for &(start, end) in &spans {
-            renamed += &self.text(last, start);
-            renamed += new;
-            last = end;
+        for (start, end, text) in &edits {
+            renamed += &self.text(last, *start);
+            renamed += text;
+            last = *end;
         }
         renamed += &self.text(last, self.lines.chars().len());
         let after = Document::new(&renamed);
@@ -68,7 +73,23 @@ impl Document {
                 self.text(here.start, here.end)
             )));
         }
-        Ok(spans)
+        Ok(edits)
+    }
+
+    /// What stands for the name `here`, now called `new`, at one of its spans:
+    /// `new` itself, but `x` in `P { x }` is a field and a variable, and only
+    /// one of them changes (GRAMMAR.md D21).
+    fn written(&self, here: &Occurrence, span: (usize, usize), new: &str) -> String {
+        let mut others = self.index.occurrences.iter();
+        if !others.any(|o| (o.start, o.end) == span && o.key != here.key) {
+            return new.to_owned();
+        }
+        let old = self.text(span.0, span.1);
+        if matches!(here.key, Key::Field(..)) {
+            format!("{new}: {old}")
+        } else {
+            format!("{old}: {new}")
+        }
     }
 }
 

@@ -112,6 +112,17 @@ fn the_interpreter() {
             &["3"],
             End,
         ),
+        (
+            "let mut x = 3; x **= 3; print(x); x &= 26; print(x); x |= 5; print(x); x ^= 7; print(x); x <<= 2; print(x); x >>= 3; print(x);",
+            &["27", "26", "31", "24", "96", "12"],
+            End,
+        ),
+        // An array's length (S22). What it is the length of still runs.
+        (
+            "func f() -> Array<number, 3> { print(7); [1; 3] } let mut i = 0; let g = [[0; 4], [0; 4]]; print(f().len); print(g[{ i += 1; i }].len); print(i); print(g.len);",
+            &["7", "3", "4", "1", "2"],
+            End,
+        ),
         // Constants (SEMANTICS.md S21), used before they are declared.
         (
             "const AREA = SIDE ** 2; const SIDE = 3; const MASK = 1 << 4 | 1; func f(a: &Array<number, SIDE>) -> number { let mut s = 0; for x in a do { s += x; } s * AREA } print(f(&[2; SIDE])); print(MASK); print(match AREA { SIDE => 1, AREA => 2, _ => 3 });",

@@ -10,8 +10,10 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - `&` borrows a temporary value, not only a place, so calls that take references nest: `length(&sub(&a, &b))`, `f(&1)`. `&mut` still needs a place (SEMANTICS.md S11).
 - `!` is another way to write `not`: `if !ready then`. It binds as tightly as `-`, so `!a == b` is `(!a) == b` (GRAMMAR.md D9).
 - `a && b` and `a || b` are errors that say to use `and` and `or` (GRAMMAR.md D9).
-
 - `const LIMIT = 50;` names a value that is known when the program is compiled. Every function sees it, it costs nothing at run time, and it can be an array's length (`[0; N]`, `Array<number, N>`) or a `match` pattern (GRAMMAR.md D19, SEMANTICS.md S21). **Breaking:** `const` is now a keyword.
+- `**=`, `<<=`, `>>=`, `&=`, `^=` and `|=` (GRAMMAR.md D10).
+- `Position { x, y: 2 }` takes the field `x` from the variable `x` (GRAMMAR.md D21).
+- `a.len` is the number of elements of an array, known when the program is compiled (SEMANTICS.md S22).
 
 ### Changed
 

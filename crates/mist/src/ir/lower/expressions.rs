@@ -767,5 +767,11 @@ fn compound(op: AssignOp) -> Option<OpKind> {
         AssignOp::Mul => OpKind::Mul,
         AssignOp::Div => OpKind::Div,
         AssignOp::Mod => OpKind::Mod,
+        AssignOp::Pow => OpKind::Pow,
+        AssignOp::BitAnd => OpKind::BitAnd,
+        AssignOp::BitOr => OpKind::BitOr,
+        AssignOp::BitXor => OpKind::BitXor,
+        AssignOp::Shl => OpKind::Shl,
+        AssignOp::Shr => OpKind::Shr,
     })
 }

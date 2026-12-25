@@ -165,6 +165,9 @@ impl<'a> Checker<'a> {
                     if let Some(t) = self.remote_field(target, name, link.span) {
                         place = Checked::writable(t);
                     } else {
+                        if place.ty.array_len().is_some() {
+                            place.fixed = Some("an array's length can't change".to_owned());
+                        }
                         place.ty = self.field_type(&place.ty, name, link.span);
                     }
                 }

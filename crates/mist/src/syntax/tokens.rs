@@ -76,6 +76,9 @@ tokens! {
     }
     // Longest first, so that the lexer always takes the longest match.
     OPERATORS {
+        StarStarEq = "**=",
+        LtLtEq = "<<=",
+        GtGtEq = ">>=",
         StarStar = "**",
         EqEq = "==",
         BangEq = "!=",
@@ -88,6 +91,9 @@ tokens! {
         StarEq = "*=",
         SlashEq = "/=",
         PercentEq = "%=",
+        AmpEq = "&=",
+        PipeEq = "|=",
+        CaretEq = "^=",
         Arrow = "->",
         FatArrow = "=>",
         DotDot = "..",

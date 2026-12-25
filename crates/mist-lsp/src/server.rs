@@ -350,7 +350,7 @@ impl Server {
             .map_err(|e| invalid(e.0))?;
         let edits: Vec<TextEdit> = found
             .into_iter()
-            .map(|span| TextEdit::new(self.range(document, span), p.new_name.clone()))
+            .map(|(start, end, text)| TextEdit::new(self.range(document, (start, end)), text))
             .collect();
         #[expect(clippy::mutable_key_type, reason = "the protocol's own type")]
         let changes = HashMap::from([(at.text_document.uri.clone(), edits)]);

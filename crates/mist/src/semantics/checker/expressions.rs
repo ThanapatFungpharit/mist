@@ -229,6 +229,8 @@ impl<'a> Checker<'a> {
                 Some(t) => return t.clone(),
                 None => format!("struct '{s}' has no field '{name}'"),
             },
+            Type::Array(..) if &**name == "len" => return Type::Number,
+            Type::Array(..) => format!("{} has no field '{name}', only 'len'", a(base)),
             _ => format!("{} has no fields", a(base)),
         };
         self.error(message, span);

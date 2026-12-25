@@ -82,7 +82,8 @@ AT_IDENT = "@" ( letter | digit ) { letter | digit | "-" } ;
 ==  !=  <   <=  >   >=          comparison
 &   |   ^   ~   <<  >>          bitwise (& is also borrow; * is also deref)
 !                               not (also written `not`, D9)
-=   +=  -=  *=  /=  %=          assignment
+=   +=  -=  *=  /=  %=  **=     assignment
+<<= >>= &=  ^=  |=
 ->  =>  ..  .   ,   :   ::  ;
 (   )   {   }   [   ]   #[                 #[ opens an attribute (D17)
 ```
@@ -187,7 +188,7 @@ Examples: `number`, `&mut number`, `Array<number, 4>`, `Position`, `()`. The `<`
 
 A length in a type is a number or the name of a constant: `Array<number, SIZE>`. One that takes a calculation gets a constant of its own.
 
-When the parser expects the `>` that closes type arguments and finds the token `>>` or `>=`, it takes the first `>` from it and leaves the rest (`>` or `=`). So `Array<Array<number, 2>>` and `let v: Array<number, 4>= x;` parse, even though the lexer produces a single `>>` or `>=` token (§1.5).
+When the parser expects the `>` that closes type arguments and finds the token `>>`, `>=` or `>>=`, it takes the first `>` from it and leaves the rest (`>`, `=` or `>=`). So `Array<Array<number, 2>>` and `let v: Array<number, 4>= x;` parse, even though the lexer produces a single token (§1.5).
 
 ---
 
@@ -206,7 +207,8 @@ statement = let_stmt ";"
 
 let_stmt    = "let" [ "mut" ] IDENT [ ":" type ] [ "=" expr ] ;
 assign_stmt = place assign_op expr ;
-assign_op   = "=" | "+=" | "-=" | "*=" | "/=" | "%=" ;
+assign_op   = "="   | "+=" | "-=" | "*=" | "/=" | "%=" | "**="
+            | "<<=" | ">>=" | "&=" | "^=" | "|=" ;
 place       = expr ;   (* checked to be a place expression, below *)
 
 block_like_expr = block | if_expr | match_expr | while_expr | for_expr
@@ -223,7 +225,7 @@ ubind_expr = "ubind" expr "as" IDENT [ "release" ] block [ "else" block ] ;
 - **Block value.** The optional trailing `expr` with no `;` is the block's value. Otherwise the block has type `()`. DOCS §2.1. When a block ends with a block-like expression and no `;`, that expression is the block's value.
 - **`let` without `=`** declares a binding with no value yet (DOCS §5.5, `let x: bool;`). Its type annotation is then required. Reading it before assigning it is an error (TODO §4).
 - **Assignment** is a statement, not an expression, so `a = b = c;` is a syntax error. The left side must be a **place**: a variable, a dereference `*e`, a field `e.f` or an index `e[i]`. DOCS §4.3 needs `*value = *value + 1;`.
-- **Decision D10: compound assignment.** `+=` and similar are provided. `x += e` means `x = x + e` with `x` evaluated once.
+- **Decision D10: compound assignment.** Every arithmetic and bitwise operator has one: `+=`, `**=`, `<<=`, `|=` and so on. `and` and `or` have none. `x += e` means `x = x + e` with `x` evaluated once.
 - **Decision D11: `break` and `continue`.** DOCS does not mention them, but every loop form needs them. Neither carries a value in v1.
 
 ---
@@ -236,7 +238,7 @@ Every operator is listed. Levels run from **lowest** binding (1) to **highest** 
 
 | Level | Operators                               | Kind    | Associativity       |
 |-------|-----------------------------------------|---------|---------------------|
-| —     | `=` `+=` `-=` `*=` `/=` `%=`            | statement | non-associative (not an expression, §5) |
+| —     | `=` `+=` `-=` `*=` `/=` `%=` `**=` `<<=` `>>=` `&=` `^=` `\|=` | statement | non-associative (not an expression, §5) |
 | 1     | `..`                                    | infix   | non-associative     |
 | 2     | `or`                                    | infix   | left                |
 | 3     | `and`                                   | infix   | left                |
@@ -341,10 +343,12 @@ Examples: `[1, 2, 3]`, `[@copper, @lead]`, `[0; 4]`.
 
 ```ebnf
 struct_lit = IDENT "{" [ field_init { "," field_init } [ "," ] ] "}" ;
-field_init = IDENT ":" expr ;
+field_init = IDENT [ ":" expr ] ;
 ```
 
 Example: `Position { x: 1, y: 2 }`.
+
+**Decision D21: field shorthand.** `Position { x, y: 2 }` means `Position { x: x, y: 2 }`: a field without a value takes that of the variable or constant of its name.
 
 `if`, `while` and `for` end their headers with `then` or `do`, so `if p { … }` can never occur and struct literals are unambiguous there. `match` is different: its scrutinee is followed directly by `{`, so **a struct literal is not allowed as a `match` scrutinee** unless parenthesized. `match state {` always opens the arms.
 
@@ -473,7 +477,7 @@ for i in 0..4 do {
 | D7  | Modifier order           | `public inline func` |
 | D8  | Declaration keywords     | `struct` and `enum` instead of `type`; kind never inferred from the body |
 | D9  | Operator spelling        | `and`/`or`/`not` keywords, and `!` for `not`; `&` `\|` `^` `~` `<<` `>>` bitwise; `**` power; `div_floor` intrinsic |
-| D10 | Compound assignment      | `+=` `-=` `*=` `/=` `%=` provided |
+| D10 | Compound assignment      | `+=` `-=` `*=` `/=` `%=` `**=` `<<=` `>>=` `&=` `^=` `\|=` provided |
 | D11 | `break` / `continue`     | Provided, without values |
 | D12 | Enum variants            | `State::Idle` |
 | D13 | `for` iteration          | `a..b` ranges (exclusive, only in `for`) and arrays |
@@ -484,6 +488,7 @@ for i in 0..4 do {
 | D18 | `unsafe` blocks         | `unsafe { … }`: a block expression whose indices aren't checked at run time |
 | D19 | Constants                | `const NAME: T = value;` at the top level only |
 | D20 | Shared variables         | `expose name: T;`; `export` is kept for modules |
+| D21 | Field shorthand          | `P { x }` means `P { x: x }` |
 
 Settled by the language owner:
 

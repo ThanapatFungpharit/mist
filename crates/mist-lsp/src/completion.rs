@@ -165,6 +165,11 @@ impl Document {
             return Vec::new();
         };
         let (fields, docs) = match receiver {
+            Receiver::Value(t) if t.array_len().is_some() => {
+                let doc = descriptions::of(descriptions::MEMBERS, "Array.len");
+                let field = CompletionKind::Field;
+                return vec![Completion::new("len", field, "number", doc)];
+            }
             Receiver::Value(t) => {
                 return OPERATIONS
                     .iter()

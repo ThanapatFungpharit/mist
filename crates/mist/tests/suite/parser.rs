@@ -97,6 +97,8 @@ const PRIMARY: &[(&str, &str)] = &[
     ("State::Idle", "State::Idle"),
     ("Position { x: 1, y: 2 }", "(struct Position (x 1) (y 2))"),
     ("Position { x: 1, }", "(struct Position (x 1))"),
+    ("Position { x, y: 2 }", "(struct Position (x x) (y 2))"),
+    ("Position { y: 2, x }", "(struct Position (y 2) (x x))"),
     ("Empty {}", "(struct Empty)"),
     ("{ 1 }", "(block (tail 1))"),
     ("{ f(); 1 }", "(block (expr (call f)) (tail 1))"),
@@ -219,6 +221,14 @@ const STATEMENTS: &[(&str, &str)] = &[
     ("p.x += 1;", "(+= (. p x) 1)"),
     ("a[i] -= 1;", "(-= (index a i) 1)"),
     ("x *= 2; x /= 2; x %= 2;", "(*= x 2)\n(/= x 2)\n(%= x 2)"),
+    (
+        "x **= 2; x &= 2; x |= 2; x ^= 2; x <<= 2; x >>= 2;",
+        "(**= x 2)\n(&= x 2)\n(|= x 2)\n(^= x 2)\n(<<= x 2)\n(>>= x 2)",
+    ),
+    (
+        "let v: Array<Array<number, 2>>= x;",
+        "(let v : Array<Array<number, 2>> = x)",
+    ),
     ("f();", "(expr (call f))"),
     ("repeat { } until c;", "(expr (repeat (block) c))"),
     (";;", ""),

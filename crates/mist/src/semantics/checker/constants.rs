@@ -4,6 +4,7 @@ use indexmap::IndexMap;
 
 use super::{Checker, a, quote_all};
 use crate::graph::components;
+use crate::numbers::Number;
 use crate::semantics::analysis::BindingKind;
 use crate::semantics::constants::{Constant, Known, Unknown, known};
 use crate::semantics::types::Type;
@@ -118,7 +119,31 @@ impl<'a> Checker<'a> {
 
     /// The value of an expression, already checked, while compiling.
     pub(super) fn known(&self, expr: &Expr) -> Known {
-        known(expr, &|e| match self.result.named_binding(e.id) {
+        known(expr, &|e| {
+            if let Some(size) = self.array_len(e) {
+                return Ok(Constant::Number(Number::Int(size.into())));
+            }
+            self.named_constant(e)
+        })
+    }
+
+    /// `a.len`, where `a` is a place: nothing has to run for it (S22).
+    fn array_len(&self, expr: &Expr) -> Option<u64> {
+        let ExprKind::Field { target, name } = &expr.kind else {
+            return None;
+        };
+        let runs = |node| {
+            matches!(node, Node::Expr(e)
+                if matches!(e.kind, ExprKind::Call { .. } | ExprKind::Block(_)))
+        };
+        if &**name != "len" || !target.is_place() || walk(Node::Expr(target)).any(runs) {
+            return None;
+        }
+        self.result.types.get(&target.id)?.array_len()
+    }
+
+    fn named_constant(&self, e: &Expr) -> Known {
+        match self.result.named_binding(e.id) {
             Some(id) => {
                 let binding = self.result.binding(id);
                 if binding.kind == BindingKind::Const {
@@ -129,7 +154,7 @@ impl<'a> Checker<'a> {
             }
             None if matches!(e.kind, ExprKind::Name(_)) => Err(Unknown::Wrong),
             None => Err(Unknown::Varies(e.span)),
-        })
+        }
     }
 
     /// The length of an array, written at `span`.

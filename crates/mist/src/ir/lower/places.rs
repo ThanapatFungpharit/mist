@@ -87,6 +87,16 @@ impl Lowerer<'_> {
         };
         for link in spine.into_iter().rev() {
             match &link.kind {
+                ExprKind::Field { target, name }
+                    if &**name == "len"
+                        && let Some(size) = self.type_of(target.id).array_len() =>
+                {
+                    out = vec![PlaceLeaf {
+                        path: Path::default(),
+                        ty: Scalar::Number,
+                        at: Location::Value(Operand::number(size)),
+                    }];
+                }
                 ExprKind::Field { name, .. } => out.retain_mut(|p| match p.path.enter(name) {
                     Some(rest) => {
                         p.path = rest;

@@ -409,7 +409,14 @@ impl<'a> Builder<'a> {
                 return;
             }
         }
-        let Some(Type::Struct(s)) = self.receiver(target) else {
+        let receiver = self.receiver(target);
+        if &**name == "len" && receiver.is_some_and(|t| t.array_len().is_some()) {
+            let key = Key::Field("Array".into(), name.clone());
+            let doc = descriptions::of(descriptions::MEMBERS, "Array.len");
+            self.builtin(span, key, "(field) Array.len: number".to_owned(), doc);
+            return;
+        }
+        let Some(Type::Struct(s)) = receiver else {
             return;
         };
         let key = Key::Field(s.clone(), name.clone());

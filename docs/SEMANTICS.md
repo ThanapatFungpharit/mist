@@ -162,6 +162,8 @@ A call must pass exactly one argument per parameter, and each argument's type mu
 - `[a, b, c]` has type `Array<T, 3>`. All elements must have the same type `T`.
 - `[e; N]` has type `Array<T, N>`, where `T` is the type of `e`. `T` must be a copy type (§8), because one value is copied into every element. To fill an array of structs, list the elements.
 
+**Decision S22: `a.len` is the number of elements of an array**, a `number`. It works through a reference too, as `e.f` does. It can't be assigned, and nothing of the array is read for it. Where `a` is a variable, a field or an element, and nothing in it has to run, `a.len` is known when the program is compiled (S21): it can be an array length, as in `[0; a.len]`, and `a[a.len]` is out of range. A `const` can't use it, as constants come before variables.
+
 An array is an ordinary binding for initialization purposes (§6). `let a: Array<T, N>;` declares it without a value, and it must then be assigned a whole array, such as `a = [0; N];`, before any element is read or written.
 
 Arrays are never implicitly zero-filled. The initialization cost is visible in the source: `[e; N]` costs `N` writes, which code generation can emit as unrolled `set`s or as a loop. The optimizer removes the initial writes it can prove are overwritten before they are read, or never read (OPTIMIZE.md O5).
@@ -357,6 +359,7 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S18 | Math functions              | `min`, `max`, `angle`, `hypot`, `abs`, `floor`, `ceil`, `sqrt`, trigonometry in degrees, `log`, `log10`, `rand` |
 | S20 | `unsafe` blocks             | Indices written in one aren't tested at run time; a broken promise may do anything; every other rule holds; `--unsafe` covers the whole program |
 | S21 | Constants                   | `const`: scalars known while compiling, seen by every function; usable as array lengths, patterns and constant indices |
+| S22 | Array length                | `a.len`: a number known when the program is compiled |
 
 Not decisions, because DOCS.md specifies them:
 
