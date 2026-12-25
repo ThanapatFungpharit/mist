@@ -817,7 +817,7 @@ impl<'a> Interpreter<'a> {
                 vec![(line[1], get(line[2]))]
             } else {
                 let written = self.world.execute(&line, get);
-                written.unwrap_or_else(|| panic!("the world can't run {line:?}"))
+                written.unwrap_or_else(|e| panic!("the world can't run {line:?}: {e}"))
             };
             known.extend(written);
         }

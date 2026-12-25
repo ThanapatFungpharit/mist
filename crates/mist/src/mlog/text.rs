@@ -22,10 +22,11 @@ pub fn tokens(line: &str) -> Vec<&str> {
             }
             b'"' => {
                 k += 1;
-                while bytes[k] != b'"' {
+                while k < bytes.len() && bytes[k] != b'"' {
                     k += if bytes[k] == b'\\' { 2 } else { 1 };
                 }
-                k += 1;
+                // A string that isn't closed ends with the line.
+                k = bytes.len().min(k + 1);
             }
             _ => {
                 while k < bytes.len() && bytes[k] != b' ' {

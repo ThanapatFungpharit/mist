@@ -195,8 +195,8 @@ fn exposed_variables_keep_their_values_from_run_to_run() {
         restarts_at_zero: output.restarts_at_zero,
         ..emulator::Options::default()
     };
-    let mut emulator = Emulator::new(&output.text, options);
-    assert_eq!(emulator.run(1_000, 3).printed, ["1", "2", "3"]);
+    let mut emulator = Emulator::new(&output.text, options).unwrap();
+    assert_eq!(emulator.run(1_000, 3).unwrap().printed, ["1", "2", "3"]);
 }
 
 #[test]

@@ -23,7 +23,7 @@ pub fn linked(main: &Output, others: &[(String, &Output, Kind)]) -> (Emulator, O
             ipt: kind.ipt(),
             ..emulator::Options::default()
         };
-        Emulator::new(&own.text, options)
+        Emulator::new(&own.text, options).unwrap()
     };
     let others = others.iter().map(|(name, own, kind)| {
         let other = Rc::new(RefCell::new(processor(own, *kind)));
@@ -31,7 +31,7 @@ pub fn linked(main: &Output, others: &[(String, &Output, Kind)]) -> (Emulator, O
     });
     let others: Vec<_> = others.collect();
     let mut main = processor(main, main.processor.unwrap_or(Kind::Micro));
-    let outcome = run_linked(&mut main, &others, 300_000);
+    let outcome = run_linked(&mut main, &others, 300_000).unwrap();
     (main, outcome)
 }
 

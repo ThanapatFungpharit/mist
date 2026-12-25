@@ -2,15 +2,16 @@
 //! interpreter for the IR, an emulator for the MLOG it becomes, and a
 //! stand-in for the world that both act on.
 //!
-//! A value that no correct compiler gives a program is a bug: these panic
-//! rather than report it.
+//! The interpreter runs the compiler's own IR: a value that no correct compiler
+//! gives a program is a bug, and it panics rather than report it. The emulator
+//! runs text, which may be any: what it can't run is a [`Fault`].
 
 pub mod check;
 pub mod emulator;
 pub mod interpreter;
 pub mod world;
 
-pub use emulator::{Emulator, emulate};
+pub use emulator::{Emulator, Fault, emulate};
 pub use interpreter::{VariableNames, interpret};
 pub use world::World;
 

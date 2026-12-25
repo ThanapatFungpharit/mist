@@ -91,8 +91,8 @@ impl Ran {
 }
 
 pub fn emulated(program: &Program, output: Output, runs: u32) -> Ran {
-    let mut emulator = Emulator::new(&output.text, check::options(program, &output));
-    let outcome = emulator.run(100_000, runs);
+    let mut emulator = Emulator::new(&output.text, check::options(program, &output)).unwrap();
+    let outcome = emulator.run(100_000, runs).unwrap();
     Ran {
         output,
         outcome,
@@ -673,7 +673,11 @@ fn unused_operands_declare_keys() {
     assert!(declared.iter().all(|name| words.contains(&name.as_str())));
     assert_eq!(twice.printed(), "5555");
     // The unused operand doesn't change what a line computes.
-    let floor = |text| mist_vm::emulate(text, emulator::Options::default()).printed;
+    let floor = |text| {
+        mist_vm::emulate(text, emulator::Options::default())
+            .unwrap()
+            .printed
+    };
     assert_eq!(floor("op floor r 2.5 kiln\nprint r"), ["2"]);
     assert_eq!(floor("op abs r -3 kiln\nprint r"), ["3"]);
 }

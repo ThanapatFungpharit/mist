@@ -20,7 +20,7 @@ pub enum Extra {
 
 impl Extra {
     /// The operation `name`, given `count` operands.
-    pub fn parse(name: &str, count: usize) -> Extra {
+    pub fn parse(name: &str, count: usize) -> Result<Extra, String> {
         let op = match name {
             "emod" => Extra::EMod,
             "ushr" => Extra::UShr,
@@ -30,11 +30,13 @@ impl Extra {
             "angleDiff" => Extra::AngleDiff,
             "noise" => Extra::Noise,
             "strictEqual" => Extra::StrictEqual,
-            _ => panic!("no 'op {name}'"),
+            _ => return Err(format!("no operation '{name}'")),
         };
         let unary = matches!(op, Extra::Sign | Extra::Round);
-        assert!(unary || count >= 2, "'op {name}' takes two operands");
-        op
+        if !unary && count < 2 {
+            return Err(format!("'op {name}' takes two operands"));
+        }
+        Ok(op)
     }
 
     pub fn evaluate(self, a: Value, b: Value) -> Value {
