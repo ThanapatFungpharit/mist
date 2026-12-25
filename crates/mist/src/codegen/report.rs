@@ -232,7 +232,14 @@ fn prints_too_much(block: &Block) -> bool {
         match i {
             Instr::Call { .. } => printed = 0,
             Instr::Mindustry { name, args, .. } => match (name.as_str(), &args[..]) {
-                ("Building.print_flush" | "draw_print", _) => printed = 0,
+                (
+                    "Building.print_flush"
+                    | "draw_print"
+                    | "show_message"
+                    | "set_marker_text"
+                    | "set_marker_locale",
+                    _,
+                ) => printed = 0,
                 ("print", [Operand::Const(Const::Str(text))]) => printed += text.chars().count(),
                 _ => {}
             },

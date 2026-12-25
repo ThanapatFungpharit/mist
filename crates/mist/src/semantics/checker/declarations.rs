@@ -12,8 +12,8 @@ use crate::semantics::analysis::{
     BUILTIN_FUNCTIONS, Binding, BindingKind, Default, EnumInfo, FunctionSig, StructInfo,
 };
 use crate::semantics::catalog::{
-    BUILTIN_ENUMS, BUILTIN_STRUCTS, CONSTANTS, function, is_builtin_enum, is_builtin_struct,
-    renamed,
+    BUILTIN_ENUMS, BUILTIN_STRUCTS, function, is_builtin_enum, is_builtin_struct,
+    is_indexed_content, renamed,
 };
 use crate::semantics::constants::Constant;
 use crate::semantics::types::Type;
@@ -33,25 +33,29 @@ impl<'a> Checker<'a> {
     // Attributes (GRAMMAR.md D17).
 
     pub(super) fn attributes(&mut self) {
-        let mut seen = false;
+        let mut seen: IndexMap<&str, Span> = IndexMap::new();
         for attribute in &self.program.attributes {
-            let name = &attribute.name;
-            if &**name != "parallel" {
-                self.error(
-                    "D17",
-                    format!("unknown attribute '{name}'; the only one is 'parallel'"),
-                    attribute.span,
-                );
-            } else if seen {
-                self.error(
-                    "D17",
-                    format!("attribute '{name}' is given twice"),
-                    attribute.span,
-                );
-            } else {
-                seen = true;
+            let name = &*attribute.name;
+            if !matches!(name, "parallel" | "world") {
+                let message = format!("unknown attribute '{name}'; use 'parallel' or 'world'");
+                self.error("D17", message, attribute.span);
+            } else if seen.insert(name, attribute.span).is_some() {
+                let message = format!("attribute '{name}' is given twice");
+                self.error("D17", message, attribute.span);
+            } else if name == "parallel" {
                 self.result.allocation = self.allocation(attribute);
+            } else {
+                self.result.world = true;
+                if let Some(arg) = attribute.args.first() {
+                    self.error("D17", "'world' takes no arguments", arg.span);
+                }
             }
+        }
+        if let (Some(span), true) = (seen.get("parallel"), self.result.world) {
+            let message =
+                "a world processor has no helpers: 'parallel' and 'world' exclude each other";
+            self.error("W10", message, *span);
+            self.result.allocation = None;
         }
     }
 
@@ -370,7 +374,9 @@ impl<'a> Checker<'a> {
             None => Type::Unit,
         };
         let name = &f.name;
-        if BUILTIN_FUNCTIONS.contains_key(&**name) || function(name).is_some() {
+        if BUILTIN_FUNCTIONS.contains_key(&**name)
+            || function(name).is_some_and(|op| !op.world || self.result.world)
+        {
             self.error("S1", format!("'{name}' is a built-in function"), item.span);
         } else if self.result.functions.contains_key(name) {
             self.error(
@@ -411,7 +417,7 @@ impl<'a> Checker<'a> {
                             "exposed variable '{name}' starts with '_', as the compiler's own \
                              variables do"
                         )
-                    } else if CONSTANTS.get(&**name).is_some_and(Type::is_content) {
+                    } else if is_indexed_content(name) {
                         format!(
                             "exposed variable '{name}' is named like '@{name}', a name keyed \
                              arrays use for their elements"

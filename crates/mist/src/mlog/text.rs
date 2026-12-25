@@ -43,7 +43,10 @@ pub fn tokens(line: &str) -> Vec<&str> {
 /// a building it never reads (`LStatements`).
 fn keywords(instruction: &str) -> &'static [usize] {
     match instruction {
-        "op" | "lookup" | "draw" | "control" | "ucontrol" => &[1],
+        "op" | "lookup" | "draw" | "control" | "ucontrol" | "getblock" | "setblock" | "fetch"
+        | "setrule" | "message" | "cutscene" | "effect" | "status" | "playsound" | "makemarker"
+        | "setmarker" => &[1],
+        "query" => &[1, 2],
         "jump" | "ulocate" => &[1, 2],
         "select" => &[2],
         "radar" => &[1, 2, 3, 4],

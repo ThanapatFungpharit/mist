@@ -368,6 +368,15 @@ fn methods_have_signatures_hints_and_tokens() {
 
 // Completion.
 
+/// What only a world processor can do is offered in its file only (MINDUSTRY.md
+/// W10).
+#[test]
+fn world_operations_complete_in_a_world_file() {
+    let offered = |source: &str| labels(source).contains(&"explode".to_owned());
+    assert!(offered("#[world] let x = |"));
+    assert!(!offered("let x = |"));
+}
+
 #[test]
 fn fields_complete_in_unfinished_code() {
     for line in [
@@ -667,7 +676,7 @@ fn every_built_in_has_a_description() {
     check(FUNCTIONS, functions.map(str::to_owned).collect());
     let properties = PROPERTIES.iter().map(|(n, _)| n).chain([&"type"]);
     check(descriptions::PROPERTIES, properties.map(owned).collect());
-    let variables = CONSTANTS.iter().filter(|(_, t)| !t.is_content());
+    let variables = CONSTANTS.iter().filter(|(_, t)| !t.is_named());
     check(VARIABLES, variables.map(|(n, _)| owned(n)).collect());
     let mut types: Vec<String> = BUILTIN_TYPES.iter().map(ToString::to_string).collect();
     types.push("Array".to_owned());

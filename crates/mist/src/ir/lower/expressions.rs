@@ -33,7 +33,7 @@ const FIXED_BUILTINS: [&str; 10] = [
 /// and a few built-ins. Others, such as `@unit` (changed by `ubind`) and
 /// `@time`, are read with a `reads` operation.
 pub fn is_fixed(name: Name, ty: Scalar) -> bool {
-    ty.is_content() || FIXED_BUILTINS.contains(&name.as_str())
+    ty.is_named() || FIXED_BUILTINS.contains(&name.as_str())
 }
 
 impl Lowerer<'_> {

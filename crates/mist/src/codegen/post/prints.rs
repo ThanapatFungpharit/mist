@@ -47,6 +47,8 @@ fn text_bounds(view: &View) -> Vec<Option<usize>> {
             Kind::Print | Kind::Format => length + longest(line),
             Kind::PrintChar => length + 1,
             Kind::Draw if line.is_draw_print() => 0,
+            // Text of the map's, which may hold a placeholder.
+            Kind::Other if line.is_locale_print() => TEXT_BUFFER,
             _ => length,
         };
         if after >= TEXT_BUFFER {

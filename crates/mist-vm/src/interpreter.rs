@@ -17,10 +17,10 @@ use mist::intern::Name;
 use mist::ir::*;
 use mist::mlog::{OpKind, Value, evaluate};
 use mist::numbers::{is_integer, pack_color, unpack_color};
-use mist::semantics::catalog::{EXPOSED_READ, EXPOSED_WRITE, Operation, TEAM_OF, operation};
+use mist::semantics::catalog::{EXPOSED_READ, EXPOSED_WRITE, Operation, SYNC, TEAM_OF, operation};
 use rustc_hash::FxHashMap;
 
-use crate::emulator::printed_char;
+use crate::emulator::{locale_text, printed_char};
 use crate::world::{block_name, content_id, lookup, object, team};
 use crate::{Ending, Outcome, World, rand_stand_in};
 
@@ -760,6 +760,16 @@ impl<'a> Interpreter<'a> {
             (EXPOSED_READ, [Operand::Const(Const::Str(var))]) => {
                 self.exposed.get(var).copied().unwrap_or_default()
             }
+            (SYNC, [Operand::Const(Const::Str(var))]) => {
+                let value = self.exposed.get(var).copied().unwrap_or_default();
+                self.world.log.push(format!("sync {}", value.show()));
+                return Ok(());
+            }
+            ("print_locale", [name]) => {
+                let name = self.get(*name);
+                self.printed.push(locale_text(name));
+                return Ok(());
+            }
             ("lookup", [category, index]) => {
                 let category = self.get(*category).object().expect("a category");
                 lookup(&category, self.get(*index), self.content())
@@ -862,6 +872,8 @@ impl<'a> Interpreter<'a> {
                 Some(x) => *x,
                 None if token == "@unit" => bound,
                 None if token.starts_with('@') => Value::Object(token),
+                None if token == "true" => Value::Number(1.0),
+                None if token == "false" => Value::Number(0.0),
                 None => token.parse().map_or(Value::Null, Value::Number),
             };
             let written = if line[0] == "set" {

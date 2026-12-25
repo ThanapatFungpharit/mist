@@ -63,6 +63,9 @@ pub enum Scalar {
     UnitType,
     Block,
     Team,
+    StatusEffect,
+    Weather,
+    Sound,
     /// `Unit`: a unit of the game.
     Unit,
     Building,
@@ -85,6 +88,9 @@ impl Scalar {
             Type::UnitType => Scalar::UnitType,
             Type::Block => Scalar::Block,
             Type::Team => Scalar::Team,
+            Type::StatusEffect => Scalar::StatusEffect,
+            Type::Weather => Scalar::Weather,
+            Type::Sound => Scalar::Sound,
             Type::UnitRef | Type::Null => Scalar::Unit,
             Type::Building => Scalar::Building,
             Type::Property => Scalar::Property,
@@ -106,6 +112,11 @@ impl Scalar {
         )
     }
 
+    /// What has a constant for each value (`Type::is_named`).
+    pub fn is_named(self) -> bool {
+        self.is_content() || matches!(self, Scalar::StatusEffect | Scalar::Weather | Scalar::Sound)
+    }
+
     pub fn is_enum(self) -> bool {
         matches!(self, Scalar::Enum(_))
     }
@@ -122,6 +133,9 @@ impl fmt::Display for Scalar {
             Scalar::UnitType => "UnitType",
             Scalar::Block => "Block",
             Scalar::Team => "Team",
+            Scalar::StatusEffect => "StatusEffect",
+            Scalar::Weather => "Weather",
+            Scalar::Sound => "Sound",
             Scalar::Unit => "Unit",
             Scalar::Building => "Building",
             Scalar::Property => "Property",

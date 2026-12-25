@@ -5,9 +5,10 @@ use std::sync::Arc;
 use super::places::Place;
 use super::units::UnitCall;
 use super::{Checker, a};
-use crate::semantics::analysis::{COPY, FunctionSig, NUMBER, Resolved};
+use crate::semantics::analysis::{BindingKind, COPY, FunctionSig, NUMBER, Resolved};
 use crate::semantics::catalog::{
-    CONTENT_TYPES, Operation, content_properties, function, method, property, renamed,
+    CONTENT_TYPES, Operation, SET_PROP, SYNC, content_properties, function, method, property,
+    renamed, settable,
 };
 use crate::semantics::types::Type;
 use crate::source::Span;
@@ -420,7 +421,18 @@ impl<'a> Checker<'a> {
         receiver: Option<&Type>,
     ) -> Type {
         self.result.operations.insert(expr.id, op);
+        if op.world && !self.result.world {
+            self.only_world(op.method(), expr.span);
+        }
         self.check_count(op.method(), op.params.len(), args.len(), expr.span);
+        if op.method() == SET_PROP {
+            self.set_property(args, receiver);
+            return Type::Unit;
+        }
+        if op.name == SYNC {
+            self.synced(args);
+            return Type::Unit;
+        }
         if op.method() == "sensor" {
             return self.sensed(args, receiver);
         }
@@ -451,6 +463,83 @@ impl<'a> Checker<'a> {
         }
         self.check_all(args.get(op.params.len()..).unwrap_or_default());
         op.returns.clone()
+    }
+
+    /// Report the use of what only a world processor can do (MINDUSTRY.md W10).
+    pub(super) fn only_world(&mut self, name: &str, span: Span) {
+        let message =
+            format!("only a world processor has '{name}': put '#[world]' at the top of the file");
+        self.error("W10", message, span);
+    }
+
+    /// `set_prop` takes a property that can be changed and its new value, or
+    /// content and its new amount (MINDUSTRY.md W10).
+    fn set_property(&mut self, args: &'a [Expr], receiver: Option<&Type>) {
+        let [changed, value] = args else {
+            return self.check_all(args);
+        };
+        let receiver = receiver.expect("a method's receiver");
+        let table = settable(receiver);
+        let mut expected: &[Type] = &[Type::Number];
+        match &changed.kind {
+            ExprKind::Constant(name)
+                if let Some((_, types)) = table.iter().find(|p| p.0 == &**name) =>
+            {
+                self.record(changed.id, Type::Property);
+                expected = types;
+            }
+            ExprKind::Constant(name) if property(name).is_some() => {
+                self.record(changed.id, Type::Property);
+                let names: Vec<String> = table.iter().map(|(n, _)| format!("@{n}")).collect();
+                let message = format!(
+                    "'@{name}' of {} can't be changed, only {}",
+                    a(receiver),
+                    names.join(", ")
+                );
+                self.error("W10", message, changed.span);
+                expected = &[];
+            }
+            _ => {
+                let t = self.value(changed);
+                let is_held = t == Type::Item || t == Type::Liquid && *receiver == Type::Building;
+                if !is_held && !t.is_lenient() {
+                    let message = format!(
+                        "'set_prop' takes a property, such as @health, or an item or liquid, not {}",
+                        a(&t)
+                    );
+                    self.error("W10", message, changed.span);
+                }
+            }
+        }
+        let t = self.value(value);
+        let fits = expected.is_empty()
+            || t.is_lenient()
+            || expected.contains(&t)
+            || t == Type::Null && expected.iter().any(Type::is_nullable);
+        if !fits {
+            let types: Vec<String> = expected.iter().map(a).collect();
+            let message = format!("expected {}, found {}", either(&types), a(&t));
+            self.error("W2", message, value.span);
+        }
+    }
+
+    /// `sync` takes an exposed variable (MINDUSTRY.md W10).
+    fn synced(&mut self, args: &'a [Expr]) {
+        for arg in args {
+            let t = self.value(arg);
+            let is_exposed = matches!(&arg.kind, ExprKind::Name(name) if self.result.exposed.contains_key(name))
+                && self
+                    .result
+                    .named_binding(arg.id)
+                    .is_some_and(|b| self.result.binding(b).kind == BindingKind::Expose);
+            if !is_exposed && !t.is_lenient() {
+                self.error(
+                    "W10",
+                    "'sync' takes the name of an exposed variable",
+                    arg.span,
+                );
+            }
+        }
     }
 
     /// `sensor` takes a property, which sets the type, or content, whose amount it

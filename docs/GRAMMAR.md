@@ -115,7 +115,7 @@ Extra `;` are allowed and ignored, so `;;` is fine.
 
 ```ebnf
 program = { attribute } { item | statement | ";" } ;
-attribute     = "#[" IDENT "(" [ attribute_arg { "," attribute_arg } [ "," ] ] ")" "]" ;
+attribute     = "#[" IDENT [ "(" [ attribute_arg { "," attribute_arg } [ "," ] ] ")" ] "]" ;
 attribute_arg = IDENT "=" NUMBER ;
 item    = function | struct_decl | enum_decl | impl_block | const_decl
         | link_decl | expose_decl | remote_decl ;
@@ -140,7 +140,7 @@ let mut cells: Array<number, SIZE> = [0; SIZE];
 cells[LAST] = 1;
 ```
 
-**Decision D17: file attributes.** A file may start with attributes, `#[name(key = number, …)]`, before any declaration or statement. `#[` is one token. An attribute anywhere else is a syntax error, `an attribute must come at the top of the file, before any declaration or statement`. The checker knows one attribute, `parallel`, which gives the processors the program may use: `#[parallel(micro = 1, logic = 2, hyper = 1)]`, each a whole number from 0 to 32, at least one in all (CALLS.md C8). An unknown attribute or key, a key given twice, an attribute given twice or a count out of range is an error.
+**Decision D17: file attributes.** A file may start with attributes, `#[name]` or `#[name(key = number, …)]`, before any declaration or statement. `#[` is one token. An attribute anywhere else is a syntax error, `an attribute must come at the top of the file, before any declaration or statement`. The checker knows two attributes. `world` says that the program is for a world processor (MINDUSTRY.md W10). `parallel` gives the processors the program may use: `#[parallel(micro = 1, logic = 2, hyper = 1)]`, each a whole number from 0 to 32, at least one in all (CALLS.md C8). An unknown attribute or key, a key given twice, an attribute given twice or a count out of range is an error.
 
 ```mist
 #[parallel(logic = 3)]
@@ -546,7 +546,7 @@ for i in 0..4 do {
 | D14 | `match` patterns         | Literals, `_`, enum variants, content constants, names of constants, ranges; `\|` between alternatives, `if` for a condition; no bindings |
 | D15 | Array literals           | `[a, b, c]` and `[e; N]`, as in Rust |
 | D16 | Nesting depth            | At most 128 levels of expressions, blocks and types (§6.8) |
-| D17 | File attributes          | `#[name(key = number, …)]` at the top of the file only; `parallel` is the one known (§3) |
+| D17 | File attributes          | `#[name]` or `#[name(key = number, …)]` at the top of the file only; `parallel` and `world` are known (§3) |
 | D18 | `unsafe` blocks         | `unsafe { … }`: a block expression whose indices aren't checked at run time |
 | D19 | Constants                | `const NAME: T = value;` at the top level only |
 | D20 | Shared variables         | `expose name: T;`; `export` is kept for modules |

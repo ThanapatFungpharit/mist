@@ -237,6 +237,12 @@ fn least_tokens(tokens: &[Name]) -> usize {
         "select" => 7,
         "radar" | "uradar" => 8,
         "ulocate" => 9,
+        "getblock" => 5,
+        "fetch" => 4,
+        "cutscene" if word(1) == "stop" => 2,
+        "weathersense" | "getflag" | "cutscene" => 3,
+        "message" => 4,
+        "spawn" | "query" => 7,
         "ucontrol" => match word(1) {
             "getBlock" | "build" => 7,
             "within" => 6,
@@ -322,6 +328,11 @@ fn unescape(literal: &str) -> String {
 }
 
 const SURROGATES: u32 = 0x10_0000;
+
+/// A stand-in for the text that `localeprint` adds.
+pub(crate) fn locale_text(name: Value) -> String {
+    format!("<locale {}>", name.printed())
+}
 
 /// What `printchar` appends: a character, or a stand-in for content's icon.
 pub(crate) fn printed_char(x: Value) -> Option<String> {
@@ -754,8 +765,18 @@ impl Emulator {
                     self.set(t[n], Value::Number(x));
                 }
             }
-            // Only for world processors: any other skips the line.
-            "setrate" => {}
+            "localeprint" => {
+                let text = locale_text(v(1));
+                self.append(text);
+            }
+            "message" => {
+                self.flushed = self.printed.len();
+                self.act(line)?;
+            }
+            "setmarker" if t[1] == "flushText" => {
+                self.flushed = self.printed.len();
+                self.act(line)?;
+            }
             "draw" => {
                 if !self.options.buffers || self.drawn < DRAW_BUFFER {
                     self.act(line)?;

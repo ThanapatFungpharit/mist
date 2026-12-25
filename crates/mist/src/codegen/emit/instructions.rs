@@ -9,7 +9,7 @@ use crate::ir::*;
 use crate::mlog::text::quoted;
 use crate::mlog::{Cmp, OpKind};
 use crate::numbers::EXACT_INT;
-use crate::semantics::catalog::{EXPOSED_READ, EXPOSED_WRITE, Operation, TEAM_OF, operation};
+use crate::semantics::catalog::{EXPOSED_READ, EXPOSED_WRITE, Operation, SYNC, TEAM_OF, operation};
 
 impl Emitter<'_> {
     /// Emits instruction `n` of block `b`. Returns true after a tail call.
@@ -192,6 +192,9 @@ impl Emitter<'_> {
             (EXPOSED_WRITE, [Operand::Const(Const::Str(variable)), x]) => {
                 let value = self.operand(*x);
                 self.set(*variable, value);
+            }
+            (SYNC, [Operand::Const(Const::Str(variable))]) => {
+                self.line(["sync".into(), *variable]);
             }
             (WAIT, [processor, Operand::Const(Const::Bool(stops))]) => {
                 self.wait_for(*processor, *stops);

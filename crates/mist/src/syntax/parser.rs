@@ -373,9 +373,11 @@ impl Parser {
     fn attribute(&mut self) -> Parsed<Attribute> {
         let start = self.expect(K::HashLBracket, "")?.span;
         let name = self.name("for the attribute's name")?;
-        self.expect(K::LParen, "after the attribute's name")?;
-        let args = self.comma_list(K::RParen, Self::attribute_arg)?;
-        self.expect(K::RParen, "to close the attribute's arguments")?;
+        let mut args = Vec::new();
+        if self.eat(K::LParen) {
+            args = self.comma_list(K::RParen, Self::attribute_arg)?;
+            self.expect(K::RParen, "to close the attribute's arguments")?;
+        }
         self.expect(K::RBracket, "to close the attribute")?;
         Ok(Attribute {
             span: self.span(start),

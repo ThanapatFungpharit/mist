@@ -72,7 +72,7 @@ fn same(a: Operand, b: Operand) -> Option<bool> {
         // Content and team constants are fixed; built-ins such as @unit change
         // at run time.
         (Operand::Symbol(x, s), Operand::Symbol(y, t)) => {
-            (s.is_content() && t.is_content()).then_some(x == y)
+            (s.is_named() && t.is_named()).then_some(x == y)
         }
         (Operand::Const(x), Operand::Const(y)) => Some(x == y),
         _ => None,

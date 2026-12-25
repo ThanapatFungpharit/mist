@@ -142,7 +142,7 @@ fn the_attribute_is_checked() {
     for (attribute, message) in [
         (
             "#[serial(logic = 1)]",
-            "unknown attribute 'serial'; the only one is 'parallel'",
+            "unknown attribute 'serial'; use 'parallel' or 'world'",
         ),
         (
             "#[parallel(logic = 1)] #[parallel(logic = 1)]",

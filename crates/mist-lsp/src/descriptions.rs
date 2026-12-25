@@ -77,6 +77,27 @@ pub const TYPES: Table = &[
         "BlockGroup",
         "The group of buildings `locate_building` looks for.",
     ),
+    (
+        "StatusEffect",
+        "A status effect of units, such as `@status-wet`.",
+    ),
+    ("Weather", "A kind of weather, such as `@rain`."),
+    ("Sound", "A sound of the game, such as `@sfx-shoot`."),
+    ("MessageKind", "How `show_message` shows a message."),
+    (
+        "WorldRule",
+        "A rule of the game that is a number, for `set_rule`.",
+    ),
+    (
+        "WorldSwitch",
+        "A rule of the game that is on or off, for `switch_rule`.",
+    ),
+    ("TeamRule", "A rule of one team, for `set_team_rule`."),
+    ("EffectKind", "What `show_effect` shows."),
+    (
+        "MarkerKind",
+        "What a marker of the map looks like, for `make_marker`.",
+    ),
 ];
 
 /// The fields of built-in structs and the variants of built-in enums.
@@ -168,6 +189,182 @@ pub const MEMBERS: Table = &[
         "TextAlign.BottomRight",
         "The text's bottom right corner is at the position.",
     ),
+    (
+        "MessageKind.Announce",
+        "In large letters in the middle of the screen.",
+    ),
+    ("MessageKind.Notify", "In the corner, with an icon."),
+    ("MessageKind.Toast", "At the top of the screen."),
+    (
+        "MessageKind.Mission",
+        "As the objective, until it is changed. Its time isn't used.",
+    ),
+    ("WorldRule.CurrentWaveTime", "Seconds until the next wave."),
+    ("WorldRule.Wave", "The number of the current wave."),
+    ("WorldRule.WaveSpacing", "Seconds between waves."),
+    (
+        "WorldRule.EnemyCoreBuildRadius",
+        "How near an enemy core nobody can build, in tiles.",
+    ),
+    (
+        "WorldRule.DropZoneRadius",
+        "How far from its spawn a wave kills ground units, in tiles.",
+    ),
+    (
+        "WorldRule.UnitCap",
+        "How many units of a type a team can have, besides what cores give.",
+    ),
+    ("WorldRule.AmbientLight", "The color of the dark, packed."),
+    (
+        "WorldRule.SolarMultiplier",
+        "What solar panels give, times this.",
+    ),
+    (
+        "WorldRule.DragMultiplier",
+        "How fast units slow down, times this.",
+    ),
+    (
+        "WorldRule.MusicVolume",
+        "How loud the music is, from 0 to 1.",
+    ),
+    (
+        "WorldSwitch.WaveTimer",
+        "Whether the time to the next wave counts down.",
+    ),
+    ("WorldSwitch.Waves", "Whether there are waves."),
+    (
+        "WorldSwitch.WaveSending",
+        "Whether players can call the next wave.",
+    ),
+    (
+        "WorldSwitch.AttackMode",
+        "Whether destroying the enemy cores wins.",
+    ),
+    (
+        "WorldSwitch.Lighting",
+        "Whether the map is dark where nothing gives light.",
+    ),
+    ("WorldSwitch.CanGameOver", "Whether the game can be lost."),
+    ("WorldSwitch.UnitLight", "Whether units give light."),
+    (
+        "WorldSwitch.PauseDisabled",
+        "Whether players can't pause the game.",
+    ),
+    ("TeamRule.BuildSpeed", "How fast units build, times this."),
+    (
+        "TeamRule.UnitHealth",
+        "How little damage units take, times this.",
+    ),
+    (
+        "TeamRule.UnitBuildSpeed",
+        "How fast factories make units, times this.",
+    ),
+    ("TeamRule.UnitMineSpeed", "How fast units mine, times this."),
+    ("TeamRule.UnitCost", "What units cost, times this."),
+    ("TeamRule.UnitDamage", "The damage of units, times this."),
+    (
+        "TeamRule.BlockHealth",
+        "How little damage buildings take, times this.",
+    ),
+    ("TeamRule.BlockDamage", "The damage of turrets, times this."),
+    (
+        "TeamRule.RtsMinWeight",
+        "How strong a target the team's own commander attacks.",
+    ),
+    (
+        "TeamRule.RtsMinSquad",
+        "How many units the team's own commander sends at least.",
+    ),
+    ("EffectKind.Warn", "The effect `warn`."),
+    ("EffectKind.Cross", "The effect `cross`."),
+    (
+        "EffectKind.PlaceBlock",
+        "The effect `placeBlock`: its `size` matters.",
+    ),
+    (
+        "EffectKind.PlaceBlockSpark",
+        "The effect `placeBlockSpark`.",
+    ),
+    (
+        "EffectKind.BreakBlock",
+        "The effect `breakBlock`: its `size` matters.",
+    ),
+    ("EffectKind.Spawn", "The effect `spawn`."),
+    (
+        "EffectKind.Trail",
+        "The effect `trail`: its `size` matters.",
+    ),
+    (
+        "EffectKind.BreakProp",
+        "The effect `breakProp`: its `size` matters.",
+    ),
+    ("EffectKind.SmokeCloud", "The effect `smokeCloud`."),
+    ("EffectKind.Vapor", "The effect `vapor`."),
+    ("EffectKind.Hit", "The effect `hit`."),
+    ("EffectKind.HitSquare", "The effect `hitSquare`."),
+    (
+        "EffectKind.ShootSmall",
+        "The effect `shootSmall`: `size` is its rotation.",
+    ),
+    (
+        "EffectKind.ShootBig",
+        "The effect `shootBig`: `size` is its rotation.",
+    ),
+    (
+        "EffectKind.SmokeSmall",
+        "The effect `smokeSmall`: `size` is its rotation.",
+    ),
+    (
+        "EffectKind.SmokeBig",
+        "The effect `smokeBig`: `size` is its rotation.",
+    ),
+    (
+        "EffectKind.SmokeColor",
+        "The effect `smokeColor`: `size` is its rotation.",
+    ),
+    (
+        "EffectKind.SmokeSquare",
+        "The effect `smokeSquare`: `size` is its rotation.",
+    ),
+    (
+        "EffectKind.SmokeSquareBig",
+        "The effect `smokeSquareBig`: `size` is its rotation.",
+    ),
+    ("EffectKind.Spark", "The effect `spark`."),
+    ("EffectKind.SparkBig", "The effect `sparkBig`."),
+    (
+        "EffectKind.SparkShoot",
+        "The effect `sparkShoot`: `size` is its rotation.",
+    ),
+    (
+        "EffectKind.SparkShootBig",
+        "The effect `sparkShootBig`: `size` is its rotation.",
+    ),
+    ("EffectKind.Drill", "The effect `drill`."),
+    ("EffectKind.DrillBig", "The effect `drillBig`."),
+    (
+        "EffectKind.LightBlock",
+        "The effect `lightBlock`: its `size` matters.",
+    ),
+    (
+        "EffectKind.Explosion",
+        "The effect `explosion`: its `size` matters.",
+    ),
+    ("EffectKind.SmokePuff", "The effect `smokePuff`."),
+    ("EffectKind.SparkExplosion", "The effect `sparkExplosion`."),
+    (
+        "EffectKind.CrossExplosion",
+        "The effect `crossExplosion`: its `size` matters.",
+    ),
+    ("EffectKind.Wave", "The effect `wave`: its `size` matters."),
+    ("EffectKind.Bubble", "The effect `bubble`."),
+    ("MarkerKind.ShapeText", "A polygon with a text."),
+    ("MarkerKind.Point", "A point."),
+    ("MarkerKind.Shape", "A polygon."),
+    ("MarkerKind.Text", "A text."),
+    ("MarkerKind.Line", "A line."),
+    ("MarkerKind.Texture", "An image."),
+    ("MarkerKind.Quad", "An image with four free corners."),
 ];
 
 /// Functions by name, and methods as `Building.sensor`.
@@ -513,6 +710,268 @@ pub const FUNCTIONS: Table = &[
         "Unit.deconstruct",
         "Takes down the building at a position near the unit. It takes time: call it until it is done.",
     ),
+    (
+        "get_block",
+        "The block on a tile, `@air` if there is none, or `null` outside the map.",
+    ),
+    (
+        "get_floor",
+        "The floor of a tile, or `null` outside the map.",
+    ),
+    (
+        "get_ore",
+        "The ore or other overlay of a tile, `@air` if there is none, or `null` outside the map.",
+    ),
+    (
+        "get_building",
+        "The building on a tile, or `null` if there is none.",
+    ),
+    (
+        "set_block",
+        "Puts a block of a team on a tile; `@air` removes what is there. The rotation goes from 0, right, to 3, down.",
+    ),
+    ("set_floor", "Changes the floor of a tile."),
+    ("set_ore", "Changes the ore of a tile; `@air` removes it."),
+    (
+        "spawn_unit",
+        "Makes a unit and gives it, or `null` if the team can have no more of that type. With `effect`, it appears as a wave does.",
+    ),
+    (
+        "spawn_bullet",
+        "Shoots what a unit type or turret shoots. `ammo` is the number of the unit's weapon, or the item or liquid in the turret. `speed` and `life` multiply the bullet's own; a `damage` of -1 keeps it.",
+    ),
+    ("apply_status", "Gives a unit a status effect for a time."),
+    ("clear_status", "Ends a status effect of a unit."),
+    ("weather_active", "Whether it is that weather now."),
+    ("set_weather", "Starts or ends a weather."),
+    (
+        "spawn_wave",
+        "Makes the current wave's units at a position. The wave's number stays.",
+    ),
+    ("next_wave", "Skips to the next wave, as the button does."),
+    ("set_rule", "Changes a rule of the game that is a number."),
+    ("switch_rule", "Switches a rule of the game on or off."),
+    (
+        "set_team_rule",
+        "Changes a rule of one team, most of them a multiplier.",
+    ),
+    ("set_map_area", "Limits the map to a rectangle."),
+    ("ban", "Forbids a block or a type of unit."),
+    ("unban", "Allows a block or a type of unit again."),
+    (
+        "show_message",
+        "Shows the text buffer to every player, once no other message is in the way, and empties it.",
+    ),
+    (
+        "try_show_message",
+        "Shows the text buffer to every player and empties it, unless another message is in the way. Whether it did.",
+    ),
+    (
+        "print_locale",
+        "Adds a text of the map's locale bundle to the text buffer, in the player's language.",
+    ),
+    (
+        "pan_camera",
+        "Takes the players' cameras and moves them to a position. A `speed` of 1 is at once.",
+    ),
+    (
+        "zoom_camera",
+        "Takes the players' cameras and zooms them, from 0, far, to 1, near.",
+    ),
+    ("shake_camera", "Shakes the players' screens."),
+    ("end_cutscene", "Gives the cameras back to the players."),
+    ("cutscene_active", "Whether a cutscene holds the camera."),
+    ("show_hud", "Shows or hides the players' interface."),
+    ("hud_shown", "Whether the players' interface is shown."),
+    (
+        "show_effect",
+        "Shows an effect. `size` is its rotation instead for those that have one, as in `EffectKind::ShootBig`; `color` is packed, as by `pack_color`.",
+    ),
+    ("show_block_fall", "Shows a block falling onto a position."),
+    (
+        "explode",
+        "Hurts what is within `radius` tiles, at most 100, except the team's own. `pierce` ignores armor.",
+    ),
+    (
+        "set_rate",
+        "Sets how many instructions this processor runs in a tick, at most 1,000.",
+    ),
+    (
+        "fetch_unit",
+        "A team's unit by its index from 0, or `null` past the last.",
+    ),
+    (
+        "fetch_unit_of",
+        "A team's unit of a type by its index from 0, or `null` past the last.",
+    ),
+    (
+        "fetch_player",
+        "The unit of a team's player by index from 0, or `null` past the last.",
+    ),
+    (
+        "fetch_core",
+        "A team's core by its index from 0, or `null` past the last.",
+    ),
+    (
+        "fetch_building",
+        "A team's building by its index from 0, or `null` past the last.",
+    ),
+    (
+        "fetch_building_of",
+        "A team's building of a block by its index from 0, or `null` past the last.",
+    ),
+    ("count_units", "How many units a team has."),
+    ("count_units_of", "How many units of a type a team has."),
+    ("count_players", "How many players a team has."),
+    ("count_cores", "How many cores a team has."),
+    ("count_buildings", "How many buildings a team has."),
+    (
+        "count_buildings_of",
+        "How many buildings of a block a team has.",
+    ),
+    (
+        "find_units",
+        "Finds a team's units in a circle, or every team's with `null`, for `found_unit`. How many there are.",
+    ),
+    (
+        "find_units_in",
+        "Finds a team's units in a rectangle from its lower left corner, or every team's with `null`, for `found_unit`. How many there are.",
+    ),
+    (
+        "found_unit",
+        "A unit of the last `find_units` by its index from 0, or `null` past the last.",
+    ),
+    (
+        "find_buildings",
+        "Finds a team's buildings in a circle, or every team's with `null`, for `found_building`. How many there are.",
+    ),
+    (
+        "find_buildings_in",
+        "Finds a team's buildings in a rectangle from its lower left corner, or every team's with `null`, for `found_building`. How many there are.",
+    ),
+    (
+        "found_building",
+        "A building of the last `find_buildings` by its index from 0, or `null` past the last.",
+    ),
+    (
+        "get_flag",
+        "Whether a flag of the map is set. Objectives and other world processors see the same flags.",
+    ),
+    ("set_flag", "Sets or clears a flag of the map."),
+    (
+        "Building.set_prop",
+        "Changes a property of a building: `@health`, `@team` or `@totalPower`, or the amount it holds of an item or liquid.",
+    ),
+    (
+        "Unit.set_prop",
+        "Changes a property of a unit, bound or not, such as `@health`, `@x` or `@team`, the amount it holds of an item, or with `@payloadType` what it carries.",
+    ),
+    (
+        "play_sound",
+        "Plays a sound for every player. A `pan` of -1 is left, 1 right.",
+    ),
+    ("play_sound_at", "Plays a sound at a position."),
+    (
+        "play_music",
+        "Plays a music of the game or the map, in place of what plays now.",
+    ),
+    ("stop_music", "Stops the music."),
+    (
+        "sync",
+        "Sends an exposed variable's value to every player's game, at most 20 times a second. A world processor runs in each, and some of what it reads differs.",
+    ),
+    (
+        "send_to_clients",
+        "Sends a value to the players' games, for a mod to receive.",
+    ),
+    (
+        "make_marker",
+        "Makes a marker on the map with a number of its own, in place of the one that had it.",
+    ),
+    ("remove_marker", "Removes a marker."),
+    ("set_marker_position", "Moves a marker."),
+    ("set_marker_end", "Moves the second end of a line marker."),
+    (
+        "set_marker_text",
+        "Makes the text buffer a marker's text and empties it.",
+    ),
+    (
+        "set_marker_locale",
+        "Makes a marker's text the one of the map's locale bundle that the text buffer names, and empties the buffer.",
+    ),
+    (
+        "set_marker_color",
+        "Changes a marker's color, packed as by `pack_color`.",
+    ),
+    ("set_marker_radius", "Changes a marker's radius."),
+    (
+        "set_marker_stroke",
+        "Changes how thick a marker's lines are.",
+    ),
+    (
+        "set_marker_outline",
+        "Whether a line marker has an outline.",
+    ),
+    ("set_marker_rotation", "Turns a marker, in degrees."),
+    ("set_marker_shape", "Changes the polygon of a shape marker."),
+    (
+        "set_marker_arc",
+        "Draws only part of a shape marker, between two angles.",
+    ),
+    (
+        "set_marker_font_size",
+        "Changes the size of a marker's text.",
+    ),
+    (
+        "set_marker_text_height",
+        "Changes how far above its position a marker's text is.",
+    ),
+    (
+        "set_marker_text_align",
+        "Changes which part of a marker's text is at its position.",
+    ),
+    (
+        "set_marker_line_align",
+        "Changes how the lines of a marker's text are aligned.",
+    ),
+    (
+        "set_marker_label",
+        "Whether a marker's text has a background and an outline.",
+    ),
+    (
+        "set_marker_texture",
+        "Changes the image of a texture or quad marker: content, or a name.",
+    ),
+    ("set_marker_size", "Changes the size of a texture marker."),
+    (
+        "set_marker_layer",
+        "Changes what a marker is drawn above and below.",
+    ),
+    ("show_marker", "Whether a marker is drawn in the world."),
+    (
+        "show_marker_on_minimap",
+        "Whether a marker is drawn on the minimap.",
+    ),
+    (
+        "set_marker_light",
+        "Whether a marker gives light, on a map with lighting.",
+    ),
+    (
+        "set_marker_autoscale",
+        "Whether a marker keeps its size on the screen when a player zooms.",
+    ),
+    (
+        "set_quad_position",
+        "Moves a corner, from 0 to 3, of a quad marker.",
+    ),
+    (
+        "set_quad_texture",
+        "Which point of the image, from 0 to 1, a corner of a quad marker shows.",
+    ),
+    (
+        "set_quad_color",
+        "Changes the color of a corner of a quad marker.",
+    ),
 ];
 
 /// The `@` names that aren't content.
@@ -542,6 +1001,42 @@ pub const VARIABLES: Table = &[
     ("e", "The constant e, 2.71828…."),
     ("degToRad", "Multiply degrees by this to get radians."),
     ("radToDeg", "Multiply radians by this to get degrees."),
+    (
+        "clientTeam",
+        "The id of the team of the player whose game this is. Only for world processors.",
+    ),
+    (
+        "server",
+        "Whether this is the server, or a game without others. Only for world processors.",
+    ),
+    (
+        "client",
+        "Whether this is the game of a player on a server. Only for world processors.",
+    ),
+    (
+        "clientMobile",
+        "Whether the player is on a phone or a tablet. Only for world processors.",
+    ),
+    (
+        "clientMusicPlaying",
+        "Whether music plays. Only for world processors.",
+    ),
+    (
+        "clientLocale",
+        "The player's language, such as `\"en\"`. Only for world processors.",
+    ),
+    (
+        "clientName",
+        "The player's name. Only for world processors.",
+    ),
+    (
+        "clientCurrentMusic",
+        "The name of the music that plays, or `null`. Only for world processors.",
+    ),
+    (
+        "clientUnit",
+        "The player's unit. Only for world processors.",
+    ),
 ];
 
 /// What `sensor` reads.
