@@ -1,6 +1,6 @@
 251 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    251  355469.9  (entry)
+    251  274614.3  (entry)
   inlined primes_below: 1 call site(s), 14 IR instructions
 jump 0 equal request answered
 set _v0 size

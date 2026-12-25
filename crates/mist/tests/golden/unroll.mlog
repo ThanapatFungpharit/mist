@@ -1,6 +1,6 @@
-52 of 1000 instructions
+314 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     52     335.7  (entry)
+    314     874.0  (entry)
 set _v0 @tick
 op add _v1 3 _v0
 op add _v2 6 _v0
@@ -10,32 +10,14 @@ op add _v5 15 _v0
 op add _v6 18 _v0
 op add _v7 21 _v0
 op add _v8 19 _v0
-set _v9 0
+op sub _v9 _v8 7
 set _v10 0
-jump 15 lessThan 0 _v8
+set _v11 0
+jump 170 lessThan 0 _v9
+jump 145 lessThan 0 _v8
 print "0 "
 print _v0
 end
-op mul _v11 _v0 _v9
-op add _v10 _v10 _v11
-op mul _v11 _v1 _v9
-op add _v10 _v10 _v11
-op mul _v11 _v2 _v9
-op add _v10 _v10 _v11
-op mul _v11 _v3 _v9
-op add _v10 _v10 _v11
-op mul _v11 _v4 _v9
-op add _v10 _v10 _v11
-op mul _v11 _v5 _v9
-op add _v10 _v10 _v11
-op mul _v11 _v6 _v9
-op add _v10 _v10 _v11
-op mul _v11 _v7 _v9
-op add _v10 _v10 _v11
-op add _v9 _v9 1
-jump 15 lessThan _v9 _v8
-set _v1 0
-jump 49 greaterThanEq 0 _v8
 op mul _v0 _v0 2
 op add _v0 _v0 _v1
 op mod _v0 _v0 1000
@@ -49,7 +31,287 @@ op mul _v0 _v0 7
 op add _v0 _v0 _v1
 op mod _v0 _v0 1000
 op add _v1 _v1 1
-jump 35 lessThan _v1 _v8
-print _v10
+jump 17 lessThan _v1 _v8
+print _v11
+print " "
+print _v0
+end
+op mul _v0 _v0 2
+op add _v0 _v0 _v1
+op mod _v0 _v0 1000
+op mul _v0 _v0 3
+op add _v0 _v0 _v1
+op mod _v0 _v0 1000
+op mul _v0 _v0 5
+op add _v0 _v0 _v1
+op mod _v0 _v0 1000
+op mul _v0 _v0 7
+op add _v0 _v0 _v1
+op mod _v0 _v0 1000
+op add _v2 _v1 1
+op mul _v0 _v0 2
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 3
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 5
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 7
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op add _v2 _v1 2
+op mul _v0 _v0 2
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 3
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 5
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 7
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op add _v2 _v1 3
+op mul _v0 _v0 2
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 3
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 5
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 7
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op add _v2 _v1 4
+op mul _v0 _v0 2
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 3
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 5
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 7
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op add _v2 _v1 5
+op mul _v0 _v0 2
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 3
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 5
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 7
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op add _v2 _v1 6
+op mul _v0 _v0 2
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 3
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 5
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 7
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op add _v2 _v1 7
+op mul _v0 _v0 2
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 3
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 5
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op mul _v0 _v0 7
+op add _v0 _v0 _v2
+op mod _v0 _v0 1000
+op add _v1 _v1 8
+jump 35 lessThan _v1 _v9
+jump 17 lessThan _v1 _v8
+print _v11
+print " "
+print _v0
+end
+op mul _v12 _v0 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v1 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v2 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v3 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v4 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v5 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v6 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v7 _v10
+op add _v11 _v11 _v12
+op add _v10 _v10 1
+jump 145 lessThan _v10 _v8
+set _v1 0
+jump 35 lessThan 0 _v9
+jump 17 lessThan 0 _v8
+print _v11
+print " "
+print _v0
+end
+op mul _v12 _v0 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v1 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v2 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v3 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v4 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v5 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v6 _v10
+op add _v11 _v11 _v12
+op mul _v12 _v7 _v10
+op add _v11 _v11 _v12
+op add _v12 _v10 1
+op mul _v13 _v0 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v1 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v2 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v3 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v4 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v5 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v6 _v12
+op add _v11 _v11 _v13
+op mul _v12 _v7 _v12
+op add _v11 _v11 _v12
+op add _v12 _v10 2
+op mul _v13 _v0 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v1 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v2 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v3 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v4 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v5 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v6 _v12
+op add _v11 _v11 _v13
+op mul _v12 _v7 _v12
+op add _v11 _v11 _v12
+op add _v12 _v10 3
+op mul _v13 _v0 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v1 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v2 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v3 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v4 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v5 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v6 _v12
+op add _v11 _v11 _v13
+op mul _v12 _v7 _v12
+op add _v11 _v11 _v12
+op add _v12 _v10 4
+op mul _v13 _v0 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v1 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v2 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v3 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v4 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v5 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v6 _v12
+op add _v11 _v11 _v13
+op mul _v12 _v7 _v12
+op add _v11 _v11 _v12
+op add _v12 _v10 5
+op mul _v13 _v0 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v1 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v2 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v3 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v4 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v5 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v6 _v12
+op add _v11 _v11 _v13
+op mul _v12 _v7 _v12
+op add _v11 _v11 _v12
+op add _v12 _v10 6
+op mul _v13 _v0 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v1 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v2 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v3 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v4 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v5 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v6 _v12
+op add _v11 _v11 _v13
+op mul _v12 _v7 _v12
+op add _v11 _v11 _v12
+op add _v12 _v10 7
+op mul _v13 _v0 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v1 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v2 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v3 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v4 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v5 _v12
+op add _v11 _v11 _v13
+op mul _v13 _v6 _v12
+op add _v11 _v11 _v13
+op mul _v12 _v7 _v12
+op add _v11 _v11 _v12
+op add _v10 _v10 8
+jump 170 lessThan _v10 _v9
+jump 145 lessThan _v10 _v8
+set _v1 0
+jump 35 lessThan 0 _v9
+jump 17 lessThan 0 _v8
+print _v11
 print " "
 print _v0
