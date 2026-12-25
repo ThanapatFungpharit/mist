@@ -226,6 +226,28 @@ c.add(5);
 print(c.is_full());
 ```
 
+A function or a struct can leave types open, `<T>`, and numbers, `<const N>`. What they stand for mostly follows from how it is used (GRAMMAR.md D27, SEMANTICS.md S29):
+
+```mist
+struct Stack<T, const N> { items: Array<T, N>, len: number }
+
+impl Stack<T, N> {
+    func push(&mut self, item: T) {
+        self.items[self.len] = item;
+        self.len += 1;
+    }
+}
+
+func either<T>(first: bool, a: T, b: T) -> T {
+    if first then { a } else { b }
+}
+
+let mut s: Stack<number, 4> = Stack { items: [0; 4], len: 0 };
+s.push(either(true, 1, 2));
+```
+
+The compiler makes a function of its own for each list of types that one is called with, so generics cost nothing at run time.
+
 A method is a function that is called differently: it isn't looked up at run time, and costs nothing more.
 
 ---
@@ -882,7 +904,7 @@ Domain-specific types should help prevent invalid combinations of values and ope
 The following remain areas for investigation rather than finalized language guarantees:
 
 1. Exact string ownership and representation.
-2. Generic types and trait system.
+2. Traits: what a type parameter must be able to do.
 3. Dynamic collection allocation strategy.
 4. Module and package system.
 5. Exact fixed-size array representation.

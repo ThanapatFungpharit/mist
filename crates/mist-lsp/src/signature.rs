@@ -1,14 +1,14 @@
 //! Signature help (LSP.md L5).
 
-use mist::semantics::analysis::{BUILTIN_FUNCTIONS, FunctionSig};
+use mist::semantics::analysis::BUILTIN_FUNCTIONS;
 use mist::semantics::{Type, catalog};
-use mist::syntax::ast::member_path;
+use mist::syntax::ast::{Function, Item, member_path};
 use mist::syntax::tokenize;
 use mist::syntax::tokens::{Token, TokenKind};
 
 use crate::completion::Receiver;
 use crate::descriptions;
-use crate::document::Document;
+use crate::document::{Checked, Document};
 use crate::names::{self, Declaration};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,14 +90,17 @@ impl Document {
         name: &Token,
         active: usize,
     ) -> Option<Signature> {
-        let path = member_path(owner, &name.text);
         let documents = [patched, self].into_iter();
-        let (document, sig) = documents
-            .filter_map(|document| Some((document, document.declared_function(&path)?)))
-            .find(|(_, sig)| names::is_method(sig))?;
-        let (item, f) = names::function_of(document.program()?, sig)?;
+        let (document, item, f) = documents
+            .filter_map(|document| {
+                let owner = &owner.into();
+                let owner = document.checked.as_ref()?.analysis.declared_struct(owner);
+                document.declared_function(&member_path(owner, &name.text))
+            })
+            .find(|(.., f)| names::is_method(f))?;
+        let declaration = names::declaration(&document.checked.as_ref()?.analysis, f)?;
         let doc = document.comment(item.span);
-        Some(Signature::new(names::method(sig, Some(f)), active, doc))
+        Some(Signature::new(names::method(declaration), active, doc))
     }
 
     /// The function `path`, whose name is at `name`.
@@ -107,7 +110,7 @@ impl Document {
         let declared = [patched.as_ref(), Some(self)]
             .into_iter()
             .flatten()
-            .find_map(|document| Some((document, document.declared_function(path)?)));
+            .find_map(|document| document.declared_function(path));
         let builtin = || {
             let doc = descriptions::of(descriptions::FUNCTIONS, path);
             let declaration = match BUILTIN_FUNCTIONS.get(path) {
@@ -116,15 +119,17 @@ impl Document {
             };
             Some(Signature::new(declaration, active, doc))
         };
-        let Some((document, sig)) = declared else {
+        let Some((document, item, f)) = declared else {
             return builtin();
         };
-        let (item, f) = names::function_of(document.program()?, sig)?;
+        let declaration = names::declaration(&document.checked.as_ref()?.analysis, f)?;
         let doc = document.comment(item.span);
-        Some(Signature::new(names::function(sig, Some(f)), active, doc))
+        Some(Signature::new(declaration, active, doc))
     }
 
-    fn declared_function(&self, name: &str) -> Option<&FunctionSig> {
-        self.checked.as_ref()?.analysis.functions.get(name)
+    fn declared_function(&self, path: &str) -> Option<(&Document, &Item, &Function)> {
+        let Checked { program, analysis } = self.checked.as_ref()?;
+        let (item, f) = names::find(program, analysis, path)?;
+        Some((self, item, f))
     }
 }

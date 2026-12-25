@@ -2,10 +2,11 @@
 
 use std::sync::Arc;
 
+use super::generics::Arguments;
 use super::places::Place;
 use super::units::UnitCall;
 use super::{Checker, a};
-use crate::semantics::analysis::{BindingKind, COPY, FunctionSig, NUMBER, Resolved};
+use crate::semantics::analysis::{BindingKind, COPY, FunctionSig, NUMBER, Resolved, TypeArgument};
 use crate::semantics::catalog::{
     CONTENT_TYPES, Operation, SET_PROP, SYNC, content_properties, function, method, property,
     renamed, settable,
@@ -26,7 +27,7 @@ fn either(names: &[String]) -> String {
 const NOT_A_FUNCTION: &str = "only named functions can be called";
 
 /// A place borrowed for a call.
-struct Borrow {
+pub(super) struct Borrow {
     place: Place,
     mutable: bool,
     span: Span,
@@ -42,6 +43,9 @@ impl<'a> Checker<'a> {
         {
             return self.associated_call(expr, callee, (enumeration, variant), args);
         }
+        if let ExprKind::Path(path) = &callee.kind {
+            return self.path_call(expr, callee, path, args);
+        }
         let ExprKind::Name(name) = &callee.kind else {
             self.error("S6", NOT_A_FUNCTION, callee.span);
             self.check_all(args);
@@ -52,6 +56,11 @@ impl<'a> Checker<'a> {
         {
             return self.operation(expr, args, op, None);
         }
+        if let Some(&generic) = self.generic.functions.get(name) {
+            return self.generic_call(expr, callee, generic, Arguments::new(), None, args);
+        }
+        // What the call is for says nothing about its arguments.
+        self.hint = None;
         let Some(sig) = self.result.signature(name).cloned() else {
             let message = if self.lookup(name).is_some() {
                 format!("'{name}' is a variable, not a function")
@@ -106,10 +115,6 @@ impl<'a> Checker<'a> {
         args: &'a [Expr],
     ) -> Type {
         let name = &sig.name;
-        self.result
-            .names
-            .insert(callee.id, Resolved::Function(name.clone()));
-        self.ctx.calls.insert(name.clone());
         let params = &sig.params[usize::from(receiver.is_some())..];
         self.check_counts(
             name,
@@ -126,7 +131,24 @@ impl<'a> Checker<'a> {
             let expected = params.get(i).map_or(&Type::Error, |(_, t)| t);
             self.argument(arg, expected, &mut borrows);
         }
-        self.check_borrows(&borrows);
+        self.finish_call(expr, callee, sig, (receiver, args), &borrows)
+    }
+
+    /// The rest of a call whose arguments are checked: gives its type.
+    pub(super) fn finish_call(
+        &mut self,
+        expr: &Expr,
+        callee: &Expr,
+        sig: &FunctionSig,
+        (receiver, args): (Option<&'a Expr>, &'a [Expr]),
+        borrows: &[Borrow],
+    ) -> Type {
+        let name = &sig.name;
+        self.result
+            .names
+            .insert(callee.id, Resolved::Function(name.clone()));
+        self.ctx.calls.insert(name.clone());
+        self.check_borrows(borrows);
         self.unit_calls.push(UnitCall {
             caller: match &self.ctx.function {
                 Some(f) => f.name.clone(),
@@ -163,9 +185,21 @@ impl<'a> Checker<'a> {
         (owner, name): (&Str, &Str),
         args: &'a [Expr],
     ) -> Type {
+        // `T::new()`, in a generic function (S29).
+        let owner = match self.env.args.get(owner) {
+            Some(TypeArgument::Type(t)) => &t.to_string().into(),
+            _ => owner,
+        };
         let path = member_path(owner, name);
         if let Some(sig) = self.result.functions.get(&path).cloned() {
+            self.hint = None;
             return self.program_call(expr, callee, &sig, None, args);
+        }
+        if let Some((generic, found)) = self.generic_method(owner, name) {
+            return self.generic_call(expr, callee, generic, found, None, args);
+        }
+        if let Some(&generic) = self.generic.functions.get(&path) {
+            return self.generic_call(expr, callee, generic, Arguments::new(), None, args);
         }
         let message = if let Some(info) = self.result.enums.get(owner) {
             if info.variants.contains_key(name) {
@@ -173,7 +207,9 @@ impl<'a> Checker<'a> {
             } else {
                 format!("enum '{owner}' has no function '{name}'")
             }
-        } else if self.result.structs.contains_key(owner) {
+        } else if self.result.structs.contains_key(owner)
+            || self.generic.structs.contains_key(owner)
+        {
             format!("struct '{owner}' has no function '{name}'")
         } else {
             let is_type = Type::builtin(owner).is_some() || &**owner == "Array";
@@ -210,8 +246,15 @@ impl<'a> Checker<'a> {
         if let Some(sig) = sig.as_ref().filter(|sig| is_method(sig)) {
             return self.program_call(expr, callee, sig, Some(receiver), args);
         }
+        let generic = self.generic_method(owner, name);
+        if let Some((generic, found)) = &generic
+            && Self::takes_self(generic.1)
+        {
+            let (generic, found) = (*generic, found.clone());
+            return self.generic_call(expr, callee, generic, found, Some(receiver), args);
+        }
         let structs = &self.result.structs;
-        let message = if sig.is_some() {
+        let message = if sig.is_some() || generic.is_some() {
             format!("'{path}' takes no 'self': call it as '{path}(…)'")
         } else if structs
             .get(owner)
@@ -228,7 +271,7 @@ impl<'a> Checker<'a> {
 
     /// What a method is called on, as its argument `self`. It is borrowed as the
     /// method asks, without a `&` (S26).
-    fn receiver(
+    pub(super) fn receiver(
         &mut self,
         receiver: &'a Expr,
         method: &str,
@@ -286,7 +329,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Of the `takes` arguments, the last `optional` can be left out (S27).
-    fn check_counts(
+    pub(super) fn check_counts(
         &mut self,
         name: &str,
         takes: usize,
@@ -622,6 +665,18 @@ impl<'a> Checker<'a> {
     }
 
     fn argument(&mut self, arg: &'a Expr, expected: &Type, borrows: &mut Vec<Borrow>) {
+        let t = self.argument_type(arg, Some(expected.clone()), borrows);
+        self.check_argument(arg, &t, expected);
+    }
+
+    /// The type of an argument, which should be `expected` if that is known. What it
+    /// borrows is added to `borrows`.
+    pub(super) fn argument_type(
+        &mut self,
+        arg: &'a Expr,
+        expected: Option<Type>,
+        borrows: &mut Vec<Borrow>,
+    ) -> Type {
         if let ExprKind::Unary {
             op: op @ (UnaryOp::Borrow | UnaryOp::BorrowMut),
             operand,
@@ -629,12 +684,9 @@ impl<'a> Checker<'a> {
         {
             let mutable = *op == UnaryOp::BorrowMut;
             let t = self.borrow(arg, operand, mutable, borrows);
-            if let Some(t) = t {
-                self.check_reference(&t, expected, arg.span);
-            }
-            return;
+            return t.unwrap_or(Type::Error);
         }
-        self.hint = Some(expected.clone());
+        self.hint = expected;
         let t = self.expr(arg);
         if let Type::Ref { mutable, .. } = t {
             // Passing a reference parameter on: an implicit re-borrow (S11).
@@ -646,7 +698,14 @@ impl<'a> Checker<'a> {
             if mutable {
                 self.check_not_iterated(arg, "pass '&mut'", arg.span);
             }
-            self.check_reference(&t, expected, arg.span);
+        }
+        t
+    }
+
+    /// Report an argument of a type `t` that its parameter doesn't take.
+    pub(super) fn check_argument(&mut self, arg: &Expr, t: &Type, expected: &Type) {
+        if matches!(t, Type::Ref { .. }) {
+            self.check_reference(t, expected, arg.span);
         } else if let Type::Ref { mutable, .. } = expected {
             if !t.is_lenient() {
                 let amp = if *mutable { "&mut " } else { "&" };
@@ -657,7 +716,7 @@ impl<'a> Checker<'a> {
                 );
             }
         } else {
-            self.expect("SEMANTICS.md §3.5", &t, expected, arg.span);
+            self.expect("SEMANTICS.md §3.5", t, expected, arg.span);
         }
     }
 

@@ -1,0 +1,701 @@
+//! Generic functions and structs (SEMANTICS.md S29).
+//!
+//! A generic function is checked once for each list of type arguments that it is
+//! called with: as an instance, a function of its own, whose tree is parsed from
+//! the same tokens again, so that it has nodes of its own. The names of the
+//! parameters stand for the arguments through an [`Env`], not by substitution.
+
+use std::rc::Rc;
+
+use indexmap::IndexMap;
+
+use super::{Checker, Scope, quote_all};
+use crate::numbers::Number;
+use crate::semantics::analysis::{
+    Binding, BindingKind, FunctionSig, Origin, StructInfo, TypeArgument,
+};
+use crate::semantics::constants::{Constant, Known, Unknown};
+use crate::semantics::types::Type;
+use crate::source::Span;
+use crate::syntax::ast::{
+    Expr, FieldInit, Function, Generic, Item, ItemKind, Path, SELF, Struct, TypeArg, TypeExpr,
+    TypeKind, member_path,
+};
+use crate::syntax::parser::instance;
+use crate::syntax::tokens::Str;
+use crate::syntax::walk::{Node, walk};
+
+/// The most instances a program has. One that calls itself with ever larger types
+/// would never end.
+const MAX_INSTANCES: usize = 1000;
+/// The longest name of an instance, for the same reason.
+const MAX_NAME: usize = 1000;
+
+/// The arguments that a call has given so far, by parameter.
+pub(super) type Arguments = IndexMap<Str, TypeArgument>;
+
+/// What the names of type parameters stand for in the body being checked.
+#[derive(Default)]
+pub(super) struct Env {
+    pub args: Arguments,
+    /// Those that are numbers, as constants.
+    pub scope: Scope,
+    /// The instance, for its errors.
+    pub instance: Option<Str>,
+}
+
+/// The generic declarations of the program.
+#[derive(Default)]
+pub(super) struct Generics<'a> {
+    pub functions: IndexMap<Str, (&'a Item, &'a Function)>,
+    pub structs: IndexMap<Str, (&'a Item, &'a Struct)>,
+}
+
+/// `Stack<number, 8>`.
+fn instance_name(name: &str, args: &[TypeArgument]) -> Str {
+    if args.is_empty() {
+        return name.into();
+    }
+    let args: Vec<String> = args.iter().map(ToString::to_string).collect();
+    format!("{name}<{}>", args.join(", ")).into()
+}
+
+/// An instance's name for a message, which one with large types would drown.
+pub fn shortened(name: &str) -> String {
+    const LONGEST: usize = 80;
+    match name.char_indices().nth(LONGEST) {
+        Some((end, _)) => format!("{}…", &name[..end]),
+        None => name.to_owned(),
+    }
+}
+
+impl<'a> Checker<'a> {
+    // Declarations.
+
+    /// Report names that can't stand for a type or a number.
+    pub(super) fn check_generics(&mut self, list: &[Generic]) {
+        for (n, g) in list.iter().enumerate() {
+            let message = if list[..n].iter().any(|other| other.name == g.name) {
+                format!("type parameter '{}' is declared twice", g.name)
+            } else if Type::builtin(&g.name).is_some() || &*g.name == "Array" {
+                format!("'{}' is a built-in type", g.name)
+            } else {
+                continue;
+            };
+            self.error("S1", message, g.span);
+        }
+    }
+
+    pub(super) fn generic_function(&mut self, item: &'a Item, f: &'a Function) {
+        self.check_generics(&f.generics.params);
+        self.generic.functions.insert(f.name.clone(), (item, f));
+    }
+
+    /// The parameters that a function leaves open: whether each is a number is up
+    /// to its type's declaration for those of its `impl` block.
+    fn parameters(&self, f: &Function) -> Vec<Generic> {
+        let mut list = f.generics.params.clone();
+        if let Some(owner) = &f.owner
+            && let Some((_, s)) = self.generic.structs.get(owner)
+        {
+            for (g, declared) in list[..f.generics.outer].iter_mut().zip(&s.generics) {
+                g.is_const = declared.is_const;
+            }
+        }
+        list
+    }
+
+    // Environments.
+
+    /// The binding of a name that isn't the body's own: a constant, a link, or the
+    /// number that a type parameter stands for.
+    pub(super) fn outer_scope(&self) -> Scope {
+        let mut scope = self.globals.clone();
+        scope.extend(self.env.scope.iter().map(|(name, id)| (name.clone(), *id)));
+        scope
+    }
+
+    fn new_env(&mut self, args: Arguments, params: &[Generic], instance: Str) -> Rc<Env> {
+        let mut scope = Scope::default();
+        for g in params {
+            let Some(TypeArgument::Number(n)) = args.get(&g.name) else {
+                continue;
+            };
+            let value = Constant::Number(Number::Int(*n));
+            let id = self.bind(Binding {
+                name: g.name.clone(),
+                ty: Type::Number,
+                kind: BindingKind::Const,
+                mutable: false,
+                declared_without_value: false,
+                node: g.id,
+                span: g.span,
+            });
+            self.result.constants.insert(id, value);
+            scope.insert(g.name.clone(), id);
+        }
+        Rc::new(Env {
+            args,
+            scope,
+            instance: Some(instance),
+        })
+    }
+
+    /// `check`, with the names of `env`, outside the body being checked.
+    fn within<T>(&mut self, env: Rc<Env>, check: impl FnOnce(&mut Self) -> T) -> T {
+        let env = std::mem::replace(&mut self.env, env);
+        let scopes = std::mem::take(&mut self.scopes);
+        let hint = self.hint.take();
+        let found = check(self);
+        self.env = env;
+        self.scopes = scopes;
+        self.hint = hint;
+        found
+    }
+
+    /// Check the instances that calls have asked for, and those that these ask for.
+    pub(super) fn check_instances(&mut self) {
+        while let Some((item, env)) = self.queue.pop_front() {
+            if let ItemKind::Function(f) = &item.kind {
+                self.within(env, |checker| checker.function(item, f));
+            }
+        }
+    }
+
+    // Type arguments.
+
+    /// The arguments written for `params`, or `None` with an error.
+    fn type_arguments(
+        &mut self,
+        name: &str,
+        params: &[Generic],
+        args: &[TypeArg],
+        span: Span,
+    ) -> Option<Vec<TypeArgument>> {
+        if args.len() != params.len() {
+            let names: Vec<&str> = params.iter().map(|g| &*g.name).collect();
+            let message = if params.is_empty() {
+                format!("'{name}' does not take type arguments")
+            } else {
+                format!(
+                    "'{name}<{}>' takes {} type argument(s), but {} were given",
+                    names.join(", "),
+                    params.len(),
+                    args.len()
+                )
+            };
+            self.error("S29", message, span);
+            return None;
+        }
+        let mut found = Vec::new();
+        for (g, arg) in params.iter().zip(args) {
+            found.push(self.type_argument(g, arg, span));
+        }
+        found.into_iter().collect()
+    }
+
+    fn type_argument(&mut self, g: &Generic, arg: &TypeArg, span: Span) -> Option<TypeArgument> {
+        let (message, span) = match arg {
+            TypeArg::Size(n) if g.is_const => return Some(TypeArgument::Number(*n)),
+            TypeArg::Size(n) => (
+                format!("'{}' is a type, not a number: found {n}", g.name),
+                span,
+            ),
+            TypeArg::Type(t) if g.is_const => {
+                let value = match &t.kind {
+                    TypeKind::Named { name, args } if args.is_empty() => self.outer_constant(name),
+                    _ => None,
+                };
+                match value {
+                    Some(Ok(Constant::Number(n))) if n.is_integer() => {
+                        return Some(TypeArgument::Number(n.trunc()));
+                    }
+                    Some(Err(Unknown::Wrong)) => return None,
+                    _ => {
+                        let message =
+                            format!("'{}' stands for a whole number or a constant", g.name);
+                        (message, t.span)
+                    }
+                }
+            }
+            TypeArg::Type(t) => {
+                let t = self.resolve_type(t, false);
+                return (!t.is_lenient()).then_some(TypeArgument::Type(t));
+            }
+        };
+        self.error("S29", message, span);
+        None
+    }
+
+    /// The value of a constant or a number parameter, if `name` is one.
+    pub(super) fn outer_constant(&self, name: &str) -> Option<Known> {
+        let id = self
+            .env
+            .scope
+            .get(name)
+            .or_else(|| self.globals.get(name))?;
+        let is_constant = self.result.binding(*id).kind == BindingKind::Const;
+        // One without a value has an error.
+        is_constant.then(|| self.result.constants.get(id).cloned().ok_or(Unknown::Wrong))
+    }
+
+    // Structs.
+
+    /// `Stack<number, 8>`, written as a type.
+    pub(super) fn named_instance(&mut self, name: &Str, args: &[TypeArg], span: Span) -> Type {
+        let (_, s) = self.generic.structs[name];
+        match self.type_arguments(name, &s.generics, args, span) {
+            Some(args) => self.struct_instance(name, args, span),
+            None => Type::Error,
+        }
+    }
+
+    pub(super) fn struct_instance(
+        &mut self,
+        name: &Str,
+        args: Vec<TypeArgument>,
+        span: Span,
+    ) -> Type {
+        let own = instance_name(name, &args);
+        if self.result.structs.contains_key(&own) {
+            return Type::Struct(own);
+        }
+        if self.is_too_large(name, &own, span) {
+            return Type::Error;
+        }
+        let (item, s) = self.generic.structs[name];
+        let names = s.generics.iter().map(|g| g.name.clone());
+        let env = self.new_env(
+            names.zip(args.iter().cloned()).collect(),
+            &s.generics,
+            own.clone(),
+        );
+        // First without fields: they may name it.
+        let info = StructInfo {
+            fields: IndexMap::new(),
+            node: Some(item.id),
+            origin: Some(Origin {
+                name: name.clone(),
+                args,
+            }),
+        };
+        self.result.structs.insert(own.clone(), info);
+        let fields = self.within(env, |checker| checker.declared_fields(s));
+        self.result.structs[&own].fields = fields;
+        if self.is_collected && self.contains_itself(&own) {
+            self.error(
+                "SEMANTICS.md §2.2",
+                format!("struct '{own}' contains itself"),
+                span,
+            );
+        }
+        Type::Struct(own)
+    }
+
+    /// Report an instance that is one too many. Whether it is.
+    fn is_too_large(&mut self, name: &str, instance: &str, span: Span) -> bool {
+        self.instances += 1;
+        let is_large = self.instances > MAX_INSTANCES || instance.len() > MAX_NAME;
+        if is_large && !std::mem::replace(&mut self.is_endless, true) {
+            let message = format!("'{name}' is used with ever larger types, or too many of them");
+            self.error("S29", message, span);
+        }
+        is_large
+    }
+
+    fn contains_itself(&self, name: &Str) -> bool {
+        let mut stack = vec![name];
+        let mut seen = vec![name];
+        while let Some(at) = stack.pop() {
+            for t in self.result.structs[at].fields.values() {
+                let Some(inner) = super::declarations::contained(t) else {
+                    continue;
+                };
+                if inner == name {
+                    return true;
+                }
+                if !seen.contains(&inner) {
+                    seen.push(inner);
+                    stack.push(inner);
+                }
+            }
+        }
+        false
+    }
+
+    /// `Stack { items, len: 0 }`, of a generic struct: its type arguments come from
+    /// the type that is expected, or else from its fields. Gives the name of the
+    /// instance and the types of the values, which are then checked.
+    pub(super) fn literal_instance(
+        &mut self,
+        expr: &Expr,
+        name: &Str,
+        fields: &'a [FieldInit],
+        hint: Option<&Type>,
+    ) -> Result<Str, Type> {
+        if let Some(Type::Struct(own)) = hint
+            && self.result.structs[own]
+                .origin
+                .as_ref()
+                .is_some_and(|o| o.name == *name)
+        {
+            return Ok(own.clone());
+        }
+        let (_, s) = self.generic.structs[name];
+        let mut found = Arguments::new();
+        let mut types = Vec::new();
+        for f in fields {
+            let declared = s.fields.iter().find(|d| d.name == f.name).map(|d| &d.ty);
+            let expected = declared.and_then(|t| self.settled(name, t, &s.generics, &found));
+            self.hint = expected;
+            let t = self.value(&f.value);
+            if let Some(declared) = declared {
+                self.unify(declared, &t, &s.generics, &mut found);
+            }
+            types.push(t);
+        }
+        let Some(args) = self.settle(name, &s.generics, &found, &types, expr.span) else {
+            return Err(Type::Error);
+        };
+        match self.struct_instance(name, args, expr.span) {
+            Type::Struct(own) => {
+                self.check_fields(expr, &own, fields, Some(&types));
+                Err(Type::Struct(own))
+            }
+            t => Err(t),
+        }
+    }
+
+    // Inference.
+
+    /// The type that `t`, in the declaration of `name`, stands for, if every parameter in it is known already.
+    pub(super) fn settled(
+        &mut self,
+        name: &Str,
+        t: &TypeExpr,
+        params: &[Generic],
+        found: &Arguments,
+    ) -> Option<Type> {
+        let is_open = walk(Node::Type(t)).any(|node| {
+            matches!(node, Node::Type(TypeExpr { kind: TypeKind::Named { name, .. }, .. })
+                if !found.contains_key(name) && params.iter().any(|g| g.name == *name))
+        });
+        if is_open {
+            return None;
+        }
+        let env = self.new_env(found.clone(), params, name.clone());
+        Some(self.within(env, |checker| checker.resolve_type(t, true)))
+    }
+
+    /// Takes from the type `t`, of something declared as `declared`, what the
+    /// parameters in it stand for. The first place that says it counts: whether the
+    /// others agree is checked afterwards.
+    pub(super) fn unify(
+        &self,
+        declared: &TypeExpr,
+        t: &Type,
+        params: &[Generic],
+        found: &mut Arguments,
+    ) {
+        if t.is_lenient() || *t == Type::Null {
+            return;
+        }
+        match (&declared.kind, t) {
+            (TypeKind::Ref { inner, .. }, t) => self.unify(inner, t.referent(), params, found),
+            (_, Type::Ref { inner, .. }) => self.unify(declared, inner, params, found),
+            (TypeKind::Named { name, args }, t) if args.is_empty() => {
+                if params.iter().any(|g| g.name == *name && !g.is_const) {
+                    found
+                        .entry(name.clone())
+                        .or_insert_with(|| TypeArgument::Type(t.clone()));
+                }
+            }
+            (TypeKind::Named { name, args }, Type::Array(element, size)) if &**name == "Array" => {
+                let args = args.iter();
+                let given = [
+                    TypeArgument::Type((**element).clone()),
+                    TypeArgument::Number((*size).into()),
+                ];
+                for (declared, given) in args.zip(&given) {
+                    self.unify_argument(declared, given, params, found);
+                }
+            }
+            (TypeKind::Named { name, args }, Type::Struct(own)) => {
+                let origin = self.result.structs[own].origin.as_ref();
+                let given = origin.filter(|o| o.name == *name).map(|o| &o.args[..]);
+                for (declared, given) in args.iter().zip(given.unwrap_or_default()) {
+                    self.unify_argument(declared, given, params, found);
+                }
+            }
+            (TypeKind::Tuple(parts), t) => {
+                for (declared, t) in parts.iter().zip(self.parts_of(t).unwrap_or_default()) {
+                    self.unify(declared, &t, params, found);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn unify_argument(
+        &self,
+        declared: &TypeArg,
+        given: &TypeArgument,
+        params: &[Generic],
+        found: &mut Arguments,
+    ) {
+        match (declared, given) {
+            (TypeArg::Type(declared), TypeArgument::Type(t)) => {
+                self.unify(declared, t, params, found);
+            }
+            (TypeArg::Type(declared), TypeArgument::Number(_)) => {
+                if let TypeKind::Named { name, .. } = &declared.kind
+                    && params.iter().any(|g| g.name == *name && g.is_const)
+                {
+                    found.entry(name.clone()).or_insert_with(|| given.clone());
+                }
+            }
+            (TypeArg::Size(_), _) => {}
+        }
+    }
+
+    /// What each parameter stands for, or `None` with an error, unless one of the
+    /// `types` that they come from has one (S15).
+    fn settle(
+        &mut self,
+        name: &str,
+        params: &[Generic],
+        found: &Arguments,
+        types: &[Type],
+        span: Span,
+    ) -> Option<Vec<TypeArgument>> {
+        let missing: Vec<&Str> = (params.iter().map(|g| &g.name))
+            .filter(|name| !found.contains_key(*name))
+            .collect();
+        if missing.is_empty() {
+            return Some(params.iter().map(|g| found[&g.name].clone()).collect());
+        }
+        if !types.iter().any(Type::is_lenient) {
+            let hint = if self.generic.structs.contains_key(name) {
+                format!("give the type, as in 'let x: {name}<…> = …'")
+            } else {
+                format!("write it, as in '{name}::<…>', or give the type of the result")
+            };
+            let message = format!(
+                "nothing here says what {} of '{name}' stands for: {hint}",
+                quote_all(&missing)
+            );
+            self.error("S29", message, span);
+        }
+        None
+    }
+
+    // Functions.
+
+    /// The arguments written in `f::<…>(…)` and `Stack::<…>::new(…)`.
+    pub(super) fn path_call(
+        &mut self,
+        expr: &'a Expr,
+        callee: &'a Expr,
+        path: &'a Path,
+        args: &'a [Expr],
+    ) -> Type {
+        let Path {
+            owner,
+            name,
+            args: own_args,
+        } = path;
+        let full = match owner {
+            Some((owner, _)) => member_path(owner, name),
+            None => name.clone(),
+        };
+        let Some(&(item, f)) = self.generic.functions.get(&full) else {
+            let message = if self.result.signature(&full).is_some() {
+                format!("'{full}' does not take type arguments")
+            } else {
+                format!("unknown function '{full}'")
+            };
+            self.error("S29", message, callee.span);
+            self.check_all(args);
+            return Type::Error;
+        };
+        let params = self.parameters(f);
+        let (outer, own) = params.split_at(f.generics.outer);
+        let mut found = Arguments::new();
+        let lists = [
+            (outer, owner.as_ref().map_or(&[][..], |(_, args)| args)),
+            (own, own_args),
+        ];
+        for (params, given) in lists {
+            if given.is_empty() {
+                continue;
+            }
+            let Some(given) = self.type_arguments(&full, params, given, callee.span) else {
+                self.check_all(args);
+                return Type::Error;
+            };
+            found.extend(params.iter().map(|g| g.name.clone()).zip(given));
+        }
+        self.generic_call(expr, callee, (item, f), found, None, args)
+    }
+
+    /// The generic method `name` of an instance of a struct, with what that settles.
+    pub(super) fn generic_method(
+        &self,
+        owner: &str,
+        name: &str,
+    ) -> Option<((&'a Item, &'a Function), Arguments)> {
+        let origin = self.result.structs.get(owner)?.origin.as_ref()?;
+        let path = member_path(&origin.name, name);
+        let (item, f) = *self.generic.functions.get(&path)?;
+        let names = f.generics.params.iter().map(|g| g.name.clone());
+        let found = names.zip(origin.args.iter().cloned()).collect();
+        Some(((item, f), found))
+    }
+
+    /// Whether a type has a function `name`, called as a method or not.
+    pub(super) fn has_function(&self, owner: &str, name: &str) -> bool {
+        self.result
+            .functions
+            .contains_key(&member_path(owner, name))
+            || self.generic_method(owner, name).is_some()
+    }
+
+    /// A call of a generic function: the arguments `found` so far, and those that
+    /// the values it is called with and the type it is called for settle.
+    pub(super) fn generic_call(
+        &mut self,
+        expr: &'a Expr,
+        callee: &'a Expr,
+        (item, f): (&'a Item, &'a Function),
+        mut found: Arguments,
+        receiver: Option<&'a Expr>,
+        args: &'a [Expr],
+    ) -> Type {
+        let hint = self.hint.take();
+        let generics = self.parameters(f);
+        let params = &f.params[usize::from(receiver.is_some())..];
+        let optional = params.iter().filter(|p| p.default.is_some()).count();
+        self.check_counts(&f.name, params.len(), optional, args.len(), expr.span);
+        let mut borrows = Vec::new();
+        let mut types = Vec::new();
+        for (i, arg) in args.iter().enumerate() {
+            let declared = params.get(i).map(|p| &p.ty);
+            let expected = declared.and_then(|t| self.settled(&f.name, t, &generics, &found));
+            let t = self.argument_type(arg, expected, &mut borrows);
+            if let Some(declared) = declared {
+                self.unify(declared, &t, &generics, &mut found);
+            }
+            types.push(t);
+        }
+        if let (Some(returns), Some(hint)) = (&f.return_type, &hint) {
+            self.unify(returns, hint, &generics, &mut found);
+        }
+        if args.len() < params.len() - optional {
+            types.push(Type::Error); // already reported
+        }
+        let Some(settled) = self.settle(&f.name, &generics, &found, &types, expr.span) else {
+            return Type::Error;
+        };
+        let Some(sig) = self.function_instance(item, f, &generics, settled, expr.span) else {
+            return Type::Error;
+        };
+        let expected = &sig.params[usize::from(receiver.is_some())..];
+        for ((arg, t), (_, expected)) in args.iter().zip(&types).zip(expected) {
+            self.check_argument(arg, t, expected);
+        }
+        if let Some(receiver) = receiver {
+            self.receiver(receiver, &f.name, &sig.params[0].1, &mut borrows);
+        }
+        self.finish_call(expr, callee, &sig, (receiver, args), &borrows)
+    }
+
+    /// The function that `f` is for these arguments, new or not.
+    fn function_instance(
+        &mut self,
+        item: &'a Item,
+        f: &'a Function,
+        generics: &[Generic],
+        args: Vec<TypeArgument>,
+        span: Span,
+    ) -> Option<FunctionSig> {
+        let (outer, own) = args.split_at(f.generics.outer);
+        let own_name = instance_name(f.own_name(), own);
+        let owner = f.owner.as_ref().map(|owner| instance_name(owner, outer));
+        let name = match &owner {
+            Some(owner) => member_path(owner, &own_name),
+            None => own_name,
+        };
+        if let Some(sig) = self.result.functions.get(&name) {
+            return Some(sig.clone());
+        }
+        if self.is_too_large(&f.name, &name, span) {
+            return None;
+        }
+        if let Some(of) = f.owner.as_ref().filter(|_| !outer.is_empty()) {
+            // Its parameters may be the first to name the type.
+            let t = self.struct_instance(of, outer.to_vec(), span);
+            if t.is_lenient() {
+                return None;
+            }
+        }
+        let names = generics.iter().map(|g| g.name.clone());
+        let env = self.new_env(names.zip(args).collect(), generics, name.clone());
+        let (made, nodes) = instance(self.program, item, (name.clone(), owner), self.nodes);
+        self.nodes = nodes;
+        let made = self.program.instances.push(made);
+        let ItemKind::Function(own) = &made.kind else {
+            unreachable!("an instance of a function");
+        };
+        self.within(env.clone(), |checker| checker.signature(made, own));
+        self.queue.push_back((made, env));
+        let sig = &mut self.result.functions[&name];
+        sig.origin = Some(f.name.clone());
+        Some(sig.clone())
+    }
+
+    /// `impl Stack<T, N>` names each parameter of its type (S29).
+    pub(super) fn check_impl_generics(&mut self, name: &Str, list: &[Generic], span: Span) {
+        let declared = self
+            .generic
+            .structs
+            .get(name)
+            .map_or(&[][..], |(_, s)| &s.generics);
+        if declared.len() != list.len() {
+            let message = if declared.is_empty() {
+                format!("'{name}' has no type parameters")
+            } else {
+                let names: Vec<&str> = declared.iter().map(|g| &*g.name).collect();
+                format!(
+                    "'{name}' has type parameters: write 'impl {name}<{}>'",
+                    names.join(", ")
+                )
+            };
+            self.error("S29", message, span);
+        }
+        self.check_generics(list);
+    }
+
+    /// Whether a generic function is called on a value.
+    pub(super) fn takes_self(f: &Function) -> bool {
+        f.params.first().is_some_and(|p| &*p.name == SELF)
+    }
+
+    /// Gives the nodes of each generic function what is known of those of its first
+    /// instance, for tools: they are the same tree, so their ids run in parallel.
+    pub(super) fn show_first_instances(&mut self) {
+        let mut shown = IndexMap::new();
+        let mut made = self.program.instances.iter().peekable();
+        while let Some(item) = made.next() {
+            let end = made.peek().map_or(self.nodes, |next| next.id.0);
+            let ItemKind::Function(f) = &item.kind else {
+                unreachable!("an instance of a function");
+            };
+            let origin = self.result.declared_function(&f.name);
+            let origin = self.generic.functions[origin].0.id;
+            shown.entry(origin).or_insert(item.id.0..end);
+        }
+        for (origin, nodes) in shown {
+            self.result.copy_nodes(origin, nodes);
+        }
+    }
+}

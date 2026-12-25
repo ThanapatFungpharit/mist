@@ -32,6 +32,10 @@ use what the checker resolved: variables, functions, methods, structs, fields, e
 variants, constants, links and exposed and remote variables. When the text doesn't parse,
 they answer nothing rather than from an older version.
 
+A generic function or struct is one name, whatever it is used with (SEMANTICS.md
+S29), and is shown as it is declared. What stands in its body has the types of
+its first instance, and none if nothing calls it.
+
 ## L5. Completion and signatures
 
 Text being written seldom parses. The word at the cursor is replaced by a

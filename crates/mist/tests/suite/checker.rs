@@ -123,6 +123,17 @@ pub const VALID: &[&str] = &[
     // Without `#[world]`, its functions leave their names free (MINDUSTRY.md W10).
     "func ban(n: number) { print(n); } ban(3);",
     "#[world()] ban(@router); let mut s: StatusEffect = null; s = @status-wet; if s == @status-wet then { apply_status(@unit, s, 1); }",
+    // Generics (S29).
+    "func same<T>(x: T) -> T { x } let a: number = same(1); let b: str = same(\"a\"); let c = same::<bool>(true);",
+    "func pick() -> Item { null } func parts() -> (Item, number) { (null, 1) } let a = pick();",
+    "func pick<T>() -> T { null } let a: Item = pick();",
+    "struct S<T, const N> { items: Array<T, N> } let s: S<number, 2> = S { items: [1, 2] }; let t = S { items: [true] }; let u: S<bool, 1> = t;",
+    "struct S<T> { x: T } impl S<T> { func new(x: T) -> S<T> { S { x } } func with<U>(&self, y: U) -> (T, U) { (self.x, y) } } let p: (number, bool) = S::new(1).with(true); let s = S::<Item>::new(null);",
+    "struct A { x: number } impl A { func new() -> A { A { x: 1 } } } func make<T>() -> T { T::new() } let a: A = make(); let b = make::<A>();",
+    "const K = 2; func f<const N>(x: number) -> Array<number, N> { match x { N => [x; N], _ => [0; N] } } let a = f::<K>(1); let b: Array<number, 3> = f(2);",
+    "func f<T>(n: number, x: T) { if n > 0 then { g(n - 1, x); } } func g<T>(n: number, x: T) { f(n, x); } f(3, 1);",
+    "struct Node<T> { value: T, others: Array<Leaf<T>, 2> } struct Leaf<T> { value: T } let n: Node<number> = Node { value: 1, others: [Leaf { value: 2 }, Leaf { value: 3 }] };",
+    "func unused<T>(x: T) { nope(); }",
     // A function and a variable may share a name (S1).
     "func f() -> number { 1 } let f = f();",
 ];
@@ -986,6 +997,89 @@ const ERRORS: &[(&str, &str)] = &[
     (
         "#[world] apply_status(@unit, @rain, 1);",
         "expected a StatusEffect, found a Weather",
+    ),
+    // Generics (S29).
+    (
+        "func f<T>(x: T) -> number { x + 1 } f(1); f(true);",
+        "'+' needs numbers, found a bool (in 'f<bool>')",
+    ),
+    (
+        "func f<T>() {} f();",
+        "nothing here says what 'T' of 'f' stands for: write it, as in 'f::<…>'",
+    ),
+    (
+        "func f<T>(x: T) {} f(null);",
+        "nothing here says what 'T' of 'f' stands for",
+    ),
+    (
+        "struct S<T> { x: T } let s = S { x: null };",
+        "nothing here says what 'T' of 'S' stands for: give the type, as in 'let x: S<…> = …'",
+    ),
+    (
+        "struct S<T> { x: T } let s: S = 1;",
+        "'S<T>' takes 1 type argument(s), but 0 were given",
+    ),
+    (
+        "struct S<T> { x: T } impl S { }",
+        "'S' has type parameters: write 'impl S<T>'",
+    ),
+    (
+        "struct S { x: number } impl S<T> { }",
+        "'S' has no type parameters",
+    ),
+    (
+        "func f<T>(a: T, b: T) {} f(1, true);",
+        "expected a number, found a bool",
+    ),
+    (
+        "struct S<T> { x: S<T> } func f(s: &S<number>) {}",
+        "struct 'S<number>' contains itself",
+    ),
+    (
+        "func f<T>(x: &T) { f(&(1, copy(x))); } f(&1);",
+        "'f' is used with ever larger types",
+    ),
+    (
+        "func f<T, T>(x: T) {}",
+        "type parameter 'T' is declared twice",
+    ),
+    ("func f<number>() {}", "'number' is a built-in type"),
+    (
+        "func f<const N>() {} f::<number>();",
+        "'N' stands for a whole number or a constant",
+    ),
+    (
+        "func f<const N>() {} let n = 2; f::<n>();",
+        "'N' stands for a whole number or a constant",
+    ),
+    (
+        "func f<T>() {} f::<3>();",
+        "'T' is a type, not a number: found 3",
+    ),
+    (
+        "func f<T>(x: T) {} f::<number, bool>(1);",
+        "'f<T>' takes 1 type argument(s), but 2 were given",
+    ),
+    (
+        "func f(x: number) {} f::<number>(1);",
+        "'f' does not take type arguments",
+    ),
+    ("f::<number>(1);", "unknown function 'f'"),
+    (
+        "func f<T>(x: T) {} let g = f::<number>;",
+        "'f' is a function; functions can only be called",
+    ),
+    (
+        "func f<const N>(x: N) {} f::<1>(1);",
+        "'N' stands for a number, 1, not a type",
+    ),
+    (
+        "func f<T>(x: T) -> T { let y: T; y } f(1); f(true);",
+        "variable 'y' is used before it is assigned (in 'f<number>')",
+    ),
+    (
+        "func f<T>(x: T, y: number) {} f(1);",
+        "'f' takes 2 argument(s), but 1 were given",
     ),
 ];
 

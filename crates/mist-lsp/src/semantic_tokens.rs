@@ -137,9 +137,9 @@ impl Document {
                 )
             }
             Key::Function(name) => {
-                let functions = self.checked.as_ref().map(|c| &c.analysis.functions);
-                let sig = functions.and_then(|f| f.get(name));
-                let is_method = sig.is_some_and(names::is_method);
+                let checked = self.checked.as_ref();
+                let found = checked.and_then(|c| names::find(&c.program, &c.analysis, name));
+                let is_method = found.is_some_and(|(_, f)| names::is_method(f));
                 let kind = if is_method {
                     SemanticKind::Method
                 } else {

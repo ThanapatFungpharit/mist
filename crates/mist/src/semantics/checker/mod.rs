@@ -11,14 +11,20 @@ mod calls;
 mod constants;
 mod declarations;
 mod expressions;
+mod generics;
 mod patterns;
 mod places;
 mod statements;
 mod units;
 
-use indexmap::{IndexMap, IndexSet};
-use rustc_hash::FxHashMap;
+use std::collections::VecDeque;
+use std::rc::Rc;
 
+use indexmap::{IndexMap, IndexSet};
+use rustc_hash::{FxHashMap, FxHashSet};
+
+pub(super) use self::generics::shortened;
+use self::generics::{Env, Generics};
 use self::places::Place;
 use self::units::UnitCall;
 use super::analysis::{Analysis, Binding, BindingId, BindingKind};
@@ -41,8 +47,17 @@ pub fn check(program: &Program) -> Analysis {
         unit_calls: Vec::new(),
         unit_bodies: IndexMap::new(),
         hint: None,
+        env: Rc::default(),
+        generic: Generics::default(),
+        queue: VecDeque::new(),
+        nodes: program.nodes,
+        instances: 0,
+        is_endless: false,
+        is_collected: false,
+        reported: FxHashSet::default(),
     };
     checker.program();
+    checker.show_first_instances();
     let mut result = checker.result;
     let flow = check_flow(program, &result);
     result.errors.extend(flow);
@@ -68,6 +83,21 @@ struct Checker<'a> {
     hint: Option<Type>,
     /// Each checked body by its function's name, `""` for the entry point.
     unit_bodies: IndexMap<Str, Context>,
+    /// What the type parameters in scope stand for (S29).
+    env: Rc<Env>,
+    generic: Generics<'a>,
+    /// Instances whose bodies are still to be checked.
+    queue: VecDeque<(&'a Item, Rc<Env>)>,
+    /// The first id free for the nodes of another instance.
+    nodes: u32,
+    /// How many instances of functions and structs were made.
+    instances: usize,
+    /// Whether it was reported that there are too many.
+    is_endless: bool,
+    /// Whether every declaration is collected.
+    is_collected: bool,
+    /// What was reported in instances: each finds the same mistake again.
+    reported: FxHashSet<(Span, Rule)>,
 }
 
 /// The function a body belongs to.
@@ -105,6 +135,13 @@ struct Context {
 impl<'a> Checker<'a> {
     /// Reports an error against the rule the docs give at `rule`.
     fn error(&mut self, rule: Rule, message: impl Into<String>, span: Span) {
+        let mut message = message.into();
+        if let Some(instance) = &self.env.instance {
+            if !self.reported.insert((span, rule)) {
+                return;
+            }
+            message += &format!(" (in '{}')", shortened(instance));
+        }
         self.result
             .errors
             .push(Diagnostic::new(rule, message, span));
@@ -114,8 +151,9 @@ impl<'a> Checker<'a> {
         self.attributes();
         self.collect_declarations();
         for item in self.program.items() {
-            if let ItemKind::Function(f) = &item.kind {
-                self.function(item, f);
+            match &item.kind {
+                ItemKind::Function(f) if f.generics.params.is_empty() => self.function(item, f),
+                _ => {}
             }
         }
 
@@ -127,6 +165,7 @@ impl<'a> Checker<'a> {
             self.statement(stmt);
         }
         self.leave_body("".into());
+        self.check_instances();
 
         self.check_recursion();
         self.check_unit_binding();
@@ -151,7 +190,7 @@ impl<'a> Checker<'a> {
                 .is_some_and(|t| matches!(t.kind, TypeKind::Ref { .. })),
             ..Context::default()
         };
-        self.scopes = vec![self.globals.clone(), Scope::default()];
+        self.scopes = vec![self.outer_scope(), Scope::default()];
         for (p, (_, ty)) in f.params.iter().zip(params) {
             self.declare(
                 p.id,
@@ -322,9 +361,9 @@ impl<'a> Checker<'a> {
 /// The span of each function declared `inline`.
 fn inline_functions(program: &Program) -> FxHashMap<NodeId, Span> {
     program
-        .items()
-        .filter(|item| matches!(&item.kind, ItemKind::Function(f) if f.inline))
-        .map(|item| (item.id, item.span))
+        .functions()
+        .filter(|(_, f)| f.inline)
+        .map(|(item, _)| (item.id, item.span))
         .collect()
 }
 

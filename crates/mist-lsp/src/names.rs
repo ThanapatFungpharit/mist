@@ -4,7 +4,8 @@ use mist::semantics::analysis::{BUILTIN_FUNCTIONS, COPY, Default, FunctionSig, N
 use mist::semantics::catalog::{self, BUILTIN_ENUMS, BUILTIN_STRUCTS, Operation};
 use mist::semantics::constants::Constant;
 use mist::semantics::{Analysis, Type};
-use mist::syntax::ast::{Function, Item, ItemKind, NodeId, Program, SELF};
+use mist::syntax::ast::{Function, Item, ItemKind, NodeId, Param, Program, SELF, TypeKind};
+use mist::syntax::printer;
 use mist::syntax::tokens::Str;
 
 use crate::descriptions;
@@ -60,6 +61,48 @@ pub fn operation_doc(op: &Operation) -> &'static str {
 
 /// The parameter that stands for any number of further ones.
 pub const MORE: &str = "...";
+
+/// The declaration of a function of the program: of a generic one as it is
+/// written, as its types depend on the call.
+pub fn declaration(analysis: &Analysis, f: &Function) -> Option<Declaration> {
+    if f.generics.params.is_empty() {
+        return Some(function(analysis.functions.get(&f.name)?, Some(f)));
+    }
+    let written = |p: &Param| {
+        let is_mutable = matches!(p.ty.kind, TypeKind::Ref { mutable: true, .. });
+        match &p.ty.kind {
+            TypeKind::Ref { .. } if &*p.name == SELF && is_mutable => format!("&mut {SELF}"),
+            TypeKind::Ref { .. } if &*p.name == SELF => format!("&{SELF}"),
+            _ if &*p.name == SELF => SELF.to_owned(),
+            _ => {
+                let default = p.default.as_ref();
+                let default = default.map(|e| format!(" = {}", printer::expr(e)));
+                let default = default.unwrap_or_default();
+                format!("{}: {}{default}", p.name, printer::type_text(&p.ty))
+            }
+        }
+    };
+    let parameters: Vec<String> = f.params.iter().map(written).collect();
+    let returns = f.return_type.as_ref().map(printer::type_text);
+    let name = match &f.owner {
+        Some(owner) => {
+            let outer = printer::generics(&f.generics.params[..f.generics.outer]);
+            format!("{owner}{outer}::{}", f.own_name())
+        }
+        None => f.name.to_string(),
+    };
+    Some(Declaration {
+        label: format!(
+            "{}{}func {name}{}({}){}",
+            if f.public { "public " } else { "" },
+            if f.inline { "inline " } else { "" },
+            printer::generics(f.generics.own()),
+            parameters.join(", "),
+            returns.map(|t| format!(" -> {t}")).unwrap_or_default()
+        ),
+        parameters,
+    })
+}
 
 /// A function's declaration, given its node if the program declares it.
 pub fn function(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
@@ -127,47 +170,46 @@ fn value(default: &Default) -> String {
 }
 
 /// Whether a function is called on a value, `v.f()` (SEMANTICS.md S26).
-pub fn is_method(sig: &FunctionSig) -> bool {
-    (sig.params.first()).is_some_and(|(name, _)| &**name == SELF)
+pub fn is_method(f: &Function) -> bool {
+    f.params.first().is_some_and(|p| &*p.name == SELF)
 }
 
 /// A method as it is called: its declaration without `self` among the
 /// parameters to write.
-pub fn method(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
-    let mut declaration = function(sig, node);
+pub fn method(mut declaration: Declaration) -> Declaration {
     declaration.parameters.remove(0);
     declaration
 }
 
-/// The functions of a type that the program declares: their names there, and
-/// their declarations.
-pub fn functions_of<'a>(
+/// The functions that the program declares, but for those whose name is taken.
+pub fn functions<'a>(
     program: &'a Program,
     analysis: &'a Analysis,
-    owner: &'a str,
-) -> impl Iterator<Item = (&'a FunctionSig, &'a Item, &'a Function)> {
-    let functions = analysis.functions.values();
-    let declared = functions.filter_map(move |sig| {
-        let (item, f) = function_of(program, sig)?;
-        Some((sig, item, f))
+) -> impl Iterator<Item = (&'a Item, &'a Function)> {
+    let functions = program.items().filter_map(|item| match &item.kind {
+        ItemKind::Function(f) => Some((item, f)),
+        _ => None,
     });
-    declared.filter(move |(_, _, f)| f.owner.as_deref() == Some(owner))
+    functions.filter(|(item, f)| {
+        let sig = analysis.functions.get(&f.name);
+        !f.generics.params.is_empty() || sig.is_some_and(|sig| sig.node == Some(item.id))
+    })
+}
+
+/// The function `path`, or the generic one that it is an instance of.
+pub fn find<'a>(
+    program: &'a Program,
+    analysis: &'a Analysis,
+    path: &str,
+) -> Option<(&'a Item, &'a Function)> {
+    let path = &path.into();
+    let declared = analysis.declared_function(path);
+    functions(program, analysis).find(|(_, f)| f.name == *declared)
 }
 
 /// The declaration a table refers to.
 pub fn item(program: &Program, node: Option<NodeId>) -> Option<&Item> {
     program.items().find(|item| Some(item.id) == node)
-}
-
-pub fn function_of<'a>(
-    program: &'a Program,
-    sig: &FunctionSig,
-) -> Option<(&'a Item, &'a Function)> {
-    let found = item(program, sig.node)?;
-    match &found.kind {
-        ItemKind::Function(f) => Some((found, f)),
-        _ => None,
-    }
 }
 
 /// `a: T, b: U`.

@@ -154,21 +154,23 @@ print(1);
 ### 4.1 Functions
 
 ```ebnf
-function = [ "public" ] [ "inline" ] "func" IDENT
+function = [ "public" ] [ "inline" ] "func" IDENT [ generics ]
            "(" [ param { "," param } [ "," ] ] ")"
            [ "->" type ] block ;
 param    = IDENT ":" type [ "=" expr ] ;
+generics = "<" generic { "," generic } [ "," ] ">" ;
+generic  = [ "const" ] IDENT ;
 ```
 
 - **Decision D7: modifier order.** It is fixed: `public inline func`.
 - A function without `-> T` returns the unit type `()`. Its final expression, if any, must have type `()` (DOCS §4.2, §4.5).
-- Functions are not generic in v1 (DOCS §11.2).
+- `<T, const N>` after the name leaves types and numbers open (D27, §4.4).
 - **Decision D25: defaults.** `b: number = 1` gives a parameter the value it has in a call that leaves it out. What the value may be is up to SEMANTICS.md S27.
 
 ### 4.2 Structs and enums
 
 ```ebnf
-struct_decl = [ "public" ] "struct" IDENT "{" [ field   { "," field   } [ "," ] ] "}" ;
+struct_decl = [ "public" ] "struct" IDENT [ generics ] "{" [ field   { "," field   } [ "," ] ] "}" ;
 enum_decl   = [ "public" ] "enum"   IDENT "{" [ variant { "," variant } [ "," ] ] "}" ;
 field   = IDENT ":" type ;
 variant = IDENT [ "=" [ "-" ] NUMBER ] ;
@@ -181,8 +183,8 @@ variant = IDENT [ "=" [ "-" ] NUMBER ] ;
 **Decision D24: `impl` blocks.** The functions of a struct or an enum are declared in an `impl` block with its name (SEMANTICS.md S26):
 
 ```ebnf
-impl_block = "impl" IDENT "{" { method } "}" ;
-method     = [ "public" ] [ "inline" ] "func" IDENT
+impl_block = "impl" IDENT [ "<" IDENT { "," IDENT } [ "," ] ">" ] "{" { method } "}" ;
+method     = [ "public" ] [ "inline" ] "func" IDENT [ generics ]
              "(" [ receiver [ "," ] | [ receiver "," ] param { "," param } [ "," ] ] ")"
              [ "->" type ] block ;
 receiver   = [ "&" [ "mut" ] ] "self" ;
@@ -221,6 +223,36 @@ Examples: `number`, `&mut number`, `Array<number, 4>`, `Position`, `()`. The `<`
 A length in a type is a number or the name of a constant: `Array<number, SIZE>`. One that takes a calculation gets a constant of its own.
 
 When the parser expects the `>` that closes type arguments and finds the token `>>`, `>=` or `>>=`, it takes the first `>` from it and leaves the rest (`>`, `=` or `>=`). So `Array<Array<number, 2>>` and `let v: Array<number, 4>= x;` parse, even though the lexer produces a single token (§1.5).
+
+### 4.4 Type parameters
+
+**Decision D27: generics.** A function or a struct may leave types open, `<T>`, and whole numbers, `<const N>`. What a call or a type says they stand for goes in the same place, `Stack<number, 8>`. In an expression, where `<` compares, it takes a `::` first: `largest::<number>(1, 2)`, `Stack::<number, 8>::new()`. That is needed only where nothing else says it (SEMANTICS.md S29):
+
+```ebnf
+path = IDENT "::" type_args
+     | IDENT "::" type_args "::" IDENT [ "::" type_args ]
+     | IDENT "::" IDENT "::" type_args ;
+type_args = "<" type_arg { "," type_arg } [ "," ] ">" ;
+```
+
+```mist
+struct Stack<T, const N> { items: Array<T, N>, len: number }
+
+impl Stack<T, N> {
+    func push(&mut self, item: T) {
+        self.items[self.len] = item;
+        self.len += 1;
+    }
+}
+
+func largest<T, const N>(items: &Array<T, N>, first: T) -> T { first }
+
+let mut s: Stack<number, 2> = Stack { items: [0, 0], len: 0 };
+s.push(5);
+print(largest(&s.items, 1), largest::<number, 2>(&s.items, 1));
+```
+
+An `impl` block names what its type leaves open, in the same order and without `const`. The names are the block's own. An enum can't be generic, as its variants hold no values. A path is only ever called: there are no function values.
 
 ---
 
@@ -556,6 +588,7 @@ for i in 0..4 do {
 | D24 | `impl` blocks            | `impl P { func f(&self) { … } }`: `self` first and without a type, called as `p.f()`; without `self`, as `P::f()` |
 | D25 | Defaults of parameters   | `b: number = 1`: a constant or `null`, for the last parameters |
 | D26 | Tuples                   | `(a, b)`, `(A, B)`, `t.0` and `let (a, _) = t;`; at least two parts |
+| D27 | Generics                 | `func f<T, const N>(…)`, `struct S<T>`, `impl S<T>`; `f::<number>(…)` where nothing else says it |
 
 Settled by the language owner:
 

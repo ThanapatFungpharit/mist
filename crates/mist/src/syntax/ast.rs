@@ -4,7 +4,10 @@
 //! other node of the program has: what the checker finds out about a node is
 //! kept under it.
 
-use super::tokens::Str;
+use std::ops::Range;
+use std::sync::OnceLock;
+
+use super::tokens::{Str, Token};
 use crate::numbers::Number;
 use crate::source::Span;
 
@@ -136,6 +139,9 @@ pub enum ExprKind {
         enumeration: Str,
         variant: Str,
     },
+    /// `largest::<number>` or `Stack::<number, 8>::new`: a function to call, with
+    /// its type arguments (GRAMMAR.md D27).
+    Path(Path),
     /// `Position { x: 1, y: 2 }`.
     Struct {
         name: Str,
@@ -191,6 +197,15 @@ pub enum ExprKind {
         scrutinee: Box<Expr>,
         arms: Vec<MatchArm>,
     },
+}
+
+/// A function's name with type arguments, its own or its type's (GRAMMAR.md D27).
+#[derive(Debug)]
+pub struct Path {
+    /// The type whose function it is, and its arguments.
+    pub owner: Option<(Str, Vec<TypeArg>)>,
+    pub name: Str,
+    pub args: Vec<TypeArg>,
 }
 
 /// The name of a loop, as in `outer: while …` and `break outer;` (GRAMMAR.md
@@ -463,6 +478,7 @@ pub struct Function {
     pub name: Str,
     /// The type whose `impl` block it is in.
     pub owner: Option<Str>,
+    pub generics: Generics,
     pub params: Vec<Param>,
     /// `None` when no `-> T` is written: the function returns `()`.
     pub return_type: Option<TypeExpr>,
@@ -481,6 +497,35 @@ impl Function {
     }
 }
 
+/// `T` or `const N` between a declaration's `<` and `>` (GRAMMAR.md D27).
+#[derive(Clone, Debug)]
+pub struct Generic {
+    pub id: NodeId,
+    pub name: Str,
+    pub span: Span,
+    /// Whether it stands for a number. In an `impl` block's list, which only
+    /// names them, the type's declaration says so.
+    pub is_const: bool,
+}
+
+/// What a function leaves open: nothing, for most.
+#[derive(Clone, Debug, Default)]
+pub struct Generics {
+    /// Those of its `impl` block, then its own.
+    pub params: Vec<Generic>,
+    /// How many are its `impl` block's.
+    pub outer: usize,
+    /// Its tokens, from `func` on, which each instance is parsed from again.
+    pub tokens: Range<usize>,
+}
+
+impl Generics {
+    /// Those written after its name.
+    pub fn own(&self) -> &[Generic] {
+        &self.params[self.outer..]
+    }
+}
+
 /// The path of a function of an `impl` block.
 pub fn member_path(owner: &str, name: &str) -> Str {
     format!("{owner}::{name}").into()
@@ -495,6 +540,8 @@ pub const SELF: &str = "self";
 pub struct Impl {
     pub name: Str,
     pub name_span: Span,
+    /// Its names for what its type leaves open.
+    pub generics: Vec<Generic>,
     /// Each a [`Function`].
     pub functions: Vec<Item>,
 }
@@ -520,6 +567,7 @@ pub struct StructField {
 #[derive(Debug)]
 pub struct Struct {
     pub name: Str,
+    pub generics: Vec<Generic>,
     pub fields: Vec<StructField>,
     pub public: bool,
 }
@@ -596,6 +644,39 @@ pub enum TopLevel {
     Stmt(Stmt),
 }
 
+/// The functions that calls of generic ones made, each an [`Item`]: a list that
+/// only grows, so that what is in it can be borrowed meanwhile.
+#[derive(Debug, Default)]
+pub struct Instances(OnceLock<Box<Instance>>);
+
+#[derive(Debug)]
+struct Instance {
+    item: Item,
+    rest: Instances,
+}
+
+impl Instances {
+    /// Adds a function at the end.
+    pub fn push(&self, item: Item) -> &Item {
+        let mut end = self;
+        while let Some(instance) = end.0.get() {
+            end = &instance.rest;
+        }
+        let instance = end.0.get_or_init(|| {
+            Box::new(Instance {
+                item,
+                rest: Instances::default(),
+            })
+        });
+        &instance.item
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Item> {
+        std::iter::successors(self.0.get(), |instance| instance.rest.0.get())
+            .map(|instance| &instance.item)
+    }
+}
+
 #[derive(Debug)]
 pub struct Program {
     pub span: Span,
@@ -605,6 +686,10 @@ pub struct Program {
     pub attributes: Vec<Attribute>,
     /// How many ids its nodes have: they are below this.
     pub nodes: u32,
+    /// The tokens it was parsed from, for the instances of generic functions.
+    pub tokens: Vec<Token>,
+    /// What the checker makes of generic functions (SEMANTICS.md S29).
+    pub instances: Instances,
 }
 
 impl Program {
@@ -620,6 +705,16 @@ impl Program {
                 _ => &[],
             };
             std::iter::once(item).chain(inner)
+        })
+    }
+
+    /// The functions that run: those declared, but for generic ones, whose
+    /// instances come last.
+    pub fn functions(&self) -> impl Iterator<Item = (&Item, &Function)> {
+        let all = self.items().chain(self.instances.iter());
+        all.filter_map(|item| match &item.kind {
+            ItemKind::Function(f) if f.generics.params.is_empty() => Some((item, f)),
+            _ => None,
         })
     }
 

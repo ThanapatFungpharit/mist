@@ -7,13 +7,14 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::analysis::{Analysis, BindingId, BindingKind, Resolved};
+use super::checker::shortened;
 use super::types::Type;
 use crate::bits::BitSet;
 use crate::source::{Diagnostic, Rule, Span};
 use crate::syntax::ast::{
-    AssignOp, BinaryOp, Block, Expr, ExprKind, Function, ItemKind, NodeId, Program, Stmt, StmtKind,
-    UnaryOp,
+    AssignOp, BinaryOp, Block, Expr, ExprKind, Function, NodeId, Program, Stmt, StmtKind, UnaryOp,
 };
+use crate::syntax::tokens::Str;
 
 /// Check definite assignment and moves (S10, S12) on a typed program.
 pub fn check_flow(program: &Program, analysis: &Analysis) -> Vec<Diagnostic> {
@@ -26,12 +27,14 @@ pub fn check_flow(program: &Program, analysis: &Analysis) -> Vec<Diagnostic> {
         declared: BitSet::new(),
         move_sites: FxHashMap::default(),
         reported_loop_moves: FxHashSet::default(),
+        instance: None,
+        reported: FxHashSet::default(),
     };
-    for item in program.items() {
-        if let ItemKind::Function(f) = &item.kind {
-            flow.body(f);
-        }
+    for (_, f) in program.functions() {
+        flow.instance = (analysis.declared_function(&f.name) != &f.name).then(|| f.name.clone());
+        flow.body(f);
     }
+    flow.instance = None;
     flow.reset();
     for stmt in program.statements() {
         flow.stmt(stmt);
@@ -84,10 +87,21 @@ struct Flow<'a> {
     /// Where each binding was last moved.
     move_sites: FxHashMap<BindingId, Span>,
     reported_loop_moves: FxHashSet<Span>,
+    /// The instance of a generic function that is checked (S29).
+    instance: Option<Str>,
+    /// What was reported in instances: each finds the same mistake again.
+    reported: FxHashSet<(Span, Rule)>,
 }
 
 impl Flow<'_> {
     fn error(&mut self, rule: Rule, message: impl Into<String>, span: Span) {
+        let mut message = message.into();
+        if let Some(instance) = &self.instance {
+            if !self.reported.insert((span, rule)) {
+                return;
+            }
+            message += &format!(" (in '{}')", shortened(instance));
+        }
         self.errors.push(Diagnostic::new(rule, message, span));
     }
 
@@ -308,7 +322,8 @@ impl Flow<'_> {
             | ExprKind::Null
             | ExprKind::Unit
             | ExprKind::Constant(_)
-            | ExprKind::Variant { .. } => {}
+            | ExprKind::Variant { .. }
+            | ExprKind::Path(_) => {}
             ExprKind::Struct { fields, .. } => {
                 for f in fields {
                     self.expr(&f.value, true);

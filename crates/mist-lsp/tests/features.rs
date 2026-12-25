@@ -316,6 +316,83 @@ fn names_on_a_line(code: &str) -> String {
     words.join(" ").replace("( ", "(").replace(" )", ")")
 }
 
+// Generics (SEMANTICS.md S29).
+
+const GENERIC: &str = "\
+// Things in order.
+struct Stack<T, const N> { items: Array<T, N>, len: number }
+impl Stack<T, N> {
+    // Adds one.
+    func push(&mut self, item: T) { self.items[self.len % N] = item; self.len += 1; }
+}
+// The first.
+func first<T>(a: T, b: T) -> T { let c = a; c }
+let mut s: Stack<number, 4> = Stack { items: [0; 4], len: 0 };
+s.push(first(1, 2));
+let t: Stack<bool, 1> = Stack { items: [true], len: 1 };
+print(first::<bool>(true, t.items[0]));
+";
+
+/// Where the `|` in `text` is, in the source above.
+fn in_generic(text: &str) -> usize {
+    at(GENERIC, &text.replace('|', "")) + at(text, "|")
+}
+
+#[test]
+fn generic_declarations_are_described_as_written() {
+    let document = Document::new(GENERIC);
+    let shown = |text: &str| {
+        let found = document.hover(in_generic(text));
+        let found = found.unwrap_or_else(|| panic!("nothing on {text:?}"));
+        (
+            found
+                .code
+                .replace("(\n    ", "(")
+                .replace(",\n    ", ", ")
+                .replace("\n)", ")"),
+            found.doc,
+        )
+    };
+    let first = "func first<T>(a: T, b: T) -> T";
+    assert_eq!(shown("|first(1"), (first.into(), "The first.".into()));
+    assert_eq!(shown("|first::<"), (first.into(), "The first.".into()));
+    let push = "func Stack<T, N>::push(&mut self, item: T)";
+    assert_eq!(shown("s.|push"), (push.into(), "Adds one.".into()));
+    let (code, doc) = shown(": |Stack<number");
+    let stack = "struct Stack<T, const N> { items: Array<T, N>, len: number }";
+    assert_eq!(code.split_whitespace().collect::<Vec<_>>().join(" "), stack);
+    assert_eq!(doc, "Things in order.");
+    assert_eq!(shown("a: |T").0, "(type parameter) T");
+    // What a body is about comes from the first call.
+    assert_eq!(shown("let |c").0, "let c: number");
+    assert_eq!(shown("|t.items").0, "let t: Stack<bool, 1>");
+}
+
+#[test]
+fn generic_names_are_told_apart() {
+    let document = Document::new(GENERIC);
+    let uses = |text: &str| document.references(in_generic(text), true).len();
+    assert_eq!(uses("|first<T>"), 3);
+    assert_eq!(uses("struct |Stack"), 6);
+    assert_eq!(uses("func |push"), 2);
+    assert_eq!(uses("{ |items: Array"), 5);
+    assert_eq!(uses("func first<|T>"), 4);
+    // An `impl` block names them anew.
+    assert_eq!(uses("impl Stack<|T"), 2);
+    assert_eq!(uses("impl Stack<T, |N"), 2);
+    assert_eq!(uses("struct Stack<T, const |N"), 2);
+}
+
+#[test]
+fn generic_functions_complete() {
+    let found = labels(&format!("{GENERIC}|"));
+    assert!(found.contains(&"first".to_owned()), "{found:?}");
+    assert!(found.contains(&"Stack".to_owned()), "{found:?}");
+    assert!(!found.iter().any(|name| name.contains('<')), "{found:?}");
+    let methods = labels(&format!("{GENERIC}s.|"));
+    assert_eq!(methods, ["items", "len", "push"]);
+}
+
 #[test]
 fn methods_in_the_outline() {
     let outline = Document::new(METHODS).outline();

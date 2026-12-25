@@ -362,6 +362,26 @@ const STATEMENTS: &[(&str, &str)] = &[
     ),
     ("t.0.1 = t.10.x;", "(= (. (. t 0) 1) (. (. t 10) x))"),
     ("f((1, 2,), (3));", "(expr (call f (tuple 1 2) 3))"),
+    // Type parameters (D27).
+    (
+        "func f<T, const N>(x: Array<T, N>) -> T { x[0] }",
+        "(func f<T, const N> ((x Array<T, N>)) T (block (tail (index x 0))))",
+    ),
+    ("struct S<T,> { x: T }", "(struct S<T> (x T))"),
+    (
+        "impl S<T, N> { func f<U>(&self, x: U) {} }",
+        "(impl S<T, N> (func f<U> ((self &S<T, N>) (x U)) () (block)))",
+    ),
+    ("f::<number, 3>(1);", "(expr (call f<number, 3> 1))"),
+    (
+        "S::<Array<number, 2>>::new();",
+        "(expr (call S<Array<number, 2>>::new))",
+    ),
+    (
+        "S::<number>::of::<bool>(1);",
+        "(expr (call S<number>::of<bool> 1))",
+    ),
+    ("S::of::<bool>(1);", "(expr (call S::of<bool> 1))"),
     // `self` is a name everywhere else.
     ("let self = 1;", "(let self = 1)"),
 ];
@@ -423,6 +443,16 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("t.01;", "expected the number of a part"),
     ("t.0x1;", "expected the number of a part"),
     ("t.1e3;", "expected the number of a part"),
+    ("func f<>() {}", "expected a type parameter, found '>'"),
+    (
+        "func f<1>() {}",
+        "expected an identifier for a type parameter",
+    ),
+    ("enum E<T> { A }", "an enum has no type parameters"),
+    (
+        "struct S<const N> {} impl S<const N> {}",
+        "'const' is written where the type is declared",
+    ),
     ("impl { }", "expected an identifier for the type"),
     ("impl P;", "expected '{' to open the 'impl' block"),
     (
