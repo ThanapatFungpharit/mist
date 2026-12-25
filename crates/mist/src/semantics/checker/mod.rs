@@ -8,6 +8,7 @@
 //! the tables produced here ([`super::flow`]).
 
 mod calls;
+mod closures;
 mod constants;
 mod declarations;
 mod expressions;
@@ -27,12 +28,12 @@ pub(super) use self::generics::shortened;
 use self::generics::{Env, Generics};
 use self::places::Place;
 use self::units::UnitCall;
-use super::analysis::{Analysis, Binding, BindingId, BindingKind};
+use super::analysis::{Analysis, Binding, BindingId, BindingKind, Captures};
 use super::flow::check_flow;
 use super::types::Type;
 use crate::graph::components;
 use crate::source::{Diagnostic, Rule, Span};
-use crate::syntax::ast::{Expr, Function, Item, ItemKind, NodeId, Program, TypeKind};
+use crate::syntax::ast::{Expr, ExprKind, Function, Item, ItemKind, NodeId, Program, TypeKind};
 use crate::syntax::tokens::Str;
 
 /// Check a parsed program. Errors are collected in [`Analysis::errors`].
@@ -56,6 +57,7 @@ pub fn check(program: &Program) -> Analysis {
         is_endless: false,
         is_collected: false,
         reported: FxHashSet::default(),
+        owners: FxHashMap::default(),
     };
     checker.program();
     checker.show_first_instances();
@@ -101,6 +103,8 @@ struct Checker<'a> {
     is_collected: bool,
     /// What was reported in instances: each finds the same mistake again.
     reported: FxHashSet<(Span, Rule)>,
+    /// The body that declares each variable, `""` for the entry point.
+    owners: FxHashMap<BindingId, Str>,
 }
 
 /// The function a body belongs to.
@@ -133,6 +137,10 @@ struct Context {
     /// How many method calls the current expression is a receiver or an argument
     /// of, in the chains around it (GRAMMAR.md D16).
     method_depth: usize,
+    /// The variables of bodies further out that a closure uses (S32).
+    captures: Captures,
+    /// Whether it is a closure whose result follows from its body.
+    has_open_result: bool,
 }
 
 impl<'a> Checker<'a> {
@@ -183,6 +191,7 @@ impl<'a> Checker<'a> {
         self.check_instances();
 
         self.check_recursion();
+        self.pass_captures();
         self.check_unit_binding();
     }
 
@@ -294,6 +303,8 @@ impl<'a> Checker<'a> {
         let name = binding.name.clone();
         let id = self.bind(binding);
         self.result.declared.insert(node, id);
+        let owner = self.ctx.function.as_ref().map(|f| f.name.clone());
+        self.owners.insert(id, owner.unwrap_or_default());
         self.scopes
             .last_mut()
             .expect("a body has scopes")
@@ -366,9 +377,14 @@ impl<'a> Checker<'a> {
         result
     }
 
+    /// Checks the arguments of a call that has an error already (S15).
     fn check_all(&mut self, exprs: &'a [Expr]) {
         for e in exprs {
-            self.expr(e);
+            if let ExprKind::Closure(c) = &e.kind {
+                self.closure(e, c, None);
+            } else {
+                self.expr(e);
+            }
         }
     }
 }
@@ -391,6 +407,9 @@ fn quote_all<S: AsRef<str>>(names: &[S]) -> String {
 /// `a number`, `an Item`, `'()'`.
 fn a(t: &Type) -> String {
     let text = t.to_string();
+    if matches!(t, Type::Closure(_)) {
+        return "a function".to_owned();
+    }
     if matches!(t, Type::Unit | Type::Never) {
         return format!("'{text}'");
     }

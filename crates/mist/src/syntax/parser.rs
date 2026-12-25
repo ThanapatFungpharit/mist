@@ -11,11 +11,11 @@
 use indexmap::IndexMap;
 
 use super::ast::{
-    AssignOp, Attribute, AttributeArg, BinaryOp, Bind, Block, Const, Enum, Expose, Expr, ExprKind,
-    FieldInit, For, Function, Generic, Generics, If, Impl, Import, Instances, Item, ItemKind,
-    Label, Let, Link, LoopIndex, MatchArm, Names, NodeId, Param, Part, Parts, Path, Pattern,
-    PatternKind, Program, Remote, SELF, Stmt, StmtKind, Struct, StructField, TopLevel, TypeArg,
-    TypeExpr, TypeKind, UnaryOp, Variant, member_path,
+    AssignOp, Attribute, AttributeArg, BinaryOp, Bind, Block, Closure, Const, Enum, Expose, Expr,
+    ExprKind, FieldInit, For, Function, Generic, Generics, If, Impl, Import, Instances, Item,
+    ItemKind, Label, Let, Link, LoopIndex, MatchArm, Names, NodeId, Param, Part, Parts, Path,
+    Pattern, PatternKind, Program, Remote, SELF, Stmt, StmtKind, Struct, StructField, TopLevel,
+    TypeArg, TypeExpr, TypeKind, UnaryOp, Variant, member_path,
 };
 use super::lexer::{tokenize, tokenize_file};
 use super::tokens::TokenKind as K;
@@ -867,6 +867,19 @@ impl Parser {
         if params.is_empty() || self.eat(K::Comma) {
             params.extend(self.comma_list(K::RParen, Self::param)?);
         }
+        // Each function given is a type parameter of its own (SEMANTICS.md S32).
+        let written = generics.len();
+        for p in &params {
+            if let TypeKind::Function { name, .. } = &p.ty.kind {
+                generics.push(Generic {
+                    id: p.id,
+                    name: name.clone(),
+                    span: p.span,
+                    is_const: false,
+                });
+            }
+        }
+        let hidden = generics.len() - written;
         self.expect(K::RParen, "to close the parameter list")?;
         let return_type = if self.eat(K::Arrow) {
             Some(self.ty()?)
@@ -880,6 +893,7 @@ impl Parser {
             generics: Generics {
                 params: generics,
                 outer: outer.len(),
+                hidden,
                 tokens: self.base + start..self.base + self.pos,
             },
             params,
@@ -934,7 +948,16 @@ impl Parser {
         let id = self.id();
         let name = self.ident("for the parameter name")?;
         self.expect(K::Colon, "after the parameter name")?;
-        let ty = self.ty()?;
+        let ty = if self.at(K::Func) {
+            self.function_type(&name.text)
+                .map_err(|e| e.within("D29"))?
+        } else {
+            self.ty()?
+        };
+        if self.at(K::Eq) && matches!(ty.kind, TypeKind::Function { .. }) {
+            let message = "a parameter that is a function has no default";
+            return Err(self.error(message).about("D29"));
+        }
         let default = if self.eat(K::Eq) {
             Some(self.expr().map_err(|e| e.within("D25"))?)
         } else {
@@ -946,6 +969,68 @@ impl Parser {
             name: name.text,
             ty,
             default,
+        })
+    }
+
+    /// `func(A, B) -> C`, the type of the parameter `name`.
+    fn function_type(&mut self, name: &str) -> Parsed<TypeExpr> {
+        let start = self.expect(K::Func, "")?.span;
+        self.expect(K::LParen, "to open the parameter types")?;
+        let params = self.comma_list(K::RParen, Self::ty)?;
+        self.expect(K::RParen, "to close the parameter types")?;
+        let result = if self.eat(K::Arrow) {
+            Some(Box::new(self.ty()?))
+        } else {
+            None
+        };
+        Ok(TypeExpr {
+            span: self.span(start),
+            kind: TypeKind::Function {
+                name: format!("func {name}").into(),
+                params,
+                result,
+            },
+        })
+    }
+
+    /// `|x, y: number| body` or `|x| -> number { … }`.
+    fn closure(&mut self) -> Parsed<Expr> {
+        let start = self.expect(K::Pipe, "")?.span;
+        let params = self.comma_list(K::Pipe, Self::closure_param)?;
+        self.expect(K::Pipe, "to close the closure's parameters")?;
+        let (result, body) = if self.eat(K::Arrow) {
+            let result = self.ty()?;
+            (Some(result), self.block(false).map(Self::block_expr)?)
+        } else {
+            (None, self.bracketed(Self::expr)?)
+        };
+        let span = self.span(start);
+        let body = Box::new(body);
+        let closure = Closure {
+            params,
+            result,
+            body,
+        };
+        Ok(self.node(span, ExprKind::Closure(closure)))
+    }
+
+    fn closure_param(&mut self) -> Parsed<Param> {
+        let id = self.id();
+        let name = self.ident("for the parameter name")?;
+        let ty = if self.eat(K::Colon) {
+            self.ty()?
+        } else {
+            TypeExpr {
+                span: name.span,
+                kind: TypeKind::Inferred,
+            }
+        };
+        Ok(Param {
+            id,
+            span: self.span(name.span),
+            name: name.text,
+            ty,
+            default: None,
         })
     }
 
@@ -1065,6 +1150,10 @@ impl Parser {
             } else {
                 TypeKind::Tuple(parts)
             }
+        } else if self.at(K::Func) {
+            let message = "a function type can only be the type of a parameter, as in 'func \
+                           apply(f: func(number) -> number)'";
+            return Err(self.error(message).about("D29"));
         } else {
             let name = self.ident("for a type")?;
             let name = self.type_name(&name)?;
@@ -1560,6 +1649,7 @@ impl Parser {
                     Ok(p.node(span, ExprKind::Tuple(parts)))
                 })
             }
+            K::Pipe => self.nested(Self::closure).map_err(|e| e.within("D29")),
             K::LBracket => self.array().map_err(|e| e.within("D15")),
             K::LBrace => self.block(false).map(Self::block_expr),
             K::Unsafe => {

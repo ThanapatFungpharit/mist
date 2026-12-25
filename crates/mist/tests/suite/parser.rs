@@ -180,7 +180,7 @@ const EXPRESSION_ERRORS: &[(&str, &str)] = &[
     ("a && b", "Mist has no '&&': use 'and'"),
     ("a < 1 || !b", "Mist has no '||': use 'or'"),
     ("a and b&&c", "Mist has no '&&': use 'and'"),
-    ("a | | b", "expected an expression"),
+    ("a | | b", "to close the closure's parameters"),
     ("a < b < c", "cannot be chained"),
     ("a == b != c", "cannot be chained"),
     ("a..b..c", "cannot be chained"),
@@ -395,6 +395,20 @@ const STATEMENTS: &[(&str, &str)] = &[
         "import s; s::f::<number>(s::S::<bool>::new(), s::E::A, s::N);",
         "(import s)\n(expr (call s::f<number> (call s::S<bool>::new) s::E::A s::N))",
     ),
+    // Closures (D29).
+    ("go(|| x);", "(expr (call go (closure () x)))"),
+    (
+        "go(|x, y: number| x | y, 1);",
+        "(expr (call go (closure ((x _) (y number)) (| x y)) 1))",
+    ),
+    (
+        "go(|x| -> number { return x; });",
+        "(expr (call go (closure ((x _)) -> number (block (return x)))))",
+    ),
+    (
+        "func f(g: func(number, &T) -> bool, h: func()) {}",
+        "(func f ((g func(number, &T) -> bool) (h func())) () (block))",
+    ),
     // `self` is a name everywhere else.
     ("let self = 1;", "(let self = 1)"),
 ];
@@ -478,6 +492,16 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
         "struct S<const N> {} impl S<const N> {}",
         "'const' is written where the type is declared",
     ),
+    (
+        "let f: func() = g;",
+        "a function type can only be the type of a parameter",
+    ),
+    (
+        "func f(g: func() = h) {}",
+        "a parameter that is a function has no default",
+    ),
+    ("go(|x);", "to close the closure's parameters"),
+    ("go(|x| -> number x);", "expected '{' to open a block"),
     ("impl { }", "expected an identifier for the type"),
     ("impl P;", "expected '{' to open the 'impl' block"),
     (

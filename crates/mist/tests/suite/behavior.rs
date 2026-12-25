@@ -260,6 +260,44 @@ fn the_interpreter() {
             &["1"],
             Stop,
         ),
+        // Closures (S32): captures, results, methods, and functions by name.
+        (
+            "struct P { x: number, y: number } func map<T, U, const N>(a: &Array<T, N>, f: func(T) -> U) -> Array<U, N> { let mut out: Array<U, N> = [f(a[0]); N]; for i in 1..N do { out[i] = f(a[i]); } out } func each<T, const CAP>(v: &Vec<T, CAP>, f: func(T)) { for x in v do { f(x); } } func times(n: number, f: func()) { for i in 0..n do { f(); } } func apply(f: func(number) -> number, x: number) -> number { f(x) } func twice(f: func(number) -> number, x: number) -> number { apply(f, apply(|y| f(y), x)) } func double(x: number) -> number { x * 2 } impl P { func with(&self, f: func(&P) -> number) -> number { f(self) } } let k = rand(1) + 3; let b = map(&[1, 2, 3], |x| x * k); print(b[0] == k, b[2] == 3 * k); let mut total = 0; let mut v: Vec<number, 4> = Vec::from(&[5, 6]); each(&v, |x| { total += x; }); print(total); times(2, || { total += 1; times(2, || { total += 10; }); }); print(total, twice(double, 5), apply(sqrt, 16), twice(|x| x + total, 1)); let p = P { x: 3, y: 4 }; print(p.with(|q| q.x * q.y)); let mut n = 0; let found = apply(|x| -> number { for i in 0..10 do { if i * i > x then { return i; } } -1 }, 30); times(4, || { v.clear(); v.push(n); n += 1; }); print(found, v[0], v.len, n);",
+            &[
+                "true", "true", "11", "53", "20", "4", "107", "12", "6", "3", "1", "4",
+            ],
+            End,
+        ),
+        (
+            "func rec(n: number, f: func(number)) { if n > 0 then { f(n); rec(n - 1, f); f(-n); } } let mut sum = 0; let mut seen: Vec<number, 9> = Vec::new(); rec(3, |x| { sum = sum * 2 + x; seen.push(x); }); print(sum); for x in seen do { print(x); }",
+            &["125", "3", "2", "1", "-1", "-2", "-3"],
+            End,
+        ),
+        (
+            "func fib(n: number) -> number { let mut r = n; if n > 1 then { let set = 1; give(|| { r = fib(n - set) + fib(n - 2); }); } r } func give(f: func()) { f(); } print(fib(10));",
+            &["55"],
+            End,
+        ),
+        (
+            "struct P { a: Array<number, 2>, n: number } func many(k: number, f: func(number)) { for i in 0..k do { f(i); } } func fill(p: &mut P, by: number) { many(2, |i| { p.a[i] += by; many(2, |j| { p.n += j + by; }); }); } let mut p = P { a: [1, 2], n: 0 }; fill(&mut p, 10); print(p.a[0], p.a[1], p.n); let mut g = [[1, 2], [3, 4]]; let r = rand(1); many(2, |i| { g[r][i] = g[1][i] * 2; }); print(g[0][0], g[0][1], g[1][0]);",
+            &["11", "12", "42", "6", "8", "3"],
+            End,
+        ),
+        (
+            "func two(f: func(), g: func()) { f(); g(); f(); } let mut n = 1; two(|| { n *= 3; }, || { n += 1; }); print(n);",
+            &["12"],
+            End,
+        ),
+        (
+            "func go(f: func()) { f(); } let mut a = [1, 2, 3]; let i = rand(1); unsafe { go(|| { a[i] = 7; }); } for x in a do { go(|| print(x)); }",
+            &["7", "2", "3"],
+            End,
+        ),
+        (
+            "func pick(b: bool, f: func() -> Item) -> Item { if b then { return f(); } null } print(pick(true, || null) == null, pick(true, || @lead) == @lead);",
+            &["true", "true"],
+            End,
+        ),
         // Math (S18), and `stop`.
         (
             "for x in [-2.5, -0.4, 0, 2.5] do { print(round(x), sign(x), mod_floor(x, 2)); } print(mod_floor(-7, 3), mod_floor(7, -3), angle_diff(10, 350), log_base(8, 2), noise(0, 0)); stop(); print(1);",

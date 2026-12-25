@@ -27,6 +27,14 @@ enum Step {
 }
 
 impl Place {
+    /// All of a variable.
+    pub fn whole(root: BindingId) -> Place {
+        Place {
+            root,
+            path: Vec::new(),
+        }
+    }
+
     pub fn overlaps(&self, other: &Place) -> bool {
         self.root == other.root
             && self
@@ -49,6 +57,9 @@ impl<'a> Checker<'a> {
             && let Some(reason) = self.fixed(expr, direct)
         {
             self.error("S9", reason, expr.span);
+        }
+        if write {
+            self.capture_written(expr);
         }
         ty
     }

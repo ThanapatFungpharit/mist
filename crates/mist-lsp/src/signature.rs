@@ -40,6 +40,8 @@ impl Document {
         let tokens = tokenize(&self.text(0, offset)).ok()?;
         let mut depth = 0;
         let mut commas = 0;
+        // The commas after the last `|`, as those of a closure's parameters don't count.
+        let mut after = 0;
         for i in (0..tokens.len() - 1).rev() {
             match tokens[i].kind {
                 RParen | RBracket | RBrace => depth += 1,
@@ -65,6 +67,13 @@ impl Document {
                 // expression.
                 LParen | LBracket | HashLBracket => commas = 0,
                 Comma if depth == 0 => commas += 1,
+                Pipe if depth == 0 => {
+                    let opens = i > 0 && matches!(tokens[i - 1].kind, LParen | Comma);
+                    if opens {
+                        commas = after;
+                    }
+                    after = commas;
+                }
                 _ => {}
             }
         }

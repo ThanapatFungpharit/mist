@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use indexmap::IndexMap;
 
+use super::closures::shown;
 use super::{Checker, a};
 use crate::semantics::analysis::{Binding, BindingId, BindingKind};
 use crate::semantics::catalog::Operation;
@@ -25,7 +26,10 @@ pub(super) struct UnitCall {
 
 /// What a body does with units, itself or through the functions it calls.
 struct Body {
+    /// Its parameters, then what it captures (S32).
     params: Vec<Option<BindingId>>,
+    /// How many are parameters.
+    own: usize,
     /// Whether it has a `ubind` block.
     binds: bool,
     /// The parameters it uses as its bound unit, by position.
@@ -85,8 +89,12 @@ impl<'a> Checker<'a> {
                 self.result.binding(bound).name
             ),
             None => {
+                // A closure is called where the unit it captures is bound.
+                let kind = id.map(|id| self.result.binding(id).kind);
+                let is_captured = id.is_some_and(|id| self.ctx.captures.contains_key(&id));
                 if let Some(id) = id
-                    && self.result.binding(id).kind == BindingKind::Param
+                    && (kind == Some(BindingKind::Param)
+                        || kind == Some(BindingKind::Bound) && is_captured)
                 {
                     self.ctx.controls.insert(id);
                     return;
@@ -129,15 +137,15 @@ impl<'a> Checker<'a> {
             {
                 errors.push((
                     format!(
-                        "'{}' binds a unit, which would replace '{}', bound here",
-                        c.callee,
+                        "{} binds a unit, which would replace '{}', bound here",
+                        shown(&c.callee),
                         self.result.binding(bound).name
                     ),
                     c.span,
                 ));
             }
             for &j in &callee.controls {
-                let arg = c.args.get(j).copied().flatten();
+                let arg = callee.given(c, j);
                 let passes = match c.bound {
                     Some(bound) => arg == Some(bound),
                     None => arg.is_some() && bodies[&c.caller].params.contains(&arg),
@@ -148,9 +156,9 @@ impl<'a> Checker<'a> {
                 let param = callee.params[j].expect("a controlled parameter is bound");
                 errors.push((
                     format!(
-                        "'{}' controls its unit '{}': call it inside 'ubind … as u {{ … }}' and \
+                        "{} controls its unit '{}': call it inside 'ubind … as u {{ … }}' and \
                          pass 'u'",
-                        c.callee,
+                        shown(&c.callee),
                         self.result.binding(param).name
                     ),
                     c.span,
@@ -165,7 +173,7 @@ impl<'a> Checker<'a> {
                         "function '{name}' controls the unit it is given, so it can't bind a \
                          unit itself"
                     ),
-                    self.item_span(sig.node.expect("a function of the program")),
+                    self.body_span(sig.node.expect("a function of the program")),
                 ));
             }
         }
@@ -186,21 +194,38 @@ impl<'a> Checker<'a> {
                 params.insert(name, ids.collect());
             }
         }
+        for c in self.result.closures.values() {
+            params.insert(&c.name, c.params.iter().copied().map(Some).collect());
+        }
         self.unit_bodies
             .iter()
             .map(|(name, ctx)| {
-                let params = params.swap_remove(name).unwrap_or_default();
+                let mut params = params.swap_remove(name).unwrap_or_default();
+                let own = params.len();
+                let captures = self.result.captures.get(name);
+                params.extend(captures.into_iter().flatten().map(|(id, _)| Some(*id)));
                 let controls = (0..params.len())
                     .filter(|&k| params[k].is_some_and(|p| ctx.controls.contains(&p)))
                     .collect();
                 let body = Body {
                     params,
+                    own,
                     binds: ctx.binds,
                     controls,
                 };
                 (name.clone(), body)
             })
             .collect()
+    }
+}
+
+impl Body {
+    /// What the call `c` gives for the parameter or the capture `j`.
+    fn given(&self, c: &UnitCall, j: usize) -> Option<BindingId> {
+        if j < self.own {
+            return c.args.get(j).copied().flatten();
+        }
+        self.params[j]
     }
 }
 
@@ -213,9 +238,7 @@ fn pass_up(bodies: &mut IndexMap<Str, Body>, c: &UnitCall) -> bool {
     // Inside a `ubind` block the unit is the block's, not a parameter.
     let args: Vec<BindingId> = if c.bound.is_none() {
         let controlled = callee.controls.iter();
-        controlled
-            .filter_map(|&j| c.args.get(j).copied().flatten())
-            .collect()
+        controlled.filter_map(|&j| callee.given(c, j)).collect()
     } else {
         Vec::new()
     };

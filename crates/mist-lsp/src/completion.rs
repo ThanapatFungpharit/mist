@@ -9,9 +9,10 @@ use mist::semantics::catalog::{
 use mist::semantics::types::BUILTIN_TYPES;
 use mist::semantics::{BindingKind, Type};
 use mist::syntax::ast::{
-    Expr, ExprKind, ItemKind, NodeId, Stmt, StmtKind, StructField, member_path,
+    Expr, ExprKind, ItemKind, NodeId, Param, Stmt, StmtKind, StructField, TypeKind, member_path,
 };
 use mist::syntax::parser::VEC;
+use mist::syntax::printer;
 use mist::syntax::tokenize;
 use mist::syntax::tokens::{KEYWORDS, Token, TokenKind};
 use mist::syntax::walk::{Node, walk};
@@ -364,13 +365,19 @@ impl Document {
         offset: usize,
         found: &mut Found,
     ) {
-        let mut bind = |node: NodeId| {
+        // The type of a parameter that is a function is what is written.
+        let written = |p: &Param| {
+            let is_function = matches!(p.ty.kind, TypeKind::Function { .. });
+            is_function.then(|| printer::type_text(&p.ty))
+        };
+        let mut bind = |node: NodeId, ty: Option<String>| {
             if let Some(&id) = analysis.declared.get(&node) {
                 let b = analysis.binding(id);
                 // Above a loop or a `ubind`, a comment is about the block.
                 let block = matches!(b.kind, BindingKind::For | BindingKind::Bound);
                 let doc = (!block).then(|| self.comment(b.span));
-                found.add(&b.name, CompletionKind::Variable, b.ty.to_string(), doc);
+                let ty = ty.unwrap_or_else(|| b.ty.to_string());
+                found.add(&b.name, CompletionKind::Variable, ty, doc);
             }
         };
         let covers = |node: Node<'_>| {
@@ -386,20 +393,23 @@ impl Document {
                 Node::Item(item) => {
                     if let ItemKind::Function(f) = &item.kind {
                         in_function = true;
-                        f.params.iter().for_each(|p| bind(p.id));
+                        f.params.iter().for_each(|p| bind(p.id, written(p)));
                     }
                 }
                 Node::Expr(e) => match &e.kind {
                     ExprKind::For(node) if covers(Node::Block(&node.body)) => {
-                        bind(e.id);
-                        node.index.iter().for_each(|i| bind(i.id));
+                        bind(e.id, None);
+                        node.index.iter().for_each(|i| bind(i.id, None));
                     }
-                    ExprKind::Bind(b) if covers(Node::Block(&b.body)) => bind(e.id),
+                    ExprKind::Bind(b) if covers(Node::Block(&b.body)) => bind(e.id, None),
+                    ExprKind::Closure(c) if covers(Node::Expr(&c.body)) => {
+                        c.params.iter().for_each(|p| bind(p.id, written(p)));
+                    }
                     _ => {}
                 },
                 Node::Block(b) => {
                     let before = b.statements.iter().filter(|s| s.span.end <= offset);
-                    before.flat_map(declares).for_each(&mut bind);
+                    before.flat_map(declares).for_each(|n| bind(n, None));
                 }
                 _ => {}
             }
@@ -410,7 +420,7 @@ impl Document {
         // Top-level bindings aren't visible in functions (SEMANTICS.md S2).
         if !in_function {
             let before = program.statements().filter(|s| s.span.end <= offset);
-            before.flat_map(declares).for_each(&mut bind);
+            before.flat_map(declares).for_each(|n| bind(n, None));
         }
     }
 

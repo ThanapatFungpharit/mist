@@ -620,6 +620,13 @@ impl<'a> Checker<'a> {
     pub(super) fn resolve_type(&mut self, t: &TypeExpr, allow_ref: bool) -> Type {
         let problem = match &t.kind {
             TypeKind::Unit => return Type::Unit,
+            TypeKind::Inferred => return Type::Error,
+            TypeKind::Function { name, .. } => {
+                return match self.env.args.get(name) {
+                    Some(TypeArgument::Type(t)) => t.clone(),
+                    _ => Type::Error,
+                };
+            }
             TypeKind::Tuple(parts) => {
                 let parts = parts.iter().map(|t| self.resolve_type(t, false)).collect();
                 return self.tuple_type(parts);
@@ -782,6 +789,12 @@ impl<'a> Checker<'a> {
             let span = self.item_span(node);
             self.error("SEMANTICS.md §2.2", message, span);
         }
+    }
+
+    /// Where the function declared by `node` is, or the closure.
+    pub(super) fn body_span(&self, node: NodeId) -> Span {
+        let closure = self.result.closures.get(&node);
+        closure.map_or_else(|| self.item_span(node), |c| c.span)
     }
 
     pub(super) fn item_span(&self, node: NodeId) -> Span {

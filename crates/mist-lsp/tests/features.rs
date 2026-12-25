@@ -1243,3 +1243,58 @@ fn enter_leaves_the_rest_alone() {
         assert_eq!(entered(source), source);
     }
 }
+
+// Closures (SEMANTICS.md S32).
+
+const CLOSURES: &str = "\
+// Calls `f` for each.
+func each(a: &Array<number, 2>, f: func(number, number)) { for i, x in a do { f(i, x); } }
+let mut total = 0;
+each(&[1, 2], |i, x| { total += x * i; });
+";
+
+#[test]
+fn closures_are_described() {
+    let document = Document::new(CLOSURES);
+    assert_eq!(document.problems, []);
+    let hover = |text: &str| document.hover(at(CLOSURES, text)).unwrap().code;
+    assert_eq!(hover("f(i, x)"), "(parameter) f: func(number, number)");
+    assert_eq!(hover("x * i"), "(parameter) x: number");
+    let declared = document.definition(at(CLOSURES, "f(i, x)")).unwrap();
+    assert_eq!(declared.0, at(CLOSURES, "f: func"));
+    assert_eq!(document.references(at(CLOSURES, "total +="), true).len(), 2);
+    let hints = document.hints(at(CLOSURES, "each(&[1"), CLOSURES.len());
+    let hints: Vec<(usize, &str)> = hints.iter().map(|h| (h.offset, &*h.label)).collect();
+    assert_eq!(
+        hints,
+        [
+            (at(CLOSURES, "&[1"), "a:"),
+            (at(CLOSURES, "|i, x|"), "f:"),
+            (at(CLOSURES, ", x| "), ": number"),
+            (at(CLOSURES, "| { total"), ": number"),
+        ]
+    );
+}
+
+#[test]
+fn closures_complete() {
+    let labels = |from: &str, to: &str| -> Vec<String> {
+        let source = CLOSURES.replace(from, to);
+        let offset = at(&CLOSURES.replace(from, "$"), "$");
+        let found = Document::new(&source).completions(offset);
+        found.into_iter().map(|c| c.label).collect()
+    };
+    let found = labels("x * i; }", "; }");
+    for name in ["i", "x", "total", "each"] {
+        assert!(found.contains(&name.to_owned()), "{name}: {found:?}");
+    }
+    let found = labels("f(i, x); ", "");
+    assert!(found.contains(&"f".to_owned()), "{found:?}");
+    let active = |source: &str| {
+        let document = Document::new(source);
+        document.signature(source.len()).unwrap().active
+    };
+    let declaration = &CLOSURES[..at(CLOSURES, "let mut")];
+    assert_eq!(active(&format!("{declaration}each(&[1, 2], |i, ")), 1);
+    assert_eq!(active(&format!("{declaration}each(|i, x| i | x, ")), 1);
+}

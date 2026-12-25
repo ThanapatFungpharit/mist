@@ -157,7 +157,23 @@ let label = match classify(0.6) {
 };
 ```
 
-Everything is an expression, statements end with `;`, and `if`, `while` and `for` use `then` or `do` before their block. [`examples/09_tour.mist`](examples/09_tour.mist) uses every feature of the language in one program.
+Everything is an expression, statements end with `;`, and `if`, `while` and `for` use `then` or `do` before their block. [`examples/09_tour.mist`](examples/09_tour.mist) uses nearly every feature of the language in one program.
+
+Functions and structs can be generic, `Vec<T, CAP>` is a list with a fixed capacity, and functions take closures. All of it is settled when the program is compiled, so it costs nothing at run time:
+
+```mist
+func each<T, const N>(items: &Vec<T, N>, f: func(T)) {
+    for x in items do { f(x); }
+}
+
+let mut waiting: Vec<number, 8> = Vec::new();
+waiting.push(3);
+waiting.push(4);
+let mut total = 0;
+each(&waiting, |x| { total += x; });
+```
+
+A program can have several files: `import shapes;` gives what `shapes.mist`, beside it, marks with `export`.
 
 A program can also run on several processors. `#[parallel(logic = 4)]` at the top of a file gives it helper processors, and the compiler moves heavy functions to them so they run at the same time as the main program. [`examples/10_helper_processors.mist`](examples/10_helper_processors.mist) runs four workloads this way, one file per processor.
 

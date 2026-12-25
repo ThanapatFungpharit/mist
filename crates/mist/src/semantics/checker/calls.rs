@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use super::closures::shown;
 use super::generics::Arguments;
 use super::places::Place;
 use super::units::UnitCall;
@@ -28,9 +29,11 @@ const NOT_A_FUNCTION: &str = "only named functions can be called";
 
 /// A place borrowed for a call.
 pub(super) struct Borrow {
-    place: Place,
-    mutable: bool,
-    span: Span,
+    pub place: Place,
+    pub mutable: bool,
+    pub span: Span,
+    /// Whether a closure uses it: another may too, as one runs at a time (S32).
+    pub is_capture: bool,
 }
 
 impl<'a> Checker<'a> {
@@ -51,6 +54,19 @@ impl<'a> Checker<'a> {
             self.check_all(args);
             return Type::Error;
         };
+        // A parameter hides a function of the same name.
+        let module = &self.program.files[self.file].module;
+        let own = name
+            .strip_prefix(&**module)
+            .and_then(|n| n.strip_prefix("::"));
+        if let Some(id) = self.lookup(own.unwrap_or(name))
+            && let Type::Closure(given) = &self.result.binding(id).ty
+        {
+            let sig = self.result.signature(given).expect("a function").clone();
+            self.result.given.insert(callee.id, id);
+            self.hint = None;
+            return self.program_call(expr, callee, &sig, None, args);
+        }
         if let Some(op) = function(name)
             && !self.result.functions.contains_key(name)
         {
@@ -62,7 +78,12 @@ impl<'a> Checker<'a> {
         // What the call is for says nothing about its arguments.
         self.hint = None;
         let Some(sig) = self.result.signature(name).cloned() else {
-            let message = if self.lookup(name).is_some() {
+            let variable = self.lookup(name).map(|id| &self.result.binding(id).ty);
+            if variable == Some(&Type::Error) {
+                self.check_all(args);
+                return Type::Error; // already reported
+            }
+            let message = if variable.is_some() {
                 format!("'{name}' is a variable, not a function")
             } else {
                 format!("unknown function '{name}'{}", renamed(name, None))
@@ -319,12 +340,14 @@ impl<'a> Checker<'a> {
                 self.error(rule, message, receiver.span);
                 return;
             }
+            self.capture_written(receiver);
             self.check_not_iterated(receiver, "borrow '&mut'", receiver.span);
         }
         borrows.extend(self.borrowed_place(receiver).map(|place| Borrow {
             place,
             mutable: *mutable,
             span: receiver.span,
+            is_capture: false,
         }));
     }
 
@@ -350,7 +373,10 @@ impl<'a> Checker<'a> {
             };
             self.error(
                 "SEMANTICS.md §3.5",
-                format!("'{name}' takes {takes} argument(s), but {given} were given"),
+                format!(
+                    "{} takes {takes} argument(s), but {given} were given",
+                    shown(name)
+                ),
                 span,
             );
         }
@@ -652,9 +678,18 @@ impl<'a> Checker<'a> {
         for (i, b) in borrows.iter().enumerate() {
             let clash = borrows[..i]
                 .iter()
+                .filter(|other| !(b.is_capture && other.is_capture))
                 .find(|other| (b.mutable || other.mutable) && b.place.overlaps(&other.place));
             if let Some(other) = clash {
                 let name = &self.result.binding(b.place.root).name;
+                if b.is_capture || other.is_capture {
+                    let message = format!(
+                        "'{name}' is borrowed in a call that is also given a closure which uses \
+                         it, and one of the two may change it"
+                    );
+                    self.error("S32", message, b.span);
+                    continue;
+                }
                 let kind = if b.mutable && other.mutable {
                     "mutably "
                 } else {
@@ -698,8 +733,10 @@ impl<'a> Checker<'a> {
                 place,
                 mutable,
                 span: arg.span,
+                is_capture: false,
             }));
             if mutable {
+                self.capture_written(arg);
                 self.check_not_iterated(arg, "pass '&mut'", arg.span);
             }
         }
@@ -785,6 +822,7 @@ impl<'a> Checker<'a> {
             place,
             mutable,
             span: arg.span,
+            is_capture: false,
         }));
         if mutable {
             self.check_not_iterated(operand, "borrow '&mut'", arg.span);

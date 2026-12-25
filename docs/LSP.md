@@ -90,7 +90,8 @@ its variable. Built-in names have descriptions of their own, in
 
 ## L8. Inlay hints
 
-A `let` without a type shows the one it was given, and a `for` its variable's.
+A `let` without a type shows the one it was given, and a `for` its variable's, as
+does a closure's parameter.
 A `let` whose value names its type, a struct literal or an enum's variant,
 shows nothing, nor does a type that has an error in it.
 

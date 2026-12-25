@@ -92,7 +92,7 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn generic_function(&mut self, item: &'a Item, f: &'a Function) {
-        self.check_generics(&f.generics.params);
+        self.check_generics(f.generics.written());
         self.generic.functions.insert(f.name.clone(), (item, f));
     }
 
@@ -421,6 +421,24 @@ impl<'a> Checker<'a> {
             return;
         }
         match (&declared.kind, t) {
+            (
+                TypeKind::Function {
+                    name,
+                    params: takes,
+                    result,
+                },
+                Type::Closure(given),
+            ) => {
+                let known = TypeArgument::Type(t.clone());
+                found.entry(name.clone()).or_insert(known);
+                let sig = self.result.signature(given).expect("a function");
+                for (declared, (_, t)) in takes.iter().zip(&sig.params) {
+                    self.unify(declared, t, params, found);
+                }
+                if let Some(declared) = result {
+                    self.unify(declared, &sig.returns, params, found);
+                }
+            }
             (TypeKind::Ref { inner, .. }, t) => self.unify(inner, t.referent(), params, found),
             (_, Type::Ref { inner, .. }) => self.unify(declared, inner, params, found),
             (TypeKind::Named { name, args }, t) if args.is_empty() => {
@@ -488,9 +506,8 @@ impl<'a> Checker<'a> {
         types: &[Type],
         span: Span,
     ) -> Option<Vec<TypeArgument>> {
-        let missing: Vec<&Str> = (params.iter().map(|g| &g.name))
-            .filter(|name| !found.contains_key(*name))
-            .collect();
+        let missing = params.iter().map(|g| &g.name);
+        let missing: Vec<&Str> = missing.filter(|name| !found.contains_key(*name)).collect();
         if missing.is_empty() {
             return Some(params.iter().map(|g| found[&g.name].clone()).collect());
         }
@@ -545,7 +562,7 @@ impl<'a> Checker<'a> {
             return Type::Error;
         };
         let params = self.parameters(f);
-        let (outer, own) = params.split_at(f.generics.outer);
+        let (outer, own) = params[..f.generics.written().len()].split_at(f.generics.outer);
         let mut found = Arguments::new();
         let lists = [
             (outer, owner.as_ref().map_or(&[][..], |(_, args)| args)),
@@ -570,11 +587,15 @@ impl<'a> Checker<'a> {
         owner: &str,
         name: &str,
     ) -> Option<((&'a Item, &'a Function), Arguments)> {
-        let origin = self.result.structs.get(owner)?.origin.as_ref()?;
-        let path = member_path(&origin.name, name);
-        let (item, f) = *self.generic.functions.get(&path)?;
+        let origin = self
+            .result
+            .structs
+            .get(owner)
+            .and_then(|s| s.origin.as_ref());
+        let (owner, args) = origin.map_or((owner, &[][..]), |o| (&o.name, &o.args[..]));
+        let (item, f) = *self.generic.functions.get(&member_path(owner, name))?;
         let names = f.generics.params.iter().map(|g| g.name.clone());
-        let found = names.zip(origin.args.iter().cloned()).collect();
+        let found = names.zip(args.iter().cloned()).collect();
         Some(((item, f), found))
     }
 
@@ -604,18 +625,28 @@ impl<'a> Checker<'a> {
         self.check_counts(&f.name, params.len(), optional, args.len(), expr.span);
         let mut borrows = Vec::new();
         let mut types = Vec::new();
-        for (i, arg) in args.iter().enumerate() {
+        // The functions given last: what they take follows from the rest, and what they
+        // give may too.
+        let is_function = |i: usize| {
+            (params.get(i)).is_some_and(|p| matches!(p.ty.kind, TypeKind::Function { .. }))
+        };
+        types.resize(args.len(), Type::Error);
+        for (i, arg) in args.iter().enumerate().filter(|(i, _)| !is_function(*i)) {
             let declared = params.get(i).map(|p| &p.ty);
             let expected =
                 declared.and_then(|t| self.settled(&f.name, t, &generics, &found, expr.span));
-            let t = self.argument_type(arg, expected, &mut borrows);
+            types[i] = self.argument_type(arg, expected, &mut borrows);
             if let Some(declared) = declared {
-                self.unify(declared, &t, &generics, &mut found);
+                self.unify(declared, &types[i], &generics, &mut found);
             }
-            types.push(t);
         }
         if let (Some(returns), Some(hint)) = (&f.return_type, &hint) {
             self.unify(returns, hint, &generics, &mut found);
+        }
+        for (i, arg) in args.iter().enumerate().filter(|(i, _)| is_function(*i)) {
+            let declared = (&f.name, &params[i].ty);
+            types[i] = self.function_argument(arg, declared, &generics, &found, &mut borrows);
+            self.unify(&params[i].ty, &types[i], &generics, &mut found);
         }
         if args.len() < params.len() - optional {
             types.push(Type::Error); // already reported
