@@ -5,6 +5,7 @@ use mist::semantics::catalog::{self, BUILTIN_ENUMS, BUILTIN_STRUCTS, Operation};
 use mist::semantics::constants::Constant;
 use mist::semantics::{Analysis, Type};
 use mist::syntax::ast::{Function, Item, ItemKind, NodeId, Param, Program, SELF, TypeKind};
+use mist::syntax::parser::VEC;
 use mist::syntax::printer;
 use mist::syntax::tokens::Str;
 
@@ -241,6 +242,8 @@ pub fn builtin(name: &str, is_called: bool) -> Option<(String, &'static str)> {
         format!("struct {name} {{ {} }}", fields(fs.iter().cloned()))
     } else if name == "Array" {
         "Array<T, N>".to_owned()
+    } else if name == VEC {
+        "struct Vec<T, CAP>".to_owned()
     } else {
         return None;
     };

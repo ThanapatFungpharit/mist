@@ -633,6 +633,9 @@ impl Document {
     pub fn foreign_definition(&self, offset: usize) -> Option<(&Module, (usize, usize))> {
         let here = self.index.at(offset)?;
         let (file, start, end) = *self.index.foreign.get(&here.key)?;
+        if self.program()?.library.is_some_and(|n| n as usize == file) {
+            return None; // it is no file of the disk
+        }
         Some((self.modules.get(file - 1)?, (start, end)))
     }
 

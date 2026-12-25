@@ -56,6 +56,11 @@ pub const TYPES: Table = &[
         "`N` elements of type `T`. Its length is part of its type.",
     ),
     (
+        "Vec",
+        "Up to `CAP` elements of type `T`, with their number in `len`: `Vec::new()` \
+         makes an empty one, `push` and `pop` add and take the last.",
+    ),
+    (
         "Spot",
         "A place on the map, in tiles, as `locate_building`, `locate_ore` and \
          `locate_damaged` give it. Test `found` before using it.",

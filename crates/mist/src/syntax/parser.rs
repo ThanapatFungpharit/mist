@@ -21,7 +21,7 @@ use super::lexer::{tokenize, tokenize_file};
 use super::tokens::TokenKind as K;
 use super::tokens::{Str, Token, TokenKind, TokenValue};
 use crate::numbers::Number;
-use crate::source::{Diagnostic, Rule, Sources, Span};
+use crate::source::{Diagnostic, File, Rule, Sources, Span};
 
 /// The deepest that expressions, blocks and types may nest (GRAMMAR.md D16).
 pub const MAX_EXPRESSION_DEPTH: usize = 128;
@@ -181,8 +181,26 @@ pub fn parse_files(sources: &mut Sources) -> Parsed<Program> {
             }
         }
     }
+    if program
+        .tokens
+        .iter()
+        .any(|t| t.kind == K::Ident && &*t.text == VEC)
+    {
+        let file = u32::try_from(sources.files().len()).expect("few files");
+        let text = sources.add(File::new("<library>/vec.mist", VEC_SOURCE));
+        let tokens = tokenize_file(text, file).expect("the library has no error");
+        let names = Names::default();
+        let parsed = parse_file(tokens, names, program.nodes, program.tokens.len());
+        program.add(parsed.expect("the library has no error"));
+        program.library = Some(file);
+    }
     Ok(program)
 }
+
+/// The struct of the library, which a program that names it gets (SEMANTICS.md
+/// S31).
+pub const VEC: &str = "Vec";
+const VEC_SOURCE: &str = include_str!("vec.mist");
 
 fn imports(program: &Program) -> Vec<(Str, Span)> {
     let imports = program.own_items().filter_map(|item| match &item.kind {
@@ -585,6 +603,7 @@ impl Parser {
             modules: Vec::new(),
             files: vec![std::mem::take(&mut self.names)],
             missing: Vec::new(),
+            library: None,
             foreign: std::mem::take(&mut self.foreign),
             problems: Vec::new(),
             tokens: Vec::new(),

@@ -223,6 +223,43 @@ fn the_interpreter() {
             &["3", "2", "100", "5"],
             End,
         ),
+        // `Vec` (S31): its functions, and in structs, arrays and references.
+        (
+            "let mut v: Vec<number, 8> = Vec::new(); v.push(3); v.push(4); v.push(5); print(v.len, v[1], v.pop(), v.len); v[0] = 9; v.insert(1, 7); for i, x in v do { print(i, x); } print(v.index_of(4), v.index_of(5), v.contains(9), v.remove(0), v[0], v.len, v.capacity());",
+            &[
+                "3", "4", "5", "2", "0", "9", "1", "7", "2", "4", "2", "-1", "true", "9", "7", "2",
+                "8",
+            ],
+            End,
+        ),
+        (
+            "struct P { x: number, y: number } struct Q { waiting: Vec<P, 3>, grid: Array<Vec<number, 2>, 2> } func total(v: &Vec<number, 2>) -> number { let mut s = 0; for x in v do { s += x; } s } func bump(x: &mut number) { *x += 1; } func fill<const N>(v: &mut Vec<number, N>, upto: number) { for i in 0..upto do { if not v.is_full() then { v.push(i); } } } let mut q = Q { waiting: Vec::new(), grid: [Vec::new(), Vec::new()] }; let k = rand(1); q.waiting.push(P { x: 1, y: 2 }); q.waiting.push(P { x: 3, y: 4 }); let p = q.waiting.swap_remove(0); print(p.x, p.y, q.waiting[0].y, q.waiting.len); q.grid[k].push(7); q.grid[k].push(q.grid[k][0]); bump(&mut q.grid[k][1]); print(total(&q.grid[k]), total(&q.grid[1])); let mut v: Vec<number, 5> = Vec::new(); fill(&mut v, 9); print(v.len, v.last()); v[k + 1] += 10; v.push(v.pop() + v[1]); print(v[1], v[4]); v.clear(); print(v.is_empty(), v.len); let u = v; for x in u do { print(\"no\"); } unsafe { print(u[0]); }",
+            &[
+                "1", "2", "4", "1", "15", "0", "5", "4", "11", "15", "true", "0", "0",
+            ],
+            End,
+        ),
+        // A full one, an empty one, and an index past the last element stop.
+        (
+            "let mut v: Vec<number, 2> = Vec::new(); let n = rand(1); while true do { v.push(n); print(v.len); }",
+            &["1", "2"],
+            Stop,
+        ),
+        (
+            "let mut v: Vec<number, 2> = Vec::new(); print(1); v.push(2); print(v.pop()); print(v.pop());",
+            &["1", "2"],
+            Stop,
+        ),
+        (
+            "let mut v: Vec<number, 4> = Vec::new(); v.push(6); let i = 1 + rand(1); print(v[i - 1]); print(v[i]);",
+            &["6"],
+            Stop,
+        ),
+        (
+            "let mut v: Vec<number, 4> = Vec::new(); v.push(6); let i = 1 + rand(1); print(1); v[0 - i] = 2; print(2);",
+            &["1"],
+            Stop,
+        ),
         // Math (S18), and `stop`.
         (
             "for x in [-2.5, -0.4, 0, 2.5] do { print(round(x), sign(x), mod_floor(x, 2)); } print(mod_floor(-7, 3), mod_floor(7, -3), angle_diff(10, 350), log_base(8, 2), noise(0, 0)); stop(); print(1);",

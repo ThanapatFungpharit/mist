@@ -14,6 +14,7 @@ use crate::numbers::Number;
 use crate::processors::Allocation;
 use crate::source::{Diagnostic, Span};
 use crate::syntax::ast::NodeId;
+use crate::syntax::parser::VEC;
 use crate::syntax::tokens::Str;
 
 /// Tells the bindings of one program apart.
@@ -202,6 +203,20 @@ impl Analysis {
     pub fn declared_struct<'a>(&'a self, name: &'a Str) -> &'a Str {
         let origin = self.structs.get(name).and_then(|s| s.origin.as_ref());
         origin.map_or(name, |origin| &origin.name)
+    }
+
+    /// What a `Vec` holds and how many fit, if `t` is one (SEMANTICS.md S31).
+    pub fn vec_parts(&self, t: &Type) -> Option<(&Type, u64)> {
+        let Type::Struct(name) = t else {
+            return None;
+        };
+        let origin = self.structs.get(name)?.origin.as_ref()?;
+        match &origin.args[..] {
+            [TypeArgument::Type(element), TypeArgument::Number(size)] if &*origin.name == VEC => {
+                Some((element, u64::try_from(*size).unwrap_or(0)))
+            }
+            _ => None,
+        }
     }
 
     /// Gives the nodes from `to` on what is known of those in `from`.

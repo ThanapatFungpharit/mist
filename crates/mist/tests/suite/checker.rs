@@ -134,6 +134,13 @@ pub const VALID: &[&str] = &[
     "func f<T>(n: number, x: T) { if n > 0 then { g(n - 1, x); } } func g<T>(n: number, x: T) { f(n, x); } f(3, 1);",
     "struct Node<T> { value: T, others: Array<Leaf<T>, 2> } struct Leaf<T> { value: T } let n: Node<number> = Node { value: 1, others: [Leaf { value: 2 }, Leaf { value: 3 }] };",
     "func unused<T>(x: T) { nope(); }",
+    // `Vec` (S31).
+    "let mut v: Vec<number, 4> = Vec::new(); v.push(1); v[0] += v.pop(); print(v[0], v.len); for i, x in v do { print(i, x); }",
+    "struct P { x: number, y: number } let mut v: Vec<P, 4> = Vec::from(&[P { x: 1, y: 2 }]); v[0].x = 3; let p = v.pop(); print(p.x);",
+    "func f<const N>(v: &mut Vec<number, N>) { v.push(1); } let mut v: Vec<number, 4> = Vec::new(); f(&mut v); f(&mut v);",
+    "let a: Array<Vec<bool, 2>, 2> = [Vec::new(), Vec::new()]; print(a[1].len);",
+    "let v = Vec::<number, 4>::new(); print(v.len);",
+    "let Vec = 1; print(Vec);",
     // A function and a variable may share a name (S1).
     "func f() -> number { 1 } let f = f();",
 ];
@@ -1081,6 +1088,62 @@ const ERRORS: &[(&str, &str)] = &[
         "func f<T>(x: T, y: number) {} f(1);",
         "'f' takes 2 argument(s), but 1 were given",
     ),
+    // `Vec` (S31).
+    (
+        "let mut v: Vec<number, 4> = Vec::new(); v.len = 1;",
+        "the length of a Vec changes with 'push'",
+    ),
+    (
+        "let mut v: Vec<number, 4> = Vec::new(); v.items[0] = 1;",
+        "the elements of a Vec are reached with 'v[i]'",
+    ),
+    (
+        "let mut v: Vec<number, 4> = Vec::new(); v.push(true);",
+        "expected a number, found a bool",
+    ),
+    (
+        "let mut v: Vec<number, 4> = Vec::new(); print(v[4]);",
+        "index 4 is out of range for Vec<number, 4>",
+    ),
+    (
+        "let mut v: Vec<number, 4> = Vec::new(); for x in v do { v.push(x); }",
+        "while a 'for' loop iterates over it",
+    ),
+    (
+        "let mut v: Vec<number, 4> = Vec::new(); let w = v; v.push(1);",
+        "'v' is used after it was moved",
+    ),
+    (
+        "let v: Vec<number, 4> = Vec::new(); v.push(1);",
+        "cannot assign to immutable variable 'v'",
+    ),
+    (
+        "let v = Vec { items: [1], len: 1 };",
+        "a Vec is made with 'Vec::new()'",
+    ),
+    (
+        "let v = Vec::new();",
+        "nothing here says what 'T', 'CAP' of 'Vec::new' stands for",
+    ),
+    (
+        "let v: Vec<number, 0> = Vec::new();",
+        "an array length must be a whole number of at least 1 (in 'Vec<number, 0>')",
+    ),
+    (
+        "struct P { x: number, y: number } let v: Vec<P, 2> = Vec::new(); print(v.contains(P { x: 1, y: 2 }));",
+        "values of type P cannot be compared with '=='",
+    ),
+    (
+        "struct P { x: number, y: number } let v: Vec<P, 2> = Vec::new(); let p = v[0];",
+        "cannot move an element out of an array",
+    ),
+    ("struct Vec { x: number }", "'Vec' is a type of the library"),
+    (
+        "impl Vec<T, CAP> { func f() {} }",
+        "'Vec' is a type of the library: 'impl' is for",
+    ),
+    ("func f<Vec>(x: Vec) {}", "'Vec' is a built-in type"),
+    ("import Vec;", "'Vec' is a type of the library"),
 ];
 
 #[test]

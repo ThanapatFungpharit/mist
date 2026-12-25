@@ -145,6 +145,7 @@ impl<'a> Checker<'a> {
             }
             message += &format!(" (in '{}')", shortened(instance));
         }
+        let span = self.told_at(span);
         self.result
             .errors
             .push(Diagnostic::new(rule, message, span));

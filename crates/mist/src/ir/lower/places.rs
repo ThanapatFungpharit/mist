@@ -6,7 +6,7 @@ use super::ssa::VarId;
 use super::{Lowerer, Slot};
 use crate::intern::Name;
 use crate::ir::nodes::*;
-use crate::mlog::OpKind;
+use crate::mlog::{Cmp, OpKind};
 use crate::semantics::catalog::{EXPOSED_READ, EXPOSED_WRITE};
 use crate::semantics::{BindingKind, Resolved};
 use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
@@ -51,6 +51,15 @@ pub enum AccessTo {
     Array(ArrayId, Vec<Operand>),
     Value(Operand),
     Shared(Shared),
+}
+
+/// The leaves of a `Vec`'s elements, given its own.
+pub(super) fn vec_items(places: Vec<PlaceLeaf>) -> Vec<PlaceLeaf> {
+    let items = places.into_iter().filter_map(|mut p| {
+        p.path = p.path.enter("items")?;
+        Some(p)
+    });
+    items.collect()
 }
 
 impl Lowerer<'_> {
@@ -104,8 +113,15 @@ impl Lowerer<'_> {
                     }
                     None => false,
                 }),
-                ExprKind::Index { index, .. } => {
+                ExprKind::Index { target, index } => {
                     let i = self.scalar(index);
+                    if self.is_vec(target) {
+                        let len = self.vec_len(&out);
+                        out = vec_items(out);
+                        if !self.is_unsafe {
+                            self.test_index(i, len);
+                        }
+                    }
                     for p in &mut out {
                         let Location::Array(_, indices) = &mut p.at else {
                             unreachable!("only arrays are indexed");
@@ -117,6 +133,41 @@ impl Lowerer<'_> {
             }
         }
         out
+    }
+
+    // `Vec` (SEMANTICS.md S31).
+
+    pub(super) fn is_vec(&self, expr: &Expr) -> bool {
+        let t = self.type_of(expr.id).referent();
+        self.analysis.vec_parts(t).is_some()
+    }
+
+    /// How many elements the `Vec` with these leaves has.
+    pub(super) fn vec_len(&mut self, places: &[PlaceLeaf]) -> Operand {
+        let len = (places.iter()).find(|p| p.path.enter("len").is_some());
+        let len = len.expect("a Vec has a length");
+        let access = self.resolve(vec![PlaceLeaf {
+            path: Path::default(),
+            ty: len.ty,
+            at: len.at.clone(),
+        }]);
+        match self.read(&access[0]) {
+            Arg::Scalar(len) => len,
+            Arg::Array(_) => unreachable!("a length is a number"),
+        }
+    }
+
+    /// Stops the program unless `i` is below `len`. That it isn't below 0 is up to
+    /// the element's own test (IR.md §4.2).
+    fn test_index(&mut self, i: Operand, len: Operand) {
+        let (inside, outside) = (self.b.new_block(), self.b.new_block());
+        self.b.branch(Cmp::LessThan, i, len, inside, outside);
+        self.b.seal(inside);
+        self.b.seal(outside);
+        self.b.block = Some(outside);
+        self.mindustry(vec![], "stop", vec![], Effect::Writes);
+        self.b.terminate(Terminator::Unreachable);
+        self.b.block = Some(inside);
     }
 
     fn is_remote(&self, expr: &Expr) -> bool {

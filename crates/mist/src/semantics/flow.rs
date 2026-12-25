@@ -28,6 +28,7 @@ pub fn check_flow(program: &Program, analysis: &Analysis) -> Vec<Diagnostic> {
         move_sites: FxHashMap::default(),
         reported_loop_moves: FxHashSet::default(),
         instance: None,
+        library: program.library,
         reported: FxHashSet::default(),
     };
     for (_, f) in program.functions() {
@@ -89,6 +90,7 @@ struct Flow<'a> {
     reported_loop_moves: FxHashSet<Span>,
     /// The instance of a generic function that is checked (S29).
     instance: Option<Str>,
+    library: Option<u32>,
     /// What was reported in instances: each finds the same mistake again.
     reported: FxHashSet<(Span, Rule)>,
 }
@@ -172,6 +174,9 @@ impl Flow<'_> {
             return Some(id);
         }
         let binding = self.analysis.binding(id);
+        if self.library == Some(binding.span.file) {
+            return Some(id); // it knows what it does
+        }
         let name = &binding.name;
         let message = if state.moved.contains(b) {
             let hint = if state.may.contains(b) || !binding.declared_without_value {

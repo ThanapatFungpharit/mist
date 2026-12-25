@@ -122,6 +122,11 @@ impl<'a> Checker<'a> {
                     fixed = None;
                 } else if type_of(target).is_some_and(|t| t.referent().array_len().is_some()) {
                     fixed = Some("an array's length can't change".to_owned());
+                } else if type_of(target).is_some_and(|t| self.is_opaque(t.referent())) {
+                    fixed = Some(
+                        "the length of a Vec changes with 'push', 'pop' and its other functions"
+                            .to_owned(),
+                    );
                 }
             }
         }
@@ -276,6 +281,10 @@ impl<'a> Checker<'a> {
                         Ok(Constant::Number(n)) if n.is_integer() => Step::Index(n.trunc()),
                         _ => Step::Any,
                     });
+                    let t = self.result.types.get(&target.id).map(Type::referent);
+                    if t.is_some_and(|t| self.result.vec_parts(t).is_some()) {
+                        path.push(Step::Field("items".into()));
+                    }
                     node = target;
                 }
                 ExprKind::Unary {

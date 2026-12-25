@@ -395,6 +395,39 @@ fn generic_functions_complete() {
     assert_eq!(methods, ["items", "len", "push"]);
 }
 
+// `Vec` (SEMANTICS.md S31).
+
+#[test]
+fn the_library_is_described() {
+    let source = "let mut v: Vec<number, 4> = Vec::new();\nv.push(1);\nprint(v[0], v.len);\n";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    let hover = document.hover(at(source, "push")).unwrap();
+    assert!(hover.code.contains("push(\n    &mut self"), "{hover:?}");
+    assert!(hover.doc.starts_with("Adds an element at the end."));
+    assert!(
+        document
+            .hover(at(source, "Vec<"))
+            .unwrap()
+            .doc
+            .contains("CAP")
+    );
+    // Its file is not on the disk.
+    for name in ["push", "Vec<", "new", "len"] {
+        assert!(document.foreign_definition(at(source, name)).is_none());
+        assert_eq!(document.definition(at(source, name)), None);
+        assert!(document.rename(at(source, name), "other").is_err());
+    }
+    let found = labels("|");
+    assert!(found.contains(&"Vec".to_owned()), "{found:?}");
+    let methods = labels(&format!("{source}v.|"));
+    assert_eq!(methods[..2], ["len", "push"]);
+    let functions = labels(&format!("{source}Vec::|"));
+    assert!(functions.contains(&"from".to_owned()), "{functions:?}");
+    let signature = labels(&format!("{source}for x in v do {{ x| }}"));
+    assert!(signature.contains(&"x".to_owned()), "{signature:?}");
+}
+
 // Modules (GRAMMAR.md D28).
 
 const AREAS: &str = "\
@@ -863,7 +896,7 @@ fn every_built_in_has_a_description() {
     let variables = CONSTANTS.iter().filter(|(_, t)| !t.is_named());
     check(VARIABLES, variables.map(|(n, _)| owned(n)).collect());
     let mut types: Vec<String> = BUILTIN_TYPES.iter().map(ToString::to_string).collect();
-    types.push("Array".to_owned());
+    types.extend(["Array", "Vec"].map(str::to_owned));
     types.extend(BUILTIN_ENUMS.iter().map(|(n, _)| owned(n)));
     types.extend(BUILTIN_STRUCTS.iter().map(|(n, _)| owned(n)));
     check(TYPES, types);

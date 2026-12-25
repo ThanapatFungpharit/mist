@@ -16,7 +16,7 @@ use crate::source::Span;
 use crate::syntax::ast::{
     BinaryOp, Block, Expr, ExprKind, FieldInit, For, If, Label, UnaryOp, member_path,
 };
-use crate::syntax::parser::MAX_EXPRESSION_DEPTH;
+use crate::syntax::parser::{MAX_EXPRESSION_DEPTH, VEC};
 use crate::syntax::tokens::Str;
 
 impl<'a> Checker<'a> {
@@ -108,12 +108,20 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Tuple(parts) => self.tuple(parts, hint),
             ExprKind::Array(elements) => {
-                let types: Vec<(Type, Span)> =
-                    elements.iter().map(|e| (self.value(e), e.span)).collect();
+                let expected = element_of(hint);
+                let mut types = Vec::new();
+                for e in elements {
+                    self.hint.clone_from(&expected);
+                    types.push((self.value(e), e.span));
+                }
                 let element = self.join(&types, "array elements");
+                if element == Type::Error {
+                    return element;
+                }
                 Type::Array(Arc::new(element_type(element)), elements.len() as u64)
             }
             ExprKind::ArrayRepeat { value, count } => {
+                self.hint = element_of(hint);
                 let t = self.value(value);
                 if !t.is_lenient() && !t.is_copy() {
                     self.error(
@@ -246,6 +254,14 @@ impl<'a> Checker<'a> {
         fields: &'a [FieldInit],
         hint: Option<Type>,
     ) -> Type {
+        if &**name == VEC && self.program.library != Some(self.file as u32) {
+            let message = "a Vec is made with 'Vec::new()' or 'Vec::from(&items)'";
+            self.error("S31", message, expr.span);
+            for f in fields {
+                self.value(&f.value);
+            }
+            return Type::Error;
+        }
         if self.generic.structs.contains_key(name) {
             return match self.literal_instance(expr, name, fields, hint.as_ref()) {
                 Ok(own) => {
@@ -376,6 +392,10 @@ impl<'a> Checker<'a> {
             return Type::Error;
         }
         let message = match base {
+            Type::Struct(_) if &**name == "items" && self.is_opaque(base) => {
+                "the elements of a Vec are reached with 'v[i]', 'for x in v' and its functions"
+                    .to_owned()
+            }
             Type::Struct(s) => match self.result.structs[s].fields.get(name) {
                 Some(t) => return t.clone(),
                 None if self.has_function(s, name) => only_called(&member_path(s, name)),
@@ -398,7 +418,11 @@ impl<'a> Checker<'a> {
         if base.is_lenient() {
             return Type::Error;
         }
-        let Type::Array(element, size) = base else {
+        let parts = match base {
+            Type::Array(element, size) => Some((&**element, *size)),
+            _ => self.result.vec_parts(base),
+        };
+        let Some((element, size)) = parts.map(|(element, size)| (element.clone(), size)) else {
             self.error(
                 "SEMANTICS.md §3.6",
                 format!("cannot index {}", a(base)),
@@ -407,7 +431,7 @@ impl<'a> Checker<'a> {
             return Type::Error;
         };
         if let Ok(Constant::Number(n)) = self.known(index)
-            && !(n.is_integer() && (0..i128::from(*size)).contains(&n.trunc()))
+            && !(n.is_integer() && (0..i128::from(size)).contains(&n.trunc()))
         {
             self.error(
                 "SEMANTICS.md §3.6",
@@ -419,7 +443,13 @@ impl<'a> Checker<'a> {
                 index.span,
             );
         }
-        (**element).clone()
+        element
+    }
+
+    /// Whether `t` is a `Vec`, and this isn't the library, which keeps its length and
+    /// its elements in step (S31).
+    pub(super) fn is_opaque(&self, t: &Type) -> bool {
+        self.program.library != Some(self.file as u32) && self.result.vec_parts(t).is_some()
     }
 
     fn unary(&mut self, expr: &Expr, op: UnaryOp, operand: &'a Expr) -> Type {
@@ -679,7 +709,11 @@ impl<'a> Checker<'a> {
         if t.is_lenient() {
             return Type::Error;
         }
-        let Type::Array(element, _) = t else {
+        let element = match t {
+            Type::Array(element, _) => Some(&**element),
+            _ => self.result.vec_parts(t).map(|(element, _)| element),
+        };
+        let Some(element) = element.cloned() else {
             self.error(
                 "D13",
                 format!(
@@ -691,10 +725,10 @@ impl<'a> Checker<'a> {
             return Type::Error;
         };
         if element.is_copy() {
-            return (**element).clone();
+            return element;
         }
         Type::Ref {
-            inner: element.clone(),
+            inner: element.into(),
             mutable: false,
         }
     }
@@ -780,4 +814,12 @@ fn result_span(block: &Block) -> Span {
 /// An array has no elements of code that never finishes.
 fn element_type(t: Type) -> Type {
     if t == Type::Never { Type::Error } else { t }
+}
+
+/// What an array of the type that is expected holds.
+fn element_of(hint: Option<Type>) -> Option<Type> {
+    match hint? {
+        Type::Array(element, _) => Some((*element).clone()),
+        _ => None,
+    }
 }

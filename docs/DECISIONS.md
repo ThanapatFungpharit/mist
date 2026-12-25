@@ -22,11 +22,11 @@ DOCS.md §11 lists eight areas left open. This file records what v1 does in each
 
 ## V3. Dynamic collections (`Vec`)
 
-**Decision.** No `Vec` and no heap in v1. A collection with a varying length is a fixed-capacity array plus a count, which the program keeps itself.
+**Decision.** `Vec<T, CAP>` is a library struct, `{ items: Array<T, CAP>, len: number }`, with a capacity in its type (SEMANTICS.md S31). There is no heap.
 
-**Why.** MLOG has no allocator. Every array already has a capacity known at compile time, and storage selection picks its strategy from that capacity (STORAGE.md §6). A `Vec` would only hide the capacity.
+**Why.** MLOG has no allocator. Every array already has a capacity known at compile time, and storage selection picks its strategy from that capacity (STORAGE.md §6). A `Vec` without one would only hide it. What the library adds is that the count and the elements stay in step.
 
-**Later.** `Vec<T, CAP>` as a library struct `{ items: Array<T, CAP>, len: number }` with `push` and `pop` methods. Its storage would be the array's, chosen as now, and a full `push` would stop like an out-of-range index.
+**Later.** Maps from keys to values, written in Mist like `Vec`.
 
 ## V4. Modules and packages
 
@@ -99,7 +99,7 @@ v1 never trades speed for size on its own: speed is given up only to fit.
 |----|--------------------|---------------------------------------------------------------------|
 | V1 | Strings            | Immutable, copied; literals, names and printing only                |
 | V2 | Generics, traits   | Generics, one instance for each list of types; no traits             |
-| V3 | `Vec`              | None; fixed capacity plus a count                                    |
+| V3 | `Vec`              | A library struct with a fixed capacity; no heap                      |
 | V4 | Modules            | `import` of files beside the program; no packages                    |
 | V5 | Fixed-size arrays  | Variables, memory or keyed, chosen by cost                           |
 | V6 | Keyed arrays       | A category's size; integer keys, range-checked                       |
