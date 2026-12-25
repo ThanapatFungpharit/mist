@@ -95,12 +95,18 @@ impl<'a> Node<'a> {
             }
             Node::Expr(e) => expr_children(e, out),
             Node::FieldInit(f) => out.push(Node::Expr(&f.value)),
-            Node::Arm(arm) => out.extend([Node::Pattern(&arm.pattern), Node::Expr(&arm.body)]),
-            Node::Pattern(p) => {
-                if let PatternKind::Literal(value) = &p.kind {
-                    out.push(Node::Expr(value));
-                }
+            Node::Arm(arm) => {
+                out.extend(arm.patterns.iter().map(Node::Pattern));
+                out.extend(arm.guard.iter().map(Node::Expr));
+                out.push(Node::Expr(&arm.body));
             }
+            Node::Pattern(p) => match &p.kind {
+                PatternKind::Literal(value) => out.push(Node::Expr(value)),
+                PatternKind::Range { start, end, .. } => {
+                    out.extend(start.iter().chain(end).map(Node::Expr));
+                }
+                PatternKind::Wildcard | PatternKind::Variant { .. } => {}
+            },
             Node::Type(t) => match &t.kind {
                 TypeKind::Named { args, .. } => {
                     out.extend(args.iter().filter_map(|arg| match arg {

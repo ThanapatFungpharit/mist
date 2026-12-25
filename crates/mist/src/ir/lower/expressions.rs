@@ -512,44 +512,90 @@ impl Lowerer<'_> {
                 break;
             }
             let body = self.b.new_block();
-            // The checker proved the match exhaustive (S14).
-            let pattern = match self.pattern(&arm.pattern) {
-                Some(pattern) if i + 1 < arms.len() => pattern,
-                _ => {
-                    self.b.jump(body);
-                    self.b.seal(body);
-                    self.b.block = Some(body);
-                    let items = self.expr(&arm.body);
-                    self.enter_join(join, &results, &items);
-                    break;
-                }
+            // The checker proved the match exhaustive (S14), so nothing is left for
+            // the last arm to test.
+            let is_last = i + 1 == arms.len();
+            debug_assert!(!(is_last && arm.guard.is_some()), "an arm that can't fail");
+            let following = (!is_last).then(|| self.b.new_block());
+            let matched = match arm.guard {
+                Some(_) => self.b.new_block(),
+                None => body,
             };
-            let following = self.b.new_block();
-            self.b
-                .branch(Cmp::Equal, scrutinee, pattern, body, following);
+            match following {
+                Some(following) => {
+                    let is_done = (arm.patterns.iter())
+                        .any(|pattern| !self.pattern(pattern, scrutinee, matched));
+                    if !is_done {
+                        self.b.jump(following);
+                    }
+                }
+                None => self.b.jump(matched),
+            }
+            if let (Some(guard), Some(following)) = (&arm.guard, following) {
+                self.b.seal(matched);
+                self.b.block = Some(matched);
+                self.cond(guard, body, following);
+            }
             self.b.seal(body);
-            self.b.seal(following);
             self.b.block = Some(body);
             let items = self.expr(&arm.body);
             self.enter_join(join, &results, &items);
-            self.b.block = Some(following);
+            if let Some(following) = following {
+                self.b.seal(following);
+                self.b.block = Some(following);
+            }
         }
         self.b.seal(join);
         self.b.block = Some(join);
         results
     }
 
-    /// The constant a pattern matches, `None` for `_`.
-    fn pattern(&self, pattern: &ast::Pattern) -> Option<Operand> {
-        let literal = match &pattern.kind {
-            PatternKind::Wildcard => return None,
+    /// Goes to `body` if `x` matches, and on in a new block if it doesn't. Returns
+    /// whether it may not match.
+    fn pattern(&mut self, pattern: &ast::Pattern, x: Operand, body: BlockId) -> bool {
+        let tests = match &pattern.kind {
+            PatternKind::Wildcard => {
+                self.b.jump(body);
+                return false;
+            }
             PatternKind::Variant {
                 enumeration,
                 variant,
-            } => return Some(variant_const(enumeration, variant).into()),
-            PatternKind::Literal(literal) => literal,
+            } => vec![(Cmp::Equal, variant_const(enumeration, variant).into())],
+            PatternKind::Literal(value) => vec![(Cmp::Equal, self.pattern_value(value))],
+            PatternKind::Range {
+                start,
+                end,
+                inclusive,
+            } => {
+                let below = if *inclusive {
+                    Cmp::LessThanEq
+                } else {
+                    Cmp::LessThan
+                };
+                let start = start.as_ref().map(|x| (Cmp::GreaterThanEq, x));
+                let ends = start.into_iter().chain(end.as_ref().map(|x| (below, x)));
+                ends.map(|(cmp, x)| (cmp, self.pattern_value(x))).collect()
+            }
         };
-        Some(match &literal.kind {
+        let next = self.b.new_block();
+        for (n, (cmp, value)) in tests.iter().enumerate() {
+            let is_last = n + 1 == tests.len();
+            let holds = if is_last { body } else { self.b.new_block() };
+            self.b.branch(*cmp, x, *value, holds, next);
+            if !is_last {
+                self.b.seal(holds);
+                self.b.block = Some(holds);
+            }
+        }
+        self.b.seal(next);
+        self.b.block = Some(next);
+        true
+    }
+
+    /// The constant that a pattern names.
+    fn pattern_value(&self, literal: &Expr) -> Operand {
+        match &literal.kind {
             ExprKind::Constant(name) => match math_constant(name) {
                 Some(x) => Const::Number(Number::Float(x)).into(),
                 None => Operand::Symbol(Name::new(&**name), self.scalar_type(literal.id)),
@@ -559,7 +605,7 @@ impl Lowerer<'_> {
             ExprKind::Bool(b) => Const::Bool(*b).into(),
             ExprKind::Name(name) => constant_operand(&self.analysis.constants[name]),
             _ => unreachable!("a literal"),
-        })
+        }
     }
 
     fn loop_body(

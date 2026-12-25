@@ -389,16 +389,32 @@ rows: for y, row in grid do {
 ```ebnf
 match_expr = "match" expr_no_struct "{" [ arms ] "}" ;
 arms       = arm { arm_sep arm } [ "," ] ;
-arm        = pattern "=>" ( expr | block ) ;
+arm        = pattern { "|" pattern } [ "if" expr ] "=>" ( expr | block ) ;
 arm_sep    = "," | (* nothing, if the previous arm's body is a block *) ;
-pattern    = "_" | literal_pattern | path ;
-literal_pattern = [ "-" ] NUMBER | STRING | "true" | "false" | AT_IDENT ;
-(* a path of one IDENT is the name of a constant *)
+pattern    = "_" | value_pattern | range_pattern | IDENT "::" IDENT ;
+value_pattern = [ "-" ] NUMBER | STRING | "true" | "false" | AT_IDENT | IDENT ;
+(* IDENT alone is the name of a constant *)
+range_pattern = value_pattern ".." [ value_pattern ]
+              | value_pattern "..=" value_pattern
+              | ( ".." | "..=" ) value_pattern ;
 (* expr_no_struct: expr, but a struct_lit may appear only inside parentheses *)
 ```
 
 - Arms are separated by commas, and a trailing comma is allowed. As in Rust, the comma after an arm whose body is a block may be left out.
-- **Decision D14: patterns.** v1 patterns are literals (including negative numbers), `_`, enum variants (`State::Idle`), content constants (`@copper`) and the names of constants (D19). An identifier always names a constant, never a new binding. Binding patterns, `|` alternatives and guards are left for later.
+- **Decision D14: patterns.** A pattern is a literal (also a negative number), `_`, an enum variant (`State::Idle`), a content constant (`@copper`) or the name of a constant (D19). An identifier always names a constant, never a new binding.
+  - **A range** matches the numbers between its ends: `1..5` leaves out 5 and `1..=5` includes it, as in a loop (D13). Either end may be left out: `..0` is every negative number, and `10..` is 10 and all above. The ends are numbers or names of constants. A range with no numbers in it is an error.
+  - **`|` separates alternatives**: `1 | 2 => …` takes the arm if one of them matches.
+  - **`if` adds a condition**: `x if ready => …` takes the arm only if it holds as well. It is evaluated once a pattern of the arm has matched; otherwise the next arm is tried. Of `1 | 2 if ready`, it is a condition on both.
+
+```mist
+let signal = match heat {
+    ..0 => "frozen",
+    0..100 if cooling => "falling",
+    0..100 => "fine",
+    100 | 200 => "at a limit",
+    _ => "too hot"
+};
+```
 
 ### 6.8 Nesting limit
 
@@ -406,7 +422,7 @@ literal_pattern = [ "-" ] NUMBER | STRING | "true" | "false" | AT_IDENT ;
 
 Each of these opens one level, inside whatever level encloses it:
 
-- **An expression parsed in its own right**, as opposed to an operand of a binary operator. These are a statement's expression, a `let` or assigned value, a `return` value, a parenthesized expression, a call argument, an index, an array element, the value or length of `[e; N]`, a struct field value, the condition of `if`, `while` or `repeat … until`, a `for` iterable, a `match` scrutinee, a `match` arm body that is not a block, and a `ubind` target.
+- **An expression parsed in its own right**, as opposed to an operand of a binary operator. These are a statement's expression, a `let` or assigned value, a `return` value, a parenthesized expression, a call argument, an index, an array element, the value or length of `[e; N]`, a struct field value, the condition of `if`, `while` or `repeat … until`, a `for` iterable, a `match` scrutinee, the condition of a `match` arm, a `match` arm body that is not a block, and a `ubind` target.
 - **A block**, whether it is a function body, a body of `if`, `while`, `for`, `repeat`, `match` or `ubind`, or a block expression or statement.
 - **Each `else if`.** A chain nests to the right (§6.5).
 - **The operand of a prefix operator** (`-`, `~`, `!`, `*`, `&`, `&mut`, `not`), and **the right operand of `**`**. `**p` in prefix position is two dereferences, so its operand is two levels deeper.
@@ -493,7 +509,7 @@ for i in 0..4 do {
 | D11 | `break` / `continue`     | Provided, without values |
 | D12 | Enum variants            | `State::Idle` |
 | D13 | `for` iteration          | `a..b` and `a..=b` ranges (only in `for`), with a `step`, and arrays, with an index |
-| D14 | `match` patterns         | Literals, `_`, enum variants, content constants, names of constants; no bindings or guards in v1 |
+| D14 | `match` patterns         | Literals, `_`, enum variants, content constants, names of constants, ranges; `\|` between alternatives, `if` for a condition; no bindings |
 | D15 | Array literals           | `[a, b, c]` and `[e; N]`, as in Rust |
 | D16 | Nesting depth            | At most 128 levels of expressions, blocks and types (§6.8) |
 | D17 | File attributes          | `#[name(key = number, …)]` at the top of the file only; `parallel` is the one known (§3) |

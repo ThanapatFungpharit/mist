@@ -18,6 +18,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - `for i, x in a do` gives the index of each element too (GRAMMAR.md D13).
 - `for` goes over arrays of structs and of arrays. Each element is read in place, without a copy (SEMANTICS.md S17).
 - `outer: for …` names a loop, for `break outer;` and `continue outer;` (GRAMMAR.md D22).
+- `match` takes ranges (`..0`, `1..5`, `1..=5`, `10..`), alternatives (`1 | 2 =>`, `State::Idle | State::Done =>`) and conditions (`3 if ready =>`). Ranges that cover every number need no `_` (GRAMMAR.md D14, SEMANTICS.md S14).
 - `mist --docs` says under each error where the docs give the rule it is about, and `mist explain S17` prints that rule. An editor shows the rule as the error's code, with a link (SEMANTICS.md S15, LSP.md L2).
 
 ### Changed

@@ -388,10 +388,15 @@ impl Flow<'_> {
                 if arms.is_empty() {
                     return;
                 }
-                let before = self.state.take();
+                let mut before = self.state.take();
                 let mut result = None;
                 for arm in arms {
                     self.state = before.clone();
+                    if let Some(guard) = &arm.guard {
+                        self.expr(guard, false);
+                        // The arms after it may come before or after the guard.
+                        before = join(before, self.state.clone());
+                    }
                     self.expr(&arm.body, consume);
                     result = join(result, self.state.take());
                 }

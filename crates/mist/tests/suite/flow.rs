@@ -47,6 +47,10 @@ const UNASSIGNED: &[(&str, &str)] = &[
         "'x' may be unassigned here",
     ),
     (
+        "let x: number; match 1 { 1 if { x = 1; true } => { print(x); }, _ => { print(x); } }",
+        "'x' may be unassigned here",
+    ),
+    (
         "let mut x: number; while true do { x = 1; } print(x);",
         "'x' may be unassigned here",
     ),
@@ -163,6 +167,11 @@ pub const MOVED: &[&str] = &[
 ];
 
 const MOVED_WRONGLY: &[(&str, &str)] = &[
+    // The condition of an arm runs before the later arms (S14).
+    (
+        "struct P { a: number } func take(p: P) -> bool { true } let p = P { a: 1 }; match 1 { 1 if take(p) => { }, _ => { take(p); } }",
+        "'p' is used after it was moved",
+    ),
     (
         "struct P { a: number } struct Q { p: P } func take(p: P) { } let p = P { a: 1 }; take(p); print(p.a);",
         "'p' is used after it was moved",

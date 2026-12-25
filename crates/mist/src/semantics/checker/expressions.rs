@@ -175,7 +175,7 @@ impl<'a> Checker<'a> {
         false
     }
 
-    fn condition(&mut self, expr: &'a Expr) {
+    pub(super) fn condition(&mut self, expr: &'a Expr) {
         let t = self.value(expr);
         self.expect_with("SEMANTICS.md §3.2", &t, &Type::Bool, expr.span, || {
             format!("a condition must be a bool, found {}", a(&t))

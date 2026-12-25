@@ -352,6 +352,13 @@ pub enum PatternKind {
     Wildcard,
     /// A number, a string, a bool, game content, or the name of a constant.
     Literal(Expr),
+    /// `1..5`, `1..=5`, `..0` or `10..`: the numbers between two values, each a
+    /// number or the name of a constant.
+    Range {
+        start: Option<Expr>,
+        end: Option<Expr>,
+        inclusive: bool,
+    },
     Variant {
         enumeration: Str,
         variant: Str,
@@ -361,7 +368,10 @@ pub enum PatternKind {
 #[derive(Debug)]
 pub struct MatchArm {
     pub span: Span,
-    pub pattern: Pattern,
+    /// `1 | 2`: it is enough that one matches.
+    pub patterns: Vec<Pattern>,
+    /// `if ready`: the arm is only taken if it holds too.
+    pub guard: Option<Expr>,
     pub body: Expr,
 }
 

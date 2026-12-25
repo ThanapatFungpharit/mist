@@ -152,6 +152,11 @@ const PRIMARY: &[(&str, &str)] = &[
         r#"(match state (0 (call idle)) (-1 (call back)) ("s" (call s)) (true (call t)) (@copper (call c)) (State::Idle (block (expr (call a)))) (_ (call stopped)))"#,
     ),
     ("match x { _ => 1, }", "(match x (_ 1))"),
+    // Alternatives, ranges and conditions (D14).
+    (
+        "match x { 1 | -2 | A => 1, 0..5 | 7..=N | ..-3 | ..=-1 | 9.. => 2, S::A | S::B if a | b => 3, _ if c => 4, _ => 5 }",
+        "(match x (1 | -2 | A 1) (0..5 | 7..=N | ..-3 | ..=-1 | 9.. 2) (S::A | S::B (if (| a b)) 3) (_ (if c) 4) (_ 5))",
+    ),
     ("match x { }", "(match x)"),
     // A match scrutinee is not a struct literal, but may hold one.
     ("match state { _ => 1 }", "(match state (_ 1))"),
@@ -189,6 +194,20 @@ const EXPRESSION_ERRORS: &[(&str, &str)] = &[
     ("match x { 1 => a 2 => b }", "expected ','"),
     ("match x { - y => 1 }", "expected a number"),
     ("match x { (1) => 1 }", "expected a pattern"),
+    ("match x { 1 | => 1 }", "expected a pattern"),
+    ("match x { .. => 1 }", "'..' alone matches everything"),
+    (
+        "match x { 1..= => 1 }",
+        "expected the last number after '..='",
+    ),
+    (
+        "match x { 1..S::A => 1 }",
+        "expected '=>' after the pattern",
+    ),
+    (
+        "match x { 1 if a, _ => 1 }",
+        "expected '=>' after the arm's condition",
+    ),
 ];
 
 #[test]

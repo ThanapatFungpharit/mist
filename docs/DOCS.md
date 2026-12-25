@@ -141,12 +141,15 @@ The compiler lowers these constructs into MLOG control flow and jumps.
 ```mist
 match state {
     0 => idle(),
-    1 => running(),
+    1 | 2 => running(),
+    3..10 if ready => waiting(),
     _ => stopped()
 }
 ```
 
-Pattern matching should be checked for exhaustiveness where possible.
+A pattern is a value, a range such as `3..10` or `10..`, an enum variant, or `_` for anything. `|` separates alternatives, and `if` adds a condition. The first arm that fits is taken.
+
+The arms must cover every value, and an arm that can never be taken is an error.
 
 ---
 
