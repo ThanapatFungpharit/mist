@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use indexmap::{IndexMap, IndexSet};
+use indexmap::IndexMap;
 use rustc_hash::FxHashSet;
 
 use super::{Checker, a};
-use crate::numbers::Number;
+use crate::numbers::{EXACT_INT, Number};
 use crate::processors::Allocation;
 use crate::semantics::analysis::{
     BUILTIN_FUNCTIONS, Binding, BindingKind, EnumInfo, FunctionSig, StructInfo,
@@ -20,6 +20,7 @@ use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
     Attribute, Function, Item, ItemKind, NodeId, Struct, StructField, TypeArg, TypeExpr, TypeKind,
+    Variant,
 };
 use crate::syntax::tokens::Str;
 
@@ -100,7 +101,7 @@ impl<'a> Checker<'a> {
             self.result.enums.insert(
                 (*name).into(),
                 EnumInfo {
-                    variants: variants.iter().map(|&v| v.into()).collect(),
+                    variants: variants.iter().map(|&v| v.into()).zip(0..).collect(),
                     node: None,
                 },
             );
@@ -244,21 +245,46 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn enumeration(&mut self, item: &Item, name: &Str, declared: &[Str]) {
-        let mut variants: IndexSet<Str> = IndexSet::new();
+    /// Each variant has the number written, or else the one after the last (S25).
+    fn enumeration(&mut self, item: &Item, name: &Str, declared: &[Variant]) {
+        let mut variants: IndexMap<Str, i64> = IndexMap::new();
+        let mut next = 0;
         for variant in declared {
-            if !variants.insert(variant.clone()) {
+            let own = &variant.name;
+            if variants.contains_key(own) {
                 self.error(
                     "S1",
-                    format!("variant '{variant}' is declared twice in enum '{name}'"),
-                    item.span,
+                    format!("variant '{own}' is declared twice in enum '{name}'"),
+                    variant.span,
+                );
+                continue;
+            }
+            let number = match variant.number {
+                Some(n) if n.is_integer() && n.to_f64().abs() <= EXACT_INT => n.trunc() as i64,
+                Some(n) => {
+                    self.error(
+                        "S25",
+                        format!("a variant's number must be a whole number up to 2^53, found {n}"),
+                        variant.span,
+                    );
+                    next
+                }
+                None => next,
+            };
+            if let Some((other, _)) = variants.iter().find(|(_, n)| **n == number) {
+                self.error(
+                    "S25",
+                    format!("'{own}' has the number of '{other}', {number}"),
+                    variant.span,
                 );
             }
+            variants.insert(own.clone(), number);
+            next = number + 1;
         }
         self.result.enums.insert(
             name.clone(),
             EnumInfo {
-                variants: variants.into_iter().collect(),
+                variants,
                 node: Some(item.id),
             },
         );

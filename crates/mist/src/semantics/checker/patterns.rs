@@ -177,7 +177,7 @@ impl<'a> Checker<'a> {
             let missing: Vec<String> = match &matched {
                 Type::Enum(name) => self.result.enums[name]
                     .variants
-                    .iter()
+                    .keys()
                     .filter(|v| !seen.keys.contains(&Key::Variant((*v).clone())))
                     .map(|v| format!("{name}::{v}"))
                     .collect(),

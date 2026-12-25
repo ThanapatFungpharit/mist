@@ -170,10 +170,12 @@ param    = IDENT ":" type ;
 struct_decl = [ "public" ] "struct" IDENT "{" [ field   { "," field   } [ "," ] ] "}" ;
 enum_decl   = [ "public" ] "enum"   IDENT "{" [ variant { "," variant } [ "," ] ] "}" ;
 field   = IDENT ":" type ;
-variant = IDENT ;
+variant = IDENT [ "=" [ "-" ] NUMBER ] ;
 ```
 
 **Decision D8: declaration keywords.** Structs are declared with `struct` and enums with `enum`. The keyword alone decides the kind, so a body is never inspected to find out what is being declared. Entries are separated by commas, and a trailing comma is allowed. An empty body is allowed for both. Enum variants carry no data in v1.
+
+**Decision D23: numbers of variants.** A variant may give the number that stands for it, `Idle = 1`: a literal, not an expression. What the numbers mean is up to SEMANTICS.md S25.
 
 ### 4.3 Type expressions
 
@@ -518,6 +520,7 @@ for i in 0..4 do {
 | D20 | Shared variables         | `expose name: T;`; `export` is kept for modules |
 | D21 | Field shorthand          | `P { x }` means `P { x: x }` |
 | D22 | Loop labels              | `name: for …`, `break name;`, `continue name;` |
+| D23 | Numbers of variants      | `enum E { A = 1, B }`: a literal, which may be negative |
 
 Settled by the language owner:
 

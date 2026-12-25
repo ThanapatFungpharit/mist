@@ -380,6 +380,8 @@ impl Found {
             .keys()
             .copied()
             .chain(functions().map(|op| op.name))
+            // `number` is a type too, which is where it is written most.
+            .filter(|n| Type::builtin(n).is_none())
             .map(|n| (n, CompletionKind::Function));
         let structs = BUILTIN_STRUCTS
             .iter()
@@ -393,7 +395,7 @@ impl Found {
             .chain(structs)
             .chain(enums)
         {
-            if let Some((code, doc)) = names::builtin(name) {
+            if let Some((code, doc)) = names::builtin(name, true) {
                 self.add(name, kind, code, Some(doc));
             }
         }
@@ -430,7 +432,7 @@ fn variants(patched: Option<&Document>, name: &str) -> Vec<Completion> {
         })
         .unwrap_or_default();
     info.variants
-        .iter()
+        .keys()
         .map(|v| variant(v, docs.get(&**v).cloned().unwrap_or_default()))
         .collect()
 }

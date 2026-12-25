@@ -166,7 +166,7 @@ impl<'a> Checker<'a> {
     pub(super) fn variant(&mut self, enumeration: &Str, variant: &Str, span: Span) -> bool {
         let message = match self.result.enums.get(enumeration) {
             None => format!("unknown enum '{enumeration}'{}", renamed(enumeration, None)),
-            Some(info) if !info.variants.contains(variant) => {
+            Some(info) if !info.variants.contains_key(variant) => {
                 format!("enum '{enumeration}' has no variant '{variant}'")
             }
             Some(_) => return true,

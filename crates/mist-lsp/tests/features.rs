@@ -499,6 +499,7 @@ fn a_completion_has_the_description() {
 fn hover_describes_the_built_ins() {
     let source = "ubind @poly as u { let s = u.locate_damaged(); let n: number = s.x; let e = \
                   u.locate_building(BlockGroup::Core, u.sensor(@dead)); print(@mapw); \
+                  print(number(u.sensor(@dead))); \
                   print(u.sensor(@type) == @poly); }";
     let document = Document::new(source);
     assert_eq!(document.problems, []);
@@ -510,6 +511,12 @@ fn hover_describes_the_built_ins() {
             "Unit.locate_damaged",
         ),
         ("number", "number", TYPES, "number"),
+        (
+            "number(u",
+            "func number(value: bool | enum) -> number",
+            FUNCTIONS,
+            "number",
+        ),
         ("x;", "(field) Spot.x: number", MEMBERS, "Spot.x"),
         ("Core", "BlockGroup::Core", MEMBERS, "BlockGroup.Core"),
         ("@dead", "@dead: bool", descriptions::PROPERTIES, "dead"),

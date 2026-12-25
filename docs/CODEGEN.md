@@ -21,7 +21,7 @@ Code generation takes a program after `plan_calls` and returns MLOG text: one in
 | a value                         | its name (STORAGE.md M7)                                              |
 | a `number` constant             | a number literal (§2.1)                                               |
 | a `bool` constant               | `1` or `0` (IR.md I2)                                                 |
-| an enum constant                | its variant index (IR.md I2)                                          |
+| an enum constant                | its variant's number (IR.md I2)                                       |
 | a `str` constant                | a string literal                                                      |
 | a content or team constant      | `@copper`, `@sharded`, …                                              |
 | `undef`                         | `null`; a copy of `undef` emits nothing                               |

@@ -95,6 +95,7 @@ impl Emitter<'_> {
     fn compute(&mut self, dest: Name, kind: OpKind, args: &[Operand]) {
         let args: Vec<Name> = args.iter().map(|x| self.operand(*x)).collect();
         match kind {
+            OpKind::Number => self.set(dest, args[0]),
             OpKind::Neg => self.op("sub", dest, integer(0), args[0]),
             OpKind::Not => self.op("equal", dest, args[0], integer(0)),
             // Booleans are 1 or 0 (IR.md I2): `or` of the bits.

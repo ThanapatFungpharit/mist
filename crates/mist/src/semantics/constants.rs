@@ -1,5 +1,6 @@
 //! Values known when the program is compiled (SEMANTICS.md S21).
 
+use super::analysis::NUMBER;
 use super::catalog::{CONSTANTS, math_constant, math_operation};
 use super::types::Type;
 use crate::mlog::{OpKind, Value, evaluate};
@@ -88,6 +89,9 @@ fn operand(expr: &Expr, named: &impl Fn(&Expr) -> Known) -> Known {
             let ExprKind::Name(name) = &callee.kind else {
                 return varies;
             };
+            if &**name == NUMBER {
+                return named(expr);
+            }
             let Some(kind) = math_operation(name).filter(|k| k.is_exact()) else {
                 return varies;
             };

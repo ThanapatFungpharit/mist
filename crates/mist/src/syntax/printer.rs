@@ -265,7 +265,10 @@ pub fn item(node: &Item) -> String {
             "({}enum {}{})",
             public(e.public),
             e.name,
-            joined(&e.variants, ToString::to_string)
+            joined(&e.variants, |v| match v.number {
+                Some(n) => format!("({} {n})", v.name),
+                None => v.name.to_string(),
+            })
         ),
         ItemKind::Const(c) => {
             let ty = c.ty.as_ref().map(|t| format!(" : {}", type_text(t)));

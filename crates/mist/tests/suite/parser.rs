@@ -331,6 +331,10 @@ const STATEMENTS: &[(&str, &str)] = &[
         "(enum State Idle Running Finished)",
     ),
     ("public enum Never {}", "(public enum Never)"),
+    (
+        "enum State { Idle = 1, Running, Failed = -1 }",
+        "(enum State (Idle 1) Running (Failed -1))",
+    ),
     ("const A = 1 + 2;", "(const A = (+ 1 2))"),
     (
         "public const N: number = 4; let v: Array<bool, N>;",
@@ -388,6 +392,10 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("func f() -> { }", "expected an identifier for a type"),
     ("struct S { x }", "expected ':'"),
     ("enum E { A: number }", "expected '}'"),
+    (
+        "enum E { A = N }",
+        "expected the variant's number, found 'N'",
+    ),
     ("type S { x: number }", "expected ';'"),
     ("let v: Array<number, 1.5>;", "whole numbers"),
     ("let v: Array<number;", "expected '>'"),

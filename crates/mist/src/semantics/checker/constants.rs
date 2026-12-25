@@ -96,6 +96,9 @@ impl<'a> Checker<'a> {
 
     /// The value of a name in a constant's value, before it is checked.
     fn global_constant(&self, expr: &Expr) -> Known {
+        if let ExprKind::Call { args, .. } = &expr.kind {
+            return self.number_of(args, &|e| self.global_constant(e));
+        }
         let ExprKind::Name(name) = &expr.kind else {
             return Err(Unknown::Varies(expr.span));
         };
@@ -107,6 +110,28 @@ impl<'a> Checker<'a> {
             // A function's name, or none at all.
             None => Err(Unknown::Wrong),
         }
+    }
+
+    /// `number(e)` (S25).
+    fn number_of(&self, args: &[Expr], named: &impl Fn(&Expr) -> Known) -> Known {
+        let [arg] = args else {
+            return Err(Unknown::Wrong);
+        };
+        let number = match known(arg, named)? {
+            Constant::Bool(b) => i128::from(b),
+            Constant::Variant {
+                enumeration,
+                variant,
+            } => {
+                let info = self.result.enums.get(&enumeration);
+                (*info
+                    .and_then(|e| e.variants.get(&variant))
+                    .ok_or(Unknown::Wrong)?)
+                .into()
+            }
+            _ => return Err(Unknown::Wrong),
+        };
+        Ok(Constant::Number(Number::Int(number)))
     }
 
     fn constant_named(&self, name: &str) -> Known {
@@ -121,6 +146,9 @@ impl<'a> Checker<'a> {
     /// The value of an expression, already checked, while compiling.
     pub(super) fn known(&self, expr: &Expr) -> Known {
         known(expr, &|e| {
+            if let ExprKind::Call { args, .. } = &e.kind {
+                return self.number_of(args, &|e| self.known(e));
+            }
             if let Some(size) = self.array_len(e) {
                 return Ok(Constant::Number(Number::Int(size.into())));
             }

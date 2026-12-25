@@ -197,7 +197,12 @@ pub enum Const {
     Number(Number),
     Bool(bool),
     Str(Name),
-    Variant { enumeration: Name, variant: Name },
+    Variant {
+        enumeration: Name,
+        variant: Name,
+        /// The number that stands for it (I2).
+        number: i64,
+    },
 }
 
 impl Const {
@@ -1183,8 +1188,8 @@ pub struct Program {
     /// The entry point: the top-level statements, ending in `end`.
     pub main: Function,
     pub arrays: Arrays,
-    /// Each enum's variants, in order: their encoding as numbers (I2).
-    pub enums: FxHashMap<Name, Vec<Name>>,
+    /// Each enum's variants, in order, and the numbers that stand for them (I2).
+    pub enums: FxHashMap<Name, Vec<(Name, i64)>>,
     /// Set by call planning when some call re-enters a function.
     pub stack: Option<Stack>,
     /// The blocks the program links (MINDUSTRY.md W1).
@@ -1242,13 +1247,5 @@ impl Program {
             Some((_, f)) => f,
             None => &mut self.main,
         }
-    }
-
-    /// The number that stands for a variant (I2).
-    pub fn variant_index(&self, enumeration: Name, variant: Name) -> usize {
-        self.enums[&enumeration]
-            .iter()
-            .position(|v| *v == variant)
-            .expect("a variant of the enum")
     }
 }

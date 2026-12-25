@@ -10,7 +10,7 @@ use crate::mlog::{Cmp, OpKind};
 use crate::numbers::{EXACT_INT, Number};
 use crate::semantics::catalog::math_constant;
 use crate::semantics::constants::operator;
-use crate::semantics::{BindingId, BindingKind, Constant, Type};
+use crate::semantics::{Analysis, BindingId, BindingKind, Constant, Type};
 use crate::syntax::ast::{
     self, AssignOp, BinaryOp, Expr, ExprKind, PatternKind, StmtKind, UnaryOp,
 };
@@ -186,7 +186,7 @@ impl Lowerer<'_> {
             ExprKind::Variant {
                 enumeration,
                 variant,
-            } => variant_const(enumeration, variant).into(),
+            } => variant_const(self.analysis, enumeration, variant).into(),
             ExprKind::Name(name) => match self.link(expr) {
                 Some(block) => {
                     // A link is its block (MINDUSTRY.md W1); code generation
@@ -561,7 +561,10 @@ impl Lowerer<'_> {
             PatternKind::Variant {
                 enumeration,
                 variant,
-            } => vec![(Cmp::Equal, variant_const(enumeration, variant).into())],
+            } => vec![(
+                Cmp::Equal,
+                variant_const(self.analysis, enumeration, variant).into(),
+            )],
             PatternKind::Literal(value) => vec![(Cmp::Equal, self.pattern_value(value))],
             PatternKind::Range {
                 start,
@@ -603,7 +606,7 @@ impl Lowerer<'_> {
             ExprKind::Number(x) => Const::Number(*x).into(),
             ExprKind::Str(text) => Const::Str(Name::new(&**text)).into(),
             ExprKind::Bool(b) => Const::Bool(*b).into(),
-            ExprKind::Name(name) => constant_operand(&self.analysis.constants[name]),
+            ExprKind::Name(name) => constant_operand(self.analysis, name),
             _ => unreachable!("a literal"),
         }
     }
@@ -835,7 +838,8 @@ fn counter_range(start: Operand, stop: Operand, step: Number, inclusive: bool) -
 }
 
 /// The value of a `const` (SEMANTICS.md S21).
-pub fn constant_operand(value: &Constant) -> Operand {
+pub fn constant_operand(analysis: &Analysis, name: &str) -> Operand {
+    let value = &analysis.constants[name];
     match value {
         Constant::Number(n) => Const::Number(*n).into(),
         Constant::Bool(b) => Const::Bool(*b).into(),
@@ -847,12 +851,13 @@ pub fn constant_operand(value: &Constant) -> Operand {
         Constant::Variant {
             enumeration,
             variant,
-        } => variant_const(enumeration, variant).into(),
+        } => variant_const(analysis, enumeration, variant).into(),
     }
 }
 
-fn variant_const(enumeration: &str, variant: &str) -> Const {
+pub fn variant_const(analysis: &Analysis, enumeration: &str, variant: &str) -> Const {
     Const::Variant {
+        number: analysis.enums[enumeration].variants[variant],
         enumeration: Name::new(enumeration),
         variant: Name::new(variant),
     }
