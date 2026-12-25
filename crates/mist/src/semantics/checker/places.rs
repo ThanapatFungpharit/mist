@@ -60,7 +60,7 @@ impl<'a> Checker<'a> {
             && write
             && !ty.is_lenient()
         {
-            self.error(reason, expr.span);
+            self.error("S9", reason, expr.span);
         }
         ty
     }
@@ -107,7 +107,7 @@ impl<'a> Checker<'a> {
                     },
                     _ => {
                         if !t.is_lenient() {
-                            self.error(format!("cannot dereference {}", a(&t)), expr.span);
+                            self.error("S11", format!("cannot dereference {}", a(&t)), expr.span);
                         }
                         Checked::writable(self.record(expr.id, Type::Error))
                     }
@@ -116,6 +116,7 @@ impl<'a> Checker<'a> {
             ExprKind::Field { .. } | ExprKind::Index { .. } => self.place_chain(expr),
             _ => {
                 self.error(
+                    "S9",
                     "expected a place: a variable, '*expr', a field or an index",
                     expr.span,
                 );
@@ -209,7 +210,7 @@ impl<'a> Checker<'a> {
             "remote processor '{}' declares no variable '{name}'",
             binding.name
         );
-        self.error(message, span);
+        self.error("W7", message, span);
         Some(Type::Error)
     }
 
@@ -240,7 +241,7 @@ impl<'a> Checker<'a> {
             let message = format!(
                 "cannot {what} '{name}' or its elements while a 'for' loop iterates over it"
             );
-            self.error(message, span);
+            self.error("S17", message, span);
         }
     }
 

@@ -16,7 +16,7 @@ use crate::ir::{self, Program};
 use crate::opt::optimize;
 use crate::processors::Allocation;
 use crate::semantics::check_source;
-use crate::source::Diagnostic;
+use crate::source::{Diagnostic, Rule};
 use crate::storage::{self, StorageError, Tables, select_storage};
 
 /// How to compile a program.
@@ -82,6 +82,17 @@ pub enum CompileError {
 }
 
 impl CompileError {
+    /// Where the docs give the rule that a program breaks as a whole.
+    pub fn rule(&self) -> Option<Rule> {
+        match self {
+            CompileError::Syntax(e) => Some(e.rule),
+            CompileError::Source(errors) => errors.first().map(|e| e.rule),
+            CompileError::Invalid(_) | CompileError::Codegen(CodegenError::Invalid(_)) => None,
+            CompileError::Storage(_) => Some("STORAGE.md §5"),
+            CompileError::Codegen(CodegenError::Unfit(_)) => Some("DOCS.md §8.1"),
+        }
+    }
+
     /// Whether a smaller program could compile.
     fn is_unfit(&self) -> bool {
         matches!(self, CompileError::Codegen(CodegenError::Unfit(_)))

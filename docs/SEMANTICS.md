@@ -219,6 +219,7 @@ Parameters are immutable bindings: a parameter can't be reassigned, though a `&m
 ## 6. Initialization
 
 **Decision S10: definite assignment, as in Rust.**
+- A value given to a binding with a type, `let x: T = value;`, must be a `T`.
 - A binding declared without a value (`let x: T;`) must be assigned on every path before it is read.
 - An immutable binding declared without a value may be assigned exactly once on each path. Assigning it inside a loop is an error, because the loop could assign it twice.
 - `if`/`else` and `match` assign a binding if every branch assigns it.
@@ -315,6 +316,16 @@ A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding comp
 
 **Decision S15: report every error.** The checker reports all errors it finds, sorted by position, each with a span and a message. An expression whose type can't be determined gets an internal error type. That type is compatible with everything, so one mistake doesn't cascade into many. For the same reason, a value passed where a reference is due, `f(p)` for `f(&p)`, doesn't count as moved (S12). There are no warnings in v1.
 - The command line prints each error as rustc does: `error: message`, then ` --> file:line:column`, then the source line with the span underlined by carets (to the end of its first line), and closes with `error: aborting due to N previous errors`. It colors them when standard error is a terminal and `NO_COLOR` is unset (`--color` overrides). Errors with no span, such as a program too large for a processor, print the header line alone (`source::Renderer`).
+- Each error names the rule it is about: a decision, such as `S17`, or a section, such as `SEMANTICS.md §3.5` (`source::Rule`). `mist --docs` shows it under the error, and `mist explain S17` prints what the docs say about it, as they were when the compiler was built (`docs`):
+
+```text
+error: cannot assign to 'a' or its elements while a 'for' loop iterates over it
+ --> main.mist:2:17
+  |
+2 | for x in a do { a = [2]; }
+  |                 ^
+  = docs: SEMANTICS.md S17: an iterated array can't change during the loop
+```
 
 **Decision S19: `null` for `Unit` and `Building`.** A unit or building reference can be absent at run time: a unit that died, `@unit` before any bind, a `radar` miss. So `Unit` and `Building` hold `null`, and no other type does.
 - `null` is a literal. It fits `Unit` and `Building` only: `let a: Unit = null;`, `a = null;`, passing it as an argument. `let x = null;` is an error because it names no type.

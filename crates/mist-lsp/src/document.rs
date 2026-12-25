@@ -1,7 +1,7 @@
 //! One version of a source, parsed and checked.
 
 use mist::semantics::{Analysis, check};
-use mist::source::{Diagnostic, Span};
+use mist::source::{Diagnostic, Rule, Span};
 use mist::syntax::ast::Program;
 use mist::syntax::tokens::{Token, TokenKind};
 use mist::syntax::{parse, tokenize};
@@ -15,6 +15,8 @@ pub struct Problem {
     pub start: usize,
     pub end: usize,
     pub message: String,
+    /// Where the docs give the rule it is about, if it is about one.
+    pub rule: Option<Rule>,
 }
 
 impl From<Diagnostic> for Problem {
@@ -24,6 +26,7 @@ impl From<Diagnostic> for Problem {
             start,
             end: end.max(start + 1),
             message: d.message,
+            rule: Some(d.rule),
         }
     }
 }
@@ -77,6 +80,7 @@ impl Document {
                 start: 0,
                 end: 1,
                 message: "internal error in the checker".to_owned(),
+                rule: None,
             }],
             tokens: Vec::new(),
             checked: None,

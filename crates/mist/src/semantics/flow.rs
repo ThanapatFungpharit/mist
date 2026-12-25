@@ -9,7 +9,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use super::analysis::{Analysis, BindingId, BindingKind, Resolved};
 use super::types::Type;
 use crate::bits::BitSet;
-use crate::source::{Diagnostic, Span};
+use crate::source::{Diagnostic, Rule, Span};
 use crate::syntax::ast::{
     AssignOp, BinaryOp, Block, Expr, ExprKind, Function, ItemKind, NodeId, Program, Stmt, StmtKind,
     UnaryOp,
@@ -87,8 +87,8 @@ struct Flow<'a> {
 }
 
 impl Flow<'_> {
-    fn error(&mut self, message: impl Into<String>, span: Span) {
-        self.errors.push(Diagnostic::new(message, span));
+    fn error(&mut self, rule: Rule, message: impl Into<String>, span: Span) {
+        self.errors.push(Diagnostic::new(rule, message, span));
     }
 
     /// The binding `name` refers to, if it can be without a value: a link
@@ -174,7 +174,7 @@ impl Flow<'_> {
         // Report each binding once on a path (S15).
         state.must.insert(b);
         state.moved.remove(b);
-        self.error(message, span);
+        self.error("S10", message, span);
         Some(id)
     }
 
@@ -182,6 +182,7 @@ impl Flow<'_> {
         if self.viewed.contains(&b) {
             let name = &self.analysis.binding(b).name;
             return self.error(
+                "S17",
                 format!("cannot move '{name}' while a 'for' loop iterates over it"),
                 span,
             );
@@ -222,6 +223,7 @@ impl Flow<'_> {
         state.moved.remove(b);
         if let Some(problem) = problem {
             self.error(
+                "S10",
                 format!("immutable variable '{}' {problem}", binding.name),
                 span,
             );
@@ -479,6 +481,7 @@ impl Flow<'_> {
             "an element out of an array"
         };
         self.error(
+            "S12",
             format!("cannot move {what}; pass it by reference instead"),
             expr.span,
         );
@@ -543,6 +546,7 @@ impl Flow<'_> {
                 if self.reported_loop_moves.insert(span) {
                     let name = &self.analysis.binding(id).name;
                     self.error(
+                        "S12",
                         format!(
                             "'{name}' is moved in a loop; assign it a new value before the next \
                              iteration"

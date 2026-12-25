@@ -18,7 +18,7 @@ use super::lexer::tokenize;
 use super::tokens::TokenKind as K;
 use super::tokens::{Str, Token, TokenKind, TokenValue};
 use crate::numbers::Number;
-use crate::source::{Diagnostic, Span};
+use crate::source::{Diagnostic, Rule, Span};
 
 /// The deepest that expressions, blocks and types may nest (GRAMMAR.md D16).
 pub const MAX_EXPRESSION_DEPTH: usize = 128;
@@ -90,6 +90,23 @@ fn starts_block_like(kind: TokenKind) -> bool {
     )
 }
 
+/// Where the docs give the form of a declaration that starts with `kind`.
+fn item_rule(kind: TokenKind) -> Rule {
+    match kind {
+        K::Link => "W1",
+        K::Expose => "W6",
+        K::Remote => "W7",
+        K::Const => "D19",
+        K::Struct | K::Enum => "GRAMMAR.md §4.2",
+        K::Inline | K::Func => "GRAMMAR.md §4.1",
+        _ => "GRAMMAR.md §4",
+    }
+}
+
+fn in_statement(e: Diagnostic) -> Diagnostic {
+    e.within("GRAMMAR.md §5")
+}
+
 fn starts_item(kind: TokenKind) -> bool {
     matches!(
         kind,
@@ -108,16 +125,18 @@ fn starts_item(kind: TokenKind) -> bool {
 
 /// Parse a Mist program.
 pub fn parse(source: &str) -> Parsed<Program> {
-    Parser::new(tokenize(source)?).program()
+    let program = Parser::new(tokenize(source)?).program();
+    program.map_err(|e| e.within("GRAMMAR.md §3"))
 }
 
 /// Parse a single expression (for tests and tooling).
 pub fn parse_expr(source: &str) -> Parsed<Expr> {
     let mut parser = Parser::new(tokenize(source)?);
-    let expr = parser.expr()?;
+    let expr = parser.expr().map_err(|e| e.within("GRAMMAR.md §6"))?;
     if !parser.at(K::Eof) {
         let found = parser.tok();
-        return Err(parser.error(format!("unexpected {found} after the expression")));
+        let message = format!("unexpected {found} after the expression");
+        return Err(parser.error(message).about("GRAMMAR.md §6"));
     }
     Ok(expr)
 }
@@ -184,9 +203,10 @@ impl Parser {
     /// Open one nesting level, starting at the current token.
     fn enter(&mut self) -> Parsed<()> {
         if self.depth >= MAX_EXPRESSION_DEPTH {
-            return Err(self.error(format!(
+            let message = format!(
                 "expression is nested too deeply: the limit is {MAX_EXPRESSION_DEPTH} levels"
-            )));
+            );
+            return Err(self.error(message).about("D16"));
         }
         self.depth += 1;
         Ok(())
@@ -281,8 +301,10 @@ impl Parser {
         self.ident(context).map(|t| t.text)
     }
 
+    /// An error at the current token. The innermost construct being parsed
+    /// gives its rule ([`Diagnostic::within`]).
     fn error(&self, message: impl Into<String>) -> Diagnostic {
-        Diagnostic::new(message, self.tok().span)
+        Diagnostic::new("", message, self.tok().span)
     }
 
     /// From `start` to the end of the last consumed token.
@@ -312,7 +334,7 @@ impl Parser {
         let start = self.tok().span;
         let mut attributes = Vec::new();
         while self.at(K::HashLBracket) {
-            attributes.push(self.attribute()?);
+            attributes.push(self.attribute().map_err(|e| e.within("D17"))?);
         }
         let mut body = Vec::new();
         while !self.at(K::Eof) {
@@ -320,15 +342,16 @@ impl Parser {
                 continue;
             }
             if self.at(K::HashLBracket) {
-                return Err(self.error(
-                    "an attribute must come at the top of the file, before any declaration or \
-                     statement",
-                ));
+                let message = "an attribute must come at the top of the file, before any \
+                               declaration or statement";
+                return Err(self.error(message).about("D17"));
             }
             if starts_item(self.tok().kind) {
-                body.push(TopLevel::Item(self.item()?));
+                let rule = item_rule(self.tok().kind);
+                let item = self.item().map_err(|e| e.within(rule))?;
+                body.push(TopLevel::Item(item));
             } else {
-                match self.statement(false)? {
+                match self.statement(false).map_err(in_statement)? {
                     Statement::Stmt(stmt) => body.push(TopLevel::Stmt(stmt)),
                     Statement::Tail(_) => unreachable!("only a block has a tail"),
                 }
@@ -395,10 +418,10 @@ impl Parser {
             return Ok(ItemKind::Link(Link { name, block }));
         }
         if self.at(K::Export) {
-            return Err(self.error(
-                "'export' is kept for modules, which Mist doesn't have yet; a variable that other \
-                 processors read and write is declared with 'expose', as in 'expose job: number;'",
-            ));
+            let message = "'export' is kept for modules, which Mist doesn't have yet; a variable \
+                           that other processors read and write is declared with 'expose', as in \
+                           'expose job: number;'";
+            return Err(self.error(message).about("D20"));
         }
         if self.eat(K::Expose) {
             let name = self.name("for the exposed variable's name")?;
@@ -551,6 +574,7 @@ impl Parser {
     /// Each type, including each `&` and type argument, is a level (D16).
     fn ty(&mut self) -> Parsed<TypeExpr> {
         self.nested(Self::type_body)
+            .map_err(|e| e.within("GRAMMAR.md §4.3"))
     }
 
     fn type_body(&mut self) -> Parsed<TypeExpr> {
@@ -597,18 +621,20 @@ impl Parser {
 
     fn block_body(&mut self, is_unsafe: bool) -> Parsed<Block> {
         let id = self.id();
-        let start = self.expect(K::LBrace, "to open a block")?.span;
+        let open = self.expect(K::LBrace, "to open a block");
+        let start = open.map_err(in_statement)?.span;
         let (statements, tail) = self.bracketed(|p| {
             let mut statements = Vec::new();
             let mut tail = None;
             while !p.at(K::RBrace) {
                 if p.at(K::Eof) {
-                    return Err(p.error("expected '}' to close the block, found end of file"));
+                    let message = "expected '}' to close the block, found end of file";
+                    return Err(in_statement(p.error(message)));
                 }
                 if p.eat(K::Semicolon) {
                     continue;
                 }
-                match p.statement(true)? {
+                match p.statement(true).map_err(in_statement)? {
                     Statement::Stmt(stmt) => statements.push(stmt),
                     Statement::Tail(expr) => {
                         tail = Some(Box::new(expr));
@@ -616,7 +642,8 @@ impl Parser {
                     }
                 }
             }
-            p.expect(K::RBrace, "to close the block")?;
+            p.expect(K::RBrace, "to close the block")
+                .map_err(in_statement)?;
             Ok((statements, tail))
         })?;
         Ok(Block {
@@ -659,17 +686,18 @@ impl Parser {
             self.label = self.jump_label();
             self.advance();
             if !matches!(self.tok().kind, K::While | K::Repeat | K::For) {
-                return Err(self.error(format!(
+                let message = format!(
                     "expected 'while', 'repeat' or 'for' after a label, found {}",
                     self.tok()
-                )));
+                );
+                return Err(self.error(message).about("D22"));
             }
         }
 
         if self.at(K::Const) {
-            return Err(self.error(
-                "a constant is declared outside of functions and blocks, where all of them see it",
-            ));
+            let message =
+                "a constant is declared outside of functions and blocks, where all of them see it";
+            return Err(self.error(message).about("D19"));
         }
 
         if starts_block_like(self.tok().kind) {
@@ -688,6 +716,7 @@ impl Parser {
             self.advance();
             if !expr.is_place() {
                 return Err(Diagnostic::new(
+                    "GRAMMAR.md §5",
                     "invalid assignment target: expected a variable, '*expr', a field or an index",
                     expr.span,
                 ));
@@ -700,10 +729,11 @@ impl Parser {
             return Ok(Statement::Tail(expr));
         }
         if allow_tail && !self.at(K::Semicolon) {
-            return Err(self.error(format!(
+            let message = format!(
                 "expected ';' after the statement, or '}}' to end the block, found {}",
                 self.tok()
-            )));
+            );
+            return Err(self.error(message).about("D5"));
         }
         let terminated = true;
         self.finish(StmtKind::Expr { expr, terminated }, start)
@@ -728,10 +758,8 @@ impl Parser {
     /// Require the terminating `;`.
     fn finish(&mut self, kind: StmtKind, start: Span) -> Parsed<Statement> {
         if !self.eat(K::Semicolon) {
-            return Err(self.error(format!(
-                "expected ';' after the statement, found {}",
-                self.tok()
-            )));
+            let message = format!("expected ';' after the statement, found {}", self.tok());
+            return Err(self.error(message).about("D5"));
         }
         Ok(self.stmt(kind, start))
     }
@@ -751,6 +779,7 @@ impl Parser {
         };
         if ty.is_none() && value.is_none() {
             return Err(Diagnostic::new(
+                "S10",
                 format!("'let {name}' needs a type annotation or a value"),
                 self.span(start),
             ));
@@ -816,7 +845,7 @@ impl Parser {
             }
             if pending.last().is_some_and(|p| p.0 == level) {
                 if let Some(message) = chained(level) {
-                    return Err(self.error(message));
+                    return Err(self.error(message).about("GRAMMAR.md §6.1"));
                 }
                 self.apply(&mut operands, &mut pending); // left-associative
             }
@@ -845,6 +874,7 @@ impl Parser {
         }
         let sign = first.kind.text();
         Err(Diagnostic::new(
+            "D9",
             format!("Mist has no '{sign}{sign}': use '{word}'"),
             first.span.to(second.span),
         ))
@@ -966,26 +996,30 @@ impl Parser {
                     Ok(inner)
                 })
             }
-            K::LBracket => self.array(),
+            K::LBracket => self.array().map_err(|e| e.within("D15")),
             K::LBrace => self.block(false).map(Self::block_expr),
             K::Unsafe => {
                 self.advance();
                 self.block(true).map(Self::block_expr)
             }
-            K::If => self.conditional(),
+            K::If => self.conditional().map_err(|e| e.within("GRAMMAR.md §6.5")),
             K::Repeat | K::Match | K::While | K::Ubind | K::For => {
                 self.advance();
-                let kind = match kind {
-                    K::Repeat => self.repeat()?,
-                    K::Match => self.matching()?,
-                    K::While => self.while_loop()?,
-                    K::Ubind => self.bind()?,
-                    _ => self.for_loop()?,
+                let (kind, rule) = match kind {
+                    K::Repeat => (self.repeat(), "GRAMMAR.md §6.6"),
+                    K::Match => (self.matching(), "GRAMMAR.md §6.7"),
+                    K::While => (self.while_loop(), "GRAMMAR.md §6.6"),
+                    K::Ubind => (self.bind(), "W5"),
+                    _ => (self.for_loop(), "GRAMMAR.md §6.6"),
                 };
+                let kind = kind.map_err(|e| e.within(rule))?;
                 let span = self.span(start);
                 Ok(self.node(span, kind))
             }
-            _ => Err(self.error(format!("expected an expression, found {}", self.tok()))),
+            _ => {
+                let message = format!("expected an expression, found {}", self.tok());
+                Err(self.error(message).about("GRAMMAR.md §6.2"))
+            }
         }
     }
 
@@ -995,15 +1029,17 @@ impl Parser {
         let kind = if self.eat(K::ColonColon) {
             ExprKind::Variant {
                 enumeration: name,
-                variant: self.name("after '::'")?,
+                variant: self.name("after '::'").map_err(|e| e.within("D12"))?,
             }
         } else if self.at(K::LBrace) && !self.no_struct {
             self.advance();
-            let fields = self.bracketed(|p| {
-                let fields = p.comma_list(K::RBrace, Self::field_init)?;
-                p.expect(K::RBrace, "to close the struct literal")?;
-                Ok(fields)
-            })?;
+            let fields = self
+                .bracketed(|p| {
+                    let fields = p.comma_list(K::RBrace, Self::field_init)?;
+                    p.expect(K::RBrace, "to close the struct literal")?;
+                    Ok(fields)
+                })
+                .map_err(|e| e.within("GRAMMAR.md §6.4"))?;
             ExprKind::Struct { name, fields }
         } else {
             ExprKind::Name(name)

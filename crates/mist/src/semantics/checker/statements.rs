@@ -17,7 +17,7 @@ impl<'a> Checker<'a> {
         let mut reported = false;
         for stmt in &block.statements {
             if diverges && !reported {
-                self.error("unreachable code", stmt.span);
+                self.error("SEMANTICS.md §3.3", "unreachable code", stmt.span);
                 reported = true;
             }
             diverges |= self.statement(stmt);
@@ -25,7 +25,7 @@ impl<'a> Checker<'a> {
         let mut result = Type::Unit;
         if let Some(tail) = &block.tail {
             if diverges && !reported {
-                self.error("unreachable code", tail.span);
+                self.error("SEMANTICS.md §3.3", "unreachable code", tail.span);
             }
             result = if returned {
                 self.returned(tail)
@@ -62,13 +62,17 @@ impl<'a> Checker<'a> {
                     } else {
                         "continue"
                     };
-                    self.error(format!("'{keyword}' outside of a loop"), stmt.span);
+                    self.error("S6", format!("'{keyword}' outside of a loop"), stmt.span);
                 } else if let Some(Label { name, span }) = label {
                     let named = |(label, _): &&(Option<Str>, _)| label.as_ref() == Some(name);
                     if let Some(&(_, node)) = self.ctx.loops.iter().find(named) {
                         self.result.labels.insert(stmt.id, node);
                     } else {
-                        self.error(format!("no loop around this has the label '{name}'"), *span);
+                        self.error(
+                            "D22",
+                            format!("no loop around this has the label '{name}'"),
+                            *span,
+                        );
                     }
                 }
                 true
@@ -77,6 +81,7 @@ impl<'a> Checker<'a> {
                 let t = self.expr(expr);
                 if !terminated && !t.is_lenient() && t != Type::Unit {
                     self.error(
+                        "SEMANTICS.md §3.3",
                         format!(
                             "this expression has type {t}; add ';' to discard its value, or use \
                              it as the block's final expression"
@@ -85,7 +90,7 @@ impl<'a> Checker<'a> {
                     );
                 }
                 if matches!(t, Type::Ref { .. }) {
-                    self.error(LOOSE_REFERENCE, expr.span);
+                    self.error("S11", LOOSE_REFERENCE, expr.span);
                 }
                 t == Type::Never
             }
@@ -97,7 +102,7 @@ impl<'a> Checker<'a> {
         let value = l.value.as_ref().map(|value| {
             let t = self.value(value);
             if let Some(declared) = &declared {
-                self.expect(&t, declared, value.span);
+                self.expect("SEMANTICS.md §6", &t, declared, value.span);
             }
             t
         });
@@ -106,6 +111,7 @@ impl<'a> Checker<'a> {
             .expect("the parser wants a type or a value");
         if ty == Type::Null {
             self.error(
+                "S19",
                 "cannot infer a type from 'null'; write 'let x: Unit = null;'",
                 l.value.as_ref().map_or(stmt.span, |v| v.span),
             );
@@ -132,7 +138,7 @@ impl<'a> Checker<'a> {
 
     fn return_(&mut self, stmt: &'a Stmt, value: Option<&'a Expr>) {
         let Some(function) = &self.ctx.function else {
-            self.error("'return' outside of a function", stmt.span);
+            self.error("S6", "'return' outside of a function", stmt.span);
             if let Some(value) = value {
                 self.value(value);
             }
@@ -141,14 +147,14 @@ impl<'a> Checker<'a> {
         let returns = function.returns.clone();
         if let Some(value) = value {
             let t = self.returned(value);
-            self.expect(&t, &returns, value.span);
+            self.expect("SEMANTICS.md §4", &t, &returns, value.span);
         } else if returns != Type::Unit && !returns.is_lenient() {
             let message = format!(
                 "'return;' needs a value: '{}' returns {}",
                 function.name,
                 a(&returns)
             );
-            self.error(message, stmt.span);
+            self.error("SEMANTICS.md §4", message, stmt.span);
         }
     }
 
@@ -160,10 +166,15 @@ impl<'a> Checker<'a> {
         let value_type = self.value(value);
         self.check_not_iterated(target, "assign to", target.span);
         if op == AssignOp::Assign {
-            self.expect(&value_type, &target_type, value.span);
+            self.expect("SEMANTICS.md §5", &value_type, &target_type, value.span);
         } else {
-            self.expect(&target_type, &Type::Number, target.span);
-            self.expect(&value_type, &Type::Number, value.span);
+            self.expect(
+                "SEMANTICS.md §3.1",
+                &target_type,
+                &Type::Number,
+                target.span,
+            );
+            self.expect("SEMANTICS.md §3.1", &value_type, &Type::Number, value.span);
         }
     }
 }

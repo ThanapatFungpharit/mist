@@ -37,11 +37,16 @@ impl<'a> Checker<'a> {
             let name = &attribute.name;
             if &**name != "parallel" {
                 self.error(
+                    "D17",
                     format!("unknown attribute '{name}'; the only one is 'parallel'"),
                     attribute.span,
                 );
             } else if seen {
-                self.error(format!("attribute '{name}' is given twice"), attribute.span);
+                self.error(
+                    "D17",
+                    format!("attribute '{name}' is given twice"),
+                    attribute.span,
+                );
             } else {
                 seen = true;
                 self.result.allocation = self.allocation(attribute);
@@ -65,7 +70,7 @@ impl<'a> Checker<'a> {
             } else {
                 format!("'{name}' must be a whole number of processors, at most {MAX_PROCESSORS}")
             };
-            self.error(problem, arg.span);
+            self.error("C8", problem, arg.span);
             ok = false;
         }
         if !ok {
@@ -78,7 +83,11 @@ impl<'a> Checker<'a> {
             hyper: count("hyper"),
         };
         if allocation.total() == 0 {
-            self.error("'parallel' needs at least one processor", attribute.span);
+            self.error(
+                "C8",
+                "'parallel' needs at least one processor",
+                attribute.span,
+            );
             return None;
         }
         Some(allocation)
@@ -132,9 +141,17 @@ impl<'a> Checker<'a> {
                 _ => continue,
             };
             if self.globals.contains_key(name) {
-                self.error(format!("link '{name}' is already declared"), item.span);
+                self.error(
+                    "W1",
+                    format!("link '{name}' is already declared"),
+                    item.span,
+                );
             } else if blocks.contains(&**block) {
-                self.error(format!("block '{block}' is already linked"), item.span);
+                self.error(
+                    "W1",
+                    format!("block '{block}' is already linked"),
+                    item.span,
+                );
             } else {
                 blocks.insert(block);
                 self.global(item, name, Type::Building, kind);
@@ -175,7 +192,11 @@ impl<'a> Checker<'a> {
             } else if Type::builtin(name).is_some() || &**name == "Array" {
                 "is a built-in type"
             } else if !declared.insert(name) {
-                self.error(format!("type '{name}' is already declared"), item.span);
+                self.error(
+                    "S1",
+                    format!("type '{name}' is already declared"),
+                    item.span,
+                );
                 continue;
             } else {
                 match &item.kind {
@@ -196,7 +217,7 @@ impl<'a> Checker<'a> {
                 }
                 continue;
             };
-            self.error(format!("'{name}' {problem}"), item.span);
+            self.error("S1", format!("'{name}' {problem}"), item.span);
         }
         structs
     }
@@ -208,6 +229,7 @@ impl<'a> Checker<'a> {
                 let ty = self.resolve_type(&f.ty, false);
                 if fields.contains_key(&f.name) {
                     self.error(
+                        "S1",
                         format!(
                             "field '{}' is declared twice in struct '{}'",
                             f.name, s.name
@@ -227,6 +249,7 @@ impl<'a> Checker<'a> {
         for variant in declared {
             if !variants.insert(variant.clone()) {
                 self.error(
+                    "S1",
                     format!("variant '{variant}' is declared twice in enum '{name}'"),
                     item.span,
                 );
@@ -247,6 +270,7 @@ impl<'a> Checker<'a> {
             let ty = self.resolve_type(&p.ty, true);
             if params.iter().any(|(name, _)| *name == p.name) {
                 self.error(
+                    "S1",
                     format!("parameter '{}' is declared twice in '{}'", p.name, f.name),
                     p.span,
                 );
@@ -259,9 +283,13 @@ impl<'a> Checker<'a> {
         };
         let name = &f.name;
         if BUILTIN_FUNCTIONS.contains_key(&**name) || function(name).is_some() {
-            self.error(format!("'{name}' is a built-in function"), item.span);
+            self.error("S1", format!("'{name}' is a built-in function"), item.span);
         } else if self.result.functions.contains_key(name) {
-            self.error(format!("function '{name}' is already declared"), item.span);
+            self.error(
+                "S1",
+                format!("function '{name}' is already declared"),
+                item.span,
+            );
         } else {
             self.result.functions.insert(
                 name.clone(),
@@ -309,7 +337,7 @@ impl<'a> Checker<'a> {
                         self.result.exposed.insert(name.clone(), ty);
                         continue;
                     };
-                    self.error(problem, item.span);
+                    self.error("W6", problem, item.span);
                 }
                 _ => {}
             }
@@ -322,6 +350,7 @@ impl<'a> Checker<'a> {
             let ty = self.shared_type(&f.ty);
             if fields.contains_key(&f.name) {
                 self.error(
+                    "W7",
                     format!(
                         "variable '{}' is declared twice for remote processor '{name}'",
                         f.name
@@ -350,6 +379,7 @@ impl<'a> Checker<'a> {
             "it must be one MLOG variable"
         };
         self.error(
+            "W6",
             format!("{} can't be shared between processors: {why}", a(&t)),
             expr.span,
         );
@@ -385,7 +415,7 @@ impl<'a> Checker<'a> {
                                 self.length_named(name, named.span)
                             }
                             _ => {
-                                self.error(ARRAY_ARGUMENTS, t.span);
+                                self.error("SEMANTICS.md §2.2", ARRAY_ARGUMENTS, t.span);
                                 None
                             }
                         },
@@ -413,7 +443,7 @@ impl<'a> Checker<'a> {
                 format!("unknown type '{name}'{}", renamed(name, None))
             }
         };
-        self.error(problem, t.span);
+        self.error("SEMANTICS.md §2.2", problem, t.span);
         Type::Error
     }
 
@@ -500,7 +530,7 @@ impl<'a> Checker<'a> {
         }
         for (node, message) in found {
             let span = self.item_span(node);
-            self.error(message, span);
+            self.error("SEMANTICS.md §2.2", message, span);
         }
     }
 
