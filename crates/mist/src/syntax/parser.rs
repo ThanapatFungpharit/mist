@@ -1205,8 +1205,23 @@ impl Parser {
         let mut arms = Vec::new();
         while !self.at(K::RBrace) {
             let start = self.tok().span;
-            let pattern = self.pattern()?;
-            self.expect(K::FatArrow, "after the pattern")?;
+            let mut patterns = vec![self.pattern()?];
+            while self.eat(K::Pipe) {
+                patterns.push(self.pattern()?);
+            }
+            let guard = if self.eat(K::If) {
+                Some(self.expr()?)
+            } else {
+                None
+            };
+            self.expect(
+                K::FatArrow,
+                if guard.is_some() {
+                    "after the arm's condition"
+                } else {
+                    "after the pattern"
+                },
+            )?;
             let is_block = self.at(K::LBrace);
             let body = if is_block {
                 Self::block_expr(self.block(false)?)
@@ -1216,7 +1231,8 @@ impl Parser {
             let is_block = matches!(body.kind, ExprKind::Block(_));
             arms.push(MatchArm {
                 span: self.span(start),
-                pattern,
+                patterns,
+                guard,
                 body,
             });
             if self.eat(K::Comma) {
@@ -1238,11 +1254,69 @@ impl Parser {
     fn pattern(&mut self) -> Parsed<Pattern> {
         let id = self.id();
         let start = self.tok().span;
-        let kind = match self.tok().kind {
-            K::Underscore => {
-                self.advance();
-                PatternKind::Wildcard
+        let kind = self.pattern_kind().map_err(|e| e.within("D14"))?;
+        Ok(Pattern {
+            id,
+            span: self.span(start),
+            kind,
+        })
+    }
+
+    fn pattern_kind(&mut self) -> Parsed<PatternKind> {
+        let start = self.tok().span;
+        if self.eat(K::Underscore) {
+            return Ok(PatternKind::Wildcard);
+        }
+        if self.at(K::DotDot) || self.at(K::DotDotEq) {
+            return self.range_pattern(None);
+        }
+        let value = if self.at(K::Ident) {
+            let name = self.advance().text;
+            if self.eat(K::ColonColon) {
+                return Ok(PatternKind::Variant {
+                    enumeration: name,
+                    variant: self.name("after '::'")?,
+                });
             }
+            self.node(start, ExprKind::Name(name))
+        } else {
+            self.pattern_value()?
+        };
+        if self.at(K::DotDot) || self.at(K::DotDotEq) {
+            return self.range_pattern(Some(value));
+        }
+        Ok(PatternKind::Literal(value))
+    }
+
+    /// The rest of a range, from its dots.
+    fn range_pattern(&mut self, start: Option<Expr>) -> Parsed<PatternKind> {
+        let inclusive = self.at(K::DotDotEq);
+        let dots = self.advance().span;
+        let is_open = [K::FatArrow, K::Pipe, K::If].iter().any(|k| self.at(*k));
+        if is_open && (inclusive || start.is_none()) {
+            let message = if inclusive {
+                "expected the last number after '..='"
+            } else {
+                "'..' alone matches everything: write '_'"
+            };
+            return Err(Diagnostic::new("D14", message, dots));
+        }
+        let end = if is_open {
+            None
+        } else {
+            Some(self.pattern_value()?)
+        };
+        Ok(PatternKind::Range {
+            start,
+            end,
+            inclusive,
+        })
+    }
+
+    /// A literal or the name of a constant.
+    fn pattern_value(&mut self) -> Parsed<Expr> {
+        let start = self.tok().span;
+        match self.tok().kind {
             K::Minus => {
                 self.advance();
                 let TokenValue::Number(value) = self.tok().value else {
@@ -1250,29 +1324,15 @@ impl Parser {
                 };
                 self.advance();
                 let span = self.span(start);
-                PatternKind::Literal(self.node(span, ExprKind::Number(-value)))
+                Ok(self.node(span, ExprKind::Number(-value)))
             }
-            K::Number | K::String | K::True | K::False | K::AtIdent => {
-                PatternKind::Literal(self.primary()?)
-            }
+            K::Number | K::String | K::True | K::False | K::AtIdent => self.primary(),
             K::Ident => {
                 let name = self.advance().text;
-                if self.eat(K::ColonColon) {
-                    PatternKind::Variant {
-                        enumeration: name,
-                        variant: self.name("after '::'")?,
-                    }
-                } else {
-                    PatternKind::Literal(self.node(start, ExprKind::Name(name)))
-                }
+                Ok(self.node(start, ExprKind::Name(name)))
             }
-            _ => return Err(self.error(format!("expected a pattern, found {}", self.tok()))),
-        };
-        Ok(Pattern {
-            id,
-            span: self.span(start),
-            kind,
-        })
+            _ => Err(self.error(format!("expected a pattern, found {}", self.tok()))),
+        }
     }
 }
 

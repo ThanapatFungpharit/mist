@@ -307,8 +307,10 @@ A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding comp
 **Decision S14: `match` checking.**
 - The scrutinee may be a `number`, `bool`, `str`, enum or content type.
 - Every pattern must have the scrutinee's type. A variant pattern must name a variant of the scrutinee's enum.
-- **Exhaustiveness.** An enum needs every variant, or `_`. A `bool` needs `true` and `false`, or `_`. Every other type needs `_`.
-- **Unreachable arms are errors:** any arm after `_`, and an arm whose pattern repeats an earlier one.
+- **A condition** (`if`) must be a `bool`. An arm that has one may not be taken when its patterns match, so it doesn't count for the next two rules.
+- **Exhaustiveness.** An enum needs every variant, or `_`. A `bool` needs `true` and `false`, or `_`. Numbers need ranges that leave none out, such as `..0`, `0` and `0..`, or `_`: every number counts, not only the whole ones, so `..0` and `1..` leave out 0.5. Every other type needs `_`.
+- **Unreachable patterns are errors:** any after `_`, and one that matches only what earlier ones do, such as `3` after `1..5`.
+- **Flow** (S10, S12). The condition of an arm runs before any later arm, and may not run: a variable that it moves can't be used in them, and one that it assigns isn't assigned there.
 
 ---
 
@@ -369,7 +371,7 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S11 | References                  | `&e` only as call arguments, of a place or a temporary value; `&mut e` of a place only; reference types only as parameter types |
 | S12 | Copy vs move                | Scalars, `str`, enums, content and run-time references copy; structs and arrays move |
 | S13 | Built-ins                   | `print`, `div_floor` |
-| S14 | `match`                     | Exhaustive; duplicate or unreachable arms are errors |
+| S14 | `match`                     | Exhaustive, also by ranges; patterns that match nothing new are errors; arms with a condition count for neither |
 | S15 | Diagnostics                 | All errors, sorted by position, with cascades suppressed; rendered rustc-style |
 | S19 | `null`                      | Literal for `Unit` and `Building` only; `let mut a: Unit;` starts as `null`; `==`/`!=` against `null` allowed |
 | S16 | `public`                    | Accepted, no effect until modules exist |

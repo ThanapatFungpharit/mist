@@ -76,6 +76,11 @@ pub const VALID: &[&str] = &[
     "let n = 3; match n { 0 => print(0), -1 => print(1), _ => print(2) }",
     r#"let s = "a"; match s { "a" => print(1), _ => print(2) }"#,
     "let i = @copper; match i { @copper => print(1), _ => print(2) }",
+    // Alternatives, ranges and conditions; the ranges cover every number (S14).
+    "enum S { A, B, C } let s = S::A; print(match s { S::A | S::C => 1, S::B => 2 }); match s { S::A if 1 < 2 => { } S::A | S::B => { } S::C => { } }",
+    "const N = 5; let x = 3; print(match x { ..0 => 1, 0 => 2, 0..N => 3, N..=N | 6.. => 4, 5..6 => 5 });",
+    "let b = true; print(match b { true if b => 1, true | false => 2 });",
+    "let x = 1; print(match x { 1 | 2 if x > 1 => 1, 1..=2 => 2, _ if x == 3 => 3, _ => 4 });",
     // Declaration without a value (definite assignment: flow.rs).
     "let x: bool; x = true;",
     // Block-like statements without ';' of type ().
@@ -646,6 +651,50 @@ const ERRORS: &[(&str, &str)] = &[
     (
         "let n = match 1 { 0 => 1, _ => true };",
         "'match' arms have different types",
+    ),
+    ("let n = match 1 { ..0 => 1, 1.. => 2 };", "missing _"),
+    (
+        "let n = match 1 { ..0 => 1, 0..1 | 1..=2 => 2, 3.. => 3 };",
+        "missing _",
+    ),
+    (
+        "let n = match 1 { ..5 => 1, 0..3 => 2, _ => 3 };",
+        "already matched",
+    ),
+    (
+        "let n = match 1 { ..5 => 1, 5.. => 2, 7 => 3 };",
+        "already matched",
+    ),
+    (
+        "let n = match 1 { 0..3 | 3..=5 => 1, 1..=5 => 2, _ => 3 };",
+        "already matched",
+    ),
+    ("let n = match 1 { 1 | 1 => 1, _ => 2 };", "already matched"),
+    ("let n = match 1 { 5..5 => 1, _ => 2 };", "no numbers in it"),
+    (
+        "let n = match 1 { 5..=4 => 1, _ => 2 };",
+        "no numbers in it",
+    ),
+    (
+        "let n = match 1 { 0..true => 1, _ => 2 };",
+        "a range pattern goes between numbers, found a bool",
+    ),
+    (
+        "let n = match @copper { 0..1 => 1, _ => 2 };",
+        "this pattern is a number, but",
+    ),
+    (
+        "let n = match 1 { 0..n => 1, _ => 2 };",
+        "'n' is not a pattern",
+    ),
+    (
+        "enum E { A, B } let n = match E::A { E::A => 1, E::B if true => 2 };",
+        "missing E::B",
+    ),
+    ("let n = match 1 { _ if true => 1 };", "missing _"),
+    (
+        "let n = match 1 { _ if 2 => 1, _ => 2 };",
+        "a condition must be a bool",
     ),
 ];
 

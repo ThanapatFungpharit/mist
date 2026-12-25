@@ -3,7 +3,6 @@
 use rustc_hash::FxHashSet;
 
 use super::{Checker, a};
-use crate::numbers::Number;
 use crate::semantics::analysis::BindingKind;
 use crate::semantics::constants::Constant;
 use crate::semantics::types::Type;
@@ -11,26 +10,108 @@ use crate::source::Span;
 use crate::syntax::ast::{Expr, ExprKind, MatchArm, Pattern, PatternKind};
 use crate::syntax::tokens::Str;
 
-/// What a pattern matches.
+/// A value that isn't a number.
 #[derive(PartialEq, Eq, Hash)]
 enum Key {
-    Wildcard,
-    Number(Number),
     Bool(bool),
     Str(Str),
     Content(Str),
     Variant(Str),
 }
 
-impl Key {
-    fn of(value: Constant) -> Key {
-        match value {
-            Constant::Number(n) => Key::Number(n),
+/// Numbers from `lo` to `hi`, each of which it may include.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Interval {
+    lo: (f64, bool),
+    hi: (f64, bool),
+}
+
+impl Interval {
+    const ALL: Interval = Interval {
+        lo: (f64::NEG_INFINITY, false),
+        hi: (f64::INFINITY, false),
+    };
+
+    fn is_empty(self) -> bool {
+        self.lo.0 > self.hi.0 || (self.lo.0 >= self.hi.0 && !(self.lo.1 && self.hi.1))
+    }
+
+    fn and(self, other: Interval) -> Interval {
+        let (a, b) = (self, other);
+        let is_later = b.lo.0 > a.lo.0 || (b.lo.0 >= a.lo.0 && !b.lo.1);
+        let is_earlier = b.hi.0 < a.hi.0 || (b.hi.0 <= a.hi.0 && !b.hi.1);
+        Interval {
+            lo: if is_later { b.lo } else { a.lo },
+            hi: if is_earlier { b.hi } else { a.hi },
+        }
+    }
+
+    /// What is left of it without `other`: before and after.
+    fn without(self, other: Interval) -> impl Iterator<Item = Interval> {
+        let before = Interval {
+            lo: self.lo,
+            hi: (other.lo.0, !other.lo.1),
+        };
+        let after = Interval {
+            lo: (other.hi.0, !other.hi.1),
+            hi: self.hi,
+        };
+        [self.and(before), self.and(after)]
+            .into_iter()
+            .filter(|x| !x.is_empty())
+    }
+}
+
+/// What the arms so far match, whatever their conditions say.
+struct Seen {
+    wildcard: bool,
+    keys: FxHashSet<Key>,
+    /// The numbers that no arm matches yet.
+    numbers: Vec<Interval>,
+}
+
+/// What a pattern matches: one value, or some numbers.
+enum Matches {
+    All,
+    One(Key),
+    Numbers(Interval),
+}
+
+impl Seen {
+    fn has(&self, what: &Matches) -> bool {
+        match what {
+            Matches::All => self.wildcard,
+            Matches::One(key) => self.keys.contains(key),
+            Matches::Numbers(x) => self.numbers.iter().all(|rest| rest.and(*x).is_empty()),
+        }
+    }
+
+    fn add(&mut self, what: Matches) {
+        match what {
+            Matches::All => self.wildcard = true,
+            Matches::One(key) => {
+                self.keys.insert(key);
+            }
+            Matches::Numbers(x) => {
+                let rest = self.numbers.iter().flat_map(|rest| rest.without(x));
+                self.numbers = rest.collect();
+            }
+        }
+    }
+}
+
+impl Matches {
+    fn of(value: Constant) -> Matches {
+        Matches::One(match value {
+            Constant::Number(n) => {
+                let end = (n.to_f64(), true);
+                return Matches::Numbers(Interval { lo: end, hi: end });
+            }
             Constant::Bool(b) => Key::Bool(b),
             Constant::Str(text) => Key::Str(text),
             Constant::Content(name) => Key::Content(name),
             Constant::Variant { variant, .. } => Key::Variant(variant),
-        }
+        })
     }
 }
 
@@ -51,42 +132,61 @@ impl<'a> Checker<'a> {
             matched = Type::Error;
         }
 
-        let mut seen: FxHashSet<Key> = FxHashSet::default();
+        let mut seen = Seen {
+            wildcard: false,
+            keys: FxHashSet::default(),
+            numbers: vec![Interval::ALL],
+        };
         let mut types: Vec<(Type, Span)> = Vec::new();
         for arm in arms {
-            if seen.contains(&Key::Wildcard) {
-                self.error(
-                    "S14",
-                    "unreachable arm: an earlier '_' matches everything",
-                    arm.span,
-                );
-            }
-            if let Some(key) = self.pattern(&arm.pattern, &matched) {
-                let wildcard = key == Key::Wildcard;
-                if !seen.insert(key) && !wildcard {
+            for pattern in &arm.patterns {
+                // One of several is pointed to, and an arm that has only one.
+                let span = if arm.patterns.len() > 1 {
+                    pattern.span
+                } else {
+                    arm.span
+                };
+                let what = self.pattern(pattern, &matched);
+                if seen.wildcard {
                     self.error(
                         "S14",
-                        "unreachable arm: this pattern is already matched",
-                        arm.span,
+                        "unreachable arm: an earlier '_' matches everything",
+                        span,
                     );
+                } else if let Some(what) = what {
+                    if seen.has(&what) {
+                        self.error(
+                            "S14",
+                            "unreachable arm: this pattern is already matched",
+                            span,
+                        );
+                    }
+                    // With a condition, it may not be taken.
+                    if arm.guard.is_none() {
+                        seen.add(what);
+                    }
                 }
+            }
+            if let Some(guard) = &arm.guard {
+                self.condition(guard);
             }
             types.push((self.expr(&arm.body), arm.body.span));
         }
 
-        if !seen.contains(&Key::Wildcard) && !matched.is_lenient() {
+        if !seen.wildcard && !matched.is_lenient() {
             let missing: Vec<String> = match &matched {
                 Type::Enum(name) => self.result.enums[name]
                     .variants
                     .iter()
-                    .filter(|v| !seen.contains(&Key::Variant((*v).clone())))
+                    .filter(|v| !seen.keys.contains(&Key::Variant((*v).clone())))
                     .map(|v| format!("{name}::{v}"))
                     .collect(),
                 Type::Bool => [true, false]
                     .into_iter()
-                    .filter(|&v| !seen.contains(&Key::Bool(v)))
+                    .filter(|&v| !seen.keys.contains(&Key::Bool(v)))
                     .map(|v| v.to_string())
                     .collect(),
+                Type::Number if seen.numbers.is_empty() => Vec::new(),
                 _ => vec!["_".to_owned()],
             };
             if !missing.is_empty() {
@@ -106,26 +206,28 @@ impl<'a> Checker<'a> {
     }
 
     /// Check a pattern. What it matches, unless it doesn't fit the value.
-    fn pattern(&mut self, pattern: &'a Pattern, matched: &Type) -> Option<Key> {
-        let (t, key) = match &pattern.kind {
-            PatternKind::Wildcard => return Some(Key::Wildcard),
+    fn pattern(&mut self, pattern: &'a Pattern, matched: &Type) -> Option<Matches> {
+        let (t, what) = match &pattern.kind {
+            PatternKind::Wildcard => return Some(Matches::All),
             PatternKind::Literal(value) => {
-                if let ExprKind::Name(name) = &value.kind {
-                    let constant = |id| self.result.binding(id).kind == BindingKind::Const;
-                    if !self.lookup(name).is_some_and(constant) {
-                        self.error(
-                            "D14",
-                            format!(
-                                "'{name}' is not a pattern: use a literal, a constant, an enum \
-                                 variant such as '{name}::Variant', or '_'"
-                            ),
-                            pattern.span,
-                        );
-                        return None;
-                    }
+                let (t, value) = self.pattern_value(value)?;
+                (t, Matches::of(value))
+            }
+            PatternKind::Range {
+                start,
+                end,
+                inclusive,
+            } => {
+                let start = start.as_ref().map(|x| self.range_end(x));
+                let end = end.as_ref().map(|x| self.range_end(x));
+                let lo = start.map_or(Some((f64::NEG_INFINITY, false)), |x| Some((x?, true)));
+                let hi = end.map_or(Some((f64::INFINITY, false)), |x| Some((x?, *inclusive)));
+                let numbers = Interval { lo: lo?, hi: hi? };
+                if numbers.is_empty() {
+                    self.error("D14", "this range has no numbers in it", pattern.span);
+                    return None;
                 }
-                let t = self.expr(value);
-                (t, Key::of(self.known(value).ok()?))
+                (Type::Number, Matches::Numbers(numbers))
             }
             PatternKind::Variant {
                 enumeration,
@@ -136,7 +238,7 @@ impl<'a> Checker<'a> {
                 }
                 (
                     Type::Enum(enumeration.clone()),
-                    Key::Variant(variant.clone()),
+                    Matches::One(Key::Variant(variant.clone())),
                 )
             }
         };
@@ -152,6 +254,38 @@ impl<'a> Checker<'a> {
             );
             return None;
         }
-        Some(key)
+        Some(what)
+    }
+
+    /// The number at an end of a range.
+    fn range_end(&mut self, value: &'a Expr) -> Option<f64> {
+        let (t, known) = self.pattern_value(value)?;
+        if let Constant::Number(n) = known {
+            return Some(n.to_f64());
+        }
+        self.expect_with("D14", &t, &Type::Number, value.span, || {
+            format!("a range pattern goes between numbers, found {}", a(&t))
+        });
+        None
+    }
+
+    /// A literal or a constant in a pattern.
+    fn pattern_value(&mut self, value: &'a Expr) -> Option<(Type, Constant)> {
+        if let ExprKind::Name(name) = &value.kind {
+            let constant = |id| self.result.binding(id).kind == BindingKind::Const;
+            if !self.lookup(name).is_some_and(constant) {
+                self.error(
+                    "D14",
+                    format!(
+                        "'{name}' is not a pattern: use a literal, a constant, an enum \
+                         variant such as '{name}::Variant', or '_'"
+                    ),
+                    value.span,
+                );
+                return None;
+            }
+        }
+        let t = self.expr(value);
+        Some((t, self.known(value).ok()?))
     }
 }

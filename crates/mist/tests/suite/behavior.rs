@@ -135,6 +135,28 @@ fn the_interpreter() {
             &["0", "21", "2", "2", "1", "24", "5", "5", "7", "4"],
             End,
         ),
+        // `match` (S14): the first arm that fits is taken, and its condition only
+        // runs once a pattern matches.
+        (
+            "func f(x: number) -> number { match x { ..0 => 1, 0 | 7 => 2, 1..3 => 3, 3..=4 => 4, 9.. => 5, _ => 6 } } for x in [-1, 0, 1, 2.5, 3, 4, 4.5, 7, 8, 9, 100] do { print(f(x)); }",
+            &["1", "2", "3", "3", "4", "4", "6", "2", "6", "5", "5"],
+            End,
+        ),
+        (
+            "func says(x: number, b: bool) -> bool { print(x); b } let i = floor(rand(8)); print(match i { 3 if says(1, true) => 1, 4 | 5 if says(2, false) => 2, 4 if says(3, true) => 3, _ if says(4, true) => 4, _ => 5 });",
+            &["2", "3", "3"],
+            End,
+        ),
+        (
+            "enum S { A, B, C } func f(s: S, n: number) -> number { match s { S::A | S::B if n > 1 => 1, S::B => 2, S::A | S::C => 3 } } for s in [S::A, S::B, S::C] do { print(f(s, 1)); print(f(s, 2)); }",
+            &["3", "1", "2", "1", "3", "3"],
+            End,
+        ),
+        (
+            "for x in [@copper, @lead, @sand, @coal] do { print(match x { @copper | @lead => \"metal\", @sand => \"sand\", _ => \"?\" }); }",
+            &["metal", "metal", "sand", "?"],
+            End,
+        ),
         // An array's length (S22). What it is the length of still runs.
         (
             "func f() -> Array<number, 3> { print(7); [1; 3] } let mut i = 0; let g = [[0; 4], [0; 4]]; print(f().len); print(g[{ i += 1; i }].len); print(i); print(g.len);",

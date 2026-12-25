@@ -39,6 +39,15 @@ fn pattern(p: &Pattern) -> String {
     match &p.kind {
         PatternKind::Wildcard => "_".to_owned(),
         PatternKind::Literal(value) => expr(value),
+        PatternKind::Range {
+            start,
+            end,
+            inclusive,
+        } => {
+            let text = |x: &Option<Expr>| x.as_ref().map_or_else(String::new, expr);
+            let dots = if *inclusive { "..=" } else { ".." };
+            format!("{}{dots}{}", text(start), text(end))
+        }
         PatternKind::Variant {
             enumeration,
             variant,
@@ -178,11 +187,12 @@ pub fn expr(node: &Expr) -> String {
         ExprKind::Match { scrutinee, arms } => format!(
             "(match {}{})",
             expr(scrutinee),
-            joined(arms, |a| format!(
-                "({} {})",
-                pattern(&a.pattern),
-                expr(&a.body)
-            ))
+            joined(arms, |a| {
+                let patterns: Vec<String> = a.patterns.iter().map(pattern).collect();
+                let guard =
+                    (a.guard.as_ref()).map_or_else(String::new, |g| format!(" (if {})", expr(g)));
+                format!("({}{guard} {})", patterns.join(" | "), expr(&a.body))
+            })
         ),
     }
 }

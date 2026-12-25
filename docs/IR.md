@@ -220,7 +220,7 @@ This section plans how each AST construct is lowered. It follows the checker's `
 | `a and b`, `a or b`   | Branches: `b` runs only when needed. The join block takes the result.       |
 | `if` / `match` value  | Each branch jumps to the join block with its value.                          |
 | Comparison as a value | `op equal …`. As a condition, it becomes the `branch` itself.                |
-| `match`               | A chain of `branch equal` tests, one per arm. A jump table through `@counter` is an optimization for later. The last test is dropped when the match is exhaustive. |
+| `match`               | A chain of `branch equal` tests, one per pattern, or two tests for a range with two ends, then the arm's condition. A jump table through `@counter` is an optimization for later. The last test is dropped when the match is exhaustive. |
 | `while c do b`        | Header block tests `c`; body jumps back to the header.                       |
 | `repeat b until c`    | Body, then a condition block, which `continue` targets; it branches back to the body while `c` is false. |
 | `for i in a..b`       | `a` and `b` are evaluated **once**, before the loop. A latch block increments the counter and is the `continue` target. |
