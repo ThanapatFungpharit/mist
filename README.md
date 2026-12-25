@@ -169,7 +169,7 @@ You need [Rust](https://rustup.rs/) 1.96 or later.
 
 ```sh
 git clone https://github.com/ThanapatFungpharit/mist.git && cd mist
-cargo install --path crates/mist-cli            # compiles and installs `mist`
+make install                                    # compiles `mist` and installs it in ~/.cargo/bin
 mist examples/02_reactor_safety.mist            # MLOG on stdout
 mist examples/02_reactor_safety.mist -o out.mlog
 mist examples/08_primes.mist --report           # how many lines, where they went
@@ -186,7 +186,7 @@ Copy the MLOG, open a processor in the game, use **Import from clipboard**, and 
 | `--docs` | under each error, say where the docs give the rule; `mist explain S17` prints it |
 | `--unsafe` | check no array index at run time, as if the whole program were in an `unsafe` block |
 
-`mist --help` lists the rest.
+`mist --help` lists the rest. `make uninstall` removes `mist`. Both take `ROOT=folder`, to use `folder/bin` instead. Without `make`, run `cargo install --locked --path crates/mist-cli` and `cargo uninstall mist-cli`.
 
 ### 🖊️ Editor support
 
