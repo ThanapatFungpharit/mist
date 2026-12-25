@@ -6,6 +6,7 @@ use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::catalog::{MATH_FUNCTIONS, Operation};
+use super::constants::Constant;
 use super::types::Type;
 use crate::processors::Allocation;
 use crate::source::{Diagnostic, Span};
@@ -26,6 +27,8 @@ pub enum BindingKind {
     Link,
     Remote,
     Export,
+    /// A `const` (S21).
+    Const,
 }
 
 /// A value binding: a `let`, a parameter, a loop variable, or one of the
@@ -103,6 +106,8 @@ pub struct Analysis {
     /// The variables declared for each remote processor, by its name
     /// (MINDUSTRY.md W7).
     pub remotes: IndexMap<Str, IndexMap<Str, Type>>,
+    /// The value of each constant, by name (SEMANTICS.md S21).
+    pub constants: IndexMap<Str, Constant>,
     /// `let mut` of a `Unit` or `Building` without a value, which starts as
     /// `null` (SEMANTICS.md S16).
     pub null_init: FxHashSet<NodeId>,

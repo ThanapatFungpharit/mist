@@ -12,9 +12,9 @@ pub mod content;
 pub mod processors;
 pub mod syntax;
 
-pub mod semantics;
-
 pub mod mlog;
+
+pub mod semantics;
 
 pub mod ir;
 

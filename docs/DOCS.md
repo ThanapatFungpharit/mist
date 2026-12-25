@@ -74,6 +74,16 @@ let mut y = 20;
 y = y + x;
 ```
 
+Use `const` for a value that never changes and is known when the program is compiled. Every function sees it, it costs nothing at run time, and it can be the length of an array.
+
+```mist
+const LIMIT = 50;
+const SIZE = LIMIT / 10;
+
+func is_full(amount: number) -> bool { amount >= LIMIT }
+let mut amounts = [0; SIZE];
+```
+
 Mutability is a source-language property. MLOG does not need to support lexical local variables or native mutable bindings.
 
 The compiler determines how these bindings map to processor variables and other storage.

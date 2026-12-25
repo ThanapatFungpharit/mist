@@ -3,10 +3,11 @@
 use super::{Emitter, integer};
 use crate::calls::remote::{CALL, WAIT};
 use crate::codegen::line::Line;
+use crate::codegen::operations;
 use crate::intern::Name;
 use crate::ir::*;
 use crate::mlog::text::quoted;
-use crate::mlog::{Cmp, OpKind, operations};
+use crate::mlog::{Cmp, OpKind};
 use crate::numbers::EXACT_INT;
 use crate::semantics::catalog::{EXPORT_READ, EXPORT_WRITE, Operation, TEAM_OF, operation};
 

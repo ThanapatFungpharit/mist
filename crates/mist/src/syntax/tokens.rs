@@ -41,6 +41,7 @@ tokens! {
         And = "and",
         As = "as",
         Break = "break",
+        Const = "const",
         Continue = "continue",
         Do = "do",
         Else = "else",

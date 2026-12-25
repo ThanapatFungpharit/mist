@@ -107,6 +107,8 @@ const PRIMARY: &[(&str, &str)] = &[
     ("[@copper, @lead]", "(array @copper @lead)"),
     ("[0; 4]", "(array-repeat 0 4)"),
     ("[a + 1; 2][0]", "(index (array-repeat (+ a 1) 2) 0)"),
+    ("[0; W * H]", "(array-repeat 0 (* W H))"),
+    ("match x { A => 1, _ => 2 }", "(match x (A 1) (_ 2))"),
     ("[[0; 2]; 3]", "(array-repeat (array-repeat 0 2) 3)"),
     ("[P { x: 1 }]", "(array (struct P (x 1)))"),
     // Block-like expressions.
@@ -169,12 +171,9 @@ const EXPRESSION_ERRORS: &[(&str, &str)] = &[
     ("(a", "expected ')'"),
     ("f(a b)", "expected ')'"),
     ("[]", "at least one element"),
-    ("[0; 0]", "at least 1"),
-    ("[0; 1.5]", "whole number"),
-    ("[0; n]", "expected 'number' for the array length"),
+    ("[0; ]", "expected an expression"),
     ("[1, 2", "expected ']'"),
     ("[1 2]", "expected ']'"),
-    ("match x { a => 1 }", "'a' is not a pattern"),
     ("match x { 1 => a 2 => b }", "expected ','"),
     ("match x { - y => 1 }", "expected a number"),
     ("match x { (1) => 1 }", "expected a pattern"),
@@ -285,6 +284,11 @@ const STATEMENTS: &[(&str, &str)] = &[
         "(enum State Idle Running Finished)",
     ),
     ("public enum Never {}", "(public enum Never)"),
+    ("const A = 1 + 2;", "(const A = (+ 1 2))"),
+    (
+        "public const N: number = 4; let v: Array<bool, N>;",
+        "(public const N : number = 4)\n(let v : Array<bool, N>)",
+    ),
 ];
 
 #[test]
@@ -315,7 +319,13 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
         "inline public func f() { }",
         "expected 'func' after 'inline'",
     ),
-    ("public let x = 1;", "expected 'func', 'struct' or 'enum'"),
+    (
+        "public let x = 1;",
+        "expected 'func', 'struct', 'enum' or 'const'",
+    ),
+    ("const A;", "expected '=' after the constant's name"),
+    ("const A = 1", "expected ';' after the constant"),
+    ("func f() { const A = 1; }", "outside of functions"),
     ("inline struct S { }", "expected 'func' after 'inline'"),
     ("func f(x) { }", "expected ':'"),
     ("func f() -> { }", "expected an identifier for a type"),

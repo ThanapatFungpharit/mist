@@ -69,6 +69,10 @@ impl<'a> Node<'a> {
                 ItemKind::Struct(s) => out.extend(s.fields.iter().map(Node::StructField)),
                 ItemKind::Remote(r) => out.extend(r.fields.iter().map(Node::StructField)),
                 ItemKind::Export(e) => out.push(Node::Type(&e.ty)),
+                ItemKind::Const(c) => {
+                    out.extend(c.ty.as_ref().map(Node::Type));
+                    out.push(Node::Expr(&c.value));
+                }
                 ItemKind::Enum(_) | ItemKind::Link(_) => {}
             },
             Node::Param(p) => out.push(Node::Type(&p.ty)),
@@ -123,10 +127,11 @@ fn expr_children<'a>(expr: &'a Expr, out: &mut Vec<Node<'a>>) {
         | ExprKind::Variant { .. } => {}
         ExprKind::Struct { fields, .. } => out.extend(fields.iter().map(Node::FieldInit)),
         ExprKind::Array(items) => out.extend(items.iter().map(Node::Expr)),
-        ExprKind::ArrayRepeat { value: inner, .. }
-        | ExprKind::Unary { operand: inner, .. }
-        | ExprKind::Field { target: inner, .. } => out.push(Node::Expr(inner)),
-        ExprKind::Binary {
+        ExprKind::Unary { operand: inner, .. } | ExprKind::Field { target: inner, .. } => {
+            out.push(Node::Expr(inner))
+        }
+        ExprKind::ArrayRepeat { value: a, count: b }
+        | ExprKind::Binary {
             left: a, right: b, ..
         }
         | ExprKind::Index {

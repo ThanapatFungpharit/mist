@@ -1,0 +1,178 @@
+//! Constants (SEMANTICS.md S21).
+
+use indexmap::IndexMap;
+
+use super::{Checker, a, quote_all};
+use crate::graph::components;
+use crate::semantics::analysis::BindingKind;
+use crate::semantics::constants::{Constant, Known, Unknown, known};
+use crate::semantics::types::Type;
+use crate::source::Span;
+use crate::syntax::ast::{Const, Expr, ExprKind, Item, ItemKind};
+use crate::syntax::tokens::Str;
+use crate::syntax::walk::{Node, walk};
+
+impl<'a> Checker<'a> {
+    /// Gives each constant its type and value, those it uses first.
+    pub(super) fn collect_constants(&mut self) {
+        // Every name first: a constant may use one declared after it.
+        let mut declared: IndexMap<&Str, (&'a Item, &'a Const)> = IndexMap::new();
+        for item in self.program.items() {
+            let ItemKind::Const(c) = &item.kind else {
+                continue;
+            };
+            if self.globals.contains_key(&c.name) {
+                self.error(format!("'{}' is already declared", c.name), item.span);
+            } else {
+                self.global(item, &c.name, Type::Error, BindingKind::Const);
+                declared.insert(&c.name, (item, c));
+            }
+        }
+        let uses: Vec<Vec<usize>> = (declared.values())
+            .map(|(_, c)| {
+                walk(Node::Expr(&c.value))
+                    .filter_map(|node| match node {
+                        Node::Expr(e) => match &e.kind {
+                            ExprKind::Name(name) => declared.get_index_of(name),
+                            _ => None,
+                        },
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .collect();
+        self.scopes = vec![self.globals.clone()];
+        for component in components(&uses) {
+            if component.len() == 1 && !uses[component[0]].contains(&component[0]) {
+                let (_, &(_, c)) = declared.get_index(component[0]).expect("a constant");
+                self.constant_declaration(c);
+                continue;
+            }
+            let mut cycle = component;
+            cycle.sort_unstable();
+            let names: Vec<&Str> = cycle.iter().map(|&n| declared.keys()[n]).collect();
+            let (first, (item, _)) = (names[0], declared[names[0]]);
+            let message = if names.len() == 1 {
+                format!("constant '{first}' is defined by itself")
+            } else {
+                format!("constants {} are defined by each other", quote_all(&names))
+            };
+            self.error(message, item.span);
+        }
+        self.scopes.clear();
+    }
+
+    fn constant_declaration(&mut self, c: &'a Const) {
+        let declared = c.ty.as_ref().map(|t| self.resolve_type(t, false));
+        let value = known(&c.value, &|e| self.global_constant(e));
+        match value {
+            Err(Unknown::Varies(span)) => {
+                return self.error(
+                    "this isn't constant: a constant is a number, a bool, a string, an enum \
+                     variant or content, known when the program is compiled",
+                    span,
+                );
+            }
+            Err(Unknown::Null(span)) => return self.error(NO_RESULT, span),
+            Ok(_) | Err(Unknown::Wrong) => {}
+        }
+        let reported = self.result.errors.len();
+        let t = self.value(&c.value);
+        if let Some(declared) = &declared {
+            self.expect(&t, declared, c.value.span);
+        }
+        // One with an error has the error type, and no value.
+        if let Ok(value) = value
+            && self.result.errors.len() == reported
+            && declared.is_none_or(|t| !t.is_lenient())
+        {
+            let id = self.globals[&c.name];
+            self.result.bindings[id.0].ty = t;
+            self.result.constants.insert(c.name.clone(), value);
+        }
+    }
+
+    /// The value of a name in a constant's value, before it is checked.
+    fn global_constant(&self, expr: &Expr) -> Known {
+        let ExprKind::Name(name) = &expr.kind else {
+            return Err(Unknown::Varies(expr.span));
+        };
+        match self.globals.get(name) {
+            Some(id) if self.result.binding(*id).kind == BindingKind::Const => {
+                self.constant_named(name)
+            }
+            Some(_) => Err(Unknown::Varies(expr.span)),
+            // A function's name, or none at all.
+            None => Err(Unknown::Wrong),
+        }
+    }
+
+    fn constant_named(&self, name: &str) -> Known {
+        // One without a value has an error.
+        self.result
+            .constants
+            .get(name)
+            .cloned()
+            .ok_or(Unknown::Wrong)
+    }
+
+    /// The value of an expression, already checked, while compiling.
+    pub(super) fn known(&self, expr: &Expr) -> Known {
+        known(expr, &|e| match self.result.named_binding(e.id) {
+            Some(id) => {
+                let binding = self.result.binding(id);
+                if binding.kind == BindingKind::Const {
+                    self.constant_named(&binding.name)
+                } else {
+                    Err(Unknown::Varies(e.span))
+                }
+            }
+            None if matches!(e.kind, ExprKind::Name(_)) => Err(Unknown::Wrong),
+            None => Err(Unknown::Varies(e.span)),
+        })
+    }
+
+    /// The length of an array, written at `span`.
+    pub(super) fn length(&mut self, written: Known, span: Span) -> Option<u64> {
+        let (message, span) = match written {
+            Ok(Constant::Number(n)) if n.is_integer() && n.to_f64() >= 1.0 => {
+                // One too large to count fits nowhere anyway.
+                return Some(u64::try_from(n.trunc()).unwrap_or(u64::MAX));
+            }
+            Ok(Constant::Number(_)) => (
+                "an array length must be a whole number of at least 1".to_owned(),
+                span,
+            ),
+            Ok(other) => {
+                let message = format!("an array length must be a number, found {}", a(&other.ty()));
+                (message, span)
+            }
+            Err(Unknown::Varies(span)) => (
+                "an array length must be known when the program is compiled: use a number or a \
+                 constant, 'const N = …;'"
+                    .to_owned(),
+                span,
+            ),
+            Err(Unknown::Null(span)) => (NO_RESULT.to_owned(), span),
+            Err(Unknown::Wrong) => return None,
+        };
+        self.error(message, span);
+        None
+    }
+
+    /// The constant that gives the length in a type such as `Array<T, N>`.
+    pub(super) fn length_named(&mut self, name: &Str, span: Span) -> Option<u64> {
+        let constant = |id: &_| self.result.binding(*id).kind == BindingKind::Const;
+        if self.globals.get(name).is_some_and(constant) {
+            let written = self.constant_named(name);
+            return self.length(written, span);
+        }
+        self.error(
+            format!("'{name}' isn't a constant: an array length is a number or a constant"),
+            span,
+        );
+        None
+    }
+}
+
+const NO_RESULT: &str = "this calculation has no result: it isn't a finite number";

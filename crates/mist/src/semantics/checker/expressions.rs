@@ -4,13 +4,12 @@ use std::sync::Arc;
 
 use indexmap::IndexSet;
 
-use super::declarations::array_size;
-use super::places::constant_index;
 use super::statements::LOOSE_REFERENCE;
 use super::{Checker, a, quote_all};
 use crate::numbers::short_text;
 use crate::semantics::analysis::{Binding, BindingId, BindingKind, Resolved};
 use crate::semantics::catalog::{CONSTANTS, property, renamed};
+use crate::semantics::constants::Constant;
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{BinaryOp, Block, Expr, ExprKind, FieldInit, If, UnaryOp};
@@ -108,7 +107,11 @@ impl<'a> Checker<'a> {
                         value.span,
                     );
                 }
-                Type::Array(Arc::new(element_type(t)), array_size(*count))
+                self.value(count);
+                match self.length(self.known(count), count.span) {
+                    Some(size) => Type::Array(Arc::new(element_type(t)), size),
+                    None => Type::Error,
+                }
             }
             ExprKind::Unary { op, operand } => self.unary(expr, *op, operand),
             ExprKind::Binary { .. } => self.binary(expr),
@@ -244,7 +247,7 @@ impl<'a> Checker<'a> {
             self.error(format!("cannot index {}", a(base)), span);
             return Type::Error;
         };
-        if let Some(n) = constant_index(index)
+        if let Ok(Constant::Number(n)) = self.known(index)
             && !(n.is_integer() && (0..i128::from(*size)).contains(&n.trunc()))
         {
             self.error(

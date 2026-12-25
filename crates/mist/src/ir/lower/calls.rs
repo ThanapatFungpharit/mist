@@ -5,7 +5,7 @@ use super::places::{Access, AccessTo};
 use crate::intern::Name;
 use crate::ir::nodes::*;
 use crate::mlog::OpKind;
-use crate::semantics::catalog::{MATH_FUNCTIONS, Operation, TEAM_OF};
+use crate::semantics::catalog::{Operation, TEAM_OF, math_operation};
 use crate::semantics::{Resolved, Type};
 use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
 
@@ -175,12 +175,7 @@ impl Lowerer<'_> {
                 v.into()
             }
             _ => {
-                debug_assert!(MATH_FUNCTIONS.iter().any(|(f, _)| *f == name));
-                let kind = match name {
-                    "hypot" => OpKind::Len,
-                    "div_floor" => OpKind::IDiv,
-                    _ => OpKind::parse(name).expect("an operation of MLOG"),
-                };
+                let kind = math_operation(name).expect("a math function");
                 self.b.op(kind, Scalar::Number, &values)
             }
         };

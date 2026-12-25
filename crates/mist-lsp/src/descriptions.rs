@@ -426,6 +426,7 @@ pub const PROPERTIES: Table = &[
 /// The rest of a construct after its keyword, in the protocol's snippet
 /// syntax.
 pub const SNIPPETS: Table = &[
+    ("const", "const ${1:NAME} = ${2:value};"),
     ("enum", "enum ${1:Name} {\n    $0\n}"),
     ("for", "for ${1:i} in ${2:0..10} do {\n    $0\n}"),
     ("func", "func ${1:name}($2) {\n    $0\n}"),

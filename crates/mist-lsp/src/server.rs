@@ -369,6 +369,7 @@ impl Server {
                 OutlineKind::Enum => SymbolKind::ENUM,
                 OutlineKind::Field => SymbolKind::FIELD,
                 OutlineKind::Variant => SymbolKind::ENUM_MEMBER,
+                OutlineKind::Constant => SymbolKind::CONSTANT,
                 OutlineKind::Link | OutlineKind::Remote => SymbolKind::OBJECT,
                 OutlineKind::Export | OutlineKind::Variable => SymbolKind::VARIABLE,
             },

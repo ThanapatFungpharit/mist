@@ -94,6 +94,7 @@ pub enum TypeKind {
 
 #[derive(Debug)]
 pub enum TypeArg {
+    /// A type, or the name of a constant that is a length.
     Type(TypeExpr),
     Size(i128),
 }
@@ -133,10 +134,11 @@ pub enum ExprKind {
     },
     /// `[a, b, c]`: at least one element.
     Array(Vec<Expr>),
-    /// `[value; count]`: `count` copies of `value`.
+    /// `[value; count]`: `count` copies of `value`, a constant (SEMANTICS.md
+    /// S21).
     ArrayRepeat {
         value: Box<Expr>,
-        count: i128,
+        count: Box<Expr>,
     },
     Unary {
         op: UnaryOp,
@@ -296,7 +298,7 @@ pub struct Pattern {
 #[derive(Debug)]
 pub enum PatternKind {
     Wildcard,
-    /// A number, a string, a bool or a constant.
+    /// A number, a string, a bool, game content, or the name of a constant.
     Literal(Expr),
     Variant {
         enumeration: Str,
@@ -362,6 +364,7 @@ pub enum ItemKind {
     Function(Function),
     Struct(Struct),
     Enum(Enum),
+    Const(Const),
     Link(Link),
     Export(Export),
     Remote(Remote),
@@ -405,6 +408,16 @@ pub struct Struct {
 pub struct Enum {
     pub name: Str,
     pub variants: Vec<Str>,
+    pub public: bool,
+}
+
+/// `const NAME: T = value;`: a value every function sees, known when the
+/// program is compiled (SEMANTICS.md S21).
+#[derive(Debug)]
+pub struct Const {
+    pub name: Str,
+    pub ty: Option<TypeExpr>,
+    pub value: Expr,
     pub public: bool,
 }
 

@@ -116,7 +116,7 @@ pub fn expr(node: &Expr) -> String {
         ),
         ExprKind::Array(elements) => format!("(array{})", joined(elements, expr)),
         ExprKind::ArrayRepeat { value, count } => {
-            format!("(array-repeat {} {count})", expr(value))
+            format!("(array-repeat {} {})", expr(value), expr(count))
         }
         ExprKind::Unary { op, operand } => format!("({} {})", op.text(), expr(operand)),
         ExprKind::Binary { .. }
@@ -229,6 +229,16 @@ pub fn item(node: &Item) -> String {
             e.name,
             joined(&e.variants, ToString::to_string)
         ),
+        ItemKind::Const(c) => {
+            let ty = c.ty.as_ref().map(|t| format!(" : {}", type_text(t)));
+            format!(
+                "({}const {}{} = {})",
+                public(c.public),
+                c.name,
+                ty.unwrap_or_default(),
+                expr(&c.value)
+            )
+        }
         ItemKind::Link(l) => format!("(link {} {})", l.name, l.block),
         ItemKind::Export(e) => format!("(export {} {})", e.name, type_text(&e.ty)),
         ItemKind::Remote(r) => format!("(remote {} {}{})", r.name, r.block, fields(&r.fields)),

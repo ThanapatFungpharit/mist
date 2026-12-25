@@ -3,11 +3,13 @@
 pub mod analysis;
 pub mod catalog;
 mod checker;
+pub mod constants;
 mod flow;
 pub mod types;
 
 pub use analysis::{Analysis, Binding, BindingId, BindingKind, Resolved};
 pub use checker::check;
+pub use constants::Constant;
 pub use types::Type;
 
 use crate::source::Diagnostic;

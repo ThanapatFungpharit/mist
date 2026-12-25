@@ -8,6 +8,7 @@
 //! the tables produced here ([`super::flow`]).
 
 mod calls;
+mod constants;
 mod declarations;
 mod expressions;
 mod patterns;
@@ -58,8 +59,8 @@ struct Checker<'a> {
     scopes: Vec<Scope>,
     ctx: Context,
     call_graph: IndexMap<Str, IndexSet<Str>>,
-    /// Links, remote processors and exported variables, visible in every
-    /// function (MINDUSTRY.md W1, W6, W7).
+    /// Constants, links, remote processors and exported variables, visible in
+    /// every function (S21, MINDUSTRY.md W1, W6, W7).
     globals: Scope,
     unit_calls: Vec<UnitCall>,
     /// Each checked body by its function's name, `""` for the entry point.

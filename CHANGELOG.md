@@ -11,6 +11,12 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - `!` is another way to write `not`: `if !ready then`. It binds as tightly as `-`, so `!a == b` is `(!a) == b` (GRAMMAR.md D9).
 - `a && b` and `a || b` are errors that say to use `and` and `or` (GRAMMAR.md D9).
 
+- `const LIMIT = 50;` names a value that is known when the program is compiled. Every function sees it, it costs nothing at run time, and it can be an array's length (`[0; N]`, `Array<number, N>`) or a `match` pattern (GRAMMAR.md D19, SEMANTICS.md S21). **Breaking:** `const` is now a keyword.
+
+### Changed
+
+- An index that is out of range and calculated from numbers alone, such as `a[2 + 1]` for an array of 3, is an error when the program is compiled, as `a[3]` was (SEMANTICS.md S21).
+
 ### Fixed
 
 - An array used by value keeps its elements when later code in the same expression changes the variable it came from, as in `f(v, { v = [7, 8]; 0 })`, `f(&mut v, v)` or `for x in { v } do` (IR.md §4.3).

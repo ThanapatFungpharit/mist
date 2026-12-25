@@ -146,6 +146,21 @@ fn renaming() {
     );
 }
 
+#[test]
+fn a_constant_is_renamed_in_array_types_too() {
+    let source =
+        "const N = 2;\nfunc f(a: &Array<number, N>) -> number { a[N - 1] }\nlet a = [0; N];";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    let uses = source.match_indices('N').map(|(k, _)| (k, k + 1));
+    assert_eq!(
+        document.rename(at(source, "N"), "SIZE").unwrap(),
+        uses.collect::<Vec<_>>()
+    );
+    let hover = document.hover(at(source, "N>")).unwrap();
+    assert_eq!(hover.code, "const N: number = 2");
+}
+
 const REFUSED: &[(&str, &str, &str, &str)] = &[
     (
         "let a = 1;\nlet b = 2;\nprint(a + b);",

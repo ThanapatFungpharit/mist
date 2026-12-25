@@ -16,7 +16,7 @@ DOCS.md stays the source of truth for intent. Where it leaves a rule open, this 
 |-----------|-------------------------------------------------------------|
 | Types     | Built-in types (§2.1), `struct` and `enum` declarations     |
 | Functions | `func` declarations and built-in functions (§9)             |
-| Values    | `let` bindings, parameters, `for` loop variables            |
+| Values    | `const` declarations, `let` bindings, parameters, `for` loop variables |
 
 The grammar decides which namespace a name is looked up in. A callee is a function, a name after `:` or `->` is a type, the part before `::` is an enum, and any other name is a value. So a function and a variable may share a name.
 
@@ -39,6 +39,23 @@ Values are lexically scoped (DOCS §5.1):
 **Decision S2: functions cannot see top-level bindings.** Top-level `let`s are local variables of the program's entry point (GRAMMAR D6). Function bodies can't read or write them, so a function sees only its parameters and its own locals. To give a function access to top-level state, pass it by reference: `step(&mut state)`.
 
 This keeps every function's inputs and effects visible at the call site, which the borrow rules (§7) depend on.
+
+### 1.4 Constants
+
+**Decision S21: `const` names a value known when the program is compiled.** Every function sees it, unlike a top-level `let` (S2), since it can't change.
+
+```mist
+const SPEED = 0.5;
+const STEPS = 3 / SPEED;
+const FUEL = @coal;
+```
+
+- **What it holds.** A `number`, `bool`, `str`, enum variant or content constant. Arrays and structs, `null`, and built-ins that the processor sets, such as `@time` and `@this`, are errors.
+- **How its value is written.** With literals, other constants, every operator but `..`, and the math functions of S18 that are exact: `min`, `max`, `abs`, `floor`, `ceil`, `sqrt` and `div_floor`. It is computed as MLOG would compute it. A result that isn't finite, such as `1 / 0`, is an error, not `null`. One that no MLOG literal gives exactly becomes the nearest that a literal does.
+- **Order doesn't matter**: a constant may use one declared after it. Constants that are defined by each other are an error, reported once.
+- **Its type** is that of its value. A type may be written, `const N: number = 4;`, and must match.
+- **Where it can be used.** Wherever its value can, at no cost: the program holds the value itself. So it is also an array length (`[0; N]`, `Array<number, N>`), a `match` pattern, and a constant index, which is checked while compiling (§3.6). `&N` borrows it like a temporary value; it can't be assigned or borrowed `&mut`.
+- **Its name** is a value's (S1). It can't be that of another constant, a link, a remote processor or a shared variable. A `let` or a parameter may shadow it. In a type, `N` is always the constant.
 
 ---
 
@@ -66,7 +83,7 @@ There are no implicit conversions between types. `bool` is not a number, and not
 ### 2.2 Type expressions
 
 - A named type must name a built-in type, a struct or an enum.
-- `Array<T, N>` takes a type and a whole number `N ≥ 1`. It is the only generic type, and other types take no arguments.
+- `Array<T, N>` takes a type and a whole number `N ≥ 1`, or a constant that is one (S21). It is the only generic type, and other types take no arguments.
 - `&T` and `&mut T` follow §7.1.
 
 ### 2.3 Constants
@@ -133,7 +150,7 @@ A call must pass exactly one argument per parameter, and each argument's type mu
 ### 3.6 Fields, indexing and structs
 
 - `e.f` requires `e` to be a struct with a field `f`.
-- `e[i]` requires `e` to be an `Array<T, N>` and `i` a `number`. The result has type `T`. A constant index must be a whole number in `0..N`; otherwise it is an error. A run-time index is not checked statically.
+- `e[i]` requires `e` to be an `Array<T, N>` and `i` a `number`. The result has type `T`. An index whose value is known when the program is compiled (S21), such as `3` or `LAST - 1`, must be a whole number in `0..N`; otherwise it is an error. A run-time index is not checked statically.
 - **Decision S7: access through references.** If `e` is a reference parameter of type `&S` or `&mut S`, then `e.f` and `e[i]` look through it automatically, so `p.x` works without writing `(*p).x`. Writing through it needs `&mut` (§5).
 - A struct literal `S { … }` must give every field exactly once.
 - `E::V` requires `E` to be an enum with a variant `V`.
@@ -221,7 +238,7 @@ DOCS §7.3 passes reference parameters by **copy-in/copy-out**. A `&mut` argumen
 Because a reference only lives for one call, borrow checking is local to each call:
 
 - The places borrowed `&mut` in one call must not **overlap** any other place borrowed in that call, whether `&` or `&mut`.
-- Two places overlap if one is a prefix of the other. `x` overlaps `x.f` and `x[i]`. `x.f` and `x.g` don't overlap. `a[i]` and `a[j]` overlap unless both indices are constants and differ.
+- Two places overlap if one is a prefix of the other. `x` overlaps `x.f` and `x[i]`. `x.f` and `x.g` don't overlap. `a[i]` and `a[j]` overlap unless both indices are known when the program is compiled (S21) and differ.
 - Shared borrows may overlap each other: `f(&x, &x)` is fine.
 - Passing a borrowed place **by value** in the same call is allowed: `f(&mut x, x)` copies `x` before the call, and then nothing reads it during the call.
 - Another argument of the same call may write a borrowed place, as in `f(&mut x, g(&mut x))` or `f(&x, { x = 5; 0 })`. Borrows are copied in only after every argument has been evaluated (DOCS §7.3), so the callee sees that write as it would through a real reference.
@@ -339,6 +356,7 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S17 | Iterated arrays             | `for x in a` reads `a` in place, without a copy; changing `a` in the loop is an error |
 | S18 | Math functions              | `min`, `max`, `angle`, `hypot`, `abs`, `floor`, `ceil`, `sqrt`, trigonometry in degrees, `log`, `log10`, `rand` |
 | S20 | `unsafe` blocks             | Indices written in one aren't tested at run time; a broken promise may do anything; every other rule holds; `--unsafe` covers the whole program |
+| S21 | Constants                   | `const`: scalars known while compiling, seen by every function; usable as array lengths, patterns and constant indices |
 
 Not decisions, because DOCS.md specifies them:
 

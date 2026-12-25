@@ -39,11 +39,11 @@ A lone `_` is the wildcard token `"_"`, not an identifier.
 **Reserved keywords:**
 
 ```text
-and       as        break     continue  do        else      enum
-export    false     for       func      if        in        inline
-let       link      match     mut       not       or        public
-remote    repeat    return    struct    then      true      ubind
-unsafe    until     while
+and       as        break     const     continue  do        else
+enum      export    false     for       func      if        in
+inline    let       link      match     mut       not       null
+or        public    remote    repeat    return    struct    then
+true      ubind     unsafe    until     while
 ```
 
 Type names such as `number`, `bool`, `str`, `Item` and `Array` are **not** keywords. They are ordinary identifiers resolved during name resolution (TODO §4).
@@ -116,8 +116,9 @@ Extra `;` are allowed and ignored, so `;;` is fine.
 program = { attribute } { item | statement | ";" } ;
 attribute     = "#[" IDENT "(" [ attribute_arg { "," attribute_arg } [ "," ] ] ")" "]" ;
 attribute_arg = IDENT "=" NUMBER ;
-item    = function | struct_decl | enum_decl
+item    = function | struct_decl | enum_decl | const_decl
         | link_decl | export_decl | remote_decl ;
+const_decl  = [ "public" ] "const" IDENT [ ":" type ] "=" expr ";" ;
 link_decl   = "link" IDENT "=" IDENT ";" ;
 export_decl = "export" IDENT ":" type ";" ;
 remote_decl = "remote" IDENT "=" IDENT "{" [ field { "," field } [ "," ] ] "}" ;
@@ -126,6 +127,15 @@ remote_decl = "remote" IDENT "=" IDENT "{" [ field { "," field } [ "," ] ] "}" ;
 `link`, `export` and `remote` declare a linked block, a variable other processors reach by name, and a linked processor's variables (MINDUSTRY.md W1, W6, W7). The block after `=` is a name ending in digits, such as `processor2`.
 
 **Decision D6: top-level statements.** DOCS §7.3 has `let a = square(3)` at the top level. Top-level statements form the program's entry point and run in order, once per processor cycle. Functions and types can be declared anywhere at the top level and are visible throughout the file. A top-level statement follows the same `;` rules as one in a block. There is no final-expression exception at the top level.
+
+**Decision D19: constants.** `const NAME = value;` or `const NAME: T = value;` names a value that is known when the program is compiled (SEMANTICS.md S21). It is a declaration, so it goes at the top level only: a `const` in a function or a block is a syntax error that says so.
+
+```mist
+const SIZE = 4;
+const LAST = SIZE - 1;
+let mut cells: Array<number, SIZE> = [0; SIZE];
+cells[LAST] = 1;
+```
 
 **Decision D17: file attributes.** A file may start with attributes, `#[name(key = number, …)]`, before any declaration or statement. `#[` is one token. An attribute anywhere else is a syntax error, `an attribute must come at the top of the file, before any declaration or statement`. The checker knows one attribute, `parallel`, which gives the processors the program may use: `#[parallel(micro = 1, logic = 2, hyper = 1)]`, each a whole number from 0 to 32, at least one in all (CALLS.md C8). An unknown attribute or key, a key given twice, an attribute given twice or a count out of range is an error.
 
@@ -172,6 +182,8 @@ type_arg = type | NUMBER ;
 ```
 
 Examples: `number`, `&mut number`, `Array<number, 4>`, `Position`, `()`. The `<` and `>` in a type are never read as comparisons, because types appear only after `:` or `->`, or as type arguments.
+
+A length in a type is a number or the name of a constant: `Array<number, SIZE>`. One that takes a calculation gets a constant of its own.
 
 When the parser expects the `>` that closes type arguments and finds the token `>>` or `>=`, it takes the first `>` from it and leaves the rest (`>` or `=`). So `Array<Array<number, 2>>` and `let v: Array<number, 4>= x;` parse, even though the lexer produces a single `>>` or `>=` token (§1.5).
 
@@ -311,13 +323,13 @@ In prefix position (where `unary` expects an operator), the token `**` means two
 
 ```ebnf
 array_lit = "[" expr { "," expr } [ "," ] "]"
-          | "[" expr ";" NUMBER "]" ;
+          | "[" expr ";" expr "]" ;
 ```
 
 **Decision D15: array literals.** As in Rust:
 
 - `[a, b, c]` lists the elements. It needs at least one element, and a trailing comma is allowed.
-- `[e; N]` repeats `e` `N` times. `N` must be a whole-number literal of at least 1.
+- `[e; N]` repeats `e` `N` times. `N` is an expression known when the program is compiled (SEMANTICS.md S21), a whole number of at least 1: `[0; 4]`, `[0; WIDTH * HEIGHT]`.
 
 Examples: `[1, 2, 3]`, `[@copper, @lead]`, `[0; 4]`.
 
@@ -363,11 +375,12 @@ arm        = pattern "=>" ( expr | block ) ;
 arm_sep    = "," | (* nothing, if the previous arm's body is a block *) ;
 pattern    = "_" | literal_pattern | path ;
 literal_pattern = [ "-" ] NUMBER | STRING | "true" | "false" | AT_IDENT ;
+(* a path of one IDENT is the name of a constant *)
 (* expr_no_struct: expr, but a struct_lit may appear only inside parentheses *)
 ```
 
 - Arms are separated by commas, and a trailing comma is allowed. As in Rust, the comma after an arm whose body is a block may be left out.
-- **Decision D14: patterns.** v1 patterns are literals (including negative numbers), `_`, enum variants (`State::Idle`) and content constants (`@copper`). A bare identifier is not a pattern: it would be ambiguous between a new binding and a constant. Binding patterns, `|` alternatives and guards are left for later.
+- **Decision D14: patterns.** v1 patterns are literals (including negative numbers), `_`, enum variants (`State::Idle`), content constants (`@copper`) and the names of constants (D19). An identifier always names a constant, never a new binding. Binding patterns, `|` alternatives and guards are left for later.
 
 ### 6.8 Nesting limit
 
@@ -375,7 +388,7 @@ literal_pattern = [ "-" ] NUMBER | STRING | "true" | "false" | AT_IDENT ;
 
 Each of these opens one level, inside whatever level encloses it:
 
-- **An expression parsed in its own right**, as opposed to an operand of a binary operator. These are a statement's expression, a `let` or assigned value, a `return` value, a parenthesized expression, a call argument, an index, an array element or `[e; N]` value, a struct field value, the condition of `if`, `while` or `repeat … until`, a `for` iterable, a `match` scrutinee, a `match` arm body that is not a block, and a `ubind` target.
+- **An expression parsed in its own right**, as opposed to an operand of a binary operator. These are a statement's expression, a `let` or assigned value, a `return` value, a parenthesized expression, a call argument, an index, an array element, the value or length of `[e; N]`, a struct field value, the condition of `if`, `while` or `repeat … until`, a `for` iterable, a `match` scrutinee, a `match` arm body that is not a block, and a `ubind` target.
 - **A block**, whether it is a function body, a body of `if`, `while`, `for`, `repeat`, `match` or `ubind`, or a block expression or statement.
 - **Each `else if`.** A chain nests to the right (§6.5).
 - **The operand of a prefix operator** (`-`, `~`, `!`, `*`, `&`, `&mut`, `not`), and **the right operand of `**`**. `**p` in prefix position is two dereferences, so its operand is two levels deeper.
@@ -462,11 +475,12 @@ for i in 0..4 do {
 | D11 | `break` / `continue`     | Provided, without values |
 | D12 | Enum variants            | `State::Idle` |
 | D13 | `for` iteration          | `a..b` ranges (exclusive, only in `for`) and arrays |
-| D14 | `match` patterns         | Literals, `_`, enum variants, content constants; no bindings or guards in v1 |
+| D14 | `match` patterns         | Literals, `_`, enum variants, content constants, names of constants; no bindings or guards in v1 |
 | D15 | Array literals           | `[a, b, c]` and `[e; N]`, as in Rust |
 | D16 | Nesting depth            | At most 128 levels of expressions, blocks and types (§6.8) |
 | D17 | File attributes          | `#[name(key = number, …)]` at the top of the file only; `parallel` is the one known (§3) |
 | D18 | `unsafe` blocks         | `unsafe { … }`: a block expression whose indices aren't checked at run time |
+| D19 | Constants                | `const NAME: T = value;` at the top level only |
 
 Settled by the language owner:
 
