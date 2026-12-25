@@ -178,7 +178,8 @@ print(1);
 function = [ "public" ] [ "inline" ] "func" IDENT [ generics ]
            "(" [ param { "," param } [ "," ] ] ")"
            [ "->" type ] block ;
-param    = IDENT ":" type [ "=" expr ] ;
+param    = IDENT ":" ( type [ "=" expr ] | func_type ) ;
+func_type = "func" "(" [ type { "," type } [ "," ] ] ")" [ "->" type ] ;
 generics = "<" generic { "," generic } [ "," ] ">" ;
 generic  = [ "const" ] IDENT ;
 ```
@@ -187,6 +188,7 @@ generic  = [ "const" ] IDENT ;
 - A function without `-> T` returns the unit type `()`. Its final expression, if any, must have type `()` (DOCS §4.2, §4.5).
 - `<T, const N>` after the name leaves types and numbers open (D27, §4.4).
 - **Decision D25: defaults.** `b: number = 1` gives a parameter the value it has in a call that leaves it out. What the value may be is up to SEMANTICS.md S27.
+- A parameter may be a function: its type is `func(number, bool) -> number`, or `func()` for one that takes and returns nothing (D29, §6.8). That is the only place for such a type, and it has no default.
 
 ### 4.2 Structs and enums
 
@@ -273,7 +275,7 @@ s.push(5);
 print(largest(&s.items, 1), largest::<number, 2>(&s.items, 1));
 ```
 
-An `impl` block names what its type leaves open, in the same order and without `const`. The names are the block's own. An enum can't be generic, as its variants hold no values. A path is only ever called: there are no function values.
+An `impl` block names what its type leaves open, in the same order and without `const`. The names are the block's own. An enum can't be generic, as its variants hold no values. A path with type arguments is only ever called.
 
 ---
 
@@ -395,7 +397,8 @@ primary = NUMBER | STRING | "true" | "false" | AT_IDENT
         | while_expr
         | repeat_expr
         | for_expr
-        | ubind_expr ;
+        | ubind_expr
+        | closure ;
 
 path = IDENT [ "::" IDENT ] ;
 ```
@@ -404,7 +407,7 @@ path = IDENT [ "::" IDENT ] ;
 
 In prefix position (where `unary` expects an operator), the token `**` means two dereferences: `**p` is `*(*p)`. The lexer produces `**` as one token (§1.5), so the parser splits it there.
 
-- **Calls** are allowed only on a function's name (DOCS §2.1: no function values): `f(x)`, `v.f(x)` for a method, or `Position::f(x)` for another function of a type (D24). The parser accepts `postfix call_args` generally, and name resolution (TODO §4) rejects calls on anything else. Built-ins such as `print` are called the same way.
+- **Calls** are allowed only on a function's name, or that of a parameter that is a function (D29): `f(x)`, `v.f(x)` for a method, or `Position::f(x)` for another function of a type (D24). The parser accepts `postfix call_args` generally, and name resolution (TODO §4) rejects calls on anything else. Built-ins such as `print` are called the same way.
 - **Decision D12: enum variants.** They are written `State::Idle`, both in expressions and in patterns. `::` cannot be confused with field access, and module paths are written the same way (D28). The functions of a type are written the same way, `Position::origin()` (D24).
 - **Field access and indexing** are `p.x` and `a[i]`. DOCS shows neither, but structs and `Array<T, N>` need them.
 - `()` is the unit value.
@@ -527,6 +530,27 @@ The precedence levels of §6.1 are not nesting. `a + b * c` and `x` are both one
 
 The limit keeps the recursive-descent parser well within a thread's stack: no level costs it more than six calls (§6.1 is parsed by operator precedence, not one function per level). So the limit, rather than a stack overflow, is always what stops deep nesting. The later passes recurse over the tree, and its depth is bounded except along chains, so they walk a chain without recursing down it. For a chain of binary operators, the checker, the flow analysis, lowering and the S-expression printer take its leftmost operand, then each right operand in turn, in the order recursion would, so a chain of any length compiles. Postfix chains (`a.b.c…`, `a[0][0]…`, `a.f().g()…`) are walked the same way from their innermost operand outwards, each link checked, and each index lowered, in the order recursion would. A long postfix chain that is already an error is reported once, at its first failing link. Method calls are the exception to any length: each is an argument of the next, which lowering goes down into, so more than 128 of them in one chain, counting those around it when the chain is itself an argument, are an error, `too many method calls in one chain`. A valid field chain is as long as the structs nest, and that is bounded only by their declarations, so the leaves of a struct type (IR.md I3) and the check that no struct contains itself don't recurse either. SSA construction reads a variable back through the blocks of an `and` or `or` chain, or of many statements in a row, with a stack of its own for the same reason (IR.md I1). Every construct added to the grammar must keep within six calls per level, or lower the limit. `MAX_EXPRESSION_DEPTH` in `syntax/parser.rs` holds the limit.
 
+### 6.8 Closures
+
+```ebnf
+closure = "|" [ closure_param { "," closure_param } [ "," ] ] "|" ( expr | "->" type block ) ;
+closure_param = IDENT [ ":" type ] ;
+```
+
+**Decision D29: closures.** `|x| x * 2` is a function without a name, written where it is given to another function. Its body goes as far as an expression can, so in a call it ends at the `,` or the `)`. More than an expression goes in a block, `|x| { total += x; }`. The types of its parameters and of its result follow from the function it is given to; where they don't, they are written, `|x: number| -> number { … }`. With `->` the body is a block. `||` in front of a body has no parameters; between two values it is still the error that names `or` (D9).
+
+```mist
+func each(items: &Array<number, 3>, f: func(number)) {
+    for x in items do { f(x); }
+}
+
+let mut total = 0;
+each(&[1, 2, 3], |x| { total += x; });
+each(&[1, 2, 3], |x| print(x));
+```
+
+What a closure may do is up to SEMANTICS.md S32.
+
 ---
 
 ## 7. Checks on the DOCS examples
@@ -611,6 +635,7 @@ for i in 0..4 do {
 | D26 | Tuples                   | `(a, b)`, `(A, B)`, `t.0` and `let (a, _) = t;`; at least two parts |
 | D27 | Generics                 | `func f<T, const N>(…)`, `struct S<T>`, `impl S<T>`; `f::<number>(…)` where nothing else says it |
 | D28 | Modules                  | `import shapes;` for the file `shapes.mist` beside it, `export` before what others may use, `shapes::area(…)` |
+| D29 | Closures                 | `\|x, y: number\| body`, `\|x\| -> number { … }`; `func(number) -> number` as the type of a parameter only |
 
 Settled by the language owner:
 

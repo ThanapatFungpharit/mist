@@ -190,7 +190,17 @@ impl<'a> Builder<'a> {
                     self.add(Some(label.span), Key::Label(*node));
                 }
             }
-            Node::Param(p) => self.local(p.id, p.span, true),
+            Node::Param(p) => {
+                self.local(p.id, p.span, true);
+                if let TypeKind::Function { .. } = &p.ty.kind {
+                    // Which function it is depends on the call.
+                    let detail = format!("(parameter) {}: {}", p.name, printer::type_text(&p.ty));
+                    if let Some(&id) = self.analysis.declared.get(&p.id) {
+                        let key = Key::Value(self.analysis.binding(id).node);
+                        self.index.details.insert(key, detail);
+                    }
+                }
+            }
             Node::Part(p) => self.local(p.id, p.span, false),
             Node::Generic(g) => {
                 let value = Value {
@@ -283,7 +293,7 @@ impl<'a> Builder<'a> {
 
     fn item(&mut self, item: &'a Item) {
         let generics = match &item.kind {
-            ItemKind::Function(f) => &f.generics.params[..],
+            ItemKind::Function(f) => f.generics.written(),
             ItemKind::Struct(s) => &s.generics,
             ItemKind::Impl(block) => &block.generics,
             _ => &[],
@@ -488,6 +498,10 @@ impl<'a> Builder<'a> {
 
     fn expr(&mut self, expr: &'a Expr) {
         match &expr.kind {
+            ExprKind::Name(name) if self.analysis.given.contains_key(&expr.id) => {
+                let key = self.value(self.analysis.binding(self.analysis.given[&expr.id]));
+                self.add(self.document.last_name(expr.span, own(name)), key);
+            }
             ExprKind::Name(name) => match self.analysis.names.get(&expr.id) {
                 Some(Resolved::Binding(id)) => {
                     self.qualifier(expr.span, name);

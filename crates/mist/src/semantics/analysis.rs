@@ -130,6 +130,21 @@ pub enum Resolved {
     Function(Str),
 }
 
+/// The variables of the bodies around that a closure uses, and whether it may change
+/// each.
+pub type Captures = IndexMap<BindingId, bool>;
+
+/// `|x| x * 2`, checked where it is given (SEMANTICS.md S32).
+#[derive(Clone, Debug)]
+pub struct ClosureInfo {
+    /// The function it became.
+    pub name: Str,
+    pub span: Span,
+    pub params: Vec<BindingId>,
+    /// What it uses of the variables that can be named where it is.
+    pub uses: Captures,
+}
+
 /// The result of checking a program.
 #[derive(Debug, Default)]
 pub struct Analysis {
@@ -174,6 +189,12 @@ pub struct Analysis {
     /// `let mut` of a `Unit` or `Building` without a value, which starts as
     /// `null` (SEMANTICS.md S16).
     pub null_init: FxHashSet<NodeId>,
+    /// The parameter that each callee names which is a function given (S32).
+    pub given: FxHashMap<NodeId, BindingId>,
+    pub closures: IndexMap<NodeId, ClosureInfo>,
+    /// The variables of others that a function is given besides its arguments, for
+    /// itself or for a function it calls (S32).
+    pub captures: IndexMap<Str, Captures>,
 }
 
 impl Analysis {
@@ -225,6 +246,7 @@ impl Analysis {
             let (old, new) = (NodeId(id), NodeId(id - from.start + to.0));
             copy(&mut self.types, old, new);
             copy(&mut self.names, old, new);
+            copy(&mut self.given, old, new);
             copy(&mut self.declared, old, new);
             copy(&mut self.operations, old, new);
             copy(&mut self.steps, old, new);

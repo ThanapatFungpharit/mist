@@ -155,6 +155,7 @@ Terminators:
 **Decision I6: calls are abstract, and references are gone.**
 
 - `call f(args)` names the callee and passes scalars and array objects. Call lowering (DOCS §7.3) later turns it into an inlined body, a call by address or a stack call.
+- **A closure is a function** (SEMANTICS.md S32). The variables around it that it uses are extra arguments, after its own, passed like a `&` or `&mut` to them. Each function on the way to its call takes them too, so nothing in the IR knows about closures.
 - **References don't exist in the IR.** A struct argument is passed field by field. A `&mut` argument is passed in, and its final value comes back as an extra result that the caller writes back to the same place. So `f(&mut a[i])` lowers to:
 
   ```text

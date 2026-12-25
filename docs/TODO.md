@@ -40,7 +40,7 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 ## 4. Semantic Analysis (§7.1 steps 4–6)
 - [x] Specify the static semantics ([SEMANTICS.md](SEMANTICS.md)).
 - [x] Symbol table, lexical scopes, and shadowing (§5.1).
-- [x] Name resolution (call-by-name only; no function values, §2.1).
+- [x] Name resolution (by name; functions as parameters, S32).
 - [x] Type checking for primitive, Mindustry, user-defined, reference, and array types (§3).
 - [x] Mutability checking (`let` vs `let mut`).
 - [x] `match` exhaustiveness checking (§2.6).

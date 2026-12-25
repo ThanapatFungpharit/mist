@@ -12,7 +12,8 @@ use super::types::Type;
 use crate::bits::BitSet;
 use crate::source::{Diagnostic, Rule, Span};
 use crate::syntax::ast::{
-    AssignOp, BinaryOp, Block, Expr, ExprKind, Function, NodeId, Program, Stmt, StmtKind, UnaryOp,
+    AssignOp, BinaryOp, Block, Closure, Expr, ExprKind, Function, NodeId, Program, Stmt, StmtKind,
+    UnaryOp,
 };
 use crate::syntax::tokens::Str;
 
@@ -27,6 +28,7 @@ pub fn check_flow(program: &Program, analysis: &Analysis) -> Vec<Diagnostic> {
         declared: BitSet::new(),
         move_sites: FxHashMap::default(),
         reported_loop_moves: FxHashSet::default(),
+        outside: None,
         instance: None,
         library: program.library,
         reported: FxHashSet::default(),
@@ -88,6 +90,8 @@ struct Flow<'a> {
     /// Where each binding was last moved.
     move_sites: FxHashMap<BindingId, Span>,
     reported_loop_moves: FxHashSet<Span>,
+    /// The bindings declared outside the closure being checked (S32).
+    outside: Option<BitSet>,
     /// The instance of a generic function that is checked (S29).
     instance: Option<Str>,
     library: Option<u32>,
@@ -166,6 +170,10 @@ impl Flow<'_> {
     /// A use of a binding's value: it must hold one.
     fn read(&mut self, name: NodeId, span: Span) -> Option<BindingId> {
         let id = self.binding(name)?;
+        self.read_binding(id, span)
+    }
+
+    fn read_binding(&mut self, id: BindingId, span: Span) -> Option<BindingId> {
         let b = id.0;
         let Some(state) = &mut self.state else {
             return Some(id);
@@ -207,6 +215,13 @@ impl Flow<'_> {
                 format!("cannot move '{name}' while a 'for' loop iterates over it"),
                 span,
             );
+        }
+        if self.outside.as_ref().is_some_and(|o| o.contains(b.0)) {
+            let name = &self.analysis.binding(b).name;
+            let message = format!(
+                "cannot move '{name}' in a closure, which may run again; use 'copy(&{name})'"
+            );
+            return self.error("S32", message, span);
         }
         if let Some(state) = &mut self.state {
             state.must.remove(b.0);
@@ -357,6 +372,7 @@ impl Flow<'_> {
             ExprKind::Field { .. } | ExprKind::Index { .. } | ExprKind::Call { .. } => {
                 self.postfix(expr, consume);
             }
+            ExprKind::Closure(c) => self.closure(expr, c),
             ExprKind::Block(b) => self.block(b, consume),
             ExprKind::If(i) => {
                 self.expr(&i.condition, false);
@@ -433,6 +449,27 @@ impl Flow<'_> {
                 self.state = join(self.state.take(), left.breaks);
             }
         }
+    }
+
+    /// A closure's body runs any number of times, or never, while the variables that it
+    /// uses hold what they do where it is written (S32).
+    fn closure(&mut self, expr: &Expr, c: &Closure) {
+        let Some(info) = self.analysis.closures.get(&expr.id) else {
+            return;
+        };
+        for &id in info.uses.keys() {
+            self.read_binding(id, expr.span);
+        }
+        let before = self.state.clone();
+        let loops = std::mem::take(&mut self.loops);
+        let outside = self.outside.replace(self.declared.clone());
+        for p in &c.params {
+            self.declare(p.id, true);
+        }
+        self.expr(&c.body, true);
+        self.outside = outside;
+        self.loops = loops;
+        self.state = before;
     }
 
     /// The arguments of a call, but for the receiver of a method.

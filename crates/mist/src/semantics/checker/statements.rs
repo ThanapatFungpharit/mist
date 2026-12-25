@@ -203,6 +203,11 @@ impl<'a> Checker<'a> {
     }
 
     fn return_(&mut self, stmt: &'a Stmt, value: Option<&'a Expr>) {
+        if self.ctx.has_open_result {
+            let message =
+                "a closure with a 'return' says what it gives, as in '|x| -> number { … }'";
+            self.error("S32", message, stmt.span);
+        }
         let Some(function) = &self.ctx.function else {
             self.error("S6", "'return' outside of a function", stmt.span);
             if let Some(value) = value {

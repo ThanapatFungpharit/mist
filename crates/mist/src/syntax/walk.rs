@@ -134,7 +134,10 @@ impl<'a> Node<'a> {
                 }
                 TypeKind::Ref { inner, .. } => out.push(Node::Type(inner)),
                 TypeKind::Tuple(parts) => out.extend(parts.iter().map(Node::Type)),
-                TypeKind::Unit => {}
+                TypeKind::Function { params, result, .. } => {
+                    out.extend(params.iter().chain(result.as_deref()).map(Node::Type));
+                }
+                TypeKind::Unit | TypeKind::Inferred => {}
             },
         }
     }
@@ -177,6 +180,11 @@ fn expr_children<'a>(expr: &'a Expr, out: &mut Vec<Node<'a>>) {
         ExprKind::Call { callee, args } => {
             out.push(Node::Expr(callee));
             out.extend(args.iter().map(Node::Expr));
+        }
+        ExprKind::Closure(c) => {
+            out.extend(c.params.iter().map(Node::Param));
+            out.extend(c.result.as_ref().map(Node::Type));
+            out.push(Node::Expr(&c.body));
         }
         ExprKind::Block(b) => out.push(Node::Block(b)),
         ExprKind::If(i) => {

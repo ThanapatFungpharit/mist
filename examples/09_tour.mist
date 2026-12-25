@@ -103,6 +103,16 @@ impl Point {
     }
 }
 
+// A tuple (D26), and a default for a parameter (D25).
+func extremes(scores: &Array<number, BARS>, least: number = 0) -> (number, number) {
+    (max(scores[0], least), scores[scores.len - 1])
+}
+
+// Type parameters (D27), and a function that is given another one (S32).
+func each<T, const N>(items: &Vec<T, N>, f: func(T)) {
+    for x in items do { f(x); }
+}
+
 // Recursion: a function that calls itself (CALLS.md, DOCS §7.3).
 func digits(n: number) -> number {
     if n < 10 then { 1 } else { 1 + digits(div_floor(n, 10)) }
@@ -127,6 +137,7 @@ let mut weakest = Reading {
     score: 101,
 };
 let mut seen = 0;
+let mut low: Vec<number, 8> = Vec::new();   // up to 8 scores (S31)
 for i in 0..@links do {
     let b = get_link(i);
     if b.sensor(@dead) then { continue; }
@@ -146,6 +157,7 @@ for i in 0..@links do {
             score,                          // short for `score: score` (D21)
         };
     }
+    if score < 75 and !low.is_full() then { low.push(score); }
     seen += 1;
     if seen >= 16 then { break; }
 }
@@ -219,6 +231,11 @@ let spread = {
     max(hi - lo, 0)
 };
 
+// A closure (D29) uses the variables around it, and `let` takes a tuple apart.
+let mut missing = 0;
+each(&low, |score| { missing += 100 - score; });
+let (lowest, highest) = extremes(&scores);
+
 // ---------------------------------------------------------------------
 // Report: strings with escapes (D3), `print` of every kind of value and of
 // several, the number of an enum's variant (S25),
@@ -227,7 +244,8 @@ let spread = {
 print("Base \"monitor\"\\tour\n");
 print("weakest: ", weakest.health.label(), " ", number(weakest.health));
 print(" (", grade(weakest.score), ", ", digits(weakest.score), " digits)\n");
-print("spread: ", spread, "  dist: ");
+print("low: ", low.len, ", missing ", missing, "%\n");
+print("from ", lowest, " to ", highest, ", spread: ", spread, "  dist: ");
 print(floor(spot.distance(@thisx, @thisy)), "  multiple: ", multiple);
 print("\nhelper: ", helper != null and not (tries == 0 or seen < 0), "\n");
 display.print_flush();

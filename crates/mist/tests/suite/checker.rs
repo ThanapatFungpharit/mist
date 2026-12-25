@@ -141,6 +141,16 @@ pub const VALID: &[&str] = &[
     "let a: Array<Vec<bool, 2>, 2> = [Vec::new(), Vec::new()]; print(a[1].len);",
     "let v = Vec::<number, 4>::new(); print(v.len);",
     "let Vec = 1; print(Vec);",
+    // Closures (S32).
+    "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let k = 3; print(apply(|x| x * k, 2)); print(apply(sqrt, 4));",
+    "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let mut n = 0; go(|| { n += 1; }); go(|| print(n)); both(&mut n, || {});",
+    "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } print(gen(1, |x| x > 0), gen(true, |b| !b), gen(2, |x: number| -> bool { return x > 1; }));",
+    "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func deep(f: func()) { go(f); go(|| f()); } deep(|| print(1));",
+    "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let mut v: Vec<number, 4> = Vec::new(); go(|| { v.push(1); }); for x in v do { go(|| print(x)); }",
+    "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } ubind @poly as u { go(|| { u.move(1, 2); }); }",
+    "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func with(u: Unit, f: func(Unit)) { f(u); } ubind @poly as u { with(u, |w| w.move(1, 1)); }",
+    "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func call(sqrt: func(number) -> number) -> number { sqrt(4) } print(call(|x| x));",
+    "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } struct P { x: number } impl P { func on(&mut self, f: func(&mut P)) { f(self); } func inc(&mut self) { self.x += 1; } } let mut p = P { x: 1 }; p.on(|q| { q.x = 2; }); p.on(P::inc); p.on(|q| q.inc());",
     // A function and a variable may share a name (S1).
     "func f() -> number { 1 } let f = f();",
 ];
@@ -1144,6 +1154,93 @@ const ERRORS: &[(&str, &str)] = &[
     ),
     ("func f<Vec>(x: Vec) {}", "'Vec' is a built-in type"),
     ("import Vec;", "'Vec' is a type of the library"),
+    // Closures (S32).
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } print(apply(|x| true, 1));",
+        "the closure should give a number, not a bool",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } go(|| rand(1));",
+        "not a number; to drop it, write '{ …; }'",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } print(apply(|x, y| x, 1));",
+        "the closure takes 2 argument(s), but is called with 1",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } print(apply(3, 1));",
+        "expected a function, such as the closure '|x| …'",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } print(apply(zz, 1));",
+        "unknown name 'zz'",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } print(apply(go, 1));",
+        "'go' is no function of one type",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func three() -> number { 3 } print(apply(three, 1));",
+        "'three' takes 0 argument(s), but is called with 1",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func not_it(b: bool) -> number { 3 } print(apply(not_it, 1));",
+        "'not_it' takes a bool, not a number",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let mut n = 0; both(&mut n, || { n += 1; });",
+        "'n' is borrowed in a call that is also given a closure which uses it",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let mut v: Vec<number, 2> = Vec::new(); func each(v: &Vec<number, 2>, f: func()) { f(); } each(&v, || v.clear());",
+        "'v' is borrowed in a call that is also given a closure",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let f = |x| x; print(f(1));",
+        "a closure can only be given to a function",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let n = 0; go(|| { n += 1; });",
+        "cannot assign to immutable variable 'n'",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let n: number; go(|| { n = 1; });",
+        "variable 'n' is used before it is assigned",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let a = [1, 2]; go(|| { let b = a; });",
+        "cannot move 'a' in a closure, which may run again",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } for i in 0..3 do { go(|| { break; }); }",
+        "'break' outside of a loop",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func un<T, U>(f: func(T) -> U) -> U { f(1) } print(un(|x| x));",
+        "nothing here says what 'x' is",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func un<T>(f: func() -> T) -> T { f() } print(un(|| { return 1; }));",
+        "a closure with a 'return' says what it gives",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func hold(f: func()) { let g = f; } hold(|| {});",
+        "a parameter that is a function can only be called",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func bad(f: func()) { f(1); } bad(|| {});",
+        "takes 0 argument(s), but 1 were given",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } ubind @poly as u { go(|| { ubind @mono as w { w.move(1, 2); } }); }",
+        "binds a unit, which would replace 'u'",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func rec(n: number, f: func()) { if n > 0 then { rec(n - 1, || f()); } } rec(3, || {});",
+        "'rec' is used with ever larger types",
+    ),
+    // What is given to an unknown function is only checked (S15, S32).
+    ("nothing(|x| x + 1);", "unknown function 'nothing'"),
 ];
 
 #[test]

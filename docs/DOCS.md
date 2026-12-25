@@ -62,7 +62,17 @@ Without `inline`, the function is called through a return address, or through a 
 
 Recursion is allowed, but it requires stack storage (§7.3).
 
-Functions are called by name only. Function values and indirect calls are not part of v1.
+A function can be given to another one, as a closure or by its name:
+
+```mist
+func apply(f: func(number) -> number, x: number) -> number { f(x) }
+
+let offset = 10;
+print(apply(|x| x + offset, 5));
+print(apply(clamp01, 5));
+```
+
+Which one is given is known when the program is compiled, so nothing is looked up at run time (SEMANTICS.md S32). Otherwise functions are called by name: they aren't values that a variable can hold.
 
 ### 2.2 Variables
 

@@ -469,3 +469,23 @@ fn a_helper_cannot_be_a_memory_block() {
     let error = compile(&source, &options).err().unwrap();
     assert_has(&error.to_string(), &["can't also be a memory block"]);
 }
+
+/// What a closure uses goes to the helper and back like any argument by reference
+/// (SEMANTICS.md S32).
+#[test]
+fn closures_run_on_helpers() {
+    let source = "expose seed: number;
+        func work(n: number, f: func(number) -> number) -> number {
+            let mut t = 0;
+            for i in 0..n do { t += f(i) * sqrt(i + 1) + sin(i) * cos(i); }
+            t
+        }
+        let k = seed; let mut calls = 0;
+        let a = work(40 + k, |x| x + k + 1);
+        let b = work(50 + k, |x| { calls += 1; x * 2 });
+        print(floor(a), \" \", floor(b), \" \", calls);";
+    let output = compiled(&format!("{LOGIC4}{source}"));
+    assert!(!output.helpers.is_empty());
+    let (_, outcome) = right(source, &output);
+    assert!(outcome.printed.concat().ends_with(" 50"));
+}

@@ -205,7 +205,7 @@ impl Lowerer<'_> {
                 enumeration,
                 variant,
             } => variant_const(self.analysis, enumeration, variant).into(),
-            ExprKind::Path(_) => unreachable!("only called"),
+            ExprKind::Path(_) | ExprKind::Closure(_) => unreachable!("only called"),
             ExprKind::Name(name) => match self.link(expr) {
                 Some(block) => {
                     // A link is its block (MINDUSTRY.md W1); code generation

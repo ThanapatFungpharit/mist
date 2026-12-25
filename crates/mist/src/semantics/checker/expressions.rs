@@ -32,6 +32,12 @@ impl<'a> Checker<'a> {
             self.error("S11", LOOSE_REFERENCE, expr.span);
             return Type::Error;
         }
+        if matches!(t, Type::Closure(_)) {
+            let message = "a parameter that is a function can only be called, or given to another \
+                           function";
+            self.error("S32", message, expr.span);
+            return Type::Error;
+        }
         t
     }
 
@@ -52,6 +58,7 @@ impl<'a> Checker<'a> {
     pub(super) fn resolve_value(&mut self, expr: &Expr, name: &Str) -> Option<BindingId> {
         if let Some(id) = self.lookup(name) {
             self.result.names.insert(expr.id, Resolved::Binding(id));
+            self.capture(id, false);
             return Some(id);
         }
         let message = if self.result.signature(name).is_some() {
@@ -149,6 +156,7 @@ impl<'a> Checker<'a> {
             ExprKind::Call { .. } | ExprKind::Field { .. } | ExprKind::Index { .. } => {
                 self.postfix(expr)
             }
+            ExprKind::Closure(c) => self.loose_closure(expr, c),
             ExprKind::Block(b) => {
                 self.hint = hint;
                 self.block(b, false)

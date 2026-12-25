@@ -100,6 +100,7 @@ impl Scalar {
             | Type::Array(..)
             | Type::Ref { .. }
             | Type::Struct(_)
+            | Type::Closure(_)
             | Type::Error
             | Type::Never => return None,
         })

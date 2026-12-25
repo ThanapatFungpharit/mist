@@ -8,7 +8,7 @@ use crate::intern::Name;
 use crate::ir::nodes::*;
 use crate::mlog::{Cmp, OpKind};
 use crate::semantics::catalog::{EXPOSED_READ, EXPOSED_WRITE};
-use crate::semantics::{BindingKind, Resolved};
+use crate::semantics::{BindingId, BindingKind, Resolved};
 use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
 
 /// A variable read and written by name: this processor's exposed variable
@@ -178,6 +178,24 @@ impl Lowerer<'_> {
                 .is_some_and(|b| self.analysis.binding(b).kind == BindingKind::Remote)
     }
 
+    /// The leaves of a variable of this body, or of one that it is given (I3).
+    pub(super) fn variable(&mut self, id: BindingId) -> Vec<PlaceLeaf> {
+        let leaves = self.binding_leaves(id);
+        leaves
+            .iter()
+            .zip(&self.slots[&id])
+            .map(|(leaf, slot)| PlaceLeaf {
+                path: leaf.path.clone(),
+                ty: leaf.ty,
+                at: match slot {
+                    Slot::Var(var) => Location::Var(*var),
+                    Slot::Array(a) => Location::Array(*a, Vec::new()),
+                    Slot::Part(a, indices) => Location::Array(*a, indices.clone()),
+                },
+            })
+            .collect()
+    }
+
     /// The leaves of a place that is not a field or an index.
     fn place_operand(&mut self, expr: &Expr) -> Vec<PlaceLeaf> {
         match &expr.kind {
@@ -203,20 +221,7 @@ impl Lowerer<'_> {
                         at: Location::Value(constant_operand(self.analysis, id)),
                     }];
                 }
-                let leaves = self.binding_leaves(id);
-                leaves
-                    .iter()
-                    .zip(&self.slots[&id])
-                    .map(|(leaf, slot)| PlaceLeaf {
-                        path: leaf.path.clone(),
-                        ty: leaf.ty,
-                        at: match slot {
-                            Slot::Var(var) => Location::Var(*var),
-                            Slot::Array(a) => Location::Array(*a, Vec::new()),
-                            Slot::Part(a, indices) => Location::Array(*a, indices.clone()),
-                        },
-                    })
-                    .collect()
+                self.variable(id)
             }
             ExprKind::Unary {
                 op: UnaryOp::Deref,

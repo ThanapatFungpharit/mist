@@ -28,7 +28,13 @@ pub fn type_text(t: &TypeExpr) -> String {
             let parts: Vec<String> = parts.iter().map(type_text).collect();
             format!("({})", parts.join(", "))
         }
+        TypeKind::Function { params, result, .. } => {
+            let params: Vec<String> = params.iter().map(type_text).collect();
+            let result = result.as_ref().map(|t| format!(" -> {}", type_text(t)));
+            format!("func({}){}", params.join(", "), result.unwrap_or_default())
+        }
         TypeKind::Unit => "()".to_owned(),
+        TypeKind::Inferred => "_".to_owned(),
     }
 }
 
@@ -162,6 +168,16 @@ pub fn expr(node: &Expr) -> String {
         | ExprKind::Call { .. }
         | ExprKind::Field { .. }
         | ExprKind::Index { .. } => chain(node),
+        ExprKind::Closure(c) => {
+            let params = joined(&c.params, |p| format!("({} {})", p.name, type_text(&p.ty)));
+            let result = c.result.as_ref().map(|t| format!(" -> {}", type_text(t)));
+            format!(
+                "(closure ({}){} {})",
+                params.trim_start(),
+                result.unwrap_or_default(),
+                expr(&c.body)
+            )
+        }
         ExprKind::Block(b) => block(b),
         ExprKind::If(i) => {
             let otherwise = i

@@ -44,12 +44,10 @@ impl Lowerer<'_> {
         };
         let mut args: Vec<&Expr> = receiver.into_iter().chain(args).collect();
         // Those left out are constant, so the call can compute them (S27).
-        let declared = &self.functions[&**name].params;
-        args.extend(
-            declared[args.len()..]
-                .iter()
-                .filter_map(|p| p.default.as_ref()),
-        );
+        if let Some(f) = self.functions.get(&**name) {
+            let left_out = f.params[args.len()..].iter();
+            args.extend(left_out.filter_map(|p| p.default.as_ref()));
+        }
         let mut evaluated = Vec::new();
         for (i, ((_, ty), arg)) in sig.params.iter().zip(&args).enumerate() {
             let mut entry = match ty {
@@ -69,12 +67,19 @@ impl Lowerer<'_> {
                         Evaluated::Items(self.given(lent, ty.referent()))
                     }
                 }
+                // The function called knows which one it is given (S32).
+                Type::Closure(_) => Evaluated::Items(Vec::new()),
                 _ => Evaluated::Items(self.given(arg, ty)),
             };
             if let Evaluated::Items(items) = &mut entry {
                 self.hold(items, args[i + 1..].iter().copied());
             }
             evaluated.push(entry);
+        }
+        // What closures use is lent too, after the arguments (S32).
+        for (&id, &mutable) in self.analysis.captures.get(name).into_iter().flatten() {
+            let place = self.variable(id);
+            evaluated.push(Evaluated::Place(self.resolve(place), mutable));
         }
         // The arrays that the callee writes in place. One that is also given
         // by value, as in `f(&mut v, v)`, is copied (SEMANTICS.md §7.2).

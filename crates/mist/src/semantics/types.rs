@@ -35,6 +35,9 @@ pub enum Type {
     },
     Struct(Str),
     Enum(Str),
+    /// A parameter that is a function: which one is part of its type (SEMANTICS.md
+    /// S32).
+    Closure(Str),
     /// The type of an expression that already produced an error. It is
     /// compatible with every type, so one mistake is reported once
     /// (SEMANTICS.md S15).
@@ -70,7 +73,7 @@ impl fmt::Display for Type {
             Type::Ref { inner, mutable } => {
                 return write!(f, "{}{inner}", if *mutable { "&mut " } else { "&" });
             }
-            Type::Struct(name) | Type::Enum(name) => name,
+            Type::Struct(name) | Type::Enum(name) | Type::Closure(name) => name,
             Type::Error => "{error}",
             Type::Never => "!",
             Type::ElemRef => "elemref",

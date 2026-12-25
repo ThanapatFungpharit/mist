@@ -187,7 +187,7 @@ Each instance costs instructions like a function that is written out. Those that
 ### 3.6 Fields, indexing and structs
 
 - `e.f` requires `e` to be a struct with a field `f`.
-- `e[i]` requires `e` to be an `Array<T, N>` and `i` a `number`. The result has type `T`. An index whose value is known when the program is compiled (S21), such as `3` or `LAST - 1`, must be a whole number in `0..N`; otherwise it is an error. A run-time index is not checked statically.
+- `e[i]` requires `e` to be an `Array<T, N>`, or a `Vec<T, N>` (S31), and `i` a `number`. The result has type `T`. An index whose value is known when the program is compiled (S21), such as `3` or `LAST - 1`, must be a whole number in `0..N`; otherwise it is an error. A run-time index is not checked statically.
 - **Decision S7: access through references.** If `e` is a reference parameter of type `&S` or `&mut S`, then `e.f` and `e[i]` look through it automatically, so `p.x` works without writing `(*p).x`. Writing through it needs `&mut` (§5).
 - A struct literal `S { … }` must give every field exactly once.
 - `E::V` requires `E` to be an enum with a variant `V`.
@@ -452,6 +452,32 @@ let last = queue.pop();
 - It is written in Mist (`crates/mist/src/syntax/vec.mist`) and read with a program that names it. Its functions are generic ones (S29), inlined like any other, and its elements are an array, stored as any (STORAGE.md). What is wrong with an instance of it is reported where the program asks for it.
 - The name `Vec` can't be given to another type, a type parameter or a module.
 
+**Decision S32: functions as parameters.** A parameter of a type such as `func(number) -> number` takes a function: a closure (GRAMMAR.md D29), the name of a function, or a parameter of the caller's that is one:
+
+```mist
+func map<T, U, const N>(items: &Array<T, N>, f: func(T) -> U) -> Array<U, N> {
+    let mut out = [f(items[0]); N];
+    for i in 1..N do { out[i] = f(items[i]); }
+    out
+}
+
+func double(x: number) -> number { x * 2 }
+
+let scale = 3;
+let a = map(&[1, 2, 3], double);
+let b = map(&a, |x| x * scale > 10);
+print(a[2], b[0]);
+```
+
+- **It costs what a call costs.** The function given is known when the program is compiled: a function is checked and compiled once for each function that it is given, like an instance of a generic one (S29). No choice is left for run time, and the call is inlined where that is faster.
+- **It isn't a value.** A parameter that is a function can be called, or given to another function. It can't be kept in a variable, a field or an array, or returned. A closure can only be written as an argument for such a parameter.
+- **Types.** The closure's parameters are what the function's declaration says, after the other arguments and the expected result have said what its type parameters stand for. The closure's result may settle the last of them, as `U` above. Where nothing says a type, it is written. A function given by its name must take and return exactly what is declared. A generic function, `print`, `copy` and `number` are given in a closure that calls them.
+- **A closure uses the variables around it** by reference: it reads what they hold when it runs, and changes those that are `let mut`, or what a `&mut` refers to. They must hold a value where the closure is written. A closure can't move a variable out, as it may run again; it can `copy` it.
+- **They count as borrowed by the call** (§7.2). `f(&mut n, || { n += 1; })` is an error, and so is `each(&v, |x| { v.push(x); })`: the closure would change what the function holds a reference to. Two closures in one call may change the same variable: one runs at a time. An array that a `for` loop goes over can't be changed in a closure in the loop either (S17).
+- **`return` leaves the closure.** One that has it says its result, `|x| -> number { … }`, unless the function's declaration does. `break` and `continue` don't reach a loop around the closure.
+- **The bound unit** (MINDUSTRY.md W5) of the `ubind` block around a closure can be controlled in it, if the function it is given to binds no other.
+- An `unsafe` block covers the closures written in it (S20).
+
 **Decision S16: `public` has no effect.** It is accepted and recorded. What other files may use is marked with `export` (S30).
 
 **Side tables are keyed by node identity.** AST nodes are frozen dataclasses whose spans don't take part in equality, so two `Name("x")` nodes in different places compare and hash equal. Every table the checker produces, such as resolved names and expression types, is therefore keyed by node identity (`id(node)`), never by the node itself. IR lowering (TODO §5) reads these tables the same way.
@@ -493,9 +519,10 @@ let last = queue.pop();
 | S29 | Generics                    | One function or struct for each use with other types; parameters come from the call, its arguments or its result |
 | S30 | Modules                     | Only declarations; `export` for what other files use; compiled as one program |
 | S31 | `Vec<T, CAP>`               | A library struct with a fixed capacity: `v[i]` and `for` go by its length; a full `push` or an index past the length stops |
+| S32 | Functions as parameters     | Closures and function names, for parameters of a `func` type only; compiled once for each function given; a closure uses the variables around it by reference |
 
 Not decisions, because DOCS.md specifies them:
 
 - Lexical scopes and shadowing (DOCS §5.1).
-- Calls by name only, with no function values (DOCS §2.1).
+- Functions aren't values: they are called by name, or given to a parameter (DOCS §2.1).
 - Call-graph cycle detection, and the error for `inline` on a recursive function (DOCS §7.3).

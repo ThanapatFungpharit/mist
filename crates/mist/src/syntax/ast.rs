@@ -102,6 +102,15 @@ pub enum TypeKind {
     Ref { inner: Box<TypeExpr>, mutable: bool },
     /// `(A, B)`: at least two (GRAMMAR.md D26).
     Tuple(Vec<TypeExpr>),
+    /// `func(A) -> B`, of a parameter only (GRAMMAR.md D29). `name` is that of the
+    /// type parameter which stands for the function given ([`Generics::hidden`]).
+    Function {
+        name: Str,
+        params: Vec<TypeExpr>,
+        result: Option<Box<TypeExpr>>,
+    },
+    /// Left out, for a parameter of a closure.
+    Inferred,
     /// `()`.
     Unit,
 }
@@ -172,6 +181,7 @@ pub enum ExprKind {
         callee: Box<Expr>,
         args: Vec<Expr>,
     },
+    Closure(Closure),
     Field {
         target: Box<Expr>,
         name: Str,
@@ -208,6 +218,15 @@ pub struct Path {
     pub owner: Option<(Str, Vec<TypeArg>)>,
     pub name: Str,
     pub args: Vec<TypeArg>,
+}
+
+/// `|x| x * 2`, or `|x: number| -> number { … }`: a function written where it is
+/// given to another (GRAMMAR.md D29).
+#[derive(Debug)]
+pub struct Closure {
+    pub params: Vec<Param>,
+    pub result: Option<TypeExpr>,
+    pub body: Box<Expr>,
 }
 
 /// The name of a loop, as in `outer: while …` and `break outer;` (GRAMMAR.md
@@ -527,14 +546,22 @@ pub struct Generics {
     pub params: Vec<Generic>,
     /// How many are its `impl` block's.
     pub outer: usize,
+    /// How many at the end aren't written: one for each parameter that is a
+    /// function, which stands for the function given (SEMANTICS.md S32).
+    pub hidden: usize,
     /// Its tokens, from `func` on, which each instance is parsed from again.
     pub tokens: Range<usize>,
 }
 
 impl Generics {
+    /// Those written, its `impl` block's too.
+    pub fn written(&self) -> &[Generic] {
+        &self.params[..self.params.len() - self.hidden]
+    }
+
     /// Those written after its name.
     pub fn own(&self) -> &[Generic] {
-        &self.params[self.outer..]
+        &self.params[self.outer..self.params.len() - self.hidden]
     }
 }
 
