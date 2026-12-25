@@ -1,7 +1,7 @@
 //! Completion (LSP.md L5).
 
 use indexmap::IndexMap;
-use mist::semantics::analysis::BUILTIN_FUNCTIONS;
+use mist::semantics::analysis::{BUILTIN_FUNCTIONS, StructInfo};
 use mist::semantics::catalog::{
     BUILTIN_ENUMS, BUILTIN_STRUCTS, CONSTANTS, PROPERTIES, functions, is_builtin_enum,
     is_builtin_struct, methods,
@@ -233,11 +233,14 @@ impl Document {
         } else {
             CompletionKind::Function
         };
-        names::functions_of(program, analysis, owner)
-            .filter(|(sig, ..)| names::is_method(sig) == methods)
-            .map(|(sig, item, f)| {
-                let label = names::function(sig, Some(f)).label;
-                Completion::new(f.own_name(), kind, label, self.comment(item.span))
+        let owner = &owner.into();
+        let owner = analysis.declared_struct(owner);
+        names::functions(program, analysis)
+            .filter(|(_, f)| f.owner.as_ref() == Some(owner) && names::is_method(f) == methods)
+            .filter_map(|(item, f)| {
+                let label = names::declaration(analysis, f)?.label;
+                let doc = self.comment(item.span);
+                Some(Completion::new(f.own_name(), kind, label, doc))
             })
             .collect()
     }
@@ -271,22 +274,29 @@ impl Document {
 
     fn declared_names(&self, Checked { program, analysis }: &Checked, found: &mut Found) {
         let doc = |node| names::item(program, node).map(|item| self.comment(item.span));
-        for (name, info) in analysis.structs.iter().filter(|(_, i)| i.node.is_some()) {
+        let is_declared = |s: &StructInfo| s.node.is_some() && s.origin.is_none();
+        for (name, info) in analysis.structs.iter().filter(|(_, s)| is_declared(s)) {
             found.add(name, CompletionKind::Struct, "", doc(info.node));
         }
         for (name, info) in analysis.enums.iter().filter(|(_, i)| i.node.is_some()) {
             found.add(name, CompletionKind::Enum, "", doc(info.node));
         }
-        for (name, sig) in &analysis.functions {
-            let node = names::function_of(program, sig).map(|(_, f)| f);
-            if node.is_some_and(|f| f.owner.is_some()) {
-                continue; // called on its type
+        for (item, f) in names::functions(program, analysis) {
+            // One of a type is called on it.
+            if f.owner.is_none()
+                && let Some(declaration) = names::declaration(analysis, f)
+            {
+                let doc = Some(self.comment(item.span));
+                found.add(&f.name, CompletionKind::Function, declaration.label, doc);
             }
-            let label = names::function(sig, node).label;
-            found.add(name, CompletionKind::Function, label, doc(sig.node));
         }
         for item in program.items() {
             let name = match &item.kind {
+                ItemKind::Struct(s) if !s.generics.is_empty() => {
+                    let doc = Some(self.comment(item.span));
+                    found.add(&s.name, CompletionKind::Struct, "", doc);
+                    continue;
+                }
                 ItemKind::Const(c) => &c.name,
                 ItemKind::Link(l) => &l.name,
                 ItemKind::Expose(e) => &e.name,

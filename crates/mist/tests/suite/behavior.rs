@@ -207,6 +207,22 @@ fn the_interpreter() {
             &["1", "20", "7", "9", "2", "5", "8", "4"],
             End,
         ),
+        // Generics (S29).
+        (
+            "struct Stack<T, const N> { items: Array<T, N>, len: number }\nimpl Stack<T, N> {\n    func push(&mut self, item: T) { self.items[self.len] = item; self.len += 1; }\n    func pop(&mut self) -> T { self.len -= 1; self.items[self.len] }\n    func room(&self) -> number { N - self.len }\n}\nlet mut s: Stack<number, 4> = Stack { items: [0; 4], len: 0 };\nfor i in 1..4 do { s.push(i * 10); }\nprint(s.pop(), \" \", s.pop(), \" \", s.room());\nlet mut t = Stack { items: [\"a\", \"b\"], len: 1 };\nt.push(\"c\");\nprint(\" \", t.pop(), t.pop());",
+            &["30", " ", "20", " ", "3", " ", "c", "a"],
+            End,
+        ),
+        (
+            "struct One { v: number } impl One { func new() -> One { One { v: 1 } } }\nstruct Two { v: number } impl Two { func new() -> Two { Two { v: 2 } } }\nfunc make<T>() -> T { T::new() }\nlet a: One = make(); let b: Two = make();\nprint(a.v, b.v, make::<Two>().v);",
+            &["1", "2", "2"],
+            End,
+        ),
+        (
+            "func depth<T>(n: number, x: T) -> number { if n == 0 then { 0 } else { 1 + depth(n - 1, x) } }\nfunc size<const N>(x: number) -> number { match x { N => 100, _ => N } }\nprint(depth(3, true), depth(2, \"a\"), size::<4>(4), size::<5>(4));",
+            &["3", "2", "100", "5"],
+            End,
+        ),
         // Math (S18), and `stop`.
         (
             "for x in [-2.5, -0.4, 0, 2.5] do { print(round(x), sign(x), mod_floor(x, 2)); } print(mod_floor(-7, 3), mod_floor(7, -3), angle_diff(10, 350), log_base(8, 2), noise(0, 0)); stop(); print(1);",

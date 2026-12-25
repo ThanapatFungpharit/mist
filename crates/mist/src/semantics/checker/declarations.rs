@@ -10,6 +10,7 @@ use crate::numbers::{EXACT_INT, Number};
 use crate::processors::Allocation;
 use crate::semantics::analysis::{
     BUILTIN_FUNCTIONS, Binding, BindingKind, Default, EnumInfo, FunctionSig, StructInfo,
+    TypeArgument,
 };
 use crate::semantics::catalog::{
     BUILTIN_ENUMS, BUILTIN_STRUCTS, function, is_builtin_enum, is_builtin_struct,
@@ -119,6 +120,7 @@ impl<'a> Checker<'a> {
                         .map(|(f, t)| ((*f).into(), t.clone()))
                         .collect(),
                     node: None,
+                    origin: None,
                 },
             );
         }
@@ -128,11 +130,16 @@ impl<'a> Checker<'a> {
         self.collect_constants();
         self.collect_fields(structs);
         self.check_struct_cycles();
+        self.is_collected = true;
         self.collect_shared();
         self.check_impls();
         for item in self.program.items() {
             if let ItemKind::Function(f) = &item.kind {
-                self.signature(item, f);
+                if f.generics.params.is_empty() {
+                    self.signature(item, f);
+                } else if self.is_free(item, &f.name) {
+                    self.generic_function(item, f);
+                }
             }
         }
     }
@@ -206,6 +213,10 @@ impl<'a> Checker<'a> {
                 continue;
             } else {
                 match &item.kind {
+                    ItemKind::Struct(s) if !s.generics.is_empty() => {
+                        self.check_generics(&s.generics);
+                        self.generic.structs.insert(name.clone(), (item, s));
+                    }
                     ItemKind::Struct(s) => {
                         structs.push(s);
                         self.result.structs.insert(
@@ -213,6 +224,7 @@ impl<'a> Checker<'a> {
                             StructInfo {
                                 fields: IndexMap::new(),
                                 node: Some(item.id),
+                                origin: None,
                             },
                         );
                     }
@@ -230,24 +242,28 @@ impl<'a> Checker<'a> {
 
     fn collect_fields(&mut self, structs: Vec<&Struct>) {
         for s in structs {
-            let mut fields: IndexMap<Str, Type> = IndexMap::new();
-            for f in &s.fields {
-                let ty = self.resolve_type(&f.ty, false);
-                if fields.contains_key(&f.name) {
-                    self.error(
-                        "S1",
-                        format!(
-                            "field '{}' is declared twice in struct '{}'",
-                            f.name, s.name
-                        ),
-                        f.span,
-                    );
-                } else {
-                    fields.insert(f.name.clone(), ty);
-                }
-            }
-            self.result.structs[&s.name].fields = fields;
+            self.result.structs[&s.name].fields = self.declared_fields(s);
         }
+    }
+
+    pub(super) fn declared_fields(&mut self, s: &Struct) -> IndexMap<Str, Type> {
+        let mut fields: IndexMap<Str, Type> = IndexMap::new();
+        for f in &s.fields {
+            let ty = self.resolve_type(&f.ty, false);
+            if fields.contains_key(&f.name) {
+                self.error(
+                    "S1",
+                    format!(
+                        "field '{}' is declared twice in struct '{}'",
+                        f.name, s.name
+                    ),
+                    f.span,
+                );
+            } else {
+                fields.insert(f.name.clone(), ty);
+            }
+        }
+        fields
     }
 
     /// Each variant has the number written, or else the one after the last (S25).
@@ -302,7 +318,13 @@ impl<'a> Checker<'a> {
                 continue;
             };
             let name = &block.name;
-            let message = if self.is_declared(name) {
+            let is_generic = self.generic.structs.contains_key(name);
+            if is_generic || self.is_declared(name) {
+                self.check_impl_generics(name, &block.generics, block.name_span);
+            }
+            let message = if is_generic {
+                continue;
+            } else if self.is_declared(name) {
                 let Some(info) = self.result.enums.get(name) else {
                     continue;
                 };
@@ -336,7 +358,7 @@ impl<'a> Checker<'a> {
         node.flatten().is_some()
     }
 
-    fn signature(&mut self, item: &Item, f: &'a Function) {
+    pub(super) fn signature(&mut self, item: &Item, f: &'a Function) {
         let mut params: Vec<(Str, Type)> = Vec::new();
         let mut defaults = Vec::new();
         // The block says it if its type is unknown (S15).
@@ -374,17 +396,7 @@ impl<'a> Checker<'a> {
             None => Type::Unit,
         };
         let name = &f.name;
-        if BUILTIN_FUNCTIONS.contains_key(&**name)
-            || function(name).is_some_and(|op| !op.world || self.result.world)
-        {
-            self.error("S1", format!("'{name}' is a built-in function"), item.span);
-        } else if self.result.functions.contains_key(name) {
-            self.error(
-                "S1",
-                format!("function '{name}' is already declared"),
-                item.span,
-            );
-        } else {
+        if self.is_free(item, name) {
             self.result.functions.insert(
                 name.clone(),
                 FunctionSig {
@@ -393,9 +405,27 @@ impl<'a> Checker<'a> {
                     defaults,
                     returns,
                     node: Some(item.id),
+                    origin: None,
                 },
             );
         }
+    }
+
+    /// Whether a function can have this name. If not, that is reported.
+    fn is_free(&mut self, item: &Item, name: &Str) -> bool {
+        let is_builtin = BUILTIN_FUNCTIONS.contains_key(&**name)
+            || function(name).is_some_and(|op| !op.world || self.result.world);
+        let message = if is_builtin {
+            format!("'{name}' is a built-in function")
+        } else if self.result.functions.contains_key(name)
+            || self.generic.functions.contains_key(name)
+        {
+            format!("function '{name}' is already declared")
+        } else {
+            return true;
+        };
+        self.error("S1", message, item.span);
+        false
     }
 
     // Shared variables.
@@ -526,6 +556,19 @@ impl<'a> Checker<'a> {
                 }
                 _ => ARRAY_ARGUMENTS.to_owned(),
             },
+            TypeKind::Named { name, args }
+                if args.is_empty() && self.env.args.contains_key(name) =>
+            {
+                match &self.env.args[name] {
+                    TypeArgument::Type(t) => return t.clone(),
+                    TypeArgument::Number(n) => {
+                        format!("'{name}' stands for a number, {n}, not a type")
+                    }
+                }
+            }
+            TypeKind::Named { name, args } if self.generic.structs.contains_key(name) => {
+                return self.named_instance(name, args, t.span);
+            }
             TypeKind::Named { name, args } if !args.is_empty() => {
                 format!("'{name}' does not take type arguments")
             }
@@ -634,8 +677,8 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn item_span(&self, node: NodeId) -> Span {
-        self.program
-            .items()
+        let instances = self.program.instances.iter();
+        (self.program.items().chain(instances))
             .find(|item| item.id == node)
             .expect("a declaration of the program")
             .span
@@ -643,7 +686,7 @@ impl<'a> Checker<'a> {
 }
 
 /// The struct a value of this type holds, itself or in its elements.
-fn contained(t: &Type) -> Option<&Str> {
+pub(super) fn contained(t: &Type) -> Option<&Str> {
     match t {
         Type::Struct(name) => Some(name),
         Type::Array(element, _) => contained(element),

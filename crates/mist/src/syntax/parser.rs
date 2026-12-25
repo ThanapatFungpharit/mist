@@ -10,9 +10,10 @@
 
 use super::ast::{
     AssignOp, Attribute, AttributeArg, BinaryOp, Bind, Block, Const, Enum, Expose, Expr, ExprKind,
-    FieldInit, For, Function, If, Impl, Item, ItemKind, Label, Let, Link, LoopIndex, MatchArm,
-    NodeId, Param, Part, Parts, Pattern, PatternKind, Program, Remote, SELF, Stmt, StmtKind,
-    Struct, StructField, TopLevel, TypeArg, TypeExpr, TypeKind, UnaryOp, Variant, member_path,
+    FieldInit, For, Function, Generic, Generics, If, Impl, Instances, Item, ItemKind, Label, Let,
+    Link, LoopIndex, MatchArm, NodeId, Param, Part, Parts, Path, Pattern, PatternKind, Program,
+    Remote, SELF, Stmt, StmtKind, Struct, StructField, TopLevel, TypeArg, TypeExpr, TypeKind,
+    UnaryOp, Variant, member_path,
 };
 use super::lexer::tokenize;
 use super::tokens::TokenKind as K;
@@ -129,8 +130,43 @@ fn starts_item(kind: TokenKind) -> bool {
 
 /// Parse a Mist program.
 pub fn parse(source: &str) -> Parsed<Program> {
-    let program = Parser::new(tokenize(source)?).program();
-    program.map_err(|e| e.within("GRAMMAR.md §3"))
+    let tokens = tokenize(source)?;
+    let program = Parser::new(tokens.clone()).program();
+    let mut program = program.map_err(|e| e.within("GRAMMAR.md §3"))?;
+    program.tokens = tokens;
+    Ok(program)
+}
+
+/// `item`, a generic function of `program`, parsed again as an instance of its own
+/// called `name`, of the type `owner`. Its nodes have the ids from `nodes` on, in
+/// the same order. Gives also the first id that is free after it.
+pub fn instance(
+    program: &Program,
+    item: &Item,
+    (name, owner): (Str, Option<Str>),
+    nodes: u32,
+) -> (Item, u32) {
+    let ItemKind::Function(generic) = &item.kind else {
+        unreachable!("only functions have instances");
+    };
+    let mut tokens = program.tokens[generic.generics.tokens.clone()].to_vec();
+    tokens.push(program.tokens.last().expect("the end of the file").clone());
+    let mut parser = Parser::new(tokens);
+    parser.nodes = nodes;
+    let id = parser.id();
+    let outer = &generic.generics.params[..generic.generics.outer];
+    let owner_name = generic.owner.as_ref().map(|name| (name, outer));
+    let parsed = parser.function(generic.public, generic.inline, owner_name);
+    let mut function = parsed.expect("a function that was parsed before");
+    function.name = name;
+    function.owner = owner;
+    function.generics = Generics::default();
+    let instance = Item {
+        id,
+        span: item.span,
+        kind: ItemKind::Function(function),
+    };
+    (instance, parser.nodes)
 }
 
 /// Parse a single expression (for tests and tooling).
@@ -366,6 +402,8 @@ impl Parser {
             body,
             attributes,
             nodes: self.nodes,
+            tokens: Vec::new(),
+            instances: Instances::default(),
         })
     }
 
@@ -488,6 +526,7 @@ impl Parser {
     /// `impl Position { func …  func … }` (D24).
     fn implementation(&mut self) -> Parsed<Impl> {
         let name = self.ident("for the type whose functions these are")?;
+        let generics = self.generics(false)?;
         self.expect(K::LBrace, "to open the 'impl' block")?;
         let mut functions = Vec::new();
         while !self.eat(K::RBrace) {
@@ -502,7 +541,7 @@ impl Parser {
                 );
                 return Err(self.error(message));
             }
-            let function = self.function(public, inline, Some(&name))?;
+            let function = self.function(public, inline, Some((&name.text, &generics)))?;
             functions.push(Item {
                 id,
                 span: self.span(start),
@@ -512,13 +551,14 @@ impl Parser {
         Ok(Impl {
             name: name.text,
             name_span: name.span,
+            generics,
             functions,
         })
     }
 
     /// `self`, `&self` or `&mut self`, the first parameter of a method of
     /// `owner` (D24).
-    fn receiver(&mut self, owner: &Token) -> Option<Param> {
+    fn receiver(&mut self, (owner, generics): (&Str, &[Generic])) -> Option<Param> {
         let kinds = |n: usize| self.tokens.get(self.pos + n).map(|t| t.kind);
         let (length, mutable) = match (kinds(0), kinds(1)) {
             (Some(K::Amp), Some(K::Mut)) => (3, Some(true)),
@@ -540,8 +580,16 @@ impl Parser {
         let named = TypeExpr {
             span,
             kind: TypeKind::Named {
-                name: owner.text.clone(),
-                args: Vec::new(),
+                name: owner.clone(),
+                args: (generics.iter())
+                    .map(|g| {
+                        let kind = TypeKind::Named {
+                            name: g.name.clone(),
+                            args: Vec::new(),
+                        };
+                        TypeArg::Type(TypeExpr { span, kind })
+                    })
+                    .collect(),
             },
         };
         let ty = match mutable {
@@ -563,10 +611,21 @@ impl Parser {
         })
     }
 
-    fn function(&mut self, public: bool, inline: bool, owner: Option<&Token>) -> Parsed<Function> {
+    /// `owner` is the type whose `impl` block it is in, and that block's names for
+    /// what the type leaves open.
+    fn function(
+        &mut self,
+        public: bool,
+        inline: bool,
+        owner: Option<(&Str, &[Generic])>,
+    ) -> Parsed<Function> {
+        let start = self.pos;
         self.expect(K::Func, "")?;
         let name = self.name("for the function name")?;
-        let name = owner.map_or(name.clone(), |owner| member_path(&owner.text, &name));
+        let name = owner.map_or(name.clone(), |(owner, _)| member_path(owner, &name));
+        let outer = owner.map_or(&[][..], |(_, generics)| generics);
+        let mut generics = outer.to_vec();
+        generics.extend(self.generics(true)?);
         self.expect(K::LParen, "after the function name")?;
         let receiver = owner.and_then(|owner| self.receiver(owner));
         let mut params: Vec<Param> = receiver.into_iter().collect();
@@ -579,15 +638,52 @@ impl Parser {
         } else {
             None
         };
+        let body = self.block(false)?;
         Ok(Function {
             name,
-            owner: owner.map(|owner| owner.text.clone()),
+            owner: owner.map(|(owner, _)| owner.clone()),
+            generics: Generics {
+                params: generics,
+                outer: outer.len(),
+                tokens: start..self.pos,
+            },
             params,
             return_type,
-            body: self.block(false)?,
+            body,
             public,
             inline,
         })
+    }
+
+    /// `<T, const N>`, if there is one (D27). An `impl` block's list, `<T, N>`, only
+    /// names what its type declares.
+    fn generics(&mut self, declares: bool) -> Parsed<Vec<Generic>> {
+        if !self.eat(K::Lt) {
+            return Ok(Vec::new());
+        }
+        let list = self.comma_list(K::Gt, |p| {
+            if !declares && p.at(K::Const) {
+                let message = "'const' is written where the type is declared: an 'impl' block \
+                               only names its parameters, as in 'impl Stack<T, N>'";
+                return Err(p.error(message));
+            }
+            let is_const = p.eat(K::Const);
+            let name = p.ident("for a type parameter")?;
+            Ok(Generic {
+                id: p.id(),
+                name: name.text,
+                span: name.span,
+                is_const,
+            })
+        });
+        let list = list.map_err(|e| e.within("D27"))?;
+        if list.is_empty() {
+            return Err(self
+                .error("expected a type parameter, found '>'")
+                .about("D27"));
+        }
+        self.expect(K::Gt, "to close the type parameters")?;
+        Ok(list)
     }
 
     fn param(&mut self) -> Parsed<Param> {
@@ -620,11 +716,13 @@ impl Parser {
     fn structure(&mut self, public: bool) -> Parsed<Struct> {
         self.expect(K::Struct, "")?;
         let name = self.name("for the struct name")?;
+        let generics = self.generics(true)?;
         self.expect(K::LBrace, "to open the struct body")?;
         let fields = self.comma_list(K::RBrace, Self::struct_field)?;
         self.expect(K::RBrace, "to close the struct body")?;
         Ok(Struct {
             name,
+            generics,
             fields,
             public,
         })
@@ -646,6 +744,10 @@ impl Parser {
     fn enumeration(&mut self, public: bool) -> Parsed<Enum> {
         self.expect(K::Enum, "")?;
         let name = self.name("for the enum name")?;
+        if self.at(K::Lt) {
+            let message = "an enum has no type parameters: its variants hold no values";
+            return Err(self.error(message).about("D27"));
+        }
         self.expect(K::LBrace, "to open the enum body")?;
         let variants = self.comma_list(K::RBrace, Self::variant)?;
         self.expect(K::RBrace, "to close the enum body")?;
@@ -727,17 +829,25 @@ impl Parser {
             }
         } else {
             let name = self.name("for a type")?;
-            let mut args = Vec::new();
-            if self.eat(K::Lt) {
-                args = self.comma_list(K::Gt, Self::type_arg)?;
-                self.expect_gt()?;
-            }
+            let args = if self.at(K::Lt) {
+                self.type_args()?
+            } else {
+                Vec::new()
+            };
             TypeKind::Named { name, args }
         };
         Ok(TypeExpr {
             span: self.span(start),
             kind,
         })
+    }
+
+    /// `<number, 8>`.
+    fn type_args(&mut self) -> Parsed<Vec<TypeArg>> {
+        self.expect(K::Lt, "before the type arguments")?;
+        let args = self.comma_list(K::Gt, Self::type_arg)?;
+        self.expect_gt()?;
+        Ok(args)
     }
 
     fn type_arg(&mut self) -> Parsed<TypeArg> {
@@ -1242,10 +1352,7 @@ impl Parser {
         let first = self.advance();
         let name = first.text;
         let kind = if self.eat(K::ColonColon) {
-            ExprKind::Variant {
-                enumeration: name,
-                variant: self.name("after '::'").map_err(|e| e.within("D12"))?,
-            }
+            self.path(name)?
         } else if self.at(K::LBrace) && !self.no_struct {
             self.advance();
             let fields = self
@@ -1261,6 +1368,45 @@ impl Parser {
         };
         let span = self.span(first.span);
         Ok(self.node(span, kind))
+    }
+
+    /// What follows `name::`: a variant, a function of a type, or type arguments
+    /// (D12, D24, D27).
+    fn path(&mut self, name: Str) -> Parsed<ExprKind> {
+        let args = |p: &mut Self| p.type_args().map_err(|e| e.within("D27"));
+        let (owner, owner_args) = if self.at(K::Lt) {
+            let owner_args = args(self)?;
+            if !self.eat(K::ColonColon) {
+                return Ok(ExprKind::Path(Path {
+                    owner: None,
+                    name,
+                    args: owner_args,
+                }));
+            }
+            (name, owner_args)
+        } else {
+            (name, Vec::new())
+        };
+        let member = self.name("after '::'").map_err(|e| e.within("D12"))?;
+        let has_args = self.at(K::ColonColon)
+            && (self.tokens.get(self.pos + 1)).is_some_and(|t| t.kind == K::Lt);
+        if owner_args.is_empty() && !has_args {
+            return Ok(ExprKind::Variant {
+                enumeration: owner,
+                variant: member,
+            });
+        }
+        let own_args = if has_args {
+            self.advance();
+            args(self)?
+        } else {
+            Vec::new()
+        };
+        Ok(ExprKind::Path(Path {
+            owner: Some((owner, owner_args)),
+            name: member,
+            args: own_args,
+        }))
     }
 
     fn field_init(&mut self) -> Parsed<FieldInit> {

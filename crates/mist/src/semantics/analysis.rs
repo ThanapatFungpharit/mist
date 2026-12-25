@@ -1,5 +1,7 @@
 //! What the checker finds out about a program.
 
+use std::fmt;
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use indexmap::IndexMap;
@@ -55,6 +57,8 @@ pub struct FunctionSig {
     pub returns: Type,
     /// The declaration, `None` for a built-in.
     pub node: Option<NodeId>,
+    /// The generic function that it is an instance of (S29).
+    pub origin: Option<Str>,
 }
 
 impl FunctionSig {
@@ -83,6 +87,30 @@ pub struct StructInfo {
     pub fields: IndexMap<Str, Type>,
     /// The declaration, `None` for a built-in.
     pub node: Option<NodeId>,
+    /// What it is an instance of, for one of a generic struct (S29).
+    pub origin: Option<Origin>,
+}
+
+/// `Stack<number, 8>`: a generic struct and what its parameters stand for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Origin {
+    pub name: Str,
+    pub args: Vec<TypeArgument>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum TypeArgument {
+    Type(Type),
+    Number(i128),
+}
+
+impl fmt::Display for TypeArgument {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            TypeArgument::Type(t) => t.fmt(f),
+            TypeArgument::Number(n) => n.fmt(f),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -134,8 +162,9 @@ pub struct Analysis {
     /// The variables declared for each remote processor, by its name
     /// (MINDUSTRY.md W7).
     pub remotes: IndexMap<Str, IndexMap<Str, Type>>,
-    /// The value of each constant, by name (SEMANTICS.md S21).
-    pub constants: IndexMap<Str, Constant>,
+    /// The value of each constant (SEMANTICS.md S21), and of each number that a
+    /// type parameter stands for (S29).
+    pub constants: IndexMap<BindingId, Constant>,
     /// The step of each `for` loop that has one (SEMANTICS.md S23).
     pub steps: FxHashMap<NodeId, Number>,
     /// The loop that each `break` or `continue` with a label leaves or goes
@@ -163,11 +192,41 @@ impl Analysis {
         }
     }
 
+    /// The function `name` as it is declared: the generic one, for an instance.
+    pub fn declared_function<'a>(&'a self, name: &'a Str) -> &'a Str {
+        let origin = self.functions.get(name).and_then(|sig| sig.origin.as_ref());
+        origin.unwrap_or(name)
+    }
+
+    /// The struct `name` as it is declared: the generic one, for an instance.
+    pub fn declared_struct<'a>(&'a self, name: &'a Str) -> &'a Str {
+        let origin = self.structs.get(name).and_then(|s| s.origin.as_ref());
+        origin.map_or(name, |origin| &origin.name)
+    }
+
+    /// Gives the nodes from `to` on what is known of those in `from`.
+    pub(super) fn copy_nodes(&mut self, to: NodeId, from: Range<u32>) {
+        for id in from.clone() {
+            let (old, new) = (NodeId(id), NodeId(id - from.start + to.0));
+            copy(&mut self.types, old, new);
+            copy(&mut self.names, old, new);
+            copy(&mut self.declared, old, new);
+            copy(&mut self.operations, old, new);
+            copy(&mut self.steps, old, new);
+        }
+    }
+
     /// The function `name`: the program's, or else a built-in one.
     pub fn signature(&self, name: &str) -> Option<&FunctionSig> {
         self.functions
             .get(name)
             .or_else(|| BUILTIN_FUNCTIONS.get(name))
+    }
+}
+
+fn copy<T: Clone>(table: &mut FxHashMap<NodeId, T>, from: NodeId, to: NodeId) {
+    if let Some(found) = table.get(&from).cloned() {
+        table.insert(to, found);
     }
 }
 
@@ -188,6 +247,7 @@ pub static BUILTIN_FUNCTIONS: LazyLock<IndexMap<&'static str, FunctionSig>> = La
             defaults: Vec::new(),
             returns,
             node: None,
+            origin: None,
         };
         (name, sig)
     };

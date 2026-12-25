@@ -69,7 +69,7 @@ impl<'a> Checker<'a> {
         if let Some((t, value)) = self.constant_value("S21", what, &c.value, declared.as_ref()) {
             let id = self.globals[&c.name];
             self.result.bindings[id.0].ty = t;
-            self.result.constants.insert(c.name.clone(), value);
+            self.result.constants.insert(id, value);
         }
     }
 
@@ -117,7 +117,7 @@ impl<'a> Checker<'a> {
             self.error("S27", message, expr.span);
             return Default::Wrong;
         }
-        self.scopes = vec![self.globals.clone()];
+        self.scopes = vec![self.outer_scope()];
         let found = if matches!(expr.kind, ExprKind::Null) {
             let t = self.value(expr);
             self.expect("S27", &t, ty, expr.span);
@@ -138,11 +138,9 @@ impl<'a> Checker<'a> {
         let ExprKind::Name(name) = &expr.kind else {
             return Err(Unknown::Varies(expr.span));
         };
-        match self.globals.get(name) {
-            Some(id) if self.result.binding(*id).kind == BindingKind::Const => {
-                self.constant_named(name)
-            }
-            Some(_) => Err(Unknown::Varies(expr.span)),
+        match self.outer_constant(name) {
+            Some(value) => value,
+            None if self.globals.contains_key(name) => Err(Unknown::Varies(expr.span)),
             // A function's name, or none at all.
             None => Err(Unknown::Wrong),
         }
@@ -168,15 +166,6 @@ impl<'a> Checker<'a> {
             _ => return Err(Unknown::Wrong),
         };
         Ok(Constant::Number(Number::Int(number)))
-    }
-
-    fn constant_named(&self, name: &str) -> Known {
-        // One without a value has an error.
-        self.result
-            .constants
-            .get(name)
-            .cloned()
-            .ok_or(Unknown::Wrong)
     }
 
     /// The value of an expression, already checked, while compiling.
@@ -212,7 +201,8 @@ impl<'a> Checker<'a> {
             Some(id) => {
                 let binding = self.result.binding(id);
                 if binding.kind == BindingKind::Const {
-                    self.constant_named(&binding.name)
+                    // One without a value has an error.
+                    (self.result.constants.get(&id).cloned()).ok_or(Unknown::Wrong)
                 } else {
                     Err(Unknown::Varies(e.span))
                 }
@@ -252,9 +242,7 @@ impl<'a> Checker<'a> {
 
     /// The constant that gives the length in a type such as `Array<T, N>`.
     pub(super) fn length_named(&mut self, name: &Str, span: Span) -> Option<u64> {
-        let constant = |id: &_| self.result.binding(*id).kind == BindingKind::Const;
-        if self.globals.get(name).is_some_and(constant) {
-            let written = self.constant_named(name);
+        if let Some(written) = self.outer_constant(name) {
             return self.length(written, span);
         }
         self.error(

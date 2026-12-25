@@ -83,7 +83,7 @@ There are no implicit conversions between types. `bool` is not a number, and not
 ### 2.2 Type expressions
 
 - A named type must name a built-in type, a struct or an enum.
-- `Array<T, N>` takes a type and a whole number `N ≥ 1`, or a constant that is one (S21). It is the only generic type, and other types take no arguments.
+- `Array<T, N>` takes a type and a whole number `N ≥ 1`, or a constant that is one (S21). A generic struct takes what its declaration leaves open (S29). Other types take no arguments.
 - `&T` and `&mut T` follow §7.1.
 
 ### 2.3 Constants
@@ -153,6 +153,36 @@ The conditions of `if`, `while` and `until` must be `bool`.
 ### 3.5 Calls
 
 A call must pass exactly one argument per parameter, but for those with a default (S27), and each argument's type must match the parameter's type. Arguments are evaluated left to right.
+
+**Decision S29: generics.** A generic function or struct stands for one function or struct for each list of types and numbers it is used with, its *instances* (GRAMMAR.md D27):
+
+```mist
+struct Pair<A, B> { a: A, b: B }
+
+impl Pair<A, B> {
+    func new(a: A, b: B) -> Pair<A, B> { Pair { a, b } }
+    func swap(self) -> Pair<B, A> { Pair { a: self.b, b: self.a } }
+}
+
+func sum<const N>(xs: &Array<number, N>) -> number {
+    let mut total = 0;
+    for x in xs do { total += x; }
+    total
+}
+
+let xs = [1, 2, 3];
+print(sum(&xs), Pair::new(1, "one").swap().a);
+```
+
+- **What a parameter stands for** is what the call writes, `sum::<3>(&xs)`; or else what the arguments say, from the first to the last; or else the type that the result is needed as, as in `let p: Pair<number, str> = make();`. The first that says it counts, and the rest must agree. A literal of a generic struct takes it from the type it is needed as, or else from its fields. If nothing says it, that is an error. `null` says nothing.
+- **A type must be written whole** where one is declared: `Pair<number, str>`, not `Pair`.
+- **An instance is an ordinary function or struct,** named `sum<3>` or `Pair<number, str>`. Two structs are the same type if they are instances of the same declaration for the same arguments. A function is checked for each instance: there are no bounds on what `T` may be, and a body that adds two `T` is an error for the instances where that is wrong. The error is reported once, for the first of them, and names it. A generic function that nothing calls has no instances, so of it only the syntax is checked.
+- **A number parameter is a constant** (S21): it can be a length or a pattern.
+- **`T::new()`** calls the function of the type that `T` stands for, if it has one.
+- A function may call itself for other types, but not for ever larger ones: a program has at most 1,000 instances.
+- An `impl` block of a generic struct is about all of its instances. Each has its own functions.
+
+Each instance costs instructions like a function that is written out. Those that aren't inlined are listed by name in the report on calls.
 
 ### 3.6 Fields, indexing and structs
 
@@ -425,6 +455,7 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S26 | Methods                     | `impl P`: `p.f()` borrows or moves `p` as `self` says; `P::f()` without `self`; only for the program's own types |
 | S27 | Defaults of parameters      | Constants or `null`; a call may leave out the last arguments |
 | S28 | Tuples                      | A struct whose fields are numbers: moves, borrows and compares as one |
+| S29 | Generics                    | One function or struct for each use with other types; parameters come from the call, its arguments or its result |
 
 Not decisions, because DOCS.md specifies them:
 

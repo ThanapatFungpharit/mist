@@ -205,6 +205,7 @@ impl Lowerer<'_> {
                 enumeration,
                 variant,
             } => variant_const(self.analysis, enumeration, variant).into(),
+            ExprKind::Path(_) => unreachable!("only called"),
             ExprKind::Name(name) => match self.link(expr) {
                 Some(block) => {
                     // A link is its block (MINDUSTRY.md W1); code generation
@@ -221,13 +222,16 @@ impl Lowerer<'_> {
             | ExprKind::Unary {
                 op: UnaryOp::Deref, ..
             } => return self.read_place(expr),
-            ExprKind::Struct { name, fields } => {
+            ExprKind::Struct { fields, .. } => {
                 let mut given: FxHashMap<&str, Vec<Arg>> = FxHashMap::default();
                 for (i, f) in fields.iter().enumerate() {
                     let mut items = self.expr(&f.value);
                     self.hold(&mut items, fields[i + 1..].iter().map(|f| &f.value));
                     given.insert(&f.name, items);
                 }
+                let Type::Struct(name) = self.type_of(expr.id) else {
+                    unreachable!("a struct literal is a struct");
+                };
                 let declared = self.analysis.structs[name].fields.keys();
                 return declared
                     .flat_map(|f| given.remove(&**f).expect("every field"))
@@ -637,7 +641,10 @@ impl Lowerer<'_> {
             ExprKind::Number(x) => Const::Number(*x).into(),
             ExprKind::Str(text) => Const::Str(Name::new(&**text)).into(),
             ExprKind::Bool(b) => Const::Bool(*b).into(),
-            ExprKind::Name(name) => constant_operand(self.analysis, name),
+            ExprKind::Name(_) => {
+                let id = self.analysis.named_binding(literal.id);
+                constant_operand(self.analysis, id.expect("a constant"))
+            }
             _ => unreachable!("a literal"),
         }
     }
@@ -869,8 +876,8 @@ fn counter_range(start: Operand, stop: Operand, step: Number, inclusive: bool) -
 }
 
 /// The value of a `const` (SEMANTICS.md S21).
-pub fn constant_operand(analysis: &Analysis, name: &str) -> Operand {
-    let value = &analysis.constants[name];
+pub fn constant_operand(analysis: &Analysis, id: BindingId) -> Operand {
+    let value = &analysis.constants[&id];
     match value {
         Constant::Number(n) => Const::Number(*n).into(),
         Constant::Bool(b) => Const::Bool(*b).into(),

@@ -149,7 +149,7 @@ impl Lowerer<'_> {
                     return vec![PlaceLeaf {
                         path: Path::default(),
                         ty: Scalar::of(&binding.ty).expect("a scalar"),
-                        at: Location::Value(constant_operand(self.analysis, &binding.name)),
+                        at: Location::Value(constant_operand(self.analysis, id)),
                     }];
                 }
                 let leaves = self.binding_leaves(id);

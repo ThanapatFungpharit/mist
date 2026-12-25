@@ -7,9 +7,10 @@ use mist::semantics::catalog::{
 use mist::semantics::{Analysis, Binding, BindingKind, Resolved, Type};
 use mist::source::Span;
 use mist::syntax::ast::{
-    Expr, ExprKind, Item, ItemKind, Label, NodeId, PatternKind, Program, StmtKind, TypeArg,
-    TypeKind,
+    Expr, ExprKind, Generic, Item, ItemKind, Label, NodeId, PatternKind, Program, StmtKind,
+    StructField, TypeArg, TypeKind,
 };
+use mist::syntax::printer;
 use mist::syntax::tokens::{Str, TokenKind};
 use mist::syntax::walk::{Node, walk};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -78,10 +79,12 @@ impl Index {
     pub fn new(document: &Document, program: &Program, analysis: &Analysis) -> Index {
         let mut builder = Builder {
             document,
+            program,
             analysis,
             index: Index::default(),
             methods: FxHashSet::default(),
             lengths: FxHashSet::default(),
+            generics: Vec::new(),
         };
         for node in walk(Node::Program(program)) {
             builder.node(node);
@@ -112,12 +115,15 @@ impl Index {
 
 struct Builder<'a> {
     document: &'a Document,
+    program: &'a Program,
     analysis: &'a Analysis,
     index: Index,
     /// The field accesses that are callees of method calls.
     methods: FxHashSet<NodeId>,
     /// Where a constant's name is the length in an array's type.
     lengths: FxHashSet<Span>,
+    /// The type parameters of the declaration around, and where that is.
+    generics: Vec<(&'a Generic, Span)>,
 }
 
 impl<'a> Builder<'a> {
@@ -174,6 +180,20 @@ impl<'a> Builder<'a> {
             }
             Node::Param(p) => self.local(p.id, p.span, true),
             Node::Part(p) => self.local(p.id, p.span, false),
+            Node::Generic(g) => {
+                let value = Value {
+                    parameter: true,
+                    readonly: true,
+                };
+                self.index.values.insert(g.id, value);
+                let detail = if g.is_const {
+                    format!("(type parameter) const {}", g.name)
+                } else {
+                    format!("(type parameter) {}", g.name)
+                };
+                self.describe(Some(g.span), &Key::Value(g.id), detail, String::new());
+                self.occurrences(Some(g.span), Key::Value(g.id), true);
+            }
             Node::Item(item) => self.item(item),
             Node::Expr(expr) => self.expr(expr),
             Node::Pattern(p) => {
@@ -250,6 +270,13 @@ impl<'a> Builder<'a> {
     }
 
     fn item(&mut self, item: &'a Item) {
+        let generics = match &item.kind {
+            ItemKind::Function(f) => &f.generics.params[..],
+            ItemKind::Struct(s) => &s.generics,
+            ItemKind::Impl(block) => &block.generics,
+            _ => &[],
+        };
+        self.generics = generics.iter().map(|g| (g, item.span)).collect();
         let analysis = self.analysis;
         let document = self.document;
         let declares = |node: Option<NodeId>| node == Some(item.id);
@@ -288,15 +315,34 @@ impl<'a> Builder<'a> {
                 }
             }
             ItemKind::Function(f) => {
-                if let Some(sig) = analysis.functions.get(&f.name)
-                    && declares(sig.node)
+                let sig = analysis.functions.get(&f.name);
+                let is_generic = !f.generics.params.is_empty();
+                if (is_generic || sig.is_some_and(|sig| declares(sig.node)))
+                    && let Some(declaration) = names::declaration(analysis, f)
                 {
-                    let detail = names::function(sig, Some(f)).label;
+                    let detail = declaration.label;
                     let key = Key::Function(f.name.clone());
                     self.declare(f.own_name(), item.span, key, detail);
                 }
             }
             ItemKind::Impl(block) => self.type_name(block.name_span, &block.name),
+            ItemKind::Struct(s) if !s.generics.is_empty() => {
+                let name = format!("{}{}", s.name, printer::generics(&s.generics));
+                let ty = |f: &StructField| printer::type_text(&f.ty);
+                let fields: Vec<String> = (s.fields.iter())
+                    .map(|f| format!("{}: {}", f.name, ty(f)))
+                    .collect();
+                let detail = format!("struct {name} {{ {} }}", fields.join(", "));
+                self.declare(&s.name, item.span, Key::Struct(s.name.clone()), detail);
+                for f in &s.fields {
+                    self.declare(
+                        &f.name,
+                        f.span,
+                        Key::Field(s.name.clone(), f.name.clone()),
+                        format!("(field) {name}.{}: {}", f.name, ty(f)),
+                    );
+                }
+            }
             ItemKind::Struct(s) => {
                 let Some(info) = analysis.structs.get(&s.name).filter(|i| declares(i.node)) else {
                     return;
@@ -343,6 +389,9 @@ impl<'a> Builder<'a> {
 
     /// The constant that is an array's length (SEMANTICS.md S21).
     fn length(&mut self, span: Span, name: &Str) {
+        if self.generic(span, name) {
+            return;
+        }
         let mut bindings = self.analysis.bindings.iter();
         let constant = bindings.find(|b| b.kind == BindingKind::Const && b.name == *name);
         if let Some(b) = constant {
@@ -351,10 +400,27 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// A type parameter where it is used, if `name` is one there (S29).
+    fn generic(&mut self, span: Span, name: &Str) -> bool {
+        let found = self.generics.iter().find(|(g, declaration)| {
+            g.name == *name && declaration.start <= span.start && span.end <= declaration.end
+        });
+        let Some((g, _)) = found else {
+            return false;
+        };
+        let key = Key::Value(g.id);
+        self.add(self.document.name(span, name), key);
+        true
+    }
+
     fn type_name(&mut self, span: Span, name: &Str) {
+        if self.generic(span, name) {
+            return;
+        }
+        let is_generic = |item: &Item| matches!(&item.kind, ItemKind::Struct(s) if s.name == *name && !s.generics.is_empty());
         let key = if is_builtin_struct(name) || is_builtin_enum(name) {
             return;
-        } else if self.analysis.structs.contains_key(name) {
+        } else if self.analysis.structs.contains_key(name) || self.program.items().any(is_generic) {
             Key::Struct(name.clone())
         } else if self.analysis.enums.contains_key(name) {
             Key::Enum(name.clone())
@@ -389,7 +455,8 @@ impl<'a> Builder<'a> {
                     self.add(Some(expr.span), key);
                 }
                 Some(Resolved::Function(name)) if self.analysis.functions.contains_key(name) => {
-                    self.add(Some(expr.span), Key::Function(name.clone()));
+                    let name = self.analysis.declared_function(name).clone();
+                    self.add(Some(expr.span), Key::Function(name));
                 }
                 _ => {}
             },
@@ -427,16 +494,30 @@ impl<'a> Builder<'a> {
                     let name = self.document.name(expr.span, enumeration);
                     self.type_name(name.unwrap_or(expr.span), enumeration);
                     let here = self.document.last_name(expr.span, variant);
-                    self.add(here, Key::Function(path.clone()));
+                    let path = self.analysis.declared_function(path).clone();
+                    self.add(here, Key::Function(path));
                 }
                 _ => self.variant(expr.span, enumeration, variant),
             },
+            // `largest::<number>`, `Stack::<number, 8>::new` (GRAMMAR.md D27).
+            ExprKind::Path(path) => {
+                if let Some((owner, _)) = &path.owner {
+                    let name = self.document.name(expr.span, owner);
+                    self.type_name(name.unwrap_or(expr.span), owner);
+                }
+                if let Some(Resolved::Function(name)) = self.analysis.names.get(&expr.id) {
+                    let name = self.analysis.declared_function(name).clone();
+                    let here = self.document.last_name(expr.span, &path.name);
+                    self.add(here, Key::Function(name));
+                }
+            }
             ExprKind::Call { callee, .. } => {
                 if let ExprKind::Field { target, name } = &callee.kind {
                     self.methods.insert(callee.id);
                     if let Some(Resolved::Function(path)) = self.analysis.names.get(&callee.id) {
                         let here = self.document.last_name(callee.span, name);
-                        self.add(here, Key::Function(path.clone()));
+                        let path = self.analysis.declared_function(path).clone();
+                        self.add(here, Key::Function(path));
                         return;
                     }
                     let op = self.receiver(target).and_then(|t| catalog::method(t, name));
@@ -477,6 +558,7 @@ impl<'a> Builder<'a> {
         let Some(Type::Struct(s)) = receiver else {
             return;
         };
+        let s = self.analysis.declared_struct(s);
         let key = Key::Field(s.clone(), name.clone());
         let builtin = BUILTIN_STRUCTS.iter().find(|(n, _)| *n == &**s);
         let Some((_, fields)) = builtin else {

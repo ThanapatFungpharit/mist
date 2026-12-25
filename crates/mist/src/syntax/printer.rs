@@ -3,26 +3,19 @@
 //! `a + b * c` prints as `(+ a (* b c))`. Intended for tests and debugging.
 
 use super::ast::{
-    Block, Expr, ExprKind, Function, Item, ItemKind, Label, Pattern, PatternKind, Program, Stmt,
-    StmtKind, StructField, TopLevel, TypeArg, TypeExpr, TypeKind,
+    Block, Expr, ExprKind, Function, Generic, Item, ItemKind, Label, Pattern, PatternKind, Program,
+    Stmt, StmtKind, StructField, TopLevel, TypeArg, TypeExpr, TypeKind,
 };
 
 fn joined<T>(items: &[T], render: impl Fn(&T) -> String) -> String {
     items.iter().map(|x| format!(" {}", render(x))).collect()
 }
 
-fn type_text(t: &TypeExpr) -> String {
+pub fn type_text(t: &TypeExpr) -> String {
     match &t.kind {
         TypeKind::Named { name, args } if args.is_empty() => name.to_string(),
         TypeKind::Named { name, args } => {
-            let args: Vec<String> = args
-                .iter()
-                .map(|a| match a {
-                    TypeArg::Type(t) => type_text(t),
-                    TypeArg::Size(n) => n.to_string(),
-                })
-                .collect();
-            format!("{name}<{}>", args.join(", "))
+            format!("{name}{}", type_args(args))
         }
         TypeKind::Ref { inner, mutable } => {
             format!(
@@ -36,6 +29,31 @@ fn type_text(t: &TypeExpr) -> String {
             format!("({})", parts.join(", "))
         }
         TypeKind::Unit => "()".to_owned(),
+    }
+}
+
+/// `<number, 8>`, or nothing.
+fn type_args(args: &[TypeArg]) -> String {
+    let text = |a: &TypeArg| match a {
+        TypeArg::Type(t) => type_text(t),
+        TypeArg::Size(n) => n.to_string(),
+    };
+    let args: Vec<String> = args.iter().map(text).collect();
+    if args.is_empty() {
+        String::new()
+    } else {
+        format!("<{}>", args.join(", "))
+    }
+}
+
+/// `<T, const N>`, or nothing.
+pub fn generics(list: &[Generic]) -> String {
+    let text = |g: &Generic| format!("{}{}", if g.is_const { "const " } else { "" }, g.name);
+    let list: Vec<String> = list.iter().map(text).collect();
+    if list.is_empty() {
+        String::new()
+    } else {
+        format!("<{}>", list.join(", "))
     }
 }
 
@@ -123,6 +141,13 @@ pub fn expr(node: &Expr) -> String {
             enumeration,
             variant,
         } => format!("{enumeration}::{variant}"),
+        ExprKind::Path(path) => {
+            let own = format!("{}{}", path.name, type_args(&path.args));
+            match &path.owner {
+                Some((owner, args)) => format!("{owner}{}::{own}", type_args(args)),
+                None => own,
+            }
+        }
         ExprKind::Struct { name, fields } => format!(
             "(struct {name}{})",
             joined(fields, |f| format!("({} {})", f.name, expr(&f.value)))
@@ -253,10 +278,11 @@ fn function(f: &Function) -> String {
         })
         .collect();
     format!(
-        "({}{}func {} ({}) {} {})",
+        "({}{}func {}{} ({}) {} {})",
         if f.public { "public " } else { "" },
         if f.inline { "inline " } else { "" },
         f.own_name(),
+        generics(f.generics.own()),
         params.join(" "),
         f.return_type
             .as_ref()
@@ -274,9 +300,10 @@ pub fn item(node: &Item) -> String {
     match &node.kind {
         ItemKind::Function(f) => function(f),
         ItemKind::Struct(s) => format!(
-            "({}struct {}{})",
+            "({}struct {}{}{})",
             public(s.public),
             s.name,
+            generics(&s.generics),
             fields(&s.fields)
         ),
         ItemKind::Enum(e) => format!(
@@ -298,7 +325,10 @@ pub fn item(node: &Item) -> String {
                 expr(&c.value)
             )
         }
-        ItemKind::Impl(i) => format!("(impl {}{})", i.name, joined(&i.functions, item)),
+        ItemKind::Impl(i) => {
+            let list = generics(&i.generics);
+            format!("(impl {}{list}{})", i.name, joined(&i.functions, item))
+        }
         ItemKind::Link(l) => format!("(link {} {})", l.name, l.block),
         ItemKind::Expose(e) => format!("(expose {} {})", e.name, type_text(&e.ty)),
         ItemKind::Remote(r) => format!("(remote {} {}{})", r.name, r.block, fields(&r.fields)),

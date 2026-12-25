@@ -14,11 +14,11 @@ DOCS.md §11 lists eight areas left open. This file records what v1 does in each
 
 ## V2. Generics and traits
 
-**Decision.** None in v1. `Array<T, N>` is the only generic type (SEMANTICS.md), and functions aren't generic (GRAMMAR.md).
+**Decision.** Functions and structs can be generic over types and whole numbers (GRAMMAR.md D27). Each list of arguments makes an instance, checked and compiled as a function of its own (SEMANTICS.md S29). There are no traits.
 
-**Why.** Every instance of a generic function would be its own copy of the code, and code size is the scarcest resource (1,000 instructions). Without generics, the cost of each function shows in the source.
+**Why.** Speed is the objective (V8), and an instance runs exactly what a function written for its types would: nothing is looked up at run time. Most calls are inlined anyway, so a generic function rarely costs more code than a plain one. An instance is checked after its types are known, so the bodies need no traits to say what a `T` can do. The price is that an error in a body shows when it is called with a type that it doesn't fit; the error names the instance.
 
-**Later.** Monomorphized generics, with each instance listed in the size report as inlined functions are now. Traits would be static: no run-time dispatch, which MLOG could only do with `@counter` tables.
+**Later.** Traits, to check a body without calling it. They would be static: no run-time dispatch, which MLOG could only do with `@counter` tables.
 
 ## V3. Dynamic collections (`Vec`)
 
@@ -98,7 +98,7 @@ v1 never trades speed for size on its own: speed is given up only to fit.
 | #  | Area               | v1                                                                  |
 |----|--------------------|---------------------------------------------------------------------|
 | V1 | Strings            | Immutable, copied; literals, names and printing only                |
-| V2 | Generics, traits   | None; `Array<T, N>` only                                             |
+| V2 | Generics, traits   | Generics, one instance for each list of types; no traits             |
 | V3 | `Vec`              | None; fixed capacity plus a count                                    |
 | V4 | Modules            | One file; `public` accepted, no effect                               |
 | V5 | Fixed-size arrays  | Variables, memory or keyed, chosen by cost                           |

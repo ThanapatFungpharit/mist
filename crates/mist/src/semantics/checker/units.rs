@@ -9,7 +9,7 @@ use crate::semantics::analysis::{Binding, BindingId, BindingKind};
 use crate::semantics::catalog::Operation;
 use crate::semantics::types::Type;
 use crate::source::Span;
-use crate::syntax::ast::{Bind, Expr, Function, ItemKind};
+use crate::syntax::ast::{Bind, Expr};
 use crate::syntax::tokens::Str;
 
 /// A call, as the unit-binding rules see it.
@@ -176,13 +176,13 @@ impl<'a> Checker<'a> {
 
     fn unit_summaries(&self) -> IndexMap<Str, Body> {
         let mut params: IndexMap<&Str, Vec<Option<BindingId>>> = IndexMap::new();
-        for item in self.program.items() {
-            if let ItemKind::Function(Function {
-                name, params: ps, ..
-            }) = &item.kind
-                && self.result.functions.get(name).and_then(|sig| sig.node) == Some(item.id)
-            {
-                let ids = ps.iter().map(|p| self.result.declared.get(&p.id).copied());
+        for (item, f) in self.program.functions() {
+            let name = &f.name;
+            if self.result.functions.get(name).and_then(|sig| sig.node) == Some(item.id) {
+                let ids = f
+                    .params
+                    .iter()
+                    .map(|p| self.result.declared.get(&p.id).copied());
                 params.insert(name, ids.collect());
             }
         }

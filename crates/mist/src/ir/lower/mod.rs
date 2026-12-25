@@ -23,17 +23,14 @@ use self::ssa::{Builder, VarId};
 use super::nodes::*;
 use crate::intern::Name;
 use crate::semantics::{Analysis, BindingId, Type};
-use crate::syntax::ast::{self, Expr, ItemKind, NodeId, StmtKind};
+use crate::syntax::ast::{self, Expr, NodeId, StmtKind};
 use crate::syntax::walk::{Node, walk};
 
 /// Lowers a program without errors. With `is_unsafe`, all of it counts as
 /// inside an `unsafe` block, function bodies too (SEMANTICS.md S20).
 pub fn lower<'a>(program: &'a ast::Program, analysis: &'a Analysis, is_unsafe: bool) -> Program {
     assert!(analysis.is_ok(), "lowering needs a program without errors");
-    let declared = program.items().filter_map(|item| match &item.kind {
-        ItemKind::Function(f) => Some((&*f.name, f)),
-        _ => None,
-    });
+    let declared = program.functions().map(|(_, f)| (&*f.name, f));
     let mut lowerer = Lowerer {
         analysis,
         functions: declared.collect(),
@@ -48,11 +45,8 @@ pub fn lower<'a>(program: &'a ast::Program, analysis: &'a Analysis, is_unsafe: b
         is_unsafe,
     };
     let functions: IndexMap<Name, Function> = program
-        .items()
-        .filter_map(|item| match &item.kind {
-            ItemKind::Function(f) => Some((Name::new(&*f.name), lowerer.function(f))),
-            _ => None,
-        })
+        .functions()
+        .map(|(_, f)| (Name::new(&*f.name), lowerer.function(f)))
         .collect();
     let main = lowerer.main(program.statements());
     let mut lowered = Program {
@@ -293,6 +287,18 @@ impl<'a> Lowerer<'a> {
         self.ret(items);
         let b = std::mem::replace(&mut self.b, Builder::new(Name::default()));
         let mut f = b.finish();
+        // A `null` has the result's type (SEMANTICS.md S19).
+        for b in (0..f.block_count()).map(BlockId::from) {
+            if let Terminator::Return(values) = &mut f[b].terminator {
+                for (value, result) in values.iter_mut().zip(&results) {
+                    if let (Arg::Scalar(x), Shape::Scalar(ty)) = (value, result)
+                        && *x == Operand::null(Scalar::Unit)
+                    {
+                        *x = Operand::null(*ty);
+                    }
+                }
+            }
+        }
         f.params = params;
         f.results = results;
         f.inline = node.inline;

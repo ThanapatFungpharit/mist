@@ -101,7 +101,11 @@ impl<'a> Checker<'a> {
                     Type::Error
                 }
             }
-            ExprKind::Struct { name, fields } => self.struct_literal(expr, name, fields),
+            ExprKind::Struct { name, fields } => self.struct_literal(expr, name, fields, hint),
+            ExprKind::Path(path) => {
+                self.error("S29", only_called(&path.name), expr.span);
+                Type::Error
+            }
             ExprKind::Tuple(parts) => self.tuple(parts, hint),
             ExprKind::Array(elements) => {
                 let types: Vec<(Type, Span)> =
@@ -131,6 +135,7 @@ impl<'a> Checker<'a> {
             ExprKind::Unary { op, operand } => self.unary(expr, *op, operand),
             ExprKind::Binary { .. } => self.binary(expr),
             ExprKind::Call { callee, args } if !matches!(callee.kind, ExprKind::Field { .. }) => {
+                self.hint = hint;
                 self.call(expr, callee, args)
             }
             ExprKind::Call { .. } | ExprKind::Field { .. } | ExprKind::Index { .. } => {
@@ -186,7 +191,11 @@ impl<'a> Checker<'a> {
         let path = member_path(enumeration, variant);
         let message = match self.result.enums.get(enumeration) {
             Some(info) if info.variants.contains_key(variant) => return true,
-            _ if self.result.functions.contains_key(&path) => only_called(&path),
+            _ if self.result.functions.contains_key(&path)
+                || self.generic.functions.contains_key(&path) =>
+            {
+                only_called(&path)
+            }
             None if self.result.structs.contains_key(enumeration) => {
                 format!("'{enumeration}' is a struct, which has no variants")
             }
@@ -227,8 +236,23 @@ impl<'a> Checker<'a> {
         );
     }
 
-    fn struct_literal(&mut self, expr: &Expr, name: &Str, fields: &'a [FieldInit]) -> Type {
-        let Some(info) = self.result.structs.get(name) else {
+    fn struct_literal(
+        &mut self,
+        expr: &Expr,
+        name: &Str,
+        fields: &'a [FieldInit],
+        hint: Option<Type>,
+    ) -> Type {
+        if self.generic.structs.contains_key(name) {
+            return match self.literal_instance(expr, name, fields, hint.as_ref()) {
+                Ok(own) => {
+                    self.check_fields(expr, &own, fields, None);
+                    Type::Struct(own)
+                }
+                Err(t) => t,
+            };
+        }
+        if !self.result.structs.contains_key(name) {
             let message = if self.result.enums.contains_key(name) {
                 format!("'{name}' is an enum, not a struct")
             } else {
@@ -239,13 +263,27 @@ impl<'a> Checker<'a> {
                 self.value(&f.value);
             }
             return Type::Error;
-        };
-        let declared = info.fields.clone();
+        }
+        self.check_fields(expr, name, fields, None);
+        Type::Struct(name.clone())
+    }
+
+    /// Check the fields given for the struct `name`. Their values have the `types`,
+    /// if they are checked already.
+    pub(super) fn check_fields(
+        &mut self,
+        expr: &Expr,
+        name: &Str,
+        fields: &'a [FieldInit],
+        types: Option<&[Type]>,
+    ) {
+        let declared = self.result.structs[name].fields.clone();
         let mut given: IndexSet<&str> = IndexSet::new();
-        for f in fields {
-            let t = match declared.get(&f.name) {
-                Some(expected) => self.value_for(&f.value, expected),
-                None => self.value(&f.value),
+        for (n, f) in fields.iter().enumerate() {
+            let t = match (types, declared.get(&f.name)) {
+                (Some(types), _) => types[n].clone(),
+                (None, Some(expected)) => self.value_for(&f.value, expected),
+                (None, None) => self.value(&f.value),
             };
             if !given.insert(&f.name) {
                 self.error(
@@ -271,7 +309,6 @@ impl<'a> Checker<'a> {
                 expr.span,
             );
         }
-        Type::Struct(name.clone())
     }
 
     /// `(a, b)` (S28).
@@ -317,6 +354,7 @@ impl<'a> Checker<'a> {
             .or_insert_with(|| StructInfo {
                 fields: fields.collect(),
                 node: None,
+                origin: None,
             });
         Type::Struct(name)
     }
@@ -337,9 +375,7 @@ impl<'a> Checker<'a> {
         let message = match base {
             Type::Struct(s) => match self.result.structs[s].fields.get(name) {
                 Some(t) => return t.clone(),
-                None if self.result.functions.contains_key(&member_path(s, name)) => {
-                    only_called(&member_path(s, name))
-                }
+                None if self.has_function(s, name) => only_called(&member_path(s, name)),
                 None if is_tuple(s) => format!("{} has no part '{name}'", a(base)),
                 None => format!("struct '{s}' has no field '{name}'"),
             },
