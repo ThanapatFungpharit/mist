@@ -12,6 +12,8 @@
 
 use std::fmt;
 
+use unicode_width::UnicodeWidthStr;
+
 /// A region of source text: offsets in code points, plus the 1-based start
 /// position.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -119,11 +121,23 @@ impl Level {
 }
 
 /// Renders diagnostics about one source file.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Renderer<'a> {
-    pub source: &'a str,
-    pub path: &'a str,
-    pub color: bool,
+    /// Without their line ends.
+    lines: Vec<&'a str>,
+    path: &'a str,
+    color: bool,
+}
+
+impl<'a> Renderer<'a> {
+    pub fn new(source: &'a str, path: &'a str, color: bool) -> Renderer<'a> {
+        let lines = source.split('\n').map(|l| l.trim_end_matches('\r'));
+        Renderer {
+            lines: lines.collect(),
+            path,
+            color,
+        }
+    }
 }
 
 impl Renderer<'_> {
@@ -151,31 +165,12 @@ impl Renderer<'_> {
         if span.line == 0 {
             return header;
         }
-        let chars: Vec<char> = self.source.chars().collect();
-        let start = span.start.min(chars.len());
-        let line_start = chars[..start]
-            .iter()
-            .rposition(|&c| c == '\n')
-            .map_or(0, |n| n + 1);
-        let line_end = chars[start..]
-            .iter()
-            .position(|&c| c == '\n')
-            .map_or(chars.len(), |n| start + n);
-        let mut text = &chars[line_start..line_end];
-        while let [rest @ .., '\r'] = text {
-            text = rest;
-        }
+        let line = self.lines.get(span.line - 1).copied().unwrap_or_default();
         // Underline to the span's end, or to the end of its first line.
-        let width = span
-            .end
-            .min(line_start + text.len())
-            .saturating_sub(start)
-            .max(1);
-        // Keep tabs in the padding, so the carets line up under them.
-        let pad: String = text[..(start - line_start).min(text.len())]
-            .iter()
-            .map(|&c| if c == '\t' { '\t' } else { ' ' })
-            .collect();
+        let (before, rest) = split_after(line, span.column - 1);
+        let (marked, _) = split_after(rest, span.end.saturating_sub(span.start));
+        let pad = " ".repeat(shown(before).width());
+        let width = shown(marked).width().max(1);
         let number = span.line.to_string();
         let blank = " ".repeat(number.len());
         let bar = self.paint(GUTTER, "|");
@@ -186,7 +181,7 @@ impl Renderer<'_> {
             span.line,
             span.column,
             self.paint(GUTTER, &number),
-            text.iter().collect::<String>(),
+            shown(line),
             self.paint(level.style(), &"^".repeat(width)),
         )
     }
@@ -210,6 +205,34 @@ impl Renderer<'_> {
         };
         self.header(Level::Error, &format!("aborting due to {errors}"))
     }
+}
+
+/// The first `count` characters of `text`, and the rest.
+fn split_after(text: &str, count: usize) -> (&str, &str) {
+    let end = text
+        .char_indices()
+        .nth(count)
+        .map_or(text.len(), |(n, _)| n);
+    text.split_at(end)
+}
+
+/// `text` as a terminal is given it: with characters that have a width, so that
+/// what is under it lines up. As in rustc, a tab is four spaces, and what would
+/// move the cursor or turn the text around has a visible stand-in.
+fn shown(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\t' => out.push_str("    "),
+            '\0'..='\x1f' => out.extend(char::from_u32(0x2400 + u32::from(c))),
+            '\x7f' => out.push('\u{2421}'),
+            '\u{80}'..='\u{9f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => {
+                out.push(char::REPLACEMENT_CHARACTER);
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// `text` in quotes, with what can't be printed escaped: how messages quote
@@ -260,11 +283,25 @@ mod tests {
     use super::*;
 
     fn plain(source: &str) -> Renderer<'_> {
-        Renderer {
-            source,
-            path: "main.mist",
-            color: false,
-        }
+        Renderer::new(source, "main.mist", false)
+    }
+
+    /// The source line and the carets under it, for the first `wanted`.
+    fn underlined(source: &str, wanted: &str) -> (String, String) {
+        let at = source.find(wanted).unwrap();
+        let before = &source[..at];
+        let start = before.chars().count();
+        let line_start = before.rfind('\n').map_or(0, |n| n + 1);
+        let span = Span {
+            start,
+            end: start + wanted.chars().count(),
+            line: before.matches('\n').count() + 1,
+            column: before[line_start..].chars().count() + 1,
+        };
+        let text = plain(source).render(Level::Error, "m", span);
+        let lines: Vec<&str> = text.lines().collect();
+        let after_bar = |line: &str| line.split_once("| ").unwrap().1.to_owned();
+        (after_bar(lines[3]), after_bar(lines[4]))
     }
 
     #[test]
@@ -291,7 +328,7 @@ mod tests {
     }
 
     #[test]
-    fn a_long_span_stops_at_its_first_line_and_tabs_stay() {
+    fn a_long_span_stops_at_its_first_line() {
         let source = "\tif a {\n}\n";
         let span = Span {
             start: 1,
@@ -300,7 +337,52 @@ mod tests {
             column: 2,
         };
         let text = plain(source).render(Level::Error, "m", span);
-        assert!(text.ends_with("  | \t^^^^^^\n"), "{text}");
+        assert!(text.ends_with("1 |     if a {\n  |     ^^^^^^\n"), "{text}");
+    }
+
+    #[test]
+    fn carets_line_up_under_any_character() {
+        let carets = |source, wanted| underlined(source, wanted).1;
+        // Two columns wide.
+        assert_eq!(
+            carets("x = \"日本\" + zz;", "zz"),
+            format!("{}^^", " ".repeat(13))
+        );
+        assert_eq!(
+            carets("x = \"日本\";", "\"日本\""),
+            format!("{}^^^^^^", " ".repeat(4))
+        );
+        // None: an accent of its own.
+        assert_eq!(carets("\"e\u{301}\" zz", "zz"), "    ^^");
+        // A family joined into one picture.
+        assert_eq!(carets("\"👨\u{200d}👩\u{200d}👧\" zz", "zz"), "     ^^");
+        // Tabs, also in what is underlined.
+        assert_eq!(
+            underlined("\ta\t+ b", "a\t+ b"),
+            ("    a    + b".to_owned(), "    ^^^^^^^^".to_owned())
+        );
+        // What would move the cursor or reverse the text.
+        assert_eq!(
+            underlined("\"\x1b\u{202e}\" zz", "zz"),
+            ("\"␛\u{fffd}\" zz".to_owned(), "     ^^".to_owned())
+        );
+        // On a later line, of a file with Windows line ends.
+        assert_eq!(
+            underlined("é\r\né zz\r\n", "zz\r\n"),
+            ("é zz".to_owned(), "  ^^".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_place_past_the_end_is_the_end() {
+        let span = Span {
+            start: 2,
+            end: 3,
+            line: 2,
+            column: 1,
+        };
+        let text = plain("a\n").render(Level::Error, "m", span);
+        assert!(text.ends_with("2 | \n  | ^\n"), "{text}");
     }
 
     #[test]
@@ -317,10 +399,7 @@ mod tests {
 
     #[test]
     fn color_wraps_each_part() {
-        let r = Renderer {
-            color: true,
-            ..plain("")
-        };
+        let r = Renderer::new("", "main.mist", true);
         assert_eq!(
             r.header(Level::Error, "m"),
             "\x1b[1;31merror\x1b[0m\x1b[1m: m\x1b[0m\n"
