@@ -1,0 +1,16 @@
+id = "mist"
+name = "Mist"
+description = "Mist, a small typed language that compiles to Mindustry Logic: highlighting and the `mist lsp` language server."
+version = "0.1.0"
+schema_version = 1
+authors = ["ThanapatFungpharit"]
+repository = "https://github.com/ThanapatFungpharit/mist"
+
+[grammars.mist]
+repository = "https://github.com/ThanapatFungpharit/mist"
+rev = "63136466e2defc95c4b0fe25506c1a125c5d5d2e"
+path = "editors/zed/tree-sitter-mist"
+
+[language_servers.mist]
+name = "Mist"
+languages = ["Mist"]
