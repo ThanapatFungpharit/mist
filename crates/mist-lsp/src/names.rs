@@ -1,9 +1,10 @@
 //! The Mist that describes a name: declarations, as hover shows them.
 
-use mist::semantics::Type;
 use mist::semantics::analysis::{BUILTIN_FUNCTIONS, COPY, FunctionSig, NUMBER};
 use mist::semantics::catalog::{self, BUILTIN_ENUMS, BUILTIN_STRUCTS, Operation};
-use mist::syntax::ast::{Function, Item, ItemKind, NodeId, Program};
+use mist::semantics::{Analysis, Type};
+use mist::syntax::ast::{Function, Item, ItemKind, NodeId, Program, SELF};
+use mist::syntax::tokens::Str;
 
 use crate::descriptions;
 
@@ -78,11 +79,15 @@ pub fn function(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
             parameters: parameters.into_iter().map(str::to_owned).collect(),
         };
     }
-    let parameters: Vec<String> = sig
-        .params
-        .iter()
-        .map(|(name, t)| format!("{name}: {t}"))
-        .collect();
+    let written = |(name, t): &(Str, Type)| match t {
+        // As `self` is declared (GRAMMAR.md D24).
+        Type::Ref { mutable, .. } if &**name == SELF => {
+            format!("&{}{SELF}", if *mutable { "mut " } else { "" })
+        }
+        _ if &**name == SELF => SELF.to_owned(),
+        _ => format!("{name}: {t}"),
+    };
+    let parameters: Vec<String> = sig.params.iter().map(written).collect();
     let public = node.is_some_and(|f| f.public);
     let inline = node.is_some_and(|f| f.inline);
     Declaration {
@@ -96,6 +101,34 @@ pub fn function(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
         ),
         parameters,
     }
+}
+
+/// Whether a function is called on a value, `v.f()` (SEMANTICS.md S26).
+pub fn is_method(sig: &FunctionSig) -> bool {
+    (sig.params.first()).is_some_and(|(name, _)| &**name == SELF)
+}
+
+/// A method as it is called: its declaration without `self` among the
+/// parameters to write.
+pub fn method(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
+    let mut declaration = function(sig, node);
+    declaration.parameters.remove(0);
+    declaration
+}
+
+/// The functions of a type that the program declares: their names there, and
+/// their declarations.
+pub fn functions_of<'a>(
+    program: &'a Program,
+    analysis: &'a Analysis,
+    owner: &'a str,
+) -> impl Iterator<Item = (&'a FunctionSig, &'a Item, &'a Function)> {
+    let functions = analysis.functions.values();
+    let declared = functions.filter_map(move |sig| {
+        let (item, f) = function_of(program, sig)?;
+        Some((sig, item, f))
+    });
+    declared.filter(move |(_, _, f)| f.owner.as_deref() == Some(owner))
 }
 
 /// The declaration a table refers to.

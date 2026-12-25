@@ -291,9 +291,11 @@ impl<'a> Builder<'a> {
                     && declares(sig.node)
                 {
                     let detail = names::function(sig, Some(f)).label;
-                    self.declare(&f.name, item.span, Key::Function(f.name.clone()), detail);
+                    let key = Key::Function(f.name.clone());
+                    self.declare(f.own_name(), item.span, key, detail);
                 }
             }
+            ItemKind::Impl(block) => self.type_name(block.name_span, &block.name),
             ItemKind::Struct(s) => {
                 let Some(info) = analysis.structs.get(&s.name).filter(|i| declares(i.node)) else {
                     return;
@@ -418,10 +420,24 @@ impl<'a> Builder<'a> {
             ExprKind::Variant {
                 enumeration,
                 variant,
-            } => self.variant(expr.span, enumeration, variant),
+            } => match self.analysis.names.get(&expr.id) {
+                // `Position::new(…)` (SEMANTICS.md S26).
+                Some(Resolved::Function(path)) => {
+                    let name = self.document.name(expr.span, enumeration);
+                    self.type_name(name.unwrap_or(expr.span), enumeration);
+                    let here = self.document.last_name(expr.span, variant);
+                    self.add(here, Key::Function(path.clone()));
+                }
+                _ => self.variant(expr.span, enumeration, variant),
+            },
             ExprKind::Call { callee, .. } => {
                 if let ExprKind::Field { target, name } = &callee.kind {
                     self.methods.insert(callee.id);
+                    if let Some(Resolved::Function(path)) = self.analysis.names.get(&callee.id) {
+                        let here = self.document.last_name(callee.span, name);
+                        self.add(here, Key::Function(path.clone()));
+                        return;
+                    }
                     let op = self.receiver(target).and_then(|t| catalog::method(t, name));
                     if let Some(op) = op {
                         let receiver = op.receiver.clone().expect("a method has a receiver");

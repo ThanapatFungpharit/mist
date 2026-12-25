@@ -1,6 +1,6 @@
 //! Inlay hints: the types and parameter names left out (LSP.md L8).
 
-use mist::semantics::{Analysis, Type};
+use mist::semantics::{Analysis, Resolved, Type};
 use mist::syntax::ast::{Expr, ExprKind, StmtKind, UnaryOp};
 use mist::syntax::tokens::TokenKind;
 use mist::syntax::walk::{Node, walk};
@@ -77,10 +77,13 @@ impl Document {
     ) {
         let names: Vec<&str> = if let Some(op) = analysis.operations.get(&call.id) {
             op.params.iter().map(|(name, _)| *name).collect()
-        } else if let ExprKind::Name(name) = &callee.kind
+        } else if let Some(Resolved::Function(name)) = analysis.names.get(&callee.id)
             && let Some(sig) = analysis.functions.get(name)
         {
-            sig.params.iter().map(|(name, _)| &**name).collect()
+            // What a method is called on is no argument in the parentheses.
+            let receiver = usize::from(matches!(callee.kind, ExprKind::Field { .. }));
+            let params = sig.params[receiver..].iter();
+            params.map(|(name, _)| &**name).collect()
         } else {
             // The built-in functions are mathematics: `min(a: 1, b: 2)` says
             // nothing.

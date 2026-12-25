@@ -10,9 +10,9 @@
 
 use super::ast::{
     AssignOp, Attribute, AttributeArg, BinaryOp, Bind, Block, Const, Enum, Expose, Expr, ExprKind,
-    FieldInit, For, Function, If, Item, ItemKind, Label, Let, Link, LoopIndex, MatchArm, NodeId,
-    Param, Pattern, PatternKind, Program, Remote, Stmt, StmtKind, Struct, StructField, TopLevel,
-    TypeArg, TypeExpr, TypeKind, UnaryOp, Variant,
+    FieldInit, For, Function, If, Impl, Item, ItemKind, Label, Let, Link, LoopIndex, MatchArm,
+    NodeId, Param, Pattern, PatternKind, Program, Remote, SELF, Stmt, StmtKind, Struct,
+    StructField, TopLevel, TypeArg, TypeExpr, TypeKind, UnaryOp, Variant, member_path,
 };
 use super::lexer::tokenize;
 use super::tokens::TokenKind as K;
@@ -97,6 +97,7 @@ fn item_rule(kind: TokenKind) -> Rule {
         K::Expose => "W6",
         K::Remote => "W7",
         K::Const => "D19",
+        K::Impl => "D24",
         K::Struct | K::Enum => "GRAMMAR.md §4.2",
         K::Inline | K::Func => "GRAMMAR.md §4.1",
         _ => "GRAMMAR.md §4",
@@ -116,6 +117,7 @@ fn starts_item(kind: TokenKind) -> bool {
             | K::Struct
             | K::Enum
             | K::Const
+            | K::Impl
             | K::Link
             | K::Export
             | K::Expose
@@ -443,6 +445,9 @@ impl Parser {
                 fields,
             }));
         }
+        if self.eat(K::Impl) {
+            return self.implementation().map(ItemKind::Impl);
+        }
         let public = self.eat(K::Public);
         if self.eat(K::Inline) {
             if !self.at(K::Func) {
@@ -452,10 +457,10 @@ impl Parser {
                     self.tok()
                 )));
             }
-            return self.function(public, true).map(ItemKind::Function);
+            return self.function(public, true, None).map(ItemKind::Function);
         }
         match self.tok().kind {
-            K::Func => self.function(public, false).map(ItemKind::Function),
+            K::Func => self.function(public, false, None).map(ItemKind::Function),
             K::Struct => self.structure(public).map(ItemKind::Struct),
             K::Enum => self.enumeration(public).map(ItemKind::Enum),
             K::Const => self.constant(public).map(ItemKind::Const),
@@ -476,11 +481,93 @@ impl Parser {
         Ok(block)
     }
 
-    fn function(&mut self, public: bool, inline: bool) -> Parsed<Function> {
+    /// `impl Position { func …  func … }` (D24).
+    fn implementation(&mut self) -> Parsed<Impl> {
+        let name = self.ident("for the type whose functions these are")?;
+        self.expect(K::LBrace, "to open the 'impl' block")?;
+        let mut functions = Vec::new();
+        while !self.eat(K::RBrace) {
+            let id = self.id();
+            let start = self.tok().span;
+            let public = self.eat(K::Public);
+            let inline = self.eat(K::Inline);
+            if !self.at(K::Func) {
+                let message = format!(
+                    "expected 'func' or '}}' in an 'impl' block, found {}",
+                    self.tok()
+                );
+                return Err(self.error(message));
+            }
+            let function = self.function(public, inline, Some(&name))?;
+            functions.push(Item {
+                id,
+                span: self.span(start),
+                kind: ItemKind::Function(function),
+            });
+        }
+        Ok(Impl {
+            name: name.text,
+            name_span: name.span,
+            functions,
+        })
+    }
+
+    /// `self`, `&self` or `&mut self`, the first parameter of a method of
+    /// `owner` (D24).
+    fn receiver(&mut self, owner: &Token) -> Option<Param> {
+        let kinds = |n: usize| self.tokens.get(self.pos + n).map(|t| t.kind);
+        let (length, mutable) = match (kinds(0), kinds(1)) {
+            (Some(K::Amp), Some(K::Mut)) => (3, Some(true)),
+            (Some(K::Amp), _) => (2, Some(false)),
+            _ => (1, None),
+        };
+        let name = self.tokens.get(self.pos + length - 1)?;
+        if name.kind != K::Ident || &*name.text != SELF {
+            return None;
+        }
+        // `self: T` is refused with the other parameters.
+        if self.tokens.get(self.pos + length)?.kind == K::Colon {
+            return None;
+        }
+        let id = self.id();
+        let start = self.tok().span;
+        self.pos += length;
+        let span = self.span(start);
+        let named = TypeExpr {
+            span,
+            kind: TypeKind::Named {
+                name: owner.text.clone(),
+                args: Vec::new(),
+            },
+        };
+        let ty = match mutable {
+            None => named,
+            Some(mutable) => TypeExpr {
+                span,
+                kind: TypeKind::Ref {
+                    inner: Box::new(named),
+                    mutable,
+                },
+            },
+        };
+        Some(Param {
+            id,
+            span,
+            name: SELF.into(),
+            ty,
+        })
+    }
+
+    fn function(&mut self, public: bool, inline: bool, owner: Option<&Token>) -> Parsed<Function> {
         self.expect(K::Func, "")?;
         let name = self.name("for the function name")?;
+        let name = owner.map_or(name.clone(), |owner| member_path(&owner.text, &name));
         self.expect(K::LParen, "after the function name")?;
-        let params = self.comma_list(K::RParen, Self::param)?;
+        let receiver = owner.and_then(|owner| self.receiver(owner));
+        let mut params: Vec<Param> = receiver.into_iter().collect();
+        if params.is_empty() || self.eat(K::Comma) {
+            params.extend(self.comma_list(K::RParen, Self::param)?);
+        }
         self.expect(K::RParen, "to close the parameter list")?;
         let return_type = if self.eat(K::Arrow) {
             Some(self.ty()?)
@@ -489,6 +576,7 @@ impl Parser {
         };
         Ok(Function {
             name,
+            owner: owner.map(|owner| owner.text.clone()),
             params,
             return_type,
             body: self.block(false)?,
@@ -498,6 +586,14 @@ impl Parser {
     }
 
     fn param(&mut self) -> Parsed<Param> {
+        let is_self = |t: &Token| t.kind == K::Ident && &*t.text == SELF;
+        let first = &self.tokens[self.pos..];
+        let first = first.iter().find(|t| !matches!(t.kind, K::Amp | K::Mut));
+        if first.is_some_and(is_self) {
+            let message = "'self' is the first parameter of a function in an 'impl' block, \
+                           written 'self', '&self' or '&mut self', without a type";
+            return Err(self.error(message).about("D24"));
+        }
         let id = self.id();
         let name = self.ident("for the parameter name")?;
         self.expect(K::Colon, "after the parameter name")?;

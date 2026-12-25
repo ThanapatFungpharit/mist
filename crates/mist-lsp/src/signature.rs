@@ -1,7 +1,8 @@
 //! Signature help (LSP.md L5).
 
 use mist::semantics::analysis::{BUILTIN_FUNCTIONS, FunctionSig};
-use mist::semantics::catalog;
+use mist::semantics::{Type, catalog};
+use mist::syntax::ast::member_path;
 use mist::syntax::tokenize;
 use mist::syntax::tokens::{Token, TokenKind};
 
@@ -49,7 +50,11 @@ impl Document {
                     return match before {
                         Some(Func) => None,
                         Some(Dot) => self.method_signature(&tokens[i - 1], commas),
-                        _ => self.function_signature(&tokens[i - 1], commas),
+                        Some(ColonColon) if i > 2 => {
+                            let path = member_path(&tokens[i - 3].text, &tokens[i - 1].text);
+                            self.function_signature(&tokens[i - 1], &path, commas)
+                        }
+                        _ => self.function_signature(&tokens[i - 1], &tokens[i - 1].text, commas),
                     };
                 }
                 // The commas of an array literal, or parentheses around an
@@ -64,26 +69,50 @@ impl Document {
 
     fn method_signature(&self, name: &Token, active: usize) -> Option<Signature> {
         let patched = self.patched(name.span.start)?;
-        let Receiver::Value(t) = patched.receiver()? else {
-            return None;
+        let t = match patched.receiver()? {
+            Receiver::Value(t) => t,
+            Receiver::Struct(owner) => return self.own_method(&patched, owner, name, active),
+            Receiver::Remote(_) => return None,
         };
+        if let Type::Enum(owner) = t {
+            return self.own_method(&patched, owner, name, active);
+        }
         let op = catalog::method(t, &name.text)?;
         let doc = names::operation_doc(op);
         Some(Signature::new(names::operation(op), active, doc))
     }
 
-    fn function_signature(&self, name: &Token, active: usize) -> Option<Signature> {
+    /// A method of a type that the program declares.
+    fn own_method(
+        &self,
+        patched: &Document,
+        owner: &str,
+        name: &Token,
+        active: usize,
+    ) -> Option<Signature> {
+        let path = member_path(owner, &name.text);
+        let documents = [patched, self].into_iter();
+        let (document, sig) = documents
+            .filter_map(|document| Some((document, document.declared_function(&path)?)))
+            .find(|(_, sig)| names::is_method(sig))?;
+        let (item, f) = names::function_of(document.program()?, sig)?;
+        let doc = document.comment(item.span);
+        Some(Signature::new(names::method(sig, Some(f)), active, doc))
+    }
+
+    /// The function `path`, whose name is at `name`.
+    fn function_signature(&self, name: &Token, path: &str, active: usize) -> Option<Signature> {
         let patched = self.patched(name.span.start);
         // Cut at the call, the source may have lost the function.
         let declared = [patched.as_ref(), Some(self)]
             .into_iter()
             .flatten()
-            .find_map(|document| Some((document, document.declared_function(&name.text)?)));
+            .find_map(|document| Some((document, document.declared_function(path)?)));
         let builtin = || {
-            let doc = descriptions::of(descriptions::FUNCTIONS, &name.text);
-            let declaration = match BUILTIN_FUNCTIONS.get(&*name.text) {
+            let doc = descriptions::of(descriptions::FUNCTIONS, path);
+            let declaration = match BUILTIN_FUNCTIONS.get(path) {
                 Some(sig) => names::function(sig, None),
-                None => names::operation(catalog::function(&name.text)?),
+                None => names::operation(catalog::function(path)?),
             };
             Some(Signature::new(declaration, active, doc))
         };

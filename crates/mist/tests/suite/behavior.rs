@@ -163,6 +163,33 @@ fn the_interpreter() {
             &["333", "70001", "true"],
             End,
         ),
+        // Methods (S26): what they are called on is evaluated first and once, and
+        // written back.
+        (
+            "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let mut p = P::new(1); p.add(2); p.add(p.get()); print(p.get()); let mut q = P::new(10); p.swap(&mut q); print(p.x, q.x); let r = p.take(); print(r.x, P::new(4).take().get());",
+            &["6", "10", "6", "10", "4"],
+            End,
+        ),
+        (
+            "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } func next(n: &mut number) -> number { *n += 1; *n } let mut n = -1; let mut ps = [P::new(1), P::new(2), P::new(3)]; ps[next(&mut n)].add({ print(n); next(&mut n) * 10 }); print(n); let i = floor(rand(3)); ps[i].add(5); print(ps[0].x, ps[1].x, ps[2].x);",
+            &["0", "1", "11", "7", "3"],
+            End,
+        ),
+        (
+            "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let mut p = P::new(1); p.add({ p.x = 5; 2 }); print(p.x); print(p.take().x + { p = P::new(20); p.x }); print(p.get());",
+            &["7", "27", "20"],
+            End,
+        ),
+        (
+            "enum E { A, B } impl E { func next(self) -> E { match self { E::A => E::B, E::B => E::A } } func first() -> E { E::A } } struct M { e: E, n: number } impl M { func step(&mut self) -> number { self.e = self.e.next(); self.n += number(self.e); self.n } func run(&mut self, k: number) -> number { if k == 0 then { self.n } else { self.step(); self.run(k - 1) } } } let mut m = M { e: E::first(), n: 0 }; print(m.step(), m.step(), m.run(5), m.e == E::B, m.n);",
+            &["1", "1", "4", "true", "4"],
+            End,
+        ),
+        (
+            "struct S { v: Array<number, 3>, n: number } impl S { func push(&mut self, x: number) -> bool { if self.n == self.v.len then { return false; } self.v[self.n] = x; self.n += 1; true } func sum(&self) -> number { let mut s = 0; for x in self.v do { s += x; } s } } struct T { a: S, b: S } let mut t = T { a: S { v: [0; 3], n: 0 }, b: S { v: [9; 3], n: 2 } }; let mut i = 1; while t.a.push(i) do { i *= 2; } print(t.b.push(1), t.b.push(1)); print(i, t.a.sum(), t.b.sum());",
+            &["true", "false", "8", "7", "19"],
+            End,
+        ),
         // Math (S18), and `stop`.
         (
             "for x in [-2.5, -0.4, 0, 2.5] do { print(round(x), sign(x), mod_floor(x, 2)); } print(mod_floor(-7, 3), mod_floor(7, -3), angle_diff(10, 350), log_base(8, 2), noise(0, 0)); stop(); print(1);",

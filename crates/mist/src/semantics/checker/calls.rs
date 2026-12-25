@@ -5,13 +5,14 @@ use std::sync::Arc;
 use super::places::Place;
 use super::units::UnitCall;
 use super::{Checker, a};
-use crate::semantics::analysis::{COPY, NUMBER, Resolved};
+use crate::semantics::analysis::{COPY, FunctionSig, NUMBER, Resolved};
 use crate::semantics::catalog::{
     CONTENT_TYPES, Operation, content_properties, function, method, property, renamed,
 };
 use crate::semantics::types::Type;
 use crate::source::Span;
-use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
+use crate::syntax::ast::{Expr, ExprKind, SELF, UnaryOp, member_path};
+use crate::syntax::tokens::Str;
 
 /// `x`, `x or y`, `x, y or z`.
 fn either(names: &[String]) -> String {
@@ -33,6 +34,13 @@ struct Borrow {
 impl<'a> Checker<'a> {
     /// `f(…)`. Method calls are links of postfix chains.
     pub(super) fn call(&mut self, expr: &'a Expr, callee: &'a Expr, args: &'a [Expr]) -> Type {
+        if let ExprKind::Variant {
+            enumeration,
+            variant,
+        } = &callee.kind
+        {
+            return self.associated_call(expr, callee, (enumeration, variant), args);
+        }
         let ExprKind::Name(name) = &callee.kind else {
             self.error("S6", NOT_A_FUNCTION, callee.span);
             self.check_all(args);
@@ -53,13 +61,13 @@ impl<'a> Checker<'a> {
             self.check_all(args);
             return Type::Error;
         };
+        if sig.node.is_some() {
+            return self.program_call(expr, callee, &sig, None, args);
+        }
         self.result
             .names
             .insert(callee.id, Resolved::Function(name.clone()));
-        if sig.node.is_some() {
-            self.ctx.calls.insert(name.clone());
-        }
-        if sig.node.is_none() && &**name == "print" {
+        if &**name == "print" {
             if args.is_empty() {
                 self.error("S13", "'print' takes at least 1 argument", expr.span);
             }
@@ -69,38 +77,201 @@ impl<'a> Checker<'a> {
             return sig.returns;
         }
         self.check_count(name, sig.params.len(), args.len(), expr.span);
-        if sig.node.is_none() && &**name == COPY {
+        if &**name == COPY {
             let copied = args.iter().map(|arg| self.copied(arg)).next();
             return copied.unwrap_or(Type::Error);
         }
-        if sig.node.is_none() && &**name == NUMBER {
+        if &**name == NUMBER {
             for arg in args {
                 self.numbered(arg);
             }
             return sig.returns;
         }
-        let mut borrows = Vec::new();
         for (i, arg) in args.iter().enumerate() {
             let expected = sig.params.get(i).map_or(&Type::Error, |(_, t)| t);
+            self.argument(arg, expected, &mut Vec::new());
+        }
+        sig.returns
+    }
+
+    /// A call of a function that the program declares. A method called on
+    /// `receiver`, which is already checked, takes it as its first argument (S26).
+    fn program_call(
+        &mut self,
+        expr: &'a Expr,
+        callee: &'a Expr,
+        sig: &FunctionSig,
+        receiver: Option<&'a Expr>,
+        args: &'a [Expr],
+    ) -> Type {
+        let name = &sig.name;
+        self.result
+            .names
+            .insert(callee.id, Resolved::Function(name.clone()));
+        self.ctx.calls.insert(name.clone());
+        let params = &sig.params[usize::from(receiver.is_some())..];
+        self.check_count(name, params.len(), args.len(), expr.span);
+        let mut borrows = Vec::new();
+        if let Some(receiver) = receiver {
+            self.receiver(receiver, name, &sig.params[0].1, &mut borrows);
+        }
+        for (i, arg) in args.iter().enumerate() {
+            let expected = params.get(i).map_or(&Type::Error, |(_, t)| t);
             self.argument(arg, expected, &mut borrows);
         }
         self.check_borrows(&borrows);
-        if sig.node.is_some() {
-            self.unit_calls.push(UnitCall {
-                caller: match &self.ctx.function {
-                    Some(f) => f.name.clone(),
-                    None => "".into(),
-                },
-                callee: name.clone(),
-                bound: self.ctx.bound,
-                args: args
-                    .iter()
-                    .map(|arg| self.result.named_binding(arg.id))
-                    .collect(),
-                span: expr.span,
-            });
+        self.unit_calls.push(UnitCall {
+            caller: match &self.ctx.function {
+                Some(f) => f.name.clone(),
+                None => "".into(),
+            },
+            callee: name.clone(),
+            bound: self.ctx.bound,
+            args: receiver
+                .into_iter()
+                .chain(args)
+                .map(|arg| self.result.named_binding(arg.id))
+                .collect(),
+            span: expr.span,
+        });
+        sig.returns.clone()
+    }
+
+    // The functions of a type (S26).
+
+    /// Whether a type is one that `impl` blocks are written for.
+    pub(super) fn has_methods(&self, t: &Type) -> bool {
+        match t {
+            Type::Struct(name) => self.result.structs[name].node.is_some(),
+            Type::Enum(name) => self.result.enums[name].node.is_some(),
+            _ => false,
         }
-        sig.returns
+    }
+
+    /// `Position::new(…)`.
+    fn associated_call(
+        &mut self,
+        expr: &'a Expr,
+        callee: &'a Expr,
+        (owner, name): (&Str, &Str),
+        args: &'a [Expr],
+    ) -> Type {
+        let path = member_path(owner, name);
+        if let Some(sig) = self.result.functions.get(&path).cloned() {
+            return self.program_call(expr, callee, &sig, None, args);
+        }
+        let message = if let Some(info) = self.result.enums.get(owner) {
+            if info.variants.contains_key(name) {
+                format!("'{path}' is a variant, not a function")
+            } else {
+                format!("enum '{owner}' has no function '{name}'")
+            }
+        } else if self.result.structs.contains_key(owner) {
+            format!("struct '{owner}' has no function '{name}'")
+        } else {
+            let is_type = Type::builtin(owner).is_some() || &**owner == "Array";
+            if is_type {
+                format!("'{owner}' has no function '{name}'")
+            } else {
+                format!("unknown type '{owner}'{}", renamed(owner, None))
+            }
+        };
+        self.error("S26", message, callee.span);
+        self.check_all(args);
+        Type::Error
+    }
+
+    /// `receiver.m(…)`, on a value of a type that may have an `impl` block.
+    /// The receiver, of type `t`, is already checked.
+    pub(super) fn own_method(
+        &mut self,
+        expr: &'a Expr,
+        callee: &'a Expr,
+        receiver: &'a Expr,
+        args: &'a [Expr],
+        t: &Type,
+    ) -> Type {
+        let (ExprKind::Field { name, .. }, Type::Struct(owner) | Type::Enum(owner)) =
+            (&callee.kind, t.referent())
+        else {
+            unreachable!("a method call on a type of the program");
+        };
+        let path = member_path(owner, name);
+        let sig = self.result.functions.get(&path).cloned();
+        let is_method =
+            |sig: &FunctionSig| sig.params.first().is_some_and(|(name, _)| &**name == SELF);
+        if let Some(sig) = sig.as_ref().filter(|sig| is_method(sig)) {
+            return self.program_call(expr, callee, sig, Some(receiver), args);
+        }
+        let structs = &self.result.structs;
+        let message = if sig.is_some() {
+            format!("'{path}' takes no 'self': call it as '{path}(…)'")
+        } else if structs
+            .get(owner)
+            .is_some_and(|s| s.fields.contains_key(name))
+        {
+            format!("'{name}' is a field of {}, not a method", a(t.referent()))
+        } else {
+            format!("{} has no method '{name}'", a(t.referent()))
+        };
+        self.error("S26", message, callee.span);
+        self.check_all(args);
+        Type::Error
+    }
+
+    /// What a method is called on, as its argument `self`. It is borrowed as the
+    /// method asks, without a `&` (S26).
+    fn receiver(
+        &mut self,
+        receiver: &'a Expr,
+        method: &str,
+        expected: &Type,
+        borrows: &mut Vec<Borrow>,
+    ) {
+        let t = self.result.types.get(&receiver.id).cloned();
+        let lent = match &t {
+            Some(Type::Ref { mutable, .. }) => Some(*mutable),
+            _ => None,
+        };
+        let Type::Ref { mutable, .. } = expected else {
+            // The parts of what a reference refers to can't be moved out (S12).
+            if lent.is_some() && !expected.is_copy() && !expected.is_lenient() {
+                self.error(
+                    "S12",
+                    format!(
+                        "'{method}' takes 'self' by value, which can't be moved out of a \
+                         reference; declare it with '&self', or call it on a 'copy(…)'"
+                    ),
+                    receiver.span,
+                );
+            }
+            return;
+        };
+        if *mutable {
+            let problem = if lent == Some(true) {
+                None
+            } else if lent == Some(false) {
+                Some(("S11", self.shared_write(receiver)))
+            } else if receiver.is_place() {
+                self.fixed(receiver, false).map(|reason| ("S9", reason))
+            } else {
+                let message = format!(
+                    "'{method}' changes what it is called on, which is a temporary value here; \
+                     put it in a 'let mut' first"
+                );
+                Some(("S11", message))
+            };
+            if let Some((rule, message)) = problem {
+                self.error(rule, message, receiver.span);
+                return;
+            }
+            self.check_not_iterated(receiver, "borrow '&mut'", receiver.span);
+        }
+        borrows.extend(self.borrowed_place(receiver).map(|place| Borrow {
+            place,
+            mutable: *mutable,
+            span: receiver.span,
+        }));
     }
 
     fn check_count(&mut self, name: &str, takes: usize, given: usize, span: Span) {
@@ -197,9 +368,17 @@ impl<'a> Checker<'a> {
                     callee.span,
                 );
             } else if !receiver.is_lenient() {
-                self.error("S6", NOT_A_FUNCTION, callee.span);
+                let message = format!("{} has no method '{name}'", a(receiver));
+                self.error("S26", message, callee.span);
             }
-            self.check_all(args);
+            for arg in args {
+                // `sensor(@health)` on something else: the property is fine (S15).
+                let sensed =
+                    matches!(&arg.kind, ExprKind::Constant(name) if property(name).is_some());
+                if !sensed {
+                    self.value(arg);
+                }
+            }
             return Type::Error;
         };
         if op.binds() {

@@ -210,6 +210,24 @@ expose order: number;
 order = number(Order::Build);
 ```
 
+An `impl` block gives a type functions of its own. Those with `self` are called on a value, the others on the type (GRAMMAR.md D24, SEMANTICS.md S26):
+
+```mist
+struct Counter { count: number }
+
+impl Counter {
+    func new() -> Counter { Counter { count: 0 } }
+    func add(&mut self, n: number) { self.count += n; }
+    func is_full(&self) -> bool { self.count >= 100 }
+}
+
+let mut c = Counter::new();
+c.add(5);
+print(c.is_full());
+```
+
+A method is a function that is called differently: it isn't looked up at run time, and costs nothing more.
+
 ---
 
 ## 4. Ownership and Borrowing

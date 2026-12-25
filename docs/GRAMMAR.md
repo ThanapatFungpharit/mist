@@ -41,9 +41,9 @@ A lone `_` is the wildcard token `"_"`, not an identifier.
 ```text
 and       as        break     const     continue  do        else
 enum      export    expose    false     for       func      if
-in        inline    let       link      match     mut       not
-null      or        public    remote    repeat    return    struct
-then      true      ubind     unsafe    until     while
+impl      in        inline    let       link      match     mut
+not       null      or        public    remote    repeat    return
+struct    then      true      ubind     unsafe    until     while
 ```
 
 Type names such as `number`, `bool`, `str`, `Item` and `Array` are **not** keywords. They are ordinary identifiers resolved during name resolution (TODO §4).
@@ -117,7 +117,7 @@ Extra `;` are allowed and ignored, so `;;` is fine.
 program = { attribute } { item | statement | ";" } ;
 attribute     = "#[" IDENT "(" [ attribute_arg { "," attribute_arg } [ "," ] ] ")" "]" ;
 attribute_arg = IDENT "=" NUMBER ;
-item    = function | struct_decl | enum_decl | const_decl
+item    = function | struct_decl | enum_decl | impl_block | const_decl
         | link_decl | expose_decl | remote_decl ;
 const_decl  = [ "public" ] "const" IDENT [ ":" type ] "=" expr ";" ;
 link_decl   = "link" IDENT "=" IDENT ";" ;
@@ -176,6 +176,34 @@ variant = IDENT [ "=" [ "-" ] NUMBER ] ;
 **Decision D8: declaration keywords.** Structs are declared with `struct` and enums with `enum`. The keyword alone decides the kind, so a body is never inspected to find out what is being declared. Entries are separated by commas, and a trailing comma is allowed. An empty body is allowed for both. Enum variants carry no data in v1.
 
 **Decision D23: numbers of variants.** A variant may give the number that stands for it, `Idle = 1`: a literal, not an expression. What the numbers mean is up to SEMANTICS.md S25.
+
+**Decision D24: `impl` blocks.** The functions of a struct or an enum are declared in an `impl` block with its name (SEMANTICS.md S26):
+
+```ebnf
+impl_block = "impl" IDENT "{" { method } "}" ;
+method     = [ "public" ] [ "inline" ] "func" IDENT
+             "(" [ receiver [ "," ] | [ receiver "," ] param { "," param } [ "," ] ] ")"
+             [ "->" type ] block ;
+receiver   = [ "&" [ "mut" ] ] "self" ;
+```
+
+```mist
+struct Position { x: number, y: number }
+
+impl Position {
+    func origin() -> Position { Position { x: 0, y: 0 } }
+    func distance(&self, other: &Position) -> number {
+        hypot(self.x - other.x, self.y - other.y)
+    }
+    func shift(&mut self, dx: number) { self.x += dx; }
+}
+
+let mut p = Position::origin();
+p.shift(3);
+print(p.distance(&Position::origin()));
+```
+
+`self` is what the function is called on. It may only be the first parameter, and is written without a type, which the block already gives: `self`, `&self` or `&mut self`. It isn't a keyword, so anything else may be called `self`. An `impl` block is a declaration, so it goes at the top level only, before or after its type, and a type may have several. It can't be `public`; its functions can.
 
 ### 4.3 Type expressions
 
@@ -320,8 +348,8 @@ path = IDENT [ "::" IDENT ] ;
 
 In prefix position (where `unary` expects an operator), the token `**` means two dereferences: `**p` is `*(*p)`. The lexer produces `**` as one token (§1.5), so the parser splits it there.
 
-- **Calls** are allowed only on a plain function name (DOCS §2.1: no function values). The parser accepts `postfix call_args` generally, and name resolution (TODO §4) rejects calls on anything but a function name. Built-ins such as `print` are called the same way.
-- **Decision D12: enum variants.** They are written `State::Idle`, both in expressions and in patterns. `::` cannot be confused with field access, and it leaves room for module paths later (DOCS §11.4).
+- **Calls** are allowed only on a function's name (DOCS §2.1: no function values): `f(x)`, `v.f(x)` for a method, or `Position::f(x)` for another function of a type (D24). The parser accepts `postfix call_args` generally, and name resolution (TODO §4) rejects calls on anything else. Built-ins such as `print` are called the same way.
+- **Decision D12: enum variants.** They are written `State::Idle`, both in expressions and in patterns. `::` cannot be confused with field access, and it leaves room for module paths later (DOCS §11.4). The functions of a type are written the same way, `Position::origin()` (D24).
 - **Field access and indexing** are `p.x` and `a[i]`. DOCS shows neither, but structs and `Array<T, N>` need them.
 - `()` is the unit value.
 
@@ -440,7 +468,7 @@ The precedence levels of §6.1 are not nesting. `a + b * c` and `x` are both one
 | `- - x;`                        | 3: `x`              |
 | `let a: &Array<number, 4> = b;` | 3: `number`         |
 
-The limit keeps the recursive-descent parser well within a thread's stack: no level costs it more than six calls (§6.1 is parsed by operator precedence, not one function per level). So the limit, rather than a stack overflow, is always what stops deep nesting. The later passes recurse over the tree, and its depth is bounded except along chains, so they walk a chain without recursing down it. For a chain of binary operators, the checker, the flow analysis, lowering and the S-expression printer take its leftmost operand, then each right operand in turn, in the order recursion would, so a chain of any length compiles. Postfix chains (`a.b.c…`, `a[0][0]…`, `a.f().g()…`) are walked the same way from their innermost operand outwards, each link checked, and each index lowered, in the order recursion would. A long postfix chain that is already an error is reported once, at its first failing link. A valid field chain is as long as the structs nest, and that is bounded only by their declarations, so the leaves of a struct type (IR.md I3) and the check that no struct contains itself don't recurse either. SSA construction reads a variable back through the blocks of an `and` or `or` chain, or of many statements in a row, with a stack of its own for the same reason (IR.md I1). Every construct added to the grammar must keep within six calls per level, or lower the limit. `MAX_EXPRESSION_DEPTH` in `syntax/parser.rs` holds the limit.
+The limit keeps the recursive-descent parser well within a thread's stack: no level costs it more than six calls (§6.1 is parsed by operator precedence, not one function per level). So the limit, rather than a stack overflow, is always what stops deep nesting. The later passes recurse over the tree, and its depth is bounded except along chains, so they walk a chain without recursing down it. For a chain of binary operators, the checker, the flow analysis, lowering and the S-expression printer take its leftmost operand, then each right operand in turn, in the order recursion would, so a chain of any length compiles. Postfix chains (`a.b.c…`, `a[0][0]…`, `a.f().g()…`) are walked the same way from their innermost operand outwards, each link checked, and each index lowered, in the order recursion would. A long postfix chain that is already an error is reported once, at its first failing link. Method calls are the exception to any length: each is an argument of the next, which lowering goes down into, so more than 128 of them in one chain, counting those around it when the chain is itself an argument, are an error, `too many method calls in one chain`. A valid field chain is as long as the structs nest, and that is bounded only by their declarations, so the leaves of a struct type (IR.md I3) and the check that no struct contains itself don't recurse either. SSA construction reads a variable back through the blocks of an `and` or `or` chain, or of many statements in a row, with a stack of its own for the same reason (IR.md I1). Every construct added to the grammar must keep within six calls per level, or lower the limit. `MAX_EXPRESSION_DEPTH` in `syntax/parser.rs` holds the limit.
 
 ---
 
@@ -521,6 +549,7 @@ for i in 0..4 do {
 | D21 | Field shorthand          | `P { x }` means `P { x: x }` |
 | D22 | Loop labels              | `name: for …`, `break name;`, `continue name;` |
 | D23 | Numbers of variants      | `enum E { A = 1, B }`: a literal, which may be negative |
+| D24 | `impl` blocks            | `impl P { func f(&self) { … } }`: `self` first and without a type, called as `p.f()`; without `self`, as `P::f()` |
 
 Settled by the language owner:
 

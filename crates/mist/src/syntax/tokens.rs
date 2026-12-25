@@ -53,6 +53,7 @@ tokens! {
         For = "for",
         Func = "func",
         If = "if",
+        Impl = "impl",
         In = "in",
         Inline = "inline",
         Let = "let",

@@ -15,7 +15,7 @@ DOCS.md stays the source of truth for intent. Where it leaves a rule open, this 
 | Namespace | Contains                                                    |
 |-----------|-------------------------------------------------------------|
 | Types     | Built-in types (§2.1), `struct` and `enum` declarations     |
-| Functions | `func` declarations and built-in functions (§9)             |
+| Functions | `func` declarations and built-in functions (§9). Those in an `impl` block are in one of their type (S26) |
 | Values    | `const` declarations, `let` bindings, parameters, `for` loop variables |
 
 The grammar decides which namespace a name is looked up in. A callee is a function, a name after `:` or `->` is a type, the part before `::` is an enum, and any other name is a value. So a function and a variable may share a name.
@@ -147,7 +147,7 @@ The conditions of `if`, `while` and `until` must be `bool`.
 - `break` and `continue` only inside a loop body, and not across a function boundary. With a label (GRAMMAR.md D22), it must be that of a loop around it. Loops inside each other can't share a label.
 - `return` only inside a function. At the top level it is an error.
 - `..` and `..=` only as the iterable of a `for` header: `for i in a..b do`.
-- A call's callee must be a function name (DOCS §2.1). Calling anything else is an error.
+- A call's callee must be a function's name (DOCS §2.1), or a method's after what it is called on (S26). Calling anything else is an error.
 - `&e` and `&mut e` only as direct call arguments (§7.1).
 
 ### 3.5 Calls
@@ -195,6 +195,17 @@ The rule applies when the iterable is a place: a variable, a field, an index or 
 - With `-> T`, the body must have type `T` or diverge, and every `return e` must have type `T`. Falling off the end without a value is an error, so a function that ends in `if c then { return 1; }` with no `else` fails.
 - Without `-> T`, the return type is `()`, and `return;` is allowed.
 - `return;` without a value is allowed only when the return type is `()`.
+
+**Decision S26: methods.** The functions in `impl P { … }` belong to the type `P`, a struct or an enum that the program declares (GRAMMAR.md D24). Nothing can be added to the built-in types; the methods of `Unit` and `Building` are the game's (MINDUSTRY.md §2).
+
+- A function with `self` is a method, called on a value: `p.f(a)` means `P::f(p, a)`, which may be written too, with the `&` or `&mut` that `self` has. `self` has the type `P`, `&P` or `&mut P`, and is a parameter like any other: it can't be assigned (S9), a `&self` can't be written through, and the call follows the rules of §7 and §8.
+- The method borrows what it is called on as it needs, without a `&`. For `&mut self` that must be a place that can be written: `p.f()` is an error if `p` isn't declared `mut`, and so is `make().f()`, whose change would be lost. For `&self` it may be a temporary value (S11). For `self` it is moved, unless it is an enum, which is copied (S12), so it can't be a field, an element or a reference parameter of a struct type; `copy(p).f()` copies it (S24).
+- A reference parameter is passed on: in a method, `self.g()` calls another one on the same value.
+- What it is called on is evaluated before the arguments, as the first of them (§3.5).
+- A function without `self` is called on the type: `P::new(1)`. That is the use of `P::`, so `p.new(1)` is an error.
+- Names are per type: two types may each have a `length`, a method may have the name of a field or of a function outside the block, and those in several blocks of one type must differ. A function of an enum can't have the name of a variant.
+
+A method costs what a function with the same parameters does, and is inlined under the same rules (CALLS.md).
 
 ### 4.1 Recursion and `inline`
 
@@ -380,7 +391,7 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S3  | Mindustry types             | `Item`, `Liquid`, `UnitType`, `Block`, `Team` for constants; `Unit`, `Building` for run-time references |
 | S4  | Constants table             | Provisional data file: items, liquids, teams, built-in variables. An unknown `@name` is an error |
 | S5  | Equality                    | Same type only; `number`, `bool`, `str`, enums, content. No structs or arrays |
-| S6  | Context rules               | `break`/`continue` in loops; `return` in functions only; `..` only in `for` headers; calls only on function names |
+| S6  | Context rules               | `break`/`continue` in loops; `return` in functions only; `..` only in `for` headers; calls only on names of functions and methods |
 | S7  | Access through references   | `p.x` and `p[i]` look through reference parameters automatically |
 | S8  | Arrays                      | Initialized whole by `[a, b, c]` or `[e; N]` (copy-type `e`); no implicit zero-fill; `for` copies elements |
 | S9  | Mutability                  | `let mut`; parameters immutable; writing through needs `&mut` |
@@ -400,6 +411,7 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S23 | Ranges and steps            | `a..=b` includes `b`; `step` is a constant other than 0, whose sign says which way to count |
 | S24 | Copies                      | `copy(&x)` returns what a reference refers to, a struct or an array too |
 | S25 | Numbers of variants         | `number(e)`, of an enum or a `bool`; variants count from 0, or from the number one is given |
+| S26 | Methods                     | `impl P`: `p.f()` borrows or moves `p` as `self` says; `P::f()` without `self`; only for the program's own types |
 
 Not decisions, because DOCS.md specifies them:
 

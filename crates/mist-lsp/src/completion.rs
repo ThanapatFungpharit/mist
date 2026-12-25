@@ -95,7 +95,7 @@ impl Document {
         let patched = self.patched(start);
         match previous {
             Some(TokenKind::ColonColon) => {
-                variants(patched.as_ref(), before(2).map_or("", |t| &t.text))
+                members_of(patched.as_ref(), before(2).map_or("", |t| &t.text))
             }
             Some(TokenKind::Dot) => patched.map_or(Vec::new(), |p| p.members()),
             _ => {
@@ -164,6 +164,7 @@ impl Document {
         else {
             return Vec::new();
         };
+        let mut own = Vec::new();
         let (fields, docs) = match receiver {
             Receiver::Value(t) if t.array_len().is_some() => {
                 let doc = descriptions::of(descriptions::MEMBERS, "Array.len");
@@ -171,6 +172,9 @@ impl Document {
                 return vec![Completion::new("len", field, "number", doc)];
             }
             Receiver::Value(t) => {
+                if let Type::Enum(owner) = t {
+                    return self.own_functions(owner, true);
+                }
                 return methods(t)
                     .map(|op| {
                         Completion::new(
@@ -197,6 +201,7 @@ impl Document {
                         _ => FxHashMap::default(),
                     }
                 };
+                own = self.own_functions(name, true);
                 (&info.fields, docs)
             }
             Receiver::Remote(name) => {
@@ -212,6 +217,27 @@ impl Document {
             .map(|(n, t)| {
                 let doc = docs.get(&**n).cloned().unwrap_or_default();
                 Completion::new(&**n, CompletionKind::Field, t.to_string(), doc)
+            })
+            .chain(own)
+            .collect()
+    }
+
+    /// The functions of the `impl` blocks of a type: its methods, or those
+    /// called with its name.
+    fn own_functions(&self, owner: &str, methods: bool) -> Vec<Completion> {
+        let Some(Checked { program, analysis }) = &self.checked else {
+            return Vec::new();
+        };
+        let kind = if methods {
+            CompletionKind::Method
+        } else {
+            CompletionKind::Function
+        };
+        names::functions_of(program, analysis, owner)
+            .filter(|(sig, ..)| names::is_method(sig) == methods)
+            .map(|(sig, item, f)| {
+                let label = names::function(sig, Some(f)).label;
+                Completion::new(f.own_name(), kind, label, self.comment(item.span))
             })
             .collect()
     }
@@ -253,6 +279,9 @@ impl Document {
         }
         for (name, sig) in &analysis.functions {
             let node = names::function_of(program, sig).map(|(_, f)| f);
+            if node.is_some_and(|f| f.owner.is_some()) {
+                continue; // called on its type
+            }
             let label = names::function(sig, node).label;
             found.add(name, CompletionKind::Function, label, doc(sig.node));
         }
@@ -400,8 +429,9 @@ impl Found {
     }
 }
 
-/// The variants of an enum, given the patched document.
-fn variants(patched: Option<&Document>, name: &str) -> Vec<Completion> {
+/// What stands behind `Name::`: the variants of an enum and the functions of a
+/// type, given the patched document.
+fn members_of(patched: Option<&Document>, name: &str) -> Vec<Completion> {
     let variant = |v: &str, doc: String| {
         Completion::new(v, CompletionKind::Variant, format!("{name}::{v}"), doc)
     };
@@ -418,8 +448,9 @@ fn variants(patched: Option<&Document>, name: &str) -> Vec<Completion> {
     else {
         return Vec::new();
     };
+    let own = document.own_functions(name, false);
     let Some(info) = analysis.enums.get(name) else {
-        return Vec::new();
+        return own;
     };
     let docs: FxHashMap<&str, String> = names::item(program, info.node)
         .map(|item| {
@@ -432,6 +463,7 @@ fn variants(patched: Option<&Document>, name: &str) -> Vec<Completion> {
     info.variants
         .keys()
         .map(|v| variant(v, docs.get(&**v).cloned().unwrap_or_default()))
+        .chain(own)
         .collect()
 }
 

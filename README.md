@@ -2,7 +2,7 @@
 
 **A small, statically typed language for Mindustry processors, with a compiler that tries real hard to make your logic run fast.**
 
-Mindustry Logic (MLOG) is a tiny assembly language: `jump 17 greaterThanEq _v0 0.5`, no functions, no arrays, no types, and a hard limit of 1,000 lines per processor. It's fun until a program grows. Mist lets you write the program you have in mind, with structs, enums, `match`, functions, references and arrays, and compiles it into MLOG you can paste straight into the game.
+Mindustry Logic (MLOG) is a tiny assembly language: `jump 17 greaterThanEq _v0 0.5`, no functions, no arrays, no types, and a hard limit of 1,000 lines per processor. It's fun until a program grows. Mist lets you write the program you have in mind, with structs, enums, methods, `match`, functions, references and arrays, and compiles it into MLOG you can paste straight into the game.
 
 ```mist
 link reactor = reactor1;
@@ -119,6 +119,17 @@ The compiler ships with a reference interpreter and an MLOG emulator that follow
 ```mist
 enum Health { Good, Worn, Critical }
 struct Point { x: number, y: number }
+
+impl Point {
+    func shift(&mut self, dx: number) { self.x += dx; }
+    func distance(&self, other: &Point) -> number {
+        hypot(self.x - other.x, self.y - other.y)
+    }
+}
+
+let mut p = Point { x: 1, y: 2 };
+p.shift(3);
+print("distance: ", p.distance(&Point { x: 0, y: 0 }), "\n");
 
 func classify(fraction: number) -> Health {
     if fraction < 0.25 then { Health::Critical }

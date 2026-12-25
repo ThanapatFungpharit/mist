@@ -24,46 +24,50 @@ struct Reading {
     score: number,
 }
 
-// Settings: top-level `let`s, with every kind of number literal (D2).
-let warn_at = 0.75;           // a fraction
-let critical_at = 2.5e-1;     // an exponent
-let full = 0xFF;              // hex
-let mask = 0b1111_0000;       // binary, with a digit separator
-let bars = 4;
+// Constants (D19), which functions see too, with every kind of number
+// literal (D2).
+const WARN_AT = 0.75;         // a fraction
+const CRITICAL_AT = 2.5e-1;   // an exponent
+const FULL = 0xFF;            // hex
+const MASK = 0b1111_0000;     // binary, with a digit separator
+const BARS = 4;
 
 // An `inline` function whose body is an `if`/`else if` expression.
 inline func clamp01(x: number) -> number {
     if x < 0 then { 0 } else if x > 1 then { 1 } else { x }
 }
 
-// `match` on an enum gives a value; every variant is covered.
-func label(h: Health) -> str {
-    match h {
-        Health::Good => "good",
-        Health::Worn => "worn",
-        Health::Critical => "CRITICAL",
+// The functions of a type (D24): `Health::of(0.5)` makes one, and `h.label()`
+// is called on one.
+impl Health {
+    func of(fraction: number) -> Health {
+        if fraction < CRITICAL_AT then {
+            Health::Critical
+        } else if fraction < WARN_AT then {
+            Health::Worn
+        } else {
+            Health::Good
+        }
+    }
+
+    // `match` on an enum gives a value; every variant is covered.
+    func label(self) -> str {
+        match self {
+            Health::Good => "good",
+            Health::Worn => "worn",
+            Health::Critical => "CRITICAL",
+        }
     }
 }
 
-// `match` on a number: literal patterns, a negative one, and `_`.
+// `match` on a number: literal patterns, alternatives, a range (D14), and `_`.
 func grade(score: number) -> str {
     match div_floor(score, 25) {     // integer division (D9)
         4 => "A+",
         3 => "A",
-        2 => { "B" }
-        -1 => "?",
+        1 | 2 => { "B" }
+        ..0 => "?",
         _ => "C",
-    }
-}
-
-// Top-level bindings aren't visible in functions (S2): pass them in.
-func classify(fraction: number, warn_at: number, critical_at: number) -> Health {
-    if fraction < critical_at then {
-        Health::Critical
-    } else if fraction < warn_at then {
-        Health::Worn
-    } else {
-        Health::Good
     }
 }
 
@@ -75,8 +79,8 @@ func swap(a: &mut number, b: &mut number) {
 }
 
 // A whole array passed by `&mut`, indexed through the reference (S7).
-func sort(scores: &mut Array<number, 4>) {
-    for i in 1..4 do {
+func sort(scores: &mut Array<number, BARS>) {
+    for i in 1..scores.len do {
         let mut j = i;
         while j > 0 and scores[j - 1] > scores[j] do {
             let t = scores[j];
@@ -87,9 +91,16 @@ func sort(scores: &mut Array<number, 4>) {
     }
 }
 
-// A read-only `&` borrow of a struct; a field through it with `(*p).x`.
-func distance(p: &Point, x: number, y: number) -> number {
-    hypot((*p).x - x, p.y - y)
+// Methods that borrow what they are called on: `&self` reads it, `&mut self`
+// changes it.
+impl Point {
+    func distance(&self, x: number, y: number) -> number {
+        hypot(self.x - x, self.y - y)
+    }
+
+    func shift(&mut self, dx: number) {
+        self.x += dx;
+    }
 }
 
 // Recursion: a function that calls itself (CALLS.md, DOCS §7.3).
@@ -97,9 +108,10 @@ func digits(n: number) -> number {
     if n < 10 then { 1 } else { 1 + digits(div_floor(n, 10)) }
 }
 
-// A function that controls the unit it is given (W5).
+// A function that controls the unit it is given (W5). A field through a
+// reference, with `(*p).x` or just `p.x`.
 func go_to(u: Unit, p: &Point) {
-    u.approach(p.x, p.y, 2);
+    u.approach((*p).x, p.y, 2);
     u.aim(p.x, p.y, true);
 }
 
@@ -108,7 +120,7 @@ func go_to(u: Unit, p: &Point) {
 // over an array, `continue`, `break`, struct literals, `let` without a
 // value assigned on every path (S10).
 
-let mut scores = [0; 4];
+let mut scores = [0; BARS];
 let mut weakest = Reading {
     at: Point { x: 0, y: 0 },
     health: Health::Good,
@@ -126,12 +138,12 @@ for i in 0..@links do {
         fraction = 1;
     }
     let score = floor(fraction * 100);
-    if seen < bars then { scores[seen] = score; }
+    if seen < BARS then { scores[seen] = score; }
     if score < weakest.score then {
         weakest = Reading {
             at: Point { x: b.sensor(@x), y: b.sensor(@y) },
-            health: classify(fraction, warn_at, critical_at),
-            score: score,
+            health: Health::of(fraction),
+            score,                          // short for `score: score` (D21)
         };
     }
     seen += 1;
@@ -140,14 +152,14 @@ for i in 0..@links do {
 sort(&mut scores);
 
 // ---------------------------------------------------------------------
-// Drawing: a bar chart with the draw functions, then `drawflush`.
+// Drawing: a bar chart with the draw functions, then `draw_flush`. A `for`
+// that counts the elements too, in place (S17).
 // Operators: `**`, `%`, bitwise `&`, `|`, `^`, `~`, shifts.
 
 let colors = [@copper, @lead, @titanium, @thorium];   // content constants
 draw_clear(0, 0, 0);
-let mut k = 0;
-for s in scores do {
-    let shade = (full & mask) >> 4 | k << 2 ^ 1;
+for k, s in scores do {
+    let shade = (FULL & MASK) >> 4 | k << 2 ^ 1;
     match colors[k] {
         @copper => draw_color(255, 160, 60, 255),
         @titanium => draw_color(140, 140, 255, 255),
@@ -155,7 +167,6 @@ for s in scores do {
     }
     draw_rect(8 + k * 20, 8, 16, s * 0.6);
     draw_rect_outline(8 + k * 20, 8, 16, 60);
-    k += 1;
 }
 draw_stroke(2);
 draw_line(4, 4, 92, 4);
@@ -181,6 +192,19 @@ ubind @poly as u release {
     print("[no poly]\n");
 }
 
+// A copy of a struct (S24), which the changes to the original don't reach.
+let mut spot = copy(&weakest.at);
+spot.shift(2);
+
+// Loops with a label (D22) and a step (S23): the first multiple of 7, counting
+// down from 20 by twos.
+let mut multiple = 0;
+search: for i in 20..=2 step -2 do {
+    for j in 1..=2 do {
+        if i == 7 * j then { multiple = i; break search; }
+    }
+}
+
 // `repeat … until` runs at least once.
 let mut tries = 0;
 repeat {
@@ -196,21 +220,14 @@ let spread = {
 };
 
 // ---------------------------------------------------------------------
-// Report: strings with escapes (D3), `print` of every kind of value,
+// Report: strings with escapes (D3), `print` of every kind of value and of
+// several, the number of an enum's variant (S25),
 // `and`/`or`/`not`, comparisons, and a `Building` method.
 
 print("Base \"monitor\"\\tour\n");
-print("weakest: ");
-print(label(weakest.health));
-print(" (");
-print(grade(weakest.score));
-print(", ");
-print(digits(weakest.score));
-print(" digits)\nspread: ");
-print(spread);
-print("  dist: ");
-print(floor(distance(&weakest.at, @thisx, @thisy)));
-print("\nhelper: ");
-print(helper != null and not (tries == 0 or seen < 0));
-print("\n");
+print("weakest: ", weakest.health.label(), " ", number(weakest.health));
+print(" (", grade(weakest.score), ", ", digits(weakest.score), " digits)\n");
+print("spread: ", spread, "  dist: ");
+print(floor(spot.distance(@thisx, @thisy)), "  multiple: ", multiple);
+print("\nhelper: ", helper != null and not (tries == 0 or seen < 0), "\n");
 display.print_flush();

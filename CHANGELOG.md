@@ -21,6 +21,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - `print` takes several values: `print(name, ": ", count);` (SEMANTICS.md S13).
 - `copy(&p)` copies a struct or an array, which using `p` by value would move (SEMANTICS.md S24). **Breaking:** a program's own function can't be called `copy`.
 - A variant of an enum may say which number stands for it, `Mine = 1`, and `number(e)` gives the number of a variant or a `bool`, at no cost (GRAMMAR.md D23, SEMANTICS.md S25). **Breaking:** a program's own function can't be called `number`.
+- `impl Position { func length(&self) -> number { … } }` gives a struct or an enum functions of its own: `p.length()` calls a method, which borrows `p` by itself, and `Position::new(1, 2)` a function without `self` (GRAMMAR.md D24, SEMANTICS.md S26). **Breaking:** `impl` is now a keyword.
 - `match` takes ranges (`..0`, `1..5`, `1..=5`, `10..`), alternatives (`1 | 2 =>`, `State::Idle | State::Done =>`) and conditions (`3 if ready =>`). Ranges that cover every number need no `_` (GRAMMAR.md D14, SEMANTICS.md S14).
 - More of the game (MINDUSTRY.md §2, §3). **Breaking:** a program's own function can't have the name of a new one, nor its struct be called `Rgba` or its enum `TextAlign`:
   - `configure` takes a liquid, a kind of unit, a block, a building or `null`, not only an item. `config_item()`, `ammo_item()`, `payload_unit()` and the like tell what a building is set to, fires and carries, and `set_color` colors an illuminator.
@@ -45,6 +46,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - `mist-bench emulate` says which line of an MLOG file it can't run, and why; it crashed.
 - Showing many errors no longer takes time that grows with the square of the file's length.
 - An array used by value keeps its elements when later code in the same expression changes the variable it came from, as in `f(v, { v = [7, 8]; 0 })`, `f(&mut v, v)` or `for x in { v } do` (IR.md §4.3).
+- `sensor(@health)` on something that has an error, or can't be sensed, no longer also reports `@health` (SEMANTICS.md S15).
 - A missing `&`, as in `f(p)` for `f(&p)`, no longer also reports the next use of `p` as a use after a move (SEMANTICS.md S15).
 
 ## [0.2.0] - 2026-12-24
