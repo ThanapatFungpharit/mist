@@ -215,3 +215,38 @@ fn each_helper_has_a_program_of_its_own() {
     assert!(own.contains("processor1"));
     assert_eq!(run(&folder, &["a.mist"]), (true, shown, String::new()));
 }
+
+/// Modules are the files beside the program (GRAMMAR.md D28).
+#[test]
+fn a_program_of_two_files() {
+    let folder = folder("modules");
+    let write = |name: &str, text: &str| fs::write(folder.join(name), text).unwrap();
+    write(
+        "shapes.mist",
+        "export func area(w: number) -> number { w * w }\r\n",
+    );
+    write("main.mist", "import shapes;\nprint(shapes::area(3));\n");
+    let (is_done, out, _) = run(&folder, &["main.mist"]);
+    assert!(is_done);
+    assert_eq!(out, "print 9\n");
+    // From elsewhere too.
+    let (is_done, ..) = run(
+        Path::new("."),
+        &[folder.join("main.mist").to_str().unwrap()],
+    );
+    assert!(is_done);
+    write(
+        "shapes.mist",
+        "export func area(w: number) -> number {\n    true\n}\n",
+    );
+    let (is_done, _, shown) = run(&folder, &["main.mist"]);
+    assert!(!is_done);
+    assert!(shown.contains(" --> shapes.mist:2:5\n"), "{shown}");
+    assert!(shown.contains("\n2 |     true\n"), "{shown}");
+    write("main.mist", "import nowhere;");
+    let (_, _, shown) = run(&folder, &["main.mist"]);
+    assert!(
+        shown.contains("can't read module 'nowhere' from 'nowhere.mist'"),
+        "{shown}"
+    );
+}

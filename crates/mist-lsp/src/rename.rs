@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use mist::syntax::ast::SELF;
+use mist::syntax::ast::{ItemKind, Program, SELF};
 use mist::syntax::tokenize;
 use mist::syntax::tokens::TokenKind;
 use rustc_hash::FxHashMap;
@@ -47,7 +47,35 @@ impl Document {
                 "another processor reads this variable by its name (MINDUSTRY.md W6)".to_owned(),
             ));
         }
+        if self.is_exported(&here.key) {
+            return Err(RenameError(
+                "other files may use this name: it is exported (GRAMMAR.md D28)".to_owned(),
+            ));
+        }
         Ok(here)
+    }
+
+    fn is_exported(&self, key: &Key) -> bool {
+        let (name, node) = match key {
+            Key::Function(name)
+            | Key::Struct(name)
+            | Key::Enum(name)
+            | Key::Field(name, _)
+            | Key::Variant(name, _) => (&**name, None),
+            Key::Value(node) => ("", Some(*node)),
+            _ => return false,
+        };
+        let mut items = self.program().into_iter().flat_map(Program::own_items);
+        items.any(|item| {
+            // The functions of a type are exported with it.
+            let is_it = match &item.kind {
+                ItemKind::Function(f) => *f.name == *name && f.owner.is_none(),
+                ItemKind::Struct(s) => *s.name == *name || is_of(name, &s.name),
+                ItemKind::Enum(e) => *e.name == *name || is_of(name, &e.name),
+                _ => node == Some(item.id),
+            };
+            is_it && item.exported
+        })
     }
 
     /// What to write where, to call the name at `offset` `new`. Refused when the program would then
@@ -71,7 +99,7 @@ impl Document {
             last = *end;
         }
         renamed += &self.text(last, self.lines.chars().len());
-        let after = Document::new(&renamed);
+        let after = self.again(&renamed);
         if after.problems.len() != self.problems.len() || groups(&after) != groups(self) {
             return Err(RenameError(format!(
                 "renaming '{}' to '{new}' would change what the program means, or clash with \
@@ -97,6 +125,12 @@ impl Document {
             format!("{old}: {new}")
         }
     }
+}
+
+/// Whether `path` is that of a function of the type `owner`.
+fn is_of(path: &str, owner: &str) -> bool {
+    path.strip_prefix(owner)
+        .is_some_and(|rest| rest.starts_with("::"))
 }
 
 /// Which names stand for the same thing, however they are spelled.

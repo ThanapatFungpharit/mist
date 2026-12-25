@@ -8,9 +8,9 @@ use std::{env, fs};
 use clap::{Parser, Subcommand, ValueEnum};
 use mist::codegen::Output;
 use mist::intern::Name;
-use mist::source::{Diagnostic, Level, Renderer, Rule, Span};
+use mist::source::{Diagnostic, Level, Renderer, Rule, Sources, Span};
 use mist::storage::Tables;
-use mist::{CompileError, Options, docs};
+use mist::{CompileError, Compiled, Options, docs};
 
 /// Compile Mist to MLOG.
 #[derive(Parser)]
@@ -178,25 +178,28 @@ fn compile(arguments: &Arguments, path: &Path) -> Result<(), String> {
     let failed = |did: &str, path: &Path, e: io::Error| {
         format!("mist: can't {did} '{}': {e}\n", path.display())
     };
-    let (source, shown) = if path == Path::new("-") {
+    let mut sources = if path == Path::new("-") {
         let mut source = String::new();
         let read = io::stdin().read_to_string(&mut source);
         read.map_err(|e| format!("mist: can't read standard input: {e}\n"))?;
-        (source, "<stdin>".to_owned())
+        Sources::beside(Path::new("<stdin>"), &source)
     } else {
         let source = fs::read_to_string(path).map_err(|e| failed("read", path, e))?;
-        (source, path.display().to_string())
+        Sources::beside(path, &source)
     };
-    // One kind of line end, so that a string over two lines prints the same.
-    let source = source.replace("\r\n", "\n").replace('\r', "\n");
-    let renderer = Renderer::new(&source, &shown, arguments.color.is_on());
-    let output = mist::compile(&source, &arguments.options()).map_err(|e| match e {
-        CompileError::Syntax(e) => listed(&renderer, &[e], arguments.docs),
-        CompileError::Source(errors) => listed(&renderer, &errors, arguments.docs),
+    let output = mist::compile_files(&mut sources, &arguments.options());
+    let color = arguments.color.is_on();
+    let renderers: Vec<Renderer<'_>> = (sources.files().iter())
+        .map(|file| Renderer::new(&file.text, &file.path, color))
+        .collect();
+    let renderer = &renderers[0];
+    let Compiled { output, .. } = output.map_err(|e| match e {
+        CompileError::Syntax(e) => listed(&renderers, &[e], arguments.docs),
+        CompileError::Source(errors) => listed(&renderers, &errors, arguments.docs),
         e => {
             let header = renderer.header(Level::Error, &e.to_string());
             match e.rule().filter(|_| arguments.docs) {
-                Some(rule) => header + &note(&renderer, Span::NONE, rule) + &pointer(rule),
+                Some(rule) => header + &note(renderer, Span::NONE, rule) + &pointer(rule),
                 None => header,
             }
         }
@@ -261,18 +264,19 @@ fn pointer(rule: Rule) -> String {
     format!("For more about an error, run 'mist explain {words}'.\n")
 }
 
-/// Errors in the source as rustc shows them, then their count. With `docs`,
+/// Errors in the files as rustc shows them, then their count. With `docs`,
 /// each says where its rule is.
-fn listed(renderer: &Renderer<'_>, errors: &[Diagnostic], docs: bool) -> String {
+fn listed(renderers: &[Renderer<'_>], errors: &[Diagnostic], docs: bool) -> String {
     let mut text = String::new();
     for e in errors {
+        let renderer = &renderers[e.span.file as usize];
         text += &renderer.render(Level::Error, &e.message, e.span);
         if docs {
             text += &note(renderer, e.span, e.rule);
         }
         text.push('\n');
     }
-    text += &renderer.summary(errors.len());
+    text += &renderers[0].summary(errors.len());
     if docs {
         text += &pointer(errors[0].rule);
     }

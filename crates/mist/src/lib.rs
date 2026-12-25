@@ -32,7 +32,7 @@ pub mod codegen;
 
 pub mod driver;
 
-pub use driver::{CompileError, Compiled, Options, compile, compile_program};
+pub use driver::{CompileError, Compiled, Options, compile, compile_files, compile_program};
 
 #[cfg(test)]
 mod testing;

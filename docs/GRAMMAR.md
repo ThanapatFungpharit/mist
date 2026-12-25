@@ -41,9 +41,10 @@ A lone `_` is the wildcard token `"_"`, not an identifier.
 ```text
 and       as        break     const     continue  do        else
 enum      export    expose    false     for       func      if
-impl      in        inline    let       link      match     mut
-not       null      or        public    remote    repeat    return
-struct    then      true      ubind     unsafe    until     while
+impl      import    in        inline    let       link      match
+mut       not       null      or        public    remote    repeat
+return    struct    then      true      ubind     unsafe    until
+while
 ```
 
 Type names such as `number`, `bool`, `str`, `Item` and `Array` are **not** keywords. They are ordinary identifiers resolved during name resolution (TODO §4).
@@ -117,8 +118,9 @@ Extra `;` are allowed and ignored, so `;;` is fine.
 program = { attribute } { item | statement | ";" } ;
 attribute     = "#[" IDENT [ "(" [ attribute_arg { "," attribute_arg } [ "," ] ] ")" ] "]" ;
 attribute_arg = IDENT "=" NUMBER ;
-item    = function | struct_decl | enum_decl | impl_block | const_decl
-        | link_decl | expose_decl | remote_decl ;
+item    = [ "export" ] ( function | struct_decl | enum_decl | const_decl )
+        | impl_block | link_decl | expose_decl | remote_decl | import ;
+import      = "import" IDENT ";" ;
 const_decl  = [ "public" ] "const" IDENT [ ":" type ] "=" expr ";" ;
 link_decl   = "link" IDENT "=" IDENT ";" ;
 expose_decl = "expose" IDENT ":" type ";" ;
@@ -129,7 +131,26 @@ remote_decl = "remote" IDENT "=" IDENT "{" [ field { "," field } [ "," ] ] "}" ;
 
 **Decision D6: top-level statements.** DOCS §7.3 has `let a = square(3)` at the top level. Top-level statements form the program's entry point and run in order, once per processor cycle. Functions and types can be declared anywhere at the top level and are visible throughout the file. A top-level statement follows the same `;` rules as one in a block. There is no final-expression exception at the top level.
 
-**Decision D20: `expose`, not `export`.** A variable that other processors reach is declared with `expose`: it exposes the variable to them, and exports nothing from the file. `export` is a keyword too, kept for modules (DOCS §11.4). Until there are any, it is a syntax error that names `expose`.
+**Decision D20: `expose`, not `export`.** A variable that other processors reach is declared with `expose`: it exposes the variable to them, and exports nothing from the file. `export` is for other files of the same program (D28). An error for `export job: number;` names `expose`.
+
+**Decision D28: modules.** `import shapes;` lets a file use what the file `shapes.mist` beside it exports: the declarations that have `export` before them. They are called by the module's name, `shapes::area(&p)`, `shapes::Point`, `shapes::Kind::Dot` and `shapes::UNIT`, wherever a name of the file itself could stand. A path starts with one module at most, so `shapes::` can only be followed by what `shapes` declares itself. The functions of a type go with it, so an `impl` block isn't exported on its own. `import` and `export` are keywords. What a module may hold is up to SEMANTICS.md S30.
+
+```mist
+import shapes;
+
+let p = shapes::Point { x: 3, y: 4 };
+print(shapes::area(&p));
+```
+
+with, in `shapes.mist`:
+
+```mist
+export struct Point { x: number, y: number }
+
+export func area(p: &Point) -> number {
+    p.x * p.y
+}
+```
 
 **Decision D19: constants.** `const NAME = value;` or `const NAME: T = value;` names a value that is known when the program is compiled (SEMANTICS.md S21). It is a declaration, so it goes at the top level only: a `const` in a function or a block is a syntax error that says so.
 
@@ -384,7 +405,7 @@ path = IDENT [ "::" IDENT ] ;
 In prefix position (where `unary` expects an operator), the token `**` means two dereferences: `**p` is `*(*p)`. The lexer produces `**` as one token (§1.5), so the parser splits it there.
 
 - **Calls** are allowed only on a function's name (DOCS §2.1: no function values): `f(x)`, `v.f(x)` for a method, or `Position::f(x)` for another function of a type (D24). The parser accepts `postfix call_args` generally, and name resolution (TODO §4) rejects calls on anything else. Built-ins such as `print` are called the same way.
-- **Decision D12: enum variants.** They are written `State::Idle`, both in expressions and in patterns. `::` cannot be confused with field access, and it leaves room for module paths later (DOCS §11.4). The functions of a type are written the same way, `Position::origin()` (D24).
+- **Decision D12: enum variants.** They are written `State::Idle`, both in expressions and in patterns. `::` cannot be confused with field access, and module paths are written the same way (D28). The functions of a type are written the same way, `Position::origin()` (D24).
 - **Field access and indexing** are `p.x` and `a[i]`. DOCS shows neither, but structs and `Array<T, N>` need them.
 - `()` is the unit value.
 - **Decision D26: tuples.** `(a, b)` is a value with several parts, `(number, bool)` its type and `t.0` its first part. A tuple has at least two parts: `(a)` is `a`, and `(a,)` is an error. `INDEX` is a whole number in decimal digits; `t.0.1`, which the lexer reads as `t` `.` `0.1`, is the second part of the first part. `let (a, mut b, _) = t;` names the parts, `_` those that aren't needed. The names are only that: they don't nest. What a tuple means is up to SEMANTICS.md S28.
@@ -581,7 +602,7 @@ for i in 0..4 do {
 | D17 | File attributes          | `#[name]` or `#[name(key = number, …)]` at the top of the file only; `parallel` and `world` are known (§3) |
 | D18 | `unsafe` blocks         | `unsafe { … }`: a block expression whose indices aren't checked at run time |
 | D19 | Constants                | `const NAME: T = value;` at the top level only |
-| D20 | Shared variables         | `expose name: T;`; `export` is kept for modules |
+| D20 | Shared variables         | `expose name: T;`; `export` is for modules |
 | D21 | Field shorthand          | `P { x }` means `P { x: x }` |
 | D22 | Loop labels              | `name: for …`, `break name;`, `continue name;` |
 | D23 | Numbers of variants      | `enum E { A = 1, B }`: a literal, which may be negative |
@@ -589,6 +610,7 @@ for i in 0..4 do {
 | D25 | Defaults of parameters   | `b: number = 1`: a constant or `null`, for the last parameters |
 | D26 | Tuples                   | `(a, b)`, `(A, B)`, `t.0` and `let (a, _) = t;`; at least two parts |
 | D27 | Generics                 | `func f<T, const N>(…)`, `struct S<T>`, `impl S<T>`; `f::<number>(…)` where nothing else says it |
+| D28 | Modules                  | `import shapes;` for the file `shapes.mist` beside it, `export` before what others may use, `shapes::area(…)` |
 
 Settled by the language owner:
 

@@ -417,7 +417,15 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 - It changes nothing else. Types, borrows, moves, definite assignment and constant indices are checked as everywhere, and a constant index out of range is still an error. The overflow check of the stack (CALLS.md §6) stays too.
 - `mist --unsafe` (`Options::is_unsafe`) compiles the whole program as if it were inside an `unsafe` block. Unlike a block, it covers the bodies of functions too, and the programs of helper processors (CALLS.md C8). Without the flag, the source alone says what is unsafe.
 
-**Decision S16: `public` has no effect** until there are modules (DOCS §11.4). It is accepted and recorded.
+**Decision S30: modules.** A program is the file that is compiled and every file it imports, directly or through others (GRAMMAR.md D28). Each file has its own names: two may declare a `Point`, and neither sees the other's without the module's name before it.
+
+- A module only declares functions, types and constants. It has no statements, and links, `expose`, `remote` and attributes, which are about the processor, go in the file that is compiled: a function of a module takes a block as a parameter. An error says so for each.
+- Using a declaration without `export` from another file is an error. The fields and functions of an exported type are exported with it. An exported function may take or return a type that isn't: other files can pass such a value on, but not name its type.
+- Files may import each other: a declaration is visible in all of its file, wherever it stands, so the order doesn't matter. Each file is read once.
+- A module that can't be read, or doesn't parse, is one error, and what is used of it none (S15).
+- Modules change names only. The program is compiled as if it were one file, so a call into a module is inlined like any other and costs nothing more.
+
+**Decision S16: `public` has no effect.** It is accepted and recorded. What other files may use is marked with `export` (S30).
 
 **Side tables are keyed by node identity.** AST nodes are frozen dataclasses whose spans don't take part in equality, so two `Name("x")` nodes in different places compare and hash equal. Every table the checker produces, such as resolved names and expression types, is therefore keyed by node identity (`id(node)`), never by the node itself. IR lowering (TODO §5) reads these tables the same way.
 
@@ -443,7 +451,7 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S14 | `match`                     | Exhaustive, also by ranges; patterns that match nothing new are errors; arms with a condition count for neither |
 | S15 | Diagnostics                 | All errors, sorted by position, with cascades suppressed; rendered rustc-style |
 | S19 | `null`                      | Literal for `Unit`, `Building` and content only; `let mut a: Unit;` starts as `null`; `==`/`!=` against `null` allowed |
-| S16 | `public`                    | Accepted, no effect until modules exist |
+| S16 | `public`                    | Accepted, no effect; `export` is for other files |
 | S17 | Iterated arrays             | `for x in a` reads `a` in place, without a copy; `x` is a copy, or a reference to an element that moves; changing `a` in the loop is an error |
 | S18 | Math functions              | `min`, `max`, `angle`, `angle_diff`, `hypot`, `mod_floor`, `abs`, `sign`, `floor`, `ceil`, `round`, `sqrt`, trigonometry in degrees, `log`, `log10`, `log_base`, `noise`, `rand` |
 | S20 | `unsafe` blocks             | Indices written in one aren't tested at run time; a broken promise may do anything; every other rule holds; `--unsafe` covers the whole program |
@@ -456,6 +464,7 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S27 | Defaults of parameters      | Constants or `null`; a call may leave out the last arguments |
 | S28 | Tuples                      | A struct whose fields are numbers: moves, borrows and compares as one |
 | S29 | Generics                    | One function or struct for each use with other types; parameters come from the call, its arguments or its result |
+| S30 | Modules                     | Only declarations; `export` for what other files use; compiled as one program |
 
 Not decisions, because DOCS.md specifies them:
 

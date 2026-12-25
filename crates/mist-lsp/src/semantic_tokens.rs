@@ -25,10 +25,11 @@ pub enum SemanticKind {
     Enum,
     EnumMember,
     Type,
+    Module,
 }
 
 impl SemanticKind {
-    pub const ALL: [SemanticKind; 9] = [
+    pub const ALL: [SemanticKind; 10] = [
         SemanticKind::Variable,
         SemanticKind::Parameter,
         SemanticKind::Property,
@@ -38,6 +39,7 @@ impl SemanticKind {
         SemanticKind::Enum,
         SemanticKind::EnumMember,
         SemanticKind::Type,
+        SemanticKind::Module,
     ];
 
     /// The protocol's name for it.
@@ -52,6 +54,7 @@ impl SemanticKind {
             SemanticKind::Enum => "enum",
             SemanticKind::EnumMember => "enumMember",
             SemanticKind::Type => "type",
+            SemanticKind::Module => "namespace",
         }
     }
 }
@@ -121,6 +124,7 @@ impl Document {
         };
         Some(match key {
             Key::Label(_) => return None,
+            Key::Module(_) => (SemanticKind::Module, 0),
             Key::Value(node) => {
                 let value = self.index.values[node];
                 (

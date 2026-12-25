@@ -3,13 +3,13 @@
 use std::sync::Arc;
 
 use indexmap::IndexMap;
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::{Checker, a};
+use super::{Checker, Scope, a};
 use crate::numbers::{EXACT_INT, Number};
 use crate::processors::Allocation;
 use crate::semantics::analysis::{
-    BUILTIN_FUNCTIONS, Binding, BindingKind, Default, EnumInfo, FunctionSig, StructInfo,
+    BUILTIN_FUNCTIONS, Binding, BindingId, BindingKind, Default, EnumInfo, FunctionSig, StructInfo,
     TypeArgument,
 };
 use crate::semantics::catalog::{
@@ -99,6 +99,73 @@ impl<'a> Checker<'a> {
         Some(allocation)
     }
 
+    // Files (S30).
+
+    /// The names that are visible in all of the file being checked.
+    pub(super) fn globals(&self) -> &Scope {
+        &self.globals[self.file]
+    }
+
+    /// Goes on in the file of `item`.
+    pub(super) fn enter_file(&mut self, item: &Item) {
+        self.file = item.span.file as usize;
+    }
+
+    /// Whether `name` is a module that this file doesn't import, which is reported.
+    pub(super) fn is_not_imported(&mut self, name: &str, span: Span) -> bool {
+        let mut files = self.program.files.iter().skip(1);
+        let found = files.any(|file| *file.module == *name);
+        if found {
+            let message = format!("module '{name}' isn't imported here: write 'import {name};'");
+            self.error("D28", message, span);
+        }
+        found
+    }
+
+    /// Report what is wrong with imports, and uses of what isn't exported.
+    pub(super) fn modules(&mut self) {
+        let problems = self.program.problems.iter().cloned();
+        self.result.errors.extend(problems);
+        let mut imported: FxHashSet<(u32, &str)> = FxHashSet::default();
+        let mut declared: FxHashMap<Str, &Item> = FxHashMap::default();
+        for item in self.program.items() {
+            let file = &self.program.files[item.span.file as usize];
+            let name = match &item.kind {
+                ItemKind::Import(i) => {
+                    let message = if file.types.contains(&i.module) {
+                        format!("module '{}' has the name of a type of this file", i.module)
+                    } else if !imported.insert((item.span.file, &i.module)) {
+                        format!("module '{}' is already imported", i.module)
+                    } else {
+                        continue;
+                    };
+                    self.error("D28", message, i.span);
+                    continue;
+                }
+                ItemKind::Function(f) => f.name.clone(),
+                ItemKind::Struct(s) => s.name.clone(),
+                ItemKind::Enum(e) => e.name.clone(),
+                ItemKind::Const(c) => file.full(&c.name),
+                _ => continue,
+            };
+            if item.exported {
+                declared.insert(name, item);
+            } else {
+                declared.entry(name).or_insert(item);
+            }
+        }
+        for (name, span) in &self.program.foreign {
+            if declared.get(name).is_some_and(|item| !item.exported) {
+                let (module, own) = name.split_once("::").expect("a name of a module");
+                let message = format!(
+                    "'{own}' is private to module '{module}': write 'export' before its \
+                     declaration there"
+                );
+                self.error("S30", message, *span);
+            }
+        }
+    }
+
     // Declarations (§1.1, §2.2).
 
     pub(super) fn collect_declarations(&mut self) {
@@ -131,9 +198,11 @@ impl<'a> Checker<'a> {
         self.collect_fields(structs);
         self.check_struct_cycles();
         self.is_collected = true;
+        self.file = 0;
         self.collect_shared();
         self.check_impls();
         for item in self.program.items() {
+            self.enter_file(item);
             if let ItemKind::Function(f) = &item.kind {
                 if f.generics.params.is_empty() {
                     self.signature(item, f);
@@ -153,7 +222,7 @@ impl<'a> Checker<'a> {
                 ItemKind::Remote(r) => (&r.name, &r.block, BindingKind::Remote),
                 _ => continue,
             };
-            if self.globals.contains_key(name) {
+            if self.globals().contains_key(name) {
                 self.error(
                     "W1",
                     format!("link '{name}' is already declared"),
@@ -174,7 +243,13 @@ impl<'a> Checker<'a> {
     }
 
     /// A name that every function sees.
-    pub(super) fn global(&mut self, item: &Item, name: &Str, ty: Type, kind: BindingKind) {
+    pub(super) fn global(
+        &mut self,
+        item: &Item,
+        name: &Str,
+        ty: Type,
+        kind: BindingKind,
+    ) -> BindingId {
         let id = self.bind(Binding {
             name: name.clone(),
             ty,
@@ -184,11 +259,18 @@ impl<'a> Checker<'a> {
             node: item.id,
             span: item.span,
         });
-        self.globals.insert(name.clone(), id);
+        self.globals[item.span.file as usize].insert(name.clone(), id);
+        if item.span.file > 0 {
+            let full = self.program.files[item.span.file as usize].full(name);
+            for globals in &mut self.globals {
+                globals.insert(full.clone(), id);
+            }
+        }
+        id
     }
 
     /// Enters the names of types, and gives the structs.
-    fn collect_types(&mut self) -> Vec<&'a Struct> {
+    fn collect_types(&mut self) -> Vec<(&'a Item, &'a Struct)> {
         // Every name first: a type may name one declared after it.
         let mut structs = Vec::new();
         let mut declared: FxHashSet<&str> = FxHashSet::default();
@@ -198,11 +280,12 @@ impl<'a> Checker<'a> {
                 ItemKind::Enum(e) => &e.name,
                 _ => continue,
             };
-            let problem = if is_builtin_enum(name) {
+            let own: &str = name.rsplit("::").next().expect("a name");
+            let problem = if is_builtin_enum(own) {
                 "is a built-in enum"
-            } else if is_builtin_struct(name) {
+            } else if is_builtin_struct(own) {
                 "is a built-in struct"
-            } else if Type::builtin(name).is_some() || &**name == "Array" {
+            } else if Type::builtin(own).is_some() || own == "Array" {
                 "is a built-in type"
             } else if !declared.insert(name) {
                 self.error(
@@ -218,7 +301,7 @@ impl<'a> Checker<'a> {
                         self.generic.structs.insert(name.clone(), (item, s));
                     }
                     ItemKind::Struct(s) => {
-                        structs.push(s);
+                        structs.push((item, s));
                         self.result.structs.insert(
                             name.clone(),
                             StructInfo {
@@ -235,13 +318,14 @@ impl<'a> Checker<'a> {
                 }
                 continue;
             };
-            self.error("S1", format!("'{name}' {problem}"), item.span);
+            self.error("S1", format!("'{own}' {problem}"), item.span);
         }
         structs
     }
 
-    fn collect_fields(&mut self, structs: Vec<&Struct>) {
-        for s in structs {
+    fn collect_fields(&mut self, structs: Vec<(&Item, &Struct)>) {
+        for (item, s) in structs {
+            self.enter_file(item);
             self.result.structs[&s.name].fields = self.declared_fields(s);
         }
     }
@@ -347,7 +431,7 @@ impl<'a> Checker<'a> {
             } else {
                 format!("unknown type '{name}'")
             };
-            self.error("S26", message, block.name_span);
+            self.error_about(name, "S26", message, block.name_span);
         }
     }
 
@@ -413,10 +497,16 @@ impl<'a> Checker<'a> {
 
     /// Whether a function can have this name. If not, that is reported.
     fn is_free(&mut self, item: &Item, name: &Str) -> bool {
-        let is_builtin = BUILTIN_FUNCTIONS.contains_key(&**name)
-            || function(name).is_some_and(|op| !op.world || self.result.world);
+        // One of a module can't hide a built-in one there either.
+        let own = match &item.kind {
+            ItemKind::Function(f) if f.owner.is_none() => name.rsplit("::").next(),
+            _ => None,
+        };
+        let own = own.unwrap_or(name);
+        let is_builtin = BUILTIN_FUNCTIONS.contains_key(own)
+            || function(own).is_some_and(|op| !op.world || self.result.world);
         let message = if is_builtin {
-            format!("'{name}' is a built-in function")
+            format!("'{own}' is a built-in function")
         } else if self.result.functions.contains_key(name)
             || self.generic.functions.contains_key(name)
         {
@@ -440,7 +530,7 @@ impl<'a> Checker<'a> {
                 ItemKind::Expose(e) => {
                     let ty = self.shared_type(&e.ty);
                     let name = &e.name;
-                    let problem = if self.globals.contains_key(name) {
+                    let problem = if self.globals().contains_key(name) {
                         format!("'{name}' is already declared")
                     } else if name.starts_with('_') {
                         format!(
@@ -487,7 +577,7 @@ impl<'a> Checker<'a> {
             }
         }
         // Another link may have taken its name or its block.
-        let linked = self.globals.get(name);
+        let linked = self.globals().get(name);
         if linked.is_some_and(|&id| self.result.binding(id).node == node) {
             self.result.remotes.insert(name.clone(), fields);
         }
@@ -585,7 +675,11 @@ impl<'a> Checker<'a> {
                 format!("unknown type '{name}'{}", renamed(name, None))
             }
         };
-        self.error("SEMANTICS.md §2.2", problem, t.span);
+        let name = match &t.kind {
+            TypeKind::Named { name, .. } => name,
+            _ => "",
+        };
+        self.error_about(name, "SEMANTICS.md §2.2", problem, t.span);
         Type::Error
     }
 

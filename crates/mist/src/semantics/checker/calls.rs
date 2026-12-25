@@ -67,7 +67,7 @@ impl<'a> Checker<'a> {
             } else {
                 format!("unknown function '{name}'{}", renamed(name, None))
             };
-            self.error("S1", message, callee.span);
+            self.error_about(name, "S1", message, callee.span);
             self.check_all(args);
             return Type::Error;
         };
@@ -185,6 +185,10 @@ impl<'a> Checker<'a> {
         (owner, name): (&Str, &Str),
         args: &'a [Expr],
     ) -> Type {
+        if self.is_not_imported(owner, callee.span) {
+            self.check_all(args);
+            return Type::Error;
+        }
         // `T::new()`, in a generic function (S29).
         let owner = match self.env.args.get(owner) {
             Some(TypeArgument::Type(t)) => &t.to_string().into(),
@@ -219,7 +223,7 @@ impl<'a> Checker<'a> {
                 format!("unknown type '{owner}'{}", renamed(owner, None))
             }
         };
-        self.error("S26", message, callee.span);
+        self.error_about(owner, "S26", message, callee.span);
         self.check_all(args);
         Type::Error
     }

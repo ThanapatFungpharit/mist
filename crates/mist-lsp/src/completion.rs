@@ -8,14 +8,16 @@ use mist::semantics::catalog::{
 };
 use mist::semantics::types::BUILTIN_TYPES;
 use mist::semantics::{BindingKind, Type};
-use mist::syntax::ast::{Expr, ExprKind, ItemKind, NodeId, Stmt, StmtKind, StructField};
+use mist::syntax::ast::{
+    Expr, ExprKind, ItemKind, NodeId, Stmt, StmtKind, StructField, member_path,
+};
 use mist::syntax::tokenize;
 use mist::syntax::tokens::{KEYWORDS, Token, TokenKind};
 use mist::syntax::walk::{Node, walk};
 use rustc_hash::FxHashMap;
 
 use crate::descriptions;
-use crate::document::{Checked, Document};
+use crate::document::{Checked, Document, own};
 use crate::names::{self, SENSED_TYPE};
 
 /// Stands for the word being written, so that the source parses.
@@ -33,6 +35,7 @@ pub enum CompletionKind {
     Variant,
     Constant,
     Type,
+    Module,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -95,7 +98,12 @@ impl Document {
         let patched = self.patched(start);
         match previous {
             Some(TokenKind::ColonColon) => {
-                members_of(patched.as_ref(), before(2).map_or("", |t| &t.text))
+                let name = before(2).map_or("", |t| &t.text);
+                let outer = before(3).filter(|t| t.kind == TokenKind::ColonColon);
+                match outer.and(before(4)) {
+                    Some(module) => members_of(patched.as_ref(), &member_path(&module.text, name)),
+                    None => members_of(patched.as_ref(), name),
+                }
             }
             Some(TokenKind::Dot) => patched.map_or(Vec::new(), |p| p.members()),
             _ => {
@@ -132,7 +140,7 @@ impl Document {
             .chain(
                 (1..=closers.len()).map(|i| format!("{head}{};{}", &closers[..i], &closers[i..])),
             )
-            .map(|text| Document::new(&text))
+            .map(|text| self.again(&text))
             .find(|document| document.checked.is_some())
     }
 
@@ -245,6 +253,31 @@ impl Document {
             .collect()
     }
 
+    /// What the module `name` exports (GRAMMAR.md D28).
+    fn exported(&self, name: &str) -> Vec<Completion> {
+        let Some(Checked { program, analysis }) = &self.checked else {
+            return Vec::new();
+        };
+        let items = program.items().filter(|item| {
+            item.exported && *program.files[item.span.file as usize].module == *name
+        });
+        let found = items.filter_map(|item| {
+            let (path, kind, detail) = match &item.kind {
+                ItemKind::Function(f) => {
+                    let label = names::declaration(analysis, f)?.label;
+                    (&f.name, CompletionKind::Function, label)
+                }
+                ItemKind::Struct(s) => (&s.name, CompletionKind::Struct, String::new()),
+                ItemKind::Enum(e) => (&e.name, CompletionKind::Enum, String::new()),
+                ItemKind::Const(c) => (&c.name, CompletionKind::Variable, String::new()),
+                _ => return None,
+            };
+            let doc = self.comment(item.span);
+            Some(Completion::new(own(path), kind, detail, doc))
+        });
+        found.collect()
+    }
+
     fn field_docs<'a>(&self, fields: &'a [StructField]) -> FxHashMap<&'a str, String> {
         fields
             .iter()
@@ -274,23 +307,32 @@ impl Document {
 
     fn declared_names(&self, Checked { program, analysis }: &Checked, found: &mut Found) {
         let doc = |node| names::item(program, node).map(|item| self.comment(item.span));
-        let is_declared = |s: &StructInfo| s.node.is_some() && s.origin.is_none();
-        for (name, info) in analysis.structs.iter().filter(|(_, s)| is_declared(s)) {
+        for module in &program.files[0].imports {
+            found.add(module, CompletionKind::Module, "", None::<String>);
+        }
+        // Those of modules come after the module's name.
+        let is_own = |name: &str| !name.contains("::");
+        let is_declared =
+            |name: &str, s: &StructInfo| is_own(name) && s.node.is_some() && s.origin.is_none();
+        for (name, info) in analysis.structs.iter().filter(|(n, s)| is_declared(n, s)) {
             found.add(name, CompletionKind::Struct, "", doc(info.node));
         }
-        for (name, info) in analysis.enums.iter().filter(|(_, i)| i.node.is_some()) {
+        for (name, info) in
+            (analysis.enums.iter()).filter(|(name, i)| is_own(name) && i.node.is_some())
+        {
             found.add(name, CompletionKind::Enum, "", doc(info.node));
         }
         for (item, f) in names::functions(program, analysis) {
             // One of a type is called on it.
             if f.owner.is_none()
+                && is_own(&f.name)
                 && let Some(declaration) = names::declaration(analysis, f)
             {
                 let doc = Some(self.comment(item.span));
                 found.add(&f.name, CompletionKind::Function, declaration.label, doc);
             }
         }
-        for item in program.items() {
+        for item in program.own_items() {
             let name = match &item.kind {
                 ItemKind::Struct(s) if !s.generics.is_empty() => {
                     let doc = Some(self.comment(item.span));
@@ -466,6 +508,9 @@ fn members_of(patched: Option<&Document>, name: &str) -> Vec<Completion> {
     else {
         return Vec::new();
     };
+    if program.files[0].imports.contains(name) {
+        return document.exported(name);
+    }
     let own = document.own_functions(name, false);
     let Some(info) = analysis.enums.get(name) else {
         return own;

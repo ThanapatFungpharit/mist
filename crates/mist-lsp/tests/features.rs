@@ -1,10 +1,12 @@
 //! What the language server's features answer (LSP.md).
 
 use std::path::Path;
+use std::sync::Arc;
 
 use mist::semantics::analysis::BUILTIN_FUNCTIONS;
 use mist::semantics::catalog::{BUILTIN_ENUMS, BUILTIN_STRUCTS, CONSTANTS, OPERATIONS, PROPERTIES};
 use mist::semantics::types::BUILTIN_TYPES;
+use mist::source::File;
 use mist::syntax::ast::{ExprKind, ItemKind};
 use mist::syntax::parse;
 use mist::syntax::tokens::{KEYWORDS, TokenKind};
@@ -391,6 +393,111 @@ fn generic_functions_complete() {
     assert!(!found.iter().any(|name| name.contains('<')), "{found:?}");
     let methods = labels(&format!("{GENERIC}s.|"));
     assert_eq!(methods, ["items", "len", "push"]);
+}
+
+// Modules (GRAMMAR.md D28).
+
+const AREAS: &str = "\
+import shapes;
+let p = shapes::Point { x: 1, y: 2 };
+print(shapes::area(&p), shapes::SIDES, shapes::Kind::Dot == shapes::Kind::Line);
+print(p.far());
+";
+
+const MODULE: &str = "\
+// How many there are.
+export const SIDES = 4;
+// A place.
+export struct Point { x: number, y: number }
+export enum Kind { Dot, Line }
+impl Point { func far(&self) -> number { hidden(self.x) } }
+func hidden(x: number) -> number { x }
+// Its size.
+export func area(p: &Point) -> number { p.x * p.y }
+";
+
+fn with_module(source: &str) -> Document {
+    let load = |module: &str| match module {
+        "shapes" => Ok(File::new("/maps/shapes.mist", MODULE)),
+        "broken" => Ok(File::new("/maps/broken.mist", "\nfunc")),
+        _ => Err("there is none".to_owned()),
+    };
+    Document::open(source, Arc::new(load))
+}
+
+#[test]
+fn names_of_modules_are_found_there() {
+    let document = with_module(AREAS);
+    assert_eq!(document.problems, []);
+    let here = |text: &str| at(AREAS, &text.replace('|', "")) + at(text, "|");
+    let shown = |text: &str| {
+        let found = document
+            .hover(here(text))
+            .unwrap_or_else(|| panic!("{text}"));
+        (found.code, found.doc)
+    };
+    let area = "func shapes::area(p: &shapes::Point) -> number";
+    assert_eq!(
+        shown("|area(").0.replace("\n", "").replace("    ", ""),
+        area
+    );
+    assert_eq!(shown("|area(").1, "Its size.");
+    assert_eq!(
+        shown("|SIDES"),
+        (
+            "const SIDES: number = 4".into(),
+            "How many there are.".into()
+        )
+    );
+    assert_eq!(shown("|Point").1, "A place.");
+    let declared = |text: &str| {
+        let (module, (start, end)) = document.foreign_definition(here(text)).unwrap();
+        assert_eq!(module.path, "/maps/shapes.mist");
+        module.document.text(start, end)
+    };
+    for name in ["|area", "|SIDES", "|Point", "|Kind", "|Dot", "|far"] {
+        assert_eq!(declared(name), name[1..], "{name}");
+    }
+    assert_eq!(declared("print(|shapes"), "");
+    let refused = document.rename(here("|area"), "size").unwrap_err();
+    assert_eq!(refused.0, "only names declared in this file can be renamed");
+    let module = Document::new(MODULE);
+    for name in ["SIDES", "Point {", "x: number, y", "Dot", "far", "area"] {
+        let refused = module.rename(at(MODULE, name), "other").unwrap_err();
+        assert!(refused.0.contains("is exported"), "{name}: {refused}");
+    }
+    assert!(module.rename(at(MODULE, "hidden(x"), "other").is_ok());
+}
+
+#[test]
+fn modules_complete() {
+    let labels = |source: &str| -> Vec<String> {
+        let document = with_module(&source.replacen('|', "", 1));
+        let found = document.completions(at(source, "|"));
+        found.into_iter().map(|c| c.label).collect()
+    };
+    let exported = labels(&format!("{AREAS}shapes::|"));
+    assert_eq!(exported, ["SIDES", "Point", "Kind", "area"]);
+    assert_eq!(labels(&format!("{AREAS}shapes::Kind::|")), ["Dot", "Line"]);
+    assert_eq!(labels(&format!("{AREAS}p.|")), ["x", "y", "far"]);
+    let visible = labels(&format!("{AREAS}|"));
+    assert!(visible.contains(&"shapes".to_owned()), "{visible:?}");
+    assert!(
+        !visible.iter().any(|name| name.contains(':')),
+        "{visible:?}"
+    );
+    let source = format!("{AREAS}shapes::area(");
+    let signature = with_module(&source).signature(source.len()).unwrap();
+    assert_eq!(signature.doc, "Its size.");
+}
+
+#[test]
+fn a_mistake_in_a_module_shows_at_its_import() {
+    let problems = with_module("import shapes;\nimport broken;").problems;
+    assert_eq!(problems.len(), 1);
+    let message =
+        "in broken.mist:2:5: expected an identifier for the function name, found end of file";
+    assert_eq!((problems[0].start, &*problems[0].message), (22, message));
 }
 
 #[test]

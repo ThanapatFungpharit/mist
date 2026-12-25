@@ -14,7 +14,13 @@ pub fn is_ident_char(c: char) -> bool {
 
 /// Split Mist source text into tokens, ending with an `Eof` token.
 pub fn tokenize(source: &str) -> Result<Vec<Token>, Diagnostic> {
+    tokenize_file(source, 0)
+}
+
+/// [`tokenize`], for the file of this number.
+pub fn tokenize_file(source: &str, file: u32) -> Result<Vec<Token>, Diagnostic> {
     Lexer {
+        file,
         source: source.chars().collect(),
         pos: 0,
         line: 1,
@@ -24,6 +30,7 @@ pub fn tokenize(source: &str) -> Result<Vec<Token>, Diagnostic> {
 }
 
 struct Lexer {
+    file: u32,
     source: Vec<char>,
     pos: usize,
     line: usize,
@@ -62,6 +69,7 @@ impl Lexer {
             end: self.pos,
             line,
             column,
+            file: self.file,
         }
     }
 

@@ -5,7 +5,7 @@ use indexmap::IndexMap;
 use super::{Checker, a, quote_all};
 use crate::graph::components;
 use crate::numbers::Number;
-use crate::semantics::analysis::{BindingKind, Default};
+use crate::semantics::analysis::{BindingId, BindingKind, Default};
 use crate::semantics::constants::{Constant, Known, Unknown, known};
 use crate::semantics::types::Type;
 use crate::source::{Rule, Span};
@@ -17,24 +17,26 @@ impl<'a> Checker<'a> {
     /// Gives each constant its type and value, those it uses first.
     pub(super) fn collect_constants(&mut self) {
         // Every name first: a constant may use one declared after it.
-        let mut declared: IndexMap<&Str, (&'a Item, &'a Const)> = IndexMap::new();
+        let mut declared: IndexMap<BindingId, (&'a Item, &'a Const)> = IndexMap::new();
         for item in self.program.items() {
             let ItemKind::Const(c) = &item.kind else {
                 continue;
             };
-            if self.globals.contains_key(&c.name) {
+            self.enter_file(item);
+            if self.globals().contains_key(&c.name) {
                 self.error("S1", format!("'{}' is already declared", c.name), item.span);
             } else {
-                self.global(item, &c.name, Type::Error, BindingKind::Const);
-                declared.insert(&c.name, (item, c));
+                let id = self.global(item, &c.name, Type::Error, BindingKind::Const);
+                declared.insert(id, (item, c));
             }
         }
         let uses: Vec<Vec<usize>> = (declared.values())
-            .map(|(_, c)| {
+            .map(|(item, c)| {
+                let globals = &self.globals[item.span.file as usize];
                 walk(Node::Expr(&c.value))
                     .filter_map(|node| match node {
                         Node::Expr(e) => match &e.kind {
-                            ExprKind::Name(name) => declared.get_index_of(name),
+                            ExprKind::Name(name) => declared.get_index_of(globals.get(name)?),
                             _ => None,
                         },
                         _ => None,
@@ -42,17 +44,18 @@ impl<'a> Checker<'a> {
                     .collect()
             })
             .collect();
-        self.scopes = vec![self.globals.clone()];
         for component in components(&uses) {
             if component.len() == 1 && !uses[component[0]].contains(&component[0]) {
-                let (_, &(_, c)) = declared.get_index(component[0]).expect("a constant");
-                self.constant_declaration(c);
+                let (&id, &(item, c)) = declared.get_index(component[0]).expect("a constant");
+                self.enter_file(item);
+                self.scopes = vec![self.globals().clone()];
+                self.constant_declaration(id, c);
                 continue;
             }
             let mut cycle = component;
             cycle.sort_unstable();
-            let names: Vec<&Str> = cycle.iter().map(|&n| declared.keys()[n]).collect();
-            let (first, (item, _)) = (names[0], declared[names[0]]);
+            let names: Vec<&Str> = cycle.iter().map(|&n| &declared[n].1.name).collect();
+            let (first, item) = (names[0], declared[cycle[0]].0);
             let message = if names.len() == 1 {
                 format!("constant '{first}' is defined by itself")
             } else {
@@ -63,11 +66,10 @@ impl<'a> Checker<'a> {
         self.scopes.clear();
     }
 
-    fn constant_declaration(&mut self, c: &'a Const) {
+    fn constant_declaration(&mut self, id: BindingId, c: &'a Const) {
         let declared = c.ty.as_ref().map(|t| self.resolve_type(t, false));
         let what = "a constant";
         if let Some((t, value)) = self.constant_value("S21", what, &c.value, declared.as_ref()) {
-            let id = self.globals[&c.name];
             self.result.bindings[id.0].ty = t;
             self.result.constants.insert(id, value);
         }
@@ -140,7 +142,7 @@ impl<'a> Checker<'a> {
         };
         match self.outer_constant(name) {
             Some(value) => value,
-            None if self.globals.contains_key(name) => Err(Unknown::Varies(expr.span)),
+            None if self.globals().contains_key(name) => Err(Unknown::Varies(expr.span)),
             // A function's name, or none at all.
             None => Err(Unknown::Wrong),
         }

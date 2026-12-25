@@ -12,13 +12,18 @@ pub use checker::check;
 pub use constants::Constant;
 pub use types::Type;
 
-use crate::source::Diagnostic;
+use crate::source::{Diagnostic, Sources};
 use crate::syntax::ast::Program;
 
 /// Parse and check Mist source. Only a syntax error is an `Err`; what the
 /// checker finds is in [`Analysis::errors`].
 pub fn check_source(source: &str) -> Result<(Program, Analysis), Diagnostic> {
-    let program = crate::syntax::parse(source)?;
+    check_files(&mut Sources::new(source))
+}
+
+/// [`check_source`], for a program that may import modules (SEMANTICS.md S30).
+pub fn check_files(sources: &mut Sources) -> Result<(Program, Analysis), Diagnostic> {
+    let program = crate::syntax::parse_files(sources)?;
     let analysis = check(&program);
     Ok((program, analysis))
 }

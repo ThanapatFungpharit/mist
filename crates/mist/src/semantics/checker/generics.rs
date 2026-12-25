@@ -37,6 +37,8 @@ pub(super) type Arguments = IndexMap<Str, TypeArgument>;
 /// What the names of type parameters stand for in the body being checked.
 #[derive(Default)]
 pub(super) struct Env {
+    /// The file of the generic declaration.
+    pub file: usize,
     pub args: Arguments,
     /// Those that are numbers, as constants.
     pub scope: Scope,
@@ -110,12 +112,18 @@ impl<'a> Checker<'a> {
     /// The binding of a name that isn't the body's own: a constant, a link, or the
     /// number that a type parameter stands for.
     pub(super) fn outer_scope(&self) -> Scope {
-        let mut scope = self.globals.clone();
+        let mut scope = self.globals().clone();
         scope.extend(self.env.scope.iter().map(|(name, id)| (name.clone(), *id)));
         scope
     }
 
-    fn new_env(&mut self, args: Arguments, params: &[Generic], instance: Str) -> Rc<Env> {
+    fn new_env(
+        &mut self,
+        args: Arguments,
+        params: &[Generic],
+        instance: Str,
+        declaration: Span,
+    ) -> Rc<Env> {
         let mut scope = Scope::default();
         for g in params {
             let Some(TypeArgument::Number(n)) = args.get(&g.name) else {
@@ -135,6 +143,7 @@ impl<'a> Checker<'a> {
             scope.insert(g.name.clone(), id);
         }
         Rc::new(Env {
+            file: declaration.file as usize,
             args,
             scope,
             instance: Some(instance),
@@ -143,10 +152,12 @@ impl<'a> Checker<'a> {
 
     /// `check`, with the names of `env`, outside the body being checked.
     fn within<T>(&mut self, env: Rc<Env>, check: impl FnOnce(&mut Self) -> T) -> T {
+        let file = std::mem::replace(&mut self.file, env.file);
         let env = std::mem::replace(&mut self.env, env);
         let scopes = std::mem::take(&mut self.scopes);
         let hint = self.hint.take();
         let found = check(self);
+        self.file = file;
         self.env = env;
         self.scopes = scopes;
         self.hint = hint;
@@ -233,7 +244,7 @@ impl<'a> Checker<'a> {
             .env
             .scope
             .get(name)
-            .or_else(|| self.globals.get(name))?;
+            .or_else(|| self.globals().get(name))?;
         let is_constant = self.result.binding(*id).kind == BindingKind::Const;
         // One without a value has an error.
         is_constant.then(|| self.result.constants.get(id).cloned().ok_or(Unknown::Wrong))
@@ -269,6 +280,7 @@ impl<'a> Checker<'a> {
             names.zip(args.iter().cloned()).collect(),
             &s.generics,
             own.clone(),
+            item.span,
         );
         // First without fields: they may name it.
         let info = StructInfo {
@@ -383,7 +395,7 @@ impl<'a> Checker<'a> {
         if is_open {
             return None;
         }
-        let env = self.new_env(found.clone(), params, name.clone());
+        let env = self.new_env(found.clone(), params, name.clone(), t.span);
         Some(self.within(env, |checker| checker.resolve_type(t, true)))
     }
 
@@ -504,6 +516,12 @@ impl<'a> Checker<'a> {
             name,
             args: own_args,
         } = path;
+        if let Some((owner, _)) = owner
+            && self.is_not_imported(owner, callee.span)
+        {
+            self.check_all(args);
+            return Type::Error;
+        }
         let full = match owner {
             Some((owner, _)) => member_path(owner, name),
             None => name.clone(),
@@ -514,7 +532,7 @@ impl<'a> Checker<'a> {
             } else {
                 format!("unknown function '{full}'")
             };
-            self.error("S29", message, callee.span);
+            self.error_about(&full, "S29", message, callee.span);
             self.check_all(args);
             return Type::Error;
         };
@@ -639,7 +657,7 @@ impl<'a> Checker<'a> {
             }
         }
         let names = generics.iter().map(|g| g.name.clone());
-        let env = self.new_env(names.zip(args).collect(), generics, name.clone());
+        let env = self.new_env(names.zip(args).collect(), generics, name.clone(), item.span);
         let (made, nodes) = instance(self.program, item, (name.clone(), owner), self.nodes);
         self.nodes = nodes;
         let made = self.program.instances.push(made);

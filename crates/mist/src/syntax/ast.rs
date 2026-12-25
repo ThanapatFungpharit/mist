@@ -7,9 +7,11 @@
 use std::ops::Range;
 use std::sync::OnceLock;
 
+use indexmap::IndexSet;
+
 use super::tokens::{Str, Token};
 use crate::numbers::Number;
-use crate::source::Span;
+use crate::source::{Diagnostic, Span};
 
 /// Tells the nodes of one program apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -457,6 +459,8 @@ pub struct Part {
 pub struct Item {
     pub id: NodeId,
     pub span: Span,
+    /// Whether other files can use it (D28).
+    pub exported: bool,
     pub kind: ItemKind,
 }
 
@@ -470,6 +474,14 @@ pub enum ItemKind {
     Link(Link),
     Expose(Expose),
     Remote(Remote),
+    Import(Import),
+}
+
+/// `import shapes;` (GRAMMAR.md D28).
+#[derive(Debug)]
+pub struct Import {
+    pub module: Str,
+    pub span: Span,
 }
 
 #[derive(Debug)]
@@ -686,26 +698,65 @@ pub struct Program {
     pub attributes: Vec<Attribute>,
     /// How many ids its nodes have: they are below this.
     pub nodes: u32,
-    /// The tokens it was parsed from, for the instances of generic functions.
+    /// The declarations of the other files, in the order of [`Self::files`].
+    pub modules: Vec<Item>,
+    /// What the names in each file stand for, the program's own first.
+    pub files: Vec<Names>,
+    /// Modules that couldn't be read, or don't parse: nothing is known of what
+    /// they declare.
+    pub missing: Vec<Str>,
+    /// Each use of a name of another file.
+    pub foreign: Vec<(Str, Span)>,
+    /// What is wrong with the files as such.
+    pub problems: Vec<Diagnostic>,
+    /// The tokens of every file, for the instances of generic functions.
     pub tokens: Vec<Token>,
     /// What the checker makes of generic functions (SEMANTICS.md S29).
     pub instances: Instances,
 }
 
+/// What the names in a file stand for (GRAMMAR.md D28): a module's declarations
+/// are called `shapes::area` in the whole program, which its own file leaves out.
+#[derive(Clone, Debug, Default)]
+pub struct Names {
+    /// The module that the file is, empty for the program's own.
+    pub module: Str,
+    pub types: IndexSet<Str>,
+    pub functions: IndexSet<Str>,
+    /// Those it imports.
+    pub imports: IndexSet<Str>,
+}
+
+impl Names {
+    /// The name that something the file declares has in the whole program.
+    pub fn full(&self, name: &Str) -> Str {
+        if self.module.is_empty() {
+            name.clone()
+        } else {
+            member_path(&self.module, name)
+        }
+    }
+}
+
 impl Program {
-    /// Every declaration, those in an `impl` block after it.
+    /// Every declaration, those in an `impl` block after it, and those of modules
+    /// last.
     pub fn items(&self) -> impl Iterator<Item = &Item> {
-        let items = self.body.iter().filter_map(|node| match node {
+        self.own_items().chain(with_functions(self.modules.iter()))
+    }
+
+    /// The declarations in the program's own file.
+    pub fn own_items(&self) -> impl Iterator<Item = &Item> {
+        with_functions(self.body.iter().filter_map(|node| match node {
             TopLevel::Item(item) => Some(item),
             TopLevel::Stmt(_) => None,
-        });
-        items.flat_map(|item| {
-            let inner = match &item.kind {
-                ItemKind::Impl(block) => &block.functions[..],
-                _ => &[],
-            };
-            std::iter::once(item).chain(inner)
-        })
+        }))
+    }
+
+    /// Whether `name` is one of a module that couldn't be read.
+    pub fn is_missing(&self, name: &str) -> bool {
+        name.split_once("::")
+            .is_some_and(|(module, _)| self.missing.iter().any(|m| **m == *module))
     }
 
     /// The functions that run: those declared, but for generic ones, whose
@@ -724,4 +775,15 @@ impl Program {
             TopLevel::Item(_) => None,
         })
     }
+}
+
+/// `items`, each `impl` block followed by its functions.
+fn with_functions<'a>(items: impl Iterator<Item = &'a Item>) -> impl Iterator<Item = &'a Item> {
+    items.flat_map(|item| {
+        let inner = match &item.kind {
+            ItemKind::Impl(block) => &block.functions[..],
+            _ => &[],
+        };
+        std::iter::once(item).chain(inner)
+    })
 }

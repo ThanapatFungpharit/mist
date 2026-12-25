@@ -8,18 +8,20 @@
 //! recursive path through the grammar opens a level with `nested`. An error
 //! ends the parse, so only success needs to restore what a level changed.
 
+use indexmap::IndexMap;
+
 use super::ast::{
     AssignOp, Attribute, AttributeArg, BinaryOp, Bind, Block, Const, Enum, Expose, Expr, ExprKind,
-    FieldInit, For, Function, Generic, Generics, If, Impl, Instances, Item, ItemKind, Label, Let,
-    Link, LoopIndex, MatchArm, NodeId, Param, Part, Parts, Path, Pattern, PatternKind, Program,
-    Remote, SELF, Stmt, StmtKind, Struct, StructField, TopLevel, TypeArg, TypeExpr, TypeKind,
-    UnaryOp, Variant, member_path,
+    FieldInit, For, Function, Generic, Generics, If, Impl, Import, Instances, Item, ItemKind,
+    Label, Let, Link, LoopIndex, MatchArm, Names, NodeId, Param, Part, Parts, Path, Pattern,
+    PatternKind, Program, Remote, SELF, Stmt, StmtKind, Struct, StructField, TopLevel, TypeArg,
+    TypeExpr, TypeKind, UnaryOp, Variant, member_path,
 };
-use super::lexer::tokenize;
+use super::lexer::{tokenize, tokenize_file};
 use super::tokens::TokenKind as K;
 use super::tokens::{Str, Token, TokenKind, TokenValue};
 use crate::numbers::Number;
-use crate::source::{Diagnostic, Rule, Span};
+use crate::source::{Diagnostic, Rule, Sources, Span};
 
 /// The deepest that expressions, blocks and types may nest (GRAMMAR.md D16).
 pub const MAX_EXPRESSION_DEPTH: usize = 128;
@@ -101,6 +103,7 @@ fn item_rule(kind: TokenKind) -> Rule {
         K::Remote => "W7",
         K::Const => "D19",
         K::Impl => "D24",
+        K::Import => "D28",
         K::Struct | K::Enum => "GRAMMAR.md §4.2",
         K::Inline | K::Func => "GRAMMAR.md §4.1",
         _ => "GRAMMAR.md §4",
@@ -125,16 +128,140 @@ fn starts_item(kind: TokenKind) -> bool {
             | K::Export
             | K::Expose
             | K::Remote
+            | K::Import
     )
 }
 
-/// Parse a Mist program.
+/// Parse a Mist program of one file.
 pub fn parse(source: &str) -> Parsed<Program> {
-    let tokens = tokenize(source)?;
-    let program = Parser::new(tokens.clone()).program();
+    parse_files(&mut Sources::new(source))
+}
+
+/// Parse a Mist program and the modules that it imports (GRAMMAR.md D28). Only a
+/// syntax error in its own file is an `Err`; what is wrong with a module is in
+/// [`Program::problems`].
+pub fn parse_files(sources: &mut Sources) -> Parsed<Program> {
+    let tokens = tokenize(sources.main())?;
+    let mut program = parse_file(tokens, Names::default(), 0, 0)?;
+    // The modules found so far, and where each is imported first.
+    let mut found: IndexMap<Str, Span> = IndexMap::new();
+    let mut next = imports(&program);
+    while !next.is_empty() {
+        for (module, span) in std::mem::take(&mut next) {
+            if found.contains_key(&module) {
+                continue;
+            }
+            found.insert(module.clone(), span);
+            let file = u32::try_from(sources.files().len()).expect("few files");
+            let parsed = match sources.load(&module) {
+                Ok(text) => tokenize_file(text, file).and_then(|tokens| {
+                    let names = Names {
+                        module: module.clone(),
+                        ..Names::default()
+                    };
+                    parse_file(tokens, names, program.nodes, program.tokens.len())
+                }),
+                Err(message) => Err(Diagnostic::new("D28", message, span)),
+            };
+            match parsed {
+                Ok(parsed) => {
+                    next.extend(imports(&parsed));
+                    program.add(parsed);
+                }
+                Err(e) => {
+                    let names = Names {
+                        module: module.clone(),
+                        ..Names::default()
+                    };
+                    program.missing.push(module);
+                    program.problems.push(e);
+                    // So that files are numbered as `sources` does.
+                    program.files.resize(sources.files().len(), names);
+                }
+            }
+        }
+    }
+    Ok(program)
+}
+
+fn imports(program: &Program) -> Vec<(Str, Span)> {
+    let imports = program.own_items().filter_map(|item| match &item.kind {
+        ItemKind::Import(i) => Some((i.module.clone(), i.span)),
+        _ => None,
+    });
+    imports.collect()
+}
+
+fn parse_file(tokens: Vec<Token>, names: Names, nodes: u32, base: usize) -> Parsed<Program> {
+    let mut parser = Parser::new(tokens.clone());
+    parser.names = declared(&tokens, names);
+    parser.nodes = nodes;
+    parser.base = base;
+    let program = parser.program();
     let mut program = program.map_err(|e| e.within("GRAMMAR.md §3"))?;
     program.tokens = tokens;
     Ok(program)
+}
+
+/// `names`, with those that a file declares and imports: outside all braces.
+fn declared(tokens: &[Token], mut names: Names) -> Names {
+    let mut depth = 0usize;
+    for (n, token) in tokens.iter().enumerate() {
+        let set = match token.kind {
+            K::LBrace => {
+                depth += 1;
+                continue;
+            }
+            K::RBrace => {
+                depth = depth.saturating_sub(1);
+                continue;
+            }
+            K::Struct | K::Enum => &mut names.types,
+            K::Func => &mut names.functions,
+            K::Import => &mut names.imports,
+            _ => continue,
+        };
+        if depth == 0
+            && let Some(name) = tokens.get(n + 1).filter(|t| t.kind == K::Ident)
+        {
+            set.insert(name.text.clone());
+        }
+    }
+    names
+}
+
+impl Program {
+    /// Takes the declarations of a module's file.
+    fn add(&mut self, module: Program) {
+        for node in module.body {
+            let (span, what) = match node {
+                TopLevel::Stmt(stmt) => (stmt.span, "statements"),
+                TopLevel::Item(item) => match item.kind {
+                    ItemKind::Link(_) => (item.span, "links"),
+                    ItemKind::Expose(_) => (item.span, "exposed variables"),
+                    ItemKind::Remote(_) => (item.span, "remote processors"),
+                    _ => {
+                        self.modules.push(item);
+                        continue;
+                    }
+                },
+            };
+            let message = format!(
+                "a module only declares functions, types and constants: {what} go in the program \
+                 that imports it"
+            );
+            self.problems.push(Diagnostic::new("D28", message, span));
+        }
+        if let Some(attribute) = module.attributes.first() {
+            let message = "a module has no attributes: they are about the program that imports it";
+            let problem = Diagnostic::new("D28", message, attribute.span);
+            self.problems.push(problem);
+        }
+        self.files.extend(module.files);
+        self.foreign.extend(module.foreign);
+        self.tokens.extend(module.tokens);
+        self.nodes = module.nodes;
+    }
 }
 
 /// `item`, a generic function of `program`, parsed again as an instance of its own
@@ -152,9 +279,11 @@ pub fn instance(
     let mut tokens = program.tokens[generic.generics.tokens.clone()].to_vec();
     tokens.push(program.tokens.last().expect("the end of the file").clone());
     let mut parser = Parser::new(tokens);
+    parser.names = program.files[item.span.file as usize].clone();
     parser.nodes = nodes;
     let id = parser.id();
     let outer = &generic.generics.params[..generic.generics.outer];
+    parser.open = outer.iter().map(|g| g.name.clone()).collect();
     let owner_name = generic.owner.as_ref().map(|name| (name, outer));
     let parsed = parser.function(generic.public, generic.inline, owner_name);
     let mut function = parsed.expect("a function that was parsed before");
@@ -164,6 +293,7 @@ pub fn instance(
     let instance = Item {
         id,
         span: item.span,
+        exported: item.exported,
         kind: ItemKind::Function(function),
     };
     (instance, parser.nodes)
@@ -193,6 +323,14 @@ struct Parser {
     nodes: u32,
     /// The label just read, for the loop that starts at the current token.
     label: Option<Label>,
+    /// What the names in this file stand for (GRAMMAR.md D28).
+    names: Names,
+    /// The type parameters in scope: they hide the file's types.
+    open: Vec<Str>,
+    /// Each use of a name of another file.
+    foreign: Vec<(Str, Span)>,
+    /// How many tokens come before this file's in the program's.
+    base: usize,
 }
 
 /// An operator waiting for its right operand: its level, the operator, or
@@ -214,6 +352,10 @@ impl Parser {
             depth: 0,
             nodes: 0,
             label: None,
+            names: Names::default(),
+            open: Vec::new(),
+            foreign: Vec::new(),
+            base: 0,
         }
     }
 
@@ -341,6 +483,44 @@ impl Parser {
         self.ident(context).map(|t| t.text)
     }
 
+    // Names of other files (D28).
+
+    /// `shapes::area`, if `first` is an imported module and a `::` follows.
+    fn foreign(&mut self, first: &Token) -> Parsed<Option<Str>> {
+        if !self.names.imports.contains(&first.text) || !self.eat(K::ColonColon) {
+            return Ok(None);
+        }
+        let name = self.name("for something that the module declares");
+        let full = member_path(&first.text, &name.map_err(|e| e.about("D28"))?);
+        self.foreign.push((full.clone(), self.span(first.span)));
+        Ok(Some(full))
+    }
+
+    /// The type that `name` is in this file, by its name in the program.
+    fn own_type(&self, name: &Str) -> Str {
+        if self.names.types.contains(name) && !self.open.contains(name) {
+            self.names.full(name)
+        } else {
+            name.clone()
+        }
+    }
+
+    /// The name that `first` starts, which the parser just took.
+    fn type_name(&mut self, first: &Token) -> Parsed<Str> {
+        let foreign = self.foreign(first)?;
+        if foreign.is_none() && self.at(K::ColonColon) {
+            return Err(self.not_imported(first));
+        }
+        Ok(foreign.unwrap_or_else(|| self.own_type(&first.text)))
+    }
+
+    /// `units::Point` where `units` can only be a module.
+    fn not_imported(&self, first: &Token) -> Diagnostic {
+        let name = &first.text;
+        let message = format!("module '{name}' isn't imported here: write 'import {name};'");
+        Diagnostic::new("D28", message, first.span)
+    }
+
     /// An error at the current token. The innermost construct being parsed
     /// gives its rule ([`Diagnostic::within`]).
     fn error(&self, message: impl Into<String>) -> Diagnostic {
@@ -402,6 +582,11 @@ impl Parser {
             body,
             attributes,
             nodes: self.nodes,
+            modules: Vec::new(),
+            files: vec![std::mem::take(&mut self.names)],
+            missing: Vec::new(),
+            foreign: std::mem::take(&mut self.foreign),
+            problems: Vec::new(),
             tokens: Vec::new(),
             instances: Instances::default(),
         })
@@ -445,10 +630,33 @@ impl Parser {
     fn item(&mut self) -> Parsed<Item> {
         let id = self.id();
         let start = self.tok().span;
+        let exported = self.eat(K::Export);
+        self.open.clear();
+        let is_alone = !matches!(
+            self.tok().kind,
+            K::Public | K::Inline | K::Func | K::Struct | K::Enum | K::Const
+        );
+        if exported && is_alone {
+            let found = self.tok();
+            let message = if matches!(found.kind, K::Expose | K::Ident) {
+                "'export' lets other files use a declaration; a variable that other processors \
+                 read and write is declared with 'expose', as in 'expose job: number;'"
+                    .to_owned()
+            } else if found.kind == K::Impl {
+                "the functions of an exported type are exported with it: write 'impl' alone"
+                    .to_owned()
+            } else {
+                format!(
+                    "expected 'func', 'struct', 'enum' or 'const' after 'export', found {found}"
+                )
+            };
+            return Err(self.error(message).about("D20"));
+        }
         let kind = self.item_kind()?;
         Ok(Item {
             id,
             span: self.span(start),
+            exported,
             kind,
         })
     }
@@ -461,11 +669,13 @@ impl Parser {
             self.expect(K::Semicolon, "after the link")?;
             return Ok(ItemKind::Link(Link { name, block }));
         }
-        if self.at(K::Export) {
-            let message = "'export' is kept for modules, which Mist doesn't have yet; a variable \
-                           that other processors read and write is declared with 'expose', as in \
-                           'expose job: number;'";
-            return Err(self.error(message).about("D20"));
+        if self.eat(K::Import) {
+            let name = self.ident("for the module to import")?;
+            self.expect(K::Semicolon, "after the import")?;
+            return Ok(ItemKind::Import(Import {
+                module: name.text,
+                span: name.span,
+            }));
         }
         if self.eat(K::Expose) {
             let name = self.name("for the exposed variable's name")?;
@@ -526,6 +736,7 @@ impl Parser {
     /// `impl Position { func …  func … }` (D24).
     fn implementation(&mut self) -> Parsed<Impl> {
         let name = self.ident("for the type whose functions these are")?;
+        let full = self.own_type(&name.text);
         let generics = self.generics(false)?;
         self.expect(K::LBrace, "to open the 'impl' block")?;
         let mut functions = Vec::new();
@@ -541,15 +752,17 @@ impl Parser {
                 );
                 return Err(self.error(message));
             }
-            let function = self.function(public, inline, Some((&name.text, &generics)))?;
+            self.open.truncate(generics.len());
+            let function = self.function(public, inline, Some((&full, &generics)))?;
             functions.push(Item {
                 id,
                 span: self.span(start),
+                exported: false,
                 kind: ItemKind::Function(function),
             });
         }
         Ok(Impl {
-            name: name.text,
+            name: full,
             name_span: name.span,
             generics,
             functions,
@@ -622,7 +835,10 @@ impl Parser {
         let start = self.pos;
         self.expect(K::Func, "")?;
         let name = self.name("for the function name")?;
-        let name = owner.map_or(name.clone(), |(owner, _)| member_path(owner, &name));
+        let name = match owner {
+            Some((owner, _)) => member_path(owner, &name),
+            None => self.names.full(&name),
+        };
         let outer = owner.map_or(&[][..], |(_, generics)| generics);
         let mut generics = outer.to_vec();
         generics.extend(self.generics(true)?);
@@ -645,7 +861,7 @@ impl Parser {
             generics: Generics {
                 params: generics,
                 outer: outer.len(),
-                tokens: start..self.pos,
+                tokens: self.base + start..self.base + self.pos,
             },
             params,
             return_type,
@@ -669,6 +885,7 @@ impl Parser {
             }
             let is_const = p.eat(K::Const);
             let name = p.ident("for a type parameter")?;
+            p.open.push(name.text.clone());
             Ok(Generic {
                 id: p.id(),
                 name: name.text,
@@ -716,6 +933,7 @@ impl Parser {
     fn structure(&mut self, public: bool) -> Parsed<Struct> {
         self.expect(K::Struct, "")?;
         let name = self.name("for the struct name")?;
+        let name = self.names.full(&name);
         let generics = self.generics(true)?;
         self.expect(K::LBrace, "to open the struct body")?;
         let fields = self.comma_list(K::RBrace, Self::struct_field)?;
@@ -744,6 +962,7 @@ impl Parser {
     fn enumeration(&mut self, public: bool) -> Parsed<Enum> {
         self.expect(K::Enum, "")?;
         let name = self.name("for the enum name")?;
+        let name = self.names.full(&name);
         if self.at(K::Lt) {
             let message = "an enum has no type parameters: its variants hold no values";
             return Err(self.error(message).about("D27"));
@@ -828,7 +1047,8 @@ impl Parser {
                 TypeKind::Tuple(parts)
             }
         } else {
-            let name = self.name("for a type")?;
+            let name = self.ident("for a type")?;
+            let name = self.type_name(&name)?;
             let args = if self.at(K::Lt) {
                 self.type_args()?
             } else {
@@ -1350,9 +1570,16 @@ impl Parser {
 
     fn path_or_struct(&mut self) -> Parsed<Expr> {
         let first = self.advance();
-        let name = first.text;
+        let name = self.path_name(&first)?;
         let kind = if self.eat(K::ColonColon) {
-            self.path(name)?
+            let is_own = first.text == name;
+            let path = self.path(name)?;
+            // `units::Point::new(…)` or `units::Point { … }`.
+            let is_longer = self.at(K::ColonColon) || self.at(K::LBrace) && !self.no_struct;
+            if is_own && is_longer && matches!(path, ExprKind::Variant { .. }) {
+                return Err(self.not_imported(&first));
+            }
+            path
         } else if self.at(K::LBrace) && !self.no_struct {
             self.advance();
             let fields = self
@@ -1368,6 +1595,27 @@ impl Parser {
         };
         let span = self.span(first.span);
         Ok(self.node(span, kind))
+    }
+
+    /// The name that `first` starts, by what follows: a type before `::` or `{`, a
+    /// function before a call.
+    fn path_name(&mut self, first: &Token) -> Parsed<Str> {
+        if let Some(full) = self.foreign(first)? {
+            return Ok(full);
+        }
+        let name = &first.text;
+        let has_args = self.at(K::ColonColon)
+            && (self.tokens.get(self.pos + 1)).is_some_and(|t| t.kind == K::Lt);
+        let is_call = has_args || self.at(K::LParen);
+        let is_type = self.at(K::ColonColon) || self.at(K::LBrace) && !self.no_struct;
+        let own = self.own_type(name);
+        Ok(if is_type && own != *name {
+            own
+        } else if is_call && self.names.functions.contains(name) {
+            self.names.full(name)
+        } else {
+            name.clone()
+        })
     }
 
     /// What follows `name::`: a variant, a function of a type, or type arguments
@@ -1632,13 +1880,15 @@ impl Parser {
             return self.range_pattern(None);
         }
         let value = if self.at(K::Ident) {
-            let name = self.advance().text;
+            let first = self.advance();
+            let foreign = self.foreign(&first)?;
             if self.eat(K::ColonColon) {
                 return Ok(PatternKind::Variant {
-                    enumeration: name,
+                    enumeration: foreign.unwrap_or_else(|| self.own_type(&first.text)),
                     variant: self.name("after '::'")?,
                 });
             }
+            let name = foreign.unwrap_or(first.text);
             self.node(start, ExprKind::Name(name))
         } else {
             self.pattern_value()?

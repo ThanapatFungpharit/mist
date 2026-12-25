@@ -20,6 +20,10 @@ error: the parser stops at the first. The code of each is the rule it is about,
 such as `S17`, with a link to the docs. Errors that only compiling finds, such as
 a program that doesn't fit in 1,000 lines, are not reported.
 
+A module (GRAMMAR.md D28) is read from the editor if it is open there, or else from
+the disk. The first error in one is reported at its import, with the file and the
+place. When a file changes, the open ones that import it are checked again.
+
 ## L3. Positions
 
 The compiler counts code points. The protocol's characters are converted from
@@ -32,6 +36,9 @@ use what the checker resolved: variables, functions, methods, structs, fields, e
 variants, constants, links and exposed and remote variables. When the text doesn't parse,
 they answer nothing rather than from an older version.
 
+Going to a definition in a module opens its file. References are those in the
+file itself.
+
 A generic function or struct is one name, whatever it is used with (SEMANTICS.md
 S29), and is shown as it is declared. What stands in its body has the types of
 its first instance, and none if nothing calls it.
@@ -42,7 +49,7 @@ Text being written seldom parses. The word at the cursor is replaced by a
 placeholder, and `;`, `then {}`, `do {}` or the closing brackets are added
 until it does, dropping what follows the cursor if need be. The checker then
 gives the type before a `.` and the names in scope. `@` lists the constants and
-properties, `::` the variants of an enum and the functions of a type. A method is
+properties, `::` the variants of an enum, the functions of a type and what a module exports. A method is
 offered after the `.` of a value, and nowhere else.
 
 The likeliest come first: names of the program before functions, types and
@@ -55,7 +62,7 @@ takes snippets.
 A rename is applied to a copy of the text and checked. It is refused if the
 errors change or a name would then stand for something else. Exposed and remote
 variables can't be renamed, as other processors read them by name
-(MINDUSTRY.md W6, W7). Built-in names and `self` can't either. In `P { x }`, `x` is a field
+(MINDUSTRY.md W6, W7), and neither can what is exported (GRAMMAR.md D28). Built-in names and `self` can't either. In `P { x }`, `x` is a field
 and a variable (GRAMMAR.md D21): renaming one of them writes `P { x: new }` or
 `P { new: x }`.
 

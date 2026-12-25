@@ -51,7 +51,11 @@ impl Document {
                         Some(Func) => None,
                         Some(Dot) => self.method_signature(&tokens[i - 1], commas),
                         Some(ColonColon) if i > 2 => {
-                            let path = member_path(&tokens[i - 3].text, &tokens[i - 1].text);
+                            let mut owner = tokens[i - 3].text.clone();
+                            if i > 4 && tokens[i - 4].kind == ColonColon {
+                                owner = member_path(&tokens[i - 5].text, &owner);
+                            }
+                            let path = member_path(&owner, &tokens[i - 1].text);
                             self.function_signature(&tokens[i - 1], &path, commas)
                         }
                         _ => self.function_signature(&tokens[i - 1], &tokens[i - 1].text, commas),
