@@ -9,6 +9,7 @@ mod declare;
 mod emit;
 mod facts;
 pub mod line;
+pub mod operations;
 mod post;
 mod report;
 

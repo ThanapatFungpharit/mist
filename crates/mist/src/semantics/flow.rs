@@ -94,7 +94,7 @@ impl Flow<'_> {
         self.analysis.named_binding(name).filter(|&b| {
             !matches!(
                 self.analysis.binding(b).kind,
-                BindingKind::Link | BindingKind::Remote | BindingKind::Export
+                BindingKind::Link | BindingKind::Remote | BindingKind::Export | BindingKind::Const
             )
         })
     }

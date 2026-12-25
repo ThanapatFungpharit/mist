@@ -36,7 +36,7 @@ cargo install --path crates/mist-cli                    # install `mist`
 6. `storage`: where each array lives: variables, keyed, memory, packed, tables (STORAGE.md)
 7. `codegen`: `emit` to MLOG, `post` MLOG-level passes (CODEGEN.md). `mist_vm::emulator` runs MLOG
 
-`analysis` holds what only reads the IR (dominators, loops, ranges, frequencies, liveness), and `mlog` the operands, the operations' MLOG and the game's arithmetic. Each module uses only those before it: `source`, `numbers`, `syntax`, `semantics`, `mlog`, `ir`, `analysis`, `opt`, `storage` and `calls`, `codegen`, `driver`. Keep it free of cycles.
+`analysis` holds what only reads the IR (dominators, loops, ranges, frequencies, liveness), and `mlog` MLOG's values, text and arithmetic. Each module uses only those before it: `source`, `numbers`, `syntax`, `mlog`, `semantics`, `ir`, `analysis`, `opt`, `storage` and `calls`, `codegen`, `driver`. Keep it free of cycles.
 
 The compiler tries several speed levels and keeps the fastest program that fits the 1,000-instruction limit.
 

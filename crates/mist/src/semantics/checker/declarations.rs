@@ -6,6 +6,7 @@ use indexmap::{IndexMap, IndexSet};
 use rustc_hash::FxHashSet;
 
 use super::{Checker, a};
+use crate::numbers::Number;
 use crate::processors::Allocation;
 use crate::semantics::analysis::{
     BUILTIN_FUNCTIONS, Binding, BindingKind, EnumInfo, FunctionSig, StructInfo,
@@ -14,15 +15,18 @@ use crate::semantics::catalog::{
     BUILTIN_ENUMS, BUILTIN_STRUCTS, CONSTANTS, function, is_builtin_enum, is_builtin_struct,
     renamed,
 };
+use crate::semantics::constants::Constant;
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
-    Attribute, Function, Item, ItemKind, NodeId, StructField, TypeArg, TypeExpr, TypeKind,
+    Attribute, Function, Item, ItemKind, NodeId, Struct, StructField, TypeArg, TypeExpr, TypeKind,
 };
 use crate::syntax::tokens::Str;
 
 /// The most processors of one kind `#[parallel(…)]` takes.
 const MAX_PROCESSORS: i128 = 32;
+
+const ARRAY_ARGUMENTS: &str = "'Array' takes an element type and a length: Array<T, N>";
 
 impl<'a> Checker<'a> {
     // Attributes (GRAMMAR.md D17).
@@ -55,7 +59,7 @@ impl<'a> Checker<'a> {
                 format!("'parallel' takes 'micro', 'logic' and 'hyper', not '{name}'")
             } else if counts.contains_key(name) {
                 format!("'{name}' is given twice")
-            } else if let crate::numbers::Number::Int(n @ 0..=MAX_PROCESSORS) = arg.value {
+            } else if let Number::Int(n @ 0..=MAX_PROCESSORS) = arg.value {
                 counts.insert(name, n as u32);
                 continue;
             } else {
@@ -105,7 +109,10 @@ impl<'a> Checker<'a> {
             );
         }
         self.collect_links();
-        self.collect_types();
+        // Constants need the enums, and the fields of structs the constants.
+        let structs = self.collect_types();
+        self.collect_constants();
+        self.collect_fields(structs);
         self.check_struct_cycles();
         self.collect_shared();
         for item in self.program.items() {
@@ -137,7 +144,7 @@ impl<'a> Checker<'a> {
     }
 
     /// A name that every function sees.
-    fn global(&mut self, item: &Item, name: &Str, ty: Type, kind: BindingKind) {
+    pub(super) fn global(&mut self, item: &Item, name: &Str, ty: Type, kind: BindingKind) {
         let id = self.bind(Binding {
             name: name.clone(),
             ty,
@@ -150,7 +157,8 @@ impl<'a> Checker<'a> {
         self.globals.insert(name.clone(), id);
     }
 
-    fn collect_types(&mut self) {
+    /// Enters the names of types, and gives the structs.
+    fn collect_types(&mut self) -> Vec<&'a Struct> {
         // Every name first: a type may name one declared after it.
         let mut structs = Vec::new();
         let mut declared: FxHashSet<&str> = FxHashSet::default();
@@ -190,6 +198,10 @@ impl<'a> Checker<'a> {
             };
             self.error(format!("'{name}' {problem}"), item.span);
         }
+        structs
+    }
+
+    fn collect_fields(&mut self, structs: Vec<&Struct>) {
         for s in structs {
             let mut fields: IndexMap<Str, Type> = IndexMap::new();
             for f in &s.fields {
@@ -362,14 +374,28 @@ impl<'a> Checker<'a> {
                 };
             }
             TypeKind::Named { name, args } if &**name == "Array" => match &args[..] {
-                [TypeArg::Type(_), TypeArg::Size(..=0)] => {
-                    "an array length must be at least 1".to_owned()
-                }
-                [TypeArg::Type(element), TypeArg::Size(size)] => {
+                [TypeArg::Type(element), size] => {
                     let element = self.resolve_type(element, false);
-                    return Type::Array(Arc::new(element), array_size(*size));
+                    let size = match size {
+                        TypeArg::Size(n) => {
+                            self.length(Ok(Constant::Number(Number::Int(*n))), t.span)
+                        }
+                        TypeArg::Type(named) => match &named.kind {
+                            TypeKind::Named { name, args } if args.is_empty() => {
+                                self.length_named(name, named.span)
+                            }
+                            _ => {
+                                self.error(ARRAY_ARGUMENTS, t.span);
+                                None
+                            }
+                        },
+                    };
+                    return match size {
+                        Some(size) => Type::Array(Arc::new(element), size),
+                        None => Type::Error,
+                    };
                 }
-                _ => "'Array' takes an element type and a length: Array<T, N>".to_owned(),
+                _ => ARRAY_ARGUMENTS.to_owned(),
             },
             TypeKind::Named { name, args } if !args.is_empty() => {
                 format!("'{name}' does not take type arguments")
@@ -494,9 +520,4 @@ fn contained(t: &Type) -> Option<&Str> {
         Type::Array(element, _) => contained(element),
         _ => None,
     }
-}
-
-/// A length as written. One too large to count fits nowhere anyway.
-pub(super) fn array_size(written: i128) -> u64 {
-    written.clamp(0, i128::from(u64::MAX)) as u64
 }

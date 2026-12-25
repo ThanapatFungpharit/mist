@@ -4,6 +4,8 @@ use rustc_hash::FxHashSet;
 
 use super::{Checker, a};
 use crate::numbers::Number;
+use crate::semantics::analysis::BindingKind;
+use crate::semantics::constants::Constant;
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{Expr, ExprKind, MatchArm, Pattern, PatternKind};
@@ -16,10 +18,20 @@ enum Key {
     Number(Number),
     Bool(bool),
     Str(Str),
-    /// A constant and its type, which for an unknown one is an error.
-    Constant(Type, Str),
-    Null,
+    Content(Str),
     Variant(Str),
+}
+
+impl Key {
+    fn of(value: Constant) -> Key {
+        match value {
+            Constant::Number(n) => Key::Number(n),
+            Constant::Bool(b) => Key::Bool(b),
+            Constant::Str(text) => Key::Str(text),
+            Constant::Content(name) => Key::Content(name),
+            Constant::Variant { variant, .. } => Key::Variant(variant),
+        }
+    }
 }
 
 impl<'a> Checker<'a> {
@@ -88,15 +100,21 @@ impl<'a> Checker<'a> {
         let (t, key) = match &pattern.kind {
             PatternKind::Wildcard => return Some(Key::Wildcard),
             PatternKind::Literal(value) => {
+                if let ExprKind::Name(name) = &value.kind {
+                    let constant = |id| self.result.binding(id).kind == BindingKind::Const;
+                    if !self.lookup(name).is_some_and(constant) {
+                        self.error(
+                            format!(
+                                "'{name}' is not a pattern: use a literal, a constant, an enum \
+                                 variant such as '{name}::Variant', or '_'"
+                            ),
+                            pattern.span,
+                        );
+                        return None;
+                    }
+                }
                 let t = self.expr(value);
-                let key = match &value.kind {
-                    ExprKind::Number(n) => Key::Number(*n),
-                    ExprKind::Bool(b) => Key::Bool(*b),
-                    ExprKind::Str(s) => Key::Str(s.clone()),
-                    ExprKind::Constant(name) => Key::Constant(t.clone(), name.clone()),
-                    _ => Key::Null,
-                };
-                (t, key)
+                (t, Key::of(self.known(value).ok()?))
             }
             PatternKind::Variant {
                 enumeration,

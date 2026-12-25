@@ -146,6 +146,16 @@ impl OpKind {
         Cmp::ALL.iter().copied().find(|c| c.op() == self)
     }
 
+    /// Whether Java's doubles and Rust's give the same result, so that it can
+    /// be computed while compiling (SEMANTICS.md S18).
+    pub fn is_exact(self) -> bool {
+        use OpKind::*;
+        !matches!(
+            self,
+            Angle | Len | Sin | Cos | Tan | Asin | Acos | Atan | Log | Log10
+        )
+    }
+
     /// Whether it reads one operand.
     pub fn is_unary(self) -> bool {
         use OpKind::*;

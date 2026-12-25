@@ -6,7 +6,9 @@ use mist::semantics::catalog::{
 };
 use mist::semantics::{Analysis, Binding, BindingKind, Resolved, Type};
 use mist::source::Span;
-use mist::syntax::ast::{Expr, ExprKind, Item, ItemKind, NodeId, PatternKind, Program, TypeKind};
+use mist::syntax::ast::{
+    Expr, ExprKind, Item, ItemKind, NodeId, PatternKind, Program, TypeArg, TypeKind,
+};
 use mist::syntax::tokens::{Str, TokenKind};
 use mist::syntax::walk::{Node, walk};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -76,6 +78,7 @@ impl Index {
             analysis,
             index: Index::default(),
             methods: FxHashSet::default(),
+            lengths: FxHashSet::default(),
         };
         for node in walk(Node::Program(program)) {
             builder.node(node);
@@ -110,6 +113,8 @@ struct Builder<'a> {
     index: Index,
     /// The field accesses that are callees of method calls.
     methods: FxHashSet<NodeId>,
+    /// Where a constant's name is the length in an array's type.
+    lengths: FxHashSet<Span>,
 }
 
 impl<'a> Builder<'a> {
@@ -170,8 +175,15 @@ impl<'a> Builder<'a> {
                 }
             }
             Node::Type(t) => {
-                if let TypeKind::Named { name, .. } = &t.kind {
-                    self.type_name(t.span, name);
+                if let TypeKind::Named { name, args } = &t.kind {
+                    if let ("Array", [_, TypeArg::Type(length)]) = (&**name, &args[..]) {
+                        self.lengths.insert(length.span);
+                    }
+                    if self.lengths.contains(&t.span) {
+                        self.length(t.span, name);
+                    } else {
+                        self.type_name(t.span, name);
+                    }
                 }
             }
             _ => {}
@@ -216,6 +228,7 @@ impl<'a> Builder<'a> {
 
     fn item(&mut self, item: &'a Item) {
         let analysis = self.analysis;
+        let document = self.document;
         let declares = |node: Option<NodeId>| node == Some(item.id);
         let mut global = |name: &Str, readonly: bool, detail: String| {
             // Entered here, as one that clashes with another has no binding.
@@ -228,6 +241,12 @@ impl<'a> Builder<'a> {
         };
         match &item.kind {
             ItemKind::Link(l) => global(&l.name, true, format!("link {} = {};", l.name, l.block)),
+            ItemKind::Const(c) => {
+                let binding = analysis.bindings.iter().find(|b| b.node == item.id);
+                let ty = binding.map_or(&Type::Error, |b| &b.ty);
+                let value = document.text(c.value.span.start, c.value.span.end);
+                global(&c.name, true, format!("const {}: {ty} = {value}", c.name));
+            }
             ItemKind::Export(e) => {
                 let ty = analysis.exports.get(&e.name).unwrap_or(&Type::Building);
                 global(&e.name, false, format!("export {}: {ty};", e.name));
@@ -284,6 +303,16 @@ impl<'a> Builder<'a> {
                     );
                 }
             }
+        }
+    }
+
+    /// The constant that is an array's length (SEMANTICS.md S21).
+    fn length(&mut self, span: Span, name: &Str) {
+        let mut bindings = self.analysis.bindings.iter();
+        let constant = bindings.find(|b| b.kind == BindingKind::Const && b.name == *name);
+        if let Some(b) = constant {
+            let key = self.value(b);
+            self.add(Some(span), key);
         }
     }
 

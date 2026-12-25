@@ -1,5 +1,6 @@
 //! Places: what an assignment writes and a borrow lends.
 
+use super::expressions::constant_operand;
 use super::leaves::Path;
 use super::ssa::VarId;
 use super::{Lowerer, Slot};
@@ -132,6 +133,14 @@ impl Lowerer<'_> {
                             processor: None,
                             name: Name::new(&*binding.name),
                         }),
+                    }];
+                }
+                if binding.kind == BindingKind::Const {
+                    let value = &self.analysis.constants[&binding.name];
+                    return vec![PlaceLeaf {
+                        path: Path::default(),
+                        ty: Scalar::of(&binding.ty).expect("a scalar"),
+                        at: Location::Value(constant_operand(value)),
                     }];
                 }
                 let leaves = self.binding_leaves(id);

@@ -9,7 +9,7 @@
 //! ends the parse, so only success needs to restore what a level changed.
 
 use super::ast::{
-    AssignOp, Attribute, AttributeArg, BinaryOp, Bind, Block, Enum, Export, Expr, ExprKind,
+    AssignOp, Attribute, AttributeArg, BinaryOp, Bind, Block, Const, Enum, Export, Expr, ExprKind,
     FieldInit, Function, If, Item, ItemKind, Let, Link, MatchArm, NodeId, Param, Pattern,
     PatternKind, Program, Remote, Stmt, StmtKind, Struct, StructField, TopLevel, TypeArg, TypeExpr,
     TypeKind, UnaryOp,
@@ -86,7 +86,15 @@ fn starts_block_like(kind: TokenKind) -> bool {
 fn starts_item(kind: TokenKind) -> bool {
     matches!(
         kind,
-        K::Public | K::Inline | K::Func | K::Struct | K::Enum | K::Link | K::Export | K::Remote
+        K::Public
+            | K::Inline
+            | K::Func
+            | K::Struct
+            | K::Enum
+            | K::Const
+            | K::Link
+            | K::Export
+            | K::Remote
     )
 }
 
@@ -409,8 +417,9 @@ impl Parser {
             K::Func => self.function(public, false).map(ItemKind::Function),
             K::Struct => self.structure(public).map(ItemKind::Struct),
             K::Enum => self.enumeration(public).map(ItemKind::Enum),
+            K::Const => self.constant(public).map(ItemKind::Const),
             _ => Err(self.error(format!(
-                "expected 'func', 'struct' or 'enum' after 'public', found {}",
+                "expected 'func', 'struct', 'enum' or 'const' after 'public', found {}",
                 self.tok()
             ))),
         }
@@ -495,6 +504,26 @@ impl Parser {
         Ok(Enum {
             name,
             variants,
+            public,
+        })
+    }
+
+    /// `const NAME: T = value;` (D19).
+    fn constant(&mut self, public: bool) -> Parsed<Const> {
+        self.expect(K::Const, "")?;
+        let name = self.name("for the constant's name")?;
+        let ty = if self.eat(K::Colon) {
+            Some(self.ty()?)
+        } else {
+            None
+        };
+        self.expect(K::Eq, "after the constant's name: it needs a value")?;
+        let value = self.expr()?;
+        self.expect(K::Semicolon, "after the constant")?;
+        Ok(Const {
+            name,
+            ty,
+            value,
             public,
         })
     }
@@ -604,6 +633,12 @@ impl Parser {
         }
         if self.eat(K::Continue) {
             return self.finish(StmtKind::Continue, start);
+        }
+
+        if self.at(K::Const) {
+            return Err(self.error(
+                "a constant is declared outside of functions and blocks, where all of them see it",
+            ));
         }
 
         if starts_block_like(self.tok().kind) {
@@ -959,16 +994,7 @@ impl Parser {
             }
             let first = p.expr()?;
             if p.eat(K::Semicolon) {
-                let token = p.expect(K::Number, "for the array length")?;
-                let count = match token.value {
-                    TokenValue::Number(Number::Int(n)) if n >= 1 => n,
-                    _ => {
-                        return Err(Diagnostic::new(
-                            "the array length must be a whole number of at least 1",
-                            token.span,
-                        ));
-                    }
-                };
+                let count = p.boxed_expr()?;
                 p.expect(K::RBracket, "to close the array literal")?;
                 let value = Box::new(first);
                 return Ok(ExprKind::ArrayRepeat { value, count });
@@ -1121,18 +1147,13 @@ impl Parser {
             }
             K::Ident => {
                 let name = self.advance().text;
-                if !self.eat(K::ColonColon) {
-                    return Err(Diagnostic::new(
-                        format!(
-                            "'{name}' is not a pattern: use an enum variant such as \
-                             '{name}::Variant', a literal or '_'"
-                        ),
-                        start,
-                    ));
-                }
-                PatternKind::Variant {
-                    enumeration: name,
-                    variant: self.name("after '::'")?,
+                if self.eat(K::ColonColon) {
+                    PatternKind::Variant {
+                        enumeration: name,
+                        variant: self.name("after '::'")?,
+                    }
+                } else {
+                    PatternKind::Literal(self.node(start, ExprKind::Name(name)))
                 }
             }
             _ => return Err(self.error(format!("expected a pattern, found {}", self.tok()))),

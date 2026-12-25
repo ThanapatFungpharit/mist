@@ -28,7 +28,7 @@ and to the encoding agreed with the client, UTF-16 unless it asks otherwise.
 
 Hover, go to definition, find references, highlights, renaming and the outline
 use what the checker resolved: variables, functions, structs, fields, enums,
-variants, links and exported and remote variables. When the text doesn't parse,
+variants, constants, links and exported and remote variables. When the text doesn't parse,
 they answer nothing rather than from an older version.
 
 ## L5. Completion and signatures

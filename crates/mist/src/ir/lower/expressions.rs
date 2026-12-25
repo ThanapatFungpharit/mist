@@ -8,7 +8,9 @@ use crate::ir::lower::places::Location;
 use crate::ir::nodes::*;
 use crate::mlog::{Cmp, OpKind};
 use crate::numbers::Number;
-use crate::semantics::{BindingId, BindingKind, Type};
+use crate::semantics::catalog::math_constant;
+use crate::semantics::constants::operator;
+use crate::semantics::{BindingId, BindingKind, Constant, Type};
 use crate::syntax::ast::{
     self, AssignOp, BinaryOp, Expr, ExprKind, PatternKind, StmtKind, UnaryOp,
 };
@@ -32,19 +34,6 @@ const FIXED_BUILTINS: [&str; 10] = [
 /// `@time`, are read with a `reads` operation.
 pub fn is_fixed(name: Name, ty: Scalar) -> bool {
     ty.is_content() || FIXED_BUILTINS.contains(&name.as_str())
-}
-
-/// Built-ins that are numbers, as the game holds them: Java floats
-/// (`arc.math.Mathf`), widened to doubles (SEMANTICS.md S4).
-fn math_constant(name: &str) -> Option<Const> {
-    let x = match name {
-        "pi" => 3.141_592_741_012_573_2,
-        "e" => 2.718_281_745_910_644_5,
-        "degToRad" => 0.017_453_292_384_743_69,
-        "radToDeg" => 57.295_776_367_187_5,
-        _ => return None,
-    };
-    Some(Const::Number(Number::Float(x)))
 }
 
 impl Lowerer<'_> {
@@ -232,9 +221,12 @@ impl Lowerer<'_> {
                     .collect();
                 return self.array_literal(expr, elements.iter().map(Vec::as_slice));
             }
-            ExprKind::ArrayRepeat { value, count } => {
+            ExprKind::ArrayRepeat { value, .. } => {
                 let items = self.expr(value);
-                return self.array_literal(expr, (0..*count).map(|_| &items[..]));
+                let Type::Array(_, size) = self.type_of(expr.id) else {
+                    unreachable!("an array literal is an array");
+                };
+                return self.array_literal(expr, (0..*size).map(|_| &items[..]));
             }
             ExprKind::Unary { op, operand } => {
                 let x = self.scalar(operand);
@@ -278,7 +270,7 @@ impl Lowerer<'_> {
 
     fn constant(&mut self, expr: &Expr, name: &str) -> Operand {
         if let Some(x) = math_constant(name) {
-            return x.into();
+            return Const::Number(Number::Float(x)).into();
         }
         let ty = self.scalar_type(expr.id);
         let symbol = Operand::Symbol(Name::new(name), ty);
@@ -551,12 +543,13 @@ impl Lowerer<'_> {
         };
         Some(match &literal.kind {
             ExprKind::Constant(name) => match math_constant(name) {
-                Some(x) => x.into(),
+                Some(x) => Const::Number(Number::Float(x)).into(),
                 None => Operand::Symbol(Name::new(&**name), self.scalar_type(literal.id)),
             },
             ExprKind::Number(x) => Const::Number(*x).into(),
             ExprKind::Str(text) => Const::Str(Name::new(&**text)).into(),
             ExprKind::Bool(b) => Const::Bool(*b).into(),
+            ExprKind::Name(name) => constant_operand(&self.analysis.constants[name]),
             _ => unreachable!("a literal"),
         })
     }
@@ -741,36 +734,28 @@ fn counter_range(start: Operand, stop: Operand) -> Option<Range> {
     })
 }
 
+/// The value of a `const` (SEMANTICS.md S21).
+pub fn constant_operand(value: &Constant) -> Operand {
+    match value {
+        Constant::Number(n) => Const::Number(*n).into(),
+        Constant::Bool(b) => Const::Bool(*b).into(),
+        Constant::Str(text) => Const::Str(Name::new(&**text)).into(),
+        Constant::Content(name) => {
+            let ty = Scalar::of(&value.ty()).expect("content is a scalar");
+            Operand::Symbol(Name::new(&**name), ty)
+        }
+        Constant::Variant {
+            enumeration,
+            variant,
+        } => variant_const(enumeration, variant).into(),
+    }
+}
+
 fn variant_const(enumeration: &str, variant: &str) -> Const {
     Const::Variant {
         enumeration: Name::new(enumeration),
         variant: Name::new(variant),
     }
-}
-
-/// The operation a binary operator computes; `None` for `and`, `or` and
-/// `..`.
-fn operator(op: BinaryOp) -> Option<OpKind> {
-    Some(match op {
-        BinaryOp::Add => OpKind::Add,
-        BinaryOp::Sub => OpKind::Sub,
-        BinaryOp::Mul => OpKind::Mul,
-        BinaryOp::Div => OpKind::Div,
-        BinaryOp::Mod => OpKind::Mod,
-        BinaryOp::Pow => OpKind::Pow,
-        BinaryOp::BitAnd => OpKind::BitAnd,
-        BinaryOp::BitOr => OpKind::BitOr,
-        BinaryOp::BitXor => OpKind::BitXor,
-        BinaryOp::Shl => OpKind::Shl,
-        BinaryOp::Shr => OpKind::Shr,
-        BinaryOp::Eq => OpKind::Equal,
-        BinaryOp::Ne => OpKind::NotEqual,
-        BinaryOp::Lt => OpKind::LessThan,
-        BinaryOp::Le => OpKind::LessThanEq,
-        BinaryOp::Gt => OpKind::GreaterThan,
-        BinaryOp::Ge => OpKind::GreaterThanEq,
-        BinaryOp::And | BinaryOp::Or | BinaryOp::Range => return None,
-    })
 }
 
 /// The operation of a compound assignment, `None` for `=`.

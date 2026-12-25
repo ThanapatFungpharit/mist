@@ -112,6 +112,12 @@ fn the_interpreter() {
             &["3"],
             End,
         ),
+        // Constants (SEMANTICS.md S21), used before they are declared.
+        (
+            "const AREA = SIDE ** 2; const SIDE = 3; const MASK = 1 << 4 | 1; func f(a: &Array<number, SIDE>) -> number { let mut s = 0; for x in a do { s += x; } s * AREA } print(f(&[2; SIDE])); print(MASK); print(match AREA { SIDE => 1, AREA => 2, _ => 3 });",
+            &["54", "17", "2"],
+            End,
+        ),
         // A borrow is copied in after every argument is evaluated, so a later
         // argument's write to the borrowed place is seen (DOCS.md §7.3).
         (

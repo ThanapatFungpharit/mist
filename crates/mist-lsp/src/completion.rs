@@ -255,6 +255,7 @@ impl Document {
         }
         for item in program.items() {
             let name = match &item.kind {
+                ItemKind::Const(c) => &c.name,
                 ItemKind::Link(l) => &l.name,
                 ItemKind::Export(e) => &e.name,
                 ItemKind::Remote(r) => &r.name,

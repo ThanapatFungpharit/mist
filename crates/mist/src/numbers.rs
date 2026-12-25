@@ -418,6 +418,21 @@ pub fn representable(x: f64) -> bool {
     spell(x).is_some()
 }
 
+/// The number nearest to `x` that a literal gives: `x` itself for most. One
+/// that no literal is near stays as it is.
+pub fn nearest_literal(x: f64) -> f64 {
+    let (mut above, mut below) = (x, x);
+    for _ in 0..16 {
+        for near in [above, below] {
+            if representable(near) {
+                return near;
+            }
+        }
+        (above, below) = (above.next_up(), below.next_down());
+    }
+    x
+}
+
 /// The value of a Mist number literal with a fraction or an exponent: the
 /// number the game reads for its plain decimal form, so that what the
 /// compiler computes with is what the processor holds. Falls back to the

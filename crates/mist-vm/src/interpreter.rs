@@ -10,9 +10,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use mist::codegen::operations;
 use mist::intern::Name;
 use mist::ir::*;
-use mist::mlog::{Value, evaluate, operations};
+use mist::mlog::{Value, evaluate};
 use mist::numbers::is_integer;
 use mist::semantics::catalog::{EXPORT_READ, EXPORT_WRITE, Operation, TEAM_OF, operation};
 use rustc_hash::FxHashMap;

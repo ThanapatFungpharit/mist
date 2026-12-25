@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 use indexmap::IndexMap;
 
 use super::types::Type;
+use crate::mlog::OpKind;
 use crate::syntax::tokens::Str;
 
 fn enumeration(name: &str) -> Type {
@@ -171,6 +172,28 @@ pub const MATH_FUNCTIONS: [(&str, usize); 17] = [
     ("log", 1),
     ("log10", 1),
 ];
+
+/// The operation a math function computes.
+pub fn math_operation(name: &str) -> Option<OpKind> {
+    let (name, _) = MATH_FUNCTIONS.iter().find(|(f, _)| *f == name)?;
+    Some(match *name {
+        "hypot" => OpKind::Len,
+        "div_floor" => OpKind::IDiv,
+        _ => OpKind::parse(name).expect("an operation of MLOG"),
+    })
+}
+
+/// Built-ins that are numbers, as the game holds them: Java floats
+/// (`arc.math.Mathf`), widened to doubles (SEMANTICS.md S4).
+pub fn math_constant(name: &str) -> Option<f64> {
+    Some(match name {
+        "pi" => 3.141_592_741_012_573_2,
+        "e" => 2.718_281_745_910_644_5,
+        "degToRad" => 0.017_453_292_384_743_69,
+        "radToDeg" => 57.295_776_367_187_5,
+        _ => return None,
+    })
+}
 
 /// The IR operation that gives the team with an id (MINDUSTRY.md W3).
 pub const TEAM_OF: &str = "team";

@@ -1,8 +1,8 @@
 //! Places, mutability and what a borrow refers to (SEMANTICS.md §5, §7).
 
 use super::{Checker, a};
-use crate::numbers::Number;
 use crate::semantics::analysis::{BindingId, BindingKind};
+use crate::semantics::constants::Constant;
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
@@ -85,6 +85,7 @@ impl<'a> Checker<'a> {
                         BindingKind::Param => ("parameter", ""),
                         BindingKind::For => ("loop variable", ""),
                         BindingKind::Let => ("variable", " (declare it with 'let mut')"),
+                        BindingKind::Const => ("constant", ""),
                         _ => ("variable", ""),
                     };
                     Some(format!("cannot assign to immutable {what} '{name}'{hint}"))
@@ -245,8 +246,8 @@ impl<'a> Checker<'a> {
                     node = target;
                 }
                 ExprKind::Index { target, index } => {
-                    path.push(match constant_index(index) {
-                        Some(n) if n.is_integer() => Step::Index(n.trunc()),
+                    path.push(match self.known(index) {
+                        Ok(Constant::Number(n)) if n.is_integer() => Step::Index(n.trunc()),
                         _ => Step::Any,
                     });
                     node = target;
@@ -258,21 +259,5 @@ impl<'a> Checker<'a> {
                 _ => return None,
             }
         }
-    }
-}
-
-/// The value of an index written as a number.
-pub(super) fn constant_index(expr: &Expr) -> Option<Number> {
-    match &expr.kind {
-        ExprKind::Number(n) => Some(*n),
-        ExprKind::Unary {
-            op: UnaryOp::Neg,
-            operand,
-        } => match operand.kind {
-            ExprKind::Number(Number::Int(n)) => Some(Number::Int(-n)),
-            ExprKind::Number(Number::Float(x)) => Some(Number::Float(-x)),
-            _ => None,
-        },
-        _ => None,
     }
 }

@@ -80,6 +80,14 @@ pub const VALID: &[&str] = &[
     "let x: bool; x = true;",
     // Block-like statements without ';' of type ().
     "if true then { print(1); } while false do { } let y = 1;",
+    // Constants (S21): seen by functions, in any order, and by array types.
+    "const LIMIT = 50; func f(x: number) -> bool { x < LIMIT } print(f(LIMIT - 1));",
+    "const B = A * 2; const A = 3; const C: number = -B + min(A, 1) + div_floor(7, 2); print(C);",
+    "const N = 2; const M = N + 1; struct G { cells: Array<Array<number, N>, M> } func f(g: &G) -> number { g.cells[M - 1][N - 1] } let g = G { cells: [[1; N], [2; N], [3; N * 1]] }; print(f(&g));",
+    r#"enum S { A, B } const START = S::B; const NAME = "mist"; const ORE = @copper; const ON = not false and 1 < 2; print(START == S::B); print(NAME); print(ORE); print(ON);"#,
+    "const A = 1; const B = A + 1; func f(x: number) -> number { match x { A => 10, B => 20, _ => 30 } } print(f(1)); print(f(2)); print(f(3));",
+    "const A = 1; func f(x: &number) -> number { *x } print(f(&A)); { let A = true; print(A); }",
+    "const N = 2; func f(a: &mut number, b: &mut number) { *a += 1; *b += 2; } let mut v = [0; N]; f(&mut v[N - 1], &mut v[N - 2]); print(v[0]); print(v[1]);",
     // A function and a variable may share a name (S1).
     "func f() -> number { 1 } let f = f();",
 ];
@@ -122,6 +130,67 @@ const ERRORS: &[(&str, &str)] = &[
         "field 'a' is declared twice",
     ),
     ("enum E { A, A }", "variant 'A' is declared twice"),
+    // Constants (S21).
+    ("const A = 1; const A = 2;", "'A' is already declared"),
+    ("link a = cell1; const a = 2;", "'a' is already declared"),
+    ("const A = A + 1;", "constant 'A' is defined by itself"),
+    (
+        "const A = B; const B = A; const C = A;",
+        "constants 'A', 'B' are defined by each other",
+    ),
+    ("const A = @time;", "this isn't constant"),
+    ("const A = rand(3);", "this isn't constant"),
+    (
+        "func f() -> number { 1 } const A = f();",
+        "this isn't constant",
+    ),
+    ("const A = [1, 2];", "this isn't constant"),
+    ("const A = null;", "this isn't constant"),
+    ("let x = 1; const A = x;", "unknown name 'x'"),
+    (
+        "const A = 1 / 0; print(A);",
+        "this calculation has no result",
+    ),
+    ("const A = 1 + true; print(A);", "'+' needs numbers"),
+    (
+        "const A: bool = 1; print(A + 1);",
+        "expected a bool, found a number",
+    ),
+    (
+        "const A = 1; A = 2;",
+        "cannot assign to immutable constant 'A'",
+    ),
+    (
+        "const A = 1; func f(x: &mut number) { } f(&mut A);",
+        "cannot assign to immutable constant 'A'",
+    ),
+    (
+        "const N = 2; let a = [0; N]; print(a[N]);",
+        "index 2 is out of range",
+    ),
+    (
+        "let n = 3; let a = [0; n];",
+        "an array length must be known",
+    ),
+    (
+        "let n = 3; let a: Array<number, n>;",
+        "'n' isn't a constant",
+    ),
+    (
+        "const N = 1.5; let a = [0; N];",
+        "whole number of at least 1",
+    ),
+    (
+        "const N = 0; let a: Array<number, N>;",
+        "whole number of at least 1",
+    ),
+    ("let a = [0; true];", "an array length must be a number"),
+    ("let a = [0; 0];", "whole number of at least 1"),
+    ("match 1 { a => 1, _ => 2 };", "'a' is not a pattern"),
+    (
+        "const A = 1; match 1 { A => 1, 1 => 2, _ => 3 };",
+        "already matched",
+    ),
     // Types (§2).
     ("let x: Foo = 1;", "unknown type 'Foo'"),
     ("let x: number<2> = 1;", "does not take type arguments"),
