@@ -296,8 +296,15 @@ fn fields(fields: &[StructField]) -> String {
 }
 
 pub fn item(node: &Item) -> String {
+    if node.exported {
+        return format!("(export {})", declaration(&node.kind));
+    }
+    declaration(&node.kind)
+}
+
+fn declaration(kind: &ItemKind) -> String {
     let public = |public: bool| if public { "public " } else { "" };
-    match &node.kind {
+    match kind {
         ItemKind::Function(f) => function(f),
         ItemKind::Struct(s) => format!(
             "({}struct {}{}{})",
@@ -329,6 +336,7 @@ pub fn item(node: &Item) -> String {
             let list = generics(&i.generics);
             format!("(impl {}{list}{})", i.name, joined(&i.functions, item))
         }
+        ItemKind::Import(i) => format!("(import {})", i.module),
         ItemKind::Link(l) => format!("(link {} {})", l.name, l.block),
         ItemKind::Expose(e) => format!("(expose {} {})", e.name, type_text(&e.ty)),
         ItemKind::Remote(r) => format!("(remote {} {}{})", r.name, r.block, fields(&r.fields)),

@@ -61,7 +61,7 @@ impl<'a> Checker<'a> {
         } else {
             format!("unknown name '{name}'")
         };
-        self.error("SEMANTICS.md §1.2", message, expr.span);
+        self.error_about(name, "SEMANTICS.md §1.2", message, expr.span);
         None
     }
 
@@ -188,6 +188,9 @@ impl<'a> Checker<'a> {
 
     /// Report a variant that doesn't exist. Whether it does.
     pub(super) fn variant(&mut self, enumeration: &Str, variant: &Str, span: Span) -> bool {
+        if self.is_not_imported(enumeration, span) {
+            return false;
+        }
         let path = member_path(enumeration, variant);
         let message = match self.result.enums.get(enumeration) {
             Some(info) if info.variants.contains_key(variant) => return true,
@@ -202,7 +205,7 @@ impl<'a> Checker<'a> {
             None => format!("unknown enum '{enumeration}'{}", renamed(enumeration, None)),
             Some(_) => format!("enum '{enumeration}' has no variant '{variant}'"),
         };
-        self.error("D12", message, span);
+        self.error_about(enumeration, "D12", message, span);
         false
     }
 
@@ -258,7 +261,7 @@ impl<'a> Checker<'a> {
             } else {
                 format!("unknown struct '{name}'")
             };
-            self.error("SEMANTICS.md §3.6", message, expr.span);
+            self.error_about(name, "SEMANTICS.md §3.6", message, expr.span);
             for f in fields {
                 self.value(&f.value);
             }

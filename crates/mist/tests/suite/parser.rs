@@ -382,6 +382,19 @@ const STATEMENTS: &[(&str, &str)] = &[
         "(expr (call S<number>::of<bool> 1))",
     ),
     ("S::of::<bool>(1);", "(expr (call S::of<bool> 1))"),
+    // Modules (D28).
+    (
+        "import shapes; let a: shapes::Point = shapes::Point { x: 1 };",
+        "(import shapes)\n(let a : shapes::Point = (struct shapes::Point (x 1)))",
+    ),
+    (
+        "export public inline func f() {}",
+        "(export (public inline func f () () (block)))",
+    ),
+    (
+        "import s; s::f::<number>(s::S::<bool>::new(), s::E::A, s::N);",
+        "(import s)\n(expr (call s::f<number> (call s::S<bool>::new) s::E::A s::N))",
+    ),
     // `self` is a name everywhere else.
     ("let self = 1;", "(let self = 1)"),
 ];
@@ -422,7 +435,19 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
         "export job: number;",
         "declared with 'expose', as in 'expose job: number;'",
     ),
-    ("export func f() { }", "'export' is kept for modules"),
+    (
+        "export link a = message1;",
+        "expected 'func', 'struct', 'enum' or 'const' after 'export', found 'link'",
+    ),
+    (
+        "export impl S { }",
+        "the functions of an exported type are exported with it",
+    ),
+    (
+        "import shapes::area;",
+        "expected ';' after the import, found '::'",
+    ),
+    ("let import = 1;", "found 'import'"),
     (
         "a: f();",
         "expected 'while', 'repeat' or 'for' after a label",

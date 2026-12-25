@@ -1,6 +1,8 @@
 //! Sessions with `mist lsp` over its standard input and output.
 
+use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
+use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use serde_json::{Value, json};
@@ -230,4 +232,44 @@ fn enter_completes_a_line() {
         s.request("textDocument/onTypeFormatting", enter),
         json!([{"range": {"start": end, "end": end}, "newText": ";"}])
     );
+}
+
+/// A module is read as the editor has it, or else from the disk (LSP.md L2).
+#[test]
+fn a_module_changes_what_its_importers_say() {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("a folder é");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("shapes.mist"), "export func area() {}").unwrap();
+    let folder = folder.to_str().unwrap();
+    let folder = folder.replace(' ', "%20").replace('é', "%C3%A9");
+    let uri = |name: &str| format!("file://{folder}/{name}.mist");
+    let opened = |s: &mut Session, name: &str, text: &str| {
+        let file = json!({"uri": uri(name), "languageId": "mist", "version": 1, "text": text});
+        s.notify("textDocument/didOpen", json!({"textDocument": file}));
+        s.diagnostics()
+    };
+    let mut s = Session::start();
+    s.request("initialize", json!({"capabilities": {}}));
+    s.notify("initialized", json!({}));
+    let problems = opened(&mut s, "main", "import shapes;\nshapes::area();");
+    assert_eq!(problems, json!([]));
+    let at = json!({
+        "textDocument": {"uri": uri("main")},
+        "position": {"line": 1, "character": 9},
+    });
+    let found = s.request("textDocument/definition", at);
+    assert_eq!(found["uri"], uri("shapes"));
+    assert_eq!(found["range"]["start"], json!({"line": 0, "character": 12}));
+
+    // The text in the editor counts, and the other file is told.
+    assert_eq!(opened(&mut s, "shapes", "func area() {}"), json!([]));
+    let problems = s.diagnostics();
+    let message = problems[0]["message"].as_str().unwrap();
+    assert!(message.starts_with("'area' is private"), "{message}");
+    s.notify(
+        "textDocument/didClose",
+        json!({"textDocument": {"uri": uri("shapes")}}),
+    );
+    assert_eq!(s.diagnostics(), json!([]));
+    assert_eq!(s.diagnostics(), json!([]));
 }

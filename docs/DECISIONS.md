@@ -30,11 +30,11 @@ DOCS.md §11 lists eight areas left open. This file records what v1 does in each
 
 ## V4. Modules and packages
 
-**Decision.** One source file is one program. `public` is accepted and has no effect (SEMANTICS.md S16), and enum variants use `::` so paths can come later (GRAMMAR.md D12).
+**Decision.** A file can `import` others beside it, and uses what they `export` by the module's name (GRAMMAR.md D28, SEMANTICS.md S30). The compiler reads them all and compiles one program. There are no packages.
 
-**Why.** A processor holds one program, and the whole program is needed at once anyway: storage, static frames and the stack are planned across every function.
+**Why.** Functions that several programs share should be written once. But a processor holds one program, and the whole of it is needed at once: storage, static frames and the stack are planned across every function. So modules change names, not code generation, and a call into one costs what any call does. `export` is a word of its own, as `expose` already gives a variable to other processors (GRAMMAR.md D20).
 
-**Later.** One module per file, `export` before a declaration that other modules may use, and `import` to use one. `export` is kept as a keyword for that (GRAMMAR.md D20). The compiler would still read every module and plan the program as one, so modules would change names, not code generation.
+**Later.** Modules in other folders, and packages with versions, once there are libraries to share.
 
 ## V5. Fixed-size arrays
 
@@ -100,7 +100,7 @@ v1 never trades speed for size on its own: speed is given up only to fit.
 | V1 | Strings            | Immutable, copied; literals, names and printing only                |
 | V2 | Generics, traits   | Generics, one instance for each list of types; no traits             |
 | V3 | `Vec`              | None; fixed capacity plus a count                                    |
-| V4 | Modules            | One file; `public` accepted, no effect                               |
+| V4 | Modules            | `import` of files beside the program; no packages                    |
 | V5 | Fixed-size arrays  | Variables, memory or keyed, chosen by cost                           |
 | V6 | Keyed arrays       | A category's size; integer keys, range-checked                       |
 | V7 | Verification       | Differential testing at every stage; Lean later                      |

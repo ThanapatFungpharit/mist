@@ -41,6 +41,7 @@ impl Document {
 
     fn outlined(&self, node: &TopLevel) -> Option<Outline> {
         match node {
+            TopLevel::Item(item) if matches!(item.kind, ItemKind::Import(_)) => None,
             TopLevel::Item(item) => Some(self.outlined_item(item)),
             TopLevel::Stmt(stmt) => match &stmt.kind {
                 StmtKind::Let(l) => {
@@ -67,6 +68,7 @@ impl Document {
             ItemKind::Struct(s) => (&*s.name, OutlineKind::Struct, members(&s.fields)),
             ItemKind::Remote(r) => (&*r.name, OutlineKind::Remote, members(&r.fields)),
             ItemKind::Link(l) => (&*l.name, OutlineKind::Link, Vec::new()),
+            ItemKind::Import(i) => (&*i.module, OutlineKind::Link, Vec::new()),
             ItemKind::Const(c) => (&*c.name, OutlineKind::Constant, Vec::new()),
             ItemKind::Expose(e) => (&*e.name, OutlineKind::Expose, Vec::new()),
             ItemKind::Enum(e) => {

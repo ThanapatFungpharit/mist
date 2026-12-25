@@ -85,7 +85,7 @@ impl<'a> Node<'a> {
                     out.extend(i.generics.iter().map(Node::Generic));
                     out.extend(i.functions.iter().map(Node::Item));
                 }
-                ItemKind::Enum(_) | ItemKind::Link(_) => {}
+                ItemKind::Enum(_) | ItemKind::Link(_) | ItemKind::Import(_) => {}
             },
             Node::Param(p) => {
                 out.push(Node::Type(&p.ty));

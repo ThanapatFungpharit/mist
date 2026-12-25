@@ -248,6 +248,16 @@ s.push(either(true, 1, 2));
 
 The compiler makes a function of its own for each list of types that one is called with, so generics cost nothing at run time.
 
+A program can be split into files. `import shapes;` gives the exported declarations of `shapes.mist`, in the same folder (GRAMMAR.md D28, SEMANTICS.md S30):
+
+```mist
+import shapes;
+
+print(shapes::area(3, 4));
+```
+
+There, `export` marks what other files may use: `export func area(w: number, h: number) -> number { w * h }`. It is compiled into the program as if it were written there.
+
 A method is a function that is called differently: it isn't looked up at run time, and costs nothing more.
 
 ---
@@ -906,7 +916,7 @@ The following remain areas for investigation rather than finalized language guar
 1. Exact string ownership and representation.
 2. Traits: what a type parameter must be able to do.
 3. Dynamic collection allocation strategy.
-4. Module and package system.
+4. Packages: modules from elsewhere, with versions.
 5. Exact fixed-size array representation.
 6. Dynamically keyed array capacity and supported key domains.
 7. Formal verification scope.

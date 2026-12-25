@@ -43,7 +43,8 @@ pub fn check(program: &Program) -> Analysis {
         scopes: Vec::new(),
         ctx: Context::default(),
         call_graph: IndexMap::new(),
-        globals: FxHashMap::default(),
+        globals: vec![Scope::default(); program.files.len()],
+        file: 0,
         unit_calls: Vec::new(),
         unit_bodies: IndexMap::new(),
         hint: None,
@@ -76,8 +77,10 @@ struct Checker<'a> {
     ctx: Context,
     call_graph: IndexMap<Str, IndexSet<Str>>,
     /// Constants, links, remote processors and exposed variables, visible in
-    /// every function (S21, MINDUSTRY.md W1, W6, W7).
-    globals: Scope,
+    /// every function of a file (S21, S30, MINDUSTRY.md W1, W6, W7).
+    globals: Vec<Scope>,
+    /// The file being checked.
+    file: usize,
     unit_calls: Vec<UnitCall>,
     /// The type that the next expression checked should have, if it is known.
     hint: Option<Type>,
@@ -147,20 +150,31 @@ impl<'a> Checker<'a> {
             .push(Diagnostic::new(rule, message, span));
     }
 
+    /// Reports an error about `name`, unless that is of a module that couldn't be
+    /// read: only the import is then wrong (S15).
+    fn error_about(&mut self, name: &str, rule: Rule, message: impl Into<String>, span: Span) {
+        if !self.program.is_missing(name) {
+            self.error(rule, message, span);
+        }
+    }
+
     fn program(&mut self) {
+        self.modules();
         self.attributes();
         self.collect_declarations();
         for item in self.program.items() {
+            self.enter_file(item);
             match &item.kind {
                 ItemKind::Function(f) if f.generics.params.is_empty() => self.function(item, f),
                 _ => {}
             }
         }
+        self.file = 0;
 
         // Top-level statements: the entry point (GRAMMAR D6). Functions can't
         // see these bindings (SEMANTICS.md S2).
         self.ctx = Context::default();
-        self.scopes = vec![self.globals.clone(), Scope::default()];
+        self.scopes = vec![self.globals().clone(), Scope::default()];
         for stmt in self.program.statements() {
             self.statement(stmt);
         }

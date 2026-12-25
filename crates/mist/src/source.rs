@@ -11,6 +11,7 @@
 //! ```
 
 use std::fmt;
+use std::path::Path;
 
 use unicode_width::UnicodeWidthStr;
 
@@ -22,6 +23,8 @@ pub struct Span {
     pub end: usize,
     pub line: usize,
     pub column: usize,
+    /// Which of the program's files, by its place in [`Sources::files`].
+    pub file: u32,
 }
 
 impl Span {
@@ -31,6 +34,7 @@ impl Span {
         end: 0,
         line: 0,
         column: 0,
+        file: 0,
     };
 
     /// The span from the start of `self` to the end of `other`.
@@ -45,6 +49,97 @@ impl Span {
 impl fmt::Display for Span {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}:{}", self.line, self.column)
+    }
+}
+
+/// A file of a program.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct File {
+    /// As it is shown in errors.
+    pub path: String,
+    pub text: String,
+}
+
+impl File {
+    /// `text`, with one kind of line end, so that a string over two lines prints
+    /// the same.
+    pub fn new(path: impl Into<String>, text: &str) -> File {
+        File {
+            path: path.into(),
+            text: text.replace("\r\n", "\n").replace('\r', "\n"),
+        }
+    }
+}
+
+impl File {
+    /// The module `name`, from the file at `path`.
+    pub fn read(name: &str, path: &Path) -> Result<File, String> {
+        let shown = path.display().to_string();
+        match std::fs::read_to_string(path) {
+            Ok(text) => Ok(File::new(shown, &text)),
+            Err(e) => Err(format!("can't read module '{name}' from '{shown}': {e}")),
+        }
+    }
+}
+
+type Load = Box<dyn Fn(&str) -> Result<File, String> + Send + Sync>;
+
+/// The files of a program: the one that is compiled, and the modules it imports,
+/// once they are read (GRAMMAR.md D28).
+pub struct Sources {
+    files: Vec<File>,
+    load: Load,
+}
+
+impl Sources {
+    /// `text` alone: it can't import anything.
+    pub fn new(text: &str) -> Sources {
+        let load = |module: &str| Err(format!("there is no module '{module}' to import here"));
+        Sources::with(File::new("", text), load)
+    }
+
+    /// Gets each module from `load`, given its name, or why there is none.
+    pub fn with(
+        main: File,
+        load: impl Fn(&str) -> Result<File, String> + Send + Sync + 'static,
+    ) -> Sources {
+        Sources {
+            files: vec![main],
+            load: Box::new(load),
+        }
+    }
+
+    /// `text`, from the file at `path`: its modules are the files beside that.
+    pub fn beside(path: &Path, text: &str) -> Sources {
+        let main = File::new(path.display().to_string(), text);
+        let path = path.to_owned();
+        Sources::with(main, move |module| {
+            File::read(module, &path.with_file_name(format!("{module}.mist")))
+        })
+    }
+
+    pub fn main(&self) -> &str {
+        &self.files[0].text
+    }
+
+    /// Every file read so far, by number.
+    pub fn files(&self) -> &[File] {
+        &self.files
+    }
+
+    /// The file that `span` is in.
+    pub fn of(&self, span: Span) -> &File {
+        &self.files[span.file as usize]
+    }
+
+    pub(crate) fn load(&mut self, module: &str) -> Result<&str, String> {
+        let file = (self.load)(module)?;
+        Ok(self.add(file))
+    }
+
+    pub(crate) fn add(&mut self, file: File) -> &str {
+        self.files.push(file);
+        &self.files.last().expect("it was just added").text
     }
 }
 
@@ -297,6 +392,7 @@ mod tests {
             end: start + wanted.chars().count(),
             line: before.matches('\n').count() + 1,
             column: before[line_start..].chars().count() + 1,
+            file: 0,
         };
         let text = plain(source).render(Level::Error, "m", span);
         let lines: Vec<&str> = text.lines().collect();
@@ -312,6 +408,7 @@ mod tests {
             end: 20,
             line: 2,
             column: 9,
+            file: 0,
         };
         assert_eq!(
             plain(source).render(Level::Error, "unknown name 'z'", span),
@@ -335,6 +432,7 @@ mod tests {
             end: 9,
             line: 1,
             column: 2,
+            file: 0,
         };
         let text = plain(source).render(Level::Error, "m", span);
         assert!(text.ends_with("1 |     if a {\n  |     ^^^^^^\n"), "{text}");
@@ -380,6 +478,7 @@ mod tests {
             end: 3,
             line: 2,
             column: 1,
+            file: 0,
         };
         let text = plain("a\n").render(Level::Error, "m", span);
         assert!(text.ends_with("2 | \n  | ^\n"), "{text}");
