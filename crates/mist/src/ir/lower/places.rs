@@ -163,6 +163,7 @@ impl Lowerer<'_> {
                         at: match slot {
                             Slot::Var(var) => Location::Var(*var),
                             Slot::Array(a) => Location::Array(*a, Vec::new()),
+                            Slot::Part(a, indices) => Location::Array(*a, indices.clone()),
                         },
                     })
                     .collect()

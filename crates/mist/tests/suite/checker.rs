@@ -88,6 +88,12 @@ pub const VALID: &[&str] = &[
     "const A = 1; const B = A + 1; func f(x: number) -> number { match x { A => 10, B => 20, _ => 30 } } print(f(1)); print(f(2)); print(f(3));",
     "const A = 1; func f(x: &number) -> number { *x } print(f(&A)); { let A = true; print(A); }",
     "const N = 2; func f(a: &mut number, b: &mut number) { *a += 1; *b += 2; } let mut v = [0; N]; f(&mut v[N - 1], &mut v[N - 2]); print(v[0]); print(v[1]);",
+    // Loops: the last number, steps, indices, elements in place and labels.
+    "for i in 3..3 do { } for i in 0..=0 do { } let n = 0; for i in 3..n do { } const D = -2; for i in 9..0 step D do { print(i); }",
+    "struct P { x: number } func f(p: &P) -> number { p.x } let ps = [P { x: 1 }, P { x: 2 }]; for i, p in ps do { print(i + f(p) + p.x + ps[i].x); } for p in [P { x: 3 }] do { print(f(p)); } let q = ps; print(q[0].x);",
+    "let mut x: number; a: repeat { repeat { x = 1; break a; } until x > 1; } until false; print(x);",
+    // `step` is a name everywhere else.
+    "let step = 2; for i in 0..step do { print(step); }",
     // The length of an array (S22), also as a constant.
     "func last(a: &Array<number, 3>) -> number { a[a.len - 1] } let v = [1, 2, 3]; let g = [[0; v.len], [1; v.len]]; print(last(&v)); print(g.len * g[0].len); for i in 0..v.len do { print(v[i]); }",
     "struct S { items: Array<bool, 4>, len: number } func f(s: &S) -> number { s.items.len + s.len } print(f(&S { items: [true; 4], len: 9 })); print([1, 2].len);",
@@ -369,8 +375,63 @@ const ERRORS: &[(&str, &str)] = &[
         "expected an Array<number, 3>",
     ),
     (
-        "struct P { } let ps = [P { }]; for p in ps do { }",
-        "'for' copies each element",
+        "let mut g = [[1], [2]]; for r in g do { g[0][0] = r[0]; }",
+        "cannot assign to 'g' or its elements while a 'for' loop iterates over it",
+    ),
+    (
+        "let g = [[1], [2]]; for r in g do { let h = g; print(h[0][0] + r[0]); break; }",
+        "cannot move 'g' while a 'for' loop iterates over it",
+    ),
+    (
+        "struct S { g: Array<Array<number, 1>, 2> } func f(s: &mut S, r: &Array<number, 1>) { } func h(s: &mut S) { for r in s.g do { f(s, r); } }",
+        "cannot pass '&mut' 's' or its elements while a 'for' loop iterates over it",
+    ),
+    (
+        "let g = [[1], [2]]; for r in g do { let h = r; }",
+        "a reference can only be",
+    ),
+    (
+        "let g = [[1], [2]]; for r in g do { r[0] = 1; }",
+        "cannot change 'r', an element of the array the 'for' loop iterates over",
+    ),
+    ("let a = [1]; for x, x in a do { }", "both named 'x'"),
+    ("for i, x in 0..3 do { }", "a range has no index"),
+    // Steps and directions (S23).
+    ("for i in 0..3 step 0 do { }", "a step can't be 0"),
+    (
+        "let n = 2; for i in 0..3 step n do { }",
+        "a step must be known",
+    ),
+    ("for i in 0..3 step true do { }", "a step must be a number"),
+    (
+        "let a = [1]; for x in a step 2 do { }",
+        "'step' needs a range",
+    ),
+    (
+        "for i in 3..0 do { }",
+        "it counts up from 3 to 0; to count down, add 'step -1'",
+    ),
+    (
+        "const N = 3; for i in 0..=N step -1 do { }",
+        "it counts down from 0 to 3",
+    ),
+    ("let r = 0..=3;", "'..=' is only allowed in a 'for' header"),
+    // Labels (GRAMMAR.md D22).
+    (
+        "a: while true do { break b; }",
+        "no loop around this has the label 'b'",
+    ),
+    (
+        "a: while true do { } while true do { break a; }",
+        "has the label 'a'",
+    ),
+    (
+        "a: while true do { a: while true do { break a; } }",
+        "a loop around this has the label 'a' too",
+    ),
+    (
+        "struct P { x: number } let p = P { x: 1 }; func f(p: P) { } a: while true do { while true do { f(p); continue a; } }",
+        "moved",
     ),
     (
         "let x = 1; for i in x do { }",

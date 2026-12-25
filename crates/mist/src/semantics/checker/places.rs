@@ -103,7 +103,7 @@ impl<'a> Checker<'a> {
                 match &t {
                     Type::Ref { inner, mutable } => Checked {
                         ty: self.record(expr.id, (**inner).clone()),
-                        fixed: (!mutable).then(|| SHARED_WRITE.to_owned()),
+                        fixed: (!mutable).then(|| self.shared_write(operand)),
                     },
                     _ => {
                         if !t.is_lenient() {
@@ -122,6 +122,19 @@ impl<'a> Checker<'a> {
                 self.expr(expr);
                 Checked::writable(Type::Error)
             }
+        }
+    }
+
+    /// Why the place that the `&` in `reference` refers to can't change.
+    fn shared_write(&self, reference: &Expr) -> String {
+        let binding = self.result.named_binding(reference.id);
+        match binding.map(|id| self.result.binding(id)) {
+            Some(b) if b.kind == BindingKind::For => format!(
+                "cannot change '{0}', an element of the array the 'for' loop iterates over; loop \
+                 over the indices instead, 'for i in 0..a.len do'",
+                b.name
+            ),
+            _ => SHARED_WRITE.to_owned(),
         }
     }
 
@@ -155,7 +168,7 @@ impl<'a> Checker<'a> {
         for link in spine.into_iter().rev() {
             if let Type::Ref { inner, mutable } = &place.ty {
                 place = Checked {
-                    fixed: (!mutable).then(|| SHARED_WRITE.to_owned()),
+                    fixed: (!mutable).then(|| self.shared_write(base)),
                     ty: (**inner).clone(),
                 };
             }

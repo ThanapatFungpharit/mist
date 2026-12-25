@@ -22,6 +22,7 @@ pub fn check_flow(program: &Program, analysis: &Analysis) -> Vec<Diagnostic> {
         errors: Vec::new(),
         state: Some(State::default()),
         loops: Vec::new(),
+        viewed: Vec::new(),
         declared: BitSet::new(),
         move_sites: FxHashMap::default(),
         reported_loop_moves: FxHashSet::default(),
@@ -63,6 +64,7 @@ fn join(a: Option<State>, b: Option<State>) -> Option<State> {
 }
 
 struct Loop {
+    node: NodeId,
     /// Bindings declared outside the loop.
     outer: BitSet,
     entry: Option<State>,
@@ -75,6 +77,8 @@ struct Flow<'a> {
     errors: Vec<Diagnostic>,
     state: Option<State>,
     loops: Vec<Loop>,
+    /// What the variables of the `for` loops around refer to (S17).
+    viewed: Vec<BindingId>,
     /// Bindings declared so far in the current body.
     declared: BitSet,
     /// Where each binding was last moved.
@@ -175,6 +179,13 @@ impl Flow<'_> {
     }
 
     fn take(&mut self, b: BindingId, span: Span) {
+        if self.viewed.contains(&b) {
+            let name = &self.analysis.binding(b).name;
+            return self.error(
+                format!("cannot move '{name}' while a 'for' loop iterates over it"),
+                span,
+            );
+        }
         if let Some(state) = &mut self.state {
             state.must.remove(b.0);
             state.moved.insert(b.0);
@@ -244,15 +255,15 @@ impl Flow<'_> {
                 }
                 self.state = None;
             }
-            StmtKind::Break => {
+            StmtKind::Break(_) => {
                 let state = self.state.take();
-                if let Some(l) = self.loops.last_mut() {
+                if let Some(l) = self.target(stmt) {
                     l.breaks = join(l.breaks.take(), state);
                 }
             }
-            StmtKind::Continue => {
+            StmtKind::Continue(_) => {
                 let state = self.state.take();
-                if let Some(l) = self.loops.last_mut() {
+                if let Some(l) = self.target(stmt) {
                     l.continues = join(l.continues.take(), state);
                 }
             }
@@ -384,21 +395,31 @@ impl Flow<'_> {
                 }
                 self.state = result;
             }
-            ExprKind::While { condition, body } => {
+            ExprKind::While {
+                condition, body, ..
+            } => {
                 self.expr(condition, false);
-                self.enter_loop();
+                self.enter_loop(expr.id);
                 self.block(body, true);
                 self.leave_checked_first();
             }
-            ExprKind::For { iterable, body, .. } => {
-                self.expr(iterable, false);
-                self.enter_loop();
+            ExprKind::For(node) => {
+                self.expr(&node.iterable, false);
+                self.enter_loop(expr.id);
                 self.declare(expr.id, true);
-                self.block(body, true);
+                if let Some(index) = &node.index {
+                    self.declare(index.id, true);
+                }
+                let outer = self.viewed.len();
+                self.viewed.extend(self.viewed_by(expr.id, &node.iterable));
+                self.block(&node.body, true);
+                self.viewed.truncate(outer);
                 self.leave_checked_first();
             }
-            ExprKind::Repeat { body, condition } => {
-                self.enter_loop();
+            ExprKind::Repeat {
+                body, condition, ..
+            } => {
+                self.enter_loop(expr.id);
                 self.block(body, true);
                 // `continue` jumps to the condition; the body runs at least
                 // once.
@@ -465,8 +486,37 @@ impl Flow<'_> {
 
     // Loops.
 
-    fn enter_loop(&mut self) {
+    /// The loop that a `break` or `continue` is about.
+    fn target(&mut self, jump: &Stmt) -> Option<&mut Loop> {
+        match self.analysis.labels.get(&jump.id) {
+            Some(node) => self.loops.iter_mut().find(|l| l.node == *node),
+            None => self.loops.last_mut(),
+        }
+    }
+
+    /// The binding whose elements the variable of a `for` loop refers to
+    /// (S17).
+    fn viewed_by(&self, node: NodeId, iterable: &Expr) -> Option<BindingId> {
+        let var = self.analysis.declared.get(&node)?;
+        if !matches!(self.analysis.binding(*var).ty, Type::Ref { .. }) {
+            return None;
+        }
+        let mut place = iterable;
+        while let ExprKind::Field { target, .. }
+        | ExprKind::Index { target, .. }
+        | ExprKind::Unary {
+            op: UnaryOp::Deref,
+            operand: target,
+        } = &place.kind
+        {
+            place = target;
+        }
+        self.binding(place.id)
+    }
+
+    fn enter_loop(&mut self, node: NodeId) {
         self.loops.push(Loop {
+            node,
             outer: self.declared.clone(),
             entry: self.state.clone(),
             breaks: None,

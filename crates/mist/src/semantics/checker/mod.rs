@@ -78,7 +78,8 @@ struct Enclosing {
 struct Context {
     /// `None` for the entry point.
     function: Option<Enclosing>,
-    loop_depth: usize,
+    /// The loops around, outermost first.
+    loops: Vec<(Option<Str>, NodeId)>,
     calls: IndexSet<Str>,
     /// Arrays that enclosing `for` loops iterate over (S17).
     iterated: Vec<Place>,

@@ -122,7 +122,17 @@ repeat {
 for item in items do {
     process(item)
 }
+
+for i, item in items do {
+    print(i)
+}
+
+for i in 10..=0 step -2 do {
+    print(i)
+}
 ```
+
+`0..n` leaves out `n`, and `0..=n` includes it. `break` leaves the innermost loop and `continue` goes on with its next iteration. A loop with a name, as in `rows: for …`, can be left from a loop inside it with `break rows;`.
 
 The compiler lowers these constructs into MLOG control flow and jumps.
 

@@ -129,6 +129,16 @@ const PRIMARY: &[(&str, &str)] = &[
         "(repeat (block (expr (call f))) c)",
     ),
     ("for i in 0..n do { }", "(for i (.. 0 n) (block))"),
+    ("for i in 0..=n do { }", "(for i (..= 0 n) (block))"),
+    (
+        "for i in n - 1..0 step -k do { }",
+        "(for i (.. (- n 1) 0) (step (- k)) (block))",
+    ),
+    (
+        "for step in step step step do { }",
+        "(for step step (step step) (block))",
+    ),
+    ("for i, x in a do { }", "(for i x a (block))"),
     (
         r#"match state {
             0 => idle(),
@@ -231,6 +241,14 @@ const STATEMENTS: &[(&str, &str)] = &[
     ),
     ("f();", "(expr (call f))"),
     ("repeat { } until c;", "(expr (repeat (block) c))"),
+    (
+        "a: repeat { b: while c do { break a; } } until c;",
+        "(expr (repeat a: (block (tail (while b: c (block (break a))))) c))",
+    ),
+    (
+        "a: for i in 0..1 do { continue a; }",
+        "(expr (for a: i (.. 0 1) (block (continue a))))",
+    ),
     (";;", ""),
     (
         "func f() { while c do { break; continue; } return; }",
@@ -338,6 +356,11 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
         "declared with 'expose', as in 'expose job: number;'",
     ),
     ("export func f() { }", "'export' is kept for modules"),
+    (
+        "a: f();",
+        "expected 'while', 'repeat' or 'for' after a label",
+    ),
+    ("for i, in a do { }", "for the element"),
     ("const A;", "expected '=' after the constant's name"),
     ("const A = 1", "expected ';' after the constant"),
     ("func f() { const A = 1; }", "outside of functions"),

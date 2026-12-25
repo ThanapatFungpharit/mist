@@ -134,12 +134,19 @@ The conditions of `if`, `while` and `until` must be `bool`.
 
 **Diverging code.** `return`, `break` and `continue` never finish normally. A block diverges if one of its statements diverges. An `if` with `else`, or a `match`, diverges if all its branches diverge. A diverging block or branch fits any expected type, so `if c then { return 0; } else { 1 }` has type `number`. Statements after a diverging statement are unreachable, and that is an error.
 
+**Decision S23: ranges and steps.** `for i in a..b step k do` starts at `a` and adds `k` after each run of the body. Both ends are evaluated once, before the loop. They are numbers, whole or not.
+
+- With `k > 0`, or without `step`, which means `step 1`, the loop runs while `i < b`, or `i <= b` for `a..=b`. With `k < 0`, it runs while `i > b`, or `i >= b`: `10..0 step -1` goes from 10 to 1.
+- `k` must be known when the program is compiled (S21) and not 0. Its sign decides the comparison, which a step from a variable would have to do on every run of the body.
+- A loop whose ends are known and that counts the wrong way, such as `for i in 3..0 do`, is an error, as it would never run. `3..3` is empty and allowed.
+- A step such as `0.1` adds up its rounding, as `x += 0.1` does.
+
 ### 3.4 Where things may appear
 
 **Decision S6: context rules.**
-- `break` and `continue` only inside a loop body, and not across a function boundary.
+- `break` and `continue` only inside a loop body, and not across a function boundary. With a label (GRAMMAR.md D22), it must be that of a loop around it. Loops inside each other can't share a label.
 - `return` only inside a function. At the top level it is an error.
-- `..` only as the iterable of a `for` header: `for i in a..b do`.
+- `..` and `..=` only as the iterable of a `for` header: `for i in a..b do`.
 - A call's callee must be a function name (DOCS §2.1). Calling anything else is an error.
 - `&e` and `&mut e` only as direct call arguments (§7.1).
 
@@ -168,15 +175,15 @@ An array is an ordinary binding for initialization purposes (§6). `let a: Array
 
 Arrays are never implicitly zero-filled. The initialization cost is visible in the source: `[e; N]` costs `N` writes, which code generation can emit as unrolled `set`s or as a loop. The optimizer removes the initial writes it can prove are overwritten before they are read, or never read (OPTIMIZE.md O5).
 
-`for x in a do` iterates over the elements in order. Each `x` is a copy, so the element type must be a copy type (§8).
+`for x in a do` iterates over the elements in order, and `for i, x in a do` gives the index of each as well. `x` is a copy of the element if its type is a copy type (§8). Otherwise `x` is a reference to it, a `&T`, which is read in place like a reference parameter: `x.f`, `x[i]`, `x.len`, `f(x)`, or another `for` over it.
 
 **Decision S17: an iterated array can't change during the loop.** `for x in a do` reads `a`'s elements in place, one per iteration. It doesn't copy the array at loop entry, which would cost `N` copies.
 
-- Each `x` is a copy of the current element, not a reference to it.
+- A copy keeps its value for the whole iteration. A reference has nothing to notice, as the element can't change.
 - The body may read `a` freely.
 - The body may not change `a`. Assigning to `a`, to any of its elements, or to any place that overlaps it (§7.2) is an error. So is passing an overlapping place as `&mut`, directly or by passing on a `&mut` parameter. A call can change the array only through a `&mut` argument, because functions can't see the caller's variables (S2), so this covers mutation inside called functions too.
 - Places that don't overlap the iterated array may change. Inside `for x in s.items do`, `s.count += 1` is allowed, and so is writing `g[1][0]` inside `for x in g[0] do`.
-- The array can't be moved and reassigned during the loop either, because reassigning it is an assignment.
+- The array can't be moved and reassigned during the loop either, because reassigning it is an assignment. While `x` is a reference, it can't be moved at all.
 
 The rule applies when the iterable is a place: a variable, a field, an index or a reference parameter. A temporary array, such as `for x in [1, 2, 3] do`, has nothing else that could change it. That includes a block's value: `for x in { v } do` walks a copy of `v`.
 
@@ -355,11 +362,12 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S15 | Diagnostics                 | All errors, sorted by position, with cascades suppressed; rendered rustc-style |
 | S19 | `null`                      | Literal for `Unit` and `Building` only; `let mut a: Unit;` starts as `null`; `==`/`!=` against `null` allowed |
 | S16 | `public`                    | Accepted, no effect until modules exist |
-| S17 | Iterated arrays             | `for x in a` reads `a` in place, without a copy; changing `a` in the loop is an error |
+| S17 | Iterated arrays             | `for x in a` reads `a` in place, without a copy; `x` is a copy, or a reference to an element that moves; changing `a` in the loop is an error |
 | S18 | Math functions              | `min`, `max`, `angle`, `hypot`, `abs`, `floor`, `ceil`, `sqrt`, trigonometry in degrees, `log`, `log10`, `rand` |
 | S20 | `unsafe` blocks             | Indices written in one aren't tested at run time; a broken promise may do anything; every other rule holds; `--unsafe` covers the whole program |
 | S21 | Constants                   | `const`: scalars known while compiling, seen by every function; usable as array lengths, patterns and constant indices |
 | S22 | Array length                | `a.len`: a number known when the program is compiled |
+| S23 | Ranges and steps            | `a..=b` includes `b`; `step` is a constant other than 0, whose sign says which way to count |
 
 Not decisions, because DOCS.md specifies them:
 

@@ -140,7 +140,7 @@ fn held(x: f64) -> Number {
 }
 
 /// The operation a binary operator computes; `None` for `and`, `or` and
-/// `..`.
+/// ranges.
 pub fn operator(op: BinaryOp) -> Option<OpKind> {
     Some(match op {
         BinaryOp::Add => OpKind::Add,
@@ -160,7 +160,9 @@ pub fn operator(op: BinaryOp) -> Option<OpKind> {
         BinaryOp::Le => OpKind::LessThanEq,
         BinaryOp::Gt => OpKind::GreaterThan,
         BinaryOp::Ge => OpKind::GreaterThanEq,
-        BinaryOp::And | BinaryOp::Or | BinaryOp::Range => return None,
+        BinaryOp::And | BinaryOp::Or | BinaryOp::Range | BinaryOp::RangeInclusive => {
+            return None;
+        }
     })
 }
 

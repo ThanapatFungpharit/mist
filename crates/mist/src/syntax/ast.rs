@@ -30,6 +30,7 @@ macro_rules! operators {
 operators! {
     BinaryOp {
         Range = "..",
+        RangeInclusive = "..=",
         Or = "or",
         And = "and",
         Eq = "==",
@@ -171,23 +172,68 @@ pub enum ExprKind {
     If(If),
     Bind(Bind),
     While {
+        label: Option<Label>,
         condition: Box<Expr>,
         body: Block,
     },
     /// `repeat { body } until condition`: the body runs at least once.
     Repeat {
+        label: Option<Label>,
         body: Block,
         condition: Box<Expr>,
     },
-    For {
-        var: Str,
-        iterable: Box<Expr>,
-        body: Block,
-    },
+    For(For),
     Match {
         scrutinee: Box<Expr>,
         arms: Vec<MatchArm>,
     },
+}
+
+/// The name of a loop, as in `outer: while …` and `break outer;` (GRAMMAR.md
+/// D22).
+#[derive(Clone, Debug)]
+pub struct Label {
+    pub name: Str,
+    pub span: Span,
+}
+
+/// `for var in iterable do { … }` (GRAMMAR.md D13). The node of the loop
+/// declares `var`.
+#[derive(Debug)]
+pub struct For {
+    pub label: Option<Label>,
+    /// The `i` of `for i, x in a do`.
+    pub index: Option<LoopIndex>,
+    pub var: Str,
+    pub iterable: Box<Expr>,
+    /// What follows `step`, for a range.
+    pub step: Option<Box<Expr>>,
+    pub body: Block,
+}
+
+#[derive(Debug)]
+pub struct LoopIndex {
+    pub id: NodeId,
+    pub name: Str,
+    pub span: Span,
+}
+
+impl For {
+    /// The ends of the range counted over, and whether the last is included.
+    pub fn range(&self) -> Option<(&Expr, &Expr, bool)> {
+        match &self.iterable.kind {
+            ExprKind::Binary { op, left, right } if op.is_range() => {
+                Some((left, right, *op == BinaryOp::RangeInclusive))
+            }
+            _ => None,
+        }
+    }
+}
+
+impl BinaryOp {
+    pub fn is_range(self) -> bool {
+        matches!(self, BinaryOp::Range | BinaryOp::RangeInclusive)
+    }
 }
 
 impl Expr {
@@ -338,8 +384,9 @@ pub enum StmtKind {
         value: Expr,
     },
     Return(Option<Expr>),
-    Break,
-    Continue,
+    /// `break;`, or `break outer;` out of the loop with that label.
+    Break(Option<Label>),
+    Continue(Option<Label>),
     Expr {
         expr: Expr,
         /// False for a block-like expression statement written without `;`,

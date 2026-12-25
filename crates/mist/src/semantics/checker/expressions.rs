@@ -4,15 +4,16 @@ use std::sync::Arc;
 
 use indexmap::IndexSet;
 
+use super::constants::NO_RESULT;
 use super::statements::LOOSE_REFERENCE;
 use super::{Checker, a, quote_all};
 use crate::numbers::short_text;
 use crate::semantics::analysis::{Binding, BindingId, BindingKind, Resolved};
 use crate::semantics::catalog::{CONSTANTS, property, renamed};
-use crate::semantics::constants::Constant;
+use crate::semantics::constants::{Constant, Unknown};
 use crate::semantics::types::Type;
 use crate::source::Span;
-use crate::syntax::ast::{BinaryOp, Block, Expr, ExprKind, FieldInit, If, UnaryOp};
+use crate::syntax::ast::{BinaryOp, Block, Expr, ExprKind, FieldInit, For, If, Label, UnaryOp};
 use crate::syntax::tokens::Str;
 
 impl<'a> Checker<'a> {
@@ -124,21 +125,25 @@ impl<'a> Checker<'a> {
             ExprKind::Block(b) => self.block(b, false),
             ExprKind::If(i) => self.if_(i),
             ExprKind::Bind(b) => self.bind_unit(expr, b),
-            ExprKind::While { condition, body } => {
-                self.condition(condition);
-                self.loop_body(body);
-                Type::Unit
-            }
-            ExprKind::Repeat { body, condition } => {
-                self.loop_body(body);
-                self.condition(condition);
-                Type::Unit
-            }
-            ExprKind::For {
-                var,
-                iterable,
+            ExprKind::While {
+                label,
+                condition,
                 body,
-            } => self.for_(expr, var, iterable, body),
+            } => {
+                self.condition(condition);
+                self.loop_body(expr, label.as_ref(), body);
+                Type::Unit
+            }
+            ExprKind::Repeat {
+                label,
+                body,
+                condition,
+            } => {
+                self.loop_body(expr, label.as_ref(), body);
+                self.condition(condition);
+                Type::Unit
+            }
+            ExprKind::For(node) => self.for_(expr, node),
             ExprKind::Match { scrutinee, arms } => self.match_(expr, scrutinee, arms),
         }
     }
@@ -176,10 +181,19 @@ impl<'a> Checker<'a> {
         });
     }
 
-    fn loop_body(&mut self, body: &'a Block) {
-        self.ctx.loop_depth += 1;
+    fn loop_body(&mut self, node: &Expr, label: Option<&Label>, body: &'a Block) {
+        let name = label.map(|l| l.name.clone());
+        if let Some(Label { name, span }) = label
+            && self.ctx.loops.iter().any(|(l, _)| l.as_ref() == Some(name))
+        {
+            self.error(
+                format!("a loop around this has the label '{name}' too"),
+                *span,
+            );
+        }
+        self.ctx.loops.push((name, node.id));
         let t = self.block(body, false);
-        self.ctx.loop_depth -= 1;
+        self.ctx.loops.pop();
         self.expect_with(&t, &Type::Unit, result_span(body), || {
             format!("a loop body must have type (), found {}", a(&t))
         });
@@ -303,8 +317,9 @@ impl<'a> Checker<'a> {
         let mut first = expr;
         while let ExprKind::Binary { op, left, right } = &first.kind {
             // `..` reports before its operands are checked.
-            if *op == BinaryOp::Range {
-                self.error("'..' is only allowed in a 'for' header", first.span);
+            if op.is_range() {
+                let message = format!("'{}' is only allowed in a 'for' header", op.text());
+                self.error(message, first.span);
             }
             spine.push((first, *op, &**left, &**right));
             first = left;
@@ -329,7 +344,7 @@ impl<'a> Checker<'a> {
         use BinaryOp::*;
         let right = self.value(right_expr);
         let (operands, needs, result) = match op {
-            Range => return Type::Error,
+            Range | RangeInclusive => return Type::Error,
             Add | Sub | Mul | Div | Mod | Pow | BitOr | BitXor | BitAnd | Shl | Shr => {
                 (Type::Number, "numbers", Type::Number)
             }
@@ -391,49 +406,118 @@ impl<'a> Checker<'a> {
         )
     }
 
-    fn for_(&mut self, expr: &Expr, var: &Str, iterable: &'a Expr, body: &'a Block) -> Type {
+    fn for_(&mut self, expr: &'a Expr, node: &'a For) -> Type {
+        let iterable = &*node.iterable;
         let mut iterated = None;
-        let ty = if let ExprKind::Binary {
-            op: BinaryOp::Range,
-            left,
-            right,
-        } = &iterable.kind
-        {
-            for side in [left, right] {
+        let step = node.step.as_deref().map(|s| (s, self.step(expr, s)));
+        let ty = if let Some((first, last, _)) = node.range() {
+            for side in [first, last] {
                 let t = self.value(side);
                 self.expect_with(&t, &Type::Number, side.span, || {
                     format!("a range needs numbers, found {}", a(&t))
                 });
             }
             self.record(iterable.id, Type::Unit);
+            if let Some(index) = &node.index {
+                self.error(
+                    "a range has no index: only a loop over an array takes two variables",
+                    index.span,
+                );
+            }
+            self.check_direction(
+                iterable,
+                (first, last),
+                step.map_or(Some(1.0), |(_, by)| by),
+            );
             Type::Number
         } else {
             let t = self.expr(iterable);
             iterated = self.borrowed_place(iterable);
+            if let Some((step, _)) = step
+                && !t.is_lenient()
+            {
+                self.error("'step' needs a range, such as 'a..b'", step.span);
+            }
             self.iterated_element(iterable, t.referent())
         };
         self.scopes.push(Default::default());
-        self.declare(
-            expr.id,
-            Binding {
-                name: var.clone(),
+        let mut declare = |name: &Str, ty, node, span| {
+            let binding = Binding {
+                name: name.clone(),
                 ty,
                 kind: BindingKind::For,
                 mutable: false,
                 declared_without_value: false,
-                node: expr.id,
-                span: expr.span,
-            },
-        );
+                node,
+                span,
+            };
+            self.declare(node, binding);
+        };
+        declare(&node.var, ty, expr.id, expr.span);
+        if let Some(index) = &node.index {
+            declare(&index.name, Type::Number, index.id, index.span);
+            if index.name == node.var {
+                let message = format!("the index and the element are both named '{}'", node.var);
+                self.error(message, index.span);
+            }
+        }
         let outer = self.ctx.iterated.len();
         self.ctx.iterated.extend(iterated);
-        self.loop_body(body);
+        self.loop_body(expr, node.label.as_ref(), &node.body);
         self.ctx.iterated.truncate(outer);
         self.scopes.pop();
         Type::Unit
     }
 
-    /// The type of the elements a `for` loop goes over.
+    /// The step of the loop `node` (SEMANTICS.md S23), if it has no error.
+    fn step(&mut self, node: &Expr, step: &'a Expr) -> Option<f64> {
+        let t = self.value(step);
+        self.expect_with(&t, &Type::Number, step.span, || {
+            format!("a step must be a number, found {}", a(&t))
+        });
+        let (message, span) = match self.known(step) {
+            Ok(Constant::Number(by)) if by.to_f64() != 0.0 => {
+                self.result.steps.insert(node.id, by);
+                return Some(by.to_f64());
+            }
+            Ok(Constant::Number(_)) => ("a step can't be 0: the loop would never end", step.span),
+            Err(Unknown::Varies(span)) => (
+                "a step must be known when the program is compiled: use a number or a constant",
+                span,
+            ),
+            Err(Unknown::Null(span)) => (NO_RESULT, span),
+            Ok(_) | Err(Unknown::Wrong) => return None,
+        };
+        self.error(message, span);
+        None
+    }
+
+    /// A range that is plainly empty counts the wrong way (S23).
+    fn check_direction(&mut self, range: &Expr, ends: (&Expr, &Expr), step: Option<f64>) {
+        let (Ok(Constant::Number(first)), Ok(Constant::Number(last)), Some(step)) =
+            (self.known(ends.0), self.known(ends.1), step)
+        else {
+            return;
+        };
+        let (way, hint) = if step > 0.0 && first.to_f64() > last.to_f64() {
+            ("up", "; to count down, add 'step -1' after it")
+        } else if step < 0.0 && first.to_f64() < last.to_f64() {
+            ("down", "")
+        } else {
+            return;
+        };
+        self.error(
+            format!(
+                "this loop never runs: it counts {way} from {} to {}{hint}",
+                short_text(first.to_f64()),
+                short_text(last.to_f64())
+            ),
+            range.span,
+        );
+    }
+
+    /// The type of the variable that goes over an array: a copy of each
+    /// element, or a reference to one that can't be copied (S17).
     fn iterated_element(&mut self, iterable: &Expr, t: &Type) -> Type {
         if t.is_lenient() {
             return Type::Error;
@@ -448,16 +532,13 @@ impl<'a> Checker<'a> {
             );
             return Type::Error;
         };
-        if !element.is_copy() {
-            self.error(
-                format!(
-                    "'for' copies each element, but {} is a move type; index the array instead",
-                    a(element)
-                ),
-                iterable.span,
-            );
+        if element.is_copy() {
+            return (**element).clone();
         }
-        (**element).clone()
+        Type::Ref {
+            inner: element.clone(),
+            mutable: false,
+        }
     }
 
     /// A field access, an index or a method call, and the chain of them

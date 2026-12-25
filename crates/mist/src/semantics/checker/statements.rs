@@ -3,7 +3,8 @@
 use super::{Checker, a};
 use crate::semantics::analysis::{Binding, BindingKind};
 use crate::semantics::types::Type;
-use crate::syntax::ast::{AssignOp, Block, Expr, Let, Stmt, StmtKind};
+use crate::syntax::ast::{AssignOp, Block, Expr, Label, Let, Stmt, StmtKind};
+use crate::syntax::tokens::Str;
 
 pub(super) const LOOSE_REFERENCE: &str = "a reference can only be dereferenced or passed to a call";
 
@@ -54,14 +55,21 @@ impl<'a> Checker<'a> {
                 self.return_(stmt, value.as_ref());
                 true
             }
-            StmtKind::Break | StmtKind::Continue => {
-                if self.ctx.loop_depth == 0 {
-                    let keyword = if matches!(stmt.kind, StmtKind::Break) {
+            StmtKind::Break(label) | StmtKind::Continue(label) => {
+                if self.ctx.loops.is_empty() {
+                    let keyword = if matches!(stmt.kind, StmtKind::Break(_)) {
                         "break"
                     } else {
                         "continue"
                     };
                     self.error(format!("'{keyword}' outside of a loop"), stmt.span);
+                } else if let Some(Label { name, span }) = label {
+                    let named = |(label, _): &&(Option<Str>, _)| label.as_ref() == Some(name);
+                    if let Some(&(_, node)) = self.ctx.loops.iter().find(named) {
+                        self.result.labels.insert(stmt.id, node);
+                    } else {
+                        self.error(format!("no loop around this has the label '{name}'"), *span);
+                    }
                 }
                 true
             }

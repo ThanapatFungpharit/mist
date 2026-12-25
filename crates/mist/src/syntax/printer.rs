@@ -3,8 +3,8 @@
 //! `a + b * c` prints as `(+ a (* b c))`. Intended for tests and debugging.
 
 use super::ast::{
-    Block, Expr, ExprKind, Function, Item, ItemKind, Pattern, PatternKind, Program, Stmt, StmtKind,
-    StructField, TopLevel, TypeArg, TypeExpr, TypeKind,
+    Block, Expr, ExprKind, Function, Item, ItemKind, Label, Pattern, PatternKind, Program, Stmt,
+    StmtKind, StructField, TopLevel, TypeArg, TypeExpr, TypeKind,
 };
 
 fn joined<T>(items: &[T], render: impl Fn(&T) -> String) -> String {
@@ -144,17 +144,37 @@ pub fn expr(node: &Expr) -> String {
                 block(&b.body)
             )
         }
-        ExprKind::While { condition, body } => {
-            format!("(while {} {})", expr(condition), block(body))
-        }
-        ExprKind::Repeat { body, condition } => {
-            format!("(repeat {} {})", block(body), expr(condition))
-        }
-        ExprKind::For {
-            var,
-            iterable,
+        ExprKind::While {
+            label: name,
+            condition,
             body,
-        } => format!("(for {var} {} {})", expr(iterable), block(body)),
+        } => {
+            format!("(while {}{} {})", label(name), expr(condition), block(body))
+        }
+        ExprKind::Repeat {
+            label: name,
+            body,
+            condition,
+        } => {
+            format!(
+                "(repeat {}{} {})",
+                label(name),
+                block(body),
+                expr(condition)
+            )
+        }
+        ExprKind::For(node) => {
+            let index = (node.index.as_ref()).map_or_else(String::new, |i| format!("{} ", i.name));
+            let step =
+                (node.step.as_ref()).map_or_else(String::new, |s| format!("(step {}) ", expr(s)));
+            format!(
+                "(for {}{index}{} {} {step}{})",
+                label(&node.label),
+                node.var,
+                expr(&node.iterable),
+                block(&node.body)
+            )
+        }
         ExprKind::Match { scrutinee, arms } => format!(
             "(match {}{})",
             expr(scrutinee),
@@ -165,6 +185,12 @@ pub fn expr(node: &Expr) -> String {
             ))
         ),
     }
+}
+
+fn label(label: &Option<Label>) -> String {
+    label
+        .as_ref()
+        .map_or_else(String::new, |l| format!("{}: ", l.name))
 }
 
 pub fn stmt(node: &Stmt) -> String {
@@ -184,8 +210,10 @@ pub fn stmt(node: &Stmt) -> String {
         }
         StmtKind::Return(None) => "(return)".to_owned(),
         StmtKind::Return(Some(value)) => format!("(return {})", expr(value)),
-        StmtKind::Break => "(break)".to_owned(),
-        StmtKind::Continue => "(continue)".to_owned(),
+        StmtKind::Break(None) => "(break)".to_owned(),
+        StmtKind::Break(Some(to)) => format!("(break {})", to.name),
+        StmtKind::Continue(None) => "(continue)".to_owned(),
+        StmtKind::Continue(Some(to)) => format!("(continue {})", to.name),
         StmtKind::Expr { expr: e, .. } => format!("(expr {})", expr(e)),
     }
 }

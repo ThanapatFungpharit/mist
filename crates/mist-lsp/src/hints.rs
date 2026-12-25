@@ -39,7 +39,7 @@ impl Document {
                         self.argument_hints(analysis, e, callee, args, &mut found);
                         continue;
                     }
-                    ExprKind::For { .. } => e.id,
+                    ExprKind::For(_) => e.id,
                     _ => continue,
                 },
                 Node::Stmt(s) => match &s.kind {

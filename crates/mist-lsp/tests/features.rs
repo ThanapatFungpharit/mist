@@ -194,6 +194,23 @@ fn the_length_of_an_array() {
     assert_eq!(labels("let a = [1, 2];\nprint(a.|"), ["len"]);
 }
 
+#[test]
+fn loops() {
+    let source = "let a = [1];\nouter: for i, x in a do {\n  while x > i do { break outer; }\n  continue outer;\n}";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    let uses = source.match_indices("outer").map(|(k, _)| (k, k + 5));
+    assert_eq!(
+        document.references(at(source, "outer;"), true),
+        uses.collect::<Vec<_>>()
+    );
+    let hover = |name| document.hover(at(source, name)).unwrap().code;
+    assert_eq!(hover("outer"), "(label) outer");
+    assert_eq!(hover("i do {"), "(loop variable) i: number");
+    let inside = labels("let a = [1];\nfor i, x in a do {\n  |\n}");
+    assert!(["i", "x"].iter().all(|n| inside.iter().any(|l| l == n)));
+}
+
 const REFUSED: &[(&str, &str, &str, &str)] = &[
     (
         "let a = 1;\nlet b = 2;\nprint(a + b);",
