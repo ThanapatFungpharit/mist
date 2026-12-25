@@ -101,6 +101,7 @@ tokens! {
         Pipe = "|",
         Caret = "^",
         Tilde = "~",
+        Bang = "!",
         Eq = "=",
         Dot = ".",
         Comma = ",",

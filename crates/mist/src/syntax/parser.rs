@@ -734,6 +734,7 @@ impl Parser {
             }
             let operand = self.unary()?;
             operands.push(operand);
+            self.reject_doubled()?;
             let found = binary_op(self.tok().kind);
             let level = found.map_or(0, |(level, _)| level);
             while pending.last().is_some_and(|p| p.0 > level) {
@@ -751,6 +752,28 @@ impl Parser {
             let span = self.advance().span;
             pending.push((level, Some(op), span));
         }
+    }
+
+    /// Report `&&` or `||` after an operand, which other languages have for
+    /// `and` and `or` (D9). Neither has a meaning there: a borrow is no
+    /// operand of `&`, and nothing starts with `|`.
+    fn reject_doubled(&self) -> Parsed<()> {
+        let first = self.tok();
+        let word = match first.kind {
+            K::Amp => "and",
+            K::Pipe => "or",
+            _ => return Ok(()),
+        };
+        // The end of the file comes after any other token.
+        let second = &self.tokens[self.pos + 1];
+        if second.kind != first.kind || second.span.start != first.span.end {
+            return Ok(());
+        }
+        let sign = first.kind.text();
+        Err(Diagnostic::new(
+            format!("Mist has no '{sign}{sign}': use '{word}'"),
+            first.span.to(second.span),
+        ))
     }
 
     /// Apply the last pending operator of `operators` to its operands.
@@ -773,6 +796,8 @@ impl Parser {
         let op = match kind {
             K::Minus => UnaryOp::Neg,
             K::Tilde => UnaryOp::BitNot,
+            // `not`, but binding as tightly as the others here (D9).
+            K::Bang => UnaryOp::Not,
             // `**` in prefix position is two dereferences.
             K::Star | K::StarStar => UnaryOp::Deref,
             K::Amp => UnaryOp::Borrow,

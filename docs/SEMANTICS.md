@@ -95,7 +95,7 @@ Unit types and block types are added when the version tables arrive. An `@name` 
 | `< <= > >=`                       | `number`, `number`  | `bool`   |
 | `== !=`                           | `T`, `T` (see below) | `bool`   |
 | `and` `or`                        | `bool`, `bool`      | `bool`   |
-| `not`                             | `bool`              | `bool`   |
+| `not` `!`                         | `bool`              | `bool`   |
 | `..`                              | `number`, `number`  | only in a `for` header (§3.4) |
 
 **Decision S5: equality.** `==` and `!=` require both operands to have the same type, which must be `number`, `bool`, `str`, an enum, a content type, `Unit` or `Building`. Two units or buildings are equal when they are the same one, as MLOG's `equal` compares objects. Structs, arrays, `()` and references can't be compared in v1.

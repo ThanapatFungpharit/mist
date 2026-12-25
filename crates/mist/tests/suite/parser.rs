@@ -71,6 +71,12 @@ const PRECEDENCE: &[(&str, &str)] = &[
     ("&mut x", "(&mut x)"),
     ("**p", "(* (* p))"),
     ("~x", "(~ x)"),
+    // `!` is `not` on the level of the other prefix operators (D9).
+    ("!a == b", "(== (not a) b)"),
+    ("a == !b", "(== a (not b))"),
+    ("!a and !!b", "(and (not a) (not (not b)))"),
+    ("!a != b", "(!= (not a) b)"),
+    ("not !a", "(not (not a))"),
     // Postfix operators apply left to right.
     ("a.b[i](x)", "(call (index (. a b) i) x)"),
     ("f()(1, 2,)", "(call (call f) 1 2)"),
@@ -152,6 +158,10 @@ fn expressions() {
 }
 
 const EXPRESSION_ERRORS: &[(&str, &str)] = &[
+    ("a && b", "Mist has no '&&': use 'and'"),
+    ("a < 1 || !b", "Mist has no '||': use 'or'"),
+    ("a and b&&c", "Mist has no '&&': use 'and'"),
+    ("a | | b", "expected an expression"),
     ("a < b < c", "cannot be chained"),
     ("a == b != c", "cannot be chained"),
     ("a..b..c", "cannot be chained"),
@@ -405,6 +415,7 @@ const NESTINGS: &[(&str, Nesting)] = &[
         "*".repeat((k - 1) % 2) + &"**".repeat((k - 1) / 2) + "z;"
     }),
     ("not", |k| "not ".repeat(k - 1) + "z;"),
+    ("!", |k| "!".repeat(k - 1) + "z;"),
     ("not after and", |k| {
         format!("a and {}z;", "not ".repeat(k - 1))
     }),
