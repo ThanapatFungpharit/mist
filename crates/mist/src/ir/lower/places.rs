@@ -7,11 +7,11 @@ use super::{Lowerer, Slot};
 use crate::intern::Name;
 use crate::ir::nodes::*;
 use crate::mlog::OpKind;
-use crate::semantics::catalog::{EXPORT_READ, EXPORT_WRITE};
+use crate::semantics::catalog::{EXPOSED_READ, EXPOSED_WRITE};
 use crate::semantics::{BindingKind, Resolved};
 use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
 
-/// A variable read and written by name: this processor's exported variable
+/// A variable read and written by name: this processor's exposed variable
 /// when `processor` is `None`, else a remote processor's (MINDUSTRY.md W6,
 /// W7).
 #[derive(Clone, Copy)]
@@ -125,7 +125,7 @@ impl Lowerer<'_> {
                     unreachable!("a function is not a place");
                 };
                 let binding = self.analysis.binding(id);
-                if binding.kind == BindingKind::Export {
+                if binding.kind == BindingKind::Expose {
                     return vec![PlaceLeaf {
                         path: Path::default(),
                         ty: Scalar::of(&binding.ty).expect("a scalar"),
@@ -251,7 +251,7 @@ impl Lowerer<'_> {
         let v = self.b.value(if normalize { Scalar::Number } else { ty });
         let name = Operand::Const(Const::Str(shared.name));
         match shared.processor {
-            None => self.mindustry(vec![v], EXPORT_READ, vec![name], Effect::Reads),
+            None => self.mindustry(vec![v], EXPOSED_READ, vec![name], Effect::Reads),
             Some(p) => self.mindustry(vec![v], "Building.read_var", vec![p, name], Effect::Reads),
         }
         if normalize {
@@ -264,7 +264,7 @@ impl Lowerer<'_> {
     fn write_shared(&mut self, shared: Shared, value: Operand) {
         let name = Operand::Const(Const::Str(shared.name));
         match shared.processor {
-            None => self.mindustry(vec![], EXPORT_WRITE, vec![name, value], Effect::Writes),
+            None => self.mindustry(vec![], EXPOSED_WRITE, vec![name, value], Effect::Writes),
             Some(p) => {
                 let args = vec![p, name, value];
                 self.mindustry(vec![], "Building.write_var", args, Effect::Writes);

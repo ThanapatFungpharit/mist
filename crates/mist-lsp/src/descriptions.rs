@@ -428,6 +428,7 @@ pub const PROPERTIES: Table = &[
 pub const SNIPPETS: Table = &[
     ("const", "const ${1:NAME} = ${2:value};"),
     ("enum", "enum ${1:Name} {\n    $0\n}"),
+    ("expose", "expose ${1:name}: ${2:number};"),
     ("for", "for ${1:i} in ${2:0..10} do {\n    $0\n}"),
     ("func", "func ${1:name}($2) {\n    $0\n}"),
     ("if", "if ${1:condition} then {\n    $0\n}"),

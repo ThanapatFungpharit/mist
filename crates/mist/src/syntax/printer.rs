@@ -240,7 +240,7 @@ pub fn item(node: &Item) -> String {
             )
         }
         ItemKind::Link(l) => format!("(link {} {})", l.name, l.block),
-        ItemKind::Export(e) => format!("(export {} {})", e.name, type_text(&e.ty)),
+        ItemKind::Expose(e) => format!("(expose {} {})", e.name, type_text(&e.ty)),
         ItemKind::Remote(r) => format!("(remote {} {}{})", r.name, r.block, fields(&r.fields)),
     }
 }

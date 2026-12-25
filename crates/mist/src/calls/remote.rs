@@ -8,7 +8,7 @@
 //! finds.
 //!
 //! The protocol's variables are ordinary MLOG variables of the helper, read and
-//! written by name, as exported variables are (MINDUSTRY.md W6). Their names don't
+//! written by name, as exposed variables are (MINDUSTRY.md W6). Their names don't
 //! start with `_`: code generation only treats `_` names as its own (CODEGEN.md
 //! §2.2).
 
@@ -24,7 +24,7 @@ use crate::intern::Name;
 use crate::ir::lower::mark_effects;
 use crate::ir::*;
 use crate::mlog::{Cmp, OpKind};
-use crate::semantics::catalog::{EXPORT_READ, EXPORT_WRITE};
+use crate::semantics::catalog::{EXPOSED_READ, EXPOSED_WRITE};
 
 /// The helper's variable holding the number of the function to run, or 0 when it
 /// is idle.
@@ -353,7 +353,7 @@ fn run(main: &mut Function, f: &Function, idle: BlockId) -> BlockId {
 fn read_own(name: Name, dest: ValueId) -> Instr {
     Instr::Mindustry {
         dests: vec![dest],
-        name: Name::new(EXPORT_READ),
+        name: Name::new(EXPOSED_READ),
         args: vec![Const::Str(name).into()],
         effect: Effect::Reads,
     }
@@ -362,7 +362,7 @@ fn read_own(name: Name, dest: ValueId) -> Instr {
 fn write_own(name: Name, value: Operand) -> Instr {
     Instr::Mindustry {
         dests: Vec::new(),
-        name: Name::new(EXPORT_WRITE),
+        name: Name::new(EXPOSED_WRITE),
         args: vec![Const::Str(name).into(), value],
         effect: Effect::Writes,
     }

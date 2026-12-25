@@ -221,7 +221,7 @@ impl<'a> Builder<'a> {
         let through = matches!(b.ty, Type::Ref { mutable: true, .. });
         self.index.values.entry(b.node).or_insert(Value {
             parameter: b.kind == BindingKind::Param,
-            readonly: !through && !b.mutable && b.kind != BindingKind::Export,
+            readonly: !through && !b.mutable && b.kind != BindingKind::Expose,
         });
         Key::Value(b.node)
     }
@@ -247,9 +247,9 @@ impl<'a> Builder<'a> {
                 let value = document.text(c.value.span.start, c.value.span.end);
                 global(&c.name, true, format!("const {}: {ty} = {value}", c.name));
             }
-            ItemKind::Export(e) => {
-                let ty = analysis.exports.get(&e.name).unwrap_or(&Type::Building);
-                global(&e.name, false, format!("export {}: {ty};", e.name));
+            ItemKind::Expose(e) => {
+                let ty = analysis.exposed.get(&e.name).unwrap_or(&Type::Building);
+                global(&e.name, false, format!("expose {}: {ty};", e.name));
             }
             ItemKind::Remote(r) => {
                 global(&r.name, true, format!("remote {} = {}", r.name, r.block));

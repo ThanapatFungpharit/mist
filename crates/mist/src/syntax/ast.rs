@@ -366,7 +366,7 @@ pub enum ItemKind {
     Enum(Enum),
     Const(Const),
     Link(Link),
-    Export(Export),
+    Expose(Expose),
     Remote(Remote),
 }
 
@@ -428,10 +428,10 @@ pub struct Link {
     pub block: Str,
 }
 
-/// `export name: T;`: a variable of this processor that other processors read
+/// `expose name: T;`: a variable of this processor that other processors read
 /// and write by name (MINDUSTRY.md W6).
 #[derive(Debug)]
-pub struct Export {
+pub struct Expose {
     pub name: Str,
     pub ty: TypeExpr,
 }

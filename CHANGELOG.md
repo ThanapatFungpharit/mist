@@ -15,6 +15,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Changed
 
+- **Breaking:** `export job: number;` is now `expose job: number;`: it exposes a variable to other processors. `export` is kept for modules, and using it is an error that names `expose` (GRAMMAR.md D20, MINDUSTRY.md W6).
 - An index that is out of range and calculated from numbers alone, such as `a[2 + 1]` for an array of 3, is an error when the program is compiled, as `a[3]` was (SEMANTICS.md S21).
 
 ### Fixed

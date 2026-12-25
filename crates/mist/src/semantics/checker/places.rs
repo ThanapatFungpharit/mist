@@ -197,13 +197,13 @@ impl<'a> Checker<'a> {
         Some(Type::Error)
     }
 
-    /// How to name `expr` in an error when it is an exported variable or a
+    /// How to name `expr` in an error when it is an exposed variable or a
     /// remote processor's variable, which can't be borrowed.
     pub(super) fn shared_place(&self, expr: &Expr) -> Option<String> {
         let binding = |e: &Expr| Some(self.result.binding(self.result.named_binding(e.id)?));
         match &expr.kind {
-            ExprKind::Name(name) if binding(expr)?.kind == BindingKind::Export => {
-                Some(format!("exported variable '{name}'"))
+            ExprKind::Name(name) if binding(expr)?.kind == BindingKind::Expose => {
+                Some(format!("exposed variable '{name}'"))
             }
             ExprKind::Field { target, name } => {
                 let processor = binding(target)?;

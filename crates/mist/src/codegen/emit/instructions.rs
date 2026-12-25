@@ -9,7 +9,7 @@ use crate::ir::*;
 use crate::mlog::text::quoted;
 use crate::mlog::{Cmp, OpKind};
 use crate::numbers::EXACT_INT;
-use crate::semantics::catalog::{EXPORT_READ, EXPORT_WRITE, Operation, TEAM_OF, operation};
+use crate::semantics::catalog::{EXPOSED_READ, EXPOSED_WRITE, Operation, TEAM_OF, operation};
 
 impl Emitter<'_> {
     /// Emits instruction `n` of block `b`. Returns true after a tail call.
@@ -188,14 +188,14 @@ impl Emitter<'_> {
                 let line = Line::plain(vec!["print".into(), x]);
                 self.emit(line.with_longest(longest));
             }
-            (EXPORT_WRITE, [Operand::Const(Const::Str(variable)), x]) => {
+            (EXPOSED_WRITE, [Operand::Const(Const::Str(variable)), x]) => {
                 let value = self.operand(*x);
                 self.set(*variable, value);
             }
             (WAIT, [processor, Operand::Const(Const::Bool(stops))]) => {
                 self.wait_for(*processor, *stops);
             }
-            ("builtin" | "rand" | "lookup" | "sensor" | TEAM_OF | EXPORT_READ, _) => {
+            ("builtin" | "rand" | "lookup" | "sensor" | TEAM_OF | EXPOSED_READ, _) => {
                 if let Some(d) = dest {
                     self.value_of(d, &name, args);
                 }
@@ -241,8 +241,8 @@ impl Emitter<'_> {
                 let (from, property) = (self.operand(*from), self.operand(*property));
                 self.sensor(d, from, property);
             }
-            // The exported variable itself, under its own name (W6).
-            (EXPORT_READ, [Operand::Const(Const::Str(variable))]) => self.set(d, *variable),
+            // The exposed variable itself, under its own name (W6).
+            (EXPOSED_READ, [Operand::Const(Const::Str(variable))]) => self.set(d, *variable),
             _ => unreachable!("no code for {name}"),
         }
     }

@@ -149,7 +149,7 @@ impl<'a> Checker<'a> {
             name: name.clone(),
             ty,
             kind,
-            mutable: kind == BindingKind::Export,
+            mutable: kind == BindingKind::Expose,
             declared_without_value: false,
             node: item.id,
             span: item.span,
@@ -277,36 +277,36 @@ impl<'a> Checker<'a> {
 
     // Shared variables.
 
-    /// Exported variables and the variables of remote processors
+    /// Exposed variables and the variables of remote processors
     /// (MINDUSTRY.md W6, W7). Each holds one MLOG variable, so its type is a
     /// scalar that keeps its meaning when another processor writes it.
     fn collect_shared(&mut self) {
         for item in self.program.items() {
             match &item.kind {
                 ItemKind::Remote(r) => self.remote(item.id, &r.name, &r.fields),
-                ItemKind::Export(e) => {
+                ItemKind::Expose(e) => {
                     let ty = self.shared_type(&e.ty);
                     let name = &e.name;
                     let problem = if self.globals.contains_key(name) {
                         format!("'{name}' is already declared")
                     } else if name.starts_with('_') {
                         format!(
-                            "exported variable '{name}' starts with '_', as the compiler's own \
+                            "exposed variable '{name}' starts with '_', as the compiler's own \
                              variables do"
                         )
                     } else if CONSTANTS.get(&**name).is_some_and(Type::is_content) {
                         format!(
-                            "exported variable '{name}' is named like '@{name}', a name keyed \
+                            "exposed variable '{name}' is named like '@{name}', a name keyed \
                              arrays use for their elements"
                         )
                     } else if name.ends_with(char::is_numeric) {
                         format!(
-                            "exported variable '{name}' ends with a digit, as linked blocks' \
+                            "exposed variable '{name}' ends with a digit, as linked blocks' \
                              names do"
                         )
                     } else {
-                        self.global(item, name, ty.clone(), BindingKind::Export);
-                        self.result.exports.insert(name.clone(), ty);
+                        self.global(item, name, ty.clone(), BindingKind::Expose);
+                        self.result.exposed.insert(name.clone(), ty);
                         continue;
                     };
                     self.error(problem, item.span);

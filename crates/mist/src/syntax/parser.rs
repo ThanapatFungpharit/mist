@@ -9,7 +9,7 @@
 //! ends the parse, so only success needs to restore what a level changed.
 
 use super::ast::{
-    AssignOp, Attribute, AttributeArg, BinaryOp, Bind, Block, Const, Enum, Export, Expr, ExprKind,
+    AssignOp, Attribute, AttributeArg, BinaryOp, Bind, Block, Const, Enum, Expose, Expr, ExprKind,
     FieldInit, Function, If, Item, ItemKind, Let, Link, MatchArm, NodeId, Param, Pattern,
     PatternKind, Program, Remote, Stmt, StmtKind, Struct, StructField, TopLevel, TypeArg, TypeExpr,
     TypeKind, UnaryOp,
@@ -94,6 +94,7 @@ fn starts_item(kind: TokenKind) -> bool {
             | K::Const
             | K::Link
             | K::Export
+            | K::Expose
             | K::Remote
     )
 }
@@ -382,12 +383,18 @@ impl Parser {
             self.expect(K::Semicolon, "after the link")?;
             return Ok(ItemKind::Link(Link { name, block }));
         }
-        if self.eat(K::Export) {
-            let name = self.name("for the exported variable's name")?;
-            self.expect(K::Colon, "after the exported variable's name")?;
+        if self.at(K::Export) {
+            return Err(self.error(
+                "'export' is kept for modules, which Mist doesn't have yet; a variable that other \
+                 processors read and write is declared with 'expose', as in 'expose job: number;'",
+            ));
+        }
+        if self.eat(K::Expose) {
+            let name = self.name("for the exposed variable's name")?;
+            self.expect(K::Colon, "after the exposed variable's name")?;
             let ty = self.ty()?;
-            self.expect(K::Semicolon, "after the exported variable")?;
-            return Ok(ItemKind::Export(Export { name, ty }));
+            self.expect(K::Semicolon, "after the exposed variable")?;
+            return Ok(ItemKind::Expose(Expose { name, ty }));
         }
         if self.eat(K::Remote) {
             let name = self.name("for the remote processor's name")?;

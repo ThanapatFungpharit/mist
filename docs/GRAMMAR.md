@@ -40,10 +40,10 @@ A lone `_` is the wildcard token `"_"`, not an identifier.
 
 ```text
 and       as        break     const     continue  do        else
-enum      export    false     for       func      if        in
-inline    let       link      match     mut       not       null
-or        public    remote    repeat    return    struct    then
-true      ubind     unsafe    until     while
+enum      export    expose    false     for       func      if
+in        inline    let       link      match     mut       not
+null      or        public    remote    repeat    return    struct
+then      true      ubind     unsafe    until     while
 ```
 
 Type names such as `number`, `bool`, `str`, `Item` and `Array` are **not** keywords. They are ordinary identifiers resolved during name resolution (TODO §4).
@@ -117,16 +117,18 @@ program = { attribute } { item | statement | ";" } ;
 attribute     = "#[" IDENT "(" [ attribute_arg { "," attribute_arg } [ "," ] ] ")" "]" ;
 attribute_arg = IDENT "=" NUMBER ;
 item    = function | struct_decl | enum_decl | const_decl
-        | link_decl | export_decl | remote_decl ;
+        | link_decl | expose_decl | remote_decl ;
 const_decl  = [ "public" ] "const" IDENT [ ":" type ] "=" expr ";" ;
 link_decl   = "link" IDENT "=" IDENT ";" ;
-export_decl = "export" IDENT ":" type ";" ;
+expose_decl = "expose" IDENT ":" type ";" ;
 remote_decl = "remote" IDENT "=" IDENT "{" [ field { "," field } [ "," ] ] "}" ;
 ```
 
-`link`, `export` and `remote` declare a linked block, a variable other processors reach by name, and a linked processor's variables (MINDUSTRY.md W1, W6, W7). The block after `=` is a name ending in digits, such as `processor2`.
+`link`, `expose` and `remote` declare a linked block, a variable other processors reach by name, and a linked processor's variables (MINDUSTRY.md W1, W6, W7). The block after `=` is a name ending in digits, such as `processor2`.
 
 **Decision D6: top-level statements.** DOCS §7.3 has `let a = square(3)` at the top level. Top-level statements form the program's entry point and run in order, once per processor cycle. Functions and types can be declared anywhere at the top level and are visible throughout the file. A top-level statement follows the same `;` rules as one in a block. There is no final-expression exception at the top level.
+
+**Decision D20: `expose`, not `export`.** A variable that other processors reach is declared with `expose`: it exposes the variable to them, and exports nothing from the file. `export` is a keyword too, kept for modules (DOCS §11.4). Until there are any, it is a syntax error that names `expose`.
 
 **Decision D19: constants.** `const NAME = value;` or `const NAME: T = value;` names a value that is known when the program is compiled (SEMANTICS.md S21). It is a declaration, so it goes at the top level only: a `const` in a function or a block is a syntax error that says so.
 
@@ -481,6 +483,7 @@ for i in 0..4 do {
 | D17 | File attributes          | `#[name(key = number, …)]` at the top of the file only; `parallel` is the one known (§3) |
 | D18 | `unsafe` blocks         | `unsafe { … }`: a block expression whose indices aren't checked at run time |
 | D19 | Constants                | `const NAME: T = value;` at the top level only |
+| D20 | Shared variables         | `expose name: T;`; `export` is kept for modules |
 
 Settled by the language owner:
 

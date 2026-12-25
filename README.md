@@ -202,7 +202,7 @@ In a JetBrains IDE, add a server with the command `mist lsp` and the file patter
 | [`08_primes`](examples/08_primes.mist) | Sums the primes below 5,000 with a sieve |
 | [`09_tour`](examples/09_tour.mist) | A tour of every language feature |
 | [`10_helper_processors`](examples/10_helper_processors.mist) | Four workloads on four processors: `#[parallel]` moves the heavy functions to helpers |
-| [`11_inter_processor`](examples/11_inter_processor) | A boss and a worker on two processors, sharing variables by name with `export` and `remote` |
+| [`11_inter_processor`](examples/11_inter_processor) | A boss and a worker on two processors, sharing variables by name with `expose` and `remote` |
 
 [`examples/README.md`](examples/README.md) lists which blocks each one links.
 

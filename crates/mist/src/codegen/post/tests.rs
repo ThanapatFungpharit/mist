@@ -444,14 +444,14 @@ fn an_operation_is_made_once_in_a_straight_run() {
     assert_eq!(twice("op mod _v3 _v1 7", "sensor _v2 @unit @y"), 2);
     let random = ["op rand _v1 9", "print _v1", "op rand _v1 9", "print _v1"];
     assert_eq!(folded(&random, &[]), random);
-    // An exported variable may change at any time.
-    let exported = [
+    // An exposed variable may change at any time.
+    let exposed = [
         "op add _v1 shared 1",
         "print _v1",
         "op add _v1 shared 1",
         "print _v1",
     ];
-    assert_eq!(folded(&exported, &[]), exported);
+    assert_eq!(folded(&exposed, &[]), exposed);
     let entered = [
         "sensor _v1 @unit @x",
         "op mod _v2 _v1 7",

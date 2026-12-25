@@ -32,7 +32,7 @@ impl Document {
             RenameError("only names declared in this file can be renamed".to_owned())
         })?;
         let shared = matches!(here.key, Key::Remote(..))
-            || self.index.detail(&here.key).starts_with("export ");
+            || self.index.detail(&here.key).starts_with("expose ");
         if shared {
             return Err(RenameError(
                 "another processor reads this variable by its name (MINDUSTRY.md W6)".to_owned(),

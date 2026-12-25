@@ -512,7 +512,7 @@ pub fn is_generated(token: &str) -> bool {
     token.starts_with('_') && token.bytes().all(word)
 }
 
-/// A variable that isn't generated: an exported variable, which other
+/// A variable that isn't generated: an exposed variable, which other
 /// processors may read and write at any time (MINDUSTRY.md W6), a keyed
 /// element, which an access by a run-time key may also reach (STORAGE.md §5.3),
 /// or a linked block's name.
