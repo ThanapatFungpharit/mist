@@ -25,7 +25,7 @@ Mist should make complex programs easier to express without making their generat
 
 Mist uses an expression-oriented syntax inspired by Rust, with a deliberately smaller surface language.
 
-As in Rust, statements end with `;`. A block's final expression has no `;` and is the block's value. Block-like expressions used as statements (`if`, `match`, `while`, `for` and plain blocks) need no `;`. The formal grammar is in [GRAMMAR.md](GRAMMAR.md).
+As in Rust, statements end with `;`. A block's final expression has no `;` and is the block's value. Block-like expressions used as statements (`if`, `match`, `while`, `for`, `ubind`, `unsafe` and plain blocks) need no `;`. The formal grammar is in [GRAMMAR.md](GRAMMAR.md).
 
 ### 2.1 Functions
 
@@ -62,7 +62,17 @@ Without `inline`, the function is called through a return address, or through a 
 
 Recursion is allowed, but it requires stack storage (§7.3).
 
-Functions are called by name only. Function values and indirect calls are not part of v1.
+A function can be given to another one, as a closure or by its name:
+
+```mist
+func apply(f: func(number) -> number, x: number) -> number { f(x) }
+
+let offset = 10;
+print(apply(|x| x + offset, 5));
+print(apply(clamp01, 5));
+```
+
+Which one is given is known when the program is compiled, so nothing is looked up at run time (SEMANTICS.md S32). Otherwise functions are called by name: they aren't values that a variable can hold.
 
 ### 2.2 Variables
 
@@ -74,19 +84,31 @@ let mut y = 20;
 y = y + x;
 ```
 
+Use `const` for a value that never changes and is known when the program is compiled. Every function sees it, it costs nothing at run time, and it can be the length of an array.
+
+```mist
+const LIMIT = 50;
+const SIZE = LIMIT / 10;
+
+func is_full(amount: number) -> bool { amount >= LIMIT }
+let mut amounts = [0; SIZE];
+```
+
 Mutability is a source-language property. MLOG does not need to support lexical local variables or native mutable bindings.
 
 The compiler determines how these bindings map to processor variables and other storage.
 
 ### 2.3 Visibility
 
-Use `public` to expose declarations outside their defining module.
+A declaration is visible in all of its file. Use `export` to let other files of the program use it too, through `import` (§3.3, SEMANTICS.md S30).
 
 ```mist
-public func calculate() -> number {
+export func calculate() -> number {
     42
 }
 ```
+
+There is no `public` (SEMANTICS.md S16).
 
 ### 2.4 Conditional expressions
 
@@ -112,7 +134,17 @@ repeat {
 for item in items do {
     process(item)
 }
+
+for i, item in items do {
+    print(i)
+}
+
+for i in 10..=0 step -2 do {
+    print(i)
+}
 ```
+
+`0..n` leaves out `n`, and `0..=n` includes it. `break` leaves the innermost loop and `continue` goes on with its next iteration. A loop with a name, as in `rows: for …`, can be left from a loop inside it with `break rows;`.
 
 The compiler lowers these constructs into MLOG control flow and jumps.
 
@@ -121,12 +153,15 @@ The compiler lowers these constructs into MLOG control flow and jumps.
 ```mist
 match state {
     0 => idle(),
-    1 => running(),
+    1 | 2 => running(),
+    3..10 if ready => waiting(),
     _ => stopped()
 }
 ```
 
-Pattern matching should be checked for exhaustiveness where possible.
+A pattern is a value, a range such as `3..10` or `10..`, an enum variant, or `_` for anything. `|` separates alternatives, and `if` adds a condition. The first arm that fits is taken.
+
+The arms must cover every value, and an arm that can never be taken is an error.
 
 ---
 
@@ -174,7 +209,68 @@ enum State {
 }
 ```
 
-The exact representation of these types is determined by the compiler.
+The representation of a struct is determined by the compiler. A variant of an enum is a number, counted from 0 or as the declaration says, and `number(state)` gives it:
+
+```mist
+enum Order {
+    Mine = 1,
+    Build,
+    Attack = 10,
+}
+
+expose order: number;
+order = number(Order::Build);
+```
+
+An `impl` block gives a type functions of its own. Those with `self` are called on a value, the others on the type (GRAMMAR.md D24, SEMANTICS.md S26):
+
+```mist
+struct Counter { count: number }
+
+impl Counter {
+    func new() -> Counter { Counter { count: 0 } }
+    func add(&mut self, n: number) { self.count += n; }
+    func is_full(&self) -> bool { self.count >= 100 }
+}
+
+let mut c = Counter::new();
+c.add(5);
+print(c.is_full());
+```
+
+A function or a struct can leave types open, `<T>`, and numbers, `<const N>`. What they stand for mostly follows from how it is used (GRAMMAR.md D27, SEMANTICS.md S29):
+
+```mist
+struct Stack<T, const N> { items: Array<T, N>, len: number }
+
+impl Stack<T, N> {
+    func push(&mut self, item: T) {
+        self.items[self.len] = item;
+        self.len += 1;
+    }
+}
+
+func either<T>(first: bool, a: T, b: T) -> T {
+    if first then { a } else { b }
+}
+
+let mut s: Stack<number, 4> = Stack { items: [0; 4], len: 0 };
+s.push(either(true, 1, 2));
+```
+
+The compiler makes a function of its own for each list of types that one is called with, so generics cost nothing at run time.
+
+A program can be split into files. `import shapes;` gives the exported declarations of `shapes.mist`, in the same folder (GRAMMAR.md D28, SEMANTICS.md S30):
+
+```mist
+import shapes;
+
+print(shapes::area(3, 4));
+```
+
+There, `export` marks what other files may use: `export func area(w: number, h: number) -> number { w * h }`. It is compiled into the program as if it were written there.
+
+A method is a function that is called differently: it isn't looked up at run time, and costs nothing more.
 
 ---
 
@@ -188,7 +284,7 @@ Mist uses static ownership analysis inspired by Rust, without requiring a runtim
 
 An owned value has a single logical owner.
 
-Moving a value transfers ownership rather than implicitly duplicating it.
+Moving a value transfers ownership rather than implicitly duplicating it. `copy(&value)` duplicates it where the program needs both.
 
 ### 4.2 Immutable borrowing
 
@@ -202,6 +298,8 @@ func inspect(value: &number) {
 
 Multiple immutable borrows may coexist.
 
+A temporary value can be borrowed too, so calls that take references nest without a `let` for each result: `inspect(&1)`, or `length(&sub(&a, &b))` (SEMANTICS.md S11).
+
 ### 4.3 Mutable borrowing
 
 `&mut T` provides exclusive mutable access.
@@ -212,7 +310,7 @@ func update(value: &mut number) {
 }
 ```
 
-A mutable borrow cannot coexist with other conflicting borrows.
+A mutable borrow cannot coexist with other conflicting borrows. It needs a place, such as a variable: what is written to a temporary value would be lost.
 
 ### 4.4 Why borrowing matters
 
@@ -277,19 +375,15 @@ Compile-time-known indices may resolve to direct variable selection. Runtime ind
 
 ### 5.3 Dynamic collections
 
-Dynamic collections such as `Vec` require additional storage management.
+`Vec<T, CAP>` holds a number of elements that varies, up to a capacity that is part of its type (SEMANTICS.md S31):
 
-MLOG does not provide a native general-purpose heap or dynamically indexed array.
+```mist
+let mut waiting: Vec<number, 8> = Vec::new();
+waiting.push(4);
+for x in waiting do { print(x); }
+```
 
-Possible implementation strategies include:
-
-- Statically reserved storage.
-- Fixed-capacity collections.
-- Memory-cell or memory-bank allocation.
-- Custom allocation across multiple memory blocks.
-- Content-indexed processor-variable storage.
-
-Dynamic allocation should not be assumed to be free.
+MLOG has no heap, so the capacity is reserved when the program is compiled, and the elements are stored like those of any array of that length. A full `Vec` stops the program when one more is added.
 
 ### 5.4 Memory blocks
 
@@ -502,7 +596,7 @@ The following values are the current working target assumptions for Mist.
 
 The program instruction limit is 1,000 instructions per processor.
 
-Increasing processor speed does not increase this program-size limit. Linking more processors does: a processor reads and writes another's variables by name, so a program can hand work to helper processors and run with them at once (CALLS.md C7). `#[parallel(micro = 1, logic = 2, hyper = 1)]` at the top of a file gives the processors a program may use, and the compiler places functions on them for speed (GRAMMAR.md D17, CALLS.md C8). Programs on several processors talk through exported and remote variables (MINDUSTRY.md §2.4). `examples/10_helper_processors.mist` runs four workloads on four processors this way.
+Increasing processor speed does not increase this program-size limit. Linking more processors does: a processor reads and writes another's variables by name, so a program can hand work to helper processors and run with them at once (CALLS.md C7). `#[parallel(micro = 1, logic = 2, hyper = 1)]` at the top of a file gives the processors a program may use, and the compiler places functions on them for speed (GRAMMAR.md D17, CALLS.md C8). Programs on several processors talk through exposed and remote variables (MINDUSTRY.md §2.4). `examples/10_helper_processors.mist` runs four workloads on four processors this way.
 
 ### 6.2 Link range
 
@@ -636,7 +730,7 @@ Lines 0–2 and 4–6 are the two calls, and lines 9–10 are the function body 
 Further rules:
 
 - **Tail calls.** When a function's last action is calling another function, the caller passes on its own return address (`set g_ret f_ret`) and jumps. The callee then returns directly to the original caller.
-- **Reference parameters use copy-in / copy-out.** A `&T` argument is copied into the frame. A `&mut T` argument is copied in before the call and copied back out afterward. This is equivalent to passing a reference because the borrowing rules (§4) guarantee that nothing else reads or writes the referenced value during the call, so nobody can tell copying from aliasing. If the argument is an element of a dynamically keyed array, its key is computed once and reused for the copy back. The key is computed where the argument appears, but the value is copied in only after every argument has been evaluated, so an argument that writes a borrowed place, such as `f(&mut x, g(&mut x))` or `f(&x, { x = 5; 0 })`, is seen by the callee just as it would be through a real reference.
+- **Reference parameters use copy-in / copy-out.** A `&T` argument is copied into the frame. A `&mut T` argument is copied in before the call and copied back out afterward. This is equivalent to passing a reference because the borrowing rules (§4) guarantee that nothing else reads or writes the referenced value during the call, so nobody can tell copying from aliasing. If the argument is an element of a dynamically keyed array, its key is computed once and reused for the copy back. The key is computed where the argument appears, but the value is copied in only after every argument has been evaluated, so an argument that writes a borrowed place, such as `f(&mut x, g(&mut x))` or `f(&x, { x = 5; 0 })`, is seen by the callee just as it would be through a real reference. A borrowed temporary value, as in `f(&g(x))`, is passed as it is: it has no place that another argument could write.
 - **Structs** are passed and returned as one variable per field.
 
 #### Stack
@@ -687,9 +781,9 @@ The compiler must account for instruction limits, processor execution speed, var
 ### 7.5 Editor support
 
 `mist lsp` is a language server: errors as you type, hover, go to definition,
-references, renaming, an outline, completion, signature help, inlay hints and
-semantic highlighting, all from the compiler's own parser and checker
-([LSP.md](LSP.md)).
+references, renaming, an outline, completion, signature help, inlay hints,
+semantic highlighting and completing a line on Enter, all from the compiler's
+own parser and checker ([LSP.md](LSP.md)).
 
 ---
 
@@ -828,9 +922,9 @@ Domain-specific types should help prevent invalid combinations of values and ope
 The following remain areas for investigation rather than finalized language guarantees:
 
 1. Exact string ownership and representation.
-2. Generic types and trait system.
-3. Dynamic collection allocation strategy.
-4. Module and package system.
+2. Traits: what a type parameter must be able to do.
+3. Collections without a fixed capacity.
+4. Packages: modules from elsewhere, with versions.
 5. Exact fixed-size array representation.
 6. Dynamically keyed array capacity and supported key domains.
 7. Formal verification scope.

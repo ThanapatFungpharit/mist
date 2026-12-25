@@ -1,13 +1,16 @@
 //! What the language server's features answer (LSP.md).
 
 use std::path::Path;
+use std::sync::Arc;
 
 use mist::semantics::analysis::BUILTIN_FUNCTIONS;
 use mist::semantics::catalog::{BUILTIN_ENUMS, BUILTIN_STRUCTS, CONSTANTS, OPERATIONS, PROPERTIES};
 use mist::semantics::types::BUILTIN_TYPES;
-use mist::syntax::ast::ItemKind;
+use mist::source::File;
+use mist::syntax::ast::{ExprKind, ItemKind};
 use mist::syntax::parse;
 use mist::syntax::tokens::{KEYWORDS, TokenKind};
+use mist::syntax::walk::{Node, walk};
 use mist_lsp::descriptions::{self, FUNCTIONS, MEMBERS, SNIPPETS, TYPES, VARIABLES};
 use mist_lsp::{Completion, Document, Encoding, Lines, OutlineKind, modifiers};
 
@@ -93,7 +96,7 @@ fn hovering_shows_the_declaration() {
         ("p));", "let p: P"),
         ("p.x", "(parameter) p: &P"),
         ("Idle;", "S::Idle"),
-        ("print", "func print(value)"),
+        ("print", "func print(value, ...)"),
     ] {
         assert_eq!(hover(&document, SHAPES, text).0, code);
     }
@@ -142,8 +145,73 @@ fn renaming() {
     let (declared, used) = (at(SHAPES, "p = P"), at(SHAPES, "p));"));
     assert_eq!(
         document.rename(declared, "origin").unwrap(),
-        [(declared, declared + 1), (used, used + 1)]
+        [
+            (declared, declared + 1, "origin".to_owned()),
+            (used, used + 1, "origin".to_owned())
+        ]
     );
+}
+
+#[test]
+fn a_constant_is_renamed_in_array_types_too() {
+    let source =
+        "const N = 2;\nfunc f(a: &Array<number, N>) -> number { a[N - 1] }\nlet a = [0; N];";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    let uses = (source.match_indices('N')).map(|(k, _)| (k, k + 1, "SIZE".to_owned()));
+    assert_eq!(
+        document.rename(at(source, "N"), "SIZE").unwrap(),
+        uses.collect::<Vec<_>>()
+    );
+    let hover = document.hover(at(source, "N>")).unwrap();
+    assert_eq!(hover.code, "const N: number = 2");
+}
+
+/// `P { x }` names a field and a variable (GRAMMAR.md D21).
+#[test]
+fn a_field_shorthand_is_spelled_out() {
+    let source = "struct P { x: number }\nlet x = 1;\nlet p = P { x };\nprint(p.x + x);";
+    let renamed = |offset: usize| {
+        let edits = Document::new(source).rename(offset, "a").unwrap();
+        let mut text = source.to_owned();
+        for (start, end, new) in edits.into_iter().rev() {
+            text.replace_range(start..end, &new);
+        }
+        text
+    };
+    assert_eq!(
+        renamed(at(source, "x = 1")),
+        "struct P { x: number }\nlet a = 1;\nlet p = P { x: a };\nprint(p.x + a);"
+    );
+    assert_eq!(
+        renamed(at(source, "x: number")),
+        "struct P { a: number }\nlet x = 1;\nlet p = P { a: x };\nprint(p.a + x);"
+    );
+}
+
+#[test]
+fn the_length_of_an_array() {
+    let source = "let a = [1, 2];\nprint(a.len);";
+    let hover = Document::new(source).hover(at(source, "len")).unwrap();
+    assert_eq!(hover.code, "(field) Array.len: number");
+    assert_eq!(labels("let a = [1, 2];\nprint(a.|"), ["len"]);
+}
+
+#[test]
+fn loops() {
+    let source = "let a = [1];\nouter: for i, x in a do {\n  while x > i do { break outer; }\n  continue outer;\n}";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    let uses = source.match_indices("outer").map(|(k, _)| (k, k + 5));
+    assert_eq!(
+        document.references(at(source, "outer;"), true),
+        uses.collect::<Vec<_>>()
+    );
+    let hover = |name| document.hover(at(source, name)).unwrap().code;
+    assert_eq!(hover("outer"), "(label) outer");
+    assert_eq!(hover("i do {"), "(loop variable) i: number");
+    let inside = labels("let a = [1];\nfor i, x in a do {\n  |\n}");
+    assert!(["i", "x"].iter().all(|n| inside.iter().any(|l| l == n)));
 }
 
 const REFUSED: &[(&str, &str, &str, &str)] = &[
@@ -157,7 +225,7 @@ const REFUSED: &[(&str, &str, &str, &str)] = &[
     ("let a = 1;\nprint(a);", "a", "a b", "isn't a name"),
     ("print(1);", "print", "show", "declared in this file"),
     (
-        "export job: number;\njob = 1;",
+        "expose job: number;\njob = 1;",
         "job",
         "work",
         "another processor",
@@ -202,7 +270,329 @@ fn the_outline() {
     );
 }
 
+// The functions of a type (SEMANTICS.md S26).
+
+const METHODS: &str = "\
+struct P { x: number }
+enum E { A }
+impl P {
+    // One from its position.
+    func new(x: number) -> P { P { x } }
+    // How far it is.
+    func far(&self, from: number, twice: bool) -> number { self.x - from }
+    func add(&mut self, n: number) { self.x += n; }
+}
+impl E { func next(self) -> E { self } }
+let mut p = P::new(1);
+p.add(2);
+print(p.far(1, true), E::A.next() == E::A);
+";
+
+#[test]
+fn methods_are_found_and_renamed() {
+    let document = Document::new(METHODS);
+    assert_eq!(document.problems, []);
+    let far = "func P::far(&self, from: number, twice: bool) -> number";
+    let hover = document.hover(at(METHODS, "far(1")).unwrap();
+    assert_eq!(names_on_a_line(&hover.code), far);
+    assert_eq!(hover.doc, "How far it is.");
+    assert_eq!(
+        document.definition(at(METHODS, "new(1")),
+        Some((at(METHODS, "new(x"), at(METHODS, "new(x") + 3))
+    );
+    let edits = document.rename(at(METHODS, "far(1"), "away").unwrap();
+    let starts: Vec<usize> = edits.iter().map(|(start, ..)| *start).collect();
+    assert_eq!(starts, [at(METHODS, "far(&"), at(METHODS, "far(1")]);
+    // The type is renamed where its functions are declared and called too.
+    let edits = document.rename(at(METHODS, "P {"), "Q").unwrap();
+    let uses = METHODS.matches('P').count();
+    assert_eq!(edits.len(), uses);
+    // `self` can't be, nor can a method take another's name.
+    assert!(document.rename(at(METHODS, "self.x - "), "me").is_err());
+    assert!(document.rename(at(METHODS, "add(2"), "far").is_err());
+}
+
+/// A declaration shown over several lines, on one.
+fn names_on_a_line(code: &str) -> String {
+    let words: Vec<&str> = code.split_whitespace().collect();
+    words.join(" ").replace("( ", "(").replace(" )", ")")
+}
+
+// Generics (SEMANTICS.md S29).
+
+const GENERIC: &str = "\
+// Things in order.
+struct Stack<T, const N> { items: Array<T, N>, len: number }
+impl Stack<T, N> {
+    // Adds one.
+    func push(&mut self, item: T) { self.items[self.len % N] = item; self.len += 1; }
+}
+// The first.
+func first<T>(a: T, b: T) -> T { let c = a; c }
+let mut s: Stack<number, 4> = Stack { items: [0; 4], len: 0 };
+s.push(first(1, 2));
+let t: Stack<bool, 1> = Stack { items: [true], len: 1 };
+print(first::<bool>(true, t.items[0]));
+";
+
+/// Where the `|` in `text` is, in the source above.
+fn in_generic(text: &str) -> usize {
+    at(GENERIC, &text.replace('|', "")) + at(text, "|")
+}
+
+#[test]
+fn generic_declarations_are_described_as_written() {
+    let document = Document::new(GENERIC);
+    let shown = |text: &str| {
+        let found = document.hover(in_generic(text));
+        let found = found.unwrap_or_else(|| panic!("nothing on {text:?}"));
+        (
+            found
+                .code
+                .replace("(\n    ", "(")
+                .replace(",\n    ", ", ")
+                .replace("\n)", ")"),
+            found.doc,
+        )
+    };
+    let first = "func first<T>(a: T, b: T) -> T";
+    assert_eq!(shown("|first(1"), (first.into(), "The first.".into()));
+    assert_eq!(shown("|first::<"), (first.into(), "The first.".into()));
+    let push = "func Stack<T, N>::push(&mut self, item: T)";
+    assert_eq!(shown("s.|push"), (push.into(), "Adds one.".into()));
+    let (code, doc) = shown(": |Stack<number");
+    let stack = "struct Stack<T, const N> { items: Array<T, N>, len: number }";
+    assert_eq!(code.split_whitespace().collect::<Vec<_>>().join(" "), stack);
+    assert_eq!(doc, "Things in order.");
+    assert_eq!(shown("a: |T").0, "(type parameter) T");
+    // What a body is about comes from the first call.
+    assert_eq!(shown("let |c").0, "let c: number");
+    assert_eq!(shown("|t.items").0, "let t: Stack<bool, 1>");
+}
+
+#[test]
+fn generic_names_are_told_apart() {
+    let document = Document::new(GENERIC);
+    let uses = |text: &str| document.references(in_generic(text), true).len();
+    assert_eq!(uses("|first<T>"), 3);
+    assert_eq!(uses("struct |Stack"), 6);
+    assert_eq!(uses("func |push"), 2);
+    assert_eq!(uses("{ |items: Array"), 5);
+    assert_eq!(uses("func first<|T>"), 4);
+    // An `impl` block names them anew.
+    assert_eq!(uses("impl Stack<|T"), 2);
+    assert_eq!(uses("impl Stack<T, |N"), 2);
+    assert_eq!(uses("struct Stack<T, const |N"), 2);
+}
+
+#[test]
+fn generic_functions_complete() {
+    let found = labels(&format!("{GENERIC}|"));
+    assert!(found.contains(&"first".to_owned()), "{found:?}");
+    assert!(found.contains(&"Stack".to_owned()), "{found:?}");
+    assert!(!found.iter().any(|name| name.contains('<')), "{found:?}");
+    let methods = labels(&format!("{GENERIC}s.|"));
+    assert_eq!(methods, ["items", "len", "push"]);
+}
+
+// `Vec` (SEMANTICS.md S31).
+
+#[test]
+fn the_library_is_described() {
+    let source = "let mut v: Vec<number, 4> = Vec::new();\nv.push(1);\nprint(v[0], v.len);\n";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    let hover = document.hover(at(source, "push")).unwrap();
+    assert!(hover.code.contains("push(\n    &mut self"), "{hover:?}");
+    assert!(hover.doc.starts_with("Adds an element at the end."));
+    assert!(
+        document
+            .hover(at(source, "Vec<"))
+            .unwrap()
+            .doc
+            .contains("CAP")
+    );
+    // Its file is not on the disk.
+    for name in ["push", "Vec<", "new", "len"] {
+        assert!(document.foreign_definition(at(source, name)).is_none());
+        assert_eq!(document.definition(at(source, name)), None);
+        assert!(document.rename(at(source, name), "other").is_err());
+    }
+    let found = labels("|");
+    assert!(found.contains(&"Vec".to_owned()), "{found:?}");
+    let methods = labels(&format!("{source}v.|"));
+    assert_eq!(methods[..2], ["len", "push"]);
+    let functions = labels(&format!("{source}Vec::|"));
+    assert!(functions.contains(&"from".to_owned()), "{functions:?}");
+    let signature = labels(&format!("{source}for x in v do {{ x| }}"));
+    assert!(signature.contains(&"x".to_owned()), "{signature:?}");
+}
+
+// Modules (GRAMMAR.md D28).
+
+const AREAS: &str = "\
+import shapes;
+let p = shapes::Point { x: 1, y: 2 };
+print(shapes::area(&p), shapes::SIDES, shapes::Kind::Dot == shapes::Kind::Line);
+print(p.far());
+";
+
+const MODULE: &str = "\
+// How many there are.
+export const SIDES = 4;
+// A place.
+export struct Point { x: number, y: number }
+export enum Kind { Dot, Line }
+impl Point { func far(&self) -> number { hidden(self.x) } }
+func hidden(x: number) -> number { x }
+// Its size.
+export func area(p: &Point) -> number { p.x * p.y }
+";
+
+fn with_module(source: &str) -> Document {
+    let load = |module: &str| match module {
+        "shapes" => Ok(File::new("/maps/shapes.mist", MODULE)),
+        "broken" => Ok(File::new("/maps/broken.mist", "\nfunc")),
+        _ => Err("there is none".to_owned()),
+    };
+    Document::open(source, Arc::new(load))
+}
+
+#[test]
+fn names_of_modules_are_found_there() {
+    let document = with_module(AREAS);
+    assert_eq!(document.problems, []);
+    let here = |text: &str| at(AREAS, &text.replace('|', "")) + at(text, "|");
+    let shown = |text: &str| {
+        let found = document
+            .hover(here(text))
+            .unwrap_or_else(|| panic!("{text}"));
+        (found.code, found.doc)
+    };
+    let area = "func shapes::area(p: &shapes::Point) -> number";
+    assert_eq!(
+        shown("|area(").0.replace("\n", "").replace("    ", ""),
+        area
+    );
+    assert_eq!(shown("|area(").1, "Its size.");
+    assert_eq!(
+        shown("|SIDES"),
+        (
+            "const SIDES: number = 4".into(),
+            "How many there are.".into()
+        )
+    );
+    assert_eq!(shown("|Point").1, "A place.");
+    let declared = |text: &str| {
+        let (module, (start, end)) = document.foreign_definition(here(text)).unwrap();
+        assert_eq!(module.path, "/maps/shapes.mist");
+        module.document.text(start, end)
+    };
+    for name in ["|area", "|SIDES", "|Point", "|Kind", "|Dot", "|far"] {
+        assert_eq!(declared(name), name[1..], "{name}");
+    }
+    assert_eq!(declared("print(|shapes"), "");
+    let refused = document.rename(here("|area"), "size").unwrap_err();
+    assert_eq!(refused.0, "only names declared in this file can be renamed");
+    let module = Document::new(MODULE);
+    for name in ["SIDES", "Point {", "x: number, y", "Dot", "far", "area"] {
+        let refused = module.rename(at(MODULE, name), "other").unwrap_err();
+        assert!(refused.0.contains("is exported"), "{name}: {refused}");
+    }
+    assert!(module.rename(at(MODULE, "hidden(x"), "other").is_ok());
+}
+
+#[test]
+fn modules_complete() {
+    let labels = |source: &str| -> Vec<String> {
+        let document = with_module(&source.replacen('|', "", 1));
+        let found = document.completions(at(source, "|"));
+        found.into_iter().map(|c| c.label).collect()
+    };
+    let exported = labels(&format!("{AREAS}shapes::|"));
+    assert_eq!(exported, ["SIDES", "Point", "Kind", "area"]);
+    assert_eq!(labels(&format!("{AREAS}shapes::Kind::|")), ["Dot", "Line"]);
+    assert_eq!(labels(&format!("{AREAS}p.|")), ["x", "y", "far"]);
+    let visible = labels(&format!("{AREAS}|"));
+    assert!(visible.contains(&"shapes".to_owned()), "{visible:?}");
+    assert!(
+        !visible.iter().any(|name| name.contains(':')),
+        "{visible:?}"
+    );
+    let source = format!("{AREAS}shapes::area(");
+    let signature = with_module(&source).signature(source.len()).unwrap();
+    assert_eq!(signature.doc, "Its size.");
+}
+
+#[test]
+fn a_mistake_in_a_module_shows_at_its_import() {
+    let problems = with_module("import shapes;\nimport broken;").problems;
+    assert_eq!(problems.len(), 1);
+    let message =
+        "in broken.mist:2:5: expected an identifier for the function name, found end of file";
+    assert_eq!((problems[0].start, &*problems[0].message), (22, message));
+}
+
+#[test]
+fn methods_in_the_outline() {
+    let outline = Document::new(METHODS).outline();
+    let block = outline.iter().find(|o| o.kind == OutlineKind::Impl);
+    let block = block.unwrap();
+    let functions: Vec<&str> = block.children.iter().map(|c| &*c.name).collect();
+    assert_eq!((&*block.name, functions), ("P", vec!["new", "far", "add"]));
+}
+
+#[test]
+fn methods_complete() {
+    let at_the_end = |line: &str| labels(&format!("{METHODS}{line}"));
+    assert_eq!(at_the_end("p.|"), ["x", "far", "add"]);
+    assert_eq!(at_the_end("let q = P::|"), ["new"]);
+    assert_eq!(at_the_end("let e = E::|"), ["A"]);
+    assert_eq!(at_the_end("let e = E::A.|"), ["next"]);
+    assert!(!at_the_end("|").iter().any(|l| l.contains("far")));
+    let inside = "struct P { x: number } impl P { func f(&self) { self.| } }";
+    assert_eq!(labels(inside), ["x", "f"]);
+}
+
+#[test]
+fn methods_have_signatures_hints_and_tokens() {
+    let signature = |line: &str| {
+        let source = format!("{METHODS}{line}");
+        Document::new(&source)
+            .signature(source.chars().count())
+            .unwrap()
+    };
+    let far = signature("print(p.far(1, ");
+    assert_eq!(far.parameters, ["from: number", "twice: bool"]);
+    assert_eq!((far.active, &*far.doc), (1, "How far it is."));
+    let new = signature("let q = P::new(");
+    assert_eq!(new.label, "func P::new(x: number) -> P");
+    assert_eq!(new.doc, "One from its position.");
+    let hinted = hinted(METHODS);
+    assert!(hinted.contains("P::new(‹x:›1)"), "{hinted}");
+    assert!(hinted.contains("p.far(‹from:›1, ‹twice:›true)"), "{hinted}");
+    let tokens = tokens(METHODS);
+    for line in [
+        "new function declaration",
+        "far method declaration",
+        "self parameter readonly",
+        "add method",
+        "new function",
+    ] {
+        assert!(tokens.lines().any(|l| l == line), "{line} in {tokens}");
+    }
+}
+
 // Completion.
+
+/// What only a world processor can do is offered in its file only (MINDUSTRY.md
+/// W10).
+#[test]
+fn world_operations_complete_in_a_world_file() {
+    let offered = |source: &str| labels(source).contains(&"explode".to_owned());
+    assert!(offered("#[world] let x = |"));
+    assert!(!offered("let x = |"));
+}
 
 #[test]
 fn fields_complete_in_unfinished_code() {
@@ -309,6 +699,16 @@ fn signatures() {
     assert_eq!(method.label, "Unit.move(x: number, y: number)");
     assert_eq!(method.active, 1);
     assert_eq!(method.doc, descriptions::of(FUNCTIONS, "Unit.move"));
+    // A default is shown, and a call may stop before it (S27).
+    let source = "func f(a: number, b: bool = true, c: str = \"x\") {}\nf(1, |";
+    assert_eq!(
+        signature(source).label,
+        "func f(a: number, b: bool = true, c: str = \"x\")"
+    );
+    // Any number of values.
+    let print = signature("print(1, 2, 3, |");
+    assert_eq!(print.parameters, ["value", "..."]);
+    assert_eq!(print.active, 1);
 }
 
 // Descriptions (L7).
@@ -430,6 +830,7 @@ fn a_completion_has_the_description() {
 fn hover_describes_the_built_ins() {
     let source = "ubind @poly as u { let s = u.locate_damaged(); let n: number = s.x; let e = \
                   u.locate_building(BlockGroup::Core, u.sensor(@dead)); print(@mapw); \
+                  print(number(u.sensor(@dead))); \
                   print(u.sensor(@type) == @poly); }";
     let document = Document::new(source);
     assert_eq!(document.problems, []);
@@ -441,6 +842,12 @@ fn hover_describes_the_built_ins() {
             "Unit.locate_damaged",
         ),
         ("number", "number", TYPES, "number"),
+        (
+            "number(u",
+            "func number(value: bool | enum) -> number",
+            FUNCTIONS,
+            "number",
+        ),
         ("x;", "(field) Spot.x: number", MEMBERS, "Spot.x"),
         ("Core", "BlockGroup::Core", MEMBERS, "BlockGroup.Core"),
         ("@dead", "@dead: bool", descriptions::PROPERTIES, "dead"),
@@ -452,12 +859,12 @@ fn hover_describes_the_built_ins() {
         ),
         (
             "sensor",
-            "Unit.sensor(what: Item | Liquid | Property)",
+            "Unit.sensor(what: Property | Item | Liquid | UnitType | Block)",
             FUNCTIONS,
             "Unit.sensor",
         ),
         ("@mapw", "@mapw: number", VARIABLES, "mapw"),
-        ("print", "func print(value)", FUNCTIONS, "print"),
+        ("print", "func print(value, ...)", FUNCTIONS, "print"),
     ] {
         let found = hover(&document, source, text);
         assert_eq!(
@@ -486,14 +893,14 @@ fn every_built_in_has_a_description() {
     check(FUNCTIONS, functions.map(str::to_owned).collect());
     let properties = PROPERTIES.iter().map(|(n, _)| n).chain([&"type"]);
     check(descriptions::PROPERTIES, properties.map(owned).collect());
-    let variables = CONSTANTS.iter().filter(|(_, t)| !t.is_content());
+    let variables = CONSTANTS.iter().filter(|(_, t)| !t.is_named());
     check(VARIABLES, variables.map(|(n, _)| owned(n)).collect());
     let mut types: Vec<String> = BUILTIN_TYPES.iter().map(ToString::to_string).collect();
-    types.push("Array".to_owned());
+    types.extend(["Array", "Vec"].map(str::to_owned));
     types.extend(BUILTIN_ENUMS.iter().map(|(n, _)| owned(n)));
     types.extend(BUILTIN_STRUCTS.iter().map(|(n, _)| owned(n)));
     check(TYPES, types);
-    let mut members = Vec::new();
+    let mut members = vec!["Array.len".to_owned()];
     for (e, variants) in &*BUILTIN_ENUMS {
         members.extend(variants.iter().map(|v| format!("{e}.{v}")));
     }
@@ -552,6 +959,7 @@ const HINTS: &[&str] = &[
     "let u‹: Unit› = @unit; let s‹: Spot› = u.locate_ore(@copper);",
     "struct P { x: number, y: number }\nenum S { Idle, Run }\nfunc twice(p: &P) -> number { p.x * 2 }\nlet p = P { x: 1, y: 2 };\nlet s = S::Idle;\nprint(twice(&p));\n",
     "func f(a: number, p: &mut number) { *p = a; } let mut p‹: number› = 1; f(‹a:›max(1, 2), &mut p);",
+    "func f(a: number, b: number = 1) {}\nf(‹a:›1);",
     // A type with an error in it isn't shown.
     "let a = nothing;",
     "let a = [nothing, nothing];",
@@ -639,7 +1047,7 @@ p variable readonly
 fn semantic_tokens_of_the_world() {
     let source = "\
 link c = cell1;
-export n: number;
+expose n: number;
 let mut h = c.sensor(@health);
 h = c.sensor(@copper);
 n = h;
@@ -698,9 +1106,10 @@ fn every_name_in_the_examples_is_told_apart() {
         assert!(!tokens.is_empty());
         assert!(tokens.windows(2).all(|w| w[0].end <= w[1].start));
         // But for those in the file's attributes, the blocks of links, which
-        // are the game's, and `ubind`'s `release`.
+        // are the game's, the labels of loops, which the protocol has no kind
+        // for, and the `release` of `ubind` and the `step` of `for`.
         let program = document.program().unwrap();
-        let mut allowed = vec!["release"];
+        let mut allowed = vec!["release", "step"];
         for item in program.items() {
             match &item.kind {
                 ItemKind::Link(l) => allowed.push(&l.block),
@@ -708,6 +1117,19 @@ fn every_name_in_the_examples_is_told_apart() {
                 _ => {}
             }
         }
+        allowed.extend(walk(Node::Program(program)).filter_map(|node| {
+            match node {
+                Node::Expr(e) => match &e.kind {
+                    ExprKind::While { label, .. } | ExprKind::Repeat { label, .. } => {
+                        label.as_ref()
+                    }
+                    ExprKind::For(node) => node.label.as_ref(),
+                    _ => None,
+                },
+                _ => None,
+            }
+            .map(|label| &*label.name)
+        }));
         for attribute in &program.attributes {
             allowed.push(&attribute.name);
             allowed.extend(attribute.args.iter().map(|a| &*a.name));
@@ -723,4 +1145,156 @@ fn every_name_in_the_examples_is_told_apart() {
         }
     }
     assert!(found > 5);
+}
+
+/// The source after Enter was pressed at the `|`, with the cursor where the
+/// edits leave it: after an edit that ends there, before one that starts there.
+fn entered(source: &str) -> String {
+    let offset = at(source, "|");
+    let text = source.replacen('|', "", 1);
+    let mut edits = Document::new(&text).on_enter(offset, "    ");
+    edits.reverse();
+    let mut text = text;
+    let mut cursor = offset;
+    for e in edits {
+        text.replace_range(e.start..e.end, &e.text);
+        if e.start < offset {
+            cursor = cursor + e.text.len() - (e.end - e.start);
+        }
+    }
+    text.insert(cursor, '|');
+    text
+}
+
+#[test]
+fn enter_ends_a_statement() {
+    for (before, after) in [
+        ("let x = 1\n|", "let x = 1;\n|"),
+        ("let x = 1 // One.\n|", "let x = 1; // One.\n|"),
+        ("let x = 1\n|\nprint(2);", "let x = 1;\n|\nprint(2);"),
+        ("link d = message1\n|", "link d = message1;\n|"),
+        (
+            "func f() {\n    x = 1\n    |\n}",
+            "func f() {\n    x = 1;\n    |\n}",
+        ),
+        // The line before was the block's value until now.
+        (
+            "if a then {\n    f()\n    g(1)\n    |\n}",
+            "if a then {\n    f();\n    g(1)\n    |\n}",
+        ),
+        (
+            "if a then {\n    f()\n    x = 1\n    |\n}",
+            "if a then {\n    f();\n    x = 1;\n    |\n}",
+        ),
+    ] {
+        assert_eq!(entered(before), after);
+    }
+}
+
+#[test]
+fn enter_opens_a_block() {
+    for (line, header) in [
+        ("if a", "if a then {"),
+        ("if a then", "if a then {"),
+        ("if a then {} else if b", "if a then {} else if b then {"),
+        ("if a then {} else", "if a then {} else {"),
+        ("while a < 1", "while a < 1 do {"),
+        ("for i in 0..3", "for i in 0..3 do {"),
+        (
+            "func f(x: number) -> number",
+            "func f(x: number) -> number {",
+        ),
+        ("match a", "match a {"),
+        ("struct P", "struct P {"),
+        ("repeat", "repeat {"),
+        ("if a // Why.", "if a then { // Why."),
+    ] {
+        assert_eq!(
+            entered(&format!("{line}\n|")),
+            format!("{header}\n    |\n}}")
+        );
+    }
+    assert_eq!(
+        entered("func f() {\n    if a\n    |\n}"),
+        "func f() {\n    if a then {\n        |\n    }\n}"
+    );
+}
+
+#[test]
+fn enter_leaves_the_rest_alone() {
+    for source in [
+        "|",
+        "\n|",
+        "let x = 1;\n|",
+        "let x =\n|",
+        "let x = 1 +\n|",
+        "f(1,\n|",
+        "f(1\n|",
+        "let a = [1, 2\n|]",
+        "// A comment\n|",
+        "let s = \"open\n|",
+        "if a then {\n    |\n}",
+        "func f() -> number {\n    1\n    |\n}",
+        // Enter within a line, and an error further up.
+        "let x = 1\n| + 2;",
+        "let = 1;\nlet x = 1\n|",
+        "if a\n|\n{ }",
+    ] {
+        assert_eq!(entered(source), source);
+    }
+}
+
+// Closures (SEMANTICS.md S32).
+
+const CLOSURES: &str = "\
+// Calls `f` for each.
+func each(a: &Array<number, 2>, f: func(number, number)) { for i, x in a do { f(i, x); } }
+let mut total = 0;
+each(&[1, 2], |i, x| { total += x * i; });
+";
+
+#[test]
+fn closures_are_described() {
+    let document = Document::new(CLOSURES);
+    assert_eq!(document.problems, []);
+    let hover = |text: &str| document.hover(at(CLOSURES, text)).unwrap().code;
+    assert_eq!(hover("f(i, x)"), "(parameter) f: func(number, number)");
+    assert_eq!(hover("x * i"), "(parameter) x: number");
+    let declared = document.definition(at(CLOSURES, "f(i, x)")).unwrap();
+    assert_eq!(declared.0, at(CLOSURES, "f: func"));
+    assert_eq!(document.references(at(CLOSURES, "total +="), true).len(), 2);
+    let hints = document.hints(at(CLOSURES, "each(&[1"), CLOSURES.len());
+    let hints: Vec<(usize, &str)> = hints.iter().map(|h| (h.offset, &*h.label)).collect();
+    assert_eq!(
+        hints,
+        [
+            (at(CLOSURES, "&[1"), "a:"),
+            (at(CLOSURES, "|i, x|"), "f:"),
+            (at(CLOSURES, ", x| "), ": number"),
+            (at(CLOSURES, "| { total"), ": number"),
+        ]
+    );
+}
+
+#[test]
+fn closures_complete() {
+    let labels = |from: &str, to: &str| -> Vec<String> {
+        let source = CLOSURES.replace(from, to);
+        let offset = at(&CLOSURES.replace(from, "$"), "$");
+        let found = Document::new(&source).completions(offset);
+        found.into_iter().map(|c| c.label).collect()
+    };
+    let found = labels("x * i; }", "; }");
+    for name in ["i", "x", "total", "each"] {
+        assert!(found.contains(&name.to_owned()), "{name}: {found:?}");
+    }
+    let found = labels("f(i, x); ", "");
+    assert!(found.contains(&"f".to_owned()), "{found:?}");
+    let active = |source: &str| {
+        let document = Document::new(source);
+        document.signature(source.len()).unwrap().active
+    };
+    let declaration = &CLOSURES[..at(CLOSURES, "let mut")];
+    assert_eq!(active(&format!("{declaration}each(&[1, 2], |i, ")), 1);
+    assert_eq!(active(&format!("{declaration}each(|i, x| i | x, ")), 1);
 }

@@ -25,7 +25,21 @@ fn is_foldable(kind: OpKind) -> bool {
     kind.cmp().is_some()
         || matches!(
             kind,
-            Add | Sub | Mul | Div | IDiv | Mod | Pow | Max | Min | Abs | Floor | Ceil | And
+            Add | Sub
+                | Mul
+                | Div
+                | IDiv
+                | Mod
+                | Pow
+                | Max
+                | Min
+                | Abs
+                | Floor
+                | Ceil
+                | And
+                | EMod
+                | Round
+                | Sign
         )
         || matches!(kind, BitOr | BitAnd | BitXor | Shl | Shr)
 }

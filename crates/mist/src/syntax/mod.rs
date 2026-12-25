@@ -8,4 +8,4 @@ pub mod tokens;
 pub mod walk;
 
 pub use lexer::tokenize;
-pub use parser::{parse, parse_expr};
+pub use parser::{parse, parse_expr, parse_files};

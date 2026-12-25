@@ -314,6 +314,19 @@ pub fn packed_color(r: u8, g: u8, b: u8, a: u8) -> f64 {
     f64::from_bits(u64::from(u32::from_be_bytes([r, g, b, a])))
 }
 
+/// What `packcolor` gives for channels from 0 to 1, which are clamped
+/// (`LExecutor.PackColorI`).
+pub fn pack_color(channels: [f64; 4]) -> f64 {
+    let [r, g, b, a] = channels.map(|x| (x.clamp(0.0, 1.0) as f32 * 255.0) as u8);
+    packed_color(r, g, b, a)
+}
+
+/// What `unpackcolor` gives: the channels, from 0 to 1.
+pub fn unpack_color(color: f64) -> [f64; 4] {
+    let bits = color.to_bits();
+    [24, 16, 8, 0].map(|shift| f64::from((bits >> shift & 255) as f32 / 255.0))
+}
+
 /// `LAssembler.parseHexOrBin`: 64 bits, read as a `long`.
 #[expect(clippy::cast_precision_loss, reason = "Java's long to double")]
 fn unsigned(digits: &str, base: u32) -> Option<f64> {
@@ -382,10 +395,15 @@ fn same(a: Option<f64>, b: f64) -> bool {
 }
 
 /// A plain decimal spelling the game reads back as exactly `x`, the shortest
-/// that is found, or `None` if there is none.
+/// that is found, or `None` if there is none. A packed color is spelled as one,
+/// `%ff0000ff`.
 pub fn spell(x: f64) -> Option<String> {
     if !x.is_finite() {
         return None;
+    }
+    // Decimals that small are hundreds of digits long.
+    if let Ok(bits @ 1..) = u32::try_from(x.to_bits()) {
+        return Some(format!("%{bits:08x}"));
     }
     let mut first = shortest_plain(x);
     if !first.contains('.') && (x == 0.0 || x.abs() < 1e16) {
@@ -416,6 +434,21 @@ pub fn spell(x: f64) -> Option<String> {
 /// Whether some literal makes the game read exactly `x`.
 pub fn representable(x: f64) -> bool {
     spell(x).is_some()
+}
+
+/// The number nearest to `x` that a literal gives: `x` itself for most. One
+/// that no literal is near stays as it is.
+pub fn nearest_literal(x: f64) -> f64 {
+    let (mut above, mut below) = (x, x);
+    for _ in 0..16 {
+        for near in [above, below] {
+            if representable(near) {
+                return near;
+            }
+        }
+        (above, below) = (above.next_up(), below.next_down());
+    }
+    x
 }
 
 /// The value of a Mist number literal with a fraction or an exponent: the

@@ -2,7 +2,7 @@
 
 use super::tokens::{OPERATORS, Str, Token, TokenKind, TokenValue};
 use crate::numbers::{Number, literal_value};
-use crate::source::{Diagnostic, Span, quoted};
+use crate::source::{Diagnostic, Rule, Span, quoted};
 
 pub fn is_ident_start(c: char) -> bool {
     c == '_' || c.is_ascii_alphabetic()
@@ -14,7 +14,13 @@ pub fn is_ident_char(c: char) -> bool {
 
 /// Split Mist source text into tokens, ending with an `Eof` token.
 pub fn tokenize(source: &str) -> Result<Vec<Token>, Diagnostic> {
+    tokenize_file(source, 0)
+}
+
+/// [`tokenize`], for the file of this number.
+pub fn tokenize_file(source: &str, file: u32) -> Result<Vec<Token>, Diagnostic> {
     Lexer {
+        file,
         source: source.chars().collect(),
         pos: 0,
         line: 1,
@@ -24,6 +30,7 @@ pub fn tokenize(source: &str) -> Result<Vec<Token>, Diagnostic> {
 }
 
 struct Lexer {
+    file: u32,
     source: Vec<char>,
     pos: usize,
     line: usize,
@@ -62,6 +69,7 @@ impl Lexer {
             end: self.pos,
             line,
             column,
+            file: self.file,
         }
     }
 
@@ -69,10 +77,10 @@ impl Lexer {
         self.source[start.0..self.pos].iter().collect()
     }
 
-    fn error(&self, message: impl Into<String>, start: Start) -> Diagnostic {
+    fn error(&self, rule: Rule, message: impl Into<String>, start: Start) -> Diagnostic {
         let mut span = self.span_from(start);
         span.end = span.end.max(span.start + 1);
-        Diagnostic::new(message, span)
+        Diagnostic::new(rule, message, span)
     }
 
     fn token(&self, kind: TokenKind, value: TokenValue, start: Start) -> Token {
@@ -111,7 +119,7 @@ impl Lexer {
                     self.advance(2);
                     while !(self.peek(0) == Some('*') && self.peek(1) == Some('/')) {
                         if self.peek(0).is_none() {
-                            return Err(self.error("unterminated block comment", start));
+                            return Err(self.error("D1", "unterminated block comment", start));
                         }
                         self.advance(1);
                     }
@@ -146,6 +154,7 @@ impl Lexer {
         }
         self.advance(1);
         Err(self.error(
+            "GRAMMAR.md §1.5",
             format!("unexpected character {}", quoted(&c.to_string())),
             start,
         ))
@@ -168,7 +177,7 @@ impl Lexer {
     fn digits(&mut self, base: u32, start: Start, what: &str) -> Result<(), Diagnostic> {
         let is_digit = |c: char| c.is_digit(base);
         if !self.at(0, is_digit) {
-            return Err(self.error(format!("expected {what} digit"), start));
+            return Err(self.error("D2", format!("expected {what} digit"), start));
         }
         while self.at(0, |c| is_digit(c) || c == '_') {
             self.advance(1);
@@ -219,7 +228,7 @@ impl Lexer {
                 self.advance(1);
             }
             let text = quoted(&self.text_from(start));
-            return Err(self.error(format!("invalid number literal {text}"), start));
+            return Err(self.error("D2", format!("invalid number literal {text}"), start));
         }
         Ok(token)
     }
@@ -230,11 +239,11 @@ impl Lexer {
         loop {
             match self.peek(0) {
                 None | Some('\n') => {
-                    return Err(self.error("unterminated string literal", start));
+                    return Err(self.error("D3", "unterminated string literal", start));
                 }
                 Some('\r') => {
                     let here = self.here();
-                    return Err(self.error("carriage return in a string literal", here));
+                    return Err(self.error("D3", "carriage return in a string literal", here));
                 }
                 Some('"') => {
                     self.advance(1);
@@ -249,7 +258,7 @@ impl Lexer {
                         _ => {
                             self.advance(if matches!(next, None | Some('\n')) { 1 } else { 2 });
                             let shown = next.map(String::from).unwrap_or_default();
-                            return Err(self.error(
+                            return Err(self.error("D3",
                                 format!(
                                     "invalid escape '\\{shown}' (only \\n, \\\" and \\\\ are allowed)"
                                 ),
@@ -272,7 +281,7 @@ impl Lexer {
     fn at_ident(&mut self, start: Start) -> Result<Token, Diagnostic> {
         self.advance(1); // @
         if !self.at(0, |c| c.is_ascii_alphanumeric()) {
-            return Err(self.error("expected a name after '@'", start));
+            return Err(self.error("D4", "expected a name after '@'", start));
         }
         while self.at(0, |c| c.is_ascii_alphanumeric() || c == '-') {
             self.advance(1);
@@ -403,8 +412,7 @@ mod tests {
                 K::Ident,
                 K::StarStar,
                 K::Ident,
-                K::LtLt,
-                K::Eq,
+                K::LtLtEq,
                 K::GtEq,
                 K::Arrow,
                 K::FatArrow,

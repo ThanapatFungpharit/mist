@@ -90,7 +90,7 @@ pub struct Dispatches<'a> {
     pub predecessors: &'a [Vec<BlockId>],
     /// Whether each value is an integer or `null` (`integral_values`).
     pub integral: &'a [bool],
-    pub enums: &'a FxHashMap<Name, Vec<Name>>,
+    pub enums: &'a FxHashMap<Name, Vec<(Name, i64)>>,
     pub content: &'a Content,
 }
 
@@ -104,10 +104,7 @@ impl Dispatches<'_> {
                 place(names, name).map(|n| n as f64)
             }
             Operand::Const(c) if c.ty() == ty => match c {
-                Const::Variant {
-                    enumeration,
-                    variant,
-                } => place(&self.enums[&enumeration], variant).map(|n| n as f64),
+                Const::Variant { number, .. } => Some(number as f64),
                 _ => number_of(x).filter(|n| n.is_finite()),
             },
             _ => None,
@@ -286,7 +283,10 @@ impl Dispatches<'_> {
     fn bounds(&self, value: ValueId) -> (Option<i64>, Option<i64>) {
         let Value { ty, range, .. } = self.f[value];
         match ty {
-            Scalar::Enum(name) => (Some(0), Some(self.enums[&name].len() as i64 - 1)),
+            Scalar::Enum(name) => {
+                let numbers = || self.enums[&name].iter().map(|(_, n)| *n);
+                (numbers().min(), numbers().max())
+            }
             _ if category(ty).is_some() => (Some(0), None),
             _ => match range {
                 Some(r) => (Some(r.lo.floor() as i64), Some(r.hi.floor() as i64)),

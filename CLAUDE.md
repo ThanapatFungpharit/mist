@@ -13,7 +13,7 @@ cargo run --release -p mist-cli -- examples/08_primes.mist   # compile to MLOG o
 cargo run --release -p mist-bench -- run FILE           # compile and run a program: steps and output, as JSON
 cargo run --release -p mist-bench -- estimate           # how well the estimate of how often lines run matches (G11)
 MIST_GOLDEN=update cargo test -p mist --test suite golden    # write the golden files again
-cargo install --path crates/mist-cli                    # install `mist`
+make install                                            # install `mist`; `make uninstall` removes it
 ```
 
 ## Crates
@@ -36,7 +36,7 @@ cargo install --path crates/mist-cli                    # install `mist`
 6. `storage`: where each array lives: variables, keyed, memory, packed, tables (STORAGE.md)
 7. `codegen`: `emit` to MLOG, `post` MLOG-level passes (CODEGEN.md). `mist_vm::emulator` runs MLOG
 
-`analysis` holds what only reads the IR (dominators, loops, ranges, frequencies, liveness), and `mlog` the operands, the operations' MLOG and the game's arithmetic. Each module uses only those before it: `source`, `numbers`, `syntax`, `semantics`, `mlog`, `ir`, `analysis`, `opt`, `storage` and `calls`, `codegen`, `driver`. Keep it free of cycles.
+`analysis` holds what only reads the IR (dominators, loops, ranges, frequencies, liveness), and `mlog` MLOG's values, text and arithmetic. Each module uses only those before it: `source`, `numbers`, `docs`, `syntax`, `mlog`, `semantics`, `ir`, `analysis`, `opt`, `storage` and `calls`, `codegen`, `driver`. Keep it free of cycles.
 
 The compiler tries several speed levels and keeps the fastest program that fits the 1,000-instruction limit.
 
@@ -44,7 +44,7 @@ The compiler tries several speed levels and keeps the fastest program that fits 
 
 - `docs/DOCS.md` is the source of truth. The other specs in `docs/` refine it, each with numbered decisions: GRAMMAR `D#`, SEMANTICS `S#`, IR `I#`, STORAGE `M#`, CALLS `C#`, CODEGEN `G#`, OPTIMIZE `O#`, LSP `L#`, MINDUSTRY `W#`, DECISIONS `V#`. Code cites them in docstrings and comments, as in `(SEMANTICS.md S19)`. Keep the citations accurate.
 - A behavior change updates the matching doc and its summary table in the same change. TODO.md tracks progress.
-- Every Mist example in DOCS.md and GRAMMAR.md must parse (`crates/mist/tests/suite/docs.rs`).
+- Every Mist example in DOCS.md, GRAMMAR.md, SEMANTICS.md and MINDUSTRY.md must parse (`crates/mist/tests/suite/docs.rs`).
 
 ## Goals
 
@@ -56,10 +56,11 @@ The compiler tries several speed levels and keeps the fastest program that fits 
 - **Testing correctness:** the suite's `behavior` and `codegen` modules mostly check that optimized code, the reference interpreter and the emulator agree. They all share `ir::lower`, so a lowering bug passes them. For a semantics fix, add a test that asserts the literal printed output.
 - **Golden files:** `crates/mist/tests/golden` holds the output for every program of the repository. A change to the MLOG shows in their diff: write them again, and check with `mist-bench bench --compare` that nothing runs more instructions.
 - **Checker diagnostics (S15):** report every error, but never a cascade. An expression that failed gets the error type, which is accepted everywhere. Check for it before reporting a mismatch. Tests assert the exact error list.
+- **Rules:** each error names the decision or section it is about, `self.error("S17", …)`, which `mist --docs` and `mist explain` look up in the docs. A test checks that the docs have it.
 - **Side tables** produced by the checker and read by lowering are keyed by `NodeId`. IR values, blocks and arrays are `ValueId`, `BlockId` and `ArrayId`, indices into their function's or program's arenas.
 - **References** are copy-in/copy-out (DOCS §7.3). A borrowed place is resolved at its argument but copied in after all arguments are evaluated. The borrow rules (SEMANTICS §7) are what make copying indistinguishable from aliasing; keep them that way.
 - **Order:** the output must be the same on every run. Iterate over an `IndexMap` or sorted ids, never a hash table (clippy's `iter_over_hash_type` is an error), and break ties explicitly. Add floats that rank choices with the shared `sum`, which compensates for rounding.
-- **Errors:** what a program can cause is a `CompileError`; a panic is a compiler bug. `unsafe` code is forbidden.
+- **Errors:** what a program can cause is a `CompileError`; a panic is a compiler bug. The interpreter runs only the compiler's IR, so it may panic; the emulator runs any text, so what it can't run is a `mist_vm::Fault`. `unsafe` code is forbidden.
 - **Numbers:** a literal must read back in the game as the same double: write it with `numbers::spell`, never with `format!`.
 - `research/` holds notes and experiments. `research/mindcode-bench/run.py` calls `mist-bench`.
 

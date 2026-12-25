@@ -5,6 +5,7 @@
 //! length, and nothing after it may recurse down one.
 
 use mist::semantics::check_source;
+use mist::syntax::parser::MAX_EXPRESSION_DEPTH;
 use mist::syntax::{parse, printer};
 use mist::{CompileError, Options, compile_program};
 use mist_vm::{Ending, interpret, interpreter};
@@ -127,10 +128,7 @@ fn the_first_link_that_fails_is_reported() {
         let read = |links: &str| errors(&format!("let x = 3;\nprint(x{});", links.repeat(n)));
         assert_eq!(read(".a"), [found("a number has no fields", 17, 20)]);
         assert_eq!(read("[0]"), [found("cannot index a number", 17, 21)]);
-        assert_eq!(
-            read(".m()"),
-            [found("only named functions can be called", 17, 20)]
-        );
+        assert_eq!(read(".m()"), [found("a number has no method 'm'", 17, 20)]);
         // But every index is checked, at its own span.
         let mut expected = vec![found("cannot index a number", 19, 32)];
         expected.extend((0..n).map(|k| {
@@ -152,8 +150,8 @@ fn a_place_at_the_end_of_a_chain() {
         let structs = nested(n, "@time");
         for (rest, base, message) in [
             (
-                format!("func copy(s: S0) -> S0 {{ return s; }}\ncopy(a0){v} = 1;"),
-                "copy(a0)",
+                format!("func same(s: S0) -> S0 {{ return s; }}\nsame(a0){v} = 1;"),
+                "same(a0)",
                 "cannot assign to a part of a temporary value",
             ),
             (
@@ -202,6 +200,47 @@ fn moves_and_reads_through_a_chain() {
             )]
         );
     }
+}
+
+const METHODS: &str = "struct P { x: number }\nimpl P { func f(self) -> P { self } func add(&self, o: P) -> P { P { x: self.x + o.x } } }\nlet p = P { x: 1 };\n";
+
+/// Method calls in a chain nest, as each works on the one before it.
+#[test]
+fn method_chains_are_bounded() {
+    let limit = MAX_EXPRESSION_DEPTH;
+    let too_many = |source: &str| {
+        let errors = errors(source);
+        let is_that = |(message, ..): &Found| message.starts_with("too many method calls");
+        assert!(
+            errors.len() <= 1 && errors.iter().all(is_that),
+            "{errors:?}"
+        );
+        !errors.is_empty()
+    };
+    let chain = |n: usize| format!("{METHODS}print(p{}.x);", ".f()".repeat(n));
+    assert!(!too_many(&chain(limit)));
+    for n in [limit + 1, 30_000] {
+        assert!(too_many(&chain(n)));
+    }
+    // Those in the arguments of a call are deeper than it, inside all that
+    // comes after it.
+    let nested = |n: usize| {
+        let calls = ".f()".repeat(n);
+        format!("{METHODS}print(p.add(P {{ x: 2 }}{calls}){calls}.x);")
+    };
+    assert!(!too_many(&nested(63)));
+    assert!(too_many(&nested(64)));
+    // With the deepest nesting of the parser too, the later passes keep within
+    // a thread's stack.
+    let depth = limit - 2;
+    let source = format!(
+        "{METHODS}print({}p{}.x{});",
+        "(".repeat(depth),
+        ".f()".repeat(limit),
+        " + 1)".repeat(depth)
+    );
+    assert!(!too_many(&source));
+    assert_eq!(compiled(&source), (depth + 1).to_string());
 }
 
 #[test]

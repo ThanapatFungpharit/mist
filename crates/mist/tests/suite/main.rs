@@ -14,6 +14,7 @@ mod game;
 mod golden;
 mod ir;
 mod lexer;
+mod modules;
 mod opt;
 mod parser;
 mod reads;

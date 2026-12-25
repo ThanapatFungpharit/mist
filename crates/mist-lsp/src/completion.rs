@@ -1,21 +1,25 @@
 //! Completion (LSP.md L5).
 
 use indexmap::IndexMap;
-use mist::semantics::analysis::BUILTIN_FUNCTIONS;
+use mist::semantics::analysis::{BUILTIN_FUNCTIONS, StructInfo};
 use mist::semantics::catalog::{
-    BUILTIN_ENUMS, BUILTIN_STRUCTS, CONSTANTS, OPERATIONS, PROPERTIES, functions, is_builtin_enum,
-    is_builtin_struct,
+    BUILTIN_ENUMS, BUILTIN_STRUCTS, CONSTANTS, PROPERTIES, functions, is_builtin_enum,
+    is_builtin_struct, methods,
 };
 use mist::semantics::types::BUILTIN_TYPES;
 use mist::semantics::{BindingKind, Type};
-use mist::syntax::ast::{Expr, ExprKind, ItemKind, NodeId, StmtKind, StructField};
+use mist::syntax::ast::{
+    Expr, ExprKind, ItemKind, NodeId, Param, Stmt, StmtKind, StructField, TypeKind, member_path,
+};
+use mist::syntax::parser::VEC;
+use mist::syntax::printer;
 use mist::syntax::tokenize;
 use mist::syntax::tokens::{KEYWORDS, Token, TokenKind};
 use mist::syntax::walk::{Node, walk};
 use rustc_hash::FxHashMap;
 
 use crate::descriptions;
-use crate::document::{Checked, Document};
+use crate::document::{Checked, Document, own};
 use crate::names::{self, SENSED_TYPE};
 
 /// Stands for the word being written, so that the source parses.
@@ -33,6 +37,7 @@ pub enum CompletionKind {
     Variant,
     Constant,
     Type,
+    Module,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -95,7 +100,12 @@ impl Document {
         let patched = self.patched(start);
         match previous {
             Some(TokenKind::ColonColon) => {
-                variants(patched.as_ref(), before(2).map_or("", |t| &t.text))
+                let name = before(2).map_or("", |t| &t.text);
+                let outer = before(3).filter(|t| t.kind == TokenKind::ColonColon);
+                match outer.and(before(4)) {
+                    Some(module) => members_of(patched.as_ref(), &member_path(&module.text, name)),
+                    None => members_of(patched.as_ref(), name),
+                }
             }
             Some(TokenKind::Dot) => patched.map_or(Vec::new(), |p| p.members()),
             _ => {
@@ -132,7 +142,7 @@ impl Document {
             .chain(
                 (1..=closers.len()).map(|i| format!("{head}{};{}", &closers[..i], &closers[i..])),
             )
-            .map(|text| Document::new(&text))
+            .map(|text| self.again(&text))
             .find(|document| document.checked.is_some())
     }
 
@@ -164,11 +174,18 @@ impl Document {
         else {
             return Vec::new();
         };
+        let mut own = Vec::new();
         let (fields, docs) = match receiver {
+            Receiver::Value(t) if t.array_len().is_some() => {
+                let doc = descriptions::of(descriptions::MEMBERS, "Array.len");
+                let field = CompletionKind::Field;
+                return vec![Completion::new("len", field, "number", doc)];
+            }
             Receiver::Value(t) => {
-                return OPERATIONS
-                    .iter()
-                    .filter(|op| op.receiver.as_ref() == Some(t))
+                if let Type::Enum(owner) = t {
+                    return self.own_functions(owner, true);
+                }
+                return methods(t)
                     .map(|op| {
                         Completion::new(
                             op.method(),
@@ -194,6 +211,14 @@ impl Document {
                         _ => FxHashMap::default(),
                     }
                 };
+                own = self.own_functions(name, true);
+                let is_vec = info.origin.as_ref().is_some_and(|o| &*o.name == VEC);
+                if is_vec {
+                    // Its elements aren't reached as a field (SEMANTICS.md S31).
+                    let len = Completion::new("len", CompletionKind::Field, "number", "");
+                    own.insert(0, len);
+                    return own;
+                }
                 (&info.fields, docs)
             }
             Receiver::Remote(name) => {
@@ -210,7 +235,56 @@ impl Document {
                 let doc = docs.get(&**n).cloned().unwrap_or_default();
                 Completion::new(&**n, CompletionKind::Field, t.to_string(), doc)
             })
+            .chain(own)
             .collect()
+    }
+
+    /// The functions of the `impl` blocks of a type: its methods, or those
+    /// called with its name.
+    fn own_functions(&self, owner: &str, methods: bool) -> Vec<Completion> {
+        let Some(Checked { program, analysis }) = &self.checked else {
+            return Vec::new();
+        };
+        let kind = if methods {
+            CompletionKind::Method
+        } else {
+            CompletionKind::Function
+        };
+        let owner = &owner.into();
+        let owner = analysis.declared_struct(owner);
+        names::functions(program, analysis)
+            .filter(|(_, f)| f.owner.as_ref() == Some(owner) && names::is_method(f) == methods)
+            .filter_map(|(item, f)| {
+                let label = names::declaration(analysis, f)?.label;
+                let doc = self.comment(item.span);
+                Some(Completion::new(f.own_name(), kind, label, doc))
+            })
+            .collect()
+    }
+
+    /// What the module `name` exports (GRAMMAR.md D28).
+    fn exported(&self, name: &str) -> Vec<Completion> {
+        let Some(Checked { program, analysis }) = &self.checked else {
+            return Vec::new();
+        };
+        let items = program.items().filter(|item| {
+            item.exported && *program.files[item.span.file as usize].module == *name
+        });
+        let found = items.filter_map(|item| {
+            let (path, kind, detail) = match &item.kind {
+                ItemKind::Function(f) => {
+                    let label = names::declaration(analysis, f)?.label;
+                    (&f.name, CompletionKind::Function, label)
+                }
+                ItemKind::Struct(s) => (&s.name, CompletionKind::Struct, String::new()),
+                ItemKind::Enum(e) => (&e.name, CompletionKind::Enum, String::new()),
+                ItemKind::Const(c) => (&c.name, CompletionKind::Variable, String::new()),
+                _ => return None,
+            };
+            let doc = self.comment(item.span);
+            Some(Completion::new(own(path), kind, detail, doc))
+        });
+        found.collect()
     }
 
     fn field_docs<'a>(&self, fields: &'a [StructField]) -> FxHashMap<&'a str, String> {
@@ -224,7 +298,7 @@ impl Document {
     /// and the keywords last.
     fn in_scope(&self, offset: usize) -> Vec<Completion> {
         let mut found = Found::default();
-        found.builtins();
+        found.builtins(self.checked.as_ref().is_some_and(|c| c.analysis.world));
         if let Some(checked) = &self.checked {
             self.declared_names(checked, &mut found);
             self.visible_variables(checked, offset, &mut found);
@@ -242,21 +316,41 @@ impl Document {
 
     fn declared_names(&self, Checked { program, analysis }: &Checked, found: &mut Found) {
         let doc = |node| names::item(program, node).map(|item| self.comment(item.span));
-        for (name, info) in analysis.structs.iter().filter(|(_, i)| i.node.is_some()) {
+        for module in &program.files[0].imports {
+            found.add(module, CompletionKind::Module, "", None::<String>);
+        }
+        // Those of modules come after the module's name.
+        let is_own = |name: &str| !name.contains("::");
+        let is_declared =
+            |name: &str, s: &StructInfo| is_own(name) && s.node.is_some() && s.origin.is_none();
+        for (name, info) in analysis.structs.iter().filter(|(n, s)| is_declared(n, s)) {
             found.add(name, CompletionKind::Struct, "", doc(info.node));
         }
-        for (name, info) in analysis.enums.iter().filter(|(_, i)| i.node.is_some()) {
+        for (name, info) in
+            (analysis.enums.iter()).filter(|(name, i)| is_own(name) && i.node.is_some())
+        {
             found.add(name, CompletionKind::Enum, "", doc(info.node));
         }
-        for (name, sig) in &analysis.functions {
-            let node = names::function_of(program, sig).map(|(_, f)| f);
-            let label = names::function(sig, node).label;
-            found.add(name, CompletionKind::Function, label, doc(sig.node));
+        for (item, f) in names::functions(program, analysis) {
+            // One of a type is called on it.
+            if f.owner.is_none()
+                && is_own(&f.name)
+                && let Some(declaration) = names::declaration(analysis, f)
+            {
+                let doc = Some(self.comment(item.span));
+                found.add(&f.name, CompletionKind::Function, declaration.label, doc);
+            }
         }
-        for item in program.items() {
+        for item in program.own_items() {
             let name = match &item.kind {
+                ItemKind::Struct(s) if !s.generics.is_empty() => {
+                    let doc = Some(self.comment(item.span));
+                    found.add(&s.name, CompletionKind::Struct, "", doc);
+                    continue;
+                }
+                ItemKind::Const(c) => &c.name,
                 ItemKind::Link(l) => &l.name,
-                ItemKind::Export(e) => &e.name,
+                ItemKind::Expose(e) => &e.name,
                 ItemKind::Remote(r) => &r.name,
                 _ => continue,
             };
@@ -271,13 +365,19 @@ impl Document {
         offset: usize,
         found: &mut Found,
     ) {
-        let mut bind = |node: NodeId| {
+        // The type of a parameter that is a function is what is written.
+        let written = |p: &Param| {
+            let is_function = matches!(p.ty.kind, TypeKind::Function { .. });
+            is_function.then(|| printer::type_text(&p.ty))
+        };
+        let mut bind = |node: NodeId, ty: Option<String>| {
             if let Some(&id) = analysis.declared.get(&node) {
                 let b = analysis.binding(id);
                 // Above a loop or a `ubind`, a comment is about the block.
                 let block = matches!(b.kind, BindingKind::For | BindingKind::Bound);
                 let doc = (!block).then(|| self.comment(b.span));
-                found.add(&b.name, CompletionKind::Variable, b.ty.to_string(), doc);
+                let ty = ty.unwrap_or_else(|| b.ty.to_string());
+                found.add(&b.name, CompletionKind::Variable, ty, doc);
             }
         };
         let covers = |node: Node<'_>| {
@@ -293,20 +393,23 @@ impl Document {
                 Node::Item(item) => {
                     if let ItemKind::Function(f) = &item.kind {
                         in_function = true;
-                        f.params.iter().for_each(|p| bind(p.id));
+                        f.params.iter().for_each(|p| bind(p.id, written(p)));
                     }
                 }
                 Node::Expr(e) => match &e.kind {
-                    ExprKind::For { body, .. } if covers(Node::Block(body)) => bind(e.id),
-                    ExprKind::Bind(b) if covers(Node::Block(&b.body)) => bind(e.id),
+                    ExprKind::For(node) if covers(Node::Block(&node.body)) => {
+                        bind(e.id, None);
+                        node.index.iter().for_each(|i| bind(i.id, None));
+                    }
+                    ExprKind::Bind(b) if covers(Node::Block(&b.body)) => bind(e.id, None),
+                    ExprKind::Closure(c) if covers(Node::Expr(&c.body)) => {
+                        c.params.iter().for_each(|p| bind(p.id, written(p)));
+                    }
                     _ => {}
                 },
                 Node::Block(b) => {
-                    for s in &b.statements {
-                        if matches!(s.kind, StmtKind::Let(_)) && s.span.end <= offset {
-                            bind(s.id);
-                        }
-                    }
+                    let before = b.statements.iter().filter(|s| s.span.end <= offset);
+                    before.flat_map(declares).for_each(|n| bind(n, None));
                 }
                 _ => {}
             }
@@ -316,11 +419,8 @@ impl Document {
         }
         // Top-level bindings aren't visible in functions (SEMANTICS.md S2).
         if !in_function {
-            for s in program.statements() {
-                if matches!(s.kind, StmtKind::Let(_)) && s.span.end <= offset {
-                    bind(s.id);
-                }
-            }
+            let before = program.statements().filter(|s| s.span.end <= offset);
+            before.flat_map(declares).for_each(|n| bind(n, None));
         }
     }
 
@@ -333,6 +433,15 @@ impl Document {
             let end = tokens.iter().rev().nth(1).map_or(0, |t| t.span.end);
             line[end..].windows(2).any(|pair| pair == ['/', '/'])
         })
+    }
+}
+
+/// The nodes of the variables that a statement declares.
+fn declares(stmt: &Stmt) -> Vec<NodeId> {
+    match &stmt.kind {
+        StmtKind::Let(_) => vec![stmt.id],
+        StmtKind::Parts(p) => p.parts.iter().map(|part| part.id).collect(),
+        _ => Vec::new(),
     }
 }
 
@@ -356,8 +465,10 @@ impl Found {
         }
     }
 
-    fn builtins(&mut self) {
-        for word in KEYWORDS.iter().map(|k| k.text()) {
+    fn builtins(&mut self, is_world: bool) {
+        // `public` is only there to be refused (SEMANTICS.md S16).
+        let words = KEYWORDS.iter().filter(|k| **k != TokenKind::Public);
+        for word in words.map(|k| k.text()) {
             self.add(word, CompletionKind::Keyword, "", None::<&str>);
         }
         for t in &BUILTIN_TYPES {
@@ -365,10 +476,17 @@ impl Found {
             let doc = descriptions::of(descriptions::TYPES, &name);
             self.add(&name, CompletionKind::Type, name.clone(), Some(doc));
         }
+        // Only a world processor's file can use some (MINDUSTRY.md W10).
         let functions = BUILTIN_FUNCTIONS
             .keys()
             .copied()
-            .chain(functions().map(|op| op.name))
+            .chain(
+                functions()
+                    .filter(|op| is_world || !op.world)
+                    .map(|op| op.name),
+            )
+            // `number` is a type too, which is where it is written most.
+            .filter(|n| Type::builtin(n).is_none())
             .map(|n| (n, CompletionKind::Function));
         let structs = BUILTIN_STRUCTS
             .iter()
@@ -376,21 +494,25 @@ impl Found {
         let enums = BUILTIN_ENUMS
             .iter()
             .map(|(n, _)| (*n, CompletionKind::Enum));
-        for (name, kind) in [("Array", CompletionKind::Type)]
-            .into_iter()
-            .chain(functions)
-            .chain(structs)
-            .chain(enums)
+        for (name, kind) in [
+            ("Array", CompletionKind::Type),
+            (VEC, CompletionKind::Struct),
+        ]
+        .into_iter()
+        .chain(functions)
+        .chain(structs)
+        .chain(enums)
         {
-            if let Some((code, doc)) = names::builtin(name) {
+            if let Some((code, doc)) = names::builtin(name, true) {
                 self.add(name, kind, code, Some(doc));
             }
         }
     }
 }
 
-/// The variants of an enum, given the patched document.
-fn variants(patched: Option<&Document>, name: &str) -> Vec<Completion> {
+/// What stands behind `Name::`: the variants of an enum and the functions of a
+/// type, given the patched document.
+fn members_of(patched: Option<&Document>, name: &str) -> Vec<Completion> {
     let variant = |v: &str, doc: String| {
         Completion::new(v, CompletionKind::Variant, format!("{name}::{v}"), doc)
     };
@@ -407,8 +529,12 @@ fn variants(patched: Option<&Document>, name: &str) -> Vec<Completion> {
     else {
         return Vec::new();
     };
+    if program.files[0].imports.contains(name) {
+        return document.exported(name);
+    }
+    let own = document.own_functions(name, false);
     let Some(info) = analysis.enums.get(name) else {
-        return Vec::new();
+        return own;
     };
     let docs: FxHashMap<&str, String> = names::item(program, info.node)
         .map(|item| {
@@ -419,8 +545,9 @@ fn variants(patched: Option<&Document>, name: &str) -> Vec<Completion> {
         })
         .unwrap_or_default();
     info.variants
-        .iter()
+        .keys()
         .map(|v| variant(v, docs.get(&**v).cloned().unwrap_or_default()))
+        .chain(own)
         .collect()
 }
 

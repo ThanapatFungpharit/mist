@@ -15,9 +15,10 @@ use crate::intern::Name;
 use crate::ir::{self, Program};
 use crate::opt::optimize;
 use crate::processors::Allocation;
-use crate::semantics::check_source;
-use crate::source::Diagnostic;
+use crate::semantics::{Analysis, check_files, check_source};
+use crate::source::{Diagnostic, Rule, Sources};
 use crate::storage::{self, StorageError, Tables, select_storage};
+use crate::syntax::ast;
 
 /// How to compile a program.
 #[derive(Clone, Debug)]
@@ -82,6 +83,17 @@ pub enum CompileError {
 }
 
 impl CompileError {
+    /// Where the docs give the rule that a program breaks as a whole.
+    pub fn rule(&self) -> Option<Rule> {
+        match self {
+            CompileError::Syntax(e) => Some(e.rule),
+            CompileError::Source(errors) => errors.first().map(|e| e.rule),
+            CompileError::Invalid(_) | CompileError::Codegen(CodegenError::Invalid(_)) => None,
+            CompileError::Storage(_) => Some("STORAGE.md §5"),
+            CompileError::Codegen(CodegenError::Unfit(_)) => Some("DOCS.md §8.1"),
+        }
+    }
+
     /// Whether a smaller program could compile.
     fn is_unfit(&self) -> bool {
         matches!(self, CompileError::Codegen(CodegenError::Unfit(_)))
@@ -190,12 +202,25 @@ pub fn compile(source: &str, options: &Options) -> Result<Output, CompileError> 
     compile_program(source, options).map(|compiled| compiled.output)
 }
 
+/// [`compile_program`], for a program that may import modules (GRAMMAR.md D28). They are
+/// in `sources` afterwards, for the errors in them.
+pub fn compile_files(sources: &mut Sources, options: &Options) -> Result<Compiled, CompileError> {
+    compile_checked(check_files(sources), options)
+}
+
 /// [`compile`], also returning the program as planned. The fastest speed level
 /// whose program fits a processor is kept. With `#[parallel(…)]` giving more than
 /// one processor, functions are placed on helpers where that runs the program in
 /// fewer ticks, or where it makes it fit (CALLS.md C8).
 pub fn compile_program(source: &str, options: &Options) -> Result<Compiled, CompileError> {
-    let (program, analysis) = check_source(source).map_err(CompileError::Syntax)?;
+    compile_checked(check_source(source), options)
+}
+
+fn compile_checked(
+    checked: Result<(ast::Program, Analysis), Diagnostic>,
+    options: &Options,
+) -> Result<Compiled, CompileError> {
+    let (program, analysis) = checked.map_err(CompileError::Syntax)?;
     if !analysis.is_ok() {
         return Err(CompileError::Source(analysis.errors));
     }

@@ -4,16 +4,19 @@ use std::sync::Arc;
 
 use indexmap::IndexSet;
 
-use super::declarations::array_size;
-use super::places::constant_index;
+use super::constants::NO_RESULT;
 use super::statements::LOOSE_REFERENCE;
 use super::{Checker, a, quote_all};
 use crate::numbers::short_text;
-use crate::semantics::analysis::{Binding, BindingId, BindingKind, Resolved};
-use crate::semantics::catalog::{CONSTANTS, property, renamed};
+use crate::semantics::analysis::{Binding, BindingId, BindingKind, Resolved, StructInfo};
+use crate::semantics::catalog::{CONSTANTS, is_world_constant, property, renamed};
+use crate::semantics::constants::{Constant, Unknown};
 use crate::semantics::types::Type;
 use crate::source::Span;
-use crate::syntax::ast::{BinaryOp, Block, Expr, ExprKind, FieldInit, If, UnaryOp};
+use crate::syntax::ast::{
+    BinaryOp, Block, Expr, ExprKind, FieldInit, For, If, Label, UnaryOp, member_path,
+};
+use crate::syntax::parser::{MAX_EXPRESSION_DEPTH, VEC};
 use crate::syntax::tokens::Str;
 
 impl<'a> Checker<'a> {
@@ -26,7 +29,13 @@ impl<'a> Checker<'a> {
     /// `expr`, already checked to be of type `t`, used as a value.
     pub(super) fn as_value(&mut self, expr: &Expr, t: Type) -> Type {
         if matches!(t, Type::Ref { .. }) {
-            self.error(LOOSE_REFERENCE, expr.span);
+            self.error("S11", LOOSE_REFERENCE, expr.span);
+            return Type::Error;
+        }
+        if matches!(t, Type::Closure(_)) {
+            let message = "a parameter that is a function can only be called, or given to another \
+                           function";
+            self.error("S32", message, expr.span);
             return Type::Error;
         }
         t
@@ -49,25 +58,35 @@ impl<'a> Checker<'a> {
     pub(super) fn resolve_value(&mut self, expr: &Expr, name: &Str) -> Option<BindingId> {
         if let Some(id) = self.lookup(name) {
             self.result.names.insert(expr.id, Resolved::Binding(id));
+            self.capture(id, false);
             return Some(id);
         }
         let message = if self.result.signature(name).is_some() {
-            format!("'{name}' is a function; functions can only be called")
+            only_called(name)
         } else if self.ctx.unbound.contains(name) {
             format!("'{name}' is out of scope: a unit is bound only inside its 'ubind' block")
         } else {
             format!("unknown name '{name}'")
         };
-        self.error(message, expr.span);
+        self.error_about(name, "SEMANTICS.md §1.2", message, expr.span);
         None
     }
 
+    /// Check an expression used as a value of the type `expected`, which the
+    /// types it leaves out may come from. Whether it has that type is still for
+    /// the caller to check.
+    pub(super) fn value_for(&mut self, expr: &'a Expr, expected: &Type) -> Type {
+        self.hint = Some(expected.clone());
+        self.value(expr)
+    }
+
     pub(super) fn expr(&mut self, expr: &'a Expr) -> Type {
-        let t = self.expr_type(expr);
+        let hint = self.hint.take();
+        let t = self.expr_type(expr, hint);
         self.record(expr.id, t)
     }
 
-    fn expr_type(&mut self, expr: &'a Expr) -> Type {
+    fn expr_type(&mut self, expr: &'a Expr, hint: Option<Type>) -> Type {
         match &expr.kind {
             ExprKind::Number(_) => Type::Number,
             ExprKind::Str(_) => Type::Str,
@@ -89,17 +108,31 @@ impl<'a> Checker<'a> {
                     Type::Error
                 }
             }
-            ExprKind::Struct { name, fields } => self.struct_literal(expr, name, fields),
+            ExprKind::Struct { name, fields } => self.struct_literal(expr, name, fields, hint),
+            ExprKind::Path(path) => {
+                self.error("S29", only_called(&path.name), expr.span);
+                Type::Error
+            }
+            ExprKind::Tuple(parts) => self.tuple(parts, hint),
             ExprKind::Array(elements) => {
-                let types: Vec<(Type, Span)> =
-                    elements.iter().map(|e| (self.value(e), e.span)).collect();
+                let expected = element_of(hint);
+                let mut types = Vec::new();
+                for e in elements {
+                    self.hint.clone_from(&expected);
+                    types.push((self.value(e), e.span));
+                }
                 let element = self.join(&types, "array elements");
+                if element == Type::Error {
+                    return element;
+                }
                 Type::Array(Arc::new(element_type(element)), elements.len() as u64)
             }
             ExprKind::ArrayRepeat { value, count } => {
+                self.hint = element_of(hint);
                 let t = self.value(value);
                 if !t.is_lenient() && !t.is_copy() {
                     self.error(
+                        "S8",
                         format!(
                             "'[e; N]' copies its value, but {} is a move type; list the elements \
                              instead",
@@ -108,40 +141,56 @@ impl<'a> Checker<'a> {
                         value.span,
                     );
                 }
-                Type::Array(Arc::new(element_type(t)), array_size(*count))
+                self.value(count);
+                match self.length(self.known(count), count.span) {
+                    Some(size) => Type::Array(Arc::new(element_type(t)), size),
+                    None => Type::Error,
+                }
             }
             ExprKind::Unary { op, operand } => self.unary(expr, *op, operand),
             ExprKind::Binary { .. } => self.binary(expr),
             ExprKind::Call { callee, args } if !matches!(callee.kind, ExprKind::Field { .. }) => {
+                self.hint = hint;
                 self.call(expr, callee, args)
             }
             ExprKind::Call { .. } | ExprKind::Field { .. } | ExprKind::Index { .. } => {
                 self.postfix(expr)
             }
-            ExprKind::Block(b) => self.block(b, false),
-            ExprKind::If(i) => self.if_(i),
+            ExprKind::Closure(c) => self.loose_closure(expr, c),
+            ExprKind::Block(b) => {
+                self.hint = hint;
+                self.block(b, false)
+            }
+            ExprKind::If(i) => self.if_(i, hint),
             ExprKind::Bind(b) => self.bind_unit(expr, b),
-            ExprKind::While { condition, body } => {
-                self.condition(condition);
-                self.loop_body(body);
-                Type::Unit
-            }
-            ExprKind::Repeat { body, condition } => {
-                self.loop_body(body);
-                self.condition(condition);
-                Type::Unit
-            }
-            ExprKind::For {
-                var,
-                iterable,
+            ExprKind::While {
+                label,
+                condition,
                 body,
-            } => self.for_(expr, var, iterable, body),
-            ExprKind::Match { scrutinee, arms } => self.match_(expr, scrutinee, arms),
+            } => {
+                self.condition(condition);
+                self.loop_body(expr, label.as_ref(), body);
+                Type::Unit
+            }
+            ExprKind::Repeat {
+                label,
+                body,
+                condition,
+            } => {
+                self.loop_body(expr, label.as_ref(), body);
+                self.condition(condition);
+                Type::Unit
+            }
+            ExprKind::For(node) => self.for_(expr, node),
+            ExprKind::Match { scrutinee, arms } => self.match_(expr, scrutinee, arms, hint),
         }
     }
 
     fn constant(&mut self, name: &Str, span: Span) -> Type {
         if let Some(t) = CONSTANTS.get(&**name) {
+            if is_world_constant(name) && !self.result.world {
+                self.only_world(&format!("@{name}"), span);
+            }
             return t.clone();
         }
         let message = if property(name).is_some() {
@@ -149,72 +198,201 @@ impl<'a> Checker<'a> {
         } else {
             format!("unknown constant '@{name}'")
         };
-        self.error(message, span);
+        self.error("S4", message, span);
         Type::Error
     }
 
     /// Report a variant that doesn't exist. Whether it does.
     pub(super) fn variant(&mut self, enumeration: &Str, variant: &Str, span: Span) -> bool {
+        if self.is_not_imported(enumeration, span) {
+            return false;
+        }
+        let path = member_path(enumeration, variant);
         let message = match self.result.enums.get(enumeration) {
-            None => format!("unknown enum '{enumeration}'{}", renamed(enumeration, None)),
-            Some(info) if !info.variants.contains(variant) => {
-                format!("enum '{enumeration}' has no variant '{variant}'")
+            Some(info) if info.variants.contains_key(variant) => return true,
+            _ if self.result.functions.contains_key(&path)
+                || self.generic.functions.contains_key(&path) =>
+            {
+                only_called(&path)
             }
-            Some(_) => return true,
+            None if self.result.structs.contains_key(enumeration) => {
+                format!("'{enumeration}' is a struct, which has no variants")
+            }
+            None => format!("unknown enum '{enumeration}'{}", renamed(enumeration, None)),
+            Some(_) => format!("enum '{enumeration}' has no variant '{variant}'"),
         };
-        self.error(message, span);
+        self.error_about(enumeration, "D12", message, span);
         false
     }
 
-    fn condition(&mut self, expr: &'a Expr) {
+    pub(super) fn condition(&mut self, expr: &'a Expr) {
         let t = self.value(expr);
-        self.expect_with(&t, &Type::Bool, expr.span, || {
+        self.expect_with("SEMANTICS.md §3.2", &t, &Type::Bool, expr.span, || {
             format!("a condition must be a bool, found {}", a(&t))
         });
     }
 
-    fn loop_body(&mut self, body: &'a Block) {
-        self.ctx.loop_depth += 1;
+    fn loop_body(&mut self, node: &Expr, label: Option<&Label>, body: &'a Block) {
+        let name = label.map(|l| l.name.clone());
+        if let Some(Label { name, span }) = label
+            && self.ctx.loops.iter().any(|(l, _)| l.as_ref() == Some(name))
+        {
+            self.error(
+                "D22",
+                format!("a loop around this has the label '{name}' too"),
+                *span,
+            );
+        }
+        self.ctx.loops.push((name, node.id));
         let t = self.block(body, false);
-        self.ctx.loop_depth -= 1;
-        self.expect_with(&t, &Type::Unit, result_span(body), || {
-            format!("a loop body must have type (), found {}", a(&t))
-        });
+        self.ctx.loops.pop();
+        self.expect_with(
+            "SEMANTICS.md §3.3",
+            &t,
+            &Type::Unit,
+            result_span(body),
+            || format!("a loop body must have type (), found {}", a(&t)),
+        );
     }
 
-    fn struct_literal(&mut self, expr: &Expr, name: &Str, fields: &'a [FieldInit]) -> Type {
-        let Some(info) = self.result.structs.get(name) else {
+    fn struct_literal(
+        &mut self,
+        expr: &Expr,
+        name: &Str,
+        fields: &'a [FieldInit],
+        hint: Option<Type>,
+    ) -> Type {
+        if &**name == VEC && self.program.library != Some(self.file as u32) {
+            let message = "a Vec is made with 'Vec::new()' or 'Vec::from(&items)'";
+            self.error("S31", message, expr.span);
+            for f in fields {
+                self.value(&f.value);
+            }
+            return Type::Error;
+        }
+        if self.generic.structs.contains_key(name) {
+            return match self.literal_instance(expr, name, fields, hint.as_ref()) {
+                Ok(own) => {
+                    self.check_fields(expr, &own, fields, None);
+                    Type::Struct(own)
+                }
+                Err(t) => t,
+            };
+        }
+        if !self.result.structs.contains_key(name) {
             let message = if self.result.enums.contains_key(name) {
                 format!("'{name}' is an enum, not a struct")
             } else {
                 format!("unknown struct '{name}'")
             };
-            self.error(message, expr.span);
+            self.error_about(name, "SEMANTICS.md §3.6", message, expr.span);
             for f in fields {
                 self.value(&f.value);
             }
             return Type::Error;
-        };
-        let declared = info.fields.clone();
+        }
+        self.check_fields(expr, name, fields, None);
+        Type::Struct(name.clone())
+    }
+
+    /// Check the fields given for the struct `name`. Their values have the `types`,
+    /// if they are checked already.
+    pub(super) fn check_fields(
+        &mut self,
+        expr: &Expr,
+        name: &Str,
+        fields: &'a [FieldInit],
+        types: Option<&[Type]>,
+    ) {
+        let declared = self.result.structs[name].fields.clone();
         let mut given: IndexSet<&str> = IndexSet::new();
-        for f in fields {
-            let t = self.value(&f.value);
+        for (n, f) in fields.iter().enumerate() {
+            let t = match (types, declared.get(&f.name)) {
+                (Some(types), _) => types[n].clone(),
+                (None, Some(expected)) => self.value_for(&f.value, expected),
+                (None, None) => self.value(&f.value),
+            };
             if !given.insert(&f.name) {
-                self.error(format!("field '{}' is given twice", f.name), f.span);
+                self.error(
+                    "SEMANTICS.md §3.6",
+                    format!("field '{}' is given twice", f.name),
+                    f.span,
+                );
             } else if let Some(expected) = declared.get(&f.name) {
-                self.expect(&t, expected, f.value.span);
+                self.expect("SEMANTICS.md §3.6", &t, expected, f.value.span);
             } else {
-                self.error(format!("struct '{name}' has no field '{}'", f.name), f.span);
+                self.error(
+                    "SEMANTICS.md §3.6",
+                    format!("struct '{name}' has no field '{}'", f.name),
+                    f.span,
+                );
             }
         }
         let missing: Vec<&Str> = declared.keys().filter(|n| !given.contains(&***n)).collect();
         if !missing.is_empty() {
             self.error(
+                "SEMANTICS.md §3.6",
                 format!("missing field(s) {} in '{name}'", quote_all(&missing)),
                 expr.span,
             );
         }
-        Type::Struct(name.clone())
+    }
+
+    /// `(a, b)` (S28).
+    fn tuple(&mut self, parts: &'a [Expr], hint: Option<Type>) -> Type {
+        let expected: Vec<Type> = match hint.as_ref().and_then(|t| self.parts_of(t)) {
+            Some(expected) if expected.len() == parts.len() => expected,
+            _ => Vec::new(),
+        };
+        let mut types = Vec::new();
+        for (k, part) in parts.iter().enumerate() {
+            let mut t = match expected.get(k) {
+                Some(t) => self.value_for(part, t),
+                None => self.value(part),
+            };
+            if t == Type::Null {
+                match expected.get(k).filter(|t| t.is_nullable()) {
+                    Some(expected) => t = expected.clone(),
+                    None => {
+                        let message = "the type of this 'null' isn't known; name it, as in \
+                                       'let t: (Unit, number) = (null, 1);'";
+                        self.error("S19", message, part.span);
+                        t = Type::Error;
+                    }
+                }
+            }
+            types.push(element_type(t));
+        }
+        self.tuple_type(types)
+    }
+
+    /// The type of tuples with these parts: a struct whose name is how the type is
+    /// written, and its fields the numbers of the parts (S28).
+    pub(super) fn tuple_type(&mut self, parts: Vec<Type>) -> Type {
+        if parts.contains(&Type::Error) {
+            return Type::Error;
+        }
+        let texts: Vec<String> = parts.iter().map(Type::to_string).collect();
+        let name: Str = format!("({})", texts.join(", ")).into();
+        let fields = (0..).map(|k: usize| k.to_string().into()).zip(parts);
+        self.result
+            .structs
+            .entry(name.clone())
+            .or_insert_with(|| StructInfo {
+                fields: fields.collect(),
+                node: None,
+                origin: None,
+            });
+        Type::Struct(name)
+    }
+
+    /// The types of the parts of a tuple.
+    pub(super) fn parts_of(&self, t: &Type) -> Option<Vec<Type>> {
+        let Type::Struct(name) = t else {
+            return None;
+        };
+        let info = &self.result.structs[name];
+        is_tuple(name).then(|| info.fields.values().cloned().collect())
     }
 
     pub(super) fn field_type(&mut self, base: &Type, name: &Str, span: Span) -> Type {
@@ -222,32 +400,49 @@ impl<'a> Checker<'a> {
             return Type::Error;
         }
         let message = match base {
+            Type::Struct(_) if &**name == "items" && self.is_opaque(base) => {
+                "the elements of a Vec are reached with 'v[i]', 'for x in v' and its functions"
+                    .to_owned()
+            }
             Type::Struct(s) => match self.result.structs[s].fields.get(name) {
                 Some(t) => return t.clone(),
+                None if self.has_function(s, name) => only_called(&member_path(s, name)),
+                None if is_tuple(s) => format!("{} has no part '{name}'", a(base)),
                 None => format!("struct '{s}' has no field '{name}'"),
             },
+            Type::Array(..) if &**name == "len" => return Type::Number,
+            Type::Array(..) => format!("{} has no field '{name}', only 'len'", a(base)),
             _ => format!("{} has no fields", a(base)),
         };
-        self.error(message, span);
+        self.error("SEMANTICS.md §3.6", message, span);
         Type::Error
     }
 
     pub(super) fn index_type(&mut self, base: &Type, index: &'a Expr, span: Span) -> Type {
         let t = self.value(index);
-        self.expect_with(&t, &Type::Number, index.span, || {
+        self.expect_with("SEMANTICS.md §3.6", &t, &Type::Number, index.span, || {
             format!("an index must be a number, found {}", a(&t))
         });
         if base.is_lenient() {
             return Type::Error;
         }
-        let Type::Array(element, size) = base else {
-            self.error(format!("cannot index {}", a(base)), span);
+        let parts = match base {
+            Type::Array(element, size) => Some((&**element, *size)),
+            _ => self.result.vec_parts(base),
+        };
+        let Some((element, size)) = parts.map(|(element, size)| (element.clone(), size)) else {
+            self.error(
+                "SEMANTICS.md §3.6",
+                format!("cannot index {}", a(base)),
+                span,
+            );
             return Type::Error;
         };
-        if let Some(n) = constant_index(index)
-            && !(n.is_integer() && (0..i128::from(*size)).contains(&n.trunc()))
+        if let Ok(Constant::Number(n)) = self.known(index)
+            && !(n.is_integer() && (0..i128::from(size)).contains(&n.trunc()))
         {
             self.error(
+                "SEMANTICS.md §3.6",
                 format!(
                     "index {} is out of range for {base} (valid: 0 to {})",
                     short_text(n.to_f64()),
@@ -256,13 +451,20 @@ impl<'a> Checker<'a> {
                 index.span,
             );
         }
-        (**element).clone()
+        element
+    }
+
+    /// Whether `t` is a `Vec`, and this isn't the library, which keeps its length and
+    /// its elements in step (S31).
+    pub(super) fn is_opaque(&self, t: &Type) -> bool {
+        self.program.library != Some(self.file as u32) && self.result.vec_parts(t).is_some()
     }
 
     fn unary(&mut self, expr: &Expr, op: UnaryOp, operand: &'a Expr) -> Type {
         let expected = match op {
             UnaryOp::Borrow | UnaryOp::BorrowMut => {
                 self.error(
+                    "S11",
                     "'&' and '&mut' can only be used on a call argument",
                     expr.span,
                 );
@@ -275,7 +477,7 @@ impl<'a> Checker<'a> {
                     return (**inner).clone();
                 }
                 if !t.is_lenient() {
-                    self.error(format!("cannot dereference {}", a(&t)), expr.span);
+                    self.error("S11", format!("cannot dereference {}", a(&t)), expr.span);
                 }
                 return Type::Error;
             }
@@ -283,7 +485,7 @@ impl<'a> Checker<'a> {
             UnaryOp::Neg | UnaryOp::BitNot => Type::Number,
         };
         let t = self.value(operand);
-        self.expect_with(&t, &expected, operand.span, || {
+        self.expect_with("SEMANTICS.md §3.1", &t, &expected, operand.span, || {
             format!("'{}' needs {}, found {}", op.text(), a(&expected), a(&t))
         });
         expected
@@ -298,8 +500,9 @@ impl<'a> Checker<'a> {
         let mut first = expr;
         while let ExprKind::Binary { op, left, right } = &first.kind {
             // `..` reports before its operands are checked.
-            if *op == BinaryOp::Range {
-                self.error("'..' is only allowed in a 'for' header", first.span);
+            if op.is_range() {
+                let message = format!("'{}' is only allowed in a 'for' header", op.text());
+                self.error("S6", message, first.span);
             }
             spine.push((first, *op, &**left, &**right));
             first = left;
@@ -324,7 +527,7 @@ impl<'a> Checker<'a> {
         use BinaryOp::*;
         let right = self.value(right_expr);
         let (operands, needs, result) = match op {
-            Range => return Type::Error,
+            Range | RangeInclusive => return Type::Error,
             Add | Sub | Mul | Div | Mod | Pow | BitOr | BitXor | BitAnd | Shl | Shr => {
                 (Type::Number, "numbers", Type::Number)
             }
@@ -336,7 +539,7 @@ impl<'a> Checker<'a> {
             }
         };
         for (t, side) in [(&left, left_expr), (&right, right_expr)] {
-            self.expect_with(t, &operands, side.span, || {
+            self.expect_with("SEMANTICS.md §3.1", t, &operands, side.span, || {
                 format!("'{}' needs {needs}, found {}", op.text(), a(t))
             });
         }
@@ -353,11 +556,13 @@ impl<'a> Checker<'a> {
         }
         if left != right {
             self.error(
+                "S5",
                 format!("cannot compare {} with {}", a(left), a(right)),
                 expr.span,
             );
         } else if !left.is_equatable() {
             self.error(
+                "S5",
                 format!(
                     "values of type {left} cannot be compared with '{}'",
                     op.text()
@@ -367,18 +572,26 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn if_(&mut self, i: &'a If) -> Type {
+    fn if_(&mut self, i: &'a If, hint: Option<Type>) -> Type {
         self.condition(&i.condition);
+        self.hint.clone_from(&hint);
         let then = self.block(&i.then, false);
         let Some(otherwise) = &i.otherwise else {
-            self.expect_with(&then, &Type::Unit, result_span(&i.then), || {
-                format!(
-                    "an 'if' without 'else' must have type (), found {}",
-                    a(&then)
-                )
-            });
+            self.expect_with(
+                "SEMANTICS.md §3.3",
+                &then,
+                &Type::Unit,
+                result_span(&i.then),
+                || {
+                    format!(
+                        "an 'if' without 'else' must have type (), found {}",
+                        a(&then)
+                    )
+                },
+            );
             return Type::Unit;
         };
+        self.hint = hint;
         let other = self.expr(otherwise);
         self.join(
             &[(then, i.then.span), (other, otherwise.span)],
@@ -386,55 +599,131 @@ impl<'a> Checker<'a> {
         )
     }
 
-    fn for_(&mut self, expr: &Expr, var: &Str, iterable: &'a Expr, body: &'a Block) -> Type {
+    fn for_(&mut self, expr: &'a Expr, node: &'a For) -> Type {
+        let iterable = &*node.iterable;
         let mut iterated = None;
-        let ty = if let ExprKind::Binary {
-            op: BinaryOp::Range,
-            left,
-            right,
-        } = &iterable.kind
-        {
-            for side in [left, right] {
+        let step = node.step.as_deref().map(|s| (s, self.step(expr, s)));
+        let ty = if let Some((first, last, _)) = node.range() {
+            for side in [first, last] {
                 let t = self.value(side);
-                self.expect_with(&t, &Type::Number, side.span, || {
+                self.expect_with("S23", &t, &Type::Number, side.span, || {
                     format!("a range needs numbers, found {}", a(&t))
                 });
             }
             self.record(iterable.id, Type::Unit);
+            if let Some(index) = &node.index {
+                self.error(
+                    "D13",
+                    "a range has no index: only a loop over an array takes two variables",
+                    index.span,
+                );
+            }
+            self.check_direction(
+                iterable,
+                (first, last),
+                step.map_or(Some(1.0), |(_, by)| by),
+            );
             Type::Number
         } else {
             let t = self.expr(iterable);
             iterated = self.borrowed_place(iterable);
+            if let Some((step, _)) = step
+                && !t.is_lenient()
+            {
+                self.error("S23", "'step' needs a range, such as 'a..b'", step.span);
+            }
             self.iterated_element(iterable, t.referent())
         };
         self.scopes.push(Default::default());
-        self.declare(
-            expr.id,
-            Binding {
-                name: var.clone(),
+        let mut declare = |name: &Str, ty, node, span| {
+            let binding = Binding {
+                name: name.clone(),
                 ty,
                 kind: BindingKind::For,
                 mutable: false,
                 declared_without_value: false,
-                node: expr.id,
-                span: expr.span,
-            },
-        );
+                node,
+                span,
+            };
+            self.declare(node, binding);
+        };
+        declare(&node.var, ty, expr.id, expr.span);
+        if let Some(index) = &node.index {
+            declare(&index.name, Type::Number, index.id, index.span);
+            if index.name == node.var {
+                let message = format!("the index and the element are both named '{}'", node.var);
+                self.error("D13", message, index.span);
+            }
+        }
         let outer = self.ctx.iterated.len();
         self.ctx.iterated.extend(iterated);
-        self.loop_body(body);
+        self.loop_body(expr, node.label.as_ref(), &node.body);
         self.ctx.iterated.truncate(outer);
         self.scopes.pop();
         Type::Unit
     }
 
-    /// The type of the elements a `for` loop goes over.
+    /// The step of the loop `node` (SEMANTICS.md S23), if it has no error.
+    fn step(&mut self, node: &Expr, step: &'a Expr) -> Option<f64> {
+        let t = self.value(step);
+        self.expect_with("S23", &t, &Type::Number, step.span, || {
+            format!("a step must be a number, found {}", a(&t))
+        });
+        let (message, span) = match self.known(step) {
+            Ok(Constant::Number(by)) if by.to_f64() != 0.0 => {
+                self.result.steps.insert(node.id, by);
+                return Some(by.to_f64());
+            }
+            Ok(Constant::Number(_)) => ("a step can't be 0: the loop would never end", step.span),
+            Err(Unknown::Varies(span)) => (
+                "a step must be known when the program is compiled: use a number or a constant",
+                span,
+            ),
+            Err(Unknown::Null(span)) => (NO_RESULT, span),
+            Ok(_) | Err(Unknown::Wrong) => return None,
+        };
+        self.error("S23", message, span);
+        None
+    }
+
+    /// A range that is plainly empty counts the wrong way (S23).
+    fn check_direction(&mut self, range: &Expr, ends: (&Expr, &Expr), step: Option<f64>) {
+        let (Ok(Constant::Number(first)), Ok(Constant::Number(last)), Some(step)) =
+            (self.known(ends.0), self.known(ends.1), step)
+        else {
+            return;
+        };
+        let (way, hint) = if step > 0.0 && first.to_f64() > last.to_f64() {
+            ("up", "; to count down, add 'step -1' after it")
+        } else if step < 0.0 && first.to_f64() < last.to_f64() {
+            ("down", "")
+        } else {
+            return;
+        };
+        self.error(
+            "S23",
+            format!(
+                "this loop never runs: it counts {way} from {} to {}{hint}",
+                short_text(first.to_f64()),
+                short_text(last.to_f64())
+            ),
+            range.span,
+        );
+    }
+
+    /// The type of the variable that goes over an array: a copy of each
+    /// element, or a reference to one that can't be copied (S17).
     fn iterated_element(&mut self, iterable: &Expr, t: &Type) -> Type {
         if t.is_lenient() {
             return Type::Error;
         }
-        let Type::Array(element, _) = t else {
+        let element = match t {
+            Type::Array(element, _) => Some(&**element),
+            _ => self.result.vec_parts(t).map(|(element, _)| element),
+        };
+        let Some(element) = element.cloned() else {
             self.error(
+                "D13",
                 format!(
                     "'for' iterates over a range 'a..b' or an array, found {}",
                     a(t)
@@ -443,16 +732,13 @@ impl<'a> Checker<'a> {
             );
             return Type::Error;
         };
-        if !element.is_copy() {
-            self.error(
-                format!(
-                    "'for' copies each element, but {} is a move type; index the array instead",
-                    a(element)
-                ),
-                iterable.span,
-            );
+        if element.is_copy() {
+            return element;
         }
-        (**element).clone()
+        Type::Ref {
+            inner: element.into(),
+            mutable: false,
+        }
     }
 
     /// A field access, an index or a method call, and the chain of them
@@ -466,9 +752,18 @@ impl<'a> Checker<'a> {
             spine.push((base, operand));
             base = operand;
         }
+        // Lowering goes from a method call down to what it is called on, as to
+        // an argument, so together with those around it they may only nest so
+        // deep (D16).
+        let around = self.ctx.method_depth;
+        let is_call = |link: &Expr| matches!(link.kind, ExprKind::Call { .. });
+        self.ctx.method_depth += spine.iter().filter(|(link, _)| is_call(link)).count();
         let mut t = self.expr(base);
         for (link, operand) in spine.into_iter().rev() {
             t = match &link.kind {
+                ExprKind::Call { callee, args } if self.has_methods(t.referent()) => {
+                    self.own_method(link, callee, operand, args, &t)
+                }
                 ExprKind::Call { callee, args } => {
                     let receiver = self.as_value(operand, t);
                     self.method_call(link, callee, args, &receiver)
@@ -480,10 +775,29 @@ impl<'a> Checker<'a> {
                 ExprKind::Index { index, .. } => self.index_type(t.referent(), index, link.span),
                 _ => unreachable!("a link of a postfix chain"),
             };
+            if is_call(link) && self.ctx.method_depth > MAX_EXPRESSION_DEPTH && !t.is_lenient() {
+                let message = format!(
+                    "too many method calls in one chain: the limit is {MAX_EXPRESSION_DEPTH}; \
+                     put a part of it in a variable"
+                );
+                self.error("D16", message, link.span);
+                t = Type::Error;
+            }
             self.record(link.id, t.clone());
+            self.ctx.method_depth -= usize::from(is_call(link));
         }
+        debug_assert_eq!(self.ctx.method_depth, around);
         t
     }
+}
+
+/// Whether the struct of this name is a tuple (S28).
+fn is_tuple(name: &str) -> bool {
+    name.starts_with('(')
+}
+
+fn only_called(name: &str) -> String {
+    format!("'{name}' is a function; functions can only be called")
 }
 
 /// The operand of a field access, an index or a method call: the next link
@@ -508,4 +822,12 @@ fn result_span(block: &Block) -> Span {
 /// An array has no elements of code that never finishes.
 fn element_type(t: Type) -> Type {
     if t == Type::Never { Type::Error } else { t }
+}
+
+/// What an array of the type that is expected holds.
+fn element_of(hint: Option<Type>) -> Option<Type> {
+    match hint? {
+        Type::Array(element, _) => Some((*element).clone()),
+        _ => None,
+    }
 }

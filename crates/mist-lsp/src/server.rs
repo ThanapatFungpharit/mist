@@ -5,6 +5,9 @@
 use std::collections::HashMap;
 use std::error::Error;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Path, PathBuf};
+use std::str::FromStr;
+use std::sync::Arc;
 
 use lsp_server::{Connection, ErrorCode, Message, Notification, Request, Response, ResponseError};
 use lsp_types::notification::{
@@ -13,27 +16,32 @@ use lsp_types::notification::{
 };
 use lsp_types::request::{
     Completion as CompletionRequest, DocumentHighlightRequest, DocumentSymbolRequest,
-    GotoDefinition, HoverRequest, InlayHintRequest, PrepareRenameRequest, References, Rename,
-    Request as _, SemanticTokensFullRequest, SignatureHelpRequest,
+    GotoDefinition, HoverRequest, InlayHintRequest, OnTypeFormatting, PrepareRenameRequest,
+    References, Rename, Request as _, SemanticTokensFullRequest, SignatureHelpRequest,
 };
 use lsp_types::{
-    CompletionItem, CompletionItemKind, CompletionOptions, CompletionParams, CompletionTextEdit,
-    Diagnostic, DiagnosticSeverity, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
-    DidOpenTextDocumentParams, DocumentHighlight, DocumentHighlightParams, DocumentSymbol,
-    DocumentSymbolParams, Documentation, GotoDefinitionParams, Hover, HoverContents, HoverParams,
-    HoverProviderCapability, InitializeParams, InlayHint, InlayHintKind, InlayHintLabel,
-    InlayHintParams, InsertTextFormat, Location, MarkupContent, MarkupKind, OneOf,
-    ParameterInformation, ParameterLabel, Position, PositionEncodingKind, PublishDiagnosticsParams,
-    Range, ReferenceParams, RenameOptions, RenameParams, SemanticToken as ProtocolToken,
-    SemanticTokens, SemanticTokensFullOptions, SemanticTokensLegend, SemanticTokensOptions,
-    SemanticTokensParams, ServerCapabilities, SignatureHelp, SignatureHelpOptions,
-    SignatureHelpParams, SignatureInformation, SymbolKind, TextDocumentPositionParams,
-    TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Uri, WorkspaceEdit,
+    CodeDescription, CompletionItem, CompletionItemKind, CompletionOptions, CompletionParams,
+    CompletionTextEdit, Diagnostic, DiagnosticSeverity, DidChangeTextDocumentParams,
+    DidCloseTextDocumentParams, DidOpenTextDocumentParams, DocumentHighlight,
+    DocumentHighlightParams, DocumentOnTypeFormattingOptions, DocumentOnTypeFormattingParams,
+    DocumentSymbol, DocumentSymbolParams, Documentation, GotoDefinitionParams, Hover,
+    HoverContents, HoverParams, HoverProviderCapability, InitializeParams, InlayHint,
+    InlayHintKind, InlayHintLabel, InlayHintParams, InsertTextFormat, Location, MarkupContent,
+    MarkupKind, NumberOrString, OneOf, ParameterInformation, ParameterLabel, Position,
+    PositionEncodingKind, PublishDiagnosticsParams, Range, ReferenceParams, RenameOptions,
+    RenameParams, SemanticToken as ProtocolToken, SemanticTokens, SemanticTokensFullOptions,
+    SemanticTokensLegend, SemanticTokensOptions, SemanticTokensParams, ServerCapabilities,
+    SignatureHelp, SignatureHelpOptions, SignatureHelpParams, SignatureInformation, SymbolKind,
+    TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Uri,
+    WorkspaceEdit,
 };
+use mist::docs;
+use mist::source::File;
 use serde_json::{Value, json};
 
 use crate::completion::{Completion, CompletionKind, word_start};
-use crate::document::Document;
+use crate::document::{Document, Loader};
+use crate::enter::Edit;
 use crate::hints::HintKind;
 use crate::outline::{Outline, OutlineKind};
 use crate::positions::Encoding;
@@ -120,6 +128,10 @@ impl Server {
                 ..Default::default()
             }),
             inlay_hint_provider: Some(OneOf::Left(true)),
+            document_on_type_formatting_provider: Some(DocumentOnTypeFormattingOptions {
+                first_trigger_character: "\n".to_owned(),
+                more_trigger_character: None,
+            }),
             semantic_tokens_provider: Some(
                 SemanticTokensOptions {
                     legend: SemanticTokensLegend {
@@ -146,7 +158,7 @@ impl Server {
                     connection.sender.send(response.into())?;
                 }
                 Message::Notification(notification) => {
-                    if let Some(reply) = self.notice(notification) {
+                    for reply in self.notice(notification) {
                         connection.sender.send(reply.into())?;
                     }
                 }
@@ -158,37 +170,70 @@ impl Server {
 
     // Notifications: each change of a text publishes its diagnostics.
 
-    fn notice(&mut self, notification: Notification) -> Option<Notification> {
-        let params = notification.params;
-        let (uri, text) = match &*notification.method {
-            DidOpenTextDocument::METHOD => {
-                let p: DidOpenTextDocumentParams = serde_json::from_value(params).ok()?;
-                (p.text_document.uri, Some(p.text_document.text))
-            }
-            DidChangeTextDocument::METHOD => {
-                let p: DidChangeTextDocumentParams = serde_json::from_value(params).ok()?;
-                let text = p.content_changes.into_iter().next_back()?.text;
-                (p.text_document.uri, Some(text))
-            }
-            DidCloseTextDocument::METHOD => {
-                let p: DidCloseTextDocumentParams = serde_json::from_value(params).ok()?;
-                (p.text_document.uri, None)
-            }
-            _ => return None,
+    fn notice(&mut self, notification: Notification) -> Vec<Notification> {
+        let Some((uri, text)) = change(notification) else {
+            return Vec::new();
         };
+        let mut found = vec![self.update(&uri, text.as_deref())];
+        // Those that import it may mean something else now.
+        let path = path_of(&uri);
+        let shown = path.map(|path| path.display().to_string());
+        let imports = |document: &Document| {
+            let mut modules = document.modules.iter();
+            modules.any(|m| Some(&m.path) == shown.as_ref())
+        };
+        let mut others: Vec<String> = (self.documents.iter())
+            .filter(|(other, document)| **other != *uri.as_str() && imports(document))
+            .map(|(other, _)| other.clone())
+            .collect();
+        others.sort();
+        for other in others {
+            if let Ok(uri) = Uri::from_str(&other) {
+                let text: String = self.documents[&other].lines.chars().iter().collect();
+                found.push(self.update(&uri, Some(&text)));
+            }
+        }
+        found
+    }
+
+    /// Takes a new text of the file at `uri`, `None` once it is closed, and gives its
+    /// diagnostics.
+    fn update(&mut self, uri: &Uri, text: Option<&str>) -> Notification {
         let mut diagnostics = Vec::new();
         if let Some(text) = text {
-            let document = open(&text);
+            let document = open(text, self.loader(uri));
             diagnostics = self.diagnostics(&document);
             self.documents.insert(uri.as_str().to_owned(), document);
         } else {
             self.documents.remove(uri.as_str());
         }
-        let params = PublishDiagnosticsParams::new(uri, diagnostics, None);
-        Some(Notification::new(
-            PublishDiagnostics::METHOD.to_owned(),
-            params,
-        ))
+        let params = PublishDiagnosticsParams::new(uri.clone(), diagnostics, None);
+        Notification::new(PublishDiagnostics::METHOD.to_owned(), params)
+    }
+
+    /// Finds the modules of the file at `uri` beside it: as they are in the editor, or
+    /// else on the disk.
+    fn loader(&self, uri: &Uri) -> Loader {
+        let Some(path) = path_of(uri) else {
+            return Arc::new(|module| {
+                Err(format!(
+                    "save this file: module '{module}' is looked for beside it"
+                ))
+            });
+        };
+        let open: HashMap<PathBuf, String> = (self.documents.iter())
+            .filter_map(|(uri, document)| {
+                let path = path_of(&Uri::from_str(uri).ok()?)?;
+                Some((path, document.lines.chars().iter().collect()))
+            })
+            .collect();
+        Arc::new(move |module| {
+            let path = path.with_file_name(format!("{module}.mist"));
+            match open.get(&path) {
+                Some(text) => Ok(File::new(path.display().to_string(), text)),
+                None => File::read(module, &path),
+            }
+        })
     }
 
     fn diagnostics(&self, document: &Document) -> Vec<Diagnostic> {
@@ -200,6 +245,12 @@ impl Server {
                 severity: Some(DiagnosticSeverity::ERROR),
                 source: Some("mist".to_owned()),
                 message: p.message.clone(),
+                // The editor shows it as a link (LSP.md L2).
+                code: p.rule.map(|r| NumberOrString::String(r.to_owned())),
+                code_description: p
+                    .rule
+                    .and_then(|r| Uri::from_str(&docs::entry(r).link()).ok())
+                    .map(|href| CodeDescription { href }),
                 ..Default::default()
             })
             .collect()
@@ -232,6 +283,10 @@ impl Server {
             GotoDefinition::METHOD => reply(params, |p: GotoDefinitionParams| {
                 let at = &p.text_document_position_params;
                 let (document, offset) = self.at(at)?;
+                if let Some((module, place)) = document.foreign_definition(offset) {
+                    let range = self.range(&module.document, place);
+                    return Some(Location::new(uri_of(Path::new(&module.path))?, range));
+                }
                 let range = self.range(document, document.definition(offset)?);
                 Some(Location::new(at.text_document.uri.clone(), range))
             }),
@@ -275,6 +330,17 @@ impl Server {
             InlayHintRequest::METHOD => reply(params, |p: InlayHintParams| {
                 let document = self.document(&p.text_document.uri)?;
                 Some(self.inlay_hints(document, p.range))
+            }),
+            OnTypeFormatting::METHOD => reply(params, |p: DocumentOnTypeFormattingParams| {
+                let (document, offset) = self.at(&p.text_document_position)?;
+                let unit = if p.options.insert_spaces {
+                    " ".repeat(p.options.tab_size as usize)
+                } else {
+                    "\t".to_owned()
+                };
+                let edits = document.on_enter(offset, &unit).into_iter();
+                let edit = |e: Edit| TextEdit::new(self.range(document, (e.start, e.end)), e.text);
+                Some(edits.map(edit).collect::<Vec<_>>())
             }),
             SemanticTokensFullRequest::METHOD => reply(params, |p: SemanticTokensParams| {
                 Some(self.semantic_tokens(self.document(&p.text_document.uri)?))
@@ -333,7 +399,7 @@ impl Server {
             .map_err(|e| invalid(e.0))?;
         let edits: Vec<TextEdit> = found
             .into_iter()
-            .map(|span| TextEdit::new(self.range(document, span), p.new_name.clone()))
+            .map(|(start, end, text)| TextEdit::new(self.range(document, (start, end)), text))
             .collect();
         #[expect(clippy::mutable_key_type, reason = "the protocol's own type")]
         let changes = HashMap::from([(at.text_document.uri.clone(), edits)]);
@@ -349,11 +415,13 @@ impl Server {
             kind: match o.kind {
                 OutlineKind::Function => SymbolKind::FUNCTION,
                 OutlineKind::Struct => SymbolKind::STRUCT,
+                OutlineKind::Impl => SymbolKind::NAMESPACE,
                 OutlineKind::Enum => SymbolKind::ENUM,
                 OutlineKind::Field => SymbolKind::FIELD,
                 OutlineKind::Variant => SymbolKind::ENUM_MEMBER,
+                OutlineKind::Constant => SymbolKind::CONSTANT,
                 OutlineKind::Link | OutlineKind::Remote => SymbolKind::OBJECT,
-                OutlineKind::Export | OutlineKind::Variable => SymbolKind::VARIABLE,
+                OutlineKind::Expose | OutlineKind::Variable => SymbolKind::VARIABLE,
             },
             tags: None,
             deprecated: None,
@@ -397,6 +465,7 @@ impl Server {
                 CompletionKind::Variant => CompletionItemKind::ENUM_MEMBER,
                 CompletionKind::Constant => CompletionItemKind::CONSTANT,
                 CompletionKind::Type => CompletionItemKind::CLASS,
+                CompletionKind::Module => CompletionItemKind::MODULE,
             }),
             detail: (!c.detail.is_empty()).then_some(c.detail),
             documentation: described(c.doc),
@@ -451,9 +520,66 @@ impl Server {
     }
 }
 
+/// The file that a notification is about, and its new text, if it is still open.
+fn change(notification: Notification) -> Option<(Uri, Option<String>)> {
+    let params = notification.params;
+    Some(match &*notification.method {
+        DidOpenTextDocument::METHOD => {
+            let p: DidOpenTextDocumentParams = serde_json::from_value(params).ok()?;
+            (p.text_document.uri, Some(p.text_document.text))
+        }
+        DidChangeTextDocument::METHOD => {
+            let p: DidChangeTextDocumentParams = serde_json::from_value(params).ok()?;
+            let text = p.content_changes.into_iter().next_back()?.text;
+            (p.text_document.uri, Some(text))
+        }
+        DidCloseTextDocument::METHOD => {
+            let p: DidCloseTextDocumentParams = serde_json::from_value(params).ok()?;
+            (p.text_document.uri, None)
+        }
+        _ => return None,
+    })
+}
+
 /// A server survives any source.
-fn open(text: &str) -> Document {
-    catch_unwind(|| Document::new(text)).unwrap_or_else(|_| Document::failed(text))
+fn open(text: &str, load: Loader) -> Document {
+    let opened = catch_unwind(AssertUnwindSafe(|| Document::open(text, load)));
+    opened.unwrap_or_else(|_| Document::failed(text))
+}
+
+/// The path of a `file:` URI.
+fn path_of(uri: &Uri) -> Option<PathBuf> {
+    let text = uri.as_str().strip_prefix("file://")?.as_bytes();
+    let mut bytes = Vec::new();
+    let mut n = 0;
+    while n < text.len() {
+        let code = (text[n] == b'%')
+            .then(|| text.get(n + 1..n + 3))
+            .flatten()
+            .and_then(|hex| u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok());
+        bytes.push(code.unwrap_or(text[n]));
+        n += if code.is_some() { 3 } else { 1 };
+    }
+    let path = String::from_utf8(bytes).ok()?;
+    // `/C:/shapes.mist` on Windows.
+    let drive = path.as_bytes().get(2) == Some(&b':');
+    Some(PathBuf::from(if drive { &path[1..] } else { &path }))
+}
+
+fn uri_of(path: &Path) -> Option<Uri> {
+    let path = path.to_str()?.replace('\\', "/");
+    let mut text = String::from("file://");
+    if !path.starts_with('/') {
+        text.push('/');
+    }
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric() || b"/-._~:".contains(&byte) {
+            text.push(char::from(byte));
+        } else {
+            text += &format!("%{byte:02X}");
+        }
+    }
+    Uri::from_str(&text).ok()
 }
 
 fn signature_help(document: &Document, offset: usize) -> Option<SignatureHelp> {

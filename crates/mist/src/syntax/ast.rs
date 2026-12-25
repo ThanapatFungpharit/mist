@@ -4,9 +4,14 @@
 //! other node of the program has: what the checker finds out about a node is
 //! kept under it.
 
-use super::tokens::Str;
+use std::ops::Range;
+use std::sync::OnceLock;
+
+use indexmap::IndexSet;
+
+use super::tokens::{Str, Token};
 use crate::numbers::Number;
-use crate::source::Span;
+use crate::source::{Diagnostic, Span};
 
 /// Tells the nodes of one program apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -30,6 +35,7 @@ macro_rules! operators {
 operators! {
     BinaryOp {
         Range = "..",
+        RangeInclusive = "..=",
         Or = "or",
         And = "and",
         Eq = "==",
@@ -71,6 +77,12 @@ operators! {
         Mul = "*=",
         Div = "/=",
         Mod = "%=",
+        Pow = "**=",
+        BitAnd = "&=",
+        BitOr = "|=",
+        BitXor = "^=",
+        Shl = "<<=",
+        Shr = ">>=",
     }
 }
 
@@ -88,12 +100,24 @@ pub enum TypeKind {
     Named { name: Str, args: Vec<TypeArg> },
     /// `&T` or `&mut T`.
     Ref { inner: Box<TypeExpr>, mutable: bool },
+    /// `(A, B)`: at least two (GRAMMAR.md D26).
+    Tuple(Vec<TypeExpr>),
+    /// `func(A) -> B`, of a parameter only (GRAMMAR.md D29). `name` is that of the
+    /// type parameter which stands for the function given ([`Generics::hidden`]).
+    Function {
+        name: Str,
+        params: Vec<TypeExpr>,
+        result: Option<Box<TypeExpr>>,
+    },
+    /// Left out, for a parameter of a closure.
+    Inferred,
     /// `()`.
     Unit,
 }
 
 #[derive(Debug)]
 pub enum TypeArg {
+    /// A type, or the name of a constant that is a length.
     Type(TypeExpr),
     Size(i128),
 }
@@ -126,6 +150,9 @@ pub enum ExprKind {
         enumeration: Str,
         variant: Str,
     },
+    /// `largest::<number>` or `Stack::<number, 8>::new`: a function to call, with
+    /// its type arguments (GRAMMAR.md D27).
+    Path(Path),
     /// `Position { x: 1, y: 2 }`.
     Struct {
         name: Str,
@@ -133,10 +160,13 @@ pub enum ExprKind {
     },
     /// `[a, b, c]`: at least one element.
     Array(Vec<Expr>),
-    /// `[value; count]`: `count` copies of `value`.
+    /// `(a, b)`: at least two values (GRAMMAR.md D26).
+    Tuple(Vec<Expr>),
+    /// `[value; count]`: `count` copies of `value`, a constant (SEMANTICS.md
+    /// S21).
     ArrayRepeat {
         value: Box<Expr>,
-        count: i128,
+        count: Box<Expr>,
     },
     Unary {
         op: UnaryOp,
@@ -151,6 +181,7 @@ pub enum ExprKind {
         callee: Box<Expr>,
         args: Vec<Expr>,
     },
+    Closure(Closure),
     Field {
         target: Box<Expr>,
         name: Str,
@@ -163,26 +194,104 @@ pub enum ExprKind {
     If(If),
     Bind(Bind),
     While {
+        label: Option<Label>,
         condition: Box<Expr>,
         body: Block,
     },
     /// `repeat { body } until condition`: the body runs at least once.
     Repeat {
+        label: Option<Label>,
         body: Block,
         condition: Box<Expr>,
     },
-    For {
-        var: Str,
-        iterable: Box<Expr>,
-        body: Block,
-    },
+    For(For),
     Match {
         scrutinee: Box<Expr>,
         arms: Vec<MatchArm>,
     },
 }
 
+/// A function's name with type arguments, its own or its type's (GRAMMAR.md D27).
+#[derive(Debug)]
+pub struct Path {
+    /// The type whose function it is, and its arguments.
+    pub owner: Option<(Str, Vec<TypeArg>)>,
+    pub name: Str,
+    pub args: Vec<TypeArg>,
+}
+
+/// `|x| x * 2`, or `|x: number| -> number { … }`: a function written where it is
+/// given to another (GRAMMAR.md D29).
+#[derive(Debug)]
+pub struct Closure {
+    pub params: Vec<Param>,
+    pub result: Option<TypeExpr>,
+    pub body: Box<Expr>,
+}
+
+/// The name of a loop, as in `outer: while …` and `break outer;` (GRAMMAR.md
+/// D22).
+#[derive(Clone, Debug)]
+pub struct Label {
+    pub name: Str,
+    pub span: Span,
+}
+
+/// `for var in iterable do { … }` (GRAMMAR.md D13). The node of the loop
+/// declares `var`.
+#[derive(Debug)]
+pub struct For {
+    pub label: Option<Label>,
+    /// The `i` of `for i, x in a do`.
+    pub index: Option<LoopIndex>,
+    pub var: Str,
+    pub iterable: Box<Expr>,
+    /// What follows `step`, for a range.
+    pub step: Option<Box<Expr>>,
+    pub body: Block,
+}
+
+#[derive(Debug)]
+pub struct LoopIndex {
+    pub id: NodeId,
+    pub name: Str,
+    pub span: Span,
+}
+
+impl For {
+    /// The ends of the range counted over, and whether the last is included.
+    pub fn range(&self) -> Option<(&Expr, &Expr, bool)> {
+        match &self.iterable.kind {
+            ExprKind::Binary { op, left, right } if op.is_range() => {
+                Some((left, right, *op == BinaryOp::RangeInclusive))
+            }
+            _ => None,
+        }
+    }
+}
+
+impl BinaryOp {
+    pub fn is_range(self) -> bool {
+        matches!(self, BinaryOp::Range | BinaryOp::RangeInclusive)
+    }
+}
+
 impl Expr {
+    /// Whether this is written as a place: a variable, `*p`, a field or an
+    /// index. Any other expression is a temporary value.
+    pub fn is_place(&self) -> bool {
+        matches!(
+            self.kind,
+            ExprKind::Name(_)
+                | ExprKind::Field { .. }
+                | ExprKind::Index { .. }
+                | ExprKind::Unary {
+                    op: UnaryOp::Deref,
+                    ..
+                }
+        )
+    }
+
     /// The operand that starts the expression, for a binary operator, a
     /// call, a field access or an index: `a` in `a + b`, `a(b)`, `a.b` and
     /// `a[b]`. Chains of them can be any length (GRAMMAR.md D16), so they
@@ -281,8 +390,15 @@ pub struct Pattern {
 #[derive(Debug)]
 pub enum PatternKind {
     Wildcard,
-    /// A number, a string, a bool or a constant.
+    /// A number, a string, a bool, game content, or the name of a constant.
     Literal(Expr),
+    /// `1..5`, `1..=5`, `..0` or `10..`: the numbers between two values, each a
+    /// number or the name of a constant.
+    Range {
+        start: Option<Expr>,
+        end: Option<Expr>,
+        inclusive: bool,
+    },
     Variant {
         enumeration: Str,
         variant: Str,
@@ -292,7 +408,10 @@ pub enum PatternKind {
 #[derive(Debug)]
 pub struct MatchArm {
     pub span: Span,
-    pub pattern: Pattern,
+    /// `1 | 2`: it is enough that one matches.
+    pub patterns: Vec<Pattern>,
+    /// `if ready`: the arm is only taken if it holds too.
+    pub guard: Option<Expr>,
     pub body: Expr,
 }
 
@@ -308,6 +427,7 @@ pub struct Stmt {
 #[derive(Debug)]
 pub enum StmtKind {
     Let(Let),
+    Parts(Parts),
     Assign {
         /// A place: a name, a dereference, a field access or an index.
         target: Expr,
@@ -315,8 +435,9 @@ pub enum StmtKind {
         value: Expr,
     },
     Return(Option<Expr>),
-    Break,
-    Continue,
+    /// `break;`, or `break outer;` out of the loop with that label.
+    Break(Option<Label>),
+    Continue(Option<Label>),
     Expr {
         expr: Expr,
         /// False for a block-like expression statement written without `;`,
@@ -333,12 +454,32 @@ pub struct Let {
     pub value: Option<Expr>,
 }
 
+/// `let (a, mut b, _) = value;`: a name for each part of a tuple (GRAMMAR.md
+/// D26).
+#[derive(Debug)]
+pub struct Parts {
+    pub parts: Vec<Part>,
+    pub ty: Option<TypeExpr>,
+    pub value: Expr,
+}
+
+#[derive(Debug)]
+pub struct Part {
+    pub id: NodeId,
+    pub span: Span,
+    /// `None` for `_`.
+    pub name: Option<Str>,
+    pub mutable: bool,
+}
+
 // Declarations (GRAMMAR.md §4).
 
 #[derive(Debug)]
 pub struct Item {
     pub id: NodeId,
     pub span: Span,
+    /// Whether other files can use it (D28).
+    pub exported: bool,
     pub kind: ItemKind,
 }
 
@@ -347,20 +488,100 @@ pub enum ItemKind {
     Function(Function),
     Struct(Struct),
     Enum(Enum),
+    Const(Const),
+    Impl(Impl),
     Link(Link),
-    Export(Export),
+    Expose(Expose),
     Remote(Remote),
+    Import(Import),
+}
+
+/// `import shapes;` (GRAMMAR.md D28).
+#[derive(Debug)]
+pub struct Import {
+    pub module: Str,
+    pub span: Span,
 }
 
 #[derive(Debug)]
 pub struct Function {
+    /// Its path, `Position::length`, for a function of an `impl` block.
     pub name: Str,
+    /// The type whose `impl` block it is in.
+    pub owner: Option<Str>,
+    pub generics: Generics,
     pub params: Vec<Param>,
     /// `None` when no `-> T` is written: the function returns `()`.
     pub return_type: Option<TypeExpr>,
     pub body: Block,
-    pub public: bool,
     pub inline: bool,
+}
+
+impl Function {
+    /// The name as it is declared, without its type's.
+    pub fn own_name(&self) -> &str {
+        match &self.owner {
+            Some(owner) => &self.name[owner.len() + "::".len()..],
+            None => &self.name,
+        }
+    }
+}
+
+/// `T` or `const N` between a declaration's `<` and `>` (GRAMMAR.md D27).
+#[derive(Clone, Debug)]
+pub struct Generic {
+    pub id: NodeId,
+    pub name: Str,
+    pub span: Span,
+    /// Whether it stands for a number. In an `impl` block's list, which only
+    /// names them, the type's declaration says so.
+    pub is_const: bool,
+}
+
+/// What a function leaves open: nothing, for most.
+#[derive(Clone, Debug, Default)]
+pub struct Generics {
+    /// Those of its `impl` block, then its own.
+    pub params: Vec<Generic>,
+    /// How many are its `impl` block's.
+    pub outer: usize,
+    /// How many at the end aren't written: one for each parameter that is a
+    /// function, which stands for the function given (SEMANTICS.md S32).
+    pub hidden: usize,
+    /// Its tokens, from `func` on, which each instance is parsed from again.
+    pub tokens: Range<usize>,
+}
+
+impl Generics {
+    /// Those written, its `impl` block's too.
+    pub fn written(&self) -> &[Generic] {
+        &self.params[..self.params.len() - self.hidden]
+    }
+
+    /// Those written after its name.
+    pub fn own(&self) -> &[Generic] {
+        &self.params[self.outer..self.params.len() - self.hidden]
+    }
+}
+
+/// The path of a function of an `impl` block.
+pub fn member_path(owner: &str, name: &str) -> Str {
+    format!("{owner}::{name}").into()
+}
+
+/// What a method calls the value it is called on (GRAMMAR.md D24).
+pub const SELF: &str = "self";
+
+/// `impl Position { func length(&self) … }`: the functions of a struct or an
+/// enum (GRAMMAR.md D24).
+#[derive(Debug)]
+pub struct Impl {
+    pub name: Str,
+    pub name_span: Span,
+    /// Its names for what its type leaves open.
+    pub generics: Vec<Generic>,
+    /// Each a [`Function`].
+    pub functions: Vec<Item>,
 }
 
 #[derive(Debug)]
@@ -369,6 +590,8 @@ pub struct Param {
     pub span: Span,
     pub name: Str,
     pub ty: TypeExpr,
+    /// `= value`: what a call that leaves it out passes (GRAMMAR.md D25).
+    pub default: Option<Expr>,
 }
 
 #[derive(Debug)]
@@ -382,15 +605,31 @@ pub struct StructField {
 #[derive(Debug)]
 pub struct Struct {
     pub name: Str,
+    pub generics: Vec<Generic>,
     pub fields: Vec<StructField>,
-    pub public: bool,
 }
 
 #[derive(Debug)]
 pub struct Enum {
     pub name: Str,
-    pub variants: Vec<Str>,
-    pub public: bool,
+    pub variants: Vec<Variant>,
+}
+
+/// `Idle`, or `Idle = 1` (GRAMMAR.md D23).
+#[derive(Debug)]
+pub struct Variant {
+    pub name: Str,
+    pub number: Option<Number>,
+    pub span: Span,
+}
+
+/// `const NAME: T = value;`: a value every function sees, known when the
+/// program is compiled (SEMANTICS.md S21).
+#[derive(Debug)]
+pub struct Const {
+    pub name: Str,
+    pub ty: Option<TypeExpr>,
+    pub value: Expr,
 }
 
 /// `link name = block1;`: a block linked to the processor (MINDUSTRY.md W1).
@@ -400,10 +639,10 @@ pub struct Link {
     pub block: Str,
 }
 
-/// `export name: T;`: a variable of this processor that other processors read
+/// `expose name: T;`: a variable of this processor that other processors read
 /// and write by name (MINDUSTRY.md W6).
 #[derive(Debug)]
-pub struct Export {
+pub struct Expose {
     pub name: Str,
     pub ty: TypeExpr,
 }
@@ -440,6 +679,39 @@ pub enum TopLevel {
     Stmt(Stmt),
 }
 
+/// The functions that calls of generic ones made, each an [`Item`]: a list that
+/// only grows, so that what is in it can be borrowed meanwhile.
+#[derive(Debug, Default)]
+pub struct Instances(OnceLock<Box<Instance>>);
+
+#[derive(Debug)]
+struct Instance {
+    item: Item,
+    rest: Instances,
+}
+
+impl Instances {
+    /// Adds a function at the end.
+    pub fn push(&self, item: Item) -> &Item {
+        let mut end = self;
+        while let Some(instance) = end.0.get() {
+            end = &instance.rest;
+        }
+        let instance = end.0.get_or_init(|| {
+            Box::new(Instance {
+                item,
+                rest: Instances::default(),
+            })
+        });
+        &instance.item
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Item> {
+        std::iter::successors(self.0.get(), |instance| instance.rest.0.get())
+            .map(|instance| &instance.item)
+    }
+}
+
 #[derive(Debug)]
 pub struct Program {
     pub span: Span,
@@ -449,13 +721,76 @@ pub struct Program {
     pub attributes: Vec<Attribute>,
     /// How many ids its nodes have: they are below this.
     pub nodes: u32,
+    /// The declarations of the other files, in the order of [`Self::files`].
+    pub modules: Vec<Item>,
+    /// What the names in each file stand for, the program's own first.
+    pub files: Vec<Names>,
+    /// Modules that couldn't be read, or don't parse: nothing is known of what
+    /// they declare.
+    pub missing: Vec<Str>,
+    /// The library's file, if the program uses it (SEMANTICS.md S31).
+    pub library: Option<u32>,
+    /// Each use of a name of another file.
+    pub foreign: Vec<(Str, Span)>,
+    /// What is wrong with the files as such.
+    pub problems: Vec<Diagnostic>,
+    /// The tokens of every file, for the instances of generic functions.
+    pub tokens: Vec<Token>,
+    /// What the checker makes of generic functions (SEMANTICS.md S29).
+    pub instances: Instances,
+}
+
+/// What the names in a file stand for (GRAMMAR.md D28): a module's declarations
+/// are called `shapes::area` in the whole program, which its own file leaves out.
+#[derive(Clone, Debug, Default)]
+pub struct Names {
+    /// The module that the file is, empty for the program's own.
+    pub module: Str,
+    pub types: IndexSet<Str>,
+    pub functions: IndexSet<Str>,
+    /// Those it imports.
+    pub imports: IndexSet<Str>,
+}
+
+impl Names {
+    /// The name that something the file declares has in the whole program.
+    pub fn full(&self, name: &Str) -> Str {
+        if self.module.is_empty() {
+            name.clone()
+        } else {
+            member_path(&self.module, name)
+        }
+    }
 }
 
 impl Program {
+    /// Every declaration, those in an `impl` block after it, and those of modules
+    /// last.
     pub fn items(&self) -> impl Iterator<Item = &Item> {
-        self.body.iter().filter_map(|node| match node {
+        self.own_items().chain(with_functions(self.modules.iter()))
+    }
+
+    /// The declarations in the program's own file.
+    pub fn own_items(&self) -> impl Iterator<Item = &Item> {
+        with_functions(self.body.iter().filter_map(|node| match node {
             TopLevel::Item(item) => Some(item),
             TopLevel::Stmt(_) => None,
+        }))
+    }
+
+    /// Whether `name` is one of a module that couldn't be read.
+    pub fn is_missing(&self, name: &str) -> bool {
+        name.split_once("::")
+            .is_some_and(|(module, _)| self.missing.iter().any(|m| **m == *module))
+    }
+
+    /// The functions that run: those declared, but for generic ones, whose
+    /// instances come last.
+    pub fn functions(&self) -> impl Iterator<Item = (&Item, &Function)> {
+        let all = self.items().chain(self.instances.iter());
+        all.filter_map(|item| match &item.kind {
+            ItemKind::Function(f) if f.generics.params.is_empty() => Some((item, f)),
+            _ => None,
         })
     }
 
@@ -465,4 +800,15 @@ impl Program {
             TopLevel::Item(_) => None,
         })
     }
+}
+
+/// `items`, each `impl` block followed by its functions.
+fn with_functions<'a>(items: impl Iterator<Item = &'a Item>) -> impl Iterator<Item = &'a Item> {
+    items.flat_map(|item| {
+        let inner = match &item.kind {
+            ItemKind::Impl(block) => &block.functions[..],
+            _ => &[],
+        };
+        std::iter::once(item).chain(inner)
+    })
 }

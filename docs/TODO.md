@@ -23,7 +23,7 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [x] Write a formal grammar for the syntax in §2 ([GRAMMAR.md](GRAMMAR.md)).
 - [x] Functions: `func`, parameters, `-> T` return types, implicit final-expression return, explicit `return`, `inline` modifier.
 - [x] Bindings: `let`, `let mut`, declarations without initialization (`let x: bool`).
-- [x] Visibility: `public`.
+- [x] Visibility: `export`; `public` is an error that names it (SEMANTICS S16).
 - [x] Expressions: `if … then { } else { }` as an expression, blocks as expressions.
 - [x] Loops: `while … do { }`, `repeat { } until …`, `for … in … do { }`.
 - [x] `match` with literal and `_` patterns.
@@ -40,7 +40,7 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 ## 4. Semantic Analysis (§7.1 steps 4–6)
 - [x] Specify the static semantics ([SEMANTICS.md](SEMANTICS.md)).
 - [x] Symbol table, lexical scopes, and shadowing (§5.1).
-- [x] Name resolution (call-by-name only; no function values, §2.1).
+- [x] Name resolution (by name; functions as parameters, S32).
 - [x] Type checking for primitive, Mindustry, user-defined, reference, and array types (§3).
 - [x] Mutability checking (`let` vs `let mut`).
 - [x] `match` exhaustiveness checking (§2.6).
@@ -153,7 +153,7 @@ Spec: [CODEGEN.md](CODEGEN.md).
 
 ## 10. Standard Library / Mindustry Integration (§10)
 - [x] APIs for unit control, building control, item/liquid handling, radar/locate, displays, sensors, processor communication (MINDUSTRY.md).
-- [x] Typed processor communication: exported variables (`export name: T;`) and remote processors (`remote w = processor2 { x: T }`) (MINDUSTRY.md W6, W7).
+- [x] Typed processor communication: exposed variables (`expose name: T;`) and remote processors (`remote w = processor2 { x: T }`) (MINDUSTRY.md W6, W7).
 - [x] Confirm in game that `read`/`write` reach another processor's variables by name for every shared type (MINDUSTRY.md §5.2).
 - [x] Domain types that prevent invalid value/operation combinations: methods only on `Building` and `Unit`, constant properties and radar filters, `sensor` typed by its property.
 
@@ -167,13 +167,13 @@ Spec: [CODEGEN.md](CODEGEN.md).
 - [x] Validate generated MLOG programs (in game or with a simulator). With the emulator (CODEGEN.md §9); the in-game behaviors it assumes are listed in STORAGE.md §8, CODEGEN.md §9.1 and MINDUSTRY.md §5.2.
 
 ## 12. Editor Support (§7.5)
-- [x] Language server, `mist lsp`: diagnostics, hover, definition, references, rename, outline, completion, signature help, inlay hints, semantic tokens (LSP.md L1–L9).
+- [x] Language server, `mist lsp`: diagnostics, hover, definition, references, rename, outline, completion, signature help, inlay hints, semantic tokens, completing a line on Enter (LSP.md L1–L10).
 - [ ] Errors that only compiling finds (the 1,000-line limit), and an editor extension.
 
 ## Open Design Decisions (§11)
 - [x] String ownership and representation. v1: DECISIONS.md V1.
 - [x] Generics and trait system. v1: DECISIONS.md V2.
-- [x] Dynamic collection (`Vec`) allocation strategy. v1: DECISIONS.md V3.
+- [x] Dynamic collection (`Vec`) allocation strategy: a fixed capacity, DECISIONS.md V3.
 - [x] Module and package system. v1: DECISIONS.md V4.
 - [x] Fixed-size array representation. v1: DECISIONS.md V5.
 - [x] Dynamically keyed array capacity and key domains. v1: DECISIONS.md V6.

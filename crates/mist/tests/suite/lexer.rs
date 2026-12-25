@@ -86,7 +86,6 @@ const INVALID: &[(&str, &str)] = &[
     ("\"a\rb\"", "carriage return"),
     ("@ x", "after '@'"),
     ("a /* b", "unterminated block comment"),
-    ("!", "unexpected character"),
     ("$", "unexpected character"),
     ("a ? b", "unexpected character"),
     ("é", "unexpected character"),

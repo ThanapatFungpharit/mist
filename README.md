@@ -2,7 +2,7 @@
 
 **A small, statically typed language for Mindustry processors, with a compiler that tries real hard to make your logic run fast.**
 
-Mindustry Logic (MLOG) is a tiny assembly language: `jump 17 greaterThanEq _v0 0.5`, no functions, no arrays, no types, and a hard limit of 1,000 lines per processor. It's fun until a program grows. Mist lets you write the program you have in mind, with structs, enums, `match`, functions, references and arrays, and compiles it into MLOG you can paste straight into the game.
+Mindustry Logic (MLOG) is a tiny assembly language: `jump 17 greaterThanEq _v0 0.5`, no functions, no arrays, no types, and a hard limit of 1,000 lines per processor. It's fun until a program grows. Mist lets you write the program you have in mind, with structs, enums, methods, `match`, functions, references and arrays, and compiles it into MLOG you can paste straight into the game.
 
 ```mist
 link reactor = reactor1;
@@ -120,6 +120,17 @@ The compiler ships with a reference interpreter and an MLOG emulator that follow
 enum Health { Good, Worn, Critical }
 struct Point { x: number, y: number }
 
+impl Point {
+    func shift(&mut self, dx: number) { self.x += dx; }
+    func distance(&self, other: &Point) -> number {
+        hypot(self.x - other.x, self.y - other.y)
+    }
+}
+
+let mut p = Point { x: 1, y: 2 };
+p.shift(3);
+print("distance: ", p.distance(&Point { x: 0, y: 0 }), "\n");
+
 func classify(fraction: number) -> Health {
     if fraction < 0.25 then { Health::Critical }
     else if fraction < 0.75 then { Health::Worn }
@@ -146,7 +157,23 @@ let label = match classify(0.6) {
 };
 ```
 
-Everything is an expression, statements end with `;`, and `if`, `while` and `for` use `then` or `do` before their block. [`examples/09_tour.mist`](examples/09_tour.mist) uses every feature of the language in one program.
+Everything is an expression, statements end with `;`, and `if`, `while` and `for` use `then` or `do` before their block. [`examples/09_tour.mist`](examples/09_tour.mist) uses nearly every feature of the language in one program.
+
+Functions and structs can be generic, `Vec<T, CAP>` is a list with a fixed capacity, and functions take closures. All of it is settled when the program is compiled, so it costs nothing at run time:
+
+```mist
+func each<T, const N>(items: &Vec<T, N>, f: func(T)) {
+    for x in items do { f(x); }
+}
+
+let mut waiting: Vec<number, 8> = Vec::new();
+waiting.push(3);
+waiting.push(4);
+let mut total = 0;
+each(&waiting, |x| { total += x; });
+```
+
+A program can have several files: `import shapes;` gives what `shapes.mist`, beside it, marks with `export`.
 
 A program can also run on several processors. `#[parallel(logic = 4)]` at the top of a file gives it helper processors, and the compiler moves heavy functions to them so they run at the same time as the main program. [`examples/10_helper_processors.mist`](examples/10_helper_processors.mist) runs four workloads this way, one file per processor.
 
@@ -158,7 +185,7 @@ You need [Rust](https://rustup.rs/) 1.96 or later.
 
 ```sh
 git clone https://github.com/ThanapatFungpharit/mist.git && cd mist
-cargo install --path crates/mist-cli            # compiles and installs `mist`
+make install                                    # compiles `mist` and installs it in ~/.cargo/bin
 mist examples/02_reactor_safety.mist            # MLOG on stdout
 mist examples/02_reactor_safety.mist -o out.mlog
 mist examples/08_primes.mist --report           # how many lines, where they went
@@ -172,13 +199,14 @@ Copy the MLOG, open a processor in the game, use **Import from clipboard**, and 
 | `--stack bank1` | keep the recursion stack in a memory bank |
 | `--report` | print the size report: lines per function, inlining, storage |
 | `--no-speed-trades` | don't grow the code to save steps |
+| `--docs` | under each error, say where the docs give the rule; `mist explain S17` prints it |
 | `--unsafe` | check no array index at run time, as if the whole program were in an `unsafe` block |
 
-`mist --help` lists the rest.
+`mist --help` lists the rest. `make uninstall` removes `mist`. Both take `ROOT=folder`, to use `folder/bin` instead. Without `make`, run `cargo install --locked --path crates/mist-cli` and `cargo uninstall mist-cli`.
 
 ### 🖊️ Editor support
 
-`mist` has a language server: point your editor at `mist lsp` for `.mist` files. It reports errors as you type and gives hover, go to definition, references, renaming, an outline, completion, signature help, inlay hints and semantic highlighting ([docs/LSP.md](docs/LSP.md)). In Neovim 0.11 or later:
+`mist` has a language server: point your editor at `mist lsp` for `.mist` files. It reports errors as you type and gives hover, go to definition, references, renaming, an outline, completion, signature help, inlay hints and semantic highlighting, and adds the missing `;` or `then { … }` on Enter ([docs/LSP.md](docs/LSP.md)). In Neovim 0.11 or later:
 
 ```lua
 vim.filetype.add({ extension = { mist = "mist" } })
@@ -200,9 +228,9 @@ In a JetBrains IDE, add a server with the command `mist lsp` and the file patter
 | [`06_item_transport`](examples/06_item_transport.mist) | A poly ferries items from the core to a container |
 | [`07_conveyor_upgrade`](examples/07_conveyor_upgrade.mist) | A poly replaces copper conveyors with titanium ones |
 | [`08_primes`](examples/08_primes.mist) | Sums the primes below 5,000 with a sieve |
-| [`09_tour`](examples/09_tour.mist) | A tour of every language feature |
+| [`09_tour`](examples/09_tour.mist) | A tour of nearly every language feature |
 | [`10_helper_processors`](examples/10_helper_processors.mist) | Four workloads on four processors: `#[parallel]` moves the heavy functions to helpers |
-| [`11_inter_processor`](examples/11_inter_processor) | A boss and a worker on two processors, sharing variables by name with `export` and `remote` |
+| [`11_inter_processor`](examples/11_inter_processor) | A boss and a worker on two processors, sharing variables by name with `expose` and `remote` |
 
 [`examples/README.md`](examples/README.md) lists which blocks each one links.
 

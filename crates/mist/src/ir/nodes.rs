@@ -63,6 +63,9 @@ pub enum Scalar {
     UnitType,
     Block,
     Team,
+    StatusEffect,
+    Weather,
+    Sound,
     /// `Unit`: a unit of the game.
     Unit,
     Building,
@@ -85,6 +88,9 @@ impl Scalar {
             Type::UnitType => Scalar::UnitType,
             Type::Block => Scalar::Block,
             Type::Team => Scalar::Team,
+            Type::StatusEffect => Scalar::StatusEffect,
+            Type::Weather => Scalar::Weather,
+            Type::Sound => Scalar::Sound,
             Type::UnitRef | Type::Null => Scalar::Unit,
             Type::Building => Scalar::Building,
             Type::Property => Scalar::Property,
@@ -94,6 +100,7 @@ impl Scalar {
             | Type::Array(..)
             | Type::Ref { .. }
             | Type::Struct(_)
+            | Type::Closure(_)
             | Type::Error
             | Type::Never => return None,
         })
@@ -104,6 +111,11 @@ impl Scalar {
             self,
             Scalar::Item | Scalar::Liquid | Scalar::UnitType | Scalar::Block | Scalar::Team
         )
+    }
+
+    /// What has a constant for each value (`Type::is_named`).
+    pub fn is_named(self) -> bool {
+        self.is_content() || matches!(self, Scalar::StatusEffect | Scalar::Weather | Scalar::Sound)
     }
 
     pub fn is_enum(self) -> bool {
@@ -122,6 +134,9 @@ impl fmt::Display for Scalar {
             Scalar::UnitType => "UnitType",
             Scalar::Block => "Block",
             Scalar::Team => "Team",
+            Scalar::StatusEffect => "StatusEffect",
+            Scalar::Weather => "Weather",
+            Scalar::Sound => "Sound",
             Scalar::Unit => "Unit",
             Scalar::Building => "Building",
             Scalar::Property => "Property",
@@ -197,7 +212,12 @@ pub enum Const {
     Number(Number),
     Bool(bool),
     Str(Name),
-    Variant { enumeration: Name, variant: Name },
+    Variant {
+        enumeration: Name,
+        variant: Name,
+        /// The number that stands for it (I2).
+        number: i64,
+    },
 }
 
 impl Const {
@@ -1183,8 +1203,8 @@ pub struct Program {
     /// The entry point: the top-level statements, ending in `end`.
     pub main: Function,
     pub arrays: Arrays,
-    /// Each enum's variants, in order: their encoding as numbers (I2).
-    pub enums: FxHashMap<Name, Vec<Name>>,
+    /// Each enum's variants, in order, and the numbers that stand for them (I2).
+    pub enums: FxHashMap<Name, Vec<(Name, i64)>>,
     /// Set by call planning when some call re-enters a function.
     pub stack: Option<Stack>,
     /// The blocks the program links (MINDUSTRY.md W1).
@@ -1242,13 +1262,5 @@ impl Program {
             Some((_, f)) => f,
             None => &mut self.main,
         }
-    }
-
-    /// The number that stands for a variant (I2).
-    pub fn variant_index(&self, enumeration: Name, variant: Name) -> usize {
-        self.enums[&enumeration]
-            .iter()
-            .position(|v| *v == variant)
-            .expect("a variant of the enum")
     }
 }

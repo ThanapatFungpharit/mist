@@ -149,6 +149,44 @@ fn a_check_of_an_index_ends_no_loop() {
     assert_near(most(source), 301.0);
 }
 
+/// How often the blocks of the entry function that end in a branch run.
+fn tests(source: &str) -> Vec<f64> {
+    let program = optimized(source);
+    let runs = &Frequencies::new(&program).blocks[0].runs;
+    let branches = (program.main.each_block())
+        .filter(|(_, block)| matches!(block.terminator, Terminator::Branch { .. }));
+    branches.map(|(b, _)| runs[b.index()]).collect()
+}
+
+/// An unknown bound is guessed, a count of 10, and not the laps to it: a loop
+/// whose body is repeated takes as long as before.
+#[test]
+fn a_loop_repeated_in_its_body_takes_as_long() {
+    let source = "let t = @time; for i in 0..t do { print(i * t); }";
+    assert_near(branch(source).0, 11.0);
+    // 0 to 9 in fives, and none left over.
+    let source = "let t = @time; let mut i = 0; let last = t - 4; \
+                  while i < last do { print(i * t); i += 5; } \
+                  while i < t do { print(i); i += 1; }";
+    let found = tests(source);
+    assert_near(found[0], 3.0);
+    assert!(found[1] < 4.0, "{found:?}");
+}
+
+/// The start of a counter that runs to a constant is guessed as well.
+#[test]
+fn a_counter_down_from_the_unknown_takes_ten_laps() {
+    let source = "let t = @time; let mut i = t; while i > 0 do { print(i * t); i -= 1; }";
+    assert_near(branch(source).0, 11.0);
+}
+
+/// Nobody writes a loop that never runs: the guess was wrong.
+#[test]
+fn a_loop_is_taken_to_run() {
+    let source = "let t = @time; let mut i = 50; while i < @links do { print(i * t); i += 1; }";
+    assert_near(branch(source).0, LOOP_TRIPS + 1.0);
+}
+
 /// The optimizer widens a range until it holds, often far past every value:
 /// that is no guess of how long a loop to it runs.
 #[test]

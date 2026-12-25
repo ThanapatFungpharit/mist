@@ -76,3 +76,104 @@ Unit:
 
 Building:
   this
+
+# Air, floors, ores and what grows on the map, which `lookup` doesn't know (MINDUSTRY.md
+# §5.3).
+
+Block:
+  air spawn remove-wall remove-ore cliff deep-water shallow-water tainted-water
+  deep-tainted-water darksand-tainted-water sand-water darksand-water tar pooled-cryofluid
+  molten-slag space empty stone crater-stone char basalt hotrock magmarock sand-floor
+  darksand dirt mud dacite rhyolite rhyolite-crater rough-rhyolite regolith yellow-stone
+  carbon-stone ferric-stone ferric-craters beryllic-stone crystalline-stone crystal-floor
+  yellow-stone-plates red-stone dense-red-stone red-ice arkycite-floor arkyic-stone
+  rhyolite-vent carbon-vent arkyic-vent yellow-stone-vent red-stone-vent crystalline-vent
+  stone-vent basalt-vent redmat bluemat grass salt snow ice ice-snow shale moss core-zone
+  spore-moss stone-wall spore-wall dirt-wall dacite-wall ice-wall snow-wall dune-wall
+  regolith-wall yellow-stone-wall rhyolite-wall carbon-wall ferric-stone-wall
+  beryllic-stone-wall arkyic-wall crystalline-stone-wall red-ice-wall red-stone-wall
+  red-diamond-wall sand-wall salt-wall shrubs shale-wall spore-pine snow-pine pine
+  white-tree-dead white-tree spore-cluster redweed pur-bush yellowcoral boulder
+  snow-boulder shale-boulder sand-boulder dacite-boulder basalt-boulder carbon-boulder
+  ferric-boulder beryllic-boulder yellow-stone-boulder arkyic-boulder crystal-cluster
+  vibrant-crystal-cluster crystal-blocks crystal-orbs crystalline-boulder red-ice-boulder
+  rhyolite-boulder red-stone-boulder metal-floor metal-floor-damaged metal-floor-2
+  metal-floor-3 metal-floor-4 metal-floor-5 dark-panel-1 dark-panel-2 dark-panel-3
+  dark-panel-4 dark-panel-5 dark-panel-6 dark-metal metal-tiles-1 metal-tiles-2
+  metal-tiles-3 metal-tiles-4 metal-tiles-5 metal-tiles-6 metal-tiles-7 metal-tiles-8
+  metal-tiles-9 metal-tiles-10 metal-tiles-11 metal-tiles-12 metal-tiles-13 metal-wall-1
+  metal-wall-2 metal-wall-3 colored-floor colored-wall character-overlay
+  character-overlay-white rune-overlay rune-overlay-crux pebbles tendrils
+  ore-crystal-thorium ore-wall-thorium ore-wall-beryllium graphitic-wall ore-wall-graphite
+  ore-wall-tungsten ore-copper ore-lead ore-scrap ore-coal ore-titanium ore-thorium
+  ore-beryllium ore-tungsten
+
+# For world processors (MINDUSTRY.md W10), of build 160.8.
+
+number:
+  clientTeam
+
+bool:
+  server client clientMobile clientMusicPlaying
+
+str:
+  clientLocale clientName clientCurrentMusic
+
+Unit:
+  clientUnit
+
+StatusEffect:
+  status-none status-burning status-freezing status-unmoving status-slow status-fast
+  status-wet status-muddy status-melting status-sapped status-electrified
+  status-spore-slowed status-tarred status-overdrive status-overclock status-shielded
+  status-boss status-shocked status-blasted status-corroded status-disarmed
+  status-invincible status-dynamic
+
+Weather:
+  snowing rain sandstorm sporestorm fog suspend-particles
+
+Sound:
+  sfx-acceleratorCharge sfx-acceleratorConstruct sfx-acceleratorLaunch
+  sfx-acceleratorLightning1 sfx-acceleratorLightning2 sfx-beamHeal sfx-beamLustre
+  sfx-beamMeltdown sfx-beamParallax sfx-beamPlasma sfx-beamPlasmaSmall sfx-blockBreak1
+  sfx-blockBreak2 sfx-blockBreak3 sfx-blockExplode1 sfx-blockExplode1Alt sfx-blockExplode2
+  sfx-blockExplode2Alt sfx-blockExplode3 sfx-blockExplodeElectric
+  sfx-blockExplodeElectricBig sfx-blockExplodeExplosive sfx-blockExplodeExplosiveAlt
+  sfx-blockExplodeFlammable sfx-blockExplodeWall sfx-blockHeal sfx-blockPlace1
+  sfx-blockPlace2 sfx-blockPlace3 sfx-blockRepair sfx-blockRotate sfx-chargeCorvus
+  sfx-chargeLancer sfx-chargeVela sfx-click sfx-coreLand sfx-coreLaunch sfx-door
+  sfx-drillCharge sfx-drillImpact sfx-explosion sfx-explosionAfflict
+  sfx-explosionArtillery sfx-explosionArtilleryShock sfx-explosionArtilleryShockBig
+  sfx-explosionCleroi sfx-explosionCore sfx-explosionCrawler sfx-explosionDull
+  sfx-explosionMissile sfx-explosionNavanax sfx-explosionObviate sfx-explosionPlasmaSmall
+  sfx-explosionQuad sfx-explosionReactor sfx-explosionReactor2
+  sfx-explosionReactorNeoplasm sfx-explosionTitan sfx-healWave sfx-loopBio sfx-loopBuild
+  sfx-loopCircuit sfx-loopCombustion sfx-loopConveyor sfx-loopCultivator sfx-loopCutter
+  sfx-loopDifferential sfx-loopDrill sfx-loopElectricHum sfx-loopExtract sfx-loopFire
+  sfx-loopFlux sfx-loopGlow sfx-loopGrind sfx-loopHover sfx-loopHover2 sfx-loopHum
+  sfx-loopMachine sfx-loopMachine2 sfx-loopMachineSpin sfx-loopMalign sfx-loopMineBeam
+  sfx-loopMissileTrail sfx-loopPulse sfx-loopRegen sfx-loopShield sfx-loopSmelter
+  sfx-loopSpray sfx-loopSteam sfx-loopTech sfx-loopThoriumReactor sfx-loopThruster
+  sfx-loopUnitBuilding sfx-massdriver sfx-massdriverReceive sfx-mechStep sfx-mechStepHeavy
+  sfx-mechStepSmall sfx-padLand sfx-padLaunch sfx-payloadDrop1 sfx-payloadDrop2
+  sfx-payloadDrop3 sfx-payloadPickup sfx-plantBreak sfx-rain sfx-rockBreak sfx-shieldBreak
+  sfx-shieldBreakSmall sfx-shieldHit sfx-shieldWave sfx-shipMove sfx-shipMoveBig
+  sfx-shockBullet sfx-shockwaveTower sfx-shoot sfx-shootAfflict sfx-shootAlpha
+  sfx-shootArc sfx-shootArtillery sfx-shootArtillerySap sfx-shootArtillerySapBig
+  sfx-shootArtillerySmall sfx-shootAtrax sfx-shootAvert sfx-shootBeamPlasma
+  sfx-shootBeamPlasmaSmall sfx-shootBreach sfx-shootBreachCarbide sfx-shootCleroi
+  sfx-shootCollaris sfx-shootConquer sfx-shootCorvus sfx-shootCyclone sfx-shootDiffuse
+  sfx-shootDisperse sfx-shootDuo sfx-shootEclipse sfx-shootElude sfx-shootEnergyField
+  sfx-shootFlame sfx-shootFlamePlasma sfx-shootForeshadow sfx-shootFuse sfx-shootHorizon
+  sfx-shootLancer sfx-shootLaser sfx-shootLocus sfx-shootMalign sfx-shootMeltdown
+  sfx-shootMerui sfx-shootMissile sfx-shootMissileLarge sfx-shootMissileLong
+  sfx-shootMissilePlasma sfx-shootMissilePlasmaShort sfx-shootMissileShort
+  sfx-shootMissileSmall sfx-shootNavanax sfx-shootOmura sfx-shootPayload sfx-shootPulsar
+  sfx-shootQuad sfx-shootReign sfx-shootRetusa sfx-shootRipple sfx-shootSalvo sfx-shootSap
+  sfx-shootScathe sfx-shootScatter sfx-shootScepter sfx-shootScepterSecondary
+  sfx-shootSegment sfx-shootSmite sfx-shootSpectre sfx-shootStell sfx-shootSublimate
+  sfx-shootTank sfx-shootToxopidShotgun sfx-stepMud sfx-stepWater sfx-tankMove
+  sfx-tankMoveHeavy sfx-tankMoveSmall sfx-uiBack sfx-uiButton sfx-uiChat sfx-uiFavorite
+  sfx-uiNotify sfx-uiUnlock sfx-unitCreate sfx-unitCreateBig sfx-unitExplode1
+  sfx-unitExplode2 sfx-unitExplode3 sfx-walkerStep sfx-walkerStepSmall sfx-walkerStepTiny
+  sfx-waveSpawn sfx-wind sfx-wind2 sfx-wind3 sfx-windHowl sfx-wreckFall sfx-wreckFallBig

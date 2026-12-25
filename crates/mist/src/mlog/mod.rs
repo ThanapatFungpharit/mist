@@ -1,8 +1,6 @@
-//! Mindustry Logic: what its values are, how it computes, and the lines each
-//! operation of the game takes.
+//! Mindustry Logic: what its values are, how it computes, and its text.
 
 pub mod arithmetic;
-pub mod operations;
 pub mod text;
 pub mod value;
 

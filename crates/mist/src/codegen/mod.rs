@@ -9,6 +9,7 @@ mod declare;
 mod emit;
 mod facts;
 pub mod line;
+pub mod operations;
 mod post;
 mod report;
 
@@ -167,6 +168,10 @@ fn is_format_safe(facts: &Facts<'_>) -> bool {
             Operand::Value(v) if function.longest.contains_key(&v) => true,
             x => function.f.type_of(x) != Scalar::Str,
         },
+        // It may print the `{` of one.
+        Instr::Mindustry { name, args, .. } if *name == "print_char" => {
+            matches!(args[0], Operand::Const(Const::Number(x)) if x.to_f64().floor() != 123.0)
+        }
         _ => true,
     };
     let mut functions = facts.functions.values();

@@ -1,15 +1,20 @@
 //! What the checker finds out about a program.
 
+use std::fmt;
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::catalog::{MATH_FUNCTIONS, Operation};
+use super::constants::Constant;
 use super::types::Type;
+use crate::numbers::Number;
 use crate::processors::Allocation;
 use crate::source::{Diagnostic, Span};
 use crate::syntax::ast::NodeId;
+use crate::syntax::parser::VEC;
 use crate::syntax::tokens::Str;
 
 /// Tells the bindings of one program apart.
@@ -25,7 +30,9 @@ pub enum BindingKind {
     Bound,
     Link,
     Remote,
-    Export,
+    Expose,
+    /// A `const` (S21).
+    Const,
 }
 
 /// A value binding: a `let`, a parameter, a loop variable, or one of the
@@ -46,9 +53,34 @@ pub struct Binding {
 pub struct FunctionSig {
     pub name: Str,
     pub params: Vec<(Str, Type)>,
+    /// What the last parameters are when a call leaves them out (S27).
+    pub defaults: Vec<Default>,
     pub returns: Type,
     /// The declaration, `None` for a built-in.
     pub node: Option<NodeId>,
+    /// The generic function that it is an instance of (S29).
+    pub origin: Option<Str>,
+}
+
+impl FunctionSig {
+    /// How many arguments a call must give at least.
+    pub fn required(&self) -> usize {
+        self.params.len() - self.defaults.len()
+    }
+
+    /// The default of the parameter at `index`, if it has one.
+    pub fn default_of(&self, index: usize) -> Option<&Default> {
+        self.defaults.get(index.checked_sub(self.required())?)
+    }
+}
+
+/// The value of a parameter that a call leaves out (S27).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Default {
+    Constant(Constant),
+    Null,
+    /// One with an error.
+    Wrong,
 }
 
 #[derive(Clone, Debug)]
@@ -56,11 +88,36 @@ pub struct StructInfo {
     pub fields: IndexMap<Str, Type>,
     /// The declaration, `None` for a built-in.
     pub node: Option<NodeId>,
+    /// What it is an instance of, for one of a generic struct (S29).
+    pub origin: Option<Origin>,
+}
+
+/// `Stack<number, 8>`: a generic struct and what its parameters stand for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Origin {
+    pub name: Str,
+    pub args: Vec<TypeArgument>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum TypeArgument {
+    Type(Type),
+    Number(i128),
+}
+
+impl fmt::Display for TypeArgument {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            TypeArgument::Type(t) => t.fmt(f),
+            TypeArgument::Number(n) => n.fmt(f),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
 pub struct EnumInfo {
-    pub variants: Vec<Str>,
+    /// The number that stands for each (S25).
+    pub variants: IndexMap<Str, i64>,
     /// The declaration, `None` for a built-in.
     pub node: Option<NodeId>,
 }
@@ -71,6 +128,21 @@ pub enum Resolved {
     Binding(BindingId),
     /// A function of the program, or a built-in one ([`Analysis::signature`]).
     Function(Str),
+}
+
+/// The variables of the bodies around that a closure uses, and whether it may change
+/// each.
+pub type Captures = IndexMap<BindingId, bool>;
+
+/// `|x| x * 2`, checked where it is given (SEMANTICS.md S32).
+#[derive(Clone, Debug)]
+pub struct ClosureInfo {
+    /// The function it became.
+    pub name: Str,
+    pub span: Span,
+    pub params: Vec<BindingId>,
+    /// What it uses of the variables that can be named where it is.
+    pub uses: Captures,
 }
 
 /// The result of checking a program.
@@ -96,16 +168,33 @@ pub struct Analysis {
     /// Each link's block, by link name (MINDUSTRY.md W1), remote processors
     /// included.
     pub links: IndexMap<Str, Str>,
-    /// Each exported variable's type, by name (MINDUSTRY.md W6).
-    pub exports: IndexMap<Str, Type>,
+    /// Each exposed variable's type, by name (MINDUSTRY.md W6).
+    pub exposed: IndexMap<Str, Type>,
     /// The processors `#[parallel(…)]` gives the program (CALLS.md C8).
     pub allocation: Option<Allocation>,
+    /// Whether the program is for a world processor, by `#[world]` (MINDUSTRY.md
+    /// W10).
+    pub world: bool,
     /// The variables declared for each remote processor, by its name
     /// (MINDUSTRY.md W7).
     pub remotes: IndexMap<Str, IndexMap<Str, Type>>,
+    /// The value of each constant (SEMANTICS.md S21), and of each number that a
+    /// type parameter stands for (S29).
+    pub constants: IndexMap<BindingId, Constant>,
+    /// The step of each `for` loop that has one (SEMANTICS.md S23).
+    pub steps: FxHashMap<NodeId, Number>,
+    /// The loop that each `break` or `continue` with a label leaves or goes
+    /// on with (GRAMMAR.md D22).
+    pub labels: FxHashMap<NodeId, NodeId>,
     /// `let mut` of a `Unit` or `Building` without a value, which starts as
     /// `null` (SEMANTICS.md S16).
     pub null_init: FxHashSet<NodeId>,
+    /// The parameter that each callee names which is a function given (S32).
+    pub given: FxHashMap<NodeId, BindingId>,
+    pub closures: IndexMap<NodeId, ClosureInfo>,
+    /// The variables of others that a function is given besides its arguments, for
+    /// itself or for a function it calls (S32).
+    pub captures: IndexMap<Str, Captures>,
 }
 
 impl Analysis {
@@ -125,6 +214,45 @@ impl Analysis {
         }
     }
 
+    /// The function `name` as it is declared: the generic one, for an instance.
+    pub fn declared_function<'a>(&'a self, name: &'a Str) -> &'a Str {
+        let origin = self.functions.get(name).and_then(|sig| sig.origin.as_ref());
+        origin.unwrap_or(name)
+    }
+
+    /// The struct `name` as it is declared: the generic one, for an instance.
+    pub fn declared_struct<'a>(&'a self, name: &'a Str) -> &'a Str {
+        let origin = self.structs.get(name).and_then(|s| s.origin.as_ref());
+        origin.map_or(name, |origin| &origin.name)
+    }
+
+    /// What a `Vec` holds and how many fit, if `t` is one (SEMANTICS.md S31).
+    pub fn vec_parts(&self, t: &Type) -> Option<(&Type, u64)> {
+        let Type::Struct(name) = t else {
+            return None;
+        };
+        let origin = self.structs.get(name)?.origin.as_ref()?;
+        match &origin.args[..] {
+            [TypeArgument::Type(element), TypeArgument::Number(size)] if &*origin.name == VEC => {
+                Some((element, u64::try_from(*size).unwrap_or(0)))
+            }
+            _ => None,
+        }
+    }
+
+    /// Gives the nodes from `to` on what is known of those in `from`.
+    pub(super) fn copy_nodes(&mut self, to: NodeId, from: Range<u32>) {
+        for id in from.clone() {
+            let (old, new) = (NodeId(id), NodeId(id - from.start + to.0));
+            copy(&mut self.types, old, new);
+            copy(&mut self.names, old, new);
+            copy(&mut self.given, old, new);
+            copy(&mut self.declared, old, new);
+            copy(&mut self.operations, old, new);
+            copy(&mut self.steps, old, new);
+        }
+    }
+
     /// The function `name`: the program's, or else a built-in one.
     pub fn signature(&self, name: &str) -> Option<&FunctionSig> {
         self.functions
@@ -133,20 +261,41 @@ impl Analysis {
     }
 }
 
-/// Functions every program has. `print` accepts any printable type; its
-/// parameter is checked specially.
+fn copy<T: Clone>(table: &mut FxHashMap<NodeId, T>, from: NodeId, to: NodeId) {
+    if let Some(found) = table.get(&from).cloned() {
+        table.insert(to, found);
+    }
+}
+
+/// The function that gives the number of a variant or a bool (SEMANTICS.md S25).
+pub const NUMBER: &str = "number";
+
+/// The function that copies what a reference refers to (SEMANTICS.md S24).
+pub const COPY: &str = "copy";
+
+/// Functions every program has. `print` takes any number of values of any
+/// printable type, `copy` a reference to any type, which it returns, and `number`
+/// a `bool` or an enum: the checker sees to them.
 pub static BUILTIN_FUNCTIONS: LazyLock<IndexMap<&'static str, FunctionSig>> = LazyLock::new(|| {
     let builtin = |name: &'static str, params: &[&str], ty: Type, returns: Type| {
         let sig = FunctionSig {
             name: name.into(),
             params: params.iter().map(|&p| (p.into(), ty.clone())).collect(),
+            defaults: Vec::new(),
             returns,
             node: None,
+            origin: None,
         };
         (name, sig)
     };
+    let any = Type::Ref {
+        mutable: false,
+        inner: Type::Error.into(),
+    };
     [
         builtin("print", &["value"], Type::Error, Type::Unit),
+        builtin(COPY, &["value"], any.clone(), Type::Error),
+        builtin(NUMBER, &["value"], Type::Error, Type::Number),
         builtin("rand", &["max"], Type::Number, Type::Number),
     ]
     .into_iter()

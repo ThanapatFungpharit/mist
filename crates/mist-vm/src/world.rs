@@ -10,12 +10,13 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use mist::content::Content;
 use mist::intern::Name;
 use mist::mlog::Value;
 use mist::mlog::text::draw_operands;
 use mist::semantics::Type;
-use mist::semantics::catalog::{TEAMS, property};
-use rustc_hash::FxHashMap;
+use mist::semantics::catalog::{CONSTANTS, TEAMS, content_properties, property};
+use rustc_hash::{FxHashMap, FxHashSet};
 
 /// Another processor, whose variables `read` and `write` reach by name.
 pub trait Processor {
@@ -57,6 +58,10 @@ pub struct World {
     built: FxHashMap<(String, String), Value>,
     /// The log's length after the last `wait`, and its total seconds.
     waited: Option<(usize, f64)>,
+    /// The flags of the map that are set (MINDUSTRY.md W10).
+    flags: FxHashSet<Name>,
+    /// What the last `query` looked for.
+    found: Name,
 }
 
 pub(crate) fn object(text: impl Into<String>) -> Value {
@@ -86,23 +91,42 @@ fn team_id(name: &str) -> Option<usize> {
     TEAMS.iter().position(|t| name.strip_prefix('@') == Some(t))
 }
 
-/// What the game also senses of an item, liquid, block or unit type. Mist
-/// senses only buildings and units, so these values aren't kept.
-const OF_CONTENT: [&str; 13] = [
-    "@color",
-    "@health",
-    "@maxHealth",
-    "@armor",
-    "@solid",
-    "@size",
-    "@itemCapacity",
-    "@liquidCapacity",
-    "@powerCapacity",
-    "@range",
-    "@flying",
-    "@speed",
-    "@payloadCapacity",
-];
+/// The `lookup` index of content (`getLogicId`), such as `@copper`.
+pub(crate) fn content_id(thing: Name, content: &Content) -> Option<Value> {
+    let name = Name::new(thing.as_str().strip_prefix('@')?);
+    let index = (content.values()).find_map(|names| names.iter().position(|n| *n == name))?;
+    Some(Value::Number(index as f64))
+}
+
+/// `lookup`: the content of a category with an index, or `null`.
+pub(crate) fn lookup(category: &str, index: Value, content: &Content) -> Value {
+    if category == "team" {
+        return team(index);
+    }
+    let names = content.get(&Name::new(category));
+    usize::try_from(index.integer())
+        .ok()
+        .and_then(|k| names?.get(k))
+        .map_or(Value::Null, |name| object(format!("@{name}")))
+}
+
+/// Whether the game senses `property` of the type of `thing`, content. Without
+/// its type, of any.
+fn has_property(thing: Name, property: &str) -> bool {
+    let types = [
+        Type::Item,
+        Type::Liquid,
+        Type::UnitType,
+        Type::Block,
+        Type::Team,
+    ];
+    match CONSTANTS.get(&thing[1..]) {
+        Some(t) => content_properties(t).contains(&property),
+        None => types
+            .iter()
+            .any(|t| content_properties(t).contains(&property)),
+    }
+}
 
 impl World {
     pub fn new(keeps_object: bool) -> World {
@@ -117,24 +141,28 @@ impl World {
             block: None,
             built: FxHashMap::default(),
             waited: None,
+            flags: FxHashSet::default(),
+            found: "unit".into(),
         }
     }
 
     /// `sensor @type`: a stand-in's name without its number, or `block` for a
     /// building.
-    fn type_of(&self, thing: Name) -> Value {
+    fn type_of(&self, thing: Name) -> Result<Value, String> {
         let name = thing.trim_matches(['<', '>']);
         if let Some(place) = name.strip_prefix("building ") {
-            let (x, y) = place.split_once(' ').expect("a position");
-            return self.block_at(x, y);
+            let Some((x, y)) = place.split_once(' ') else {
+                return Err(format!("no building is '{thing}'"));
+            };
+            return Ok(self.block_at(x, y));
         }
-        match self.block {
+        Ok(match self.block {
             Some(block) if Value::Object(thing) != self.bound => Value::Object(block),
             _ => {
                 let kind = name.trim_end_matches(|c: char| c.is_ascii_digit());
                 object(format!("@{kind}"))
             }
-        }
+        })
     }
 
     fn block_at(&self, x: &str, y: &str) -> Value {
@@ -172,7 +200,7 @@ impl World {
             .unwrap_or_default()
     }
 
-    fn write(&mut self, value: Value, block: Name, address: Value) {
+    fn write(&mut self, value: Value, block: Name, address: Value) -> Result<(), String> {
         if self.is_processor(block) {
             // Only variables can be written.
             if let Value::Object(name) = address {
@@ -182,7 +210,7 @@ impl World {
                     .borrow_mut()
                     .write(name, value);
             }
-            return;
+            return Ok(());
         }
         let keeps_object = self.keeps_object;
         let cell = usize::try_from(address.integer())
@@ -190,16 +218,19 @@ impl World {
             .and_then(|k| self.cells(block).get_mut(k));
         if let Some(cell) = cell {
             // Memory that keeps null keeps every value (STORAGE.md §8.4).
-            assert!(
-                keeps_object || value.object().is_none(),
-                "memory can't hold {value:?}"
-            );
+            if !keeps_object && value.is_object() && value != Value::Null {
+                return Err(format!(
+                    "this memory holds only numbers, not {}",
+                    value.show()
+                ));
+            }
             *cell = if keeps_object {
                 value
             } else {
                 Value::Number(value.number())
             };
         }
+        Ok(())
     }
 
     /// Logs a `wait`. Waits with nothing logged between them are one wait of
@@ -219,13 +250,13 @@ impl World {
     }
 
     /// Runs one instruction that touches the world, given what its tokens
-    /// hold. Returns what it writes to which variables, or `None` if it isn't
-    /// such an instruction.
+    /// hold. Returns what it writes to which variables. An error says why it
+    /// can't run: it isn't such an instruction, or does what isn't modelled.
     pub fn execute(
         &mut self,
         t: &[Name],
         get: impl Fn(Name) -> Value,
-    ) -> Option<Vec<(Name, Value)>> {
+    ) -> Result<Vec<(Name, Value)>, String> {
         let shown =
             |tokens: &[Name]| -> Vec<String> { tokens.iter().map(|x| get(*x).show()).collect() };
         let logged = |start: &[&str], tokens: &[Name]| -> String {
@@ -278,7 +309,7 @@ impl World {
                 } else {
                     Value::Null
                 };
-                out.push((*t.last()?, found));
+                out.push((t[t.len() - 1], found));
             }
             ("radar", _) => {
                 let base = get(t[5]);
@@ -287,7 +318,7 @@ impl World {
                     (_, Some(name)) => object(format!("<radar {name}>")),
                     (_, None) => object(format!("<radar {}>", base.show())),
                 };
-                out.push((*t.last()?, found));
+                out.push((t[t.len() - 1], found));
             }
             ("ulocate", find) => {
                 // With no unit, only `found` is set (LExecutor.ULocateI).
@@ -304,13 +335,19 @@ impl World {
                     out.push((t[8], place));
                 }
             }
+            // How many the last `query` found.
+            ("sensor", _) if t[2] == "@queries" => out.push((t[1], Value::Number(2.0))),
             ("sensor", _) => {
                 let property = if t[3].starts_with('@') {
-                    t[3]
+                    Some(t[3])
                 } else {
-                    get(t[3]).object().expect("a property")
+                    get(t[3]).object()
                 };
-                out.push((t[1], self.sense(get(t[2]), &property)));
+                let sensed = match property {
+                    Some(property) => self.sense(get(t[2]), &property)?,
+                    None => Value::Null,
+                };
+                out.push((t[1], sensed));
             }
             ("getlink", _) => {
                 let k = get(t[2]).integer();
@@ -333,6 +370,14 @@ impl World {
             }
             // A target that holds no building gives nothing
             // (`LExecutor.ReadI`).
+            // What the last `query` found: two of them.
+            ("read", _) if t[2] == "@queries" => {
+                let i = get(t[3]).integer();
+                let found = (0..2)
+                    .contains(&i)
+                    .then(|| object(format!("<{} {i}>", self.found)));
+                out.push((t[1], found.unwrap_or_default()));
+            }
             ("read", _) => {
                 let value = match block_name(get(t[2])) {
                     Some(block) => self.read(block, get(t[3])),
@@ -342,29 +387,105 @@ impl World {
             }
             ("write", _) => {
                 if let Some(block) = block_name(get(t[2])) {
-                    self.write(get(t[1]), block, get(t[3]));
+                    self.write(get(t[1]), block, get(t[3]))?;
                 }
             }
-            _ => return None,
+            // World processors (MINDUSTRY.md W10): stand-ins for what they read,
+            // and the log of what they do.
+            ("getblock", layer) => {
+                let (x, y) = (get(t[3]).show(), get(t[4]).show());
+                let found = match layer {
+                    "building" => object(format!("<building {x} {y}>")),
+                    "block" => self.block_at(&x, &y),
+                    _ => object("@stone"),
+                };
+                out.push((t[2], found));
+            }
+            ("fetch", kind) => {
+                let given: Vec<String> = shown(&t[3..]);
+                // Without a team, the result stays as it was.
+                if get(t[3]) != Value::Null {
+                    let found = if kind.ends_with("Count") {
+                        Value::Number(2.0)
+                    } else if usize::try_from(get(t[4]).integer()).is_ok_and(|i| i < 2) {
+                        object(format!("<{kind} {}>", given.join(" ")))
+                    } else {
+                        Value::Null
+                    };
+                    out.push((t[2], found));
+                }
+            }
+            ("spawn", _) => {
+                self.log
+                    .push(logged(&["spawn"], &[&t[1..6], &t[7..]].concat()));
+                if get(t[1]) != Value::Null && get(t[5]) != Value::Null {
+                    out.push((t[6], object("<spawned>")));
+                }
+            }
+            ("weathersense", _) => out.push((t[1], Value::Number(1.0))),
+            ("getflag", _) => {
+                let flag = match get(t[2]) {
+                    Value::Object(name) => {
+                        Value::Number(f64::from(u8::from(self.flags.contains(&name))))
+                    }
+                    _ => Value::Null,
+                };
+                out.push((t[1], flag));
+            }
+            ("setflag", _) => {
+                self.log.push(logged(&["setflag"], &t[1..]));
+                if let Value::Object(name) = get(t[1]) {
+                    if get(t[2]).number() == 0.0 {
+                        self.flags.remove(&name);
+                    } else {
+                        self.flags.insert(name);
+                    }
+                }
+            }
+            ("message", kind) => {
+                self.log.push(logged(&["message", kind], &t[2..3]));
+                if t[3] != "@wait" {
+                    out.push((t[3], Value::Number(1.0)));
+                }
+            }
+            ("cutscene", "active" | "getHud") => out.push((t[2], Value::Number(1.0))),
+            ("query", shape) => {
+                self.log.push(logged(&["query", shape, &t[2]], &t[3..]));
+                self.found = t[2];
+            }
+            (
+                "setblock" | "setrule" | "cutscene" | "effect" | "status" | "playsound"
+                | "makemarker" | "setmarker",
+                kind,
+            ) => self.log.push(logged(&[&t[0], kind], &t[2..])),
+            (
+                "bullet" | "weatherset" | "spawnwave" | "explosion" | "setrate" | "setprop"
+                | "playmusic" | "sync" | "clientdata",
+                _,
+            ) => self.log.push(logged(&[&t[0]], &t[1..])),
+            _ => return Err("the emulator doesn't model this instruction".to_owned()),
         }
-        Some(out)
+        Ok(out)
     }
 
-    fn sense(&self, thing: Value, wanted: &str) -> Value {
+    fn sense(&self, thing: Value, wanted: &str) -> Result<Value, String> {
         let one = Value::Number(1.0);
         let Some(name) = thing.object() else {
             // Nothing to sense, null or a number, is dead (LExecutor.SenseI).
-            return if wanted == "@dead" { one } else { Value::Null };
+            return Ok(if wanted == "@dead" { one } else { Value::Null });
         };
         let is_content = name.starts_with('@');
         if !is_content && !name.starts_with('<') {
             // A string has a length and nothing else.
-            return match wanted {
+            return Ok(match wanted {
                 "@size" | "@bufferSize" => Value::Number(name.chars().count() as f64),
                 _ => Value::Null,
-            };
+            });
         }
-        match wanted {
+        let Some(plain) = wanted.strip_prefix('@') else {
+            return Err(format!("'{wanted}' can't be sensed"));
+        };
+        Ok(match wanted {
             "@id" => match team_id(&name) {
                 Some(id) => Value::Number(id as f64),
                 // What `lookup` doesn't know, such as @air: the game's table
@@ -373,28 +494,32 @@ impl World {
                 None if is_content || name.starts_with("<block ") => Value::Number(0.0),
                 None => Value::Null,
             },
+            "@name" if is_content => object(&name[1..]),
             _ if is_content => {
-                assert!(
-                    !OF_CONTENT.contains(&wanted),
-                    "{wanted} of content isn't modelled"
-                );
-                if wanted == "@name" {
-                    object(&name[1..])
+                // What a block costs, or a property: a stand-in.
+                let is_cost = CONSTANTS.get(plain) == Some(&Type::Item)
+                    && CONSTANTS.get(&name[1..]) == Some(&Type::Block);
+                if is_cost || has_property(name, plain) {
+                    one
                 } else {
                     Value::Null
                 }
             }
             "@dead" => Value::Number(0.0), // what exists is alive
-            "@type" => self.type_of(name),
-            _ => match property(&wanted[1..]) {
+            "@type" => self.type_of(name)?,
+            "@config" | "@currentAmmoType" => object("@copper"),
+            "@payloadType" => object("@dagger"),
+            _ => match property(plain) {
                 Some(Type::Item) => object("@copper"),
                 // A name: null but for a player's unit (MINDUSTRY.md W3).
                 Some(Type::Str) => Value::Null,
                 // A number, a bool, a team's id (BuildingComp.sense), or an
                 // amount of an item or liquid.
                 Some(Type::Number | Type::Bool | Type::Team) | None => one,
-                Some(other) => panic!("no stand-in for a {other}"),
+                Some(Type::Building) => object(format!("<{plain}>")),
+                Some(Type::Block) => object("@conveyor"),
+                Some(other) => return Err(format!("no stand-in for a {other}")),
             },
-        }
+        })
     }
 }

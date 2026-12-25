@@ -54,6 +54,9 @@ pub struct Guesses<'a> {
     made: Vec<Option<(BlockId, Made<'a>)>>,
     integral: Vec<bool>,
     spreads: Vec<Option<Range>>,
+    /// The values that say how long a counter runs. One that is unknown is taken to
+    /// be a count.
+    counts: FxHashSet<ValueId>,
     /// The branches known to end a loop, by their block.
     pub leaving: FxHashMap<BlockId, Leaving>,
     /// Where each counter stands once its loop's test ends it.
@@ -91,9 +94,11 @@ impl<'a> Guesses<'a> {
             made,
             integral: integral_values(f),
             spreads: vec![None; f.value_count()],
+            counts: FxHashSet::default(),
             leaving: FxHashMap::default(),
             stopped: FxHashMap::default(),
         };
+        guesses.counts = guesses.counts();
         let headed: FxHashMap<BlockId, &Loop> = loops.iter().map(|l| (l.header, l)).collect();
         for b in &dom.rpo {
             if let Some(l) = headed.get(b) {
@@ -101,6 +106,7 @@ impl<'a> Guesses<'a> {
             } else {
                 for (n, p) in f[*b].params.iter().enumerate() {
                     let found = guesses.joined(*b, n, |_| true);
+                    let found = found.or_else(|| guesses.count(*p));
                     guesses.spreads[p.index()] = guesses.within_proven(*p, found);
                 }
             }
@@ -246,7 +252,95 @@ impl<'a> Guesses<'a> {
         };
         for v in i.defs() {
             if self.f[v].ty == Scalar::Number {
+                let found = found.or_else(|| self.count(v));
                 self.spreads[v.index()] = self.within_proven(v, found);
+            }
+        }
+    }
+
+    fn count(&self, v: ValueId) -> Option<Range> {
+        let is_count = self.counts.contains(&v);
+        is_count.then(|| Range::integers(0.0, 2.0 * COUNT))
+    }
+
+    /// What the bounds of counters are made of, or, for a counter that runs to a
+    /// constant, what it starts from. Guessing these, and not the laps, gives a loop
+    /// the same time however often its body is repeated: `i < n - 3` in steps of 4,
+    /// and `i < n` for the laps left over.
+    fn counts(&self) -> FxHashSet<ValueId> {
+        let mut found = FxHashSet::default();
+        for l in self.loops {
+            for b in l.blocks() {
+                let Terminator::Branch {
+                    left,
+                    right,
+                    then,
+                    otherwise,
+                    ..
+                } = &self.f[b].terminator
+                else {
+                    continue;
+                };
+                if l.contains(then.target) == l.contains(otherwise.target) {
+                    continue;
+                }
+                for (x, bound) in [(*left, *right), (*right, *left)] {
+                    let Some(n) = self.counter(x, l) else {
+                        continue;
+                    };
+                    if bound.value().is_some() {
+                        self.sources(bound, l, &mut found);
+                    } else {
+                        for start in self.passed(l.header, n, |p| !l.contains(p)) {
+                            self.sources(start, l, &mut found);
+                        }
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// The parameter of the header of `l` that `x` is, or is a constant away from,
+    /// if each lap adds a constant to it.
+    fn counter(&self, x: Operand, l: &Loop) -> Option<usize> {
+        let of = |x: Operand| -> Option<ValueId> {
+            let mut v = x.value()?;
+            while let (_, Made::Instr(Instr::Op { kind, args, .. })) = self.made[v.index()]? {
+                let [Operand::Value(from), Operand::Const(_)] = args[..] else {
+                    return None;
+                };
+                if !matches!(kind, OpKind::Add | OpKind::Sub) {
+                    return None;
+                }
+                v = from;
+            }
+            Some(v)
+        };
+        let v = of(x)?;
+        let n = self.f[l.header].params.iter().position(|p| *p == v)?;
+        let next = self.passed(l.header, n, |p| l.contains(p));
+        let is_counter = next.iter().all(|x| *x != v.into() && of(*x) == Some(v));
+        is_counter.then_some(n)
+    }
+
+    /// The values from outside `l` that `x` is worked out from.
+    fn sources(&self, x: Operand, l: &Loop, out: &mut FxHashSet<ValueId>) {
+        let mut rest: Vec<ValueId> = x.value().into_iter().collect();
+        let mut seen = FxHashSet::default();
+        while let Some(v) = rest.pop() {
+            if !seen.insert(v) {
+                continue;
+            }
+            match self.made[v.index()] {
+                Some((b, _)) if l.contains(b) => {}
+                Some((_, Made::Instr(Instr::Copy { src, .. }))) => rest.extend(src.value()),
+                Some((_, Made::Instr(Instr::Op { args, .. }))) => {
+                    rest.extend(args.iter().filter_map(|x| x.value()));
+                }
+                _ => {
+                    out.insert(v);
+                }
             }
         }
     }
@@ -347,6 +441,8 @@ impl<'a> Guesses<'a> {
                 }
             }
         }
+        // Nobody writes a loop that never runs: then a guess was wrong.
+        let laps = laps.filter(|n| *n > 0.0);
         if let Some(laps) = laps {
             // Those that leave on the same lap share it: a loop repeated in its
             // body tests for its end several times a lap. The rest hardly do.
@@ -509,7 +605,7 @@ impl<'a> Guesses<'a> {
         for x in xs {
             total += self.work_out(*x, l, known, depth)?;
         }
-        (!xs.is_empty()).then(|| total / xs.len() as f64)
+        (!xs.is_empty()).then_some(total / xs.len() as f64)
     }
 
     /// What each path makes of `xs`, where `average` takes the middle.

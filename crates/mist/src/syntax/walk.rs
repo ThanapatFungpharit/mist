@@ -2,8 +2,8 @@
 //! without limit (GRAMMAR.md D16).
 
 use super::ast::{
-    Block, Expr, ExprKind, FieldInit, Item, ItemKind, MatchArm, Param, Pattern, PatternKind,
-    Program, Stmt, StmtKind, StructField, TopLevel, TypeArg, TypeExpr, TypeKind,
+    Block, Expr, ExprKind, FieldInit, Generic, Item, ItemKind, MatchArm, Param, Part, Pattern,
+    PatternKind, Program, Stmt, StmtKind, StructField, TopLevel, TypeArg, TypeExpr, TypeKind,
 };
 use crate::source::Span;
 
@@ -14,6 +14,8 @@ pub enum Node<'a> {
     Program(&'a Program),
     Item(&'a Item),
     Param(&'a Param),
+    Generic(&'a Generic),
+    Part(&'a Part),
     StructField(&'a StructField),
     Stmt(&'a Stmt),
     Block(&'a Block),
@@ -42,6 +44,8 @@ impl<'a> Node<'a> {
             Node::Program(n) => n.span,
             Node::Item(n) => n.span,
             Node::Param(n) => n.span,
+            Node::Part(n) => n.span,
+            Node::Generic(n) => n.span,
             Node::StructField(n) => n.span,
             Node::Stmt(n) => n.span,
             Node::Block(n) => n.span,
@@ -62,28 +66,49 @@ impl<'a> Node<'a> {
             })),
             Node::Item(item) => match &item.kind {
                 ItemKind::Function(f) => {
+                    out.extend(f.generics.own().iter().map(Node::Generic));
                     out.extend(f.params.iter().map(Node::Param));
                     out.extend(f.return_type.as_ref().map(Node::Type));
                     out.push(Node::Block(&f.body));
                 }
-                ItemKind::Struct(s) => out.extend(s.fields.iter().map(Node::StructField)),
+                ItemKind::Struct(s) => {
+                    out.extend(s.generics.iter().map(Node::Generic));
+                    out.extend(s.fields.iter().map(Node::StructField));
+                }
                 ItemKind::Remote(r) => out.extend(r.fields.iter().map(Node::StructField)),
-                ItemKind::Export(e) => out.push(Node::Type(&e.ty)),
-                ItemKind::Enum(_) | ItemKind::Link(_) => {}
+                ItemKind::Expose(e) => out.push(Node::Type(&e.ty)),
+                ItemKind::Const(c) => {
+                    out.extend(c.ty.as_ref().map(Node::Type));
+                    out.push(Node::Expr(&c.value));
+                }
+                ItemKind::Impl(i) => {
+                    out.extend(i.generics.iter().map(Node::Generic));
+                    out.extend(i.functions.iter().map(Node::Item));
+                }
+                ItemKind::Enum(_) | ItemKind::Link(_) | ItemKind::Import(_) => {}
             },
-            Node::Param(p) => out.push(Node::Type(&p.ty)),
+            Node::Param(p) => {
+                out.push(Node::Type(&p.ty));
+                out.extend(p.default.as_ref().map(Node::Expr));
+            }
+            Node::Part(_) | Node::Generic(_) => {}
             Node::StructField(f) => out.push(Node::Type(&f.ty)),
             Node::Stmt(stmt) => match &stmt.kind {
                 StmtKind::Let(l) => {
                     out.extend(l.ty.as_ref().map(Node::Type));
                     out.extend(l.value.as_ref().map(Node::Expr));
                 }
+                StmtKind::Parts(p) => {
+                    out.extend(p.parts.iter().map(Node::Part));
+                    out.extend(p.ty.as_ref().map(Node::Type));
+                    out.push(Node::Expr(&p.value));
+                }
                 StmtKind::Assign { target, value, .. } => {
                     out.extend([Node::Expr(target), Node::Expr(value)]);
                 }
                 StmtKind::Return(value) => out.extend(value.as_ref().map(Node::Expr)),
                 StmtKind::Expr { expr, .. } => out.push(Node::Expr(expr)),
-                StmtKind::Break | StmtKind::Continue => {}
+                StmtKind::Break(_) | StmtKind::Continue(_) => {}
             },
             Node::Block(b) => {
                 out.extend(b.statements.iter().map(Node::Stmt));
@@ -91,23 +116,37 @@ impl<'a> Node<'a> {
             }
             Node::Expr(e) => expr_children(e, out),
             Node::FieldInit(f) => out.push(Node::Expr(&f.value)),
-            Node::Arm(arm) => out.extend([Node::Pattern(&arm.pattern), Node::Expr(&arm.body)]),
-            Node::Pattern(p) => {
-                if let PatternKind::Literal(value) = &p.kind {
-                    out.push(Node::Expr(value));
-                }
+            Node::Arm(arm) => {
+                out.extend(arm.patterns.iter().map(Node::Pattern));
+                out.extend(arm.guard.iter().map(Node::Expr));
+                out.push(Node::Expr(&arm.body));
             }
+            Node::Pattern(p) => match &p.kind {
+                PatternKind::Literal(value) => out.push(Node::Expr(value)),
+                PatternKind::Range { start, end, .. } => {
+                    out.extend(start.iter().chain(end).map(Node::Expr));
+                }
+                PatternKind::Wildcard | PatternKind::Variant { .. } => {}
+            },
             Node::Type(t) => match &t.kind {
                 TypeKind::Named { args, .. } => {
-                    out.extend(args.iter().filter_map(|arg| match arg {
-                        TypeArg::Type(t) => Some(Node::Type(t)),
-                        TypeArg::Size(_) => None,
-                    }));
+                    out.extend(args.iter().filter_map(type_of));
                 }
                 TypeKind::Ref { inner, .. } => out.push(Node::Type(inner)),
-                TypeKind::Unit => {}
+                TypeKind::Tuple(parts) => out.extend(parts.iter().map(Node::Type)),
+                TypeKind::Function { params, result, .. } => {
+                    out.extend(params.iter().chain(result.as_deref()).map(Node::Type));
+                }
+                TypeKind::Unit | TypeKind::Inferred => {}
             },
         }
+    }
+}
+
+fn type_of(arg: &TypeArg) -> Option<Node<'_>> {
+    match arg {
+        TypeArg::Type(t) => Some(Node::Type(t)),
+        TypeArg::Size(_) => None,
     }
 }
 
@@ -121,12 +160,17 @@ fn expr_children<'a>(expr: &'a Expr, out: &mut Vec<Node<'a>>) {
         | ExprKind::Unit
         | ExprKind::Name(_)
         | ExprKind::Variant { .. } => {}
+        ExprKind::Path(path) => {
+            let owner = path.owner.iter().flat_map(|(_, args)| args);
+            out.extend(owner.chain(&path.args).filter_map(type_of));
+        }
         ExprKind::Struct { fields, .. } => out.extend(fields.iter().map(Node::FieldInit)),
-        ExprKind::Array(items) => out.extend(items.iter().map(Node::Expr)),
-        ExprKind::ArrayRepeat { value: inner, .. }
-        | ExprKind::Unary { operand: inner, .. }
-        | ExprKind::Field { target: inner, .. } => out.push(Node::Expr(inner)),
-        ExprKind::Binary {
+        ExprKind::Array(items) | ExprKind::Tuple(items) => out.extend(items.iter().map(Node::Expr)),
+        ExprKind::Unary { operand: inner, .. } | ExprKind::Field { target: inner, .. } => {
+            out.push(Node::Expr(inner))
+        }
+        ExprKind::ArrayRepeat { value: a, count: b }
+        | ExprKind::Binary {
             left: a, right: b, ..
         }
         | ExprKind::Index {
@@ -137,6 +181,11 @@ fn expr_children<'a>(expr: &'a Expr, out: &mut Vec<Node<'a>>) {
             out.push(Node::Expr(callee));
             out.extend(args.iter().map(Node::Expr));
         }
+        ExprKind::Closure(c) => {
+            out.extend(c.params.iter().map(Node::Param));
+            out.extend(c.result.as_ref().map(Node::Type));
+            out.push(Node::Expr(&c.body));
+        }
         ExprKind::Block(b) => out.push(Node::Block(b)),
         ExprKind::If(i) => {
             out.extend([Node::Expr(&i.condition), Node::Block(&i.then)]);
@@ -146,14 +195,20 @@ fn expr_children<'a>(expr: &'a Expr, out: &mut Vec<Node<'a>>) {
             out.extend([Node::Expr(&b.target), Node::Block(&b.body)]);
             out.extend(b.otherwise.as_ref().map(Node::Block));
         }
-        ExprKind::While { condition, body } => {
+        ExprKind::While {
+            condition, body, ..
+        } => {
             out.extend([Node::Expr(condition), Node::Block(body)]);
         }
-        ExprKind::Repeat { body, condition } => {
+        ExprKind::Repeat {
+            body, condition, ..
+        } => {
             out.extend([Node::Block(body), Node::Expr(condition)]);
         }
-        ExprKind::For { iterable, body, .. } => {
-            out.extend([Node::Expr(iterable), Node::Block(body)]);
+        ExprKind::For(node) => {
+            out.push(Node::Expr(&node.iterable));
+            out.extend(node.step.as_deref().map(Node::Expr));
+            out.push(Node::Block(&node.body));
         }
         ExprKind::Match { scrutinee, arms } => {
             out.push(Node::Expr(scrutinee));

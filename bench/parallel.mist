@@ -3,7 +3,7 @@
 // Four independent workloads on scalars: the compiler may run them on
 // helper processors at the same time (CALLS.md C8).
 
-export seed: number;
+expose seed: number;
 
 func primes_below(n: number) -> number {
     let mut count = 0;
