@@ -58,6 +58,8 @@ pub const VALID: &[&str] = &[
     // Re-borrowing reference parameters (S11).
     "func g(r: &number) -> number { *r } func f(r: &mut number) -> number { g(r) }",
     "func g(r: &mut number) { } func f(r: &mut number) { g(r); g(&mut *r); }",
+    // `!` is `not` (GRAMMAR.md D9).
+    "func f(b: bool) -> bool { !b } let a = false; if !a and !(1 > 2) and !f(true) == a then { print(1); } if !f(!a) then { print(2); }",
     // Borrowing a temporary value (S11).
     "func f(a: &number, b: &number) -> number { *a + *b } print(f(&1, &(2 + 3)));",
     "func f(u: &Unit, b: &Building) { print(*u == null); } f(&null, &null);",
@@ -348,6 +350,10 @@ const ERRORS: &[(&str, &str)] = &[
     (
         "let mut x = 1; x = true;",
         "expected a number, found a bool",
+    ),
+    (
+        "let x = 1; print(!x == 1);",
+        "'not' needs a bool, found a number",
     ),
     // References (S11).
     (

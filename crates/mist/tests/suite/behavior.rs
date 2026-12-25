@@ -166,6 +166,11 @@ fn the_interpreter() {
             &["true"],
             End,
         ),
+        (
+            "func f(b: bool) -> bool { !b } let a = false; if !a then { print(1); } if !f(a) then { print(2); } if !a == f(a) and !(1 > 2) then { print(3); }",
+            &["1", "3"],
+            End,
+        ),
         ("while true do { }", &[], Timeout),
     ];
     for (source, printed, ending) in cases {

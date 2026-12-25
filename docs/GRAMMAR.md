@@ -81,6 +81,7 @@ AT_IDENT = "@" ( letter | digit ) { letter | digit | "-" } ;
 +   -   *   /   %   **          arithmetic
 ==  !=  <   <=  >   >=          comparison
 &   |   ^   ~   <<  >>          bitwise (& is also borrow; * is also deref)
+!                               not (also written `not`, D9)
 =   +=  -=  *=  /=  %=          assignment
 ->  =>  ..  .   ,   :   ::  ;
 (   )   {   }   [   ]   #[                 #[ opens an attribute (D17)
@@ -233,7 +234,7 @@ Every operator is listed. Levels run from **lowest** binding (1) to **highest** 
 | 9     | `<<` `>>`                               | infix   | left                |
 | 10    | `+` `-`                                 | infix   | left                |
 | 11    | `*` `/` `%`                             | infix   | left                |
-| 12    | `-` `~` `&` `&mut` `*`                  | prefix  | right (nests)       |
+| 12    | `-` `~` `!` `&` `&mut` `*`              | prefix  | right (nests)       |
 | 13    | `**`                                    | infix   | right               |
 | 14    | `f(…)` `.field` `[index]`               | postfix | left                |
 
@@ -249,12 +250,12 @@ Rules where levels interact:
 
 - **Prefix vs `**`.** `**` (13) binds tighter than prefix operators (12), so `-x ** 2` is `-(x ** 2)`. The right operand of `**` may itself start with a prefix operator: `x ** -y` is `x ** (-y)`.
 - **Prefix vs postfix.** Postfix binds tightest, so `*p.x` is `*(p.x)` and `-f(x)` is `-(f(x))`. Write `(*p).x` to read a field through a reference.
-- **`not` vs comparison.** `not` (4) is below comparison (5), so `not a == b` is `not (a == b)`.
+- **`not` vs comparison.** `not` (4) is below comparison (5), so `not a == b` is `not (a == b)`. `!` (12) is above it, so `!a == b` is `(!a) == b`. For a `bool` `a` both give the same value.
 - **Bitwise vs comparison.** Bitwise operators (6–9) are above comparison, so `a & 1 == 0` is `(a & 1) == 0`.
 - **Range.** `..` is lowest, so `0..n - 1` is `0..(n - 1)`.
 
 **Decision D9: operator spelling.**
-- Logical operators are keywords: `and`, `or`, `not`. That leaves `&`, `|` and `!` free, so `&` can be both bitwise AND (infix) and borrow (prefix), and `*` can be both multiplication and dereference. A token's position decides: at the start of an operand it is prefix, after an operand it is infix.
+- Logical operators are keywords: `and`, `or`, `not`. `!` is another way to write `not`, on the level of the other prefix operators: `!ready`, `!(a < b)`. There is no `&&` or `||`: after an operand, either is an error that names the keyword to use. That leaves `&` and `|` free, so `&` can be both bitwise AND (infix) and borrow (prefix), and `*` can be both multiplication and dereference. A token's position decides: at the start of an operand it is prefix, after an operand it is infix.
 - `**` is power. Integer division, which MLOG has as `idiv`, is the intrinsic function `div_floor` rather than an operator (§1.5).
 
 ### 6.2 Expression grammar
@@ -275,7 +276,7 @@ band_expr  = shift_expr { "&" shift_expr } ;                    (* 8, left *)
 shift_expr = add_expr { ( "<<" | ">>" ) add_expr } ;            (* 9, left *)
 add_expr   = mul_expr { ( "+" | "-" ) mul_expr } ;              (* 10, left *)
 mul_expr   = unary { ( "*" | "/" | "%" ) unary } ;              (* 11, left *)
-unary      = ( "-" | "~" | "*" | "&" [ "mut" ] ) unary | power ; (* 12, prefix *)
+unary      = ( "-" | "~" | "!" | "*" | "&" [ "mut" ] ) unary | power ; (* 12, prefix *)
 power      = postfix [ "**" unary ] ;                           (* 13, right *)
 postfix    = primary { call_args | "." IDENT | "[" expr "]" } ; (* 14, left *)
 call_args  = "(" [ expr { "," expr } [ "," ] ] ")" ;
@@ -377,7 +378,7 @@ Each of these opens one level, inside whatever level encloses it:
 - **An expression parsed in its own right**, as opposed to an operand of a binary operator. These are a statement's expression, a `let` or assigned value, a `return` value, a parenthesized expression, a call argument, an index, an array element or `[e; N]` value, a struct field value, the condition of `if`, `while` or `repeat … until`, a `for` iterable, a `match` scrutinee, a `match` arm body that is not a block, and a `ubind` target.
 - **A block**, whether it is a function body, a body of `if`, `while`, `for`, `repeat`, `match` or `ubind`, or a block expression or statement.
 - **Each `else if`.** A chain nests to the right (§6.5).
-- **The operand of a prefix operator** (`-`, `~`, `*`, `&`, `&mut`, `not`), and **the right operand of `**`**. `**p` in prefix position is two dereferences, so its operand is two levels deeper.
+- **The operand of a prefix operator** (`-`, `~`, `!`, `*`, `&`, `&mut`, `not`), and **the right operand of `**`**. `**p` in prefix position is two dereferences, so its operand is two levels deeper.
 - **A type expression.** So is each type under a `&` and each type argument.
 
 The precedence levels of §6.1 are not nesting. `a + b * c` and `x` are both one level, as a statement. Left-associative chains are not nesting either: `a + b + c + …` is one level however long it is.
@@ -456,7 +457,7 @@ for i in 0..4 do {
 | D6  | Top-level statements     | Allowed; they form the program entry point |
 | D7  | Modifier order           | `public inline func` |
 | D8  | Declaration keywords     | `struct` and `enum` instead of `type`; kind never inferred from the body |
-| D9  | Operator spelling        | `and`/`or`/`not` keywords; `&` `\|` `^` `~` `<<` `>>` bitwise; `**` power; `div_floor` intrinsic |
+| D9  | Operator spelling        | `and`/`or`/`not` keywords, and `!` for `not`; `&` `\|` `^` `~` `<<` `>>` bitwise; `**` power; `div_floor` intrinsic |
 | D10 | Compound assignment      | `+=` `-=` `*=` `/=` `%=` provided |
 | D11 | `break` / `continue`     | Provided, without values |
 | D12 | Enum variants            | `State::Idle` |
