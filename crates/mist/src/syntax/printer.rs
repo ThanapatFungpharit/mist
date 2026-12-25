@@ -294,8 +294,7 @@ fn function(f: &Function) -> String {
         })
         .collect();
     format!(
-        "({}{}func {}{} ({}) {} {})",
-        if f.public { "public " } else { "" },
+        "({}func {}{} ({}) {} {})",
         if f.inline { "inline " } else { "" },
         f.own_name(),
         generics(f.generics.own()),
@@ -319,19 +318,16 @@ pub fn item(node: &Item) -> String {
 }
 
 fn declaration(kind: &ItemKind) -> String {
-    let public = |public: bool| if public { "public " } else { "" };
     match kind {
         ItemKind::Function(f) => function(f),
         ItemKind::Struct(s) => format!(
-            "({}struct {}{}{})",
-            public(s.public),
+            "(struct {}{}{})",
             s.name,
             generics(&s.generics),
             fields(&s.fields)
         ),
         ItemKind::Enum(e) => format!(
-            "({}enum {}{})",
-            public(e.public),
+            "(enum {}{})",
             e.name,
             joined(&e.variants, |v| match v.number {
                 Some(n) => format!("({} {n})", v.name),
@@ -341,8 +337,7 @@ fn declaration(kind: &ItemKind) -> String {
         ItemKind::Const(c) => {
             let ty = c.ty.as_ref().map(|t| format!(" : {}", type_text(t)));
             format!(
-                "({}const {}{} = {})",
-                public(c.public),
+                "(const {}{} = {})",
                 c.name,
                 ty.unwrap_or_default(),
                 expr(&c.value)

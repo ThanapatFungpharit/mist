@@ -1,8 +1,8 @@
 # Mist — Static Semantics
 
-This document specifies what semantic analysis (TODO §4, DOCS.md §7.1 steps 4–6) checks once a program has parsed: names, types, mutability, initialization, `match` exhaustiveness, ownership, borrowing and recursion.
+This document specifies what semantic analysis (DOCS.md §7.1 steps 4–6) checks once a program has parsed: names, types, mutability, initialization, `match` exhaustiveness, ownership, borrowing and recursion.
 
-DOCS.md stays the source of truth for intent. Where it leaves a rule open, this document proposes a default marked **Decision S*n***. All decisions are listed in §12 for review. They are proposals until the checker is built on them.
+DOCS.md stays the source of truth for intent. Where it leaves a rule open, this document picks a default marked **Decision S*n***, which the checker implements. All decisions are listed in §12.
 
 ---
 
@@ -14,11 +14,11 @@ DOCS.md stays the source of truth for intent. Where it leaves a rule open, this 
 
 | Namespace | Contains                                                    |
 |-----------|-------------------------------------------------------------|
-| Types     | Built-in types (§2.1), `struct` and `enum` declarations     |
+| Types     | Built-in types (§2.1), `struct` and `enum` declarations, type parameters (S29) |
 | Functions | `func` declarations and built-in functions (§9). Those in an `impl` block are in one of their type (S26) |
 | Values    | `const` declarations, `let` bindings, parameters, `for` loop variables |
 
-The grammar decides which namespace a name is looked up in. A callee is a function, a name after `:` or `->` is a type, the part before `::` is an enum, and any other name is a value. So a function and a variable may share a name.
+The grammar decides which namespace a name is looked up in. A callee is a function, or a parameter that is one (S32). A name after `:` or `->` is a type. The part before `::` is a module (S30) or a type: an enum before a variant, any type of the program before one of its functions (S26). Any other name is a value. So a function and a variable may share a name.
 
 Within a file, it is an error to declare two functions, or two types, with the same name. The same applies to two parameters of one function, two fields of one struct, two variants of one enum, and two fields in one struct literal. A declaration may not reuse the name of a built-in type or built-in function.
 
@@ -75,6 +75,9 @@ const FUEL = @coal;
 | `&T`, `&mut T`  | References. Allowed only as parameter types (§7)                       |
 | `S` (a struct)  | One value per field                                                    |
 | `E` (an enum)   | One of its variants                                                    |
+| `(A, B)`        | A tuple: one value per part (S28)                                      |
+| `Vec<T, CAP>`   | Up to `CAP` elements of `T` (S31)                                      |
+| `func(A) -> B`  | A function. Allowed only as a parameter type (S32)                     |
 
 **Decision S3: Mindustry types.** DOCS §3.2 lists `Item`, `Liquid`, `Unit`, `Team`, `Block` and `Building`. This splits "unit" in two. `UnitType` is a kind of unit, such as `@poly`. `Unit` is a particular unit at run time, such as the unit a `ubind` block binds or a result of `radar`. A block type such as `@router` is a `Block`, while a placed block is a `Building`.
 
@@ -82,21 +85,22 @@ There are no implicit conversions between types. `bool` is not a number, and not
 
 ### 2.2 Type expressions
 
-- A named type must name a built-in type, a struct or an enum.
+- A named type must name a built-in type, a struct, an enum or a type parameter (S29).
 - `Array<T, N>` takes a type and a whole number `N ≥ 1`, or a constant that is one (S21). A generic struct takes what its declaration leaves open (S29). Other types take no arguments.
 - `&T` and `&mut T` follow §7.1.
 
 ### 2.3 Constants
 
-**Decision S4: provisional constant table.** DOCS §5.5 wants content tables taken from the target game version, and none exist yet. Until they do (TODO §7 and §10), the checker uses a provisional table in a data file, not in code. It holds:
+**Decision S4: the constant table.** The names after `@` and their types are in a data file, not in code: `crates/mist/src/semantics/constants.txt`. Its content follows the v8 table read in game (STORAGE.md §8.1). It holds:
 
 - Items, typed `Item`: `@copper`, `@lead`, … the standard item list.
 - Liquids, typed `Liquid`: `@water`, `@slag`, `@oil`, `@cryofluid`, ….
+- Kinds of units, typed `UnitType`, such as `@poly`, and blocks, typed `Block`, such as `@router`.
 - Teams, typed `Team`: `@derelict`, `@sharded`, `@crux`, `@malis`, `@green`, `@blue`.
 - Built-in variables: `@time`, `@tick`, `@second`, `@minute`, `@ipt`, `@links`, `@thisx`, `@thisy`, `@mapw`, `@maph`, `@waveNumber`, `@waveTime`, `@blockCount`, `@unitCount`, `@itemCount`, `@liquidCount` (`number`), `@unit` (`Unit`), `@this` (`Building`).
 - Math constants, typed `number`: `@pi`, `@e`, `@degToRad`, `@radToDeg`. They have the game's values, which are 32-bit floats: `@pi` is 3.1415927410125732. The compiler computes with them like any number literal.
 
-Unit types and block types are added when the version tables arrive. An `@name` that is not in the table is an error.
+What only world processors use, such as weather and sounds, is there too (MINDUSTRY.md W10). An `@name` that is not in the table is an error.
 
 ---
 
@@ -313,7 +317,7 @@ Errors: `f(&mut a, &a)`, `f(&mut a, &mut a)`, `f(&mut p.x, &mut p)`, `f(&mut v[0
 
 **Decision S12: copy types and move types.**
 - **Copy types** are `number`, `bool`, `str`, `()`, enums, content types, `Unit` and `Building`. Using one copies it.
-- **Move types** are structs and arrays. Using one by value moves it: passing it as an argument, assigning it, returning it, or using it as a field value in a struct literal. Afterwards the source binding can't be used until it is assigned again (DOCS §4.1).
+- **Move types** are structs, with tuples (S28) and `Vec` (S31) among them, and arrays. Using one by value moves it: passing it as an argument, assigning it, returning it, or using it as a field value in a struct literal. Afterwards the source binding can't be used until it is assigned again (DOCS §4.1).
 
 Rules:
 
@@ -328,7 +332,7 @@ Rules:
 
 ## 9. Built-in functions
 
-**Decision S13: the initial built-ins.** The rest of the Mindustry API arrives with TODO §10.
+**Decision S13: the general built-ins.** The functions and methods for the game are in MINDUSTRY.md §2.
 
 | Function                  | Parameters                                   | Returns  |
 |---------------------------|----------------------------------------------|----------|
@@ -478,9 +482,9 @@ print(a[2], b[0]);
 - **The bound unit** (MINDUSTRY.md W5) of the `ubind` block around a closure can be controlled in it, if the function it is given to binds no other.
 - An `unsafe` block covers the closures written in it (S20).
 
-**Decision S16: `public` has no effect.** It is accepted and recorded. What other files may use is marked with `export` (S30).
+**Decision S16: there is no `public`.** What other files may use is marked with `export` (S30). `public` is a reserved word, and using it is a syntax error that names `export`: as a word without an effect, it would look like it exports something.
 
-**Side tables are keyed by node identity.** AST nodes are frozen dataclasses whose spans don't take part in equality, so two `Name("x")` nodes in different places compare and hash equal. Every table the checker produces, such as resolved names and expression types, is therefore keyed by node identity (`id(node)`), never by the node itself. IR lowering (TODO §5) reads these tables the same way.
+**Side tables are keyed by node identity.** The parser gives each AST node that a table can be about a `NodeId` of its own, so two `x` in different places are told apart. Every table the checker produces, such as resolved names and expression types, is keyed by that id. IR lowering reads these tables the same way. An instance of a generic function (S29) has nodes, and so ids, of its own.
 
 ---
 
@@ -491,20 +495,20 @@ print(a[2], b[0]);
 | S1  | Namespaces                  | Separate namespaces for types, functions and values; the grammar position decides |
 | S2  | Top-level bindings          | Not visible inside functions; pass them by reference |
 | S3  | Mindustry types             | `Item`, `Liquid`, `UnitType`, `Block`, `Team` for constants; `Unit`, `Building` for run-time references |
-| S4  | Constants table             | Provisional data file: items, liquids, teams, built-in variables. An unknown `@name` is an error |
-| S5  | Equality                    | Same type only; `number`, `bool`, `str`, enums, content. No structs or arrays |
+| S4  | Constants table             | A data file: items, liquids, units, blocks, teams, built-in variables. An unknown `@name` is an error |
+| S5  | Equality                    | Same type only; `number`, `bool`, `str`, enums, content, `Unit`, `Building`. No structs, tuples or arrays |
 | S6  | Context rules               | `break`/`continue` in loops; `return` in functions only; `..` only in `for` headers; calls only on names of functions and methods |
 | S7  | Access through references   | `p.x` and `p[i]` look through reference parameters automatically |
-| S8  | Arrays                      | Initialized whole by `[a, b, c]` or `[e; N]` (copy-type `e`); no implicit zero-fill; `for` copies elements |
+| S8  | Arrays                      | Initialized whole by `[a, b, c]` or `[e; N]` (copy-type `e`); no implicit zero-fill |
 | S9  | Mutability                  | `let mut`; parameters immutable; writing through needs `&mut` |
 | S10 | Definite assignment         | Rust rules; `let x: T;` assigned once on each path; loops counted conservatively |
 | S11 | References                  | `&e` only as call arguments, of a place or a temporary value; `&mut e` of a place only; reference types only as parameter types |
-| S12 | Copy vs move                | Scalars, `str`, enums, content and run-time references copy; structs and arrays move |
+| S12 | Copy vs move                | Scalars, `str`, enums, content and run-time references copy; structs, tuples and arrays move |
 | S13 | Built-ins                   | `print`, of one or more values; `copy`; `number`; `div_floor` |
 | S14 | `match`                     | Exhaustive, also by ranges; patterns that match nothing new are errors; arms with a condition count for neither |
 | S15 | Diagnostics                 | All errors, sorted by position, with cascades suppressed; rendered rustc-style |
 | S19 | `null`                      | Literal for `Unit`, `Building` and content only; `let mut a: Unit;` starts as `null`; `==`/`!=` against `null` allowed |
-| S16 | `public`                    | Accepted, no effect; `export` is for other files |
+| S16 | `public`                    | An error that names `export` |
 | S17 | Iterated arrays             | `for x in a` reads `a` in place, without a copy; `x` is a copy, or a reference to an element that moves; changing `a` in the loop is an error |
 | S18 | Math functions              | `min`, `max`, `angle`, `angle_diff`, `hypot`, `mod_floor`, `abs`, `sign`, `floor`, `ceil`, `round`, `sqrt`, trigonometry in degrees, `log`, `log10`, `log_base`, `noise`, `rand` |
 | S20 | `unsafe` blocks             | Indices written in one aren't tested at run time; a broken promise may do anything; every other rule holds; `--unsafe` covers the whole program |
@@ -515,7 +519,7 @@ print(a[2], b[0]);
 | S25 | Numbers of variants         | `number(e)`, of an enum or a `bool`; variants count from 0, or from the number one is given |
 | S26 | Methods                     | `impl P`: `p.f()` borrows or moves `p` as `self` says; `P::f()` without `self`; only for the program's own types |
 | S27 | Defaults of parameters      | Constants or `null`; a call may leave out the last arguments |
-| S28 | Tuples                      | A struct whose fields are numbers: moves, borrows and compares as one |
+| S28 | Tuples                      | A struct whose fields are numbers: moves and is borrowed as one, and can't be compared |
 | S29 | Generics                    | One function or struct for each use with other types; parameters come from the call, its arguments or its result |
 | S30 | Modules                     | Only declarations; `export` for what other files use; compiled as one program |
 | S31 | `Vec<T, CAP>`               | A library struct with a fixed capacity: `v[i]` and `for` go by its length; a full `push` or an index past the length stops |

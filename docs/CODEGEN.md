@@ -333,4 +333,4 @@ A **wait for a helper processor** (CALLS.md C7), the IR's `remote.wait(p, stops)
 | G11 | Frequency estimate   | Branch chances from guessed spreads of values, loops run on their means (10 laps where that tells nothing), block and function frequencies; weights conserve flow through branches, rotated tests, settled jumps and tail duplication, checked by the tests of `codegen::conserve` |
 | G14 | Call frames in loops | A `set` of a variable nothing else the loop runs writes (its calls included), to a value that doesn't change, on every pass, moves to a preheader once, before tail duplication: a call's arguments and return address |
 
-Printing a `bool` as `1`/`0` and an enum as its index is how MLOG prints them; IR.md I2 leaves the choice to TODO §10, which may lower `print` differently. v1 has no `printflush` either (TODO §10), so in the game the text buffer a program prints into is never shown.
+Printing a `bool` as `1`/`0` and an enum as its index is how MLOG prints them; IR.md I2 leaves the choice to code generation. The text goes to a message block with `print_flush` (MINDUSTRY.md §2.1).

@@ -44,7 +44,7 @@ The compiler tries several speed levels and keeps the fastest program that fits 
 
 - `docs/DOCS.md` is the source of truth. The other specs in `docs/` refine it, each with numbered decisions: GRAMMAR `D#`, SEMANTICS `S#`, IR `I#`, STORAGE `M#`, CALLS `C#`, CODEGEN `G#`, OPTIMIZE `O#`, LSP `L#`, MINDUSTRY `W#`, DECISIONS `V#`. Code cites them in docstrings and comments, as in `(SEMANTICS.md S19)`. Keep the citations accurate.
 - A behavior change updates the matching doc and its summary table in the same change. TODO.md tracks progress.
-- Every Mist example in DOCS.md and GRAMMAR.md must parse (`crates/mist/tests/suite/docs.rs`).
+- Every Mist example in DOCS.md, GRAMMAR.md, SEMANTICS.md and MINDUSTRY.md must parse (`crates/mist/tests/suite/docs.rs`).
 
 ## Goals
 

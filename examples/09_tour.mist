@@ -1,6 +1,6 @@
 // A tour of the language.
 //
-// A small base monitor that uses every feature of Mist once: it scores
+// A small base monitor that uses nearly every feature of Mist: it scores
 // the linked buildings, sorts the scores, draws a bar chart, sends a poly
 // to the weakest building, and prints a report. Each section names the
 // features it shows.
@@ -9,8 +9,8 @@
 link display = message1;
 link screen = display1;
 
-// Enums and structs (GRAMMAR.md D8); `public` is accepted (SEMANTICS.md S16).
-public enum Health {
+// Enums and structs (GRAMMAR.md D8).
+enum Health {
     Good,
     Worn,
     Critical,

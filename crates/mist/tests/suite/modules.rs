@@ -94,6 +94,11 @@ fn a_program_uses_its_modules() {
             "12y",
         ),
         ("import units; print(units::scaled(2));", "20"),
+        // A constant of a module at either end of a range, or both.
+        (
+            "import shapes; for v in [0, 1, 2] do { print(match v { ..shapes::UNIT => \"a\", shapes::UNIT..=shapes::UNIT => \"b\", _ => \"c\" }); }",
+            "abc",
+        ),
     ];
     assert_each(cases, |(source, expected)| printed(source) == *expected);
 }

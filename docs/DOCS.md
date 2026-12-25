@@ -25,7 +25,7 @@ Mist should make complex programs easier to express without making their generat
 
 Mist uses an expression-oriented syntax inspired by Rust, with a deliberately smaller surface language.
 
-As in Rust, statements end with `;`. A block's final expression has no `;` and is the block's value. Block-like expressions used as statements (`if`, `match`, `while`, `for` and plain blocks) need no `;`. The formal grammar is in [GRAMMAR.md](GRAMMAR.md).
+As in Rust, statements end with `;`. A block's final expression has no `;` and is the block's value. Block-like expressions used as statements (`if`, `match`, `while`, `for`, `ubind`, `unsafe` and plain blocks) need no `;`. The formal grammar is in [GRAMMAR.md](GRAMMAR.md).
 
 ### 2.1 Functions
 
@@ -100,13 +100,15 @@ The compiler determines how these bindings map to processor variables and other 
 
 ### 2.3 Visibility
 
-Use `public` to expose declarations outside their defining module.
+A declaration is visible in all of its file. Use `export` to let other files of the program use it too, through `import` (§3.3, SEMANTICS.md S30).
 
 ```mist
-public func calculate() -> number {
+export func calculate() -> number {
     42
 }
 ```
+
+There is no `public` (SEMANTICS.md S16).
 
 ### 2.4 Conditional expressions
 

@@ -23,7 +23,7 @@ Source of truth: [DOCS.md](DOCS.md). Section references (§) point there.
 - [x] Write a formal grammar for the syntax in §2 ([GRAMMAR.md](GRAMMAR.md)).
 - [x] Functions: `func`, parameters, `-> T` return types, implicit final-expression return, explicit `return`, `inline` modifier.
 - [x] Bindings: `let`, `let mut`, declarations without initialization (`let x: bool`).
-- [x] Visibility: `public`.
+- [x] Visibility: `export`; `public` is an error that names it (SEMANTICS S16).
 - [x] Expressions: `if … then { } else { }` as an expression, blocks as expressions.
 - [x] Loops: `while … do { }`, `repeat { } until …`, `for … in … do { }`.
 - [x] `match` with literal and `_` patterns.

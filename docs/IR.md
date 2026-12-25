@@ -39,7 +39,7 @@ Array elements are not SSA values. They live in arrays (§4) and are read and wr
 **Decision I2: IR values keep their source types.** Every IR value has the Mist scalar type it had in the checker: `number`, `bool`, `str`, an enum, `Item`, `Liquid`, `UnitType`, `Block`, `Team`, `Unit` or `Building`. Lowering does not turn `bool` or enums into numbers.
 
 - Passes can rely on what the type says. A `bool` is known to be true or false, and an enum value is known to be one of its variants. A pass doesn't have to recover that from range metadata.
-- `print` still knows what it is printing. Whether `print(true)` shows `true` or `1`, or an enum shows its name or its index, is decided when `print` is lowered (TODO §10), not forced here.
+- `print` still knows what it is printing. Whether `print(true)` shows `true` or `1`, or an enum shows its name or its index, is decided when code is generated (CODEGEN.md §10), not forced here.
 - **Numeric encoding happens at the end.** MLOG has only numbers for these, so code generation, and storage selection where it needs to know what fits in a memory block (DOCS §5.4), encode them as follows:
 
   | Mist type      | MLOG value                    | Fits in a memory block |
@@ -191,7 +191,7 @@ A Mindustry operation with effect `reads` or `writes` (below) has world effects 
 | `reads`  | Reads world state; can't be moved past a write  | `sensor`       |
 | `writes` | Changes world state or a buffer                 | `print`        |
 
-Dead-code elimination may remove `pure` and `reads` operations whose results are unused. Common subexpression elimination may merge `pure` ones. `idiv` is an ordinary `op`. v1 has two Mindustry operations; TODO §10 adds the rest:
+Dead-code elimination may remove `pure` and `reads` operations whose results are unused. Common subexpression elimination may merge `pure` ones. `idiv` is an ordinary `op`. The operations of the game's API are listed in MINDUSTRY.md §2; two others are:
 
 - `print(x)`, effect `writes` (S13).
 - `v = builtin(@x)`, effect `reads`: reads a built-in variable that can change while the program runs, such as `@unit` (changed by `ubind`), `@time` or `@tick`. A source expression `@unit` lowers to one such read, so `let u = @unit;` keeps the unit it read even after a later `ubind`. Only the built-ins listed as constants in §3 are used directly as operands.

@@ -514,7 +514,6 @@ pub struct Function {
     /// `None` when no `-> T` is written: the function returns `()`.
     pub return_type: Option<TypeExpr>,
     pub body: Block,
-    pub public: bool,
     pub inline: bool,
 }
 
@@ -608,14 +607,12 @@ pub struct Struct {
     pub name: Str,
     pub generics: Vec<Generic>,
     pub fields: Vec<StructField>,
-    pub public: bool,
 }
 
 #[derive(Debug)]
 pub struct Enum {
     pub name: Str,
     pub variants: Vec<Variant>,
-    pub public: bool,
 }
 
 /// `Idle`, or `Idle = 1` (GRAMMAR.md D23).
@@ -633,7 +630,6 @@ pub struct Const {
     pub name: Str,
     pub ty: Option<TypeExpr>,
     pub value: Expr,
-    pub public: bool,
 }
 
 /// `link name = block1;`: a block linked to the processor (MINDUSTRY.md W1).
