@@ -605,7 +605,7 @@ impl<'a> Guesses<'a> {
         for x in xs {
             total += self.work_out(*x, l, known, depth)?;
         }
-        (!xs.is_empty()).then(|| total / xs.len() as f64)
+        (!xs.is_empty()).then_some(total / xs.len() as f64)
     }
 
     /// What each path makes of `xs`, where `average` takes the middle.
