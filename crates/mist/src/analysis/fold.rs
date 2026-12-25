@@ -10,6 +10,7 @@
 
 use crate::ir::*;
 use crate::mlog::OpKind;
+use crate::mlog::value::java_round;
 use crate::numbers::{EXACT_INT, Number, is_integer, representable};
 
 /// Numbers closer than this are certainly `equal` in MLOG.
@@ -128,6 +129,7 @@ pub fn fold(kind: OpKind, args: &[Operand]) -> Option<Const> {
         IDiv => folded((x / y).floor()),
         // Confirmed: the float remainder with the dividend's sign.
         Mod => folded(x % y),
+        EMod => folded((x % y + y) % y),
         Pow => folded(x.powf(y)),
         Neg => folded(-x),
         LessThan => Some(Const::Bool(x < y)),
@@ -146,8 +148,10 @@ pub fn fold(kind: OpKind, args: &[Operand]) -> Option<Const> {
         Abs => folded(x.abs()),
         Floor => folded(x.floor()),
         Ceil => folded(x.ceil()),
+        Round => folded(java_round(x) as f64),
+        Sign => folded(if x == 0.0 { 0.0 } else { x.signum() }),
         Sqrt => folded(x.sqrt()),
-        // Trigonometry, `angle`, `len` and `log` are left to run time
+        // Trigonometry, `angle`, `len`, `log` and the like are left to run time
         // (SEMANTICS.md S18): Java computes them in its own way.
         _ => None,
     }
@@ -180,6 +184,15 @@ mod tests {
             (IDiv, &[7.5, 2.0], Some(3.0)),
             (IDiv, &[-7.5, 2.0], Some(-4.0)),
             (Mod, &[-7.0, 3.0], Some(-1.0)),
+            (EMod, &[-7.0, 3.0], Some(2.0)),
+            (EMod, &[7.0, -3.0], Some(-2.0)),
+            (EMod, &[7.0, 0.0], None),
+            // Half up, as Java rounds.
+            (Round, &[2.5], Some(3.0)),
+            (Round, &[-2.5], Some(-2.0)),
+            (Round, &[0.499_999_999_999_999_94], Some(0.0)),
+            (Sign, &[-0.1], Some(-1.0)),
+            (Sign, &[0.0], Some(0.0)),
             (Mod, &[7.0, -3.0], Some(1.0)),
             (Mod, &[7.5, 2.0], Some(1.5)),
             (Mod, &[7.5, -2.0], Some(1.5)),

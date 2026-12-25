@@ -1,10 +1,10 @@
 //! Values known when the program is compiled (SEMANTICS.md S21).
 
 use super::analysis::NUMBER;
-use super::catalog::{CONSTANTS, math_constant, math_operation};
+use super::catalog::{CONSTANTS, PACK_COLOR, math_constant, math_operation};
 use super::types::Type;
 use crate::mlog::{OpKind, Value, evaluate};
-use crate::numbers::{EXACT_INT, Number, is_integer, nearest_literal};
+use crate::numbers::{EXACT_INT, Number, is_integer, nearest_literal, pack_color};
 use crate::source::Span;
 use crate::syntax::ast::{BinaryOp, Expr, ExprKind, UnaryOp};
 use crate::syntax::tokens::Str;
@@ -91,6 +91,24 @@ fn operand(expr: &Expr, named: &impl Fn(&Expr) -> Known) -> Known {
             };
             if &**name == NUMBER {
                 return named(expr);
+            }
+            if &**name == PACK_COLOR {
+                let channels: Vec<Constant> = args
+                    .iter()
+                    .map(|arg| known(arg, named))
+                    .collect::<Result<_, _>>()?;
+                return match channels[..] {
+                    [
+                        Constant::Number(r),
+                        Constant::Number(g),
+                        Constant::Number(b),
+                        Constant::Number(a),
+                    ] => {
+                        let color = pack_color([r, g, b, a].map(Number::to_f64));
+                        Ok(Constant::Number(Number::Float(color)))
+                    }
+                    _ => Err(Unknown::Wrong),
+                };
             }
             let Some(kind) = math_operation(name).filter(|k| k.is_exact()) else {
                 return varies;

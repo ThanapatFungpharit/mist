@@ -325,6 +325,11 @@ impl Flow<'_> {
                     let lent = matches!(param, Some((_, Type::Ref { .. })));
                     self.expr(e, !lent);
                 }
+                // `stop()`: nothing runs after it.
+                let operation = self.analysis.operations.get(&expr.id);
+                if operation.is_some_and(|op| op.returns == Type::Never) {
+                    self.state = None;
+                }
             }
             ExprKind::ArrayRepeat { value, .. } => self.expr(value, false),
             ExprKind::Unary { op, operand } => {

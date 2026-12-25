@@ -17,11 +17,11 @@ use mist::content::Content;
 use mist::intern::Name;
 use mist::mlog::text::{operands, tokens};
 use mist::mlog::{Cmp, OpKind, Value, evaluate};
-use mist::numbers::{assembler_value, packed_color};
+use mist::numbers::{assembler_value, pack_color, unpack_color};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use self::extra::Extra;
-use crate::world::{Processor, block_name, object, team};
+use crate::world::{Processor, block_name, content_id, lookup, object};
 use crate::{Ending, Outcome, World, rand_stand_in};
 
 /// What the game's buffers hold (`LExecutor`), kept to with
@@ -322,6 +322,19 @@ fn unescape(literal: &str) -> String {
 }
 
 const SURROGATES: u32 = 0x10_0000;
+
+/// What `printchar` appends: a character, or a stand-in for content's icon.
+pub(crate) fn printed_char(x: Value) -> Option<String> {
+    match x {
+        Value::Object(name) => name.starts_with('@').then(|| format!("<{}>", &name[1..])),
+        Value::Null => None,
+        _ => {
+            let code = x.number().floor() as i64 as u32 & 0xFFFF;
+            let c = char::from_u32(code).or_else(|| char::from_u32(code + SURROGATES));
+            Some(c.expect("a character").to_string())
+        }
+    }
+}
 
 fn code_of(c: char) -> u32 {
     let code = u32::from(c);
@@ -632,16 +645,7 @@ impl Emulator {
                 }
             }
             Action::Lookup => {
-                let index = v(3);
-                let found = if t[1] == "team" {
-                    team(index)
-                } else {
-                    let names = self.options.content.get(&t[1]);
-                    usize::try_from(index.integer())
-                        .ok()
-                        .and_then(|k| names?.get(k))
-                        .map_or(Value::Null, |name| object(format!("@{name}")))
-                };
+                let found = lookup(&t[1], v(3), &self.options.content);
                 self.set(t[2], found);
             }
             Action::Wait if self.timed => {
@@ -723,14 +727,8 @@ impl Emulator {
         match t[0].as_str() {
             "print" => self.print(v(1)),
             "printchar" => {
-                let x = v(1);
-                if x.object().is_some_and(|x| x.starts_with('@')) {
-                    return Err("the icons of content aren't modelled".to_owned());
-                }
-                if let Value::Number(x) = x {
-                    let code = x.floor() as i64 as u32 & 0xFFFF;
-                    let c = char::from_u32(code).or_else(|| char::from_u32(code + SURROGATES));
-                    self.append(c.expect("a character").to_string());
+                if let Some(c) = printed_char(v(1)) {
+                    self.append(c);
                 }
             }
             "format" => self.format(&v(1).printed()),
@@ -748,18 +746,12 @@ impl Emulator {
                 None => self.act(line)?,
             },
             "packcolor" => {
-                let channel = |n: usize| {
-                    let x = v(n).number().clamp(0.0, 1.0) as f32;
-                    (x * 255.0) as u8
-                };
-                let color = packed_color(channel(2), channel(3), channel(4), channel(5));
+                let color = pack_color([v(2), v(3), v(4), v(5)].map(|x| x.number()));
                 self.set(t[1], Value::Number(color));
             }
             "unpackcolor" => {
-                let bits = v(5).number().to_bits();
-                for (n, shift) in (1..5).zip([24, 16, 8, 0]) {
-                    let channel = (bits >> shift & 255) as f32 / 255.0;
-                    self.set(t[n], Value::Number(f64::from(channel)));
+                for (n, x) in (1..5).zip(unpack_color(v(5).number())) {
+                    self.set(t[n], Value::Number(x));
                 }
             }
             // Only for world processors: any other skips the line.
@@ -784,11 +776,7 @@ impl Emulator {
         if line.tokens[3] != "@id" {
             return None;
         }
-        let name = self.value(line, 2).object()?;
-        let name = Name::new(name.as_str().strip_prefix('@')?);
-        let mut categories = self.options.content.values();
-        let index = categories.find_map(|names| names.iter().position(|n| *n == name))?;
-        Some(Value::Number(index as f64))
+        content_id(self.value(line, 2).object()?, &self.options.content)
     }
 
     // Text.

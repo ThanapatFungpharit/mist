@@ -121,7 +121,7 @@ impl Facts {
         let rest = |d: f64| self.residues.of(x)?.modulo(d as i128).map(Operand::number);
         let by = args.get(1).and_then(|y| Some((*y, self.ranges.at(*y, b)?)));
         match (kind, by) {
-            (OpKind::Floor | OpKind::Ceil, _) if r.integer => Some(x),
+            (OpKind::Floor | OpKind::Ceil | OpKind::Round, _) if r.integer => Some(x),
             (OpKind::Abs, _) if r.lo >= 0.0 => Some(x),
             (OpKind::Mod, Some((_, m))) if r.magnitude() < m.least_magnitude() => Some(x),
             (OpKind::Mod, Some((_, m))) if m.integer && m.lo == m.hi && r.lo >= 0.0 => rest(m.lo),

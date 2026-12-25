@@ -1,6 +1,7 @@
 //! What code generation knows of a program before it emits a line: the same for
 //! every layout it tries.
 
+use crate::mlog::OpKind;
 use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -96,6 +97,20 @@ pub struct Facts<'a> {
     pub needs_build_160: bool,
 }
 
+/// Operations whose instruction build 160 has and builds before it don't.
+const NEW_IN_160: [&str; 10] = [
+    TEAM_OF,
+    "lookup_team",
+    "print_char",
+    "unpack_color",
+    "Unit.deconstruct",
+    "draw_print",
+    "draw_translate",
+    "draw_scale",
+    "draw_rotate",
+    "draw_reset",
+];
+
 impl<'a> Facts<'a> {
     pub fn new(program: &'a Program, storage: &'a StorageInfo) -> Facts<'a> {
         let graph = CallGraph::new(program);
@@ -118,7 +133,11 @@ impl<'a> Facts<'a> {
             || instrs().any(|i| match i {
                 Instr::TableName { layout, .. } => layout.prefix < layout.size,
                 Instr::TextRead { .. } => true,
-                Instr::Mindustry { name, .. } => *name == TEAM_OF,
+                Instr::Mindustry { name, .. } => NEW_IN_160.contains(&name.as_str()),
+                Instr::Op { kind, .. } => {
+                    use OpKind::*;
+                    matches!(kind, EMod | LogN | Round | Sign)
+                }
                 _ => false,
             })
             || functions.values().any(|f| !f.dispatches.is_empty());

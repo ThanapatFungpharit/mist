@@ -39,7 +39,11 @@ Every operation compiles to the MLOG instruction it names, so its cost stays vis
 | `b.set_enabled(on: bool)`                | `control enabled b on`                | `()`       |
 | `b.aim(x: number, y: number, fire: bool)` | `control shoot b x y fire`           | `()`       |
 | `b.aim_unit(t: Unit, fire: bool)`        | `control shootp b t fire`             | `()`       |
-| `b.configure(c: Item)`                   | `control config b c`                  | `()`       |
+| `b.configure(c)`                         | `control config b c`                  | `()`       |
+| `b.set_color(color: number)`             | `control color b color`               | `()`       |
+| `b.config_item()`, `b.config_liquid()`, `b.config_unit()`, `b.config_block()` | `sensor r b @config` | `Item`, `Liquid`, `UnitType`, `Block` |
+| `b.ammo_item()`, `b.ammo_liquid()`       | `sensor r b @currentAmmoType`         | `Item`, `Liquid` |
+| `b.payload_unit()`, `b.payload_block()`  | `sensor r b @payloadType`             | `UnitType`, `Block` |
 | `b.read(i: number)`                      | `read r b i`                          | `number`   |
 | `b.write(i: number, v: number)`          | `write v b i`                         | `()`       |
 | `b.read_var(name: str)`                  | `read r b name`                       | `number`   |
@@ -47,6 +51,10 @@ Every operation compiles to the MLOG instruction it names, so its cost stays vis
 | `b.radar(f1, f2, f3: UnitFilter, pick: Pick)` | `radar f1 f2 f3 sort b order r`  | `Unit`     |
 
 `aim` points the turret at a position and `aim_unit` at a unit; either shoots only while `fire` is true. `set_enabled(false)` turns a building off.
+
+`configure` takes an `Item`, a `Liquid`, a `UnitType`, a `Block` or a `Building`, whichever the building is set to, and `null` clears it: `sorter.configure(@lead)`, `factory.configure(@dagger)`. `set_color` colors an illuminator (§2.3).
+
+What a building is set to, its ammo and what it carries can be one of several kinds of content, and a Mist value has one type. So there is a method for each type, all of them the same `sensor`. The method says what the program expects, and the game doesn't check it: `config_item` of a unit factory gives a kind of unit, which no `Item` is equal to. Nothing set, no ammo or no payload is `null`.
 
 `read` and `write` reach a memory block's numbers by address. `read_var` and `write_var` reach another processor's variables by name: DOCS §5.5 confirmed that a processor's variables can only be reached by name, though only for `@this`; reaching another processor's is confirmed in game too (§5.2). They carry numbers only; a remote processor (W7, §2.4) gives typed access by name to the variables it declares.
 
@@ -58,13 +66,17 @@ Every operation compiles to the MLOG instruction it names, so its cost stays vis
 | `u.move(x, y)`                                 | `ucontrol move x y`                            | `()`    |
 | `u.approach(x, y, radius)`                     | `ucontrol approach x y radius`                 | `()`    |
 | `u.pathfind(x, y)`                             | `ucontrol pathfind x y`                        | `()`    |
+| `u.auto_pathfind()`                            | `ucontrol autoPathfind`                        | `()`    |
 | `u.stop()` / `u.idle()`                        | `ucontrol stop` / `ucontrol idle`              | `()`    |
 | `u.boost(on: bool)`                            | `ucontrol boost on`                            | `()`    |
 | `u.aim(x, y, fire: bool)`                      | `ucontrol target x y fire`                     | `()`    |
 | `u.aim_unit(t: Unit, fire: bool)`              | `ucontrol targetp t fire`                      | `()`    |
 | `u.drop_item(to: Building, amount)`            | `ucontrol itemDrop to amount`                  | `()`    |
 | `u.take_item(from: Building, item: Item, amount)` | `ucontrol itemTake from item amount`        | `()`    |
+| `u.clear_item()`                               | `ucontrol itemDrop @air 0`                     | `()`    |
 | `u.drop_payload()`                             | `ucontrol payDrop`                             | `()`    |
+| `u.enter_payload()`                            | `ucontrol payEnter`                            | `()`    |
+| `u.payload_unit()`, `u.payload_block()`        | `sensor r u @payloadType`                      | `UnitType`, `Block` |
 | `u.take_unit()` / `u.take_building()`          | `ucontrol payTake 1` / `ucontrol payTake 0` | `()` |
 | `u.mine(x, y)`                                 | `ucontrol mine x y`                            | `()`    |
 | `u.set_flag(v: number)`                        | `ucontrol flag v`                              | `()`    |
@@ -74,15 +86,19 @@ Every operation compiles to the MLOG instruction it names, so its cost stays vis
 | `u.locate_building(g: BlockGroup, enemy: bool)`         | `ulocate building g enemy @copper x y found b` | `Spot` |
 | `u.locate_ore(ore: Item)`                      | `ulocate ore core true ore x y found b`        | `Spot`  |
 | `u.locate_damaged()`                           | `ulocate damaged core true @copper x y found b` | `Spot` |
+| `u.locate_spawn()`                             | `ulocate spawn core true @copper x y found b`  | `Spot`  |
 | `u.get_block(x, y)`                            | `set r null`, `ucontrol getBlock x y r b floor` (§5.4) | `Block` |
 | `u.get_building(x, y)`                         | `set r null`, `ucontrol getBlock x y type r floor` (§5.4) | `Building` |
+| `u.get_floor(x, y)`                            | `set r null`, `ucontrol getBlock x y r2 b r` (§5.4) | `Block` |
 | `u.build(x, y, block: Block, rotation)`        | `ucontrol build x y block rotation 0`          | `()`    |
+| `u.build_with(x, y, block: Block, rotation, config)` | `ucontrol build x y block rotation config` | `()`   |
+| `u.deconstruct(x, y)`                          | `ucontrol deconstruct x y`                     | `()`    |
 
-`aim` and `aim_unit` are as for a building (§2.1). `stop` ends moving, mining and building; `idle` only leaves the unit where it is, and it goes on mining or building. `take_unit` picks up a unit on the ground below, `take_building` the building below.
+`aim` and `aim_unit` are as for a building (§2.1). `stop` ends moving, mining and building; `idle` only leaves the unit where it is, and it goes on mining or building. `take_unit` picks up a unit on the ground below, `take_building` the building below, and `enter_payload` goes into the building below. `auto_pathfind` moves the unit towards the enemy's core, as a wave's units go. `clear_item` throws away what the unit carries. `build_with` also sets what is built, to what `configure` takes (§2.1).
 
-`number` parameters are left untyped above. What a search finds is a predeclared struct, `struct Spot { found: bool, x: number, y: number, building: Building }`, with the position in tiles. `found` is false when nothing was found, and the other fields then mean nothing: test it first. `ulocate` searches the whole map and gives the position of what it finds at any distance. It gives `building` at any distance too when it is on the processor's team, as what `locate_damaged` finds always is, but another team's only near the unit (§5.3): it is `null` until then. For `locate_ore`, `building` is what is built on the ore, by the same rule, or `null`. `get_building`, `get_block` and `build` work only near the unit, as in the game.
+`number` parameters are left untyped above. What a search finds is a predeclared struct, `struct Spot { found: bool, x: number, y: number, building: Building }`, with the position in tiles. `found` is false when nothing was found, and the other fields then mean nothing: test it first. `ulocate` searches the whole map and gives the position of what it finds at any distance. It gives `building` at any distance too when it is on the processor's team, as what `locate_damaged` finds always is, but another team's only near the unit (§5.3): it is `null` until then. For `locate_ore`, `building` is what is built on the ore, by the same rule, or `null`. `locate_spawn` finds a ground spawn or an enemy's core. `get_building`, `get_block`, `get_floor`, `build`, `build_with` and `deconstruct` work only near the unit, as in the game. `get_floor` gives the ore there, such as the block `ore-copper`, or else the floor. Those blocks have no constants: the way to tell them is by `sensor(@name)`.
 
-Every unit method except `sensor` binds its unit (§4), which changes `@unit`, so even `within`, `radar` and `locate_building` count as **writing** the world: optimization must neither remove nor reorder them.
+Every unit method except `sensor`, `payload_unit` and `payload_block` acts on the bound unit (§4), so even `within`, `radar` and `locate_building` count as **writing** the world: optimization must neither remove nor reorder them.
 
 ### 2.3 Functions
 
@@ -90,16 +106,40 @@ Every unit method except `sensor` binds its unit (§4), which changes `@unit`, s
 |------------------------------------------|-------------------------------|---------|
 | `get_link(i: number)`                    | `getlink r i`                 | `Building` |
 | `wait(seconds: number)`                  | `wait seconds`                | `()`    |
+| `stop()`                                 | `stop`                        | never   |
+| `print_char(c)`                          | `printchar c`                 | `()`    |
+| `lookup_item(i)`, `lookup_liquid(i)`, `lookup_unit(i)`, `lookup_block(i)`, `lookup_team(i)` | `lookup item r i` and so on | `Item`, `Liquid`, `UnitType`, `Block`, `Team` |
+| `pack_color(r, g, b, a)`                 | `packcolor r r g b a`         | `number` |
+| `unpack_color(color)`                    | `unpackcolor r g b a color`   | `Rgba`  |
 | `draw_clear(r, g, b)`                    | `draw clear r g b`            | `()`    |
 | `draw_color(r, g, b, a)`                 | `draw color r g b a`          | `()`    |
+| `draw_color_packed(color)`               | `draw col color`              | `()`    |
 | `draw_stroke(width)`                     | `draw stroke width`           | `()`    |
 | `draw_line(x, y, x2, y2)`                | `draw line x y x2 y2`         | `()`    |
 | `draw_rect(x, y, w, h)`                  | `draw rect x y w h` (filled)  | `()`    |
 | `draw_rect_outline(x, y, w, h)`          | `draw lineRect x y w h`       | `()`    |
 | `draw_poly(x, y, sides, radius, angle)`  | `draw poly x y sides radius angle` | `()` |
+| `draw_poly_outline(x, y, sides, radius, angle)` | `draw linePoly x y sides radius angle` | `()` |
 | `draw_triangle(x, y, x2, y2, x3, y3)`    | `draw triangle x y x2 y2 x3 y3` | `()`  |
+| `draw_image(x, y, image, size, angle)`   | `draw image x y image size angle` | `()` |
+| `draw_print(x, y, align: TextAlign)`     | `draw print x y @align`       | `()`    |
+| `draw_translate(x, y)`, `draw_scale(x, y)` | `draw translate x y`, `draw scale x y` | `()` |
+| `draw_rotate(angle)`                     | `draw rotate 0 0 angle`       | `()`    |
+| `draw_reset()`                           | `draw reset`                  | `()`    |
 
-Drawing commands go to the processor's one draw buffer, not to a display; `screen.draw_flush()` sends the buffer to a display. So they are functions, not methods of a display. Every parameter is a `number`.
+Drawing commands go to the processor's one draw buffer, not to a display; `screen.draw_flush()` sends the buffer to a display. So they are functions, not methods of a display. Parameters without a type are `number`s.
+
+- **Pictures.** `draw_image` draws the icon of an `Item`, a `Liquid`, a `UnitType` or a `Block`, or what another display, a `Building`, shows.
+- **Text.** `draw_print` draws the text buffer, what `print` added to it since it was last emptied, and empties it. `TextAlign` says which point of the text is at the position: `Center`, `Top`, `Bottom`, `Left`, `Right`, `TopLeft`, `TopRight`, `BottomLeft` or `BottomRight`. Each character takes one of the draw buffer's 256 commands. A server without a screen draws nothing, and leaves the text in the buffer.
+- **Moving the origin.** `draw_translate`, `draw_scale` and `draw_rotate` change how everything drawn after them is placed, each on top of the ones before, until `draw_reset`. They stay in force on the display from one `draw_flush` to the next.
+
+**Colors.** A color can be one number, as `sensor(@color)` gives and `set_color` and `draw_color_packed` take. `pack_color` makes one of its red, green, blue and opacity, each from 0 to 1 (`draw_color` takes 0 to 255), and `unpack_color` takes it apart, into the predeclared `struct Rgba { r: number, g: number, b: number, a: number }`. Of constants, it is a literal such as `%ff0000ff`, which costs nothing, and it can be the value of a `const`. As a number a color is smaller than 10⁻³⁰⁰, so `==` holds for any two colors: compare what `unpack_color` gives.
+
+**Characters.** `print_char` prints the character with a code, `print_char(65)` an `A`, or the icon of an `Item`, a `Liquid`, a `UnitType` or a `Block`.
+
+**Content by index.** `lookup_item(i)` is the item with index `i`, from 0 to `@itemCount - 1`, and `null` outside that, so a loop can go over all of them; `sensor(@id)` gives the index (§3). `i` is truncated. Teams go from 0 to 255.
+
+**`stop()`** ends the program for good: unlike the end of the program, after which it starts over. Its type is that of `return` (SEMANTICS §3.3), so nothing after it runs and it fits where a value is due.
 
 ### 2.4 Processor communication
 
@@ -142,13 +182,15 @@ if not worker.busy then {
 
 ## 3. Sensing
 
-**Decision W3: `sensor` takes a constant, and its type depends on it.** The argument of `sensor` is an item or liquid constant (the amount held, a `number`) or a **property** constant, whose type is fixed:
+**Decision W3: what `sensor` takes sets its type.** The argument of `sensor` is a **property** constant, whose type is fixed, or any `Item`, `Liquid`, `UnitType` or `Block`, constant or not, which gives the amount held, a `number`: `core.sensor(kind)`. Of a `null`, it gives `null`.
 
 | Property                                                     | Type        |
 |--------------------------------------------------------------|-------------|
-| `@totalItems`, `@totalLiquids`, `@totalPower`, `@itemCapacity`, `@liquidCapacity`, `@powerCapacity`, `@powerNetStored`, `@powerNetCapacity`, `@powerNetIn`, `@powerNetOut`, `@ammo`, `@ammoCapacity`, `@health`, `@maxHealth`, `@heat`, `@efficiency`, `@progress`, `@timescale`, `@rotation`, `@x`, `@y`, `@shootX`, `@shootY`, `@size`, `@range`, `@mineX`, `@mineY`, `@flag`, `@speed`, `@payloadCount` | `number` |
-| `@dead`, `@shooting`, `@boosting`, `@mining`, `@enabled`, `@controlled` | `bool` |
+| `@totalItems`, `@totalLiquids`, `@totalPower`, `@itemCapacity`, `@liquidCapacity`, `@powerCapacity`, `@powerNetStored`, `@powerNetCapacity`, `@powerNetIn`, `@powerNetOut`, `@ammo`, `@ammoCapacity`, `@health`, `@maxHealth`, `@heat`, `@efficiency`, `@progress`, `@timescale`, `@rotation`, `@x`, `@y`, `@shootX`, `@shootY`, `@size`, `@range`, `@mineX`, `@mineY`, `@flag`, `@speed`, `@payloadCount`, `@totalPayload`, `@payloadCapacity`, `@shield`, `@armor`, `@velocityX`, `@velocityY`, `@buildX`, `@buildY`, `@memoryCapacity`, `@displayWidth`, `@displayHeight`, `@bufferSize`, `@operations`, `@maxUnits`, `@color`, `@selectedRotation`, `@pingX`, `@pingY` | `number` |
+| `@dead`, `@shooting`, `@boosting`, `@mining`, `@enabled`, `@controlled`, `@flying`, `@solid` | `bool` |
 | `@firstItem`                                                 | `Item`      |
+| `@selectedBlock`                                             | `Block`     |
+| `@controller`, `@building`, `@breaking`                      | `Building`  |
 | `@team`                                                      | `Team`      |
 | `@name`                                                      | `str`: the player controlling a unit, otherwise `null` |
 | `@type`                                                      | `Block` for a building, `UnitType` for a unit |
@@ -159,7 +201,19 @@ A `bool` property reads MLOG's 1 or 0, which is how `bool` is encoded (IR.md I2)
 
 **`@name` is nearly always `null`.** The game gives a name only for a unit a player controls. A building's kind is its `@type`.
 
-**Decision W4: built-in enums for radar and locate.** `UnitFilter` (`Any`, `Enemy`, `Ally`, `Player`, `Attacker`, `Flying`, `Boss`, `Ground`), `Pick` and `BlockGroup` (`Core`, `Storage`, `Generator`, `Turret`, `Factory`, `Repair`, `Battery`, `Reactor`) are predeclared enums. Their arguments must be constant variants, which code generation writes as MLOG's keywords (`enemy`, `core`).
+**`@controller`** is the processor that controls a unit. The game gives the unit itself when no processor does, and `null` for a dead unit, so test it with `== @this`.
+
+**Decision W9: content has properties too.** `@router.sensor(@size)`, or `kind.sensor(@health)` for a `UnitType` in a variable, reads what every such thing has. It never changes, so the optimizer may merge or move the `sensor`. Each type has properties of its own, and any other is an error:
+
+| Type | Properties |
+|------|------------|
+| `Item`, `Liquid`, `Team` | `@id`, `@name`, `@color` |
+| `UnitType` | `@id`, `@name`, `@size`, `@health`, `@maxHealth`, `@armor`, `@itemCapacity`, `@payloadCapacity`, `@range`, `@speed`, `@flying` |
+| `Block` | `@id`, `@name`, `@color`, `@size`, `@health`, `@maxHealth`, `@armor`, `@itemCapacity`, `@liquidCapacity`, `@powerCapacity`, `@solid` |
+
+Their types are those of the table above. `@id` is the index that `lookup_item` and the like take (§2.3); only content has one. `@name` is the name after the `@`, such as `copper`. A `Block` also takes an `Item`: how many of it the block costs to build, `@router.sensor(@copper)`.
+
+**Decision W4: built-in enums for radar and locate.** `UnitFilter` (`Any`, `Enemy`, `Ally`, `Player`, `Attacker`, `Flying`, `Boss`, `Ground`), `Pick` and `BlockGroup` (`Core`, `Storage`, `Generator`, `Turret`, `Factory`, `Repair`, `Battery`, `Reactor`) are predeclared enums, as is `TextAlign` (§2.3). Their arguments must be constant variants, which code generation writes as MLOG's keywords (`enemy`, `core`).
 
 A radar finds the units that pass all three filters and gives the one `pick` names. `Pick` is MLOG's sort and order in one, because the order alone misleads: the game sorts by the *negated* distance, so order 1 gives the nearest unit, but the one with the most health.
 
@@ -189,7 +243,7 @@ u.move(tx, ty);               // error: 'u' is out of scope
 - The target is a `UnitType`, which binds the next unit of that type, or a `Unit` value, such as one from `radar`, which binds that unit (§5.2).
 - `ubind` is MLOG's `ubind`, then one `jump` to the `else` (or past the block) when `@unit` is `null`. The body runs only with a unit bound.
 - `release` adds `ucontrol unbind` where the body ends, and before every `return`, `break` or `continue` that leaves the block. Without it the unit stays bound to the processor, as MLOG leaves it, but the name `u` ends with the block.
-- A method that controls a unit (every `Unit` method but `sensor`) is allowed only on the innermost block's `u`. A copy (`let v = u; v.stop();`) is an error: `u` is the only name for the bound unit.
+- A method that controls a unit (every `Unit` method but `sensor`, `payload_unit` and `payload_block`) is allowed only on the innermost block's `u`. A copy (`let v = u; v.stop();`) is an error: `u` is the only name for the bound unit.
 - A function may control a `Unit` parameter, as in `func go_to(u: Unit, x: number, y: number)`. It is then called only inside a block, with that block's `u`, or from another function that passes its own such parameter. A function that controls a parameter cannot have a `ubind` block itself, directly or through a call.
 - Inside a block, nothing may bind another unit: a nested `ubind` block, or a call to a function that has one, directly or through a call, is an error.
 
@@ -200,7 +254,7 @@ Inside its block, `u` is `@unit` in the generated code: no `set u @unit`, and no
 ## 5. In the compiler
 
 - **Types**: `Property` and the three enums are built in. `Unit` and `Building` values can be `null` at run time; the checker doesn't track it, as MLOG doesn't.
-- **IR**: each operation is a `mindustry` instruction named `Building.sensor`, `Unit.move`, `ubind`, …, with the receiver as first operand and the effect from the table: `sensor`, `read`, `read_var`, `get_link` and a building's `radar` read the world; the rest write it (§2.2). A link is `v = mindustry link("message1")`, `pure`. A sensed team id becomes a `Team` with `t = mindustry team(n)`, `pure` (W3). An exposed variable is read with `v = mindustry expose.read("job")` and written with `mindustry expose.write("job", v)` (W6), which read and write the world; a remote processor's with `Building.read_var` and `Building.write_var` on its link, with the type the remote declares (W7).
+- **IR**: each operation is a `mindustry` instruction named `Building.sensor`, `Unit.move`, `ubind`, …, with the receiver as first operand and the effect from the table: `sensor`, the methods written as one, `read`, `read_var`, `get_link` and a building's `radar` read the world; `lookup_item` and the like, `pack_color`, `unpack_color` and the `sensor` of content are `pure`; the rest write it (§2.2). `stop` ends its block, which is then `unreachable`. A link is `v = mindustry link("message1")`, `pure`. A sensed team id becomes a `Team` with `t = mindustry team(n)`, `pure` (W3). An exposed variable is read with `v = mindustry expose.read("job")` and written with `mindustry expose.write("job", v)` (W6), which read and write the world; a remote processor's with `Building.read_var` and `Building.write_var` on its link, with the type the remote declares (W7).
 - **One table** (`semantics::catalog`) lists every operation with its parameters, result and effect, and how to write its MLOG instruction (`codegen::operations`), with the instruction's full operand list. The checker, lowering, the interpreter and code generation all read it, and the emulator reads the MLOG.
 - **Code generation** writes each template with its operands. A value made by `link` is written as the block name and emits nothing, as an element reference does (CODEGEN.md G3). It is never saved on the stack, since it never changes.
 
@@ -209,7 +263,7 @@ Inside its block, `u` is `@unit` in the generated code: no `set u @unit`, and no
 The world isn't simulated. The interpreter and the emulator share one **world model** (`mist_vm::world`), fed MLOG instructions: the emulator gives it the generated lines, and the interpreter builds each operation's instruction from the table with the run-time values as operands. Because both read the same table, a wrong operand order would be wrong in both: tests compare the MLOG of its operations with literal text (`crates/mist/tests/suite/world.rs`).
 
 - Each instruction that changes the world is logged as its text with the values of its operands. A unit instruction is logged with the unit bound at that moment, so the log shows which unit acted, and shows a missing `ubind`.
-- Each instruction that reads the world gives a stand-in made from its operands, so different units stay different: `ubind @poly` binds `<poly>`, a radar gives `<radar turret1>`. A number is `1`, a `bool` property `1`, an item `@copper`, a team its id, `1`, and a name `null`.
+- Each instruction that reads the world gives a stand-in made from its operands, so different units stay different: `ubind @poly` binds `<poly>`, a radar gives `<radar turret1>`. A number is `1`, a `bool` property `1`, an item `@copper`, a team its id, `1`, and a name `null`. Content has its real `@id` and `@name`, and its other properties are `1`; `@config` and `@currentAmmoType` are `@copper` and `@payloadType` is `@dagger`, whatever type the method expects.
 - `read` and `write` on a memory block use the same memory as arrays do.
 
 The tests compare the logs as well as what was printed. Since the two share this model, and their arithmetic, a wrong idea of the game would pass that comparison: `crates/mist-vm/tests/game.rs` holds results recorded from the game's own executor, and `crates/mist/tests/suite/game.rs` the literal output of compiled programs that once went against it.
@@ -240,12 +294,12 @@ The tests compare the logs as well as what was printed. Since the two share this
 
 ### 5.4 As built
 
-- **Front end**: `link` is a keyword. The checker puts the links in a scope outside every function's, as immutable `Building` bindings of kind `link`; flow analysis treats them as always assigned. A method call is a call whose callee is a field access on a `Building` or `Unit`; any other receiver keeps the old error, "only named functions can be called". Declaring a function named like an operation (`wait`) or an enum named `UnitFilter`, `Pick` or `BlockGroup` is an error.
+- **Front end**: `link` is a keyword. The checker puts the links in a scope outside every function's, as immutable `Building` bindings of kind `link`; flow analysis treats them as always assigned. A method call is a call whose callee is a field access on a `Building` or `Unit`; any other receiver keeps the old error, "only named functions can be called". Declaring a function named like an operation (`wait`) or an enum named `UnitFilter`, `Pick`, `BlockGroup` or `TextAlign` is an error.
 - **Unit types**: `@poly`, `@mono` and the other unit types are now `UnitType` constants in `constants.txt`, as are the blocks (`Block`). Both match the v8 table read in game (STORAGE.md §8.1).
-- **Bools**: a `bool` sensor lowers to the instruction into a number, then `op notEqual r r 0`, so a `null` unit or building gives `false`. `within` is different: with no unit bound, MLOG leaves its result unchanged. So it is written `set r 0` then `ucontrol within x y radius r`, and its 0 or 1 is a `bool` as is. Variable naming keeps `r` apart from `x`, `y` and `radius`, which `set r 0` would otherwise overwrite before they are read. `get_block` and `get_building` are the same with `set r null`: the unit can die while its block runs, as during a `wait`, and `r` may hold an earlier value.
+- **Bools**: a `bool` sensor lowers to the instruction into a number, then `op notEqual r r 0`, so a `null` unit or building gives `false`. `within` is different: with no unit bound, MLOG leaves its result unchanged. So it is written `set r 0` then `ucontrol within x y radius r`, and its 0 or 1 is a `bool` as is. Variable naming keeps `r` apart from `x`, `y` and `radius`, which `set r 0` would otherwise overwrite before they are read. `get_block`, `get_building` and `get_floor` are the same with `set r null`: the unit can die while its block runs, as during a `wait`, and `r` may hold an earlier value.
 - **`locate_building`**: `ulocate building <group> <enemy> @copper x y found result`. The ore operand is a placeholder that `building` ignores. The four outputs are `Spot`'s four fields.
 - **Binding (W5)**: the checker enforces the block rules, so a unit method never emits `ubind`: its receiver is the bound unit. A `ubind` block lowers to `u = mindustry ubind(t)`, a branch on `u == null` (`Symbol("null")`, written `null`), the body, and `Unit.unbind(u)` for `release`. Code generation tracks the variable that names the bound unit: a block with one predecessor starts with that predecessor's binding, unless the edge's copies write the variable; any other block starts with none. While a unit is bound, a read of that variable reads `@unit` instead. Once the program is emitted, a `set _vN x` that no line reads is left out, repeatedly: the bind's `set u @unit`, and a unit argument a function only controls. The interpreter asserts that each unit method's receiver is the bound unit. A test removes a `ubind` from generated code and checks that the comparison fails.
-- **Stand-ins** (§5.1): the emulator reads an unassigned name ending in a digit, such as `message1`, as that block, `<message1>`. Generated variables all start with `_`, so the two can't clash. A `sensor` of content reads its `@name`, as before; other properties of content are `null`.
+- **Stand-ins** (§5.1): the emulator reads an unassigned name ending in a digit, such as `message1`, as that block, `<message1>`. Generated variables all start with `_`, so the two can't clash. A `sensor` of content is as in §5.1, and a property that type of content lacks is `null`.
 - **Draw log**: a `draw triangle` whose corners are all `null` or `0` draws nothing, so it isn't logged. That covers the declarations on the first run.
 - **Names**: a value made by `link` gets no `_v` variable (STORAGE.md §7). Code generation writes the block's name wherever it is used, so a recursive call can't overwrite it.
 - **Conflicts (W1)**: storage selection rejects a `--memory` block that the program links, and call planning rejects a linked `--stack` block.
@@ -274,10 +328,11 @@ Unit binding is safe by W5.
 | #  | Topic          | Decision                                                                      |
 |----|----------------|-------------------------------------------------------------------------------|
 | W1 | Links          | `link name = block1;` at the top level, visible in every function, a constant `Building` |
-| W2 | Operations     | Methods on `Building` and `Unit`; functions for `get_link`, `wait` and drawing |
-| W3 | Sensing        | A constant item, liquid or property argument; the property fixes the type; a sensed team's id becomes a `Team` |
-| W4 | Radar, locate  | Built-in enums `UnitFilter`, `Pick`, `BlockGroup`, constant arguments; `Pick` is the sort and the order in one |
+| W2 | Operations     | Methods on `Building` and `Unit`; functions for what acts on neither, such as `get_link`, `wait`, drawing, colors and `lookup_item` |
+| W3 | Sensing        | A property constant, which fixes the type, or any content, whose amount it gives; a sensed team's id becomes a `Team` |
+| W4 | Radar, locate  | Built-in enums `UnitFilter`, `Pick`, `BlockGroup` and `TextAlign`, constant arguments; `Pick` is the sort and the order in one |
 | W5 | Unit binding   | `ubind t as u [release] { } [else { }]`; control only on the block's `u` or a function's unit parameter; no binding inside a block |
 | W6 | Exposed variables | `expose name: T;` at the top level: the processor's variable `name`, visible in every function, read again at each use; a scalar type other than an enum; not borrowed |
 | W7 | Remotes        | `remote name = processor2 { x: T, … }`: a link whose variables `name.x` are read and written by name with `read` and `write` |
 | W8 | Names          | MLOG's word where clear, in `snake_case`, verb first, unabbreviated; an old name is an error that gives the new one |
+| W9 | Content        | `sensor` on an `Item`, `Liquid`, `UnitType`, `Block` or `Team`: its own properties, which never change; of a `Block` also what it costs |

@@ -6,8 +6,9 @@ use super::places::{Access, AccessTo};
 use crate::intern::Name;
 use crate::ir::nodes::*;
 use crate::mlog::OpKind;
+use crate::numbers::{Number, pack_color};
 use crate::semantics::analysis::{COPY, NUMBER};
-use crate::semantics::catalog::{Operation, TEAM_OF, math_operation};
+use crate::semantics::catalog::{Operation, PACK_COLOR, TEAM_OF, Touches, math_operation};
 use crate::semantics::{Resolved, Type};
 use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
 
@@ -151,12 +152,12 @@ impl Lowerer<'_> {
     }
 
     /// The value of an argument for a parameter of type `ty`. A `null` has the
-    /// parameter's type: `Unit` or `Building` (SEMANTICS.md S19).
+    /// parameter's type, such as `Building` (SEMANTICS.md S19).
     fn given(&mut self, arg: &Expr, ty: &Type) -> Vec<Arg> {
         let items = self.expr(arg);
-        match (&items[..], ty) {
-            ([Arg::Scalar(x)], Type::Building) if *x == Operand::null(Scalar::Unit) => {
-                vec![Arg::Scalar(Operand::null(Scalar::Building))]
+        match (&items[..], Scalar::of(ty)) {
+            ([Arg::Scalar(x)], Some(ty)) if *x == Operand::null(Scalar::Unit) => {
+                vec![Arg::Scalar(Operand::null(ty))]
             }
             _ => items,
         }
@@ -256,18 +257,34 @@ impl Lowerer<'_> {
                 ExprKind::Variant {
                     enumeration,
                     variant,
-                } if matches!(ty, Type::Enum(_)) => {
+                } if matches!(ty[..], [Type::Enum(_)]) => {
                     variant_const(self.analysis, enumeration, variant).into()
                 }
                 _ => self.scalar(arg),
             });
         }
-        let effect = if op.writes {
-            Effect::Writes
-        } else {
-            Effect::Reads
+        if op.name == PACK_COLOR
+            && let [
+                Operand::Const(Const::Number(r)),
+                Operand::Const(Const::Number(g)),
+                Operand::Const(Const::Number(b)),
+                Operand::Const(Const::Number(a)),
+            ] = operands[..]
+        {
+            let color = pack_color([r, g, b, a].map(Number::to_f64));
+            return vec![Arg::Scalar(Const::Number(Number::Float(color)).into())];
+        }
+        let effect = match op.touches {
+            Touches::Nothing => Effect::Pure,
+            Touches::Reads => Effect::Reads,
+            Touches::Writes => Effect::Writes,
         };
         let returns = self.type_of(expr.id);
+        if op.returns == Type::Never {
+            self.mindustry(vec![], op.name, operands, effect);
+            self.b.terminate(Terminator::Unreachable);
+            return Vec::new();
+        }
         if *returns == Type::Unit {
             self.mindustry(vec![], op.name, operands, effect);
             return Vec::new();
@@ -285,7 +302,7 @@ impl Lowerer<'_> {
         // `!= 0` makes it a bool (MINDUSTRY.md W3).
         let normalize = ty == Scalar::Bool && op.method() != "within";
         // `sensor @team` gives the team's id (MINDUSTRY.md W3).
-        let numbered = ty == Scalar::Team;
+        let numbered = ty == Scalar::Team && op.touches == Touches::Reads;
         let result = self.b.value(if normalize || numbered {
             Scalar::Number
         } else {

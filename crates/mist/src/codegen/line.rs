@@ -119,6 +119,7 @@ pub enum Kind {
     PackColor,
     Select,
     Print,
+    PrintChar,
     Format,
     PrintFlush,
     Write,
@@ -148,6 +149,7 @@ impl Kind {
             "packcolor" => Kind::PackColor,
             "select" => Kind::Select,
             "print" => Kind::Print,
+            "printchar" => Kind::PrintChar,
             "format" => Kind::Format,
             "printflush" => Kind::PrintFlush,
             "write" => Kind::Write,
@@ -290,6 +292,11 @@ impl Line {
         line.ends = line.jumps_anywhere || matches!(kind, Kind::End | Kind::Stop);
         line.code = Code::Plain(tokens);
         line
+    }
+
+    /// Whether it draws the text buffer, and so empties it.
+    pub fn is_draw_print(&self) -> bool {
+        matches!(&self.code, Code::Plain(tokens) if self.kind == Kind::Draw && tokens[1] == "print")
     }
 
     pub fn set(dest: Name, value: Name) -> Line {
@@ -525,7 +532,7 @@ pub fn is_shared(token: &str) -> bool {
 }
 
 pub fn is_constant(token: &str) -> bool {
-    token.starts_with('"') || matches!(token, "null" | "true" | "false") || is_number(token)
+    token.starts_with(['"', '%']) || matches!(token, "null" | "true" | "false") || is_number(token)
 }
 
 #[cfg(test)]

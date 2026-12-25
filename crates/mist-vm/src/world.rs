@@ -10,11 +10,12 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use mist::content::Content;
 use mist::intern::Name;
 use mist::mlog::Value;
 use mist::mlog::text::draw_operands;
 use mist::semantics::Type;
-use mist::semantics::catalog::{TEAMS, property};
+use mist::semantics::catalog::{CONSTANTS, TEAMS, content_properties, property};
 use rustc_hash::FxHashMap;
 
 /// Another processor, whose variables `read` and `write` reach by name.
@@ -86,23 +87,42 @@ fn team_id(name: &str) -> Option<usize> {
     TEAMS.iter().position(|t| name.strip_prefix('@') == Some(t))
 }
 
-/// What the game also senses of an item, liquid, block or unit type. Mist
-/// senses only buildings and units, so these values aren't kept.
-const OF_CONTENT: [&str; 13] = [
-    "@color",
-    "@health",
-    "@maxHealth",
-    "@armor",
-    "@solid",
-    "@size",
-    "@itemCapacity",
-    "@liquidCapacity",
-    "@powerCapacity",
-    "@range",
-    "@flying",
-    "@speed",
-    "@payloadCapacity",
-];
+/// The `lookup` index of content (`getLogicId`), such as `@copper`.
+pub(crate) fn content_id(thing: Name, content: &Content) -> Option<Value> {
+    let name = Name::new(thing.as_str().strip_prefix('@')?);
+    let index = (content.values()).find_map(|names| names.iter().position(|n| *n == name))?;
+    Some(Value::Number(index as f64))
+}
+
+/// `lookup`: the content of a category with an index, or `null`.
+pub(crate) fn lookup(category: &str, index: Value, content: &Content) -> Value {
+    if category == "team" {
+        return team(index);
+    }
+    let names = content.get(&Name::new(category));
+    usize::try_from(index.integer())
+        .ok()
+        .and_then(|k| names?.get(k))
+        .map_or(Value::Null, |name| object(format!("@{name}")))
+}
+
+/// Whether the game senses `property` of the type of `thing`, content. Without
+/// its type, of any.
+fn has_property(thing: Name, property: &str) -> bool {
+    let types = [
+        Type::Item,
+        Type::Liquid,
+        Type::UnitType,
+        Type::Block,
+        Type::Team,
+    ];
+    match CONSTANTS.get(&thing[1..]) {
+        Some(t) => content_properties(t).contains(&property),
+        None => types
+            .iter()
+            .any(|t| content_properties(t).contains(&property)),
+    }
+}
 
 impl World {
     pub fn new(keeps_object: bool) -> World {
@@ -311,13 +331,15 @@ impl World {
             }
             ("sensor", _) => {
                 let property = if t[3].starts_with('@') {
-                    t[3]
+                    Some(t[3])
                 } else {
-                    let held = get(t[3]);
-                    held.object()
-                        .ok_or_else(|| format!("{} can't be sensed", held.show()))?
+                    get(t[3]).object()
                 };
-                out.push((t[1], self.sense(get(t[2]), &property)?));
+                let sensed = match property {
+                    Some(property) => self.sense(get(t[2]), &property)?,
+                    None => Value::Null,
+                };
+                out.push((t[1], sensed));
             }
             ("getlink", _) => {
                 let k = get(t[2]).integer();
@@ -383,18 +405,21 @@ impl World {
                 None if is_content || name.starts_with("<block ") => Value::Number(0.0),
                 None => Value::Null,
             },
+            "@name" if is_content => object(&name[1..]),
             _ if is_content => {
-                if OF_CONTENT.contains(&wanted) {
-                    return Err(format!("{wanted} of content isn't modelled"));
-                }
-                if wanted == "@name" {
-                    object(&name[1..])
+                // What a block costs, or a property: a stand-in.
+                let is_cost = CONSTANTS.get(plain) == Some(&Type::Item)
+                    && CONSTANTS.get(&name[1..]) == Some(&Type::Block);
+                if is_cost || has_property(name, plain) {
+                    one
                 } else {
                     Value::Null
                 }
             }
             "@dead" => Value::Number(0.0), // what exists is alive
             "@type" => self.type_of(name)?,
+            "@config" | "@currentAmmoType" => object("@copper"),
+            "@payloadType" => object("@dagger"),
             _ => match property(plain) {
                 Some(Type::Item) => object("@copper"),
                 // A name: null but for a player's unit (MINDUSTRY.md W3).
@@ -402,6 +427,8 @@ impl World {
                 // A number, a bool, a team's id (BuildingComp.sense), or an
                 // amount of an item or liquid.
                 Some(Type::Number | Type::Bool | Type::Team) | None => one,
+                Some(Type::Building) => object(format!("<{plain}>")),
+                Some(Type::Block) => object("@conveyor"),
                 Some(other) => return Err(format!("no stand-in for a {other}")),
             },
         })

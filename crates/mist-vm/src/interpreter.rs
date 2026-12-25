@@ -9,16 +9,19 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::LazyLock;
 
 use mist::codegen::operations;
+use mist::content::{self, Content, DEFAULT_VERSION};
 use mist::intern::Name;
 use mist::ir::*;
 use mist::mlog::{OpKind, Value, evaluate};
-use mist::numbers::is_integer;
+use mist::numbers::{is_integer, pack_color, unpack_color};
 use mist::semantics::catalog::{EXPOSED_READ, EXPOSED_WRITE, Operation, TEAM_OF, operation};
 use rustc_hash::FxHashMap;
 
-use crate::world::{block_name, object, team};
+use crate::emulator::printed_char;
+use crate::world::{block_name, content_id, lookup, object, team};
 use crate::{Ending, Outcome, World, rand_stand_in};
 
 /// The variable each value of each function is kept in.
@@ -365,6 +368,12 @@ impl<'a> Interpreter<'a> {
 
     // Physical storage, after storage selection (STORAGE.md).
 
+    fn content(&self) -> &'a Content {
+        static DEFAULT: LazyLock<Content> =
+            LazyLock::new(|| content::load(DEFAULT_VERSION).expect("a table").categories);
+        self.storage.map_or(&DEFAULT, |s| &s.content)
+    }
+
     fn info(&self) -> &'a StorageInfo {
         self.storage.expect("storage was selected")
     }
@@ -644,7 +653,7 @@ impl<'a> Interpreter<'a> {
             }
             Instr::Mindustry {
                 dests, name, args, ..
-            } => self.mindustry(dests, *name, args),
+            } => self.mindustry(dests, *name, args)?,
         }
         Ok(())
     }
@@ -734,29 +743,52 @@ impl<'a> Interpreter<'a> {
 
     // The world (MINDUSTRY.md §5.1).
 
-    fn mindustry(&mut self, dests: &[ValueId], name: Name, args: &[Operand]) {
+    fn mindustry(&mut self, dests: &[ValueId], name: Name, args: &[Operand]) -> Result<(), Halt> {
         let f = self.f();
         let result = match (name.as_str(), args) {
             ("print", [x]) => {
                 let text = self.print_text(*x);
                 self.printed.push(text);
-                return;
+                return Ok(());
             }
             (EXPOSED_WRITE, [Operand::Const(Const::Str(var)), x]) => {
                 // MLOG holds a bool as 1 or 0 (IR.md I2).
                 let value = as_mlog(self.get(*x));
                 self.exposed.insert(*var, value);
-                return;
+                return Ok(());
             }
             (EXPOSED_READ, [Operand::Const(Const::Str(var))]) => {
                 self.exposed.get(var).copied().unwrap_or_default()
             }
             ("lookup", [category, index]) => {
                 let category = self.get(*category).object().expect("a category");
-                let found = usize::try_from(self.index(*index))
-                    .ok()
-                    .and_then(|k| self.info().content.get(&category)?.get(k));
-                found.map_or(Value::Null, |name| object(format!("@{name}")))
+                lookup(&category, self.get(*index), self.content())
+            }
+            (name, [index]) if name.starts_with("lookup_") => {
+                lookup(&name["lookup_".len()..], self.get(*index), self.content())
+            }
+            ("print_char", [x]) => {
+                self.printed.extend(printed_char(self.get(*x)));
+                return Ok(());
+            }
+            ("stop", []) => return Err(Halt::Stop { overflow: false }),
+            ("pack_color", [r, g, b, a]) => {
+                let channels = [r, g, b, a].map(|x| self.get(*x).number());
+                Value::Number(pack_color(channels))
+            }
+            ("unpack_color", [color]) => {
+                let channels = unpack_color(self.get(*color).number());
+                for (d, x) in dests.iter().zip(channels) {
+                    self.set(*d, Value::Number(x));
+                }
+                return Ok(());
+            }
+            ("Content.sensor", [thing, Operand::Symbol(property, _)])
+                if *property == "id"
+                    && let Some(name) = self.get(*thing).object()
+                    && let Some(id) = content_id(name, self.content()) =>
+            {
+                id
             }
             (TEAM_OF, [x]) => match self.get(*x) {
                 Value::Null => Value::Null,
@@ -781,10 +813,12 @@ impl<'a> Interpreter<'a> {
             ("link", [Operand::Const(Const::Str(block))]) => object(format!("<{block}>")),
             _ => {
                 let op = operation(&name).unwrap_or_else(|| panic!("no operation {name}"));
-                return self.operation(op, dests, args);
+                self.operation(op, dests, args);
+                return Ok(());
             }
         };
         self.set(dests[0], result);
+        Ok(())
     }
 
     fn print_text(&self, x: Operand) -> String {

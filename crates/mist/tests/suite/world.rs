@@ -153,6 +153,39 @@ const WORLD: &[&str] = &[
     other.write_var("speed", total);
     print(other.read_var("speed"));
     "#,
+    // Everything content and buildings are set to, hold and are made of.
+    r#"
+    link sorter = sorter1;
+    link display = display1;
+    sorter.configure(@lead);
+    sorter.configure(null);
+    sorter.set_color(pack_color(rand(1), 0, 1, 1));
+    let mut kind: Item;
+    print(kind == null, sorter.sensor(kind));
+    kind = lookup_item(3);
+    print(sorter.sensor(kind), kind.sensor(@id), kind.sensor(@name), sorter.config_item() == kind);
+    let id = rand(9);
+    print(lookup_liquid(id), lookup_block(id), lookup_unit(id), lookup_team(id), lookup_item(99));
+    print(@mono.sensor(@flying), @router.sensor(@copper), @router.sensor(@id), @crux.sensor(@id));
+    let c = unpack_color(pack_color(rand(1), rand(2), rand(0), 1));
+    print(c.r, c.g, c.b, c.a);
+    for i in 0..3 do { print("a", i, "b"); print_char(65 + i); draw_print(i, 0, TextAlign::Left); }
+    print_char(@copper);
+    draw_translate(1, 2); draw_rotate(45); draw_image(0, 0, display, 8, 0); draw_reset();
+    display.draw_flush();
+    "#,
+    // Units: building, payloads and what they do.
+    "
+    ubind @mega as u {
+        if u.sensor(@building) == null then { u.build_with(1, 2, @sorter, 0, @lead); }
+        u.deconstruct(3, 4);
+        u.clear_item();
+        if u.payload_unit() == @dagger then { u.enter_payload(); } else { u.auto_pathfind(); }
+        print(u.get_floor(1, 2), u.sensor(@controller), u.sensor(@velocityX), u.locate_spawn().x);
+    }
+    if rand(3) > 1 then { stop(); }
+    print(1);
+    ",
     // Buildings: control.
     "
     link door = door1;
@@ -312,6 +345,146 @@ fn a_unit_parameter_costs_no_line() {
     assert_eq!(generate(&program, DRAFT).sizes[&Name::default()], 13);
 }
 
+/// The MLOG of an operation, as the game reads it: the interpreter and the
+/// emulator share the table it comes from.
+#[test]
+fn operations_are_the_instructions_they_name() {
+    let unit = |body: &str| format!("ubind @mega as u {{ {body} }}");
+    let link = |body: &str| format!("link b = sorter1; {body}");
+    let cases = [
+        (
+            link("b.configure(@water);"),
+            "control config sorter1 @water",
+        ),
+        (link("b.configure(null);"), "control config sorter1 null"),
+        (link("b.set_color(7);"), "control color sorter1 7"),
+        (
+            link("print(b.config_block());"),
+            "sensor _v# sorter1 @config",
+        ),
+        (
+            link("print(b.ammo_item());"),
+            "sensor _v# sorter1 @currentAmmoType",
+        ),
+        (
+            link("print(b.payload_unit());"),
+            "sensor _v# sorter1 @payloadType",
+        ),
+        (
+            link("print(b.sensor(lookup_item(@tick)));"),
+            "sensor _v# sorter1 _v#",
+        ),
+        (
+            "print(@router.sensor(@copper));".to_owned(),
+            "sensor _v# @router @copper",
+        ),
+        (
+            "print(@mono.sensor(@speed));".to_owned(),
+            "sensor _v# @mono @speed",
+        ),
+        (unit("u.auto_pathfind();"), "ucontrol autoPathfind"),
+        (unit("u.clear_item();"), "ucontrol itemDrop @air 0"),
+        (unit("u.enter_payload();"), "ucontrol payEnter"),
+        (unit("u.deconstruct(1, 2);"), "ucontrol deconstruct 1 2"),
+        (
+            unit("u.build_with(1, 2, @sorter, 0, @lead);"),
+            "ucontrol build 1 2 @sorter 0 @lead",
+        ),
+        (
+            unit("print(u.get_floor(1, 2));"),
+            "ucontrol getBlock 1 2 _v# _v# _v#",
+        ),
+        (
+            unit("print(u.locate_spawn().x);"),
+            "ulocate spawn core true @copper _v# _v# _v# _v#",
+        ),
+        ("draw_color_packed(7);".to_owned(), "draw col 7"),
+        (
+            "draw_image(1, 2, @copper, 8, 90);".to_owned(),
+            "draw image 1 2 @copper 8 90",
+        ),
+        (
+            "draw_poly_outline(1, 2, 6, 8, 90);".to_owned(),
+            "draw linePoly 1 2 6 8 90",
+        ),
+        (
+            "draw_print(1, 2, TextAlign::TopLeft);".to_owned(),
+            "draw print 1 2 @topLeft",
+        ),
+        ("draw_translate(1, 2);".to_owned(), "draw translate 1 2"),
+        ("draw_scale(1, 2);".to_owned(), "draw scale 1 2"),
+        // The game takes the angle from the third operand.
+        ("draw_rotate(45);".to_owned(), "draw rotate 0 0 45"),
+        ("draw_reset();".to_owned(), "draw reset"),
+        ("print_char(@copper);".to_owned(), "printchar @copper"),
+        (
+            "print(lookup_team(@tick));".to_owned(),
+            "lookup team _v# @tick",
+        ),
+        (
+            "print(pack_color(@tick, 0, 1, 1));".to_owned(),
+            "packcolor _v# @tick 0 1 1",
+        ),
+        (
+            "let c = unpack_color(@tick); print(c.r, c.g, c.b, c.a);".to_owned(),
+            "unpackcolor _v# _v# _v# _v# _v#",
+        ),
+        (
+            "print(mod_floor(@tick, 4));".to_owned(),
+            "op emod _v# @tick 4",
+        ),
+        (
+            "print(angle_diff(@tick, 4));".to_owned(),
+            "op angleDiff _v# @tick 4",
+        ),
+        (
+            "print(log_base(@tick, 4));".to_owned(),
+            "op logn _v# @tick 4",
+        ),
+        ("print(noise(@tick, 4));".to_owned(), "op noise _v# @tick 4"),
+        ("print(sign(@tick - 5));".to_owned(), "op sign _v# _v#"),
+    ];
+    for (source, line) in cases {
+        let text = text(&source);
+        assert!(some_like(&text, line), "no '{line}' in\n{text}");
+    }
+}
+
+/// A constant color is a literal, which costs no instruction.
+#[test]
+fn a_constant_color_is_a_literal() {
+    let source = "const RED = pack_color(1, 0, 0, 1); draw_color_packed(RED); \
+         draw_color_packed(pack_color(0, 0.5, 2, 0));";
+    assert_eq!(
+        text(source).lines().collect::<Vec<_>>(),
+        ["draw col %ff0000ff", "draw col %007fff00"]
+    );
+}
+
+/// `draw print` empties the text buffer, so what is printed before it doesn't
+/// count towards what is printed after.
+#[test]
+fn drawn_text_is_gone() {
+    let print = format!("print(\"{}\");", "x".repeat(300));
+    let warnings = |source: &str| {
+        mist::compile(source, &mist::Options::default())
+            .unwrap()
+            .warnings
+    };
+    let drawn = format!("{print} draw_print(1, 1, TextAlign::Left); {print}");
+    assert_eq!(warnings(&drawn), [""; 0]);
+    assert_eq!(warnings(&format!("{print} {print}")).len(), 1);
+}
+
+#[test]
+fn stop_ends_the_program_for_good() {
+    let source = "func f(x: number) -> number { if x > 2 then { print(\"no\"); stop() } x * 2 } \
+         let n = @tick; print(f(n)); print(f(n + 2)); print(\"never\");";
+    let ran = ran_right(&plain(source));
+    assert_eq!(ran.outcome.printed.concat(), "2no");
+    assert_eq!(ran.outcome.ending, mist_vm::Ending::Stop);
+}
+
 // Links.
 
 #[test]
@@ -383,7 +556,10 @@ fn wrong_uses_of_the_world_are_reported() {
         ("link a = message1; link b = message1;", "already linked"),
         ("link a = message1; a = get_link(0);", "immutable"),
         ("let x = @health;", "property"),
-        ("link c = core1; c.sensor(5);", "property constant"),
+        (
+            "link c = core1; c.sensor(5);",
+            "'sensor' takes a property, such as @health, or content, such as @copper, not a number",
+        ),
         ("link c = core1; c.fly();", "no method 'fly'"),
         ("link c = core1; c.read();", "takes 1 argument"),
         ("enum Pick { A }", "built-in enum"),
@@ -461,11 +637,11 @@ fn an_old_name_gives_the_new_one() {
         ),
         (
             "@unit.target(1, 2, true);",
-            "an Unit has no method 'target'; it is now 'aim'",
+            "a Unit has no method 'target'; it is now 'aim'",
         ),
         (
             "@unit.pay_take(true);",
-            "an Unit has no method 'pay_take'; it is now 'take_unit' or 'take_building'",
+            "a Unit has no method 'pay_take'; it is now 'take_unit' or 'take_building'",
         ),
         (
             "let a = [1, 2]; print(len(a));",

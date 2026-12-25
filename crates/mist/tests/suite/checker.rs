@@ -920,13 +920,15 @@ fn an_iterated_array_may_only_be_read() {
     });
 }
 
-// `null` (S16).
+// `null` (S19).
 
 const NULL: &[&str] = &[
     "let mut a: Unit; let mut b: Building; a = null; b = null;",
     "let mut a: Unit; if a == null then { a = @unit; } print(a != null);",
     "let mut a: Unit; print(a);",        // starts as null
     "let a: Unit; a = @unit; print(a);", // still deferred init
+    "let mut a: Item; print(a == null, a == @copper); a = lookup_item(1); a = null;",
+    "func f(t: Team, b: Block) { print(t == null, b == null); } f(null, null);",
 ];
 
 const NOT_NULL: &[(&str, &str)] = &[
@@ -935,10 +937,11 @@ const NOT_NULL: &[(&str, &str)] = &[
     ("print(null == null);", "cannot be compared"),
     ("let mut n: number; print(n);", "before it is assigned"),
     ("let a: Unit = null; print(a == 0);", "cannot compare"),
+    ("let mut s: str = null;", "expected a str, found a null"),
 ];
 
 #[test]
-fn null_is_for_units_and_buildings() {
+fn null_is_for_what_can_be_absent() {
     assert_each(NULL, |source| errors(source).is_empty());
     assert_errors(NOT_NULL);
 }
@@ -966,4 +969,64 @@ fn links_that_clash_are_reported_once() {
         errors("link a = processor1; remote b = processor1 { x: number };"),
         ["block 'processor1' is already linked"]
     );
+}
+
+/// Operations that take one of several types, and what content has (W2, W9).
+#[test]
+fn what_operations_take() {
+    let link = "link b = sorter1; ";
+    let valid = [
+        "b.configure(@copper); b.configure(b); b.configure(null); b.configure(@poly);",
+        "let i: Item = @copper; print(b.sensor(i) + b.sensor(@water) + b.sensor(@poly));",
+        "print_char(65); print_char(@copper); draw_image(0, 0, b, 1, 0);",
+        "print(@copper.sensor(@name), @crux.sensor(@color), @router.sensor(@copper));",
+        "func f() -> number { stop() } print(f());",
+        "let x: number; if @tick > 1 then { x = 1; } else { stop(); } print(x);",
+        "const X = round(2.5) + sign(-3) + mod_floor(-1, 4); let a = [0; X]; print(a[4]);",
+    ];
+    for source in valid {
+        assert_eq!(errors(&format!("{link}{source}")), [""; 0], "{source}");
+    }
+    let cases = [
+        (
+            "b.configure(5);",
+            "expected an Item, a Liquid, a UnitType, a Block or a Building, found a number",
+        ),
+        (
+            "print_char(null);  print_char(\"a\");",
+            "expected a number, an Item, a Liquid, a UnitType or a Block, found a str",
+        ),
+        (
+            "print(@copper.sensor(@health));",
+            "an Item has no property '@health'",
+        ),
+        (
+            "print(@poly.sensor(@type));",
+            "a UnitType has no property '@type'",
+        ),
+        (
+            "print(b.sensor(@id));",
+            "only content, such as @copper, has '@id'",
+        ),
+        (
+            "print(@router.sensor(@water));",
+            "'sensor' takes a property, such as @size, or an item, not a Liquid",
+        ),
+        (
+            "print(@copper.sensor(@lead));",
+            "'sensor' takes a property, such as @id, not an Item",
+        ),
+        (
+            "let a = TextAlign::Left; draw_print(0, 0, a);",
+            "expected a constant TextAlign::… variant",
+        ),
+        ("func stop() { }", "'stop' is a built-in function"),
+    ];
+    for (source, expected) in cases {
+        let found = errors(&format!("{link}{source}"));
+        assert!(
+            found.len() == 1 && found[0].contains(expected),
+            "{source}: {found:?}"
+        );
+    }
 }

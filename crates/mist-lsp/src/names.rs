@@ -27,9 +27,18 @@ pub fn operation(op: &Operation) -> Declaration {
     let sensor = op.method() == "sensor";
     let parameters: Vec<String> = if sensor {
         // The table's parameter type stands for any of these (MINDUSTRY.md W3).
-        vec!["what: Item | Liquid | Property".to_owned()]
+        let what = match op.name {
+            "Content.sensor" => "what: Property | Item",
+            _ => "what: Property | Item | Liquid | UnitType | Block",
+        };
+        vec![what.to_owned()]
     } else {
-        op.params.iter().map(|(n, t)| format!("{n}: {t}")).collect()
+        let types = |types: &[Type]| {
+            let names: Vec<String> = types.iter().map(Type::to_string).collect();
+            names.join(" | ")
+        };
+        let params = op.params.iter();
+        params.map(|(n, t)| format!("{n}: {}", types(t))).collect()
     };
     // `sensor`'s type depends on its argument (MINDUSTRY.md W3).
     let returns = if sensor {

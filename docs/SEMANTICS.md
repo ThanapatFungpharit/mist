@@ -51,7 +51,7 @@ const FUEL = @coal;
 ```
 
 - **What it holds.** A `number`, `bool`, `str`, enum variant or content constant. Arrays and structs, `null`, and built-ins that the processor sets, such as `@time` and `@this`, are errors.
-- **How its value is written.** With literals, other constants, every operator but `..`, and the math functions of S18 that are exact: `min`, `max`, `abs`, `floor`, `ceil`, `sqrt` and `div_floor`. It is computed as MLOG would compute it. A result that isn't finite, such as `1 / 0`, is an error, not `null`. One that no MLOG literal gives exactly becomes the nearest that a literal does.
+- **How its value is written.** With literals, other constants, every operator but `..`, and the math functions of S18 that are exact: `min`, `max`, `abs`, `sign`, `floor`, `ceil`, `round`, `sqrt`, `div_floor` and `mod_floor`, and `pack_color` (MINDUSTRY §2.3). It is computed as MLOG would compute it. A result that isn't finite, such as `1 / 0`, is an error, not `null`. One that no MLOG literal gives exactly becomes the nearest that a literal does.
 - **Order doesn't matter**: a constant may use one declared after it. Constants that are defined by each other are an error, reported once.
 - **Its type** is that of its value. A type may be written, `const N: number = 4;`, and must match.
 - **Where it can be used.** Wherever its value can, at no cost: the program holds the value itself. So it is also an array length (`[0; N]`, `Array<number, N>`), a `match` pattern, and a constant index, which is checked while compiling (§3.6). `&N` borrows it like a temporary value; it can't be assigned or borrowed `&mut`.
@@ -236,7 +236,7 @@ DOCS §7.3 passes reference parameters by **copy-in/copy-out**. A `&mut` argumen
 
 **Decision S11: references live only for one call.**
 - `&e` and `&mut e` may appear **only as call arguments**.
-- `&e` takes a place (a variable, field, index, or a dereferenced reference parameter) or a **temporary value**: any other expression, as in `length(&sub(&a, &b))`, `f(&1)` or `f(&Vec2 { x: 0, y: 0 })`. The value is computed where the argument appears, lives for the call, and overlaps no place (§7.2). `&null` fits `&Unit` and `&Building` (S19).
+- `&e` takes a place (a variable, field, index, or a dereferenced reference parameter) or a **temporary value**: any other expression, as in `length(&sub(&a, &b))`, `f(&1)` or `f(&Vec2 { x: 0, y: 0 })`. The value is computed where the argument appears, lives for the call, and overlaps no place (§7.2). `&null` fits `&Unit` and the like (S19).
 - `&mut e` takes only a place. What a function writes to a temporary value would be lost, so `f(&mut 1)` is an error.
 - Reference types may appear **only as parameter types**. They can't be the type of a `let`, a return type, a struct field or an array element, and they can't be nested (`&&T`).
 - A reference parameter may be passed on to another call: `g(p)`, `g(&*p)` and `g(&mut *p)` all re-borrow it for that call. A `&mut T` parameter can be passed where `&T` is expected.
@@ -296,7 +296,7 @@ Rules:
 - The built-in enums, such as `BlockGroup`, name words of an instruction and have no numbers.
 - There is no way back, from a number to a variant: a `match` on the number gives one, and says what to do with the others.
 
-**Decision S18: math functions.** Each is one MLOG `op`, of the same name except `hypot` (`len`, which reads as an array's length) and S13's `div_floor` (`idiv`), and takes and returns `number`s:
+**Decision S18: math functions.** Each is one MLOG `op`, of the same name except `hypot` (`len`, which reads as an array's length), S13's `div_floor` (`idiv`), `mod_floor` (`emod`), `angle_diff` (`angleDiff`) and `log_base` (`logn`), and takes and returns `number`s:
 
 | Function | MLOG |
 |----------|------|
@@ -304,13 +304,18 @@ Rules:
 | `angle(x, y)` | `op angle r x y`: the direction of (x, y), in degrees from 0 to 360 |
 | `hypot(x, y)` | `op len r x y`: the length of the vector (x, y) |
 | `div_floor(a, b)` | `op idiv r a b`: the quotient rounded down, so `div_floor(-7, 2)` is -4 |
+| `mod_floor(a, b)` | `op emod r a b`: what is left of `div_floor(a, b)`, so `mod_floor(-1, 4)` is 3, where `-1 % 4` is -1 |
+| `angle_diff(a, b)` | `op angleDiff r a b`: the angle between two directions, in degrees from 0 to 180 |
+| `noise(x, y)` | `op noise r x y`: simplex noise, from -1 to 1, the same each time for the same point |
+| `round(x)` | `op round r x`: the nearest integer, halves rounded up: `round(2.5)` is 3 and `round(-2.5)` is -2 |
+| `sign(x)` | `op sign r x`: 1, 0 or -1 |
 | `abs(x)`, `floor(x)`, `ceil(x)`, `sqrt(x)` | `op abs r x` and so on |
 | `sin(x)`, `cos(x)`, `tan(x)` | angles in degrees, as in MLOG |
 | `asin(x)`, `acos(x)`, `atan(x)` | results in degrees |
-| `log(x)`, `log10(x)` | natural and base-10 logarithms |
+| `log(x)`, `log10(x)`, `log_base(x, b)` | natural and base-10 logarithms, and to the base `b` (`op logn r x b`) |
 | `rand(x)` | `op rand r x`: a random number from 0 up to, not including, `x`, with a fraction (`floor(rand(6))` is a whole number from 0 to 5); a new one each call, so it is never merged, moved or folded |
 
-A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding computes only `min`, `max`, `abs`, `floor`, `ceil` and `sqrt`, which are exact in Java's doubles. The game computes `angle` and `hypot` in floats, and the rest is left to run time too.
+A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding computes only `min`, `max`, `abs`, `sign`, `floor`, `ceil`, `round`, `sqrt`, `div_floor` and `mod_floor`, which are exact in Java's doubles. The game computes `angle` and `hypot` in floats, and the rest is left to run time too.
 
 ---
 
@@ -341,9 +346,9 @@ error: cannot assign to 'a' or its elements while a 'for' loop iterates over it
   = docs: SEMANTICS.md S17: an iterated array can't change during the loop
 ```
 
-**Decision S19: `null` for `Unit` and `Building`.** A unit or building reference can be absent at run time: a unit that died, `@unit` before any bind, a `radar` miss. So `Unit` and `Building` hold `null`, and no other type does.
-- `null` is a literal. It fits `Unit` and `Building` only: `let a: Unit = null;`, `a = null;`, passing it as an argument. `let x = null;` is an error because it names no type.
-- `==` and `!=` accept `null` against a `Unit` or `Building`, a narrow exception to S5. `null == null` is an error.
+**Decision S19: `null` for units, buildings and content.** A unit or building reference can be absent at run time: a unit that died, `@unit` before any bind, a `radar` miss. So can content: the `@firstItem` of an empty container, the block at a place out of reach. So `Unit`, `Building`, `Item`, `Liquid`, `UnitType`, `Block` and `Team` hold `null`, and no other type does.
+- `null` is a literal. It fits those types only: `let a: Unit = null;`, `a = null;`, passing it as an argument. `let x = null;` is an error because it names no type.
+- `==` and `!=` accept `null` against a value of those types, a narrow exception to S5. `null == null` is an error.
 - `let mut a: Unit;` with no value starts as `null`, and so counts as assigned for S10. An immutable `let a: Unit;` still needs exactly one assignment, and every other type still needs a value before use.
 - The `set a null` costs an instruction only when the optimizer can't prove the variable is assigned before it is read.
 
@@ -385,10 +390,10 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S13 | Built-ins                   | `print`, of one or more values; `copy`; `number`; `div_floor` |
 | S14 | `match`                     | Exhaustive, also by ranges; patterns that match nothing new are errors; arms with a condition count for neither |
 | S15 | Diagnostics                 | All errors, sorted by position, with cascades suppressed; rendered rustc-style |
-| S19 | `null`                      | Literal for `Unit` and `Building` only; `let mut a: Unit;` starts as `null`; `==`/`!=` against `null` allowed |
+| S19 | `null`                      | Literal for `Unit`, `Building` and content only; `let mut a: Unit;` starts as `null`; `==`/`!=` against `null` allowed |
 | S16 | `public`                    | Accepted, no effect until modules exist |
 | S17 | Iterated arrays             | `for x in a` reads `a` in place, without a copy; `x` is a copy, or a reference to an element that moves; changing `a` in the loop is an error |
-| S18 | Math functions              | `min`, `max`, `angle`, `hypot`, `abs`, `floor`, `ceil`, `sqrt`, trigonometry in degrees, `log`, `log10`, `rand` |
+| S18 | Math functions              | `min`, `max`, `angle`, `angle_diff`, `hypot`, `mod_floor`, `abs`, `sign`, `floor`, `ceil`, `round`, `sqrt`, trigonometry in degrees, `log`, `log10`, `log_base`, `noise`, `rand` |
 | S20 | `unsafe` blocks             | Indices written in one aren't tested at run time; a broken promise may do anything; every other rule holds; `--unsafe` covers the whole program |
 | S21 | Constants                   | `const`: scalars known while compiling, seen by every function; usable as array lengths, patterns and constant indices |
 | S22 | Array length                | `a.len`: a number known when the program is compiled |

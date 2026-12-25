@@ -58,6 +58,8 @@ pub fn integral_values(f: &Function) -> Vec<bool> {
                         OpKind::Number
                         | OpKind::Floor
                         | OpKind::Ceil
+                        | OpKind::Round
+                        | OpKind::Sign
                         | OpKind::IDiv
                         | OpKind::BitAnd
                         | OpKind::BitOr
@@ -69,6 +71,7 @@ pub fn integral_values(f: &Function) -> Vec<bool> {
                         | OpKind::Sub
                         | OpKind::Mul
                         | OpKind::Mod
+                        | OpKind::EMod
                         | OpKind::Neg
                         | OpKind::Abs
                         | OpKind::Min

@@ -22,6 +22,15 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - `copy(&p)` copies a struct or an array, which using `p` by value would move (SEMANTICS.md S24). **Breaking:** a program's own function can't be called `copy`.
 - A variant of an enum may say which number stands for it, `Mine = 1`, and `number(e)` gives the number of a variant or a `bool`, at no cost (GRAMMAR.md D23, SEMANTICS.md S25). **Breaking:** a program's own function can't be called `number`.
 - `match` takes ranges (`..0`, `1..5`, `1..=5`, `10..`), alternatives (`1 | 2 =>`, `State::Idle | State::Done =>`) and conditions (`3 if ready =>`). Ranges that cover every number need no `_` (GRAMMAR.md D14, SEMANTICS.md S14).
+- More of the game (MINDUSTRY.md §2, §3). **Breaking:** a program's own function can't have the name of a new one, nor its struct be called `Rgba` or its enum `TextAlign`:
+  - `configure` takes a liquid, a kind of unit, a block, a building or `null`, not only an item. `config_item()`, `ammo_item()`, `payload_unit()` and the like tell what a building is set to, fires and carries, and `set_color` colors an illuminator.
+  - Units can `build_with` a setting, `deconstruct`, `auto_pathfind`, `enter_payload`, `clear_item`, `locate_spawn` and `get_floor`.
+  - `sensor` takes an item in a variable, a kind of unit or a block, and 24 more properties, such as `@shield` and `@controller`. It works on content too: `@router.sensor(@copper)` is what a router costs (W9).
+  - `lookup_item(i)` and the like go over all content by index.
+  - `draw_print`, `draw_image`, `draw_poly_outline`, `draw_translate`, `draw_scale`, `draw_rotate` and `draw_reset`; colors as one number, with `pack_color`, `unpack_color` and `draw_color_packed`; `print_char`.
+  - `stop()` ends the program for good.
+- `round`, `sign`, `mod_floor`, `angle_diff`, `log_base` and `noise` (SEMANTICS.md S18).
+- Items, liquids, kinds of unit, blocks and teams can be `null`, as what the game gives for them can: `chest.sensor(@firstItem) == null` (SEMANTICS.md S19).
 - `mist --docs` says under each error where the docs give the rule it is about, and `mist explain S17` prints that rule. An editor shows the rule as the error's code, with a link (SEMANTICS.md S15, LSP.md L2).
 
 ### Changed

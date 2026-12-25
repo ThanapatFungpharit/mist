@@ -3,8 +3,8 @@
 use indexmap::IndexMap;
 use mist::semantics::analysis::BUILTIN_FUNCTIONS;
 use mist::semantics::catalog::{
-    BUILTIN_ENUMS, BUILTIN_STRUCTS, CONSTANTS, OPERATIONS, PROPERTIES, functions, is_builtin_enum,
-    is_builtin_struct,
+    BUILTIN_ENUMS, BUILTIN_STRUCTS, CONSTANTS, PROPERTIES, functions, is_builtin_enum,
+    is_builtin_struct, methods,
 };
 use mist::semantics::types::BUILTIN_TYPES;
 use mist::semantics::{BindingKind, Type};
@@ -171,9 +171,7 @@ impl Document {
                 return vec![Completion::new("len", field, "number", doc)];
             }
             Receiver::Value(t) => {
-                return OPERATIONS
-                    .iter()
-                    .filter(|op| op.receiver.as_ref() == Some(t))
+                return methods(t)
                     .map(|op| {
                         Completion::new(
                             op.method(),

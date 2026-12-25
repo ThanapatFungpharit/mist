@@ -163,6 +163,15 @@ fn the_interpreter() {
             &["333", "70001", "true"],
             End,
         ),
+        // Math (S18), and `stop`.
+        (
+            "for x in [-2.5, -0.4, 0, 2.5] do { print(round(x), sign(x), mod_floor(x, 2)); } print(mod_floor(-7, 3), mod_floor(7, -3), angle_diff(10, 350), log_base(8, 2), noise(0, 0)); stop(); print(1);",
+            &[
+                "-2", "-1", "1.5", "0", "-1", "1.6", "0", "0", "0", "3", "1", "0.5", "2", "-2",
+                "20", "3", "0",
+            ],
+            Stop,
+        ),
         // `match` (S14): the first arm that fits is taken, and its condition only
         // runs once a pattern matches.
         (
