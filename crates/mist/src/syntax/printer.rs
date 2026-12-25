@@ -232,7 +232,11 @@ fn function(f: &Function) -> String {
     let params: Vec<String> = f
         .params
         .iter()
-        .map(|p| format!("({} {})", p.name, type_text(&p.ty)))
+        .map(|p| {
+            let default = p.default.as_ref().map(|e| format!(" = {}", expr(e)));
+            let ty = type_text(&p.ty);
+            format!("({} {ty}{})", p.name, default.unwrap_or_default())
+        })
         .collect();
     format!(
         "({}{}func {} ({}) {} {})",

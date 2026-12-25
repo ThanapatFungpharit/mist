@@ -473,6 +473,12 @@ fn signatures() {
     assert_eq!(method.label, "Unit.move(x: number, y: number)");
     assert_eq!(method.active, 1);
     assert_eq!(method.doc, descriptions::of(FUNCTIONS, "Unit.move"));
+    // A default is shown, and a call may stop before it (S27).
+    let source = "func f(a: number, b: bool = true, c: str = \"x\") {}\nf(1, |";
+    assert_eq!(
+        signature(source).label,
+        "func f(a: number, b: bool = true, c: str = \"x\")"
+    );
     // Any number of values.
     let print = signature("print(1, 2, 3, |");
     assert_eq!(print.parameters, ["value", "..."]);
@@ -727,6 +733,7 @@ const HINTS: &[&str] = &[
     "let u‹: Unit› = @unit; let s‹: Spot› = u.locate_ore(@copper);",
     "struct P { x: number, y: number }\nenum S { Idle, Run }\nfunc twice(p: &P) -> number { p.x * 2 }\nlet p = P { x: 1, y: 2 };\nlet s = S::Idle;\nprint(twice(&p));\n",
     "func f(a: number, p: &mut number) { *p = a; } let mut p‹: number› = 1; f(‹a:›max(1, 2), &mut p);",
+    "func f(a: number, b: number = 1) {}\nf(‹a:›1);",
     // A type with an error in it isn't shown.
     "let a = nothing;",
     "let a = [nothing, nothing];",

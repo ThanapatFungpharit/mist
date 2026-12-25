@@ -482,6 +482,8 @@ pub struct Param {
     pub span: Span,
     pub name: Str,
     pub ty: TypeExpr,
+    /// `= value`: what a call that leaves it out passes (GRAMMAR.md D25).
+    pub default: Option<Expr>,
 }
 
 #[derive(Debug)]

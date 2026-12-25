@@ -113,6 +113,9 @@ pub const VALID: &[&str] = &[
     "enum E { A, B } impl E { func next(self) -> E { match self { E::A => E::B, E::B => E::A } } func first() -> E { E::A } } let mut e = E::first(); e = e.next().next().next(); func f(e: &E) -> E { e.next() } print(f(&e) == E::A); print(E::A.next() == E::next(E::A));",
     "impl P { func x(&self) -> number { self.x } } struct P { x: number } impl P { func f(&self) -> number { self.x() } } func f() -> number { 2 } print(P { x: 1 }.f() + f());",
     "let self = 1; print(self);",
+    // Defaults (S27).
+    "enum E { A, B } const N = 3; func f(a: number, b: number = N * 2, c: bool = false, s: str = \"x\", e: E = E::B, i: Item = @lead, u: Unit = null) -> number { if c then { a } else { a + b + number(e) } } print(f(1)); print(f(1, 2)); print(f(1, 2, true, \"y\", E::A, @copper, @unit));",
+    "struct P { x: number } impl P { func new(x: number = 1) -> P { P { x } } func add(&mut self, n: number = 1) { self.x += n; } } let mut p = P::new(); p.add(); p.add(2); print(p.x);",
     // A function and a variable may share a name (S1).
     "func f() -> number { 1 } let f = f();",
 ];
@@ -861,6 +864,34 @@ const ERRORS: &[(&str, &str)] = &[
     (
         "struct J { x: number } impl J { func go(&self, u: Unit) { u.move(self.x, 0); } } J { x: 1 }.go(@unit);",
         "'J::go' controls its unit 'u'",
+    ),
+    // Defaults (S27).
+    (
+        "enum E { A, B } const N = 3; func f(a: number, b: number = N * 2, c: bool = false, s: str = \"x\", e: E = E::B, i: Item = @lead, u: Unit = null) -> number { if c then { a } else { a + b + number(e) } } f();",
+        "'f' takes 1 to 7 argument(s), but 0 were given",
+    ),
+    (
+        "func f(a: number = 1, b: number) { }",
+        "parameter 'b' needs a default too",
+    ),
+    (
+        "func f(a: number = true) { }",
+        "expected a number, found a bool",
+    ),
+    ("func f(a: number = null) { }", "expected a number"),
+    (
+        "func f(a: number = @time) { }",
+        "this isn't constant: a default is",
+    ),
+    ("func f(a: number, b: number = a) { }", "unknown name 'a'"),
+    ("func f(a: number = 1 / 0) { }", "no result"),
+    (
+        "func f(a: &number = 1) { }",
+        "a reference parameter can't have a default",
+    ),
+    (
+        "func f(a: number = 1) { } f(2, 3);",
+        "'f' takes 0 to 1 argument(s), but 2 were given",
     ),
 ];
 

@@ -76,7 +76,10 @@ impl<'a> Node<'a> {
                 ItemKind::Impl(i) => out.extend(i.functions.iter().map(Node::Item)),
                 ItemKind::Enum(_) | ItemKind::Link(_) => {}
             },
-            Node::Param(p) => out.push(Node::Type(&p.ty)),
+            Node::Param(p) => {
+                out.push(Node::Type(&p.ty));
+                out.extend(p.default.as_ref().map(Node::Expr));
+            }
             Node::StructField(f) => out.push(Node::Type(&f.ty)),
             Node::Stmt(stmt) => match &stmt.kind {
                 StmtKind::Let(l) => {
