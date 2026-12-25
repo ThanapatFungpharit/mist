@@ -173,6 +173,10 @@ const MOVED_WRONGLY: &[(&str, &str)] = &[
         "'p' is used after it was moved",
     ),
     (
+        "struct P { a: number } func take(p: P) -> bool { true } let p = P { a: 1 }; take(p); take(p);",
+        "move 'copy(&p)' instead",
+    ),
+    (
         "struct P { a: number } struct Q { p: P } func take(p: P) { } let p = P { a: 1 }; take(p); print(p.a);",
         "'p' is used after it was moved",
     ),

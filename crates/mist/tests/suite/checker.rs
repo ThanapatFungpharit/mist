@@ -76,6 +76,8 @@ pub const VALID: &[&str] = &[
     "let n = 3; match n { 0 => print(0), -1 => print(1), _ => print(2) }",
     r#"let s = "a"; match s { "a" => print(1), _ => print(2) }"#,
     "let i = @copper; match i { @copper => print(1), _ => print(2) }",
+    // `copy` leaves what it copies as it is (S24).
+    "struct P { x: number, v: Array<number, 2> } func take(p: P) { } func f(r: &P, m: &mut P) -> P { take(copy(r)); take(copy(m)); let v = copy(&r.v); copy(r) } let mut p = P { x: 1, v: [1, 2] }; take(copy(&p)); let q = copy(&p); let w = copy(&p.v); let n = copy(&p.x) + copy(&(1 + 2)); let g = f(&q, &mut p); print(p.x, q.x, n, w[0]);",
     // Alternatives, ranges and conditions; the ranges cover every number (S14).
     "enum S { A, B, C } let s = S::A; print(match s { S::A | S::C => 1, S::B => 2 }); match s { S::A if 1 < 2 => { } S::A | S::B => { } S::C => { } }",
     "const N = 5; let x = 3; print(match x { ..0 => 1, 0 => 2, 0..N => 3, N..=N | 6.. => 4, 5..6 => 5 });",
@@ -316,7 +318,26 @@ const ERRORS: &[(&str, &str)] = &[
         "func f(a: number) { } f(true);",
         "expected a number, found a bool",
     ),
-    ("print();", "takes 1 argument(s)"),
+    ("print();", "'print' takes at least 1 argument"),
+    ("print(1, [2], 3);", "cannot print an Array<number, 1>"),
+    // copy (S24).
+    (
+        "let a = [1]; copy(a);",
+        "'copy' takes a reference, such as '&x', not an Array<number, 1>",
+    ),
+    (
+        "let mut a = [1]; let b = copy(&mut a);",
+        "'copy' only reads",
+    ),
+    (
+        "let a = [1]; let b = copy(&a, &a);",
+        "takes 1 argument(s), but 2 were given",
+    ),
+    (
+        "let a = [1]; let b: number = copy(&a);",
+        "expected a number, found an Array<number, 1>",
+    ),
+    ("func f(r: &Array<number, 1>) { r = copy(r); }", "'r'"),
     ("print(());", "cannot print '()'"),
     ("struct P { } print(P { });", "cannot print a P"),
     ("print([1]);", "cannot print an Array<number, 1>"),

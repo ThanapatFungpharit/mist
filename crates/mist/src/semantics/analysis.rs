@@ -144,8 +144,12 @@ impl Analysis {
     }
 }
 
-/// Functions every program has. `print` accepts any printable type; its
-/// parameter is checked specially.
+/// The function that copies what a reference refers to (SEMANTICS.md S24).
+pub const COPY: &str = "copy";
+
+/// Functions every program has. `print` takes any number of values of any
+/// printable type, and `copy` a reference to any type, which it returns: the
+/// checker sees to both.
 pub static BUILTIN_FUNCTIONS: LazyLock<IndexMap<&'static str, FunctionSig>> = LazyLock::new(|| {
     let builtin = |name: &'static str, params: &[&str], ty: Type, returns: Type| {
         let sig = FunctionSig {
@@ -156,8 +160,13 @@ pub static BUILTIN_FUNCTIONS: LazyLock<IndexMap<&'static str, FunctionSig>> = La
         };
         (name, sig)
     };
+    let any = Type::Ref {
+        mutable: false,
+        inner: Type::Error.into(),
+    };
     [
         builtin("print", &["value"], Type::Error, Type::Unit),
+        builtin(COPY, &["value"], any.clone(), Type::Error),
         builtin("rand", &["max"], Type::Number, Type::Number),
     ]
     .into_iter()

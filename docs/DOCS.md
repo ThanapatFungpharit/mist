@@ -211,7 +211,7 @@ Mist uses static ownership analysis inspired by Rust, without requiring a runtim
 
 An owned value has a single logical owner.
 
-Moving a value transfers ownership rather than implicitly duplicating it.
+Moving a value transfers ownership rather than implicitly duplicating it. `copy(&value)` duplicates it where the program needs both.
 
 ### 4.2 Immutable borrowing
 

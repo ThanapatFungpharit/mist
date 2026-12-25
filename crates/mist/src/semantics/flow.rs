@@ -161,11 +161,13 @@ impl Flow<'_> {
         let name = &binding.name;
         let message = if state.moved.contains(b) {
             let hint = if state.may.contains(b) || !binding.declared_without_value {
-                " (assign it a new value first)"
+                " (assign it a new value first)".to_owned()
             } else {
-                ""
+                String::new()
             };
-            format!("'{name}' is used after it was moved{hint}")
+            format!(
+                "'{name}' is used after it was moved{hint}; to keep it, move 'copy(&{name})' instead"
+            )
         } else if state.may.contains(b) {
             format!("variable '{name}' may be unassigned here")
         } else {

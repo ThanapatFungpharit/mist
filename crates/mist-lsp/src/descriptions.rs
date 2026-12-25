@@ -129,8 +129,13 @@ pub const MEMBERS: Table = &[
 pub const FUNCTIONS: Table = &[
     (
         "print",
-        "Adds a value to the text buffer. `print_flush` on a message block shows the \
-         text.",
+        "Adds values to the text buffer, one after another. `print_flush` on a message \
+         block shows the text.",
+    ),
+    (
+        "copy",
+        "A copy of what a reference refers to, such as a struct or an array: `copy(&p)` \
+         leaves `p` as it is, where using `p` by value would move it.",
     ),
     (
         "rand",

@@ -21,10 +21,12 @@ pub struct Signature {
 
 impl Signature {
     fn new(declaration: Declaration, active: usize, doc: impl Into<String>) -> Signature {
+        let last = declaration.parameters.len().saturating_sub(1);
+        let is_open = (declaration.parameters.last()).is_some_and(|p| p == names::MORE);
         Signature {
             label: declaration.label,
             parameters: declaration.parameters,
-            active,
+            active: if is_open { active.min(last) } else { active },
             doc: doc.into(),
         }
     }

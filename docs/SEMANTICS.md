@@ -269,6 +269,7 @@ Rules:
 - **Moves in loops.** Moving a binding declared outside a loop, inside the loop body, is an error unless the body assigns it a new value before the next iteration.
 - **No partial moves.** A field or element with a move type can't be moved out: `let q = p.pos;` is an error when `pos` is a struct. Reading copy-type fields and elements is always allowed.
 - **No moves out of references.** `*p`, or a field of `p`, can't be moved out when it has a move type and `p` is a reference parameter.
+- **To keep a value** that would move, pass a copy: `f(copy(&p))` (S24).
 - **Borrowing doesn't move**, and a moved binding can't be borrowed. A temporary value takes what it is made of, so `f(&{ p })` moves `p` into the block's value, unlike `f(&p)`.
 
 ---
@@ -279,10 +280,13 @@ Rules:
 
 | Function                  | Parameters                                   | Returns  |
 |---------------------------|----------------------------------------------|----------|
-| `print(value)`            | Any copy type except `()`                    | `()`     |
+| `print(value, …)`         | One or more, each of any copy type except `()` | `()`     |
+| `copy(&x)`                | A reference to a value of any type (S24)      | That type |
 | `div_floor(a, b)`         | `number`, `number`                           | `number` |
 
-`print` is the only function whose parameter accepts more than one type.
+`print` adds its values to the text buffer in order, with nothing between them: `print(name, ": ", count)`. As with any call, every argument is evaluated before the first is printed.
+
+**Decision S24: `copy(&x)` copies.** It takes a reference to anything and returns what it refers to, so a struct or an array can be kept where using it by value would move it (S12): `store(copy(&p))`. The copy has storage of its own. A parameter that is a reference is passed as it is, `copy(p)`. Copying is written out because it costs an instruction for each number in the value. Only `print` and `copy` take more than one type.
 
 **Decision S18: math functions.** Each is one MLOG `op`, of the same name except `hypot` (`len`, which reads as an array's length) and S13's `div_floor` (`idiv`), and takes and returns `number`s:
 
@@ -370,7 +374,7 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S10 | Definite assignment         | Rust rules; `let x: T;` assigned once on each path; loops counted conservatively |
 | S11 | References                  | `&e` only as call arguments, of a place or a temporary value; `&mut e` of a place only; reference types only as parameter types |
 | S12 | Copy vs move                | Scalars, `str`, enums, content and run-time references copy; structs and arrays move |
-| S13 | Built-ins                   | `print`, `div_floor` |
+| S13 | Built-ins                   | `print`, of one or more values; `copy`; `div_floor` |
 | S14 | `match`                     | Exhaustive, also by ranges; patterns that match nothing new are errors; arms with a condition count for neither |
 | S15 | Diagnostics                 | All errors, sorted by position, with cascades suppressed; rendered rustc-style |
 | S19 | `null`                      | Literal for `Unit` and `Building` only; `let mut a: Unit;` starts as `null`; `==`/`!=` against `null` allowed |
@@ -381,6 +385,7 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S21 | Constants                   | `const`: scalars known while compiling, seen by every function; usable as array lengths, patterns and constant indices |
 | S22 | Array length                | `a.len`: a number known when the program is compiled |
 | S23 | Ranges and steps            | `a..=b` includes `b`; `step` is a constant other than 0, whose sign says which way to count |
+| S24 | Copies                      | `copy(&x)` returns what a reference refers to, a struct or an array too |
 
 Not decisions, because DOCS.md specifies them:
 

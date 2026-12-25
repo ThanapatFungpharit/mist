@@ -5,6 +5,7 @@ use super::places::{Access, AccessTo};
 use crate::intern::Name;
 use crate::ir::nodes::*;
 use crate::mlog::OpKind;
+use crate::semantics::analysis::COPY;
 use crate::semantics::catalog::{Operation, TEAM_OF, math_operation};
 use crate::semantics::{Resolved, Type};
 use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
@@ -160,11 +161,41 @@ impl Lowerer<'_> {
         }
     }
 
+    /// `copy(&x)`: what `x` holds, in storage of its own (SEMANTICS.md S24).
+    fn copied(&mut self, arg: &Expr) -> Vec<Arg> {
+        let lent = match &arg.kind {
+            ExprKind::Unary {
+                op: UnaryOp::Borrow,
+                operand,
+            } => operand,
+            _ => arg,
+        };
+        if !lent.is_place() {
+            // A temporary value is no one else's.
+            return self.expr(lent);
+        }
+        let place = self.place(lent);
+        let accesses = self.resolve(place);
+        let items = accesses.iter().map(|access| match self.read(access) {
+            Arg::Array(a) if matches!(&access.at, AccessTo::Array(_, at) if at.is_empty()) => {
+                Arg::Array(self.snapshot(a))
+            }
+            item => item,
+        });
+        items.collect()
+    }
+
     fn builtin(&mut self, name: &str, args: &[Expr]) -> Vec<Arg> {
+        if name == COPY {
+            return self.copied(&args[0]);
+        }
         let values: Vec<Operand> = args.iter().map(|a| self.scalar(a)).collect();
         let result = match name {
             "print" => {
-                self.mindustry(vec![], "print", values, Effect::Writes);
+                // Once every value is known, as for any other call (S13).
+                for x in values {
+                    self.mindustry(vec![], "print", vec![x], Effect::Writes);
+                }
                 return Vec::new();
             }
             "rand" => {

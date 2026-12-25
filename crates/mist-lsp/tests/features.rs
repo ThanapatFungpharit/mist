@@ -93,7 +93,7 @@ fn hovering_shows_the_declaration() {
         ("p));", "let p: P"),
         ("p.x", "(parameter) p: &P"),
         ("Idle;", "S::Idle"),
-        ("print", "func print(value)"),
+        ("print", "func print(value, ...)"),
     ] {
         assert_eq!(hover(&document, SHAPES, text).0, code);
     }
@@ -374,6 +374,10 @@ fn signatures() {
     assert_eq!(method.label, "Unit.move(x: number, y: number)");
     assert_eq!(method.active, 1);
     assert_eq!(method.doc, descriptions::of(FUNCTIONS, "Unit.move"));
+    // Any number of values.
+    let print = signature("print(1, 2, 3, |");
+    assert_eq!(print.parameters, ["value", "..."]);
+    assert_eq!(print.active, 1);
 }
 
 // Descriptions (L7).
@@ -522,7 +526,7 @@ fn hover_describes_the_built_ins() {
             "Unit.sensor",
         ),
         ("@mapw", "@mapw: number", VARIABLES, "mapw"),
-        ("print", "func print(value)", FUNCTIONS, "print"),
+        ("print", "func print(value, ...)", FUNCTIONS, "print"),
     ] {
         let found = hover(&document, source, text);
         assert_eq!(
