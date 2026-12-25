@@ -162,6 +162,15 @@ A call must pass exactly one argument per parameter, but for those with a defaul
 - A struct literal `S { … }` must give every field exactly once.
 - `E::V` requires `E` to be an enum with a variant `V`.
 
+**Decision S28: tuples.** `(number, bool)` is a struct without a declaration, whose fields are called `0` and `1`. Two tuple types are the same if their parts are. So a tuple moves (S12), is borrowed part by part (§7.2), and can't be compared or printed, and `let (a, b) = t;` moves all of `t` into its parts, those named `_` too. The type of a `null` in a tuple comes from where the tuple goes: a declared type, a parameter or a result.
+
+```mist
+func divided(a: number, b: number) -> (number, number) {
+    (div_floor(a, b), a % b)
+}
+let (quotient, rest) = divided(17, 5);
+```
+
 ### 3.7 Arrays
 
 **Decision S8: arrays are initialized whole, with an explicit value.** Every element must be initialized before the array is used, and the source says how (GRAMMAR D15):
@@ -415,6 +424,7 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S25 | Numbers of variants         | `number(e)`, of an enum or a `bool`; variants count from 0, or from the number one is given |
 | S26 | Methods                     | `impl P`: `p.f()` borrows or moves `p` as `self` says; `P::f()` without `self`; only for the program's own types |
 | S27 | Defaults of parameters      | Constants or `null`; a call may leave out the last arguments |
+| S28 | Tuples                      | A struct whose fields are numbers: moves, borrows and compares as one |
 
 Not decisions, because DOCS.md specifies them:
 

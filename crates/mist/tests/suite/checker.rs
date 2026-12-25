@@ -116,6 +116,10 @@ pub const VALID: &[&str] = &[
     // Defaults (S27).
     "enum E { A, B } const N = 3; func f(a: number, b: number = N * 2, c: bool = false, s: str = \"x\", e: E = E::B, i: Item = @lead, u: Unit = null) -> number { if c then { a } else { a + b + number(e) } } print(f(1)); print(f(1, 2)); print(f(1, 2, true, \"y\", E::A, @copper, @unit));",
     "struct P { x: number } impl P { func new(x: number = 1) -> P { P { x } } func add(&mut self, n: number = 1) { self.x += n; } } let mut p = P::new(); p.add(); p.add(2); print(p.x);",
+    // Tuples (S28).
+    "struct P { x: number } func f(p: P, u: (Unit, number)) -> (P, bool) { (p, u.0 == null) } let t = f(P { x: 1 }, (null, 2)); print(t.0.x, t.1); let (p, mut b) = t; b = !b; print(p.x, b);",
+    "let mut t: ((number, number), Array<number, 2>) = ((1, 2), [3, 4]); t.0.1 = 5; t.1[0] += t.0.0; let (_, a) = t; print(a[0]);",
+    "func g(t: &mut (number, number)) { let (a, b) = copy(t); t.0 = b; t.1 = a; } let mut t = (1, 2); g(&mut t); print(t.0); let ts = [(1, \"a\"), (2, \"b\")]; for t in ts do { print(t.0, t.1); } let u: (Building, Item) = if t.0 > 1 then { (null, null) } else { (@this, @copper) }; print(u.1);",
     // A function and a variable may share a name (S1).
     "func f() -> number { 1 } let f = f();",
 ];
@@ -892,6 +896,46 @@ const ERRORS: &[(&str, &str)] = &[
     (
         "func f(a: number = 1) { } f(2, 3);",
         "'f' takes 0 to 1 argument(s), but 2 were given",
+    ),
+    // Tuples (S28).
+    (
+        "let (a, b) = 1;",
+        "expected a tuple of 2 parts, found a number",
+    ),
+    (
+        "let (a, b) = (1, 2, 3);",
+        "a (number, number, number) has 3 parts, but 2 are named",
+    ),
+    ("let (a, a) = (1, 2);", "'a' names two parts"),
+    (
+        "let (a, b) = (1, 2); a = 3;",
+        "cannot assign to immutable variable 'a'",
+    ),
+    (
+        "let t = (1, 2); print(t.2);",
+        "a (number, number) has no part '2'",
+    ),
+    (
+        "let t = (1, 2); print(t);",
+        "cannot print a (number, number)",
+    ),
+    (
+        "let t: (number, bool) = (1, 2);",
+        "expected a (number, bool), found a (number, number)",
+    ),
+    ("let t = (null, 1);", "the type of this 'null' isn't known"),
+    (
+        "let t = (1, 2); let u = t; print(t.0);",
+        "'t' is used after it was moved",
+    ),
+    (
+        "let t = (1, [2]); let a = t.1;",
+        "cannot move a field out of a struct",
+    ),
+    ("let x = 1; print(x.0);", "a number has no fields"),
+    (
+        "struct P { t: (P, number) }",
+        "struct 'P' contains itself (P -> (P, number) -> P)",
     ),
 ];
 

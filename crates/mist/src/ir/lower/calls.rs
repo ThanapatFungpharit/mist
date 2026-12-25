@@ -166,7 +166,7 @@ impl Lowerer<'_> {
 
     /// The value of an argument for a parameter of type `ty`. A `null` has the
     /// parameter's type, such as `Building` (SEMANTICS.md S19).
-    fn given(&mut self, arg: &Expr, ty: &Type) -> Vec<Arg> {
+    pub(super) fn given(&mut self, arg: &Expr, ty: &Type) -> Vec<Arg> {
         let items = self.expr(arg);
         match (&items[..], Scalar::of(ty)) {
             ([Arg::Scalar(x)], Some(ty)) if *x == Operand::null(Scalar::Unit) => {

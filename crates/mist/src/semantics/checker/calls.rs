@@ -545,6 +545,7 @@ impl<'a> Checker<'a> {
             }
             return;
         }
+        self.hint = Some(expected.clone());
         let t = self.expr(arg);
         if let Type::Ref { mutable, .. } = t {
             // Passing a reference parameter on: an implicit re-borrow (S11).

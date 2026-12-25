@@ -8,7 +8,7 @@ use super::constants::NO_RESULT;
 use super::statements::LOOSE_REFERENCE;
 use super::{Checker, a, quote_all};
 use crate::numbers::short_text;
-use crate::semantics::analysis::{Binding, BindingId, BindingKind, Resolved};
+use crate::semantics::analysis::{Binding, BindingId, BindingKind, Resolved, StructInfo};
 use crate::semantics::catalog::{CONSTANTS, property, renamed};
 use crate::semantics::constants::{Constant, Unknown};
 use crate::semantics::types::Type;
@@ -65,12 +65,21 @@ impl<'a> Checker<'a> {
         None
     }
 
+    /// Check an expression used as a value of the type `expected`, which the
+    /// types it leaves out may come from. Whether it has that type is still for
+    /// the caller to check.
+    pub(super) fn value_for(&mut self, expr: &'a Expr, expected: &Type) -> Type {
+        self.hint = Some(expected.clone());
+        self.value(expr)
+    }
+
     pub(super) fn expr(&mut self, expr: &'a Expr) -> Type {
-        let t = self.expr_type(expr);
+        let hint = self.hint.take();
+        let t = self.expr_type(expr, hint);
         self.record(expr.id, t)
     }
 
-    fn expr_type(&mut self, expr: &'a Expr) -> Type {
+    fn expr_type(&mut self, expr: &'a Expr, hint: Option<Type>) -> Type {
         match &expr.kind {
             ExprKind::Number(_) => Type::Number,
             ExprKind::Str(_) => Type::Str,
@@ -93,6 +102,7 @@ impl<'a> Checker<'a> {
                 }
             }
             ExprKind::Struct { name, fields } => self.struct_literal(expr, name, fields),
+            ExprKind::Tuple(parts) => self.tuple(parts, hint),
             ExprKind::Array(elements) => {
                 let types: Vec<(Type, Span)> =
                     elements.iter().map(|e| (self.value(e), e.span)).collect();
@@ -126,8 +136,11 @@ impl<'a> Checker<'a> {
             ExprKind::Call { .. } | ExprKind::Field { .. } | ExprKind::Index { .. } => {
                 self.postfix(expr)
             }
-            ExprKind::Block(b) => self.block(b, false),
-            ExprKind::If(i) => self.if_(i),
+            ExprKind::Block(b) => {
+                self.hint = hint;
+                self.block(b, false)
+            }
+            ExprKind::If(i) => self.if_(i, hint),
             ExprKind::Bind(b) => self.bind_unit(expr, b),
             ExprKind::While {
                 label,
@@ -148,7 +161,7 @@ impl<'a> Checker<'a> {
                 Type::Unit
             }
             ExprKind::For(node) => self.for_(expr, node),
-            ExprKind::Match { scrutinee, arms } => self.match_(expr, scrutinee, arms),
+            ExprKind::Match { scrutinee, arms } => self.match_(expr, scrutinee, arms, hint),
         }
     }
 
@@ -227,7 +240,10 @@ impl<'a> Checker<'a> {
         let declared = info.fields.clone();
         let mut given: IndexSet<&str> = IndexSet::new();
         for f in fields {
-            let t = self.value(&f.value);
+            let t = match declared.get(&f.name) {
+                Some(expected) => self.value_for(&f.value, expected),
+                None => self.value(&f.value),
+            };
             if !given.insert(&f.name) {
                 self.error(
                     "SEMANTICS.md §3.6",
@@ -255,6 +271,62 @@ impl<'a> Checker<'a> {
         Type::Struct(name.clone())
     }
 
+    /// `(a, b)` (S28).
+    fn tuple(&mut self, parts: &'a [Expr], hint: Option<Type>) -> Type {
+        let expected: Vec<Type> = match hint.as_ref().and_then(|t| self.parts_of(t)) {
+            Some(expected) if expected.len() == parts.len() => expected,
+            _ => Vec::new(),
+        };
+        let mut types = Vec::new();
+        for (k, part) in parts.iter().enumerate() {
+            let mut t = match expected.get(k) {
+                Some(t) => self.value_for(part, t),
+                None => self.value(part),
+            };
+            if t == Type::Null {
+                match expected.get(k).filter(|t| t.is_nullable()) {
+                    Some(expected) => t = expected.clone(),
+                    None => {
+                        let message = "the type of this 'null' isn't known; name it, as in \
+                                       'let t: (Unit, number) = (null, 1);'";
+                        self.error("S19", message, part.span);
+                        t = Type::Error;
+                    }
+                }
+            }
+            types.push(element_type(t));
+        }
+        self.tuple_type(types)
+    }
+
+    /// The type of tuples with these parts: a struct whose name is how the type is
+    /// written, and its fields the numbers of the parts (S28).
+    pub(super) fn tuple_type(&mut self, parts: Vec<Type>) -> Type {
+        if parts.contains(&Type::Error) {
+            return Type::Error;
+        }
+        let texts: Vec<String> = parts.iter().map(Type::to_string).collect();
+        let name: Str = format!("({})", texts.join(", ")).into();
+        let fields = (0..).map(|k: usize| k.to_string().into()).zip(parts);
+        self.result
+            .structs
+            .entry(name.clone())
+            .or_insert_with(|| StructInfo {
+                fields: fields.collect(),
+                node: None,
+            });
+        Type::Struct(name)
+    }
+
+    /// The types of the parts of a tuple.
+    pub(super) fn parts_of(&self, t: &Type) -> Option<Vec<Type>> {
+        let Type::Struct(name) = t else {
+            return None;
+        };
+        let info = &self.result.structs[name];
+        is_tuple(name).then(|| info.fields.values().cloned().collect())
+    }
+
     pub(super) fn field_type(&mut self, base: &Type, name: &Str, span: Span) -> Type {
         if base.is_lenient() {
             return Type::Error;
@@ -265,6 +337,7 @@ impl<'a> Checker<'a> {
                 None if self.result.functions.contains_key(&member_path(s, name)) => {
                     only_called(&member_path(s, name))
                 }
+                None if is_tuple(s) => format!("{} has no part '{name}'", a(base)),
                 None => format!("struct '{s}' has no field '{name}'"),
             },
             Type::Array(..) if &**name == "len" => return Type::Number,
@@ -419,8 +492,9 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn if_(&mut self, i: &'a If) -> Type {
+    fn if_(&mut self, i: &'a If, hint: Option<Type>) -> Type {
         self.condition(&i.condition);
+        self.hint.clone_from(&hint);
         let then = self.block(&i.then, false);
         let Some(otherwise) = &i.otherwise else {
             self.expect_with(
@@ -437,6 +511,7 @@ impl<'a> Checker<'a> {
             );
             return Type::Unit;
         };
+        self.hint = hint;
         let other = self.expr(otherwise);
         self.join(
             &[(then, i.then.span), (other, otherwise.span)],
@@ -630,6 +705,11 @@ impl<'a> Checker<'a> {
         debug_assert_eq!(self.ctx.method_depth, around);
         t
     }
+}
+
+/// Whether the struct of this name is a tuple (S28).
+fn is_tuple(name: &str) -> bool {
+    name.starts_with('(')
 }
 
 fn only_called(name: &str) -> String {

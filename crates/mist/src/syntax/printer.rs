@@ -31,6 +31,10 @@ fn type_text(t: &TypeExpr) -> String {
                 type_text(inner)
             )
         }
+        TypeKind::Tuple(parts) => {
+            let parts: Vec<String> = parts.iter().map(type_text).collect();
+            format!("({})", parts.join(", "))
+        }
         TypeKind::Unit => "()".to_owned(),
     }
 }
@@ -123,6 +127,7 @@ pub fn expr(node: &Expr) -> String {
             "(struct {name}{})",
             joined(fields, |f| format!("({} {})", f.name, expr(&f.value)))
         ),
+        ExprKind::Tuple(parts) => format!("(tuple{})", joined(parts, expr)),
         ExprKind::Array(elements) => format!("(array{})", joined(elements, expr)),
         ExprKind::ArrayRepeat { value, count } => {
             format!("(array-repeat {} {})", expr(value), expr(count))
@@ -205,6 +210,15 @@ fn label(label: &Option<Label>) -> String {
 
 pub fn stmt(node: &Stmt) -> String {
     match &node.kind {
+        StmtKind::Parts(p) => {
+            let parts = joined(&p.parts, |part| {
+                let name = part.name.as_deref().unwrap_or("_");
+                format!("{}{name}", if part.mutable { "mut " } else { "" })
+            });
+            let ty = p.ty.as_ref().map(|t| format!(" : {}", type_text(t)));
+            let ty = ty.unwrap_or_default();
+            format!("(let ({}){ty} = {})", parts.trim_start(), expr(&p.value))
+        }
         StmtKind::Let(l) => {
             let mut parts = vec!["let".to_owned()];
             if l.mutable {

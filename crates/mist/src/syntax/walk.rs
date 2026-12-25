@@ -2,7 +2,7 @@
 //! without limit (GRAMMAR.md D16).
 
 use super::ast::{
-    Block, Expr, ExprKind, FieldInit, Item, ItemKind, MatchArm, Param, Pattern, PatternKind,
+    Block, Expr, ExprKind, FieldInit, Item, ItemKind, MatchArm, Param, Part, Pattern, PatternKind,
     Program, Stmt, StmtKind, StructField, TopLevel, TypeArg, TypeExpr, TypeKind,
 };
 use crate::source::Span;
@@ -14,6 +14,7 @@ pub enum Node<'a> {
     Program(&'a Program),
     Item(&'a Item),
     Param(&'a Param),
+    Part(&'a Part),
     StructField(&'a StructField),
     Stmt(&'a Stmt),
     Block(&'a Block),
@@ -42,6 +43,7 @@ impl<'a> Node<'a> {
             Node::Program(n) => n.span,
             Node::Item(n) => n.span,
             Node::Param(n) => n.span,
+            Node::Part(n) => n.span,
             Node::StructField(n) => n.span,
             Node::Stmt(n) => n.span,
             Node::Block(n) => n.span,
@@ -80,11 +82,17 @@ impl<'a> Node<'a> {
                 out.push(Node::Type(&p.ty));
                 out.extend(p.default.as_ref().map(Node::Expr));
             }
+            Node::Part(_) => {}
             Node::StructField(f) => out.push(Node::Type(&f.ty)),
             Node::Stmt(stmt) => match &stmt.kind {
                 StmtKind::Let(l) => {
                     out.extend(l.ty.as_ref().map(Node::Type));
                     out.extend(l.value.as_ref().map(Node::Expr));
+                }
+                StmtKind::Parts(p) => {
+                    out.extend(p.parts.iter().map(Node::Part));
+                    out.extend(p.ty.as_ref().map(Node::Type));
+                    out.push(Node::Expr(&p.value));
                 }
                 StmtKind::Assign { target, value, .. } => {
                     out.extend([Node::Expr(target), Node::Expr(value)]);
@@ -119,6 +127,7 @@ impl<'a> Node<'a> {
                     }));
                 }
                 TypeKind::Ref { inner, .. } => out.push(Node::Type(inner)),
+                TypeKind::Tuple(parts) => out.extend(parts.iter().map(Node::Type)),
                 TypeKind::Unit => {}
             },
         }
@@ -136,7 +145,7 @@ fn expr_children<'a>(expr: &'a Expr, out: &mut Vec<Node<'a>>) {
         | ExprKind::Name(_)
         | ExprKind::Variant { .. } => {}
         ExprKind::Struct { fields, .. } => out.extend(fields.iter().map(Node::FieldInit)),
-        ExprKind::Array(items) => out.extend(items.iter().map(Node::Expr)),
+        ExprKind::Array(items) | ExprKind::Tuple(items) => out.extend(items.iter().map(Node::Expr)),
         ExprKind::Unary { operand: inner, .. } | ExprKind::Field { target: inner, .. } => {
             out.push(Node::Expr(inner))
         }

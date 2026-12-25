@@ -40,6 +40,7 @@ pub fn check(program: &Program) -> Analysis {
         globals: FxHashMap::default(),
         unit_calls: Vec::new(),
         unit_bodies: IndexMap::new(),
+        hint: None,
     };
     checker.program();
     let mut result = checker.result;
@@ -63,6 +64,8 @@ struct Checker<'a> {
     /// every function (S21, MINDUSTRY.md W1, W6, W7).
     globals: Scope,
     unit_calls: Vec<UnitCall>,
+    /// The type that the next expression checked should have, if it is known.
+    hint: Option<Type>,
     /// Each checked body by its function's name, `""` for the entry point.
     unit_bodies: IndexMap<Str, Context>,
 }
@@ -163,6 +166,7 @@ impl<'a> Checker<'a> {
                 },
             );
         }
+        self.hint = Some(returns.clone());
         let body = self.block(&f.body, true);
         let span = f.body.tail.as_ref().map_or(f.body.span, |t| t.span);
         self.expect_with("SEMANTICS.md §4", &body, &returns, span, || {

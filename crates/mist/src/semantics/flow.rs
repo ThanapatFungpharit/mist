@@ -243,6 +243,12 @@ impl Flow<'_> {
                 let assigned = l.value.is_some() || self.analysis.null_init.contains(&stmt.id);
                 self.declare(stmt.id, assigned);
             }
+            StmtKind::Parts(p) => {
+                self.expr(&p.value, true);
+                for part in &p.parts {
+                    self.declare(part.id, true);
+                }
+            }
             StmtKind::Assign { target, op, value } => {
                 self.expr(value, true);
                 if matches!(target.kind, ExprKind::Name(_)) && *op == AssignOp::Assign {
@@ -308,7 +314,7 @@ impl Flow<'_> {
                     self.expr(&f.value, true);
                 }
             }
-            ExprKind::Array(items) => {
+            ExprKind::Array(items) | ExprKind::Tuple(items) => {
                 for e in items {
                     self.expr(e, true);
                 }

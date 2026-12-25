@@ -196,6 +196,17 @@ fn the_interpreter() {
             &["8", "4", "1", "true", "false"],
             End,
         ),
+        // Tuples (S28).
+        (
+            "func divided(a: number, b: number) -> (number, number) { (div_floor(a, b), a % b) } let (q, r) = divided(17, 5); print(q, r, divided(9, 2).1); let mut t = ((1, 2), 3); t.0.1 += t.1; print(t.0.1); func swap(t: (number, str)) -> (str, number) { let (a, b) = t; (b, a) } let (s, _) = swap((1, \"x\")); print(s);",
+            &["3", "2", "1", "5", "x"],
+            End,
+        ),
+        (
+            "func next(n: &mut number) -> number { *n += 1; *n } let mut n = 0; let (a, b) = (next(&mut n), next(&mut n) * 10); print(a, b); let mut v = [1, 2]; let (mut w, k) = (v, { v = [7, 8]; 5 }); w[0] = 9; print(v[0], w[0], w[1], k); let mut ts = [(1, true), (2, false), (3, true)]; let i = floor(rand(3)); ts[i].0 = 8; let mut c = 0; for t in ts do { if t.1 then { c += t.0; } } print(ts[1].0, c);",
+            &["1", "20", "7", "9", "2", "5", "8", "4"],
+            End,
+        ),
         // Math (S18), and `stop`.
         (
             "for x in [-2.5, -0.4, 0, 2.5] do { print(round(x), sign(x), mod_floor(x, 2)); } print(mod_floor(-7, 3), mod_floor(7, -3), angle_diff(10, 350), log_base(8, 2), noise(0, 0)); stop(); print(1);",

@@ -211,6 +211,7 @@ print(p.distance(&Position::origin()));
 ```ebnf
 type = "&" [ "mut" ] type
      | "(" ")"
+     | "(" type "," type { "," type } [ "," ] ")"
      | IDENT [ "<" type_arg { "," type_arg } [ "," ] ">" ] ;
 type_arg = type | NUMBER ;
 ```
@@ -325,7 +326,7 @@ add_expr   = mul_expr { ( "+" | "-" ) mul_expr } ;              (* 10, left *)
 mul_expr   = unary { ( "*" | "/" | "%" ) unary } ;              (* 11, left *)
 unary      = ( "-" | "~" | "!" | "*" | "&" [ "mut" ] ) unary | power ; (* 12, prefix *)
 power      = postfix [ "**" unary ] ;                           (* 13, right *)
-postfix    = primary { call_args | "." IDENT | "[" expr "]" } ; (* 14, left *)
+postfix    = primary { call_args | "." ( IDENT | INDEX ) | "[" expr "]" } ; (* 14, left *)
 call_args  = "(" [ expr { "," expr } [ "," ] ] ")" ;
 
 primary = NUMBER | STRING | "true" | "false" | AT_IDENT
@@ -334,6 +335,7 @@ primary = NUMBER | STRING | "true" | "false" | AT_IDENT
         | array_lit
         | "(" expr ")"
         | "(" ")"
+        | "(" expr "," expr { "," expr } [ "," ] ")"
         | block
         | if_expr
         | match_expr
@@ -353,6 +355,7 @@ In prefix position (where `unary` expects an operator), the token `**` means two
 - **Decision D12: enum variants.** They are written `State::Idle`, both in expressions and in patterns. `::` cannot be confused with field access, and it leaves room for module paths later (DOCS §11.4). The functions of a type are written the same way, `Position::origin()` (D24).
 - **Field access and indexing** are `p.x` and `a[i]`. DOCS shows neither, but structs and `Array<T, N>` need them.
 - `()` is the unit value.
+- **Decision D26: tuples.** `(a, b)` is a value with several parts, `(number, bool)` its type and `t.0` its first part. A tuple has at least two parts: `(a)` is `a`, and `(a,)` is an error. `INDEX` is a whole number in decimal digits; `t.0.1`, which the lexer reads as `t` `.` `0.1`, is the second part of the first part. `let (a, mut b, _) = t;` names the parts, `_` those that aren't needed. The names are only that: they don't nest. What a tuple means is up to SEMANTICS.md S28.
 
 ### 6.3 Array literals
 
@@ -552,6 +555,7 @@ for i in 0..4 do {
 | D23 | Numbers of variants      | `enum E { A = 1, B }`: a literal, which may be negative |
 | D24 | `impl` blocks            | `impl P { func f(&self) { … } }`: `self` first and without a type, called as `p.f()`; without `self`, as `P::f()` |
 | D25 | Defaults of parameters   | `b: number = 1`: a constant or `null`, for the last parameters |
+| D26 | Tuples                   | `(a, b)`, `(A, B)`, `t.0` and `let (a, _) = t;`; at least two parts |
 
 Settled by the language owner:
 

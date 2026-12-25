@@ -121,6 +121,7 @@ impl<'a> Checker<'a> {
         expr: &Expr,
         scrutinee: &'a Expr,
         arms: &'a [MatchArm],
+        hint: Option<Type>,
     ) -> Type {
         let mut matched = self.value(scrutinee);
         if !matched.is_lenient() && !matched.is_equatable() {
@@ -170,6 +171,7 @@ impl<'a> Checker<'a> {
             if let Some(guard) = &arm.guard {
                 self.condition(guard);
             }
+            self.hint.clone_from(&hint);
             types.push((self.expr(&arm.body), arm.body.span));
         }
 

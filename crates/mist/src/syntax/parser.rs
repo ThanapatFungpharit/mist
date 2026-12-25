@@ -11,8 +11,8 @@
 use super::ast::{
     AssignOp, Attribute, AttributeArg, BinaryOp, Bind, Block, Const, Enum, Expose, Expr, ExprKind,
     FieldInit, For, Function, If, Impl, Item, ItemKind, Label, Let, Link, LoopIndex, MatchArm,
-    NodeId, Param, Pattern, PatternKind, Program, Remote, SELF, Stmt, StmtKind, Struct,
-    StructField, TopLevel, TypeArg, TypeExpr, TypeKind, UnaryOp, Variant, member_path,
+    NodeId, Param, Part, Parts, Pattern, PatternKind, Program, Remote, SELF, Stmt, StmtKind,
+    Struct, StructField, TopLevel, TypeArg, TypeExpr, TypeKind, UnaryOp, Variant, member_path,
 };
 use super::lexer::tokenize;
 use super::tokens::TokenKind as K;
@@ -22,6 +22,8 @@ use crate::source::{Diagnostic, Rule, Span};
 
 /// The deepest that expressions, blocks and types may nest (GRAMMAR.md D16).
 pub const MAX_EXPRESSION_DEPTH: usize = 128;
+
+const ONE_PART: &str = "a tuple has at least two parts";
 
 type Parsed<T> = Result<T, Diagnostic>;
 
@@ -711,8 +713,16 @@ impl Parser {
             let inner = Box::new(self.ty()?);
             TypeKind::Ref { inner, mutable }
         } else if self.eat(K::LParen) {
-            self.expect(K::RParen, "for the unit type '()'")?;
-            TypeKind::Unit
+            let parts = self.comma_list(K::RParen, Self::ty)?;
+            if parts.len() == 1 {
+                return Err(self.error(ONE_PART).about("D26"));
+            }
+            self.expect(K::RParen, "to close the tuple type")?;
+            if parts.is_empty() {
+                TypeKind::Unit
+            } else {
+                TypeKind::Tuple(parts)
+            }
         } else {
             let name = self.name("for a type")?;
             let mut args = Vec::new();
@@ -789,7 +799,11 @@ impl Parser {
     fn statement(&mut self, allow_tail: bool) -> Parsed<Statement> {
         let start = self.tok().span;
         if self.eat(K::Let) {
-            let kind = StmtKind::Let(self.binding(start)?);
+            let kind = if self.at(K::LParen) {
+                StmtKind::Parts(self.parts().map_err(|e| e.within("D26"))?)
+            } else {
+                StmtKind::Let(self.binding(start)?)
+            };
             return self.finish(kind, start);
         }
         if self.eat(K::Return) {
@@ -917,6 +931,36 @@ impl Parser {
             ty,
             value,
         })
+    }
+
+    /// `(a, mut b, _): T = value`, after `let` (D26).
+    fn parts(&mut self) -> Parsed<Parts> {
+        self.expect(K::LParen, "")?;
+        let parts = self.comma_list(K::RParen, |p| {
+            let id = p.id();
+            let start = p.tok().span;
+            let mutable = p.eat(K::Mut);
+            let name = if !mutable && p.eat(K::Underscore) {
+                None
+            } else {
+                Some(p.name("for a part of the tuple")?)
+            };
+            Ok(Part {
+                id,
+                span: p.span(start),
+                name,
+                mutable,
+            })
+        })?;
+        self.expect(K::RParen, "to close the names")?;
+        let ty = if self.eat(K::Colon) {
+            Some(self.ty()?)
+        } else {
+            None
+        };
+        self.expect(K::Eq, "after the names: they need a value")?;
+        let value = self.expr()?;
+        Ok(Parts { parts, ty, value })
     }
 
     // Expressions (§6).
@@ -1073,6 +1117,10 @@ impl Parser {
                 let callee = first(expr);
                 ExprKind::Call { callee, args }
             } else if self.eat(K::Dot) {
+                if self.at(K::Number) {
+                    expr = self.parts_of(expr)?;
+                    continue;
+                }
                 let name = self.name("after '.'")?;
                 let target = first(expr);
                 ExprKind::Field { target, name }
@@ -1090,6 +1138,34 @@ impl Parser {
             let span = self.span(start);
             expr = self.node(span, kind);
         }
+    }
+
+    /// `.0`, or `.0.1`, which is one number to the lexer: parts of a tuple
+    /// (D26).
+    fn parts_of(&mut self, mut target: Expr) -> Parsed<Expr> {
+        let token = self.advance();
+        let mut end = token.span.start;
+        for index in token.text.split('.') {
+            let is_index = index == "0"
+                || (!index.starts_with('0') && index.chars().all(|c| c.is_ascii_digit()));
+            if !is_index || index.is_empty() {
+                let message = format!("expected the number of a part of a tuple, found '{token}'");
+                return Err(Diagnostic::new("D26", message, token.span));
+            }
+            end += index.len();
+            let span = Span { end, ..target.span };
+            end += 1; // the dot
+            let name = index.into();
+            let target_of = Box::new(target);
+            target = self.node(
+                span,
+                ExprKind::Field {
+                    target: target_of,
+                    name,
+                },
+            );
+        }
+        Ok(target)
     }
 
     fn primary(&mut self) -> Parsed<Expr> {
@@ -1119,8 +1195,18 @@ impl Parser {
                 }
                 self.bracketed(|p| {
                     let inner = p.expr()?;
-                    p.expect(K::RParen, "to close the parenthesis")?;
-                    Ok(inner)
+                    if !p.eat(K::Comma) {
+                        p.expect(K::RParen, "to close the parenthesis")?;
+                        return Ok(inner);
+                    }
+                    let mut parts = vec![inner];
+                    parts.extend(p.comma_list(K::RParen, Self::expr)?);
+                    if parts.len() == 1 {
+                        return Err(p.error(ONE_PART).about("D26"));
+                    }
+                    p.expect(K::RParen, "to close the tuple")?;
+                    let span = p.span(start);
+                    Ok(p.node(span, ExprKind::Tuple(parts)))
                 })
             }
             K::LBracket => self.array().map_err(|e| e.within("D15")),

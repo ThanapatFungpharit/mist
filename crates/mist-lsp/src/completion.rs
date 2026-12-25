@@ -8,7 +8,7 @@ use mist::semantics::catalog::{
 };
 use mist::semantics::types::BUILTIN_TYPES;
 use mist::semantics::{BindingKind, Type};
-use mist::syntax::ast::{Expr, ExprKind, ItemKind, NodeId, StmtKind, StructField};
+use mist::syntax::ast::{Expr, ExprKind, ItemKind, NodeId, Stmt, StmtKind, StructField};
 use mist::syntax::tokenize;
 use mist::syntax::tokens::{KEYWORDS, Token, TokenKind};
 use mist::syntax::walk::{Node, walk};
@@ -338,11 +338,8 @@ impl Document {
                     _ => {}
                 },
                 Node::Block(b) => {
-                    for s in &b.statements {
-                        if matches!(s.kind, StmtKind::Let(_)) && s.span.end <= offset {
-                            bind(s.id);
-                        }
-                    }
+                    let before = b.statements.iter().filter(|s| s.span.end <= offset);
+                    before.flat_map(declares).for_each(&mut bind);
                 }
                 _ => {}
             }
@@ -352,11 +349,8 @@ impl Document {
         }
         // Top-level bindings aren't visible in functions (SEMANTICS.md S2).
         if !in_function {
-            for s in program.statements() {
-                if matches!(s.kind, StmtKind::Let(_)) && s.span.end <= offset {
-                    bind(s.id);
-                }
-            }
+            let before = program.statements().filter(|s| s.span.end <= offset);
+            before.flat_map(declares).for_each(&mut bind);
         }
     }
 
@@ -369,6 +363,15 @@ impl Document {
             let end = tokens.iter().rev().nth(1).map_or(0, |t| t.span.end);
             line[end..].windows(2).any(|pair| pair == ['/', '/'])
         })
+    }
+}
+
+/// The nodes of the variables that a statement declares.
+fn declares(stmt: &Stmt) -> Vec<NodeId> {
+    match &stmt.kind {
+        StmtKind::Let(_) => vec![stmt.id],
+        StmtKind::Parts(p) => p.parts.iter().map(|part| part.id).collect(),
+        _ => Vec::new(),
     }
 }
 

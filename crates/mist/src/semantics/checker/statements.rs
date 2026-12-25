@@ -3,7 +3,7 @@
 use super::{Checker, a};
 use crate::semantics::analysis::{Binding, BindingKind};
 use crate::semantics::types::Type;
-use crate::syntax::ast::{AssignOp, Block, Expr, Label, Let, Stmt, StmtKind};
+use crate::syntax::ast::{AssignOp, Block, Expr, Label, Let, Parts, Stmt, StmtKind};
 use crate::syntax::tokens::Str;
 
 pub(super) const LOOSE_REFERENCE: &str = "a reference can only be dereferenced or passed to a call";
@@ -12,6 +12,8 @@ impl<'a> Checker<'a> {
     /// Check a block. `returned` marks a function body, whose tail is the
     /// function's result.
     pub(super) fn block(&mut self, block: &'a Block, returned: bool) -> Type {
+        // What the block's value should be.
+        let hint = self.hint.take();
         self.scopes.push(Default::default());
         let mut diverges = false;
         let mut reported = false;
@@ -27,6 +29,7 @@ impl<'a> Checker<'a> {
             if diverges && !reported {
                 self.error("SEMANTICS.md §3.3", "unreachable code", tail.span);
             }
+            self.hint = hint;
             result = if returned {
                 self.returned(tail)
             } else {
@@ -45,6 +48,10 @@ impl<'a> Checker<'a> {
         match &stmt.kind {
             StmtKind::Let(l) => {
                 self.let_(stmt, l);
+                false
+            }
+            StmtKind::Parts(p) => {
+                self.parts(p);
                 false
             }
             StmtKind::Assign { target, op, value } => {
@@ -100,6 +107,7 @@ impl<'a> Checker<'a> {
     fn let_(&mut self, stmt: &'a Stmt, l: &'a Let) {
         let declared = l.ty.as_ref().map(|t| self.resolve_type(t, false));
         let value = l.value.as_ref().map(|value| {
+            self.hint.clone_from(&declared);
             let t = self.value(value);
             if let Some(declared) = &declared {
                 self.expect("SEMANTICS.md §6", &t, declared, value.span);
@@ -136,6 +144,64 @@ impl<'a> Checker<'a> {
         );
     }
 
+    /// `let (a, b) = value;` (S28).
+    fn parts(&mut self, p: &'a Parts) {
+        let declared = p.ty.as_ref().map(|t| self.resolve_type(t, false));
+        self.hint.clone_from(&declared);
+        let t = self.value(&p.value);
+        if let Some(declared) = &declared {
+            self.expect("SEMANTICS.md §6", &t, declared, p.value.span);
+        }
+        let t = declared.unwrap_or(t);
+        let mut types = match self.parts_of(&t) {
+            Some(types) if types.len() == p.parts.len() => types,
+            Some(types) => {
+                let message = format!(
+                    "{} has {} parts, but {} are named",
+                    a(&t),
+                    types.len(),
+                    p.parts.len()
+                );
+                self.error("S28", message, p.value.span);
+                Vec::new()
+            }
+            None => {
+                if !t.is_lenient() {
+                    let message = format!(
+                        "expected a tuple of {} parts, found {}",
+                        p.parts.len(),
+                        a(&t)
+                    );
+                    self.error("S28", message, p.value.span);
+                }
+                Vec::new()
+            }
+        };
+        types.resize(p.parts.len(), Type::Error);
+        let mut named: Vec<&Str> = Vec::new();
+        for (part, ty) in p.parts.iter().zip(types) {
+            let Some(name) = &part.name else {
+                continue;
+            };
+            if named.contains(&name) {
+                self.error("S28", format!("'{name}' names two parts"), part.span);
+            }
+            named.push(name);
+            self.declare(
+                part.id,
+                Binding {
+                    name: name.clone(),
+                    ty,
+                    kind: BindingKind::Let,
+                    mutable: part.mutable,
+                    declared_without_value: false,
+                    node: part.id,
+                    span: part.span,
+                },
+            );
+        }
+    }
+
     fn return_(&mut self, stmt: &'a Stmt, value: Option<&'a Expr>) {
         let Some(function) = &self.ctx.function else {
             self.error("S6", "'return' outside of a function", stmt.span);
@@ -146,6 +212,7 @@ impl<'a> Checker<'a> {
         };
         let returns = function.returns.clone();
         if let Some(value) = value {
+            self.hint = Some(returns.clone());
             let t = self.returned(value);
             self.expect("SEMANTICS.md §4", &t, &returns, value.span);
         } else if returns != Type::Unit && !returns.is_lenient() {
@@ -163,7 +230,7 @@ impl<'a> Checker<'a> {
         if matches!(target_type, Type::Ref { .. }) {
             target_type = Type::Error; // assigning to a reference is already reported
         }
-        let value_type = self.value(value);
+        let value_type = self.value_for(value, &target_type);
         self.check_not_iterated(target, "assign to", target.span);
         if op == AssignOp::Assign {
             self.expect("SEMANTICS.md §5", &value_type, &target_type, value.span);
