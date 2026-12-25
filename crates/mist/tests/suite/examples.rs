@@ -23,7 +23,7 @@ pub fn linked(main: &Output, others: &[(String, &Output, Kind)]) -> (Emulator, O
             ipt: kind.ipt(),
             ..emulator::Options::default()
         };
-        Emulator::new(&own.text, options)
+        Emulator::new(&own.text, options).unwrap()
     };
     let others = others.iter().map(|(name, own, kind)| {
         let other = Rc::new(RefCell::new(processor(own, *kind)));
@@ -31,7 +31,7 @@ pub fn linked(main: &Output, others: &[(String, &Output, Kind)]) -> (Emulator, O
     });
     let others: Vec<_> = others.collect();
     let mut main = processor(main, main.processor.unwrap_or(Kind::Micro));
-    let outcome = run_linked(&mut main, &others, 300_000);
+    let outcome = run_linked(&mut main, &others, 300_000).unwrap();
     (main, outcome)
 }
 
@@ -81,7 +81,7 @@ fn an_example_on_helper_processors_prints_what_it_computes() {
     assert_eq!(got.printed.concat(), printed);
 }
 
-/// examples/11_inter_processor: the boss asks the worker, through exported and
+/// examples/11_inter_processor: the boss asks the worker, through exposed and
 /// remote variables (MINDUSTRY.md W6, W7), and prints the answers.
 #[test]
 fn a_boss_and_a_worker_share_variables() {

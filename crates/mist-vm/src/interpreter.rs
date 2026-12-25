@@ -9,15 +9,19 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::LazyLock;
 
+use mist::codegen::operations;
+use mist::content::{self, Content, DEFAULT_VERSION};
 use mist::intern::Name;
 use mist::ir::*;
-use mist::mlog::{Value, evaluate, operations};
-use mist::numbers::is_integer;
-use mist::semantics::catalog::{EXPORT_READ, EXPORT_WRITE, Operation, TEAM_OF, operation};
+use mist::mlog::{OpKind, Value, evaluate};
+use mist::numbers::{is_integer, pack_color, unpack_color};
+use mist::semantics::catalog::{EXPOSED_READ, EXPOSED_WRITE, Operation, SYNC, TEAM_OF, operation};
 use rustc_hash::FxHashMap;
 
-use crate::world::{block_name, object, team};
+use crate::emulator::{locale_text, printed_char};
+use crate::world::{block_name, content_id, lookup, object, team};
 use crate::{Ending, Outcome, World, rand_stand_in};
 
 /// The variable each value of each function is kept in.
@@ -85,7 +89,7 @@ pub fn profile(program: &Program, options: &Options) -> (Outcome, Branches) {
         printed: Vec::new(),
         variables: FxHashMap::default(),
         memory: FxHashMap::default(),
-        exports: FxHashMap::default(),
+        exposed: FxHashMap::default(),
         world,
         branches: Branches::default(),
     };
@@ -202,9 +206,9 @@ struct Interpreter<'a> {
     printed: Vec<String>,
     variables: FxHashMap<Name, Value>,
     memory: FxHashMap<Name, FxHashMap<i64, Value>>,
-    /// Exported variables: `null` until written, as any MLOG variable
+    /// Exposed variables: `null` until written, as any MLOG variable
     /// (MINDUSTRY.md W6).
-    exports: FxHashMap<Name, Value>,
+    exposed: FxHashMap<Name, Value>,
     world: World,
     branches: Branches,
 }
@@ -364,6 +368,12 @@ impl<'a> Interpreter<'a> {
 
     // Physical storage, after storage selection (STORAGE.md).
 
+    fn content(&self) -> &'a Content {
+        static DEFAULT: LazyLock<Content> =
+            LazyLock::new(|| content::load(DEFAULT_VERSION).expect("a table").categories);
+        self.storage.map_or(&DEFAULT, |s| &s.content)
+    }
+
     fn info(&self) -> &'a StorageInfo {
         self.storage.expect("storage was selected")
     }
@@ -489,7 +499,7 @@ impl<'a> Interpreter<'a> {
             (Value::Null, _) if keeps_object => Value::Null,
             (Value::Bool(_), Scalar::Bool) => Value::Number(value.number()),
             (Value::Object(variant), Scalar::Enum(name)) => {
-                Value::Number(self.program.variant_index(name, variant) as f64)
+                Value::Number(self.variant_number(name, variant))
             }
             (Value::Number(_), _) => value,
             (_, _) if keeps_object => value, // build 160 keeps objects
@@ -497,11 +507,22 @@ impl<'a> Interpreter<'a> {
         }
     }
 
+    /// The number that stands for a variant (IR.md I2).
+    fn variant_number(&self, enumeration: Name, variant: Name) -> f64 {
+        let mut variants = self.program.enums[&enumeration].iter();
+        let found = variants.find(|(v, _)| *v == variant);
+        found.expect("a variant of the enum").1 as f64
+    }
+
     fn decode(&self, raw: Value, ty: Scalar) -> Value {
         match ty {
             _ if raw == Value::Null => Value::Null,
             Scalar::Bool => Value::Bool(raw.number() != 0.0),
-            Scalar::Enum(name) => Value::Object(self.program.enums[&name][raw.integer() as usize]),
+            Scalar::Enum(name) => {
+                let mut variants = self.program.enums[&name].iter();
+                let found = variants.find(|(_, n)| *n == raw.integer());
+                Value::Object(found.expect("a variant's number").0)
+            }
             _ => raw,
         }
     }
@@ -513,8 +534,14 @@ impl<'a> Interpreter<'a> {
         match instr {
             Instr::Copy { dest, src } => self.set(*dest, self.get(*src)),
             Instr::Op { dest, kind, args } => {
+                let ty = f.type_of(args[0]);
                 let args: Vec<Value> = args.iter().map(|a| self.get(*a)).collect();
-                let mut result = evaluate(*kind, &args);
+                let mut result = match (kind, args[0], ty) {
+                    (OpKind::Number, Value::Object(variant), Scalar::Enum(name)) => {
+                        Value::Number(self.variant_number(name, variant))
+                    }
+                    _ => evaluate(*kind, &args),
+                };
                 // A bool is 1 or 0 (CODEGEN.md G2): `and 1` gives one
                 // (STORAGE.md §5.5).
                 if f[*dest].ty == Scalar::Bool
@@ -626,7 +653,7 @@ impl<'a> Interpreter<'a> {
             }
             Instr::Mindustry {
                 dests, name, args, ..
-            } => self.mindustry(dests, *name, args),
+            } => self.mindustry(dests, *name, args)?,
         }
         Ok(())
     }
@@ -716,29 +743,62 @@ impl<'a> Interpreter<'a> {
 
     // The world (MINDUSTRY.md §5.1).
 
-    fn mindustry(&mut self, dests: &[ValueId], name: Name, args: &[Operand]) {
+    fn mindustry(&mut self, dests: &[ValueId], name: Name, args: &[Operand]) -> Result<(), Halt> {
         let f = self.f();
         let result = match (name.as_str(), args) {
             ("print", [x]) => {
                 let text = self.print_text(*x);
                 self.printed.push(text);
-                return;
+                return Ok(());
             }
-            (EXPORT_WRITE, [Operand::Const(Const::Str(var)), x]) => {
+            (EXPOSED_WRITE, [Operand::Const(Const::Str(var)), x]) => {
                 // MLOG holds a bool as 1 or 0 (IR.md I2).
                 let value = as_mlog(self.get(*x));
-                self.exports.insert(*var, value);
-                return;
+                self.exposed.insert(*var, value);
+                return Ok(());
             }
-            (EXPORT_READ, [Operand::Const(Const::Str(var))]) => {
-                self.exports.get(var).copied().unwrap_or_default()
+            (EXPOSED_READ, [Operand::Const(Const::Str(var))]) => {
+                self.exposed.get(var).copied().unwrap_or_default()
+            }
+            (SYNC, [Operand::Const(Const::Str(var))]) => {
+                let value = self.exposed.get(var).copied().unwrap_or_default();
+                self.world.log.push(format!("sync {}", value.show()));
+                return Ok(());
+            }
+            ("print_locale", [name]) => {
+                let name = self.get(*name);
+                self.printed.push(locale_text(name));
+                return Ok(());
             }
             ("lookup", [category, index]) => {
                 let category = self.get(*category).object().expect("a category");
-                let found = usize::try_from(self.index(*index))
-                    .ok()
-                    .and_then(|k| self.info().content.get(&category)?.get(k));
-                found.map_or(Value::Null, |name| object(format!("@{name}")))
+                lookup(&category, self.get(*index), self.content())
+            }
+            (name, [index]) if name.starts_with("lookup_") => {
+                lookup(&name["lookup_".len()..], self.get(*index), self.content())
+            }
+            ("print_char", [x]) => {
+                self.printed.extend(printed_char(self.get(*x)));
+                return Ok(());
+            }
+            ("stop", []) => return Err(Halt::Stop { overflow: false }),
+            ("pack_color", [r, g, b, a]) => {
+                let channels = [r, g, b, a].map(|x| self.get(*x).number());
+                Value::Number(pack_color(channels))
+            }
+            ("unpack_color", [color]) => {
+                let channels = unpack_color(self.get(*color).number());
+                for (d, x) in dests.iter().zip(channels) {
+                    self.set(*d, Value::Number(x));
+                }
+                return Ok(());
+            }
+            ("Content.sensor", [thing, Operand::Symbol(property, _)])
+                if *property == "id"
+                    && let Some(name) = self.get(*thing).object()
+                    && let Some(id) = content_id(name, self.content()) =>
+            {
+                id
             }
             (TEAM_OF, [x]) => match self.get(*x) {
                 Value::Null => Value::Null,
@@ -763,10 +823,12 @@ impl<'a> Interpreter<'a> {
             ("link", [Operand::Const(Const::Str(block))]) => object(format!("<{block}>")),
             _ => {
                 let op = operation(&name).unwrap_or_else(|| panic!("no operation {name}"));
-                return self.operation(op, dests, args);
+                self.operation(op, dests, args);
+                return Ok(());
             }
         };
         self.set(dests[0], result);
+        Ok(())
     }
 
     fn print_text(&self, x: Operand) -> String {
@@ -776,7 +838,7 @@ impl<'a> Interpreter<'a> {
         }
         match (value, self.f().type_of(x)) {
             (Value::Object(variant), Scalar::Enum(name)) => {
-                self.program.variant_index(name, variant).to_string()
+                self.variant_number(name, variant).to_string()
             }
             _ => value.printed(),
         }
@@ -810,13 +872,15 @@ impl<'a> Interpreter<'a> {
                 Some(x) => *x,
                 None if token == "@unit" => bound,
                 None if token.starts_with('@') => Value::Object(token),
+                None if token == "true" => Value::Number(1.0),
+                None if token == "false" => Value::Number(0.0),
                 None => token.parse().map_or(Value::Null, Value::Number),
             };
             let written = if line[0] == "set" {
                 vec![(line[1], get(line[2]))]
             } else {
                 let written = self.world.execute(&line, get);
-                written.unwrap_or_else(|| panic!("the world can't run {line:?}"))
+                written.unwrap_or_else(|e| panic!("the world can't run {line:?}: {e}"))
             };
             known.extend(written);
         }

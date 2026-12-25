@@ -8,9 +8,9 @@ use std::{env, fs};
 use clap::{Parser, Subcommand, ValueEnum};
 use mist::codegen::Output;
 use mist::intern::Name;
-use mist::source::{Diagnostic, Level, Renderer};
+use mist::source::{Diagnostic, Level, Renderer, Rule, Sources, Span};
 use mist::storage::Tables;
-use mist::{CompileError, Options};
+use mist::{CompileError, Compiled, Options, docs};
 
 /// Compile Mist to MLOG.
 #[derive(Parser)]
@@ -83,6 +83,11 @@ struct Arguments {
     #[arg(long)]
     report: bool,
 
+    /// Under each error, say where the docs give the rule it is about, for `mist
+    /// explain`
+    #[arg(long)]
+    docs: bool,
+
     /// Color diagnostics (auto: when standard error is a terminal and NO_COLOR is
     /// unset)
     #[arg(long, value_enum, default_value_t = Color::Auto)]
@@ -93,6 +98,13 @@ struct Arguments {
 enum Command {
     /// Run the language server on standard input and output
     Lsp,
+    /// Print what the docs say about a rule: `mist explain S17`, or a section,
+    /// `mist explain SEMANTICS.md 3.5`
+    Explain {
+        /// The name that --docs shows under an error
+        #[arg(required = true)]
+        rule: Vec<String>,
+    },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -148,6 +160,7 @@ fn main() -> ExitCode {
     let arguments = Arguments::parse();
     let done = match (&arguments.command, &arguments.source) {
         (Some(Command::Lsp), _) => mist_lsp::serve().map_err(|e| e.to_string()),
+        (Some(Command::Explain { rule }), _) => explain(&rule.join(" ")),
         (None, Some(source)) => compile(&arguments, source),
         (None, None) => unreachable!("clap asks for a source"),
     };
@@ -165,26 +178,31 @@ fn compile(arguments: &Arguments, path: &Path) -> Result<(), String> {
     let failed = |did: &str, path: &Path, e: io::Error| {
         format!("mist: can't {did} '{}': {e}\n", path.display())
     };
-    let (source, shown) = if path == Path::new("-") {
+    let mut sources = if path == Path::new("-") {
         let mut source = String::new();
         let read = io::stdin().read_to_string(&mut source);
         read.map_err(|e| format!("mist: can't read standard input: {e}\n"))?;
-        (source, "<stdin>".to_owned())
+        Sources::beside(Path::new("<stdin>"), &source)
     } else {
         let source = fs::read_to_string(path).map_err(|e| failed("read", path, e))?;
-        (source, path.display().to_string())
+        Sources::beside(path, &source)
     };
-    // One kind of line end, so that a string over two lines prints the same.
-    let source = source.replace("\r\n", "\n").replace('\r', "\n");
-    let renderer = Renderer {
-        source: &source,
-        path: &shown,
-        color: arguments.color.is_on(),
-    };
-    let output = mist::compile(&source, &arguments.options()).map_err(|e| match e {
-        CompileError::Syntax(e) => listed(&renderer, &[e]),
-        CompileError::Source(errors) => listed(&renderer, &errors),
-        e => renderer.header(Level::Error, &e.to_string()),
+    let output = mist::compile_files(&mut sources, &arguments.options());
+    let color = arguments.color.is_on();
+    let renderers: Vec<Renderer<'_>> = (sources.files().iter())
+        .map(|file| Renderer::new(&file.text, &file.path, color))
+        .collect();
+    let renderer = &renderers[0];
+    let Compiled { output, .. } = output.map_err(|e| match e {
+        CompileError::Syntax(e) => listed(&renderers, &[e], arguments.docs),
+        CompileError::Source(errors) => listed(&renderers, &errors, arguments.docs),
+        e => {
+            let header = renderer.header(Level::Error, &e.to_string());
+            match e.rule().filter(|_| arguments.docs) {
+                Some(rule) => header + &note(renderer, Span::NONE, rule) + &pointer(rule),
+                None => header,
+            }
+        }
     })?;
     match &arguments.output {
         Some(path) => {
@@ -202,13 +220,7 @@ fn compile(arguments: &Arguments, path: &Path) -> Result<(), String> {
                 text += &format!("# {}: a {} processor\n", helper.name, helper.kind);
                 text += &own.text;
             }
-            match io::stdout().write_all(text.as_bytes()) {
-                // Whoever reads it has seen enough, such as `head`.
-                Err(e) if e.kind() != io::ErrorKind::BrokenPipe => {
-                    return Err(format!("mist: can't write the program: {e}\n"));
-                }
-                _ => {}
-            }
+            print(&text)?;
         }
     }
     for warning in &output.warnings {
@@ -220,14 +232,55 @@ fn compile(arguments: &Arguments, path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Errors in the source as rustc shows them, then their count.
-fn listed(renderer: &Renderer<'_>, errors: &[Diagnostic]) -> String {
+/// Prints what the docs say about `rule`.
+fn explain(rule: &str) -> Result<(), String> {
+    let Some(entry) = docs::find(rule) else {
+        return Err(format!(
+            "mist: the docs have no rule '{rule}'; it is a name such as 'S17', or a section such \
+             as 'SEMANTICS.md 3.5'\n"
+        ));
+    };
+    print(&format!("{}\n\n{}", entry.link(), entry.text))
+}
+
+/// Writes to standard output.
+fn print(text: &str) -> Result<(), String> {
+    match io::stdout().write_all(text.as_bytes()) {
+        // Whoever reads it has seen enough, such as `head`.
+        Err(e) if e.kind() != io::ErrorKind::BrokenPipe => {
+            Err(format!("mist: can't write the program: {e}\n"))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The line under an error that says where its rule is.
+fn note(renderer: &Renderer<'_>, span: Span, rule: Rule) -> String {
+    renderer.note(span, "docs", &docs::entry(rule).summary())
+}
+
+fn pointer(rule: Rule) -> String {
+    let words = rule.replace('§', "");
+    format!("For more about an error, run 'mist explain {words}'.\n")
+}
+
+/// Errors in the files as rustc shows them, then their count. With `docs`,
+/// each says where its rule is.
+fn listed(renderers: &[Renderer<'_>], errors: &[Diagnostic], docs: bool) -> String {
     let mut text = String::new();
     for e in errors {
+        let renderer = &renderers[e.span.file as usize];
         text += &renderer.render(Level::Error, &e.message, e.span);
+        if docs {
+            text += &note(renderer, e.span, e.rule);
+        }
         text.push('\n');
     }
-    text + &renderer.summary(errors.len())
+    text += &renderers[0].summary(errors.len());
+    if docs {
+        text += &pointer(errors[0].rule);
+    }
+    text
 }
 
 /// Where the program of the processor `helper` goes, for a program at `path`:

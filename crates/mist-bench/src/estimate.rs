@@ -20,6 +20,8 @@ const LINKS: f64 = 36.0;
 /// The errors of a program's estimate, each 0 when it is exact.
 struct Errors {
     name: String,
+    /// The instructions run.
+    executed: u64,
     /// The instructions estimated, over those run.
     ratio: f64,
     /// How much of the time is put on the wrong lines, from 0 to 1. Choices
@@ -48,11 +50,11 @@ pub fn estimate(arguments: &Estimate) -> Done {
         }
         return Ok(());
     }
-    println!("{:32} ratio  misplaced   rank  chance", "");
+    println!("{:32} executed     ratio  misplaced  rank  chance", "");
     for e in &measured {
         println!(
-            "{:32} {:9.3} {:6.3} {:+6.2} {:7.3}",
-            e.name, e.ratio, e.misplaced, e.rank, e.chance
+            "{:32} {:8} {:9.3} {:9.3} {:+6.2} {:7.3}",
+            e.name, e.executed, e.ratio, e.misplaced, e.rank, e.chance
         );
     }
     let mean = |of: fn(&Errors) -> f64| {
@@ -61,8 +63,10 @@ pub fn estimate(arguments: &Estimate) -> Done {
     // As a factor either way: 10 times too many is as bad as 10 times too few.
     let factor = mean(|e| e.ratio.ln().abs()).exp();
     println!(
-        "{:32} {factor:9.3} {:6.3} {:+6.2} {:7.3}",
+        "{:32} {:8.0} {factor:9.3} {:9.3} {:+6.2} {:7.3}",
         format!("mean of {} (ratio: factor off)", measured.len()),
+        // Of the factors, so that each program counts as much.
+        mean(|e| (e.executed as f64).ln()).exp(),
         mean(|e| e.misplaced),
         mean(|e| e.rank),
         mean(|e| e.chance)
@@ -79,8 +83,9 @@ fn measure(name: &str, source: &str) -> Result<Option<Errors>, String> {
     }
     let mut options = check::options(&program, &output);
     (options.builtins).insert("links".into(), Value::Number(LINKS));
-    let mut emulator = Emulator::new(&output.text, options);
-    if emulator.run(STEPS, 1).ending == Ending::Timeout {
+    let failed = |e| format!("{name}: {e}");
+    let mut emulator = Emulator::new(&output.text, options).map_err(failed)?;
+    if emulator.run(STEPS, 1).map_err(failed)?.ending == Ending::Timeout {
         return Ok(None);
     }
     let counts: Vec<f64> = emulator.counts.iter().map(|n| *n as f64).collect();
@@ -137,6 +142,7 @@ fn measure(name: &str, source: &str) -> Result<Option<Errors>, String> {
     }
     Ok(Some(Errors {
         name: name.to_owned(),
+        executed: emulator.executed,
         ratio: estimated / ran,
         misplaced,
         rank: spearman(&output.weights, &counts),

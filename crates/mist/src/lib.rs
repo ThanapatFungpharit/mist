@@ -8,13 +8,15 @@ pub mod intern;
 pub mod numbers;
 pub mod source;
 
+pub mod docs;
+
 pub mod content;
 pub mod processors;
 pub mod syntax;
 
-pub mod semantics;
-
 pub mod mlog;
+
+pub mod semantics;
 
 pub mod ir;
 
@@ -30,7 +32,7 @@ pub mod codegen;
 
 pub mod driver;
 
-pub use driver::{CompileError, Compiled, Options, compile, compile_program};
+pub use driver::{CompileError, Compiled, Options, compile, compile_files, compile_program};
 
 #[cfg(test)]
 mod testing;

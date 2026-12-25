@@ -4,6 +4,60 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- `mist lsp` completes a line on Enter, in an editor that formats while typing: a statement gets its `;`, and a header such as `if ready` its `then { … }` (LSP.md L10).
+- `&` borrows a temporary value, not only a place, so calls that take references nest: `length(&sub(&a, &b))`, `f(&1)`. `&mut` still needs a place (SEMANTICS.md S11).
+- `!` is another way to write `not`: `if !ready then`. It binds as tightly as `-`, so `!a == b` is `(!a) == b` (GRAMMAR.md D9).
+- `a && b` and `a || b` are errors that say to use `and` and `or` (GRAMMAR.md D9).
+- `const LIMIT = 50;` names a value that is known when the program is compiled. Every function sees it, it costs nothing at run time, and it can be an array's length (`[0; N]`, `Array<number, N>`) or a `match` pattern (GRAMMAR.md D19, SEMANTICS.md S21). **Breaking:** `const` is now a keyword.
+- `**=`, `<<=`, `>>=`, `&=`, `^=` and `|=` (GRAMMAR.md D10).
+- `Position { x, y: 2 }` takes the field `x` from the variable `x` (GRAMMAR.md D21).
+- `a.len` is the number of elements of an array, known when the program is compiled (SEMANTICS.md S22).
+- `for i in 0..=9` includes the last number, and `step` says how far to go: `for i in 9..=0 step -1` counts down (GRAMMAR.md D13, SEMANTICS.md S23). **Breaking:** a range of constants that counts the wrong way, such as `3..0`, is now an error; it never ran.
+- `for i, x in a do` gives the index of each element too (GRAMMAR.md D13).
+- `for` goes over arrays of structs and of arrays. Each element is read in place, without a copy (SEMANTICS.md S17).
+- `outer: for …` names a loop, for `break outer;` and `continue outer;` (GRAMMAR.md D22).
+- `print` takes several values: `print(name, ": ", count);` (SEMANTICS.md S13).
+- `copy(&p)` copies a struct or an array, which using `p` by value would move (SEMANTICS.md S24). **Breaking:** a program's own function can't be called `copy`.
+- A variant of an enum may say which number stands for it, `Mine = 1`, and `number(e)` gives the number of a variant or a `bool`, at no cost (GRAMMAR.md D23, SEMANTICS.md S25). **Breaking:** a program's own function can't be called `number`.
+- `impl Position { func length(&self) -> number { … } }` gives a struct or an enum functions of its own: `p.length()` calls a method, which borrows `p` by itself, and `Position::new(1, 2)` a function without `self` (GRAMMAR.md D24, SEMANTICS.md S26). **Breaking:** `impl` is now a keyword.
+- `func wait_for(x: number, steps: number = 10)`: a call may leave out the last arguments, if their parameters have a value (GRAMMAR.md D25, SEMANTICS.md S27).
+- Tuples group values without a struct: `func f() -> (number, bool) { (1, true) }`, `t.0`, and `let (a, b) = f();` (GRAMMAR.md D26, SEMANTICS.md S28).
+- `#[world]` at the top of a file compiles it for a world processor, which can also change blocks and rules, make units, bullets, waves, explosions and effects, show messages and markers, move the camera, play sounds and find a team's units and buildings (MINDUSTRY.md W10). **Breaking:** a program's own type can't be called `StatusEffect`, `Weather`, `Sound`, `MessageKind`, `WorldRule`, `WorldSwitch`, `TeamRule`, `EffectKind` or `MarkerKind`.
+- `@air`, the floors, ores and other blocks of the map are constants, for `get_floor` and the like (MINDUSTRY.md §5.4).
+- Functions and structs can be generic, over types and numbers: `struct Stack<T, const N> { items: Array<T, N>, len: number }`, `func largest<T>(a: T, b: T) -> T`. What a parameter stands for follows from the arguments or the result, or is written `largest::<number>(1, 2)` (GRAMMAR.md D27, SEMANTICS.md S29).
+- A program can have several files: `import shapes;` gives what `shapes.mist`, beside it, marks with `export`, as `shapes::area(…)` and `shapes::Point` (GRAMMAR.md D28, SEMANTICS.md S30). **Breaking:** `import` is a keyword.
+- `Vec<T, CAP>` holds up to `CAP` elements: `let mut v: Vec<number, 8> = Vec::new(); v.push(1);`, with `pop`, `insert`, `remove`, `contains` and more, `v[i]`, `v.len` and `for x in v`. An index past its length stops the program, like one past the end of an array (SEMANTICS.md S31). **Breaking:** a program's own type can't be called `Vec`.
+- Functions can take functions: `func each(v: &Vec<number, 8>, f: func(number))` is called with a closure, `each(&v, |x| { total += x; })`, which may use and change the variables around it, or with the name of a function. It costs nothing at run time (GRAMMAR.md D29, SEMANTICS.md S32).
+- `match` takes ranges (`..0`, `1..5`, `1..=5`, `10..`), alternatives (`1 | 2 =>`, `State::Idle | State::Done =>`) and conditions (`3 if ready =>`). Ranges that cover every number need no `_` (GRAMMAR.md D14, SEMANTICS.md S14).
+- More of the game (MINDUSTRY.md §2, §3). **Breaking:** a program's own function can't have the name of a new one, nor its struct be called `Rgba` or its enum `TextAlign`:
+  - `configure` takes a liquid, a kind of unit, a block, a building or `null`, not only an item. `config_item()`, `ammo_item()`, `payload_unit()` and the like tell what a building is set to, fires and carries, and `set_color` colors an illuminator.
+  - Units can `build_with` a setting, `deconstruct`, `auto_pathfind`, `enter_payload`, `clear_item`, `locate_spawn` and `get_floor`.
+  - `sensor` takes an item in a variable, a kind of unit or a block, and 24 more properties, such as `@shield` and `@controller`. It works on content too: `@router.sensor(@copper)` is what a router costs (W9).
+  - `lookup_item(i)` and the like go over all content by index.
+  - `draw_print`, `draw_image`, `draw_poly_outline`, `draw_translate`, `draw_scale`, `draw_rotate` and `draw_reset`; colors as one number, with `pack_color`, `unpack_color` and `draw_color_packed`; `print_char`.
+  - `stop()` ends the program for good.
+- `round`, `sign`, `mod_floor`, `angle_diff`, `log_base` and `noise` (SEMANTICS.md S18).
+- Items, liquids, kinds of unit, blocks and teams can be `null`, as what the game gives for them can: `chest.sensor(@firstItem) == null` (SEMANTICS.md S19).
+- `make install` compiles and installs `mist`, and `make uninstall` removes it.
+- `mist --docs` says under each error where the docs give the rule it is about, and `mist explain S17` prints that rule. An editor shows the rule as the error's code, with a link (SEMANTICS.md S15, LSP.md L2).
+
+### Changed
+
+- **Breaking:** `export job: number;` is now `expose job: number;`: it exposes a variable to other processors. `export` is kept for modules, and using it is an error that names `expose` (GRAMMAR.md D20, MINDUSTRY.md W6).
+- An index that is out of range and calculated from numbers alone, such as `a[2 + 1]` for an array of 3, is an error when the program is compiled, as `a[3]` was (SEMANTICS.md S21).
+
+### Fixed
+
+- The carets under an error line up after characters that aren't one column wide, such as `日`, an emoji, or a tab inside what is underlined. Control characters in the source line are shown, not sent to the terminal.
+- The estimate of how often lines run (CODEGEN.md G11) guesses the unknown bound of a loop, not its laps. It took a loop whose body is repeated for five times the work, and often picked the slower program.
+- `mist-bench emulate` says which line of an MLOG file it can't run, and why; it crashed.
+- Showing many errors no longer takes time that grows with the square of the file's length.
+- An array used by value keeps its elements when later code in the same expression changes the variable it came from, as in `f(v, { v = [7, 8]; 0 })`, `f(&mut v, v)` or `for x in { v } do` (IR.md §4.3).
+- `sensor(@health)` on something that has an error, or can't be sensed, no longer also reports `@health` (SEMANTICS.md S15).
+- A missing `&`, as in `f(p)` for `f(&p)`, no longer also reports the next use of `p` as a use after a move (SEMANTICS.md S15).
+
 ## [0.2.0] - 2026-12-24
 
 The compiler is now written in Rust, has a language server, and generates programs that run fewer instructions. Four changes below are marked **Breaking**.

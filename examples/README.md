@@ -18,7 +18,7 @@ Then paste the MLOG into a processor, using the game's "Import from clipboard". 
 | `06_item_transport.mist` | A poly carries one item from the core to a container | `container1` |
 | `07_conveyor_upgrade.mist` | A poly replaces copper conveyors in an area with titanium ones | none |
 | `08_primes.mist` | Sums the primes up to 4999 with an odd-only sieve of Eratosthenes | `message1` |
-| `09_tour.mist` | A tour of every language feature: scores linked buildings, draws a bar chart, sends a poly to the weakest, prints a report | `message1`, `display1`, any buildings |
+| `09_tour.mist` | A tour of nearly every language feature: scores linked buildings, draws a bar chart, sends a poly to the weakest, prints a report | `message1`, `display1`, any buildings |
 | `10_helper_processors.mist` | Four number-theory workloads, one per processor: `#[parallel]` moves the heavy functions to helper processors | `message1`, three more processors |
 
 Settings, such as the item to carry or the area to scan, are `let`s at the top of each program.

@@ -1,7 +1,7 @@
 //! Inlay hints: the types and parameter names left out (LSP.md L8).
 
-use mist::semantics::{Analysis, Type};
-use mist::syntax::ast::{Expr, ExprKind, StmtKind, UnaryOp};
+use mist::semantics::{Analysis, Resolved, Type};
+use mist::syntax::ast::{Expr, ExprKind, StmtKind, TypeKind, UnaryOp};
 use mist::syntax::tokens::TokenKind;
 use mist::syntax::walk::{Node, walk};
 
@@ -39,9 +39,11 @@ impl Document {
                         self.argument_hints(analysis, e, callee, args, &mut found);
                         continue;
                     }
-                    ExprKind::For { .. } => e.id,
+                    ExprKind::For(_) => e.id,
                     _ => continue,
                 },
+                Node::Part(p) => p.id,
+                Node::Param(p) if matches!(p.ty.kind, TypeKind::Inferred) => p.id,
                 Node::Stmt(s) => match &s.kind {
                     StmtKind::Let(l) if l.ty.is_none() && !names_its_type(l.value.as_ref()) => s.id,
                     _ => continue,
@@ -75,21 +77,27 @@ impl Document {
         args: &[Expr],
         found: &mut Vec<Hint>,
     ) {
+        // And how many of them can be left out.
+        let mut optional = 0;
         let names: Vec<&str> = if let Some(op) = analysis.operations.get(&call.id) {
             op.params.iter().map(|(name, _)| *name).collect()
-        } else if let ExprKind::Name(name) = &callee.kind
+        } else if let Some(Resolved::Function(name)) = analysis.names.get(&callee.id)
             && let Some(sig) = analysis.functions.get(name)
         {
-            sig.params.iter().map(|(name, _)| &**name).collect()
+            // What a method is called on is no argument in the parentheses.
+            let receiver = usize::from(matches!(callee.kind, ExprKind::Field { .. }));
+            let params = sig.params[receiver..].iter();
+            optional = sig.defaults.len();
+            params.map(|(name, _)| &**name).collect()
         } else {
             // The built-in functions are mathematics: `min(a: 1, b: 2)` says
             // nothing.
             return;
         };
-        if names.len() != args.len() {
+        if !(names.len().saturating_sub(optional)..=names.len()).contains(&args.len()) {
             return;
         }
-        let starts = self.argument_starts(callee);
+        let starts = self.argument_starts(callee, args);
         for ((name, arg), offset) in names.iter().zip(args).zip(starts) {
             // The function's name is enough to tell what a lone argument is,
             // unless it is a bare value.
@@ -109,7 +117,7 @@ impl Document {
 
     /// Where each argument begins, with the parentheses around it, which its
     /// span may leave out.
-    fn argument_starts(&self, callee: &Expr) -> Vec<usize> {
+    fn argument_starts(&self, callee: &Expr, args: &[Expr]) -> Vec<usize> {
         use TokenKind::*;
         let mut tokens = self
             .tokens
@@ -124,6 +132,11 @@ impl Document {
                 LParen | LBracket | LBrace => depth += 1,
                 RParen | RBracket | RBrace if depth == 0 => break,
                 RParen | RBracket | RBrace => depth -= 1,
+                // One of a closure's parameters.
+                Comma
+                    if args
+                        .iter()
+                        .any(|a| (a.span.start..a.span.end).contains(&token.span.start)) => {}
                 Comma if depth == 0 => starts.extend(tokens.peek().map(|t| t.span.start)),
                 _ => {}
             }

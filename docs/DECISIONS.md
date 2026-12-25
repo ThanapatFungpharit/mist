@@ -14,27 +14,27 @@ DOCS.md §11 lists eight areas left open. This file records what v1 does in each
 
 ## V2. Generics and traits
 
-**Decision.** None in v1. `Array<T, N>` is the only generic type (SEMANTICS.md), and functions aren't generic (GRAMMAR.md).
+**Decision.** Functions and structs can be generic over types and whole numbers (GRAMMAR.md D27). Each list of arguments makes an instance, checked and compiled as a function of its own (SEMANTICS.md S29). There are no traits.
 
-**Why.** Every instance of a generic function would be its own copy of the code, and code size is the scarcest resource (1,000 instructions). Without generics, the cost of each function shows in the source.
+**Why.** Speed is the objective (V8), and an instance runs exactly what a function written for its types would: nothing is looked up at run time. Most calls are inlined anyway, so a generic function rarely costs more code than a plain one. An instance is checked after its types are known, so the bodies need no traits to say what a `T` can do. The price is that an error in a body shows when it is called with a type that it doesn't fit; the error names the instance.
 
-**Later.** Monomorphized generics, with each instance listed in the size report as inlined functions are now. Traits would be static: no run-time dispatch, which MLOG could only do with `@counter` tables.
+**Later.** Traits, to check a body without calling it. They would be static: no run-time dispatch, which MLOG could only do with `@counter` tables.
 
 ## V3. Dynamic collections (`Vec`)
 
-**Decision.** No `Vec` and no heap in v1. A collection with a varying length is a fixed-capacity array plus a count, which the program keeps itself.
+**Decision.** `Vec<T, CAP>` is a library struct, `{ items: Array<T, CAP>, len: number }`, with a capacity in its type (SEMANTICS.md S31). There is no heap.
 
-**Why.** MLOG has no allocator. Every array already has a capacity known at compile time, and storage selection picks its strategy from that capacity (STORAGE.md §6). A `Vec` would only hide the capacity.
+**Why.** MLOG has no allocator. Every array already has a capacity known at compile time, and storage selection picks its strategy from that capacity (STORAGE.md §6). A `Vec` without one would only hide it. What the library adds is that the count and the elements stay in step.
 
-**Later.** `Vec<T, CAP>` as a library struct `{ items: Array<T, CAP>, len: number }` with `push` and `pop` methods. Its storage would be the array's, chosen as now, and a full `push` would stop like an out-of-range index.
+**Later.** Maps from keys to values, written in Mist like `Vec`.
 
 ## V4. Modules and packages
 
-**Decision.** One source file is one program. `public` is accepted and has no effect (SEMANTICS.md S16), and enum variants use `::` so paths can come later (GRAMMAR.md D12).
+**Decision.** A file can `import` others beside it, and uses what they `export` by the module's name (GRAMMAR.md D28, SEMANTICS.md S30). The compiler reads them all and compiles one program. There are no packages.
 
-**Why.** A processor holds one program, and the whole program is needed at once anyway: storage, static frames and the stack are planned across every function.
+**Why.** Functions that several programs share should be written once. But a processor holds one program, and the whole of it is needed at once: storage, static frames and the stack are planned across every function. So modules change names, not code generation, and a call into one costs what any call does. `export` is a word of its own, as `expose` already gives a variable to other processors (GRAMMAR.md D20).
 
-**Later.** One module per file, `use` to import, and `public` to export. The compiler would still read every module and plan the program as one, so modules would change names, not code generation.
+**Later.** Modules in other folders, and packages with versions, once there are libraries to share.
 
 ## V5. Fixed-size arrays
 
@@ -98,9 +98,9 @@ v1 never trades speed for size on its own: speed is given up only to fit.
 | #  | Area               | v1                                                                  |
 |----|--------------------|---------------------------------------------------------------------|
 | V1 | Strings            | Immutable, copied; literals, names and printing only                |
-| V2 | Generics, traits   | None; `Array<T, N>` only                                             |
-| V3 | `Vec`              | None; fixed capacity plus a count                                    |
-| V4 | Modules            | One file; `public` accepted, no effect                               |
+| V2 | Generics, traits   | Generics, one instance for each list of types; no traits             |
+| V3 | `Vec`              | A library struct with a fixed capacity; no heap                      |
+| V4 | Modules            | `import` of files beside the program; no packages                    |
 | V5 | Fixed-size arrays  | Variables, memory or keyed, chosen by cost                           |
 | V6 | Keyed arrays       | A category's size; integer keys, range-checked                       |
 | V7 | Verification       | Differential testing at every stage; Lean later                      |

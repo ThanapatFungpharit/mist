@@ -5,7 +5,8 @@ use std::path::Path;
 
 use mist::intern::Name;
 use mist::mlog::Value;
-use mist::{Options, compile_program, content, storage};
+use mist::source::Sources;
+use mist::{Options, compile_files, content, storage};
 use mist_vm::{Emulator, Ending, check, emulator};
 use serde_json::json;
 
@@ -20,8 +21,8 @@ pub fn compiled(arguments: &Run) -> Done {
         is_unsafe: arguments.is_unsafe,
         ..Options::default()
     };
-    let source = read(&arguments.file)?;
-    let compiled = compile_program(&source, &options).map_err(|e| e.to_string())?;
+    let mut sources = Sources::beside(&arguments.file, &read(&arguments.file)?);
+    let compiled = compile_files(&mut sources, &options).map_err(|e| e.to_string())?;
     let text = &compiled.output.text;
     if let Some(path) = &arguments.output {
         fs::write(path, text)?;
@@ -50,8 +51,8 @@ fn show(text: &str, mut options: emulator::Options, limits: &Limits) -> Done {
     options
         .builtins
         .extend(given.map(|(name, x)| (Name::new(name.clone()), Value::Number(*x))));
-    let mut emulator = Emulator::new(text, options);
-    let outcome = emulator.run(limits.steps, 1);
+    let mut emulator = Emulator::new(text, options)?;
+    let outcome = emulator.run(limits.steps, 1)?;
     let ending = ending(outcome.ending);
     let result = json!({
         "lines": emulator.line_count(),

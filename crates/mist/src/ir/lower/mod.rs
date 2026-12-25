@@ -23,14 +23,17 @@ use self::ssa::{Builder, VarId};
 use super::nodes::*;
 use crate::intern::Name;
 use crate::semantics::{Analysis, BindingId, Type};
-use crate::syntax::ast::{self, ItemKind, NodeId};
+use crate::syntax::ast::{self, Expr, ExprKind, NodeId, Param, StmtKind};
+use crate::syntax::walk::{Node, walk};
 
 /// Lowers a program without errors. With `is_unsafe`, all of it counts as
 /// inside an `unsafe` block, function bodies too (SEMANTICS.md S20).
-pub fn lower(program: &ast::Program, analysis: &Analysis, is_unsafe: bool) -> Program {
+pub fn lower<'a>(program: &'a ast::Program, analysis: &'a Analysis, is_unsafe: bool) -> Program {
     assert!(analysis.is_ok(), "lowering needs a program without errors");
+    let declared = program.functions().map(|(_, f)| (&*f.name, f));
     let mut lowerer = Lowerer {
         analysis,
+        functions: declared.collect(),
         leaves: LeafTable::new(analysis),
         b: Builder::new(Name::default()),
         arrays: Arrays::default(),
@@ -41,22 +44,28 @@ pub fn lower(program: &ast::Program, analysis: &Analysis, is_unsafe: bool) -> Pr
         release: None,
         is_unsafe,
     };
-    let functions: IndexMap<Name, Function> = program
-        .items()
-        .filter_map(|item| match &item.kind {
-            ItemKind::Function(f) => Some((Name::new(&*f.name), lowerer.function(f))),
-            _ => None,
-        })
-        .collect();
+    let mut functions: IndexMap<Name, Function> = IndexMap::new();
+    for (_, f) in program.functions() {
+        let mut lowered = lowerer.function(&f.name, &f.params, |l| l.block(&f.body));
+        lowered.inline = f.inline;
+        functions.insert(Name::new(&*f.name), lowered);
+    }
+    for (name, closure, in_unsafe) in closures(program, analysis) {
+        lowerer.is_unsafe = is_unsafe || in_unsafe;
+        let lowered = lowerer.function(name, &closure.params, |l| l.expr(&closure.body));
+        functions.insert(Name::new(name), lowered);
+    }
+    lowerer.is_unsafe = is_unsafe;
     let main = lowerer.main(program.statements());
-    let names = |texts: &[crate::syntax::tokens::Str]| -> Vec<Name> {
-        texts.iter().map(|t| Name::new(&**t)).collect()
-    };
     let mut lowered = Program {
         functions,
         arrays: lowerer.arrays,
         enums: (analysis.enums.iter())
-            .map(|(name, info)| (Name::new(&**name), names(&info.variants)))
+            .map(|(name, info)| {
+                let variants = info.variants.iter();
+                let variants = variants.map(|(v, n)| (Name::new(&**v), *n)).collect();
+                (Name::new(&**name), variants)
+            })
             .collect(),
         links: analysis.links.values().map(|b| Name::new(&**b)).collect(),
         allocation: analysis.allocation,
@@ -64,6 +73,40 @@ pub fn lower(program: &ast::Program, analysis: &Analysis, is_unsafe: bool) -> Pr
     };
     mark_effects(&mut lowered);
     lowered
+}
+
+/// Each closure, by the name of the function it became, and whether it is written in
+/// an `unsafe` block, which covers it (SEMANTICS.md S20, S32).
+fn closures<'a>(
+    program: &'a ast::Program,
+    analysis: &'a Analysis,
+) -> Vec<(&'a str, &'a ast::Closure, bool)> {
+    if analysis.closures.is_empty() {
+        return Vec::new();
+    }
+    let bodies = program.functions().map(|(_, f)| Node::Block(&f.body));
+    let roots: Vec<Node> = bodies.chain(program.statements().map(Node::Stmt)).collect();
+    let mut found = Vec::new();
+    let mut covered = FxHashSet::default();
+    for node in roots.into_iter().flat_map(walk) {
+        match node {
+            Node::Block(b) if b.is_unsafe => {
+                covered.extend(walk(node).filter_map(|inner| match inner {
+                    Node::Expr(e) if matches!(e.kind, ExprKind::Closure(_)) => Some(e.id),
+                    _ => None,
+                }));
+            }
+            Node::Expr(e) => {
+                if let ExprKind::Closure(c) = &e.kind
+                    && let Some(info) = analysis.closures.get(&e.id)
+                {
+                    found.push((&*info.name, c, covered.contains(&e.id)));
+                }
+            }
+            _ => {}
+        }
+    }
+    found
 }
 
 /// Records which functions may read or change world state (I6, I7).
@@ -95,19 +138,24 @@ pub fn mark_effects(program: &mut Program) {
 }
 
 /// Where one leaf of a binding is kept.
-#[derive(Clone, Copy)]
 enum Slot {
     Var(VarId),
     Array(ArrayId),
+    /// The element that indices select, which a `for` loop's variable refers
+    /// to (SEMANTICS.md S17).
+    Part(ArrayId, Vec<Operand>),
 }
 
 struct Loop {
+    node: NodeId,
     continue_to: BlockId,
     break_to: BlockId,
 }
 
 struct Lowerer<'a> {
     analysis: &'a Analysis,
+    /// The program's functions, by name.
+    functions: FxHashMap<&'a str, &'a ast::Function>,
     leaves: LeafTable<'a>,
     b: Builder,
     arrays: Arrays,
@@ -202,6 +250,52 @@ impl<'a> Lowerer<'a> {
         });
     }
 
+    /// A new array with the elements of `a`.
+    fn snapshot(&mut self, a: ArrayId) -> ArrayId {
+        let copy = self.arrays.add(Array {
+            element: self.arrays[a].element,
+            dims: self.arrays[a].dims.clone(),
+            hint: Name::default(),
+            layout: None,
+        });
+        self.temps.insert(copy);
+        self.copy_array(copy, Vec::new(), a, Vec::new());
+        copy
+    }
+
+    /// Keeps a value while `later` is evaluated. An array moved out of a
+    /// binding is still the binding's storage, so it is copied if `later`
+    /// gives the binding a new value, as in `f(v, { v = [7, 8]; 0 })` (I4).
+    fn hold<'e>(&mut self, items: &mut [Arg], later: impl Iterator<Item = &'e Expr> + Clone) {
+        for item in items {
+            if let Arg::Array(a) = item
+                && !self.temps.contains(a)
+                && later.clone().any(|e| self.assigns(e, *a))
+            {
+                *a = self.snapshot(*a);
+            }
+        }
+    }
+
+    /// Whether `expr` assigns the binding that `a` is the storage of. A moved
+    /// binding takes nothing but a whole new value (SEMANTICS.md S12).
+    fn assigns(&self, expr: &Expr, a: ArrayId) -> bool {
+        walk(Node::Expr(expr)).any(|node| {
+            let Node::Stmt(stmt) = node else {
+                return false;
+            };
+            let StmtKind::Assign { target, .. } = &stmt.kind else {
+                return false;
+            };
+            let binding = self.analysis.named_binding(target.id);
+            let slots = binding.and_then(|b| self.slots.get(&b));
+            slots.is_some_and(|slots| {
+                let holds = |s: &Slot| matches!(s, Slot::Array(b) if *b == a);
+                slots.iter().any(holds)
+            })
+        })
+    }
+
     fn mindustry(&mut self, dests: Vec<ValueId>, name: &str, args: Vec<Operand>, effect: Effect) {
         self.b.emit(Instr::Mindustry {
             dests,
@@ -213,11 +307,16 @@ impl<'a> Lowerer<'a> {
 
     // Functions.
 
-    fn function(&mut self, node: &ast::Function) -> Function {
-        self.b = Builder::new(Name::new(&*node.name));
+    fn function(
+        &mut self,
+        name: &str,
+        declared: &[Param],
+        body: impl FnOnce(&mut Self) -> Vec<Arg>,
+    ) -> Function {
+        self.b = Builder::new(Name::new(name));
         self.mut_params.clear();
         let mut params = Vec::new();
-        for p in &node.params {
+        for p in declared {
             let binding = self.analysis.declared[&p.id];
             let ty = &self.analysis.binding(binding).ty;
             if matches!(ty, Type::Ref { mutable: true, .. }) {
@@ -225,19 +324,37 @@ impl<'a> Lowerer<'a> {
             }
             params.extend(self.param(binding));
         }
-        let returns = &self.analysis.functions[&node.name].returns;
+        // What it uses of the variables of others comes after its own (S32).
+        for (&binding, &mutable) in self.analysis.captures.get(name).into_iter().flatten() {
+            if mutable {
+                self.mut_params.push(binding);
+            }
+            params.extend(self.param(binding));
+        }
+        let returns = &self.analysis.functions[name].returns;
         let mut results: Vec<Shape> = self.leaves.of(returns).iter().map(shape).collect();
         for binding in self.mut_params.clone() {
             let leaves = self.binding_leaves(binding);
             results.extend(leaves.iter().filter(|l| !l.is_array()).map(shape));
         }
-        let items = self.block(&node.body);
+        let items = body(self);
         self.ret(items);
         let b = std::mem::replace(&mut self.b, Builder::new(Name::default()));
         let mut f = b.finish();
+        // A `null` has the result's type (SEMANTICS.md S19).
+        for b in (0..f.block_count()).map(BlockId::from) {
+            if let Terminator::Return(values) = &mut f[b].terminator {
+                for (value, result) in values.iter_mut().zip(&results) {
+                    if let (Arg::Scalar(x), Shape::Scalar(ty)) = (value, result)
+                        && *x == Operand::null(Scalar::Unit)
+                    {
+                        *x = Operand::null(*ty);
+                    }
+                }
+            }
+        }
         f.params = params;
         f.results = results;
-        f.inline = node.inline;
         f
     }
 

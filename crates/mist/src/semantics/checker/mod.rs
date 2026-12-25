@@ -8,24 +8,32 @@
 //! the tables produced here ([`super::flow`]).
 
 mod calls;
+mod closures;
+mod constants;
 mod declarations;
 mod expressions;
+mod generics;
 mod patterns;
 mod places;
 mod statements;
 mod units;
 
-use indexmap::{IndexMap, IndexSet};
-use rustc_hash::FxHashMap;
+use std::collections::VecDeque;
+use std::rc::Rc;
 
+use indexmap::{IndexMap, IndexSet};
+use rustc_hash::{FxHashMap, FxHashSet};
+
+pub(super) use self::generics::shortened;
+use self::generics::{Env, Generics};
 use self::places::Place;
 use self::units::UnitCall;
-use super::analysis::{Analysis, Binding, BindingId, BindingKind};
+use super::analysis::{Analysis, Binding, BindingId, BindingKind, Captures};
 use super::flow::check_flow;
 use super::types::Type;
 use crate::graph::components;
-use crate::source::{Diagnostic, Span};
-use crate::syntax::ast::{Expr, Function, Item, ItemKind, NodeId, Program, TypeKind};
+use crate::source::{Diagnostic, Rule, Span};
+use crate::syntax::ast::{Expr, ExprKind, Function, Item, ItemKind, NodeId, Program, TypeKind};
 use crate::syntax::tokens::Str;
 
 /// Check a parsed program. Errors are collected in [`Analysis::errors`].
@@ -36,11 +44,23 @@ pub fn check(program: &Program) -> Analysis {
         scopes: Vec::new(),
         ctx: Context::default(),
         call_graph: IndexMap::new(),
-        globals: FxHashMap::default(),
+        globals: vec![Scope::default(); program.files.len()],
+        file: 0,
         unit_calls: Vec::new(),
         unit_bodies: IndexMap::new(),
+        hint: None,
+        env: Rc::default(),
+        generic: Generics::default(),
+        queue: VecDeque::new(),
+        nodes: program.nodes,
+        instances: 0,
+        is_endless: false,
+        is_collected: false,
+        reported: FxHashSet::default(),
+        owners: FxHashMap::default(),
     };
     checker.program();
+    checker.show_first_instances();
     let mut result = checker.result;
     let flow = check_flow(program, &result);
     result.errors.extend(flow);
@@ -58,12 +78,33 @@ struct Checker<'a> {
     scopes: Vec<Scope>,
     ctx: Context,
     call_graph: IndexMap<Str, IndexSet<Str>>,
-    /// Links, remote processors and exported variables, visible in every
-    /// function (MINDUSTRY.md W1, W6, W7).
-    globals: Scope,
+    /// Constants, links, remote processors and exposed variables, visible in
+    /// every function of a file (S21, S30, MINDUSTRY.md W1, W6, W7).
+    globals: Vec<Scope>,
+    /// The file being checked.
+    file: usize,
     unit_calls: Vec<UnitCall>,
+    /// The type that the next expression checked should have, if it is known.
+    hint: Option<Type>,
     /// Each checked body by its function's name, `""` for the entry point.
     unit_bodies: IndexMap<Str, Context>,
+    /// What the type parameters in scope stand for (S29).
+    env: Rc<Env>,
+    generic: Generics<'a>,
+    /// Instances whose bodies are still to be checked.
+    queue: VecDeque<(&'a Item, Rc<Env>)>,
+    /// The first id free for the nodes of another instance.
+    nodes: u32,
+    /// How many instances of functions and structs were made.
+    instances: usize,
+    /// Whether it was reported that there are too many.
+    is_endless: bool,
+    /// Whether every declaration is collected.
+    is_collected: bool,
+    /// What was reported in instances: each finds the same mistake again.
+    reported: FxHashSet<(Span, Rule)>,
+    /// The body that declares each variable, `""` for the entry point.
+    owners: FxHashMap<BindingId, Str>,
 }
 
 /// The function a body belongs to.
@@ -77,7 +118,8 @@ struct Enclosing {
 struct Context {
     /// `None` for the entry point.
     function: Option<Enclosing>,
-    loop_depth: usize,
+    /// The loops around, outermost first.
+    loops: Vec<(Option<Str>, NodeId)>,
     calls: IndexSet<Str>,
     /// Arrays that enclosing `for` loops iterate over (S17).
     iterated: Vec<Place>,
@@ -92,32 +134,64 @@ struct Context {
     controls: IndexSet<BindingId>,
     /// Names of units whose `ubind` block in this body has ended.
     unbound: IndexSet<Str>,
+    /// How many method calls the current expression is a receiver or an argument
+    /// of, in the chains around it (GRAMMAR.md D16).
+    method_depth: usize,
+    /// The variables of bodies further out that a closure uses (S32).
+    captures: Captures,
+    /// Whether it is a closure whose result follows from its body.
+    has_open_result: bool,
 }
 
 impl<'a> Checker<'a> {
-    fn error(&mut self, message: impl Into<String>, span: Span) {
-        self.result.errors.push(Diagnostic::new(message, span));
+    /// Reports an error against the rule the docs give at `rule`.
+    fn error(&mut self, rule: Rule, message: impl Into<String>, span: Span) {
+        let mut message = message.into();
+        if let Some(instance) = &self.env.instance {
+            if !self.reported.insert((span, rule)) {
+                return;
+            }
+            message += &format!(" (in '{}')", shortened(instance));
+        }
+        let span = self.told_at(span);
+        self.result
+            .errors
+            .push(Diagnostic::new(rule, message, span));
+    }
+
+    /// Reports an error about `name`, unless that is of a module that couldn't be
+    /// read: only the import is then wrong (S15).
+    fn error_about(&mut self, name: &str, rule: Rule, message: impl Into<String>, span: Span) {
+        if !self.program.is_missing(name) {
+            self.error(rule, message, span);
+        }
     }
 
     fn program(&mut self) {
+        self.modules();
         self.attributes();
         self.collect_declarations();
         for item in self.program.items() {
-            if let ItemKind::Function(f) = &item.kind {
-                self.function(item, f);
+            self.enter_file(item);
+            match &item.kind {
+                ItemKind::Function(f) if f.generics.params.is_empty() => self.function(item, f),
+                _ => {}
             }
         }
+        self.file = 0;
 
         // Top-level statements: the entry point (GRAMMAR D6). Functions can't
         // see these bindings (SEMANTICS.md S2).
         self.ctx = Context::default();
-        self.scopes = vec![self.globals.clone(), Scope::default()];
+        self.scopes = vec![self.globals().clone(), Scope::default()];
         for stmt in self.program.statements() {
             self.statement(stmt);
         }
         self.leave_body("".into());
+        self.check_instances();
 
         self.check_recursion();
+        self.pass_captures();
         self.check_unit_binding();
     }
 
@@ -140,7 +214,7 @@ impl<'a> Checker<'a> {
                 .is_some_and(|t| matches!(t.kind, TypeKind::Ref { .. })),
             ..Context::default()
         };
-        self.scopes = vec![self.globals.clone(), Scope::default()];
+        self.scopes = vec![self.outer_scope(), Scope::default()];
         for (p, (_, ty)) in f.params.iter().zip(params) {
             self.declare(
                 p.id,
@@ -155,9 +229,10 @@ impl<'a> Checker<'a> {
                 },
             );
         }
+        self.hint = Some(returns.clone());
         let body = self.block(&f.body, true);
         let span = f.body.tail.as_ref().map_or(f.body.span, |t| t.span);
-        self.expect_with(&body, &returns, span, || {
+        self.expect_with("SEMANTICS.md §4", &body, &returns, span, || {
             if body == Type::Unit {
                 format!(
                     "function '{}' must return {} on every path",
@@ -208,6 +283,7 @@ impl<'a> Checker<'a> {
                 let node = self.result.functions[name].node;
                 if let Some(&span) = node.and_then(|id| functions.get(&id)) {
                     self.error(
+                        "SEMANTICS.md §4.1",
                         format!(
                             "recursive function '{name}' cannot be 'inline' (recursive \
                              functions: {list})"
@@ -227,6 +303,8 @@ impl<'a> Checker<'a> {
         let name = binding.name.clone();
         let id = self.bind(binding);
         self.result.declared.insert(node, id);
+        let owner = self.ctx.function.as_ref().map(|f| f.name.clone());
+        self.owners.insert(id, owner.unwrap_or_default());
         self.scopes
             .last_mut()
             .expect("a body has scopes")
@@ -254,14 +332,15 @@ impl<'a> Checker<'a> {
     }
 
     /// Report a value of a type that isn't the expected one.
-    fn expect(&mut self, actual: &Type, expected: &Type, span: Span) {
-        self.expect_with(actual, expected, span, || {
+    fn expect(&mut self, rule: Rule, actual: &Type, expected: &Type, span: Span) {
+        self.expect_with(rule, actual, expected, span, || {
             format!("expected {}, found {}", a(expected), a(actual))
         });
     }
 
     fn expect_with(
         &mut self,
+        rule: Rule,
         actual: &Type,
         expected: &Type,
         span: Span,
@@ -272,7 +351,7 @@ impl<'a> Checker<'a> {
             || actual == expected
             || (*actual == Type::Null && expected.is_nullable());
         if !fits {
-            self.error(message(), span);
+            self.error(rule, message(), span);
         }
     }
 
@@ -286,6 +365,7 @@ impl<'a> Checker<'a> {
                 (_, Type::Error) => {}
                 (r, t) if r != t => {
                     self.error(
+                        "SEMANTICS.md §3.3",
                         format!("{what} have different types: {} and {}", a(r), a(t)),
                         *span,
                     );
@@ -297,9 +377,14 @@ impl<'a> Checker<'a> {
         result
     }
 
+    /// Checks the arguments of a call that has an error already (S15).
     fn check_all(&mut self, exprs: &'a [Expr]) {
         for e in exprs {
-            self.expr(e);
+            if let ExprKind::Closure(c) = &e.kind {
+                self.closure(e, c, None);
+            } else {
+                self.expr(e);
+            }
         }
     }
 }
@@ -307,9 +392,9 @@ impl<'a> Checker<'a> {
 /// The span of each function declared `inline`.
 fn inline_functions(program: &Program) -> FxHashMap<NodeId, Span> {
     program
-        .items()
-        .filter(|item| matches!(&item.kind, ItemKind::Function(f) if f.inline))
-        .map(|item| (item.id, item.span))
+        .functions()
+        .filter(|(_, f)| f.inline)
+        .map(|(item, _)| (item.id, item.span))
         .collect()
 }
 
@@ -322,9 +407,14 @@ fn quote_all<S: AsRef<str>>(names: &[S]) -> String {
 /// `a number`, `an Item`, `'()'`.
 fn a(t: &Type) -> String {
     let text = t.to_string();
+    if matches!(t, Type::Closure(_)) {
+        return "a function".to_owned();
+    }
     if matches!(t, Type::Unit | Type::Never) {
         return format!("'{text}'");
     }
-    let vowel = text.starts_with(|c: char| "aeiouAEIOU".contains(c));
+    // `Unit` and `UnitType` start with the sound of "you".
+    let vowel = text.starts_with(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U'])
+        && !text.starts_with("Unit");
     format!("{} {text}", if vowel { "an" } else { "a" })
 }

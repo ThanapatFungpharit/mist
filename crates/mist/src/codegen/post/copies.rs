@@ -88,7 +88,7 @@ impl Held {
 /// `set X @b` then a line reading `X` once, after which `X` is dead: that line
 /// reads `@b` itself. A built-in may change between any two lines, so only the
 /// very next line takes it, as one read: it then observes `@b` one line later,
-/// which the program can't tell apart. An exported variable, which another
+/// which the program can't tell apart. An exposed variable, which another
 /// processor may write between any two lines, is taken the same way
 /// (MINDUSTRY.md W6).
 pub fn read_builtins(view: &mut View) -> bool {
@@ -242,7 +242,7 @@ pub fn remove_dead(view: &mut View) -> bool {
 
 /// `A = …` then, later in the same straight run, `set X A`, with nothing in
 /// between touching `A` or `X`, and `A` dead after the copy: the line writes `X`
-/// itself, and the copy goes. An exported variable is fused only from the very
+/// itself, and the copy goes. An exposed variable is fused only from the very
 /// next line, so its write moves by no more than a line.
 pub fn fuse(view: &mut View) -> bool {
     let mut changed = false;

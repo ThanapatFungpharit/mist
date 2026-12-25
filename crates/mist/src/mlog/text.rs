@@ -22,10 +22,11 @@ pub fn tokens(line: &str) -> Vec<&str> {
             }
             b'"' => {
                 k += 1;
-                while bytes[k] != b'"' {
+                while k < bytes.len() && bytes[k] != b'"' {
                     k += if bytes[k] == b'\\' { 2 } else { 1 };
                 }
-                k += 1;
+                // A string that isn't closed ends with the line.
+                k = bytes.len().min(k + 1);
             }
             _ => {
                 while k < bytes.len() && bytes[k] != b' ' {
@@ -42,7 +43,10 @@ pub fn tokens(line: &str) -> Vec<&str> {
 /// a building it never reads (`LStatements`).
 fn keywords(instruction: &str) -> &'static [usize] {
     match instruction {
-        "op" | "lookup" | "draw" | "control" | "ucontrol" => &[1],
+        "op" | "lookup" | "draw" | "control" | "ucontrol" | "getblock" | "setblock" | "fetch"
+        | "setrule" | "message" | "cutscene" | "effect" | "status" | "playsound" | "makemarker"
+        | "setmarker" => &[1],
+        "query" => &[1, 2],
         "jump" | "ulocate" => &[1, 2],
         "select" => &[2],
         "radar" => &[1, 2, 3, 4],
@@ -62,14 +66,15 @@ pub fn operands<T: AsRef<str> + Copy>(tokens: &[T]) -> impl Iterator<Item = T> +
         .map(|k| tokens[k])
 }
 
-/// How many operands a kind of `draw` reads: the game ignores the rest, which
-/// only name variables (CODEGEN.md G16).
+/// How many operands a kind of `draw` has, up to the last that it reads: the game
+/// ignores the rest, which only name variables (CODEGEN.md G16). `rotate` reads
+/// its third only.
 pub fn draw_operands(kind: &str) -> Option<usize> {
     Some(match kind {
         "reset" => 0,
-        "col" | "stroke" | "rotate" => 1,
+        "col" | "stroke" => 1,
         "translate" | "scale" => 2,
-        "clear" | "print" => 3,
+        "clear" | "print" | "rotate" => 3,
         "color" | "line" | "rect" | "lineRect" => 4,
         "poly" | "linePoly" | "image" => 5,
         "triangle" => 6,

@@ -55,8 +55,11 @@ pub fn integral_values(f: &Function) -> Vec<bool> {
                     Instr::Copy { src, .. } => is_integral(&found, *src),
                     Instr::TextRead { .. } => true,
                     Instr::Op { kind, args, .. } => match kind {
-                        OpKind::Floor
+                        OpKind::Number
+                        | OpKind::Floor
                         | OpKind::Ceil
+                        | OpKind::Round
+                        | OpKind::Sign
                         | OpKind::IDiv
                         | OpKind::BitAnd
                         | OpKind::BitOr
@@ -68,6 +71,7 @@ pub fn integral_values(f: &Function) -> Vec<bool> {
                         | OpKind::Sub
                         | OpKind::Mul
                         | OpKind::Mod
+                        | OpKind::EMod
                         | OpKind::Neg
                         | OpKind::Abs
                         | OpKind::Min

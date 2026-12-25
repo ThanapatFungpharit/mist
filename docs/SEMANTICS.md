@@ -1,8 +1,8 @@
 # Mist — Static Semantics
 
-This document specifies what semantic analysis (TODO §4, DOCS.md §7.1 steps 4–6) checks once a program has parsed: names, types, mutability, initialization, `match` exhaustiveness, ownership, borrowing and recursion.
+This document specifies what semantic analysis (DOCS.md §7.1 steps 4–6) checks once a program has parsed: names, types, mutability, initialization, `match` exhaustiveness, ownership, borrowing and recursion.
 
-DOCS.md stays the source of truth for intent. Where it leaves a rule open, this document proposes a default marked **Decision S*n***. All decisions are listed in §12 for review. They are proposals until the checker is built on them.
+DOCS.md stays the source of truth for intent. Where it leaves a rule open, this document picks a default marked **Decision S*n***, which the checker implements. All decisions are listed in §12.
 
 ---
 
@@ -14,11 +14,11 @@ DOCS.md stays the source of truth for intent. Where it leaves a rule open, this 
 
 | Namespace | Contains                                                    |
 |-----------|-------------------------------------------------------------|
-| Types     | Built-in types (§2.1), `struct` and `enum` declarations     |
-| Functions | `func` declarations and built-in functions (§9)             |
-| Values    | `let` bindings, parameters, `for` loop variables            |
+| Types     | Built-in types (§2.1), `struct` and `enum` declarations, type parameters (S29) |
+| Functions | `func` declarations and built-in functions (§9). Those in an `impl` block are in one of their type (S26) |
+| Values    | `const` declarations, `let` bindings, parameters, `for` loop variables |
 
-The grammar decides which namespace a name is looked up in. A callee is a function, a name after `:` or `->` is a type, the part before `::` is an enum, and any other name is a value. So a function and a variable may share a name.
+The grammar decides which namespace a name is looked up in. A callee is a function, or a parameter that is one (S32). A name after `:` or `->` is a type. The part before `::` is a module (S30) or a type: an enum before a variant, any type of the program before one of its functions (S26). Any other name is a value. So a function and a variable may share a name.
 
 Within a file, it is an error to declare two functions, or two types, with the same name. The same applies to two parameters of one function, two fields of one struct, two variants of one enum, and two fields in one struct literal. A declaration may not reuse the name of a built-in type or built-in function.
 
@@ -40,6 +40,23 @@ Values are lexically scoped (DOCS §5.1):
 
 This keeps every function's inputs and effects visible at the call site, which the borrow rules (§7) depend on.
 
+### 1.4 Constants
+
+**Decision S21: `const` names a value known when the program is compiled.** Every function sees it, unlike a top-level `let` (S2), since it can't change.
+
+```mist
+const SPEED = 0.5;
+const STEPS = 3 / SPEED;
+const FUEL = @coal;
+```
+
+- **What it holds.** A `number`, `bool`, `str`, enum variant or content constant. Arrays and structs, `null`, and built-ins that the processor sets, such as `@time` and `@this`, are errors.
+- **How its value is written.** With literals, other constants, every operator but `..`, and the math functions of S18 that are exact: `min`, `max`, `abs`, `sign`, `floor`, `ceil`, `round`, `sqrt`, `div_floor` and `mod_floor`, and `pack_color` (MINDUSTRY §2.3). It is computed as MLOG would compute it. A result that isn't finite, such as `1 / 0`, is an error, not `null`. One that no MLOG literal gives exactly becomes the nearest that a literal does.
+- **Order doesn't matter**: a constant may use one declared after it. Constants that are defined by each other are an error, reported once.
+- **Its type** is that of its value. A type may be written, `const N: number = 4;`, and must match.
+- **Where it can be used.** Wherever its value can, at no cost: the program holds the value itself. So it is also an array length (`[0; N]`, `Array<number, N>`), a `match` pattern, and a constant index, which is checked while compiling (§3.6). `&N` borrows it like a temporary value; it can't be assigned or borrowed `&mut`.
+- **Its name** is a value's (S1). It can't be that of another constant, a link, a remote processor or a shared variable. A `let` or a parameter may shadow it. In a type, `N` is always the constant.
+
 ---
 
 ## 2. Types
@@ -58,6 +75,9 @@ This keeps every function's inputs and effects visible at the call site, which t
 | `&T`, `&mut T`  | References. Allowed only as parameter types (§7)                       |
 | `S` (a struct)  | One value per field                                                    |
 | `E` (an enum)   | One of its variants                                                    |
+| `(A, B)`        | A tuple: one value per part (S28)                                      |
+| `Vec<T, CAP>`   | Up to `CAP` elements of `T` (S31)                                      |
+| `func(A) -> B`  | A function. Allowed only as a parameter type (S32)                     |
 
 **Decision S3: Mindustry types.** DOCS §3.2 lists `Item`, `Liquid`, `Unit`, `Team`, `Block` and `Building`. This splits "unit" in two. `UnitType` is a kind of unit, such as `@poly`. `Unit` is a particular unit at run time, such as the unit a `ubind` block binds or a result of `radar`. A block type such as `@router` is a `Block`, while a placed block is a `Building`.
 
@@ -65,21 +85,22 @@ There are no implicit conversions between types. `bool` is not a number, and not
 
 ### 2.2 Type expressions
 
-- A named type must name a built-in type, a struct or an enum.
-- `Array<T, N>` takes a type and a whole number `N ≥ 1`. It is the only generic type, and other types take no arguments.
+- A named type must name a built-in type, a struct, an enum or a type parameter (S29).
+- `Array<T, N>` takes a type and a whole number `N ≥ 1`, or a constant that is one (S21). A generic struct takes what its declaration leaves open (S29). Other types take no arguments.
 - `&T` and `&mut T` follow §7.1.
 
 ### 2.3 Constants
 
-**Decision S4: provisional constant table.** DOCS §5.5 wants content tables taken from the target game version, and none exist yet. Until they do (TODO §7 and §10), the checker uses a provisional table in a data file, not in code. It holds:
+**Decision S4: the constant table.** The names after `@` and their types are in a data file, not in code: `crates/mist/src/semantics/constants.txt`. Its content follows the v8 table read in game (STORAGE.md §8.1). It holds:
 
 - Items, typed `Item`: `@copper`, `@lead`, … the standard item list.
 - Liquids, typed `Liquid`: `@water`, `@slag`, `@oil`, `@cryofluid`, ….
+- Kinds of units, typed `UnitType`, such as `@poly`, and blocks, typed `Block`, such as `@router`.
 - Teams, typed `Team`: `@derelict`, `@sharded`, `@crux`, `@malis`, `@green`, `@blue`.
 - Built-in variables: `@time`, `@tick`, `@second`, `@minute`, `@ipt`, `@links`, `@thisx`, `@thisy`, `@mapw`, `@maph`, `@waveNumber`, `@waveTime`, `@blockCount`, `@unitCount`, `@itemCount`, `@liquidCount` (`number`), `@unit` (`Unit`), `@this` (`Building`).
 - Math constants, typed `number`: `@pi`, `@e`, `@degToRad`, `@radToDeg`. They have the game's values, which are 32-bit floats: `@pi` is 3.1415927410125732. The compiler computes with them like any number literal.
 
-Unit types and block types are added when the version tables arrive. An `@name` that is not in the table is an error.
+What only world processors use, such as weather and sounds, is there too (MINDUSTRY.md W10). An `@name` that is not in the table is an error.
 
 ---
 
@@ -95,7 +116,7 @@ Unit types and block types are added when the version tables arrive. An `@name` 
 | `< <= > >=`                       | `number`, `number`  | `bool`   |
 | `== !=`                           | `T`, `T` (see below) | `bool`   |
 | `and` `or`                        | `bool`, `bool`      | `bool`   |
-| `not`                             | `bool`              | `bool`   |
+| `not` `!`                         | `bool`              | `bool`   |
 | `..`                              | `number`, `number`  | only in a `for` header (§3.4) |
 
 **Decision S5: equality.** `==` and `!=` require both operands to have the same type, which must be `number`, `bool`, `str`, an enum, a content type, `Unit` or `Building`. Two units or buildings are equal when they are the same one, as MLOG's `equal` compares objects. Structs, arrays, `()` and references can't be compared in v1.
@@ -117,26 +138,72 @@ The conditions of `if`, `while` and `until` must be `bool`.
 
 **Diverging code.** `return`, `break` and `continue` never finish normally. A block diverges if one of its statements diverges. An `if` with `else`, or a `match`, diverges if all its branches diverge. A diverging block or branch fits any expected type, so `if c then { return 0; } else { 1 }` has type `number`. Statements after a diverging statement are unreachable, and that is an error.
 
+**Decision S23: ranges and steps.** `for i in a..b step k do` starts at `a` and adds `k` after each run of the body. Both ends are evaluated once, before the loop. They are numbers, whole or not.
+
+- With `k > 0`, or without `step`, which means `step 1`, the loop runs while `i < b`, or `i <= b` for `a..=b`. With `k < 0`, it runs while `i > b`, or `i >= b`: `10..0 step -1` goes from 10 to 1.
+- `k` must be known when the program is compiled (S21) and not 0. Its sign decides the comparison, which a step from a variable would have to do on every run of the body.
+- A loop whose ends are known and that counts the wrong way, such as `for i in 3..0 do`, is an error, as it would never run. `3..3` is empty and allowed.
+- A step such as `0.1` adds up its rounding, as `x += 0.1` does.
+
 ### 3.4 Where things may appear
 
 **Decision S6: context rules.**
-- `break` and `continue` only inside a loop body, and not across a function boundary.
+- `break` and `continue` only inside a loop body, and not across a function boundary. With a label (GRAMMAR.md D22), it must be that of a loop around it. Loops inside each other can't share a label.
 - `return` only inside a function. At the top level it is an error.
-- `..` only as the iterable of a `for` header: `for i in a..b do`.
-- A call's callee must be a function name (DOCS §2.1). Calling anything else is an error.
+- `..` and `..=` only as the iterable of a `for` header: `for i in a..b do`.
+- A call's callee must be a function's name (DOCS §2.1), or a method's after what it is called on (S26). Calling anything else is an error.
 - `&e` and `&mut e` only as direct call arguments (§7.1).
 
 ### 3.5 Calls
 
-A call must pass exactly one argument per parameter, and each argument's type must match the parameter's type. Arguments are evaluated left to right.
+A call must pass exactly one argument per parameter, but for those with a default (S27), and each argument's type must match the parameter's type. Arguments are evaluated left to right.
+
+**Decision S29: generics.** A generic function or struct stands for one function or struct for each list of types and numbers it is used with, its *instances* (GRAMMAR.md D27):
+
+```mist
+struct Pair<A, B> { a: A, b: B }
+
+impl Pair<A, B> {
+    func new(a: A, b: B) -> Pair<A, B> { Pair { a, b } }
+    func swap(self) -> Pair<B, A> { Pair { a: self.b, b: self.a } }
+}
+
+func sum<const N>(xs: &Array<number, N>) -> number {
+    let mut total = 0;
+    for x in xs do { total += x; }
+    total
+}
+
+let xs = [1, 2, 3];
+print(sum(&xs), Pair::new(1, "one").swap().a);
+```
+
+- **What a parameter stands for** is what the call writes, `sum::<3>(&xs)`; or else what the arguments say, from the first to the last; or else the type that the result is needed as, as in `let p: Pair<number, str> = make();`. The first that says it counts, and the rest must agree. A literal of a generic struct takes it from the type it is needed as, or else from its fields. If nothing says it, that is an error. `null` says nothing.
+- **A type must be written whole** where one is declared: `Pair<number, str>`, not `Pair`.
+- **An instance is an ordinary function or struct,** named `sum<3>` or `Pair<number, str>`. Two structs are the same type if they are instances of the same declaration for the same arguments. A function is checked for each instance: there are no bounds on what `T` may be, and a body that adds two `T` is an error for the instances where that is wrong. The error is reported once, for the first of them, and names it. A generic function that nothing calls has no instances, so of it only the syntax is checked.
+- **A number parameter is a constant** (S21): it can be a length or a pattern.
+- **`T::new()`** calls the function of the type that `T` stands for, if it has one.
+- A function may call itself for other types, but not for ever larger ones: a program has at most 1,000 instances.
+- An `impl` block of a generic struct is about all of its instances. Each has its own functions.
+
+Each instance costs instructions like a function that is written out. Those that aren't inlined are listed by name in the report on calls.
 
 ### 3.6 Fields, indexing and structs
 
 - `e.f` requires `e` to be a struct with a field `f`.
-- `e[i]` requires `e` to be an `Array<T, N>` and `i` a `number`. The result has type `T`. A constant index must be a whole number in `0..N`; otherwise it is an error. A run-time index is not checked statically.
+- `e[i]` requires `e` to be an `Array<T, N>`, or a `Vec<T, N>` (S31), and `i` a `number`. The result has type `T`. An index whose value is known when the program is compiled (S21), such as `3` or `LAST - 1`, must be a whole number in `0..N`; otherwise it is an error. A run-time index is not checked statically.
 - **Decision S7: access through references.** If `e` is a reference parameter of type `&S` or `&mut S`, then `e.f` and `e[i]` look through it automatically, so `p.x` works without writing `(*p).x`. Writing through it needs `&mut` (§5).
 - A struct literal `S { … }` must give every field exactly once.
 - `E::V` requires `E` to be an enum with a variant `V`.
+
+**Decision S28: tuples.** `(number, bool)` is a struct without a declaration, whose fields are called `0` and `1`. Two tuple types are the same if their parts are. So a tuple moves (S12), is borrowed part by part (§7.2), and can't be compared or printed, and `let (a, b) = t;` moves all of `t` into its parts, those named `_` too. The type of a `null` in a tuple comes from where the tuple goes: a declared type, a parameter or a result.
+
+```mist
+func divided(a: number, b: number) -> (number, number) {
+    (div_floor(a, b), a % b)
+}
+let (quotient, rest) = divided(17, 5);
+```
 
 ### 3.7 Arrays
 
@@ -145,21 +212,23 @@ A call must pass exactly one argument per parameter, and each argument's type mu
 - `[a, b, c]` has type `Array<T, 3>`. All elements must have the same type `T`.
 - `[e; N]` has type `Array<T, N>`, where `T` is the type of `e`. `T` must be a copy type (§8), because one value is copied into every element. To fill an array of structs, list the elements.
 
+**Decision S22: `a.len` is the number of elements of an array**, a `number`. It works through a reference too, as `e.f` does. It can't be assigned, and nothing of the array is read for it. Where `a` is a variable, a field or an element, and nothing in it has to run, `a.len` is known when the program is compiled (S21): it can be an array length, as in `[0; a.len]`, and `a[a.len]` is out of range. A `const` can't use it, as constants come before variables.
+
 An array is an ordinary binding for initialization purposes (§6). `let a: Array<T, N>;` declares it without a value, and it must then be assigned a whole array, such as `a = [0; N];`, before any element is read or written.
 
 Arrays are never implicitly zero-filled. The initialization cost is visible in the source: `[e; N]` costs `N` writes, which code generation can emit as unrolled `set`s or as a loop. The optimizer removes the initial writes it can prove are overwritten before they are read, or never read (OPTIMIZE.md O5).
 
-`for x in a do` iterates over the elements in order. Each `x` is a copy, so the element type must be a copy type (§8).
+`for x in a do` iterates over the elements in order, and `for i, x in a do` gives the index of each as well. `x` is a copy of the element if its type is a copy type (§8). Otherwise `x` is a reference to it, a `&T`, which is read in place like a reference parameter: `x.f`, `x[i]`, `x.len`, `f(x)`, or another `for` over it.
 
 **Decision S17: an iterated array can't change during the loop.** `for x in a do` reads `a`'s elements in place, one per iteration. It doesn't copy the array at loop entry, which would cost `N` copies.
 
-- Each `x` is a copy of the current element, not a reference to it.
+- A copy keeps its value for the whole iteration. A reference has nothing to notice, as the element can't change.
 - The body may read `a` freely.
 - The body may not change `a`. Assigning to `a`, to any of its elements, or to any place that overlaps it (§7.2) is an error. So is passing an overlapping place as `&mut`, directly or by passing on a `&mut` parameter. A call can change the array only through a `&mut` argument, because functions can't see the caller's variables (S2), so this covers mutation inside called functions too.
 - Places that don't overlap the iterated array may change. Inside `for x in s.items do`, `s.count += 1` is allowed, and so is writing `g[1][0]` inside `for x in g[0] do`.
-- The array can't be moved and reassigned during the loop either, because reassigning it is an assignment.
+- The array can't be moved and reassigned during the loop either, because reassigning it is an assignment. While `x` is a reference, it can't be moved at all.
 
-The rule applies when the iterable is a place: a variable, a field, an index or a reference parameter. A temporary array, such as `for x in [1, 2, 3] do`, has nothing else that could change it.
+The rule applies when the iterable is a place: a variable, a field, an index or a reference parameter. A temporary array, such as `for x in [1, 2, 3] do`, has nothing else that could change it. That includes a block's value: `for x in { v } do` walks a copy of `v`.
 
 ---
 
@@ -169,6 +238,19 @@ The rule applies when the iterable is a place: a variable, a field, an index or 
 - With `-> T`, the body must have type `T` or diverge, and every `return e` must have type `T`. Falling off the end without a value is an error, so a function that ends in `if c then { return 1; }` with no `else` fails.
 - Without `-> T`, the return type is `()`, and `return;` is allowed.
 - `return;` without a value is allowed only when the return type is `()`.
+
+**Decision S27: defaults.** A parameter may have a default, `func aim(x: number, y: number, fire: bool = true)`, which a call that leaves it out passes: `aim(1, 2)`. It is a constant of the parameter's type (S21) or `null` (S19), so it doesn't matter where or when it is evaluated. It can't use other parameters. A reference parameter can't have one. Arguments are given in order, so the parameters after one with a default need one too, and a call leaves out the last ones. A default costs what writing the value does.
+
+**Decision S26: methods.** The functions in `impl P { … }` belong to the type `P`, a struct or an enum that the program declares (GRAMMAR.md D24). Nothing can be added to the built-in types; the methods of `Unit` and `Building` are the game's (MINDUSTRY.md §2).
+
+- A function with `self` is a method, called on a value: `p.f(a)` means `P::f(p, a)`, which may be written too, with the `&` or `&mut` that `self` has. `self` has the type `P`, `&P` or `&mut P`, and is a parameter like any other: it can't be assigned (S9), a `&self` can't be written through, and the call follows the rules of §7 and §8.
+- The method borrows what it is called on as it needs, without a `&`. For `&mut self` that must be a place that can be written: `p.f()` is an error if `p` isn't declared `mut`, and so is `make().f()`, whose change would be lost. For `&self` it may be a temporary value (S11). For `self` it is moved, unless it is an enum, which is copied (S12), so it can't be a field, an element or a reference parameter of a struct type; `copy(p).f()` copies it (S24).
+- A reference parameter is passed on: in a method, `self.g()` calls another one on the same value.
+- What it is called on is evaluated before the arguments, as the first of them (§3.5).
+- A function without `self` is called on the type: `P::new(1)`. That is the use of `P::`, so `p.new(1)` is an error.
+- Names are per type: two types may each have a `length`, a method may have the name of a field or of a function outside the block, and those in several blocks of one type must differ. A function of an enum can't have the name of a variant.
+
+A method costs what a function with the same parameters does, and is inlined under the same rules (CALLS.md).
 
 ### 4.1 Recursion and `inline`
 
@@ -193,6 +275,7 @@ Parameters are immutable bindings: a parameter can't be reassigned, though a `&m
 ## 6. Initialization
 
 **Decision S10: definite assignment, as in Rust.**
+- A value given to a binding with a type, `let x: T = value;`, must be a `T`.
 - A binding declared without a value (`let x: T;`) must be assigned on every path before it is read.
 - An immutable binding declared without a value may be assigned exactly once on each path. Assigning it inside a loop is an error, because the loop could assign it twice.
 - `if`/`else` and `match` assign a binding if every branch assigns it.
@@ -208,7 +291,9 @@ DOCS §7.3 passes reference parameters by **copy-in/copy-out**. A `&mut` argumen
 ### 7.1 Where references may appear
 
 **Decision S11: references live only for one call.**
-- `&e` and `&mut e` may appear **only as call arguments**, and `e` must be a place (a variable, field, index, or a dereferenced reference parameter).
+- `&e` and `&mut e` may appear **only as call arguments**.
+- `&e` takes a place (a variable, field, index, or a dereferenced reference parameter) or a **temporary value**: any other expression, as in `length(&sub(&a, &b))`, `f(&1)` or `f(&Vec2 { x: 0, y: 0 })`. The value is computed where the argument appears, lives for the call, and overlaps no place (§7.2). `&null` fits `&Unit` and the like (S19).
+- `&mut e` takes only a place. What a function writes to a temporary value would be lost, so `f(&mut 1)` is an error.
 - Reference types may appear **only as parameter types**. They can't be the type of a `let`, a return type, a struct field or an array element, and they can't be nested (`&&T`).
 - A reference parameter may be passed on to another call: `g(p)`, `g(&*p)` and `g(&mut *p)` all re-borrow it for that call. A `&mut T` parameter can be passed where `&T` is expected.
 
@@ -219,7 +304,7 @@ DOCS §7.3 passes reference parameters by **copy-in/copy-out**. A `&mut` argumen
 Because a reference only lives for one call, borrow checking is local to each call:
 
 - The places borrowed `&mut` in one call must not **overlap** any other place borrowed in that call, whether `&` or `&mut`.
-- Two places overlap if one is a prefix of the other. `x` overlaps `x.f` and `x[i]`. `x.f` and `x.g` don't overlap. `a[i]` and `a[j]` overlap unless both indices are constants and differ.
+- Two places overlap if one is a prefix of the other. `x` overlaps `x.f` and `x[i]`. `x.f` and `x.g` don't overlap. `a[i]` and `a[j]` overlap unless both indices are known when the program is compiled (S21) and differ.
 - Shared borrows may overlap each other: `f(&x, &x)` is fine.
 - Passing a borrowed place **by value** in the same call is allowed: `f(&mut x, x)` copies `x` before the call, and then nothing reads it during the call.
 - Another argument of the same call may write a borrowed place, as in `f(&mut x, g(&mut x))` or `f(&x, { x = 5; 0 })`. Borrows are copied in only after every argument has been evaluated (DOCS §7.3), so the callee sees that write as it would through a real reference.
@@ -232,7 +317,7 @@ Errors: `f(&mut a, &a)`, `f(&mut a, &mut a)`, `f(&mut p.x, &mut p)`, `f(&mut v[0
 
 **Decision S12: copy types and move types.**
 - **Copy types** are `number`, `bool`, `str`, `()`, enums, content types, `Unit` and `Building`. Using one copies it.
-- **Move types** are structs and arrays. Using one by value moves it: passing it as an argument, assigning it, returning it, or using it as a field value in a struct literal. Afterwards the source binding can't be used until it is assigned again (DOCS §4.1).
+- **Move types** are structs, with tuples (S28) and `Vec` (S31) among them, and arrays. Using one by value moves it: passing it as an argument, assigning it, returning it, or using it as a field value in a struct literal. Afterwards the source binding can't be used until it is assigned again (DOCS §4.1).
 
 Rules:
 
@@ -240,22 +325,34 @@ Rules:
 - **Moves in loops.** Moving a binding declared outside a loop, inside the loop body, is an error unless the body assigns it a new value before the next iteration.
 - **No partial moves.** A field or element with a move type can't be moved out: `let q = p.pos;` is an error when `pos` is a struct. Reading copy-type fields and elements is always allowed.
 - **No moves out of references.** `*p`, or a field of `p`, can't be moved out when it has a move type and `p` is a reference parameter.
-- **Borrowing doesn't move**, and a moved binding can't be borrowed.
+- **To keep a value** that would move, pass a copy: `f(copy(&p))` (S24).
+- **Borrowing doesn't move**, and a moved binding can't be borrowed. A temporary value takes what it is made of, so `f(&{ p })` moves `p` into the block's value, unlike `f(&p)`.
 
 ---
 
 ## 9. Built-in functions
 
-**Decision S13: the initial built-ins.** The rest of the Mindustry API arrives with TODO §10.
+**Decision S13: the general built-ins.** The functions and methods for the game are in MINDUSTRY.md §2.
 
 | Function                  | Parameters                                   | Returns  |
 |---------------------------|----------------------------------------------|----------|
-| `print(value)`            | Any copy type except `()`                    | `()`     |
+| `print(value, …)`         | One or more, each of any copy type except `()` | `()`     |
+| `copy(&x)`                | A reference to a value of any type (S24)      | That type |
+| `number(x)`               | An enum or a `bool` (S25)                    | `number` |
 | `div_floor(a, b)`         | `number`, `number`                           | `number` |
 
-`print` is the only function whose parameter accepts more than one type.
+`print` adds its values to the text buffer in order, with nothing between them: `print(name, ": ", count)`. As with any call, every argument is evaluated before the first is printed.
 
-**Decision S18: math functions.** Each is one MLOG `op`, of the same name except `hypot` (`len`, which reads as an array's length) and S13's `div_floor` (`idiv`), and takes and returns `number`s:
+**Decision S24: `copy(&x)` copies.** It takes a reference to anything and returns what it refers to, so a struct or an array can be kept where using it by value would move it (S12): `store(copy(&p))`. The copy has storage of its own. A parameter that is a reference is passed as it is, `copy(p)`. Copying is written out because it costs an instruction for each number in the value. Only `print`, `copy` and `number` take more than one type.
+
+**Decision S25: `number(e)` gives the number of a variant or a `bool`.** Each variant of an enum is a number in MLOG (IR.md I2), which nothing shows unless the program asks for it: `print(e)` prints it, and `number(e)` gives it, to put in an exposed variable, for example, whose type can't be an enum (MINDUSTRY.md W6).
+- The first variant is 0 and each other one is 1 more than the one before it, unless the declaration says otherwise (GRAMMAR.md D23): in `enum E { A, B = 5, C }`, `C` is 6. A number is whole, between -2^53 and 2^53, and stands for one variant only.
+- `number(true)` is 1 and `number(false)` is 0.
+- It costs nothing by itself: the number is there already. On a constant it is a constant, which a `const` can hold.
+- The built-in enums, such as `BlockGroup`, name words of an instruction and have no numbers.
+- There is no way back, from a number to a variant: a `match` on the number gives one, and says what to do with the others.
+
+**Decision S18: math functions.** Each is one MLOG `op`, of the same name except `hypot` (`len`, which reads as an array's length), S13's `div_floor` (`idiv`), `mod_floor` (`emod`), `angle_diff` (`angleDiff`) and `log_base` (`logn`), and takes and returns `number`s:
 
 | Function | MLOG |
 |----------|------|
@@ -263,13 +360,18 @@ Rules:
 | `angle(x, y)` | `op angle r x y`: the direction of (x, y), in degrees from 0 to 360 |
 | `hypot(x, y)` | `op len r x y`: the length of the vector (x, y) |
 | `div_floor(a, b)` | `op idiv r a b`: the quotient rounded down, so `div_floor(-7, 2)` is -4 |
+| `mod_floor(a, b)` | `op emod r a b`: what is left of `div_floor(a, b)`, so `mod_floor(-1, 4)` is 3, where `-1 % 4` is -1 |
+| `angle_diff(a, b)` | `op angleDiff r a b`: the angle between two directions, in degrees from 0 to 180 |
+| `noise(x, y)` | `op noise r x y`: simplex noise, from -1 to 1, the same each time for the same point |
+| `round(x)` | `op round r x`: the nearest integer, halves rounded up: `round(2.5)` is 3 and `round(-2.5)` is -2 |
+| `sign(x)` | `op sign r x`: 1, 0 or -1 |
 | `abs(x)`, `floor(x)`, `ceil(x)`, `sqrt(x)` | `op abs r x` and so on |
 | `sin(x)`, `cos(x)`, `tan(x)` | angles in degrees, as in MLOG |
 | `asin(x)`, `acos(x)`, `atan(x)` | results in degrees |
-| `log(x)`, `log10(x)` | natural and base-10 logarithms |
+| `log(x)`, `log10(x)`, `log_base(x, b)` | natural and base-10 logarithms, and to the base `b` (`op logn r x b`) |
 | `rand(x)` | `op rand r x`: a random number from 0 up to, not including, `x`, with a fraction (`floor(rand(6))` is a whole number from 0 to 5); a new one each call, so it is never merged, moved or folded |
 
-A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding computes only `min`, `max`, `abs`, `floor`, `ceil` and `sqrt`, which are exact in Java's doubles. The game computes `angle` and `hypot` in floats, and the rest is left to run time too.
+A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding computes only `min`, `max`, `abs`, `sign`, `floor`, `ceil`, `round`, `sqrt`, `div_floor` and `mod_floor`, which are exact in Java's doubles. The game computes `angle` and `hypot` in floats, and the rest is left to run time too.
 
 ---
 
@@ -278,19 +380,31 @@ A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding comp
 **Decision S14: `match` checking.**
 - The scrutinee may be a `number`, `bool`, `str`, enum or content type.
 - Every pattern must have the scrutinee's type. A variant pattern must name a variant of the scrutinee's enum.
-- **Exhaustiveness.** An enum needs every variant, or `_`. A `bool` needs `true` and `false`, or `_`. Every other type needs `_`.
-- **Unreachable arms are errors:** any arm after `_`, and an arm whose pattern repeats an earlier one.
+- **A condition** (`if`) must be a `bool`. An arm that has one may not be taken when its patterns match, so it doesn't count for the next two rules.
+- **Exhaustiveness.** An enum needs every variant, or `_`. A `bool` needs `true` and `false`, or `_`. Numbers need ranges that leave none out, such as `..0`, `0` and `0..`, or `_`: every number counts, not only the whole ones, so `..0` and `1..` leave out 0.5. Every other type needs `_`.
+- **Unreachable patterns are errors:** any after `_`, and one that matches only what earlier ones do, such as `3` after `1..5`.
+- **Flow** (S10, S12). The condition of an arm runs before any later arm, and may not run: a variable that it moves can't be used in them, and one that it assigns isn't assigned there.
 
 ---
 
 ## 11. Diagnostics and implementation notes
 
-**Decision S15: report every error.** The checker reports all errors it finds, sorted by position, each with a span and a message. An expression whose type can't be determined gets an internal error type. That type is compatible with everything, so one mistake doesn't cascade into many. There are no warnings in v1.
-- The command line prints each error as rustc does: `error: message`, then ` --> file:line:column`, then the source line with the span underlined by carets (to the end of its first line), and closes with `error: aborting due to N previous errors`. It colors them when standard error is a terminal and `NO_COLOR` is unset (`--color` overrides). Errors with no span, such as a program too large for a processor, print the header line alone (`source::Renderer`).
+**Decision S15: report every error.** The checker reports all errors it finds, sorted by position, each with a span and a message. An expression whose type can't be determined gets an internal error type. That type is compatible with everything, so one mistake doesn't cascade into many. For the same reason, a value passed where a reference is due, `f(p)` for `f(&p)`, doesn't count as moved (S12). There are no warnings in v1.
+- The command line prints each error as rustc does: `error: message`, then ` --> file:line:column`, then the source line with the span underlined by carets (to the end of its first line), by the width that a terminal gives each character, and closes with `error: aborting due to N previous errors`. It colors them when standard error is a terminal and `NO_COLOR` is unset (`--color` overrides). Errors with no span, such as a program too large for a processor, print the header line alone (`source::Renderer`).
+- Each error names the rule it is about: a decision, such as `S17`, or a section, such as `SEMANTICS.md §3.5` (`source::Rule`). `mist --docs` shows it under the error, and `mist explain S17` prints what the docs say about it, as they were when the compiler was built (`docs`):
 
-**Decision S19: `null` for `Unit` and `Building`.** A unit or building reference can be absent at run time: a unit that died, `@unit` before any bind, a `radar` miss. So `Unit` and `Building` hold `null`, and no other type does.
-- `null` is a literal. It fits `Unit` and `Building` only: `let a: Unit = null;`, `a = null;`, passing it as an argument. `let x = null;` is an error because it names no type.
-- `==` and `!=` accept `null` against a `Unit` or `Building`, a narrow exception to S5. `null == null` is an error.
+```text
+error: cannot assign to 'a' or its elements while a 'for' loop iterates over it
+ --> main.mist:2:17
+  |
+2 | for x in a do { a = [2]; }
+  |                 ^
+  = docs: SEMANTICS.md S17: an iterated array can't change during the loop
+```
+
+**Decision S19: `null` for units, buildings and content.** A unit or building reference can be absent at run time: a unit that died, `@unit` before any bind, a `radar` miss. So can content: the `@firstItem` of an empty container, the block at a place out of reach. So `Unit`, `Building`, `Item`, `Liquid`, `UnitType`, `Block` and `Team` hold `null`, and no other type does.
+- `null` is a literal. It fits those types only: `let a: Unit = null;`, `a = null;`, passing it as an argument. `let x = null;` is an error because it names no type.
+- `==` and `!=` accept `null` against a value of those types, a narrow exception to S5. `null == null` is an error.
 - `let mut a: Unit;` with no value starts as `null`, and so counts as assigned for S10. An immutable `let a: Unit;` still needs exactly one assignment, and every other type still needs a value before use.
 - The `set a null` costs an instruction only when the optimizer can't prove the variable is assigned before it is read.
 
@@ -307,9 +421,70 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 - It changes nothing else. Types, borrows, moves, definite assignment and constant indices are checked as everywhere, and a constant index out of range is still an error. The overflow check of the stack (CALLS.md §6) stays too.
 - `mist --unsafe` (`Options::is_unsafe`) compiles the whole program as if it were inside an `unsafe` block. Unlike a block, it covers the bodies of functions too, and the programs of helper processors (CALLS.md C8). Without the flag, the source alone says what is unsafe.
 
-**Decision S16: `public` has no effect** until there are modules (DOCS §11.4). It is accepted and recorded.
+**Decision S30: modules.** A program is the file that is compiled and every file it imports, directly or through others (GRAMMAR.md D28). Each file has its own names: two may declare a `Point`, and neither sees the other's without the module's name before it.
 
-**Side tables are keyed by node identity.** AST nodes are frozen dataclasses whose spans don't take part in equality, so two `Name("x")` nodes in different places compare and hash equal. Every table the checker produces, such as resolved names and expression types, is therefore keyed by node identity (`id(node)`), never by the node itself. IR lowering (TODO §5) reads these tables the same way.
+- A module only declares functions, types and constants. It has no statements, and links, `expose`, `remote` and attributes, which are about the processor, go in the file that is compiled: a function of a module takes a block as a parameter. An error says so for each.
+- Using a declaration without `export` from another file is an error. The fields and functions of an exported type are exported with it. An exported function may take or return a type that isn't: other files can pass such a value on, but not name its type.
+- Files may import each other: a declaration is visible in all of its file, wherever it stands, so the order doesn't matter. Each file is read once.
+- A module that can't be read, or doesn't parse, is one error, and what is used of it none (S15).
+- Modules change names only. The program is compiled as if it were one file, so a call into a module is inlined like any other and costs nothing more.
+
+**Decision S31: `Vec<T, CAP>` holds up to `CAP` elements.** It is a struct of the library, an array and the number of its elements that are in use, for collections that grow and shrink:
+
+```mist
+let mut queue: Vec<Item, 8> = Vec::new();
+queue.push(@copper);
+queue.push(@lead);
+if queue.contains(@lead) then { print(queue.len); }
+for item in queue do { print(item); }
+let last = queue.pop();
+```
+
+| Function | |
+|----------|-|
+| `Vec::new()`, `Vec::from(&items)` | An empty one; one with a copy of an array's elements |
+| `v.push(x)`, `v.pop()`, `v.last()` | Add an element at the end, take the last one, copy it |
+| `v.insert(i, x)`, `v.remove(i)` | Add and take one at an index, and move those after it |
+| `v.swap_remove(i)` | Take one, and put the last in its place |
+| `v.index_of(x)`, `v.contains(x)` | Where an element is first, or -1; whether there is one. For types that `==` compares |
+| `v.clear()`, `v.is_empty()`, `v.is_full()`, `v.capacity()` | |
+
+- `v[i]` is a place, like an array's element, and `v.len` the number of elements. The index is tested against `v.len`, so that an element that isn't in use can't be reached: like an index past the end of an array it stops the program, and so do `push` on a full one and `pop` and `last` on an empty one. In an `unsafe` block (S20) `v[i]` isn't tested.
+- `for x in v` and `for i, x in v` go over the elements (S17). The loop reads the length once: the `Vec` can't change while it runs.
+- `v.len` can't be assigned, the array isn't a field that a program can name, and `Vec { … }` can't be written: the length and the elements stay in step.
+- It has a move type, like every struct (S12). Its capacity is part of its type; `func f<const N>(v: &Vec<number, N>)` takes any.
+- It is written in Mist (`crates/mist/src/syntax/vec.mist`) and read with a program that names it. Its functions are generic ones (S29), inlined like any other, and its elements are an array, stored as any (STORAGE.md). What is wrong with an instance of it is reported where the program asks for it.
+- The name `Vec` can't be given to another type, a type parameter or a module.
+
+**Decision S32: functions as parameters.** A parameter of a type such as `func(number) -> number` takes a function: a closure (GRAMMAR.md D29), the name of a function, or a parameter of the caller's that is one:
+
+```mist
+func map<T, U, const N>(items: &Array<T, N>, f: func(T) -> U) -> Array<U, N> {
+    let mut out = [f(items[0]); N];
+    for i in 1..N do { out[i] = f(items[i]); }
+    out
+}
+
+func double(x: number) -> number { x * 2 }
+
+let scale = 3;
+let a = map(&[1, 2, 3], double);
+let b = map(&a, |x| x * scale > 10);
+print(a[2], b[0]);
+```
+
+- **It costs what a call costs.** The function given is known when the program is compiled: a function is checked and compiled once for each function that it is given, like an instance of a generic one (S29). No choice is left for run time, and the call is inlined where that is faster.
+- **It isn't a value.** A parameter that is a function can be called, or given to another function. It can't be kept in a variable, a field or an array, or returned. A closure can only be written as an argument for such a parameter.
+- **Types.** The closure's parameters are what the function's declaration says, after the other arguments and the expected result have said what its type parameters stand for. The closure's result may settle the last of them, as `U` above. Where nothing says a type, it is written. A function given by its name must take and return exactly what is declared. A generic function, `print`, `copy` and `number` are given in a closure that calls them.
+- **A closure uses the variables around it** by reference: it reads what they hold when it runs, and changes those that are `let mut`, or what a `&mut` refers to. They must hold a value where the closure is written. A closure can't move a variable out, as it may run again; it can `copy` it.
+- **They count as borrowed by the call** (§7.2). `f(&mut n, || { n += 1; })` is an error, and so is `each(&v, |x| { v.push(x); })`: the closure would change what the function holds a reference to. Two closures in one call may change the same variable: one runs at a time. An array that a `for` loop goes over can't be changed in a closure in the loop either (S17).
+- **`return` leaves the closure.** One that has it says its result, `|x| -> number { … }`, unless the function's declaration does. `break` and `continue` don't reach a loop around the closure.
+- **The bound unit** (MINDUSTRY.md W5) of the `ubind` block around a closure can be controlled in it, if the function it is given to binds no other.
+- An `unsafe` block covers the closures written in it (S20).
+
+**Decision S16: there is no `public`.** What other files may use is marked with `export` (S30). `public` is a reserved word, and using it is a syntax error that names `export`: as a word without an effect, it would look like it exports something.
+
+**Side tables are keyed by node identity.** The parser gives each AST node that a table can be about a `NodeId` of its own, so two `x` in different places are told apart. Every table the checker produces, such as resolved names and expression types, is keyed by that id. IR lowering reads these tables the same way. An instance of a generic function (S29) has nodes, and so ids, of its own.
 
 ---
 
@@ -320,26 +495,38 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S1  | Namespaces                  | Separate namespaces for types, functions and values; the grammar position decides |
 | S2  | Top-level bindings          | Not visible inside functions; pass them by reference |
 | S3  | Mindustry types             | `Item`, `Liquid`, `UnitType`, `Block`, `Team` for constants; `Unit`, `Building` for run-time references |
-| S4  | Constants table             | Provisional data file: items, liquids, teams, built-in variables. An unknown `@name` is an error |
-| S5  | Equality                    | Same type only; `number`, `bool`, `str`, enums, content. No structs or arrays |
-| S6  | Context rules               | `break`/`continue` in loops; `return` in functions only; `..` only in `for` headers; calls only on function names |
+| S4  | Constants table             | A data file: items, liquids, units, blocks, teams, built-in variables. An unknown `@name` is an error |
+| S5  | Equality                    | Same type only; `number`, `bool`, `str`, enums, content, `Unit`, `Building`. No structs, tuples or arrays |
+| S6  | Context rules               | `break`/`continue` in loops; `return` in functions only; `..` only in `for` headers; calls only on names of functions and methods |
 | S7  | Access through references   | `p.x` and `p[i]` look through reference parameters automatically |
-| S8  | Arrays                      | Initialized whole by `[a, b, c]` or `[e; N]` (copy-type `e`); no implicit zero-fill; `for` copies elements |
+| S8  | Arrays                      | Initialized whole by `[a, b, c]` or `[e; N]` (copy-type `e`); no implicit zero-fill |
 | S9  | Mutability                  | `let mut`; parameters immutable; writing through needs `&mut` |
 | S10 | Definite assignment         | Rust rules; `let x: T;` assigned once on each path; loops counted conservatively |
-| S11 | References                  | `&e` only as call arguments; reference types only as parameter types |
-| S12 | Copy vs move                | Scalars, `str`, enums, content and run-time references copy; structs and arrays move |
-| S13 | Built-ins                   | `print`, `div_floor` |
-| S14 | `match`                     | Exhaustive; duplicate or unreachable arms are errors |
+| S11 | References                  | `&e` only as call arguments, of a place or a temporary value; `&mut e` of a place only; reference types only as parameter types |
+| S12 | Copy vs move                | Scalars, `str`, enums, content and run-time references copy; structs, tuples and arrays move |
+| S13 | Built-ins                   | `print`, of one or more values; `copy`; `number`; `div_floor` |
+| S14 | `match`                     | Exhaustive, also by ranges; patterns that match nothing new are errors; arms with a condition count for neither |
 | S15 | Diagnostics                 | All errors, sorted by position, with cascades suppressed; rendered rustc-style |
-| S19 | `null`                      | Literal for `Unit` and `Building` only; `let mut a: Unit;` starts as `null`; `==`/`!=` against `null` allowed |
-| S16 | `public`                    | Accepted, no effect until modules exist |
-| S17 | Iterated arrays             | `for x in a` reads `a` in place, without a copy; changing `a` in the loop is an error |
-| S18 | Math functions              | `min`, `max`, `angle`, `hypot`, `abs`, `floor`, `ceil`, `sqrt`, trigonometry in degrees, `log`, `log10`, `rand` |
+| S19 | `null`                      | Literal for `Unit`, `Building` and content only; `let mut a: Unit;` starts as `null`; `==`/`!=` against `null` allowed |
+| S16 | `public`                    | An error that names `export` |
+| S17 | Iterated arrays             | `for x in a` reads `a` in place, without a copy; `x` is a copy, or a reference to an element that moves; changing `a` in the loop is an error |
+| S18 | Math functions              | `min`, `max`, `angle`, `angle_diff`, `hypot`, `mod_floor`, `abs`, `sign`, `floor`, `ceil`, `round`, `sqrt`, trigonometry in degrees, `log`, `log10`, `log_base`, `noise`, `rand` |
 | S20 | `unsafe` blocks             | Indices written in one aren't tested at run time; a broken promise may do anything; every other rule holds; `--unsafe` covers the whole program |
+| S21 | Constants                   | `const`: scalars known while compiling, seen by every function; usable as array lengths, patterns and constant indices |
+| S22 | Array length                | `a.len`: a number known when the program is compiled |
+| S23 | Ranges and steps            | `a..=b` includes `b`; `step` is a constant other than 0, whose sign says which way to count |
+| S24 | Copies                      | `copy(&x)` returns what a reference refers to, a struct or an array too |
+| S25 | Numbers of variants         | `number(e)`, of an enum or a `bool`; variants count from 0, or from the number one is given |
+| S26 | Methods                     | `impl P`: `p.f()` borrows or moves `p` as `self` says; `P::f()` without `self`; only for the program's own types |
+| S27 | Defaults of parameters      | Constants or `null`; a call may leave out the last arguments |
+| S28 | Tuples                      | A struct whose fields are numbers: moves and is borrowed as one, and can't be compared |
+| S29 | Generics                    | One function or struct for each use with other types; parameters come from the call, its arguments or its result |
+| S30 | Modules                     | Only declarations; `export` for what other files use; compiled as one program |
+| S31 | `Vec<T, CAP>`               | A library struct with a fixed capacity: `v[i]` and `for` go by its length; a full `push` or an index past the length stops |
+| S32 | Functions as parameters     | Closures and function names, for parameters of a `func` type only; compiled once for each function given; a closure uses the variables around it by reference |
 
 Not decisions, because DOCS.md specifies them:
 
 - Lexical scopes and shadowing (DOCS §5.1).
-- Calls by name only, with no function values (DOCS §2.1).
+- Functions aren't values: they are called by name, or given to a parameter (DOCS §2.1).
 - Call-graph cycle detection, and the error for `inline` on a recursive function (DOCS §7.3).

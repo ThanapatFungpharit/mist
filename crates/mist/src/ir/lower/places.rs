@@ -1,16 +1,17 @@
 //! Places: what an assignment writes and a borrow lends.
 
+use super::expressions::constant_operand;
 use super::leaves::Path;
 use super::ssa::VarId;
 use super::{Lowerer, Slot};
 use crate::intern::Name;
 use crate::ir::nodes::*;
-use crate::mlog::OpKind;
-use crate::semantics::catalog::{EXPORT_READ, EXPORT_WRITE};
-use crate::semantics::{BindingKind, Resolved};
+use crate::mlog::{Cmp, OpKind};
+use crate::semantics::catalog::{EXPOSED_READ, EXPOSED_WRITE};
+use crate::semantics::{BindingId, BindingKind, Resolved};
 use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
 
-/// A variable read and written by name: this processor's exported variable
+/// A variable read and written by name: this processor's exposed variable
 /// when `processor` is `None`, else a remote processor's (MINDUSTRY.md W6,
 /// W7).
 #[derive(Clone, Copy)]
@@ -52,6 +53,15 @@ pub enum AccessTo {
     Shared(Shared),
 }
 
+/// The leaves of a `Vec`'s elements, given its own.
+pub(super) fn vec_items(places: Vec<PlaceLeaf>) -> Vec<PlaceLeaf> {
+    let items = places.into_iter().filter_map(|mut p| {
+        p.path = p.path.enter("items")?;
+        Some(p)
+    });
+    items.collect()
+}
+
 impl Lowerer<'_> {
     /// The leaves of a place. A chain of fields and indices, such as
     /// `a.b[i].c`, is walked without recursing down it (GRAMMAR.md D16): its
@@ -86,6 +96,16 @@ impl Lowerer<'_> {
         };
         for link in spine.into_iter().rev() {
             match &link.kind {
+                ExprKind::Field { target, name }
+                    if &**name == "len"
+                        && let Some(size) = self.type_of(target.id).array_len() =>
+                {
+                    out = vec![PlaceLeaf {
+                        path: Path::default(),
+                        ty: Scalar::Number,
+                        at: Location::Value(Operand::number(size)),
+                    }];
+                }
                 ExprKind::Field { name, .. } => out.retain_mut(|p| match p.path.enter(name) {
                     Some(rest) => {
                         p.path = rest;
@@ -93,8 +113,15 @@ impl Lowerer<'_> {
                     }
                     None => false,
                 }),
-                ExprKind::Index { index, .. } => {
+                ExprKind::Index { target, index } => {
                     let i = self.scalar(index);
+                    if self.is_vec(target) {
+                        let len = self.vec_len(&out);
+                        out = vec_items(out);
+                        if !self.is_unsafe {
+                            self.test_index(i, len);
+                        }
+                    }
                     for p in &mut out {
                         let Location::Array(_, indices) = &mut p.at else {
                             unreachable!("only arrays are indexed");
@@ -108,12 +135,65 @@ impl Lowerer<'_> {
         out
     }
 
+    // `Vec` (SEMANTICS.md S31).
+
+    pub(super) fn is_vec(&self, expr: &Expr) -> bool {
+        let t = self.type_of(expr.id).referent();
+        self.analysis.vec_parts(t).is_some()
+    }
+
+    /// How many elements the `Vec` with these leaves has.
+    pub(super) fn vec_len(&mut self, places: &[PlaceLeaf]) -> Operand {
+        let len = (places.iter()).find(|p| p.path.enter("len").is_some());
+        let len = len.expect("a Vec has a length");
+        let access = self.resolve(vec![PlaceLeaf {
+            path: Path::default(),
+            ty: len.ty,
+            at: len.at.clone(),
+        }]);
+        match self.read(&access[0]) {
+            Arg::Scalar(len) => len,
+            Arg::Array(_) => unreachable!("a length is a number"),
+        }
+    }
+
+    /// Stops the program unless `i` is below `len`. That it isn't below 0 is up to
+    /// the element's own test (IR.md §4.2).
+    fn test_index(&mut self, i: Operand, len: Operand) {
+        let (inside, outside) = (self.b.new_block(), self.b.new_block());
+        self.b.branch(Cmp::LessThan, i, len, inside, outside);
+        self.b.seal(inside);
+        self.b.seal(outside);
+        self.b.block = Some(outside);
+        self.mindustry(vec![], "stop", vec![], Effect::Writes);
+        self.b.terminate(Terminator::Unreachable);
+        self.b.block = Some(inside);
+    }
+
     fn is_remote(&self, expr: &Expr) -> bool {
         matches!(expr.kind, ExprKind::Name(_))
             && self
                 .analysis
                 .named_binding(expr.id)
                 .is_some_and(|b| self.analysis.binding(b).kind == BindingKind::Remote)
+    }
+
+    /// The leaves of a variable of this body, or of one that it is given (I3).
+    pub(super) fn variable(&mut self, id: BindingId) -> Vec<PlaceLeaf> {
+        let leaves = self.binding_leaves(id);
+        leaves
+            .iter()
+            .zip(&self.slots[&id])
+            .map(|(leaf, slot)| PlaceLeaf {
+                path: leaf.path.clone(),
+                ty: leaf.ty,
+                at: match slot {
+                    Slot::Var(var) => Location::Var(*var),
+                    Slot::Array(a) => Location::Array(*a, Vec::new()),
+                    Slot::Part(a, indices) => Location::Array(*a, indices.clone()),
+                },
+            })
+            .collect()
     }
 
     /// The leaves of a place that is not a field or an index.
@@ -124,7 +204,7 @@ impl Lowerer<'_> {
                     unreachable!("a function is not a place");
                 };
                 let binding = self.analysis.binding(id);
-                if binding.kind == BindingKind::Export {
+                if binding.kind == BindingKind::Expose {
                     return vec![PlaceLeaf {
                         path: Path::default(),
                         ty: Scalar::of(&binding.ty).expect("a scalar"),
@@ -134,25 +214,24 @@ impl Lowerer<'_> {
                         }),
                     }];
                 }
-                let leaves = self.binding_leaves(id);
-                leaves
-                    .iter()
-                    .zip(&self.slots[&id])
-                    .map(|(leaf, slot)| PlaceLeaf {
-                        path: leaf.path.clone(),
-                        ty: leaf.ty,
-                        at: match slot {
-                            Slot::Var(var) => Location::Var(*var),
-                            Slot::Array(a) => Location::Array(*a, Vec::new()),
-                        },
-                    })
-                    .collect()
+                if binding.kind == BindingKind::Const {
+                    return vec![PlaceLeaf {
+                        path: Path::default(),
+                        ty: Scalar::of(&binding.ty).expect("a scalar"),
+                        at: Location::Value(constant_operand(self.analysis, id)),
+                    }];
+                }
+                self.variable(id)
             }
             ExprKind::Unary {
                 op: UnaryOp::Deref,
                 operand,
             } => self.place(operand),
             // A temporary value: its leaves can be read, and arrays indexed.
+            // It is read after other code has run, such as the body of a
+            // `for` loop over `{ v }`, so an array that is still a binding's
+            // storage is copied. The copy goes if nothing uses `v` again
+            // (STORAGE.md M1).
             _ => {
                 let leaves = self.leaves.of(self.type_of(expr.id));
                 let items = self.expr(expr);
@@ -163,7 +242,10 @@ impl Lowerer<'_> {
                         path: leaf.path.clone(),
                         ty: leaf.ty,
                         at: match item {
-                            Arg::Array(a) => Location::Array(a, Vec::new()),
+                            Arg::Array(a) if self.temps.contains(&a) => {
+                                Location::Array(a, Vec::new())
+                            }
+                            Arg::Array(a) => Location::Array(self.snapshot(a), Vec::new()),
                             Arg::Scalar(x) => Location::Value(x),
                         },
                     })
@@ -235,7 +317,7 @@ impl Lowerer<'_> {
         let v = self.b.value(if normalize { Scalar::Number } else { ty });
         let name = Operand::Const(Const::Str(shared.name));
         match shared.processor {
-            None => self.mindustry(vec![v], EXPORT_READ, vec![name], Effect::Reads),
+            None => self.mindustry(vec![v], EXPOSED_READ, vec![name], Effect::Reads),
             Some(p) => self.mindustry(vec![v], "Building.read_var", vec![p, name], Effect::Reads),
         }
         if normalize {
@@ -248,7 +330,7 @@ impl Lowerer<'_> {
     fn write_shared(&mut self, shared: Shared, value: Operand) {
         let name = Operand::Const(Const::Str(shared.name));
         match shared.processor {
-            None => self.mindustry(vec![], EXPORT_WRITE, vec![name, value], Effect::Writes),
+            None => self.mindustry(vec![], EXPOSED_WRITE, vec![name, value], Effect::Writes),
             Some(p) => {
                 let args = vec![p, name, value];
                 self.mindustry(vec![], "Building.write_var", args, Effect::Writes);

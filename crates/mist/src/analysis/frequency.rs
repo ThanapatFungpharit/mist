@@ -263,7 +263,11 @@ fn chances(f: &Function, dom: &Dominators, found: &[Loop]) -> (Chances, Vec<[f64
             (*s, if is_dead { 0.0 } else { share })
         });
         let total = sum(live.clone().map(|(_, p)| p));
-        let total = if total == 0.0 { 1.0 } else { total };
+        // Both ways stop the program: one of them runs.
+        let both = total == 0.0;
+        let live = live.zip(shares);
+        let live = live.map(|((s, p), share)| (s, if both { share } else { p }));
+        let total = if both { 1.0 } else { total };
         let chances: &mut Vec<(BlockId, f64)> = &mut out[b.index()];
         for (s, p) in live {
             match chances.iter_mut().find(|(b, _)| *b == s) {

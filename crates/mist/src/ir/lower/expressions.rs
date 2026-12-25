@@ -4,11 +4,13 @@ use rustc_hash::FxHashMap;
 
 use super::{Loop, Lowerer, Slot};
 use crate::intern::Name;
-use crate::ir::lower::places::Location;
+use crate::ir::lower::places::{Location, PlaceLeaf, vec_items};
 use crate::ir::nodes::*;
 use crate::mlog::{Cmp, OpKind};
-use crate::numbers::Number;
-use crate::semantics::{BindingId, BindingKind, Type};
+use crate::numbers::{EXACT_INT, Number};
+use crate::semantics::catalog::math_constant;
+use crate::semantics::constants::operator;
+use crate::semantics::{Analysis, BindingId, BindingKind, Constant, Type};
 use crate::syntax::ast::{
     self, AssignOp, BinaryOp, Expr, ExprKind, PatternKind, StmtKind, UnaryOp,
 };
@@ -31,20 +33,7 @@ const FIXED_BUILTINS: [&str; 10] = [
 /// and a few built-ins. Others, such as `@unit` (changed by `ubind`) and
 /// `@time`, are read with a `reads` operation.
 pub fn is_fixed(name: Name, ty: Scalar) -> bool {
-    ty.is_content() || FIXED_BUILTINS.contains(&name.as_str())
-}
-
-/// Built-ins that are numbers, as the game holds them: Java floats
-/// (`arc.math.Mathf`), widened to doubles (SEMANTICS.md S4).
-fn math_constant(name: &str) -> Option<Const> {
-    let x = match name {
-        "pi" => 3.141_592_741_012_573_2,
-        "e" => 2.718_281_745_910_644_5,
-        "degToRad" => 0.017_453_292_384_743_69,
-        "radToDeg" => 57.295_776_367_187_5,
-        _ => return None,
-    };
-    Some(Const::Number(Number::Float(x)))
+    ty.is_named() || FIXED_BUILTINS.contains(&name.as_str())
 }
 
 impl Lowerer<'_> {
@@ -70,11 +59,30 @@ impl Lowerer<'_> {
                     self.bind(binding, items.as_deref());
                 }
             }
-            StmtKind::Assign { target, op, value } => {
-                let items = self.expr(value);
+            StmtKind::Parts(p) => {
+                let items = self.expr(&p.value);
                 if !self.b.is_reachable() {
                     return;
                 }
+                let Type::Struct(tuple) = self.type_of(p.value.id) else {
+                    unreachable!("only a tuple has parts");
+                };
+                let types = self.analysis.structs[tuple].fields.values();
+                let mut rest = &items[..];
+                for (part, ty) in p.parts.iter().zip(types) {
+                    let (own, others) = rest.split_at(self.leaves.of(ty).len());
+                    rest = others;
+                    if part.name.is_some() {
+                        self.bind(self.analysis.declared[&part.id], Some(own));
+                    }
+                }
+            }
+            StmtKind::Assign { target, op, value } => {
+                let mut items = self.expr(value);
+                if !self.b.is_reachable() {
+                    return;
+                }
+                self.hold(&mut items, std::iter::once(target));
                 let place = self.place(target);
                 let accesses = self.resolve(place);
                 let Some(kind) = compound(*op) else {
@@ -95,12 +103,16 @@ impl Lowerer<'_> {
                 self.unbind_on_exit(None);
                 self.ret(items);
             }
-            StmtKind::Break | StmtKind::Continue => {
-                self.unbind_on_exit(Some(self.loops.len() - 1));
-                let inner = self.loops.last().expect("a loop");
+            StmtKind::Break(_) | StmtKind::Continue(_) => {
+                let index = match self.analysis.labels.get(&stmt.id) {
+                    Some(node) => self.loops.iter().position(|l| l.node == *node),
+                    None => self.loops.len().checked_sub(1),
+                };
+                let index = index.expect("a loop");
+                self.unbind_on_exit(Some(index));
                 let target = match stmt.kind {
-                    StmtKind::Break => inner.break_to,
-                    _ => inner.continue_to,
+                    StmtKind::Break(_) => self.loops[index].break_to,
+                    _ => self.loops[index].continue_to,
                 };
                 self.b.jump(target);
             }
@@ -192,7 +204,8 @@ impl Lowerer<'_> {
             ExprKind::Variant {
                 enumeration,
                 variant,
-            } => variant_const(enumeration, variant).into(),
+            } => variant_const(self.analysis, enumeration, variant).into(),
+            ExprKind::Path(_) | ExprKind::Closure(_) => unreachable!("only called"),
             ExprKind::Name(name) => match self.link(expr) {
                 Some(block) => {
                     // A link is its block (MINDUSTRY.md W1); code generation
@@ -209,23 +222,50 @@ impl Lowerer<'_> {
             | ExprKind::Unary {
                 op: UnaryOp::Deref, ..
             } => return self.read_place(expr),
-            ExprKind::Struct { name, fields } => {
+            ExprKind::Struct { fields, .. } => {
                 let mut given: FxHashMap<&str, Vec<Arg>> = FxHashMap::default();
-                for f in fields {
-                    given.insert(&f.name, self.expr(&f.value));
+                for (i, f) in fields.iter().enumerate() {
+                    let mut items = self.expr(&f.value);
+                    self.hold(&mut items, fields[i + 1..].iter().map(|f| &f.value));
+                    given.insert(&f.name, items);
                 }
+                let Type::Struct(name) = self.type_of(expr.id) else {
+                    unreachable!("a struct literal is a struct");
+                };
                 let declared = self.analysis.structs[name].fields.keys();
                 return declared
                     .flat_map(|f| given.remove(&**f).expect("every field"))
                     .collect();
             }
+            ExprKind::Tuple(parts) => {
+                let Type::Struct(tuple) = self.type_of(expr.id) else {
+                    unreachable!("a tuple is a struct (S28)");
+                };
+                let types = self.analysis.structs[tuple].fields.values();
+                let mut all = Vec::new();
+                for (i, (part, ty)) in parts.iter().zip(types).enumerate() {
+                    let mut items = self.given(part, ty);
+                    self.hold(&mut items, parts[i + 1..].iter());
+                    all.extend(items);
+                }
+                return all;
+            }
             ExprKind::Array(elements) => {
-                let elements: Vec<Vec<Arg>> = elements.iter().map(|e| self.expr(e)).collect();
+                let elements: Vec<Vec<Arg>> = (elements.iter().enumerate())
+                    .map(|(i, e)| {
+                        let mut items = self.expr(e);
+                        self.hold(&mut items, elements[i + 1..].iter());
+                        items
+                    })
+                    .collect();
                 return self.array_literal(expr, elements.iter().map(Vec::as_slice));
             }
-            ExprKind::ArrayRepeat { value, count } => {
+            ExprKind::ArrayRepeat { value, .. } => {
                 let items = self.expr(value);
-                return self.array_literal(expr, (0..*count).map(|_| &items[..]));
+                let Type::Array(_, size) = self.type_of(expr.id) else {
+                    unreachable!("an array literal is an array");
+                };
+                return self.array_literal(expr, (0..*size).map(|_| &items[..]));
             }
             ExprKind::Unary { op, operand } => {
                 let x = self.scalar(operand);
@@ -247,20 +287,24 @@ impl Lowerer<'_> {
             ExprKind::Block(block) => return self.block_inner(block),
             ExprKind::If(node) => return self.if_expr(expr, node),
             ExprKind::Match { scrutinee, arms } => return self.match_expr(expr, scrutinee, arms),
-            ExprKind::While { condition, body } => {
-                self.while_loop(condition, body);
+            ExprKind::While {
+                condition, body, ..
+            } => {
+                self.while_loop(expr, condition, body);
                 return Vec::new();
             }
             ExprKind::Bind(node) => {
                 self.bind_unit(expr, node);
                 return Vec::new();
             }
-            ExprKind::Repeat { body, condition } => {
-                self.repeat_loop(body, condition);
+            ExprKind::Repeat {
+                body, condition, ..
+            } => {
+                self.repeat_loop(expr, body, condition);
                 return Vec::new();
             }
-            ExprKind::For { iterable, body, .. } => {
-                self.for_loop(expr, iterable, body);
+            ExprKind::For(node) => {
+                self.for_loop(expr, node);
                 return Vec::new();
             }
         };
@@ -269,7 +313,7 @@ impl Lowerer<'_> {
 
     fn constant(&mut self, expr: &Expr, name: &str) -> Operand {
         if let Some(x) = math_constant(name) {
-            return x.into();
+            return Const::Number(Number::Float(x)).into();
         }
         let ty = self.scalar_type(expr.id);
         let symbol = Operand::Symbol(Name::new(name), ty);
@@ -503,57 +547,117 @@ impl Lowerer<'_> {
                 break;
             }
             let body = self.b.new_block();
-            // The checker proved the match exhaustive (S14).
-            let pattern = match self.pattern(&arm.pattern) {
-                Some(pattern) if i + 1 < arms.len() => pattern,
-                _ => {
-                    self.b.jump(body);
-                    self.b.seal(body);
-                    self.b.block = Some(body);
-                    let items = self.expr(&arm.body);
-                    self.enter_join(join, &results, &items);
-                    break;
-                }
+            // The checker proved the match exhaustive (S14), so nothing is left for
+            // the last arm to test.
+            let is_last = i + 1 == arms.len();
+            debug_assert!(!(is_last && arm.guard.is_some()), "an arm that can't fail");
+            let following = (!is_last).then(|| self.b.new_block());
+            let matched = match arm.guard {
+                Some(_) => self.b.new_block(),
+                None => body,
             };
-            let following = self.b.new_block();
-            self.b
-                .branch(Cmp::Equal, scrutinee, pattern, body, following);
+            match following {
+                Some(following) => {
+                    let is_done = (arm.patterns.iter())
+                        .any(|pattern| !self.pattern(pattern, scrutinee, matched));
+                    if !is_done {
+                        self.b.jump(following);
+                    }
+                }
+                None => self.b.jump(matched),
+            }
+            if let (Some(guard), Some(following)) = (&arm.guard, following) {
+                self.b.seal(matched);
+                self.b.block = Some(matched);
+                self.cond(guard, body, following);
+            }
             self.b.seal(body);
-            self.b.seal(following);
             self.b.block = Some(body);
             let items = self.expr(&arm.body);
             self.enter_join(join, &results, &items);
-            self.b.block = Some(following);
+            if let Some(following) = following {
+                self.b.seal(following);
+                self.b.block = Some(following);
+            }
         }
         self.b.seal(join);
         self.b.block = Some(join);
         results
     }
 
-    /// The constant a pattern matches, `None` for `_`.
-    fn pattern(&self, pattern: &ast::Pattern) -> Option<Operand> {
-        let literal = match &pattern.kind {
-            PatternKind::Wildcard => return None,
+    /// Goes to `body` if `x` matches, and on in a new block if it doesn't. Returns
+    /// whether it may not match.
+    fn pattern(&mut self, pattern: &ast::Pattern, x: Operand, body: BlockId) -> bool {
+        let tests = match &pattern.kind {
+            PatternKind::Wildcard => {
+                self.b.jump(body);
+                return false;
+            }
             PatternKind::Variant {
                 enumeration,
                 variant,
-            } => return Some(variant_const(enumeration, variant).into()),
-            PatternKind::Literal(literal) => literal,
+            } => vec![(
+                Cmp::Equal,
+                variant_const(self.analysis, enumeration, variant).into(),
+            )],
+            PatternKind::Literal(value) => vec![(Cmp::Equal, self.pattern_value(value))],
+            PatternKind::Range {
+                start,
+                end,
+                inclusive,
+            } => {
+                let below = if *inclusive {
+                    Cmp::LessThanEq
+                } else {
+                    Cmp::LessThan
+                };
+                let start = start.as_ref().map(|x| (Cmp::GreaterThanEq, x));
+                let ends = start.into_iter().chain(end.as_ref().map(|x| (below, x)));
+                ends.map(|(cmp, x)| (cmp, self.pattern_value(x))).collect()
+            }
         };
-        Some(match &literal.kind {
+        let next = self.b.new_block();
+        for (n, (cmp, value)) in tests.iter().enumerate() {
+            let is_last = n + 1 == tests.len();
+            let holds = if is_last { body } else { self.b.new_block() };
+            self.b.branch(*cmp, x, *value, holds, next);
+            if !is_last {
+                self.b.seal(holds);
+                self.b.block = Some(holds);
+            }
+        }
+        self.b.seal(next);
+        self.b.block = Some(next);
+        true
+    }
+
+    /// The constant that a pattern names.
+    fn pattern_value(&self, literal: &Expr) -> Operand {
+        match &literal.kind {
             ExprKind::Constant(name) => match math_constant(name) {
-                Some(x) => x.into(),
+                Some(x) => Const::Number(Number::Float(x)).into(),
                 None => Operand::Symbol(Name::new(&**name), self.scalar_type(literal.id)),
             },
             ExprKind::Number(x) => Const::Number(*x).into(),
             ExprKind::Str(text) => Const::Str(Name::new(&**text)).into(),
             ExprKind::Bool(b) => Const::Bool(*b).into(),
+            ExprKind::Name(_) => {
+                let id = self.analysis.named_binding(literal.id);
+                constant_operand(self.analysis, id.expect("a constant"))
+            }
             _ => unreachable!("a literal"),
-        })
+        }
     }
 
-    fn loop_body(&mut self, body: &ast::Block, continue_to: BlockId, break_to: BlockId) {
+    fn loop_body(
+        &mut self,
+        node: &Expr,
+        body: &ast::Block,
+        continue_to: BlockId,
+        break_to: BlockId,
+    ) {
         self.loops.push(Loop {
+            node: node.id,
             continue_to,
             break_to,
         });
@@ -610,7 +714,7 @@ impl Lowerer<'_> {
         self.b.block = Some(join);
     }
 
-    fn while_loop(&mut self, condition: &Expr, node: &ast::Block) {
+    fn while_loop(&mut self, expr: &Expr, condition: &Expr, node: &ast::Block) {
         let header = self.b.new_block();
         let body = self.b.new_block();
         let exit = self.b.new_block();
@@ -619,20 +723,20 @@ impl Lowerer<'_> {
         self.cond(condition, body, exit);
         self.b.seal(body);
         self.b.block = Some(body);
-        self.loop_body(node, header, exit);
+        self.loop_body(expr, node, header, exit);
         self.b.jump(header);
         self.b.seal(header);
         self.b.seal(exit);
         self.b.block = Some(exit);
     }
 
-    fn repeat_loop(&mut self, node: &ast::Block, until: &Expr) {
+    fn repeat_loop(&mut self, expr: &Expr, node: &ast::Block, until: &Expr) {
         let body = self.b.new_block();
         let condition = self.b.new_block();
         let exit = self.b.new_block();
         self.b.jump(body);
         self.b.block = Some(body);
-        self.loop_body(node, condition, exit);
+        self.loop_body(expr, node, condition, exit);
         self.b.jump(condition);
         self.b.seal(condition);
         self.b.block = Some(condition);
@@ -643,30 +747,32 @@ impl Lowerer<'_> {
         self.b.block = Some(exit);
     }
 
-    fn for_loop(&mut self, expr: &Expr, iterable: &Expr, node: &ast::Block) {
+    fn for_loop(&mut self, expr: &Expr, node: &ast::For) {
         let binding = self.analysis.declared[&expr.id];
-        let (name, ty) = {
-            let b = self.analysis.binding(binding);
-            (Name::new(&*b.name), Scalar::of(&b.ty).expect("a scalar"))
-        };
+        let name = Name::new(&*node.var);
         let counter = self.b.declare(Scalar::Number, name);
-        // The array walked, with its leading indices, if it isn't a range.
-        let mut element = None;
-        let (start, stop) = if let ExprKind::Binary {
-            op: BinaryOp::Range,
-            left,
-            right,
-        } = &iterable.kind
-        {
-            (self.scalar(left), self.scalar(right))
+        let step = self.analysis.steps.get(&expr.id);
+        let step = step.copied().unwrap_or(Number::Int(1));
+        // The places of the array walked, if it isn't a range.
+        let mut walked = None;
+        let (start, stop, inclusive) = if let Some((first, last, inclusive)) = node.range() {
+            let (start, stop) = (self.scalar(first), self.scalar(last));
+            match past(start, stop, step).filter(|_| inclusive) {
+                Some(past) => (start, past, false),
+                None => (start, stop, inclusive),
+            }
         } else {
-            let leaf = self.place(iterable).remove(0);
-            let Location::Array(array, indices) = leaf.at else {
-                unreachable!("only arrays are walked");
+            let places = self.place(&node.iterable);
+            let size = if self.is_vec(&node.iterable) {
+                let len = self.vec_len(&places);
+                walked = Some(vec_items(places));
+                len
+            } else {
+                walked = Some(places);
+                let size = self.type_of(node.iterable.id).referent().array_len();
+                Operand::number(size.expect("only arrays and Vecs are walked"))
             };
-            let size = self.rest(array, &indices)[0];
-            element = Some((array, indices));
-            (Operand::number(0), Operand::number(size))
+            (Operand::number(0), size, false)
         };
         self.b.write(counter, start);
         let header = self.b.new_block();
@@ -677,33 +783,33 @@ impl Lowerer<'_> {
         self.b.block = Some(header);
         let i = self.b.read(counter);
         if let Operand::Value(v) = i {
-            self.b.f[v].range = counter_range(start, stop);
+            self.b.f[v].range = counter_range(start, stop, step, inclusive);
         }
-        self.b.branch(Cmp::LessThan, i, stop, body, exit);
+        let goes_on = match (step.to_f64() > 0.0, inclusive) {
+            (true, false) => Cmp::LessThan,
+            (true, true) => Cmp::LessThanEq,
+            (false, false) => Cmp::GreaterThan,
+            (false, true) => Cmp::GreaterThanEq,
+        };
+        self.b.branch(goes_on, i, stop, body, exit);
         self.b.seal(body);
         self.b.block = Some(body);
-        let var = self.b.declare(ty, name);
-        self.slots.insert(binding, vec![Slot::Var(var)]);
-        let value = match element {
-            None => i,
-            Some((array, mut indices)) => {
-                indices.push(i);
-                let elem = self.elem(array, indices);
-                let dest = self.b.value(ty);
-                self.b.emit(Instr::Load { dest, elem });
-                dest.into()
-            }
-        };
-        self.b.write(var, value);
-        self.loop_body(node, latch, exit);
+        if let Some(index) = &node.index {
+            let binding = self.analysis.declared[&index.id];
+            self.bind(binding, Some(&[Arg::Scalar(i)]));
+        }
+        match walked {
+            None => self.bind(binding, Some(&[Arg::Scalar(i)])),
+            Some(places) => self.bind_element(binding, places, i),
+        }
+        self.loop_body(expr, &node.body, latch, exit);
         self.b.jump(latch);
         self.b.seal(latch);
         if self.b.is_entered(latch) {
             self.b.block = Some(latch);
             let i = self.b.read(counter);
-            let next = self
-                .b
-                .op(OpKind::Add, Scalar::Number, &[i, Operand::number(1)]);
+            let by = Const::Number(step).into();
+            let next = self.b.op(OpKind::Add, Scalar::Number, &[i, by]);
             self.b.write(counter, next);
             self.b.jump(header);
         }
@@ -711,57 +817,95 @@ impl Lowerer<'_> {
         self.b.seal(exit);
         self.b.block = Some(exit);
     }
+
+    /// Binds the element `i` of an array: a copy of it, or the element itself
+    /// when the variable is a reference (SEMANTICS.md S17).
+    fn bind_element(&mut self, binding: BindingId, places: Vec<PlaceLeaf>, i: Operand) {
+        let is_view = matches!(self.analysis.binding(binding).ty, Type::Ref { .. });
+        let mut slots = Vec::new();
+        for place in places {
+            let Location::Array(array, mut indices) = place.at else {
+                unreachable!("only arrays are walked");
+            };
+            indices.push(i);
+            if is_view {
+                slots.push(Slot::Part(array, indices));
+                continue;
+            }
+            let elem = self.elem(array, indices);
+            let dest = self.b.value(place.ty);
+            self.b.emit(Instr::Load { dest, elem });
+            return self.bind(binding, Some(&[Arg::Scalar(dest.into())]));
+        }
+        self.slots.insert(binding, slots);
+    }
+}
+
+/// The end of a range of whole numbers whose last one is included, as one that
+/// isn't: `a..=9` is `a..10`.
+fn past(start: Operand, last: Operand, step: Number) -> Option<Operand> {
+    let whole = |x: Operand| match x {
+        Operand::Const(Const::Number(Number::Int(n))) => Some(n),
+        _ => None,
+    };
+    let (_, last) = (whole(start)?, whole(last)?);
+    let Number::Int(step) = step else {
+        return None;
+    };
+    (last.unsigned_abs() < EXACT_INT as u128)
+        .then(|| Const::Number(Number::Int(last + step.signum())).into())
 }
 
 /// The range of a counted loop's counter in its header (I8), between
-/// constants. It includes the value that ends the loop: the first
-/// `start + k >= stop`.
-fn counter_range(start: Operand, stop: Operand) -> Option<Range> {
+/// constants. It includes the value that ends the loop.
+fn counter_range(start: Operand, stop: Operand, step: Number, inclusive: bool) -> Option<Range> {
     let (
         Operand::Const(Const::Number(start @ Number::Int(_))),
         Operand::Const(Const::Number(stop)),
-    ) = (start, stop)
+        Number::Int(_),
+    ) = (start, stop, step)
     else {
         return None;
     };
-    let lo = start.to_f64();
+    let (first, step) = (start.to_f64(), step.to_f64());
+    let far = (stop.to_f64() - first) / step;
+    let laps = if inclusive {
+        far.floor() + 1.0
+    } else {
+        far.ceil()
+    };
+    let end = first + laps.max(0.0) * step;
     Some(Range {
-        lo,
-        hi: lo + (stop.to_f64() - lo).ceil().max(0.0),
+        lo: first.min(end),
+        hi: first.max(end),
         integer: true,
     })
 }
 
-fn variant_const(enumeration: &str, variant: &str) -> Const {
-    Const::Variant {
-        enumeration: Name::new(enumeration),
-        variant: Name::new(variant),
+/// The value of a `const` (SEMANTICS.md S21).
+pub fn constant_operand(analysis: &Analysis, id: BindingId) -> Operand {
+    let value = &analysis.constants[&id];
+    match value {
+        Constant::Number(n) => Const::Number(*n).into(),
+        Constant::Bool(b) => Const::Bool(*b).into(),
+        Constant::Str(text) => Const::Str(Name::new(&**text)).into(),
+        Constant::Content(name) => {
+            let ty = Scalar::of(&value.ty()).expect("content is a scalar");
+            Operand::Symbol(Name::new(&**name), ty)
+        }
+        Constant::Variant {
+            enumeration,
+            variant,
+        } => variant_const(analysis, enumeration, variant).into(),
     }
 }
 
-/// The operation a binary operator computes; `None` for `and`, `or` and
-/// `..`.
-fn operator(op: BinaryOp) -> Option<OpKind> {
-    Some(match op {
-        BinaryOp::Add => OpKind::Add,
-        BinaryOp::Sub => OpKind::Sub,
-        BinaryOp::Mul => OpKind::Mul,
-        BinaryOp::Div => OpKind::Div,
-        BinaryOp::Mod => OpKind::Mod,
-        BinaryOp::Pow => OpKind::Pow,
-        BinaryOp::BitAnd => OpKind::BitAnd,
-        BinaryOp::BitOr => OpKind::BitOr,
-        BinaryOp::BitXor => OpKind::BitXor,
-        BinaryOp::Shl => OpKind::Shl,
-        BinaryOp::Shr => OpKind::Shr,
-        BinaryOp::Eq => OpKind::Equal,
-        BinaryOp::Ne => OpKind::NotEqual,
-        BinaryOp::Lt => OpKind::LessThan,
-        BinaryOp::Le => OpKind::LessThanEq,
-        BinaryOp::Gt => OpKind::GreaterThan,
-        BinaryOp::Ge => OpKind::GreaterThanEq,
-        BinaryOp::And | BinaryOp::Or | BinaryOp::Range => return None,
-    })
+pub fn variant_const(analysis: &Analysis, enumeration: &str, variant: &str) -> Const {
+    Const::Variant {
+        number: analysis.enums[enumeration].variants[variant],
+        enumeration: Name::new(enumeration),
+        variant: Name::new(variant),
+    }
 }
 
 /// The operation of a compound assignment, `None` for `=`.
@@ -773,5 +917,11 @@ fn compound(op: AssignOp) -> Option<OpKind> {
         AssignOp::Mul => OpKind::Mul,
         AssignOp::Div => OpKind::Div,
         AssignOp::Mod => OpKind::Mod,
+        AssignOp::Pow => OpKind::Pow,
+        AssignOp::BitAnd => OpKind::BitAnd,
+        AssignOp::BitOr => OpKind::BitOr,
+        AssignOp::BitXor => OpKind::BitXor,
+        AssignOp::Shl => OpKind::Shl,
+        AssignOp::Shr => OpKind::Shr,
     })
 }

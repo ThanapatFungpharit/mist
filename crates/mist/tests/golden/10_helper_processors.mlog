@@ -11,9 +11,9 @@ processor1 (logic processor):
       996     501.7  (entry)
     inlined collatz_total: 1 call site(s), 15 IR instructions
 processor2 (logic processor):
-  995 of 1000 instructions
+  787 of 1000 instructions
     lines  executed  function (executed: estimated per run, G11)
-      992      70.4  (entry)
+      784      58.4  (entry)
         3            (declarations)
     inlined primes_below: 1 call site(s), 14 IR instructions
 print "Primes below 120: "
@@ -1037,9 +1037,9 @@ op add _v0 _v0 1
 jump 4 always
 
 # processor2: a logic processor
-995 of 1000 instructions
+787 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    992      70.4  (entry)
+    784      58.4  (entry)
       3            (declarations)
   inlined primes_below: 1 call site(s), 14 IR instructions
 jump 3 notEqual _decl 0
@@ -1049,7 +1049,7 @@ jump 0 equal mistcall 0
 set _v0 mista0
 set _v1 2
 set _v2 0
-jump 993 greaterThanEq 2 _v0
+jump 785 greaterThanEq 2 _v0
 set _v3 1
 set _v4 2
 jump 18 notEqual _v3 1
@@ -1061,7 +1061,7 @@ op add _v4 _v4 1
 jump 10 always
 op add _v2 _v2 1
 op add _v1 _v1 1
-jump 993 greaterThanEq _v1 _v0
+jump 785 greaterThanEq _v1 _v0
 jump 17 greaterThan 4 _v1
 op mod _v5 _v1 2
 select _v3 notEqual _v5 0 1 0
@@ -1825,215 +1825,7 @@ jump 18 notEqual _v3 1
 jump 17 greaterThan 36864 _v1
 op mod _v5 _v1 192
 select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 37249 _v1
-op mod _v5 _v1 193
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 37636 _v1
-op mod _v5 _v1 194
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 38025 _v1
-op mod _v5 _v1 195
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 38416 _v1
-op mod _v5 _v1 196
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 38809 _v1
-op mod _v5 _v1 197
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 39204 _v1
-op mod _v5 _v1 198
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 39601 _v1
-op mod _v5 _v1 199
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 40000 _v1
-op mod _v5 _v1 200
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 40401 _v1
-op mod _v5 _v1 201
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 40804 _v1
-op mod _v5 _v1 202
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 41209 _v1
-op mod _v5 _v1 203
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 41616 _v1
-op mod _v5 _v1 204
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 42025 _v1
-op mod _v5 _v1 205
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 42436 _v1
-op mod _v5 _v1 206
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 42849 _v1
-op mod _v5 _v1 207
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 43264 _v1
-op mod _v5 _v1 208
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 43681 _v1
-op mod _v5 _v1 209
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 44100 _v1
-op mod _v5 _v1 210
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 44521 _v1
-op mod _v5 _v1 211
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 44944 _v1
-op mod _v5 _v1 212
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 45369 _v1
-op mod _v5 _v1 213
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 45796 _v1
-op mod _v5 _v1 214
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 46225 _v1
-op mod _v5 _v1 215
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 46656 _v1
-op mod _v5 _v1 216
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 47089 _v1
-op mod _v5 _v1 217
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 47524 _v1
-op mod _v5 _v1 218
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 47961 _v1
-op mod _v5 _v1 219
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 48400 _v1
-op mod _v5 _v1 220
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 48841 _v1
-op mod _v5 _v1 221
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 49284 _v1
-op mod _v5 _v1 222
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 49729 _v1
-op mod _v5 _v1 223
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 50176 _v1
-op mod _v5 _v1 224
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 50625 _v1
-op mod _v5 _v1 225
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 51076 _v1
-op mod _v5 _v1 226
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 51529 _v1
-op mod _v5 _v1 227
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 51984 _v1
-op mod _v5 _v1 228
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 52441 _v1
-op mod _v5 _v1 229
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 52900 _v1
-op mod _v5 _v1 230
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 53361 _v1
-op mod _v5 _v1 231
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 53824 _v1
-op mod _v5 _v1 232
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 54289 _v1
-op mod _v5 _v1 233
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 54756 _v1
-op mod _v5 _v1 234
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 55225 _v1
-op mod _v5 _v1 235
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 55696 _v1
-op mod _v5 _v1 236
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 56169 _v1
-op mod _v5 _v1 237
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 56644 _v1
-op mod _v5 _v1 238
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 57121 _v1
-op mod _v5 _v1 239
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 57600 _v1
-op mod _v5 _v1 240
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 58081 _v1
-op mod _v5 _v1 241
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 58564 _v1
-op mod _v5 _v1 242
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 59049 _v1
-op mod _v5 _v1 243
-select _v3 notEqual _v5 0 _v3 0
-jump 18 notEqual _v3 1
-jump 17 greaterThan 59536 _v1
-op mod _v5 _v1 244
-select _v3 notEqual _v5 0 _v3 0
-set _v4 245
+set _v4 193
 jump 10 always
 set mistr0 _v2
 set mistcall 0

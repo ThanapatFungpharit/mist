@@ -119,6 +119,7 @@ pub enum Kind {
     PackColor,
     Select,
     Print,
+    PrintChar,
     Format,
     PrintFlush,
     Write,
@@ -148,6 +149,7 @@ impl Kind {
             "packcolor" => Kind::PackColor,
             "select" => Kind::Select,
             "print" => Kind::Print,
+            "printchar" => Kind::PrintChar,
             "format" => Kind::Format,
             "printflush" => Kind::PrintFlush,
             "write" => Kind::Write,
@@ -233,7 +235,19 @@ pub fn outputs(tokens: &[Name]) -> Option<&'static [usize]> {
         ("ulocate", _) => Some(&[5, 6, 7, 8]),
         ("uradar" | "radar", _) => Some(&[7]),
         ("unpackcolor", _) => Some(&[1, 2, 3, 4]),
-        ("ucontrol" | "control" | "ubind" | "drawflush", _) => Some(&[]),
+        // For world processors (MINDUSTRY.md W10).
+        ("fetch" | "getblock", _) => Some(&[2]),
+        ("spawn", _) => Some(&[6]),
+        ("weathersense" | "getflag", _) => Some(&[1]),
+        ("cutscene", "active" | "getHud") => Some(&[2]),
+        ("message", _) => Some(&[3]),
+        (
+            "ucontrol" | "control" | "ubind" | "drawflush" | "setblock" | "bullet" | "status"
+            | "weatherset" | "spawnwave" | "setrule" | "cutscene" | "effect" | "explosion"
+            | "setrate" | "query" | "setflag" | "setprop" | "playsound" | "playmusic" | "sync"
+            | "clientdata" | "localeprint" | "makemarker" | "setmarker",
+            _,
+        ) => Some(&[]),
         _ => None,
     }
 }
@@ -290,6 +304,16 @@ impl Line {
         line.ends = line.jumps_anywhere || matches!(kind, Kind::End | Kind::Stop);
         line.code = Code::Plain(tokens);
         line
+    }
+
+    /// Whether it draws the text buffer, and so empties it.
+    pub fn is_draw_print(&self) -> bool {
+        matches!(&self.code, Code::Plain(tokens) if self.kind == Kind::Draw && tokens[1] == "print")
+    }
+
+    /// Whether it adds a text of the map's locale bundle to the text buffer.
+    pub fn is_locale_print(&self) -> bool {
+        matches!(&self.code, Code::Plain(tokens) if tokens[0] == "localeprint")
     }
 
     pub fn set(dest: Name, value: Name) -> Line {
@@ -512,7 +536,7 @@ pub fn is_generated(token: &str) -> bool {
     token.starts_with('_') && token.bytes().all(word)
 }
 
-/// A variable that isn't generated: an exported variable, which other
+/// A variable that isn't generated: an exposed variable, which other
 /// processors may read and write at any time (MINDUSTRY.md W6), a keyed
 /// element, which an access by a run-time key may also reach (STORAGE.md §5.3),
 /// or a linked block's name.
@@ -525,7 +549,7 @@ pub fn is_shared(token: &str) -> bool {
 }
 
 pub fn is_constant(token: &str) -> bool {
-    token.starts_with('"') || matches!(token, "null" | "true" | "false") || is_number(token)
+    token.starts_with(['"', '%']) || matches!(token, "null" | "true" | "false") || is_number(token)
 }
 
 #[cfg(test)]

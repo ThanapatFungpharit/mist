@@ -2,46 +2,62 @@
 
 use std::sync::Arc;
 
-use indexmap::{IndexMap, IndexSet};
-use rustc_hash::FxHashSet;
+use indexmap::IndexMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::{Checker, a};
+use super::{Checker, Scope, a};
+use crate::numbers::{EXACT_INT, Number};
 use crate::processors::Allocation;
 use crate::semantics::analysis::{
-    BUILTIN_FUNCTIONS, Binding, BindingKind, EnumInfo, FunctionSig, StructInfo,
+    BUILTIN_FUNCTIONS, Binding, BindingId, BindingKind, Default, EnumInfo, FunctionSig, StructInfo,
+    TypeArgument,
 };
 use crate::semantics::catalog::{
-    BUILTIN_ENUMS, BUILTIN_STRUCTS, CONSTANTS, function, is_builtin_enum, is_builtin_struct,
-    renamed,
+    BUILTIN_ENUMS, BUILTIN_STRUCTS, function, is_builtin_enum, is_builtin_struct,
+    is_indexed_content, renamed,
 };
+use crate::semantics::constants::Constant;
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
-    Attribute, Function, Item, ItemKind, NodeId, StructField, TypeArg, TypeExpr, TypeKind,
+    Attribute, Function, Item, ItemKind, NodeId, SELF, Struct, StructField, TypeArg, TypeExpr,
+    TypeKind, Variant,
 };
+use crate::syntax::parser::VEC;
 use crate::syntax::tokens::Str;
 
 /// The most processors of one kind `#[parallel(…)]` takes.
 const MAX_PROCESSORS: i128 = 32;
 
+const ARRAY_ARGUMENTS: &str = "'Array' takes an element type and a length: Array<T, N>";
+
 impl<'a> Checker<'a> {
     // Attributes (GRAMMAR.md D17).
 
     pub(super) fn attributes(&mut self) {
-        let mut seen = false;
+        let mut seen: IndexMap<&str, Span> = IndexMap::new();
         for attribute in &self.program.attributes {
-            let name = &attribute.name;
-            if &**name != "parallel" {
-                self.error(
-                    format!("unknown attribute '{name}'; the only one is 'parallel'"),
-                    attribute.span,
-                );
-            } else if seen {
-                self.error(format!("attribute '{name}' is given twice"), attribute.span);
-            } else {
-                seen = true;
+            let name = &*attribute.name;
+            if !matches!(name, "parallel" | "world") {
+                let message = format!("unknown attribute '{name}'; use 'parallel' or 'world'");
+                self.error("D17", message, attribute.span);
+            } else if seen.insert(name, attribute.span).is_some() {
+                let message = format!("attribute '{name}' is given twice");
+                self.error("D17", message, attribute.span);
+            } else if name == "parallel" {
                 self.result.allocation = self.allocation(attribute);
+            } else {
+                self.result.world = true;
+                if let Some(arg) = attribute.args.first() {
+                    self.error("D17", "'world' takes no arguments", arg.span);
+                }
             }
+        }
+        if let (Some(span), true) = (seen.get("parallel"), self.result.world) {
+            let message =
+                "a world processor has no helpers: 'parallel' and 'world' exclude each other";
+            self.error("W10", message, *span);
+            self.result.allocation = None;
         }
     }
 
@@ -55,13 +71,13 @@ impl<'a> Checker<'a> {
                 format!("'parallel' takes 'micro', 'logic' and 'hyper', not '{name}'")
             } else if counts.contains_key(name) {
                 format!("'{name}' is given twice")
-            } else if let crate::numbers::Number::Int(n @ 0..=MAX_PROCESSORS) = arg.value {
+            } else if let Number::Int(n @ 0..=MAX_PROCESSORS) = arg.value {
                 counts.insert(name, n as u32);
                 continue;
             } else {
                 format!("'{name}' must be a whole number of processors, at most {MAX_PROCESSORS}")
             };
-            self.error(problem, arg.span);
+            self.error("C8", problem, arg.span);
             ok = false;
         }
         if !ok {
@@ -74,10 +90,83 @@ impl<'a> Checker<'a> {
             hyper: count("hyper"),
         };
         if allocation.total() == 0 {
-            self.error("'parallel' needs at least one processor", attribute.span);
+            self.error(
+                "C8",
+                "'parallel' needs at least one processor",
+                attribute.span,
+            );
             return None;
         }
         Some(allocation)
+    }
+
+    // Files (S30).
+
+    /// The names that are visible in all of the file being checked.
+    pub(super) fn globals(&self) -> &Scope {
+        &self.globals[self.file]
+    }
+
+    /// Goes on in the file of `item`.
+    pub(super) fn enter_file(&mut self, item: &Item) {
+        self.file = item.span.file as usize;
+    }
+
+    /// Whether `name` is a module that this file doesn't import, which is reported.
+    pub(super) fn is_not_imported(&mut self, name: &str, span: Span) -> bool {
+        let mut files = self.program.files.iter().skip(1);
+        let found = files.any(|file| *file.module == *name);
+        if found {
+            let message = format!("module '{name}' isn't imported here: write 'import {name};'");
+            self.error("D28", message, span);
+        }
+        found
+    }
+
+    /// Report what is wrong with imports, and uses of what isn't exported.
+    pub(super) fn modules(&mut self) {
+        let problems = self.program.problems.iter().cloned();
+        self.result.errors.extend(problems);
+        let mut imported: FxHashSet<(u32, &str)> = FxHashSet::default();
+        let mut declared: FxHashMap<Str, &Item> = FxHashMap::default();
+        for item in self.program.items() {
+            let file = &self.program.files[item.span.file as usize];
+            let name = match &item.kind {
+                ItemKind::Import(i) => {
+                    let message = if &*i.module == VEC {
+                        "'Vec' is a type of the library".to_owned()
+                    } else if file.types.contains(&i.module) {
+                        format!("module '{}' has the name of a type of this file", i.module)
+                    } else if !imported.insert((item.span.file, &i.module)) {
+                        format!("module '{}' is already imported", i.module)
+                    } else {
+                        continue;
+                    };
+                    self.error("D28", message, i.span);
+                    continue;
+                }
+                ItemKind::Function(f) => f.name.clone(),
+                ItemKind::Struct(s) => s.name.clone(),
+                ItemKind::Enum(e) => e.name.clone(),
+                ItemKind::Const(c) => file.full(&c.name),
+                _ => continue,
+            };
+            if item.exported {
+                declared.insert(name, item);
+            } else {
+                declared.entry(name).or_insert(item);
+            }
+        }
+        for (name, span) in &self.program.foreign {
+            if declared.get(name).is_some_and(|item| !item.exported) {
+                let (module, own) = name.split_once("::").expect("a name of a module");
+                let message = format!(
+                    "'{own}' is private to module '{module}': write 'export' before its \
+                     declaration there"
+                );
+                self.error("S30", message, *span);
+            }
+        }
     }
 
     // Declarations (§1.1, §2.2).
@@ -87,7 +176,7 @@ impl<'a> Checker<'a> {
             self.result.enums.insert(
                 (*name).into(),
                 EnumInfo {
-                    variants: variants.iter().map(|&v| v.into()).collect(),
+                    variants: variants.iter().map(|&v| v.into()).zip(0..).collect(),
                     node: None,
                 },
             );
@@ -101,16 +190,28 @@ impl<'a> Checker<'a> {
                         .map(|(f, t)| ((*f).into(), t.clone()))
                         .collect(),
                     node: None,
+                    origin: None,
                 },
             );
         }
         self.collect_links();
-        self.collect_types();
+        // Constants need the enums, and the fields of structs the constants.
+        let structs = self.collect_types();
+        self.collect_constants();
+        self.collect_fields(structs);
         self.check_struct_cycles();
+        self.is_collected = true;
+        self.file = 0;
         self.collect_shared();
+        self.check_impls();
         for item in self.program.items() {
+            self.enter_file(item);
             if let ItemKind::Function(f) = &item.kind {
-                self.signature(item, f);
+                if f.generics.params.is_empty() {
+                    self.signature(item, f);
+                } else if self.is_free(item, &f.name) {
+                    self.generic_function(item, f);
+                }
             }
         }
     }
@@ -124,10 +225,18 @@ impl<'a> Checker<'a> {
                 ItemKind::Remote(r) => (&r.name, &r.block, BindingKind::Remote),
                 _ => continue,
             };
-            if self.globals.contains_key(name) {
-                self.error(format!("link '{name}' is already declared"), item.span);
+            if self.globals().contains_key(name) {
+                self.error(
+                    "W1",
+                    format!("link '{name}' is already declared"),
+                    item.span,
+                );
             } else if blocks.contains(&**block) {
-                self.error(format!("block '{block}' is already linked"), item.span);
+                self.error(
+                    "W1",
+                    format!("block '{block}' is already linked"),
+                    item.span,
+                );
             } else {
                 blocks.insert(block);
                 self.global(item, name, Type::Building, kind);
@@ -137,20 +246,34 @@ impl<'a> Checker<'a> {
     }
 
     /// A name that every function sees.
-    fn global(&mut self, item: &Item, name: &Str, ty: Type, kind: BindingKind) {
+    pub(super) fn global(
+        &mut self,
+        item: &Item,
+        name: &Str,
+        ty: Type,
+        kind: BindingKind,
+    ) -> BindingId {
         let id = self.bind(Binding {
             name: name.clone(),
             ty,
             kind,
-            mutable: kind == BindingKind::Export,
+            mutable: kind == BindingKind::Expose,
             declared_without_value: false,
             node: item.id,
             span: item.span,
         });
-        self.globals.insert(name.clone(), id);
+        self.globals[item.span.file as usize].insert(name.clone(), id);
+        if item.span.file > 0 {
+            let full = self.program.files[item.span.file as usize].full(name);
+            for globals in &mut self.globals {
+                globals.insert(full.clone(), id);
+            }
+        }
+        id
     }
 
-    fn collect_types(&mut self) {
+    /// Enters the names of types, and gives the structs.
+    fn collect_types(&mut self) -> Vec<(&'a Item, &'a Struct)> {
         // Every name first: a type may name one declared after it.
         let mut structs = Vec::new();
         let mut declared: FxHashSet<&str> = FxHashSet::default();
@@ -160,24 +283,37 @@ impl<'a> Checker<'a> {
                 ItemKind::Enum(e) => &e.name,
                 _ => continue,
             };
-            let problem = if is_builtin_enum(name) {
+            let own: &str = name.rsplit("::").next().expect("a name");
+            let is_library = self.program.library == Some(item.span.file);
+            let problem = if own == VEC && !is_library {
+                "is a type of the library"
+            } else if is_builtin_enum(own) {
                 "is a built-in enum"
-            } else if is_builtin_struct(name) {
+            } else if is_builtin_struct(own) {
                 "is a built-in struct"
-            } else if Type::builtin(name).is_some() || &**name == "Array" {
+            } else if Type::builtin(own).is_some() || own == "Array" {
                 "is a built-in type"
             } else if !declared.insert(name) {
-                self.error(format!("type '{name}' is already declared"), item.span);
+                self.error(
+                    "S1",
+                    format!("type '{name}' is already declared"),
+                    item.span,
+                );
                 continue;
             } else {
                 match &item.kind {
+                    ItemKind::Struct(s) if !s.generics.is_empty() => {
+                        self.check_generics(&s.generics);
+                        self.generic.structs.insert(name.clone(), (item, s));
+                    }
                     ItemKind::Struct(s) => {
-                        structs.push(s);
+                        structs.push((item, s));
                         self.result.structs.insert(
                             name.clone(),
                             StructInfo {
                                 fields: IndexMap::new(),
                                 node: Some(item.id),
+                                origin: None,
                             },
                         );
                     }
@@ -188,56 +324,168 @@ impl<'a> Checker<'a> {
                 }
                 continue;
             };
-            self.error(format!("'{name}' {problem}"), item.span);
+            self.error("S1", format!("'{own}' {problem}"), item.span);
         }
-        for s in structs {
-            let mut fields: IndexMap<Str, Type> = IndexMap::new();
-            for f in &s.fields {
-                let ty = self.resolve_type(&f.ty, false);
-                if fields.contains_key(&f.name) {
-                    self.error(
-                        format!(
-                            "field '{}' is declared twice in struct '{}'",
-                            f.name, s.name
-                        ),
-                        f.span,
-                    );
-                } else {
-                    fields.insert(f.name.clone(), ty);
-                }
-            }
-            self.result.structs[&s.name].fields = fields;
+        structs
+    }
+
+    fn collect_fields(&mut self, structs: Vec<(&Item, &Struct)>) {
+        for (item, s) in structs {
+            self.enter_file(item);
+            self.result.structs[&s.name].fields = self.declared_fields(s);
         }
     }
 
-    fn enumeration(&mut self, item: &Item, name: &Str, declared: &[Str]) {
-        let mut variants: IndexSet<Str> = IndexSet::new();
-        for variant in declared {
-            if !variants.insert(variant.clone()) {
+    pub(super) fn declared_fields(&mut self, s: &Struct) -> IndexMap<Str, Type> {
+        let mut fields: IndexMap<Str, Type> = IndexMap::new();
+        for f in &s.fields {
+            let ty = self.resolve_type(&f.ty, false);
+            if fields.contains_key(&f.name) {
                 self.error(
-                    format!("variant '{variant}' is declared twice in enum '{name}'"),
-                    item.span,
+                    "S1",
+                    format!(
+                        "field '{}' is declared twice in struct '{}'",
+                        f.name, s.name
+                    ),
+                    f.span,
+                );
+            } else {
+                fields.insert(f.name.clone(), ty);
+            }
+        }
+        fields
+    }
+
+    /// Each variant has the number written, or else the one after the last (S25).
+    fn enumeration(&mut self, item: &Item, name: &Str, declared: &[Variant]) {
+        let mut variants: IndexMap<Str, i64> = IndexMap::new();
+        let mut next = 0;
+        for variant in declared {
+            let own = &variant.name;
+            if variants.contains_key(own) {
+                self.error(
+                    "S1",
+                    format!("variant '{own}' is declared twice in enum '{name}'"),
+                    variant.span,
+                );
+                continue;
+            }
+            let number = match variant.number {
+                Some(n) if n.is_integer() && n.to_f64().abs() <= EXACT_INT => n.trunc() as i64,
+                Some(n) => {
+                    self.error(
+                        "S25",
+                        format!("a variant's number must be a whole number up to 2^53, found {n}"),
+                        variant.span,
+                    );
+                    next
+                }
+                None => next,
+            };
+            if let Some((other, _)) = variants.iter().find(|(_, n)| **n == number) {
+                self.error(
+                    "S25",
+                    format!("'{own}' has the number of '{other}', {number}"),
+                    variant.span,
                 );
             }
+            variants.insert(own.clone(), number);
+            next = number + 1;
         }
         self.result.enums.insert(
             name.clone(),
             EnumInfo {
-                variants: variants.into_iter().collect(),
+                variants,
                 node: Some(item.id),
             },
         );
     }
 
-    fn signature(&mut self, item: &Item, f: &Function) {
+    /// `impl` blocks are for the types that the program declares (S26).
+    fn check_impls(&mut self) {
+        for item in self.program.items() {
+            let ItemKind::Impl(block) = &item.kind else {
+                continue;
+            };
+            let name = &block.name;
+            if &**name == VEC {
+                if self.program.library != Some(item.span.file) {
+                    let message = "'Vec' is a type of the library: 'impl' is for the program's own \
+                                   types";
+                    self.error("S26", message, block.name_span);
+                }
+                continue;
+            }
+            let is_generic = self.generic.structs.contains_key(name);
+            if is_generic || self.is_declared(name) {
+                self.check_impl_generics(name, &block.generics, block.name_span);
+            }
+            let message = if is_generic {
+                continue;
+            } else if self.is_declared(name) {
+                let Some(info) = self.result.enums.get(name) else {
+                    continue;
+                };
+                let functions = block.functions.iter().filter_map(|item| match &item.kind {
+                    ItemKind::Function(f) => Some((item, f)),
+                    _ => None,
+                });
+                let clashes = functions.filter(|(_, f)| info.variants.contains_key(f.own_name()));
+                for (item, f) in clashes.collect::<Vec<_>>() {
+                    let message = format!("'{}' is already a variant", f.name);
+                    self.error("S26", message, item.span);
+                }
+                continue;
+            } else if Type::builtin(name).is_some()
+                || &**name == "Array"
+                || is_builtin_struct(name)
+                || is_builtin_enum(name)
+            {
+                format!("'{name}' is a built-in type: 'impl' is for the program's own types")
+            } else {
+                format!("unknown type '{name}'")
+            };
+            self.error_about(name, "S26", message, block.name_span);
+        }
+    }
+
+    /// Whether the program declares a struct or an enum `name`.
+    fn is_declared(&self, name: &str) -> bool {
+        let structs = self.result.structs.get(name).map(|s| s.node);
+        let node = structs.or_else(|| self.result.enums.get(name).map(|e| e.node));
+        node.flatten().is_some()
+    }
+
+    pub(super) fn signature(&mut self, item: &Item, f: &'a Function) {
         let mut params: Vec<(Str, Type)> = Vec::new();
+        let mut defaults = Vec::new();
+        // The block says it if its type is unknown (S15).
+        let is_lost = f.owner.as_ref().is_some_and(|o| !self.is_declared(o));
         for p in &f.params {
-            let ty = self.resolve_type(&p.ty, true);
+            let ty = if is_lost && &*p.name == SELF {
+                Type::Error
+            } else {
+                self.resolve_type(&p.ty, true)
+            };
             if params.iter().any(|(name, _)| *name == p.name) {
                 self.error(
+                    "S1",
                     format!("parameter '{}' is declared twice in '{}'", p.name, f.name),
                     p.span,
                 );
+            }
+            if let Some(default) = &p.default {
+                defaults.push(self.default_value(default, &ty));
+            } else if !defaults.is_empty() {
+                self.error(
+                    "S27",
+                    format!(
+                        "parameter '{}' needs a default too: it comes after one that has one",
+                        p.name
+                    ),
+                    p.span,
+                );
+                defaults.push(Default::Wrong);
             }
             params.push((p.name.clone(), ty));
         }
@@ -246,58 +494,79 @@ impl<'a> Checker<'a> {
             None => Type::Unit,
         };
         let name = &f.name;
-        if BUILTIN_FUNCTIONS.contains_key(&**name) || function(name).is_some() {
-            self.error(format!("'{name}' is a built-in function"), item.span);
-        } else if self.result.functions.contains_key(name) {
-            self.error(format!("function '{name}' is already declared"), item.span);
-        } else {
+        if self.is_free(item, name) {
             self.result.functions.insert(
                 name.clone(),
                 FunctionSig {
                     name: name.clone(),
                     params,
+                    defaults,
                     returns,
                     node: Some(item.id),
+                    origin: None,
                 },
             );
         }
     }
 
+    /// Whether a function can have this name. If not, that is reported.
+    fn is_free(&mut self, item: &Item, name: &Str) -> bool {
+        // One of a module can't hide a built-in one there either.
+        let own = match &item.kind {
+            ItemKind::Function(f) if f.owner.is_none() => name.rsplit("::").next(),
+            _ => None,
+        };
+        let own = own.unwrap_or(name);
+        let is_builtin = BUILTIN_FUNCTIONS.contains_key(own)
+            || function(own).is_some_and(|op| !op.world || self.result.world);
+        let message = if is_builtin {
+            format!("'{own}' is a built-in function")
+        } else if self.result.functions.contains_key(name)
+            || self.generic.functions.contains_key(name)
+        {
+            format!("function '{name}' is already declared")
+        } else {
+            return true;
+        };
+        self.error("S1", message, item.span);
+        false
+    }
+
     // Shared variables.
 
-    /// Exported variables and the variables of remote processors
+    /// Exposed variables and the variables of remote processors
     /// (MINDUSTRY.md W6, W7). Each holds one MLOG variable, so its type is a
     /// scalar that keeps its meaning when another processor writes it.
     fn collect_shared(&mut self) {
         for item in self.program.items() {
             match &item.kind {
                 ItemKind::Remote(r) => self.remote(item.id, &r.name, &r.fields),
-                ItemKind::Export(e) => {
+                ItemKind::Expose(e) => {
                     let ty = self.shared_type(&e.ty);
                     let name = &e.name;
-                    let problem = if self.globals.contains_key(name) {
+                    let problem = if self.globals().contains_key(name) {
                         format!("'{name}' is already declared")
                     } else if name.starts_with('_') {
                         format!(
-                            "exported variable '{name}' starts with '_', as the compiler's own \
+                            "exposed variable '{name}' starts with '_', as the compiler's own \
                              variables do"
                         )
-                    } else if CONSTANTS.get(&**name).is_some_and(Type::is_content) {
+                    } else if is_indexed_content(name) {
                         format!(
-                            "exported variable '{name}' is named like '@{name}', a name keyed \
+                            "exposed variable '{name}' is named like '@{name}', a name keyed \
                              arrays use for their elements"
                         )
                     } else if name.ends_with(char::is_numeric) {
                         format!(
-                            "exported variable '{name}' ends with a digit, as linked blocks' \
+                            "exposed variable '{name}' ends with a digit, as linked blocks' \
                              names do"
                         )
                     } else {
-                        self.global(item, name, ty.clone(), BindingKind::Export);
-                        self.result.exports.insert(name.clone(), ty);
+                        self.global(item, name, ty.clone(), BindingKind::Expose);
+                        self.result.exposed.insert(name.clone(), ty);
                         continue;
                     };
-                    self.error(problem, item.span);
+                    self.error("W6", problem, item.span);
                 }
                 _ => {}
             }
@@ -310,6 +579,7 @@ impl<'a> Checker<'a> {
             let ty = self.shared_type(&f.ty);
             if fields.contains_key(&f.name) {
                 self.error(
+                    "W7",
                     format!(
                         "variable '{}' is declared twice for remote processor '{name}'",
                         f.name
@@ -321,7 +591,7 @@ impl<'a> Checker<'a> {
             }
         }
         // Another link may have taken its name or its block.
-        let linked = self.globals.get(name);
+        let linked = self.globals().get(name);
         if linked.is_some_and(|&id| self.result.binding(id).node == node) {
             self.result.remotes.insert(name.clone(), fields);
         }
@@ -338,6 +608,7 @@ impl<'a> Checker<'a> {
             "it must be one MLOG variable"
         };
         self.error(
+            "W6",
             format!("{} can't be shared between processors: {why}", a(&t)),
             expr.span,
         );
@@ -349,6 +620,17 @@ impl<'a> Checker<'a> {
     pub(super) fn resolve_type(&mut self, t: &TypeExpr, allow_ref: bool) -> Type {
         let problem = match &t.kind {
             TypeKind::Unit => return Type::Unit,
+            TypeKind::Inferred => return Type::Error,
+            TypeKind::Function { name, .. } => {
+                return match self.env.args.get(name) {
+                    Some(TypeArgument::Type(t)) => t.clone(),
+                    _ => Type::Error,
+                };
+            }
+            TypeKind::Tuple(parts) => {
+                let parts = parts.iter().map(|t| self.resolve_type(t, false)).collect();
+                return self.tuple_type(parts);
+            }
             TypeKind::Ref { .. } if !allow_ref => {
                 "reference types are only allowed as parameter types".to_owned()
             }
@@ -362,15 +644,42 @@ impl<'a> Checker<'a> {
                 };
             }
             TypeKind::Named { name, args } if &**name == "Array" => match &args[..] {
-                [TypeArg::Type(_), TypeArg::Size(..=0)] => {
-                    "an array length must be at least 1".to_owned()
-                }
-                [TypeArg::Type(element), TypeArg::Size(size)] => {
+                [TypeArg::Type(element), size] => {
                     let element = self.resolve_type(element, false);
-                    return Type::Array(Arc::new(element), array_size(*size));
+                    let size = match size {
+                        TypeArg::Size(n) => {
+                            self.length(Ok(Constant::Number(Number::Int(*n))), t.span)
+                        }
+                        TypeArg::Type(named) => match &named.kind {
+                            TypeKind::Named { name, args } if args.is_empty() => {
+                                self.length_named(name, named.span)
+                            }
+                            _ => {
+                                self.error("SEMANTICS.md §2.2", ARRAY_ARGUMENTS, t.span);
+                                None
+                            }
+                        },
+                    };
+                    return match size {
+                        Some(size) => Type::Array(Arc::new(element), size),
+                        None => Type::Error,
+                    };
                 }
-                _ => "'Array' takes an element type and a length: Array<T, N>".to_owned(),
+                _ => ARRAY_ARGUMENTS.to_owned(),
             },
+            TypeKind::Named { name, args }
+                if args.is_empty() && self.env.args.contains_key(name) =>
+            {
+                match &self.env.args[name] {
+                    TypeArgument::Type(t) => return t.clone(),
+                    TypeArgument::Number(n) => {
+                        format!("'{name}' stands for a number, {n}, not a type")
+                    }
+                }
+            }
+            TypeKind::Named { name, args } if self.generic.structs.contains_key(name) => {
+                return self.named_instance(name, args, t.span);
+            }
             TypeKind::Named { name, args } if !args.is_empty() => {
                 format!("'{name}' does not take type arguments")
             }
@@ -387,7 +696,11 @@ impl<'a> Checker<'a> {
                 format!("unknown type '{name}'{}", renamed(name, None))
             }
         };
-        self.error(problem, t.span);
+        let name = match &t.kind {
+            TypeKind::Named { name, .. } => name,
+            _ => "",
+        };
+        self.error_about(name, "SEMANTICS.md §2.2", problem, t.span);
         Type::Error
     }
 
@@ -474,13 +787,19 @@ impl<'a> Checker<'a> {
         }
         for (node, message) in found {
             let span = self.item_span(node);
-            self.error(message, span);
+            self.error("SEMANTICS.md §2.2", message, span);
         }
     }
 
+    /// Where the function declared by `node` is, or the closure.
+    pub(super) fn body_span(&self, node: NodeId) -> Span {
+        let closure = self.result.closures.get(&node);
+        closure.map_or_else(|| self.item_span(node), |c| c.span)
+    }
+
     pub(super) fn item_span(&self, node: NodeId) -> Span {
-        self.program
-            .items()
+        let instances = self.program.instances.iter();
+        (self.program.items().chain(instances))
             .find(|item| item.id == node)
             .expect("a declaration of the program")
             .span
@@ -488,15 +807,10 @@ impl<'a> Checker<'a> {
 }
 
 /// The struct a value of this type holds, itself or in its elements.
-fn contained(t: &Type) -> Option<&Str> {
+pub(super) fn contained(t: &Type) -> Option<&Str> {
     match t {
         Type::Struct(name) => Some(name),
         Type::Array(element, _) => contained(element),
         _ => None,
     }
-}
-
-/// A length as written. One too large to count fits nowhere anyway.
-pub(super) fn array_size(written: i128) -> u64 {
-    written.clamp(0, i128::from(u64::MAX)) as u64
 }

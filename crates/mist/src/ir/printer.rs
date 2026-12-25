@@ -104,6 +104,7 @@ impl Printer<'_> {
             Operand::Const(Const::Variant {
                 enumeration,
                 variant,
+                ..
             }) => format!("{enumeration}::{variant}"),
         }
     }

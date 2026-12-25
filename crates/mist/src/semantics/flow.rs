@@ -6,14 +6,16 @@
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::analysis::{Analysis, BindingId, BindingKind};
+use super::analysis::{Analysis, BindingId, BindingKind, Resolved};
+use super::checker::shortened;
 use super::types::Type;
 use crate::bits::BitSet;
-use crate::source::{Diagnostic, Span};
+use crate::source::{Diagnostic, Rule, Span};
 use crate::syntax::ast::{
-    AssignOp, BinaryOp, Block, Expr, ExprKind, Function, ItemKind, NodeId, Program, Stmt, StmtKind,
+    AssignOp, BinaryOp, Block, Closure, Expr, ExprKind, Function, NodeId, Program, Stmt, StmtKind,
     UnaryOp,
 };
+use crate::syntax::tokens::Str;
 
 /// Check definite assignment and moves (S10, S12) on a typed program.
 pub fn check_flow(program: &Program, analysis: &Analysis) -> Vec<Diagnostic> {
@@ -22,15 +24,20 @@ pub fn check_flow(program: &Program, analysis: &Analysis) -> Vec<Diagnostic> {
         errors: Vec::new(),
         state: Some(State::default()),
         loops: Vec::new(),
+        viewed: Vec::new(),
         declared: BitSet::new(),
         move_sites: FxHashMap::default(),
         reported_loop_moves: FxHashSet::default(),
+        outside: None,
+        instance: None,
+        library: program.library,
+        reported: FxHashSet::default(),
     };
-    for item in program.items() {
-        if let ItemKind::Function(f) = &item.kind {
-            flow.body(f);
-        }
+    for (_, f) in program.functions() {
+        flow.instance = (analysis.declared_function(&f.name) != &f.name).then(|| f.name.clone());
+        flow.body(f);
     }
+    flow.instance = None;
     flow.reset();
     for stmt in program.statements() {
         flow.stmt(stmt);
@@ -63,6 +70,7 @@ fn join(a: Option<State>, b: Option<State>) -> Option<State> {
 }
 
 struct Loop {
+    node: NodeId,
     /// Bindings declared outside the loop.
     outer: BitSet,
     entry: Option<State>,
@@ -75,26 +83,42 @@ struct Flow<'a> {
     errors: Vec<Diagnostic>,
     state: Option<State>,
     loops: Vec<Loop>,
+    /// What the variables of the `for` loops around refer to (S17).
+    viewed: Vec<BindingId>,
     /// Bindings declared so far in the current body.
     declared: BitSet,
     /// Where each binding was last moved.
     move_sites: FxHashMap<BindingId, Span>,
     reported_loop_moves: FxHashSet<Span>,
+    /// The bindings declared outside the closure being checked (S32).
+    outside: Option<BitSet>,
+    /// The instance of a generic function that is checked (S29).
+    instance: Option<Str>,
+    library: Option<u32>,
+    /// What was reported in instances: each finds the same mistake again.
+    reported: FxHashSet<(Span, Rule)>,
 }
 
 impl Flow<'_> {
-    fn error(&mut self, message: impl Into<String>, span: Span) {
-        self.errors.push(Diagnostic::new(message, span));
+    fn error(&mut self, rule: Rule, message: impl Into<String>, span: Span) {
+        let mut message = message.into();
+        if let Some(instance) = &self.instance {
+            if !self.reported.insert((span, rule)) {
+                return;
+            }
+            message += &format!(" (in '{}')", shortened(instance));
+        }
+        self.errors.push(Diagnostic::new(rule, message, span));
     }
 
     /// The binding `name` refers to, if it can be without a value: a link
-    /// always holds its block (MINDUSTRY.md W1), and an exported variable is
+    /// always holds its block (MINDUSTRY.md W1), and an exposed variable is
     /// never uninitialized or moved: it is the processor's (W6).
     fn binding(&self, name: NodeId) -> Option<BindingId> {
         self.analysis.named_binding(name).filter(|&b| {
             !matches!(
                 self.analysis.binding(b).kind,
-                BindingKind::Link | BindingKind::Remote | BindingKind::Export
+                BindingKind::Link | BindingKind::Remote | BindingKind::Expose | BindingKind::Const
             )
         })
     }
@@ -146,6 +170,10 @@ impl Flow<'_> {
     /// A use of a binding's value: it must hold one.
     fn read(&mut self, name: NodeId, span: Span) -> Option<BindingId> {
         let id = self.binding(name)?;
+        self.read_binding(id, span)
+    }
+
+    fn read_binding(&mut self, id: BindingId, span: Span) -> Option<BindingId> {
         let b = id.0;
         let Some(state) = &mut self.state else {
             return Some(id);
@@ -154,14 +182,19 @@ impl Flow<'_> {
             return Some(id);
         }
         let binding = self.analysis.binding(id);
+        if self.library == Some(binding.span.file) {
+            return Some(id); // it knows what it does
+        }
         let name = &binding.name;
         let message = if state.moved.contains(b) {
             let hint = if state.may.contains(b) || !binding.declared_without_value {
-                " (assign it a new value first)"
+                " (assign it a new value first)".to_owned()
             } else {
-                ""
+                String::new()
             };
-            format!("'{name}' is used after it was moved{hint}")
+            format!(
+                "'{name}' is used after it was moved{hint}; to keep it, move 'copy(&{name})' instead"
+            )
         } else if state.may.contains(b) {
             format!("variable '{name}' may be unassigned here")
         } else {
@@ -170,11 +203,26 @@ impl Flow<'_> {
         // Report each binding once on a path (S15).
         state.must.insert(b);
         state.moved.remove(b);
-        self.error(message, span);
+        self.error("S10", message, span);
         Some(id)
     }
 
     fn take(&mut self, b: BindingId, span: Span) {
+        if self.viewed.contains(&b) {
+            let name = &self.analysis.binding(b).name;
+            return self.error(
+                "S17",
+                format!("cannot move '{name}' while a 'for' loop iterates over it"),
+                span,
+            );
+        }
+        if self.outside.as_ref().is_some_and(|o| o.contains(b.0)) {
+            let name = &self.analysis.binding(b).name;
+            let message = format!(
+                "cannot move '{name}' in a closure, which may run again; use 'copy(&{name})'"
+            );
+            return self.error("S32", message, span);
+        }
         if let Some(state) = &mut self.state {
             state.must.remove(b.0);
             state.moved.insert(b.0);
@@ -211,6 +259,7 @@ impl Flow<'_> {
         state.moved.remove(b);
         if let Some(problem) = problem {
             self.error(
+                "S10",
                 format!("immutable variable '{}' {problem}", binding.name),
                 span,
             );
@@ -228,6 +277,12 @@ impl Flow<'_> {
                 let assigned = l.value.is_some() || self.analysis.null_init.contains(&stmt.id);
                 self.declare(stmt.id, assigned);
             }
+            StmtKind::Parts(p) => {
+                self.expr(&p.value, true);
+                for part in &p.parts {
+                    self.declare(part.id, true);
+                }
+            }
             StmtKind::Assign { target, op, value } => {
                 self.expr(value, true);
                 if matches!(target.kind, ExprKind::Name(_)) && *op == AssignOp::Assign {
@@ -244,15 +299,15 @@ impl Flow<'_> {
                 }
                 self.state = None;
             }
-            StmtKind::Break => {
+            StmtKind::Break(_) => {
                 let state = self.state.take();
-                if let Some(l) = self.loops.last_mut() {
+                if let Some(l) = self.target(stmt) {
                     l.breaks = join(l.breaks.take(), state);
                 }
             }
-            StmtKind::Continue => {
+            StmtKind::Continue(_) => {
                 let state = self.state.take();
-                if let Some(l) = self.loops.last_mut() {
+                if let Some(l) = self.target(stmt) {
                     l.continues = join(l.continues.take(), state);
                 }
             }
@@ -287,51 +342,37 @@ impl Flow<'_> {
             | ExprKind::Null
             | ExprKind::Unit
             | ExprKind::Constant(_)
-            | ExprKind::Variant { .. } => {}
+            | ExprKind::Variant { .. }
+            | ExprKind::Path(_) => {}
             ExprKind::Struct { fields, .. } => {
                 for f in fields {
                     self.expr(&f.value, true);
                 }
             }
-            ExprKind::Array(items) | ExprKind::Call { args: items, .. } => {
+            ExprKind::Array(items) | ExprKind::Tuple(items) => {
                 for e in items {
                     self.expr(e, true);
                 }
             }
+            ExprKind::Call { callee, args } if !matches!(callee.kind, ExprKind::Field { .. }) => {
+                self.call(expr, callee, args);
+            }
             ExprKind::ArrayRepeat { value, .. } => self.expr(value, false),
             ExprKind::Unary { op, operand } => {
-                // Borrows don't move (S12); other operators take copy types.
-                self.expr(operand, false);
+                // Borrowing a place doesn't move it, but a temporary value
+                // takes what it is made of, as in `&{ x }` (S12). Other
+                // operators take copy types.
+                let temporary = *op == UnaryOp::Borrow && !operand.is_place();
+                self.expr(operand, temporary);
                 if *op == UnaryOp::Deref && consume && self.moves(expr) {
                     self.move_out(expr);
                 }
             }
             ExprKind::Binary { .. } => self.binary(expr),
-            ExprKind::Field { .. } | ExprKind::Index { .. } => {
-                // A chain such as `a.b[i].c` is visited without recursing down
-                // it (GRAMMAR.md D16): its innermost operand first, then each
-                // index, innermost first. Only the whole chain is used by
-                // value.
-                let mut indices = Vec::new();
-                let mut inner = expr;
-                loop {
-                    match &inner.kind {
-                        ExprKind::Field { target, .. } => inner = target,
-                        ExprKind::Index { target, index } => {
-                            indices.push(index);
-                            inner = target;
-                        }
-                        _ => break,
-                    }
-                }
-                self.expr(inner, false);
-                for index in indices.into_iter().rev() {
-                    self.expr(index, false);
-                }
-                if consume && self.moves(expr) {
-                    self.move_out(expr);
-                }
+            ExprKind::Field { .. } | ExprKind::Index { .. } | ExprKind::Call { .. } => {
+                self.postfix(expr, consume);
             }
+            ExprKind::Closure(c) => self.closure(expr, c),
             ExprKind::Block(b) => self.block(b, consume),
             ExprKind::If(i) => {
                 self.expr(&i.condition, false);
@@ -359,30 +400,45 @@ impl Flow<'_> {
                 if arms.is_empty() {
                     return;
                 }
-                let before = self.state.take();
+                let mut before = self.state.take();
                 let mut result = None;
                 for arm in arms {
                     self.state = before.clone();
+                    if let Some(guard) = &arm.guard {
+                        self.expr(guard, false);
+                        // The arms after it may come before or after the guard.
+                        before = join(before, self.state.clone());
+                    }
                     self.expr(&arm.body, consume);
                     result = join(result, self.state.take());
                 }
                 self.state = result;
             }
-            ExprKind::While { condition, body } => {
+            ExprKind::While {
+                condition, body, ..
+            } => {
                 self.expr(condition, false);
-                self.enter_loop();
+                self.enter_loop(expr.id);
                 self.block(body, true);
                 self.leave_checked_first();
             }
-            ExprKind::For { iterable, body, .. } => {
-                self.expr(iterable, false);
-                self.enter_loop();
+            ExprKind::For(node) => {
+                self.expr(&node.iterable, false);
+                self.enter_loop(expr.id);
                 self.declare(expr.id, true);
-                self.block(body, true);
+                if let Some(index) = &node.index {
+                    self.declare(index.id, true);
+                }
+                let outer = self.viewed.len();
+                self.viewed.extend(self.viewed_by(expr.id, &node.iterable));
+                self.block(&node.body, true);
+                self.viewed.truncate(outer);
                 self.leave_checked_first();
             }
-            ExprKind::Repeat { body, condition } => {
-                self.enter_loop();
+            ExprKind::Repeat {
+                body, condition, ..
+            } => {
+                self.enter_loop(expr.id);
                 self.block(body, true);
                 // `continue` jumps to the condition; the body runs at least
                 // once.
@@ -393,6 +449,96 @@ impl Flow<'_> {
                 self.state = join(self.state.take(), left.breaks);
             }
         }
+    }
+
+    /// A closure's body runs any number of times, or never, while the variables that it
+    /// uses hold what they do where it is written (S32).
+    fn closure(&mut self, expr: &Expr, c: &Closure) {
+        let Some(info) = self.analysis.closures.get(&expr.id) else {
+            return;
+        };
+        for &id in info.uses.keys() {
+            self.read_binding(id, expr.span);
+        }
+        let before = self.state.clone();
+        let loops = std::mem::take(&mut self.loops);
+        let outside = self.outside.replace(self.declared.clone());
+        for p in &c.params {
+            self.declare(p.id, true);
+        }
+        self.expr(&c.body, true);
+        self.outside = outside;
+        self.loops = loops;
+        self.state = before;
+    }
+
+    /// The arguments of a call, but for the receiver of a method.
+    fn call(&mut self, expr: &Expr, callee: &Expr, args: &[Expr]) {
+        let sig = match self.analysis.names.get(&callee.id) {
+            Some(Resolved::Function(name)) => self.analysis.signature(name),
+            _ => None,
+        };
+        let is_method = matches!(callee.kind, ExprKind::Field { .. });
+        for (i, e) in args.iter().enumerate() {
+            // A value given where a reference is due lacks its `&`, which is
+            // reported already: it isn't moved too (S15).
+            let param = sig.and_then(|s| s.params.get(i + usize::from(is_method)));
+            let lent = matches!(param, Some((_, Type::Ref { .. })));
+            self.expr(e, !lent);
+        }
+        // `stop()`: nothing runs after it.
+        let operation = self.analysis.operations.get(&expr.id);
+        if operation.is_some_and(|op| op.returns == Type::Never) {
+            self.state = None;
+        }
+    }
+
+    /// A chain such as `a.b[i].c()`, visited without recursing down it
+    /// (GRAMMAR.md D16): its innermost operand first, then each index and each
+    /// method's arguments, innermost first.
+    fn postfix(&mut self, expr: &Expr, consume: bool) {
+        // Each link, and whether what is above it uses it by value.
+        let mut spine = Vec::new();
+        let mut inner = expr;
+        let mut taken = consume;
+        loop {
+            let (target, takes) = match &inner.kind {
+                ExprKind::Field { target, .. } | ExprKind::Index { target, .. } => (target, false),
+                ExprKind::Call { callee, .. } => match &callee.kind {
+                    ExprKind::Field { target, .. } => (target, self.takes_self(callee, target)),
+                    _ => break,
+                },
+                _ => break,
+            };
+            spine.push((inner, taken));
+            inner = target;
+            taken = takes;
+        }
+        self.expr(inner, taken);
+        for (link, taken) in spine.into_iter().rev() {
+            match &link.kind {
+                ExprKind::Index { index, .. } => self.expr(index, false),
+                ExprKind::Call { callee, args } => {
+                    self.call(link, callee, args);
+                    continue;
+                }
+                _ => {}
+            }
+            if taken && self.moves(link) {
+                self.move_out(link);
+            }
+        }
+    }
+
+    /// Whether a method takes the value it is called on, or, if it borrows it, a
+    /// temporary value takes what it is made of (S12).
+    fn takes_self(&self, callee: &Expr, target: &Expr) -> bool {
+        let Some(Resolved::Function(name)) = self.analysis.names.get(&callee.id) else {
+            return false; // an operation of the game
+        };
+        let sig = self.analysis.signature(name);
+        let is_lent = sig.is_some_and(|s| matches!(s.params[0].1, Type::Ref { .. }));
+        !is_lent || !target.is_place()
     }
 
     /// A left-associative chain, such as `a + b + c + …`, is visited without
@@ -442,6 +588,7 @@ impl Flow<'_> {
             "an element out of an array"
         };
         self.error(
+            "S12",
             format!("cannot move {what}; pass it by reference instead"),
             expr.span,
         );
@@ -449,8 +596,37 @@ impl Flow<'_> {
 
     // Loops.
 
-    fn enter_loop(&mut self) {
+    /// The loop that a `break` or `continue` is about.
+    fn target(&mut self, jump: &Stmt) -> Option<&mut Loop> {
+        match self.analysis.labels.get(&jump.id) {
+            Some(node) => self.loops.iter_mut().find(|l| l.node == *node),
+            None => self.loops.last_mut(),
+        }
+    }
+
+    /// The binding whose elements the variable of a `for` loop refers to
+    /// (S17).
+    fn viewed_by(&self, node: NodeId, iterable: &Expr) -> Option<BindingId> {
+        let var = self.analysis.declared.get(&node)?;
+        if !matches!(self.analysis.binding(*var).ty, Type::Ref { .. }) {
+            return None;
+        }
+        let mut place = iterable;
+        while let ExprKind::Field { target, .. }
+        | ExprKind::Index { target, .. }
+        | ExprKind::Unary {
+            op: UnaryOp::Deref,
+            operand: target,
+        } = &place.kind
+        {
+            place = target;
+        }
+        self.binding(place.id)
+    }
+
+    fn enter_loop(&mut self, node: NodeId) {
         self.loops.push(Loop {
+            node,
             outer: self.declared.clone(),
             entry: self.state.clone(),
             breaks: None,
@@ -477,6 +653,7 @@ impl Flow<'_> {
                 if self.reported_loop_moves.insert(span) {
                     let name = &self.analysis.binding(id).name;
                     self.error(
+                        "S12",
                         format!(
                             "'{name}' is moved in a loop; assign it a new value before the next \
                              iteration"

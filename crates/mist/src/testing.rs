@@ -67,7 +67,16 @@ pub const PROGRAMS: &[&str] = &[
     "let mut i = 0; while i < 5 do { i += 1; print(i); }",
     "let mut t = 0; repeat { t += 1; if t == 2 then { continue; } print(t); } until t > 3;",
     "for i in 0..2.5 do { print(i); }",
-    "for i in 3..1 do { print(i); } print(9);",
+    "let n = 1; for i in 3..n do { print(i); } print(9);",
+    // Ranges with their last number, and steps (SEMANTICS.md S23).
+    "for i in 1..=3 do { print(i); } for i in 10..0 step -3 do { print(i); } for i in 3..=0 step -1 do { print(i); } for i in 0..1 step 0.25 do { print(i); }",
+    "func f(n: number) { let mut s = 0; for i in n..=9 step 2 do { s += i; } for i in 9..=n step -4 do { s = s * 2 + i; } print(s); } f(0); f(4); f(20); f(1.5); f(1 / 0);",
+    // Labels (GRAMMAR.md D22).
+    "outer: for i in 0..5 do { for j in 0..5 do { if j == 3 then { continue outer; } if i * j == 6 then { break outer; } print(i * 10 + j); } print(99); } print(7);",
+    "let mut n = 0; out: while true do { n += 1; repeat { n += 1; if n > 9 then { break out; } if n % 4 == 0 then { continue out; } } until n % 5 == 0; print(n); } print(n);",
+    // Elements that can't be copied are read in place (SEMANTICS.md S17).
+    "struct P { x: number, on: bool, v: Array<number, 2> } func sum(p: &P) -> number { if p.on then { p.x + p.v[0] * p.v[1] } else { -p.x } } let mut ps = [P { x: 1, on: true, v: [2, 3] }, P { x: 4, on: false, v: [5, 6] }]; let i = floor(rand(1)); ps[i].x += 7; for k, p in ps do { print(k); print(sum(p)); for y in p.v do { print(y); } print(p.v.len); }",
+    "let g = [[1, 2, 3], [4, 5, 6]]; let mut s = 0; for r in g do { for i, x in r do { s = s * 3 + x * i; } } print(s);",
     "enum E { A, B, C } func name(e: E) -> number { match e { E::A => 1, E::B => 2, E::C => 3 } } print(name(E::A)); print(name(E::C));",
     r#"let s = "b"; print(match s { "a" => 1, "b" => 2, _ => 3 });"#,
     "func clamp01(x: number) -> number { if x < 0 then { 0 } else if x > 1 then { 1 } else { x } } for i in 0..5 do { print(clamp01(i / 2 - 1)); }",

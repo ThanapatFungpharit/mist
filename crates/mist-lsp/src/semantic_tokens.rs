@@ -11,6 +11,7 @@ use mist::syntax::walk::{Node, walk};
 
 use crate::document::{Checked, Document};
 use crate::index::{Key, is_builtin_function};
+use crate::names;
 
 /// In the order of the legend the client is given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,10 +25,11 @@ pub enum SemanticKind {
     Enum,
     EnumMember,
     Type,
+    Module,
 }
 
 impl SemanticKind {
-    pub const ALL: [SemanticKind; 9] = [
+    pub const ALL: [SemanticKind; 10] = [
         SemanticKind::Variable,
         SemanticKind::Parameter,
         SemanticKind::Property,
@@ -37,6 +39,7 @@ impl SemanticKind {
         SemanticKind::Enum,
         SemanticKind::EnumMember,
         SemanticKind::Type,
+        SemanticKind::Module,
     ];
 
     /// The protocol's name for it.
@@ -51,6 +54,7 @@ impl SemanticKind {
             SemanticKind::Enum => "enum",
             SemanticKind::EnumMember => "enumMember",
             SemanticKind::Type => "type",
+            SemanticKind::Module => "namespace",
         }
     }
 }
@@ -81,7 +85,10 @@ impl Document {
         };
         let mut found = BTreeMap::new();
         for o in &self.index.occurrences {
-            let (kind, mut modifiers) = self.meaning(&o.key);
+            // The protocol has no kind for labels.
+            let Some((kind, mut modifiers)) = self.meaning(&o.key) else {
+                continue;
+            };
             if o.declaration {
                 modifiers |= modifiers::DECLARATION;
             }
@@ -107,7 +114,7 @@ impl Document {
         found.into_values().collect()
     }
 
-    fn meaning(&self, key: &Key) -> (SemanticKind, u32) {
+    fn meaning(&self, key: &Key) -> Option<(SemanticKind, u32)> {
         let library = |builtin: bool| {
             if builtin {
                 modifiers::DEFAULT_LIBRARY
@@ -115,7 +122,9 @@ impl Document {
                 0
             }
         };
-        match key {
+        Some(match key {
+            Key::Label(_) => return None,
+            Key::Module(_) => (SemanticKind::Module, 0),
             Key::Value(node) => {
                 let value = self.index.values[node];
                 (
@@ -131,14 +140,24 @@ impl Document {
                     },
                 )
             }
-            Key::Function(_) => (SemanticKind::Function, 0),
+            Key::Function(name) => {
+                let checked = self.checked.as_ref();
+                let found = checked.and_then(|c| names::find(&c.program, &c.analysis, name));
+                let is_method = found.is_some_and(|(_, f)| names::is_method(f));
+                let kind = if is_method {
+                    SemanticKind::Method
+                } else {
+                    SemanticKind::Function
+                };
+                (kind, 0)
+            }
             Key::Method(..) => (SemanticKind::Method, library(true)),
             Key::Struct(_) => (SemanticKind::Struct, 0),
             Key::Enum(_) => (SemanticKind::Enum, 0),
             Key::Remote(..) => (SemanticKind::Property, 0),
             Key::Field(s, _) => (SemanticKind::Property, library(is_builtin_struct(s))),
             Key::Variant(e, _) => (SemanticKind::EnumMember, library(is_builtin_enum(e))),
-        }
+        })
     }
 
     /// The built-in names written right in a node.

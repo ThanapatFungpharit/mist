@@ -58,6 +58,13 @@ pub const VALID: &[&str] = &[
     // Re-borrowing reference parameters (S11).
     "func g(r: &number) -> number { *r } func f(r: &mut number) -> number { g(r) }",
     "func g(r: &mut number) { } func f(r: &mut number) { g(r); g(&mut *r); }",
+    // `!` is `not` (GRAMMAR.md D9).
+    "func f(b: bool) -> bool { !b } let a = false; if !a and !(1 > 2) and !f(true) == a then { print(1); } if !f(!a) then { print(2); }",
+    // Borrowing a temporary value (S11).
+    "func f(a: &number, b: &number) -> number { *a + *b } print(f(&1, &(2 + 3)));",
+    "func f(u: &Unit, b: &Building) { print(*u == null); } f(&null, &null);",
+    "func f(b: Building) { print(b == null); } f(null);",
+    "func sum(a: &Array<number, 3>) -> number { let mut s = 0; for x in a do { s += x; } s } for i in 0..3 do { print(sum(&[i, i + 1, 2]) + sum(&[i; 3])); }",
     // Borrows that don't overlap (S11 §7.2).
     "struct P { x: number, y: number } func f(a: &mut number, b: &mut number) { } let mut p = P { x: 1, y: 2 }; f(&mut p.x, &mut p.y);",
     "func f(a: &mut number, b: &mut number) { } let mut v = [0; 2]; f(&mut v[0], &mut v[1]);",
@@ -69,10 +76,81 @@ pub const VALID: &[&str] = &[
     "let n = 3; match n { 0 => print(0), -1 => print(1), _ => print(2) }",
     r#"let s = "a"; match s { "a" => print(1), _ => print(2) }"#,
     "let i = @copper; match i { @copper => print(1), _ => print(2) }",
+    // `copy` leaves what it copies as it is (S24).
+    "struct P { x: number, v: Array<number, 2> } func take(p: P) { } func f(r: &P, m: &mut P) -> P { take(copy(r)); take(copy(m)); let v = copy(&r.v); copy(r) } let mut p = P { x: 1, v: [1, 2] }; take(copy(&p)); let q = copy(&p); let w = copy(&p.v); let n = copy(&p.x) + copy(&(1 + 2)); let g = f(&q, &mut p); print(p.x, q.x, n, w[0]);",
+    // Alternatives, ranges and conditions; the ranges cover every number (S14).
+    "enum S { A, B, C } let s = S::A; print(match s { S::A | S::C => 1, S::B => 2 }); match s { S::A if 1 < 2 => { } S::A | S::B => { } S::C => { } }",
+    "const N = 5; let x = 3; print(match x { ..0 => 1, 0 => 2, 0..N => 3, N..=N | 6.. => 4, 5..6 => 5 });",
+    "let b = true; print(match b { true if b => 1, true | false => 2 });",
+    "let x = 1; print(match x { 1 | 2 if x > 1 => 1, 1..=2 => 2, _ if x == 3 => 3, _ => 4 });",
     // Declaration without a value (definite assignment: flow.rs).
     "let x: bool; x = true;",
     // Block-like statements without ';' of type ().
     "if true then { print(1); } while false do { } let y = 1;",
+    // Constants (S21): seen by functions, in any order, and by array types.
+    "const LIMIT = 50; func f(x: number) -> bool { x < LIMIT } print(f(LIMIT - 1));",
+    "const B = A * 2; const A = 3; const C: number = -B + min(A, 1) + div_floor(7, 2); print(C);",
+    "const N = 2; const M = N + 1; struct G { cells: Array<Array<number, N>, M> } func f(g: &G) -> number { g.cells[M - 1][N - 1] } let g = G { cells: [[1; N], [2; N], [3; N * 1]] }; print(f(&g));",
+    r#"enum S { A, B } const START = S::B; const NAME = "mist"; const ORE = @copper; const ON = not false and 1 < 2; print(START == S::B); print(NAME); print(ORE); print(ON);"#,
+    "const A = 1; const B = A + 1; func f(x: number) -> number { match x { A => 10, B => 20, _ => 30 } } print(f(1)); print(f(2)); print(f(3));",
+    "const A = 1; func f(x: &number) -> number { *x } print(f(&A)); { let A = true; print(A); }",
+    "const N = 2; func f(a: &mut number, b: &mut number) { *a += 1; *b += 2; } let mut v = [0; N]; f(&mut v[N - 1], &mut v[N - 2]); print(v[0]); print(v[1]);",
+    // Loops: the last number, steps, indices, elements in place and labels.
+    "for i in 3..3 do { } for i in 0..=0 do { } let n = 0; for i in 3..n do { } const D = -2; for i in 9..0 step D do { print(i); }",
+    "struct P { x: number } func f(p: &P) -> number { p.x } let ps = [P { x: 1 }, P { x: 2 }]; for i, p in ps do { print(i + f(p) + p.x + ps[i].x); } for p in [P { x: 3 }] do { print(f(p)); } let q = ps; print(q[0].x);",
+    "let mut x: number; a: repeat { repeat { x = 1; break a; } until x > 1; } until false; print(x);",
+    // `step` is a name everywhere else.
+    "let step = 2; for i in 0..step do { print(step); }",
+    // The length of an array (S22), also as a constant.
+    "func last(a: &Array<number, 3>) -> number { a[a.len - 1] } let v = [1, 2, 3]; let g = [[0; v.len], [1; v.len]]; print(last(&v)); print(g.len * g[0].len); for i in 0..v.len do { print(v[i]); }",
+    "struct S { items: Array<bool, 4>, len: number } func f(s: &S) -> number { s.items.len + s.len } print(f(&S { items: [true; 4], len: 9 })); print([1, 2].len);",
+    // A field from a variable of its name (GRAMMAR.md D21).
+    "struct P { x: number, y: number } func p(x: number, y: number) -> P { P { x, y } } let y = 5; let q = P { y, x: 1 }; print(p(3, 4).y + q.y);",
+    // Methods (S26).
+    "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let mut p = P::new(1); p.add(p.get()); let mut q = p.take(); let mut o = P::new(5); q.swap(&mut o); print(q.get()); print(P::get(&q)); print(P::new(3).take().get());",
+    "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } func f(p: &mut P, o: &P) -> number { p.add(o.get()); p.get() + copy(o).take().x } let mut p = P::new(1); print(f(&mut p, &P::new(2)));",
+    "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let mut ps = [P::new(1), P::new(2)]; for i in 0..2 do { ps[i].add(i); } for p in ps do { print(p.get()); }",
+    "enum E { A, B } impl E { func next(self) -> E { match self { E::A => E::B, E::B => E::A } } func first() -> E { E::A } } let mut e = E::first(); e = e.next().next().next(); func f(e: &E) -> E { e.next() } print(f(&e) == E::A); print(E::A.next() == E::next(E::A));",
+    "impl P { func x(&self) -> number { self.x } } struct P { x: number } impl P { func f(&self) -> number { self.x() } } func f() -> number { 2 } print(P { x: 1 }.f() + f());",
+    "let self = 1; print(self);",
+    // Defaults (S27).
+    "enum E { A, B } const N = 3; func f(a: number, b: number = N * 2, c: bool = false, s: str = \"x\", e: E = E::B, i: Item = @lead, u: Unit = null) -> number { if c then { a } else { a + b + number(e) } } print(f(1)); print(f(1, 2)); print(f(1, 2, true, \"y\", E::A, @copper, @unit));",
+    "struct P { x: number } impl P { func new(x: number = 1) -> P { P { x } } func add(&mut self, n: number = 1) { self.x += n; } } let mut p = P::new(); p.add(); p.add(2); print(p.x);",
+    // Tuples (S28).
+    "struct P { x: number } func f(p: P, u: (Unit, number)) -> (P, bool) { (p, u.0 == null) } let t = f(P { x: 1 }, (null, 2)); print(t.0.x, t.1); let (p, mut b) = t; b = !b; print(p.x, b);",
+    "let mut t: ((number, number), Array<number, 2>) = ((1, 2), [3, 4]); t.0.1 = 5; t.1[0] += t.0.0; let (_, a) = t; print(a[0]);",
+    "func g(t: &mut (number, number)) { let (a, b) = copy(t); t.0 = b; t.1 = a; } let mut t = (1, 2); g(&mut t); print(t.0); let ts = [(1, \"a\"), (2, \"b\")]; for t in ts do { print(t.0, t.1); } let u: (Building, Item) = if t.0 > 1 then { (null, null) } else { (@this, @copper) }; print(u.1);",
+    // Without `#[world]`, its functions leave their names free (MINDUSTRY.md W10).
+    "func ban(n: number) { print(n); } ban(3);",
+    "#[world()] ban(@router); let mut s: StatusEffect = null; s = @status-wet; if s == @status-wet then { apply_status(@unit, s, 1); }",
+    // Generics (S29).
+    "func same<T>(x: T) -> T { x } let a: number = same(1); let b: str = same(\"a\"); let c = same::<bool>(true);",
+    "func pick() -> Item { null } func parts() -> (Item, number) { (null, 1) } let a = pick();",
+    "func pick<T>() -> T { null } let a: Item = pick();",
+    "struct S<T, const N> { items: Array<T, N> } let s: S<number, 2> = S { items: [1, 2] }; let t = S { items: [true] }; let u: S<bool, 1> = t;",
+    "struct S<T> { x: T } impl S<T> { func new(x: T) -> S<T> { S { x } } func with<U>(&self, y: U) -> (T, U) { (self.x, y) } } let p: (number, bool) = S::new(1).with(true); let s = S::<Item>::new(null);",
+    "struct A { x: number } impl A { func new() -> A { A { x: 1 } } } func make<T>() -> T { T::new() } let a: A = make(); let b = make::<A>();",
+    "const K = 2; func f<const N>(x: number) -> Array<number, N> { match x { N => [x; N], _ => [0; N] } } let a = f::<K>(1); let b: Array<number, 3> = f(2);",
+    "func f<T>(n: number, x: T) { if n > 0 then { g(n - 1, x); } } func g<T>(n: number, x: T) { f(n, x); } f(3, 1);",
+    "struct Node<T> { value: T, others: Array<Leaf<T>, 2> } struct Leaf<T> { value: T } let n: Node<number> = Node { value: 1, others: [Leaf { value: 2 }, Leaf { value: 3 }] };",
+    "func unused<T>(x: T) { nope(); }",
+    // `Vec` (S31).
+    "let mut v: Vec<number, 4> = Vec::new(); v.push(1); v[0] += v.pop(); print(v[0], v.len); for i, x in v do { print(i, x); }",
+    "struct P { x: number, y: number } let mut v: Vec<P, 4> = Vec::from(&[P { x: 1, y: 2 }]); v[0].x = 3; let p = v.pop(); print(p.x);",
+    "func f<const N>(v: &mut Vec<number, N>) { v.push(1); } let mut v: Vec<number, 4> = Vec::new(); f(&mut v); f(&mut v);",
+    "let a: Array<Vec<bool, 2>, 2> = [Vec::new(), Vec::new()]; print(a[1].len);",
+    "let v = Vec::<number, 4>::new(); print(v.len);",
+    "let Vec = 1; print(Vec);",
+    // Closures (S32).
+    "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let k = 3; print(apply(|x| x * k, 2)); print(apply(sqrt, 4));",
+    "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let mut n = 0; go(|| { n += 1; }); go(|| print(n)); both(&mut n, || {});",
+    "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } print(gen(1, |x| x > 0), gen(true, |b| !b), gen(2, |x: number| -> bool { return x > 1; }));",
+    "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func deep(f: func()) { go(f); go(|| f()); } deep(|| print(1));",
+    "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let mut v: Vec<number, 4> = Vec::new(); go(|| { v.push(1); }); for x in v do { go(|| print(x)); }",
+    "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } ubind @poly as u { go(|| { u.move(1, 2); }); }",
+    "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func with(u: Unit, f: func(Unit)) { f(u); } ubind @poly as u { with(u, |w| w.move(1, 1)); }",
+    "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func call(sqrt: func(number) -> number) -> number { sqrt(4) } print(call(|x| x));",
+    "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } struct P { x: number } impl P { func on(&mut self, f: func(&mut P)) { f(self); } func inc(&mut self) { self.x += 1; } } let mut p = P { x: 1 }; p.on(|q| { q.x = 2; }); p.on(P::inc); p.on(|q| q.inc());",
     // A function and a variable may share a name (S1).
     "func f() -> number { 1 } let f = f();",
 ];
@@ -115,6 +193,88 @@ const ERRORS: &[(&str, &str)] = &[
         "field 'a' is declared twice",
     ),
     ("enum E { A, A }", "variant 'A' is declared twice"),
+    // The length of an array (S22).
+    (
+        "let mut a = [1]; a.len = 2;",
+        "an array's length can't change",
+    ),
+    (
+        "let a = [1]; print(a.size);",
+        "has no field 'size', only 'len'",
+    ),
+    (
+        "let a = [1, 2]; print(a[a.len]);",
+        "index 2 is out of range",
+    ),
+    (
+        "struct P { x: number } print(P { x }.x);",
+        "unknown name 'x'",
+    ),
+    (
+        "let mut b = true; b |= true;",
+        "expected a number, found a bool",
+    ),
+    // Constants (S21).
+    ("const A = 1; const A = 2;", "'A' is already declared"),
+    ("link a = cell1; const a = 2;", "'a' is already declared"),
+    ("const A = A + 1;", "constant 'A' is defined by itself"),
+    (
+        "const A = B; const B = A; const C = A;",
+        "constants 'A', 'B' are defined by each other",
+    ),
+    ("const A = @time;", "this isn't constant"),
+    ("const A = rand(3);", "this isn't constant"),
+    (
+        "func f() -> number { 1 } const A = f();",
+        "this isn't constant",
+    ),
+    ("const A = [1, 2];", "this isn't constant"),
+    ("const A = null;", "this isn't constant"),
+    ("let x = 1; const A = x;", "unknown name 'x'"),
+    (
+        "const A = 1 / 0; print(A);",
+        "this calculation has no result",
+    ),
+    ("const A = 1 + true; print(A);", "'+' needs numbers"),
+    (
+        "const A: bool = 1; print(A + 1);",
+        "expected a bool, found a number",
+    ),
+    (
+        "const A = 1; A = 2;",
+        "cannot assign to immutable constant 'A'",
+    ),
+    (
+        "const A = 1; func f(x: &mut number) { } f(&mut A);",
+        "cannot assign to immutable constant 'A'",
+    ),
+    (
+        "const N = 2; let a = [0; N]; print(a[N]);",
+        "index 2 is out of range",
+    ),
+    (
+        "let n = 3; let a = [0; n];",
+        "an array length must be known",
+    ),
+    (
+        "let n = 3; let a: Array<number, n>;",
+        "'n' isn't a constant",
+    ),
+    (
+        "const N = 1.5; let a = [0; N];",
+        "whole number of at least 1",
+    ),
+    (
+        "const N = 0; let a: Array<number, N>;",
+        "whole number of at least 1",
+    ),
+    ("let a = [0; true];", "an array length must be a number"),
+    ("let a = [0; 0];", "whole number of at least 1"),
+    ("match 1 { a => 1, _ => 2 };", "'a' is not a pattern"),
+    (
+        "const A = 1; match 1 { A => 1, 1 => 2, _ => 3 };",
+        "already matched",
+    ),
     // Types (§2).
     ("let x: Foo = 1;", "unknown type 'Foo'"),
     ("let x: number<2> = 1;", "does not take type arguments"),
@@ -170,7 +330,7 @@ const ERRORS: &[(&str, &str)] = &[
     ("let x = 1; x(2);", "'x' is a variable"),
     (
         "struct P { f: number } let p = P { f: 1 }; p.f();",
-        "only named functions",
+        "'f' is a field of a P, not a method",
     ),
     (
         "let x = 1; let r = &x;",
@@ -203,7 +363,42 @@ const ERRORS: &[(&str, &str)] = &[
         "func f(a: number) { } f(true);",
         "expected a number, found a bool",
     ),
-    ("print();", "takes 1 argument(s)"),
+    ("print();", "'print' takes at least 1 argument"),
+    ("print(1, [2], 3);", "cannot print an Array<number, 1>"),
+    // The numbers of variants (S25).
+    ("enum E { A, B = 0 }", "'B' has the number of 'A', 0"),
+    ("enum E { A = 2, B = 1, C }", "'C' has the number of 'A', 2"),
+    (
+        "enum E { A = 1.5 }",
+        "a variant's number must be a whole number up to 2^53, found 1.5",
+    ),
+    (
+        "let x = number(1);",
+        "'number' takes a bool or an enum that the program declares, not a number",
+    ),
+    ("let x = number(BlockGroup::Core);", "BlockGroup"),
+    (
+        "enum E { A } let x: E = number(E::A);",
+        "expected an E, found a number",
+    ),
+    // copy (S24).
+    (
+        "let a = [1]; copy(a);",
+        "'copy' takes a reference, such as '&x', not an Array<number, 1>",
+    ),
+    (
+        "let mut a = [1]; let b = copy(&mut a);",
+        "'copy' only reads",
+    ),
+    (
+        "let a = [1]; let b = copy(&a, &a);",
+        "takes 1 argument(s), but 2 were given",
+    ),
+    (
+        "let a = [1]; let b: number = copy(&a);",
+        "expected a number, found an Array<number, 1>",
+    ),
+    ("func f(r: &Array<number, 1>) { r = copy(r); }", "'r'"),
     ("print(());", "cannot print '()'"),
     ("struct P { } print(P { });", "cannot print a P"),
     ("print([1]);", "cannot print an Array<number, 1>"),
@@ -267,8 +462,63 @@ const ERRORS: &[(&str, &str)] = &[
         "expected an Array<number, 3>",
     ),
     (
-        "struct P { } let ps = [P { }]; for p in ps do { }",
-        "'for' copies each element",
+        "let mut g = [[1], [2]]; for r in g do { g[0][0] = r[0]; }",
+        "cannot assign to 'g' or its elements while a 'for' loop iterates over it",
+    ),
+    (
+        "let g = [[1], [2]]; for r in g do { let h = g; print(h[0][0] + r[0]); break; }",
+        "cannot move 'g' while a 'for' loop iterates over it",
+    ),
+    (
+        "struct S { g: Array<Array<number, 1>, 2> } func f(s: &mut S, r: &Array<number, 1>) { } func h(s: &mut S) { for r in s.g do { f(s, r); } }",
+        "cannot pass '&mut' 's' or its elements while a 'for' loop iterates over it",
+    ),
+    (
+        "let g = [[1], [2]]; for r in g do { let h = r; }",
+        "a reference can only be",
+    ),
+    (
+        "let g = [[1], [2]]; for r in g do { r[0] = 1; }",
+        "cannot change 'r', an element of the array the 'for' loop iterates over",
+    ),
+    ("let a = [1]; for x, x in a do { }", "both named 'x'"),
+    ("for i, x in 0..3 do { }", "a range has no index"),
+    // Steps and directions (S23).
+    ("for i in 0..3 step 0 do { }", "a step can't be 0"),
+    (
+        "let n = 2; for i in 0..3 step n do { }",
+        "a step must be known",
+    ),
+    ("for i in 0..3 step true do { }", "a step must be a number"),
+    (
+        "let a = [1]; for x in a step 2 do { }",
+        "'step' needs a range",
+    ),
+    (
+        "for i in 3..0 do { }",
+        "it counts up from 3 to 0; to count down, add 'step -1'",
+    ),
+    (
+        "const N = 3; for i in 0..=N step -1 do { }",
+        "it counts down from 0 to 3",
+    ),
+    ("let r = 0..=3;", "'..=' is only allowed in a 'for' header"),
+    // Labels (GRAMMAR.md D22).
+    (
+        "a: while true do { break b; }",
+        "no loop around this has the label 'b'",
+    ),
+    (
+        "a: while true do { } while true do { break a; }",
+        "has the label 'a'",
+    ),
+    (
+        "a: while true do { a: while true do { break a; } }",
+        "a loop around this has the label 'a' too",
+    ),
+    (
+        "struct P { x: number } let p = P { x: 1 }; func f(p: P) { } a: while true do { while true do { f(p); continue a; } }",
+        "moved",
     ),
     (
         "let x = 1; for i in x do { }",
@@ -344,6 +594,10 @@ const ERRORS: &[(&str, &str)] = &[
         "let mut x = 1; x = true;",
         "expected a number, found a bool",
     ),
+    (
+        "let x = 1; print(!x == 1);",
+        "'not' needs a bool, found a number",
+    ),
     // References (S11).
     (
         "let x: &number = 1;",
@@ -382,7 +636,27 @@ const ERRORS: &[(&str, &str)] = &[
         "func f(r: &number) { } let x = true; f(&x);",
         "expected &number, found &bool",
     ),
-    ("func f(r: &number) { } f(&1);", "can only borrow a place"),
+    (
+        "func f(r: &mut number) { } f(&mut 1);",
+        "cannot borrow a temporary value with '&mut'",
+    ),
+    (
+        "func f(r: &mut number) { } f(&1);",
+        "expected &mut number, found &number; borrow with '&mut'",
+    ),
+    (
+        "func f(r: &number) { } f(&true);",
+        "expected &number, found &bool",
+    ),
+    (
+        "func f(r: &number) { } f(&null);",
+        "expected &number, found &null",
+    ),
+    (
+        "func f(r: &number) { } func g(r: &number) { f(&{ r }); }",
+        "a reference can only be dereferenced",
+    ),
+    ("let x = &1;", "can only be used on a call argument"),
     (
         "func g(r: &number) { } func f(r: &number) { g(&r); }",
         "cannot borrow a reference",
@@ -460,6 +734,513 @@ const ERRORS: &[(&str, &str)] = &[
         "let n = match 1 { 0 => 1, _ => true };",
         "'match' arms have different types",
     ),
+    ("let n = match 1 { ..0 => 1, 1.. => 2 };", "missing _"),
+    (
+        "let n = match 1 { ..0 => 1, 0..1 | 1..=2 => 2, 3.. => 3 };",
+        "missing _",
+    ),
+    (
+        "let n = match 1 { ..5 => 1, 0..3 => 2, _ => 3 };",
+        "already matched",
+    ),
+    (
+        "let n = match 1 { ..5 => 1, 5.. => 2, 7 => 3 };",
+        "already matched",
+    ),
+    (
+        "let n = match 1 { 0..3 | 3..=5 => 1, 1..=5 => 2, _ => 3 };",
+        "already matched",
+    ),
+    ("let n = match 1 { 1 | 1 => 1, _ => 2 };", "already matched"),
+    ("let n = match 1 { 5..5 => 1, _ => 2 };", "no numbers in it"),
+    (
+        "let n = match 1 { 5..=4 => 1, _ => 2 };",
+        "no numbers in it",
+    ),
+    (
+        "let n = match 1 { 0..true => 1, _ => 2 };",
+        "a range pattern goes between numbers, found a bool",
+    ),
+    (
+        "let n = match @copper { 0..1 => 1, _ => 2 };",
+        "this pattern is a number, but",
+    ),
+    (
+        "let n = match 1 { 0..n => 1, _ => 2 };",
+        "'n' is not a pattern",
+    ),
+    (
+        "enum E { A, B } let n = match E::A { E::A => 1, E::B if true => 2 };",
+        "missing E::B",
+    ),
+    ("let n = match 1 { _ if true => 1 };", "missing _"),
+    (
+        "let n = match 1 { _ if 2 => 1, _ => 2 };",
+        "a condition must be a bool",
+    ),
+    // `impl` and methods (S26).
+    (
+        "impl Q { func f(&self) -> number { self.x } }",
+        "unknown type 'Q'",
+    ),
+    (
+        "impl Unit { func f(&self) { } }",
+        "'Unit' is a built-in type",
+    ),
+    ("impl Array { }", "'Array' is a built-in type"),
+    ("impl Spot { }", "'Spot' is a built-in type"),
+    (
+        "enum E { A } impl E { func A() { } }",
+        "'E::A' is already a variant",
+    ),
+    (
+        "struct P { x: number } impl P { func f() { } } impl P { func f(&self) { } }",
+        "function 'P::f' is already declared",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let p = P::new(1); p.add(1);",
+        "cannot assign to immutable variable 'p' (declare it with 'let mut')",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } func f(p: &P) { p.add(1); }",
+        "cannot write through a shared reference",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } func f(p: &mut P) { p.take(); }",
+        "'P::take' takes 'self' by value, which can't be moved out of a reference",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } func f(p: P) { p.add(1); }",
+        "cannot assign to immutable parameter 'p'",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } P::new(1).add(2);",
+        "'P::add' changes what it is called on, which is a temporary value here",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let p = P::new(1); p.new(2);",
+        "'P::new' takes no 'self': call it as 'P::new(…)'",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let p = P::new(1); p.nope(2);",
+        "a P has no method 'nope'",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let p = P::new(1); p.x();",
+        "'x' is a field of a P, not a method",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let p = P::new(1); print(p.get);",
+        "'P::get' is a function; functions can only be called",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let f = P::new;",
+        "'P::new' is a function; functions can only be called",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let f = P::nope;",
+        "'P' is a struct, which has no variants",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } P::nope(1);",
+        "struct 'P' has no function 'nope'",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let p = P::new(1); print(p.get(1));",
+        "'P::get' takes 0 argument(s), but 1 were given",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let p = P::new(true);",
+        "expected a number, found a bool",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } print(P::get(P::new(1)));",
+        "&",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let mut p = P::new(1); p.swap(&mut p);",
+        "'p' is mutably borrowed twice in one call while one borrow is '&mut'",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let p = P::new(1); let q = p.take(); print(p.x);",
+        "'p' is used after it was moved",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let p: P; print(p.get());",
+        "variable 'p' is used before it is assigned",
+    ),
+    (
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } struct Q { p: P } let q = Q { p: P::new(1) }; let p = q.p.take();",
+        "cannot move a field out of a struct",
+    ),
+    (
+        "struct S { v: Array<number, 2> } impl S { func set(&mut self, n: number) { self.v[0] = n; } } let mut s = S { v: [1, 2] }; for x in s.v do { s.set(x); }",
+        "while a 'for' loop iterates over it",
+    ),
+    (
+        "enum E { A, B } impl E { func next(self) -> E { match self { E::A => E::B, E::B => E::A } } func first() -> E { E::A } } E::B();",
+        "'E::B' is a variant, not a function",
+    ),
+    (
+        "enum E { A, B } impl E { func next(self) -> E { match self { E::A => E::B, E::B => E::A } } func first() -> E { E::A } } E::nope();",
+        "enum 'E' has no function 'nope'",
+    ),
+    (
+        "enum E { A, B } impl E { func next(self) -> E { match self { E::A => E::B, E::B => E::A } } func first() -> E { E::A } } E::A.nope();",
+        "has no method 'nope'",
+    ),
+    ("Nope::f();", "unknown type 'Nope'"),
+    ("Unit::f();", "'Unit' has no function 'f'"),
+    ("let x = 1; x.f();", "a number has no method 'f'"),
+    (
+        "struct P { x: number } impl P { inline func f(&self) { self.g(); } func g(&self) { self.f(); } }",
+        "recursive function 'P::f' cannot be 'inline'",
+    ),
+    (
+        "struct J { x: number } impl J { func go(&self, u: Unit) { u.move(self.x, 0); } } J { x: 1 }.go(@unit);",
+        "'J::go' controls its unit 'u'",
+    ),
+    // Defaults (S27).
+    (
+        "enum E { A, B } const N = 3; func f(a: number, b: number = N * 2, c: bool = false, s: str = \"x\", e: E = E::B, i: Item = @lead, u: Unit = null) -> number { if c then { a } else { a + b + number(e) } } f();",
+        "'f' takes 1 to 7 argument(s), but 0 were given",
+    ),
+    (
+        "func f(a: number = 1, b: number) { }",
+        "parameter 'b' needs a default too",
+    ),
+    (
+        "func f(a: number = true) { }",
+        "expected a number, found a bool",
+    ),
+    ("func f(a: number = null) { }", "expected a number"),
+    (
+        "func f(a: number = @time) { }",
+        "this isn't constant: a default is",
+    ),
+    ("func f(a: number, b: number = a) { }", "unknown name 'a'"),
+    ("func f(a: number = 1 / 0) { }", "no result"),
+    (
+        "func f(a: &number = 1) { }",
+        "a reference parameter can't have a default",
+    ),
+    (
+        "func f(a: number = 1) { } f(2, 3);",
+        "'f' takes 0 to 1 argument(s), but 2 were given",
+    ),
+    // Tuples (S28).
+    (
+        "let (a, b) = 1;",
+        "expected a tuple of 2 parts, found a number",
+    ),
+    (
+        "let (a, b) = (1, 2, 3);",
+        "a (number, number, number) has 3 parts, but 2 are named",
+    ),
+    ("let (a, a) = (1, 2);", "'a' names two parts"),
+    (
+        "let (a, b) = (1, 2); a = 3;",
+        "cannot assign to immutable variable 'a'",
+    ),
+    (
+        "let t = (1, 2); print(t.2);",
+        "a (number, number) has no part '2'",
+    ),
+    (
+        "let t = (1, 2); print(t);",
+        "cannot print a (number, number)",
+    ),
+    (
+        "let t: (number, bool) = (1, 2);",
+        "expected a (number, bool), found a (number, number)",
+    ),
+    ("let t = (null, 1);", "the type of this 'null' isn't known"),
+    (
+        "let t = (1, 2); let u = t; print(t.0);",
+        "'t' is used after it was moved",
+    ),
+    (
+        "let t = (1, [2]); let a = t.1;",
+        "cannot move a field out of a struct",
+    ),
+    ("let x = 1; print(x.0);", "a number has no fields"),
+    (
+        "struct P { t: (P, number) }",
+        "struct 'P' contains itself (P -> (P, number) -> P)",
+    ),
+    // What only a world processor has (MINDUSTRY.md W10).
+    (
+        "explode(@crux, 1, 2, 3, 4, true, true, true, true);",
+        "only a world processor has 'explode': put '#[world]' at the top of the file",
+    ),
+    (
+        "@this.set_prop(@health, 1);",
+        "only a world processor has 'set_prop'",
+    ),
+    ("print(@server);", "only a world processor has '@server'"),
+    (
+        "#[world] #[parallel(micro = 2)] print(1);",
+        "a world processor has no helpers",
+    ),
+    ("#[world(size = 1)] print(1);", "'world' takes no arguments"),
+    (
+        "#[world] #[world] print(1);",
+        "attribute 'world' is given twice",
+    ),
+    (
+        "#[world] func ban(n: number) { print(n); } ",
+        "'ban' is a built-in function",
+    ),
+    (
+        "#[world] @this.set_prop(@efficiency, 1);",
+        "'@efficiency' of a Building can't be changed, only @health, @team, @totalPower",
+    ),
+    (
+        "#[world] @unit.set_prop(@team, 1);",
+        "expected a Team, found a number",
+    ),
+    (
+        "#[world] @unit.set_prop(@water, 1);",
+        "'set_prop' takes a property, such as @health, or an item or liquid, not a Liquid",
+    ),
+    (
+        "#[world] let x = 1; sync(x);",
+        "'sync' takes the name of an exposed variable",
+    ),
+    (
+        "#[world] let r = WorldRule::Wave; set_rule(r, 1);",
+        "expected a constant WorldRule::… variant",
+    ),
+    (
+        "#[world] apply_status(@unit, @rain, 1);",
+        "expected a StatusEffect, found a Weather",
+    ),
+    // Generics (S29).
+    (
+        "func f<T>(x: T) -> number { x + 1 } f(1); f(true);",
+        "'+' needs numbers, found a bool (in 'f<bool>')",
+    ),
+    (
+        "func f<T>() {} f();",
+        "nothing here says what 'T' of 'f' stands for: write it, as in 'f::<…>'",
+    ),
+    (
+        "func f<T>(x: T) {} f(null);",
+        "nothing here says what 'T' of 'f' stands for",
+    ),
+    (
+        "struct S<T> { x: T } let s = S { x: null };",
+        "nothing here says what 'T' of 'S' stands for: give the type, as in 'let x: S<…> = …'",
+    ),
+    (
+        "struct S<T> { x: T } let s: S = 1;",
+        "'S<T>' takes 1 type argument(s), but 0 were given",
+    ),
+    (
+        "struct S<T> { x: T } impl S { }",
+        "'S' has type parameters: write 'impl S<T>'",
+    ),
+    (
+        "struct S { x: number } impl S<T> { }",
+        "'S' has no type parameters",
+    ),
+    (
+        "func f<T>(a: T, b: T) {} f(1, true);",
+        "expected a number, found a bool",
+    ),
+    (
+        "struct S<T> { x: S<T> } func f(s: &S<number>) {}",
+        "struct 'S<number>' contains itself",
+    ),
+    (
+        "func f<T>(x: &T) { f(&(1, copy(x))); } f(&1);",
+        "'f' is used with ever larger types",
+    ),
+    (
+        "func f<T, T>(x: T) {}",
+        "type parameter 'T' is declared twice",
+    ),
+    ("func f<number>() {}", "'number' is a built-in type"),
+    (
+        "func f<const N>() {} f::<number>();",
+        "'N' stands for a whole number or a constant",
+    ),
+    (
+        "func f<const N>() {} let n = 2; f::<n>();",
+        "'N' stands for a whole number or a constant",
+    ),
+    (
+        "func f<T>() {} f::<3>();",
+        "'T' is a type, not a number: found 3",
+    ),
+    (
+        "func f<T>(x: T) {} f::<number, bool>(1);",
+        "'f<T>' takes 1 type argument(s), but 2 were given",
+    ),
+    (
+        "func f(x: number) {} f::<number>(1);",
+        "'f' does not take type arguments",
+    ),
+    ("f::<number>(1);", "unknown function 'f'"),
+    (
+        "func f<T>(x: T) {} let g = f::<number>;",
+        "'f' is a function; functions can only be called",
+    ),
+    (
+        "func f<const N>(x: N) {} f::<1>(1);",
+        "'N' stands for a number, 1, not a type",
+    ),
+    (
+        "func f<T>(x: T) -> T { let y: T; y } f(1); f(true);",
+        "variable 'y' is used before it is assigned (in 'f<number>')",
+    ),
+    (
+        "func f<T>(x: T, y: number) {} f(1);",
+        "'f' takes 2 argument(s), but 1 were given",
+    ),
+    // `Vec` (S31).
+    (
+        "let mut v: Vec<number, 4> = Vec::new(); v.len = 1;",
+        "the length of a Vec changes with 'push'",
+    ),
+    (
+        "let mut v: Vec<number, 4> = Vec::new(); v.items[0] = 1;",
+        "the elements of a Vec are reached with 'v[i]'",
+    ),
+    (
+        "let mut v: Vec<number, 4> = Vec::new(); v.push(true);",
+        "expected a number, found a bool",
+    ),
+    (
+        "let mut v: Vec<number, 4> = Vec::new(); print(v[4]);",
+        "index 4 is out of range for Vec<number, 4>",
+    ),
+    (
+        "let mut v: Vec<number, 4> = Vec::new(); for x in v do { v.push(x); }",
+        "while a 'for' loop iterates over it",
+    ),
+    (
+        "let mut v: Vec<number, 4> = Vec::new(); let w = v; v.push(1);",
+        "'v' is used after it was moved",
+    ),
+    (
+        "let v: Vec<number, 4> = Vec::new(); v.push(1);",
+        "cannot assign to immutable variable 'v'",
+    ),
+    (
+        "let v = Vec { items: [1], len: 1 };",
+        "a Vec is made with 'Vec::new()'",
+    ),
+    (
+        "let v = Vec::new();",
+        "nothing here says what 'T', 'CAP' of 'Vec::new' stands for",
+    ),
+    (
+        "let v: Vec<number, 0> = Vec::new();",
+        "an array length must be a whole number of at least 1 (in 'Vec<number, 0>')",
+    ),
+    (
+        "struct P { x: number, y: number } let v: Vec<P, 2> = Vec::new(); print(v.contains(P { x: 1, y: 2 }));",
+        "values of type P cannot be compared with '=='",
+    ),
+    (
+        "struct P { x: number, y: number } let v: Vec<P, 2> = Vec::new(); let p = v[0];",
+        "cannot move an element out of an array",
+    ),
+    ("struct Vec { x: number }", "'Vec' is a type of the library"),
+    (
+        "impl Vec<T, CAP> { func f() {} }",
+        "'Vec' is a type of the library: 'impl' is for",
+    ),
+    ("func f<Vec>(x: Vec) {}", "'Vec' is a built-in type"),
+    ("import Vec;", "'Vec' is a type of the library"),
+    // Closures (S32).
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } print(apply(|x| true, 1));",
+        "the closure should give a number, not a bool",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } go(|| rand(1));",
+        "not a number; to drop it, write '{ …; }'",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } print(apply(|x, y| x, 1));",
+        "the closure takes 2 argument(s), but is called with 1",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } print(apply(3, 1));",
+        "expected a function, such as the closure '|x| …'",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } print(apply(zz, 1));",
+        "unknown name 'zz'",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } print(apply(go, 1));",
+        "'go' is no function of one type",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func three() -> number { 3 } print(apply(three, 1));",
+        "'three' takes 0 argument(s), but is called with 1",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func not_it(b: bool) -> number { 3 } print(apply(not_it, 1));",
+        "'not_it' takes a bool, not a number",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let mut n = 0; both(&mut n, || { n += 1; });",
+        "'n' is borrowed in a call that is also given a closure which uses it",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let mut v: Vec<number, 2> = Vec::new(); func each(v: &Vec<number, 2>, f: func()) { f(); } each(&v, || v.clear());",
+        "'v' is borrowed in a call that is also given a closure",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let f = |x| x; print(f(1));",
+        "a closure can only be given to a function",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let n = 0; go(|| { n += 1; });",
+        "cannot assign to immutable variable 'n'",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let n: number; go(|| { n = 1; });",
+        "variable 'n' is used before it is assigned",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let a = [1, 2]; go(|| { let b = a; });",
+        "cannot move 'a' in a closure, which may run again",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } for i in 0..3 do { go(|| { break; }); }",
+        "'break' outside of a loop",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func un<T, U>(f: func(T) -> U) -> U { f(1) } print(un(|x| x));",
+        "nothing here says what 'x' is",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func un<T>(f: func() -> T) -> T { f() } print(un(|| { return 1; }));",
+        "a closure with a 'return' says what it gives",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func hold(f: func()) { let g = f; } hold(|| {});",
+        "a parameter that is a function can only be called",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func bad(f: func()) { f(1); } bad(|| {});",
+        "takes 0 argument(s), but 1 were given",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } ubind @poly as u { go(|| { ubind @mono as w { w.move(1, 2); } }); }",
+        "binds a unit, which would replace 'u'",
+    ),
+    (
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func rec(n: number, f: func()) { if n > 0 then { rec(n - 1, || f()); } } rec(3, || {});",
+        "'rec' is used with ever larger types",
+    ),
+    // What is given to an unknown function is only checked (S15, S32).
+    ("nothing(|x| x + 1);", "unknown function 'nothing'"),
 ];
 
 #[test]
@@ -647,13 +1428,15 @@ fn an_iterated_array_may_only_be_read() {
     });
 }
 
-// `null` (S16).
+// `null` (S19).
 
 const NULL: &[&str] = &[
     "let mut a: Unit; let mut b: Building; a = null; b = null;",
     "let mut a: Unit; if a == null then { a = @unit; } print(a != null);",
     "let mut a: Unit; print(a);",        // starts as null
     "let a: Unit; a = @unit; print(a);", // still deferred init
+    "let mut a: Item; print(a == null, a == @copper); a = lookup_item(1); a = null;",
+    "func f(t: Team, b: Block) { print(t == null, b == null); } f(null, null);",
 ];
 
 const NOT_NULL: &[(&str, &str)] = &[
@@ -662,12 +1445,29 @@ const NOT_NULL: &[(&str, &str)] = &[
     ("print(null == null);", "cannot be compared"),
     ("let mut n: number; print(n);", "before it is assigned"),
     ("let a: Unit = null; print(a == 0);", "cannot compare"),
+    ("let mut s: str = null;", "expected a str, found a null"),
 ];
 
 #[test]
-fn null_is_for_units_and_buildings() {
+fn null_is_for_what_can_be_absent() {
     assert_each(NULL, |source| errors(source).is_empty());
     assert_errors(NOT_NULL);
+}
+
+#[test]
+fn a_missing_borrow_is_reported_once() {
+    // The value isn't moved too, which would make its next use an error.
+    assert_eq!(
+        errors(
+            "struct P { x: number } func f(p: &P) { } let p = P { x: 1 }; f(p); f(&p); print(p.x);"
+        ),
+        ["expected a &P; pass a borrow such as '&x'"]
+    );
+    assert_eq!(
+        errors("func f(r: &mut number) { } f(&mut 1);").len(),
+        1,
+        "a borrow that failed is accepted as any type"
+    );
 }
 
 #[test]
@@ -677,4 +1477,64 @@ fn links_that_clash_are_reported_once() {
         errors("link a = processor1; remote b = processor1 { x: number };"),
         ["block 'processor1' is already linked"]
     );
+}
+
+/// Operations that take one of several types, and what content has (W2, W9).
+#[test]
+fn what_operations_take() {
+    let link = "link b = sorter1; ";
+    let valid = [
+        "b.configure(@copper); b.configure(b); b.configure(null); b.configure(@poly);",
+        "let i: Item = @copper; print(b.sensor(i) + b.sensor(@water) + b.sensor(@poly));",
+        "print_char(65); print_char(@copper); draw_image(0, 0, b, 1, 0);",
+        "print(@copper.sensor(@name), @crux.sensor(@color), @router.sensor(@copper));",
+        "func f() -> number { stop() } print(f());",
+        "let x: number; if @tick > 1 then { x = 1; } else { stop(); } print(x);",
+        "const X = round(2.5) + sign(-3) + mod_floor(-1, 4); let a = [0; X]; print(a[4]);",
+    ];
+    for source in valid {
+        assert_eq!(errors(&format!("{link}{source}")), [""; 0], "{source}");
+    }
+    let cases = [
+        (
+            "b.configure(5);",
+            "expected an Item, a Liquid, a UnitType, a Block or a Building, found a number",
+        ),
+        (
+            "print_char(null);  print_char(\"a\");",
+            "expected a number, an Item, a Liquid, a UnitType or a Block, found a str",
+        ),
+        (
+            "print(@copper.sensor(@health));",
+            "an Item has no property '@health'",
+        ),
+        (
+            "print(@poly.sensor(@type));",
+            "a UnitType has no property '@type'",
+        ),
+        (
+            "print(b.sensor(@id));",
+            "only content, such as @copper, has '@id'",
+        ),
+        (
+            "print(@router.sensor(@water));",
+            "'sensor' takes a property, such as @size, or an item, not a Liquid",
+        ),
+        (
+            "print(@copper.sensor(@lead));",
+            "'sensor' takes a property, such as @id, not an Item",
+        ),
+        (
+            "let a = TextAlign::Left; draw_print(0, 0, a);",
+            "expected a constant TextAlign::… variant",
+        ),
+        ("func stop() { }", "'stop' is a built-in function"),
+    ];
+    for (source, expected) in cases {
+        let found = errors(&format!("{link}{source}"));
+        assert!(
+            found.len() == 1 && found[0].contains(expected),
+            "{source}: {found:?}"
+        );
+    }
 }

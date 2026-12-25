@@ -110,11 +110,88 @@ jump 1 lessThanEq _v0 3
       1       1.0  (entry)
 print "012"
 
-// for i in 3..1 do { print(i); } print(9);
+// let n = 1; for i in 3..n do { print(i); } print(9);
 1 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
       1       1.0  (entry)
 print 9
+
+// for i in 1..=3 do { print(i); } for i in 10..0 step -3 do { print(i); } for i in 3..=0 step -1 do { print(i); } for i in 0..1 step 0.25 do { print(i); }
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print "12310741321000.250.50.75"
+
+// func f(n: number) { let mut s = 0; for i in n..=9 step 2 do { s += i; } for i in 9..=n step -4 do { s = s * 2 + i; } print(s); } f(0); f(4); f(20); f(1.5); f(1 / 0);
+21 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     21      77.8  (entry)
+  inlined f: 5 call site(s), 12 IR instructions
+print "20795095"
+op div _v0 1 0
+set _v1 _v0
+set _v2 0
+jump 11 lessThanEq _v0 9
+jump 20 lessThan 9 _v0
+set _v2 9
+set _v1 5
+jump 16 greaterThanEq 5 _v0
+print 9
+end
+op add _v2 _v2 _v1
+op add _v1 _v1 2
+jump 11 lessThanEq _v1 9
+set _v1 9
+jump 20 lessThan 9 _v0
+op mul _v2 _v2 2
+op add _v2 _v2 _v1
+op add _v1 _v1 -4
+jump 16 greaterThanEq _v1 _v0
+print _v2
+
+// outer: for i in 0..5 do { for j in 0..5 do { if j == 3 then { continue outer; } if i * j == 6 then { break outer; } print(i * 10 + j); } print(99); } print(7);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print "01210111220212230317"
+
+// let mut n = 0; out: while true do { n += 1; repeat { n += 1; if n > 9 then { break out; } if n % 4 == 0 then { continue out; } } until n % 5 == 0; print(n); } print(n);
+1 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      1       1.0  (entry)
+print 10
+
+// struct P { x: number, on: bool, v: Array<number, 2> } func sum(p: &P) -> number { if p.on then { p.x + p.v[0] * p.v[1] } else { -p.x } } let mut ps = [P { x: 1, on: true, v: [2, 3] }, P { x: 4, on: false, v: [5, 6] }]; let i = floor(rand(1)); ps[i].x += 7; for k, p in ps do { print(k); print(sum(p)); for y in p.v do { print(y); } print(p.v.len); }
+7 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+      7       7.0  (entry)
+  inlined sum: 1 call site(s), 11 IR instructions
+set _a1_0 2
+set _a1_1 3
+print 0
+op mul _v0 _a1_0 _a1_1
+op add _v0 8 _v0
+print _v0
+print "2321-4562"
+
+// let g = [[1, 2, 3], [4, 5, 6]]; let mut s = 0; for r in g do { for i, x in r do { s = s * 3 + x * i; } } print(s);
+14 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     14      14.0  (entry)
+set _a0_1 2
+set _a0_2 3
+set _a0_4 5
+set _a0_5 6
+op mul _v0 _a0_1 3
+op mul _v1 _a0_2 2
+op add _v0 _v0 _v1
+op mul _v0 _v0 3
+op mul _v0 _v0 3
+op add _v0 _v0 _a0_4
+op mul _v0 _v0 3
+op mul _v1 _a0_5 2
+op add _v0 _v0 _v1
+print _v0
 
 // enum E { A, B, C } func name(e: E) -> number { match e { E::A => 1, E::B => 2, E::C => 3 } } print(name(E::A)); print(name(E::C));
 1 of 1000 instructions

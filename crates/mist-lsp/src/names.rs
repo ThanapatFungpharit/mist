@@ -1,9 +1,13 @@
 //! The Mist that describes a name: declarations, as hover shows them.
 
-use mist::semantics::Type;
-use mist::semantics::analysis::{BUILTIN_FUNCTIONS, FunctionSig};
+use mist::semantics::analysis::{BUILTIN_FUNCTIONS, COPY, Default, FunctionSig, NUMBER};
 use mist::semantics::catalog::{self, BUILTIN_ENUMS, BUILTIN_STRUCTS, Operation};
-use mist::syntax::ast::{Function, Item, ItemKind, NodeId, Program};
+use mist::semantics::constants::Constant;
+use mist::semantics::{Analysis, Type};
+use mist::syntax::ast::{Function, Item, ItemKind, NodeId, Param, Program, SELF, TypeKind};
+use mist::syntax::parser::VEC;
+use mist::syntax::printer;
+use mist::syntax::tokens::Str;
 
 use crate::descriptions;
 
@@ -27,9 +31,18 @@ pub fn operation(op: &Operation) -> Declaration {
     let sensor = op.method() == "sensor";
     let parameters: Vec<String> = if sensor {
         // The table's parameter type stands for any of these (MINDUSTRY.md W3).
-        vec!["what: Item | Liquid | Property".to_owned()]
+        let what = match op.name {
+            "Content.sensor" => "what: Property | Item",
+            _ => "what: Property | Item | Liquid | UnitType | Block",
+        };
+        vec![what.to_owned()]
     } else {
-        op.params.iter().map(|(n, t)| format!("{n}: {t}")).collect()
+        let types = |types: &[Type]| {
+            let names: Vec<String> = types.iter().map(Type::to_string).collect();
+            names.join(" | ")
+        };
+        let params = op.params.iter();
+        params.map(|(n, t)| format!("{n}: {}", types(t))).collect()
     };
     // `sensor`'s type depends on its argument (MINDUSTRY.md W3).
     let returns = if sensor {
@@ -47,23 +60,88 @@ pub fn operation_doc(op: &Operation) -> &'static str {
     descriptions::of(descriptions::FUNCTIONS, op.name)
 }
 
+/// The parameter that stands for any number of further ones.
+pub const MORE: &str = "...";
+
+/// The declaration of a function of the program: of a generic one as it is
+/// written, as its types depend on the call.
+pub fn declaration(analysis: &Analysis, f: &Function) -> Option<Declaration> {
+    if f.generics.params.is_empty() {
+        return Some(function(analysis.functions.get(&f.name)?, Some(f)));
+    }
+    let written = |p: &Param| {
+        let is_mutable = matches!(p.ty.kind, TypeKind::Ref { mutable: true, .. });
+        match &p.ty.kind {
+            TypeKind::Ref { .. } if &*p.name == SELF && is_mutable => format!("&mut {SELF}"),
+            TypeKind::Ref { .. } if &*p.name == SELF => format!("&{SELF}"),
+            _ if &*p.name == SELF => SELF.to_owned(),
+            _ => {
+                let default = p.default.as_ref();
+                let default = default.map(|e| format!(" = {}", printer::expr(e)));
+                let default = default.unwrap_or_default();
+                format!("{}: {}{default}", p.name, printer::type_text(&p.ty))
+            }
+        }
+    };
+    let parameters: Vec<String> = f.params.iter().map(written).collect();
+    let returns = f.return_type.as_ref().map(printer::type_text);
+    let name = match &f.owner {
+        Some(owner) => {
+            let outer = printer::generics(&f.generics.params[..f.generics.outer]);
+            format!("{owner}{outer}::{}", f.own_name())
+        }
+        None => f.name.to_string(),
+    };
+    Some(Declaration {
+        label: format!(
+            "{}func {name}{}({}){}",
+            if f.inline { "inline " } else { "" },
+            printer::generics(f.generics.own()),
+            parameters.join(", "),
+            returns.map(|t| format!(" -> {t}")).unwrap_or_default()
+        ),
+        parameters,
+    })
+}
+
 /// A function's declaration, given its node if the program declares it.
 pub fn function(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
-    let parameters: Vec<String> = sig
-        .params
-        .iter()
-        .map(|(name, t)| match (t, node) {
-            // `print` takes any type.
-            (Type::Error, None) => "value".to_owned(),
-            _ => format!("{name}: {t}"),
-        })
+    // The built-in functions that take any type.
+    let any = match &*sig.name {
+        _ if sig.node.is_some() => None,
+        "print" => Some(("func print(value, ...)", vec!["value", MORE])),
+        NUMBER => Some((
+            "func number(value: bool | enum) -> number",
+            vec!["value: bool | enum"],
+        )),
+        COPY => Some(("func copy(value: &T) -> T", vec!["value: &T"])),
+        _ => None,
+    };
+    if let Some((label, parameters)) = any {
+        return Declaration {
+            label: label.to_owned(),
+            parameters: parameters.into_iter().map(str::to_owned).collect(),
+        };
+    }
+    let written = |(name, t): &(Str, Type)| match t {
+        // As `self` is declared (GRAMMAR.md D24).
+        Type::Ref { mutable, .. } if &**name == SELF => {
+            format!("&{}{SELF}", if *mutable { "mut " } else { "" })
+        }
+        _ if &**name == SELF => SELF.to_owned(),
+        _ => format!("{name}: {t}"),
+    };
+    let defaults = (0..sig.params.len()).map(|k| match sig.default_of(k) {
+        Some(default) => format!(" = {}", value(default)),
+        None => String::new(),
+    });
+    let parameters: Vec<String> = (sig.params.iter().zip(defaults))
+        .map(|(param, default)| written(param) + &default)
         .collect();
-    let public = node.is_some_and(|f| f.public);
     let inline = node.is_some_and(|f| f.inline);
     Declaration {
         label: format!(
-            "{}{}func {}({}){}",
-            if public { "public " } else { "" },
+            "{}func {}({}){}",
             if inline { "inline " } else { "" },
             sig.name,
             parameters.join(", "),
@@ -73,20 +151,63 @@ pub fn function(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
     }
 }
 
+/// A default, as it could be written.
+fn value(default: &Default) -> String {
+    match default {
+        Default::Constant(Constant::Number(n)) => n.to_string(),
+        Default::Constant(Constant::Bool(b)) => b.to_string(),
+        Default::Constant(Constant::Str(s)) => format!("{s:?}"),
+        Default::Constant(Constant::Content(name)) => format!("@{name}"),
+        Default::Constant(Constant::Variant {
+            enumeration,
+            variant,
+        }) => format!("{enumeration}::{variant}"),
+        Default::Null => "null".to_owned(),
+        Default::Wrong => "?".to_owned(),
+    }
+}
+
+/// Whether a function is called on a value, `v.f()` (SEMANTICS.md S26).
+pub fn is_method(f: &Function) -> bool {
+    f.params.first().is_some_and(|p| &*p.name == SELF)
+}
+
+/// A method as it is called: its declaration without `self` among the
+/// parameters to write.
+pub fn method(mut declaration: Declaration) -> Declaration {
+    declaration.parameters.remove(0);
+    declaration
+}
+
+/// The functions that the program declares, but for those whose name is taken.
+pub fn functions<'a>(
+    program: &'a Program,
+    analysis: &'a Analysis,
+) -> impl Iterator<Item = (&'a Item, &'a Function)> {
+    let functions = program.items().filter_map(|item| match &item.kind {
+        ItemKind::Function(f) => Some((item, f)),
+        _ => None,
+    });
+    functions.filter(|(item, f)| {
+        let sig = analysis.functions.get(&f.name);
+        !f.generics.params.is_empty() || sig.is_some_and(|sig| sig.node == Some(item.id))
+    })
+}
+
+/// The function `path`, or the generic one that it is an instance of.
+pub fn find<'a>(
+    program: &'a Program,
+    analysis: &'a Analysis,
+    path: &str,
+) -> Option<(&'a Item, &'a Function)> {
+    let path = &path.into();
+    let declared = analysis.declared_function(path);
+    functions(program, analysis).find(|(_, f)| f.name == *declared)
+}
+
 /// The declaration a table refers to.
 pub fn item(program: &Program, node: Option<NodeId>) -> Option<&Item> {
     program.items().find(|item| Some(item.id) == node)
-}
-
-pub fn function_of<'a>(
-    program: &'a Program,
-    sig: &FunctionSig,
-) -> Option<(&'a Item, &'a Function)> {
-    let found = item(program, sig.node)?;
-    match &found.kind {
-        ItemKind::Function(f) => Some((found, f)),
-        _ => None,
-    }
 }
 
 /// `a: T, b: U`.
@@ -99,8 +220,11 @@ pub fn fields<N: AsRef<str>>(fields: impl IntoIterator<Item = (N, Type)>) -> Str
 }
 
 /// The Mist that describes a built-in function, type or enum, and what it is
-/// for.
-pub fn builtin(name: &str) -> Option<(String, &'static str)> {
+/// for. `number` is a type, and a function where it is called.
+pub fn builtin(name: &str, is_called: bool) -> Option<(String, &'static str)> {
+    if !is_called && let Some(t) = Type::builtin(name) {
+        return Some((t.to_string(), descriptions::of(descriptions::TYPES, name)));
+    }
     let doc = match descriptions::of(descriptions::FUNCTIONS, name) {
         "" => descriptions::of(descriptions::TYPES, name),
         doc => doc,
@@ -115,8 +239,10 @@ pub fn builtin(name: &str) -> Option<(String, &'static str)> {
         format!("struct {name} {{ {} }}", fields(fs.iter().cloned()))
     } else if name == "Array" {
         "Array<T, N>".to_owned()
+    } else if name == VEC {
+        "struct Vec<T, CAP>".to_owned()
     } else {
-        Type::builtin(name)?.to_string()
+        return None;
     };
     Some((code, doc))
 }
@@ -147,7 +273,7 @@ pub fn spread(code: &str) -> String {
             _ => {}
         }
     }
-    if items.len() < 2 {
+    if items.len() < 2 || items.contains(&MORE) {
         return code.to_owned();
     }
     format!(

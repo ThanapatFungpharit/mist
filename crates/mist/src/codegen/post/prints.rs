@@ -33,7 +33,7 @@ fn longest(line: &Line) -> usize {
 }
 
 /// An upper bound on the text buffer's length before each line, along every
-/// path; `None` before a line no path reaches. `printflush` empties it; past
+/// path; `None` before a line no path reaches. `printflush` and `draw print` empty it; past
 /// `TEXT_BUFFER` it is unbounded.
 fn text_bounds(view: &View) -> Vec<Option<usize>> {
     let mut before = vec![None; view.len()];
@@ -45,6 +45,10 @@ fn text_bounds(view: &View) -> Vec<Option<usize>> {
         let mut after = match line.kind {
             Kind::PrintFlush => 0,
             Kind::Print | Kind::Format => length + longest(line),
+            Kind::PrintChar => length + 1,
+            Kind::Draw if line.is_draw_print() => 0,
+            // Text of the map's, which may hold a placeholder.
+            Kind::Other if line.is_locale_print() => TEXT_BUFFER,
             _ => length,
         };
         if after >= TEXT_BUFFER {

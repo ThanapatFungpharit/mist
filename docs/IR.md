@@ -39,19 +39,19 @@ Array elements are not SSA values. They live in arrays (§4) and are read and wr
 **Decision I2: IR values keep their source types.** Every IR value has the Mist scalar type it had in the checker: `number`, `bool`, `str`, an enum, `Item`, `Liquid`, `UnitType`, `Block`, `Team`, `Unit` or `Building`. Lowering does not turn `bool` or enums into numbers.
 
 - Passes can rely on what the type says. A `bool` is known to be true or false, and an enum value is known to be one of its variants. A pass doesn't have to recover that from range metadata.
-- `print` still knows what it is printing. Whether `print(true)` shows `true` or `1`, or an enum shows its name or its index, is decided when `print` is lowered (TODO §10), not forced here.
+- `print` still knows what it is printing. Whether `print(true)` shows `true` or `1`, or an enum shows its name or its index, is decided when code is generated (CODEGEN.md §10), not forced here.
 - **Numeric encoding happens at the end.** MLOG has only numbers for these, so code generation, and storage selection where it needs to know what fits in a memory block (DOCS §5.4), encode them as follows:
 
   | Mist type      | MLOG value                    | Fits in a memory block |
   |----------------|-------------------------------|------------------------|
   | `number`       | number                        | yes                    |
   | `bool`         | 1 or 0                        | yes, once encoded      |
-  | enum           | variant index, from 0         | yes, once encoded      |
+  | enum           | the variant's number, from 0 unless given (SEMANTICS.md S25) | yes, once encoded      |
   | `str`          | string                        | no                     |
   | content, team  | content or team reference     | no                     |
   | `Unit`, `Building` | reference or `null`       | no                     |
 
-  Until then, operations on `bool` and enum values are typed: `not`, `and`, `or` on `bool` (`lnot`, `land`, `lor`; lowering branches for `and` and `or`, and OPTIMIZE.md O18 turns a branch into `land` or `lor` where that is cheaper); `equal` on any equatable type (SEMANTICS S5); comparisons and arithmetic on `number` only. An optimization that wants an encoded form, such as using a `bool` directly as a number, runs after the encoding step.
+  Until then, operations on `bool` and enum values are typed: `not`, `and`, `or` on `bool` (`lnot`, `land`, `lor`; lowering branches for `and` and `or`, and OPTIMIZE.md O18 turns a branch into `land` or `lor` where that is cheaper); `equal` on any equatable type (SEMANTICS S5); comparisons and arithmetic on `number` only. `number v` gives the number that stands for a `bool` or an enum value, which is a `set`, and usually none at all. An optimization that wants an encoded form, such as using a `bool` directly as a number, runs after the encoding step.
 - `()` has no representation. A `()`-typed expression produces no value.
 
 **Decision I3: structs are split into fields during lowering.** A struct-typed binding becomes one value per field, recursively, so `Q { p: P { a, b }, c }` is three scalars. Field access then costs nothing at run time, a move is a set of copies that copy propagation removes, and §7.3's "one variable per field" calling convention falls out directly.
@@ -118,6 +118,7 @@ Optimizations such as load/store elimination (TODO §6) need to know when two ac
 ### 4.3 Whole-array operations
 
 - `copy_array dst[i…], src[j…]` copies every element of a whole array, or of the sub-array selected by leading indices. The leading indices are truncated and checked like an `elem`'s (§4.2): an index out of range stops the program. Lowering emits it for an array assignment or move. The optimizer can remove it by making `dst` and `src` the same object when `src` is dead afterwards, as it is after a move.
+- An array used by value is passed on as the object of the variable it was moved from, without a copy, except where code that runs before the use could change it. Then lowering copies it first: when a later argument, field, element or index assigns that variable, as in `f(v, { v = [7, 8]; 0 })`; when the same call also borrows it `&mut`, as in `f(&mut v, v)`; and when a block gives an array to index or walk, as in `for x in { v } do`.
 - An array literal `[a, b, c]` becomes one `elem` and `store` per element, with constant indices. `[v; N]` does the same with the same value.
 
 ---
@@ -145,7 +146,7 @@ Terminators:
 | `branch cmp x, y ? b1(args) : b2(args)`    | Compare and go to `b1` or `b2`. `cmp` is a `jump` condition (`equal`, `lessThan`, …), so a comparison that is only branched on needs no `op`. |
 | `return x1, …`                             | Return from a function.                                                 |
 | `end`                                      | Finish the entry point. MLOG then starts the program again from line 0. |
-| `unreachable`                              | Control can't get here, e.g. after a `match` that covers every case.    |
+| `unreachable`                              | Control can't get here, e.g. after a `match` that covers every case, or after `stop`.    |
 
 ---
 
@@ -154,6 +155,7 @@ Terminators:
 **Decision I6: calls are abstract, and references are gone.**
 
 - `call f(args)` names the callee and passes scalars and array objects. Call lowering (DOCS §7.3) later turns it into an inlined body, a call by address or a stack call.
+- **A closure is a function** (SEMANTICS.md S32). The variables around it that it uses are extra arguments, after its own, passed like a `&` or `&mut` to them. Each function on the way to its call takes them too, so nothing in the IR knows about closures.
 - **References don't exist in the IR.** A struct argument is passed field by field. A `&mut` argument is passed in, and its final value comes back as an extra result that the caller writes back to the same place. So `f(&mut a[i])` lowers to:
 
   ```text
@@ -163,7 +165,7 @@ Terminators:
   store e, x2             ; written back through the same element: one key
   ```
 
-  This is DOCS §7.3's copy-in/copy-out, made explicit. A `&` argument is passed in and nothing comes back. Inside the callee, a reference parameter is an ordinary value: `*p = v` just defines a new SSA value for `p`.
+  This is DOCS §7.3's copy-in/copy-out, made explicit. A `&` argument is passed in and nothing comes back; a borrowed temporary value is lowered like an argument passed by value. Inside the callee, a reference parameter is an ordinary value: `*p = v` just defines a new SSA value for `p`.
 - An array passed by reference is passed as the array object itself. Whether its elements are copied into the callee's frame, or the callee works on the caller's storage, is left to call lowering and storage selection, because it depends on where the array lives.
 
 **Exclusivity.** Copy-in/copy-out is only correct because nothing else can observe a borrowed place during the call. The IR relies on these guarantees, which the checker enforces (SEMANTICS S11 and §7.2):
@@ -189,7 +191,7 @@ A Mindustry operation with effect `reads` or `writes` (below) has world effects 
 | `reads`  | Reads world state; can't be moved past a write  | `sensor`       |
 | `writes` | Changes world state or a buffer                 | `print`        |
 
-Dead-code elimination may remove `pure` and `reads` operations whose results are unused. Common subexpression elimination may merge `pure` ones. `idiv` is an ordinary `op`. v1 has two Mindustry operations; TODO §10 adds the rest:
+Dead-code elimination may remove `pure` and `reads` operations whose results are unused. Common subexpression elimination may merge `pure` ones. `idiv` is an ordinary `op`. The operations of the game's API are listed in MINDUSTRY.md §2; two others are:
 
 - `print(x)`, effect `writes` (S13).
 - `v = builtin(@x)`, effect `reads`: reads a built-in variable that can change while the program runs, such as `@unit` (changed by `ubind`), `@time` or `@tick`. A source expression `@unit` lowers to one such read, so `let u = @unit;` keeps the unit it read even after a later `ubind`. Only the built-ins listed as constants in §3 are used directly as operands.
@@ -219,14 +221,14 @@ This section plans how each AST construct is lowered. It follows the checker's `
 | `a and b`, `a or b`   | Branches: `b` runs only when needed. The join block takes the result.       |
 | `if` / `match` value  | Each branch jumps to the join block with its value.                          |
 | Comparison as a value | `op equal …`. As a condition, it becomes the `branch` itself.                |
-| `match`               | A chain of `branch equal` tests, one per arm. A jump table through `@counter` is an optimization for later. The last test is dropped when the match is exhaustive. |
+| `match`               | A chain of `branch equal` tests, one per pattern, or two tests for a range with two ends, then the arm's condition. A jump table through `@counter` is an optimization for later. The last test is dropped when the match is exhaustive. |
 | `while c do b`        | Header block tests `c`; body jumps back to the header.                       |
 | `repeat b until c`    | Body, then a condition block, which `continue` targets; it branches back to the body while `c` is false. |
 | `for i in a..b`       | `a` and `b` are evaluated **once**, before the loop. A latch block increments the counter and is the `continue` target. |
 | `for x in arr`        | A hidden counter selects `elem arr, k` and loads it.                          |
 | `break` / `continue`  | A jump to the loop's exit or continue block, passing the current values of the variables it carries. |
 | `return`              | `return`, with struct values as their fields and `&mut` parameters' final values appended (§6). |
-| Never-typed code      | After `return`, `break` or `continue`, lowering stops emitting into the current block. Code the checker already reported as unreachable is not lowered. |
+| Never-typed code      | After `return`, `break`, `continue` or `stop()`, lowering stops emitting into the current block. Code the checker already reported as unreachable is not lowered. |
 
 **Decision I9: `for` bounds are evaluated once.** In `for i in a..b`, a change to a variable used in `b` while the loop runs doesn't change the number of iterations, as in Rust.
 

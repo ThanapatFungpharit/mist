@@ -340,9 +340,7 @@ fn constant_arms(f: &Function, program: &Program) -> Vec<ConstantArms> {
                 if edges.iter().all(|e| e.args[k] == first) {
                     return Some(Err(first));
                 }
-                let codes = edges
-                    .iter()
-                    .map(|e| constant_code(e.args[k], f[*p].ty, program));
+                let codes = edges.iter().map(|e| constant_code(e.args[k], f[*p].ty));
                 codes.collect::<Option<_>>().map(Ok)
             })
             .collect::<Option<_>>()?;
@@ -356,12 +354,9 @@ fn constant_arms(f: &Function, program: &Program) -> Vec<ConstantArms> {
     f.order.iter().filter_map(|b| of_block(*b)).collect()
 }
 
-fn constant_code(a: Operand, ty: Scalar, program: &Program) -> Option<u16> {
+fn constant_code(a: Operand, ty: Scalar) -> Option<u16> {
     match a.constant()? {
-        Const::Variant {
-            enumeration,
-            variant,
-        } => u16::try_from(program.variant_index(enumeration, variant)).ok(),
+        Const::Variant { number, .. } => u16::try_from(number).ok(),
         Const::Bool(b) => code(Computed::Bool(b), ty),
         Const::Number(n) if ty == Scalar::Number => code(Computed::Number(n.to_f64()), ty),
         _ => None,

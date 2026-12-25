@@ -1,11 +1,16 @@
 //! Calls (I6), and operations of the game (I7).
 
 use super::Lowerer;
+use super::expressions::variant_const;
 use super::places::{Access, AccessTo};
 use crate::intern::Name;
 use crate::ir::nodes::*;
 use crate::mlog::OpKind;
-use crate::semantics::catalog::{MATH_FUNCTIONS, Operation, TEAM_OF};
+use crate::numbers::{Number, pack_color};
+use crate::semantics::analysis::{COPY, NUMBER};
+use crate::semantics::catalog::{
+    Operation, PACK_COLOR, SET_PROP, SYNC, TEAM_OF, Touches, math_operation,
+};
 use crate::semantics::{Resolved, Type};
 use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
 
@@ -32,29 +37,78 @@ impl Lowerer<'_> {
         // computed there, once), but copied in only after every argument has
         // been evaluated, so a later argument's write to it is seen, as it
         // would be through a real reference (DOCS.md §7.3).
+        // A method's receiver is its first argument (SEMANTICS.md S26).
+        let receiver = match &callee.kind {
+            ExprKind::Field { target, .. } => Some(&**target),
+            _ => None,
+        };
+        let mut args: Vec<&Expr> = receiver.into_iter().chain(args).collect();
+        // Those left out are constant, so the call can compute them (S27).
+        if let Some(f) = self.functions.get(&**name) {
+            let left_out = f.params[args.len()..].iter();
+            args.extend(left_out.filter_map(|p| p.default.as_ref()));
+        }
         let mut evaluated = Vec::new();
-        for ((_, ty), arg) in sig.params.iter().zip(args) {
-            evaluated.push(match ty {
+        for (i, ((_, ty), arg)) in sig.params.iter().zip(&args).enumerate() {
+            let mut entry = match ty {
                 Type::Ref { mutable, .. } => {
-                    let place = match &arg.kind {
+                    let lent: &Expr = match &arg.kind {
                         ExprKind::Unary {
                             op: UnaryOp::Borrow | UnaryOp::BorrowMut,
                             operand,
-                        } => self.place(operand),
-                        _ => self.place(arg),
+                        } => operand,
+                        _ => arg,
                     };
-                    Evaluated::Place(self.resolve(place), *mutable)
+                    if lent.is_place() {
+                        let place = self.place(lent);
+                        Evaluated::Place(self.resolve(place), *mutable)
+                    } else {
+                        // A temporary value: nothing can write it (S11).
+                        Evaluated::Items(self.given(lent, ty.referent()))
+                    }
                 }
-                _ => Evaluated::Items(self.expr(arg)),
-            });
+                // The function called knows which one it is given (S32).
+                Type::Closure(_) => Evaluated::Items(Vec::new()),
+                _ => Evaluated::Items(self.given(arg, ty)),
+            };
+            if let Evaluated::Items(items) = &mut entry {
+                self.hold(items, args[i + 1..].iter().copied());
+            }
+            evaluated.push(entry);
         }
+        // What closures use is lent too, after the arguments (S32).
+        for (&id, &mutable) in self.analysis.captures.get(name).into_iter().flatten() {
+            let place = self.variable(id);
+            evaluated.push(Evaluated::Place(self.resolve(place), mutable));
+        }
+        // The arrays that the callee writes in place. One that is also given
+        // by value, as in `f(&mut v, v)`, is copied (SEMANTICS.md §7.2).
+        let lent: Vec<ArrayId> = evaluated
+            .iter()
+            .filter_map(|entry| match entry {
+                Evaluated::Place(accesses, true) => Some(accesses),
+                _ => None,
+            })
+            .flatten()
+            .filter_map(|access| match &access.at {
+                AccessTo::Array(a, indices) if indices.is_empty() => Some(*a),
+                _ => None,
+            })
+            .collect();
         let mut given = Vec::new();
         // Each borrowed leaf the callee may write, with the copy it was given
         // if it is a sub-array.
         let mut write_backs: Vec<(Access, Option<ArrayId>)> = Vec::new();
         for entry in evaluated {
             match entry {
-                Evaluated::Items(items) => given.extend(items),
+                Evaluated::Items(items) => {
+                    for item in items {
+                        given.push(match item {
+                            Arg::Array(a) if lent.contains(&a) => Arg::Array(self.snapshot(a)),
+                            _ => item,
+                        });
+                    }
+                }
                 Evaluated::Place(accesses, mutable) => {
                     for access in accesses {
                         let item = self.read(&access);
@@ -117,11 +171,77 @@ impl Lowerer<'_> {
         results
     }
 
+    /// The value of an argument for a parameter of type `ty`. A `null` has the
+    /// parameter's type, such as `Building` (SEMANTICS.md S19).
+    pub(super) fn given(&mut self, arg: &Expr, ty: &Type) -> Vec<Arg> {
+        let items = self.expr(arg);
+        match (&items[..], Scalar::of(ty)) {
+            ([Arg::Scalar(x)], Some(ty)) if *x == Operand::null(Scalar::Unit) => {
+                vec![Arg::Scalar(Operand::null(ty))]
+            }
+            _ => items,
+        }
+    }
+
+    /// `number(e)`: what stands for `e` in MLOG already (SEMANTICS.md S25).
+    fn number(&mut self, arg: &Expr) -> Vec<Arg> {
+        let value = self.scalar(arg);
+        let numbers = match self.scalar_type(arg.id) {
+            Scalar::Enum(name) => {
+                let variants = &self.analysis.enums[&*name].variants;
+                variants.values().copied().collect()
+            }
+            _ => vec![0, 1],
+        };
+        let ends = numbers.iter().min().zip(numbers.iter().max());
+        let number = self.b.value(Scalar::Number);
+        self.b.f[number].range = ends.map(|(a, b)| Range::integers(*a as f64, *b as f64));
+        self.b.emit(Instr::Op {
+            dest: number,
+            kind: OpKind::Number,
+            args: vec![value],
+        });
+        vec![Arg::Scalar(number.into())]
+    }
+
+    /// `copy(&x)`: what `x` holds, in storage of its own (SEMANTICS.md S24).
+    fn copied(&mut self, arg: &Expr) -> Vec<Arg> {
+        let lent = match &arg.kind {
+            ExprKind::Unary {
+                op: UnaryOp::Borrow,
+                operand,
+            } => operand,
+            _ => arg,
+        };
+        if !lent.is_place() {
+            // A temporary value is no one else's.
+            return self.expr(lent);
+        }
+        let place = self.place(lent);
+        let accesses = self.resolve(place);
+        let items = accesses.iter().map(|access| match self.read(access) {
+            Arg::Array(a) if matches!(&access.at, AccessTo::Array(_, at) if at.is_empty()) => {
+                Arg::Array(self.snapshot(a))
+            }
+            item => item,
+        });
+        items.collect()
+    }
+
     fn builtin(&mut self, name: &str, args: &[Expr]) -> Vec<Arg> {
+        if name == NUMBER {
+            return self.number(&args[0]);
+        }
+        if name == COPY {
+            return self.copied(&args[0]);
+        }
         let values: Vec<Operand> = args.iter().map(|a| self.scalar(a)).collect();
         let result = match name {
             "print" => {
-                self.mindustry(vec![], "print", values, Effect::Writes);
+                // Once every value is known, as for any other call (S13).
+                for x in values {
+                    self.mindustry(vec![], "print", vec![x], Effect::Writes);
+                }
                 return Vec::new();
             }
             "rand" => {
@@ -132,12 +252,7 @@ impl Lowerer<'_> {
                 v.into()
             }
             _ => {
-                debug_assert!(MATH_FUNCTIONS.iter().any(|(f, _)| *f == name));
-                let kind = match name {
-                    "hypot" => OpKind::Len,
-                    "div_floor" => OpKind::IDiv,
-                    _ => OpKind::parse(name).expect("an operation of MLOG"),
-                };
+                let kind = math_operation(name).expect("a math function");
                 self.b.op(kind, Scalar::Number, &values)
             }
         };
@@ -156,25 +271,41 @@ impl Lowerer<'_> {
         }
         for (arg, (_, ty)) in args.iter().zip(&op.params) {
             operands.push(match &arg.kind {
-                ExprKind::Constant(name) if op.method() == "sensor" => {
+                ExprKind::Name(name) if op.name == SYNC => Const::Str(Name::new(&**name)).into(),
+                ExprKind::Constant(name) if matches!(op.method(), "sensor" | SET_PROP) => {
                     Operand::Symbol(Name::new(&**name), self.scalar_type(arg.id))
                 }
                 ExprKind::Variant {
                     enumeration,
                     variant,
-                } if matches!(ty, Type::Enum(_)) => Operand::Const(Const::Variant {
-                    enumeration: Name::new(&**enumeration),
-                    variant: Name::new(&**variant),
-                }),
+                } if matches!(ty[..], [Type::Enum(_)]) => {
+                    variant_const(self.analysis, enumeration, variant).into()
+                }
                 _ => self.scalar(arg),
             });
         }
-        let effect = if op.writes {
-            Effect::Writes
-        } else {
-            Effect::Reads
+        if op.name == PACK_COLOR
+            && let [
+                Operand::Const(Const::Number(r)),
+                Operand::Const(Const::Number(g)),
+                Operand::Const(Const::Number(b)),
+                Operand::Const(Const::Number(a)),
+            ] = operands[..]
+        {
+            let color = pack_color([r, g, b, a].map(Number::to_f64));
+            return vec![Arg::Scalar(Const::Number(Number::Float(color)).into())];
+        }
+        let effect = match op.touches {
+            Touches::Nothing => Effect::Pure,
+            Touches::Reads => Effect::Reads,
+            Touches::Writes => Effect::Writes,
         };
         let returns = self.type_of(expr.id);
+        if op.returns == Type::Never {
+            self.mindustry(vec![], op.name, operands, effect);
+            self.b.terminate(Terminator::Unreachable);
+            return Vec::new();
+        }
         if *returns == Type::Unit {
             self.mindustry(vec![], op.name, operands, effect);
             return Vec::new();
@@ -189,10 +320,14 @@ impl Lowerer<'_> {
         }
         let ty = self.scalar_type(expr.id);
         // MLOG gives a bool as 1 or 0, or null for a null unit or building:
-        // `!= 0` makes it a bool (MINDUSTRY.md W3).
-        let normalize = ty == Scalar::Bool && op.method() != "within";
+        // `!= 0` makes it a bool (MINDUSTRY.md W3). What answers for a world
+        // processor is 1 or 0, but for a flag without a name (W10).
+        let is_bit = op.method() == "within"
+            || op.world
+                && (op.name != "get_flag" || matches!(operands[0], Operand::Const(Const::Str(_))));
+        let normalize = ty == Scalar::Bool && !is_bit;
         // `sensor @team` gives the team's id (MINDUSTRY.md W3).
-        let numbered = ty == Scalar::Team;
+        let numbered = ty == Scalar::Team && op.touches == Touches::Reads;
         let result = self.b.value(if normalize || numbered {
             Scalar::Number
         } else {

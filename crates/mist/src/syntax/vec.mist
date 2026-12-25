@@ -1,0 +1,94 @@
+// The library's own file: `Vec` (SEMANTICS.md S31). It is read with a program that
+// names `Vec`. The compiler knows the struct by its name: `v[i]` and `for x in v`
+// are its own.
+
+// Up to `CAP` values in order, with their number in `len`.
+struct Vec<T, const CAP> { items: Array<T, CAP>, len: number }
+
+impl Vec<T, CAP> {
+    // One without elements.
+    func new() -> Vec<T, CAP> {
+        // Nothing reads an element before it is written.
+        let items: Array<T, CAP>;
+        Vec { items, len: 0 }
+    }
+
+    // One with the elements of an array.
+    func from<const N>(items: &Array<T, N>) -> Vec<T, CAP> {
+        let mut v: Vec<T, CAP> = Vec::new();
+        for i in 0..N do { v.push(copy(&items[i])); }
+        v
+    }
+
+    // Adds an element at the end. A full one stops the program.
+    func push(&mut self, item: T) {
+        if self.len >= CAP then { stop(); }
+        unsafe { self.items[self.len] = item; }
+        self.len += 1;
+    }
+
+    // Takes the last element. An empty one stops the program.
+    func pop(&mut self) -> T {
+        if self.len <= 0 then { stop(); }
+        self.len -= 1;
+        unsafe { copy(&self.items[self.len]) }
+    }
+
+    // The last element. An empty one stops the program.
+    func last(&self) -> T {
+        if self.len <= 0 then { stop(); }
+        unsafe { copy(&self.items[self.len - 1]) }
+    }
+
+    // Puts an element at `index`, and moves those from there on one further.
+    func insert(&mut self, index: number, item: T) {
+        if self.len >= CAP or index < 0 or index > self.len then { stop(); }
+        let mut at = self.len;
+        while at > index do {
+            unsafe { self.items[at] = copy(&self.items[at - 1]); }
+            at -= 1;
+        }
+        unsafe { self.items[at] = item; }
+        self.len += 1;
+    }
+
+    // Takes the element at `index`, and moves those after it one back.
+    func remove(&mut self, index: number) -> T {
+        let taken = copy(&self[index]);
+        self.len -= 1;
+        for at in index..self.len do {
+            unsafe { self.items[at] = copy(&self.items[at + 1]); }
+        }
+        taken
+    }
+
+    // Takes the element at `index`, and puts the last one in its place: faster than
+    // `remove`, where the order doesn't matter.
+    func swap_remove(&mut self, index: number) -> T {
+        let taken = copy(&self[index]);
+        self.len -= 1;
+        unsafe { self.items[index] = copy(&self.items[self.len]); }
+        taken
+    }
+
+    // Takes every element away.
+    func clear(&mut self) { self.len = 0; }
+
+    func is_empty(&self) -> bool { self.len == 0 }
+
+    func is_full(&self) -> bool { self.len >= CAP }
+
+    // How many elements fit.
+    func capacity(&self) -> number { CAP }
+
+    // Where `item` is first, or -1.
+    func index_of(&self, item: T) -> number {
+        let mut found = -1;
+        for i in 0..self.len do {
+            if unsafe { self.items[i] } == item then { found = i; break; }
+        }
+        found
+    }
+
+    func contains(&self, item: T) -> bool { self.index_of(item) >= 0 }
+}

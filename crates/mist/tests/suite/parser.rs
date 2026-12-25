@@ -19,7 +19,7 @@ fn program(source: &str) -> String {
 /// fine: parsing checks syntax only.
 #[test]
 fn examples_in_the_specs_parse() {
-    for file in ["DOCS.md", "GRAMMAR.md"] {
+    for file in ["DOCS.md", "GRAMMAR.md", "SEMANTICS.md", "MINDUSTRY.md"] {
         let blocks = docs::blocks(file, "mist");
         assert!(!blocks.is_empty(), "{file}");
         for (line, source) in blocks {
@@ -66,11 +66,19 @@ const PRECEDENCE: &[(&str, &str)] = &[
     ("-f(x)", "(- (call f x))"),
     // Prefix operators nest.
     ("- - x", "(- (- x))"),
+    // `--` is an error only at the end (D10).
+    ("a--b", "(- a (- b))"),
     ("not not p", "(not (not p))"),
     ("&*p", "(& (* p))"),
     ("&mut x", "(&mut x)"),
     ("**p", "(* (* p))"),
     ("~x", "(~ x)"),
+    // `!` is `not` on the level of the other prefix operators (D9).
+    ("!a == b", "(== (not a) b)"),
+    ("a == !b", "(== a (not b))"),
+    ("!a and !!b", "(and (not a) (not (not b)))"),
+    ("!a != b", "(!= (not a) b)"),
+    ("not !a", "(not (not a))"),
     // Postfix operators apply left to right.
     ("a.b[i](x)", "(call (index (. a b) i) x)"),
     ("f()(1, 2,)", "(call (call f) 1 2)"),
@@ -91,6 +99,8 @@ const PRIMARY: &[(&str, &str)] = &[
     ("State::Idle", "State::Idle"),
     ("Position { x: 1, y: 2 }", "(struct Position (x 1) (y 2))"),
     ("Position { x: 1, }", "(struct Position (x 1))"),
+    ("Position { x, y: 2 }", "(struct Position (x x) (y 2))"),
+    ("Position { y: 2, x }", "(struct Position (y 2) (x x))"),
     ("Empty {}", "(struct Empty)"),
     ("{ 1 }", "(block (tail 1))"),
     ("{ f(); 1 }", "(block (expr (call f)) (tail 1))"),
@@ -101,6 +111,8 @@ const PRIMARY: &[(&str, &str)] = &[
     ("[@copper, @lead]", "(array @copper @lead)"),
     ("[0; 4]", "(array-repeat 0 4)"),
     ("[a + 1; 2][0]", "(index (array-repeat (+ a 1) 2) 0)"),
+    ("[0; W * H]", "(array-repeat 0 (* W H))"),
+    ("match x { A => 1, _ => 2 }", "(match x (A 1) (_ 2))"),
     ("[[0; 2]; 3]", "(array-repeat (array-repeat 0 2) 3)"),
     ("[P { x: 1 }]", "(array (struct P (x 1)))"),
     // Block-like expressions.
@@ -119,6 +131,16 @@ const PRIMARY: &[(&str, &str)] = &[
         "(repeat (block (expr (call f))) c)",
     ),
     ("for i in 0..n do { }", "(for i (.. 0 n) (block))"),
+    ("for i in 0..=n do { }", "(for i (..= 0 n) (block))"),
+    (
+        "for i in n - 1..0 step -k do { }",
+        "(for i (.. (- n 1) 0) (step (- k)) (block))",
+    ),
+    (
+        "for step in step step step do { }",
+        "(for step step (step step) (block))",
+    ),
+    ("for i, x in a do { }", "(for i x a (block))"),
     (
         r#"match state {
             0 => idle(),
@@ -132,6 +154,11 @@ const PRIMARY: &[(&str, &str)] = &[
         r#"(match state (0 (call idle)) (-1 (call back)) ("s" (call s)) (true (call t)) (@copper (call c)) (State::Idle (block (expr (call a)))) (_ (call stopped)))"#,
     ),
     ("match x { _ => 1, }", "(match x (_ 1))"),
+    // Alternatives, ranges and conditions (D14).
+    (
+        "match x { 1 | -2 | A => 1, 0..5 | 7..=N | ..-3 | ..=-1 | 9.. => 2, S::A | S::B if a | b => 3, _ if c => 4, _ => 5 }",
+        "(match x (1 | -2 | A 1) (0..5 | 7..=N | ..-3 | ..=-1 | 9.. 2) (S::A | S::B (if (| a b)) 3) (_ (if c) 4) (_ 5))",
+    ),
     ("match x { }", "(match x)"),
     // A match scrutinee is not a struct literal, but may hold one.
     ("match state { _ => 1 }", "(match state (_ 1))"),
@@ -152,6 +179,10 @@ fn expressions() {
 }
 
 const EXPRESSION_ERRORS: &[(&str, &str)] = &[
+    ("a && b", "Mist has no '&&': use 'and'"),
+    ("a < 1 || !b", "Mist has no '||': use 'or'"),
+    ("a and b&&c", "Mist has no '&&': use 'and'"),
+    ("a | | b", "to close the closure's parameters"),
     ("a < b < c", "cannot be chained"),
     ("a == b != c", "cannot be chained"),
     ("a..b..c", "cannot be chained"),
@@ -159,15 +190,26 @@ const EXPRESSION_ERRORS: &[(&str, &str)] = &[
     ("(a", "expected ')'"),
     ("f(a b)", "expected ')'"),
     ("[]", "at least one element"),
-    ("[0; 0]", "at least 1"),
-    ("[0; 1.5]", "whole number"),
-    ("[0; n]", "expected 'number' for the array length"),
+    ("[0; ]", "expected an expression"),
     ("[1, 2", "expected ']'"),
     ("[1 2]", "expected ']'"),
-    ("match x { a => 1 }", "'a' is not a pattern"),
     ("match x { 1 => a 2 => b }", "expected ','"),
     ("match x { - y => 1 }", "expected a number"),
     ("match x { (1) => 1 }", "expected a pattern"),
+    ("match x { 1 | => 1 }", "expected a pattern"),
+    ("match x { .. => 1 }", "'..' alone matches everything"),
+    (
+        "match x { 1..= => 1 }",
+        "expected the last number after '..='",
+    ),
+    (
+        "match x { 1..S::A => 1 }",
+        "expected '=>' after the pattern",
+    ),
+    (
+        "match x { 1 if a, _ => 1 }",
+        "expected '=>' after the arm's condition",
+    ),
 ];
 
 #[test]
@@ -210,8 +252,24 @@ const STATEMENTS: &[(&str, &str)] = &[
     ("p.x += 1;", "(+= (. p x) 1)"),
     ("a[i] -= 1;", "(-= (index a i) 1)"),
     ("x *= 2; x /= 2; x %= 2;", "(*= x 2)\n(/= x 2)\n(%= x 2)"),
+    (
+        "x **= 2; x &= 2; x |= 2; x ^= 2; x <<= 2; x >>= 2;",
+        "(**= x 2)\n(&= x 2)\n(|= x 2)\n(^= x 2)\n(<<= x 2)\n(>>= x 2)",
+    ),
+    (
+        "let v: Array<Array<number, 2>>= x;",
+        "(let v : Array<Array<number, 2>> = x)",
+    ),
     ("f();", "(expr (call f))"),
     ("repeat { } until c;", "(expr (repeat (block) c))"),
+    (
+        "a: repeat { b: while c do { break a; } } until c;",
+        "(expr (repeat a: (block (tail (while b: c (block (break a))))) c))",
+    ),
+    (
+        "a: for i in 0..1 do { continue a; }",
+        "(expr (for a: i (.. 0 1) (block (continue a))))",
+    ),
     (";;", ""),
     (
         "func f() { while c do { break; continue; } return; }",
@@ -250,16 +308,12 @@ const STATEMENTS: &[(&str, &str)] = &[
         "(func add ((a number) (b number)) number (block (tail (+ a b))))",
     ),
     (
-        "public func get() -> number { 42 }",
-        "(public func get () number (block (tail 42)))",
+        "func get() -> number { 42 }",
+        "(func get () number (block (tail 42)))",
     ),
     (
         "inline func id(x: number) -> number { x }",
         "(inline func id ((x number)) number (block (tail x)))",
-    ),
-    (
-        "public inline func both() { }",
-        "(public inline func both () () (block))",
     ),
     (
         "func inspect(value: &number) { print(*value) }",
@@ -269,12 +323,92 @@ const STATEMENTS: &[(&str, &str)] = &[
         "struct Position { x: number, y: number, }",
         "(struct Position (x number) (y number))",
     ),
-    ("public struct Empty {}", "(public struct Empty)"),
+    ("struct Empty {}", "(struct Empty)"),
     (
         "enum State { Idle, Running, Finished }",
         "(enum State Idle Running Finished)",
     ),
-    ("public enum Never {}", "(public enum Never)"),
+    ("enum Never {}", "(enum Never)"),
+    (
+        "enum State { Idle = 1, Running, Failed = -1 }",
+        "(enum State (Idle 1) Running (Failed -1))",
+    ),
+    ("const A = 1 + 2;", "(const A = (+ 1 2))"),
+    (
+        "const N: number = 4; let v: Array<bool, N>;",
+        "(const N : number = 4)\n(let v : Array<bool, N>)",
+    ),
+    // `impl` (D24).
+    (
+        "impl P { func new() -> P { P { } } inline func f(&self, n: number,) { } func g(&mut self,) { } func h(self) { } }",
+        "(impl P (func new () P (block (tail (struct P)))) (inline func f ((self &P) (n number)) () (block)) (func g ((self &mut P)) () (block)) (func h ((self P)) () (block)))",
+    ),
+    ("impl P { }", "(impl P)"),
+    (
+        "p.a[0].f(1).g(); P::new(2);",
+        "(expr (call (. (call (. (index (. p a) 0) f) 1) g)))\n(expr (call P::new 2))",
+    ),
+    // Defaults (D25).
+    (
+        "func f(a: number, b: number = 1 + 2) { }",
+        "(func f ((a number) (b number = (+ 1 2))) () (block))",
+    ),
+    // Tuples (D26).
+    (
+        "let (a, mut b, _): (number, bool, ()) = (1, true, ());",
+        "(let (a mut b _) : (number, bool, ()) = (tuple 1 true ()))",
+    ),
+    ("t.0.1 = t.10.x;", "(= (. (. t 0) 1) (. (. t 10) x))"),
+    ("f((1, 2,), (3));", "(expr (call f (tuple 1 2) 3))"),
+    // Type parameters (D27).
+    (
+        "func f<T, const N>(x: Array<T, N>) -> T { x[0] }",
+        "(func f<T, const N> ((x Array<T, N>)) T (block (tail (index x 0))))",
+    ),
+    ("struct S<T,> { x: T }", "(struct S<T> (x T))"),
+    (
+        "impl S<T, N> { func f<U>(&self, x: U) {} }",
+        "(impl S<T, N> (func f<U> ((self &S<T, N>) (x U)) () (block)))",
+    ),
+    ("f::<number, 3>(1);", "(expr (call f<number, 3> 1))"),
+    (
+        "S::<Array<number, 2>>::new();",
+        "(expr (call S<Array<number, 2>>::new))",
+    ),
+    (
+        "S::<number>::of::<bool>(1);",
+        "(expr (call S<number>::of<bool> 1))",
+    ),
+    ("S::of::<bool>(1);", "(expr (call S::of<bool> 1))"),
+    // Modules (D28).
+    (
+        "import shapes; let a: shapes::Point = shapes::Point { x: 1 };",
+        "(import shapes)\n(let a : shapes::Point = (struct shapes::Point (x 1)))",
+    ),
+    (
+        "export inline func f() {}",
+        "(export (inline func f () () (block)))",
+    ),
+    (
+        "import s; s::f::<number>(s::S::<bool>::new(), s::E::A, s::N);",
+        "(import s)\n(expr (call s::f<number> (call s::S<bool>::new) s::E::A s::N))",
+    ),
+    // Closures (D29).
+    ("go(|| x);", "(expr (call go (closure () x)))"),
+    (
+        "go(|x, y: number| x | y, 1);",
+        "(expr (call go (closure ((x _) (y number)) (| x y)) 1))",
+    ),
+    (
+        "go(|x| -> number { return x; });",
+        "(expr (call go (closure ((x _)) -> number (block (return x)))))",
+    ),
+    (
+        "func f(g: func(number, &T) -> bool, h: func()) {}",
+        "(func f ((g func(number, &T) -> bool) (h func())) () (block))",
+    ),
+    // `self` is a name everywhere else.
+    ("let self = 1;", "(let self = 1)"),
 ];
 
 #[test]
@@ -303,14 +437,125 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("}", "expected an expression"),
     (
         "inline public func f() { }",
-        "expected 'func' after 'inline'",
+        "Mist has no 'public': write 'export'",
     ),
-    ("public let x = 1;", "expected 'func', 'struct' or 'enum'"),
+    ("public let x = 1;", "Mist has no 'public': write 'export'"),
+    ("public func f() { }", "Mist has no 'public'"),
+    ("export public func f() { }", "Mist has no 'public'"),
+    ("impl P { public func f() { } }", "Mist has no 'public'"),
+    ("func f() { public func g() { } }", "Mist has no 'public'"),
+    // The words of other languages.
+    ("fn f() { }", "declared with 'func', not 'fn'"),
+    ("export fn f() { }", "declared with 'func', not 'fn'"),
+    (
+        "inline function f() { }",
+        "declared with 'func', not 'function'",
+    ),
+    ("impl P { def f() { } }", "declared with 'func', not 'def'"),
+    ("func f() { fn g() { } }", "declared with 'func', not 'fn'"),
+    ("i++;", "Mist has no '++': use '+= 1'"),
+    ("i--;", "Mist has no '--': use '-= 1'"),
+    ("func f() { i-- }", "Mist has no '--': use '-= 1'"),
+    // Declarations inside of others.
+    (
+        "func f() { func g() { } }",
+        "'func' starts a declaration, which goes outside of functions and blocks",
+    ),
+    ("func f() { struct S { } }", "'struct' starts a declaration"),
+    ("if c then { import a; }", "'import' starts a declaration"),
+    (
+        "export job: number;",
+        "declared with 'expose', as in 'expose job: number;'",
+    ),
+    (
+        "export link a = message1;",
+        "expected 'func', 'struct', 'enum' or 'const' after 'export', found 'link'",
+    ),
+    (
+        "export impl S { }",
+        "the functions of an exported type are exported with it",
+    ),
+    (
+        "import shapes::area;",
+        "expected ';' after the import, found '::'",
+    ),
+    ("let import = 1;", "found 'import'"),
+    (
+        "a: f();",
+        "expected 'while', 'repeat' or 'for' after a label",
+    ),
+    ("for i, in a do { }", "for the element"),
+    ("const A;", "expected '=' after the constant's name"),
+    ("const A = 1", "expected ';' after the constant"),
+    ("func f() { const A = 1; }", "outside of functions"),
     ("inline struct S { }", "expected 'func' after 'inline'"),
     ("func f(x) { }", "expected ':'"),
     ("func f() -> { }", "expected an identifier for a type"),
     ("struct S { x }", "expected ':'"),
+    // `impl` (D24).
+    ("func f(a: number =) { }", "expected an expression"),
+    ("let (a, b);", "expected '=' after the names"),
+    ("let t = (1,);", "a tuple has at least two parts"),
+    ("let t: (number) = 1;", "a tuple has at least two parts"),
+    ("t.01;", "expected the number of a part"),
+    ("t.0x1;", "expected the number of a part"),
+    ("t.1e3;", "expected the number of a part"),
+    ("func f<>() {}", "expected a type parameter, found '>'"),
+    (
+        "func f<1>() {}",
+        "expected an identifier for a type parameter",
+    ),
+    ("enum E<T> { A }", "an enum has no type parameters"),
+    (
+        "struct S<const N> {} impl S<const N> {}",
+        "'const' is written where the type is declared",
+    ),
+    (
+        "let f: func() = g;",
+        "a function type can only be the type of a parameter",
+    ),
+    (
+        "func f(g: func() = h) {}",
+        "a parameter that is a function has no default",
+    ),
+    ("go(|x);", "to close the closure's parameters"),
+    ("go(|x| -> number x);", "expected '{' to open a block"),
+    ("impl { }", "expected an identifier for the type"),
+    ("impl P;", "expected '{' to open the 'impl' block"),
+    (
+        "impl P { x: number }",
+        "expected 'func' or '}' in an 'impl' block",
+    ),
+    ("impl P { func f()", "expected '{'"),
+    (
+        "impl P { func f(&self) { }",
+        "expected 'func' or '}' in an 'impl' block",
+    ),
+    ("public impl P { }", "Mist has no 'public'"),
+    ("func f() { impl P { } }", "'impl' starts a declaration"),
+    (
+        "func f(self) { }",
+        "'self' is the first parameter of a function in an 'impl' block",
+    ),
+    ("func f(self: number) { }", "'self' is the first parameter"),
+    (
+        "impl P { func f(self: P) { } }",
+        "'self' is the first parameter",
+    ),
+    (
+        "impl P { func f(a: number, &self) { } }",
+        "'self' is the first parameter",
+    ),
+    (
+        "impl P { func f(&self, &mut self) { } }",
+        "'self' is the first parameter",
+    ),
+    ("impl P { func f(&self a: number) { } }", "expected ')'"),
     ("enum E { A: number }", "expected '}'"),
+    (
+        "enum E { A = N }",
+        "expected the variant's number, found 'N'",
+    ),
     ("type S { x: number }", "expected ';'"),
     ("let v: Array<number, 1.5>;", "whole numbers"),
     ("let v: Array<number;", "expected '>'"),
@@ -405,6 +650,7 @@ const NESTINGS: &[(&str, Nesting)] = &[
         "*".repeat((k - 1) % 2) + &"**".repeat((k - 1) / 2) + "z;"
     }),
     ("not", |k| "not ".repeat(k - 1) + "z;"),
+    ("!", |k| "!".repeat(k - 1) + "z;"),
     ("not after and", |k| {
         format!("a and {}z;", "not ".repeat(k - 1))
     }),

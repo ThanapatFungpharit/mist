@@ -72,7 +72,8 @@ pub fn indices_in_bounds(f: &Function, indices: &[Operand], dims: &[u64]) -> boo
 }
 
 /// Whether `i` can stop the program: an `elem` or a `copy_array` with an index
-/// that isn't known to be in range (IR.md §4.2, §4.3), or a `check`.
+/// that isn't known to be in range (IR.md §4.2, §4.3), a `check`, or
+/// `stop`.
 pub fn may_stop(f: &Function, arrays: &Arrays, i: &Instr) -> bool {
     match i {
         Instr::Elem {
@@ -93,6 +94,7 @@ pub fn may_stop(f: &Function, arrays: &Arrays, i: &Instr) -> bool {
                     && indices_in_bounds(f, src_indices, &arrays[*src].dims))
         }
         Instr::Check { .. } => true,
+        Instr::Mindustry { name, .. } => *name == "stop",
         _ => false,
     }
 }
