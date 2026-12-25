@@ -92,6 +92,11 @@ const LINES: &[(&str, &str)] = &[
     (r#"sensor r "abc" @size"#, "3"),
     ("sensor r 5 @dead", "1"),
     ("sensor r null @dead", "1"),
+    ("sensor r core1 null", "null"),
+    ("sensor r @copper @name", "copper"),
+    ("sensor r @copper @size", "null"),
+    ("sensor r @router @copper", "1"),
+    ("sensor r @mono @copper", "null"),
     ("sensor r null @team", "null"),
     ("sensor r core1 @team", "1"),
     ("sensor r core1 @name", "null"),
@@ -270,10 +275,6 @@ fn a_fault_says_which_line_and_why() {
         (
             "print 1\nfly up",
             "line 1, 'fly up': the emulator doesn't model this instruction",
-        ),
-        (
-            "sensor x @copper @color",
-            "line 0, 'sensor x @copper @color': @color of content isn't modelled",
         ),
         (
             "write \"a\" cell1 0",

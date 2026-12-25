@@ -6,10 +6,20 @@ use super::places::Place;
 use super::units::UnitCall;
 use super::{Checker, a};
 use crate::semantics::analysis::{COPY, NUMBER, Resolved};
-use crate::semantics::catalog::{CONSTANTS, Operation, function, method, property, renamed};
+use crate::semantics::catalog::{
+    CONTENT_TYPES, Operation, content_properties, function, method, property, renamed,
+};
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
+
+/// `x`, `x or y`, `x, y or z`.
+fn either(names: &[String]) -> String {
+    match names {
+        [start @ .., last] if !start.is_empty() => format!("{} or {last}", start.join(", ")),
+        names => names.concat(),
+    }
+}
 
 const NOT_A_FUNCTION: &str = "only named functions can be called";
 
@@ -213,7 +223,7 @@ impl<'a> Checker<'a> {
         }
         for (arg, (_, expected)) in args.iter().zip(&op.params) {
             // Radar filters and the like are MLOG keywords: constants.
-            if let Type::Enum(name) = expected
+            if let [Type::Enum(name)] = &expected[..]
                 && !matches!(&arg.kind, ExprKind::Variant { enumeration, .. } if enumeration == name)
             {
                 self.error(
@@ -225,20 +235,47 @@ impl<'a> Checker<'a> {
                 continue;
             }
             let t = self.value(arg);
-            self.expect("W2", &t, expected, arg.span);
+            if let [expected] = &expected[..] {
+                self.expect("W2", &t, expected, arg.span);
+            } else if !(t.is_lenient()
+                || expected.contains(&t)
+                || t == Type::Null && expected.iter().any(Type::is_nullable))
+            {
+                let types: Vec<String> = expected.iter().map(a).collect();
+                let message = format!("expected {}, found {}", either(&types), a(&t));
+                self.error("W2", message, arg.span);
+            }
         }
         self.check_all(args.get(op.params.len()..).unwrap_or_default());
         op.returns.clone()
     }
 
-    /// `sensor` takes a constant, which sets the type (MINDUSTRY.md W3).
+    /// `sensor` takes a property, which sets the type, or content, whose amount it
+    /// gives (MINDUSTRY.md W3). Content has fewer properties (W9).
     fn sensed(&mut self, args: &'a [Expr], receiver: Option<&Type>) -> Type {
         let [arg] = args else {
             return Type::Error;
         };
+        let of = receiver.filter(|t| t.is_content());
         if let ExprKind::Constant(name) = &arg.kind {
             // A building's block, or a unit's type.
             let sensed = match (&**name, receiver) {
+                (name, Some(t)) if of.is_some() => {
+                    let is_property = property(name).is_some() || name == "type";
+                    if is_property && !content_properties(t).contains(&name) {
+                        let message = format!("{} has no property '@{name}'", a(t));
+                        self.error("W9", message, arg.span);
+                        self.record(arg.id, Type::Property);
+                        return Type::Error;
+                    }
+                    property(name).cloned()
+                }
+                ("id", _) => {
+                    let message = "only content, such as @copper, has '@id'";
+                    self.error("W9", message, arg.span);
+                    self.record(arg.id, Type::Property);
+                    return Type::Error;
+                }
                 ("type", Some(Type::UnitRef)) => Some(Type::UnitType),
                 ("type", _) => Some(Type::Block),
                 _ => property(name).cloned(),
@@ -247,17 +284,25 @@ impl<'a> Checker<'a> {
                 self.record(arg.id, Type::Property);
                 return t;
             }
-            if let Some(Type::Item | Type::Liquid) = CONSTANTS.get(&**name) {
-                self.expr(arg);
-                return Type::Number;
-            }
         }
-        self.error(
-            "W3",
-            "'sensor' takes an item, a liquid or a property constant, such as @copper or @health",
-            arg.span,
-        );
-        self.expr(arg);
+        let t = self.value(arg);
+        // What building a block takes is an amount of items (W9).
+        let is_amount = match of {
+            None => CONTENT_TYPES.contains(&t),
+            Some(of) => (of, &t) == (&Type::Block, &Type::Item),
+        };
+        if is_amount {
+            return Type::Number;
+        }
+        if !t.is_lenient() {
+            let what = match of {
+                None => "a property, such as @health, or content, such as @copper",
+                Some(Type::Block) => "a property, such as @size, or an item",
+                Some(_) => "a property, such as @id",
+            };
+            let message = format!("'sensor' takes {what}, not {}", a(&t));
+            self.error("W3", message, arg.span);
+        }
         Type::Error
     }
 

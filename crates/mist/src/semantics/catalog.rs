@@ -14,17 +14,28 @@ fn enumeration(name: &str) -> Type {
     Type::Enum(name.into())
 }
 
-/// Predeclared structs: `Spot` is what `locate_building`, `locate_ore` and
-/// `locate_damaged` find (MINDUSTRY.md §2.2).
-pub const BUILTIN_STRUCTS: [(&str, &[(&str, Type)]); 1] = [(
-    "Spot",
-    &[
-        ("found", Type::Bool),
-        ("x", Type::Number),
-        ("y", Type::Number),
-        ("building", Type::Building),
-    ],
-)];
+/// Predeclared structs: `Spot` is what `locate_building` and the like find
+/// (MINDUSTRY.md §2.2), and `Rgba` what a colour is made of (§2.3).
+pub const BUILTIN_STRUCTS: [(&str, &[(&str, Type)]); 2] = [
+    (
+        "Spot",
+        &[
+            ("found", Type::Bool),
+            ("x", Type::Number),
+            ("y", Type::Number),
+            ("building", Type::Building),
+        ],
+    ),
+    (
+        "Rgba",
+        &[
+            ("r", Type::Number),
+            ("g", Type::Number),
+            ("b", Type::Number),
+            ("a", Type::Number),
+        ],
+    ),
+];
 
 /// Which unit a radar picks, as MLOG's sort and order. The game sorts by the
 /// *negated* distance, so order 1 is the nearest unit but the highest health
@@ -65,6 +76,20 @@ pub static BUILTIN_ENUMS: LazyLock<Vec<(&'static str, Vec<&'static str>)>> = Laz
                 "Reactor",
             ],
         ),
+        (
+            "TextAlign",
+            vec![
+                "Center",
+                "Top",
+                "Bottom",
+                "Left",
+                "Right",
+                "TopLeft",
+                "TopRight",
+                "BottomLeft",
+                "BottomRight",
+            ],
+        ),
     ]
 });
 
@@ -77,7 +102,7 @@ pub fn is_builtin_struct(name: &str) -> bool {
 }
 
 /// What `sensor` gives for each property (MINDUSTRY.md W3).
-pub const PROPERTIES: [(&str, Type); 39] = {
+pub const PROPERTIES: [(&str, Type); 64] = {
     use Type::{Bool as B, Number as N};
     [
         ("totalItems", N),
@@ -110,17 +135,76 @@ pub const PROPERTIES: [(&str, Type); 39] = {
         ("flag", N),
         ("speed", N),
         ("payloadCount", N),
+        ("totalPayload", N),
+        ("payloadCapacity", N),
+        ("shield", N),
+        ("armor", N),
+        ("velocityX", N),
+        ("velocityY", N),
+        ("buildX", N),
+        ("buildY", N),
+        ("memoryCapacity", N),
+        ("displayWidth", N),
+        ("displayHeight", N),
+        ("bufferSize", N),
+        ("operations", N),
+        ("maxUnits", N),
+        ("color", N),
+        ("id", N),
+        ("selectedRotation", N),
+        ("pingX", N),
+        ("pingY", N),
         ("dead", B),
         ("shooting", B),
         ("boosting", B),
         ("mining", B),
         ("enabled", B),
         ("controlled", B),
+        ("flying", B),
+        ("solid", B),
         ("firstItem", Type::Item),
         ("team", Type::Team),
         ("name", Type::Str),
+        ("controller", Type::Building),
+        ("building", Type::Building),
+        ("breaking", Type::Building),
+        ("selectedBlock", Type::Block),
     ]
 };
+
+/// The properties that a type of content has (MINDUSTRY.md W9).
+pub fn content_properties(t: &Type) -> &'static [&'static str] {
+    match t {
+        Type::Item | Type::Liquid | Type::Team => &["id", "name", "color"],
+        Type::UnitType => &[
+            "id",
+            "name",
+            "size",
+            "health",
+            "maxHealth",
+            "armor",
+            "itemCapacity",
+            "payloadCapacity",
+            "range",
+            "speed",
+            "flying",
+        ],
+        Type::Block => &[
+            "id",
+            "name",
+            "color",
+            "size",
+            "health",
+            "maxHealth",
+            "armor",
+            "itemCapacity",
+            "liquidCapacity",
+            "powerCapacity",
+            "solid",
+        ],
+        _ => &[],
+    }
+}
 
 pub fn property(name: &str) -> Option<&'static Type> {
     static BY_NAME: LazyLock<IndexMap<&str, Type>> =
@@ -151,17 +235,22 @@ pub static CONSTANTS: LazyLock<IndexMap<&'static str, Type>> = LazyLock::new(|| 
 });
 
 /// Math functions and how many numbers each takes: MLOG's `op` of the same
-/// name, but for `hypot` (`len`) and `div_floor` (`idiv`); angles in degrees
-/// (SEMANTICS.md S18).
-pub const MATH_FUNCTIONS: [(&str, usize); 17] = [
+/// name in most cases; angles in degrees (SEMANTICS.md S18).
+pub const MATH_FUNCTIONS: [(&str, usize); 23] = [
     ("min", 2),
     ("max", 2),
     ("angle", 2),
     ("hypot", 2),
     ("div_floor", 2),
+    ("mod_floor", 2),
+    ("angle_diff", 2),
+    ("log_base", 2),
+    ("noise", 2),
     ("abs", 1),
     ("floor", 1),
     ("ceil", 1),
+    ("round", 1),
+    ("sign", 1),
     ("sqrt", 1),
     ("sin", 1),
     ("cos", 1),
@@ -179,6 +268,9 @@ pub fn math_operation(name: &str) -> Option<OpKind> {
     Some(match *name {
         "hypot" => OpKind::Len,
         "div_floor" => OpKind::IDiv,
+        "mod_floor" => OpKind::EMod,
+        "angle_diff" => OpKind::AngleDiff,
+        "log_base" => OpKind::LogN,
         _ => OpKind::parse(name).expect("an operation of MLOG"),
     })
 }
@@ -204,16 +296,28 @@ pub const TEAM_OF: &str = "team";
 pub const EXPOSED_READ: &str = "expose.read";
 pub const EXPOSED_WRITE: &str = "expose.write";
 
+/// Makes a color of its channels: a number, known where they are.
+pub const PACK_COLOR: &str = "pack_color";
+
+/// What an operation has to do with the world (MINDUSTRY.md §5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Touches {
+    /// Its result depends on its operands only.
+    Nothing,
+    Reads,
+    Writes,
+}
+
 /// An operation of the game.
 #[derive(Debug)]
 pub struct Operation {
     /// The IR name: `Building.sensor`, `Unit.move`, `ubind`.
     pub name: &'static str,
     pub receiver: Option<Type>,
-    pub params: Vec<(&'static str, Type)>,
+    /// Each parameter's name, and the types that it takes.
+    pub params: Vec<(&'static str, Vec<Type>)>,
     pub returns: Type,
-    /// Whether it changes the world (MINDUSTRY.md §5); otherwise it reads.
-    pub writes: bool,
+    pub touches: Touches,
     /// Destinations beyond the result, which nothing reads.
     pub temps: usize,
     /// Whether the result is set before the operands are read, since with no
@@ -231,13 +335,21 @@ impl Operation {
     /// Whether it is a unit method that binds its receiver first
     /// (MINDUSTRY.md W5).
     pub fn binds(&self) -> bool {
-        self.receiver == Some(Type::UnitRef) && self.name != "Unit.sensor"
+        self.receiver == Some(Type::UnitRef) && self.touches == Touches::Writes
+    }
+
+    fn returning(self, returns: Type) -> Operation {
+        Operation { returns, ..self }
     }
 }
 
-/// A parameter's type, by the letter the table below gives it.
-fn param_type(letter: &str) -> Type {
-    match letter {
+/// Content that a building holds, makes or is.
+pub const CONTENT_TYPES: [Type; 4] = [Type::Item, Type::Liquid, Type::UnitType, Type::Block];
+
+/// The types a parameter takes, by the letter the table below gives it.
+fn param_types(letter: &str) -> Vec<Type> {
+    let content = || CONTENT_TYPES.into_iter();
+    vec![match letter {
         "n" => Type::Number,
         "b" => Type::Bool,
         "s" => Type::Str,
@@ -249,16 +361,21 @@ fn param_type(letter: &str) -> Type {
         "F" => enumeration("UnitFilter"),
         "P" => enumeration("Pick"),
         "G" => enumeration("BlockGroup"),
+        "A" => enumeration("TextAlign"),
+        "c" => return content().collect(),
+        "cB" => return content().chain([Type::Building]).collect(),
+        "nc" => return [Type::Number].into_iter().chain(content()).collect(),
         _ => unreachable!("a letter of the table"),
-    }
+    }]
 }
 
 /// Every operation, in the order completion lists them.
 pub static OPERATIONS: LazyLock<Vec<Operation>> = LazyLock::new(|| {
-    let op = |name: &'static str, params: &'static str, returns: Type, writes: bool| Operation {
+    let op = |name: &'static str, params: &'static str, returns: Type, touches| Operation {
         name,
         receiver: match name.split_once('.') {
             Some(("Building", _)) => Some(Type::Building),
+            Some(("Content", _)) => Some(Type::Item),
             Some(_) => Some(Type::UnitRef),
             None => None,
         },
@@ -266,17 +383,18 @@ pub static OPERATIONS: LazyLock<Vec<Operation>> = LazyLock::new(|| {
             .split_whitespace()
             .map(|p| {
                 let (name, letter) = p.split_once(':').expect("name:letter");
-                (name, param_type(letter))
+                (name, param_types(letter))
             })
             .collect(),
         returns,
-        writes,
+        touches,
         temps: 0,
         starts: false,
     };
-    let reads = |name, params, returns| op(name, params, returns, false);
-    let gives = |name, params, returns| op(name, params, returns, true);
-    let does = |name, params| op(name, params, Type::Unit, true);
+    let pure = |name, params, returns| op(name, params, returns, Touches::Nothing);
+    let reads = |name, params, returns| op(name, params, returns, Touches::Reads);
+    let gives = |name, params, returns| op(name, params, returns, Touches::Writes);
+    let does = |name, params| op(name, params, Type::Unit, Touches::Writes);
     let spot = || Type::Struct("Spot".into());
     let filters = "filter1:F filter2:F filter3:F pick:P";
     vec![
@@ -287,7 +405,16 @@ pub static OPERATIONS: LazyLock<Vec<Operation>> = LazyLock::new(|| {
         does("Building.set_enabled", "on:b"),
         does("Building.aim", "x:n y:n fire:b"),
         does("Building.aim_unit", "unit:u fire:b"),
-        does("Building.configure", "item:i"),
+        does("Building.configure", "value:cB"),
+        does("Building.set_color", "color:n"),
+        reads("Building.config_item", "", Type::Item),
+        reads("Building.config_liquid", "", Type::Liquid),
+        reads("Building.config_unit", "", Type::UnitType),
+        reads("Building.config_block", "", Type::Block),
+        reads("Building.ammo_item", "", Type::Item),
+        reads("Building.ammo_liquid", "", Type::Liquid),
+        reads("Building.payload_unit", "", Type::UnitType),
+        reads("Building.payload_block", "", Type::Block),
         reads("Building.read", "i:n", Type::Number),
         does("Building.write", "i:n v:n"),
         reads("Building.read_var", "name:s", Type::Number),
@@ -298,6 +425,7 @@ pub static OPERATIONS: LazyLock<Vec<Operation>> = LazyLock::new(|| {
         does("Unit.move", "x:n y:n"),
         does("Unit.approach", "x:n y:n radius:n"),
         does("Unit.pathfind", "x:n y:n"),
+        does("Unit.auto_pathfind", ""),
         does("Unit.stop", ""),
         does("Unit.idle", ""),
         does("Unit.boost", "on:b"),
@@ -305,8 +433,10 @@ pub static OPERATIONS: LazyLock<Vec<Operation>> = LazyLock::new(|| {
         does("Unit.aim_unit", "unit:u fire:b"),
         does("Unit.drop_item", "to:B amount:n"),
         does("Unit.take_item", "source:B item:i amount:n"),
+        does("Unit.clear_item", ""),
         gives("Unit.locate_ore", "ore:i", spot()),
         gives("Unit.locate_damaged", "", spot()),
+        gives("Unit.locate_spawn", "", spot()),
         // With no unit bound, `getBlock` leaves its results unchanged, and
         // the unit may have died since its `ubind`: they start at null.
         Operation {
@@ -319,7 +449,17 @@ pub static OPERATIONS: LazyLock<Vec<Operation>> = LazyLock::new(|| {
             starts: true,
             ..gives("Unit.get_building", "x:n y:n", Type::Building)
         },
+        Operation {
+            temps: 2,
+            starts: true,
+            ..gives("Unit.get_floor", "x:n y:n", Type::Block)
+        },
         does("Unit.build", "x:n y:n block:k rotation:n"),
+        does("Unit.build_with", "x:n y:n block:k rotation:n config:cB"),
+        does("Unit.deconstruct", "x:n y:n"),
+        reads("Unit.payload_unit", "", Type::UnitType),
+        reads("Unit.payload_block", "", Type::Block),
+        does("Unit.enter_payload", ""),
         does("Unit.drop_payload", ""),
         does("Unit.take_unit", ""),
         does("Unit.take_building", ""),
@@ -336,18 +476,37 @@ pub static OPERATIONS: LazyLock<Vec<Operation>> = LazyLock::new(|| {
         // `ulocate` gives the position at any distance, but another team's
         // building only near by: `building` is null otherwise.
         gives("Unit.locate_building", "group:G enemy:b", spot()),
+        // Content (§2.5). It never changes.
+        pure("Content.sensor", "p:n", Type::Number),
         // Functions (§2.3).
         gives("ubind", "type:t", Type::UnitRef),
         reads("get_link", "i:n", Type::Building),
         does("wait", "seconds:n"),
+        does("stop", "").returning(Type::Never),
+        does("print_char", "char:nc"),
+        pure("lookup_item", "id:n", Type::Item),
+        pure("lookup_liquid", "id:n", Type::Liquid),
+        pure("lookup_unit", "id:n", Type::UnitType),
+        pure("lookup_block", "id:n", Type::Block),
+        pure("lookup_team", "id:n", Type::Team),
+        pure(PACK_COLOR, "r:n g:n b:n a:n", Type::Number),
+        pure("unpack_color", "color:n", Type::Struct("Rgba".into())),
         does("draw_clear", "r:n g:n b:n"),
         does("draw_color", "r:n g:n b:n a:n"),
+        does("draw_color_packed", "color:n"),
         does("draw_stroke", "width:n"),
         does("draw_line", "x:n y:n x2:n y2:n"),
         does("draw_rect", "x:n y:n w:n h:n"),
         does("draw_rect_outline", "x:n y:n w:n h:n"),
         does("draw_poly", "x:n y:n sides:n radius:n angle:n"),
+        does("draw_poly_outline", "x:n y:n sides:n radius:n angle:n"),
         does("draw_triangle", "x:n y:n x2:n y2:n x3:n y3:n"),
+        does("draw_image", "x:n y:n image:cB size:n angle:n"),
+        does("draw_print", "x:n y:n align:A"),
+        does("draw_translate", "x:n y:n"),
+        does("draw_scale", "x:n y:n"),
+        does("draw_rotate", "angle:n"),
+        does("draw_reset", ""),
     ]
 });
 
@@ -358,11 +517,20 @@ pub fn operation(name: &str) -> Option<&'static Operation> {
     BY_NAME.get(name).copied()
 }
 
+/// The methods of a receiver's type.
+pub fn methods(receiver: &Type) -> impl Iterator<Item = &'static Operation> {
+    // Those of any content are listed as an item's.
+    let listed = if receiver.is_content() {
+        Type::Item
+    } else {
+        receiver.clone()
+    };
+    (OPERATIONS.iter()).filter(move |op| op.receiver.as_ref() == Some(&listed))
+}
+
 /// The method `name` of a receiver's type.
 pub fn method(receiver: &Type, name: &str) -> Option<&'static Operation> {
-    OPERATIONS
-        .iter()
-        .find(|op| op.receiver.as_ref() == Some(receiver) && op.method() == name)
+    methods(receiver).find(|op| op.method() == name)
 }
 
 /// Operations called as functions. `ubind` is a block (MINDUSTRY.md W5).
@@ -423,7 +591,7 @@ mod tests {
         assert!(method(&Type::Building, "move").is_none());
         assert_eq!(
             function("wait").unwrap().params,
-            [("seconds", Type::Number)]
+            [("seconds", vec![Type::Number])]
         );
         assert!(function("ubind").is_none() && operation("ubind").is_some());
         assert!(operation("Unit.move").unwrap().binds());

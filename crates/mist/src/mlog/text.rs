@@ -63,14 +63,15 @@ pub fn operands<T: AsRef<str> + Copy>(tokens: &[T]) -> impl Iterator<Item = T> +
         .map(|k| tokens[k])
 }
 
-/// How many operands a kind of `draw` reads: the game ignores the rest, which
-/// only name variables (CODEGEN.md G16).
+/// How many operands a kind of `draw` has, up to the last that it reads: the game
+/// ignores the rest, which only name variables (CODEGEN.md G16). `rotate` reads
+/// its third only.
 pub fn draw_operands(kind: &str) -> Option<usize> {
     Some(match kind {
         "reset" => 0,
-        "col" | "stroke" | "rotate" => 1,
+        "col" | "stroke" => 1,
         "translate" | "scale" => 2,
-        "clear" | "print" => 3,
+        "clear" | "print" | "rotate" => 3,
         "color" | "line" | "rect" | "lineRect" => 4,
         "poly" | "linePoly" | "image" => 5,
         "triangle" => 6,

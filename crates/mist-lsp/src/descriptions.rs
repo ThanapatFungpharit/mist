@@ -61,6 +61,14 @@ pub const TYPES: Table = &[
          `locate_damaged` give it. Test `found` before using it.",
     ),
     (
+        "Rgba",
+        "What a color is made of, each part from 0 to 1, as `unpack_color` gives it.",
+    ),
+    (
+        "TextAlign",
+        "Where a text is relative to the position it is drawn at.",
+    ),
+    (
         "UnitFilter",
         "Which units a radar looks for. A unit must pass all three filters.",
     ),
@@ -88,6 +96,10 @@ pub const MEMBERS: Table = &[
         "The building there. It is `null` for another team's building that is far from \
          the unit, and for ore with nothing built on it.",
     ),
+    ("Rgba.r", "How red it is, from 0 to 1."),
+    ("Rgba.g", "How green it is, from 0 to 1."),
+    ("Rgba.b", "How blue it is, from 0 to 1."),
+    ("Rgba.a", "How opaque it is, from 0 to 1."),
     ("UnitFilter.Any", "Any unit: a filter that isn't needed."),
     ("UnitFilter.Enemy", "Units of an enemy team."),
     ("UnitFilter.Ally", "Units of the same team."),
@@ -123,6 +135,39 @@ pub const MEMBERS: Table = &[
     ("BlockGroup.Repair", "Repair points."),
     ("BlockGroup.Battery", "Batteries."),
     ("BlockGroup.Reactor", "Thorium and impact reactors."),
+    ("TextAlign.Center", "The text's middle is at the position."),
+    (
+        "TextAlign.Top",
+        "The middle of the text's top edge is at the position.",
+    ),
+    (
+        "TextAlign.Bottom",
+        "The middle of the text's bottom edge is at the position.",
+    ),
+    (
+        "TextAlign.Left",
+        "The middle of the text's left edge is at the position.",
+    ),
+    (
+        "TextAlign.Right",
+        "The middle of the text's right edge is at the position.",
+    ),
+    (
+        "TextAlign.TopLeft",
+        "The text's top left corner is at the position.",
+    ),
+    (
+        "TextAlign.TopRight",
+        "The text's top right corner is at the position.",
+    ),
+    (
+        "TextAlign.BottomLeft",
+        "The text's bottom left corner is at the position.",
+    ),
+    (
+        "TextAlign.BottomRight",
+        "The text's bottom right corner is at the position.",
+    ),
 ];
 
 /// Functions by name, and methods as `Building.sensor`.
@@ -161,9 +206,24 @@ pub const FUNCTIONS: Table = &[
         "div_floor",
         "`a / b` rounded down, so `div_floor(-7, 2)` is -4.",
     ),
+    (
+        "mod_floor",
+        "What is left of `div_floor(a, b)`: it has the sign of `b`, so `mod_floor(-1, 4)` is 3, where `-1 % 4` is -1.",
+    ),
+    (
+        "angle_diff",
+        "The angle between two directions, in degrees from 0 to 180.",
+    ),
+    ("log_base", "The logarithm of `a` to the base `b`."),
+    (
+        "noise",
+        "Simplex noise at the point (`a`, `b`), from -1 to 1: near points give near values.",
+    ),
     ("abs", "The number without its sign."),
     ("floor", "The number rounded down."),
     ("ceil", "The number rounded up."),
+    ("round", "The nearest whole number; halves are rounded up."),
+    ("sign", "1 for a number above 0, -1 for one below, 0 for 0."),
     ("sqrt", "The square root, or `null` for a negative number."),
     ("sin", "The sine of an angle in degrees."),
     ("cos", "The cosine of an angle in degrees."),
@@ -179,6 +239,39 @@ pub const FUNCTIONS: Table = &[
          last. `@links` is how many there are.",
     ),
     ("wait", "Pauses the program for a number of seconds."),
+    ("stop", "Stops the program for good: it doesn't start over."),
+    (
+        "print_char",
+        "Adds the character with a code to the text buffer, or the icon of an item, a liquid, a unit or a block.",
+    ),
+    (
+        "lookup_item",
+        "The item with an index, from 0 to `@itemCount - 1`, or `null` outside it. `sensor(@id)` gives an item's index.",
+    ),
+    (
+        "lookup_liquid",
+        "The liquid with an index, from 0 to `@liquidCount - 1`, or `null` outside it.",
+    ),
+    (
+        "lookup_unit",
+        "The kind of unit with an index, from 0 to `@unitCount - 1`, or `null` outside it.",
+    ),
+    (
+        "lookup_block",
+        "The kind of block with an index, from 0 to `@blockCount - 1`, or `null` outside it.",
+    ),
+    (
+        "lookup_team",
+        "The team with an index, from 0 to 255, or `null` outside it.",
+    ),
+    (
+        "pack_color",
+        "A color as one number, from its parts, each from 0 to 1. Colors can't be compared with `==`.",
+    ),
+    (
+        "unpack_color",
+        "The parts of a color that is one number, each from 0 to 1.",
+    ),
     (
         "draw_clear",
         "Fills the display with a color, each part from 0 to 255.",
@@ -186,6 +279,10 @@ pub const FUNCTIONS: Table = &[
     (
         "draw_color",
         "Sets the color of what is drawn next, each part from 0 to 255.",
+    ),
+    (
+        "draw_color_packed",
+        "Sets the color of what is drawn next, from a number such as `pack_color` gives.",
     ),
     ("draw_stroke", "Sets the width of the lines drawn next."),
     ("draw_line", "Draws a line from (`x`, `y`) to (`x2`, `y2`)."),
@@ -195,7 +292,39 @@ pub const FUNCTIONS: Table = &[
         "draw_poly",
         "Draws a filled regular polygon around (`x`, `y`), turned by `angle` degrees.",
     ),
+    (
+        "draw_poly_outline",
+        "Draws the outline of a regular polygon around (`x`, `y`), turned by `angle` degrees.",
+    ),
     ("draw_triangle", "Draws a filled triangle."),
+    (
+        "draw_image",
+        "Draws the icon of content, or what another display shows, around (`x`, `y`), turned by `angle` degrees.",
+    ),
+    (
+        "draw_print",
+        "Draws the text buffer at (`x`, `y`) and empties it.",
+    ),
+    (
+        "draw_translate",
+        "Moves the origin of what is drawn next, on top of earlier moves.",
+    ),
+    (
+        "draw_scale",
+        "Scales what is drawn next, on top of earlier scales.",
+    ),
+    (
+        "draw_rotate",
+        "Turns what is drawn next around the origin by `angle` degrees, on top of earlier turns.",
+    ),
+    (
+        "draw_reset",
+        "Undoes every `draw_translate`, `draw_scale` and `draw_rotate`.",
+    ),
+    (
+        "Content.sensor",
+        "Reads a property that every such thing has, such as `@health` of a kind of unit, or how much of an item it takes to build a block. The type of the result depends on which.",
+    ),
     ("Building.sensor", SENSOR),
     (
         "Building.print_flush",
@@ -211,6 +340,42 @@ pub const FUNCTIONS: Table = &[
     (
         "Building.configure",
         "Sets the building's item, such as a sorter's.",
+    ),
+    (
+        "Building.set_color",
+        "Sets an illuminator's color, from a number such as `pack_color` gives.",
+    ),
+    (
+        "Building.config_item",
+        "The item the building is set to, such as a sorter's, or `null`. Test it if it may be set to something else.",
+    ),
+    (
+        "Building.config_liquid",
+        "The liquid the building is set to, or `null`.",
+    ),
+    (
+        "Building.config_unit",
+        "The kind of unit the building is set to make, or `null`.",
+    ),
+    (
+        "Building.config_block",
+        "The kind of block the building is set to make, or `null`.",
+    ),
+    (
+        "Building.ammo_item",
+        "The item an item turret fires next, or `null`.",
+    ),
+    (
+        "Building.ammo_liquid",
+        "The liquid a liquid turret fires, or `null`.",
+    ),
+    (
+        "Building.payload_unit",
+        "The kind of unit in the building, if it holds a unit, or `null`.",
+    ),
+    (
+        "Building.payload_block",
+        "The kind of block in the building, if it holds a building, or `null`.",
     ),
     (
         "Building.read",
@@ -245,6 +410,10 @@ pub const FUNCTIONS: Table = &[
         "Unit.pathfind",
         "Moves the unit to a position, finding a way around obstacles.",
     ),
+    (
+        "Unit.auto_pathfind",
+        "Moves the unit towards the enemy's core, as units of a wave go.",
+    ),
     ("Unit.stop", "Stops moving, mining and building."),
     (
         "Unit.idle",
@@ -264,9 +433,22 @@ pub const FUNCTIONS: Table = &[
         "Unit.take_item",
         "Takes up to `amount` of an item from a building near the unit.",
     ),
+    ("Unit.clear_item", "Throws away the items the unit carries."),
     (
         "Unit.drop_payload",
         "Drops the last unit or building picked up.",
+    ),
+    (
+        "Unit.payload_unit",
+        "The kind of unit it picked up last, if that is a unit, or `null`.",
+    ),
+    (
+        "Unit.payload_block",
+        "The kind of building it picked up last, if that is a building, or `null`.",
+    ),
+    (
+        "Unit.enter_payload",
+        "Enters the building below, such as a reconstructor.",
     ),
     ("Unit.take_unit", "Picks up a unit on the ground below."),
     ("Unit.take_building", "Picks up the building below."),
@@ -301,6 +483,10 @@ pub const FUNCTIONS: Table = &[
         "Finds a damaged building of one's own team anywhere on the map.",
     ),
     (
+        "Unit.locate_spawn",
+        "Finds where enemies come from anywhere on the map: a ground spawn, or an enemy's core.",
+    ),
+    (
         "Unit.get_block",
         "The kind of block at a position, in tiles, or `null` when the unit is too far \
          from it.",
@@ -311,9 +497,21 @@ pub const FUNCTIONS: Table = &[
          is too far from it.",
     ),
     (
+        "Unit.get_floor",
+        "The ore at a position, in tiles, or else its floor, or `null` when the unit is too far from it.",
+    ),
+    (
         "Unit.build",
         "Builds a block at a position near the unit, facing `rotation`: 0 right, 1 up, 2 \
          left, 3 down. It takes time: call it until it is done.",
+    ),
+    (
+        "Unit.build_with",
+        "Builds as `build` does, and sets what is built to an item, a liquid, a kind of unit or block, as `configure` does, or to that of a building.",
+    ),
+    (
+        "Unit.deconstruct",
+        "Takes down the building at a position near the unit. It takes time: call it until it is done.",
     ),
 ];
 
@@ -407,6 +605,52 @@ pub const PROPERTIES: Table = &[
     ("speed", "Top speed of a unit, in tiles per second."),
     ("payloadCount", "How many payloads it carries."),
     (
+        "totalPayload",
+        "How much room a unit's payloads take, in blocks.",
+    ),
+    (
+        "payloadCapacity",
+        "How much room a unit has for payloads, in blocks.",
+    ),
+    ("shield", "A unit's shield, or that of a force projector."),
+    ("armor", "How much of each hit is taken off."),
+    (
+        "velocityX",
+        "How fast a unit moves in x, in tiles per second.",
+    ),
+    (
+        "velocityY",
+        "How fast a unit moves in y, in tiles per second.",
+    ),
+    ("buildX", "X position a unit is building at, or -1."),
+    ("buildY", "Y position a unit is building at, or -1."),
+    ("memoryCapacity", "How many numbers a memory block holds."),
+    ("displayWidth", "Width of a display, in pixels."),
+    ("displayHeight", "Height of a display, in pixels."),
+    (
+        "bufferSize",
+        "How long the text of a message block is, or how many commands a display has waiting.",
+    ),
+    ("operations", "How many times a display was drawn to."),
+    (
+        "maxUnits",
+        "The most units of each kind that a core's team may have.",
+    ),
+    (
+        "color",
+        "The color of its team, or an illuminator's own, as one number: see `unpack_color`.",
+    ),
+    (
+        "id",
+        "The index of content, which `lookup_item` and the like take.",
+    ),
+    (
+        "selectedRotation",
+        "Which way the block faces that a unit's player is placing, 0 to 3.",
+    ),
+    ("pingX", "X position a unit's player points at, or `null`."),
+    ("pingY", "Y position a unit's player points at, or `null`."),
+    (
         "dead",
         "Whether the unit or building is gone. True for `null` too.",
     ),
@@ -417,6 +661,8 @@ pub const PROPERTIES: Table = &[
     ),
     ("mining", "Whether a unit is mining."),
     ("enabled", "Whether the building is on."),
+    ("flying", "Whether a unit is flying."),
+    ("solid", "Whether a building is in the way of ground units."),
     (
         "controlled",
         "Whether a processor, a player or a player's command controls it.",
@@ -426,6 +672,16 @@ pub const PROPERTIES: Table = &[
         "The first item it holds, or `null` if it is empty.",
     ),
     ("team", "Its team."),
+    (
+        "controller",
+        "The processor that controls a unit. Without one it is the unit itself, and `null` for a dead one.",
+    ),
+    ("building", "What a unit is building, or `null`."),
+    ("breaking", "What a unit is taking down, or `null`."),
+    (
+        "selectedBlock",
+        "The kind of block a unit's player is placing, or `null`.",
+    ),
     (
         "name",
         "The name of the player controlling a unit, otherwise `null`.",

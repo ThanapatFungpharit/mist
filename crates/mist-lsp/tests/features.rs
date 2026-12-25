@@ -528,7 +528,7 @@ fn hover_describes_the_built_ins() {
         ),
         (
             "sensor",
-            "Unit.sensor(what: Item | Liquid | Property)",
+            "Unit.sensor(what: Property | Item | Liquid | UnitType | Block)",
             FUNCTIONS,
             "Unit.sensor",
         ),

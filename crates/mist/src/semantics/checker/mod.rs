@@ -333,6 +333,8 @@ fn a(t: &Type) -> String {
     if matches!(t, Type::Unit | Type::Never) {
         return format!("'{text}'");
     }
-    let vowel = text.starts_with(|c: char| "aeiouAEIOU".contains(c));
+    // `Unit` and `UnitType` start with the sound of "you".
+    let vowel = text.starts_with(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U'])
+        && !text.starts_with("Unit");
     format!("{} {text}", if vowel { "an" } else { "a" })
 }

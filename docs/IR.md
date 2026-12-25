@@ -146,7 +146,7 @@ Terminators:
 | `branch cmp x, y ? b1(args) : b2(args)`    | Compare and go to `b1` or `b2`. `cmp` is a `jump` condition (`equal`, `lessThan`, …), so a comparison that is only branched on needs no `op`. |
 | `return x1, …`                             | Return from a function.                                                 |
 | `end`                                      | Finish the entry point. MLOG then starts the program again from line 0. |
-| `unreachable`                              | Control can't get here, e.g. after a `match` that covers every case.    |
+| `unreachable`                              | Control can't get here, e.g. after a `match` that covers every case, or after `stop`.    |
 
 ---
 
@@ -227,7 +227,7 @@ This section plans how each AST construct is lowered. It follows the checker's `
 | `for x in arr`        | A hidden counter selects `elem arr, k` and loads it.                          |
 | `break` / `continue`  | A jump to the loop's exit or continue block, passing the current values of the variables it carries. |
 | `return`              | `return`, with struct values as their fields and `&mut` parameters' final values appended (§6). |
-| Never-typed code      | After `return`, `break` or `continue`, lowering stops emitting into the current block. Code the checker already reported as unreachable is not lowered. |
+| Never-typed code      | After `return`, `break`, `continue` or `stop()`, lowering stops emitting into the current block. Code the checker already reported as unreachable is not lowered. |
 
 **Decision I9: `for` bounds are evaluated once.** In `for i in a..b`, a change to a variable used in `b` while the loop runs doesn't change the number of iterations, as in Rust.
 

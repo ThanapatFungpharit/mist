@@ -1,6 +1,7 @@
 //! Arithmetic on ranges: what holds of a result when it holds of the operands.
 
 use crate::ir::{Const, Operand, Range};
+use crate::mlog::value::java_round;
 use crate::mlog::{Cmp, OpKind};
 use crate::numbers::is_integer;
 
@@ -159,7 +160,7 @@ pub fn apply(kind: OpKind, args: &[Option<Range>]) -> Option<Range> {
             let (lo, hi) = corners(|x, y| x * y, a, b);
             Range::checked(lo, hi, integer)
         }
-        Div | IDiv | Mod if b.contains_zero() => None,
+        Div | IDiv | Mod | EMod if b.contains_zero() => None,
         Div => {
             let (lo, hi) = corners(|x, y| x / y, a, b);
             Range::checked(lo, hi, false)
@@ -178,6 +179,25 @@ pub fn apply(kind: OpKind, args: &[Option<Range>]) -> Option<Range> {
             } else {
                 Range::checked(a.lo.max(-m), a.hi.min(m), integer)
             }
+        }
+        // From 0 up to the divisor, whose sign it has.
+        EMod => {
+            let most = b.magnitude() - if integer { 1.0 } else { 0.0 };
+            if b.lo > 0.0 {
+                Range::checked(0.0, most, integer)
+            } else {
+                Range::checked(-most, 0.0, integer)
+            }
+        }
+        // The game computes it in floats, whose sums are rounded.
+        AngleDiff => Range::checked(0.0, 180.001, false),
+        Round => {
+            let round = |x| java_round(x) as f64;
+            Range::checked(round(a.lo), round(a.hi), true)
+        }
+        Sign => {
+            let sign = |x: f64| if x == 0.0 { 0.0 } else { x.signum() };
+            Range::checked(sign(a.lo), sign(a.hi), true)
         }
         Floor => Range::checked(a.lo.floor(), a.hi.floor(), true),
         Ceil => Range::checked(a.lo.ceil(), a.hi.ceil(), true),
@@ -418,6 +438,13 @@ mod tests {
             (Mod, &[real(-7.0, 7.0), int(3, 3)], real(-3.0, 3.0)), // 5.5 % 3 = 2.5
             (Mod, &[int(0, 20), int(4, 4)], int(0, 3)),
             (Mod, &[int(0, 2), int(5, 5)], int(0, 2)),
+            (EMod, &[int(-7, 7), int(3, 3)], int(0, 2)),
+            (EMod, &[int(-7, 7), int(2, 5)], int(0, 4)),
+            (EMod, &[real(-7.0, 7.0), int(-3, -3)], real(-3.0, 0.0)),
+            (EMod, &[int(0, 7), int(0, 3)], None), // may divide by 0
+            (Round, &[real(-1.5, 2.5)], int(-1, 3)),
+            (Sign, &[real(0.5, 2.5)], int(1, 1)),
+            (Sign, &[int(-3, 0)], int(-1, 0)),
             (Pow, &[real(2.0, 2.0), real(3.0, 3.0)], None),
             (Floor, &[real(-1.5, 2.5)], int(-2, 2)),
             (Floor, &[None], None), // floor(inf) is null
@@ -455,6 +482,10 @@ mod tests {
                 OpKind::Atan,
                 OpKind::Len,
                 OpKind::Sqrt,
+                OpKind::AngleDiff,
+                OpKind::EMod,
+                OpKind::Round,
+                OpKind::Sign,
             ] {
                 let given = [x, y].map(|x| Range::checked(x, x, false));
                 let args = if kind.is_unary() { &given[..1] } else { &given };

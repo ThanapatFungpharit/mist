@@ -117,9 +117,9 @@ impl Type {
         self.is_shared() || matches!(self, Type::Enum(_))
     }
 
-    /// Types that hold `null` (SEMANTICS.md S16).
+    /// Types that hold `null` (SEMANTICS.md S19).
     pub fn is_nullable(&self) -> bool {
-        matches!(self, Type::UnitRef | Type::Building)
+        self.is_content() || matches!(self, Type::UnitRef | Type::Building)
     }
 
     /// Error and never types fit any expected type.
