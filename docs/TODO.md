@@ -153,7 +153,7 @@ Spec: [CODEGEN.md](CODEGEN.md).
 
 ## 10. Standard Library / Mindustry Integration (§10)
 - [x] APIs for unit control, building control, item/liquid handling, radar/locate, displays, sensors, processor communication (MINDUSTRY.md).
-- [x] Typed processor communication: exported variables (`export name: T;`) and remote processors (`remote w = processor2 { x: T }`) (MINDUSTRY.md W6, W7).
+- [x] Typed processor communication: exposed variables (`expose name: T;`) and remote processors (`remote w = processor2 { x: T }`) (MINDUSTRY.md W6, W7).
 - [x] Confirm in game that `read`/`write` reach another processor's variables by name for every shared type (MINDUSTRY.md §5.2).
 - [x] Domain types that prevent invalid value/operation combinations: methods only on `Building` and `Unit`, constant properties and radar filters, `sensor` typed by its property.
 

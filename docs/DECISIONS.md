@@ -34,7 +34,7 @@ DOCS.md §11 lists eight areas left open. This file records what v1 does in each
 
 **Why.** A processor holds one program, and the whole program is needed at once anyway: storage, static frames and the stack are planned across every function.
 
-**Later.** One module per file, `use` to import, and `public` to export. The compiler would still read every module and plan the program as one, so modules would change names, not code generation.
+**Later.** One module per file, `export` before a declaration that other modules may use, and `import` to use one. `export` is kept as a keyword for that (GRAMMAR.md D20). The compiler would still read every module and plan the program as one, so modules would change names, not code generation.
 
 ## V5. Fixed-size arrays
 

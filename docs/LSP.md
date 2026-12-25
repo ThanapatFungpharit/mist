@@ -28,7 +28,7 @@ and to the encoding agreed with the client, UTF-16 unless it asks otherwise.
 
 Hover, go to definition, find references, highlights, renaming and the outline
 use what the checker resolved: variables, functions, structs, fields, enums,
-variants, constants, links and exported and remote variables. When the text doesn't parse,
+variants, constants, links and exposed and remote variables. When the text doesn't parse,
 they answer nothing rather than from an older version.
 
 ## L5. Completion and signatures
@@ -47,7 +47,7 @@ takes snippets.
 ## L6. Renaming
 
 A rename is applied to a copy of the text and checked. It is refused if the
-errors change or a name would then stand for something else. Exported and remote
+errors change or a name would then stand for something else. Exposed and remote
 variables can't be renamed, as other processors read them by name
 (MINDUSTRY.md W6, W7). Built-in names can't either.
 

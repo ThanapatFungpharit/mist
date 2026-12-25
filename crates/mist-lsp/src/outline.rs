@@ -14,7 +14,7 @@ pub enum OutlineKind {
     Variant,
     Constant,
     Link,
-    Export,
+    Expose,
     Remote,
     Variable,
 }
@@ -52,7 +52,7 @@ impl Document {
                     ItemKind::Remote(r) => (&r.name, OutlineKind::Remote, members(&r.fields)),
                     ItemKind::Link(l) => (&l.name, OutlineKind::Link, Vec::new()),
                     ItemKind::Const(c) => (&c.name, OutlineKind::Constant, Vec::new()),
-                    ItemKind::Export(e) => (&e.name, OutlineKind::Export, Vec::new()),
+                    ItemKind::Expose(e) => (&e.name, OutlineKind::Expose, Vec::new()),
                     ItemKind::Enum(e) => {
                         let variants = self.variants(item.span).map(|t| Outline {
                             detail: e.name.to_string(),

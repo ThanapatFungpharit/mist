@@ -474,7 +474,7 @@ fn chain() -> String {
         })
         .collect();
     format!(
-        "export seed: number; link msg = message1;\n{functions}\
+        "expose seed: number; link msg = message1;\n{functions}\
          let s = seed; print(f0(s)); print(f1(s + 1)); print(f2(s + 2));"
     )
 }

@@ -197,12 +197,12 @@ pub fn math_constant(name: &str) -> Option<f64> {
 
 /// The IR operation that gives the team with an id (MINDUSTRY.md W3).
 pub const TEAM_OF: &str = "team";
-/// The IR operations on an exported variable, named by a string constant:
-/// `v = mindustry export.read("job")` and `mindustry export.write("job", v)`
+/// The IR operations on an exposed variable, named by a string constant:
+/// `v = mindustry expose.read("job")` and `mindustry expose.write("job", v)`
 /// (MINDUSTRY.md W6). Code generation writes them as `set`s of the variable
 /// itself.
-pub const EXPORT_READ: &str = "export.read";
-pub const EXPORT_WRITE: &str = "export.write";
+pub const EXPOSED_READ: &str = "expose.read";
+pub const EXPOSED_WRITE: &str = "expose.write";
 
 /// An operation of the game.
 #[derive(Debug)]

@@ -46,7 +46,9 @@ tokens! {
         Do = "do",
         Else = "else",
         Enum = "enum",
+        // Kept for modules (GRAMMAR.md D20).
         Export = "export",
+        Expose = "expose",
         False = "false",
         For = "for",
         Func = "func",

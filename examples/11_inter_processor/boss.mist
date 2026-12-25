@@ -1,7 +1,7 @@
 // The boss: asks the worker for three counts and prints them.
 //
 // The worker is linked as `processor2` (MINDUSTRY.md W7). `remote` lists
-// the variables this program uses, typed as the worker exports them. Each
+// the variables this program uses, typed as the worker exposes them. Each
 // question writes `size`, then `request`, and waits for `answered` to match.
 
 remote w = processor2 { size: number, request: number, answer: number, answered: number }

@@ -172,7 +172,7 @@ const REFUSED: &[(&str, &str, &str, &str)] = &[
     ("let a = 1;\nprint(a);", "a", "a b", "isn't a name"),
     ("print(1);", "print", "show", "declared in this file"),
     (
-        "export job: number;\njob = 1;",
+        "expose job: number;\njob = 1;",
         "job",
         "work",
         "another processor",
@@ -654,7 +654,7 @@ p variable readonly
 fn semantic_tokens_of_the_world() {
     let source = "\
 link c = cell1;
-export n: number;
+expose n: number;
 let mut h = c.sensor(@health);
 h = c.sensor(@copper);
 n = h;

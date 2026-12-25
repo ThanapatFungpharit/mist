@@ -257,7 +257,7 @@ impl Document {
             let name = match &item.kind {
                 ItemKind::Const(c) => &c.name,
                 ItemKind::Link(l) => &l.name,
-                ItemKind::Export(e) => &e.name,
+                ItemKind::Expose(e) => &e.name,
                 ItemKind::Remote(r) => &r.name,
                 _ => continue,
             };
@@ -358,7 +358,9 @@ impl Found {
     }
 
     fn builtins(&mut self) {
-        for word in KEYWORDS.iter().map(|k| k.text()) {
+        // `export` has no use yet (GRAMMAR.md D20).
+        let words = KEYWORDS.iter().filter(|k| **k != TokenKind::Export);
+        for word in words.map(|k| k.text()) {
             self.add(word, CompletionKind::Keyword, "", None::<&str>);
         }
         for t in &BUILTIN_TYPES {

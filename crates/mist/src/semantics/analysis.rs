@@ -26,7 +26,7 @@ pub enum BindingKind {
     Bound,
     Link,
     Remote,
-    Export,
+    Expose,
     /// A `const` (S21).
     Const,
 }
@@ -99,8 +99,8 @@ pub struct Analysis {
     /// Each link's block, by link name (MINDUSTRY.md W1), remote processors
     /// included.
     pub links: IndexMap<Str, Str>,
-    /// Each exported variable's type, by name (MINDUSTRY.md W6).
-    pub exports: IndexMap<Str, Type>,
+    /// Each exposed variable's type, by name (MINDUSTRY.md W6).
+    pub exposed: IndexMap<Str, Type>,
     /// The processors `#[parallel(…)]` gives the program (CALLS.md C8).
     pub allocation: Option<Allocation>,
     /// The variables declared for each remote processor, by its name

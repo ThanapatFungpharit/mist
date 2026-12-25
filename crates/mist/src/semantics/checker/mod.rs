@@ -59,7 +59,7 @@ struct Checker<'a> {
     scopes: Vec<Scope>,
     ctx: Context,
     call_graph: IndexMap<Str, IndexSet<Str>>,
-    /// Constants, links, remote processors and exported variables, visible in
+    /// Constants, links, remote processors and exposed variables, visible in
     /// every function (S21, MINDUSTRY.md W1, W6, W7).
     globals: Scope,
     unit_calls: Vec<UnitCall>,

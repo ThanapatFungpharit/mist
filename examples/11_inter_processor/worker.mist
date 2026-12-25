@@ -6,10 +6,10 @@
 // and sets `answered` to the same request, so the boss knows the answer
 // is for its question (MINDUSTRY.md W6).
 
-export size: number;      // the job: count the primes below this
-export request: number;   // the boss's question number, counted up from 1
-export answer: number;    // the count for the request in `answered`
-export answered: number;  // the request `answer` belongs to
+expose size: number;      // the job: count the primes below this
+expose request: number;   // the boss's question number, counted up from 1
+expose answer: number;    // the count for the request in `answered`
+expose answered: number;  // the request `answer` belongs to
 
 func primes_below(n: number) -> number {
     let mut count = 0;

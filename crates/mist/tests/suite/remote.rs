@@ -1,4 +1,4 @@
-//! Processor communication: exported variables, remote processors (MINDUSTRY.md
+//! Processor communication: exposed variables, remote processors (MINDUSTRY.md
 //! W6, W7), functions run on helper processors (CALLS.md C7) and their placement
 //! under `#[parallel(…)]` (C8, GRAMMAR.md D17).
 
@@ -47,9 +47,9 @@ fn right(source: &str, output: &Output) -> (u64, Outcome) {
 // Syntax and checking (W6, W7).
 
 #[test]
-fn exports_and_remotes_parse() {
-    let source = "export job: number; remote w = processor2 { job: number, done: bool, }";
-    let printed = "(export job number)\n(remote w processor2 (job number) (done bool))";
+fn exposed_and_remotes_parse() {
+    let source = "expose job: number; remote w = processor2 { job: number, done: bool, }";
+    let printed = "(expose job number)\n(remote w processor2 (job number) (done bool))";
     assert_eq!(printer::program(&parse(source).unwrap()), printed);
     let source = "#[parallel(micro = 1, hyper = 2)]\nprint(1);";
     let printed = "(#parallel (micro 1) (hyper 2))\n(expr (call print 1))";
@@ -71,12 +71,12 @@ fn exports_and_remotes_parse() {
 fn shared_variables_check() {
     let sources = [
         // Visible in functions.
-        "export job: number;
+        "expose job: number;
          remote w = processor2 { job: number, done: bool, name: str }
          func f() -> number { job += 1; job + w.job }
          w.done = true; w.job += 2; w.name = \"x\"; print(f());",
         // Only content names are keyed arrays' variables (W6).
-        "export e: number; export time: number; e = 2; print(e + @e); print(time);",
+        "expose e: number; expose time: number; e = 2; print(e + @e); print(time);",
     ];
     assert_each(&sources, |source| errors(source).is_empty());
 }
@@ -86,14 +86,14 @@ fn shared_variables_take_scalars_and_safe_names() {
     let found = errors(
         "enum E { A }
          struct P { x: number }
-         export a: Array<number, 2>;
-         export e: E;
-         export p: P;
-         export _x: number;
-         export x1: number;
-         export copper: number;
-         export ok: number;
-         export ok: bool;
+         expose a: Array<number, 2>;
+         expose e: E;
+         expose p: P;
+         expose _x: number;
+         expose x1: number;
+         expose copper: number;
+         expose ok: number;
+         expose ok: bool;
          remote w = processor2 { n: number, n: number }",
     );
     let expected = [
@@ -101,9 +101,9 @@ fn shared_variables_take_scalars_and_safe_names() {
         "an E can't be shared between processors: a 'match' on a variant number another \
          processor wrote could jump anywhere",
         "a P can't be shared between processors: it must be one MLOG variable",
-        "exported variable '_x' starts with '_', as the compiler's own variables do",
-        "exported variable 'x1' ends with a digit, as linked blocks' names do",
-        "exported variable 'copper' is named like '@copper', a name keyed arrays use for \
+        "exposed variable '_x' starts with '_', as the compiler's own variables do",
+        "exposed variable 'x1' ends with a digit, as linked blocks' names do",
+        "exposed variable 'copper' is named like '@copper', a name keyed arrays use for \
          their elements",
         "'ok' is already declared",
         "variable 'n' is declared twice for remote processor 'w'",
@@ -114,7 +114,7 @@ fn shared_variables_take_scalars_and_safe_names() {
 #[test]
 fn shared_variables_cannot_be_borrowed() {
     let found = errors(
-        "export job: number;
+        "expose job: number;
          remote w = processor2 { a: number }
          func g(x: &mut number) {}
          func h(x: &number) {}
@@ -125,7 +125,7 @@ fn shared_variables_cannot_be_borrowed() {
          print(w);",
     );
     let expected = [
-        "cannot borrow exported variable 'job': another processor may change it; copy it \
+        "cannot borrow exposed variable 'job': another processor may change it; copy it \
          into a 'let' first",
         "cannot borrow remote variable 'w.a': another processor may change it; copy it \
          into a 'let' first",
@@ -170,8 +170,8 @@ fn the_attribute_is_checked() {
 // Shared variables in MLOG.
 
 #[test]
-fn an_exported_variable_is_written_and_read_by_its_name() {
-    let source = "export job: number; export ready: bool; job += 1; \
+fn an_exposed_variable_is_written_and_read_by_its_name() {
+    let source = "expose job: number; expose ready: bool; job += 1; \
          let x = job; print(x); print(x + 1); print(ready);";
     let expected = [
         "op add job job 1",
@@ -184,13 +184,13 @@ fn an_exported_variable_is_written_and_read_by_its_name() {
     ];
     assert_eq!(lines(source), expected);
     // Another processor may write `job` between the two reads.
-    let twice = lines("export job: number; print(job); print(job);");
+    let twice = lines("expose job: number; print(job); print(job);");
     assert_eq!(twice, ["print job", "print job"]);
 }
 
 #[test]
-fn exported_variables_keep_their_values_from_run_to_run() {
-    let output = compiled("export n: number; n += 1; print(n);");
+fn exposed_variables_keep_their_values_from_run_to_run() {
+    let output = compiled("expose n: number; n += 1; print(n);");
     let options = emulator::Options {
         restarts_at_zero: output.restarts_at_zero,
         ..emulator::Options::default()
@@ -216,7 +216,7 @@ fn a_remote_variable_is_read_and_written_by_name() {
 
 #[test]
 fn two_programs_talk_through_a_processors_variables() {
-    let worker = compiled("export job: number; export done: number; done = job * 2;");
+    let worker = compiled("expose job: number; expose done: number; done = job * 2;");
     let boss = compiled(
         "remote w = processor2 { job: number, done: number } \
          w.job = 21; repeat {} until w.done == 42; print(w.done);",
@@ -242,14 +242,14 @@ pub fn chain(count: usize, length: usize) -> String {
     let calls: String = (0..count)
         .map(|k| format!("print(f{k}(s + {k})); "))
         .collect();
-    format!("export seed: number;\n{functions}let s = seed; {calls}")
+    format!("expose seed: number;\n{functions}let s = seed; {calls}")
 }
 
 /// Strings, bools, enums, `&mut` and recursion all cross.
 #[test]
 fn every_kind_of_function_runs_on_a_helper() {
     let source = r#"
-        export seed: number;
+        expose seed: number;
         enum Mode { Low, High }
         func mix(x: number, k: number) -> number {
             let mut a = x;
@@ -314,7 +314,7 @@ fn functions_move_to_helpers_when_the_program_does_not_fit() {
 #[test]
 fn without_a_function_to_move_the_error_says_so() {
     let prints: String = (1..600).map(|k| format!("print(x * {k}); ")).collect();
-    let source = format!("export n: number; func f(x: number) {{ {prints} }} f(n);");
+    let source = format!("expose n: number; func f(x: number) {{ {prints} }} f(n);");
     let error = compile(&format!("{LOGIC2}{source}"), &Options::default())
         .err()
         .unwrap();
@@ -372,7 +372,7 @@ fn calls_to_different_helpers_run_at_once() {
 /// that runs faster in place.
 #[test]
 fn a_short_function_stays_where_calling_it_costs_more() {
-    let source = "export seed: number;\nfunc f(x: number) -> number { x * 3 + 1 }\n\
+    let source = "expose seed: number;\nfunc f(x: number) -> number { x * 3 + 1 }\n\
          let s = seed; print(f(s)); print(f(s + 1));";
     let output = compiled(&format!("{LOGIC4}{source}"));
     assert!(output.helpers.is_empty());
@@ -433,7 +433,7 @@ fn helpers_are_named_after_the_programs_own_links() {
 /// processor.
 #[test]
 fn a_helper_that_stops_stops_the_program() {
-    let functions = "export seed: number;
+    let functions = "expose seed: number;
         func pick(i: number) -> number {
             let a = [3, 5, 7, 9]; let mut t = 1;
             for j in 0..40 do { t = (t * 7 + a[(t + j) % 4]) % 101; } t + a[i]

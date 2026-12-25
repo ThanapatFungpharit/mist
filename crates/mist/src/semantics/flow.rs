@@ -88,13 +88,13 @@ impl Flow<'_> {
     }
 
     /// The binding `name` refers to, if it can be without a value: a link
-    /// always holds its block (MINDUSTRY.md W1), and an exported variable is
+    /// always holds its block (MINDUSTRY.md W1), and an exposed variable is
     /// never uninitialized or moved: it is the processor's (W6).
     fn binding(&self, name: NodeId) -> Option<BindingId> {
         self.analysis.named_binding(name).filter(|&b| {
             !matches!(
                 self.analysis.binding(b).kind,
-                BindingKind::Link | BindingKind::Remote | BindingKind::Export | BindingKind::Const
+                BindingKind::Link | BindingKind::Remote | BindingKind::Expose | BindingKind::Const
             )
         })
     }

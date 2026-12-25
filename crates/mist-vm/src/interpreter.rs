@@ -15,7 +15,7 @@ use mist::intern::Name;
 use mist::ir::*;
 use mist::mlog::{Value, evaluate};
 use mist::numbers::is_integer;
-use mist::semantics::catalog::{EXPORT_READ, EXPORT_WRITE, Operation, TEAM_OF, operation};
+use mist::semantics::catalog::{EXPOSED_READ, EXPOSED_WRITE, Operation, TEAM_OF, operation};
 use rustc_hash::FxHashMap;
 
 use crate::world::{block_name, object, team};
@@ -86,7 +86,7 @@ pub fn profile(program: &Program, options: &Options) -> (Outcome, Branches) {
         printed: Vec::new(),
         variables: FxHashMap::default(),
         memory: FxHashMap::default(),
-        exports: FxHashMap::default(),
+        exposed: FxHashMap::default(),
         world,
         branches: Branches::default(),
     };
@@ -203,9 +203,9 @@ struct Interpreter<'a> {
     printed: Vec<String>,
     variables: FxHashMap<Name, Value>,
     memory: FxHashMap<Name, FxHashMap<i64, Value>>,
-    /// Exported variables: `null` until written, as any MLOG variable
+    /// Exposed variables: `null` until written, as any MLOG variable
     /// (MINDUSTRY.md W6).
-    exports: FxHashMap<Name, Value>,
+    exposed: FxHashMap<Name, Value>,
     world: World,
     branches: Branches,
 }
@@ -725,14 +725,14 @@ impl<'a> Interpreter<'a> {
                 self.printed.push(text);
                 return;
             }
-            (EXPORT_WRITE, [Operand::Const(Const::Str(var)), x]) => {
+            (EXPOSED_WRITE, [Operand::Const(Const::Str(var)), x]) => {
                 // MLOG holds a bool as 1 or 0 (IR.md I2).
                 let value = as_mlog(self.get(*x));
-                self.exports.insert(*var, value);
+                self.exposed.insert(*var, value);
                 return;
             }
-            (EXPORT_READ, [Operand::Const(Const::Str(var))]) => {
-                self.exports.get(var).copied().unwrap_or_default()
+            (EXPOSED_READ, [Operand::Const(Const::Str(var))]) => {
+                self.exposed.get(var).copied().unwrap_or_default()
             }
             ("lookup", [category, index]) => {
                 let category = self.get(*category).object().expect("a category");

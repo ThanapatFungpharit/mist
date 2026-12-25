@@ -323,6 +323,11 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
         "public let x = 1;",
         "expected 'func', 'struct', 'enum' or 'const'",
     ),
+    (
+        "export job: number;",
+        "declared with 'expose', as in 'expose job: number;'",
+    ),
+    ("export func f() { }", "'export' is kept for modules"),
     ("const A;", "expected '=' after the constant's name"),
     ("const A = 1", "expected ';' after the constant"),
     ("func f() { const A = 1; }", "outside of functions"),

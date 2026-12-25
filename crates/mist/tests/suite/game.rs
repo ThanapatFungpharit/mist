@@ -134,7 +134,7 @@ fn a_lost_unit_senses_nothing() {
 
 #[test]
 fn locating_ore_writes_no_variable_of_the_program() {
-    let source = "export building: number; building = 7; \
+    let source = "expose building: number; building = 7; \
          ubind @poly as u { print(u.locate_ore(@copper).found); } print(building);";
     assert_eq!(printed(source, None), "17");
 }

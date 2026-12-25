@@ -81,7 +81,7 @@ fn an_example_on_helper_processors_prints_what_it_computes() {
     assert_eq!(got.printed.concat(), printed);
 }
 
-/// examples/11_inter_processor: the boss asks the worker, through exported and
+/// examples/11_inter_processor: the boss asks the worker, through exposed and
 /// remote variables (MINDUSTRY.md W6, W7), and prints the answers.
 #[test]
 fn a_boss_and_a_worker_share_variables() {

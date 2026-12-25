@@ -68,7 +68,7 @@ impl<'a> Node<'a> {
                 }
                 ItemKind::Struct(s) => out.extend(s.fields.iter().map(Node::StructField)),
                 ItemKind::Remote(r) => out.extend(r.fields.iter().map(Node::StructField)),
-                ItemKind::Export(e) => out.push(Node::Type(&e.ty)),
+                ItemKind::Expose(e) => out.push(Node::Type(&e.ty)),
                 ItemKind::Const(c) => {
                     out.extend(c.ty.as_ref().map(Node::Type));
                     out.push(Node::Expr(&c.value));

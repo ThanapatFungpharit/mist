@@ -97,7 +97,7 @@ impl Type {
         )
     }
 
-    /// What an exported or remote variable can hold (MINDUSTRY.md W6).
+    /// What an exposed or remote variable can hold (MINDUSTRY.md W6).
     pub fn is_shared(&self) -> bool {
         self.is_content()
             || matches!(
