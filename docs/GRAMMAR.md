@@ -157,12 +157,13 @@ print(1);
 function = [ "public" ] [ "inline" ] "func" IDENT
            "(" [ param { "," param } [ "," ] ] ")"
            [ "->" type ] block ;
-param    = IDENT ":" type ;
+param    = IDENT ":" type [ "=" expr ] ;
 ```
 
 - **Decision D7: modifier order.** It is fixed: `public inline func`.
 - A function without `-> T` returns the unit type `()`. Its final expression, if any, must have type `()` (DOCS §4.2, §4.5).
 - Functions are not generic in v1 (DOCS §11.2).
+- **Decision D25: defaults.** `b: number = 1` gives a parameter the value it has in a call that leaves it out. What the value may be is up to SEMANTICS.md S27.
 
 ### 4.2 Structs and enums
 
@@ -550,6 +551,7 @@ for i in 0..4 do {
 | D22 | Loop labels              | `name: for …`, `break name;`, `continue name;` |
 | D23 | Numbers of variants      | `enum E { A = 1, B }`: a literal, which may be negative |
 | D24 | `impl` blocks            | `impl P { func f(&self) { … } }`: `self` first and without a type, called as `p.f()`; without `self`, as `P::f()` |
+| D25 | Defaults of parameters   | `b: number = 1`: a constant or `null`, for the last parameters |
 
 Settled by the language owner:
 

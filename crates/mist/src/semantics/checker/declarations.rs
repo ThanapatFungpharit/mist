@@ -9,7 +9,7 @@ use super::{Checker, a};
 use crate::numbers::{EXACT_INT, Number};
 use crate::processors::Allocation;
 use crate::semantics::analysis::{
-    BUILTIN_FUNCTIONS, Binding, BindingKind, EnumInfo, FunctionSig, StructInfo,
+    BUILTIN_FUNCTIONS, Binding, BindingKind, Default, EnumInfo, FunctionSig, StructInfo,
 };
 use crate::semantics::catalog::{
     BUILTIN_ENUMS, BUILTIN_STRUCTS, CONSTANTS, function, is_builtin_enum, is_builtin_struct,
@@ -332,8 +332,9 @@ impl<'a> Checker<'a> {
         node.flatten().is_some()
     }
 
-    fn signature(&mut self, item: &Item, f: &Function) {
+    fn signature(&mut self, item: &Item, f: &'a Function) {
         let mut params: Vec<(Str, Type)> = Vec::new();
+        let mut defaults = Vec::new();
         // The block says it if its type is unknown (S15).
         let is_lost = f.owner.as_ref().is_some_and(|o| !self.is_declared(o));
         for p in &f.params {
@@ -348,6 +349,19 @@ impl<'a> Checker<'a> {
                     format!("parameter '{}' is declared twice in '{}'", p.name, f.name),
                     p.span,
                 );
+            }
+            if let Some(default) = &p.default {
+                defaults.push(self.default_value(default, &ty));
+            } else if !defaults.is_empty() {
+                self.error(
+                    "S27",
+                    format!(
+                        "parameter '{}' needs a default too: it comes after one that has one",
+                        p.name
+                    ),
+                    p.span,
+                );
+                defaults.push(Default::Wrong);
             }
             params.push((p.name.clone(), ty));
         }
@@ -370,6 +384,7 @@ impl<'a> Checker<'a> {
                 FunctionSig {
                     name: name.clone(),
                     params,
+                    defaults,
                     returns,
                     node: Some(item.id),
                 },

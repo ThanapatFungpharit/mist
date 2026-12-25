@@ -555,6 +555,7 @@ impl Parser {
             span,
             name: SELF.into(),
             ty,
+            default: None,
         })
     }
 
@@ -598,11 +599,17 @@ impl Parser {
         let name = self.ident("for the parameter name")?;
         self.expect(K::Colon, "after the parameter name")?;
         let ty = self.ty()?;
+        let default = if self.eat(K::Eq) {
+            Some(self.expr().map_err(|e| e.within("D25"))?)
+        } else {
+            None
+        };
         Ok(Param {
             id,
             span: self.span(name.span),
             name: name.text,
             ty,
+            default,
         })
     }
 

@@ -40,7 +40,14 @@ impl Lowerer<'_> {
             ExprKind::Field { target, .. } => Some(&**target),
             _ => None,
         };
-        let args: Vec<&Expr> = receiver.into_iter().chain(args).collect();
+        let mut args: Vec<&Expr> = receiver.into_iter().chain(args).collect();
+        // Those left out are constant, so the call can compute them (S27).
+        let declared = &self.functions[&**name].params;
+        args.extend(
+            declared[args.len()..]
+                .iter()
+                .filter_map(|p| p.default.as_ref()),
+        );
         let mut evaluated = Vec::new();
         for (i, ((_, ty), arg)) in sig.params.iter().zip(&args).enumerate() {
             let mut entry = match ty {

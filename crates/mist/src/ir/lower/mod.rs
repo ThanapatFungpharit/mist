@@ -28,10 +28,15 @@ use crate::syntax::walk::{Node, walk};
 
 /// Lowers a program without errors. With `is_unsafe`, all of it counts as
 /// inside an `unsafe` block, function bodies too (SEMANTICS.md S20).
-pub fn lower(program: &ast::Program, analysis: &Analysis, is_unsafe: bool) -> Program {
+pub fn lower<'a>(program: &'a ast::Program, analysis: &'a Analysis, is_unsafe: bool) -> Program {
     assert!(analysis.is_ok(), "lowering needs a program without errors");
+    let declared = program.items().filter_map(|item| match &item.kind {
+        ItemKind::Function(f) => Some((&*f.name, f)),
+        _ => None,
+    });
     let mut lowerer = Lowerer {
         analysis,
+        functions: declared.collect(),
         leaves: LeafTable::new(analysis),
         b: Builder::new(Name::default()),
         arrays: Arrays::default(),
@@ -113,6 +118,8 @@ struct Loop {
 
 struct Lowerer<'a> {
     analysis: &'a Analysis,
+    /// The program's functions, by name.
+    functions: FxHashMap<&'a str, &'a ast::Function>,
     leaves: LeafTable<'a>,
     b: Builder,
     arrays: Arrays,

@@ -152,7 +152,7 @@ The conditions of `if`, `while` and `until` must be `bool`.
 
 ### 3.5 Calls
 
-A call must pass exactly one argument per parameter, and each argument's type must match the parameter's type. Arguments are evaluated left to right.
+A call must pass exactly one argument per parameter, but for those with a default (S27), and each argument's type must match the parameter's type. Arguments are evaluated left to right.
 
 ### 3.6 Fields, indexing and structs
 
@@ -195,6 +195,8 @@ The rule applies when the iterable is a place: a variable, a field, an index or 
 - With `-> T`, the body must have type `T` or diverge, and every `return e` must have type `T`. Falling off the end without a value is an error, so a function that ends in `if c then { return 1; }` with no `else` fails.
 - Without `-> T`, the return type is `()`, and `return;` is allowed.
 - `return;` without a value is allowed only when the return type is `()`.
+
+**Decision S27: defaults.** A parameter may have a default, `func aim(x: number, y: number, fire: bool = true)`, which a call that leaves it out passes: `aim(1, 2)`. It is a constant of the parameter's type (S21) or `null` (S19), so it doesn't matter where or when it is evaluated. It can't use other parameters. A reference parameter can't have one. Arguments are given in order, so the parameters after one with a default need one too, and a call leaves out the last ones. A default costs what writing the value does.
 
 **Decision S26: methods.** The functions in `impl P { … }` belong to the type `P`, a struct or an enum that the program declares (GRAMMAR.md D24). Nothing can be added to the built-in types; the methods of `Unit` and `Building` are the game's (MINDUSTRY.md §2).
 
@@ -412,6 +414,7 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 | S24 | Copies                      | `copy(&x)` returns what a reference refers to, a struct or an array too |
 | S25 | Numbers of variants         | `number(e)`, of an enum or a `bool`; variants count from 0, or from the number one is given |
 | S26 | Methods                     | `impl P`: `p.f()` borrows or moves `p` as `self` says; `P::f()` without `self`; only for the program's own types |
+| S27 | Defaults of parameters      | Constants or `null`; a call may leave out the last arguments |
 
 Not decisions, because DOCS.md specifies them:
 

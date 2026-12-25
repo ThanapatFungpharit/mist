@@ -75,6 +75,8 @@ impl Document {
         args: &[Expr],
         found: &mut Vec<Hint>,
     ) {
+        // And how many of them can be left out.
+        let mut optional = 0;
         let names: Vec<&str> = if let Some(op) = analysis.operations.get(&call.id) {
             op.params.iter().map(|(name, _)| *name).collect()
         } else if let Some(Resolved::Function(name)) = analysis.names.get(&callee.id)
@@ -83,13 +85,14 @@ impl Document {
             // What a method is called on is no argument in the parentheses.
             let receiver = usize::from(matches!(callee.kind, ExprKind::Field { .. }));
             let params = sig.params[receiver..].iter();
+            optional = sig.defaults.len();
             params.map(|(name, _)| &**name).collect()
         } else {
             // The built-in functions are mathematics: `min(a: 1, b: 2)` says
             // nothing.
             return;
         };
-        if names.len() != args.len() {
+        if !(names.len().saturating_sub(optional)..=names.len()).contains(&args.len()) {
             return;
         }
         let starts = self.argument_starts(callee);

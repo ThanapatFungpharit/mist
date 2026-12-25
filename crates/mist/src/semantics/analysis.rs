@@ -50,9 +50,32 @@ pub struct Binding {
 pub struct FunctionSig {
     pub name: Str,
     pub params: Vec<(Str, Type)>,
+    /// What the last parameters are when a call leaves them out (S27).
+    pub defaults: Vec<Default>,
     pub returns: Type,
     /// The declaration, `None` for a built-in.
     pub node: Option<NodeId>,
+}
+
+impl FunctionSig {
+    /// How many arguments a call must give at least.
+    pub fn required(&self) -> usize {
+        self.params.len() - self.defaults.len()
+    }
+
+    /// The default of the parameter at `index`, if it has one.
+    pub fn default_of(&self, index: usize) -> Option<&Default> {
+        self.defaults.get(index.checked_sub(self.required())?)
+    }
+}
+
+/// The value of a parameter that a call leaves out (S27).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Default {
+    Constant(Constant),
+    Null,
+    /// One with an error.
+    Wrong,
 }
 
 #[derive(Clone, Debug)]
@@ -159,6 +182,7 @@ pub static BUILTIN_FUNCTIONS: LazyLock<IndexMap<&'static str, FunctionSig>> = La
         let sig = FunctionSig {
             name: name.into(),
             params: params.iter().map(|&p| (p.into(), ty.clone())).collect(),
+            defaults: Vec::new(),
             returns,
             node: None,
         };

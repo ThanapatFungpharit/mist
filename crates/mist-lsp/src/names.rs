@@ -1,7 +1,8 @@
 //! The Mist that describes a name: declarations, as hover shows them.
 
-use mist::semantics::analysis::{BUILTIN_FUNCTIONS, COPY, FunctionSig, NUMBER};
+use mist::semantics::analysis::{BUILTIN_FUNCTIONS, COPY, Default, FunctionSig, NUMBER};
 use mist::semantics::catalog::{self, BUILTIN_ENUMS, BUILTIN_STRUCTS, Operation};
+use mist::semantics::constants::Constant;
 use mist::semantics::{Analysis, Type};
 use mist::syntax::ast::{Function, Item, ItemKind, NodeId, Program, SELF};
 use mist::syntax::tokens::Str;
@@ -87,7 +88,13 @@ pub fn function(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
         _ if &**name == SELF => SELF.to_owned(),
         _ => format!("{name}: {t}"),
     };
-    let parameters: Vec<String> = sig.params.iter().map(written).collect();
+    let defaults = (0..sig.params.len()).map(|k| match sig.default_of(k) {
+        Some(default) => format!(" = {}", value(default)),
+        None => String::new(),
+    });
+    let parameters: Vec<String> = (sig.params.iter().zip(defaults))
+        .map(|(param, default)| written(param) + &default)
+        .collect();
     let public = node.is_some_and(|f| f.public);
     let inline = node.is_some_and(|f| f.inline);
     Declaration {
@@ -100,6 +107,22 @@ pub fn function(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
             arrow(&sig.returns)
         ),
         parameters,
+    }
+}
+
+/// A default, as it could be written.
+fn value(default: &Default) -> String {
+    match default {
+        Default::Constant(Constant::Number(n)) => n.to_string(),
+        Default::Constant(Constant::Bool(b)) => b.to_string(),
+        Default::Constant(Constant::Str(s)) => format!("{s:?}"),
+        Default::Constant(Constant::Content(name)) => format!("@{name}"),
+        Default::Constant(Constant::Variant {
+            enumeration,
+            variant,
+        }) => format!("{enumeration}::{variant}"),
+        Default::Null => "null".to_owned(),
+        Default::Wrong => "?".to_owned(),
     }
 }
 

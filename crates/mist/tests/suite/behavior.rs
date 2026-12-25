@@ -190,6 +190,12 @@ fn the_interpreter() {
             &["true", "false", "8", "7", "19"],
             End,
         ),
+        // Defaults (S27).
+        (
+            "enum E { A, B } const N = 3; func f(a: number, b: number = N * 2, c: bool = false, s: str = \"x\", e: E = E::B, i: Item = @lead, u: Unit = null) -> number { if c then { a } else { a + b + number(e) } } print(f(1), f(1, 2), f(1, 2, true)); func g(x: number = 1, u: Unit = null) -> bool { u == null and x == 1 } print(g(), g(2));",
+            &["8", "4", "1", "true", "false"],
+            End,
+        ),
         // Math (S18), and `stop`.
         (
             "for x in [-2.5, -0.4, 0, 2.5] do { print(round(x), sign(x), mod_floor(x, 2)); } print(mod_floor(-7, 3), mod_floor(7, -3), angle_diff(10, 350), log_base(8, 2), noise(0, 0)); stop(); print(1);",

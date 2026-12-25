@@ -350,6 +350,11 @@ const STATEMENTS: &[(&str, &str)] = &[
         "p.a[0].f(1).g(); P::new(2);",
         "(expr (call (. (call (. (index (. p a) 0) f) 1) g)))\n(expr (call P::new 2))",
     ),
+    // Defaults (D25).
+    (
+        "func f(a: number, b: number = 1 + 2) { }",
+        "(func f ((a number) (b number = (+ 1 2))) () (block))",
+    ),
     // `self` is a name everywhere else.
     ("let self = 1;", "(let self = 1)"),
 ];
@@ -404,6 +409,7 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("func f() -> { }", "expected an identifier for a type"),
     ("struct S { x }", "expected ':'"),
     // `impl` (D24).
+    ("func f(a: number =) { }", "expected an expression"),
     ("impl { }", "expected an identifier for the type"),
     ("impl P;", "expected '{' to open the 'impl' block"),
     (

@@ -5,10 +5,10 @@ use indexmap::IndexMap;
 use super::{Checker, a, quote_all};
 use crate::graph::components;
 use crate::numbers::Number;
-use crate::semantics::analysis::BindingKind;
+use crate::semantics::analysis::{BindingKind, Default};
 use crate::semantics::constants::{Constant, Known, Unknown, known};
 use crate::semantics::types::Type;
-use crate::source::Span;
+use crate::source::{Rule, Span};
 use crate::syntax::ast::{Const, Expr, ExprKind, Item, ItemKind};
 use crate::syntax::tokens::Str;
 use crate::syntax::walk::{Node, walk};
@@ -65,33 +65,69 @@ impl<'a> Checker<'a> {
 
     fn constant_declaration(&mut self, c: &'a Const) {
         let declared = c.ty.as_ref().map(|t| self.resolve_type(t, false));
-        let value = known(&c.value, &|e| self.global_constant(e));
-        match value {
-            Err(Unknown::Varies(span)) => {
-                return self.error(
-                    "S21",
-                    "this isn't constant: a constant is a number, a bool, a string, an enum \
-                     variant or content, known when the program is compiled",
-                    span,
-                );
-            }
-            Err(Unknown::Null(span)) => return self.error("S21", NO_RESULT, span),
-            Ok(_) | Err(Unknown::Wrong) => {}
-        }
-        let reported = self.result.errors.len();
-        let t = self.value(&c.value);
-        if let Some(declared) = &declared {
-            self.expect("S21", &t, declared, c.value.span);
-        }
-        // One with an error has the error type, and no value.
-        if let Ok(value) = value
-            && self.result.errors.len() == reported
-            && declared.is_none_or(|t| !t.is_lenient())
-        {
+        let what = "a constant";
+        if let Some((t, value)) = self.constant_value("S21", what, &c.value, declared.as_ref()) {
             let id = self.globals[&c.name];
             self.result.bindings[id.0].ty = t;
             self.result.constants.insert(c.name.clone(), value);
         }
+    }
+
+    /// Checks an expression that must be constant, of the type `declared` if it
+    /// is given, seeing only constants. `None` if it has an error.
+    fn constant_value(
+        &mut self,
+        rule: Rule,
+        what: &str,
+        expr: &'a Expr,
+        declared: Option<&Type>,
+    ) -> Option<(Type, Constant)> {
+        let value = known(expr, &|e| self.global_constant(e));
+        let problem = match value {
+            Err(Unknown::Varies(span)) => {
+                let message = format!(
+                    "this isn't constant: {what} is a number, a bool, a string, an enum \
+                     variant or content, known when the program is compiled"
+                );
+                Some((message, span))
+            }
+            Err(Unknown::Null(span)) => Some((NO_RESULT.to_owned(), span)),
+            Ok(_) | Err(Unknown::Wrong) => None,
+        };
+        if let Some((message, span)) = problem {
+            self.error(rule, message, span);
+            return None;
+        }
+        let reported = self.result.errors.len();
+        let t = self.value(expr);
+        if let Some(declared) = declared {
+            self.expect(rule, &t, declared, expr.span);
+        }
+        // One with an error has the error type, and no value.
+        let is_right =
+            self.result.errors.len() == reported && declared.is_none_or(|t| !t.is_lenient());
+        is_right.then_some((t, value.ok()?))
+    }
+
+    /// What a call that leaves out a parameter of the type `ty` passes (S27).
+    pub(super) fn default_value(&mut self, expr: &'a Expr, ty: &Type) -> Default {
+        if matches!(ty, Type::Ref { .. }) {
+            let message = "a reference parameter can't have a default: it needs something to \
+                           refer to";
+            self.error("S27", message, expr.span);
+            return Default::Wrong;
+        }
+        self.scopes = vec![self.globals.clone()];
+        let found = if matches!(expr.kind, ExprKind::Null) {
+            let t = self.value(expr);
+            self.expect("S27", &t, ty, expr.span);
+            Some(Default::Null)
+        } else {
+            let value = self.constant_value("S27", "a default", expr, Some(ty));
+            value.map(|(_, value)| Default::Constant(value))
+        };
+        self.scopes.clear();
+        found.unwrap_or(Default::Wrong)
     }
 
     /// The value of a name in a constant's value, before it is checked.

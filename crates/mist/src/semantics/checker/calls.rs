@@ -110,7 +110,13 @@ impl<'a> Checker<'a> {
             .insert(callee.id, Resolved::Function(name.clone()));
         self.ctx.calls.insert(name.clone());
         let params = &sig.params[usize::from(receiver.is_some())..];
-        self.check_count(name, params.len(), args.len(), expr.span);
+        self.check_counts(
+            name,
+            params.len(),
+            sig.defaults.len(),
+            args.len(),
+            expr.span,
+        );
         let mut borrows = Vec::new();
         if let Some(receiver) = receiver {
             self.receiver(receiver, name, &sig.params[0].1, &mut borrows);
@@ -275,7 +281,25 @@ impl<'a> Checker<'a> {
     }
 
     fn check_count(&mut self, name: &str, takes: usize, given: usize, span: Span) {
-        if takes != given {
+        self.check_counts(name, takes, 0, given, span);
+    }
+
+    /// Of the `takes` arguments, the last `optional` can be left out (S27).
+    fn check_counts(
+        &mut self,
+        name: &str,
+        takes: usize,
+        optional: usize,
+        given: usize,
+        span: Span,
+    ) {
+        let least = takes.saturating_sub(optional);
+        if !(least..=takes).contains(&given) {
+            let takes = if least == takes {
+                takes.to_string()
+            } else {
+                format!("{least} to {takes}")
+            };
             self.error(
                 "SEMANTICS.md §3.5",
                 format!("'{name}' takes {takes} argument(s), but {given} were given"),
