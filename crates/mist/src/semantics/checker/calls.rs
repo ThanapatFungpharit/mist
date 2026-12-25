@@ -24,7 +24,7 @@ impl<'a> Checker<'a> {
     /// `f(…)`. Method calls are links of postfix chains.
     pub(super) fn call(&mut self, expr: &'a Expr, callee: &'a Expr, args: &'a [Expr]) -> Type {
         let ExprKind::Name(name) = &callee.kind else {
-            self.error(NOT_A_FUNCTION, callee.span);
+            self.error("S6", NOT_A_FUNCTION, callee.span);
             self.check_all(args);
             return Type::Error;
         };
@@ -39,7 +39,7 @@ impl<'a> Checker<'a> {
             } else {
                 format!("unknown function '{name}'{}", renamed(name, None))
             };
-            self.error(message, callee.span);
+            self.error("S1", message, callee.span);
             self.check_all(args);
             return Type::Error;
         };
@@ -84,6 +84,7 @@ impl<'a> Checker<'a> {
     fn check_count(&mut self, name: &str, takes: usize, given: usize, span: Span) {
         if takes != given {
             self.error(
+                "SEMANTICS.md §3.5",
                 format!("'{name}' takes {takes} argument(s), but {given} were given"),
                 span,
             );
@@ -96,13 +97,13 @@ impl<'a> Checker<'a> {
             operand,
         } = &arg.kind
         {
-            self.error("'print' takes a value, not a borrow", arg.span);
+            self.error("S13", "'print' takes a value, not a borrow", arg.span);
             self.expr(operand);
             return;
         }
         let t = self.value(arg);
         if !t.is_lenient() && (t == Type::Unit || !t.is_copy()) {
-            self.error(format!("cannot print {}", a(&t)), arg.span);
+            self.error("S13", format!("cannot print {}", a(&t)), arg.span);
         }
     }
 
@@ -122,6 +123,7 @@ impl<'a> Checker<'a> {
         let Some(op) = method(receiver, name) else {
             if matches!(receiver, Type::Building | Type::UnitRef) {
                 self.error(
+                    "W2",
                     format!(
                         "{} has no method '{name}'{}",
                         a(receiver),
@@ -130,7 +132,7 @@ impl<'a> Checker<'a> {
                     callee.span,
                 );
             } else if !receiver.is_lenient() {
-                self.error(NOT_A_FUNCTION, callee.span);
+                self.error("S6", NOT_A_FUNCTION, callee.span);
             }
             self.check_all(args);
             return Type::Error;
@@ -159,12 +161,16 @@ impl<'a> Checker<'a> {
             if let Type::Enum(name) = expected
                 && !matches!(&arg.kind, ExprKind::Variant { enumeration, .. } if enumeration == name)
             {
-                self.error(format!("expected a constant {name}::… variant"), arg.span);
+                self.error(
+                    "W4",
+                    format!("expected a constant {name}::… variant"),
+                    arg.span,
+                );
                 self.expr(arg);
                 continue;
             }
             let t = self.value(arg);
-            self.expect(&t, expected, arg.span);
+            self.expect("W2", &t, expected, arg.span);
         }
         self.check_all(args.get(op.params.len()..).unwrap_or_default());
         op.returns.clone()
@@ -192,6 +198,7 @@ impl<'a> Checker<'a> {
             }
         }
         self.error(
+            "W3",
             "'sensor' takes an item, a liquid or a property constant, such as @copper or @health",
             arg.span,
         );
@@ -217,7 +224,7 @@ impl<'a> Checker<'a> {
                 let message = format!(
                     "'{name}' is {kind}borrowed twice in one call while one borrow is '&mut'"
                 );
-                self.error(message, b.span);
+                self.error("SEMANTICS.md §7.2", message, b.span);
             }
         }
     }
@@ -251,12 +258,13 @@ impl<'a> Checker<'a> {
             if !t.is_lenient() {
                 let amp = if *mutable { "&mut " } else { "&" };
                 self.error(
+                    "S11",
                     format!("expected {}; pass a borrow such as '{amp}x'", a(expected)),
                     arg.span,
                 );
             }
         } else {
-            self.expect(&t, expected, arg.span);
+            self.expect("SEMANTICS.md §3.5", &t, expected, arg.span);
         }
     }
 
@@ -273,6 +281,7 @@ impl<'a> Checker<'a> {
         let is_place = operand.is_place();
         if !is_place && mutable {
             self.error(
+                "S11",
                 "cannot borrow a temporary value with '&mut': what is written to it would be \
                  lost; put it in a 'let mut' first",
                 operand.span,
@@ -288,6 +297,7 @@ impl<'a> Checker<'a> {
         };
         if let Some(shared) = self.shared_place(operand) {
             self.error(
+                "W6",
                 format!(
                     "cannot borrow {shared}: another processor may change it; copy it into a \
                      'let' first"
@@ -299,6 +309,7 @@ impl<'a> Checker<'a> {
         }
         if matches!(t, Type::Ref { .. }) {
             self.error(
+                "S11",
                 "cannot borrow a reference; pass it directly, or borrow what it points to with \
                  '&*' or '&mut *'",
                 operand.span,
@@ -347,6 +358,6 @@ impl<'a> Checker<'a> {
             }
             _ => format!("expected {}, found a reference {actual}", a(expected)),
         };
-        self.error(message, span);
+        self.error("S11", message, span);
     }
 }

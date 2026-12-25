@@ -46,19 +46,41 @@ impl fmt::Display for Span {
     }
 }
 
+/// Where the docs give a rule: a decision, such as `S17`, or a section, such as
+/// `SEMANTICS.md §3.5` ([`crate::docs`]).
+pub type Rule = &'static str;
+
 /// An error at a place in the source.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Diagnostic {
     pub message: String,
     pub span: Span,
+    /// The rule that the source breaks.
+    pub rule: Rule,
 }
 
 impl Diagnostic {
-    pub fn new(message: impl Into<String>, span: Span) -> Self {
+    pub fn new(rule: Rule, message: impl Into<String>, span: Span) -> Self {
         Diagnostic {
             message: message.into(),
             span,
+            rule,
         }
+    }
+}
+
+impl Diagnostic {
+    /// The same error, about `rule` unless it is about another already.
+    pub fn within(self, rule: Rule) -> Self {
+        if self.rule.is_empty() {
+            self.about(rule)
+        } else {
+            self
+        }
+    }
+
+    pub fn about(self, rule: Rule) -> Self {
+        Diagnostic { rule, ..self }
     }
 }
 
@@ -166,6 +188,16 @@ impl Renderer<'_> {
             self.paint(GUTTER, &number),
             text.iter().collect::<String>(),
             self.paint(level.style(), &"^".repeat(width)),
+        )
+    }
+
+    /// A line under a rendered diagnostic, for what `label` says.
+    pub fn note(&self, span: Span, label: &str, text: &str) -> String {
+        let blank = " ".repeat(span.line.to_string().len());
+        format!(
+            "{blank} {} {}: {text}\n",
+            self.paint(GUTTER, "="),
+            self.paint(BOLD, label)
         )
     }
 

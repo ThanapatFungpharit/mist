@@ -37,6 +37,7 @@ impl<'a> Checker<'a> {
         let t = self.value(&b.target);
         if !t.is_lenient() && !matches!(t, Type::UnitType | Type::UnitRef) {
             self.error(
+                "W5",
                 format!(
                     "'ubind' takes a unit type, such as @poly, or a unit, not {}",
                     a(&t)
@@ -48,7 +49,7 @@ impl<'a> Checker<'a> {
         if let Some(bound) = self.ctx.bound {
             let name = &self.result.binding(bound).name;
             let message = format!("'{name}' is already bound here: 'ubind' blocks can't be nested");
-            self.error(message, expr.span);
+            self.error("W5", message, expr.span);
         }
         self.scopes.push(Default::default());
         let binding = self.declare(
@@ -94,6 +95,7 @@ impl<'a> Checker<'a> {
             }
         };
         self.error(
+            "W5",
             format!(
                 "'{}' controls a unit, and {wanted}: write it inside 'ubind … as u {{ … }}' on \
                  'u'",
@@ -168,7 +170,7 @@ impl<'a> Checker<'a> {
             }
         }
         for (message, span) in errors {
-            self.error(message, span);
+            self.error("W5", message, span);
         }
     }
 

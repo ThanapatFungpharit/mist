@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::error::Error;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::str::FromStr;
 
 use lsp_server::{Connection, ErrorCode, Message, Notification, Request, Response, ResponseError};
 use lsp_types::notification::{
@@ -17,20 +18,22 @@ use lsp_types::request::{
     References, Rename, Request as _, SemanticTokensFullRequest, SignatureHelpRequest,
 };
 use lsp_types::{
-    CompletionItem, CompletionItemKind, CompletionOptions, CompletionParams, CompletionTextEdit,
-    Diagnostic, DiagnosticSeverity, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
-    DidOpenTextDocumentParams, DocumentHighlight, DocumentHighlightParams,
-    DocumentOnTypeFormattingOptions, DocumentOnTypeFormattingParams, DocumentSymbol,
-    DocumentSymbolParams, Documentation, GotoDefinitionParams, Hover, HoverContents, HoverParams,
-    HoverProviderCapability, InitializeParams, InlayHint, InlayHintKind, InlayHintLabel,
-    InlayHintParams, InsertTextFormat, Location, MarkupContent, MarkupKind, OneOf,
-    ParameterInformation, ParameterLabel, Position, PositionEncodingKind, PublishDiagnosticsParams,
-    Range, ReferenceParams, RenameOptions, RenameParams, SemanticToken as ProtocolToken,
-    SemanticTokens, SemanticTokensFullOptions, SemanticTokensLegend, SemanticTokensOptions,
-    SemanticTokensParams, ServerCapabilities, SignatureHelp, SignatureHelpOptions,
-    SignatureHelpParams, SignatureInformation, SymbolKind, TextDocumentPositionParams,
-    TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Uri, WorkspaceEdit,
+    CodeDescription, CompletionItem, CompletionItemKind, CompletionOptions, CompletionParams,
+    CompletionTextEdit, Diagnostic, DiagnosticSeverity, DidChangeTextDocumentParams,
+    DidCloseTextDocumentParams, DidOpenTextDocumentParams, DocumentHighlight,
+    DocumentHighlightParams, DocumentOnTypeFormattingOptions, DocumentOnTypeFormattingParams,
+    DocumentSymbol, DocumentSymbolParams, Documentation, GotoDefinitionParams, Hover,
+    HoverContents, HoverParams, HoverProviderCapability, InitializeParams, InlayHint,
+    InlayHintKind, InlayHintLabel, InlayHintParams, InsertTextFormat, Location, MarkupContent,
+    MarkupKind, NumberOrString, OneOf, ParameterInformation, ParameterLabel, Position,
+    PositionEncodingKind, PublishDiagnosticsParams, Range, ReferenceParams, RenameOptions,
+    RenameParams, SemanticToken as ProtocolToken, SemanticTokens, SemanticTokensFullOptions,
+    SemanticTokensLegend, SemanticTokensOptions, SemanticTokensParams, ServerCapabilities,
+    SignatureHelp, SignatureHelpOptions, SignatureHelpParams, SignatureInformation, SymbolKind,
+    TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Uri,
+    WorkspaceEdit,
 };
+use mist::docs;
 use serde_json::{Value, json};
 
 use crate::completion::{Completion, CompletionKind, word_start};
@@ -206,6 +209,12 @@ impl Server {
                 severity: Some(DiagnosticSeverity::ERROR),
                 source: Some("mist".to_owned()),
                 message: p.message.clone(),
+                // The editor shows it as a link (LSP.md L2).
+                code: p.rule.map(|r| NumberOrString::String(r.to_owned())),
+                code_description: p
+                    .rule
+                    .and_then(|r| Uri::from_str(&docs::entry(r).link()).ok())
+                    .map(|href| CodeDescription { href }),
                 ..Default::default()
             })
             .collect()

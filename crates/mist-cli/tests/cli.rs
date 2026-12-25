@@ -47,6 +47,35 @@ fn run_on(input: &str, arguments: &[&str]) -> (bool, String, String) {
 }
 
 #[test]
+fn errors_say_where_the_docs_give_their_rule() {
+    let source = "let a = [1];\nfor x in a do {\n  a = [2]\n}";
+    let missing = run_on(source, &["-", "--docs"]).2;
+    assert!(missing.contains("\n  = docs: GRAMMAR.md D5: "), "{missing}");
+    let source = "let mut a = [1];\nfor x in a do { a = [2]; }\nprint(b, 1);";
+    let shown = run_on(source, &["-", "--docs"]).2;
+    let note = "\n  = docs: SEMANTICS.md S17: an iterated array can't change during the loop\n";
+    assert!(shown.contains(note), "{shown}");
+    assert!(
+        shown.ends_with("For more about an error, run 'mist explain S17'.\n"),
+        "{shown}"
+    );
+    assert!(!run_on(source, &["-"]).2.contains("docs"));
+}
+
+#[test]
+fn a_rule_is_explained() {
+    let nowhere = Path::new(".");
+    let (ok, text, errors) = run(nowhere, &["explain", "s17"]);
+    assert!(ok && errors.is_empty());
+    assert!(text.starts_with("https://github.com/"), "{text}");
+    assert!(text.contains("**Decision S17: an iterated array"), "{text}");
+    let (ok, text, _) = run(nowhere, &["explain", "SEMANTICS.md", "3.5"]);
+    assert!(ok && text.contains("### 3.5 Calls"), "{text}");
+    let (ok, _, errors) = run(nowhere, &["explain", "S999"]);
+    assert!(!ok && errors.contains("no rule 'S999'"), "{errors}");
+}
+
+#[test]
 fn a_program_goes_to_standard_output_or_a_file() {
     let folder = folder("output");
     fs::write(folder.join("a.mist"), "print(1 + 2);").unwrap();

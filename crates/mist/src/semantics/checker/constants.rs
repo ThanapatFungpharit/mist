@@ -23,7 +23,7 @@ impl<'a> Checker<'a> {
                 continue;
             };
             if self.globals.contains_key(&c.name) {
-                self.error(format!("'{}' is already declared", c.name), item.span);
+                self.error("S1", format!("'{}' is already declared", c.name), item.span);
             } else {
                 self.global(item, &c.name, Type::Error, BindingKind::Const);
                 declared.insert(&c.name, (item, c));
@@ -58,7 +58,7 @@ impl<'a> Checker<'a> {
             } else {
                 format!("constants {} are defined by each other", quote_all(&names))
             };
-            self.error(message, item.span);
+            self.error("S21", message, item.span);
         }
         self.scopes.clear();
     }
@@ -69,18 +69,19 @@ impl<'a> Checker<'a> {
         match value {
             Err(Unknown::Varies(span)) => {
                 return self.error(
+                    "S21",
                     "this isn't constant: a constant is a number, a bool, a string, an enum \
                      variant or content, known when the program is compiled",
                     span,
                 );
             }
-            Err(Unknown::Null(span)) => return self.error(NO_RESULT, span),
+            Err(Unknown::Null(span)) => return self.error("S21", NO_RESULT, span),
             Ok(_) | Err(Unknown::Wrong) => {}
         }
         let reported = self.result.errors.len();
         let t = self.value(&c.value);
         if let Some(declared) = &declared {
-            self.expect(&t, declared, c.value.span);
+            self.expect("S21", &t, declared, c.value.span);
         }
         // One with an error has the error type, and no value.
         if let Ok(value) = value
@@ -181,7 +182,7 @@ impl<'a> Checker<'a> {
             Err(Unknown::Null(span)) => (NO_RESULT.to_owned(), span),
             Err(Unknown::Wrong) => return None,
         };
-        self.error(message, span);
+        self.error("S21", message, span);
         None
     }
 
@@ -193,6 +194,7 @@ impl<'a> Checker<'a> {
             return self.length(written, span);
         }
         self.error(
+            "S21",
             format!("'{name}' isn't a constant: an array length is a number or a constant"),
             span,
         );

@@ -172,6 +172,7 @@ Copy the MLOG, open a processor in the game, use **Import from clipboard**, and 
 | `--stack bank1` | keep the recursion stack in a memory bank |
 | `--report` | print the size report: lines per function, inlining, storage |
 | `--no-speed-trades` | don't grow the code to save steps |
+| `--docs` | under each error, say where the docs give the rule; `mist explain S17` prints it |
 | `--unsafe` | check no array index at run time, as if the whole program were in an `unsafe` block |
 
 `mist --help` lists the rest.

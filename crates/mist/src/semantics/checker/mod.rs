@@ -25,7 +25,7 @@ use super::analysis::{Analysis, Binding, BindingId, BindingKind};
 use super::flow::check_flow;
 use super::types::Type;
 use crate::graph::components;
-use crate::source::{Diagnostic, Span};
+use crate::source::{Diagnostic, Rule, Span};
 use crate::syntax::ast::{Expr, Function, Item, ItemKind, NodeId, Program, TypeKind};
 use crate::syntax::tokens::Str;
 
@@ -97,8 +97,11 @@ struct Context {
 }
 
 impl<'a> Checker<'a> {
-    fn error(&mut self, message: impl Into<String>, span: Span) {
-        self.result.errors.push(Diagnostic::new(message, span));
+    /// Reports an error against the rule the docs give at `rule`.
+    fn error(&mut self, rule: Rule, message: impl Into<String>, span: Span) {
+        self.result
+            .errors
+            .push(Diagnostic::new(rule, message, span));
     }
 
     fn program(&mut self) {
@@ -159,7 +162,7 @@ impl<'a> Checker<'a> {
         }
         let body = self.block(&f.body, true);
         let span = f.body.tail.as_ref().map_or(f.body.span, |t| t.span);
-        self.expect_with(&body, &returns, span, || {
+        self.expect_with("SEMANTICS.md §4", &body, &returns, span, || {
             if body == Type::Unit {
                 format!(
                     "function '{}' must return {} on every path",
@@ -210,6 +213,7 @@ impl<'a> Checker<'a> {
                 let node = self.result.functions[name].node;
                 if let Some(&span) = node.and_then(|id| functions.get(&id)) {
                     self.error(
+                        "SEMANTICS.md §4.1",
                         format!(
                             "recursive function '{name}' cannot be 'inline' (recursive \
                              functions: {list})"
@@ -256,14 +260,15 @@ impl<'a> Checker<'a> {
     }
 
     /// Report a value of a type that isn't the expected one.
-    fn expect(&mut self, actual: &Type, expected: &Type, span: Span) {
-        self.expect_with(actual, expected, span, || {
+    fn expect(&mut self, rule: Rule, actual: &Type, expected: &Type, span: Span) {
+        self.expect_with(rule, actual, expected, span, || {
             format!("expected {}, found {}", a(expected), a(actual))
         });
     }
 
     fn expect_with(
         &mut self,
+        rule: Rule,
         actual: &Type,
         expected: &Type,
         span: Span,
@@ -274,7 +279,7 @@ impl<'a> Checker<'a> {
             || actual == expected
             || (*actual == Type::Null && expected.is_nullable());
         if !fits {
-            self.error(message(), span);
+            self.error(rule, message(), span);
         }
     }
 
@@ -288,6 +293,7 @@ impl<'a> Checker<'a> {
                 (_, Type::Error) => {}
                 (r, t) if r != t => {
                     self.error(
+                        "SEMANTICS.md §3.3",
                         format!("{what} have different types: {} and {}", a(r), a(t)),
                         *span,
                     );

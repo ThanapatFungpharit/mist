@@ -16,7 +16,8 @@ protocol's types. Only its `server` module speaks the protocol (`lsp-server`,
 
 Each change sends the whole text, which is parsed and checked again. The
 diagnostics are the checker's errors (SEMANTICS.md S15), or the one syntax
-error: the parser stops at the first. Errors that only compiling finds, such as
+error: the parser stops at the first. The code of each is the rule it is about,
+such as `S17`, with a link to the docs. Errors that only compiling finds, such as
 a program that doesn't fit in 1,000 lines, are not reported.
 
 ## L3. Positions

@@ -8,6 +8,8 @@ pub mod intern;
 pub mod numbers;
 pub mod source;
 
+pub mod docs;
+
 pub mod content;
 pub mod processors;
 pub mod syntax;
