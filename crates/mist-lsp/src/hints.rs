@@ -42,6 +42,7 @@ impl Document {
                     ExprKind::For(_) => e.id,
                     _ => continue,
                 },
+                Node::Part(p) => p.id,
                 Node::Stmt(s) => match &s.kind {
                     StmtKind::Let(l) if l.ty.is_none() && !names_its_type(l.value.as_ref()) => s.id,
                     _ => continue,

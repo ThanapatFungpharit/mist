@@ -480,6 +480,10 @@ impl<'a> Checker<'a> {
     pub(super) fn resolve_type(&mut self, t: &TypeExpr, allow_ref: bool) -> Type {
         let problem = match &t.kind {
             TypeKind::Unit => return Type::Unit,
+            TypeKind::Tuple(parts) => {
+                let parts = parts.iter().map(|t| self.resolve_type(t, false)).collect();
+                return self.tuple_type(parts);
+            }
             TypeKind::Ref { .. } if !allow_ref => {
                 "reference types are only allowed as parameter types".to_owned()
             }

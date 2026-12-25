@@ -355,6 +355,13 @@ const STATEMENTS: &[(&str, &str)] = &[
         "func f(a: number, b: number = 1 + 2) { }",
         "(func f ((a number) (b number = (+ 1 2))) () (block))",
     ),
+    // Tuples (D26).
+    (
+        "let (a, mut b, _): (number, bool, ()) = (1, true, ());",
+        "(let (a mut b _) : (number, bool, ()) = (tuple 1 true ()))",
+    ),
+    ("t.0.1 = t.10.x;", "(= (. (. t 0) 1) (. (. t 10) x))"),
+    ("f((1, 2,), (3));", "(expr (call f (tuple 1 2) 3))"),
     // `self` is a name everywhere else.
     ("let self = 1;", "(let self = 1)"),
 ];
@@ -410,6 +417,12 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("struct S { x }", "expected ':'"),
     // `impl` (D24).
     ("func f(a: number =) { }", "expected an expression"),
+    ("let (a, b);", "expected '=' after the names"),
+    ("let t = (1,);", "a tuple has at least two parts"),
+    ("let t: (number) = 1;", "a tuple has at least two parts"),
+    ("t.01;", "expected the number of a part"),
+    ("t.0x1;", "expected the number of a part"),
+    ("t.1e3;", "expected the number of a part"),
     ("impl { }", "expected an identifier for the type"),
     ("impl P;", "expected '{' to open the 'impl' block"),
     (

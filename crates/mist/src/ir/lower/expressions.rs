@@ -59,6 +59,24 @@ impl Lowerer<'_> {
                     self.bind(binding, items.as_deref());
                 }
             }
+            StmtKind::Parts(p) => {
+                let items = self.expr(&p.value);
+                if !self.b.is_reachable() {
+                    return;
+                }
+                let Type::Struct(tuple) = self.type_of(p.value.id) else {
+                    unreachable!("only a tuple has parts");
+                };
+                let types = self.analysis.structs[tuple].fields.values();
+                let mut rest = &items[..];
+                for (part, ty) in p.parts.iter().zip(types) {
+                    let (own, others) = rest.split_at(self.leaves.of(ty).len());
+                    rest = others;
+                    if part.name.is_some() {
+                        self.bind(self.analysis.declared[&part.id], Some(own));
+                    }
+                }
+            }
             StmtKind::Assign { target, op, value } => {
                 let mut items = self.expr(value);
                 if !self.b.is_reachable() {
@@ -214,6 +232,19 @@ impl Lowerer<'_> {
                 return declared
                     .flat_map(|f| given.remove(&**f).expect("every field"))
                     .collect();
+            }
+            ExprKind::Tuple(parts) => {
+                let Type::Struct(tuple) = self.type_of(expr.id) else {
+                    unreachable!("a tuple is a struct (S28)");
+                };
+                let types = self.analysis.structs[tuple].fields.values();
+                let mut all = Vec::new();
+                for (i, (part, ty)) in parts.iter().zip(types).enumerate() {
+                    let mut items = self.given(part, ty);
+                    self.hold(&mut items, parts[i + 1..].iter());
+                    all.extend(items);
+                }
+                return all;
             }
             ExprKind::Array(elements) => {
                 let elements: Vec<Vec<Arg>> = (elements.iter().enumerate())

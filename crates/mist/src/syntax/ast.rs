@@ -95,6 +95,8 @@ pub enum TypeKind {
     Named { name: Str, args: Vec<TypeArg> },
     /// `&T` or `&mut T`.
     Ref { inner: Box<TypeExpr>, mutable: bool },
+    /// `(A, B)`: at least two (GRAMMAR.md D26).
+    Tuple(Vec<TypeExpr>),
     /// `()`.
     Unit,
 }
@@ -141,6 +143,8 @@ pub enum ExprKind {
     },
     /// `[a, b, c]`: at least one element.
     Array(Vec<Expr>),
+    /// `(a, b)`: at least two values (GRAMMAR.md D26).
+    Tuple(Vec<Expr>),
     /// `[value; count]`: `count` copies of `value`, a constant (SEMANTICS.md
     /// S21).
     ArrayRepeat {
@@ -387,6 +391,7 @@ pub struct Stmt {
 #[derive(Debug)]
 pub enum StmtKind {
     Let(Let),
+    Parts(Parts),
     Assign {
         /// A place: a name, a dereference, a field access or an index.
         target: Expr,
@@ -411,6 +416,24 @@ pub struct Let {
     pub mutable: bool,
     pub ty: Option<TypeExpr>,
     pub value: Option<Expr>,
+}
+
+/// `let (a, mut b, _) = value;`: a name for each part of a tuple (GRAMMAR.md
+/// D26).
+#[derive(Debug)]
+pub struct Parts {
+    pub parts: Vec<Part>,
+    pub ty: Option<TypeExpr>,
+    pub value: Expr,
+}
+
+#[derive(Debug)]
+pub struct Part {
+    pub id: NodeId,
+    pub span: Span,
+    /// `None` for `_`.
+    pub name: Option<Str>,
+    pub mutable: bool,
 }
 
 // Declarations (GRAMMAR.md §4).

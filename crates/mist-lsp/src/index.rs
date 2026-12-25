@@ -173,6 +173,7 @@ impl<'a> Builder<'a> {
                 }
             }
             Node::Param(p) => self.local(p.id, p.span, true),
+            Node::Part(p) => self.local(p.id, p.span, false),
             Node::Item(item) => self.item(item),
             Node::Expr(expr) => self.expr(expr),
             Node::Pattern(p) => {
