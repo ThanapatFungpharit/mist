@@ -201,6 +201,13 @@ pub enum ExprKind {
         target: Box<Expr>,
         index: Box<Expr>,
     },
+    /// `a[1..4]`: a copy of some of the elements (GRAMMAR.md D43).
+    Slice {
+        target: Box<Expr>,
+        /// Either end may be left out.
+        ends: [Option<Box<Expr>>; 2],
+        is_inclusive: bool,
+    },
     Block(Block),
     If(If),
     Bind(Bind),
@@ -892,6 +899,8 @@ pub struct Program {
     pub unmarked: Vec<Unmarked>,
     /// Where aliases are used, and which: the tree has what they stand for (D42).
     pub aliased: Vec<(Span, Str)>,
+    /// Whether a range is a value somewhere (D43).
+    pub has_ranges: bool,
     /// What is allowed, but hardly what was meant.
     pub warnings: Vec<Diagnostic>,
     /// The tokens of every file, for the instances of generic functions.

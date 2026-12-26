@@ -208,6 +208,10 @@ fn expr_children<'a>(expr: &'a Expr, out: &mut Vec<Node<'a>>) {
             target: a,
             index: b,
         } => out.extend([Node::Expr(a), Node::Expr(b)]),
+        ExprKind::Slice { target, ends, .. } => {
+            out.push(Node::Expr(target));
+            out.extend(ends.iter().flatten().map(|e| Node::Expr(e)));
+        }
         ExprKind::Call { callee, args } => {
             out.push(Node::Expr(callee));
             out.extend(args.iter().map(Node::Expr));

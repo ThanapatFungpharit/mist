@@ -1243,6 +1243,10 @@
           {
             "type": "_expression",
             "named": true
+          },
+          {
+            "type": "open_range",
+            "named": true
           }
         ]
       },
@@ -1617,6 +1621,32 @@
           "named": true
         }
       ]
+    }
+  },
+  {
+    "type": "open_range",
+    "named": true,
+    "fields": {
+      "end": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "_expression",
+            "named": true
+          }
+        ]
+      },
+      "start": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "_expression",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {

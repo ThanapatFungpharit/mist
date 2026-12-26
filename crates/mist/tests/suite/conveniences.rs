@@ -185,6 +185,30 @@ pub const PRINTED: &[(&str, &str)] = &[
          func same<T>(x: T) -> T { let y: T = x; y } print(same(5));",
         "125",
     ),
+    // Ranges and parts of arrays.
+    (
+        "func sum(r: &Range) -> number { let mut t = 0; for i in r { t += i; } t } func f(n: number) -> Range { 1..n } \
+         let mut r = 0..4; for i in r { r.end = 2; print(i); } print(\" \", sum(&r), sum(&f(5)), (2..7).end); \
+         print(\" \", r.contains(1), r.contains(2), (0..0).is_empty(), r == (0..2)); for i in r step 0.5 { print(\" \", i); }",
+        "0123 1107 truefalsetruetrue 0 0.5 1 1.5",
+    ),
+    (
+        "struct P { x: number, y: Array<number, 2> } let mut a = [1, 2, 3, 4, 5]; const N = 2; let b = a[1..4]; a[2] = 9; \
+         let c = a[N..=3]; print(b[0], b[1], b[2], b.len, c[0], c[1], c.len, a[..N][1], a[3..][1]); \
+         let ps = [P { x: 1, y: [2, 3] }, P { x: 4, y: [5, 6] }, P { x: 7, y: [8, 9] }]; let q = ps[1..]; \
+         print(\" \", q[1].y[0], ps[1..][..1][0].x, ps[0].y[1..][0]); for p in ps[..2] { print(p.x); }",
+        "234394225 84314",
+    ),
+    (
+        "func ends<const N>(v: &Array<number, N>) -> number { let h = v[N - 2..]; h[0] * h[1] } \
+         func total(v: &Array<number, 2>) -> number { v[0] + v[1] } let v = [3, 4, 5, 6]; print(ends(&v), total(&v[1..3]));",
+        "309",
+    ),
+    (
+        "const R = 1..4; const V = [5, 6, 7, 8]; const W = V[1..3]; func t() -> number { let mut n = 0; for i in R { n += i; } n } \
+         const T = t(); let mut i = R.start; print(R.end, W[0], W[1], T, i); for x in W { print(x); }",
+        "4676167",
+    ),
     // All of it in constants.
     (
         "struct P { x: number, y: number = 3 } const A = P { x: 1 }; const B = P { x: 2, ..A }; \
@@ -296,6 +320,47 @@ const WRONG_LOOPS: &[(&str, &str)] = &[
     (
         "struct S { x: number } type A = S; impl A { func f() { } } print(1);",
         "'A' stands for another type",
+    ),
+    (
+        "let r = 0..=3; print(1);",
+        "a range that is a value leaves out its end",
+    ),
+    (
+        "let r = true..3; print(1);",
+        "a range needs numbers, found a bool",
+    ),
+    (
+        "struct Range { a: number } let r = 0..3; print(1);",
+        "has its own type of that name",
+    ),
+    (
+        "for x, i in (0..3) { print(x, i); }",
+        "a range has no index",
+    ),
+    (
+        "let r = 0..3; for x, i in r { print(x, i); }",
+        "a range has no index",
+    ),
+    ("let a = [1, 2, 3]; let r = 0..2; print(a[r]);", "Range"),
+    (
+        "let a = [1, 2, 3]; let b = a[1..4]; print(b[0]);",
+        "this goes up to 4, but the array has 3 element(s)",
+    ),
+    (
+        "let a = [1, 2, 3]; let b = a[2..2]; print(b[0]);",
+        "there is no element from 2 up to 2",
+    ),
+    (
+        "let a = [1, 2, 3]; let n = 2; let b = a[..n]; print(b[0]);",
+        "must be known when the program is compiled",
+    ),
+    (
+        "let a = [1, 2, 3]; let b = a[0.5..2]; print(b[0]);",
+        "whole numbers of at least 0",
+    ),
+    (
+        "let a = 5; let b = a[0..2]; print(b[0]);",
+        "only an array has parts",
     ),
     (
         "func f() { let x = 1; func g() -> number { x } print(g(), x); } f();",

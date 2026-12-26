@@ -332,8 +332,14 @@ module.exports = grammar({
     // `t.0.1` is two parts, not the number 0.1 (D26).
     tuple_index: _ => /0|[1-9][0-9]*/,
     index_expression: $ => prec(PREC.postfix, seq(
-      field('value', $._expression), '[', field('index', $._expression), ']',
+      field('value', $._expression), '[', field('index', choice($._expression, $.open_range)), ']',
     )),
+    // `a[2..]` (D43).
+    open_range: $ => choice(
+      seq(choice('..', '..='), field('end', $._expression)),
+      prec(PREC.range, seq(field('start', $._expression), '..')),
+      '..',
+    ),
 
     parenthesized_expression: $ => seq('(', $._expression, ')'),
     // `_` is a part only of the places of an assignment (D38).

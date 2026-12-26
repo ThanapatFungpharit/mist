@@ -198,6 +198,16 @@ pub fn expr(node: &Expr) -> String {
         | ExprKind::Call { .. }
         | ExprKind::Field { .. }
         | ExprKind::Index { .. } => chain(node),
+        ExprKind::Slice {
+            target,
+            ends: [start, end],
+            is_inclusive,
+        } => {
+            let end_text = |e: &Option<Box<Expr>>| e.as_ref().map_or(String::new(), |e| expr(e));
+            let op = if *is_inclusive { "..=" } else { ".." };
+            let ends = format!("{}{op}{}", end_text(start), end_text(end));
+            format!("(slice {} {ends})", expr(target))
+        }
         ExprKind::Closure(c) => {
             let params = joined(&c.params, |p| format!("({} {})", p.name, type_text(&p.ty)));
             let result = c.result.as_ref().map(|t| format!(" -> {}", type_text(t)));

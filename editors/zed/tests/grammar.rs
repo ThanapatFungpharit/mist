@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use mist::syntax::ast::{
-    BinaryOp, ExprKind, ItemKind, MatchForm, Stmt, StmtKind, Target, TypeKind,
+    BinaryOp, Expr, ExprKind, ItemKind, MatchForm, Stmt, StmtKind, Target, TypeKind,
 };
 use mist::syntax::parse_written;
 use mist::syntax::walk::{walk, Node};
@@ -57,7 +57,7 @@ fn kind(node: Node<'_>) -> Option<&'static str> {
             },
             ExprKind::Unary { .. } => "unary",
             ExprKind::Call { .. } => "call",
-            ExprKind::Index { .. } => "index",
+            ExprKind::Index { .. } | ExprKind::Slice { .. } => "index",
             ExprKind::Field { .. } => "field",
             ExprKind::Closure(_) => "closure",
             ExprKind::Tuple(_) => "tuple",
@@ -146,6 +146,19 @@ fn compiler_nodes(source: &str) -> Option<Nodes> {
                 let (start, end) = trimmed(&chars, start, end);
                 *found.entry(("tuple", start, end)).or_default() += 1;
             }
+        }
+        // The range between the brackets has no node of its own.
+        if let Node::Expr(Expr {
+            kind:
+                ExprKind::Slice {
+                    ends: [Some(start), Some(end)],
+                    ..
+                },
+            ..
+        }) = node
+        {
+            let (start, end) = trimmed(&chars, start.span.start, end.span.end);
+            *found.entry(("range", start, end)).or_default() += 1;
         }
         if let Some(kind) = kind(node) {
             let (start, end) = trimmed(&chars, node.span().start, node.span().end);
