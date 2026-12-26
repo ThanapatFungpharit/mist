@@ -167,6 +167,7 @@ Terminators:
   ```
 
   This is DOCS §7.3's copy-in/copy-out, made explicit. A `&` argument is passed in and nothing comes back; a borrowed temporary value is lowered like an argument passed by value. Inside the callee, a reference parameter is an ordinary value: `*p = v` just defines a new SSA value for `p`.
+- An array result is copied into the caller's array object. An `elem` of that array from before the call names the same element after it, with its new value, so it may move out of a loop around the call.
 - An array passed by reference is passed as the array object itself. Whether its elements are copied into the callee's frame, or the callee works on the caller's storage, is left to call lowering and storage selection, because it depends on where the array lives.
 
 **Exclusivity.** Copy-in/copy-out is only correct because nothing else can observe a borrowed place during the call. The IR relies on these guarantees, which the checker enforces (SEMANTICS S11 and §7.2):

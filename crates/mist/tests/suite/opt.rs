@@ -60,6 +60,19 @@ fn optimization_keeps_behavior() {
     }
 }
 
+/// An element of an array that a call in a loop gives is selected once, before the loop:
+/// it is the same element after each call (IR.md I6).
+#[test]
+fn elements_of_an_array_that_a_call_gives() {
+    let source = "func pair(n: number) -> Array<number, 2> { [n, n * 2] } \
+                  let mut n = 0; while n < 3 { n += 1; let p = pair(n); print(p[0], p[1], \" \"); }";
+    let program = verified(source);
+    let main = print_of(&program, "main");
+    let entry = main.split("b1").next().expect("the first block");
+    assert!(entry.contains("elem p.a0[1]"), "{main}");
+    assert_eq!(run(&program).printed.concat(), "12 24 36 ");
+}
+
 /// An expression on some names, for an index or a value.
 fn random_expression(random: &mut Random, names: &[&str], depth: usize) -> String {
     let c = random.below(12);
