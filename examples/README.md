@@ -1,12 +1,12 @@
 # Examples
 
-Each program compiles to MLOG that fits a processor (`cargo install --path crates/mist-cli` installs `mist`; `cargo run -p mist-cli --` runs it without installing):
+Complete programs to paste, read and change. Each fits a processor. With `mist` [installed](../docs/guide/getting-started.md#install-the-compiler), or with `cargo run --release -p mist-cli --` in its place:
 
 ```sh
 mist examples/02_reactor_safety.mist -o reactor.mlog
 ```
 
-Then paste the MLOG into a processor, using the game's "Import from clipboard". Link the blocks a program names with `link`, such as `reactor1` or `message1`. A program runs again from the top when it ends, so each one is written as a single pass.
+Then paste the MLOG into a processor (**Edit**, **Load from Clipboard**), and link the blocks that the program names with `link`, such as `reactor1` or `message1`. A program runs again from the top when it ends, so each one is written as a single pass.
 
 | Program | What it does | Links |
 |---------|--------------|-------|
@@ -21,7 +21,7 @@ Then paste the MLOG into a processor, using the game's "Import from clipboard". 
 | `09_tour.mist` | A tour of nearly every language feature: scores linked buildings, draws a bar chart, sends a poly to the weakest, prints a report | `message1`, `display1`, any buildings |
 | `10_helper_processors.mist` | Four number-theory workloads, one per processor: `#[parallel]` moves the heavy functions to helper processors | `message1`, three more processors |
 
-Settings, such as the item to carry or the area to scan, are `let`s at the top of each program.
+Settings, such as the item to carry or the area to scan, are at the top of each program.
 
 `10_helper_processors.mist` uses `#[parallel(…)]` (GRAMMAR.md D17): compile it with `-o`, which writes `out.mlog` for the main processor and `out.processorN.mlog` for each helper, and paste each file into its own processor.
 

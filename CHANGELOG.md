@@ -6,6 +6,9 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Added
 
+- A guide to the language and the game, `docs/guide`, with an index of all documents, `docs/README.md`, and `CONTRIBUTING.md`. The tests compile its programs and compare what they print.
+- A plugin for JetBrains IDEs, `editors/jetbrains`: syntax colors, folding and indentation, everything that `mist lsp` gives, and actions that compile a program and copy its MLOG or show it beside the program.
+- An extension for Zed, `editors/zed`: a Tree-sitter grammar for syntax colors, outline and indentation, and everything that `mist lsp` gives.
 - `mist lsp` completes a line on Enter, in an editor that formats while typing: a statement gets its `;`, and a header such as `if ready` its `then { … }` (LSP.md L10).
 - `&` borrows a temporary value, not only a place, so calls that take references nest: `length(&sub(&a, &b))`, `f(&1)`. `&mut` still needs a place (SEMANTICS.md S11).
 - `!` is another way to write `not`: `if !ready then`. It binds as tightly as `-`, so `!a == b` is `(!a) == b` (GRAMMAR.md D9).
@@ -48,15 +51,15 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - **Breaking:** `export job: number;` is now `expose job: number;`: it exposes a variable to other processors. `export` is kept for modules, and using it is an error that names `expose` (GRAMMAR.md D20, MINDUSTRY.md W6).
 - An index that is out of range and calculated from numbers alone, such as `a[2 + 1]` for an array of 3, is an error when the program is compiled, as `a[3]` was (SEMANTICS.md S21).
 
-### Fixed
-
-- The carets under an error line up after characters that aren't one column wide, such as `日`, an emoji, or a tab inside what is underlined. Control characters in the source line are shown, not sent to the terminal.
 ### Removed
 
 - **Breaking:** the choice of the game's version, with `--version v8` or `146`, and the content of v7. Mist targets v8, build 160 or later (STORAGE.md M5). `mist --version` now prints the version of `mist`.
 - **Breaking:** `--memory-numbers-only`, for the memory of builds before 160. Memory blocks keep any value (STORAGE.md §8.4).
 - **Breaking:** the build guard, a first line with `@blockCount` that made programs wait on builds before 160. Those builds aren't supported, and programs run an instruction or more less without it (CODEGEN.md G9).
 
+### Fixed
+
+- The carets under an error line up after characters that aren't one column wide, such as `日`, an emoji, or a tab inside what is underlined. Control characters in the source line are shown, not sent to the terminal.
 - The estimate of how often lines run (CODEGEN.md G11) guesses the unknown bound of a loop, not its laps. It took a loop whose body is repeated for five times the work, and often picked the slower program.
 - `mist-bench emulate` says which line of an MLOG file it can't run, and why; it crashed.
 - Showing many errors no longer takes time that grows with the square of the file's length.

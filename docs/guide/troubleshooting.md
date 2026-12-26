@@ -1,0 +1,87 @@
+# Troubleshooting
+
+Errors that people meet often, and programs that compile but don't work. For any other error, compile with `--docs`: under each, it names the rule that `mist explain` prints.
+
+## The program doesn't compile
+
+### Syntax
+
+| Error | Usual cause |
+|---|---|
+| `expected ';' after the statement` | A missing `;`. It is reported at the next word, which may be on the next line. Also words of other languages, such as `elif` (write `else if`) or `var` (write `let mut`) |
+| `expected 'then' after the 'if' condition` | `if ready {`: write `if ready then {` |
+| `expected 'do' after the 'while' condition` | The same for `while` and `for` |
+| `Mist has no '&&': use 'and'` | Also `or` for `\|\|`, and `+= 1` for `++` |
+| `comparison operators cannot be chained` | `0 < x < 9`: write `0 < x and x < 9` |
+| `'func' starts a declaration, which goes outside of functions and blocks` | Functions, types, constants and links go at the top level |
+
+### Names and types
+
+| Error | Usual cause |
+|---|---|
+| `unknown name 'x'` | In a function: it can't see the program's `let` variables. Pass `x`, or make it a `const` |
+| `unknown constant '@links-1'` | `-` is a part of names after `@`: write `@links - 1` |
+| `unknown constant '@coper'` | A misspelled name of the game |
+| `a condition must be a bool, found a number` | Write what you test: `count > 0` |
+| `'+' needs numbers, found a str` | Text can't be joined: `print` the parts one after another |
+| `an 'if' without 'else' must have type (), found a number` | The `if` is used as a value and needs an `else`, or the last expression in it needs a `;` |
+| `function 'f' must return a number on every path` | A `;` after the last expression, or a way through without `return` |
+| `cannot infer a type from 'null'` | Write the type: `let mut u: Unit = null;` |
+| `an array length must be known when the program is compiled` | Use a `const`, or a `Vec` with the most that you need |
+
+### Ownership
+
+| Error | Usual cause |
+|---|---|
+| `cannot assign to immutable variable 'x'` | Declare it with `let mut` |
+| `'a' is used after it was moved` | A struct or an array was passed by value: lend it with `&a`, or pass `copy(&a)` |
+| `expected a &T; pass a borrow such as '&x'` | A `&` is missing in the call |
+| `cannot assign to 'a' … while a 'for' loop iterates over it` | Loop over indices: `for i in 0..a.len do` |
+| `'x' is mutably borrowed twice in one call` | Two `&mut` to the same value, or to `a[i]` and `a[j]`, which may be the same |
+
+[Ownership](ownership.md) explains these rules.
+
+### The game
+
+| Error | Usual cause |
+|---|---|
+| `a Building has no method …; it is now …` | The MLOG name: Mist has its own, such as `print_flush` |
+| `'stop' controls a unit, and 'u' is the bound unit here` | A unit can only be commanded by the name that `ubind … as` gives it |
+| `'ubind' blocks can't be nested` | A processor binds one unit at a time: put the second block after the first |
+| `'@health' is a property: it can only be sensed` | Properties can't be kept in variables: write `sensor(@health)` where you need it |
+| `only a world processor has 'explode'` | `#[world]` at the top of the file, and a world processor |
+
+### The size
+
+| Error | What to do |
+|---|---|
+| `the program needs … instructions, more than the 1000 a processor holds` | [When a program doesn't fit](performance.md#when-a-program-doesnt-fit) |
+| `no storage fits array 'a'`, or it `doesn't fit the content categories left` | Link a [memory block](performance.md#memory-blocks) and name it with `--memory` |
+
+## The program does nothing
+
+1. **Are the names right?** Compare each `link` with the names that the game shows on the linked blocks. MLOG says nothing about names it doesn't know. A core shard is `shard1`, not `core1`.
+2. **Is everything linked and in range?** A processor controls linked blocks only.
+3. **Did it stop?** An array index out of range, a full `Vec` or too deep a recursion stops the program for good. Open the processor's **Variables** and look at `@counter`: if it never changes, the program stopped or waits there. Editing the code starts it again.
+4. **Does it reach `print_flush()`?** Text shows only then.
+5. **Is it the right kind of processor?** `#[world]` programs need a world processor.
+6. **Is it the right version of the game?** See [Game versions](performance.md#game-versions).
+
+## The program does something odd
+
+| What you see | Likely cause |
+|---|---|
+| A counter always shows the same | The program starts over after each pass, and `let` with it: see [A program runs again and again](getting-started.md#a-program-runs-again-and-again) |
+| `null` in the text | Something isn't there: a unit, a link, a remote variable with another name. Or a division by 0 |
+| Text is cut off | More than 400 characters before a flush |
+| A drawing is incomplete | More than 256 draw commands before a flush |
+| A drawing moves or shrinks with each pass | `draw_translate`, `draw_scale` and `draw_rotate` add up: start with `draw_reset()` |
+| `sin` and `cos` are wrong | Angles are in degrees |
+| A number such as `0.1 + 0.2` prints as `0.30000000000000004` | Numbers are binary fractions: round before printing, `floor(x * 100) / 100` |
+| Only one unit of many moves | Each pass binds the next unit: let the program run, or use a loop |
+| Units go back to their old work | No command for 10 seconds. Command them in every pass |
+| Changes to a shared variable are lost | Two programs write the same variable: let each variable have one writer |
+
+## Something else
+
+A crash of `mist` itself, or MLOG that doesn't do what the program says, is a bug in the compiler. Please [report it](https://github.com/ThanapatFungpharit/mist/issues), with the program and the command.

@@ -1,0 +1,123 @@
+# Several processors
+
+Sharing values between programs, and running one program on several processors. Before: [Displays and text](displays-and-text.md). Next: [World processors](world-processors.md).
+
+There are two ways, for two needs:
+
+| You want | Use |
+|---|---|
+| programs of their own that exchange values | `expose` and `remote` |
+| one program to run faster, or to fit | `#[parallel(…)]` |
+
+## Exposed variables
+
+`expose` declares a variable that other processors can read and write:
+
+```mist
+expose target_x: number;
+expose target_y: number;
+expose is_ready: bool;
+
+if is_ready then {
+    ubind @poly as u { u.approach(target_x, target_y, 3); }
+}
+```
+
+- It is declared at the top level, without a value. It is visible in functions.
+- It starts as `null`, which counts as 0 and false, and **keeps its value from pass to pass**. So it is also the way to remember something without a loop around the program.
+- Its type is `number`, `bool`, `str`, `Unit`, `Building` or content. For an enum, share `number(e)`.
+- Another processor may change it between any two lines. Take a copy, `let x = target_x;`, where the value must stay the same.
+- It can't be lent with `&`, and its name can't end with a digit, start with `_`, or be the name of an item, liquid, unit or block.
+
+## Remote variables
+
+The other program links the processor with `remote`, and lists the variables it uses:
+
+```mist
+remote drone = processor1 { target_x: number, target_y: number, is_ready: bool }
+
+drone.target_x = @thisx + 10;
+drone.target_y = @thisy;
+drone.is_ready = true;
+```
+
+`drone` is a `Building` as well, so `drone.sensor(@enabled)` works.
+
+The two programs are compiled apart, so **nothing checks that they agree**. If a name is spelled differently, writing does nothing and reading gives `null`.
+
+## Ask and answer
+
+Two processors don't run in step. To hand over work, number the requests, and write the number last:
+
+```mist
+remote worker = processor2 { size: number, request: number, answer: number, answered: number }
+
+func ask(size: number, id: number) -> number {
+    worker.size = size;
+    worker.request = id;
+    repeat {} until worker.answered == id;
+    worker.answer
+}
+
+print(ask(100, 1));
+```
+
+[`examples/11_inter_processor`](../../examples/11_inter_processor) has both sides of it.
+
+Shared memory works too: link the same memory cell to both, and use [`read` and `write`](blocks-and-sensors.md#memory-cells-and-banks).
+
+## One program on several processors
+
+Put `#[parallel(…)]` at the top of a file to say how many processors of each kind it may use, the main one included:
+
+```mist
+#[parallel(micro = 1, logic = 2)]
+
+link display = message1;
+
+func primes_below(n: number) -> number {
+    let mut count = 0;
+    for k in 2..n do {
+        let mut is_prime = true;
+        let mut d = 2;
+        while is_prime and d * d <= k do {
+            if k % d == 0 then { is_prime = false; }
+            d += 1;
+        }
+        if is_prime then { count += 1; }
+    }
+    count
+}
+
+func longest_chain(limit: number) -> number {
+    let mut best = 0;
+    for start in 1..limit do {
+        let mut n = start;
+        let mut steps = 0;
+        while n != 1 do {
+            n = if n % 2 == 0 then { n / 2 } else { 3 * n + 1 };
+            steps += 1;
+        }
+        best = max(best, steps);
+    }
+    best
+}
+
+let primes = primes_below(1000 + @links);
+let chain = longest_chain(300 + @links);
+print(primes, " ", chain);
+display.print_flush();
+```
+
+The compiler moves functions to the other processors, the **helpers**, where that finishes the program sooner or makes it fit. Here it moves `primes_below` to one, which works while the main processor runs `longest_chain`. The result is the same as on one processor.
+
+- Compile with `-o`: `mist work.mist -o work.mlog` writes the main program to `work.mlog`, and that of the helper to `work.processor1.mlog`. More helpers have a file each.
+- Add `--report` to see which kind of processor each program is for.
+- Paste each file into its own processor, and link the helpers to the main one, so that the names match: first `processor1`, then `processor2`.
+- A helper that isn't linked, or doesn't run its program, isn't noticed: its results are then `null`.
+
+What can move, and when it helps:
+
+- Only functions that just calculate: from numbers and other single values to numbers and other single values. One that prints, draws, senses, commands or takes an array stays.
+- Each function lives on one helper, so two calls of the **same** function never run at the same time. Two different functions can.
+- It pays for heavy work only, as asking a helper takes instructions too. The compiler uses no helper where it estimates that none pays, and `--report` shows it.

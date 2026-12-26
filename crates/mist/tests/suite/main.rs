@@ -12,6 +12,7 @@ mod flow;
 mod frequency;
 mod game;
 mod golden;
+mod guide;
 mod ir;
 mod lexer;
 mod modules;
