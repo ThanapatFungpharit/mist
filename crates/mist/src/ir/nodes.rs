@@ -327,8 +327,8 @@ pub enum Layout {
 /// `blocks[i / capacity]`, each block holding `capacity` (a power of two).
 /// Which block is read at run time from `table`: numbers `table_base` to
 /// `table_base + blocks.len() - 1` of it hold the blocks themselves, written
-/// once on the first run (STORAGE.md §5.4). Needs memory that keeps objects
-/// (build 160).
+/// once on the first run (STORAGE.md §5.4). Needs memory that keeps
+/// objects (STORAGE.md §8.4).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Spanned {
     pub blocks: Vec<Name>,
@@ -373,7 +373,7 @@ pub fn element_name(id: u32, index: u64) -> Name {
 /// The characters of a constant string, for an array nothing but its
 /// initialization writes (STORAGE.md §5.8). Element `i` is `codes[i]`,
 /// divided by `divisor` and less `offset`, or the content of `category` with
-/// that `lookup` index. Needs `read` on a string (build 160).
+/// that `lookup` index.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Text {
     pub codes: Vec<u16>,
@@ -566,7 +566,7 @@ pub enum Instr {
         layout: Table,
     },
     /// Character `trunc(index)` of a constant string, as its code:
-    /// `read dest "<codes>" index` (build 160's `ReadI`). `null` past either
+    /// `read dest "<codes>" index` (`ReadI`). `null` past either
     /// end, so it is pure and may run before the bounds check that guards it.
     /// The result is a number, a bool (code 1 or 0) or an enum (its variant's
     /// index).
@@ -1163,8 +1163,6 @@ pub struct StorageInfo {
     pub declared: FxHashSet<Name>,
     /// The capacity of each memory block in use.
     pub memory: IndexMap<Name, u64>,
-    /// Whether memory is taken to keep `null` and objects (STORAGE.md §8.4).
-    pub keeps_object: bool,
     /// The content categories keyed arrays use.
     pub categories: FxHashSet<Name>,
     /// The spanned arrays' layouts, whose tables the first run writes.
@@ -1174,10 +1172,6 @@ pub struct StorageInfo {
     /// Each array kept in a constant string: its name and elements, for the
     /// report (STORAGE.md §5.8).
     pub texts: Vec<(Name, u64)>,
-    /// Whether some array relies on memory that keeps objects or `null`: one
-    /// a build whose memory holds numbers only would have refused (STORAGE.md
-    /// §8.4; CODEGEN.md G9).
-    pub objects: bool,
     /// The processor variables that hold the words of packed arrays: each is
     /// `null` before its first write and an integer in `[0, 2^53)` after, as
     /// storage writes nothing else there (STORAGE.md §5.5). The line optimizer
@@ -1192,9 +1186,6 @@ pub struct Stack {
     pub layout: Layout,
     /// How many values fit.
     pub capacity: u64,
-    /// Whether the stack is in memory only because memory keeps objects or
-    /// `null` (CODEGEN.md G9).
-    pub objects: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -1212,7 +1203,7 @@ pub struct Program {
     /// For each inlined function, its call sites inlined and its size then
     /// (CALLS.md C2), for the size report (CODEGEN.md G6).
     pub inlined: IndexMap<Name, (usize, usize)>,
-    /// The processors `#[parallel(…)]` gives the program (CALLS.md C8).
+    /// The processors that the program declares (CALLS.md C8).
     pub allocation: Option<Allocation>,
     /// A helper processor's program (CALLS.md C7): before it stops, it writes
     /// -1 to `mistcall`, so the processor that called it stops too.

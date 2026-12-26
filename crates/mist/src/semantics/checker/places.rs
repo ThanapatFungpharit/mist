@@ -171,7 +171,7 @@ impl<'a> Checker<'a> {
         match binding.map(|id| self.result.binding(id)) {
             Some(b) if b.kind == BindingKind::For => format!(
                 "cannot change '{0}', an element of the array the 'for' loop iterates over; loop \
-                 over the indices instead, 'for i in 0..a.len do'",
+                 over the indices instead, 'for i in 0..a.len'",
                 b.name
             ),
             _ => SHARED_WRITE.to_owned(),

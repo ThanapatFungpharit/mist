@@ -1,8 +1,8 @@
 # Mist — Intermediate Representation
 
-This document specifies the intermediate representation (TODO §5, DOCS.md §7.2): what the checked AST is lowered to, what the optimizer (TODO §6) works on, and what storage selection (TODO §7), call lowering (DOCS §7.3) and code generation consume.
+This document specifies the intermediate representation (DOCS.md §7.2): what the checked AST is lowered to, what the optimizer (OPTIMIZE.md) works on, and what storage selection (STORAGE.md), call lowering (CALLS.md) and code generation (CODEGEN.md) consume.
 
-DOCS.md stays the source of truth for intent. Where it leaves something open, this document proposes a default marked **Decision I*n***. All decisions are listed in §9 for review. They are proposals until the lowering is built on them.
+Each design choice is a numbered **Decision I*n***, which the code cites. §9 lists them.
 
 ---
 
@@ -11,7 +11,7 @@ DOCS.md stays the source of truth for intent. Where it leaves something open, th
 Three later stages make choices the IR must not make for them:
 
 - **Call strategy** (DOCS §7.1 step 9) is chosen *after* optimization. The IR has an abstract call, never a jump to a return address or a stack push.
-- **Array storage** (TODO §7) is chosen after optimization too. At IR time an array could become separate variables, a memory block or dynamically keyed variables (DOCS §5.5), so element access is abstract.
+- **Array storage** (STORAGE.md) is chosen after optimization too. At IR time an array could become separate variables, a memory block or dynamically keyed variables (DOCS §5.5), so element access is abstract.
 - **MLOG names** (DOCS §5.1) are generated at the end. The IR identifies values by object identity, never by source name, so two shadowed bindings named `x` are distinct.
 
 ---
@@ -27,7 +27,7 @@ Three later stages make choices the IR must not make for them:
 
 Why SSA rather than mutable variables, as MLOG has:
 
-- Every pass in TODO §6 is simpler on SSA. Constant and copy propagation become a walk over definitions. Common subexpressions are found by value numbering. Range analysis (§7) attaches a range to a value once, instead of per program point.
+- Every pass of OPTIMIZE.md is simpler on SSA. Constant and copy propagation become a walk over definitions. Common subexpressions are found by value numbering. Range analysis (§7) attaches a range to a value once, instead of per program point.
 - The cost is leaving SSA before code generation: a block argument becomes a `set` on each incoming edge. Most of those copies disappear when the argument and parameter are given the same MLOG variable (coalescing), which code generation needs anyway to reuse variables (DOCS §5.1).
 
 Array elements are not SSA values. They live in arrays (§4) and are read and written by instructions, as memory is.
@@ -82,7 +82,7 @@ store e, v2          ; write it
 
 `elem` is the "one logical operation" of DOCS §5.5 ("Important indexing detail"). Its result, an **element reference**, is an SSA value that names one element. It captures the index when it runs, so a later change to `i` can't make `load e` or `store e` reach the next element. It is the only kind of address in the IR before storage selection.
 
-Storage selection (TODO §7) later rewrites each `elem` for the array's chosen strategy, without changing the `load` and `store` that use it:
+Storage selection (STORAGE.md) later rewrites each `elem` for the array's chosen strategy, without changing the `load` and `store` that use it:
 
 | Strategy              | `elem a, i` becomes                                                        |
 |-----------------------|----------------------------------------------------------------------------|
@@ -96,7 +96,7 @@ So one `elem` serves both the read and the write of `a[i] += 1`, and of a `&mut 
 
 ### 4.1 Aliasing
 
-Optimizations such as load/store elimination (TODO §6) need to know when two accesses can touch the same element. The IR guarantees:
+Optimizations such as load/store elimination (OPTIMIZE.md §4.1) need to know when two accesses can touch the same element. The IR guarantees:
 
 - **Distinct array objects never share storage.** A store to array `a` can't change any element of array `b`. That holds through calls too, because no references survive lowering (§6) and Mist has no other way to name an array twice.
 - **Within one array, two elements alias exactly when their indices are equal.** `elem a, 1` and `elem a, 2` are disjoint. `elem a, i` and `elem a, j` may alias unless range or value analysis shows `i ≠ j`. Two element references made from the same `elem` instruction always alias, because they are the same SSA value.
@@ -204,7 +204,7 @@ Dead-code elimination may remove `pure` and `reads` operations whose results are
 
 - Ranges are for `number` values. `bool` and enum values don't need them, because their type already says what they can be (I2).
 - Lowering seeds the ranges it knows for free: the counter of `for i in a..b`, when `a` is an integer constant and `b` a constant. The range is on the loop header's counter, which also takes the value that ends the loop, so it is `[a, a + ⌈b − a⌉]`: `0..4` gives `[0, 4]` and `0..2.5` gives `[0, 3]`. The tighter range inside the body, `[0, 3]` for `0..4`, comes from the branch condition, through the range query of OPTIMIZE.md O10. The hidden counter of `for x in arr` gets `[0, N]` the same way.
-- Range analysis (TODO §6) fills in the rest. Storage selection and the bounds checks of §4.2 read them.
+- Range analysis (OPTIMIZE.md §7) fills in the rest. Storage selection and the bounds checks of §4.2 read them.
 
 ---
 
@@ -240,9 +240,9 @@ This section plans how each AST construct is lowered. It follows the checker's `
 
 ---
 
-## 9. Decisions to review
+## 9. Summary of decisions
 
-| #  | Topic               | Proposal                                                                  |
+| #  | Topic               | Decision                                                                  |
 |----|---------------------|---------------------------------------------------------------------------|
 | I1 | Shape               | CFG of basic blocks; SSA with block parameters, built during lowering    |
 | I2 | Scalar types        | Values keep their Mist types (`bool`, enums, content, …); numeric encoding at code generation; `()` erased |

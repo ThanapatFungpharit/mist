@@ -40,11 +40,12 @@ make install                                            # install `mist`; `make 
 
 The compiler tries several speed levels and keeps the fastest program that fits the 1,000-instruction limit.
 
-## The docs are the spec
+## The docs
 
-- `docs/DOCS.md` is the source of truth. The other specs in `docs/` refine it, each with numbered decisions: GRAMMAR `D#`, SEMANTICS `S#`, IR `I#`, STORAGE `M#`, CALLS `C#`, CODEGEN `G#`, OPTIMIZE `O#`, LSP `L#`, MINDUSTRY `W#`, DECISIONS `V#`. Code cites them in docstrings and comments, as in `(SEMANTICS.md S19)`. Keep the citations accurate.
-- A behavior change updates the matching doc and its summary table in the same change. TODO.md tracks progress.
-- Every Mist example in DOCS.md, GRAMMAR.md, SEMANTICS.md and MINDUSTRY.md must parse (`crates/mist/tests/suite/docs.rs`).
+- `docs/README.md` is the index. The specs in `docs/` say what the language and the compiler do; `docs/DOCS.md` is the overview of the target and the architecture. The others have numbered decisions: GRAMMAR `D#`, SEMANTICS `S#`, IR `I#`, STORAGE `M#`, CALLS `C#`, CODEGEN `G#`, OPTIMIZE `O#`, LSP `L#`, MINDUSTRY `W#`, DECISIONS `V#`. Code cites them in docstrings and comments, as in `(SEMANTICS.md S19)`. Keep the citations accurate.
+- A behavior change updates the matching doc and its summary table in the same change, and the guide if it teaches that. Keep decision names, section numbers and file names: errors, `mist explain` and comments cite them. TODO.md lists open work only.
+- `docs/guide/` teaches the language to users. Every `mist` block there and in README.md is a whole program, checked by `crates/mist/tests/suite/guide.rs`, as is the `output`, `errors` or `mlog` block right after it. The same tests check links, the index, and that MINDUSTRY.md and SEMANTICS.md name everything built in.
+- Every Mist example in DOCS.md, GRAMMAR.md, SEMANTICS.md and MINDUSTRY.md must parse (`crates/mist/tests/suite/parser.rs`).
 
 ## Goals
 

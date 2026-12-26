@@ -1,7 +1,7 @@
 //! Programs of several files (GRAMMAR.md D28, SEMANTICS.md S30).
 
 use mist::semantics::check_files;
-use mist::source::{File, Sources};
+use mist::source::{Diagnostic, File, Sources};
 use mist::{CompileError, compile_files};
 use mist_vm::{Emulator, check, interpret, interpreter};
 
@@ -24,7 +24,7 @@ impl Point {
 
 func dist(p: &Point) -> number { hypot(p.x, p.y) }
 export func area(p: &Point) -> number { p.x * p.y * UNIT }
-export func kind(p: &Point) -> Kind { if p.x == 0 then { Kind::Dot } else { Kind::Line } }
+export func kind(p: &Point) -> Kind { if p.x == 0 { Kind::Dot } else { Kind::Line } }
 export func many<const N>(x: number) -> Array<number, N> { [x * SIDES; N] }
 export func same<T>(x: T) -> T { let h = Hidden { v: 1 }; x }
 export func sides(xs: &Array<number, SIDES>) -> number { match xs[0] { SIDES => 1, _ => 0 } }
@@ -39,13 +39,45 @@ const SIDES = 10;
 export func scaled(x: number) -> number { x * SIDES * shapes::UNIT }
 ";
 
+/// It imports the program that imports it.
+const BACK: &str = "
+import main;
+const x = 5;
+export func take(p: &main::P) -> number { p.x * main::TWICE + p.own() }
+export func made() -> main::P { main::P::new(x) }
+export func kind(k: main::Kind) -> number { match k { main::Kind::A => 1, main::Kind::B => 2 } }
+export func pair() -> main::Pair<number> { main::Pair { a: 1, b: main::same::<number>(2) } }
+export func each(f: func(number) -> number) -> number { f(main::TWICE) + f(1) }
+export func given() -> number { each(main::doubled) }
+";
+
+/// It uses names that it neither declares nor imports, one on each line.
+const LEAKY: &str = "export func call() -> number { helper() }
+export func literal() { let p = P { x: 1 }; }
+export func typed(p: &P) {}
+export func variant() -> number { number(E::A) }
+export func made() { P::new(); }
+export func generic() -> number { same::<number>(1) }
+export func given() -> number { applied(helper) }
+export func pair(p: &Pair<number>) {}
+impl P { func more() -> number { 1 } }
+export func arm(n: number) -> number { match n { LIMIT => 1, _ => 2 } }
+func applied(f: func() -> number) -> number { f() }
+";
+
 fn sources(main: &str) -> Sources {
     Sources::with(File::new("main.mist", main), |module| {
         let text = match module {
             "shapes" => SHAPES,
             "units" => UNITS,
+            "back" => BACK,
+            "leaky" => LEAKY,
+            "open" => "export func made<P>(x: P) -> P { let y: P = x; P::new(); y }",
+            "private" => "import main; export func f() -> number { main::hidden() }",
+            "nosy" => "import main; export func f() { main::block.print_flush(); }",
+            "distant" => "import back; export func f() -> number { main::TWICE }",
             "broken" => "func f( {",
-            "program" => "link a = message1; print(1);",
+            "program" => "link a = message1; print(1); processors { logic: 2 }",
             "wrong" => "export func f() -> number { true }",
             _ => return Err(format!("no module '{module}'")),
         };
@@ -53,20 +85,26 @@ fn sources(main: &str) -> Sources {
     })
 }
 
-/// What a program prints, by the reference interpreter and by its MLOG.
-fn printed(main: &str) -> String {
-    let (program, analysis) = check_files(&mut sources(main)).unwrap();
-    assert!(analysis.is_ok(), "{main}: {:?}", analysis.errors);
+/// What a program prints, by the reference interpreter and by its MLOG, or its errors.
+fn printed_by(sources: impl Fn() -> Sources) -> Result<String, Vec<Diagnostic>> {
+    let (program, analysis) = check_files(&mut sources()).map_err(|e| vec![e])?;
+    if !analysis.is_ok() {
+        return Err(analysis.errors);
+    }
     let lowered = mist::ir::lower(&program, &analysis, false);
     let reference = interpret(&lowered, &interpreter::Options::default());
     let reference = reference.printed.concat();
-    let compiled = compile_files(&mut sources(main), &mist::Options::default()).unwrap();
+    let compiled = compile_files(&mut sources(), &mist::Options::default()).unwrap();
     let options = check::options(&compiled.program, &compiled.output);
     let run = Emulator::new(&compiled.output.text, options)
         .unwrap()
         .run(100_000, 1);
-    assert_eq!(run.unwrap().printed.concat(), reference, "{main}");
-    reference
+    assert_eq!(run.unwrap().printed.concat(), reference);
+    Ok(reference)
+}
+
+fn printed(main: &str) -> String {
+    printed_by(|| sources(main)).unwrap_or_else(|errors| panic!("{main}: {errors:?}"))
 }
 
 #[test]
@@ -96,8 +134,13 @@ fn a_program_uses_its_modules() {
         ("import units; print(units::scaled(2));", "20"),
         // A constant of a module at either end of a range, or both.
         (
-            "import shapes; for v in [0, 1, 2] do { print(match v { ..shapes::UNIT => \"a\", shapes::UNIT..=shapes::UNIT => \"b\", _ => \"c\" }); }",
+            "import shapes; for v in [0, 1, 2] { print(match v { ..shapes::UNIT => \"a\", shapes::UNIT..=shapes::UNIT => \"b\", _ => \"c\" }); }",
             "abc",
+        ),
+        // A type parameter may have the name of a type of the program.
+        (
+            "import open; struct P { x: number } struct Q { y: number } impl Q { func new() -> number { 1 } } print(open::made(Q { y: 3 }).y);",
+            "3",
         ),
     ];
     assert_each(cases, |(source, expected)| printed(source) == *expected);
@@ -173,12 +216,197 @@ fn mistakes_with_modules() {
             &[
                 "program.mist:1:1: a module only declares functions, types and constants: links go in the program that imports it",
                 "program.mist:1:20: a module only declares functions, types and constants: statements go in the program that imports it",
+                "program.mist:1:30: a module only declares functions, types and constants: processors go in the program that imports it",
             ],
         ),
         (
             "import wrong;",
-            &["wrong.mist:1:29: function 'wrong::f' returns a number, but its body has type bool"],
+            &["wrong.mist:1:29: function 'f' returns a number, but its body has type bool"],
         ),
     ];
     assert_each(cases, |(source, expected)| problems(source) == *expected);
+}
+
+/// A module sees no more of the program that imports it than of any other file: it
+/// has the same errors whether or not the program declares such names.
+#[test]
+fn a_module_does_not_see_the_program() {
+    let expected = [
+        "leaky.mist:1:32: unknown function 'helper'",
+        "leaky.mist:2:33: unknown struct 'P'",
+        "leaky.mist:3:23: unknown type 'P'",
+        "leaky.mist:4:42: unknown enum 'E'",
+        "leaky.mist:5:22: unknown type 'P'",
+        "leaky.mist:6:35: unknown function 'same'",
+        "leaky.mist:7:41: unknown name 'helper'",
+        "leaky.mist:8:22: 'Pair' does not take type arguments",
+        "leaky.mist:9:6: unknown type 'P'",
+        "leaky.mist:10:50: 'LIMIT' is not a pattern: use a literal, a constant, an enum variant such as 'LIMIT::Variant', or '_'",
+    ];
+    assert_eq!(problems("import leaky;"), expected);
+    let main = "import leaky; const LIMIT = 1; struct P { x: number } impl P { func new() -> number { 2 } } struct Pair<T> { a: T, b: T } enum E { A } func helper() -> number { 7 } func same<T>(x: T) -> T { x }";
+    assert_eq!(problems(main), expected);
+    // One that is built in is still that.
+    assert_eq!(
+        problems("import shapes; func hypot(x: number) { }"),
+        ["main.mist:1:16: 'hypot' is a built-in function"]
+    );
+}
+
+const IMPORTED: &str = "import back;
+export const TWICE = 2;
+export struct P { x: number }
+impl P { func new(x: number) -> P { P { x } } func own(&self) -> number { self.x } }
+export enum Kind { A, B }
+export struct Pair<T> { a: T, b: T }
+export func same<T>(x: T) -> T { x }
+export func doubled(x: number) -> number { x * TWICE }
+func hidden() -> number { 1 }
+let x = P { x: 3 };
+";
+
+/// The program is one of the files that may import each other, and read once too.
+#[test]
+fn a_module_imports_the_program() {
+    let cases = [
+        ("print(back::take(&x));", "9"),
+        ("print(back::made().x, back::made().own());", "55"),
+        ("print(back::kind(Kind::B));", "2"),
+        ("let p: Pair<number> = back::pair(); print(p.b);", "2"),
+        (
+            "print(back::given(), back::each(doubled), back::each(|y| y));",
+            "663",
+        ),
+        (
+            "import main; print(main::same(TWICE), main::P::new(4).x);",
+            "24",
+        ),
+        ("print(hidden());", "1"),
+    ];
+    assert_each(&cases, |(source, expected)| {
+        printed(&format!("{IMPORTED}{source}")) == *expected
+    });
+    // What it declares keeps its short name in its own errors.
+    let own =
+        "match Kind::A { Kind::A => {} } back::take(&back::kind); let p: P = Kind::A; hidden(1);";
+    let found = problems(&format!("{IMPORTED}{own}"));
+    assert!(
+        found.contains(&"main.mist:11:1: 'match' is not exhaustive: missing Kind::B".to_owned()),
+        "{found:#?}"
+    );
+    assert!(!found.iter().any(|m| m.contains("main::")), "{found:#?}");
+    let cases = [
+        (
+            "import private; func hidden() -> number { 1 }",
+            "private.mist:1:42: 'hidden' is private to module 'main': write 'export' before its declaration there",
+        ),
+        (
+            "import nosy; link block = message1;",
+            "nosy.mist:1:32: unknown name 'main::block'",
+        ),
+        (
+            "import distant; export const TWICE = 2; export struct P { x: number } impl P { func new(x: number) -> P { P { x } } func own(&self) -> number { 1 } } export enum Kind { A, B } export struct Pair<T> { a: T, b: T } export func same<T>(x: T) -> T { x } export func doubled(x: number) -> number { x }",
+            "distant.mist:1:42: module 'main' isn't imported here: write 'import main;'",
+        ),
+    ];
+    assert_each(&cases, |(source, expected)| {
+        problems(source) == [expected.to_string()]
+    });
+}
+
+/// Every path starts from the folder of the program, wherever the file that has it
+/// is, and a module is the same however its path is written.
+#[test]
+fn modules_in_folders() {
+    let run = |main: &str| {
+        let read = |main: &str| {
+            Sources::with(File::new("/games/maps/main.mist", main), |module| {
+                let text = match module {
+                    "lib/shapes" => {
+                        "import lib/deep/units as u; import ../common/shapes as other; export struct P { x: number } export func f(p: &P) -> number { p.x * u::TEN + other::f(&other::P { y: 1 }) }"
+                    }
+                    "lib/deep/units" => {
+                        "import ../maps/lib/shapes; export const TEN = 10; export func g(p: &shapes::P) -> number { p.x }"
+                    }
+                    "../common/shapes" => {
+                        "import ../../games/common/shapes as me; export struct P { y: number } export func f(p: &me::P) -> number { -p.y } export func down(n: number) -> number { if n < 1 { 0 } else { n + me::down(n - 1) } }"
+                    }
+                    "wrong" => "import lib/shapes; export func f() -> shapes::P { 1 }",
+                    _ => return Err(format!("no module '{module}'")),
+                };
+                Ok(File::new(format!("{module}.mist"), text))
+            })
+        };
+        printed_by(|| read(main)).map_err(|errors| {
+            let mut sources = read(main);
+            let _ = check_files(&mut sources);
+            let shown = errors.iter();
+            let shown = shown.map(|e| format!("{}:{e}", sources.of(e.span).path));
+            shown.collect::<Vec<_>>().join("\n")
+        })
+    };
+    let right = [
+        (
+            "import lib/shapes; print(shapes::f(&shapes::P { x: 2 }));",
+            "19",
+        ),
+        // Two files with the same name, and one of them under two names.
+        (
+            "import lib/shapes; import ../common/shapes as other; import ../maps/lib/shapes as again; let p: again::P = shapes::P { x: 3 }; let q = other::P { y: 4 }; print(again::f(&p), other::f(&q));",
+            "29-4",
+        ),
+        (
+            "import lib/deep/units; import lib/shapes as s; print(units::g(&s::P { x: 5 }) * units::TEN);",
+            "50",
+        ),
+        (
+            "import ../common/shapes as other; print(other::down(floor(rand(1)) + 3));",
+            "6",
+        ),
+    ];
+    assert_each(&right, |(source, expected)| {
+        run(source).as_deref() == Ok(expected)
+    });
+    let wrong = [
+        // A module is named as this file calls it.
+        (
+            "import lib/shapes as s; import ../common/shapes; let p: s::P = shapes::P { y: 1 };",
+            "/games/maps/main.mist:1:64: expected a s::P, found a shapes::P",
+        ),
+        (
+            "import lib/shapes; import ../common/shapes;",
+            "/games/maps/main.mist:1:27: 'shapes' is already the name of another module: write 'import ../common/shapes as …;'",
+        ),
+        (
+            "import lib/shapes; import ../maps/lib/shapes;",
+            "/games/maps/main.mist:1:27: module 'shapes' is already imported",
+        ),
+        (
+            "import lib/shapes as s; s::nope();",
+            "/games/maps/main.mist:1:25: unknown function 's::nope'",
+        ),
+        (
+            "import lib/shapes as s; shapes::f();",
+            "/games/maps/main.mist:1:25: module 'shapes' isn't imported here: write 'import lib/shapes;'",
+        ),
+        (
+            "import lib/shapes as s; struct s { x: number }",
+            "/games/maps/main.mist:1:22: module 's' has the name of a type of this file",
+        ),
+        (
+            "import lib/shapes as Vec;",
+            "/games/maps/main.mist:1:22: 'Vec' is a type of the library",
+        ),
+        (
+            "import lib/none as n; n::f();",
+            "/games/maps/main.mist:1:8: no module 'lib/none'",
+        ),
+        (
+            "import wrong;",
+            "wrong.mist:1:51: function 'f' returns a shapes::P, but its body has type number",
+        ),
+    ];
+    assert_each(&wrong, |(source, expected)| {
+        run(source) == Err(expected.to_string())
+    });
 }

@@ -102,7 +102,11 @@ impl<'a> Checker<'a> {
             _ => return self.not_a_function(arg),
         };
         let is_special = matches!(&*name, "print" | COPY | NUMBER);
-        if self.generic.functions.contains_key(&name) || is_special {
+        let is_hidden = match &arg.kind {
+            ExprKind::Variant { enumeration, .. } => self.is_hidden_type(enumeration),
+            _ => self.is_hidden_function(&name),
+        };
+        if self.generic.functions.contains_key(&name) && !is_hidden || is_special {
             let given: Vec<String> = (0..expected.params.len())
                 .map(|n| format!("x{n}"))
                 .collect();
@@ -114,7 +118,7 @@ impl<'a> Checker<'a> {
             self.error("S32", message, arg.span);
             return Type::Error;
         }
-        if self.result.signature(&name).is_none() {
+        if self.result.signature(&name).is_none() || is_hidden {
             return self.not_a_function(arg);
         }
         self.result
@@ -210,6 +214,7 @@ impl<'a> Checker<'a> {
             // The function it is given to may call it in the loops around.
             iterated: self.ctx.iterated.clone(),
             method_depth: self.ctx.method_depth,
+            is_unused: self.ctx.is_unused,
             ..Context::default()
         };
         let outer = std::mem::replace(&mut self.ctx, context);

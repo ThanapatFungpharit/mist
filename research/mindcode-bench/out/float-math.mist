@@ -2,7 +2,7 @@ link display = message1;
 
 let n = @links * 20;
 let mut s = 0;
-for i in 0..n do {
+for i in 0..n {
     let r = sqrt(i) + sin(i * 3) * cos(i * 7);
     s += floor(max(r, 0)) + min(i, 5);
 }

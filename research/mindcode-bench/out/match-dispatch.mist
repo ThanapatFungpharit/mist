@@ -2,7 +2,7 @@ link display = message1;
 
 let mut x = @links;
 let mut s = 0;
-for i in 0..1000 do {
+for i in 0..1000 {
     x = (x * 1103 + 12345) % 65536;
     match x % 6 {
         0 => { s += 1; }

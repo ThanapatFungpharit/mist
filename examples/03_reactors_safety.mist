@@ -10,13 +10,13 @@ let minimum = 0.5;     // the least fraction of the cryofluid tank to run on
 
 let mut stopped = 0;
 let mut reactors = 0;
-for i in 0..@links do {
+for i in 0..@links {
     let b = get_link(i);
-    if b.sensor(@type) == @thorium-reactor then {
+    if b.sensor(@type) == @thorium-reactor {
         reactors += 1;
         let safe = b.sensor(@cryofluid) >= b.sensor(@liquidCapacity) * minimum;
         b.set_enabled(safe);
-        if not safe then { stopped += 1; }
+        if not safe { stopped += 1; }
     }
 }
 

@@ -137,11 +137,6 @@ impl Emitter<'_> {
         if names[0] != result {
             self.set(result, names[0]);
         }
-        if op.name == "ubind" {
-            self.bound = self.named(dests[0]).map(|_| names[0]);
-        } else if op.method() == "unbind" || self.bound.is_some_and(|b| names.contains(&b)) {
-            self.bound = None;
-        }
     }
 
     /// Waits until a helper processor sets its `mistcall` back to 0 (CALLS.md

@@ -11,6 +11,7 @@ mod lse;
 mod peephole;
 mod ranges;
 mod reach;
+mod readings;
 mod sccp;
 mod simplify;
 mod sink;
@@ -39,12 +40,13 @@ pub type Pass = fn(&mut Function, &Context) -> bool;
 
 /// The passes, in order and by name; the list runs until none changes anything
 /// (O3).
-const PASSES: [(&str, Pass); 12] = [
+const PASSES: [(&str, Pass); 13] = [
     ("sccp", sccp::sccp),
     ("ranges", ranges::range_analysis),
     ("peephole", peephole::peephole),
     ("copies", dce::copy_propagation),
     ("gvn", gvn::gvn),
+    ("readings", readings::readings),
     ("lse", lse::lse),
     ("licm", loops::licm),
     ("strength", loops::strength_reduction),

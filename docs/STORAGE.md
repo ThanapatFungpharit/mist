@@ -1,8 +1,8 @@
 # Mist — Storage Model
 
-This document specifies storage selection (TODO §7, DOCS.md §5 and §8.3): where each array lives in MLOG, how an element access becomes MLOG operands, and how IR values get MLOG variable names. It runs after optimization (OPTIMIZE.md) and before call lowering (DOCS §7.3) and code generation.
+This document specifies storage selection (DOCS.md §5 and §8.3): where each array lives in MLOG, how an element access becomes MLOG operands, and how IR values get MLOG variable names. It runs after optimization (OPTIMIZE.md) and before the calls that are left are planned (CALLS.md) and code is generated (CODEGEN.md).
 
-DOCS.md stays the source of truth for intent. Where it leaves something open, this document proposes a default marked **Decision M*n***. All decisions are listed in §9 for review. Facts about MLOG that the design depends on are collected in §8, each with a test program and whether the game has confirmed it. They are proposals until the passes are built on them.
+Each design choice is a numbered **Decision M*n***, which the code cites. §9 lists them. §8 collects the facts about MLOG that they depend on, each with a test program and what the game did.
 
 ---
 
@@ -85,14 +85,13 @@ Each element is a processor variable of its own (DOCS §5.2). It is only possibl
 
 - Memory block names (`cell1`, `bank1`) depend on how the processor is linked in the world, so the blocks are given as an option, as for the stack (DOCS §7.3): `--memory cell1 bank1`. The capacity follows from the name: a name starting with `cell` holds 64 numbers and one starting with `bank` holds 512 (DOCS §5.4).
 - Arrays are packed one after another, each at a **base offset**. Element `i` of an array at base `b` is at `b + i`; for a constant `i` that folds to one number.
-- Memory is taken to keep `null` and every other value (§8.4), as build 160 does: build 160 is the target (research/ARRAY-GAP.md D2), and a program that relies on it starts with a build guard (CODEGEN.md G9). Arrays of any element type can then go there. With `--memory-numbers-only`, for an older build, only arrays of `number`, `bool` or enum elements can (DOCS §5.4). `bool` is stored as 1 or 0 and an enum as its variant index, as code generation encodes them anyway (IR.md I2).
-- **With `--memory-numbers-only`**, a `number` array goes in memory only if every value stored in it is provably not `null`: a constant, or a value with a range (OPTIMIZE.md O10), or a copy from an array that meets the same rule. Otherwise a `null` stored and read back might come back as `0`, and the load and store elimination of OPTIMIZE.md O5 would already have assumed it doesn't.
+- Memory keeps `null` and every other value (§8.4), so arrays of any element type can go there. `bool` is stored as 1 or 0 and an enum as its variant index, as code generation encodes them anyway (IR.md I2).
 
 ### 5.3 Dynamically keyed variables
 
-**Decision M5: keyed arrays use content names from a table of the target game version.**
+**Decision M5: keyed arrays use content names from a table of the game.**
 
-- **Content tables.** For each `lookup` category (`item`, `liquid`, `block`, `unit`), a table lists the content names in `lookup` order. Tables live in `crates/mist/content/<version>.txt`, one per game version, and the version is a compiler option (DOCS §5.5: "from the target game version rather than hard-coding it"). A category without a table can't be used.
+- **Content table.** For each `lookup` category (`item`, `liquid`, `block`, `unit`), a table lists the content names in `lookup` order. It is a data file, `crates/mist/content/v8.txt`, for the one version of the game that Mist targets: v8, build 160 or later.
 - **Keys.** Element `i` of an array is the content at index `b + i` of its category, where `b` is the array's base: arrays that share a category take one part of it each, one after another (DOCS §5.5, "Sharing a category between arrays"). For a constant index the key is the content's name as a string constant. For a run-time index, it is:
 
   ```text
@@ -110,7 +109,7 @@ Each element is a processor variable of its own (DOCS §5.2). It is only possibl
   lookup item c v
   ```
 
-  The string is used when the index isn't a proven integer, which an `add` would have to truncate first, or when its bounds aren't proven. The `add` is used for an integer proven in bounds, where both take one step but the `add` folds with the index's own arithmetic, for an array of several dimensions, and with `--memory-numbers-only`.
+  The string is used when the index isn't a proven integer, which an `add` would have to truncate first, or when its bounds aren't proven. The `add` is used for an integer proven in bounds, where both take one step but the `add` folds with the index's own arithmetic, and for an array of several dimensions.
 - **Capacity.** Arrays fit a category of `C` entries when their sizes add up to at most `C`.
 - **Assigning categories.** Keyed arrays are placed largest first, each in the category with room where it adds the fewest steps: none in an unused one, the largest first; in a shared one, the run-time accesses of whichever array then loses base 0. So arrays share only when the categories that could hold them alone run out.
 - **Declarations.** Every name an array can reach is declared, six per `draw triangle` (DOCS §5.5). Code generation places the declarations **after the program's last instruction**, where they never run, since that declares them (§8.3, CODEGEN.md G7). With `--declare-first` they run once at the start of the program instead; a triangle whose corners are all `null` reads as `(0, 0)` three times and has no area, but it takes a place in the draw buffer, so the cost model counts it. A name another line already names, or that fits an operand a line leaves unused, needs no triangle (CODEGEN.md G16).
@@ -131,7 +130,7 @@ off  = and i, 511
 e    = address blk, off
 ```
 
-`shr` and `and` cast to a long, truncating `i` as `read` and `write` would (M3). `bank` reads a table nothing writes after the first run, so it is pure: GVN shares it between a load and a store of the same element, and loop-invariant code motion can hoist it. A constant index folds to a plain `address` of the right block. Code generation writes the table on the first run, behind the build guard (CODEGEN.md G9). A whole-array copy goes element by element, finding each element's block.
+`shr` and `and` cast to a long, truncating `i` as `read` and `write` would (M3). `bank` reads a table nothing writes after the first run, so it is pure: GVN shares it between a load and a store of the same element, and loop-invariant code motion can hoist it. A constant index folds to a plain `address` of the right block. Code generation writes the table on the first run, in the first-run block (CODEGEN.md G9). A whole-array copy goes element by element, finding each element's block.
 
 A spanned access costs three or four instructions more than memory, against two more for keyed storage, so the cost model only picks it when the array fits no single block and isn't keyed.
 
@@ -188,7 +187,7 @@ back: set name _tbn               ; then read or write @this name
 
 A **hybrid** keys elements `0` to `P − 1` (`P` even, at most a free category's size) and puts only the rest in the table: `jump <table side> greaterThanEq i P`, `lookup`, `sensor`, `jump <past>`, else the table call with its offset less `P`. A keyed element then costs four steps and a table element eight, and the table is `P` lines shorter. It takes only a category no keyed array needs, the largest left.
 
-Initial stores run as a loop of table calls when the program wouldn't fit unrolled. Entries use `select`, so a program with a table gets the build guard (CODEGEN.md G9), and with `--memory-numbers-only` (an older build) tables are ruled out.
+Initial stores run as a loop of table calls when the program wouldn't fit unrolled.
 
 **When (research/ARRAY-GAP.md D3).** By default a hybrid table is a **fallback only**: it is used for an array when every other strategy has failed, packing included, the array isn't `bool`, and it has 263 to 800 elements. A program that compiled before keeps every layout it had; only arrays that used to fail compilation get a table. Measured in `research/storage-choice/results-tables.md` (`research/storage-choice/FINDINGS.md` §9): a table runs two to three times memory's steps, and loses to keyed storage and to packing wherever they fit, so the cost model doesn't weigh it against them. `--tables full`, `hybrid` or `both` makes the table forms ordinary candidates of the cost model instead, for benchmarking and overrides; full tables are never used without it.
 
@@ -206,7 +205,6 @@ weights[i]                       jump <stop> strictEqual v null
 - **Bounds.** Past either end `read` gives `null`, and no character is `null`, so the read does the check's work: one `jump <stop> strictEqual v null` after it replaces the two jumps before it. `strictEqual` tells `null` from 0. `read` truncates its index as M3 does, so the two agree on fractions.
 - **Cost.** In the cost model (M6) a read counts as a memory access does, plus the `op` where one is needed, plus 4 steps once for the first run (CODEGEN.md G9).
 - **Limits.** The game takes 100 KB of code (`LogicBlock.maxByteLen`), and a character is written in up to six bytes. A program's constant strings hold at most 8,192 elements in all; further arrays go elsewhere.
-- Not with `--memory-numbers-only`, which is for builds without `read` on a string.
 
 ### 5.9 Small arrays through a jump table
 
@@ -222,9 +220,9 @@ op add _a0_1 _a0_1 x      ; arm 1
 
 - **When.** The array has 2 to 8 elements and one dimension, and only `elem` touches it: no call, whole-array copy or recursive function. Every access at a run-time index has its index proven in range (OPTIMIZE.md O10), and its element is used only in its own block. One access that can't be split keeps the whole array as it was.
 - **What is copied.** The instructions from the `elem` to the last use of the elements selected there, and the one instruction that takes a loaded value: at most 8. Values they compute for later code become parameters of the block after the arms. Accesses to other arrays at the same index, among those instructions, get a constant index too.
-- **An arm may end with the block's branch.** When the branch that ends the block tests a loaded value, as in `if a[i] > a[most] then { most = i; }`, and nothing computed from the access on is used in another block, each arm copies the rest of the block and the branch with it, again at most 8 instructions. The test then reads the element's variable, and the arm leaves by the branch: `read @counter`, `select most …`, `jump` where `lookup`, `sensor` and `read` came before the `select`. The element would otherwise be copied to a variable for the test after the arms, which saves nothing. The program is also made without such arms, and they are kept only where the estimate (CODEGEN.md G11) is at least 5% lower: they take lines from tail duplication, which in `priority-queue` of `research/mindcode-bench` is worth more.
+- **An arm may end with the block's branch.** When the branch that ends the block tests a loaded value, as in `if a[i] > a[most] { most = i; }`, and nothing computed from the access on is used in another block, each arm copies the rest of the block and the branch with it, again at most 8 instructions. The test then reads the element's variable, and the arm leaves by the branch: `read @counter`, `select most …`, `jump` where `lookup`, `sensor` and `read` came before the `select`. The element would otherwise be copied to a variable for the test after the arms, which saves nothing. The program is also made without such arms, and they are kept only where the estimate (CODEGEN.md G11) is at least 5% lower: they take lines from tail duplication, which in `priority-queue` of `research/mindcode-bench` is worth more.
 - **Cost.** An arm costs 2 steps to reach and leave. An access saves its own `read` or `write`, and the `lookup` and `sensor` when no memory block is given (none is counted with one, where an array at base 0 needs no arithmetic), weighted as in M6. The array is split when that comes out ahead and the copies add at most 400 IR instructions to the program.
-- It runs before the rest of storage selection, which then sees an array with constant indices only. Not with `--prefer-size`, `--memory-numbers-only` or without speed trades.
+- It runs before the rest of storage selection, which then sees an array with constant indices only. Not with `--prefer-size` or without speed trades.
 
 **Decision M10: any other access by name may get a jump table of its own.** An element reached by a key is also a variable that a line can name (§5.3), so one access can go through arms `op add graphite-press graphite-press x`, `op add multi-press …` while the array's others keep their `lookup`. Unlike M9, the index needs no proof: `read @counter` with an index past either end of its string goes on to the next line (CODEGEN.md G4), which is the stopping arm. So the table does the work of both bounds checks for nothing, and a checked `a[i] += x` takes 3 steps, not 7.
 
@@ -246,7 +244,7 @@ DOCS §8.1 makes the 1,000-instruction limit a constraint, and code generation m
 
 `--prefer-size` swaps the two.
 
-**Weights.** An access's weight is the product of the trips of the loops around it. A loop's trips come from the counter its header tests: the span of its range, or from its constant start to the constant it's compared with, divided by its step (a constant, or the least value of a step whose range is known). Otherwise a loop counts 10. Only the tested counter is used: in `while p * p <= n do { ...; p += 2; }` the range of `p` reaches `n`, far past where the loop stops. The estimate can still be off several times over: a step that varies is taken at its least, so the sieve's inner loop counts 2.6 times what it runs. It ranks candidates whose costs differ by more than that; closer ones can go either way, and the sieve of 2,500 entries over five banks keeps spanning though packing runs 8% fewer steps.
+**Weights.** An access's weight is the product of the trips of the loops around it. A loop's trips come from the counter its header tests: the span of its range, or from its constant start to the constant it's compared with, divided by its step (a constant, or the least value of a step whose range is known). Otherwise a loop counts 10. Only the tested counter is used: in `while p * p <= n { ...; p += 2; }` the range of `p` reaches `n`, far past where the loop stops. The estimate can still be off several times over: a step that varies is taken at its least, so the sieve's inner loop counts 2.6 times what it runs. It ranks candidates whose costs differ by more than that; closer ones can go either way, and the sieve of 2,500 entries over five banks keeps spanning though packing runs 8% fewer steps.
 
 Eligibility comes first: scalarized only with constant indices (§5.1), a constant string only for an array that never changes (§5.8), memory only with a block of room and an eligible element type (§5.2), keyed only within a category's capacity (§5.3), spanned only for an array no single block holds, with enough blocks and memory that keeps objects (§5.4). When none fits, a `bool` array is packed if its words fit somewhere (§5.5), and any other array of 263 to 800 elements takes a hybrid table (§5.7); otherwise compilation fails, naming the array and why each strategy was ruled out.
 
@@ -265,8 +263,8 @@ DOCS §5.1: source names are never emitted, and storage is reused where safe.
 - **Names** have the form `_v7`: an underscore, `v` and a slot number. No content name starts with `_`, so no generated name can be a key of a keyed array (DOCS §5.5); no MLOG built-in does either (they start with `@`); and none reads as a number. Scalarized array elements are named `_a2_5`, for element 5 of array 2.
 - **Reuse.** Within a function, two SSA values share a name when they are never live at the same time. Values are named in a walk of the dominator tree, each taking the lowest slot not held by a value live at its definition. In SSA this is an optimal coloring of the interference graph, so it uses as few names as the most values live at once.
 - **Coalescing.** A block parameter prefers the name of its incoming arguments, and an argument the name of the parameter it is passed to, so the `set` that leaving SSA puts on the edge disappears (IR.md I1). This is a preference: code generation still emits the copies an edge needs, as one parallel copy.
-- When several names would each save copies, the one that saves the most wins, a copy counting as often as its edge is estimated to run (CODEGEN.md G11). In `if v > best then { best = v; }` in a loop, the value after the `if` takes the name the loop keeps `best` in, not `v`'s, which would be copied back on every pass.
-- A value passed to a block parameter that has no name yet prefers the names of the parameter's other arguments. In `let mut x = u.locate_building(…); if not x.found then { x = u.locate_building(…); }` the second `ulocate` then writes `x`'s own variables, with no copies after it.
+- When several names would each save copies, the one that saves the most wins, a copy counting as often as its edge is estimated to run (CODEGEN.md G11). In `if v > best { best = v; }` in a loop, the value after the `if` takes the name the loop keeps `best` in, not `v`'s, which would be copied back on every pass.
+- A value passed to a block parameter that has no name yet prefers the names of the parameter's other arguments. In `let mut x = u.locate_building(…); if not x.found { x = u.locate_building(…); }` the second `ulocate` then writes `x`'s own variables, with no copies after it.
 - **Reserved.** A parameter that keeps its value across recursion without a save (CALLS.md C9) keeps its slot for the whole function: no other value takes it, even after the parameter's last use.
 - Element references (`elemref` values) get no name. What a `load` or `store` reads at run time is the offset or key operand of the `address` or `key` instruction, which is an ordinary value.
 - **Across functions** two functions share slots when neither can be active while the other runs: neither can be reached from the other in the call graph. Each function's slots start above those of every function that can be active with it, callers placed before callees, and the functions of a recursive cycle one after another, since each can be active with the others. With static frames (CALLS.md §7) the interpreter checks this, as every value lives in its named variable shared by the whole program.
@@ -283,7 +281,7 @@ The decisions above rest on these behaviors. Each can be checked with one progra
 
 ### 8.1 `lookup` order and names (M5)
 
-**Confirmed for a v8 build.** The default table, `content/v8.txt`, was read in game with the program below, for all four categories: `item` has 20 names, `liquid` 11, `unit` 56 and `block` 262. The game build is still to be named: the file is called `v8` until it is. The seeded `146.json` stays as it was, unconfirmed. Against the real data it had two extra items (`fissile-matter`, `dormant-cyst`), its liquids were out of order, and it had no blocks or units. The checker's constants (`constants.txt`) now follow the v8 table, and they include the blocks.
+**Confirmed for a v8 build.** The table, `content/v8.txt`, was read in game with the program below, for all four categories: `item` has 20 names, `liquid` 11, `unit` 56 and `block` 262. The game build is still to be named: the file is called `v8` until it is. The checker's constants (`constants.txt`) follow it, and they include the blocks.
 
 With `block` the largest category, keyed arrays and the keyed stack go there first (§6, CALLS.md C6). A keyed stack whose depth is proved bounded declares only the names it can reach. Any other keyed stack declares all 262, which costs 44 declaration lines.
 
@@ -339,11 +337,11 @@ print r
 printflush message1
 ```
 
-`null` means memory keeps `null`, as the default assumes. `0` means it doesn't, and the program needs `--memory-numbers-only`.
+`null` means memory keeps `null`, as the compiler assumes.
 
 **Confirmed in game on build 160+:** memory blocks keep non-number values (objects).
 
-**Build 160, from its source.** `MemoryBlock.write` stores `objval` when the value is an object and `numval` otherwise, and `read` gives back whichever was stored, so `null`, strings, content, units and buildings all survive. This is the default (§5.2): memory takes arrays of any element type, the stack holds any value, and blocks can be spanned (§5.4). `--memory-numbers-only` turns it off for an older build.
+**Build 160, from its source.** `MemoryBlock.write` stores `objval` when the value is an object and `numval` otherwise, and `read` gives back whichever was stored, so `null`, strings, content, units and buildings all survive. So memory takes arrays of any element type (§5.2), the stack holds any value, and blocks can be spanned (§5.4).
 
 ### 8.5 Fractional addresses and indices (M3)
 
@@ -368,14 +366,14 @@ printflush message1
 
 That linked blocks are named `cell1`, `bank1`, … by their kind, so the capacity can be read from the name.
 
-### 8.7 The build guard (CODEGEN.md G9)
+### 8.7 The number of blocks (M5)
 
 ```mlog
 print @blockCount
 printflush message1
 ```
 
-On build 160 this prints the size of `content/v8.txt`'s `block` table (262). The guard waits on any other count. **Not checked:** whether an earlier build, whose memory holds numbers only, has the same count. If one does, the guard lets it run, and a spanned array or a string in memory reads back wrong there.
+On build 160 this prints 262, the size of `content/v8.txt`'s `block` table. Another count means that the game's content has changed, and the table with it.
 
 ### 8.8 Constant strings (M8) and dispatch (CODEGEN.md G4)
 
@@ -417,15 +415,15 @@ Expected: `7 65 0 1 null`, then `zero one past `.
 
 ---
 
-## 9. Decisions to review
+## 9. Summary of decisions
 
-| #  | Topic              | Proposal                                                                     |
+| #  | Topic              | Decision                                                                     |
 |----|--------------------|------------------------------------------------------------------------------|
 | M1 | Array moves        | Merge `dst` into `src` when `dst` is unused before the copy and `src` after it; retarget a temporary built only to be copied into a sub-array |
 | M2 | Arrays across calls | A parameter receiving one array shares its layout; otherwise copy in, and copy out if the callee writes it; one result array per array result; arrays local to recursive functions are saved by call planning |
 | M3 | Element access     | `check`, `slot`, `address`, `key` replace `elem`; indices truncated with `or i 0` unless proven integers; constant indices fold |
-| M4 | Memory blocks      | Named by `--memory`; capacity from the name; arrays placed at base offsets; any value, as build 160 keeps (§8.4), or numbers, bools, enums and non-`null` values with `--memory-numbers-only`; an array larger than a block spans blocks through a table (§5.4) |
-| M5 | Keyed storage      | Content tables per game version; arrays share one, each with a base, only when categories run out, base 0 for the one used most, the others by an `add` or a constant string; declarations after the last instruction (§8.3) |
+| M4 | Memory blocks      | Named by `--memory`; capacity from the name; arrays placed at base offsets; any value (§8.4); an array larger than a block spans blocks through a table (§5.4) |
+| M5 | Keyed storage      | Names from the content table of v8; arrays share one, each with a base, only when categories run out, base 0 for the one used most, the others by an `add` or a constant string; declarations after the last instruction (§8.3) |
 | M6 | Cost model         | Executed instructions first, weighted by loop trips, then program size (`--prefer-size` swaps them); packing a candidate like the others (§5.5), forced with `--pack`; fail with reasons when nothing fits |
 | M7 | Names              | `_v<slot>`; SSA values share a slot when never live together; coalescing as a preference, also with the other values that reach the same block parameter; a parameter recursion passes on unchanged keeps its slot (CALLS.md C9); functions that can't be active together share slots |
 | M8 | Constant strings   | An array that never changes is a string read by `read` (build 160, confirmed in game, §8.8): one step, and one jump for the bounds check; numbers with an offset or divisor, `bool`, enums, content by `lookup` index (§5.8) |

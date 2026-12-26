@@ -4,8 +4,7 @@
 //! It runs the MLOG instructions that touch the world, given as tokens. An
 //! instruction that changes the world is logged, with the values of its
 //! operands; one that reads it gives a stand-in made from its operands.
-//! Memory blocks hold numbers, or any value with `keeps_object`, and
-//! processors hold variables by name.
+//! Memory blocks hold any value, and processors hold variables by name.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -42,9 +41,6 @@ pub struct World {
     pub memory: FxHashMap<Name, Vec<Value>>,
     /// Other processors, by block name.
     pub processors: FxHashMap<Name, Rc<RefCell<dyn Processor>>>,
-    /// Whether memory keeps `null` and objects, as build 160's does
-    /// (STORAGE.md §8.4).
-    pub keeps_object: bool,
     /// How many blocks are linked: `getlink` past them is `null`.
     pub links: usize,
     /// When off, `ubind` of a unit type binds `null`, as when no unit of that
@@ -128,14 +124,13 @@ fn has_property(thing: Name, property: &str) -> bool {
     }
 }
 
-impl World {
-    pub fn new(keeps_object: bool) -> World {
+impl Default for World {
+    fn default() -> World {
         World {
             bound: object("<unit>"),
             log: Vec::new(),
             memory: FxHashMap::default(),
             processors: FxHashMap::default(),
-            keeps_object,
             links: 16,
             units_exist: true,
             block: None,
@@ -145,7 +140,9 @@ impl World {
             found: "unit".into(),
         }
     }
+}
 
+impl World {
     /// `sensor @type`: a stand-in's name without its number, or `block` for a
     /// building.
     fn type_of(&self, thing: Name) -> Result<Value, String> {
@@ -200,7 +197,7 @@ impl World {
             .unwrap_or_default()
     }
 
-    fn write(&mut self, value: Value, block: Name, address: Value) -> Result<(), String> {
+    fn write(&mut self, value: Value, block: Name, address: Value) {
         if self.is_processor(block) {
             // Only variables can be written.
             if let Value::Object(name) = address {
@@ -210,27 +207,15 @@ impl World {
                     .borrow_mut()
                     .write(name, value);
             }
-            return Ok(());
+            return;
         }
-        let keeps_object = self.keeps_object;
         let cell = usize::try_from(address.integer())
             .ok()
             .and_then(|k| self.cells(block).get_mut(k));
         if let Some(cell) = cell {
-            // Memory that keeps null keeps every value (STORAGE.md §8.4).
-            if !keeps_object && value.is_object() && value != Value::Null {
-                return Err(format!(
-                    "this memory holds only numbers, not {}",
-                    value.show()
-                ));
-            }
-            *cell = if keeps_object {
-                value
-            } else {
-                Value::Number(value.number())
-            };
+            // Memory keeps null and every other value (STORAGE.md §8.4).
+            *cell = value;
         }
-        Ok(())
     }
 
     /// Logs a `wait`. Waits with nothing logged between them are one wait of
@@ -264,6 +249,14 @@ impl World {
             parts.extend(shown(tokens));
             parts.join(" ")
         };
+        // Numbers that the game reads with `LVar.num`: null is 0.
+        let numbers = |tokens: &[Name]| -> String {
+            let read = tokens.iter().map(|x| match get(*x) {
+                Value::Null => "0".to_owned(),
+                x => x.show(),
+            });
+            read.collect::<Vec<_>>().join(" ")
+        };
         let has_unit = self.bound != Value::Null;
         let mut out = Vec::new();
         match (t[0].as_str(), t.get(1).map_or("", |x| x.as_str())) {
@@ -294,6 +287,11 @@ impl World {
                 if has_unit {
                     out.push((t[5], Value::Number(1.0)));
                 }
+            }
+            ("ucontrol", action @ ("move" | "approach" | "pathfind" | "target" | "mine")) => {
+                let unit = self.bound.show();
+                self.log
+                    .push(format!("ucontrol {action} {unit} {}", numbers(&t[2..])));
             }
             ("ucontrol", action) => {
                 let line = logged(&["ucontrol", action, &self.bound.show()], &t[2..]);
@@ -355,6 +353,11 @@ impl World {
                 let link = object(format!("<link{k}>"));
                 out.push((t[1], if linked { link } else { Value::Null }));
             }
+            ("control", "shoot") => {
+                let block = get(t[2]).show();
+                self.log
+                    .push(format!("control shoot {block} {}", numbers(&t[3..])));
+            }
             ("control", action) => self.log.push(logged(&["control", action], &t[2..])),
             ("wait", _) => self.wait(get(t[1]).number()),
             ("printflush" | "drawflush", _) => self.log.push(logged(&[&t[0]], &t[1..])),
@@ -387,7 +390,7 @@ impl World {
             }
             ("write", _) => {
                 if let Some(block) = block_name(get(t[2])) {
-                    self.write(get(t[1]), block, get(t[3]))?;
+                    self.write(get(t[1]), block, get(t[3]));
                 }
             }
             // World processors (MINDUSTRY.md W10): stand-ins for what they read,
@@ -416,8 +419,9 @@ impl World {
                 }
             }
             ("spawn", _) => {
-                self.log
-                    .push(logged(&["spawn"], &[&t[1..6], &t[7..]].concat()));
+                let (kind, at) = (get(t[1]).show(), numbers(&t[2..5]));
+                let rest = logged(&[], &[&t[5..6], &t[7..]].concat());
+                self.log.push(format!("spawn {kind} {at} {rest}"));
                 if get(t[1]) != Value::Null && get(t[5]) != Value::Null {
                     out.push((t[6], object("<spawned>")));
                 }

@@ -27,8 +27,6 @@ pub struct Options {
     pub memory: Vec<Name>,
     /// A memory block for the stack (CALLS.md C6).
     pub stack: Option<Name>,
-    /// The game version whose content tables keyed arrays use (STORAGE.md M5).
-    pub version: String,
     /// Pack `bool` arrays into bits wherever they can be (research/ARRAY-GAP.md
     /// D1).
     pub pack: bool,
@@ -36,9 +34,6 @@ pub struct Options {
     pub prefer_size: bool,
     /// Experimental `@counter` tables (STORAGE.md §5.7).
     pub tables: Option<Tables>,
-    /// Take memory to keep `null` and any value, as build 160 does (STORAGE.md
-    /// §8.4).
-    pub memory_keeps_object: bool,
     /// Put keyed-name declarations after the program (CODEGEN.md G7).
     pub declare_unreached: bool,
     /// Trade size for fewer executed instructions while the program fits (DOCS
@@ -55,11 +50,9 @@ impl Default for Options {
         Options {
             memory: Vec::new(),
             stack: None,
-            version: storage::Options::default().version,
             pack: false,
             prefer_size: false,
             tables: None,
-            memory_keeps_object: true,
             declare_unreached: true,
             speed: true,
             is_unsafe: false,
@@ -140,6 +133,8 @@ pub struct Compiled {
     /// The program as planned, right before code generation.
     pub program: Program,
     pub output: Output,
+    /// What in the source is allowed, but hardly what was meant (GRAMMAR.md D9).
+    pub warnings: Vec<Diagnostic>,
 }
 
 /// How far a program trades size for speed.
@@ -209,8 +204,8 @@ pub fn compile_files(sources: &mut Sources, options: &Options) -> Result<Compile
 }
 
 /// [`compile`], also returning the program as planned. The fastest speed level
-/// whose program fits a processor is kept. With `#[parallel(…)]` giving more than
-/// one processor, functions are placed on helpers where that runs the program in
+/// whose program fits a processor is kept. With helpers
+/// (`processors { … }`, GRAMMAR.md D30), functions are placed on helpers where that runs the program in
 /// fewer ticks, or where it makes it fit (CALLS.md C8).
 pub fn compile_program(source: &str, options: &Options) -> Result<Compiled, CompileError> {
     compile_checked(check_source(source), options)
@@ -226,10 +221,14 @@ fn compile_checked(
     }
     let mut base = ir::lower(&program, &analysis, options.is_unsafe);
     optimize(&mut base);
-    match analysis.allocation {
-        Some(allocation) if allocation.total() > 1 => with_helpers(&base, options, allocation),
+    let mut compiled = match &analysis.allocation {
+        Some(allocation) if !allocation.helpers.is_empty() => {
+            with_helpers(&base, options, allocation)
+        }
         _ => fastest(&base, options),
-    }
+    }?;
+    compiled.warnings = program.warnings;
+    Ok(compiled)
 }
 
 /// A program that fits, before tail duplication.
@@ -401,8 +400,6 @@ fn planned(
 ) -> Result<Program, CompileError> {
     let how = storage::Options {
         memory: options.memory.clone(),
-        version: options.version.clone(),
-        memory_keeps_object: options.memory_keeps_object,
         pack: options.pack,
         prefer_size: options.prefer_size,
         tables: options.tables,
@@ -425,6 +422,7 @@ fn finish(draft: Draft, options: &Options) -> Result<Compiled, CompileError> {
     Ok(Compiled {
         program: draft.program,
         output,
+        warnings: Vec::new(),
     })
 }
 
@@ -452,9 +450,9 @@ fn best(drafts: Vec<Draft>, options: &Options) -> Result<Compiled, CompileError>
 fn with_helpers(
     base: &Program,
     options: &Options,
-    allocation: Allocation,
+    allocation: &Allocation,
 ) -> Result<Compiled, CompileError> {
-    let helpers = allocation.helpers(base.links.iter().map(|b| b.as_str()));
+    let Allocation { main, helpers } = allocation;
     let taken = |name: &str| {
         options
             .memory
@@ -468,12 +466,12 @@ fn with_helpers(
             h.name
         )));
     }
-    let estimator = Estimator::new(base, &helpers, allocation.main());
+    let estimator = Estimator::new(base, helpers, *main);
     let candidates = offloadable(base);
     let mut assignment = estimator.fastest(&candidates);
     let mut moved: FxHashSet<Name> = FxHashSet::default();
     'placing: loop {
-        let remotes = numbered(&assignment, &helpers, &candidates);
+        let remotes = numbered(&assignment, helpers, &candidates);
         let mut program = base.clone();
         if !remotes.is_empty() {
             call_remotely(&mut program, &remotes);
@@ -538,7 +536,7 @@ fn with_helpers(
                 Err(e) => return Err(e),
             }
         }
-        compiled.output.processor = Some(allocation.main());
+        compiled.output.processor = Some(*main);
         compiled.output.ticks = estimator.ticks(&assignment);
         return Ok(compiled);
     }

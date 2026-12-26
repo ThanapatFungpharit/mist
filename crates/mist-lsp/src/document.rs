@@ -4,17 +4,18 @@ use std::path::Path;
 use std::sync::Arc;
 
 use mist::semantics::{Analysis, check};
-use mist::source::{Diagnostic, File, Rule, Sources, Span};
+use mist::source::{Diagnostic, File, Folder, Rule, Sources, Span};
 use mist::syntax::ast::{ItemKind, Program};
 use mist::syntax::lexer::tokenize_file;
-use mist::syntax::tokens::{Token, TokenKind};
+use mist::syntax::tokens::{Str, Token, TokenKind};
 use mist::syntax::{parse_files, tokenize};
 use rustc_hash::FxHashSet;
 
 use crate::index::Index;
 use crate::positions::Lines;
+use crate::recovery::recovered;
 
-/// An error, between two offsets.
+/// An error or a warning, between two offsets.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Problem {
     pub start: usize,
@@ -22,6 +23,7 @@ pub struct Problem {
     pub message: String,
     /// Where the docs give the rule it is about, if it is about one.
     pub rule: Option<Rule>,
+    pub is_warning: bool,
 }
 
 impl From<Diagnostic> for Problem {
@@ -32,12 +34,63 @@ impl From<Diagnostic> for Problem {
             end: end.max(start + 1),
             message: d.message,
             rule: Some(d.rule),
+
+            is_warning: false,
         }
     }
 }
 
 /// Gets the text of a module, or why there is none (GRAMMAR.md D28).
-pub type Loader = Arc<dyn Fn(&str) -> Result<File, String> + Send + Sync>;
+type Load = dyn Fn(&str) -> Result<File, String> + Send + Sync;
+
+/// Where a document is, and the files that it can import.
+#[derive(Clone)]
+pub struct Files {
+    /// Empty if it isn't on the disk.
+    path: String,
+    /// The folder of the program that it is of, which paths start from.
+    pub(crate) folder: Folder,
+    pub(crate) load: Arc<Load>,
+}
+
+impl Files {
+    /// Those of the program at `path`. `load` is given a module's path from its folder.
+    pub fn new(
+        path: &str,
+        load: impl Fn(&str) -> Result<File, String> + Send + Sync + 'static,
+    ) -> Files {
+        Files::within(Folder::around(Path::new(path)), path, load)
+    }
+
+    /// Those of the file at `path`, of a program in `folder`.
+    pub(crate) fn within(
+        folder: Folder,
+        path: &str,
+        load: impl Fn(&str) -> Result<File, String> + Send + Sync + 'static,
+    ) -> Files {
+        Files {
+            path: path.to_owned(),
+            folder,
+            load: Arc::new(load),
+        }
+    }
+
+    /// Where the document is, if it is on the disk.
+    pub(crate) fn path(&self) -> Option<&str> {
+        (!self.path.is_empty()).then_some(&*self.path)
+    }
+
+    /// The program with `text`, its line ends as they are, unlike in [`File::new`], so
+    /// that offsets are those of the editor's text.
+    pub(crate) fn sources(&self, text: &str) -> Sources {
+        let main = File {
+            path: self.path.clone(),
+            text: text.to_owned(),
+        };
+        let load = self.load.clone();
+        Sources::within(self.folder.clone(), main, move |module| load(module))
+    }
+}
 
 /// A file that a document imports.
 pub struct Module {
@@ -48,15 +101,21 @@ pub struct Module {
 
 pub struct Document {
     pub lines: Lines,
-    load: Loader,
+    pub(crate) files: Files,
     /// The other files of the program, from the second on.
     pub modules: Vec<Module>,
+    /// The names of those that couldn't be read, or don't parse.
+    pub missing: Vec<Str>,
     /// The checker's errors, or the one syntax error (LSP.md L2).
     pub problems: Vec<Problem>,
+    /// What is allowed, but hardly what was meant.
+    pub warnings: Vec<Problem>,
     pub(crate) tokens: Vec<Token>,
     /// `None` when the text doesn't parse.
     pub(crate) checked: Option<Checked>,
     pub(crate) index: Index,
+    /// When the text doesn't parse, what is left without what is wrong (LSP.md L11).
+    recovered: Option<Box<Document>>,
 }
 
 pub(crate) struct Checked {
@@ -68,40 +127,56 @@ impl Document {
     /// A document that can't import anything.
     pub fn new(source: &str) -> Document {
         let load = |module: &str| Err(format!("there is no module '{module}' to import here"));
-        Document::open(source, Arc::new(load))
+        Document::open(source, Files::new("", load))
     }
 
-    /// Another version of the document.
+    /// Another version of the document, for a feature to look at: it is only
+    /// what it says, without what is left of it if it doesn't parse.
     pub(crate) fn again(&self, source: &str) -> Document {
-        Document::open(source, self.load.clone())
+        Document::read(source, &self.files)
     }
 
-    fn empty(source: &str, load: Loader) -> Document {
+    /// The document that says what the names in the text are: this one, or what
+    /// is left of it if it doesn't parse. Their offsets are the same, but for
+    /// what is added at the end.
+    pub(crate) fn legible(&self) -> &Document {
+        self.recovered.as_deref().unwrap_or(self)
+    }
+
+    fn empty(source: &str, files: Files) -> Document {
         Document {
             lines: Lines::new(source),
-            load,
+            files,
             modules: Vec::new(),
+            missing: Vec::new(),
             problems: Vec::new(),
+            warnings: Vec::new(),
             tokens: Vec::new(),
             checked: None,
             index: Index::default(),
+            recovered: None,
         }
     }
 
-    pub fn open(source: &str, load: Loader) -> Document {
-        let mut document = Document::empty(source, load.clone());
-        let main = File {
-            path: String::new(),
-            text: source.to_owned(),
-        };
-        let own = load.clone();
-        let mut sources = Sources::with(main, move |module| own(module));
+    pub fn open(source: &str, files: Files) -> Document {
+        let mut document = Document::read(source, &files);
+        if document.checked.is_none()
+            && let Some(rest) = recovered(source)
+        {
+            document.recovered = Some(Box::new(document.again(&rest)));
+        }
+        document
+    }
+
+    fn read(source: &str, files: &Files) -> Document {
+        let mut document = Document::empty(source, files.clone());
+        let mut sources = files.sources(source);
         let parsed = tokenize(source).and_then(|tokens| {
             document.tokens = tokens;
             parse_files(&mut sources)
         });
         for (n, file) in (0..).zip(sources.files()).skip(1) {
-            let mut module = Document::empty(&file.text, load.clone());
+            let mut module = Document::empty(&file.text, files.clone());
             module.tokens = tokenize_file(&file.text, n).unwrap_or_default();
             document.modules.push(Module {
                 path: file.path.clone(),
@@ -114,6 +189,15 @@ impl Document {
                 let mut analysis = check(&program);
                 let errors = std::mem::take(&mut analysis.errors);
                 document.problems = document.placed(errors, &program);
+                let own = program.warnings.iter().filter(|w| w.span.file == 0);
+                document.warnings = own
+                    .cloned()
+                    .map(|w| Problem {
+                        is_warning: true,
+                        ..w.into()
+                    })
+                    .collect();
+                document.missing.clone_from(&program.missing);
                 document.index = Index::new(&document, &program, &analysis);
                 document.checked = Some(Checked { program, analysis });
             }
@@ -130,6 +214,8 @@ impl Document {
             end: 1,
             message: "internal error in the checker".to_owned(),
             rule: None,
+
+            is_warning: false,
         });
         document
     }
@@ -154,14 +240,17 @@ impl Document {
             let import = imports().find(|i| i.module == *name).or(imports().next());
             // The rest of them show in that file.
             if let Some(import) = import.filter(|_| told.insert(file)) {
-                let path = Path::new(&self.modules[file - 1].path);
-                let shown = path.file_name().unwrap_or(path.as_os_str());
-                let message = format!("in {}:{}: {}", shown.display(), e.span, e.message);
+                let message = format!("in {name}.mist:{}: {}", e.span, e.message);
                 let e = Diagnostic::new(e.rule, message, import.span);
                 found.push(e.into());
             }
         }
         found
+    }
+
+    /// Whether there is a module `name` to import.
+    pub(crate) fn can_import(&self, name: &str) -> bool {
+        (self.files.load)(name).is_ok()
     }
 
     /// The text and the tokens of the file that `span` is in.
@@ -173,6 +262,19 @@ impl Document {
 
     pub fn program(&self) -> Option<&Program> {
         self.checked.as_ref().map(|c| &c.program)
+    }
+
+    /// `text` with the names of this file as they are written in it. The program has
+    /// longer ones for them if a module imports the file (SEMANTICS.md S30).
+    pub(crate) fn shortened(&self, text: &str) -> String {
+        let program = self.program();
+        program.map_or_else(|| text.to_owned(), |p| p.files[0].shortened(text))
+    }
+
+    /// The name in the whole program of what this file writes as `path`.
+    pub(crate) fn full(&self, path: &str) -> Str {
+        let program = self.program();
+        program.map_or_else(|| path.into(), |p| p.files[0].resolved(path))
     }
 
     pub fn tokens(&self) -> &[Token] {
@@ -256,6 +358,13 @@ impl Document {
             String::new()
         }
     }
+}
+
+/// The syntax error in a text, if there is one.
+pub(crate) fn syntax_error(source: &str) -> Option<Diagnostic> {
+    // What is wrong with an import is no syntax error.
+    let files = Files::new("", |_| Err(String::new()));
+    parse_files(&mut files.sources(source)).err()
 }
 
 /// The last part of a path, `area` of `shapes::area`: what it is called where it is

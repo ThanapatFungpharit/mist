@@ -1,6 +1,6 @@
-# Mist v1: the open design decisions
+# Larger design decisions
 
-DOCS.md §11 lists eight areas left open. This file records what v1 does in each, why, and what a later version could change. Each decision describes the compiler as it is. None of them adds a feature.
+Eight areas in which a language like Mist could go several ways: what it does in each, why, and what a later version could change. Everything but the parts under *Later* describes the compiler as it is. "v1" is the language as it is now.
 
 ---
 
@@ -30,23 +30,28 @@ DOCS.md §11 lists eight areas left open. This file records what v1 does in each
 
 ## V4. Modules and packages
 
-**Decision.** A file can `import` others beside it, and uses what they `export` by the module's name (GRAMMAR.md D28, SEMANTICS.md S30). The compiler reads them all and compiles one program. There are no packages.
+**Decision.** A file can `import` others, by their path from the folder of the program, and uses what they `export` by the module's name (GRAMMAR.md D28, SEMANTICS.md S30). The compiler reads them all and compiles one program. There are no packages.
 
 **Why.** Functions that several programs share should be written once. But a processor holds one program, and the whole of it is needed at once: storage, static frames and the stack are planned across every function. So modules change names, not code generation, and a call into one costs what any call does. `export` is a word of its own, as `expose` already gives a variable to other processors (GRAMMAR.md D20).
 
-**Later.** Modules in other folders, and packages with versions, once there are libraries to share.
+Paths start from the program and not from the file that has them, so that a module has one path in the whole program. The cost is that the paths in a module of another folder only fit programs whose folder has the same files.
+
+**Later.** Packages with versions, once there are libraries to share.
 
 ## V5. Fixed-size arrays
 
-**Decision.** Storage selection chooses one of three strategies for each array, from its access pattern and an instruction-cost model (STORAGE.md §5, §6):
+**Decision.** Storage selection chooses a strategy for each array, from its access pattern and an instruction-cost model (STORAGE.md §5, §6):
 
 - **scalarized variables**: constant indices, or a selection on a small run-time index;
 - **memory blocks**: values in a `--memory` cell or bank;
-- **dynamically keyed processor variables**: `lookup` gives a name that `read` and `write` use on `@this`.
+- **dynamically keyed processor variables**: `lookup` gives a name that `read` and `write` use on `@this`;
+- **constant strings**, for arrays that never change;
+- **packed words**, for arrays of `bool`;
+- **jump tables** over variables, for small arrays and single accesses, and as the fallback for arrays that nothing else holds.
 
 The size report lists the resources each needs.
 
-**Why.** No single representation wins: scalarized variables are free with constant indices, memory needs a block (and before build 160 holds only numbers), and keying is limited by a content category's size. The compiler knows the accesses, so it chooses.
+**Why.** No single representation wins: scalarized variables are free with constant indices, memory needs a block, and keying is limited by a content category's size. The compiler knows the accesses, so it chooses.
 
 ## V6. Keyed array capacity and key domains
 
@@ -87,7 +92,7 @@ v1 never trades speed for size on its own: speed is given up only to fit.
 
 **Built since.** The first level that fits isn't always the fastest: one that unrolls less may leave room for jump tables (STORAGE.md M10) or copies that save more. So when its program has 900 lines or more, the next two levels that give another program are finished too, each with all the programs it is compiled to, unless their estimate before tail duplication is over twice the finished program's: the one that looks slowest before it may save the most by it. One that also fills the processor is kept if the estimate (CODEGEN.md G11) puts it at least 5% lower. A shorter program isn't considered: against it, the estimate would compare its guesses about how often loops run. Which levels fit is found without tail duplication, which is most of the work.
 
-**Built since.** With `#[parallel(…)]` (GRAMMAR.md D17), self-contained functions run on helper processors and are called through the helpers' variables; calls to different helpers run at the same time (CALLS.md C7). They move where an estimate of the ticks a run takes says running at the same time saves more than the protocol costs, even when the program fits; a program that then fits no speed level moves its largest functions left until it fits (CALLS.md C8). With processors of several kinds, ticks, not executed instructions, are what placement minimizes: an instruction on a hyper processor takes a third of the time one on a logic processor does.
+**Built since.** With several processors (`processors { … }`, GRAMMAR.md D30), self-contained functions run on helper processors and are called through the helpers' variables; calls to different helpers run at the same time (CALLS.md C7). They move where an estimate of the ticks a run takes says running at the same time saves more than the protocol costs, even when the program fits; a program that then fits no speed level moves its largest functions left until it fits (CALLS.md C8). With processors of several kinds, ticks, not executed instructions, are what placement minimizes: an instruction on a hyper processor takes a third of the time one on a logic processor does.
 
 **Later.** Past the limit, also pick smaller storage strategies, reporting each choice.
 
@@ -100,8 +105,8 @@ v1 never trades speed for size on its own: speed is given up only to fit.
 | V1 | Strings            | Immutable, copied; literals, names and printing only                |
 | V2 | Generics, traits   | Generics, one instance for each list of types; no traits             |
 | V3 | `Vec`              | A library struct with a fixed capacity; no heap                      |
-| V4 | Modules            | `import` of files beside the program; no packages                    |
-| V5 | Fixed-size arrays  | Variables, memory or keyed, chosen by cost                           |
+| V4 | Modules            | `import` of files by their path from the program; no packages        |
+| V5 | Fixed-size arrays  | Variables, memory, keyed, constant strings, packed or tables, chosen by cost |
 | V6 | Keyed arrays       | A category's size; integer keys, range-checked                       |
 | V7 | Verification       | Differential testing at every stage; Lean later                      |
-| V8 | Instruction limit  | Minimize executed instructions; speed levels, fastest that fits; with `#[parallel]`, functions on helper processors where they cut the ticks and past 1,000, else the report |
+| V8 | Instruction limit  | Minimize executed instructions; speed levels, fastest that fits; with several processors, functions on helpers where they cut the ticks and past 1,000, else the report |

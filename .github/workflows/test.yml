@@ -67,10 +67,52 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo check --locked --workspace
 
+  zed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # A test reads the grammar of the commit that extension.toml names.
+          fetch-depth: 0
+      - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: editors/zed
+      - run: npm install --global tree-sitter-cli@0.26.11
+      - run: cargo test --locked --no-fail-fast
+        working-directory: editors/zed
+      - run: tree-sitter test
+        if: ${{ !cancelled() }}
+        working-directory: editors/zed/tree-sitter-mist
+      - name: The generated parser is that of grammar.js
+        if: ${{ !cancelled() }}
+        working-directory: editors/zed/tree-sitter-mist
+        run: |
+          tree-sitter generate
+          git diff --exit-code -- src
+
+  jetbrains:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      # Some tests run the installed `mist`, and are skipped without it.
+      - run: make install
+      - run: ./gradlew test
+        working-directory: editors/jetbrains
+
   # One result for all of the above.
   check:
     if: always()
-    needs: [lint, test, release, oldest]
+    needs: [lint, test, release, oldest, zed, jetbrains]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -31,6 +31,16 @@ impl Signature {
             doc: doc.into(),
         }
     }
+
+    /// With the names of `document`'s file as they are written there.
+    fn shortened(self, document: &Document) -> Signature {
+        let parameters = self.parameters.iter();
+        Signature {
+            label: document.shortened(&self.label),
+            parameters: parameters.map(|p| document.shortened(p)).collect(),
+            ..self
+        }
+    }
 }
 
 impl Document {
@@ -103,7 +113,7 @@ impl Document {
         name: &Token,
         active: usize,
     ) -> Option<Signature> {
-        let documents = [patched, self].into_iter();
+        let documents = [patched, self.legible()].into_iter();
         let (document, item, f) = documents
             .filter_map(|document| {
                 let owner = &owner.into();
@@ -113,17 +123,18 @@ impl Document {
             .find(|(.., f)| names::is_method(f))?;
         let declaration = names::declaration(&document.checked.as_ref()?.analysis, f)?;
         let doc = document.comment(item.span);
-        Some(Signature::new(names::method(declaration), active, doc))
+        let signature = Signature::new(names::method(declaration), active, doc);
+        Some(signature.shortened(document))
     }
 
     /// The function `path`, whose name is at `name`.
     fn function_signature(&self, name: &Token, path: &str, active: usize) -> Option<Signature> {
         let patched = self.patched(name.span.start);
         // Cut at the call, the source may have lost the function.
-        let declared = [patched.as_ref(), Some(self)]
+        let declared = [patched.as_ref(), Some(self.legible())]
             .into_iter()
             .flatten()
-            .find_map(|document| document.declared_function(path));
+            .find_map(|document| document.declared_function(&document.full(path)));
         let builtin = || {
             let doc = descriptions::of(descriptions::FUNCTIONS, path);
             let declaration = match BUILTIN_FUNCTIONS.get(path) {
@@ -137,7 +148,7 @@ impl Document {
         };
         let declaration = names::declaration(&document.checked.as_ref()?.analysis, f)?;
         let doc = document.comment(item.span);
-        Some(Signature::new(declaration, active, doc))
+        Some(Signature::new(declaration, active, doc).shortened(document))
     }
 
     fn declared_function(&self, path: &str) -> Option<(&Document, &Item, &Function)> {

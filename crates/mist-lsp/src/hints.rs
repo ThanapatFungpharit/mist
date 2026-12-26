@@ -24,6 +24,10 @@ pub struct Hint {
 impl Document {
     /// The hints between two offsets.
     pub fn hints(&self, start: usize, end: usize) -> Vec<Hint> {
+        self.legible().left_out(start, end)
+    }
+
+    fn left_out(&self, start: usize, end: usize) -> Vec<Hint> {
         let Some(Checked { program, analysis }) = &self.checked else {
             return Vec::new();
         };
@@ -59,7 +63,7 @@ impl Document {
             {
                 found.push(Hint {
                     offset: name.end,
-                    label: format!(": {}", binding.ty),
+                    label: self.shortened(&format!(": {}", binding.ty)),
                     kind: HintKind::Type,
                 });
             }

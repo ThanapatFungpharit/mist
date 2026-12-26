@@ -16,16 +16,16 @@ func reach(u: Unit, b: Building) -> bool {
 ubind @poly as u {
     let core = u.locate_building(BlockGroup::Core, false);
     let carried = u.sensor(@totalItems);
-    if carried == 0 or u.sensor(@firstItem) != item then {
+    if carried == 0 or u.sensor(@firstItem) != item {
         u.approach(core.x, core.y, 2);
-        if u.within(core.x, core.y, 3) then {
-            if carried == 0 then {
+        if u.within(core.x, core.y, 3) {
+            if carried == 0 {
                 u.take_item(core.building, item, u.sensor(@itemCapacity));
             } else {
                 u.drop_item(core.building, carried);
             }
         }
     } else {
-        if reach(u, box) then { u.drop_item(box, carried); }
+        if reach(u, box) { u.drop_item(box, carried); }
     }
 }

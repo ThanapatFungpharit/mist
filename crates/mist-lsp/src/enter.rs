@@ -1,10 +1,9 @@
 //! What Enter completes: the `;` of a statement, or the block of a header
 //! such as `if ready` (LSP.md L10).
 
-use mist::syntax::parse;
 use mist::syntax::tokens::TokenKind;
 
-use crate::document::Document;
+use crate::document::{Document, syntax_error};
 
 /// Text to put in place of what is between two offsets.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -15,7 +14,7 @@ pub struct Edit {
 }
 
 impl Edit {
-    fn insert(at: usize, text: impl Into<String>) -> Edit {
+    pub(crate) fn insert(at: usize, text: impl Into<String>) -> Edit {
         Edit {
             start: at,
             end: at,
@@ -64,7 +63,7 @@ impl Document {
             let end = self.tokens[first - 1].span.end;
             edits.push(Edit::insert(end, ";"));
             let text = self.text(0, end) + ";" + &self.text(end, chars.len());
-            let Err(error) = parse(&text) else {
+            let Some(error) = syntax_error(&text) else {
                 return Some(edits);
             };
             at = error.span.start - 1; // without the `;`
@@ -75,21 +74,16 @@ impl Document {
         }
 
         let end = last.span.end;
-        let header = [("'then'", " then {"), ("'do'", " do {"), ("'{'", " {")]
-            .into_iter()
-            .find(|(missing, _)| message.starts_with(&format!("expected {missing}")));
         if message.starts_with("expected ';'") {
             edits.push(Edit::insert(end, ";"));
-        } else if let Some((_, open)) = header
-            && following.kind != TokenKind::LBrace
-        {
+        } else if message.starts_with("expected '{'") && following.kind != TokenKind::LBrace {
             let indent: String = chars[above..].iter().take_while(blank).collect();
             // One edit up to the cursor, so that it ends up inside the block.
             let rest = self.text(end, line_end + 1);
             edits.push(Edit {
                 start: end,
                 end: offset,
-                text: format!("{open}{rest}{indent}{unit}"),
+                text: format!(" {{{rest}{indent}{unit}"),
             });
             edits.push(Edit::insert(offset, format!("\n{indent}}}")));
         }

@@ -3,8 +3,9 @@
 //! `a + b * c` prints as `(+ a (* b c))`. Intended for tests and debugging.
 
 use super::ast::{
-    Block, Expr, ExprKind, Function, Generic, Item, ItemKind, Label, Pattern, PatternKind, Program,
-    Stmt, StmtKind, StructField, TopLevel, TypeArg, TypeExpr, TypeKind,
+    Block, Expr, ExprKind, Function, Generic, Item, ItemKind, Label, Pattern, PatternKind,
+    ProcessorEntry, ProcessorValue, Program, Stmt, StmtKind, StructField, TopLevel, TypeArg,
+    TypeExpr, TypeKind,
 };
 
 fn joined<T>(items: &[T], render: impl Fn(&T) -> String) -> String {
@@ -347,24 +348,28 @@ fn declaration(kind: &ItemKind) -> String {
             let list = generics(&i.generics);
             format!("(impl {}{list}{})", i.name, joined(&i.functions, item))
         }
-        ItemKind::Import(i) => format!("(import {})", i.module),
+        ItemKind::Import(i) => {
+            let is_other = i.path.rsplit('/').next() != Some(&*i.name);
+            let name = is_other.then(|| format!(" as {}", i.name));
+            format!("(import {}{})", i.path, name.unwrap_or_default())
+        }
         ItemKind::Link(l) => format!("(link {} {})", l.name, l.block),
         ItemKind::Expose(e) => format!("(expose {} {})", e.name, type_text(&e.ty)),
         ItemKind::Remote(r) => format!("(remote {} {}{})", r.name, r.block, fields(&r.fields)),
+        ItemKind::Processors(p) => {
+            let entry = |e: &ProcessorEntry| match &e.value {
+                ProcessorValue::Kind(kind) => format!("({} {kind})", e.name),
+                ProcessorValue::Count(n) => format!("({} {n})", e.name),
+            };
+            format!("(processors{})", joined(&p.entries, entry))
+        }
     }
 }
 
 pub fn program(node: &Program) -> String {
-    let attributes = node.attributes.iter().map(|a| {
-        format!(
-            "(#{}{})",
-            a.name,
-            joined(&a.args, |arg| format!("({} {})", arg.name, arg.value))
-        )
-    });
     let body = node.body.iter().map(|n| match n {
         TopLevel::Item(i) => item(i),
         TopLevel::Stmt(s) => stmt(s),
     });
-    attributes.chain(body).collect::<Vec<_>>().join("\n")
+    body.collect::<Vec<_>>().join("\n")
 }

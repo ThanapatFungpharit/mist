@@ -97,7 +97,7 @@ pub enum Code {
         offset: i64,
     },
     /// `read @counter "<lines>" index`: jump to the line whose number is the
-    /// character at `index` of the string (build 160's `ReadI` on a string).
+    /// character at `index` of the string (`ReadI` on a string).
     /// Out of range, the read gives NaN and execution falls through: `falls`
     /// says whether the index may be (CODEGEN.md G4).
     TableRead {

@@ -16,7 +16,6 @@ fn text(source: &str) -> String {
 fn emulator_of(source: &str, block: Option<&str>, edit: impl Fn(&str) -> String) -> Emulator {
     let compiled = compile_program(source, &Options::default()).unwrap();
     let options = emulator::Options {
-        keeps_object: true,
         block: block.map(Name::new),
         ..check::options(&compiled.program, &compiled.output)
     };
@@ -63,7 +62,7 @@ fn a_sensed_team_is_a_team() {
     for (number, name) in teams {
         assert_eq!(printed_of_team("print(t);", number), format!("@{name}"));
         for (_, other) in teams {
-            let test = format!("if t == @{other} then {{ print(1); }} else {{ print(0); }}");
+            let test = format!("if t == @{other} {{ print(1); }} else {{ print(0); }}");
             let expected = if other == name { "1" } else { "0" };
             assert_eq!(printed_of_team(&test, number), expected);
         }
@@ -77,7 +76,7 @@ fn a_sensed_team_is_a_team() {
 #[test]
 fn the_team_of_nothing_is_null() {
     let source = "let b = get_link(99); let t = b.sensor(@team); print(t); \
-         if t == @derelict then { print(1); } else { print(0); }";
+         if t == @derelict { print(1); } else { print(0); }";
     assert_eq!(printed(source, None), "null0");
 }
 
@@ -151,7 +150,7 @@ fn locating_ore_writes_no_variable_of_the_program() {
 #[test]
 fn an_equality_bounds_an_index_only_to_its_tolerance() {
     let source = "let mut a = [1, 2, 3, 4, 5, 6, 7, 8]; a[0] = @time; \
-         let x = rand(16); if x + 1 == 8.9999999 then { print(a[x]); } print(0);";
+         let x = rand(16); if x + 1 == 8.9999999 { print(a[x]); } print(0);";
     let out = ran(&plain(source)).outcome;
     assert_eq!((out.ending, out.printed.len()), (Ending::Stop, 0));
 }

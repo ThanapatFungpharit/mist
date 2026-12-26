@@ -15,7 +15,7 @@ use crate::testing::programs;
 
 /// Runs `main` once with other processors, by the names it knows them by.
 pub fn linked(main: &Output, others: &[(String, &Output, Kind)]) -> (Emulator, Outcome) {
-    let content = content::load("v8").unwrap().categories;
+    let content = content::load();
     let processor = |own: &Output, kind: Kind| {
         let options = emulator::Options {
             content: content.clone(),
@@ -48,7 +48,7 @@ pub fn with_helpers(output: &Output) -> (Emulator, Outcome) {
 fn examples_behave_as_planned() {
     let failed: Vec<String> = programs()
         .par_iter()
-        .filter(|(_, source)| !source.contains("#[parallel("))
+        .filter(|(_, source)| !source.contains("processors {"))
         .flat_map_iter(|(name, source)| {
             let mut failed = Vec::new();
             for (k, (options, stack)) in setups().iter().enumerate() {

@@ -91,7 +91,7 @@ impl<'a> Coloring<'a> {
     }
 
     /// The slots that would save copies into or out of `v`, the most saved
-    /// first: in `if x > best then { best = x; }` in a loop, the value after the
+    /// first: in `if x > best { best = x; }` in a loop, the value after the
     /// `if` takes `best`'s slot, not `x`'s, which would be copied back on every
     /// pass. A parameter without a slot yet will prefer those of its other
     /// arguments, so they count too, after the known ones: `if c then

@@ -348,8 +348,15 @@ impl<'a> Builder<'a> {
                     self.declare(&f.name, item.span, key, detail);
                 }
             }
+            ItemKind::Processors(_) => {}
             ItemKind::Impl(block) => self.type_name(block.name_span, &block.name),
-            ItemKind::Import(i) => self.module(i.span, &i.module),
+            ItemKind::Import(i) => {
+                let end = i.path.rsplit('/').next().expect("a name");
+                self.module(document.last_name(i.span, end), &i.module);
+                if i.name_span.start > i.span.end {
+                    self.module(Some(i.name_span), &i.module);
+                }
+            }
             ItemKind::Struct(s) if !s.generics.is_empty() => {
                 let name = format!("{}{}", s.name, printer::generics(&s.generics));
                 let ty = |f: &StructField| printer::type_text(&f.ty);
@@ -411,14 +418,12 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// The name of an imported module, first in `span`.
-    fn module(&mut self, span: Span, name: &str) {
+    /// An imported module, where a name of it is.
+    fn module(&mut self, here: Option<Span>, name: &str) {
         let mut files = self.program.files.iter();
         let Some(file) = files.position(|f| *f.module == *name).filter(|n| *n > 0) else {
             return;
         };
-        let mut names = self.document.names(span);
-        let here = names.find(|t| *t.text == *name).map(|t| t.span);
         let key = Key::Module(name.into());
         self.index.foreign.insert(key.clone(), (file, 0, 0));
         self.describe(here, &key, format!("import {name};"), String::new());
@@ -430,7 +435,10 @@ impl<'a> Builder<'a> {
         if span.file == 0
             && let Some((module, _)) = path.split_once("::")
         {
-            self.module(span, module);
+            let imports = &self.program.files[0].imports;
+            let mut names = self.document.names(span);
+            let here = names.find(|t| imports.get(&t.text).is_some_and(|m| **m == *module));
+            self.module(here.map(|t| t.span), module);
         }
     }
 
@@ -634,8 +642,9 @@ impl<'a> Builder<'a> {
 impl Document {
     /// Where the name at `offset` is declared.
     pub fn definition(&self, offset: usize) -> Option<(usize, usize)> {
-        let here = self.index.at(offset)?;
-        self.index
+        let index = &self.legible().index;
+        let here = index.at(offset)?;
+        index
             .occurrences
             .iter()
             .find(|o| o.key == here.key && o.declaration)
@@ -645,20 +654,26 @@ impl Document {
     /// The file that the name at `offset` is declared in, if it isn't this one, and
     /// where.
     pub fn foreign_definition(&self, offset: usize) -> Option<(&Module, (usize, usize))> {
-        let here = self.index.at(offset)?;
-        let (file, start, end) = *self.index.foreign.get(&here.key)?;
-        if self.program()?.library.is_some_and(|n| n as usize == file) {
+        let document = self.legible();
+        let here = document.index.at(offset)?;
+        let (file, start, end) = *document.index.foreign.get(&here.key)?;
+        if document
+            .program()?
+            .library
+            .is_some_and(|n| n as usize == file)
+        {
             return None; // it is no file of the disk
         }
-        Some((self.modules.get(file - 1)?, (start, end)))
+        Some((document.modules.get(file - 1)?, (start, end)))
     }
 
     /// Everywhere the name at `offset` is written.
     pub fn references(&self, offset: usize, declarations: bool) -> Vec<(usize, usize)> {
-        let Some(here) = self.index.at(offset) else {
+        let index = &self.legible().index;
+        let Some(here) = index.at(offset) else {
             return Vec::new();
         };
-        self.index
+        index
             .occurrences
             .iter()
             .filter(|o| o.key == here.key && (declarations || !o.declaration))
@@ -668,6 +683,10 @@ impl Document {
 
     /// What to show for the name or the literal at `offset` (L7).
     pub fn hover(&self, offset: usize) -> Option<Hover> {
+        self.legible().shown(offset)
+    }
+
+    fn shown(&self, offset: usize) -> Option<Hover> {
         if let Some(here) = self.index.at(offset)
             && let Some(detail) = self.index.details.get(&here.key)
         {
@@ -679,9 +698,9 @@ impl Document {
                 start: here.start,
                 end: here.end,
                 code: if lists {
-                    names::spread(detail)
+                    names::spread(&self.shortened(detail))
                 } else {
-                    detail.clone()
+                    self.shortened(detail)
                 },
                 doc: self.index.docs.get(&here.key).cloned().unwrap_or_default(),
             });
@@ -722,7 +741,7 @@ impl Document {
                         (format!("{}: {t}", token.text), doc)
                     }
                     (t, name) => (
-                        format!("{}: {t}", token.text),
+                        self.shortened(&format!("{}: {t}", token.text)),
                         name.map_or("", |n| descriptions::of(descriptions::VARIABLES, n)),
                     ),
                 }

@@ -197,7 +197,7 @@ impl Arm {
 
 /// A jump whose two ways only set variables and then meet becomes a `select`
 /// for each variable, where no way gets longer: `jump L c` over one `set x a` is
-/// `select x c x a`. A build 160 instruction (CODEGEN.md G9, G17).
+/// `select x c x a`. (CODEGEN.md G17)
 pub fn make_selects(view: &mut View) -> bool {
     let mut references: FxHashMap<Label, usize> = FxHashMap::default();
     for label in view.lines().flat_map(Line::labels) {

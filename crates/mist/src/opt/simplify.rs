@@ -13,6 +13,7 @@ pub fn simplify(f: &mut Function, _: &Context) -> bool {
     let is_used_elsewhere = params_used_elsewhere(f);
     changed |= thread_jumps(f, &is_used_elsewhere);
     changed |= thread_branches(f, &is_used_elsewhere);
+    changed |= skip_tests(f);
     changed |= merge_blocks(f);
     f.reorder() || changed
 }
@@ -159,6 +160,47 @@ fn thread_branches(f: &mut Function, is_used_elsewhere: &[bool]) -> bool {
             predecessors[target.index()].push(b);
             reach.cut(f, &predecessors, b, skipped);
             conditions = None;
+        }
+    }
+    changed
+}
+
+/// Drops a test whose one way is where the next test would go too: with
+/// `x < 0.25` going to `b`, and the way on to a block that only sends
+/// `x >= 0.75` elsewhere and the rest to `b`, the second test does for both.
+/// The first way still makes one test, and the other makes one fewer.
+fn skip_tests(f: &mut Function) -> bool {
+    let mut changed = false;
+    for k in 0..f.order.len() {
+        let b = f.order[k];
+        let Some(test) = Test::of(&f[b].terminator) else {
+            continue;
+        };
+        for n in 0..2 {
+            let (on, away) = (f.edge((b, n)), f.edge((b, 1 - n)));
+            let next = &f[on.target];
+            if on.target == b || on.target == f.entry() || !next.instrs.is_empty() {
+                continue;
+            }
+            let Some(other) = Test::of(&next.terminator) else {
+                continue;
+            };
+            let sub = bind(&next.params, &on.args);
+            let other = Test {
+                left: replaced(&sub, other.left),
+                right: replaced(&sub, other.right),
+                ..other
+            };
+            // Whether the next test holds when this one goes away from it.
+            let Some(holds) = test.settles(n == 1, other) else {
+                continue;
+            };
+            let side = f.edge((on.target, usize::from(!holds)));
+            if past(&next.params, &on.args, side) == *away {
+                f[b].terminator = Terminator::Jump(on.clone());
+                changed = true;
+                break;
+            }
         }
     }
     changed
