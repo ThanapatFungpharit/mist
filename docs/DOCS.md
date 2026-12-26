@@ -40,7 +40,7 @@ The final expression of a block, without a `;`, is its value. Functions are call
 
 ### 2.2 Variables
 
-`let` declares a variable that doesn't change, `let mut` one that does, and `const` a value that is known when the program is compiled and that every function sees (SEMANTICS.md S9, S21). A function doesn't see the `let`s of the top level (SEMANTICS.md S2).
+`let` declares a variable that doesn't change, `let mut` one that does, and `const` a value that is known when the program is compiled and that every function sees, which may be an array or what a function computes (SEMANTICS.md S9, S21). A function doesn't see the `let`s of the top level (SEMANTICS.md S2).
 
 ### 2.3 Visibility
 

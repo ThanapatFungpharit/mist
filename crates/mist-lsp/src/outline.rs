@@ -67,15 +67,15 @@ impl Document {
         let (name, kind, children) = match &item.kind {
             ItemKind::Function(f) => (f.own_name(), OutlineKind::Function, Vec::new()),
             ItemKind::Impl(i) => {
-                let functions = i.functions.iter().map(|f| self.outlined_item(f));
-                (&*i.name, OutlineKind::Impl, functions.collect())
+                let members = i.members.iter().map(|m| self.outlined_item(m));
+                (&*i.name, OutlineKind::Impl, members.collect())
             }
             ItemKind::Struct(s) => (&*s.name, OutlineKind::Struct, members(&s.fields)),
             ItemKind::Remote(r) => (&*r.name, OutlineKind::Remote, members(&r.fields)),
             ItemKind::Link(l) => (&*l.name, OutlineKind::Link, Vec::new()),
             ItemKind::Import(i) => (&*i.module, OutlineKind::Link, Vec::new()),
             ItemKind::Processors(_) => ("processors", OutlineKind::Link, Vec::new()),
-            ItemKind::Const(c) => (&*c.name, OutlineKind::Constant, Vec::new()),
+            ItemKind::Const(c) => (c.own_name(), OutlineKind::Constant, Vec::new()),
             ItemKind::Expose(e) => (&*e.name, OutlineKind::Expose, Vec::new()),
             ItemKind::Enum(e) => {
                 let variants = self.variants(e).map(|t| Outline {

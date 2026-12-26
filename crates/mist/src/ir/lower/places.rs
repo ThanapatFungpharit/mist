@@ -23,7 +23,7 @@ pub struct Shared {
 /// One leaf of a place.
 pub struct PlaceLeaf {
     /// The fields still to select.
-    path: Path,
+    pub path: Path,
     pub ty: Scalar,
     pub at: Location,
 }
@@ -215,13 +215,13 @@ impl Lowerer<'_> {
                     }];
                 }
                 if binding.kind == BindingKind::Const {
-                    return vec![PlaceLeaf {
-                        path: Path::default(),
-                        ty: Scalar::of(&binding.ty).expect("a scalar"),
-                        at: Location::Value(constant_operand(self.analysis, id)),
-                    }];
+                    return self.constant_place(id);
                 }
                 self.variable(id)
+            }
+            // A constant of a type (GRAMMAR.md D36).
+            ExprKind::Variant { .. } if let Some(id) = self.analysis.named_binding(expr.id) => {
+                self.constant_place(id)
             }
             ExprKind::Unary {
                 op: UnaryOp::Deref,
@@ -278,9 +278,25 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn read_place(&mut self, expr: &Expr) -> Vec<Arg> {
+        if let Some(value) = self.constant_at(expr)
+            && !value.has_parts()
+        {
+            return vec![Arg::Scalar(constant_operand(self.analysis, &value))];
+        }
         let place = self.place(expr);
         let accesses = self.resolve(place);
-        accesses.iter().map(|a| self.read(a)).collect()
+        let mut items: Vec<Arg> = accesses.iter().map(|a| self.read(a)).collect();
+        // A constant stays what it is: each use of its value is a copy (S21).
+        if self.is_constant(expr) {
+            for item in &mut items {
+                if let Arg::Array(a) = item
+                    && !self.temps.contains(a)
+                {
+                    *a = self.snapshot(*a);
+                }
+            }
+        }
+        items
     }
 
     pub(super) fn read(&mut self, access: &Access) -> Arg {

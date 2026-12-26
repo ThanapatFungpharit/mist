@@ -105,7 +105,11 @@ impl<'a> Checker<'a> {
                 enumeration,
                 variant,
             } => {
-                if let Some(holds) = self.held_by(enumeration, variant) {
+                if let Some(id) = self.member_constant(enumeration, variant) {
+                    self.result.names.insert(expr.id, Resolved::Binding(id));
+                    self.capture(id, false);
+                    self.result.binding(id).ty.clone()
+                } else if let Some(holds) = self.held_by(enumeration, variant) {
                     let made = (enumeration, None, variant, holds);
                     self.values(expr, made, None, hint)
                 } else if self.variant(enumeration, variant, expr.span) {
@@ -136,20 +140,16 @@ impl<'a> Checker<'a> {
                 }
                 Type::Array(Arc::new(element_type(element)), elements.len() as u64)
             }
+            ExprKind::Format(_) => {
+                let message = "an f-string can only be printed, as in 'print(f\"…\")': the \
+                               processor can't keep a text that it puts together";
+                self.error("S36", message, expr.span);
+                self.printed(expr);
+                Type::Error
+            }
             ExprKind::ArrayRepeat { value, count } => {
                 self.hint = element_of(hint);
                 let t = self.value(value);
-                if !t.is_lenient() && !t.is_copy() {
-                    self.error(
-                        "S8",
-                        format!(
-                            "'[e; N]' copies its value, but {} is a move type; list the elements \
-                             instead",
-                            a(&t)
-                        ),
-                        value.span,
-                    );
-                }
                 self.value(count);
                 match self.length(self.known(count), count.span) {
                     Some(size) => Type::Array(Arc::new(element_type(t)), size),
@@ -239,7 +239,9 @@ impl<'a> Checker<'a> {
                 only_called(&path)
             }
             None if self.result.structs.contains_key(enumeration) => {
-                format!("'{enumeration}' is a struct, which has no variants")
+                format!(
+                    "'{enumeration}' is a struct, which has no variants, and no constant '{variant}'"
+                )
             }
             None => unknown(),
             Some(_) => format!("enum '{enumeration}' has no variant '{variant}'"),
@@ -728,7 +730,8 @@ impl<'a> Checker<'a> {
                 span,
             ),
             Err(Unknown::Null(span)) => (NO_RESULT, span),
-            Ok(_) | Err(Unknown::Wrong) => return None,
+            // An index out of range is reported where it is checked (S20).
+            Ok(_) | Err(Unknown::Wrong | Unknown::Fails(..) | Unknown::Needs(_)) => return None,
         };
         self.error("S23", message, span);
         None

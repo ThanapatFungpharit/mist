@@ -225,10 +225,10 @@ const ERRORS: &[(&str, &str)] = &[
     ("const A = @time;", "this isn't constant"),
     ("const A = rand(3);", "this isn't constant"),
     (
-        "func f() -> number { 1 } const A = f();",
-        "this isn't constant",
+        "func f() -> number { rand(3) } const A = f();",
+        "this call isn't constant",
     ),
-    ("const A = [1, 2];", "this isn't constant"),
+    ("const A = [1, rand(2)];", "this isn't constant"),
     ("const A = null;", "this isn't constant"),
     ("let x = 1; const A = x;", "unknown name 'x'"),
     (
@@ -453,14 +453,6 @@ const ERRORS: &[(&str, &str)] = &[
     ("let e = F::A;", "unknown enum 'F'"),
     // Arrays (S8).
     ("let a = [1, true];", "array elements have different types"),
-    (
-        "struct P { } let a = [P { }; 2];",
-        "'[e; N]' copies its value",
-    ),
-    (
-        "let g = [[0; 2]; 3];",
-        "'[e; N]' copies its value, but an Array<number, 2>",
-    ),
     (
         "let a: Array<number, 3> = [0; 2];",
         "expected an Array<number, 3>",

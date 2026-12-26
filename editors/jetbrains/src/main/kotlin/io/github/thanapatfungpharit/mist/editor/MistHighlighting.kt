@@ -75,6 +75,7 @@ class MistSyntaxHighlighter : SyntaxHighlighterBase() {
             MistTokens.LINE_COMMENT to MistColors.LINE_COMMENT,
             MistTokens.BLOCK_COMMENT to MistColors.BLOCK_COMMENT,
             MistTokens.STRING to MistColors.STRING,
+            MistTokens.FORMAT to MistColors.STRING,
             StringEscapesTokenTypes.VALID_STRING_ESCAPE_TOKEN to MistColors.ESCAPE,
             StringEscapesTokenTypes.INVALID_CHARACTER_ESCAPE_TOKEN to MistColors.BAD_ESCAPE,
             StringEscapesTokenTypes.INVALID_UNICODE_ESCAPE_TOKEN to MistColors.BAD_ESCAPE,

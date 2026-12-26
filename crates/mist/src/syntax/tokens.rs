@@ -33,6 +33,8 @@ tokens! {
         Ident = "identifier",
         Number = "number",
         String = "string",
+        FormatStart = "f\"",
+        FormatEnd = "\"",
         AtIdent = "@constant",
         Eof = "end of file",
         Underscore = "_",

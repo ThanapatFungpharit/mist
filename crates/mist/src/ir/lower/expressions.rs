@@ -10,9 +10,10 @@ use crate::mlog::{Cmp, OpKind};
 use crate::numbers::{EXACT_INT, Number};
 use crate::semantics::catalog::math_constant;
 use crate::semantics::constants::operator;
+use crate::semantics::evaluate::compound;
 use crate::semantics::{Analysis, BindingId, BindingKind, Constant, Type};
 use crate::syntax::ast::{
-    self, AssignOp, BinaryOp, Expr, ExprKind, PatternKind, StmtKind, UnaryOp, value_field,
+    self, BinaryOp, Expr, ExprKind, PatternKind, StmtKind, UnaryOp, value_field,
 };
 use crate::syntax::tokens::Str;
 
@@ -206,12 +207,14 @@ impl<'a> Lowerer<'a> {
                 enumeration,
                 variant,
             } => match self.analysis.made.get(&expr.id) {
+                _ if self.is_constant(expr) => return self.read_place(expr),
                 Some(variant) => return self.made(expr, variant, &[]),
                 None => variant_const(self.analysis, enumeration, variant).into(),
             },
             ExprKind::Path(_) if let Some(variant) = self.analysis.made.get(&expr.id) => {
                 return self.made(expr, variant, &[]);
             }
+            ExprKind::Format(_) => unreachable!("only 'print' takes an f-string (S36)"),
             ExprKind::Path(_) | ExprKind::Closure(_) => unreachable!("only called"),
             ExprKind::Name(name) => match self.link(expr) {
                 Some(block) => {
@@ -685,9 +688,14 @@ impl<'a> Lowerer<'a> {
                 variant,
                 ..
             } => {
-                debug_assert!(matches!(ty, Type::Enum(_) | Type::Struct(_)));
-                let constant = variant_const(self.analysis, enumeration, variant);
-                vec![(Cmp::Equal, first(), constant.into())]
+                let constant = match self.analysis.named_binding(pattern.id) {
+                    Some(id) => constant_operand(self.analysis, &self.analysis.constants[&id]),
+                    None => {
+                        debug_assert!(matches!(ty, Type::Enum(_) | Type::Struct(_)));
+                        variant_const(self.analysis, enumeration, variant).into()
+                    }
+                };
+                vec![(Cmp::Equal, first(), constant)]
             }
             PatternKind::Literal(value) | PatternKind::Name { name: value, .. } => {
                 vec![(Cmp::Equal, first(), self.pattern_value(value))]
@@ -774,9 +782,10 @@ impl<'a> Lowerer<'a> {
             ExprKind::Number(x) => Const::Number(*x).into(),
             ExprKind::Str(text) => Const::Str(Name::new(&**text)).into(),
             ExprKind::Bool(b) => Const::Bool(*b).into(),
-            ExprKind::Name(_) => {
+            ExprKind::Name(_) | ExprKind::Variant { .. } => {
                 let id = self.analysis.named_binding(literal.id);
-                constant_operand(self.analysis, id.expect("a constant"))
+                let value = &self.analysis.constants[&id.expect("a constant")];
+                constant_operand(self.analysis, value)
             }
             _ => unreachable!("a literal"),
         }
@@ -1016,8 +1025,7 @@ fn counter_range(start: Operand, stop: Operand, step: Number, inclusive: bool) -
 }
 
 /// The value of a `const` (SEMANTICS.md S21).
-pub fn constant_operand(analysis: &Analysis, id: BindingId) -> Operand {
-    let value = &analysis.constants[&id];
+pub fn constant_operand(analysis: &Analysis, value: &Constant) -> Operand {
     match value {
         Constant::Number(n) => Const::Number(*n).into(),
         Constant::Bool(b) => Const::Bool(*b).into(),
@@ -1030,6 +1038,9 @@ pub fn constant_operand(analysis: &Analysis, id: BindingId) -> Operand {
             enumeration,
             variant,
         } => variant_const(analysis, enumeration, variant).into(),
+        Constant::Array(_) | Constant::Struct { .. } | Constant::Made { .. } => {
+            unreachable!("a constant with parts isn't one value")
+        }
     }
 }
 
@@ -1039,22 +1050,4 @@ pub fn variant_const(analysis: &Analysis, enumeration: &str, variant: &str) -> C
         enumeration: Name::new(enumeration),
         variant: Name::new(variant),
     }
-}
-
-/// The operation of a compound assignment, `None` for `=`.
-fn compound(op: AssignOp) -> Option<OpKind> {
-    Some(match op {
-        AssignOp::Assign => return None,
-        AssignOp::Add => OpKind::Add,
-        AssignOp::Sub => OpKind::Sub,
-        AssignOp::Mul => OpKind::Mul,
-        AssignOp::Div => OpKind::Div,
-        AssignOp::Mod => OpKind::Mod,
-        AssignOp::Pow => OpKind::Pow,
-        AssignOp::BitAnd => OpKind::BitAnd,
-        AssignOp::BitOr => OpKind::BitOr,
-        AssignOp::BitXor => OpKind::BitXor,
-        AssignOp::Shl => OpKind::Shl,
-        AssignOp::Shr => OpKind::Shr,
-    })
 }

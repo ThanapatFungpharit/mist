@@ -296,6 +296,25 @@ impl Document {
             .collect()
     }
 
+    /// The constants of the `impl` blocks of a type (GRAMMAR.md D36).
+    fn own_constants(&self, owner: &str) -> Vec<Completion> {
+        let Some(Checked { program, analysis }) = &self.checked else {
+            return Vec::new();
+        };
+        let found = program.items().filter_map(|item| {
+            let ItemKind::Const(c) = &item.kind else {
+                return None;
+            };
+            let is_own = c.owner.as_deref() == Some(owner);
+            let binding = (analysis.bindings.iter()).find(|b| is_own && b.node == item.id)?;
+            let doc = self.comment(item.span);
+            let detail = binding.ty.to_string();
+            let kind = CompletionKind::Variable;
+            Some(Completion::new(c.own_name(), kind, detail, doc))
+        });
+        found.collect()
+    }
+
     /// What the module `name` exports (GRAMMAR.md D28).
     fn exported(&self, name: &str) -> Vec<Completion> {
         let Some(Checked { program, analysis }) = &self.checked else {
@@ -312,7 +331,9 @@ impl Document {
                 }
                 ItemKind::Struct(s) => (&s.name, CompletionKind::Struct, String::new()),
                 ItemKind::Enum(e) => (&e.name, CompletionKind::Enum, String::new()),
-                ItemKind::Const(c) => (&c.name, CompletionKind::Variable, String::new()),
+                ItemKind::Const(c) if c.owner.is_none() => {
+                    (&c.name, CompletionKind::Variable, String::new())
+                }
                 _ => return None,
             };
             let doc = self.comment(item.span);
@@ -383,7 +404,7 @@ impl Document {
                     found.add(&s.name, CompletionKind::Struct, "", doc);
                     continue;
                 }
-                ItemKind::Const(c) => &c.name,
+                ItemKind::Const(c) if c.owner.is_none() => &c.name,
                 ItemKind::Link(l) => &l.name,
                 ItemKind::Expose(e) => &e.name,
                 ItemKind::Remote(r) => &r.name,
@@ -560,8 +581,8 @@ impl Found {
     }
 }
 
-/// What stands behind `Name::`: the variants of an enum and the functions of a
-/// type, given the patched document.
+/// What stands behind `Name::`: the variants of an enum, and the constants and
+/// functions of a type, given the patched document.
 fn members_of(patched: Option<&Document>, name: &str) -> Vec<Completion> {
     let variant = |v: &str, doc: String| {
         Completion::new(v, CompletionKind::Variant, format!("{name}::{v}"), doc)
@@ -583,7 +604,8 @@ fn members_of(patched: Option<&Document>, name: &str) -> Vec<Completion> {
         return document.exported(module);
     }
     let name = &*document.full(name);
-    let own = document.own_functions(name, false);
+    let mut own = document.own_constants(name);
+    own.extend(document.own_functions(name, false));
     let Some(info) = analysis.enums.get(name) else {
         return own;
     };

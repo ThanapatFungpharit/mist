@@ -32,6 +32,7 @@ Errors that people meet often, and programs that compile but don't work. For any
 | `an 'if' without 'else' must have type (), found a number` | The `if` is used as a value and needs an `else`, or the last expression in it needs a `;` |
 | `function 'f' must return a number on every path` | A `;` after the last expression, or a way through without `return` |
 | `cannot infer a type from 'null'` | Write the type: `let mut u: Unit = null;` |
+| `this call isn't constant: what the function does at 3:5 needs the program to run` | A `const` calls a function that prints or reads the game: leave that out, or use a `let` |
 | `an array length must be known when the program is compiled` | Use a `const`, or a `Vec` with the most that you need |
 
 ### Ownership

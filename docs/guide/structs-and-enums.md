@@ -212,4 +212,22 @@ print(Level::of(0.8).label());
 [green]high
 ```
 
+A block can hold constants of the type as well, called with its name too:
+
+```mist
+struct Tank { amount: number }
+
+impl Tank {
+    const MAX = 50;
+
+    func is_full(&self) -> bool { self.amount >= Tank::MAX }
+}
+
+print(Tank { amount: 50 }.is_full(), " ", Tank::MAX);
+```
+
+```output
+1 50
+```
+
 `impl` is for the types that your program declares, not for `number` or `Building`. A method costs exactly what a function does.

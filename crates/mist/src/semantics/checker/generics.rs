@@ -265,7 +265,7 @@ impl<'a> Checker<'a> {
             .or_else(|| self.globals().get(name))?;
         let is_constant = self.result.binding(*id).kind == BindingKind::Const;
         // One without a value has an error.
-        is_constant.then(|| self.result.constants.get(id).cloned().ok_or(Unknown::Wrong))
+        is_constant.then(|| self.value_of(*id))
     }
 
     // Structs.
@@ -865,7 +865,10 @@ impl<'a> Checker<'a> {
         let ItemKind::Function(own) = &made.kind else {
             unreachable!("an instance of a function");
         };
-        self.within(env.clone(), |checker| checker.signature(made, own));
+        self.within(env.clone(), |checker| {
+            checker.signature(made, own);
+            checker.defaults(made, own);
+        });
         self.queue.push_back((made, env));
         let sig = &mut self.result.functions[&name];
         sig.origin = Some(f.name.clone());

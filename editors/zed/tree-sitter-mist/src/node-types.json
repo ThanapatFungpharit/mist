@@ -40,6 +40,10 @@
         "named": true
       },
       {
+        "type": "format_string",
+        "named": true
+      },
+      {
         "type": "generic_path",
         "named": true
       },
@@ -922,6 +926,29 @@
     }
   },
   {
+    "type": "format_string",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "escape_sequence",
+          "named": true
+        },
+        {
+          "type": "interpolation",
+          "named": true
+        },
+        {
+          "type": "string_content",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "function_declaration",
     "named": true,
     "fields": {
@@ -1206,6 +1233,22 @@
     }
   },
   {
+    "type": "interpolation",
+    "named": true,
+    "fields": {
+      "value": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "_expression",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "label",
     "named": true,
     "fields": {},
@@ -1456,6 +1499,10 @@
       "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "const_declaration",
+          "named": true
+        },
         {
           "type": "function_declaration",
           "named": true
@@ -2606,6 +2653,10 @@
   },
   {
     "type": "expose",
+    "named": false
+  },
+  {
+    "type": "f\"",
     "named": false
   },
   {

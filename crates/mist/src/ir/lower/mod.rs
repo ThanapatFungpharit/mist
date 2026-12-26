@@ -8,6 +8,7 @@
 //! without errors.
 
 mod calls;
+mod constants;
 mod expressions;
 mod leaves;
 mod places;
@@ -22,7 +23,7 @@ use self::leaves::{Leaf, LeafTable};
 use self::ssa::{Builder, VarId};
 use super::nodes::*;
 use crate::intern::Name;
-use crate::semantics::{Analysis, BindingId, Type};
+use crate::semantics::{Analysis, BindingId, Resolved, Type};
 use crate::syntax::ast::{self, Expr, ExprKind, NodeId, Param, StmtKind};
 use crate::syntax::walk::{Node, walk};
 
@@ -56,7 +57,12 @@ pub fn lower<'a>(program: &'a ast::Program, analysis: &'a Analysis, is_unsafe: b
         functions.insert(Name::new(name), lowered);
     }
     lowerer.is_unsafe = is_unsafe;
-    let main = lowerer.main(program.statements());
+    let used = analysis.names.values().filter_map(|name| match name {
+        Resolved::Binding(id) => Some(*id),
+        Resolved::Function(_) => None,
+    });
+    let used: FxHashSet<BindingId> = used.collect();
+    let main = lowerer.main(program.statements(), &used);
     let mut lowered = Program {
         functions,
         arrays: lowerer.arrays,
@@ -391,9 +397,14 @@ impl<'a> Lowerer<'a> {
         self.b.terminate(Terminator::Return(values));
     }
 
-    fn main<'s>(&mut self, statements: impl Iterator<Item = &'s ast::Stmt>) -> Function {
+    fn main<'s>(
+        &mut self,
+        statements: impl Iterator<Item = &'s ast::Stmt>,
+        used: &FxHashSet<BindingId>,
+    ) -> Function {
         self.mut_params.clear();
         self.b = Builder::new(Name::new("main"));
+        self.constant_arrays(used);
         for stmt in statements {
             self.stmt(stmt);
         }

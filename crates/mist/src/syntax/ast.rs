@@ -162,6 +162,9 @@ pub enum ExprKind {
     Array(Vec<Expr>),
     /// `(a, b)`: at least two values (GRAMMAR.md D26).
     Tuple(Vec<Expr>),
+    /// `f"{n} items"`: the texts, as strings, and what stands between them (GRAMMAR.md
+    /// D35).
+    Format(Vec<Expr>),
     /// `[value; count]`: `count` copies of `value`, a constant (SEMANTICS.md
     /// S21).
     ArrayRepeat {
@@ -615,8 +618,8 @@ pub struct Impl {
     pub name_span: Span,
     /// Its names for what its type leaves open.
     pub generics: Vec<Generic>,
-    /// Each a [`Function`].
-    pub functions: Vec<Item>,
+    /// Each a [`Function`] or a [`Const`].
+    pub members: Vec<Item>,
 }
 
 #[derive(Debug)]
@@ -675,9 +678,22 @@ pub struct Variant {
 /// program is compiled (SEMANTICS.md S21).
 #[derive(Debug)]
 pub struct Const {
+    /// Its path, `Tank::MAX`, for one of an `impl` block (GRAMMAR.md D36).
     pub name: Str,
+    /// The type whose `impl` block it is in.
+    pub owner: Option<Str>,
     pub ty: Option<TypeExpr>,
     pub value: Expr,
+}
+
+impl Const {
+    /// The name as it is declared, without its type's.
+    pub fn own_name(&self) -> &str {
+        match &self.owner {
+            Some(owner) => &self.name[owner.len() + "::".len()..],
+            None => &self.name,
+        }
+    }
 }
 
 /// `link name = block1;`: a block linked to the processor (MINDUSTRY.md W1).
@@ -884,12 +900,12 @@ impl Program {
     /// Every declaration, those in an `impl` block after it, and those of modules
     /// last.
     pub fn items(&self) -> impl Iterator<Item = &Item> {
-        self.own_items().chain(with_functions(self.modules.iter()))
+        self.own_items().chain(with_members(self.modules.iter()))
     }
 
     /// The declarations in the program's own file.
     pub fn own_items(&self) -> impl Iterator<Item = &Item> {
-        with_functions(self.body.iter().filter_map(|node| match node {
+        with_members(self.body.iter().filter_map(|node| match node {
             TopLevel::Item(item) => Some(item),
             TopLevel::Stmt(_) => None,
         }))
@@ -929,11 +945,11 @@ impl Program {
     }
 }
 
-/// `items`, each `impl` block followed by its functions.
-fn with_functions<'a>(items: impl Iterator<Item = &'a Item>) -> impl Iterator<Item = &'a Item> {
+/// `items`, each `impl` block followed by what is in it.
+fn with_members<'a>(items: impl Iterator<Item = &'a Item>) -> impl Iterator<Item = &'a Item> {
     items.flat_map(|item| {
         let inner = match &item.kind {
-            ItemKind::Impl(block) => &block.functions[..],
+            ItemKind::Impl(block) => &block.members[..],
             _ => &[],
         };
         std::iter::once(item).chain(inner)

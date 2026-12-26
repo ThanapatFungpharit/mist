@@ -20,7 +20,7 @@ print(costs[2], " ", stock[1], " ", stock.len);
 
 - `[a, b, c]` lists the elements. `[value; N]` repeats one, and `N` must be known when the program is compiled: a number, a `const`, or the `.len` of another array.
 - Indices start at 0. An index with a fraction is rounded towards 0.
-- `[value; N]` can't repeat a struct or an array, as only one of the copies could be the original. List them: `[[0; 3], [0; 3]]`.
+- `[value; N]` copies a struct or an array too: `[[0; 3]; 3]` is a grid of 3 by 3.
 
 Arrays of arrays, and of structs, work as you'd expect:
 

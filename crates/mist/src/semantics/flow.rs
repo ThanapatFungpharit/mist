@@ -370,7 +370,7 @@ impl Flow<'_> {
                     self.expr(&f.value, true);
                 }
             }
-            ExprKind::Array(items) | ExprKind::Tuple(items) => {
+            ExprKind::Array(items) | ExprKind::Tuple(items) | ExprKind::Format(items) => {
                 for e in items {
                     self.expr(e, true);
                 }
@@ -485,7 +485,9 @@ impl Flow<'_> {
             return;
         };
         for &id in info.uses.keys() {
-            self.read_binding(id, expr.span);
+            if self.analysis.binding(id).kind != BindingKind::Const {
+                self.read_binding(id, expr.span);
+            }
         }
         let before = self.state.clone();
         let loops = std::mem::take(&mut self.loops);

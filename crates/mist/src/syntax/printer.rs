@@ -183,6 +183,7 @@ pub fn expr(node: &Expr) -> String {
             "(struct {name}{})",
             joined(fields, |f| format!("({} {})", f.name, expr(&f.value)))
         ),
+        ExprKind::Format(parts) => format!("(format{})", joined(parts, expr)),
         ExprKind::Tuple(parts) => format!("(tuple{})", joined(parts, expr)),
         ExprKind::Array(elements) => format!("(array{})", joined(elements, expr)),
         ExprKind::ArrayRepeat { value, count } => {
@@ -392,7 +393,7 @@ fn declaration(kind: &ItemKind) -> String {
         }
         ItemKind::Impl(i) => {
             let list = generics(&i.generics);
-            format!("(impl {}{list}{})", i.name, joined(&i.functions, item))
+            format!("(impl {}{list}{})", i.name, joined(&i.members, item))
         }
         ItemKind::Import(i) => {
             let is_other = i.path.rsplit('/').next() != Some(&*i.name);

@@ -19,12 +19,14 @@ mod lexer;
 mod modules;
 mod opt;
 mod parser;
+mod parts;
 mod reads;
 mod remote;
 mod speed;
 mod storage;
 #[path = "../../src/testing.rs"]
 mod testing;
+mod text;
 mod world;
 
 use std::fmt::Debug;

@@ -628,3 +628,66 @@ match s { Shape::Empty | Shape::Circle(0) => 1, n if n > 1 => 2 }
             (identifier)
             (number))
           (number))))))
+
+================================================================================
+f-strings and constants of a type
+================================================================================
+
+impl Tank {
+    const MAX = [1, 2];
+    func f() {}
+}
+print(f"{{a}}\n {n + 1} of {Tank::MAX[0]}", f"", "{n}");
+print(f"{f"{1}"}{"}"}");
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (impl_block
+    (type_identifier)
+    (method_list
+      (const_declaration
+        (identifier)
+        (array_literal
+          (number)
+          (number)))
+      (function_declaration
+        (identifier)
+        (parameters)
+        (block))))
+  (expression_statement
+    (call_expression
+      (identifier)
+      (arguments
+        (format_string
+          (escape_sequence)
+          (string_content)
+          (escape_sequence)
+          (escape_sequence)
+          (string_content)
+          (interpolation
+            (binary_expression
+              (identifier)
+              (number)))
+          (string_content)
+          (interpolation
+            (index_expression
+              (scoped_identifier
+                (identifier)
+                (identifier))
+              (number))))
+        (format_string)
+        (string
+          (string_content)))))
+  (expression_statement
+    (call_expression
+      (identifier)
+      (arguments
+        (format_string
+          (interpolation
+            (format_string
+              (interpolation
+                (number))))
+          (interpolation
+            (string
+              (string_content))))))))

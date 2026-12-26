@@ -78,6 +78,9 @@ impl Matches {
             Constant::Str(text) => Key::Str(text),
             Constant::Content(name) => Key::Content(name),
             Constant::Variant { variant, .. } => Key::Variant(variant),
+            Constant::Array(_) | Constant::Struct { .. } | Constant::Made { .. } => {
+                unreachable!("a constant with parts is no pattern (S21)")
+            }
         })
     }
 

@@ -37,7 +37,7 @@ use super::types::Type;
 use crate::graph::components;
 use crate::source::{Diagnostic, Rule, Span};
 use crate::syntax::ast::{
-    Expr, ExprKind, Function, Item, ItemKind, NodeId, Program, TypeKind, Unmarked,
+    Const, Expr, ExprKind, Function, Item, ItemKind, NodeId, Program, TypeKind, Unmarked,
 };
 use crate::syntax::tokens::Str;
 
@@ -64,6 +64,14 @@ pub fn check(program: &Program) -> Analysis {
         reported: FxHashSet::default(),
         continued: Vec::new(),
         owners: FxHashMap::default(),
+        pending: FxHashSet::default(),
+        constants: Vec::new(),
+        bodies: (program.items())
+            .filter_map(|item| match &item.kind {
+                ItemKind::Function(f) => Some((&*f.name, f)),
+                _ => None,
+            })
+            .collect(),
     };
     checker.program();
     checker.show_first_instances();
@@ -144,6 +152,12 @@ struct Checker<'a> {
     continued: Vec<Span>,
     /// The body that declares each variable, `""` for the entry point.
     owners: FxHashMap<BindingId, Str>,
+    /// Constants whose value isn't known yet.
+    pending: FxHashSet<BindingId>,
+    /// Those that are still to be checked, once everything has its type.
+    constants: Vec<(&'a Item, &'a Const)>,
+    /// Every function, for those that constants call.
+    bodies: FxHashMap<&'a str, &'a Function>,
 }
 
 /// The function a body belongs to.

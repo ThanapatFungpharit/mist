@@ -4,7 +4,7 @@ use rustc_hash::FxHashSet;
 
 use super::coverage::{Interval, Key, Matches, Shape, missing};
 use super::{Checker, a, quote_all, settled_by};
-use crate::semantics::analysis::{Binding, BindingKind};
+use crate::semantics::analysis::{Binding, BindingKind, Resolved};
 use crate::semantics::constants::Constant;
 use crate::semantics::types::Type;
 use crate::source::Span;
@@ -434,29 +434,43 @@ impl<'a> Checker<'a> {
                 variant,
                 values,
             } => {
-                let is_known = self.variant(enumeration, variant, pattern.span);
-                let holds = self.held_by(enumeration, variant).filter(|_| is_known);
-                if let Some(holds) = holds {
-                    let variant = (enumeration, variant, holds);
-                    let values = values.as_deref();
-                    return self.values_pattern(pattern, variant, values, matched, naming);
-                }
-                if let Some(values) = values {
-                    if is_known {
+                if let Some(id) = self.member_constant(enumeration, variant) {
+                    self.result.names.insert(pattern.id, Resolved::Binding(id));
+                    if let Some(values) = values {
                         let path = member_path(enumeration, variant);
-                        let message = format!("'{path}' holds no values: leave out the '(…)'");
-                        self.error("S33", message, pattern.span);
+                        let message = format!("'{path}' is a constant: leave out the '(…)'");
+                        self.error("D36", message, pattern.span);
+                        self.name_wrong(values, naming);
+                        return None;
                     }
-                    self.name_wrong(values, naming);
-                    return None;
+                    let t = self.result.binding(id).ty.clone();
+                    let value = self.constant_pattern(self.value_of(id).ok()?, pattern.span)?;
+                    (t, Matches::of(value))
+                } else {
+                    let is_known = self.variant(enumeration, variant, pattern.span);
+                    let holds = self.held_by(enumeration, variant).filter(|_| is_known);
+                    if let Some(holds) = holds {
+                        let variant = (enumeration, variant, holds);
+                        let values = values.as_deref();
+                        return self.values_pattern(pattern, variant, values, matched, naming);
+                    }
+                    if let Some(values) = values {
+                        if is_known {
+                            let path = member_path(enumeration, variant);
+                            let message = format!("'{path}' holds no values: leave out the '(…)'");
+                            self.error("S33", message, pattern.span);
+                        }
+                        self.name_wrong(values, naming);
+                        return None;
+                    }
+                    if !is_known {
+                        return None;
+                    }
+                    (
+                        Type::Enum(enumeration.clone()),
+                        Matches::One(Key::Variant(variant.clone())),
+                    )
                 }
-                if !is_known {
-                    return None;
-                }
-                (
-                    Type::Enum(enumeration.clone()),
-                    Matches::One(Key::Variant(variant.clone())),
-                )
             }
         };
         if !t.is_lenient() && !matched.is_lenient() && t != *matched {
@@ -713,6 +727,16 @@ impl<'a> Checker<'a> {
         None
     }
 
+    /// The value of a constant that is a pattern.
+    fn constant_pattern(&mut self, value: Constant, span: Span) -> Option<Constant> {
+        if value.has_parts() {
+            let message = "a constant with parts isn't a pattern: name its parts instead";
+            self.error("D14", message, span);
+            return None;
+        }
+        Some(value)
+    }
+
     /// A literal or a constant in a pattern.
     fn pattern_value(&mut self, value: &'a Expr) -> Option<(Type, Constant)> {
         if let ExprKind::Name(name) = &value.kind {
@@ -730,7 +754,8 @@ impl<'a> Checker<'a> {
             }
         }
         let t = self.expr(value);
-        Some((t, self.known(value).ok()?))
+        let known = self.known(value).ok()?;
+        Some((t, self.constant_pattern(known, value.span)?))
     }
 }
 
