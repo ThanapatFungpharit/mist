@@ -307,10 +307,10 @@ const ERRORS: &[(&str, &str)] = &[
     ("let x = 1 == true;", "cannot compare a number with a bool"),
     (r#"let x = "a" < "b";"#, "'<' needs numbers"),
     (
-        "struct P { x: number } let a = P { x: 1 }; let b = a == a;",
-        "cannot be compared",
+        "struct P { x: number } let a = P { x: 1 }; let b = a < a;",
+        "needs numbers",
     ),
-    ("let a = [1] == [1];", "cannot be compared"),
+    ("let a = [()] == [()];", "cannot be compared"),
     ("if 1 { }", "a condition must be a bool"),
     ("while 0 { }", "a condition must be a bool"),
     ("repeat { } until 1;", "a condition must be a bool"),
@@ -1142,7 +1142,7 @@ const ERRORS: &[(&str, &str)] = &[
         "an array length must be a whole number of at least 1 (in 'Vec<number, 0>')",
     ),
     (
-        "struct P { x: number, y: number } let v: Vec<P, 2> = Vec::new(); print(v.contains(P { x: 1, y: 2 }));",
+        "struct P { x: number, y: () } let v: Vec<P, 2> = Vec::new(); print(v.contains(P { x: 1, y: () }));",
         "values of type P cannot be compared with '=='",
     ),
     (

@@ -1508,7 +1508,7 @@ impl Parser {
         let name = self.names.full(&name);
         let generics = self.generics(true)?;
         self.expect(K::LBrace, "to open the struct body")?;
-        let fields = self.comma_list(K::RBrace, Self::struct_field)?;
+        let fields = self.comma_list(K::RBrace, Self::field_with_default)?;
         self.expect(K::RBrace, "to close the struct body")?;
         Ok(Struct {
             name,
@@ -1528,7 +1528,18 @@ impl Parser {
             span: self.span(name.span),
             name: name.text,
             ty,
+            default: None,
         })
+    }
+
+    /// A field of a struct, which may have a default (D37).
+    fn field_with_default(&mut self) -> Parsed<StructField> {
+        let mut field = self.struct_field()?;
+        if self.eat(K::Eq) {
+            field.default = Some(self.expr()?);
+            field.span = self.span(field.span);
+        }
+        Ok(field)
     }
 
     fn enumeration(&mut self) -> Parsed<Enum> {
@@ -1590,6 +1601,7 @@ impl Parser {
                     span: ty.span,
                     name: value_field(&name, n),
                     ty,
+                    default: None,
                 });
             }
         }
@@ -2246,14 +2258,29 @@ impl Parser {
             path
         } else if self.at(K::LBrace) && !self.no_struct {
             self.advance();
-            let fields = self
+            let (fields, base) = self
                 .bracketed(|p| {
-                    let fields = p.comma_list(K::RBrace, Self::field_init)?;
+                    let mut fields = Vec::new();
+                    let mut base = None;
+                    while !p.at(K::RBrace) {
+                        if p.eat(K::DotDot) {
+                            base = Some(Box::new(p.expr()?));
+                            break;
+                        }
+                        fields.push(p.field_init()?);
+                        if !p.eat(K::Comma) {
+                            break;
+                        }
+                    }
+                    if base.is_some() && p.at(K::Comma) {
+                        let message = "'..' comes last in a struct literal, without a ',' after it";
+                        return Err(p.error(message).about("D37"));
+                    }
                     p.expect(K::RBrace, "to close the struct literal")?;
-                    Ok(fields)
+                    Ok((fields, base))
                 })
                 .map_err(|e| e.within("GRAMMAR.md §6.4"))?;
-            ExprKind::Struct { name, fields }
+            ExprKind::Struct { name, fields, base }
         } else {
             ExprKind::Name(name)
         };

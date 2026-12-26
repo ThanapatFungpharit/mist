@@ -232,20 +232,29 @@ impl<'a> Lowerer<'a> {
             | ExprKind::Unary {
                 op: UnaryOp::Deref, ..
             } => return self.read_place(expr),
-            ExprKind::Struct { fields, .. } => {
+            ExprKind::Struct { fields, base, .. } => {
                 let mut given: FxHashMap<&str, Vec<Arg>> = FxHashMap::default();
                 for (i, f) in fields.iter().enumerate() {
                     let mut items = self.expr(&f.value);
-                    self.hold(&mut items, fields[i + 1..].iter().map(|f| &f.value));
+                    let later = fields[i + 1..].iter().map(|f| &f.value);
+                    self.hold(&mut items, later.chain(base.as_deref()));
                     given.insert(&f.name, items);
                 }
                 let Type::Struct(name) = self.type_of(expr.id) else {
                     unreachable!("a struct literal is a struct");
                 };
-                let declared = self.analysis.structs[name].fields.keys();
-                return declared
-                    .flat_map(|f| given.remove(&**f).expect("every field"))
-                    .collect();
+                let info = &self.analysis.structs[name];
+                let mut rest = base.as_ref().map(|b| self.expr(b).into_iter());
+                let mut all = Vec::new();
+                for (field, ty) in &info.fields {
+                    let count = self.leaves.of(ty).len();
+                    let other = rest.as_mut().map(|r| r.by_ref().take(count).collect());
+                    all.extend(match (given.remove(&**field), other) {
+                        (Some(items), _) | (None, Some(items)) => items,
+                        (None, None) => self.default_items(ty, &info.defaults[field]),
+                    });
+                }
+                return all;
             }
             ExprKind::Tuple(parts) => {
                 let Type::Struct(tuple) = self.type_of(expr.id) else {
@@ -384,7 +393,13 @@ impl<'a> Lowerer<'a> {
         }
         // Nothing is lowered on the way down, so the block that `expr` found
         // open is still open at each node below it.
-        let mut a = self.scalar(first);
+        let has_parts = !self.type_of(first.id).is_copy();
+        // Only the innermost compares values with parts: it gives a bool.
+        let compared = spine.pop_if(|_| has_parts);
+        let mut a = match compared {
+            Some((node, ..)) => self.bool_value(node),
+            None => self.scalar(first),
+        };
         for (node, kind, right) in spine.into_iter().rev() {
             let b = self.scalar(right);
             a = self.b.op(kind, self.scalar_type(node.id), &[a, b]);
@@ -468,6 +483,13 @@ impl<'a> Lowerer<'a> {
                 return self.b.jump(if *value { then } else { otherwise });
             }
             ExprKind::Binary { op, left, right } => {
+                if !self.type_of(left.id).is_copy() {
+                    let (then, otherwise) = match op {
+                        BinaryOp::Ne => (otherwise, then),
+                        _ => (then, otherwise),
+                    };
+                    return self.compare(left, right, then, otherwise);
+                }
                 if let Some(cmp) = operator(*op).and_then(OpKind::cmp) {
                     let a = self.scalar(left);
                     let b = self.scalar(right);

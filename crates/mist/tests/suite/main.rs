@@ -6,6 +6,7 @@ mod calls;
 mod chains;
 mod checker;
 mod codegen;
+mod conveniences;
 mod docs;
 mod enums;
 mod examples;

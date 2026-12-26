@@ -130,7 +130,7 @@ import      = "import" { ".." "/" } { IDENT "/" } IDENT [ "as" IDENT ] ";" ;
 const_decl  = "const" IDENT [ ":" type ] "=" expr ";" ;
 link_decl   = "link" IDENT "=" IDENT ";" ;
 expose_decl = "expose" IDENT ":" type ";" ;
-remote_decl = "remote" IDENT "=" IDENT "{" [ field { "," field } [ "," ] ] "}" ;
+remote_decl = "remote" IDENT "=" IDENT "{" [ field { "," field } [ "," ] ] "}" ;   (* fields without defaults *)
 processors_decl = "processors" "{" [ processor { "," processor } [ "," ] ] "}" ;
 processor       = IDENT ":" ( IDENT | NUMBER ) ;
 ```
@@ -228,7 +228,7 @@ generic  = [ "const" ] IDENT ;
 ```ebnf
 struct_decl = "struct" IDENT [ generics ] "{" [ field   { "," field   } [ "," ] ] "}" ;
 enum_decl   = "enum"   IDENT [ generics ] "{" [ variant { "," variant } [ "," ] ] "}" ;
-field   = IDENT ":" type ;
+field   = IDENT ":" type [ "=" expr ] ;   (* D37 *)
 variant = IDENT [ "=" [ "-" ] NUMBER | "(" type { "," type } [ "," ] ")" ] ;
 ```
 
@@ -489,13 +489,22 @@ Examples: `[1, 2, 3]`, `[@copper, @lead]`, `[0; 4]`.
 ### 6.4 Struct literals
 
 ```ebnf
-struct_lit = name "{" [ field_init { "," field_init } [ "," ] ] "}" ;
+struct_lit = name "{" { field_init "," } [ field_init | ".." expr ] "}" ;
 field_init = IDENT [ ":" expr ] ;
 ```
 
 Example: `Position { x: 1, y: 2 }`.
 
 **Decision D21: field shorthand.** `Position { x, y: 2 }` means `Position { x: x, y: 2 }`: a field without a value takes that of the variable or constant of its name.
+
+**Decision D37: fields left out.** `size: number = 8` in a struct's declaration gives the field the value it has in a literal that leaves it out. `..p` at the end of a literal takes every field that isn't given from `p`, as in Rust. No `,` follows it. What the values may be is up to SEMANTICS.md S37.
+
+```mist
+struct Style { size: number = 8, bold: bool = false }
+
+let plain = Style {};
+let title = Style { bold: true, ..plain };
+```
 
 The headers of `if`, `while`, `for` and `match` are followed directly by `{`, so **a struct literal is not allowed in a header** unless it is inside brackets of any kind: `if (P { x: 1 }).is_ok() { … }`. `if ready {` always opens the block, and `match state {` the arms. A literal whose fields have values is reported as such, `a struct literal before a block needs parentheses around it`.
 
@@ -750,6 +759,7 @@ for i in 0..4 {
 | D34 | `let` with a test        | `if let p = x { … } else { … }`, `while let p = x { … }`, `let p = x else { … };` |
 | D35 | f-strings                | `f"{n} items"`: expressions between braces, `{{` and `}}` for the braces; no formats |
 | D36 | Constants of a type      | `impl Tank { const MAX = 100; }`, called `Tank::MAX`; not for a generic type |
+| D37 | Fields left out          | `size: number = 8` in a struct, and `P { x: 1, ..p }` in a literal |
 
 Also settled:
 

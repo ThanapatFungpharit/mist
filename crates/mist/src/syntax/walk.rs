@@ -96,7 +96,10 @@ impl<'a> Node<'a> {
                 out.extend(p.default.as_ref().map(Node::Expr));
             }
             Node::Generic(_) => {}
-            Node::StructField(f) => out.push(Node::Type(&f.ty)),
+            Node::StructField(f) => {
+                out.push(Node::Type(&f.ty));
+                out.extend(f.default.iter().map(Node::Expr));
+            }
             Node::Stmt(stmt) => match &stmt.kind {
                 StmtKind::Let(l) => {
                     out.extend(l.ty.as_ref().map(Node::Type));
@@ -177,7 +180,10 @@ fn expr_children<'a>(expr: &'a Expr, out: &mut Vec<Node<'a>>) {
             let owner = path.owner.iter().flat_map(|(_, args)| args);
             out.extend(owner.chain(&path.args).filter_map(type_of));
         }
-        ExprKind::Struct { fields, .. } => out.extend(fields.iter().map(Node::FieldInit)),
+        ExprKind::Struct { fields, base, .. } => {
+            out.extend(fields.iter().map(Node::FieldInit));
+            out.extend(base.as_deref().map(Node::Expr));
+        }
         ExprKind::Array(items) | ExprKind::Tuple(items) | ExprKind::Format(items) => {
             out.extend(items.iter().map(Node::Expr))
         }

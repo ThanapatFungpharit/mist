@@ -37,7 +37,7 @@ use super::types::Type;
 use crate::graph::components;
 use crate::source::{Diagnostic, Rule, Span};
 use crate::syntax::ast::{
-    Const, Expr, ExprKind, Function, Item, ItemKind, NodeId, Program, TypeKind, Unmarked,
+    Const, Expr, ExprKind, Function, Item, ItemKind, NodeId, Program, Struct, TypeKind, Unmarked,
 };
 use crate::syntax::tokens::Str;
 
@@ -65,7 +65,14 @@ pub fn check(program: &Program) -> Analysis {
         continued: Vec::new(),
         owners: FxHashMap::default(),
         pending: FxHashSet::default(),
+        open_defaults: VecDeque::new(),
         constants: Vec::new(),
+        declared_structs: (program.items())
+            .filter_map(|item| match &item.kind {
+                ItemKind::Struct(s) => Some((&*s.name, s)),
+                _ => None,
+            })
+            .collect(),
         bodies: (program.items())
             .filter_map(|item| match &item.kind {
                 ItemKind::Function(f) => Some((&*f.name, f)),
@@ -154,8 +161,12 @@ struct Checker<'a> {
     owners: FxHashMap<BindingId, Str>,
     /// Constants whose value isn't known yet.
     pending: FxHashSet<BindingId>,
+    /// Structs with defaults of fields that are still to be checked, by name.
+    open_defaults: VecDeque<(Str, &'a Struct, Rc<Env>)>,
     /// Those that are still to be checked, once everything has its type.
     constants: Vec<(&'a Item, &'a Const)>,
+    /// Every struct, for the literals in constants.
+    declared_structs: FxHashMap<&'a str, &'a Struct>,
     /// Every function, for those that constants call.
     bodies: FxHashMap<&'a str, &'a Function>,
 }

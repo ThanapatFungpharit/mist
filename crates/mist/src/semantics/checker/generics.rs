@@ -169,7 +169,7 @@ impl<'a> Checker<'a> {
     }
 
     /// `check`, with the names of `env`, outside the body being checked.
-    fn within<T>(&mut self, env: Rc<Env>, check: impl FnOnce(&mut Self) -> T) -> T {
+    pub(super) fn within<T>(&mut self, env: Rc<Env>, check: impl FnOnce(&mut Self) -> T) -> T {
         let file = std::mem::replace(&mut self.file, env.file);
         let env = std::mem::replace(&mut self.env, env);
         let scopes = std::mem::take(&mut self.scopes);
@@ -189,6 +189,7 @@ impl<'a> Checker<'a> {
                 self.within(env, |checker| checker.function(item, f));
             }
         }
+        self.field_defaults();
     }
 
     // Type arguments.
@@ -310,9 +311,11 @@ impl<'a> Checker<'a> {
                 args,
             }),
             variants: variants_of(s),
+            defaults: IndexMap::new(),
         };
         self.result.structs.insert(own.clone(), info);
-        let fields = self.within(env, |checker| checker.declared_fields(s));
+        let fields = self.within(env.clone(), |checker| checker.declared_fields(s));
+        self.leave_defaults(&own, s, env);
         self.result.structs[&own].fields = fields;
         if self.is_collected && self.contains_itself(&own) {
             self.error(
@@ -362,9 +365,11 @@ impl<'a> Checker<'a> {
         &mut self,
         expr: &Expr,
         name: &Str,
-        fields: &'a [FieldInit],
+        (fields, base): (&'a [FieldInit], Option<&Type>),
         hint: Option<&Type>,
     ) -> Result<Str, Type> {
+        // It is of the type of what has the rest.
+        let hint = base.or(hint);
         if let Some(Type::Struct(own)) = hint
             && self.result.structs[own]
                 .origin
@@ -392,7 +397,7 @@ impl<'a> Checker<'a> {
         };
         match self.struct_instance(name, args, expr.span) {
             Type::Struct(own) => {
-                self.check_fields(expr, &own, fields, Some(&types));
+                self.check_fields(expr, &own, (fields, None), Some(&types));
                 Err(Type::Struct(own))
             }
             t => Err(t),

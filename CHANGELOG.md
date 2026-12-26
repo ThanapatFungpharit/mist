@@ -13,6 +13,8 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - `print(f"{n} items")` puts values between the text (GRAMMAR.md D35, SEMANTICS.md S36).
 - Constants can be arrays, tuples, structs and enums with values, `const COSTS = [5, 7, 11];`, and the results of functions, which run while compiling: `const PRIMES = primes();` (SEMANTICS.md S21).
 - `impl Tank { const MAX = 100; }` gives a type constants, `Tank::MAX` (GRAMMAR.md D36).
+- `==` and `!=` compare structs, tuples, arrays and enums with values, part by part (SEMANTICS.md S5).
+- Fields can have defaults, `struct Style { size: number = 8 }`, and `Style { bold: true, ..plain }` takes the other fields from `plain` (GRAMMAR.md D37, SEMANTICS.md S37).
 - `[e; N]` repeats arrays and structs too: `[[0; 3]; 3]` (SEMANTICS.md S8).
 - Blocks have no `then` or `do` before them any more: `if ready { … }`, `while n > 0 { … }`, `for x in items { … }` (GRAMMAR.md D31). **Breaking:** take the two words out of programs. They aren't keywords now. A struct literal in the header of an `if`, `while` or `for` needs parentheses, as in a `match`: `if (P { x: 1 }).is_ok() { … }`.
 - Errors say what to write instead for `7 // 2`, `a //= 2`, `@links-1`, `elif`, `var`, `f<number>(…)` and `s.f<number>(…)`, a reference used as a value, and an `if` or a block at the start of a statement whose value goes on with an operator. The language server fixes them where the fix is clear. Where `7 // 2` compiles as `7`, it is a warning.

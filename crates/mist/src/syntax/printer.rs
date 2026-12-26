@@ -179,10 +179,14 @@ pub fn expr(node: &Expr) -> String {
                 None => own,
             }
         }
-        ExprKind::Struct { name, fields } => format!(
-            "(struct {name}{})",
-            joined(fields, |f| format!("({} {})", f.name, expr(&f.value)))
-        ),
+        ExprKind::Struct { name, fields, base } => {
+            let base = base.as_ref().map(|b| format!(" (.. {})", expr(b)));
+            format!(
+                "(struct {name}{}{})",
+                joined(fields, |f| format!("({} {})", f.name, expr(&f.value))),
+                base.unwrap_or_default()
+            )
+        }
         ExprKind::Format(parts) => format!("(format{})", joined(parts, expr)),
         ExprKind::Tuple(parts) => format!("(tuple{})", joined(parts, expr)),
         ExprKind::Array(elements) => format!("(array{})", joined(elements, expr)),

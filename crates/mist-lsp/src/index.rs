@@ -578,7 +578,7 @@ impl<'a> Builder<'a> {
                 };
                 self.local(expr.id, after, false);
             }
-            ExprKind::Struct { name, fields } if !is_builtin_struct(name) => {
+            ExprKind::Struct { name, fields, .. } if !is_builtin_struct(name) => {
                 self.qualifier(expr.span, name);
                 let span = self.document.name(expr.span, name);
                 self.add(span, Key::Struct(name.clone()));

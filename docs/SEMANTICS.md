@@ -133,7 +133,9 @@ What only world processors use, such as weather and sounds, is there too (MINDUS
 | `not` `!`                         | `bool`              | `bool`   |
 | `..`                              | `number`, `number`  | only in a `for` header (§3.4) |
 
-**Decision S5: equality.** `==` and `!=` require both operands to have the same type, which must be `number`, `bool`, `str`, an enum, a content type, `Team`, `Unit`, `Building`, `StatusEffect`, `Weather` or `Sound`. Two numbers are equal when they differ by less than 0.000001, as MLOG's `equal` compares them. Two units or buildings are equal when they are the same one, as MLOG's `equal` compares objects. Structs, arrays, `()` and references can't be compared.
+**Decision S5: equality.** `==` and `!=` require both operands to have the same type, which must be `number`, `bool`, `str`, an enum, a content type, `Team`, `Unit`, `Building`, `StatusEffect`, `Weather` or `Sound`, or a struct, a tuple, an array or an enum with values that is made of these. Two numbers are equal when they differ by less than 0.000001, as MLOG's `equal` compares them. Two units or buildings are equal when they are the same one, as MLOG's `equal` compares objects. `()`, references and a `Vec` can't be compared, nor what holds one.
+
+Values with parts are equal when all their parts are, and enums with values when they are the same variant with equal values. They are compared in the order of declaration, up to the first part that differs. Comparing moves neither side: `a == b` reads both, and the left one is what it was before the right one ran.
 
 `and` and `or` short-circuit: the right operand is evaluated only when needed.
 
@@ -208,10 +210,15 @@ Each instance costs instructions like a function that is written out. Those that
 - `e.f` requires `e` to be a struct with a field `f`.
 - `e[i]` requires `e` to be an `Array<T, N>`, or a `Vec<T, N>` (S31), and `i` a `number`. The result has type `T`. An index whose value is known when the program is compiled (S21), such as `3` or `LAST - 1`, must be a whole number in `0..N`; otherwise it is an error, unless the access is only for other instances of a generic function (S29). A run-time index is not checked statically.
 - **Decision S7: access through references.** If `e` is a reference parameter of type `&S` or `&mut S`, then `e.f` and `e[i]` look through it automatically, so `p.x` works without writing `(*p).x`. Writing through it needs `&mut` (§5).
-- A struct literal `S { … }` must give every field exactly once.
+- A struct literal `S { … }` must give every field exactly once, but for those of S37.
 - `E::V` requires `E` to be an enum with a variant `V`, and `E::V(…)` one that holds values (S33).
 
-**Decision S28: tuples.** `(number, bool)` is a struct without a declaration, whose fields are called `0` and `1`. Two tuple types are the same if their parts are. So a tuple moves (S12), is borrowed part by part (§7.2), and can't be compared or printed, and `let (a, b) = t;` moves all of `t` into its parts, those named `_` too. The type of a `null` in a tuple comes from where the tuple goes: a declared type, a parameter or a result.
+**Decision S37: fields left out.** A literal may leave out two kinds of fields (GRAMMAR.md D37):
+
+- **One with a default**, `size: number = 8` in the declaration. The value is one that a parameter may have (S27): a constant (S21), or `null`. Each literal gets a value of its own. In a generic struct it is checked for each instance (S29).
+- **Any, before `..p`**, which gives the others from `p`, a value of the same type. The defaults don't count then. `p` is evaluated after the fields that are given. It is moved if a field that it gives is of a type that moves (S12), and only read otherwise, so `P { x: 1, ..p }` leaves `p` usable when the rest of it are numbers.
+
+**Decision S28: tuples.** `(number, bool)` is a struct without a declaration, whose fields are called `0` and `1`. Two tuple types are the same if their parts are. So a tuple moves (S12), is borrowed part by part (§7.2), is compared part by part (S5), and can't be printed, and `let (a, b) = t;` moves all of `t` into its parts, those named `_` too. The type of a `null` in a tuple comes from where the tuple goes: a declared type, a parameter or a result.
 
 ```mist
 func divided(a: number, b: number) -> (number, number) {
@@ -503,7 +510,7 @@ for s in shapes { print(s.area()); }
 
 - **Making one** takes as many values as the variant holds, each of its type: `Shape::Rect(2, 3)`. One without values has no `()`.
 - **Only a pattern gives the values** (S34). There are no fields to read, so a value of another variant can't be read by mistake.
-- **It is a struct** in every other way: one variable for the variant and one for each value of each variant, so `Shape` is four. It moves (S12), and can't be compared, printed or given to `number`. Values that the variant in question doesn't hold are never written or read. It can't contain itself, as there is no memory to put a chain of them in.
+- **It is a struct** in every other way: one variable for the variant and one for each value of each variant, so `Shape` is four. It moves (S12), is compared by its variant and the values of that (S5), and can't be printed or given to `number`. Values that the variant in question doesn't hold are never written or read. It can't contain itself, as there is no memory to put a chain of them in.
 - **An enum without values** stays what it was: a number that is copied and compared (S25).
 - **It may be generic** (S29): `enum Tree<T> { … }`. What its parameters stand for comes from the values or the type that is expected, `let l: List<str> = List::Zero;`, or is written, `List::<str>::Zero`.
 
@@ -580,7 +587,7 @@ print(a[2], b[0]);
 | S2  | Top-level bindings          | Not visible inside functions; pass them by reference |
 | S3  | Mindustry types             | `Item`, `Liquid`, `UnitType`, `Block`, `Team` for constants; `Unit`, `Building` for run-time references |
 | S4  | Constants table             | A data file: items, liquids, units, blocks, teams, built-in variables. An unknown `@name` is an error |
-| S5  | Equality                    | Same type only; every copy type but `()`. No structs, tuples or arrays |
+| S5  | Equality                    | Same type only; every type but `()`, references and `Vec`. Structs, tuples, arrays and enums with values part by part |
 | S6  | Context rules               | `break`/`continue` in loops; `return` in functions only; `..` only in `for` headers; calls only on names of functions and methods |
 | S7  | Access through references   | `p.x` and `p[i]` look through reference parameters automatically |
 | S8  | Arrays                      | Initialized whole by `[a, b, c]` or `[e; N]` (copy-type `e`); no implicit zero-fill |
@@ -603,12 +610,13 @@ print(a[2], b[0]);
 | S25 | Numbers of variants         | `number(e)`, of an enum or a `bool`; variants count from 0, or from the number one is given |
 | S26 | Methods                     | `impl P`: `p.f()` borrows or moves `p` as `self` says; `P::f()` without `self`; only for the program's own types |
 | S27 | Defaults of parameters      | Constants or `null`; a call may leave out the last arguments |
-| S28 | Tuples                      | A struct whose fields are numbers: moves and is borrowed as one, and can't be compared |
+| S28 | Tuples                      | A struct whose fields are numbers: moves, is borrowed and is compared as one |
 | S29 | Generics                    | One function or struct for each use with other types; parameters come from the call, its arguments or its result |
 | S30 | Modules                     | Only declarations; `export` for what other files use; each file sees only its own names and those it imports; compiled as one program |
 | S31 | `Vec<T, CAP>`               | A library struct with a fixed capacity: `v[i]` and `for` go by its length; a full `push` or an index past the length stops |
 | S32 | Functions as parameters     | Closures and function names, for parameters of a `func` type only; compiled once for each function given; a closure uses the variables around it by reference |
-| S33 | Values of variants          | The variant and a variable for each value: moves like a struct, isn't compared, and only patterns read it |
+| S33 | Values of variants          | The variant and a variable for each value: moves like a struct, is compared with `==`, and only patterns read it |
 | S34 | Names in patterns           | Variables of their own; naming a part that moves takes the whole value; a `let` matches every value or has an `else` |
 | S35 | `Option<T>`, `Result<T, E>` | Library enums, with `unwrap`, `unwrap_or` and tests; a program may declare its own |
 | S36 | f-strings                   | Only as an argument of `print`, which prints the parts in order |
+| S37 | Fields left out             | Those with a default, a constant or `null`; or all others, taken from the value after `..` |

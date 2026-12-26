@@ -12,7 +12,7 @@ use super::places::{Location, PlaceLeaf};
 use super::{Lowerer, Slot};
 use crate::ir::nodes::*;
 use crate::semantics::Type;
-use crate::semantics::analysis::{BindingId, BindingKind, TAG};
+use crate::semantics::analysis::{BindingId, BindingKind, Default, TAG};
 use crate::semantics::constants::Constant;
 use crate::syntax::ast::{Expr, ExprKind, value_field};
 
@@ -65,6 +65,29 @@ impl Lowerer<'_> {
                 },
             })
             .collect()
+    }
+
+    /// What a literal that leaves out a field of the type `ty` gives it (S37).
+    pub(super) fn default_items(&mut self, ty: &Type, default: &Default) -> Vec<Arg> {
+        match default {
+            Default::Constant(value) => {
+                let slots = self.constant_slots(ty, value, "");
+                let items = slots.into_iter().map(|slot| match slot {
+                    Slot::Var(var) => Arg::Scalar(self.b.read(var)),
+                    Slot::Array(a) => {
+                        self.temps.insert(a);
+                        Arg::Array(a)
+                    }
+                    Slot::Part(..) => unreachable!("a whole array"),
+                });
+                items.collect()
+            }
+            Default::Null => {
+                let ty = Scalar::of(ty).expect("'null' is a scalar");
+                vec![Arg::Scalar(Operand::null(ty))]
+            }
+            Default::Wrong => unreachable!("an error"),
+        }
     }
 
     /// Storage that holds the constant `value`.

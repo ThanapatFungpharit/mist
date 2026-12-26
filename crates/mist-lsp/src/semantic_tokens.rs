@@ -198,7 +198,9 @@ impl Document {
                     let found = builtin.then_some((callee.span, SemanticKind::Function, 0));
                     found.into_iter().collect()
                 }
-                ExprKind::Struct { name: s, fields } if is_builtin_struct(s) => {
+                ExprKind::Struct {
+                    name: s, fields, ..
+                } if is_builtin_struct(s) => {
                     let mut found = name(e.span, s, SemanticKind::Struct);
                     for f in fields {
                         found.extend(name(f.span, &f.name, SemanticKind::Property));

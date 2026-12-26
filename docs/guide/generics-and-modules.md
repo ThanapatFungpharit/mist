@@ -31,17 +31,17 @@ The compiler makes one function for each list of types that you use, so generics
 ```mist
 struct Point { x: number, y: number }
 
-func is_same<T>(a: &T, b: &T) -> bool { *a == *b }
-print(is_same(&1, &2));
-print(is_same(&Point { x: 1, y: 2 }, &Point { x: 1, y: 2 }));
+func is_positive<T>(a: T) -> bool { a > 0 }
+print(is_positive(1));
+print(is_positive(Point { x: 1, y: 2 }));
 ```
 
 ```errors
-error: values of type Point cannot be compared with '==' (in 'is_same<Point>')
- --> main.mist:3:41
+error: '>' needs numbers, found a Point (in 'is_positive<Point>')
+ --> main.mist:3:37
   |
-3 | func is_same<T>(a: &T, b: &T) -> bool { *a == *b }
-  |                                         ^^^^^^^^
+3 | func is_positive<T>(a: T) -> bool { a > 0 }
+  |                                     ^
 ```
 
 ## Generic structs
