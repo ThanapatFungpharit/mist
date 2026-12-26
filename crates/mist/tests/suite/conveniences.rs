@@ -73,6 +73,72 @@ pub const PRINTED: &[(&str, &str)] = &[
         "struct Pair<T> { a: T, b: T } let p = Pair { a: 1, b: 2 }; let q = Pair { a: 3, ..p }; print(q.a, q.b);",
         "32",
     ),
+    // Several places at once: the values come first, and the places in order.
+    (
+        "let mut a = 1; let mut b = 2; (a, b) = (b, a); print(a, b); let mut v = [5, 6, 7]; \
+         let mut i = 0; (v[0], v[2]) = (v[2], v[0]); print(v[0], v[2]); (i, v[i]) = (1, 9); print(i, v[0], v[1]); \
+         let mut ok = false; (_, (v[2], ok)) = ([1, 2], (3, true)); print(v[2], ok);",
+        "21751793true",
+    ),
+    (
+        "let mut a = [1, 2]; let mut b = [3, 4]; (a, b) = (b, a); print(a[0], a[1], b[0], b[1]); \
+         func two() -> (number, bool) { (7, true) } let x: number; let y: bool; (x, y) = two(); print(x, y); \
+         struct P { x: number, y: number } let mut p = P { x: 1, y: 2 }; (p.x, p.y) = (p.y, p.x); print(p.x, p.y);",
+        "34127true21",
+    ),
+    // `loop`, which is still a name.
+    (
+        "let mut n = 1; loop { n *= 2; if n > 50 { break; } } print(n); \
+         let first = loop { n -= 1; if n == 60 { continue; } if n % 7 == 0 { break n; } }; print(first); \
+         let loop = 3; print(loop + 1); if loop == 3 { print(loop); }",
+        "646343",
+    ),
+    (
+        "func search(v: &Array<number, 3>) -> Option<number> { let mut i = 0; loop { if i == v.len { break Option::None; } \
+         if v[i] > 4 { break Option::Some(i); } i += 1; } } \
+         print(search(&[1, 5, 2]).unwrap_or(9), search(&[1, 2, 3]).unwrap_or(9));",
+        "19",
+    ),
+    (
+        "let r = outer: loop { let mut k = 0; loop { k += 1; for j in 0..5 { if j * k == 12 { let found = (j, [k, 1]); break outer found; } } } }; \
+         print(r.0, r.1[0]); let mut c = 0; let end = 5; let e = loop { c += 1; if c > end { break end; } }; print(e); \
+         w: while true { loop { break w; } } let mut z: number; loop { z = 4; break; } print(z);",
+        "4354",
+    ),
+    (
+        "func forever() -> number { let mut n = 0; loop { n += 1; if n == 9 { return n; } } } print(forever()); \
+         let mut v = [1, 2]; let mut n = 0; let w = loop { n += 1; v[0] = n; if n == 3 { break copy(&v); } }; v[0] = 0; print(w[0]);",
+        "93",
+    ),
+    (
+        "func bits(n: number) -> number { let mut k = 0; let mut m = 1; loop { if m >= n { break k; } (k, m) = (k + 1, m * 2); } } \
+         const L = bits(100); print(L);",
+        "7",
+    ),
+    // Arguments with names: evaluated as they are written.
+    (
+        "func aim(x: number, y: number = 2, fire: bool = false, power: number = 9) { print(x, y, fire, power, \" \"); } \
+         aim(1); aim(1, fire: true); aim(1, power: 3, y: 4); aim(power: 0, x: 5); \
+         func say(n: number) -> number { print(n, \"!\"); n } aim(fire: say(1) == 1, x: say(2));",
+        "12false9 12true9 14false3 52false0 1!2!22true9 ",
+    ),
+    (
+        "struct P { x: number } impl P { func new(x: number = 1, twice: bool = false) -> P { P { x: if twice { x * 2 } else { x } } } \
+         func add(&mut self, by: number, times: number = 1) { self.x += by * times; } } \
+         let mut p = P::new(twice: true); p.add(times: 3, by: 2); print(p.x);",
+        "8",
+    ),
+    (
+        "func fill(v: &mut Array<number, 3>, from: number, step: number = 1) { for i in 0..3 { v[i] = from + i * step; } } \
+         let mut v = [0; 3]; fill(from: 5, v: &mut v); print(v[2]); fill(step: 2, v: &mut v, from: v[2]); print(v[2]); \
+         func each<T, const N>(v: &Array<T, N>, f: func(T) -> number, from: number = 0) -> number { let mut t = from; for x in v { t += f(x); } t } \
+         print(each(from: 100, f: |x| x * 2, v: &v));",
+        "711154",
+    ),
+    (
+        "func area(w: number, h: number = 2) -> number { w * h } const A = area(h: 5, w: 3); const B = area(w: 4); print(A, B);",
+        "158",
+    ),
     // All of it in constants.
     (
         "struct P { x: number, y: number = 3 } const A = P { x: 1 }; const B = P { x: 2, ..A }; \
@@ -96,6 +162,76 @@ fn conveniences_print_what_they_stand_for() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+const WRONG_LOOPS: &[(&str, &str)] = &[
+    (
+        "let mut a = 1; let mut b = true; (a, b) = (2, 3); print(a, b);",
+        "expected a bool, found a number",
+    ),
+    (
+        "let mut a = 1; let mut b = 2; (a, b) = (2, 3, 4); print(a, b);",
+        "expected a tuple of 2 parts, found a (number, number, number)",
+    ),
+    (
+        "let a = 1; let mut b = 2; (a, b) = (2, 3); print(a, b);",
+        "'a'",
+    ),
+    (
+        "let x = while true { break 3; };",
+        "only a 'loop' has a value",
+    ),
+    (
+        "let x = loop { if @time > 3 { break 3; } break true; }; print(x);",
+        "the values of a 'loop' have different types: a number and a bool",
+    ),
+    (
+        "let x = loop { if @time > 3 { break 3; } break; }; print(x);",
+        "different types: a number and '()'",
+    ),
+    ("loop { break x; }", "'x'"),
+    (
+        "while true { break x; }",
+        "no loop around this has the label 'x'",
+    ),
+    ("break 4;", "'break' outside of a loop"),
+    (
+        "let v = [1]; loop { let w = v; print(w[0]); }",
+        "moved in a loop",
+    ),
+    (
+        "func f(a: number, b: number = 1) { print(a, b); } f(1, c: 2);",
+        "'f' has no parameter 'c'",
+    ),
+    (
+        "func f(a: number, b: number = 1) { print(a, b); } f(1, a: 2);",
+        "'a' is given twice",
+    ),
+    (
+        "func f(a: number, b: number = 1) { print(a, b); } f(b: 2);",
+        "'f' also needs 'a'",
+    ),
+    (
+        "func f(a: number, b: number = 1) { print(a, b); } f(1, b: true);",
+        "expected a number, found a bool",
+    ),
+    (
+        "func f<T>(a: T, b: T) { print(1); } f(b: 1);",
+        "'f' also needs 'a'",
+    ),
+    (
+        "func f(a: number) { print(a); } f(1, 2, a: 3);",
+        "'f' takes 1 argument(s), but 3 were given",
+    ),
+    ("print(max(1, b: 2));", "'b:' names a parameter"),
+    (
+        "enum E { V(number) } let e = E::V(a: 1);",
+        "'a:' names a parameter",
+    ),
+    (
+        "func f(g: func(number)) { g(x: 1); } f(|x| { print(x); });",
+        "'x:' names a parameter",
+    ),
+];
 
 #[test]
 fn wrong_uses_are_one_error() {
@@ -135,7 +271,7 @@ fn wrong_uses_are_one_error() {
         ),
     ];
     let mut wrong = Vec::new();
-    for (source, part) in cases {
+    for (source, part) in cases.iter().chain(WRONG_LOOPS) {
         let found = errors(source);
         if found.len() != 1 || !found[0].contains(part) {
             wrong.push((source, found));

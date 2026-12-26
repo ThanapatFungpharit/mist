@@ -15,8 +15,8 @@ use super::ast::{
     FieldInit, FieldPattern, For, Function, Generic, Generics, If, Impl, Import, Instances, Item,
     ItemKind, Label, Let, Link, LoopIndex, MatchArm, MatchForm, Names, NodeId, Param, Path,
     Pattern, PatternKind, ProcessorEntry, ProcessorValue, Processors, Program, Remote, SELF, Stmt,
-    StmtKind, Struct, StructField, TopLevel, TypeArg, TypeExpr, TypeKind, UnaryOp, Unmarked,
-    Variant, member_path, value_field,
+    StmtKind, Struct, StructField, Target, TopLevel, TypeArg, TypeExpr, TypeKind, UnaryOp,
+    Unmarked, Variant, member_path, value_field,
 };
 use super::lexer::{tokenize, tokenize_file};
 use super::tokens::TokenKind as K;
@@ -99,6 +99,9 @@ pub(crate) fn ends_at_brace(word: &str, next: &Token) -> String {
         if word == "'{'" { "block" } else { word }
     )
 }
+
+/// A word of its own only before a block (D39).
+const LOOP: &str = "loop";
 
 fn starts_block_like(kind: TokenKind) -> bool {
     matches!(
@@ -375,6 +378,7 @@ fn opens_fields(tokens: &[Token]) -> bool {
         && kind(1) == Some(K::Ident)
         && kind(2) == Some(K::Colon)
         && !matches!(kind(3), Some(K::While | K::For | K::Repeat))
+        && !(kind(3) == Some(K::Ident) && *tokens[3].text == *LOOP && kind(4) == Some(K::LBrace))
 }
 
 /// How many of `tokens`, which start at a `<`, could be type arguments, up to the `>`
@@ -396,6 +400,18 @@ fn type_args_length(tokens: &[Token]) -> Option<usize> {
         }
     }
     None
+}
+
+/// `expr`, if a value can be assigned to it.
+fn assignable(expr: Expr) -> Parsed<Expr> {
+    if expr.is_place() {
+        return Ok(expr);
+    }
+    Err(Diagnostic::new(
+        "GRAMMAR.md §5",
+        "invalid assignment target: expected a variable, '*expr', a field or an index",
+        expr.span,
+    ))
 }
 
 fn ends_code(kind: TokenKind) -> bool {
@@ -573,6 +589,8 @@ struct Parser {
     nodes: u32,
     /// The label just read, for the loop that starts at the current token.
     label: Option<Label>,
+    /// The loops around: their labels, and whether a `break` may give them a value.
+    loops: Vec<(Option<Str>, bool)>,
     /// What the names in this file stand for (GRAMMAR.md D28).
     names: Names,
     /// The type parameters in scope: they hide the file's types.
@@ -604,6 +622,7 @@ impl Parser {
             depth: 0,
             nodes: 0,
             label: None,
+            loops: Vec::new(),
             names: Names::default(),
             open: Vec::new(),
             foreign: Vec::new(),
@@ -1464,6 +1483,7 @@ impl Parser {
     /// `|x, y: number| body` or `|x| -> number { … }`.
     fn closure(&mut self) -> Parsed<Expr> {
         let start = self.expect(K::Pipe, "")?.span;
+        let loops = std::mem::take(&mut self.loops);
         let params = self.comma_list(K::Pipe, Self::closure_param)?;
         self.expect(K::Pipe, "to close the closure's parameters")?;
         let (result, body) = if self.eat(K::Arrow) {
@@ -1472,6 +1492,7 @@ impl Parser {
         } else {
             (None, self.bracketed(Self::expr)?)
         };
+        self.loops = loops;
         let span = self.span(start);
         let body = Box::new(body);
         let closure = Closure {
@@ -1785,8 +1806,8 @@ impl Parser {
             return self.finish(StmtKind::Return(value), start);
         }
         if self.eat(K::Break) {
-            let label = self.jump_label();
-            return self.finish(StmtKind::Break(label), start);
+            let kind = self.leaving().map_err(|e| e.within("D39"))?;
+            return self.finish(kind, start);
         }
         if self.eat(K::Continue) {
             let label = self.jump_label();
@@ -1796,9 +1817,9 @@ impl Parser {
         if self.at(K::Ident) && self.tokens[self.pos + 1].kind == K::Colon {
             self.label = self.jump_label();
             self.advance();
-            if !matches!(self.tok().kind, K::While | K::Repeat | K::For) {
+            if !matches!(self.tok().kind, K::While | K::Repeat | K::For) && !self.at_loop() {
                 let message = format!(
-                    "expected 'while', 'repeat' or 'for' after a label, found {}",
+                    "expected 'while', 'repeat', 'loop' or 'for' after a label, found {}",
                     self.tok()
                 );
                 return Err(self.error(message).about("D22"));
@@ -1822,7 +1843,7 @@ impl Parser {
             return Err(self.error(message).about("D6"));
         }
 
-        if starts_block_like(self.tok().kind) {
+        if starts_block_like(self.tok().kind) || self.at_loop() {
             // A statement that starts with a block-like expression ends at
             // its closing `}` and needs no `;` (GRAMMAR.md §2).
             let word = self.tok().to_string();
@@ -1840,18 +1861,17 @@ impl Parser {
             return Ok(self.stmt(StmtKind::Expr { expr, terminated }, start));
         }
 
+        if self.assigns_parts() {
+            let targets = self.targets().map_err(|e| e.within("D38"))?;
+            self.expect(K::Eq, "")?;
+            let value = self.expr()?;
+            return self.finish(StmtKind::AssignParts { targets, value }, start);
+        }
         let expr = self.expr()?;
         if let Some(op) = assign_op(self.tok().kind) {
             self.advance();
-            if !expr.is_place() {
-                return Err(Diagnostic::new(
-                    "GRAMMAR.md §5",
-                    "invalid assignment target: expected a variable, '*expr', a field or an index",
-                    expr.span,
-                ));
-            }
+            let target = assignable(expr)?;
             let value = self.expr()?;
-            let target = expr;
             return self.finish(StmtKind::Assign { target, op, value }, start);
         }
         if allow_tail && self.at(K::RBrace) {
@@ -1866,6 +1886,102 @@ impl Parser {
         }
         let terminated = true;
         self.finish(StmtKind::Expr { expr, terminated }, start)
+    }
+
+    /// Whether a statement is `(a, b) = …`: whether an `=` follows its brackets (D38).
+    fn assigns_parts(&self) -> bool {
+        let mut depth = 0usize;
+        if !self.at(K::LParen) {
+            return false;
+        }
+        for (n, t) in self.tokens[self.pos..].iter().enumerate() {
+            match t.kind {
+                K::LParen => depth += 1,
+                K::RParen => depth -= 1,
+                K::Semicolon | K::Eof => return false,
+                _ => {}
+            }
+            if depth == 0 {
+                return self.tokens[self.pos + n + 1].kind == K::Eq;
+            }
+        }
+        false
+    }
+
+    /// `(a, b.x, _)` before the `=` (D38).
+    fn targets(&mut self) -> Parsed<Vec<Target>> {
+        self.expect(K::LParen, "")?;
+        let targets = self.bracketed(|p| {
+            p.comma_list(K::RParen, |p| {
+                let start = p.tok().span;
+                if p.eat(K::Underscore) {
+                    return Ok(Target::Nowhere);
+                }
+                if p.at(K::LParen) {
+                    let parts = p.nested(Self::targets)?;
+                    return Ok(Target::Parts(p.span(start), parts));
+                }
+                Ok(Target::Place(assignable(p.expr()?)?))
+            })
+        })?;
+        if targets.len() < 2 {
+            let message = "expected two places or more, as in '(a, b) = (b, a)': one needs no '()'";
+            return Err(self.error(message));
+        }
+        self.expect(K::RParen, "to close the places")?;
+        Ok(targets)
+    }
+
+    /// What follows `break`: a name is the label of a loop around, if one has it (D39).
+    fn leaving(&mut self) -> Parsed<StmtKind> {
+        let mut label = None;
+        if self.at(K::Ident) {
+            let name = &self.tok().text;
+            let is_known = self.loops.iter().any(|(l, _)| l.as_ref() == Some(name));
+            let takes_value = self.loops.last().is_some_and(|(_, gives)| *gives);
+            if is_known || self.next_is(K::Semicolon) && !takes_value {
+                label = self.jump_label();
+            }
+        }
+        let has_value = !matches!(self.tok().kind, K::Semicolon | K::RBrace);
+        let value = has_value.then(|| self.expr()).transpose()?;
+        Ok(StmtKind::Break { label, value })
+    }
+
+    /// Whether a `loop { … }` starts here. It is a name in the header of a block (D39).
+    fn at_loop(&self) -> bool {
+        self.is_loop(self.pos)
+    }
+
+    fn is_loop(&self, at: usize) -> bool {
+        let kind = |n: usize| self.tokens.get(at + n).map(|t| t.kind);
+        kind(0) == Some(K::Ident)
+            && *self.tokens[at].text == *LOOP
+            && kind(1) == Some(K::LBrace)
+            && !self.no_struct
+    }
+
+    #[inline(never)] // as `destructure`
+    fn endless(&mut self) -> Parsed<Expr> {
+        let word = self.advance().span;
+        let label = self.label.take();
+        let start = label.as_ref().map_or(word, |l| l.span);
+        let body = self.lap(label.as_ref(), true, |p| p.block(false))?;
+        let span = self.span(start);
+        Ok(self.node(span, ExprKind::Loop { label, body }))
+    }
+
+    /// `parse`, for the body of a loop.
+    fn lap(
+        &mut self,
+        label: Option<&Label>,
+        gives: bool,
+        parse: impl FnOnce(&mut Self) -> Parsed<Block>,
+    ) -> Parsed<Block> {
+        self.loops.push((label.map(|l| l.name.clone()), gives));
+        let body = parse(self)?;
+        self.loops.pop();
+        Ok(body)
     }
 
     /// The label at the current token, if one is there.
@@ -2092,6 +2208,20 @@ impl Parser {
         Ok(self.unary_node(op, span, operand))
     }
 
+    /// `x` or `name: x` (D40).
+    fn argument(&mut self) -> Parsed<Expr> {
+        if !self.at(K::Ident) || !self.next_is(K::Colon) {
+            return self.expr();
+        }
+        let Token {
+            text: name, span, ..
+        } = self.advance();
+        self.advance();
+        let value = self.boxed_expr()?;
+        let span = self.span(span);
+        Ok(self.node(span, ExprKind::Named { name, value }))
+    }
+
     /// Level 14, left.
     fn postfix(&mut self) -> Parsed<Expr> {
         let mut expr = self.primary()?;
@@ -2100,7 +2230,12 @@ impl Parser {
             let first = |expr| Box::new(expr);
             let kind = if self.eat(K::LParen) {
                 let args = self.bracketed(|p| {
-                    let args = p.comma_list(K::RParen, Self::expr)?;
+                    let args = p.comma_list(K::RParen, Self::argument)?;
+                    let mut rest = args.iter().skip_while(|a| a.parameter().is_none());
+                    if let Some(late) = rest.find(|a| a.parameter().is_none()) {
+                        let message = "an argument without a name can't follow one with a name";
+                        return Err(Diagnostic::new("D40", message, late.span));
+                    }
                     p.expect(K::RParen, "to close the argument list")?;
                     Ok(args)
                 })?;
@@ -2192,6 +2327,13 @@ impl Parser {
             return Ok(self.node(start, literal));
         }
         match kind {
+            // `let x = outer: loop { … }` (D22).
+            K::Ident if self.next_is(K::Colon) && self.is_loop(self.pos + 2) => {
+                self.label = self.jump_label();
+                self.advance();
+                self.endless().map_err(|e| e.within("D39"))
+            }
+            K::Ident if self.at_loop() => self.endless().map_err(|e| e.within("D39")),
             K::Ident => self.path_or_struct(),
             K::LParen => {
                 self.advance();
@@ -2553,7 +2695,9 @@ impl Parser {
             return self.while_let(label).map_err(|e| e.within("D34"));
         }
         let condition = self.header()?;
-        let body = self.body("after the 'while' condition")?;
+        let body = self.lap(label.as_ref(), false, |p| {
+            p.body("after the 'while' condition")
+        })?;
         Ok(ExprKind::While {
             label,
             condition,
@@ -2566,13 +2710,18 @@ impl Parser {
     #[inline(never)] // as `destructure`
     fn while_let(&mut self, label: Option<Label>) -> Parsed<ExprKind> {
         let (patterns, scrutinee) = self.let_header()?;
-        let body = self.body("after the value of a 'while let'")?;
+        let body = self.lap(label.as_ref(), false, |p| {
+            p.body("after the value of a 'while let'")
+        })?;
         let arm = self.arm(patterns, Self::block_expr(body));
         let end = self.end();
         let leave = Stmt {
             id: self.id(),
             span: end,
-            kind: StmtKind::Break(None),
+            kind: StmtKind::Break {
+                label: None,
+                value: None,
+            },
         };
         let leave = Self::block_expr(self.block_of(end, vec![leave]));
         let span = arm.span;
@@ -2602,7 +2751,7 @@ impl Parser {
 
     fn repeat(&mut self) -> Parsed<ExprKind> {
         let label = self.label.take();
-        let body = self.block(false)?;
+        let body = self.lap(label.as_ref(), false, |p| p.block(false))?;
         self.expect(K::Until, "after the 'repeat' body")?;
         let condition = self.boxed_expr()?;
         Ok(ExprKind::Repeat {
@@ -2633,7 +2782,7 @@ impl Parser {
             self.advance();
             step = Some(self.header()?);
         }
-        let body = self.body("after the 'for' header")?;
+        let body = self.lap(label.as_ref(), false, |p| p.body("after the 'for' header"))?;
         Ok(ExprKind::For(For {
             label,
             index,

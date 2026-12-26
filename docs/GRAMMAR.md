@@ -221,6 +221,7 @@ generic  = [ "const" ] IDENT ;
 - A function without `-> T` returns the unit type `()`. Its final expression, if any, must have type `()`.
 - `<T, const N>` after the name leaves types and numbers open (D27, §4.4).
 - **Decision D25: defaults.** `b: number = 1` gives a parameter the value it has in a call that leaves it out. What the value may be is up to SEMANTICS.md S27.
+- **Decision D40: named arguments.** A call may say which parameter an argument is for, `aim(1, y: 2, fire: true)`, as a struct literal does for fields. The arguments without a name come first. What may be named is up to SEMANTICS.md S40. A label can't start an argument (D22), so `f(x: loop { … })` names `x`.
 - A parameter may be a function: its type is `func(number, bool) -> number`, or `func()` for one that takes and returns nothing (D29, §6.9). That is the only place for such a type, and it has no default.
 
 ### 4.2 Structs and enums
@@ -340,7 +341,7 @@ block = "{" { statement | ";" } [ expr ] "}" ;
 statement = let_stmt ";"
           | assign_stmt ";"
           | "return" [ expr ] ";"
-          | "break" [ IDENT ] ";"
+          | "break" [ IDENT ] [ expr ] ";"        (* D39 *)
           | "continue" [ IDENT ] ";"
           | [ label ] block_like_expr [ ";" ]    (* a label: before a loop only, §6.6 *)
           | label repeat_expr ";"
@@ -349,12 +350,14 @@ statement = let_stmt ";"
 let_stmt    = "let" [ "mut" ] IDENT [ ":" type ] [ "=" expr ]
             | "let" let_pattern [ ":" type ] "=" expr [ "else" block ] ;   (* D26, D33, D34 *)
 let_pattern = tuple_pattern | struct_pattern | variant_pattern ;        (* §6.7 *)
-assign_stmt = place assign_op expr ;
+assign_stmt = place assign_op expr | targets "=" expr ;                 (* D38 *)
+targets     = "(" target "," target { "," target } [ "," ] ")" ;
+target      = place | "_" | targets ;
 assign_op   = "="   | "+=" | "-=" | "*=" | "/=" | "%=" | "**="
             | "<<=" | ">>=" | "&=" | "^=" | "|=" ;
 place       = expr ;   (* checked to be a place expression, below *)
 
-block_like_expr = block | if_expr | match_expr | while_expr | for_expr
+block_like_expr = block | if_expr | match_expr | while_expr | for_expr | loop_expr
                 | ubind_expr | unsafe_expr ;
 
 unsafe_expr = "unsafe" block ;
@@ -369,7 +372,15 @@ ubind_expr = "ubind" expr "as" IDENT [ "release" ] block [ "else" block ] ;
 - **`let` without `=`** declares a binding with no value yet (`let x: bool;`). Its type annotation is then required. Reading it before assigning it is an error (SEMANTICS.md S10).
 - **Assignment** is a statement, not an expression, so `a = b = c;` is a syntax error. The left side must be a **place**: a variable, a dereference `*e`, a field `e.f` or an index `e[i]`.
 - **Decision D10: compound assignment.** Every arithmetic and bitwise operator has one: `+=`, `**=`, `<<=`, `|=` and so on. `and` and `or` have none. `x += e` means `x = x + e` with `x` evaluated once. There is no `++` or `--`: after an operand, `i++` and `i--;` are errors that name `+= 1` and `-= 1`. `a--b` is `a - (-b)`.
-- **Decision D11: `break` and `continue`.** They work in every kind of loop. Neither carries a value.
+- **Decision D38: several places.** `(a, b) = (b, a);` takes a tuple apart into places that exist already, as `let (a, b) = …` does into new names (D26). A part may be `_`, which drops it, or parentheses of its own. Only `=` does this. In what order it happens is up to SEMANTICS.md S38.
+
+```mist
+let mut a = 1;
+let mut b = 2;
+(a, b) = (b, a);
+```
+
+- **Decision D11: `break` and `continue`.** They work in every kind of loop. Only a `break` out of a `loop` can carry a value (D39).
 
 ---
 
@@ -438,7 +449,8 @@ mul_expr   = unary { ( "*" | "/" | "%" ) unary } ;              (* 11, left *)
 unary      = ( "-" | "~" | "!" | "*" | "&" [ "mut" ] ) unary | power ; (* 12, prefix *)
 power      = postfix [ "**" unary ] ;                           (* 13, right *)
 postfix    = primary { call_args | "." ( IDENT | INDEX ) | "[" expr "]" } ; (* 14, left *)
-call_args  = "(" [ expr { "," expr } [ "," ] ] ")" ;
+call_args  = "(" [ arg { "," arg } [ "," ] ] ")" ;
+arg        = [ IDENT ":" ] expr ;   (* those with a name last: D40 *)
 
 primary = NUMBER | STRING | "true" | "false" | "null" | AT_IDENT
         | path
@@ -526,13 +538,23 @@ while_expr  = "while" ( expr_no_struct | let_header ) block ;
 repeat_expr = "repeat" block "until" expr ;
 for_expr    = "for" [ IDENT "," ] IDENT "in" expr_no_struct
               [ "step" expr_no_struct ] block ;
-label       = IDENT ":" ;      (* before a loop that starts a statement, §5 *)
+loop_expr   = [ label ] "loop" block ;   (* D39 *)
+label       = IDENT ":" ;      (* before a loop that starts a statement, §5, or a loop_expr *)
 ```
 
-- Loops have type `()`.
+- Loops have type `()`, but for `loop` (D39).
 - `repeat … until c` always runs the body at least once. After each run it evaluates `c` and stops when `c` is true. Like a `while` condition, `c` is outside the body's scope, so bindings declared in the body are not visible in it. As a statement it needs `;` (§2).
 - **Decision D13: what `for` iterates.** `for i in a..b` counts from `a` up to but not including `b`, and `a..=b` includes it. `step` after a range says how far to go each time (SEMANTICS.md S23): `for i in 9..=0 step -1`. It is a word of its own only there, and a name anywhere else. `for x in arr` iterates over the elements of an `Array<T, N>`, and `for i, x in arr` counts them too, from 0. As expressions, `..` and `..=` are accepted only directly in a `for` header in v1. Elsewhere they are a type error, not a syntax error. Patterns have ranges of their own (D14).
 - **Decision D22: labels.** A loop that starts a statement may have a name before it, and `break` and `continue` may say which loop they are about. Without a name, it is the innermost one.
+- **Decision D39: `loop`.** `loop { … }` runs its body until a `break`, and `break value;` makes the value that of the loop. A name right after `break` is a label if a loop around has it, and in a `loop` a value otherwise; `break outer value;` has both. To give a variable that is called as a label is, write `break (x);`. `loop` isn't a keyword: it means a loop only before a `{`, and in the header of an `if`, a loop or a `match`, not even there. So it stays a name for anything else.
+
+```mist
+let mut n = 100;
+let multiple = loop {
+    n += 1;
+    if n % 7 == 0 { break n; }
+};
+```
 
 ```mist
 let grid = [[1, 2], [3, 4]];
@@ -733,7 +755,7 @@ for i in 0..4 {
 | D8  | Declaration keywords     | `struct` and `enum` instead of `type`; kind never inferred from the body |
 | D9  | Operator spelling        | `and`/`or`/`not` keywords, and `!` for `not`; `&` `\|` `^` `~` `<<` `>>` bitwise; `**` power; `div_floor` intrinsic |
 | D10 | Compound assignment      | `+=` `-=` `*=` `/=` `%=` `**=` `<<=` `>>=` `&=` `^=` `\|=` provided; no `++` or `--` |
-| D11 | `break` / `continue`     | Provided, without values |
+| D11 | `break` / `continue`     | Provided; only a `break` out of a `loop` has a value |
 | D12 | Enum variants            | `State::Idle` |
 | D13 | `for` iteration          | `a..b` and `a..=b` ranges (as expressions, only in `for`), with a `step`, and arrays, with an index |
 | D14 | `match` patterns         | Literals, `_`, enum variants, content constants, names of constants, ranges; `\|` between alternatives, `if` for a condition |
@@ -760,6 +782,9 @@ for i in 0..4 {
 | D35 | f-strings                | `f"{n} items"`: expressions between braces, `{{` and `}}` for the braces; no formats |
 | D36 | Constants of a type      | `impl Tank { const MAX = 100; }`, called `Tank::MAX`; not for a generic type |
 | D37 | Fields left out          | `size: number = 8` in a struct, and `P { x: 1, ..p }` in a literal |
+| D38 | Several places           | `(a, b) = (b, a);`, with `_` and nested `()`; `=` only |
+| D39 | `loop`                   | `loop { … }` until a `break`, which may give a value; a word of its own only before `{` |
+| D40 | Named arguments          | `aim(x, fire: true)`: `name: value`, after those without a name |
 
 Also settled:
 

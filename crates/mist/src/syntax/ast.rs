@@ -146,6 +146,11 @@ pub enum ExprKind {
     /// A plain identifier: a variable or function name.
     Name(Str),
     /// `State::Idle`.
+    /// `name: value`, only as an argument of a call (GRAMMAR.md D40).
+    Named {
+        name: Str,
+        value: Box<Expr>,
+    },
     Variant {
         enumeration: Str,
         variant: Str,
@@ -208,6 +213,11 @@ pub enum ExprKind {
         label: Option<Label>,
         body: Block,
         condition: Box<Expr>,
+    },
+    /// `loop { body }`: until a `break`, which may give a value (GRAMMAR.md D39).
+    Loop {
+        label: Option<Label>,
+        body: Block,
     },
     For(For),
     Match {
@@ -295,6 +305,22 @@ impl BinaryOp {
 impl Expr {
     /// Whether this is written as a place: a variable, `*p`, a field or an
     /// index. Any other expression is a temporary value.
+    /// What an argument gives, without its name.
+    pub fn given(&self) -> &Expr {
+        match &self.kind {
+            ExprKind::Named { value, .. } => value,
+            _ => self,
+        }
+    }
+
+    /// The parameter that an argument names.
+    pub fn parameter(&self) -> Option<&Str> {
+        match &self.kind {
+            ExprKind::Named { name, .. } => Some(name),
+            _ => None,
+        }
+    }
+
     pub fn is_place(&self) -> bool {
         matches!(
             self.kind,
@@ -474,9 +500,18 @@ pub enum StmtKind {
         op: AssignOp,
         value: Expr,
     },
+    /// `(a, b) = value;` (GRAMMAR.md D38).
+    AssignParts {
+        targets: Vec<Target>,
+        value: Expr,
+    },
     Return(Option<Expr>),
-    /// `break;`, or `break outer;` out of the loop with that label.
-    Break(Option<Label>),
+    /// `break;`, or `break outer;` out of the loop with that label. Out of a `loop`, it
+    /// may give a value (GRAMMAR.md D39).
+    Break {
+        label: Option<Label>,
+        value: Option<Expr>,
+    },
     Continue(Option<Label>),
     Expr {
         expr: Expr,
@@ -484,6 +519,26 @@ pub enum StmtKind {
         /// which must have type `()` (GRAMMAR.md §2).
         terminated: bool,
     },
+}
+
+/// Where a part of a value goes, in `(a, b.x, _) = value;` (GRAMMAR.md D38).
+#[derive(Debug)]
+pub enum Target {
+    Place(Expr),
+    /// `_`: nowhere.
+    Nowhere,
+    Parts(Span, Vec<Target>),
+}
+
+impl Target {
+    /// The places in it, in order.
+    pub fn places(&self) -> Vec<&Expr> {
+        match self {
+            Target::Place(place) => vec![place],
+            Target::Nowhere => Vec::new(),
+            Target::Parts(_, parts) => parts.iter().flat_map(Target::places).collect(),
+        }
+    }
 }
 
 #[derive(Debug)]

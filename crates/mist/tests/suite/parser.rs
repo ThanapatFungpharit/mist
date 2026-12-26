@@ -622,8 +622,19 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("let import = 1;", "found 'import'"),
     (
         "a: f();",
-        "expected 'while', 'repeat' or 'for' after a label",
+        "expected 'while', 'repeat', 'loop' or 'for' after a label",
     ),
+    (
+        "let mut a = 1; (a, 2) = (2, 3);",
+        "invalid assignment target",
+    ),
+    (") = 2;", "expected an expression, found ')'"),
+    (
+        "f(a: 1, 2);",
+        "an argument without a name can't follow one with a name",
+    ),
+    ("let mut a = 1; (a,) = 2;", "expected two places or more"),
+    ("let mut a = 1; (a, _) += (2, 3);", "found '_'"),
     ("for i, in a { }", "for the element"),
     ("const A;", "expected '=' after the constant's name"),
     ("const A = 1", "expected ';' after the constant"),

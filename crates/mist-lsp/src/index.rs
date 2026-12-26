@@ -184,7 +184,10 @@ impl<'a> Builder<'a> {
         match node {
             Node::Stmt(stmt) => {
                 self.local(stmt.id, stmt.span, true);
-                if let StmtKind::Break(Some(label)) | StmtKind::Continue(Some(label)) = &stmt.kind
+                if let StmtKind::Break {
+                    label: Some(label), ..
+                }
+                | StmtKind::Continue(Some(label)) = &stmt.kind
                     && let Some(node) = self.analysis.labels.get(&stmt.id)
                 {
                     self.add(Some(label.span), Key::Label(*node));
@@ -306,6 +309,32 @@ impl<'a> Builder<'a> {
             readonly: !through && !b.mutable && b.kind != BindingKind::Expose,
         });
         Key::Value(b.node)
+    }
+
+    /// The parameters that a call names (GRAMMAR.md D40).
+    fn named_arguments(&mut self, callee: &Expr, args: &[Expr]) {
+        if args.iter().all(|a| a.parameter().is_none()) {
+            return;
+        }
+        let Some(Resolved::Function(name)) = self.analysis.names.get(&callee.id) else {
+            return;
+        };
+        let node = self.analysis.functions.get(name).and_then(|sig| sig.node);
+        let mut functions = self.program.functions();
+        let Some((_, f)) = functions.find(|(item, _)| Some(item.id) == node) else {
+            return;
+        };
+        for arg in args {
+            let Some(name) = arg.parameter() else {
+                continue;
+            };
+            let param = f.params.iter().find(|p| p.name == *name);
+            if let Some(&id) = param.and_then(|p| self.analysis.declared.get(&p.id)) {
+                let key = self.value(self.analysis.binding(id));
+                let here = self.document.name(arg.span, name);
+                self.add(here, key);
+            }
+        }
     }
 
     fn item(&mut self, item: &'a Item) {
@@ -568,7 +597,9 @@ impl<'a> Builder<'a> {
                 }
                 self.label(expr.id, node.label.as_ref());
             }
-            ExprKind::While { label, .. } | ExprKind::Repeat { label, .. } => {
+            ExprKind::While { label, .. }
+            | ExprKind::Repeat { label, .. }
+            | ExprKind::Loop { label, .. } => {
                 self.label(expr.id, label.as_ref());
             }
             ExprKind::Bind(b) => {
@@ -625,7 +656,8 @@ impl<'a> Builder<'a> {
                     self.add(here, Key::Function(name));
                 }
             }
-            ExprKind::Call { callee, .. } => {
+            ExprKind::Call { callee, args } => {
+                self.named_arguments(callee, args);
                 if let ExprKind::Field { target, name } = &callee.kind {
                     self.methods.insert(callee.id);
                     if let Some(Resolved::Function(path)) = self.analysis.names.get(&callee.id) {

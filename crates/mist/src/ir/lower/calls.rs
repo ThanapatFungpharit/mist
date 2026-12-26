@@ -46,14 +46,26 @@ impl Lowerer<'_> {
             ExprKind::Field { target, .. } => Some(&**target),
             _ => None,
         };
-        let mut args: Vec<&Expr> = receiver.into_iter().chain(args).collect();
+        let own = usize::from(receiver.is_some());
+        // Each with its parameter, in the order they are written in (S40).
+        let given = (args.iter().enumerate())
+            .map(|(n, arg)| (self.analysis.parameter_of(expr.id, n) + own, arg.given()));
+        let mut args: Vec<(usize, &Expr)> =
+            receiver.into_iter().map(|r| (0, r)).chain(given).collect();
         // Those left out are constant, so the call can compute them (S27).
         if let Some(f) = self.functions.get(&**name) {
-            let left_out = f.params[args.len()..].iter();
-            args.extend(left_out.filter_map(|p| p.default.as_ref()));
+            for (at, p) in f.params.iter().enumerate() {
+                if let Some(default) = &p.default
+                    && args.iter().all(|(n, _)| *n != at)
+                {
+                    args.push((at, default));
+                }
+            }
         }
-        let mut evaluated = Vec::new();
-        for (i, ((_, ty), arg)) in sig.params.iter().zip(&args).enumerate() {
+        let mut entries: Vec<Option<Evaluated>> = Vec::new();
+        entries.resize_with(sig.params.len(), || None);
+        for (i, &(at, arg)) in args.iter().enumerate() {
+            let ty = &sig.params[at].1;
             let mut entry = match ty {
                 Type::Ref { mutable, .. } => {
                     let lent: &Expr = match &arg.kind {
@@ -76,10 +88,11 @@ impl Lowerer<'_> {
                 _ => Evaluated::Items(self.given(arg, ty)),
             };
             if let Evaluated::Items(items) = &mut entry {
-                self.hold(items, args[i + 1..].iter().copied());
+                self.hold(items, args[i + 1..].iter().map(|(_, e)| *e));
             }
-            evaluated.push(entry);
+            entries[at] = Some(entry);
         }
+        let mut evaluated: Vec<Evaluated> = entries.into_iter().flatten().collect();
         // What closures use is lent too, after the arguments (S32).
         for (&id, &mutable) in self.analysis.captures.get(name).into_iter().flatten() {
             let place = self.variable(id);

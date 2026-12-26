@@ -148,11 +148,13 @@ The conditions of `if`, `while` and `until` must be `bool`.
 - A block's type is its final expression's type, or `()` if it has none.
 - An `if` without `else` has type `()`, and its block must have type `()`.
 - An `if` with `else`, and a `match`, have the type shared by all branches. Every branch must have that type.
-- Loops have type `()`.
+- Loops have type `()`, but for `loop` (S39).
 - A block-like expression used as a statement without `;` must have type `()` (GRAMMAR §2).
 - An expression statement with `;` may have any type. Its value is discarded.
 
 **Diverging code.** `return`, `break` and `continue` never finish normally. A block diverges if one of its statements diverges. An `if` with `else`, or a `match`, diverges if all its branches diverge. A diverging block or branch fits any expected type, so `if c { return 0; } else { 1 }` has type `number`. Statements after a diverging statement are unreachable, and that is an error.
+
+**Decision S39: values of loops.** A `loop` (GRAMMAR.md D39) has the type that all its `break`s give, which must be the same, as for the branches of a `match`: `()` for a `break` without a value. If none is about it, it never ends, so it diverges, and a function may end with one. A `break` with a value out of a `while`, a `repeat` or a `for` is an error, as those also end by themselves, with no value.
 
 **Decision S23: ranges and steps.** `for i in a..b step k` starts at `a` and adds `k` after each run of the body. Both ends are evaluated once, before the loop. They are numbers, whole or not.
 
@@ -261,7 +263,9 @@ The rule applies when the iterable is a place: a variable, a field, an index or 
 - Without `-> T`, the return type is `()`, and `return;` is allowed.
 - `return;` without a value is allowed only when the return type is `()`.
 
-**Decision S27: defaults.** A parameter may have a default, `func aim(x: number, y: number, fire: bool = true)`, which a call that leaves it out passes: `aim(1, 2)`. It is a constant of the parameter's type (S21) or `null` (S19), so it doesn't matter where or when it is evaluated. It can't use other parameters. A reference parameter can't have one. Arguments are given in order, so the parameters after one with a default need one too, and a call leaves out the last ones. A default costs what writing the value does.
+**Decision S27: defaults.** A parameter may have a default, `func aim(x: number, y: number, fire: bool = true)`, which a call that leaves it out passes: `aim(1, 2)`. It is a constant of the parameter's type (S21) or `null` (S19), so it doesn't matter where or when it is evaluated. It can't use other parameters. A reference parameter can't have one. The parameters after one with a default need one too. A call leaves out the last ones, or any of them if it names what comes after (S40). A default costs what writing the value does.
+
+**Decision S40: named arguments.** `aim(1, 2, fire: true)` gives the parameter `fire` its value by name (GRAMMAR.md D40). The arguments without a name go to the first parameters, in order. Each parameter gets one value at most, and those without a default need one. The arguments are evaluated in the order they are written in, so a name never changes when something runs, only where it goes, and it costs nothing. The functions and methods that the program declares have names to use. Built-in functions, variants and functions given as arguments (S32) don't: theirs are given in order. So the name of a parameter is part of what a function promises its callers.
 
 **Decision S26: methods.** The functions in `impl P { … }` belong to the type `P`, a struct or an enum that the program declares (GRAMMAR.md D24). Nothing can be added to the built-in types; the methods of `Unit` and `Building` are the game's (MINDUSTRY.md §2).
 
@@ -290,6 +294,8 @@ The checker builds the call graph and finds its cycles, including mutual recursi
 | `p.f`, `p[i]`  | `p` is a mutable place, or `p` is a `&mut` parameter (S7)              |
 | `*p`           | `p` is a `&mut` parameter                                              |
 
+**Decision S38: several places.** `(a, v[i], _) = e;` (GRAMMAR.md D38) needs `e` to be a tuple with as many parts, each of the type of its place. `e` is evaluated first, as a whole, so `(a, b) = (b, a)` swaps the two, arrays and structs too. Then the parts are stored from left to right, and each place is found only when its turn comes: `(i, v[i]) = (1, 9)` writes `v[1]`.
+
 Parameters are immutable bindings: a parameter can't be reassigned, though a `&mut` parameter can be written through. `for` variables are immutable. `&mut x` requires `x` to be a mutable place.
 
 ---
@@ -302,6 +308,7 @@ Parameters are immutable bindings: a parameter can't be reassigned, though a `&m
 - An immutable binding declared without a value may be assigned exactly once on each path. Assigning it inside a loop is an error, because the loop could assign it twice.
 - `if`/`else` and `match` assign a binding if every branch assigns it.
 - `while` and `for` bodies may run zero times, so an assignment inside them doesn't count afterwards. A `repeat` body always runs once, so its assignments do count.
+- A `loop` ends at a `break` only, so what is assigned before each of them is assigned after it (S39).
 - Arrays follow the same rule (S8): writing one element `a[i] = …` requires `a` to be initialized already, and doesn't initialize it.
 
 ---
@@ -620,3 +627,6 @@ print(a[2], b[0]);
 | S35 | `Option<T>`, `Result<T, E>` | Library enums, with `unwrap`, `unwrap_or` and tests; a program may declare its own |
 | S36 | f-strings                   | Only as an argument of `print`, which prints the parts in order |
 | S37 | Fields left out             | Those with a default, a constant or `null`; or all others, taken from the value after `..` |
+| S38 | Several places              | The value first, all of it, and then each place from left to right |
+| S39 | Values of loops             | A `loop` has the type of what its `break`s give, and `!` without one; no other loop has a value |
+| S40 | Named arguments             | For the parameters of the program's functions, each once, evaluated as they are written |

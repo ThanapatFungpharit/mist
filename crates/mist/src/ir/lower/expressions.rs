@@ -13,7 +13,7 @@ use crate::semantics::constants::operator;
 use crate::semantics::evaluate::compound;
 use crate::semantics::{Analysis, BindingId, BindingKind, Constant, Type};
 use crate::syntax::ast::{
-    self, BinaryOp, Expr, ExprKind, PatternKind, StmtKind, UnaryOp, value_field,
+    self, BinaryOp, Expr, ExprKind, PatternKind, StmtKind, Target, UnaryOp, value_field,
 };
 use crate::syntax::tokens::Str;
 
@@ -105,21 +105,75 @@ impl<'a> Lowerer<'a> {
                 self.unbind_on_exit(None);
                 self.ret(items);
             }
-            StmtKind::Break(_) | StmtKind::Continue(_) => {
-                let index = match self.analysis.labels.get(&stmt.id) {
-                    Some(node) => self.loops.iter().position(|l| l.node == *node),
-                    None => self.loops.len().checked_sub(1),
-                };
-                let index = index.expect("a loop");
+            StmtKind::AssignParts { targets, value } => {
+                let mut items = self.expr(value);
+                // Any of the places may be a part of the value, as in `(a, b) = (b, a)`.
+                for item in &mut items {
+                    if let Arg::Array(a) = item
+                        && !self.temps.contains(a)
+                    {
+                        *a = self.snapshot(*a);
+                    }
+                }
+                self.assign_parts(targets, self.type_of(value.id), &items);
+            }
+            StmtKind::Break { value, .. } => {
+                let items = value.as_ref().map(|v| self.expr(v)).unwrap_or_default();
+                if !self.b.is_reachable() {
+                    return;
+                }
+                let index = self.jumped(stmt);
                 self.unbind_on_exit(Some(index));
-                let target = match stmt.kind {
-                    StmtKind::Break(_) => self.loops[index].break_to,
-                    _ => self.loops[index].continue_to,
-                };
-                self.b.jump(target);
+                let (exit, results) = (
+                    self.loops[index].break_to,
+                    self.loops[index].results.clone(),
+                );
+                self.enter_join(exit, &results, &items);
+            }
+            StmtKind::Continue(_) => {
+                let index = self.jumped(stmt);
+                self.unbind_on_exit(Some(index));
+                self.b.jump(self.loops[index].continue_to);
             }
             StmtKind::Expr { expr, .. } => {
                 self.expr(expr);
+            }
+        }
+    }
+
+    /// Which of the loops around a `break` or a `continue` is for.
+    fn jumped(&self, stmt: &ast::Stmt) -> usize {
+        let index = match self.analysis.labels.get(&stmt.id) {
+            Some(node) => self.loops.iter().position(|l| l.node == *node),
+            None => self.loops.len().checked_sub(1),
+        };
+        index.expect("a loop")
+    }
+
+    /// Writes each part of a tuple to its place, in order (SEMANTICS.md S38).
+    fn assign_parts(&mut self, targets: &[Target], ty: &Type, items: &[Arg]) {
+        let Type::Struct(name) = ty else {
+            unreachable!("a tuple");
+        };
+        let mut at = 0;
+        for (target, ty) in targets
+            .iter()
+            .zip(self.analysis.structs[name].fields.values())
+        {
+            let end = at + self.leaves.of(ty).len();
+            let items = &items[at..end];
+            at = end;
+            match target {
+                Target::Nowhere => {}
+                Target::Parts(_, targets) => self.assign_parts(targets, ty, items),
+                Target::Place(place) if self.b.is_reachable() => {
+                    let place = self.place(place);
+                    let accesses = self.resolve(place);
+                    for (access, item) in accesses.iter().zip(items) {
+                        self.write(access, *item);
+                    }
+                }
+                Target::Place(_) => {}
             }
         }
     }
@@ -214,6 +268,7 @@ impl<'a> Lowerer<'a> {
             ExprKind::Path(_) if let Some(variant) = self.analysis.made.get(&expr.id) => {
                 return self.made(expr, variant, &[]);
             }
+            ExprKind::Named { .. } => unreachable!("only an argument has a name (S40)"),
             ExprKind::Format(_) => unreachable!("only 'print' takes an f-string (S36)"),
             ExprKind::Path(_) | ExprKind::Closure(_) => unreachable!("only called"),
             ExprKind::Name(name) => match self.link(expr) {
@@ -324,6 +379,7 @@ impl<'a> Lowerer<'a> {
                 self.repeat_loop(expr, body, condition);
                 return Vec::new();
             }
+            ExprKind::Loop { body, .. } => return self.endless_loop(expr, body),
             ExprKind::For(node) => {
                 self.for_loop(expr, node);
                 return Vec::new();
@@ -818,12 +874,13 @@ impl<'a> Lowerer<'a> {
         node: &Expr,
         body: &ast::Block,
         continue_to: BlockId,
-        break_to: BlockId,
+        (break_to, results): (BlockId, Vec<Arg>),
     ) {
         self.loops.push(Loop {
             node: node.id,
             continue_to,
             break_to,
+            results,
         });
         self.block(body);
         self.loops.pop();
@@ -887,11 +944,24 @@ impl<'a> Lowerer<'a> {
         self.cond(condition, body, exit);
         self.b.seal(body);
         self.b.block = Some(body);
-        self.loop_body(expr, node, header, exit);
+        self.loop_body(expr, node, header, (exit, Vec::new()));
         self.b.jump(header);
         self.b.seal(header);
         self.b.seal(exit);
         self.b.block = Some(exit);
+    }
+
+    fn endless_loop(&mut self, expr: &Expr, node: &ast::Block) -> Vec<Arg> {
+        let (exit, results) = self.join_point(self.type_of(expr.id));
+        let body = self.b.new_block();
+        self.b.jump(body);
+        self.b.block = Some(body);
+        self.loop_body(expr, node, body, (exit, results.clone()));
+        self.b.jump(body);
+        self.b.seal(body);
+        self.b.seal(exit);
+        self.b.block = Some(exit);
+        results
     }
 
     fn repeat_loop(&mut self, expr: &Expr, node: &ast::Block, until: &Expr) {
@@ -900,7 +970,7 @@ impl<'a> Lowerer<'a> {
         let exit = self.b.new_block();
         self.b.jump(body);
         self.b.block = Some(body);
-        self.loop_body(expr, node, condition, exit);
+        self.loop_body(expr, node, condition, (exit, Vec::new()));
         self.b.jump(condition);
         self.b.seal(condition);
         self.b.block = Some(condition);
@@ -966,7 +1036,7 @@ impl<'a> Lowerer<'a> {
             None => self.bind(binding, Some(&[Arg::Scalar(i)])),
             Some(places) => self.bind_element(binding, places, i),
         }
-        self.loop_body(expr, &node.body, latch, exit);
+        self.loop_body(expr, &node.body, latch, (exit, Vec::new()));
         self.b.jump(latch);
         self.b.seal(latch);
         if self.b.is_entered(latch) {

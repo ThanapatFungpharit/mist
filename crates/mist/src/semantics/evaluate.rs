@@ -14,7 +14,7 @@ use crate::numbers::{Number, pack_color};
 use crate::source::Span;
 use crate::syntax::ast::{
     AssignOp, BinaryOp, Block, Expr, ExprKind, For, Function, If, Label, MatchArm, Path, Pattern,
-    PatternKind, Stmt, StmtKind, Struct, TypeArg, TypeExpr, TypeKind, UnaryOp, member_path,
+    PatternKind, Stmt, StmtKind, Struct, Target, TypeArg, TypeExpr, TypeKind, UnaryOp, member_path,
 };
 use crate::syntax::parser::VEC;
 use crate::syntax::tokens::Str;
@@ -65,7 +65,8 @@ pub fn known<'a>(expr: &Expr, names: &dyn Names<'a>) -> Known {
 enum Stop {
     Unknown(Unknown),
     Return(Constant),
-    Break(Option<Str>),
+    /// What a `break` leaves, and gives.
+    Break(Option<Str>, Constant),
     Continue(Option<Str>),
 }
 
@@ -378,6 +379,11 @@ impl<'a> Evaluator<'_, 'a> {
                 while !self.lap(label.as_ref(), body)? && !self.test(condition)? {}
                 Constant::unit()
             }
+            ExprKind::Loop { label, body } if !self.calls.is_empty() => loop {
+                if let Some(value) = self.left(label.as_ref(), body)? {
+                    return Ok(value);
+                }
+            },
             ExprKind::For(node) if !self.calls.is_empty() => return self.for_(node),
             _ => return varies,
         })
@@ -532,10 +538,6 @@ impl<'a> Evaluator<'_, 'a> {
         if self.calls.len() >= DEPTH {
             return Err(Unknown::Fails(expr.span, Fault::Endless).into());
         }
-        let count = args.len() + usize::from(receiver.is_some());
-        if count > f.params.len() {
-            return Err(Unknown::Wrong.into());
-        }
         let mut variables = Variables::new();
         for (g, size) in f.generics.written().iter().zip(sizes) {
             if let TypeArg::Size(n) = size {
@@ -545,10 +547,17 @@ impl<'a> Evaluator<'_, 'a> {
         // Where to put what the function makes of its `&mut` parameters.
         let mut places = Vec::new();
         let mut given = Vec::new();
+        given.resize_with(f.params.len(), || None);
+        let own = usize::from(receiver.is_some());
         if let Some((target, value)) = receiver {
-            given.push((value, target));
+            *given.get_mut(0).ok_or(Unknown::Wrong)? = Some((value, target));
         }
-        for arg in args {
+        for (n, arg) in args.iter().enumerate() {
+            let at = match arg.parameter() {
+                Some(name) => f.params.iter().position(|p| p.name == *name),
+                None => Some(n + own),
+            };
+            let arg = arg.given();
             let inner = match &arg.kind {
                 ExprKind::Unary {
                     op: UnaryOp::Borrow | UnaryOp::BorrowMut,
@@ -556,16 +565,23 @@ impl<'a> Evaluator<'_, 'a> {
                 } => operand,
                 _ => arg,
             };
-            given.push((self.value(inner)?, inner));
+            let value = self.value(inner)?;
+            let place = at.and_then(|at| given.get_mut(at));
+            *place.ok_or(Unknown::Wrong)? = Some((value, inner));
         }
-        for (p, (value, arg)) in f.params.iter().zip(given) {
+        let mut left_out = Vec::new();
+        for (p, given) in f.params.iter().zip(given) {
+            let Some((value, arg)) = given else {
+                left_out.push(p);
+                continue;
+            };
             if matches!(p.ty.kind, TypeKind::Ref { mutable: true, .. }) {
                 places.push((p.name.clone(), self.place(arg)?));
             }
             lengths(&p.ty, &value, &mut variables);
             variables.push((p.name.clone(), value));
         }
-        for p in &f.params[count..] {
+        for p in left_out {
             let default = p.default.as_ref().ok_or(Unknown::Wrong)?;
             variables.push((p.name.clone(), self.value(default)?));
         }
@@ -641,15 +657,17 @@ impl<'a> Evaluator<'_, 'a> {
                 }
             }
             StmtKind::Assign { target, op, value } => {
-                let (root, path) = self.place(target)?;
                 let mut value = self.value(value)?;
-                let name = root.ok_or(Unknown::Varies(target.span))?;
-                let variable = self.variable(&name).ok_or(Unknown::Varies(target.span))?;
-                let place = inside(variable, &path, target.span)?;
+                let (root, path) = self.place(target)?;
+                let place = self.stored(root, &path, target.span)?;
                 if let Some(kind) = compound(*op) {
                     value = applied(kind, &[place.clone(), value], stmt.span)?;
                 }
                 *place = value;
+            }
+            StmtKind::AssignParts { targets, value } => {
+                let value = self.value(value)?;
+                self.assign_parts(targets, &value)?;
             }
             StmtKind::Return(value) => {
                 let value = match value {
@@ -658,13 +676,43 @@ impl<'a> Evaluator<'_, 'a> {
                 };
                 return Err(Stop::Return(value));
             }
-            StmtKind::Break(label) => return Err(Stop::Break(name(label))),
+            StmtKind::Break { label, value } => {
+                let value = match value {
+                    Some(value) => self.value(value)?,
+                    None => Constant::unit(),
+                };
+                return Err(Stop::Break(name(label), value));
+            }
             StmtKind::Continue(label) => return Err(Stop::Continue(name(label))),
             StmtKind::Expr { expr, .. } => {
                 self.value(expr)?;
             }
         }
         Ok(())
+    }
+
+    fn assign_parts(&mut self, targets: &[Target], value: &Constant) -> Found<()> {
+        let Constant::Struct { fields, .. } = value else {
+            return Err(Unknown::Wrong.into());
+        };
+        for (target, (_, part)) in targets.iter().zip(fields.iter()) {
+            match target {
+                Target::Nowhere => {}
+                Target::Place(place) => {
+                    let (root, path) = self.place(place)?;
+                    *self.stored(root, &path, place.span)? = part.clone();
+                }
+                Target::Parts(_, targets) => self.assign_parts(targets, part)?,
+            }
+        }
+        Ok(())
+    }
+
+    /// What the variable `root` has at `path`.
+    fn stored(&mut self, root: Option<Str>, path: &[Step], span: Span) -> Found<&mut Constant> {
+        let name = root.ok_or(Unknown::Varies(span))?;
+        let variable = self.variable(&name).ok_or(Unknown::Varies(span))?;
+        inside(variable, path, span)
     }
 
     /// The variable that a place is in, if it is in one, and the way to it from there.
@@ -835,14 +883,19 @@ impl<'a> Evaluator<'_, 'a> {
 
     /// Runs the body of a loop once. Whether the loop then ends.
     fn lap(&mut self, label: Option<&Label>, body: &Block) -> Found<bool> {
+        Ok(self.left(label, body)?.is_some())
+    }
+
+    /// Runs the body of a loop once. What a `break` gives, if one ends the loop.
+    fn left(&mut self, label: Option<&Label>, body: &Block) -> Found<Option<Constant>> {
         self.step(body.span)?;
         let is_own = |name: &Option<Str>| {
             name.is_none() || label.is_some_and(|l| Some(&l.name) == name.as_ref())
         };
         match self.block(body) {
-            Ok(_) => Ok(false),
-            Err(Stop::Break(name)) if is_own(&name) => Ok(true),
-            Err(Stop::Continue(name)) if is_own(&name) => Ok(false),
+            Ok(_) => Ok(None),
+            Err(Stop::Break(name, value)) if is_own(&name) => Ok(Some(value)),
+            Err(Stop::Continue(name)) if is_own(&name) => Ok(None),
             Err(stop) => Err(stop),
         }
     }

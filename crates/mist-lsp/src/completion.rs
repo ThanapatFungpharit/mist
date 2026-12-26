@@ -537,7 +537,8 @@ impl Found {
     fn builtins(&mut self, is_world: bool) {
         // `public` is only there to be refused (SEMANTICS.md S16).
         let words = KEYWORDS.iter().filter(|k| **k != TokenKind::Public);
-        for word in words.map(|k| k.text()) {
+        // `loop` is a name as well (GRAMMAR.md D39).
+        for word in words.map(|k| k.text()).chain(["loop"]) {
             self.add(word, CompletionKind::Keyword, "", None::<&str>);
         }
         for t in &BUILTIN_TYPES {

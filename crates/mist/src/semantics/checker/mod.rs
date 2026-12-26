@@ -177,13 +177,24 @@ struct Enclosing {
     returns: Type,
 }
 
+/// A loop around what is checked.
+#[derive(Debug)]
+struct Around {
+    label: Option<Str>,
+    node: NodeId,
+    /// For a `loop`: what its value is wanted as, and what each `break` gives (S39).
+    gives: Option<Gives>,
+}
+
+type Gives = (Option<Type>, Vec<(Type, Span)>);
+
 /// Per-body state.
 #[derive(Default)]
 struct Context {
     /// `None` for the entry point.
     function: Option<Enclosing>,
     /// The loops around, outermost first.
-    loops: Vec<(Option<Str>, NodeId)>,
+    loops: Vec<Around>,
     calls: IndexSet<Str>,
     /// Arrays that enclosing `for` loops iterate over (S17).
     iterated: Vec<Place>,
@@ -445,7 +456,7 @@ impl<'a> Checker<'a> {
 
     /// Checks the arguments of a call that has an error already (S15).
     fn check_all(&mut self, exprs: &'a [Expr]) {
-        for e in exprs {
+        for e in exprs.iter().map(Expr::given) {
             if let ExprKind::Closure(c) = &e.kind {
                 self.closure(e, c, None);
             } else {

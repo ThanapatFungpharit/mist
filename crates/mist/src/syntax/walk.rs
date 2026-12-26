@@ -3,7 +3,8 @@
 
 use super::ast::{
     Block, Expr, ExprKind, FieldInit, Generic, Item, ItemKind, MatchArm, Param, Pattern,
-    PatternKind, Program, Stmt, StmtKind, StructField, TopLevel, TypeArg, TypeExpr, TypeKind,
+    PatternKind, Program, Stmt, StmtKind, StructField, Target, TopLevel, TypeArg, TypeExpr,
+    TypeKind,
 };
 use crate::source::Span;
 
@@ -114,9 +115,14 @@ impl<'a> Node<'a> {
                 StmtKind::Assign { target, value, .. } => {
                     out.extend([Node::Expr(target), Node::Expr(value)]);
                 }
+                StmtKind::AssignParts { targets, value } => {
+                    out.extend(targets.iter().flat_map(Target::places).map(Node::Expr));
+                    out.push(Node::Expr(value));
+                }
                 StmtKind::Return(value) => out.extend(value.as_ref().map(Node::Expr)),
                 StmtKind::Expr { expr, .. } => out.push(Node::Expr(expr)),
-                StmtKind::Break(_) | StmtKind::Continue(_) => {}
+                StmtKind::Break { value, .. } => out.extend(value.as_ref().map(Node::Expr)),
+                StmtKind::Continue(_) => {}
             },
             Node::Block(b) => {
                 out.extend(b.statements.iter().map(Node::Stmt));
@@ -202,6 +208,7 @@ fn expr_children<'a>(expr: &'a Expr, out: &mut Vec<Node<'a>>) {
             out.push(Node::Expr(callee));
             out.extend(args.iter().map(Node::Expr));
         }
+        ExprKind::Named { value, .. } => out.push(Node::Expr(value)),
         ExprKind::Closure(c) => {
             out.extend(c.params.iter().map(Node::Param));
             out.extend(c.result.as_ref().map(Node::Type));
@@ -226,6 +233,7 @@ fn expr_children<'a>(expr: &'a Expr, out: &mut Vec<Node<'a>>) {
         } => {
             out.extend([Node::Block(body), Node::Expr(condition)]);
         }
+        ExprKind::Loop { body, .. } => out.push(Node::Block(body)),
         ExprKind::For(node) => {
             out.push(Node::Expr(&node.iterable));
             out.extend(node.step.as_deref().map(Node::Expr));

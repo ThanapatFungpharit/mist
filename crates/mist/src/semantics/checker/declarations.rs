@@ -662,6 +662,9 @@ impl<'a> Checker<'a> {
             Some(t) => self.resolve_type(t, false),
             None => Type::Unit,
         };
+        // Constants may call it before its defaults are checked: how many there are counts.
+        let first = f.params.iter().position(|p| p.default.is_some());
+        let defaults = f.params.len() - first.unwrap_or(f.params.len());
         let name = &f.name;
         if self.is_free(item, name) {
             self.result.functions.insert(
@@ -669,7 +672,7 @@ impl<'a> Checker<'a> {
                 FunctionSig {
                     name: name.clone(),
                     params,
-                    defaults: Vec::new(),
+                    defaults: vec![Default::Wrong; defaults],
                     returns,
                     node: Some(item.id),
                     origin: None,
