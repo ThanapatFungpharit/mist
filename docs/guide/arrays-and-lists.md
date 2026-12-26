@@ -43,6 +43,19 @@ print(total, " ", grid[1][2]);
 13 7
 ```
 
+A range between the brackets copies a part of an array into a shorter one. Its ends are numbers or constants, and either may be left out:
+
+```mist
+let days = [5, 8, 2, 9, 4, 1, 7];
+let work = days[..5];
+let rest = days[5..];
+print(work.len, " ", rest[0] + rest[1]);
+```
+
+```output
+5 8
+```
+
 ## Indices are checked
 
 An index that is known to be wrong is an error:

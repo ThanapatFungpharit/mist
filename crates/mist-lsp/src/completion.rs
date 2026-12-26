@@ -12,7 +12,7 @@ use mist::syntax::ast::{
     Expr, ExprKind, ItemKind, NodeId, Param, Pattern, PatternKind, Stmt, StmtKind, StructField,
     TypeKind, member_path,
 };
-use mist::syntax::parser::{OPTION, RESULT, VEC};
+use mist::syntax::parser::{OPTION, RANGE, RESULT, VEC};
 use mist::syntax::printer;
 use mist::syntax::tokenize;
 use mist::syntax::tokens::{KEYWORDS, Token, TokenKind};
@@ -585,6 +585,7 @@ impl Found {
             (VEC, CompletionKind::Struct),
             (OPTION, CompletionKind::Enum),
             (RESULT, CompletionKind::Enum),
+            (RANGE, CompletionKind::Struct),
         ]
         .into_iter()
         .chain(functions)

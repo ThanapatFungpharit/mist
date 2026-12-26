@@ -1006,7 +1006,7 @@ fn every_built_in_has_a_description() {
     let variables = CONSTANTS.iter().filter(|(_, t)| !t.is_named());
     check(VARIABLES, variables.map(|(n, _)| owned(n)).collect());
     let mut types: Vec<String> = BUILTIN_TYPES.iter().map(ToString::to_string).collect();
-    types.extend(["Array", "Vec", "Option", "Result"].map(str::to_owned));
+    types.extend(["Array", "Vec", "Option", "Result", "Range"].map(str::to_owned));
     types.extend(BUILTIN_ENUMS.iter().map(|(n, _)| owned(n)));
     types.extend(BUILTIN_STRUCTS.iter().map(|(n, _)| owned(n)));
     check(TYPES, types);
@@ -1018,6 +1018,19 @@ fn every_built_in_has_a_description() {
         members.extend(fields.iter().map(|(f, _)| format!("{s}.{f}")));
     }
     check(MEMBERS, members);
+}
+
+#[test]
+fn a_range_and_a_part_of_an_array() {
+    let source = "let r = 0..4;\nlet part = [1, 2, 3][1..];\nprint(r.start, part[0]);\n";
+    let document = Document::new(source);
+    assert_eq!(hover(&document, source, "r = ").0, "let r: Range");
+    assert_eq!(
+        hover(&document, source, "part = ").0,
+        "let part: Array<number, 2>"
+    );
+    let methods = labels(&source.replace("r.start", "r.|"));
+    assert!(methods.contains(&"contains".to_owned()), "{methods:?}");
 }
 
 #[test]

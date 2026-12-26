@@ -341,6 +341,13 @@ impl<'a> Lowerer<'a> {
                 };
                 return self.array_literal(expr, (0..*size).map(|_| &items[..]));
             }
+            ExprKind::Slice { target, .. } => {
+                let Type::Array(_, size) = self.type_of(expr.id) else {
+                    unreachable!("a part of an array is an array");
+                };
+                let elements = self.slice(target, self.analysis.slices[&expr.id], *size);
+                return self.array_literal(expr, elements.iter().map(Vec::as_slice));
+            }
             ExprKind::Unary { op, operand } => {
                 let x = self.scalar(operand);
                 match op {
@@ -356,6 +363,10 @@ impl<'a> Lowerer<'a> {
                 op: BinaryOp::And | BinaryOp::Or,
                 ..
             } => self.bool_value(expr),
+            ExprKind::Binary { op, left, right } if op.is_range() => {
+                let ends = [self.scalar(left), self.scalar(right)];
+                return ends.map(Arg::Scalar).into();
+            }
             ExprKind::Binary { .. } => self.binary(expr),
             ExprKind::Call { callee, args } => return self.call(expr, callee, args),
             ExprKind::Block(block) => return self.block_inner(block),
@@ -997,16 +1008,23 @@ impl<'a> Lowerer<'a> {
             }
         } else {
             let places = self.place(&node.iterable);
-            let size = if self.is_vec(&node.iterable) {
-                let len = self.vec_len(&places);
-                walked = Some(vec_items(places));
-                len
+            let iterated = self.type_of(node.iterable.id).referent();
+            let is_array = iterated.array_len().is_some();
+            if !is_array && !self.is_vec(&node.iterable) {
+                let ends = ["start", "end"].map(|name| self.number_of(&places, name));
+                (ends[0], ends[1], false)
             } else {
-                walked = Some(places);
-                let size = self.type_of(node.iterable.id).referent().array_len();
-                Operand::number(size.expect("only arrays and Vecs are walked"))
-            };
-            (Operand::number(0), size, false)
+                let size = if self.is_vec(&node.iterable) {
+                    let len = self.vec_len(&places);
+                    walked = Some(vec_items(places));
+                    len
+                } else {
+                    walked = Some(places);
+                    let size = self.type_of(node.iterable.id).referent().array_len();
+                    Operand::number(size.expect("only arrays and Vecs are walked"))
+                };
+                (Operand::number(0), size, false)
+            }
         };
         self.b.write(counter, start);
         let header = self.b.new_block();

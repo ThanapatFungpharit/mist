@@ -16,7 +16,7 @@ use crate::syntax::ast::{
     AssignOp, BinaryOp, Block, Expr, ExprKind, For, Function, If, Label, MatchArm, Path, Pattern,
     PatternKind, Stmt, StmtKind, Struct, Target, TypeArg, TypeExpr, TypeKind, UnaryOp, member_path,
 };
-use crate::syntax::parser::VEC;
+use crate::syntax::parser::{RANGE, VEC};
 use crate::syntax::tokens::Str;
 
 /// How many expressions a constant may take.
@@ -128,7 +128,7 @@ impl<'a> Evaluator<'_, 'a> {
         let mut first = expr;
         while let ExprKind::Binary { op, left, right } = &first.kind {
             if op.is_range() {
-                return Err(Unknown::Varies(first.span).into());
+                break;
             }
             spine.push((first.span, *op, right));
             first = left;
@@ -256,6 +256,28 @@ impl<'a> Evaluator<'_, 'a> {
             ExprKind::Number(n) => Constant::Number(*n),
             ExprKind::Bool(b) => Constant::Bool(*b),
             ExprKind::Str(text) => Constant::Str(text.clone()),
+            ExprKind::Binary { left, right, .. } => {
+                let ends = [("start", self.value(left)?), ("end", self.value(right)?)];
+                Constant::Struct {
+                    name: RANGE.into(),
+                    fields: Arc::new(ends.map(|(name, x)| (name.into(), x)).into()),
+                }
+            }
+            ExprKind::Slice {
+                target,
+                ends: [start, end],
+                is_inclusive,
+            } => {
+                let Constant::Array(elements) = self.value(target)? else {
+                    return varies;
+                };
+                let first = start.as_ref().map_or(Ok(0.0), |e| self.index(e))?;
+                let size = elements.len() as f64;
+                let end = end.as_ref().map_or(Ok(size), |e| self.index(e))?;
+                let end = end + f64::from(u8::from(*is_inclusive));
+                let own = elements.get(first as usize..end as usize);
+                Constant::Array(Arc::new(own.ok_or(Unknown::Wrong)?.to_vec()))
+            }
             ExprKind::Unit => Constant::unit(),
             ExprKind::Constant(name) => match (math_constant(name), CONSTANTS.get(&**name)) {
                 (Some(x), _) => Constant::Number(Number::Float(x)),
@@ -903,8 +925,17 @@ impl<'a> Evaluator<'_, 'a> {
     fn for_(&mut self, node: &For) -> Found {
         let label = node.label.as_ref();
         let Some((start, end, is_inclusive)) = node.range() else {
-            let Constant::Array(elements) = self.value(&node.iterable)? else {
-                return Err(Unknown::Varies(node.iterable.span).into());
+            let elements = match self.value(&node.iterable)? {
+                Constant::Array(elements) => elements,
+                range @ Constant::Struct { .. } => {
+                    let end = |name| match part(&range, name, node.iterable.span)? {
+                        Constant::Number(n) => Ok(n.to_f64()),
+                        _ => Err(Stop::from(Unknown::Wrong)),
+                    };
+                    let ends = (end("start")?, end("end")?);
+                    return self.count(node, ends, false);
+                }
+                _ => return Err(Unknown::Varies(node.iterable.span).into()),
             };
             for (n, x) in elements.iter().enumerate() {
                 let ends = self.scoped(|e| {
@@ -920,7 +951,13 @@ impl<'a> Evaluator<'_, 'a> {
             }
             return Ok(Constant::unit());
         };
-        let (mut at, end) = (self.index(start)?, self.index(end)?);
+        let ends = (self.index(start)?, self.index(end)?);
+        self.count(node, ends, is_inclusive)
+    }
+
+    /// Runs a loop over the numbers of a range.
+    fn count(&mut self, node: &For, (mut at, end): (f64, f64), is_inclusive: bool) -> Found {
+        let label = node.label.as_ref();
         let step = match &node.step {
             Some(step) => self.index(step)?,
             None => 1.0,

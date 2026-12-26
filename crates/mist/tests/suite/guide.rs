@@ -322,6 +322,7 @@ fn the_reference_names_everything_built_in() {
         ("Vec", include_str!("../../src/syntax/vec.mist")),
         ("Option", include_str!("../../src/syntax/option.mist")),
         ("Result", include_str!("../../src/syntax/result.mist")),
+        ("Range", include_str!("../../src/syntax/range.mist")),
     ];
     for (of, library) in library {
         let functions = library.match_indices("func ");

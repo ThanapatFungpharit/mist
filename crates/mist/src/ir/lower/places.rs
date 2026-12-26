@@ -21,6 +21,7 @@ pub struct Shared {
 }
 
 /// One leaf of a place.
+#[derive(Clone)]
 pub struct PlaceLeaf {
     /// The fields still to select.
     pub path: Path,
@@ -144,8 +145,13 @@ impl Lowerer<'_> {
 
     /// How many elements the `Vec` with these leaves has.
     pub(super) fn vec_len(&mut self, places: &[PlaceLeaf]) -> Operand {
-        let len = (places.iter()).find(|p| p.path.enter("len").is_some());
-        let len = len.expect("a Vec has a length");
+        self.number_of(places, "len")
+    }
+
+    /// The field `name`, a number, of the struct with these leaves.
+    pub(super) fn number_of(&mut self, places: &[PlaceLeaf], name: &str) -> Operand {
+        let len = (places.iter()).find(|p| p.path.enter(name).is_some());
+        let len = len.expect("a field of the library");
         let access = self.resolve(vec![PlaceLeaf {
             path: Path::default(),
             ty: len.ty,
@@ -297,6 +303,23 @@ impl Lowerer<'_> {
             }
         }
         items
+    }
+
+    /// The elements of a part of an array, each with what it has in every leaf (S42).
+    pub(super) fn slice(&mut self, target: &Expr, first: u64, count: u64) -> Vec<Vec<Arg>> {
+        let places = self.place(target);
+        let elements = (first..first + count).map(|n| {
+            let mut own = places.clone();
+            for p in &mut own {
+                let Location::Array(_, indices) = &mut p.at else {
+                    unreachable!("only arrays have parts");
+                };
+                indices.push(Operand::number(n));
+            }
+            let accesses = self.resolve(own);
+            accesses.iter().map(|a| self.read(a)).collect()
+        });
+        elements.collect()
     }
 
     pub(super) fn read(&mut self, access: &Access) -> Arg {

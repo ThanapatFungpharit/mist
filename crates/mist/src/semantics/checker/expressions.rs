@@ -15,7 +15,7 @@ use crate::source::Span;
 use crate::syntax::ast::{
     BinaryOp, Block, Expr, ExprKind, FieldInit, For, If, Label, UnaryOp, member_path,
 };
-use crate::syntax::parser::{MAX_EXPRESSION_DEPTH, VEC};
+use crate::syntax::parser::{MAX_EXPRESSION_DEPTH, RANGE, VEC};
 use crate::syntax::tokens::Str;
 use crate::syntax::walk::{Node, walk};
 
@@ -191,6 +191,11 @@ impl<'a> Checker<'a> {
             ExprKind::Call { .. } | ExprKind::Field { .. } | ExprKind::Index { .. } => {
                 self.postfix(expr)
             }
+            ExprKind::Slice {
+                target,
+                ends,
+                is_inclusive,
+            } => self.slice(expr, target, ends, *is_inclusive),
             ExprKind::Closure(c) => self.loose_closure(expr, c),
             ExprKind::Block(b) => {
                 self.hint = hint;
@@ -604,11 +609,6 @@ impl<'a> Checker<'a> {
         let mut spine = Vec::new();
         let mut first = expr;
         while let ExprKind::Binary { op, left, right } = &first.kind {
-            // `..` reports before its operands are checked.
-            if op.is_range() {
-                let message = format!("'{}' is only allowed in a 'for' header", op.text());
-                self.error("S6", message, first.span);
-            }
             spine.push((first, *op, &**left, &**right));
             first = left;
         }
@@ -619,6 +619,95 @@ impl<'a> Checker<'a> {
             self.record(node.id, t.clone());
         }
         t
+    }
+
+    /// A range that is a value (S41).
+    fn range_value(&mut self, span: Span, op: BinaryOp, sides: [(&Expr, Type); 2]) -> Type {
+        for (side, t) in &sides {
+            self.expect_with("S41", t, &Type::Number, side.span, || {
+                format!("a range needs numbers, found {}", a(t))
+            });
+        }
+        let message = if op == BinaryOp::RangeInclusive {
+            "a range that is a value leaves out its end: write 'a..b', with the first number after"
+        } else if !self.program.is_library_type(RANGE) {
+            "a range is a 'Range' of the library, and this program has its own type of that name"
+        } else {
+            return Type::Struct(RANGE.into());
+        };
+        self.error("S41", message, span);
+        Type::Error
+    }
+
+    /// `a[1..4]`, a copy of a part of an array (S42).
+    fn slice(
+        &mut self,
+        expr: &'a Expr,
+        target: &'a Expr,
+        ends: &'a [Option<Box<Expr>>; 2],
+        is_inclusive: bool,
+    ) -> Type {
+        let t = self.expr(target);
+        let mut is_known = true;
+        let mut at = [None, None];
+        for (end, at) in ends.iter().zip(&mut at) {
+            if let Some(end) = end {
+                *at = self.slice_end(end);
+                is_known &= at.is_some();
+            }
+        }
+        let (element, size) = match t.referent() {
+            Type::Array(element, size) => (element.clone(), *size),
+            t if t.is_lenient() => return Type::Error,
+            t => {
+                let message = format!("only an array has parts such as 'a[1..4]', found {}", a(t));
+                self.error("S42", message, target.span);
+                return Type::Error;
+            }
+        };
+        if !is_known {
+            return Type::Error;
+        }
+        let first = at[0].unwrap_or(0);
+        let end = at[1].map_or(size, |n| n.saturating_add(u64::from(is_inclusive)));
+        let message = if end > size {
+            format!("this goes up to {end}, but the array has {size} element(s)")
+        } else if first >= end {
+            format!("there is no element from {first} up to {end}, and no array is empty")
+        } else {
+            self.result.slices.insert(expr.id, first);
+            return Type::Array(element, end - first);
+        };
+        self.error("S42", message, expr.span);
+        Type::Error
+    }
+
+    fn slice_end(&mut self, end: &'a Expr) -> Option<u64> {
+        let t = self.value(end);
+        self.expect_with("S42", &t, &Type::Number, end.span, || {
+            format!(
+                "the ends of a part of an array are numbers, found {}",
+                a(&t)
+            )
+        });
+        let (message, span) = match self.known(end) {
+            Ok(Constant::Number(n)) if n.is_integer() && n.to_f64() >= 0.0 => {
+                return Some(u64::try_from(n.trunc()).unwrap_or(u64::MAX));
+            }
+            Ok(Constant::Number(_)) => (
+                "the ends of a part of an array are whole numbers of at least 0",
+                end.span,
+            ),
+            Err(Unknown::Varies(span)) => (
+                "the ends of a part of an array must be known when the program is compiled, as \
+                 its length is a part of its type: use numbers or constants",
+                span,
+            ),
+            Err(Unknown::Null(span)) => (NO_RESULT, span),
+            Ok(_) | Err(Unknown::Wrong | Unknown::Fails(..) | Unknown::Needs(_)) => return None,
+        };
+        self.error("S42", message, span);
+        None
     }
 
     /// Check a binary operator whose left operand is already checked.
@@ -635,7 +724,10 @@ impl<'a> Checker<'a> {
         self.hint = is_compared.then(|| left.clone());
         let right = self.value(right_expr);
         let (operands, needs, result) = match op {
-            Range | RangeInclusive => return Type::Error,
+            Range | RangeInclusive => {
+                let sides = [(left_expr, left), (right_expr, right)];
+                return self.range_value(expr.span, op, sides);
+            }
             Add | Sub | Mul | Div | Mod | Pow | BitOr | BitXor | BitAnd | Shl | Shr => {
                 (Type::Number, "numbers", Type::Number)
             }
@@ -754,11 +846,7 @@ impl<'a> Checker<'a> {
             }
             self.record(iterable.id, Type::Unit);
             if let Some(index) = &node.index {
-                self.error(
-                    "D13",
-                    "a range has no index: only a loop over an array takes two variables",
-                    index.span,
-                );
+                self.error("D13", NO_INDEX, index.span);
             }
             // For a short array, a loop over a part of it may be empty (S29).
             if !self.is_of_instance(first) && !self.is_of_instance(last) {
@@ -768,9 +856,16 @@ impl<'a> Checker<'a> {
             Type::Number
         } else {
             let t = self.expr(iterable);
-            iterated = self.borrowed_place(iterable);
+            let is_range = self.is_range(t.referent());
+            // The ends of a range are read once, before the loop.
+            if !is_range {
+                iterated = self.borrowed_place(iterable);
+            }
+            if let (Some(index), true) = (&node.index, is_range) {
+                self.error("D13", NO_INDEX, index.span);
+            }
             if let Some((step, _)) = step
-                && !t.is_lenient()
+                && !(t.is_lenient() || is_range)
             {
                 self.error("S23", "'step' needs a range, such as 'a..b'", step.span);
             }
@@ -870,6 +965,11 @@ impl<'a> Checker<'a> {
         );
     }
 
+    /// Whether `t` is the library's `Range` (S41).
+    fn is_range(&self, t: &Type) -> bool {
+        matches!(t, Type::Struct(name) if **name == *RANGE) && self.program.is_library_type(RANGE)
+    }
+
     /// The type of the variable that goes over an array: a copy of each
     /// element, or a reference to one that can't be copied (S17).
     fn iterated_element(&mut self, iterable: &Expr, t: &Type) -> Type {
@@ -878,6 +978,7 @@ impl<'a> Checker<'a> {
         }
         let element = match t {
             Type::Array(element, _) => Some(&**element),
+            t if self.is_range(t) => return Type::Number,
             _ => self.result.vec_parts(t).map(|(element, _)| element),
         };
         let Some(element) = element.cloned() else {
@@ -954,6 +1055,8 @@ impl<'a> Checker<'a> {
 fn is_tuple(name: &str) -> bool {
     name.starts_with('(')
 }
+
+const NO_INDEX: &str = "a range has no index: only a loop over an array takes two variables";
 
 pub(super) const ONLY_CALLED: &str = "a function; functions can only be called";
 

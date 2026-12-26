@@ -478,7 +478,8 @@ add_expr   = mul_expr { ( "+" | "-" ) mul_expr } ;              (* 10, left *)
 mul_expr   = unary { ( "*" | "/" | "%" ) unary } ;              (* 11, left *)
 unary      = ( "-" | "~" | "!" | "*" | "&" [ "mut" ] ) unary | power ; (* 12, prefix *)
 power      = postfix [ "**" unary ] ;                           (* 13, right *)
-postfix    = primary { call_args | "." ( IDENT | INDEX ) | "[" expr "]" } ; (* 14, left *)
+postfix    = primary { call_args | "." ( IDENT | INDEX ) | "[" index "]" } ; (* 14, left *)
+index      = expr | [ expr ] ".." [ expr ] | [ expr ] "..=" expr ;   (* D43 *)
 call_args  = "(" [ arg { "," arg } [ "," ] ] ")" ;
 arg        = [ IDENT ":" ] expr ;   (* those with a name last: D40 *)
 
@@ -574,7 +575,8 @@ label       = IDENT ":" ;      (* before a loop that starts a statement, §5, or
 
 - Loops have type `()`, but for `loop` (D39).
 - `repeat … until c` always runs the body at least once. After each run it evaluates `c` and stops when `c` is true. Like a `while` condition, `c` is outside the body's scope, so bindings declared in the body are not visible in it. As a statement it needs `;` (§2).
-- **Decision D13: what `for` iterates.** `for i in a..b` counts from `a` up to but not including `b`, and `a..=b` includes it. `step` after a range says how far to go each time (SEMANTICS.md S23): `for i in 9..=0 step -1`. It is a word of its own only there, and a name anywhere else. `for x in arr` iterates over the elements of an `Array<T, N>`, and `for i, x in arr` counts them too, from 0. As expressions, `..` and `..=` are accepted only directly in a `for` header in v1. Elsewhere they are a type error, not a syntax error. Patterns have ranges of their own (D14).
+- **Decision D13: what `for` iterates.** `for i in a..b` counts from `a` up to but not including `b`, and `a..=b` includes it. `step` after a range says how far to go each time (SEMANTICS.md S23): `for i in 9..=0 step -1`. It is a word of its own only there, and a name anywhere else. `for x in arr` iterates over the elements of an `Array<T, N>`, and `for i, x in arr` counts them too, from 0. Elsewhere, a range is a value (D43). Patterns have ranges of their own (D14).
+- **Decision D43: ranges and parts of arrays.** `let r = 0..n;` keeps a range, which `for i in r` goes over (SEMANTICS.md S41). Between the brackets of an index, a range takes a part of an array (S42): `a[1..4]`, `a[1..=3]`, `a[..n]` up to `n`, and `a[n..]` from `n` on. It is no place, so nothing can be assigned to it.
 - **Decision D22: labels.** A loop that starts a statement may have a name before it, and `break` and `continue` may say which loop they are about. Without a name, it is the innermost one.
 - **Decision D39: `loop`.** `loop { … }` runs its body until a `break`, and `break value;` makes the value that of the loop. A name right after `break` is a label if a loop around has it, and in a `loop` a value otherwise; `break outer value;` has both. To give a variable that is called as a label is, write `break (x);`. `loop` isn't a keyword: it means a loop only before a `{`, and in the header of an `if`, a loop or a `match`, not even there. So it stays a name for anything else.
 
@@ -787,7 +789,7 @@ for i in 0..4 {
 | D10 | Compound assignment      | `+=` `-=` `*=` `/=` `%=` `**=` `<<=` `>>=` `&=` `^=` `\|=` provided; no `++` or `--` |
 | D11 | `break` / `continue`     | Provided; only a `break` out of a `loop` has a value |
 | D12 | Enum variants            | `State::Idle` |
-| D13 | `for` iteration          | `a..b` and `a..=b` ranges (as expressions, only in `for`), with a `step`, and arrays, with an index |
+| D13 | `for` iteration          | `a..b` and `a..=b` ranges, with a `step`, and arrays, with an index |
 | D14 | `match` patterns         | Literals, `_`, enum variants, content constants, names of constants, ranges; `\|` between alternatives, `if` for a condition |
 | D15 | Array literals           | `[a, b, c]` and `[e; N]`, as in Rust |
 | D16 | Nesting depth            | At most 128 levels of expressions, blocks and types (§6.8) |
@@ -817,6 +819,7 @@ for i in 0..4 {
 | D40 | Named arguments          | `aim(x, fire: true)`: `name: value`, after those without a name |
 | D41 | Functions in functions   | `func` in the body of another, seen in the block that declares it, and seeing nothing of the variables around |
 | D42 | Names for types          | `type Row<T> = Array<T, 8>;` is the same type by another name |
+| D43 | Ranges and parts         | `a..b` is a value outside of `for`, and `a[1..4]` a copy of a part of an array, where either end may be left out |
 
 Also settled:
 

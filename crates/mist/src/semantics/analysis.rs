@@ -204,6 +204,8 @@ pub struct Analysis {
     pub constants: IndexMap<BindingId, Constant>,
     /// The variant that an expression makes, with the values it holds (S33).
     pub made: FxHashMap<NodeId, Str>,
+    /// The first element of each part of an array (S42).
+    pub slices: FxHashMap<NodeId, u64>,
     /// The step of each `for` loop that has one (SEMANTICS.md S23).
     pub steps: FxHashMap<NodeId, Number>,
     /// The loop that each `break` or `continue` with a label leaves or goes

@@ -91,6 +91,7 @@ func cost(kind: number) -> number { COSTS[kind] }
 | `(A, B)`        | A tuple: one value per part (S28)                                      |
 | `Vec<T, CAP>`   | Up to `CAP` elements of `T` (S31)                                      |
 | `Option<T>`, `Result<T, E>` | A `T` or none, a `T` or an `E` (S35)                       |
+| `Range`                 | The numbers from one up to another (S41)                       |
 | `func(A) -> B`  | A function. Allowed only as a parameter type (S32)                     |
 
 **Decision S3: Mindustry types.** Kinds of things and the things themselves have types of their own. `UnitType` is a kind of unit, such as `@poly`. `Unit` is a particular unit at run time, such as the unit a `ubind` block binds or a result of `radar`. A block type such as `@router` is a `Block`, while a placed block is a `Building`.
@@ -168,7 +169,6 @@ The conditions of `if`, `while` and `until` must be `bool`.
 **Decision S6: context rules.**
 - `break` and `continue` only inside a loop body, and not across a function boundary. With a label (GRAMMAR.md D22), it must be that of a loop around it. Loops inside each other can't share a label.
 - `return` only inside a function. At the top level it is an error.
-- `..` and `..=` only as the iterable of a `for` header: `for i in a..b`.
 - A call's callee must be a function's name (DOCS §2.1), or a method's after what it is called on (S26). Calling anything else is an error.
 - `&e` and `&mut e` only as direct call arguments (§7.1).
 
@@ -264,6 +264,19 @@ The rule applies when the iterable is a place: a variable, a field, an index or 
 - `return;` without a value is allowed only when the return type is `()`.
 
 **Decision S27: defaults.** A parameter may have a default, `func aim(x: number, y: number, fire: bool = true)`, which a call that leaves it out passes: `aim(1, 2)`. It is a constant of the parameter's type (S21) or `null` (S19), so it doesn't matter where or when it is evaluated. It can't use other parameters. A reference parameter can't have one. The parameters after one with a default need one too. A call leaves out the last ones, or any of them if it names what comes after (S40). A default costs what writing the value does.
+
+**Decision S41: ranges as values.** `a..b` outside of a `for` header is a `Range`, a struct of the library with the numbers `start` and `end`:
+
+```mist
+let open = 8..17;
+let hour = 9;
+if open.contains(hour) { print("open until ", open.end); }
+for h in open { print(" ", h); }
+```
+
+`contains(x)` is whether `x` is at least `start` and below `end`, and `is_empty()` whether nothing is. A loop over a range reads its ends once, before it starts, and takes a `step` (S23). Written in the header, `for i in a..b`, it needs no `Range`, and runs as fast either way. `a..=b` is no value, as a `Range` never includes its end. A program can declare a `Range` of its own, and then has no ranges as values.
+
+**Decision S42: parts of arrays.** `a[1..4]` is a new array with copies of the elements 1, 2 and 3 of `a`. Its type is `Array<T, 3>`, so both ends must be known when the program is compiled: numbers, constants or the numbers of a generic function. They are whole and within the array, and there is at least one element between them. `a` isn't moved, even if its elements move (S12): each is copied as `copy` does. A `Vec` has no parts, as how many elements it has isn't known.
 
 **Decision S40: named arguments.** `aim(1, 2, fire: true)` gives the parameter `fire` its value by name (GRAMMAR.md D40). The arguments without a name go to the first parameters, in order. Each parameter gets one value at most, and those without a default need one. The arguments are evaluated in the order they are written in, so a name never changes when something runs, only where it goes, and it costs nothing. The functions and methods that the program declares have names to use. Built-in functions, variants and functions given as arguments (S32) don't: theirs are given in order. So the name of a parameter is part of what a function promises its callers.
 
@@ -595,7 +608,7 @@ print(a[2], b[0]);
 | S3  | Mindustry types             | `Item`, `Liquid`, `UnitType`, `Block`, `Team` for constants; `Unit`, `Building` for run-time references |
 | S4  | Constants table             | A data file: items, liquids, units, blocks, teams, built-in variables. An unknown `@name` is an error |
 | S5  | Equality                    | Same type only; every type but `()`, references and `Vec`. Structs, tuples, arrays and enums with values part by part |
-| S6  | Context rules               | `break`/`continue` in loops; `return` in functions only; `..` only in `for` headers; calls only on names of functions and methods |
+| S6  | Context rules               | `break`/`continue` in loops; `return` in functions only; calls only on names of functions and methods |
 | S7  | Access through references   | `p.x` and `p[i]` look through reference parameters automatically |
 | S8  | Arrays                      | Initialized whole by `[a, b, c]` or `[e; N]` (copy-type `e`); no implicit zero-fill |
 | S9  | Mutability                  | `let mut`; parameters immutable; writing through needs `&mut` |
@@ -630,3 +643,5 @@ print(a[2], b[0]);
 | S38 | Several places              | The value first, all of it, and then each place from left to right |
 | S39 | Values of loops             | A `loop` has the type of what its `break`s give, and `!` without one; no other loop has a value |
 | S40 | Named arguments             | For the parameters of the program's functions, each once, evaluated as they are written |
+| S41 | Ranges as values            | `a..b` is a `Range` of the library, with `start`, `end`, `contains` and `is_empty`; `for` goes over one |
+| S42 | Parts of arrays             | `a[1..4]` copies elements into a shorter array; both ends are constants, and in range |

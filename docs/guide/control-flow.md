@@ -104,7 +104,17 @@ duo hail lancer 0=duo 1=hail 2=lancer
 
 While a loop goes over an array, the array can't be changed. To change elements, loop over the indices: `for i in 0..a.len { a[i] += 1; }`.
 
-A range is part of `for` and `match` only. It isn't a value that a variable can hold.
+A range can also be kept in a variable. Its type is `Range`, and it knows its `start` and `end`, and what it `contains`:
+
+```mist
+let shift = 2..5;
+for hour in shift { print(hour, " "); }
+if not shift.contains(5) { print("done by 5"); }
+```
+
+```output
+2 3 4 done by 5
+```
 
 ## `break`, `continue` and labels
 

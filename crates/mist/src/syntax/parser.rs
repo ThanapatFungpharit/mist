@@ -241,7 +241,8 @@ fn read_files(sources: &mut Sources, aliases: &Arc<Aliases>) -> Parsed<Program> 
         let is_named = |t: &Token| t.kind == K::Ident && &*t.text == name;
         // A program may have an `Option` of its own (S35), but no `Vec` (S31).
         let is_own = name != VEC && program.files[0].types.contains(name);
-        if is_own || !program.tokens.iter().any(is_named) {
+        let is_used = name == RANGE && program.has_ranges;
+        if is_own || !(is_used || program.tokens.iter().any(is_named)) {
             continue;
         }
         let file = u32::try_from(sources.files().len()).expect("few files");
@@ -260,12 +261,15 @@ pub const VEC: &str = "Vec";
 /// The enums of the library (SEMANTICS.md S35).
 pub const OPTION: &str = "Option";
 pub const RESULT: &str = "Result";
+/// The struct of the library that a range is (SEMANTICS.md S41).
+pub const RANGE: &str = "Range";
 
 /// The types of the library, each with its file: a program that names one gets it.
-const LIBRARY: [(&str, &str, &str); 3] = [
+const LIBRARY: [(&str, &str, &str); 4] = [
     (VEC, "<library>/vec.mist", include_str!("vec.mist")),
     (OPTION, "<library>/option.mist", include_str!("option.mist")),
     (RESULT, "<library>/result.mist", include_str!("result.mist")),
+    (RANGE, "<library>/range.mist", include_str!("range.mist")),
 ];
 
 fn imports(program: &Program) -> Vec<(Str, Span)> {
@@ -563,6 +567,7 @@ impl Program {
         self.foreign.extend(module.foreign);
         self.unmarked.extend(module.unmarked);
         self.aliased.extend(module.aliased);
+        self.has_ranges |= module.has_ranges;
         self.warnings.extend(module.warnings);
         self.tokens.extend(module.tokens);
         self.nodes = module.nodes;
@@ -642,6 +647,8 @@ struct Parser {
     unmarked: Vec<Unmarked>,
     /// Where aliases are used, and which.
     aliased: Vec<(Span, Str)>,
+    /// How many ranges are values, and not what a loop goes over.
+    ranges: usize,
     /// The function whose body the current token is in.
     within: Option<Str>,
     /// The functions declared in it, and in others before: they are items as well (D41).
@@ -655,6 +662,13 @@ struct Parser {
 /// An operator waiting for its right operand: its level, the operator, or
 /// `None` for `not`, and where it is.
 type Pending = (u8, Option<BinaryOp>, Span);
+
+/// What an array is indexed with: a number, or the ends of a part of it.
+enum Index {
+    Element(Box<Expr>),
+    /// Whether the last is included, too.
+    Part([Option<Box<Expr>>; 2], bool),
+}
 
 /// A statement, or the final expression of a block.
 enum Statement {
@@ -679,6 +693,7 @@ impl Parser {
             foreign: Vec::new(),
             unmarked: Vec::new(),
             aliased: Vec::new(),
+            ranges: 0,
             within: None,
             inner: Vec::new(),
             is_instance: false,
@@ -935,6 +950,7 @@ impl Parser {
             foreign: std::mem::take(&mut self.foreign),
             unmarked: std::mem::take(&mut self.unmarked),
             aliased: std::mem::take(&mut self.aliased),
+            has_ranges: self.ranges > 0,
             warnings: Vec::new(),
             problems: Vec::new(),
             tokens: Vec::new(),
@@ -2293,6 +2309,7 @@ impl Parser {
     }
 
     fn binary_node(&mut self, op: BinaryOp, left: Expr, right: Expr) -> Expr {
+        self.ranges += usize::from(op.is_range());
         let span = left.span.to(right.span);
         let (left, right) = (Box::new(left), Box::new(right));
         self.node(span, ExprKind::Binary { op, left, right })
@@ -2318,7 +2335,9 @@ impl Parser {
             self.reject_type_args(&operand)?;
             operands.push(operand);
             self.reject_doubled()?;
-            let found = binary_op(self.tok().kind);
+            // `a[2..]` has no end.
+            let is_open = matches!(self.tok().kind, K::DotDot) && self.next_is(K::RBracket);
+            let found = binary_op(self.tok().kind).filter(|_| !is_open);
             let level = found.map_or(0, |(level, _)| level);
             while pending.last().is_some_and(|p| p.0 > level) {
                 self.apply(&mut operands, &mut pending);
@@ -2435,6 +2454,7 @@ impl Parser {
     /// Level 14, left.
     fn postfix(&mut self) -> Parsed<Expr> {
         let mut expr = self.primary()?;
+        let mut slices = 0;
         loop {
             let start = expr.span;
             let first = |expr| Box::new(expr);
@@ -2468,17 +2488,66 @@ impl Parser {
                 ExprKind::Field { target, name }
             } else if self.eat(K::LBracket) {
                 let index = self.bracketed(|p| {
-                    let index = p.boxed_expr()?;
+                    let index = p.index()?;
                     p.expect(K::RBracket, "to close the index")?;
                     Ok(index)
                 })?;
                 let target = first(expr);
-                ExprKind::Index { target, index }
+                match index {
+                    Index::Element(index) => ExprKind::Index { target, index },
+                    Index::Part(ends, is_inclusive) => {
+                        // Those of one chain nest, as nothing walks them in a loop.
+                        slices += 1;
+                        if self.depth + slices > MAX_EXPRESSION_DEPTH {
+                            let message = "too many parts of parts of an array in one expression";
+                            return Err(self.error(message).about("D16"));
+                        }
+                        ExprKind::Slice {
+                            target,
+                            ends,
+                            is_inclusive,
+                        }
+                    }
+                }
             } else {
                 return Ok(expr);
             };
             let span = self.span(start);
             expr = self.node(span, kind);
+        }
+    }
+
+    /// What stands between `[` and `]` after an array (D43).
+    fn index(&mut self) -> Parsed<Index> {
+        let start = if matches!(self.tok().kind, K::DotDot | K::DotDotEq) {
+            None
+        } else {
+            Some(self.boxed_expr()?)
+        };
+        if let Some(range) = &start
+            && matches!(&range.kind, ExprKind::Binary { op, .. } if op.is_range())
+        {
+            self.ranges -= 1;
+            let mut range = start.expect("a range");
+            let ExprKind::Binary { op, left, right } =
+                std::mem::replace(&mut range.kind, ExprKind::Unit)
+            else {
+                unreachable!("a range");
+            };
+            let is_inclusive = op == BinaryOp::RangeInclusive;
+            return Ok(Index::Part([Some(left), Some(right)], is_inclusive));
+        }
+        match start {
+            Some(index) if !self.at(K::DotDot) => Ok(Index::Element(index)),
+            start => {
+                let is_inclusive = self.advance().kind == K::DotDotEq;
+                let end = if self.at(K::RBracket) && !is_inclusive {
+                    None
+                } else {
+                    Some(self.boxed_expr()?)
+                };
+                Ok(Index::Part([start, end], is_inclusive))
+            }
         }
     }
 
@@ -2993,6 +3062,9 @@ impl Parser {
         }
         self.expect(K::In, "after the loop variable")?;
         let iterable = self.header()?;
+        if matches!(iterable.kind, ExprKind::Binary { op, .. } if op.is_range()) {
+            self.ranges -= 1;
+        }
         // `step` is a word of its own only here.
         let mut step = None;
         if self.at(K::Ident) && &*self.tok().text == "step" {

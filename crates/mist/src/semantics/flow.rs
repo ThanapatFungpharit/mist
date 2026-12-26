@@ -419,6 +419,12 @@ impl Flow<'_> {
             ExprKind::Field { .. } | ExprKind::Index { .. } | ExprKind::Call { .. } => {
                 self.postfix(expr, consume);
             }
+            ExprKind::Slice { target, ends, .. } => {
+                self.expr(target, false);
+                for end in ends.iter().flatten() {
+                    self.expr(end, false);
+                }
+            }
             ExprKind::Closure(c) => self.closure(expr, c),
             ExprKind::Block(b) => self.block(b, consume),
             ExprKind::If(i) => {

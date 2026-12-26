@@ -330,7 +330,6 @@ const ERRORS: &[(&str, &str)] = &[
     ("for i in 0..1 { } break;", "'break' outside of a loop"),
     ("while true { func_call(); } ", "unknown function"),
     ("return;", "'return' outside of a function"),
-    ("let r = 0..3;", "'..' is only allowed in a 'for' header"),
     ("let x = 1; x(2);", "'x' is a variable"),
     (
         "struct P { f: number } let p = P { f: 1 }; p.f();",
@@ -495,7 +494,6 @@ const ERRORS: &[(&str, &str)] = &[
         "const N = 3; for i in 0..=N step -1 { }",
         "it counts down from 0 to 3",
     ),
-    ("let r = 0..=3;", "'..=' is only allowed in a 'for' header"),
     // Labels (GRAMMAR.md D22).
     (
         "a: while true { break b; }",

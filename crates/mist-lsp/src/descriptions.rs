@@ -65,6 +65,10 @@ pub const TYPES: Table = &[
         "A value of type `T`, or none: `Option::Some(x)` or `Option::None`.",
     ),
     (
+        "Range",
+        "The numbers from `start` up to `end`, which isn't one of them: `0..10`.",
+    ),
+    (
         "Result",
         "A value of type `T`, or what went wrong, of type `E`: `Result::Ok(x)` or \
          `Result::Err(e)`.",
