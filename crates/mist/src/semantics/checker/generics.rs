@@ -786,18 +786,21 @@ impl<'a> Checker<'a> {
         let hint = self.hint.take();
         let generics = self.parameters(f);
         let params = &f.params[usize::from(receiver.is_some())..];
-        let optional = params.iter().filter(|p| p.default.is_some()).count();
-        self.check_counts(&f.name, params.len(), optional, args.len(), expr.span);
+        let names: Vec<(&Str, bool)> = (params.iter())
+            .map(|p| (&p.name, p.default.is_some()))
+            .collect();
+        let (at, is_whole) = self.placed(expr, &f.name, &names, args);
         let mut borrows = Vec::new();
         let mut types = Vec::new();
         // The functions given last: what they take follows from the rest, and what they
         // give may too.
         let is_function = |i: usize| {
-            (params.get(i)).is_some_and(|p| matches!(p.ty.kind, TypeKind::Function { .. }))
+            (params.get(at[i])).is_some_and(|p| matches!(p.ty.kind, TypeKind::Function { .. }))
         };
         types.resize(args.len(), Type::Error);
         for (i, arg) in args.iter().enumerate().filter(|(i, _)| !is_function(*i)) {
-            let declared = params.get(i).map(|p| &p.ty);
+            let arg = arg.given();
+            let declared = params.get(at[i]).map(|p| &p.ty);
             let expected =
                 declared.and_then(|t| self.settled(&f.name, t, &generics, &found, expr.span));
             types[i] = self.argument_type(arg, expected, &mut borrows);
@@ -809,11 +812,12 @@ impl<'a> Checker<'a> {
             self.unify(returns, hint, &generics, &mut found);
         }
         for (i, arg) in args.iter().enumerate().filter(|(i, _)| is_function(*i)) {
-            let declared = (&f.name, &params[i].ty);
-            types[i] = self.function_argument(arg, declared, &generics, &found, &mut borrows);
-            self.unify(&params[i].ty, &types[i], &generics, &mut found);
+            let declared = (&f.name, &params[at[i]].ty);
+            types[i] =
+                self.function_argument(arg.given(), declared, &generics, &found, &mut borrows);
+            self.unify(&params[at[i]].ty, &types[i], &generics, &mut found);
         }
-        if args.len() < params.len() - optional {
+        if !is_whole {
             types.push(Type::Error); // already reported
         }
         let Some(settled) = self.settle(&f.name, &generics, &found, &types, expr.span) else {
@@ -823,8 +827,10 @@ impl<'a> Checker<'a> {
             return Type::Error;
         };
         let expected = &sig.params[usize::from(receiver.is_some())..];
-        for ((arg, t), (_, expected)) in args.iter().zip(&types).zip(expected) {
-            self.check_argument(arg, t, expected);
+        for ((arg, t), &n) in args.iter().zip(&types).zip(&at) {
+            if let Some((_, expected)) = expected.get(n) {
+                self.check_argument(arg.given(), t, expected);
+            }
         }
         if let Some(receiver) = receiver {
             self.receiver(receiver, &f.name, &sig.params[0].1, &mut borrows);

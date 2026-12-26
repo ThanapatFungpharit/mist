@@ -719,3 +719,87 @@ Style { bold: true, ..plain };
         (field_identifier)
         (boolean))
       (identifier))))
+
+================================================================================
+Loops with values, and several places
+================================================================================
+
+let n = outer: loop { break outer 3; break x + 1; break; };
+if loop { loop { break outer; } }
+(a, _, (b.x, c)) = f();
+(loop + 1).max(2);
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_statement
+    (identifier)
+    (loop_expression
+      (label
+        (identifier))
+      (block
+        (break_statement
+          (label
+            (identifier))
+          (number))
+        (break_statement
+          (binary_expression
+            (identifier)
+            (number)))
+        (break_statement))))
+  (expression_statement
+    (if_expression
+      (identifier)
+      (block
+        (expression_statement
+          (loop_expression
+            (block
+              (break_statement
+                (label
+                  (identifier)))))))))
+  (assignment_statement
+    (tuple_expression
+      (identifier)
+      (wildcard)
+      (tuple_expression
+        (field_expression
+          (identifier)
+          (field_identifier))
+        (identifier)))
+    (call_expression
+      (identifier)
+      (arguments)))
+  (expression_statement
+    (call_expression
+      (field_expression
+        (parenthesized_expression
+          (binary_expression
+            (identifier)
+            (number)))
+        (field_identifier))
+      (arguments
+        (number)))))
+
+================================================================================
+Named arguments
+================================================================================
+
+aim(1, fire: true, x: loop { break 2; });
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (call_expression
+      (identifier)
+      (arguments
+        (number)
+        (named_argument
+          (identifier)
+          (boolean))
+        (named_argument
+          (identifier)
+          (loop_expression
+            (block
+              (break_statement
+                (number)))))))))

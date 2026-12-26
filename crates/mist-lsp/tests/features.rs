@@ -1021,9 +1021,22 @@ fn every_built_in_has_a_description() {
 }
 
 #[test]
+fn a_named_argument_is_its_parameter() {
+    let source =
+        "func aim(x: number, fire: bool = false) { print(x, fire); }\naim(1, fire: true);\n";
+    let document = Document::new(source);
+    let used = source.rfind("fire").unwrap();
+    let found = document.references(used, true);
+    let starts: Vec<usize> = found.iter().map(|(start, _)| *start).collect();
+    let all: Vec<usize> = source.match_indices("fire").map(|(at, _)| at).collect();
+    assert_eq!(starts, all);
+}
+
+#[test]
 fn a_snippet_is_a_construct() {
     for (keyword, snippet) in SNIPPETS {
-        assert!(KEYWORDS.iter().any(|k| k.text() == *keyword), "{keyword}");
+        let is_keyword = KEYWORDS.iter().any(|k| k.text() == *keyword);
+        assert!(is_keyword || *keyword == "loop", "{keyword}");
         // `${1:name}` is `name`, and `$0` nothing.
         let mut text = String::new();
         let mut rest = *snippet;

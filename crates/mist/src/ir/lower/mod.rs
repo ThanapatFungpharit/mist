@@ -25,7 +25,7 @@ use self::ssa::{Builder, VarId};
 use super::nodes::*;
 use crate::intern::Name;
 use crate::semantics::{Analysis, BindingId, Resolved, Type};
-use crate::syntax::ast::{self, Expr, ExprKind, NodeId, Param, StmtKind};
+use crate::syntax::ast::{self, Expr, ExprKind, NodeId, Param, StmtKind, Target};
 use crate::syntax::walk::{Node, walk};
 
 /// Lowers a program without errors. With `is_unsafe`, all of it counts as
@@ -157,6 +157,8 @@ struct Loop {
     node: NodeId,
     continue_to: BlockId,
     break_to: BlockId,
+    /// Where the values that a `break` gives go.
+    results: Vec<Arg>,
 }
 
 struct Lowerer<'a> {
@@ -291,14 +293,20 @@ impl<'a> Lowerer<'a> {
             let Node::Stmt(stmt) = node else {
                 return false;
             };
-            let StmtKind::Assign { target, .. } = &stmt.kind else {
-                return false;
+            let targets = match &stmt.kind {
+                StmtKind::Assign { target, .. } => vec![target],
+                StmtKind::AssignParts { targets, .. } => {
+                    targets.iter().flat_map(Target::places).collect()
+                }
+                _ => return false,
             };
-            let binding = self.analysis.named_binding(target.id);
-            let slots = binding.and_then(|b| self.slots.get(&b));
-            slots.is_some_and(|slots| {
-                let holds = |s: &Slot| matches!(s, Slot::Array(b) if *b == a);
-                slots.iter().any(holds)
+            targets.into_iter().any(|target| {
+                let binding = self.analysis.named_binding(target.id);
+                let slots = binding.and_then(|b| self.slots.get(&b));
+                slots.is_some_and(|slots| {
+                    let holds = |s: &Slot| matches!(s, Slot::Array(b) if *b == a);
+                    slots.iter().any(holds)
+                })
             })
         })
     }

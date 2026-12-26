@@ -1210,6 +1210,7 @@ pub const SNIPPETS: Table = &[
     ("for", "for ${1:i} in ${2:0..10} {\n    $0\n}"),
     ("func", "func ${1:name}($2) {\n    $0\n}"),
     ("if", "if ${1:condition} {\n    $0\n}"),
+    ("loop", "loop {\n    $0\n}"),
     ("match", "match ${1:value} {\n    $0\n}"),
     ("repeat", "repeat {\n    $0\n} until ${1:condition};"),
     ("struct", "struct ${1:Name} {\n    $0\n}"),

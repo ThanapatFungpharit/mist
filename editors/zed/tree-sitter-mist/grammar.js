@@ -24,6 +24,10 @@ module.exports = grammar({
     // `match state {` opens the arms and `if ready {` the block, `Position {` a
     // literal (§6.4): what follows the brace tells.
     [$._expression, $.struct_literal],
+    [$.label, $._expression],
+    [$.label, $.struct_literal],
+    [$.label, $.named_argument],
+    [$._expression, $.loop_expression],
   ],
 
   rules: {
@@ -198,7 +202,9 @@ module.exports = grammar({
     // A label goes before a loop only (D22).
     labeled_statement: $ => seq(
       $.label, ':',
-      choice($.while_expression, $.for_expression, seq($.repeat_expression, ';')),
+      choice(
+        $.while_expression, $.for_expression, seq($.repeat_expression, ';'),
+      ),
     ),
     label: $ => $.identifier,
 
@@ -211,7 +217,10 @@ module.exports = grammar({
       ';',
     ),
     return_statement: $ => seq('return', optional($._expression), ';'),
-    break_statement: $ => seq('break', optional($.label), ';'),
+    // `break outer;` may be a label or a value: which one is up to the loops around (D39).
+    break_statement: $ => seq('break', optional(choice(
+      prec.dynamic(1, $.label), $._expression, seq($.label, $._expression),
+    )), ';'),
     continue_statement: $ => seq('continue', optional($.label), ';'),
 
     // A block-like expression that starts a statement ends it (§2).
@@ -233,11 +242,14 @@ module.exports = grammar({
       $.match_expression,
       $.while_expression,
       $.for_expression,
+      $.loop_expression,
       $.ubind_expression,
     ),
 
     _expression: $ => choice(
       $.identifier,
+      // `loop` is a name unless a block follows (D39).
+      alias('loop', $.identifier),
       $.scoped_identifier,
       $.generic_path,
       $.constant,
@@ -298,7 +310,10 @@ module.exports = grammar({
     call_expression: $ => prec(PREC.postfix, seq(
       field('function', $._expression), field('arguments', $.arguments),
     )),
-    arguments: $ => seq('(', commaSep($._expression), ')'),
+    arguments: $ => seq('(', commaSep(choice($._expression, $.named_argument)), ')'),
+    named_argument: $ => prec.dynamic(1, seq(
+      field('name', $.identifier), ':', field('value', $._expression),
+    )),
     field_expression: $ => prec(PREC.postfix, seq(
       field('value', $._expression), '.',
       field('field', choice(alias($.identifier, $.field_identifier), $.tuple_index)),
@@ -310,7 +325,9 @@ module.exports = grammar({
     )),
 
     parenthesized_expression: $ => seq('(', $._expression, ')'),
-    tuple_expression: $ => seq('(', $._expression, ',', commaSep1($._expression), ')'),
+    // `_` is a part only of the places of an assignment (D38).
+    tuple_expression: $ => seq('(', $._part, ',', commaSep1($._part), ')'),
+    _part: $ => choice($._expression, $.wildcard),
     array_literal: $ => seq('[', choice(
       commaSep1($._expression),
       seq(field('value', $._expression), ';', field('length', $._expression)),
@@ -357,6 +374,9 @@ module.exports = grammar({
       field('name', $.identifier), 'in', field('iterable', $._expression),
       optional(seq('step', field('step', $._expression))),
       field('body', $.block),
+    ),
+    loop_expression: $ => seq(
+      optional(seq($.label, ':')), 'loop', field('body', $.block),
     ),
     ubind_expression: $ => prec.right(seq(
       'ubind', field('unit', $._expression), 'as', field('name', $.identifier),

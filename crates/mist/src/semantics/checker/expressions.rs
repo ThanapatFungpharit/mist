@@ -5,7 +5,7 @@ use std::sync::Arc;
 use indexmap::IndexSet;
 
 use super::constants::NO_RESULT;
-use super::{Checker, a, quote_all, settled_by};
+use super::{Around, Checker, Gives, a, quote_all, settled_by};
 use crate::numbers::short_text;
 use crate::semantics::analysis::{Binding, BindingId, BindingKind, Resolved, StructInfo};
 use crate::semantics::catalog::{CONSTANTS, is_world_constant, property, renamed};
@@ -92,6 +92,15 @@ impl<'a> Checker<'a> {
     fn expr_type(&mut self, expr: &'a Expr, hint: Option<Type>) -> Type {
         match &expr.kind {
             ExprKind::Number(_) => Type::Number,
+            ExprKind::Named { name, value } => {
+                let message = format!(
+                    "'{name}:' names a parameter, which only a function that the program declares \
+                     has: give the values in order"
+                );
+                self.error("S40", message, expr.span);
+                self.check_all(std::slice::from_ref(value));
+                Type::Error
+            }
             ExprKind::Str(_) => Type::Str,
             ExprKind::Bool(_) => Type::Bool,
             ExprKind::Null => Type::Null,
@@ -180,15 +189,25 @@ impl<'a> Checker<'a> {
                 body,
             } => {
                 self.condition(condition);
-                self.loop_body(expr, label.as_ref(), body);
+                self.loop_body(expr, label.as_ref(), None, body);
                 Type::Unit
+            }
+            ExprKind::Loop { label, body } => {
+                let gives = Some((hint, Vec::new()));
+                let given = self.loop_body(expr, label.as_ref(), gives, body);
+                // Without a `break` it never ends.
+                match &given[..] {
+                    [] => Type::Never,
+                    [(t, _)] => t.clone(),
+                    given => self.join(given, "the values of a 'loop'"),
+                }
             }
             ExprKind::Repeat {
                 label,
                 body,
                 condition,
             } => {
-                self.loop_body(expr, label.as_ref(), body);
+                self.loop_body(expr, label.as_ref(), None, body);
                 self.condition(condition);
                 Type::Unit
             }
@@ -259,10 +278,17 @@ impl<'a> Checker<'a> {
         });
     }
 
-    fn loop_body(&mut self, node: &Expr, label: Option<&Label>, body: &'a Block) {
+    /// Checks the body of a loop. What each `break` gives, if it `gives` a value (S39).
+    fn loop_body(
+        &mut self,
+        node: &Expr,
+        label: Option<&Label>,
+        gives: Option<Gives>,
+        body: &'a Block,
+    ) -> Vec<(Type, Span)> {
         let name = label.map(|l| l.name.clone());
         if let Some(Label { name, span }) = label
-            && self.ctx.loops.iter().any(|(l, _)| l.as_ref() == Some(name))
+            && (self.ctx.loops.iter()).any(|l| l.label.as_ref() == Some(name))
         {
             self.error(
                 "D22",
@@ -270,9 +296,13 @@ impl<'a> Checker<'a> {
                 *span,
             );
         }
-        self.ctx.loops.push((name, node.id));
+        self.ctx.loops.push(Around {
+            label: name,
+            node: node.id,
+            gives,
+        });
         let t = self.block(body, false);
-        self.ctx.loops.pop();
+        let left = self.ctx.loops.pop();
         self.expect_with(
             "SEMANTICS.md §3.3",
             &t,
@@ -280,6 +310,8 @@ impl<'a> Checker<'a> {
             result_span(body),
             || format!("a loop body must have type (), found {}", a(&t)),
         );
+        left.and_then(|l| l.gives)
+            .map_or_else(Vec::new, |(_, given)| given)
     }
 
     fn struct_literal(
@@ -752,7 +784,7 @@ impl<'a> Checker<'a> {
         }
         let outer = self.ctx.iterated.len();
         self.ctx.iterated.extend(iterated);
-        self.loop_body(expr, node.label.as_ref(), &node.body);
+        self.loop_body(expr, node.label.as_ref(), None, &node.body);
         self.ctx.iterated.truncate(outer);
         self.scopes.pop();
         Type::Unit

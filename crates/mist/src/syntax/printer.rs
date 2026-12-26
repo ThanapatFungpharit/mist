@@ -4,8 +4,8 @@
 
 use super::ast::{
     Block, Expr, ExprKind, Function, Generic, Item, ItemKind, Label, MatchForm, Pattern,
-    PatternKind, ProcessorEntry, ProcessorValue, Program, Stmt, StmtKind, StructField, TopLevel,
-    TypeArg, TypeExpr, TypeKind,
+    PatternKind, ProcessorEntry, ProcessorValue, Program, Stmt, StmtKind, StructField, Target,
+    TopLevel, TypeArg, TypeExpr, TypeKind,
 };
 
 fn joined<T>(items: &[T], mut render: impl FnMut(&T) -> String) -> String {
@@ -208,6 +208,7 @@ pub fn expr(node: &Expr) -> String {
                 expr(&c.body)
             )
         }
+        ExprKind::Named { name, value } => format!("({name}: {})", expr(value)),
         ExprKind::Block(b) => block(b),
         ExprKind::If(i) => {
             let otherwise = i
@@ -247,6 +248,9 @@ pub fn expr(node: &Expr) -> String {
                 block(body),
                 expr(condition)
             )
+        }
+        ExprKind::Loop { label: name, body } => {
+            format!("(loop {}{})", label(name), block(body))
         }
         ExprKind::For(node) => {
             let index = (node.index.as_ref()).map_or_else(String::new, |i| format!("{} ", i.name));
@@ -314,10 +318,20 @@ pub fn stmt(node: &Stmt) -> String {
         StmtKind::Assign { target, op, value } => {
             format!("({} {} {})", op.text(), expr(target), expr(value))
         }
+        StmtKind::AssignParts { targets, value } => {
+            format!("(=(tuple{}) {})", joined(targets, target), expr(value))
+        }
         StmtKind::Return(None) => "(return)".to_owned(),
         StmtKind::Return(Some(value)) => format!("(return {})", expr(value)),
-        StmtKind::Break(None) => "(break)".to_owned(),
-        StmtKind::Break(Some(to)) => format!("(break {})", to.name),
+        StmtKind::Break { label: to, value } => {
+            let to = to.as_ref().map(|l| format!(" {}", l.name));
+            let value = value.as_ref().map(|v| format!(" (value {})", expr(v)));
+            format!(
+                "(break{}{})",
+                to.unwrap_or_default(),
+                value.unwrap_or_default()
+            )
+        }
         StmtKind::Continue(None) => "(continue)".to_owned(),
         StmtKind::Continue(Some(to)) => format!("(continue {})", to.name),
         StmtKind::Expr { expr: e, .. } => format!("(expr {})", expr(e)),
@@ -345,6 +359,14 @@ fn function(f: &Function) -> String {
             .map_or_else(|| "()".to_owned(), type_text),
         block(&f.body)
     )
+}
+
+fn target(target: &Target) -> String {
+    match target {
+        Target::Place(place) => expr(place),
+        Target::Nowhere => "_".to_owned(),
+        Target::Parts(_, parts) => format!("(tuple{})", joined(parts, self::target)),
+    }
 }
 
 fn fields(fields: &[StructField]) -> String {

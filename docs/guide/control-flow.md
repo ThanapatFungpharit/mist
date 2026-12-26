@@ -33,7 +33,7 @@ print(label);
 full
 ```
 
-## `while` and `repeat`
+## `while`, `repeat` and `loop`
 
 `while` tests before each lap, `repeat` after it, so its body runs at least once. `repeat` stops when its condition becomes **true**, and ends with `;`.
 
@@ -57,7 +57,20 @@ print(halvings, " ", tries);
 6 4
 ```
 
-`while true { … }` runs for ever.
+`loop { … }` has no condition: it runs until a `break`, or for ever. What `break` is given is the value of the loop:
+
+```mist
+let mut n = 100;
+let multiple = loop {
+    n += 1;
+    if n % 7 == 0 { break n; }
+};
+print(multiple);
+```
+
+```output
+105
+```
 
 ## `for`
 

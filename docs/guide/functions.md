@@ -58,7 +58,25 @@ print(price(2), " ", price(2, 10), " ", price(2, 10, 3));
 10 20 23
 ```
 
-A default is a constant or `null`. Arguments go by position; there are no named arguments.
+A default is a constant or `null`.
+
+An argument can say which parameter it is for. That tells the reader what a bare `true` means, and lets a call leave out any default, not only the last ones:
+
+```mist
+func aim(x: number, y: number = 0, speed: number = 5, fire: bool = false) {
+    print(x, " ", y, " ", speed, " ", fire, "\n");
+}
+
+aim(3, fire: true);
+aim(speed: 9, x: 1);
+```
+
+```output
+3 0 5 1
+1 0 9 0
+```
+
+Arguments with a name come after those without. Built-in functions take theirs in order only.
 
 ## Tuples
 
@@ -81,7 +99,7 @@ print(pair.0, " ", pair.1);
 7 7
 ```
 
-`_` skips a part: `let (stacks, _) = split(130, 50);`. A tuple has at least two parts. Past two or three, a [struct](structs-and-enums.md) with names is easier to read.
+`_` skips a part: `let (stacks, _) = split(130, 50);`. Without `let`, the parts go to variables that exist already: `(a, b) = (b, a);` swaps two. A tuple has at least two parts. Past two or three, a [struct](structs-and-enums.md) with names is easier to read.
 
 ## Functions that take functions
 

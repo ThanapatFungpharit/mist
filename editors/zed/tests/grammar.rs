@@ -12,7 +12,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use mist::syntax::ast::{BinaryOp, ExprKind, ItemKind, MatchForm, TypeKind};
+use mist::syntax::ast::{
+    BinaryOp, ExprKind, ItemKind, MatchForm, Stmt, StmtKind, Target, TypeKind,
+};
 use mist::syntax::parse;
 use mist::syntax::walk::{walk, Node};
 
@@ -37,6 +39,7 @@ const KINDS: &[(&str, &str)] = &[
     ("while_expression", "while"),
     ("for_expression", "for"),
     ("repeat_expression", "repeat"),
+    ("loop_expression", "loop"),
     ("ubind_expression", "ubind"),
     ("function_declaration", "func"),
     ("generic_type", "generic"),
@@ -70,6 +73,7 @@ fn kind(node: Node<'_>) -> Option<&'static str> {
             ExprKind::While { .. } => "while",
             ExprKind::For(_) => "for",
             ExprKind::Repeat { .. } => "repeat",
+            ExprKind::Loop { .. } => "loop",
             ExprKind::Bind(_) => "ubind",
             _ => return None,
         },
@@ -104,6 +108,26 @@ fn trimmed(source: &[char], mut start: usize, mut end: usize) -> (usize, usize) 
     (start, end)
 }
 
+/// The places in `(a, b) = …`, which are a tuple to the grammar as well.
+fn places(chars: &[char], stmt: &Stmt) -> Vec<(usize, usize)> {
+    let StmtKind::AssignParts { targets, value } = &stmt.kind else {
+        return Vec::new();
+    };
+    let start = stmt.span.start;
+    let equals = chars[start..value.span.start]
+        .iter()
+        .rposition(|&c| c == '=');
+    let mut spans = vec![(start, start + equals.unwrap())];
+    let mut open: Vec<&Target> = targets.iter().collect();
+    while let Some(target) = open.pop() {
+        if let Target::Parts(span, parts) = target {
+            spans.push((span.start, span.end));
+            open.extend(parts);
+        }
+    }
+    spans
+}
+
 fn compiler_nodes(source: &str) -> Option<Nodes> {
     let program = parse(source).ok()?;
     let chars: Vec<char> = source.chars().collect();
@@ -115,6 +139,12 @@ fn compiler_nodes(source: &str) -> Option<Nodes> {
             let text: String = chars[span.start..span.end].iter().collect();
             if text.ends_with("self") {
                 continue;
+            }
+        }
+        if let Node::Stmt(stmt) = node {
+            for (start, end) in places(&chars, stmt) {
+                let (start, end) = trimmed(&chars, start, end);
+                *found.entry(("tuple", start, end)).or_default() += 1;
             }
         }
         if let Some(kind) = kind(node) {

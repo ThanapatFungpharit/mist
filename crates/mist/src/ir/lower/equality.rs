@@ -25,7 +25,12 @@ impl Lowerer<'_> {
         // It isn't moved, so what the right side runs may change its arrays.
         let changes = walk(Node::Expr(right)).any(|node| match node {
             Node::Expr(e) => matches!(e.kind, ExprKind::Call { .. }),
-            Node::Stmt(s) => matches!(s.kind, StmtKind::Assign { .. }),
+            Node::Stmt(s) => {
+                matches!(
+                    s.kind,
+                    StmtKind::Assign { .. } | StmtKind::AssignParts { .. }
+                )
+            }
             _ => false,
         });
         if changes {

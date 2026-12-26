@@ -109,6 +109,9 @@ impl Document {
                 arg.kind,
                 ExprKind::Number(_) | ExprKind::Bool(_) | ExprKind::Null
             );
+            if arg.parameter().is_some() {
+                break; // it says so, and so do the rest
+            }
             if written_name(arg) != Some(name) && (names.len() > 1 || bare) {
                 found.push(Hint {
                     offset,

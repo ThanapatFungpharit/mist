@@ -182,6 +182,9 @@ pub struct Analysis {
     pub enums: IndexMap<Str, EnumInfo>,
     /// Functions that are part of a call-graph cycle (DOCS.md §7.3).
     pub recursive: FxHashSet<Str>,
+    /// The parameter that each argument is for, in a call that names some. A method's
+    /// `self` doesn't count (S40).
+    pub arguments: FxHashMap<NodeId, Vec<usize>>,
     /// The Mindustry operation each call of one performs (MINDUSTRY.md).
     pub operations: FxHashMap<NodeId, &'static Operation>,
     /// Each link's block, by link name (MINDUSTRY.md W1), remote processors
@@ -224,6 +227,11 @@ impl Analysis {
 
     pub fn binding(&self, id: BindingId) -> &Binding {
         &self.bindings[id.0]
+    }
+
+    /// The parameter that the argument `n` of `call` is for.
+    pub fn parameter_of(&self, call: NodeId, n: usize) -> usize {
+        self.arguments.get(&call).map_or(n, |a| a[n])
     }
 
     /// The binding a name refers to, if it refers to one.

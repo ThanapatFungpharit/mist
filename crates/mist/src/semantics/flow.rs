@@ -13,7 +13,7 @@ use crate::bits::BitSet;
 use crate::source::{Diagnostic, Rule, Span};
 use crate::syntax::ast::{
     AssignOp, BinaryOp, Block, Closure, Expr, ExprKind, Function, NodeId, Pattern, Program, Stmt,
-    StmtKind, UnaryOp,
+    StmtKind, Target, UnaryOp,
 };
 use crate::syntax::tokens::Str;
 
@@ -314,13 +314,26 @@ impl Flow<'_> {
                     self.expr(target, false);
                 }
             }
+            StmtKind::AssignParts { targets, value } => {
+                self.expr(value, true);
+                for place in targets.iter().flat_map(Target::places) {
+                    if matches!(place.kind, ExprKind::Name(_)) {
+                        self.assign(place.id, place.span);
+                    } else {
+                        self.expr(place, false);
+                    }
+                }
+            }
             StmtKind::Return(value) => {
                 if let Some(value) = value {
                     self.expr(value, true);
                 }
                 self.state = None;
             }
-            StmtKind::Break(_) => {
+            StmtKind::Break { value, .. } => {
+                if let Some(value) = value {
+                    self.expr(value, true);
+                }
                 let state = self.state.take();
                 if let Some(l) = self.target(stmt) {
                     l.breaks = join(l.breaks.take(), state);
@@ -391,6 +404,7 @@ impl Flow<'_> {
                 self.call(expr, callee, args);
             }
             ExprKind::ArrayRepeat { value, .. } => self.expr(value, false),
+            ExprKind::Named { value, .. } => self.expr(value, consume),
             ExprKind::Unary { op, operand } => {
                 // Borrowing a place doesn't move it, but a temporary value
                 // takes what it is made of, as in `&{ x }` (S12). Other
@@ -461,6 +475,13 @@ impl Flow<'_> {
                 self.block(body, true);
                 self.leave_checked_first();
             }
+            ExprKind::Loop { body, .. } => {
+                self.enter_loop(expr.id);
+                self.block(body, true);
+                let continues = self.current_loop().continues.clone();
+                let back = join(self.state.take(), continues);
+                self.state = self.leave_loop(back).breaks;
+            }
             ExprKind::For(node) => {
                 self.expr(&node.iterable, false);
                 self.enter_loop(expr.id);
@@ -523,9 +544,11 @@ impl Flow<'_> {
         for (i, e) in args.iter().enumerate() {
             // A value given where a reference is due lacks its `&`, which is
             // reported already: it isn't moved too (S15).
-            let param = sig.and_then(|s| s.params.get(i + usize::from(is_method)));
+            let at = self.analysis.parameter_of(expr.id, i);
+            let at = at.saturating_add(usize::from(is_method));
+            let param = sig.and_then(|s| s.params.get(at));
             let lent = matches!(param, Some((_, Type::Ref { .. })));
-            self.expr(e, !lent);
+            self.expr(e.given(), !lent);
         }
         // `stop()`: nothing runs after it.
         let operation = self.analysis.operations.get(&expr.id);

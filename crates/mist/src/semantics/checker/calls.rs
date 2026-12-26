@@ -7,7 +7,7 @@ use super::generics::Arguments;
 use super::places::Place;
 use super::statements::value_of;
 use super::units::UnitCall;
-use super::{Checker, a};
+use super::{Checker, a, quote_all};
 use crate::semantics::analysis::{BindingKind, COPY, FunctionSig, NUMBER, Resolved, TypeArgument};
 use crate::semantics::catalog::{
     CONTENT_TYPES, Operation, SET_PROP, SYNC, content_properties, function, method, property,
@@ -66,6 +66,13 @@ impl<'a> Checker<'a> {
             let sig = self.result.signature(given).expect("a function").clone();
             self.result.given.insert(callee.id, id);
             self.hint = None;
+            // Its type has no names for them.
+            if args.iter().any(|a| a.parameter().is_some()) {
+                args.iter().for_each(|arg| {
+                    self.value(arg);
+                });
+                return sig.returns;
+            }
             return self.program_call(expr, callee, &sig, None, args);
         }
         let is_hidden = self.is_hidden_function(name);
@@ -142,20 +149,20 @@ impl<'a> Checker<'a> {
     ) -> Type {
         let name = &sig.name;
         let params = &sig.params[usize::from(receiver.is_some())..];
-        self.check_counts(
-            name,
-            params.len(),
-            sig.defaults.len(),
-            args.len(),
-            expr.span,
-        );
+        let required = sig
+            .required()
+            .saturating_sub(usize::from(receiver.is_some()));
+        let names: Vec<(&Str, bool)> = (params.iter().enumerate())
+            .map(|(n, (name, _))| (name, n >= required))
+            .collect();
+        let (at, _) = self.placed(expr, name, &names, args);
         let mut borrows = Vec::new();
         if let Some(receiver) = receiver {
             self.receiver(receiver, name, &sig.params[0].1, &mut borrows);
         }
         for (i, arg) in args.iter().enumerate() {
-            let expected = params.get(i).map_or(&Type::Error, |(_, t)| t);
-            self.argument(arg, expected, &mut borrows);
+            let expected = params.get(at[i]).map_or(&Type::Error, |(_, t)| t);
+            self.argument(arg.given(), expected, &mut borrows);
         }
         self.finish_call(expr, callee, sig, (receiver, args), &borrows)
     }
@@ -175,6 +182,17 @@ impl<'a> Checker<'a> {
             .insert(callee.id, Resolved::Function(name.clone()));
         self.ctx.calls.insert(name.clone());
         self.check_borrows(borrows);
+        let own = usize::from(receiver.is_some());
+        let mut given = vec![None; sig.params.len().max(own)];
+        if let Some(receiver) = receiver {
+            given[0] = self.result.named_binding(receiver.id);
+        }
+        for (n, arg) in args.iter().enumerate() {
+            let at = self.result.parameter_of(expr.id, n).saturating_add(own);
+            if let Some(place) = given.get_mut(at) {
+                *place = self.result.named_binding(arg.given().id);
+            }
+        }
         self.unit_calls.push(UnitCall {
             caller: match &self.ctx.function {
                 Some(f) => f.name.clone(),
@@ -182,11 +200,7 @@ impl<'a> Checker<'a> {
             },
             callee: name.clone(),
             bound: self.ctx.bound,
-            args: receiver
-                .into_iter()
-                .chain(args)
-                .map(|arg| self.result.named_binding(arg.id))
-                .collect(),
+            args: given,
             span: expr.span,
         });
         sig.returns.clone()
@@ -363,6 +377,55 @@ impl<'a> Checker<'a> {
             span: receiver.span,
             is_capture: false,
         }));
+    }
+
+    /// The parameter that each argument of a call is for, and whether all that need one
+    /// have one. Of the parameters, each may say that it has a default (S40).
+    pub(super) fn placed(
+        &mut self,
+        call: &Expr,
+        function: &str,
+        params: &[(&Str, bool)],
+        args: &'a [Expr],
+    ) -> (Vec<usize>, bool) {
+        let ordered = args.iter().take_while(|a| a.parameter().is_none()).count();
+        let mut at: Vec<usize> = (0..ordered).collect();
+        let needed = params.iter().filter(|(_, optional)| !optional).count();
+        if ordered == args.len() {
+            let optional = params.len() - needed;
+            self.check_counts(function, params.len(), optional, args.len(), call.span);
+            return (at, args.len() >= needed);
+        }
+        if ordered > params.len() {
+            self.check_counts(function, params.len(), 0, args.len(), call.span);
+            at.resize(args.len(), usize::MAX);
+            self.result.arguments.insert(call.id, at.clone());
+            return (at, false);
+        }
+        for arg in &args[ordered..] {
+            let name = arg.parameter().expect("the rest have names");
+            let found = params.iter().position(|(p, _)| *p == name);
+            let message = match found {
+                None => format!("{} has no parameter '{name}'", shown(function)),
+                Some(n) if at.contains(&n) => format!("'{name}' is given twice"),
+                Some(n) => {
+                    at.push(n);
+                    continue;
+                }
+            };
+            self.error("S40", message, arg.span);
+            at.push(usize::MAX);
+        }
+        let is_wrong = at.contains(&usize::MAX);
+        let left = params.iter().enumerate();
+        let left = left.filter(|(n, (_, optional))| !optional && !at.contains(n));
+        let left: Vec<&Str> = left.map(|(_, (name, _))| *name).collect();
+        if !left.is_empty() && !is_wrong {
+            let message = format!("{} also needs {}", shown(function), quote_all(&left));
+            self.error("S40", message, call.span);
+        }
+        self.result.arguments.insert(call.id, at.clone());
+        (at, left.is_empty())
     }
 
     fn check_count(&mut self, name: &str, takes: usize, given: usize, span: Span) {

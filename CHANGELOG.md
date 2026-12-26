@@ -15,6 +15,9 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - `impl Tank { const MAX = 100; }` gives a type constants, `Tank::MAX` (GRAMMAR.md D36).
 - `==` and `!=` compare structs, tuples, arrays and enums with values, part by part (SEMANTICS.md S5).
 - Fields can have defaults, `struct Style { size: number = 8 }`, and `Style { bold: true, ..plain }` takes the other fields from `plain` (GRAMMAR.md D37, SEMANTICS.md S37).
+- `loop { … }` runs until a `break`, and `break value;` gives it a value: `let n = loop { … break n; … };` (GRAMMAR.md D39, SEMANTICS.md S39). `loop` is still a name anywhere else.
+- `(a, b) = (b, a);` assigns several places at once (GRAMMAR.md D38, SEMANTICS.md S38).
+- Arguments can be named: `aim(3, fire: true)` (GRAMMAR.md D40, SEMANTICS.md S40).
 - `[e; N]` repeats arrays and structs too: `[[0; 3]; 3]` (SEMANTICS.md S8).
 - Blocks have no `then` or `do` before them any more: `if ready { … }`, `while n > 0 { … }`, `for x in items { … }` (GRAMMAR.md D31). **Breaking:** take the two words out of programs. They aren't keywords now. A struct literal in the header of an `if`, `while` or `for` needs parentheses, as in a `match`: `if (P { x: 1 }).is_ok() { … }`.
 - Errors say what to write instead for `7 // 2`, `a //= 2`, `@links-1`, `elif`, `var`, `f<number>(…)` and `s.f<number>(…)`, a reference used as a value, and an `if` or a block at the start of a statement whose value goes on with an operator. The language server fixes them where the fix is clear. Where `7 // 2` compiles as `7`, it is a warning.
