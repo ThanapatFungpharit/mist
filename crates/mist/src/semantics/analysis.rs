@@ -93,6 +93,8 @@ pub struct StructInfo {
     /// How many values each variant holds, for an enum whose variants hold some: the
     /// field [`TAG`] says which one it is, and there is one for each value (S33).
     pub variants: Option<IndexMap<Str, usize>>,
+    /// What a literal that leaves a field out gives it (S37).
+    pub defaults: IndexMap<Str, Default>,
 }
 
 /// The field of an enum with values that holds the variant.

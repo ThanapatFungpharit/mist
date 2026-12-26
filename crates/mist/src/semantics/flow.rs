@@ -365,9 +365,21 @@ impl Flow<'_> {
             | ExprKind::Constant(_)
             | ExprKind::Variant { .. }
             | ExprKind::Path(_) => {}
-            ExprKind::Struct { fields, .. } => {
+            ExprKind::Struct { fields, base, .. } => {
                 for f in fields {
                     self.expr(&f.value, true);
+                }
+                if let Some(base) = base {
+                    // It is moved if a part that it gives is (S37).
+                    let moves = match self.analysis.types.get(&expr.id) {
+                        Some(Type::Struct(name)) => {
+                            let all = self.analysis.structs[name].fields.iter();
+                            all.filter(|(n, _)| !fields.iter().any(|f| f.name == **n))
+                                .any(|(_, t)| !t.is_lenient() && !t.is_copy())
+                        }
+                        _ => false,
+                    };
+                    self.expr(base, moves);
                 }
             }
             ExprKind::Array(items) | ExprKind::Tuple(items) | ExprKind::Format(items) => {

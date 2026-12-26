@@ -1,11 +1,12 @@
 //! Declarations (SEMANTICS.md §1.1, §2.2; GRAMMAR.md D30).
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::generics::variants_of;
+use super::generics::{Env, variants_of};
 use super::{Checker, Scope, a};
 use crate::numbers::{EXACT_INT, Number};
 use crate::processors::{Allocation, Kind, MOST, number};
@@ -314,6 +315,7 @@ impl<'a> Checker<'a> {
                     node: None,
                     origin: None,
                     variants: None,
+                    defaults: IndexMap::new(),
                 },
             );
         }
@@ -339,6 +341,7 @@ impl<'a> Checker<'a> {
         }
         // A constant may call a function, and the default of a parameter use one.
         self.check_constants();
+        self.field_defaults();
         for item in self.program.items() {
             self.enter_file(item);
             if let ItemKind::Function(f) = &item.kind
@@ -459,6 +462,7 @@ impl<'a> Checker<'a> {
                         node: Some(item.id),
                         origin: None,
                         variants: variants_of(s),
+                        defaults: IndexMap::new(),
                     };
                     self.result.structs.insert(name.clone(), info);
                 }
@@ -469,10 +473,44 @@ impl<'a> Checker<'a> {
         structs
     }
 
-    fn collect_fields(&mut self, structs: Vec<(&Item, &Struct)>) {
+    fn collect_fields(&mut self, structs: Vec<(&'a Item, &'a Struct)>) {
         for (item, s) in structs {
             self.enter_file(item);
             self.result.structs[&s.name].fields = self.declared_fields(s);
+            self.leave_defaults(&s.name, s, self.env.clone());
+        }
+    }
+
+    /// Notes the defaults of a struct's fields, which may use constants: they are checked
+    /// once those are.
+    pub(super) fn leave_defaults(&mut self, own: &Str, s: &'a Struct, env: Rc<Env>) {
+        let names = s.fields.iter().filter(|f| f.default.is_some());
+        let defaults: IndexMap<Str, Default> =
+            names.map(|f| (f.name.clone(), Default::Wrong)).collect();
+        if !defaults.is_empty() {
+            self.result.structs[own].defaults = defaults;
+            self.open_defaults.push_back((own.clone(), s, env));
+        }
+    }
+
+    /// Checks the defaults of fields (S37).
+    pub(super) fn field_defaults(&mut self) {
+        while let Some((own, s, env)) = self.open_defaults.pop_front() {
+            for f in &s.fields {
+                let (Some(default), Some(ty)) = (
+                    &f.default,
+                    self.result.structs[&own].fields.get(&f.name).cloned(),
+                ) else {
+                    continue;
+                };
+                let found = self.within(env.clone(), |checker| {
+                    checker.file = default.span.file as usize;
+                    checker.default_value(default, &ty)
+                });
+                self.result.structs[&own]
+                    .defaults
+                    .insert(f.name.clone(), found);
+            }
         }
     }
 

@@ -14,7 +14,7 @@ use crate::numbers::{Number, pack_color};
 use crate::source::Span;
 use crate::syntax::ast::{
     AssignOp, BinaryOp, Block, Expr, ExprKind, For, Function, If, Label, MatchArm, Path, Pattern,
-    PatternKind, Stmt, StmtKind, TypeArg, TypeExpr, TypeKind, UnaryOp, member_path,
+    PatternKind, Stmt, StmtKind, Struct, TypeArg, TypeExpr, TypeKind, UnaryOp, member_path,
 };
 use crate::syntax::parser::VEC;
 use crate::syntax::tokens::Str;
@@ -37,6 +37,9 @@ pub trait Names<'a> {
 
     /// A function that may be called.
     fn function(&self, name: &str, span: Span) -> Option<&'a Function>;
+
+    /// The struct of a literal.
+    fn structure(&self, name: &str) -> Option<&'a Struct>;
 
     /// The number of a variant.
     fn number(&self, enumeration: &str, variant: &str) -> Option<i64>;
@@ -145,9 +148,53 @@ impl<'a> Evaluator<'_, 'a> {
                 BinaryOp::Or => OpKind::Or,
                 op => operator(op).expect("not a range"),
             };
-            value = applied(kind, &[value, right], span)?;
+            value = match op {
+                BinaryOp::Eq | BinaryOp::Ne if value.has_parts() => {
+                    let same = self.same(&value, &right, span)?;
+                    Constant::Bool(same == (op == BinaryOp::Eq))
+                }
+                _ => applied(kind, &[value, right], span)?,
+            };
         }
         Ok(value)
+    }
+
+    /// Whether two values are equal, part by part (S5).
+    fn same(&mut self, a: &Constant, b: &Constant, span: Span) -> Found<bool> {
+        self.step(span)?;
+        let parts: Vec<(&Constant, &Constant)> = match (a, b) {
+            (Constant::Array(a), Constant::Array(b)) => a.iter().zip(b.iter()).collect(),
+            (Constant::Struct { fields: a, .. }, Constant::Struct { fields: b, .. }) => {
+                let other = |name: &Str| b.iter().find(|(n, _)| n == name).map(|(_, x)| x);
+                let parts = a.iter().map(|(name, x)| Some((x, other(name)?)));
+                parts.collect::<Option<_>>().ok_or(Unknown::Wrong)?
+            }
+            (
+                Constant::Made {
+                    variant, values, ..
+                },
+                Constant::Made {
+                    variant: other,
+                    values: others,
+                    ..
+                },
+            ) => {
+                if variant != other {
+                    return Ok(false);
+                }
+                values.iter().zip(others.iter()).collect()
+            }
+            _ => {
+                let same = applied(OpKind::Equal, &[a.clone(), b.clone()], span)?;
+                return Ok(same == Constant::Bool(true));
+            }
+        };
+        for (a, b) in parts {
+            if !self.same(a, b, span)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Fields, elements and calls of methods, one after the other: as many as there are,
@@ -236,10 +283,30 @@ impl<'a> Evaluator<'_, 'a> {
                 None => return varies,
             },
             ExprKind::Struct { name, .. } if &**name == VEC => return varies,
-            ExprKind::Struct { name, fields } => {
+            ExprKind::Struct { name, fields, base } => {
                 let mut values = Vec::new();
                 for f in fields {
                     values.push((f.name.clone(), self.value(&f.value)?));
+                }
+                if let Some(base) = base {
+                    let Constant::Struct { fields, .. } = self.value(base)? else {
+                        return Err(Unknown::Wrong.into());
+                    };
+                    let rest = fields.iter().filter(|(n, _)| !is_given(&values, n));
+                    let rest: Vec<_> = rest.cloned().collect();
+                    values.extend(rest);
+                } else if let Some(s) = self.names.structure(name) {
+                    for f in &s.fields {
+                        if let Some(default) = &f.default
+                            && !is_given(&values, &f.name)
+                        {
+                            // It sees nothing of the function around it.
+                            self.calls.push(Variables::new());
+                            let value = self.value(default);
+                            self.calls.pop();
+                            values.push((f.name.clone(), value?));
+                        }
+                    }
                 }
                 Constant::Struct {
                     name: name.clone(),
@@ -820,6 +887,10 @@ impl<'a> Evaluator<'_, 'a> {
             at += step;
         }
     }
+}
+
+fn is_given(values: &Variables, name: &Str) -> bool {
+    values.iter().any(|(n, _)| n == name)
 }
 
 /// `value.name`.

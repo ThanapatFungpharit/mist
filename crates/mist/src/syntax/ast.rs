@@ -157,6 +157,8 @@ pub enum ExprKind {
     Struct {
         name: Str,
         fields: Vec<FieldInit>,
+        /// `..p`: what has the other fields (GRAMMAR.md D37).
+        base: Option<Box<Expr>>,
     },
     /// `[a, b, c]`: at least one element.
     Array(Vec<Expr>),
@@ -638,6 +640,8 @@ pub struct StructField {
     pub span: Span,
     pub name: Str,
     pub ty: TypeExpr,
+    /// `= value`: what a literal that leaves it out has (GRAMMAR.md D37).
+    pub default: Option<Expr>,
 }
 
 #[derive(Debug)]

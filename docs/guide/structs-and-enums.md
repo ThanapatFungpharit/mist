@@ -25,7 +25,24 @@ print(post.x, " ", post.y, " ", post.fuel);
 - A literal gives every field, in any order. `Post { x, y, fuel: @coal }` is short for `x: x, y: y`, when variables have the names of the fields.
 - The variable must be `let mut` for its fields to change.
 - A struct may hold other structs and arrays. It costs nothing: each field is a variable of its own in MLOG.
-- Structs can't be compared with `==` or printed. Compare or print their fields.
+- `==` compares two structs field by field. It works for tuples, arrays and enums with values too.
+- Structs can't be printed. Print their fields.
+
+A field can have a default, a constant that a literal may leave out. And `..other` at the end of a literal takes the fields that you don't give from another value:
+
+```mist
+struct Style { size: number = 8, bold: bool = false, color: number }
+
+let plain = Style { color: 1 };
+let title = Style { bold: true, ..plain };
+print(title.size, " ", title.color, "\n");
+if title != plain { print("not the same"); }
+```
+
+```output
+8 1
+not the same
+```
 
 ## Enums
 

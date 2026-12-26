@@ -73,7 +73,10 @@ module.exports = grammar({
       field('body', $.field_list),
     ),
     field_list: $ => seq('{', commaSep($.field), '}'),
-    field: $ => seq(field('name', $.identifier), ':', field('type', $._type)),
+    field: $ => seq(
+      field('name', $.identifier), ':', field('type', $._type),
+      optional(seq('=', field('default', $._expression))),
+    ),
 
     enum_declaration: $ => seq(
       optional('export'), 'enum',
@@ -315,7 +318,8 @@ module.exports = grammar({
     // Where both fit, as in `if a { x } { y }`, the brace opens the block.
     struct_literal: $ => prec.dynamic(-1, seq(
       field('name', choice($.identifier, $.scoped_identifier)),
-      '{', commaSep($.field_initializer), '}',
+      '{', repeat(seq($.field_initializer, ',')),
+      optional(choice($.field_initializer, seq('..', field('base', $._expression)))), '}',
     )),
     field_initializer: $ => seq(
       field('name', alias($.identifier, $.field_identifier)),

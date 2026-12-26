@@ -9,7 +9,7 @@ use crate::semantics::constants::{Constant, Fault, Known, Unknown};
 use crate::semantics::evaluate::{Names, known};
 use crate::semantics::types::Type;
 use crate::source::{Rule, Span};
-use crate::syntax::ast::{Const, Expr, ExprKind, Function, Item, ItemKind, member_path};
+use crate::syntax::ast::{Const, Expr, ExprKind, Function, Item, ItemKind, Struct, member_path};
 use crate::syntax::tokens::Str;
 use crate::syntax::walk::{Node, walk};
 
@@ -356,6 +356,10 @@ impl<'a> Names<'a> for Unchecked<'_, 'a> {
         self.0.bodies.get(name).copied()
     }
 
+    fn structure(&self, name: &str) -> Option<&'a Struct> {
+        self.0.declared_structs.get(name).copied()
+    }
+
     fn number(&self, enumeration: &str, variant: &str) -> Option<i64> {
         self.0.number_of(enumeration, variant)
     }
@@ -389,6 +393,10 @@ impl<'a> Names<'a> for Checked<'_, 'a> {
 
     fn function(&self, _: &str, _: Span) -> Option<&'a Function> {
         None
+    }
+
+    fn structure(&self, name: &str) -> Option<&'a Struct> {
+        self.0.declared_structs.get(name).copied()
     }
 
     fn number(&self, enumeration: &str, variant: &str) -> Option<i64> {

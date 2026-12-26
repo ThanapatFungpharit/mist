@@ -355,11 +355,13 @@ impl Document {
 
     fn missing_fields(&self, problem: &Problem) -> Option<Candidate> {
         let (checked, e) = self.expression(problem)?;
-        let ExprKind::Struct { name, fields } = &e.kind else {
+        let ExprKind::Struct { name, fields, .. } = &e.kind else {
             return None;
         };
-        let missing = checked.analysis.structs.get(name)?.fields.iter();
-        let missing = missing.filter(|(n, _)| !fields.iter().any(|f| f.name == **n));
+        let info = checked.analysis.structs.get(name)?;
+        let missing = info.fields.iter().filter(|(n, _)| {
+            !info.defaults.contains_key(*n) && !fields.iter().any(|f| f.name == **n)
+        });
         let items: Vec<String> = missing
             .map(|(name, t)| {
                 let value = match t {

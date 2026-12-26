@@ -9,6 +9,7 @@
 
 mod calls;
 mod constants;
+mod equality;
 mod expressions;
 mod leaves;
 mod places;

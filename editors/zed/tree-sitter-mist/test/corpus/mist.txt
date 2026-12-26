@@ -691,3 +691,31 @@ print(f"{f"{1}"}{"}"}");
           (interpolation
             (string
               (string_content))))))))
+
+================================================================================
+Fields with defaults, and the rest from another value
+================================================================================
+
+struct Style { size: number = 8, bold: bool }
+Style { bold: true, ..plain };
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (identifier)
+    (field_list
+      (field
+        (identifier)
+        (type_identifier)
+        (number))
+      (field
+        (identifier)
+        (type_identifier))))
+  (expression_statement
+    (struct_literal
+      (identifier)
+      (field_initializer
+        (field_identifier)
+        (boolean))
+      (identifier))))

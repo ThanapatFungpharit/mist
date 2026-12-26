@@ -118,7 +118,9 @@ impl<'a> Checker<'a> {
                     Type::Error
                 }
             }
-            ExprKind::Struct { name, fields } => self.struct_literal(expr, name, fields, hint),
+            ExprKind::Struct { name, fields, base } => {
+                self.struct_literal(expr, name, (fields, base.as_deref()), hint)
+            }
             ExprKind::Path(path) => {
                 if let Some(t) = self.variant_path(expr, path, None, hint) {
                     return t;
@@ -284,9 +286,14 @@ impl<'a> Checker<'a> {
         &mut self,
         expr: &Expr,
         name: &Str,
-        fields: &'a [FieldInit],
+        (fields, base): (&'a [FieldInit], Option<&'a Expr>),
         hint: Option<Type>,
     ) -> Type {
+        let base = base.map(|b| {
+            self.hint = hint.clone();
+            (self.value(b), b.span)
+        });
+        let rest = base.as_ref().map(|(t, _)| t).filter(|t| !t.is_lenient());
         if &**name == VEC && !self.program.is_library(self.file as u32) {
             let message = "a Vec is made with 'Vec::new()' or 'Vec::from(&items)'";
             self.error("S31", message, expr.span);
@@ -297,9 +304,9 @@ impl<'a> Checker<'a> {
         }
         let is_hidden = self.is_hidden_type(name);
         if self.generic.structs.contains_key(name) && !is_hidden && !self.is_values_enum(name) {
-            return match self.literal_instance(expr, name, fields, hint.as_ref()) {
+            return match self.literal_instance(expr, name, (fields, rest), hint.as_ref()) {
                 Ok(own) => {
-                    self.check_fields(expr, &own, fields, None);
+                    self.check_fields(expr, &own, (fields, base), None);
                     Type::Struct(own)
                 }
                 Err(t) => t,
@@ -317,7 +324,7 @@ impl<'a> Checker<'a> {
             }
             return Type::Error;
         }
-        self.check_fields(expr, name, fields, None);
+        self.check_fields(expr, name, (fields, base), None);
         Type::Struct(name.clone())
     }
 
@@ -327,7 +334,7 @@ impl<'a> Checker<'a> {
         &mut self,
         expr: &Expr,
         name: &Str,
-        fields: &'a [FieldInit],
+        (fields, base): (&'a [FieldInit], Option<(Type, Span)>),
         types: Option<&[Type]>,
     ) {
         let declared = self.result.structs[name].fields.clone();
@@ -354,7 +361,19 @@ impl<'a> Checker<'a> {
                 );
             }
         }
-        let missing: Vec<&Str> = declared.keys().filter(|n| !given.contains(&***n)).collect();
+        if let Some((t, span)) = base {
+            let own = Type::Struct(name.clone());
+            return self.expect_with("D37", &t, &own, span, || {
+                format!(
+                    "'..' takes the other fields from {}, found {}",
+                    a(&own),
+                    a(&t)
+                )
+            });
+        }
+        let defaults = &self.result.structs[name].defaults;
+        let missing = declared.keys().filter(|n| !given.contains(&***n));
+        let missing: Vec<&Str> = missing.filter(|n| !defaults.contains_key(*n)).collect();
         if !missing.is_empty() {
             self.error(
                 "SEMANTICS.md §3.6",
@@ -409,6 +428,7 @@ impl<'a> Checker<'a> {
                 node: None,
                 origin: None,
                 variants: None,
+                defaults: indexmap::IndexMap::new(),
             });
         Type::Struct(name)
     }
@@ -563,6 +583,9 @@ impl<'a> Checker<'a> {
         right_expr: &'a Expr,
     ) -> Type {
         use BinaryOp::*;
+        // What it is compared with says what `Option::None` is.
+        let is_compared = matches!(op, Eq | Ne) && !left.is_copy();
+        self.hint = is_compared.then(|| left.clone());
         let right = self.value(right_expr);
         let (operands, needs, result) = match op {
             Range | RangeInclusive => return Type::Error,
@@ -598,16 +621,38 @@ impl<'a> Checker<'a> {
                 format!("cannot compare {} with {}", a(left), a(right)),
                 expr.span,
             );
-        } else if !left.is_equatable() {
+        } else if let Some(part) = self.incomparable(left) {
+            let holds = if part == *left {
+                String::new()
+            } else {
+                format!(": it holds {}", a(&part))
+            };
             self.error(
                 "S5",
                 format!(
-                    "values of type {left} cannot be compared with '{}'",
+                    "values of type {left} cannot be compared with '{}'{holds}",
                     op.text()
                 ),
                 expr.span,
             );
         }
+    }
+
+    /// The first type in `t` whose values can't be compared, if there is one (S5).
+    fn incomparable(&self, t: &Type) -> Option<Type> {
+        let mut types = vec![t];
+        while let Some(t) = types.pop() {
+            match t {
+                Type::Array(element, _) => types.push(element),
+                // What is in a `Vec` past its length is no part of its value.
+                Type::Struct(name) if self.result.vec_parts(t).is_none() => {
+                    types.extend(self.result.structs[name].fields.values().rev());
+                }
+                t if t.is_equatable() || t.is_lenient() => {}
+                t => return Some(t.clone()),
+            }
+        }
+        None
     }
 
     fn if_(&mut self, i: &'a If, hint: Option<Type>) -> Type {

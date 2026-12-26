@@ -299,7 +299,7 @@ fn errors_in_values_and_patterns_do_not_cascade() {
 fn wrong_values_and_patterns_are_errors() {
     let cases = [
         ("print(Shape::Empty);", "print"),
-        ("let s = Shape::Empty; let b = s == Shape::Empty;", "Shape"),
+        ("let s = Shape::Empty; let b = s == 1;", "Shape"),
         ("let n = number(Shape::Empty);", "Shape"),
         ("let s = Shape::Circle(1); print(s.is);", "has no fields"),
         ("let s = Shape { r: 1 };", "Shape"),
