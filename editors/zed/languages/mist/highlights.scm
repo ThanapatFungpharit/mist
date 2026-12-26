@@ -42,7 +42,7 @@
 
 ; Paths: a module's name is in lower case, a type's isn't
 
-(import_declaration module: (identifier) @namespace)
+(import_declaration (identifier) @namespace)
 (scoped_type_identifier module: (identifier) @namespace)
 (scoped_identifier path: (identifier) @namespace)
 ((scoped_identifier path: (identifier) @type) (#match? @type "^[A-Z]"))
