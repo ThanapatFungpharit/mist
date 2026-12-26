@@ -197,7 +197,6 @@ pub(super) fn drop_proven_checks(program: &mut Program) -> bool {
         program.stack = Some(Stack {
             layout: stack.layout.clone(),
             capacity: need,
-            objects: false,
         });
     }
     let name = f.name;

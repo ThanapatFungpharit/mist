@@ -104,9 +104,7 @@ impl<'s, 'a> Plan<'s, 'a> {
             room: Room(selection.blocks().map(whole).collect()),
             used: IndexMap::new(),
             spans: Vec::new(),
-            keyed: (selection.table.categories.keys())
-                .map(|c| (*c, Vec::new()))
-                .collect(),
+            keyed: (selection.table.keys()).map(|c| (*c, Vec::new())).collect(),
             declared: FxHashSet::default(),
         };
         plan.span(head_tables)?;
@@ -230,7 +228,7 @@ impl<'s, 'a> Plan<'s, 'a> {
 
     /// Keyed: the largest first, into the category with the most room.
     fn key(&mut self) -> Result<(), Unplaced> {
-        let categories = &self.selection.table.categories;
+        let categories = self.selection.table;
         let run_times: Vec<f64> = (self.selection.groups.iter())
             .map(|g| g.run_time())
             .collect();
@@ -286,7 +284,7 @@ impl<'s, 'a> Plan<'s, 'a> {
             id += 1;
         }
         // Tables (§5.7): a hybrid keys what a category left free holds.
-        let categories = &self.selection.table.categories;
+        let categories = self.selection.table;
         let mut free: Vec<Name> = (self.keyed.iter())
             .filter(|(_, members)| members.is_empty())
             .map(|(c, _)| *c)
@@ -324,10 +322,7 @@ impl<'s, 'a> Plan<'s, 'a> {
 
     fn finish(self, arrays: &Arrays) -> (StorageInfo, Vec<Option<Layout>>, Vec<Choice>) {
         let selection = self.selection;
-        let content = &selection.table.categories;
-        let objects = !self.spans.is_empty()
-            || (self.of(Strategy::Memory).iter())
-                .any(|k| !selection.is_plain(&selection.groups[*k]));
+        let content = selection.table;
         let words = (selection.words.values())
             .flat_map(|words| {
                 let size = arrays[words.array].size();
@@ -337,7 +332,6 @@ impl<'s, 'a> Plan<'s, 'a> {
         let named = |k: usize| (selection.groups[k].hint, selection.groups[k].size());
         let info = StorageInfo {
             content: content.clone(),
-            keeps_object: selection.options.memory_keeps_object,
             categories: (self.keyed.iter())
                 .filter(|(_, members)| !members.is_empty())
                 .map(|(c, _)| *c)
@@ -352,7 +346,6 @@ impl<'s, 'a> Plan<'s, 'a> {
             declared: self.declared,
             memory: self.used,
             spans: self.spans,
-            objects,
             words,
         };
         (info, self.layouts, self.chosen)

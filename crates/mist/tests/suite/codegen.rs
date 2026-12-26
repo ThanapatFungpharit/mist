@@ -10,7 +10,7 @@ use mist::storage::{Options, StorageError, Strategy, Tables, select_storage};
 use mist_vm::{Emulator, Ending, Outcome, check, emulator};
 use rayon::prelude::*;
 
-use crate::storage::{configs, memory, numbers_only, prefer};
+use crate::storage::{configs, memory, prefer};
 use crate::{assert_has, assert_lacks, behavior, count, layout_of, optimized};
 
 pub const FIB: &str = "func fib(n: number) -> number { if n < 2 then { n } else \
@@ -437,7 +437,7 @@ fn a_value_kept_across_a_call_still_reaches_copies_of_the_function() {
         (ran.printed().as_str(), ran.outcome.ending),
         ("360", Ending::Stop)
     );
-    assert_eq!(ran.counts.iter().sum::<u64>(), 18);
+    assert_eq!(ran.counts.iter().sum::<u64>(), 15);
 }
 
 #[test]
@@ -1031,29 +1031,28 @@ fn loop_tests_at_the_bottom_give_way_to_the_limit() {
 
 // A join whose first line is the one reader of its block parameter, before a long
 // straight run that no jump leaves (so no copy of 12 lines is made).
-const JOIN_CONSUMER: &str = "let mut s = 0; let mut t = 0; let mut i = floor(@time % 1); \
-     while i < 30 do { let v = if i % 3 == 0 then { 7 } else { i }; s += v * i; \
+const JOIN_CONSUMER: &str = "link c = cell1; let mut s = 0; let mut t = 0; let mut i = floor(@time % 1); \
+     while i < 30 do { let v = if i % 3 == 0 then { c.write(0, i); 7 } else { i }; s += v * i; \
      t = (t + s % 7 + abs(t - s) + floor(t / 3) + ceil(s / 5) + max(s, t)) % 1000; \
      s = (s + t % 13 + min(s, t) + floor(s / 7) + ceil(t / 9) + abs(s - t * 2)) % 9973; \
      i += 1; } print(s); print(\" \"); print(t);";
 
 /// The line that reads the edge copy is copied in place of the jump to the join,
-/// and reads the copied value; the copies go on both edges (G10). Without build
-/// 160's memory, no `select` replaces the branch (G17).
+/// and reads the copied value; the copies go on both edges (G10). The write
+/// in one arm keeps a `select` from replacing the branch (G17).
 #[test]
 fn a_joins_one_reader_of_its_parameter_moves_into_each_predecessor() {
-    let old = numbers_only(Options::default());
-    let ran_ = ran_right(&planned(JOIN_CONSUMER, &old));
+    let ran_ = ran_right(&plain(JOIN_CONSUMER));
     let lines = ran_.lines();
     let test = lines
         .iter()
         .position(|x| like(x, "op mod _v# _v# 3"))
         .unwrap();
     let i = lines[test].split(' ').nth(3).unwrap();
-    let arms = &lines[test + 1..test + 5];
+    let arms = &lines[test + 1..test + 6];
     assert!(like(arms[0], "jump # * * 0") && like(arms[2], "jump # always"));
     assert!(like(arms[1], &format!("op mul _v# {i} {i}")));
-    assert!(like(arms[3], &format!("op mul _v# 7 {i}")));
+    assert!(like(arms[3], "write _v# cell1 0") && like(arms[4], &format!("op mul _v# 7 {i}")));
     assert!(
         !lines
             .iter()
@@ -1070,7 +1069,7 @@ fn a_joins_one_reader_of_its_parameter_moves_into_each_predecessor() {
     // The value is read past the copied line: its copy would stay, so no line is
     // copied for it.
     let source = JOIN_CONSUMER.replace("s += v * i;", "s += v * i; t += v;");
-    let text = ran_right(&planned(&source, &old)).output.text;
+    let text = ran_right(&plain(&source)).output.text;
     assert!(some_like(&text, "set _v# 7") && !some_like(&text, "op mul _v# 7 _v#"));
 }
 
@@ -1089,9 +1088,9 @@ fn an_array_larger_than_a_bank_spans_banks() {
     assert_eq!(spans(&program)[0].capacity, 512);
     let ran = ran(&program);
     let lines = ran.lines();
-    // On the first run: the build guard, then the table.
-    assert!(like(lines[1], "jump 1 notEqual @blockCount #"));
-    assert!(lines[2..6].iter().any(|x| like(x, "write bank# bank# #")));
+    // On the first run: the table.
+    assert!(like(lines[0], "jump # notEqual _decl 0"));
+    assert!(lines[1..5].iter().any(|x| like(x, "write bank# bank# #")));
     assert_eq!(ran.outcome.printed, expected(source));
 }
 
@@ -1133,7 +1132,6 @@ fn a_spanned_table_goes_where_there_is_room() {
         (layout.table, layout.table_base)
     };
     let banks = memory(&["bank1", "bank2"]);
-    assert_has(&failed(700, &numbers_only(banks.clone())), &["build 160"]);
     // 1020 of 1024 numbers: the table fits after the data, in bank2.
     let in_bank2 = (Name::new("bank2"), 1020 - 512);
     assert_eq!(table(&planned(&source(1020), &banks)), in_bank2);
@@ -1361,36 +1359,6 @@ fn a_packed_bool_read_in_a_branch_tests_its_bit_with_a_mask() {
         assert!(lines.windows(2).any(tests), "{}", ran.output.text);
     }
     assert_eq!(ran.printed(), "set five clear");
-}
-
-#[test]
-fn the_build_guard_comes_with_object_memory() {
-    let cases = [
-        // Numbers that can't be null: any build's memory keeps them.
-        (
-            "let mut a = [0; 9]; a[floor(@time % 7)] = 1; print(a[floor(@time % 5)]);",
-            false,
-        ),
-        // Strings, or a number that may be null (1 / 0 is null): only build 160's
-        // memory keeps them.
-        (
-            "let mut a = [\"x\"; 9]; a[floor(@time % 7)] = \"y\"; print(a[floor(@time % 5)]);",
-            true,
-        ),
-        (
-            "let mut a = [0; 9]; a[floor(@time % 7)] = 1 / floor(@time % 1); \
-             print(a[floor(@time % 5)]);",
-            true,
-        ),
-    ];
-    for (source, is_guarded) in cases {
-        let ran = ran_right(&planned(source, &memory(&["cell1"])));
-        assert_eq!(
-            ran.output.text.contains("@blockCount"),
-            is_guarded,
-            "{source}"
-        );
-    }
 }
 
 // Strip-mining loops over spanned and packed arrays (STORAGE.md §5.6).
@@ -1621,7 +1589,6 @@ fn a_hybrid_table_is_the_fallback() {
             };
             assert!(table.keyed.is_some() && table.prefix == 262);
             let ran = ran(&program);
-            assert_has(&ran.output.text, &["@blockCount"]); // `select` needs it (G9)
             assert_eq!(ran.outcome.printed, expected(&source));
         }
     }
@@ -1650,8 +1617,6 @@ fn the_fallback_leaves_other_layouts_alone() {
     for source in [numbers(801), strings(2000)] {
         assert_has(&failed(&source, Options::default()), &["past 800 lines"]);
     }
-    let old = failed(&numbers(400), numbers_only(Options::default()));
-    assert_has(&old, &["needs build 160"]);
 }
 
 #[test]
@@ -1697,32 +1662,27 @@ fn arrays_sharing_a_category_keep_their_bounds() {
         ("+ 128.9", Some(129)),
         ("+ 129", None),
     ];
-    for options in [Options::default(), numbers_only(Options::default())] {
-        for (offset, element) in cases {
-            for [name, other] in [["a", "b"], ["b", "a"]] {
-                let program = planned(
-                    &format!(
-                        "let mut a = [0; 130]; let mut b = [0; 130]; \
+    for (offset, element) in cases {
+        for [name, other] in [["a", "b"], ["b", "a"]] {
+            let program = plain(&format!(
+                "let mut a = [0; 130]; let mut b = [0; 130]; \
                          for i in 0..130 do {{ a[i] = i; b[i] = i + 1000; }} \
                          let x = @links {offset}; \
                          print({name}[x]); print(\" \"); print({other}[x]);"
-                    ),
-                    &options,
-                );
-                let bases = ["a", "b"].map(|a| match layout_of(&program, a) {
-                    Layout::Keyed { base, .. } => base,
-                    other => panic!("{other:?}"),
-                });
-                assert_eq!(bases[0] + bases[1], 130);
-                let ran = ran(&program);
-                let shown = element.map(|k| {
-                    let value = |name| if name == "a" { k } else { k + 1000 };
-                    format!("{} {}", value(name), value(other))
-                });
-                let ending = shown.as_ref().map_or(Ending::Stop, |_| Ending::End);
-                assert_eq!(ran.outcome.ending, ending, "{name} {offset}");
-                assert_eq!(ran.printed(), shown.unwrap_or_default());
-            }
+            ));
+            let bases = ["a", "b"].map(|a| match layout_of(&program, a) {
+                Layout::Keyed { base, .. } => base,
+                other => panic!("{other:?}"),
+            });
+            assert_eq!(bases[0] + bases[1], 130);
+            let ran = ran(&program);
+            let shown = element.map(|k| {
+                let value = |name| if name == "a" { k } else { k + 1000 };
+                format!("{} {}", value(name), value(other))
+            });
+            let ending = shown.as_ref().map_or(Ending::Stop, |_| Ending::End);
+            assert_eq!(ran.outcome.ending, ending, "{name} {offset}");
+            assert_eq!(ran.printed(), shown.unwrap_or_default());
         }
     }
 }

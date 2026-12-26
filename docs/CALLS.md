@@ -1,8 +1,8 @@
 # Mist — Call Lowering
 
-This document specifies call lowering (TODO §8, DOCS.md §7.3): which calls are inlined, how the rest are marked for code generation, how recursive calls keep the values they still need, and which functions run on helper processors (§8). It sits between optimization (OPTIMIZE.md), storage selection (STORAGE.md) and code generation.
+This document specifies call lowering (DOCS.md §7.3): which calls are inlined, how the rest are marked for code generation, how recursive calls keep the values they still need, and which functions run on helper processors (§8). It sits between optimization (OPTIMIZE.md), storage selection (STORAGE.md) and code generation (CODEGEN.md).
 
-DOCS.md stays the source of truth for intent. Where it leaves something open, this document proposes a default marked **Decision C*n***. All decisions are listed in §9 for review.
+Each design choice is a numbered **Decision C*n***, which the code cites. §9 lists them.
 
 ---
 
@@ -97,13 +97,13 @@ A call **re-enters** when its callee is in the same cycle as the caller: the cal
 **Decision C6: the stack lives in a memory block given by `--stack`, or in keyed variables.**
 
 - If `--stack cell1` names a block, the stack is that block. Build 160's memory keeps any value (STORAGE.md §8.4), so every saved value qualifies.
-- **Whether memory keeps objects** (STORAGE.md §8.4) is one compiler option, shared by array storage and the stack, and on by default. With `--memory-numbers-only`, the block holds the stack only if every saved value is a number that can't be `null` (a range, a `bool` or an enum, as for memory in STORAGE.md §5.2). Most recursion saves a parameter, which has no range, so it then gets a keyed stack.
+- **Memory keeps every value** (STORAGE.md §8.4), so the block holds any stack.
 - The block must not also be one of the `--memory` blocks. Return addresses are numbers and always fit.
 - Otherwise the stack is keyed (DOCS §7.3, "Stack") in a content category that no keyed array uses, with at most as many slots as the category has entries (262 in `block`, the largest in the v8 table). When the depth is proved bounded (below), the keyed stack gets only the slots it can reach, so it declares only those names.
 - When neither is possible, compilation fails with an error that names the recursive functions (DOCS §7.3).
 - **Overflow.** Every `save` checks that the stack has room for what it pushes and executes `stop` when it doesn't (DOCS §7.3, "Overflow"). When the depth is proved bounded and the deepest stack fits, every `save` is marked `unchecked` and no check is emitted. The proof (`calls::bound`) covers one shape: a self-recursive function, the only one that saves, with a `number` parameter `p` that every outside call passes at most `M` (a constant or a value whose range says so), every call to itself passes as `p - c` with a constant `c ≥ 1`, and every saving call is reached only through branches showing `p > L` or `p ≥ L` (not `p == L`: MLOG's `equal` has a tolerance). Then at most `⌊(M − L)/c⌋ + 1` saves are active at once. `fib(10)` fits the keyed stack unchecked this way, with 18 slots. The interpreter asserts that an unchecked `save` never overflows. Otherwise, a `save` dominated in its function by a checked `save` of at least as many slots needs no check of its own: saves and restores pair up around calls, so the stack pointer is the same at both. `fib` checks once per activation instead of before each of its two calls.
 
-**Arrays local to a recursive function** have one static storage, like its values, so a re-entering call would overwrite them. Around each re-entering call, every local array that may be used after it (a later access reachable from the call; arrays have no SSA liveness) is saved element by element after the values, and restored before them. Storage selection records which array each `address` and `key` belongs to, so a `load` or `store` after the call is found even when its `address` was hoisted above it. An element costs a slot and, in code, a `read` of a memory or keyed element through a temporary plus the push, or just the push for a scalarized one. A memory stack takes any array's elements. With `--memory-numbers-only`, only `bool` and enum arrays and `number` arrays that are themselves in memory, so hold no `null`, qualify.
+**Arrays local to a recursive function** have one static storage, like its values, so a re-entering call would overwrite them. Around each re-entering call, every local array that may be used after it (a later access reachable from the call; arrays have no SSA liveness) is saved element by element after the values, and restored before them. Storage selection records which array each `address` and `key` belongs to, so a `load` or `store` after the call is found even when its `address` was hoisted above it. An element costs a slot and, in code, a `read` of a memory or keyed element through a temporary plus the push, or just the push for a scalarized one. A memory stack takes any array's elements.
 
 Still unsupported, each with an error: a re-entering call that takes one of the caller's local arrays as an argument, and a recursive function whose array parameter receives different arrays (STORAGE.md §3).
 
@@ -156,16 +156,16 @@ The behavior is checked by running the program and its helpers together in the e
 
 ---
 
-## 9. Decisions to review
+## 9. Summary of decisions
 
-| #  | Topic                  | Proposal                                                                     |
+| #  | Topic                  | Decision                                                                     |
 |----|------------------------|------------------------------------------------------------------------------|
 | C1 | Order                  | Inline and turn recursive tail calls into loops before storage selection; plan strategies and the stack after it |
 | C2 | Inlining               | `inline` functions always; others when `k·B ≤ B + 1 + k·(p + 2)`, `B` in IR instructions, `p` scalar arguments only; callees first; never a callee with local arrays into a recursive function |
 | C3 | Recursive tail calls   | A self-call followed by `return` of its results becomes a loop               |
 | C4 | Strategies             | By address for non-recursive functions, stack for recursive ones; tail calls marked for return-address forwarding; results in shared per-position variables `_r<k>` |
 | C5 | Saving                 | Around each call into the caller's own cycle, save the values live after it (but C9) and the return address; `save`/`restore` added last |
-| C6 | Stack storage          | `--stack` block for any value (with `--memory-numbers-only`, non-`null` numbers, bools and enums), else keyed in a free category; error naming the recursive functions otherwise; every push checked |
+| C6 | Stack storage          | `--stack` block for any value, else keyed in a free category; error naming the recursive functions otherwise; every push checked |
 | C7 | Helper processors      | Self-contained functions run on helpers through their variables (`mistcall`, `mista<k>`, `mistr<k>`); helpers started early and waited for late; a helper that stops sets `mistcall` to -1 and the program stops too |
 | C8 | Processor allocation   | `#[parallel(micro, logic, hyper)]`; program on the fastest kind, helpers `processor<n>` fastest first; functions placed by a greedy search on an estimate of ticks, then moved further only to fit; calls that can't stop scheduled past waits and prints before inlining |
 | C9 | Unchanged parameters   | A parameter that every call in its cycle passes on unchanged, in groups of at most one parameter per function, is never saved; naming reserves its slot |

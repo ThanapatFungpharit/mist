@@ -1,84 +1,998 @@
-82 of 1000 instructions
+996 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     82      67.0  (entry)
+    996      66.9  (entry)
 set _v0 @links
 op sub _v1 _v0 3
 set _v2 0
 set _v3 0
 set _v4 0
-jump 28 lessThan 0 _v1
-jump 10 lessThan 0 _v0
-print "0 reactors, 0 stopped for low cryofluid"
-printflush message1
-end
+jump 510 greaterThanEq 0 _v1
+getlink _v5 0
+sensor _v6 _v5 @type
+jump 16 notEqual _v6 @thorium-reactor
+set _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+select _v4 greaterThanEq _v6 _v7 0 1
+op add _v5 _v2 1
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 28 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 28 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 2
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 40 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 40 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 3
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 52 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 52 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v2 _v2 4
+jump 510 greaterThanEq _v2 _v1
+getlink _v5 _v2
+sensor _v6 _v5 @type
+jump 16 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 16 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 1
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 28 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 28 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 2
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 40 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 40 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 3
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 52 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 52 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v2 _v2 4
+jump 510 greaterThanEq _v2 _v1
+getlink _v5 _v2
+sensor _v6 _v5 @type
+jump 16 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 16 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 1
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 28 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 28 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 2
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 40 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 40 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 3
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 52 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 52 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v2 _v2 4
+jump 510 greaterThanEq _v2 _v1
+getlink _v5 _v2
+sensor _v6 _v5 @type
+jump 16 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 16 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 1
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 28 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 28 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 2
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 40 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 40 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 3
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 52 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 52 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v2 _v2 4
+jump 510 greaterThanEq _v2 _v1
+getlink _v5 _v2
+sensor _v6 _v5 @type
+jump 16 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 16 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 1
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 28 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 28 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 2
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 40 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 40 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 3
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 52 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 52 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v2 _v2 4
+jump 510 greaterThanEq _v2 _v1
+getlink _v5 _v2
+sensor _v6 _v5 @type
+jump 16 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 16 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 1
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 28 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 28 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 2
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 40 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 40 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 3
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 52 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 52 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v2 _v2 4
+jump 510 greaterThanEq _v2 _v1
+getlink _v5 _v2
+sensor _v6 _v5 @type
+jump 16 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 16 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 1
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 28 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 28 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 2
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 40 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 40 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 3
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 52 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 52 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v2 _v2 4
+jump 510 greaterThanEq _v2 _v1
+getlink _v5 _v2
+sensor _v6 _v5 @type
+jump 16 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 16 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 1
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 28 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 28 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 2
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 40 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 40 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 3
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 52 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 52 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v2 _v2 4
+jump 510 greaterThanEq _v2 _v1
+getlink _v5 _v2
+sensor _v6 _v5 @type
+jump 16 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 16 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 1
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 28 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 28 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 2
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 40 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 40 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 3
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 52 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 52 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v2 _v2 4
+jump 510 greaterThanEq _v2 _v1
+getlink _v5 _v2
+sensor _v6 _v5 @type
+jump 16 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 16 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 1
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 28 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 28 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 2
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 40 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 40 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 3
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 52 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 52 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v2 _v2 4
+jump 510 greaterThanEq _v2 _v1
+getlink _v5 _v2
+sensor _v6 _v5 @type
+jump 16 notEqual _v6 @thorium-reactor
+op add _v3 _v3 1
+sensor _v6 _v5 @cryofluid
+sensor _v7 _v5 @liquidCapacity
+op mul _v7 _v7 0.5
+op greaterThanEq _v8 _v6 _v7
+control enabled _v5 _v8
+jump 16 greaterThanEq _v6 _v7
+op add _v4 _v4 1
+op add _v5 _v2 1
+getlink _v5 _v5
+sensor _v6 _v5 @type
+jump 460 always
+jump 992 greaterThanEq _v2 _v0
 getlink _v1 _v2
 sensor _v5 _v1 @type
-jump 21 notEqual _v5 @thorium-reactor
+jump 522 notEqual _v5 @thorium-reactor
 op add _v3 _v3 1
 sensor _v5 _v1 @cryofluid
 sensor _v6 _v1 @liquidCapacity
 op mul _v6 _v6 0.5
 op greaterThanEq _v7 _v5 _v6
 control enabled _v1 _v7
-jump 21 greaterThanEq _v5 _v6
+jump 522 greaterThanEq _v5 _v6
 op add _v4 _v4 1
 op add _v2 _v2 1
-jump 10 lessThan _v2 _v0
-print "{0} reactors, {0} stopped for low cryofluid"
-format _v3
-format _v4
-printflush message1
-end
-getlink _v5 _v2
-sensor _v6 _v5 @type
-jump 39 notEqual _v6 @thorium-reactor
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
 op add _v3 _v3 1
-sensor _v6 _v5 @cryofluid
-sensor _v7 _v5 @liquidCapacity
-op mul _v7 _v7 0.5
-op greaterThanEq _v8 _v6 _v7
-control enabled _v5 _v8
-jump 39 greaterThanEq _v6 _v7
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
 op add _v4 _v4 1
-op add _v5 _v2 1
-getlink _v5 _v5
-sensor _v6 _v5 @type
-jump 51 notEqual _v6 @thorium-reactor
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
 op add _v3 _v3 1
-sensor _v6 _v5 @cryofluid
-sensor _v7 _v5 @liquidCapacity
-op mul _v7 _v7 0.5
-op greaterThanEq _v8 _v6 _v7
-control enabled _v5 _v8
-jump 51 greaterThanEq _v6 _v7
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
 op add _v4 _v4 1
-op add _v5 _v2 2
-getlink _v5 _v5
-sensor _v6 _v5 @type
-jump 63 notEqual _v6 @thorium-reactor
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
 op add _v3 _v3 1
-sensor _v6 _v5 @cryofluid
-sensor _v7 _v5 @liquidCapacity
-op mul _v7 _v7 0.5
-op greaterThanEq _v8 _v6 _v7
-control enabled _v5 _v8
-jump 63 greaterThanEq _v6 _v7
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
 op add _v4 _v4 1
-op add _v5 _v2 3
-getlink _v5 _v5
-sensor _v6 _v5 @type
-jump 75 notEqual _v6 @thorium-reactor
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
 op add _v3 _v3 1
-sensor _v6 _v5 @cryofluid
-sensor _v7 _v5 @liquidCapacity
-op mul _v7 _v7 0.5
-op greaterThanEq _v8 _v6 _v7
-control enabled _v5 _v8
-jump 75 greaterThanEq _v6 _v7
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
 op add _v4 _v4 1
-op add _v2 _v2 4
-jump 28 lessThan _v2 _v1
-jump 10 lessThan _v2 _v0
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 992 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v5 _v1 @type
+jump 522 notEqual _v5 @thorium-reactor
+op add _v3 _v3 1
+sensor _v5 _v1 @cryofluid
+sensor _v6 _v1 @liquidCapacity
+op mul _v6 _v6 0.5
+op greaterThanEq _v7 _v5 _v6
+control enabled _v1 _v7
+jump 522 greaterThanEq _v5 _v6
+op add _v4 _v4 1
+op add _v2 _v2 1
+jump 978 always
 print "{0} reactors, {0} stopped for low cryofluid"
 format _v3
 format _v4

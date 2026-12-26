@@ -45,8 +45,8 @@ impl Cost {
     }
 }
 
-/// Steps a program with a constant string pays to guard the build and hold the
-/// string in a variable, on the first run (CODEGEN.md G9).
+/// Steps a program with a constant string pays to hold the string in a
+/// variable, on the first run (CODEGEN.md G9).
 const FIRST_RUN: f64 = 4.0;
 
 /// Above this many initial stores, the program can't hold them unrolled.

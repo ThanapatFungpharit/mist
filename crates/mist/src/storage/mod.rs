@@ -28,7 +28,7 @@ use std::fmt;
 use self::choice::Selection;
 use self::groups::Groups;
 use crate::analysis::weights::block_weights;
-use crate::content::{self, DEFAULT_VERSION};
+use crate::content;
 use crate::intern::Name;
 use crate::ir::Program;
 use crate::opt::{optimize, tabulate};
@@ -114,8 +114,6 @@ impl std::error::Error for StorageError {}
 pub struct Options {
     /// Linked memory blocks the program may use, such as `cell1` (M4).
     pub memory: Vec<Name>,
-    /// The game version whose content table keyed arrays use (M5).
-    pub version: String,
     /// For tests: use this strategy wherever it is possible.
     pub prefer: Option<Strategy>,
     /// Pack `bool` arrays into bits wherever they can be, not only where the
@@ -135,19 +133,12 @@ pub struct Options {
     /// Whether an arm of such a table may end with the block's branch. The
     /// compiler tries both.
     pub branches: bool,
-    /// Take memory to keep `null` and every other value: strings, content,
-    /// units and buildings (§8.4). Build 160, the target (research/ARRAY-GAP.md
-    /// D2), does (`MemoryBlock.read`/`write` keep `objval`); `false` targets a
-    /// build whose memory holds numbers only. A program that relies on it starts
-    /// with a build guard (CODEGEN.md G9).
-    pub memory_keeps_object: bool,
 }
 
 impl Default for Options {
     fn default() -> Options {
         Options {
             memory: Vec::new(),
-            version: DEFAULT_VERSION.to_owned(),
             prefer: None,
             pack: false,
             prefer_size: false,
@@ -155,7 +146,6 @@ impl Default for Options {
             strip_mine: true,
             split: 0,
             branches: true,
-            memory_keeps_object: true,
         }
     }
 }
@@ -191,11 +181,11 @@ pub fn select_storage(program: &mut Program, options: &Options) -> Result<(), St
             )));
         }
     }
-    let table = content::load(&options.version).map_err(StorageError)?;
+    let table = content::load();
     for f in program.functions.values_mut().chain([&mut program.main]) {
         moves::eliminate_moves(f, &program.arrays);
     }
-    if options.split > 0 && options.memory_keeps_object && !options.prefer_size {
+    if options.split > 0 && !options.prefer_size {
         split_accesses(program, options);
     }
     let mut shared = Groups::default();
@@ -210,17 +200,15 @@ pub fn select_storage(program: &mut Program, options: &Options) -> Result<(), St
     }
     // The index arithmetic is folded, shared and cleaned up (§1).
     optimize(program);
-    if options.memory_keeps_object {
-        if rewrite::compare_indices(program) {
-            optimize(program);
-        }
-        let weights: Vec<Vec<f64>> = ([&program.main].into_iter())
-            .chain(program.functions.values())
-            .map(block_weights)
-            .collect();
-        if tabulate(program, &weights) {
-            optimize(program);
-        }
+    if rewrite::compare_indices(program) {
+        optimize(program);
+    }
+    let weights: Vec<Vec<f64>> = ([&program.main].into_iter())
+        .chain(program.functions.values())
+        .map(block_weights)
+        .collect();
+    if tabulate(program, &weights) {
+        optimize(program);
     }
     Ok(())
 }

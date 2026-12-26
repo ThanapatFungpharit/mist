@@ -407,20 +407,17 @@ set _a0_2 3
 print _a0_2
 
 // let a = [1, 2]; let mut i = 0; while true do { print(a[i]); i += 1; }
-9 of 1000 instructions
+7 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
       6   50001.0  (entry)
-      2            (declarations)
       1            (stop)
   array a in a string: 2 constants
-jump 2 notEqual _decl 0
-jump 1 notEqual @blockCount 262
 set _v0 0
-jump 8 greaterThanEq _v0 2
+jump 6 greaterThanEq _v0 2
 read _v1 "\u0001\u0002" _v0
 print _v1
 op add _v0 _v0 1
-jump 3 always
+jump 1 always
 stop
 
 // let u = @unit; print(u); print(@copper == @copper);
@@ -1841,7 +1838,7 @@ draw triangle large-canvas target-dummy 0 0 0 0
 print "132541"
 
 // func get(i: number) -> number { let a = [10, 20, 30]; a[i] } func rec(n: number) -> number { if n <= 0 then { 0 } else { get(n % 3) + rec(n - 1) } } print(rec(5));
-59 of 1000 instructions
+56 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
      36     156.5  rec
      13      11.5  (entry)
@@ -1851,15 +1848,12 @@ print "132541"
   12 keyed names declared
   array a in a string: 3 constants
   stack keyed in content category block, 12 slots
-jump 3 notEqual _decl 0
-jump 1 notEqual @blockCount 262
-set _decl 1
 set _v1 5
-set _ret2 14
+set _ret2 11
 set _v2 2
-set _ret1 30
+set _ret1 27
 read _v3 "\u000a\u0014\u001e" 2
-jump 56 strictEqual _v3 null
+jump 53 strictEqual _v3 null
 set _r0 _v3
 set @counter _ret1
 set _v1 0
@@ -1868,17 +1862,17 @@ set @counter _ret2
 print _r0
 end
 read _v3 "\u000a\u0014\u001e" _v3
-jump 56 strictEqual _v3 null
+jump 53 strictEqual _v3 null
 set _r0 _v3
 set @counter _ret1
-jump 24 greaterThan _v1 0
+jump 21 greaterThan _v1 0
 set _v1 0
 set _r0 0
 set @counter _ret2
 op mod _v2 _v1 3
-set _ret1 30
+set _ret1 27
 read _v3 "\u000a\u0014\u001e" _v2
-jump 56 strictEqual _v3 null
+jump 53 strictEqual _v3 null
 set _r0 _v3
 set @counter _ret1
 set _v2 _r0
@@ -1891,8 +1885,8 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret2 @this _t0
 op add _sp _sp 1
-set _ret2 45
-jump 24 greaterThan _v1 0
+set _ret2 42
+jump 21 greaterThan _v1 0
 set _v1 0
 set _r0 0
 set @counter _ret2
@@ -3409,36 +3403,16 @@ end
 stop
 
 // let t = @tick; let mut s = 0; for k in 0..4 do { let y = if t > k then { 5 } else { 7 }; s += y; } print(s);
-32 of 1000 instructions
+12 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     32       9.9  (entry)
+     12       9.0  (entry)
 set _v0 @tick
-jump 10 greaterThan _v0 0
-set _v1 7
-jump 18 greaterThan _v0 1
-set _v1 14
-jump 25 greaterThan _v0 2
-set _v1 21
-jump 30 greaterThan _v0 3
-print 28
-end
-set _v1 5
-jump 18 greaterThan _v0 1
-set _v1 12
-jump 25 greaterThan _v0 2
-set _v1 19
-jump 30 greaterThan _v0 3
-print 26
-end
-op add _v1 _v1 5
-jump 25 greaterThan _v0 2
-op add _v1 _v1 7
-jump 30 greaterThan _v0 3
-op add _v0 _v1 7
-print _v0
-end
-op add _v1 _v1 5
-jump 30 greaterThan _v0 3
+select _v1 greaterThan _v0 0 5 7
+select _v2 greaterThan _v0 1 5 7
+op add _v1 _v1 _v2
+select _v2 greaterThan _v0 2 5 7
+op add _v1 _v1 _v2
+jump 10 greaterThan _v0 3
 op add _v0 _v1 7
 print _v0
 end

@@ -1,8 +1,8 @@
 //! Pure work on one small integer, as one read of a constant string
 //! (OPTIMIZE.md O15).
 //!
-//! `read v "<codes>" x` gives character `x` of a string in one instruction
-//! (build 160). So two or more operations that depend on nothing but `x`, an
+//! `read v "<codes>" x` gives character `x` of a string in one instruction.
+//! So two or more operations that depend on nothing but `x`, an
 //! integer proven in `0..MAX_LENGTH - 1`, become one read, when each result is
 //! an integer a character can hold, or a bool:
 //!
@@ -37,8 +37,8 @@ const MAX_LENGTH: f64 = 1024.0;
 /// code, a character is written in up to six, and constant arrays may take half
 /// (STORAGE.md §5.8).
 const MAX_TOTAL: usize = 4096;
-/// The least estimated steps to save a run: a program with constant strings
-/// pays a few on its first run, and one on each (CODEGEN.md G9).
+/// The least estimated steps to save a run: a program that holds constant
+/// strings pays a few on its first run, and one on each (CODEGEN.md G9).
 const MIN_GAIN: f64 = 8.0;
 
 /// `kind` of `args` where that is certainly what the game computes.

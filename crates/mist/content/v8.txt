@@ -1,8 +1,6 @@
 # Content names per lookup category, in lookup order (STORAGE.md M5). Read in
 # game with `lookup <category> i` by the user, from a v8 build (STORAGE.md
 # §8.1).
-confirmed
-
 [item]
 copper
 lead

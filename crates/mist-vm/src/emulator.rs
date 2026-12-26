@@ -43,7 +43,6 @@ pub struct Options {
     pub content: Content,
     /// The values of built-in variables, by their names without `@`.
     pub builtins: FxHashMap<Name, Value>,
-    pub keeps_object: bool,
     /// Whether a jump to line 0 starts a new run.
     pub restarts_at_zero: bool,
     /// [`World::block`].
@@ -60,7 +59,6 @@ impl Default for Options {
         Options {
             content: Content::new(),
             builtins: FxHashMap::default(),
-            keeps_object: false,
             restarts_at_zero: false,
             block: None,
             ipt: 1,
@@ -370,7 +368,7 @@ impl Emulator {
     /// nothing reaches it. An instruction that isn't modelled is one only when
     /// it runs.
     pub fn new(text: &str, options: Options) -> Result<Emulator, Fault> {
-        let mut world = World::new(options.keeps_object);
+        let mut world = World::default();
         world.block = options.block;
         let mut emulator = Emulator {
             lines: Rc::from([]),

@@ -384,20 +384,6 @@ fn no_bound_when_the_argument_can_grow() {
 }
 
 #[test]
-fn the_stack_is_keyed_when_memory_holds_numbers_only() {
-    // A saved value may be null.
-    let options = Options {
-        memory_keeps_object: false,
-        ..Options::default()
-    };
-    let program = try_planned(FIB, &options, Some("bank1")).unwrap();
-    assert!(matches!(
-        program.stack.unwrap().layout,
-        Layout::Keyed { .. }
-    ));
-}
-
-#[test]
 fn deep_recursion_overflows_and_stops() {
     let source = "func depth(n: number) -> number { if n <= 0 then { 0 } else \
          { 1 + depth(n - 1) } } print(depth(3)); print(depth(300));";

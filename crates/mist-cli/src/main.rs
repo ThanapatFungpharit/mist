@@ -14,7 +14,8 @@ use mist::{CompileError, Compiled, Options, docs};
 
 /// Compile Mist to MLOG.
 #[derive(Parser)]
-#[command(name = "mist", args_conflicts_with_subcommands = true)]
+#[command(name = "mist", version, propagate_version = true)]
+#[command(args_conflicts_with_subcommands = true)]
 #[command(subcommand_negates_reqs = true)]
 struct Arguments {
     #[command(subcommand)]
@@ -36,10 +37,6 @@ struct Arguments {
     #[arg(long, value_name = "BLOCK")]
     stack: Option<String>,
 
-    /// Target game version
-    #[arg(long)]
-    version: Option<String>,
-
     /// Pack bool arrays into bits wherever possible (otherwise where the cost
     /// model finds it cheaper)
     #[arg(long)]
@@ -55,10 +52,6 @@ struct Arguments {
     /// for arrays nothing else holds (STORAGE.md §5.7)
     #[arg(long, value_enum)]
     tables: Option<TableKind>,
-
-    /// Memory blocks hold numbers only, as before build 160
-    #[arg(long)]
-    memory_numbers_only: bool,
 
     /// Run keyed-name declarations at the start, on the first run only, instead of
     /// after the program where they never run (CODEGEN.md G7)
@@ -135,12 +128,10 @@ impl Color {
 
 impl Arguments {
     fn options(&self) -> Options {
-        let default = Options::default();
         let name = |block: &String| Name::new(block.clone());
         Options {
             memory: self.memory.iter().map(name).collect(),
             stack: self.stack.as_ref().map(name),
-            version: self.version.clone().unwrap_or(default.version),
             pack: self.pack,
             prefer_size: self.prefer_size,
             tables: self.tables.map(|tables| match tables {
@@ -148,7 +139,6 @@ impl Arguments {
                 TableKind::Hybrid => Tables::Hybrid,
                 TableKind::Both => Tables::Both,
             }),
-            memory_keeps_object: !self.memory_numbers_only,
             declare_unreached: !self.declare_first,
             speed: !self.no_speed_trades,
             is_unsafe: self.is_unsafe,

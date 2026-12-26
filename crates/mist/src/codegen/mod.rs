@@ -68,7 +68,7 @@ pub struct Options {
 struct Attempt {
     layout: Layout,
     duplicate: bool,
-    /// Whether to use `select`, where only the build guard makes it possible.
+    /// Whether to use `select` (G17).
     select: bool,
 }
 
@@ -109,8 +109,8 @@ pub fn generate_any(program: &Program, options: Options) -> Result<Output, Codeg
         };
         let mut outputs = both(false)?;
         if outputs.iter().any(|c| c.is_selectable) {
-            // A `select` needs build 160, and the guard costs a step a run (G9,
-            // G17): both programs are made, and the estimate chooses.
+            // A `select` may keep tail duplication from saving more (G17): both
+            // programs are made, and the estimate chooses.
             outputs.extend(both(true)?);
         }
         if !outputs.iter().any(fits) && outputs.iter().any(|c| c.lines <= LIMIT) {
@@ -156,7 +156,7 @@ pub fn generate(program: &Program, options: Options) -> Result<Output, CodegenEr
     Ok(output)
 }
 
-/// Whether prints may be merged through `format` (G10): on build 160, when no
+/// Whether prints may be merged through `format` (G10): when no
 /// printed text can hold a placeholder, `{` followed by a digit and `}`: no
 /// constant printed contains `{`, and no string value is printed but those that
 /// only hold such constants (other values print as numbers or names).
@@ -175,7 +175,7 @@ fn is_format_safe(facts: &Facts<'_>) -> bool {
         _ => true,
     };
     let mut functions = facts.functions.values();
-    facts.storage.keeps_object && functions.all(|of| of.f.instrs().all(|i| is_safe(of, i)))
+    functions.all(|of| of.f.instrs().all(|i| is_safe(of, i)))
 }
 
 /// The part of a program that declares keyed names, with what else only the first
@@ -196,8 +196,6 @@ struct Emitted<'a> {
     spans: Vec<Span>,
     /// The keyed names it declares.
     names: Vec<Name>,
-    /// Whether it starts by checking the build of the game (G9).
-    is_guarded: bool,
     /// The lines of the shared `stop`, if some check needs it.
     stop_size: Option<usize>,
 }
@@ -225,7 +223,6 @@ fn emit<'a>(
     let mut spans: Vec<Span> = Vec::new();
     let names = declare::declared_names(facts.storage);
     let declarations = declare::triangles(&names);
-    let is_guarded = attempt.select || facts.needs_build_160;
     // Past the limit, the stores stay where they are, to become loops.
     let inits = if attempt.layout.loop_fills {
         Vec::new()
@@ -237,11 +234,12 @@ fn emit<'a>(
     } else {
         (declarations, Vec::new())
     };
-    // A first-run block costs its guard on every run: it pays for constant
-    // stores of two or more (G7).
-    if !first.is_empty() || is_guarded || inits.len() > 1 {
+    // A first-run block costs its guard on every run: it is there for what must
+    // run once (G9), and pays for constant stores of two or more (G7).
+    let has_setup = !facts.texts.is_empty() || !facts.storage.spans.is_empty();
+    if !first.is_empty() || has_setup || inits.len() > 1 {
         part(&mut em, &mut spans, DECLARATIONS.into(), |em| {
-            em.first_run(facts, is_guarded, first, &inits);
+            em.first_run(facts, first, &inits);
         });
     }
     for name in [Name::default()].iter().chain(&facts.called) {
@@ -265,7 +263,6 @@ fn emit<'a>(
         emitter: em,
         spans,
         names,
-        is_guarded,
         stop_size,
     })
 }
@@ -276,7 +273,6 @@ fn lay_out(facts: &Facts<'_>, options: Options, attempt: Attempt) -> Result<Outp
         emitter,
         spans,
         names,
-        is_guarded,
         stop_size,
     } = emit(facts, options, attempt)?;
     let Emitter {
@@ -286,7 +282,7 @@ fn lay_out(facts: &Facts<'_>, options: Options, attempt: Attempt) -> Result<Outp
         ..
     } = emitter;
     declare::drop_dead_copies(&mut out);
-    let may_select = !is_guarded && storage.keeps_object;
+    let may_select = !attempt.select;
     let mut could_select = may_select && is_selectable(&out);
     let cleanup = Cleanup {
         content: ContentNames::new(&storage.content, &storage.declared),
@@ -297,7 +293,7 @@ fn lay_out(facts: &Facts<'_>, options: Options, attempt: Attempt) -> Result<Outp
     let how = post::Options {
         limit: LIMIT,
         duplicate: attempt.duplicate,
-        select: is_guarded,
+        select: attempt.select,
     };
     let (mut out, estimate) = post::optimize(out, &mut weights, &cleanup, how);
     could_select = could_select || may_select && is_selectable(&out);

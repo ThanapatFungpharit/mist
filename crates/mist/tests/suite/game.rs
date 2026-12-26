@@ -16,7 +16,6 @@ fn text(source: &str) -> String {
 fn emulator_of(source: &str, block: Option<&str>, edit: impl Fn(&str) -> String) -> Emulator {
     let compiled = compile_program(source, &Options::default()).unwrap();
     let options = emulator::Options {
-        keeps_object: true,
         block: block.map(Name::new),
         ..check::options(&compiled.program, &compiled.output)
     };

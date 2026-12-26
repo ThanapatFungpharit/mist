@@ -52,7 +52,7 @@ pub fn plan_calls(program: &mut Program, stack_block: Option<Name>) -> Result<()
         };
         f.unchanged_params.push(param);
     }
-    let mut needs = Needs::default();
+    let mut is_stacked = false;
     let functions = ([(Name::default(), &mut program.main)].into_iter())
         .chain(program.functions.iter_mut().map(|(name, f)| (*name, f)));
     for (name, f) in functions {
@@ -71,11 +71,11 @@ pub fn plan_calls(program: &mut Program, stack_block: Option<Name>) -> Result<()
         if re_enters {
             let is_cycle = |callee| graph.is_same_cycle(name, callee);
             save_around_calls(f, &program.arrays, is_cycle)?;
-            needs.add(f, &program.arrays);
+            is_stacked |= f.instrs().any(|i| matches!(i, Instr::Save { .. }));
         }
     }
-    if needs.saves {
-        program.stack = Some(place_stack(program, &needs, stack_block)?);
+    if is_stacked {
+        program.stack = Some(place_stack(program, stack_block)?);
         if !drop_proven_checks(program) {
             drop_covered_checks(program);
         }
@@ -395,58 +395,10 @@ fn save_around_calls(
     Ok(())
 }
 
-/// What the stack must hold.
-#[derive(Default)]
-struct Needs {
-    saves: bool,
-    /// Whether some value or element isn't a number, a bool or a variant.
-    objects: bool,
-    /// Whether some number may be `null`.
-    nulls: bool,
-}
-
-impl Needs {
-    fn add(&mut self, f: &Function, arrays: &Arrays) {
-        for i in f.instrs() {
-            let Instr::Save { saved, .. } = i else {
-                continue;
-            };
-            self.saves = true;
-            for v in &saved.values {
-                match f[*v].ty {
-                    Scalar::Bool | Scalar::Enum(_) => {}
-                    Scalar::Number => self.nulls |= f[*v].range.is_none(),
-                    _ => self.objects = true,
-                }
-            }
-            for a in &saved.arrays {
-                match arrays[*a].element {
-                    Scalar::Bool | Scalar::Enum(_) => {}
-                    // Storage selection put a number array in memory only if no
-                    // element can be null (STORAGE.md §5.2).
-                    Scalar::Number => {
-                        self.nulls |= !matches!(arrays[*a].layout, Some(Layout::Memory { .. }));
-                    }
-                    _ => self.objects = true,
-                }
-            }
-        }
-    }
-}
-
-/// Where the stack goes (C6): the memory block given, if it can hold what is
-/// saved, or the largest content category that no array uses.
-fn place_stack(
-    program: &mut Program,
-    needs: &Needs,
-    stack_block: Option<Name>,
-) -> Result<Stack, StorageError> {
+/// Where the stack goes (C6): the memory block given, or the largest content category that no array uses.
+fn place_stack(program: &mut Program, stack_block: Option<Name>) -> Result<Stack, StorageError> {
     let storage = program.storage.as_mut().expect("storage is selected");
-    // What memory holding numbers only would have refused.
-    let objects = needs.objects || needs.nulls;
-    if let Some(block) = stack_block
-        && (storage.keeps_object || !objects)
-    {
+    if let Some(block) = stack_block {
         if storage.memory.contains_key(&block) {
             return Err(StorageError(format!(
                 "--stack {block} is also used for arrays (--memory)"
@@ -455,7 +407,6 @@ fn place_stack(
         return Ok(Stack {
             layout: Layout::Memory { block, base: 0 },
             capacity: block_capacity(block)?,
-            objects,
         });
     }
     let free = (storage.content.iter()).filter(|(c, _)| !storage.categories.contains(*c));
@@ -467,7 +418,6 @@ fn place_stack(
                 base: 0,
             },
             capacity: names.len() as u64,
-            objects: false,
         });
     }
     let mut recursive: Vec<&str> = (program.functions.values())

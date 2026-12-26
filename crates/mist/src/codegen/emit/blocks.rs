@@ -311,8 +311,7 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    /// Emits the tests of one value starting at `b` as one `read @counter`, on
-    /// build 160. The arm for values past the string comes right after it; then
+    /// Emits the tests of one value starting at `b` as one `read @counter`. The arm for values past the string comes right after it; then
     /// each arm whose edge has copies gets lines of its own. Returns whether it
     /// was emitted.
     fn dispatch(&mut self, b: BlockId) -> bool {

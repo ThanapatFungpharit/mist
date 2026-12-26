@@ -159,8 +159,7 @@ pub fn fold_jumps(view: &mut View, weights: &Weights) -> bool {
 }
 
 /// What constant content folds with: the content table storage selection used
-/// for the target version (STORAGE.md M5, §8.1), and the keyed names the
-/// program declares.
+/// (STORAGE.md M5, §8.1), and the keyed names the program declares.
 pub struct ContentNames<'a> {
     categories: &'a Content,
     /// Each content constant's name, by its token (`@graphite-press`).

@@ -1,8 +1,8 @@
 # Mist — Optimization
 
-This document specifies the IR-to-IR optimizations of TODO §6 (DOCS.md §8). They run between lowering (IR.md) and the later stages: storage selection (TODO §7), call lowering (DOCS §7.3) and code generation.
+This document specifies the optimizations of the IR (DOCS.md §8). They run between lowering (IR.md) and the later stages: storage selection (STORAGE.md), call lowering (CALLS.md) and code generation (CODEGEN.md).
 
-DOCS.md stays the source of truth for intent. Where it leaves something open, this document proposes a default marked **Decision O*n***. All decisions are listed in §9 for review. They are proposals until the passes are built on them.
+Each design choice is a numbered **Decision O*n***, which the code cites. §9 lists them.
 
 ---
 
@@ -120,7 +120,7 @@ Forwarding and redundant loads use a forward data-flow analysis of "available el
 
 A removed `store` leaves its `elem` behind, so its bounds check still runs; dead-code elimination removes the `elem` only if it is proven in range.
 
-**For storage selection (TODO §7).** Forwarding relies on IR.md §4.1: a `load` sees exactly the value stored. A `number` element may hold `null`, for example after `a[0] = 1 / 0`, and the forwarded value prints `null`. If a Memory Cell reads a stored `null` back as `0` (not confirmed in game), an array that may hold `null` must not be put in a memory block, or every load would have to come from storage.
+**For storage selection (STORAGE.md).** Forwarding relies on IR.md §4.1: a `load` sees exactly the value stored. A `number` element may hold `null`, for example after `a[0] = 1 / 0`, and the forwarded value prints `null`. If a Memory Cell reads a stored `null` back as `0` (not confirmed in game), an array that may hold `null` must not be put in a memory block, or every load would have to come from storage.
 
 ### 4.2 Calls
 
@@ -145,7 +145,7 @@ Each function is optimized with the summaries of the others as they are at that 
 Two points keep this sound:
 
 - An `elem` carries the bounds check of IR.md §4.2. Merging two of them keeps the first, which dominates the second, so the check still runs before either access.
-- Reusing a key between *different* arrays that share an index, or between iterations, depends on where the arrays live, so it is part of storage selection (TODO §7), not this section.
+- Reusing a key between *different* arrays that share an index, or between iterations, depends on where the arrays live, so it is part of storage selection (STORAGE.md), not this section.
 
 ---
 
@@ -217,7 +217,7 @@ In a chain `p and q and s`, the inner diamond becomes `land q, s` and the outer 
 
 - Each `number` value gets an interval `[lo, hi]` and an integer flag, as in IR.md I8. Constants, seeded ranges and the operators give intervals; block parameters join the intervals of their incoming arguments. At loop headers, an interval that keeps growing is **widened**, so the analysis always ends.
 - Because SSA values have one range everywhere (I8), facts learned from a branch, such as `i < n` in a loop body, aren't stored on the value. Instead, a query asks for **the range of a value in a block**, and intersects the stored range with the conditions of the branches that dominate the block. `for i in 0..N` then gives `i` the range `[0, N − 1]` in the body.
-- Ranges are used to remove bounds checks (IR.md §4.2), to allow loop-invariant motion of `elem` (O7), and by storage selection (TODO §7).
+- Ranges are used to remove bounds checks (IR.md §4.2), to allow loop-invariant motion of `elem` (O7), and by storage selection (STORAGE.md).
 - Every arithmetic rule respects §2: a result that might be `null` (a division by a range containing 0, an overflow, `pow` of a negative base) has no range. A value with a range is therefore known not to be `null`.
 
 As built:
@@ -294,9 +294,9 @@ The compiler computes each character with the folder's arithmetic (O4), and only
 
 **Decision O24: a loop on constants alone is run while compiling** (`opt::evaluate`). Where every branch a loop takes is decided by constants, from the one edge into it to the edge it leaves by, it is replaced by a jump along that edge, with the last value of each of its values. Its laps may depend on one another in any way: a greatest common divisor, the steps of a Collatz sequence, a loop in a loop. It only computes: a load, a store, a call, a check or an operation of the world, other than a `pure` one, keeps it, as does a value that isn't constant and is used after it. A loop that takes more than 100,000 IR instructions stays. Outer loops are tried before inner ones, after the passes of §1 and again after each time they run.
 
-## 9. Decisions to review
+## 9. Summary of decisions
 
-| #   | Topic                    | Proposal                                                                         |
+| #   | Topic                    | Decision                                                                         |
 |-----|--------------------------|----------------------------------------------------------------------------------|
 | O1  | Objective                | Minimize executed instructions; cleanup passes never grow the IR; size-for-speed trades are budgeted by the 1,000-instruction limit |
 | O2  | Cost model               | Every `op` is one MLOG instruction; rewrites pay only by removing instructions    |

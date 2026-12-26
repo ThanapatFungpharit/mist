@@ -27,8 +27,6 @@ pub struct Options {
     pub memory: Vec<Name>,
     /// A memory block for the stack (CALLS.md C6).
     pub stack: Option<Name>,
-    /// The game version whose content tables keyed arrays use (STORAGE.md M5).
-    pub version: String,
     /// Pack `bool` arrays into bits wherever they can be (research/ARRAY-GAP.md
     /// D1).
     pub pack: bool,
@@ -36,9 +34,6 @@ pub struct Options {
     pub prefer_size: bool,
     /// Experimental `@counter` tables (STORAGE.md §5.7).
     pub tables: Option<Tables>,
-    /// Take memory to keep `null` and any value, as build 160 does (STORAGE.md
-    /// §8.4).
-    pub memory_keeps_object: bool,
     /// Put keyed-name declarations after the program (CODEGEN.md G7).
     pub declare_unreached: bool,
     /// Trade size for fewer executed instructions while the program fits (DOCS
@@ -55,11 +50,9 @@ impl Default for Options {
         Options {
             memory: Vec::new(),
             stack: None,
-            version: storage::Options::default().version,
             pack: false,
             prefer_size: false,
             tables: None,
-            memory_keeps_object: true,
             declare_unreached: true,
             speed: true,
             is_unsafe: false,
@@ -401,8 +394,6 @@ fn planned(
 ) -> Result<Program, CompileError> {
     let how = storage::Options {
         memory: options.memory.clone(),
-        version: options.version.clone(),
-        memory_keeps_object: options.memory_keeps_object,
         pack: options.pack,
         prefer_size: options.prefer_size,
         tables: options.tables,

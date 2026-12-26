@@ -87,13 +87,9 @@ pub(super) struct Group {
     pub ops: Vec<Access>,
     /// The elements each `copy_array` into the group copies.
     pub copies: Vec<(u64, f64)>,
-    /// The arrays those copy from.
-    pub copied_from: Vec<ArrayId>,
     pub is_copied_out: bool,
     /// Whether the leading indices of every copy, in and out, are constants.
     pub is_copied_at_constants: bool,
-    /// Whether no `store` can store `null`.
-    pub stores_no_null: bool,
     /// The constant string that could hold the group (§5.8).
     pub text: Option<Text>,
 }
@@ -109,10 +105,8 @@ impl Group {
             accesses: Vec::new(),
             ops: Vec::new(),
             copies: Vec::new(),
-            copied_from: Vec::new(),
             is_copied_out: false,
             is_copied_at_constants: true,
-            stores_no_null: true,
             text: None,
         }
     }
@@ -149,21 +143,8 @@ pub(super) fn arrays_of(f: &Function) -> IndexSet<ArrayId> {
     found
 }
 
-/// Whether a value that is stored can't be `null`.
-fn is_never_null(f: &Function, x: Operand) -> bool {
-    match x {
-        Operand::Const(_) => true,
-        Operand::Value(v) => f[v].ty != Scalar::Number || f[v].range.is_some(),
-        Operand::Symbol(_, ty) => ty != Scalar::Number,
-        Operand::Undef(_) => false,
-    }
-}
-
-/// The groups of a program's arrays, and the number of each array's.
-pub(super) fn collect(
-    program: &Program,
-    groups: &mut Groups,
-) -> (Vec<Group>, FxHashMap<ArrayId, usize>) {
+/// The groups of a program's arrays.
+pub(super) fn collect(program: &Program, groups: &mut Groups) -> Vec<Group> {
     let every: IndexSet<ArrayId> = program.each_function().flat_map(arrays_of).collect();
     let mut members: IndexMap<ArrayId, Group> = IndexMap::new();
     let mut group_of = FxHashMap::default();
@@ -224,7 +205,6 @@ pub(super) fn collect(
                             indices: indices.clone(),
                             weight,
                         });
-                        g.stores_no_null &= is_never_null(f, *value);
                     }
                     Instr::CopyArray {
                         dest,
@@ -238,7 +218,6 @@ pub(super) fn collect(
                         let copied = &program.arrays[*src].dims[src_indices.len()..];
                         let into = &mut found[group_of[dest]];
                         into.copies.push((copied.iter().product(), weight));
-                        into.copied_from.push(*src);
                         into.is_copied_at_constants &= is_constant;
                         let from = &mut found[group_of[src]];
                         from.is_copied_out = true;
@@ -249,5 +228,5 @@ pub(super) fn collect(
             }
         }
     }
-    (found, group_of)
+    found
 }

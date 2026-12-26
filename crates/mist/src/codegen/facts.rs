@@ -1,7 +1,6 @@
 //! What code generation knows of a program before it emits a line: the same for
 //! every layout it tries.
 
-use crate::mlog::OpKind;
 use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -15,7 +14,6 @@ use crate::analysis::ranges::integral_values;
 use crate::calls::stacked_returns;
 use crate::intern::Name;
 use crate::ir::*;
-use crate::semantics::catalog::TEAM_OF;
 
 /// The longest string written where it is read: a longer one, or one read in
 /// several places, is held in a variable, as tail duplication may copy the line
@@ -92,24 +90,7 @@ pub struct Facts<'a> {
     /// The variable that holds each constant string read in more than one place,
     /// or too long to repeat.
     pub texts: IndexMap<&'a [u16], Name>,
-    /// Whether the program relies on memory that keeps objects or `null`, or on
-    /// an instruction of build 160 (CODEGEN.md G9).
-    pub needs_build_160: bool,
 }
-
-/// Operations whose instruction build 160 has and builds before it don't.
-const NEW_IN_160: [&str; 10] = [
-    TEAM_OF,
-    "lookup_team",
-    "print_char",
-    "unpack_color",
-    "Unit.deconstruct",
-    "draw_print",
-    "draw_translate",
-    "draw_scale",
-    "draw_rotate",
-    "draw_reset",
-];
 
 impl<'a> Facts<'a> {
     pub fn new(program: &'a Program, storage: &'a StorageInfo) -> Facts<'a> {
@@ -126,21 +107,6 @@ impl<'a> Facts<'a> {
                 (name, facts)
             })
             .collect();
-        let instrs = || program.each_function().flat_map(Function::instrs);
-        let needs_build_160 = !storage.spans.is_empty()
-            || storage.objects
-            || program.stack.as_ref().is_some_and(|s| s.objects)
-            || instrs().any(|i| match i {
-                Instr::TableName { layout, .. } => layout.prefix < layout.size,
-                Instr::TextRead { .. } => true,
-                Instr::Mindustry { name, .. } => NEW_IN_160.contains(&name.as_str()),
-                Instr::Op { kind, .. } => {
-                    use OpKind::*;
-                    matches!(kind, EMod | LogN | Round | Sign)
-                }
-                _ => false,
-            })
-            || functions.values().any(|f| !f.dispatches.is_empty());
         Facts {
             program,
             storage,
@@ -148,7 +114,6 @@ impl<'a> Facts<'a> {
             stacked: stacked_returns(program),
             binders: binders(program, &graph),
             texts: held_texts(program),
-            needs_build_160,
             functions,
         }
     }
@@ -168,19 +133,14 @@ fn function_facts<'a>(
     let conditions = Conditions::new(f);
     let dom: &Dominators = &conditions.dom;
     let predecessors = f.predecessors();
-    // On build 160 only.
-    let dispatches = if storage.keeps_object {
-        let found = Dispatches {
-            f,
-            predecessors: &predecessors,
-            integral: &integral_values(f),
-            enums: &program.enums,
-            content: &storage.content,
-        };
-        found.all(&dom.rpo)
-    } else {
-        IndexMap::new()
+    let dispatches = Dispatches {
+        f,
+        predecessors: &predecessors,
+        integral: &integral_values(f),
+        enums: &program.enums,
+        content: &storage.content,
     };
+    let dispatches = dispatches.all(&dom.rpo);
     let mut absorbed = vec![false; f.block_count()];
     for t in dispatches.values().flat_map(|d| &d.tests) {
         absorbed[t.index()] = true;
