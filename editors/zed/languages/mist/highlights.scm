@@ -30,7 +30,7 @@
 (type_identifier) @type
 ((type_identifier) @type.builtin
   (#any-of? @type.builtin
-    "number" "bool" "str" "Array" "Vec" "Option" "Result" "Item" "Liquid" "Unit" "UnitType"
+    "number" "bool" "str" "Array" "Vec" "Map" "Option" "Result" "Item" "Liquid" "Unit" "UnitType"
     "Block" "Building" "Team" "StatusEffect" "Weather" "Sound"))
 
 (struct_declaration name: (identifier) @type)

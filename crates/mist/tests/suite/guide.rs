@@ -320,6 +320,7 @@ fn the_reference_names_everything_built_in() {
     }
     let library = [
         ("Vec", include_str!("../../src/syntax/vec.mist")),
+        ("Map", include_str!("../../src/syntax/map.mist")),
         ("Option", include_str!("../../src/syntax/option.mist")),
         ("Result", include_str!("../../src/syntax/result.mist")),
         ("Range", include_str!("../../src/syntax/range.mist")),

@@ -12,7 +12,7 @@ use mist::syntax::ast::{
     Alias, Expr, ExprKind, Function, ItemKind, NodeId, Param, Pattern, PatternKind, Stmt, StmtKind,
     StructField, Trait, TypeKind, member_path,
 };
-use mist::syntax::parser::{OPTION, RANGE, RESULT, VEC};
+use mist::syntax::parser::{MAP, OPTION, RANGE, RESULT, VEC};
 use mist::syntax::printer;
 use mist::syntax::tokenize;
 use mist::syntax::tokens::Str;
@@ -251,9 +251,11 @@ impl Document {
                 if info.variants.is_some() {
                     return own; // a `match` gives its values
                 }
-                let is_vec = info.origin.as_ref().is_some_and(|o| &*o.name == VEC);
-                if is_vec {
-                    // Its elements aren't reached as a field (SEMANTICS.md S31).
+                let is_collection = info.origin.as_ref().is_some_and(|o| {
+                    &*o.name == VEC || &*o.name == MAP && program.is_library_type(MAP)
+                });
+                if is_collection {
+                    // Its elements aren't reached as a field (SEMANTICS.md S31, S50).
                     let len = Completion::new("len", CompletionKind::Field, "number", "");
                     own.insert(0, len);
                     return own;
@@ -604,6 +606,7 @@ impl Found {
         for (name, kind) in [
             ("Array", CompletionKind::Type),
             (VEC, CompletionKind::Struct),
+            (MAP, CompletionKind::Struct),
             (OPTION, CompletionKind::Enum),
             (RESULT, CompletionKind::Enum),
             (RANGE, CompletionKind::Struct),

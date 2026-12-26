@@ -141,7 +141,7 @@ Mist's scopes, shadowing and mutability exist in the source only. The compiler g
 
 ### 5.3 Dynamic collections
 
-There is no heap. `Vec<T, CAP>` is a struct of an array and a length, with the capacity in its type (SEMANTICS.md S31).
+There is no heap. `Vec<T, CAP>` is a struct of an array and a length, with the capacity in its type (SEMANTICS.md S31), and `Map<K, V, CAP>` one of two arrays and a length (S50).
 
 ### 5.4 Memory blocks
 
@@ -502,7 +502,7 @@ For each array, the compiler estimates what every storage would cost, with its i
 
 ## 9. Safety and verification
 
-A program that compiles has no errors of types, ownership, initialization or `match` coverage. At run time, it stops rather than use an array index that is out of range, a full `Vec`, or a full stack. An `unsafe` block, or `--unsafe`, leaves the tests of indices out, on the word of the programmer (SEMANTICS.md S20):
+A program that compiles has no errors of types, ownership, initialization or `match` coverage. At run time, it stops rather than use an array index that is out of range, a full `Vec` or `Map`, or a full stack. An `unsafe` block, or `--unsafe`, leaves the tests of indices out, on the word of the programmer (SEMANTICS.md S20):
 
 ```mist
 let x = unsafe { a[i] };

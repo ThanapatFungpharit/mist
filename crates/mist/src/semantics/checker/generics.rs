@@ -933,7 +933,7 @@ impl<'a> Checker<'a> {
         let Type::Struct(name) = t else {
             return false;
         };
-        self.result.vec_parts(t).is_some()
+        self.collection(t).is_some()
             && (self.result.structs[name].fields.values()).any(Type::is_lenient)
     }
 

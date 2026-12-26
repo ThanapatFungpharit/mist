@@ -9,6 +9,7 @@
 
 mod calls;
 mod closures;
+mod collections;
 mod constants;
 mod coverage;
 mod declarations;
@@ -260,10 +261,11 @@ impl<'a> Checker<'a> {
             }
             message += &format!(" (in '{}')", shortened(instance));
         }
-        let span = self.told_at(span);
-        self.result
-            .errors
-            .push(Diagnostic::new(rule, message, span));
+        let error = Diagnostic::new(rule, message, self.told_at(span));
+        // Two places in the library may be one in the program.
+        if self.env.instance.is_none() || !self.result.errors.contains(&error) {
+            self.result.errors.push(error);
+        }
     }
 
     /// Reports an error about `name`, unless that is of a module that couldn't be

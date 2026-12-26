@@ -257,8 +257,12 @@ fn read_files(sources: &mut Sources, aliases: &Arc<Aliases>, is_written: bool) -
     for (name, path, source) in LIBRARY {
         let is_named = |t: &Token| t.kind == K::Ident && &*t.text == name;
         // A program may have an `Option` of its own (S35), but no `Vec` (S31).
-        let is_own = name != VEC && program.files[0].types.contains(name);
-        let is_used = name == RANGE && program.has_ranges;
+        let types = &program.files[0].types;
+        let is_own = name != VEC && types.contains(name)
+            // `Map` gives an `Option`, which must be the library's (S50).
+            || name == MAP && types.contains(OPTION);
+        let is_used =
+            name == RANGE && program.has_ranges || name == OPTION && program.is_library_type(MAP);
         if is_own || !(is_used || program.tokens.iter().any(is_named)) {
             continue;
         }
@@ -275,6 +279,8 @@ fn read_files(sources: &mut Sources, aliases: &Arc<Aliases>, is_written: bool) -
 
 /// The struct of the library with a number of values that changes (SEMANTICS.md S31).
 pub const VEC: &str = "Vec";
+/// The struct of the library that keeps values by keys (SEMANTICS.md S50).
+pub const MAP: &str = "Map";
 /// The enums of the library (SEMANTICS.md S35).
 pub const OPTION: &str = "Option";
 pub const RESULT: &str = "Result";
@@ -282,8 +288,10 @@ pub const RESULT: &str = "Result";
 pub const RANGE: &str = "Range";
 
 /// The types of the library, each with its file: a program that names one gets it.
-const LIBRARY: [(&str, &str, &str); 4] = [
+const LIBRARY: [(&str, &str, &str); 5] = [
     (VEC, "<library>/vec.mist", include_str!("vec.mist")),
+    // Before the `Option` that it uses.
+    (MAP, "<library>/map.mist", include_str!("map.mist")),
     (OPTION, "<library>/option.mist", include_str!("option.mist")),
     (RESULT, "<library>/result.mist", include_str!("result.mist")),
     (RANGE, "<library>/range.mist", include_str!("range.mist")),

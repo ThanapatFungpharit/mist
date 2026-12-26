@@ -1,6 +1,6 @@
 # Arrays and lists
 
-Many values of one type. Before: [Structs and enums](structs-and-enums.md). Next: [Ownership](ownership.md).
+Many values of one type, in order or by a key. Before: [Structs and enums](structs-and-enums.md). Next: [Ownership](ownership.md).
 
 ## Arrays
 
@@ -153,6 +153,36 @@ for x in recent { print(x, " "); }
 ```
 
 A new `Vec` needs its type, as `Vec::new()` alone doesn't say what it is for.
+
+## Values by keys: `Map`
+
+`Map<K, V, CAP>` keeps up to `CAP` values, each by a key: a unit, a number, a text, or a struct.
+
+```mist
+let mut ammo: Map<str, number, 4> = Map::new();
+ammo.set("duo", 12);
+ammo.set("hail", 5);
+ammo.set("duo", ammo.get_or("duo", 0) + 3);
+
+if let Option::Some(n) = ammo.get("hail") { print("hail: ", n, "\n"); }
+ammo.remove("hail");
+for i in 0..ammo.len { print(ammo.key_at(i), ": ", ammo.value_at(i)); }
+```
+
+```output
+hail: 5
+duo: 15
+```
+
+| | |
+|---|---|
+| `m.set(k, x)` | give `k` the value `x`; a new key in a full map stops the program |
+| `m.get(k)`, `m.get_or(k, other)` | the value of `k`, as an [`Option`](structs-and-enums.md), or `other` if there is none |
+| `m.has(k)`, `m.remove(k)` | whether `k` has a value; take it away |
+| `m.key_at(i)`, `m.value_at(i)` | the entries, with `i` from 0 up to `m.len` |
+| `m.clear()`, `m.is_empty()`, `m.is_full()` | like those of a `Vec` |
+
+A map looks at its keys one after another, so keep it small. For items and your own enums, an [array with an element for each](#an-element-for-each-item) is faster.
 
 ## Arrays in functions
 

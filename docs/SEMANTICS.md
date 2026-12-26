@@ -60,7 +60,7 @@ func squares() -> Array<number, 8> {
 func cost(kind: number) -> number { COSTS[kind] }
 ```
 
-- **What it holds.** A `number`, `bool`, `str`, enum variant or content constant, or an array, a tuple, a struct or an enum with values made of them. `null`, and built-ins that the processor sets, such as `@time` and `@this`, are errors, and so is a `Vec`.
+- **What it holds.** A `number`, `bool`, `str`, enum variant or content constant, or an array, a tuple, a struct or an enum with values made of them. `null`, and built-ins that the processor sets, such as `@time` and `@this`, are errors, and so are a `Vec` and a `Map`.
 - **How its value is written.** With literals, other constants, every operator but `..`, and the math functions of S18 that are exact: `min`, `max`, `abs`, `sign`, `floor`, `ceil`, `round`, `sqrt`, `div_floor` and `mod_floor`, `number` (S25), and `pack_color` (MINDUSTRY §2.3). It is computed as MLOG would compute it. A result that isn't finite, such as `1 / 0`, is an error, not `null`. One that no MLOG literal gives exactly becomes the nearest that a literal does.
 - **Functions of the program** can be called, methods too: the compiler runs them. They can do everything but what needs the game or the processor, such as `print` or `@time`: the error says where that is. One that runs into `stop()`, or an index outside of its array, is an error, and so is one that takes more than 1,000,000 steps or 100 calls inside each other. A function runs while compiling only for a constant, and may be called by the program as well.
 - **Order doesn't matter**: a constant may use one declared after it, itself or through a function. Constants that are defined by each other are an error, reported once.
@@ -90,6 +90,7 @@ func cost(kind: number) -> number { COSTS[kind] }
 | `E` (an enum)   | One of its variants, with the values it holds (S33)                    |
 | `(A, B)`        | A tuple: one value per part (S28)                                      |
 | `Vec<T, CAP>`   | Up to `CAP` elements of `T` (S31)                                      |
+| `Map<K, V, CAP>` | Up to `CAP` values of `V`, each by a key of `K` (S50)                  |
 | `Option<T>`, `Result<T, E>` | A `T` or none, a `T` or an `E` (S35)                       |
 | `Range`                 | The numbers from one up to another (S41)                       |
 | `func(A) -> B`  | A function. Allowed only as the type of a parameter (S32), a `let` (S47) or a result (S48) |
@@ -665,6 +666,34 @@ match fuel(@sand) {
 - Like `Vec`, they are written in Mist (`crates/mist/src/syntax/option.mist` and `result.mist`) and read with a program that names them. Unlike `Vec`, a program can declare an `Option` or a `Result` of its own, which it then gets instead.
 - A `Unit` or a `Building` that may be missing is `null` already (S19), and needs no `Option`.
 
+**Decision S50: `Map<K, V, CAP>`** keeps up to `CAP` values, each by a key of its own:
+
+```mist
+let mut fired: Map<Unit, number, 8> = Map::new();
+ubind @poly as u {
+    fired.set(u, fired.get_or(u, 0) + 1);
+}
+if let Option::Some(n) = fired.remove(@unit) { print(n); }
+for i in 0..fired.len { print(fired.key_at(i), ": ", fired.value_at(i), "\n"); }
+```
+
+| Function | What it does |
+|----------|-|
+| `Map::new()` | One without entries |
+| `m.set(k, x)` | Gives `k` the value `x`, in the place of the one that it has |
+| `m.get(k)`, `m.get_or(k, other)` | A copy of the value of `k`: as an `Option` (S35), or `other` without one |
+| `m.has(k)`, `m.index_of(&k)` | Whether `k` has a value; which entry it is, or -1 |
+| `m.remove(k)` | Takes `k` and its value away, and gives the value as an `Option` |
+| `m.key_at(i)`, `m.value_at(i)` | A copy of the key and of the value of entry `i`, from 0 up to `m.len` |
+| `m.clear()`, `m.is_empty()`, `m.is_full()`, `m.capacity()` | Take all entries away; whether there is none, or no room for one more; `CAP` |
+
+- **A key** is of any type that `==` compares (S5), structs and enums with values too. For content and enums, an array with an element for each is faster where it fits (S49).
+- **A full map stops the program** at a `set` with a key that it doesn't have, and so does an entry that isn't below `m.len`.
+- **The order** of the entries is that in which their keys were first set, but `remove` puts the last one in the place of the one that it takes.
+- **It costs** a comparison for each entry up to the one with the key: a search in order. For the few entries that fit a processor, working out where a key would be takes more instructions than that.
+- **Its length and its entries stay in step,** as with a `Vec` (S31): `m.len` can't be assigned, the arrays aren't fields that a program can name, `Map { … }` can't be written, and two maps can't be compared.
+- It is written in Mist (`crates/mist/src/syntax/map.mist`) and read with a program that names it. A program can declare a `Map` of its own, which it then gets instead. One with an `Option` of its own has no `Map` of the library, which gives the library's.
+
 **Decision S32: functions as parameters.** A parameter of a type such as `func(number) -> number` takes a function: a closure (GRAMMAR.md D29), the name of a function, or a parameter of the caller's that is one:
 
 ```mist
@@ -744,7 +773,7 @@ print(add3(4), " ", ids(), ids());
 | S2  | Top-level bindings          | Not visible inside functions; pass them by reference |
 | S3  | Mindustry types             | `Item`, `Liquid`, `UnitType`, `Block`, `Team` for constants; `Unit`, `Building` for run-time references |
 | S4  | Constants table             | A data file: items, liquids, units, blocks, teams, built-in variables. An unknown `@name` is an error |
-| S5  | Equality                    | Same type only; every type but `()`, references and `Vec`. Structs, tuples, arrays and enums with values part by part |
+| S5  | Equality                    | Same type only; every type but `()`, references, `Vec` and `Map`. Structs, tuples, arrays and enums with values part by part |
 | S6  | Context rules               | `break`/`continue` in loops; `return` in functions only; calls only on names of functions and methods |
 | S7  | Access through references   | `p.x` and `p[i]` look through reference parameters automatically |
 | S8  | Arrays                      | Initialized whole by `[a, b, c]` or `[e; N]` (copy-type `e`); no implicit zero-fill |
@@ -789,3 +818,4 @@ print(add3(4), " ", ids(), ids());
 | S47 | Functions in variables | `let f = \|x: number\| x * 2;` or a function's name; always the same function; it uses the variables around it as they are at the call |
 | S48 | Functions as results | `func adder(n: number) -> func(number) -> number { \|x\| x + n }`; always the same function; each call makes one with variables of its own |
 | S49 | Content and enums as indices | `stock[@copper]`, `names[Mode::Idle]`; a type as a length is how many values it has: `Array<number, Item>` |
+| S50 | `Map<K, V, CAP>` | A library struct with values by keys, searched in order; `get` gives an `Option`; a `set` past the capacity stops |

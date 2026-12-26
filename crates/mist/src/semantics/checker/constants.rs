@@ -189,7 +189,7 @@ impl<'a> Checker<'a> {
                 Some((message, span))
             }
             Err(Unknown::Null(span)) => Some((NO_RESULT.to_owned(), span)),
-            Err(Unknown::Fails(span, fault)) => Some((failure(fault), span)),
+            Err(Unknown::Fails(span, fault)) => Some((self.failure(fault), span)),
             Ok(_) | Err(Unknown::Wrong | Unknown::Needs(_)) => None,
         };
         if let Some((message, span)) = problem {
@@ -308,7 +308,7 @@ impl<'a> Checker<'a> {
                 span,
             ),
             Err(Unknown::Null(span)) => (NO_RESULT.to_owned(), span),
-            Err(Unknown::Fails(span, fault)) => (failure(fault), span),
+            Err(Unknown::Fails(span, fault)) => (self.failure(fault), span),
             Err(Unknown::Wrong | Unknown::Needs(_)) => return None,
         };
         self.error("S21", message, span);
@@ -466,16 +466,26 @@ impl<'a> Names<'a> for Checked<'_, 'a> {
     }
 }
 
-/// Why a function gives a constant no value.
-fn failure(fault: Fault) -> String {
-    match fault {
-        Fault::Varies(line, column) => format!(
-            "this call isn't constant: what the function does at {line}:{column} needs the \
-             program to run"
-        ),
-        Fault::Endless => "this call doesn't end, or takes too long for a constant".to_owned(),
-        Fault::Stops => "this call isn't constant: it stops the program".to_owned(),
-        Fault::Index => "this index is outside of the array".to_owned(),
+impl Checker<'_> {
+    /// Why a function gives a constant no value.
+    fn failure(&self, fault: Fault) -> String {
+        let mut library = self.program.library.iter();
+        match fault {
+            Fault::Varies(at) => match library.find(|(file, _)| *file == at.file) {
+                Some((_, name)) => format!(
+                    "this call isn't constant: a function that uses the library's '{name}' needs the \
+                 program to run"
+                ),
+                None => format!(
+                    "this call isn't constant: what the function does at {}:{} needs the program to \
+                 run",
+                    at.line, at.column
+                ),
+            },
+            Fault::Endless => "this call doesn't end, or takes too long for a constant".to_owned(),
+            Fault::Stops => "this call isn't constant: it stops the program".to_owned(),
+            Fault::Index => "this index is outside of the array".to_owned(),
+        }
     }
 }
 

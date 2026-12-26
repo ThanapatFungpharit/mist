@@ -14,19 +14,19 @@ Eight areas in which a language like Mist could go several ways: what it does in
 
 ## V2. Generics and traits
 
-**Decision.** Functions and structs can be generic over types and whole numbers (GRAMMAR.md D27). Each list of arguments makes an instance, checked and compiled as a function of its own (SEMANTICS.md S29). There are no traits.
+**Decision.** Functions and structs can be generic over types and whole numbers (GRAMMAR.md D27). Each list of arguments makes an instance, checked and compiled as a function of its own (SEMANTICS.md S29). A trait says what a type must be able to do (GRAMMAR.md D44, SEMANTICS.md S43), and a call finds its function when the program is compiled.
 
-**Why.** Speed is the objective (V8), and an instance runs exactly what a function written for its types would: nothing is looked up at run time. Most calls are inlined anyway, so a generic function rarely costs more code than a plain one. An instance is checked after its types are known, so the bodies need no traits to say what a `T` can do. The price is that an error in a body shows when it is called with a type that it doesn't fit; the error names the instance.
+**Why.** Speed is the objective (V8), and an instance runs exactly what a function written for its types would: nothing is looked up at run time. Most calls are inlined anyway, so a generic function rarely costs more code than a plain one. An instance is checked after its types are known, so a body needs no trait to say what a `T` can do. The price is that an error in a body shows when it is called with a type that it doesn't fit; the error names the instance. With `T: Shape`, the call itself is the error.
 
-**Later.** Traits, to check a body without calling it. They would be static: no run-time dispatch, which MLOG could only do with `@counter` tables.
+There is no value of a trait's type, whose functions would be found at run time: MLOG could only do that with `@counter` tables, and an enum with values (S33) does it where a program wants it.
 
-## V3. Dynamic collections (`Vec`)
+## V3. Dynamic collections (`Vec`, `Map`)
 
 **Decision.** `Vec<T, CAP>` is a library struct, `{ items: Array<T, CAP>, len: number }`, with a capacity in its type (SEMANTICS.md S31). There is no heap.
 
 **Why.** MLOG has no allocator. Every array already has a capacity known at compile time, and storage selection picks its strategy from that capacity (STORAGE.md §6). A `Vec` without one would only hide it. What the library adds is that the count and the elements stay in step.
 
-**Later.** Maps from keys to values, written in Mist like `Vec`.
+`Map<K, V, CAP>` keeps values by keys the same way (SEMANTICS.md S50). It searches its keys in order. A hash would need an instruction or more for each part of a key, and one for a free place that it finds taken, which a search of a few entries beats; and content, the key that is used most, has an index of its own already (S49).
 
 ## V4. Modules and packages
 
@@ -103,8 +103,8 @@ v1 never trades speed for size on its own: speed is given up only to fit.
 | #  | Area               | v1                                                                  |
 |----|--------------------|---------------------------------------------------------------------|
 | V1 | Strings            | Immutable, copied; literals, names and printing only                |
-| V2 | Generics, traits   | Generics, one instance for each list of types; no traits             |
-| V3 | `Vec`              | A library struct with a fixed capacity; no heap                      |
+| V2 | Generics, traits   | One instance for each list of types; traits, all found when compiling |
+| V3 | `Vec`, `Map`       | Library structs with a fixed capacity; no heap                       |
 | V4 | Modules            | `import` of files by their path from the program; no packages        |
 | V5 | Fixed-size arrays  | Variables, memory, keyed, constant strings, packed or tables, chosen by cost |
 | V6 | Keyed arrays       | A category's size; integer keys, range-checked                       |

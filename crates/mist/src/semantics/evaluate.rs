@@ -694,7 +694,7 @@ impl<'a> Evaluator<'_, 'a> {
                 let is_first = self.calls.is_empty();
                 return Err(match why {
                     Unknown::Varies(at) | Unknown::Null(at) if is_first => {
-                        Unknown::Fails(expr.span, Fault::Varies(at.line, at.column))
+                        Unknown::Fails(expr.span, Fault::Varies(at))
                     }
                     Unknown::Fails(_, fault) if is_first => Unknown::Fails(expr.span, fault),
                     why => why,

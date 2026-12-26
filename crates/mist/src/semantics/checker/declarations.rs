@@ -924,7 +924,14 @@ impl<'a> Checker<'a> {
             {
                 return self.named_instance(name, args, t.span);
             }
-            TypeKind::Named { name, args } if !args.is_empty() => {
+            TypeKind::Named { name, args }
+                if !args.is_empty()
+                    && (Type::builtin(name).is_some()
+                        || self.env.args.contains_key(name)
+                        || self.is_trait(name)
+                        || self.result.structs.contains_key(name)
+                        || self.result.enums.contains_key(name)) =>
+            {
                 format!("'{name}' does not take type arguments")
             }
             TypeKind::Named { name, .. } => {
@@ -944,7 +951,8 @@ impl<'a> Checker<'a> {
                          type that has it"
                     )
                 } else {
-                    format!("unknown type '{name}'{}", renamed(name, None))
+                    let why = self.why_no_map(name);
+                    format!("unknown type '{name}'{}{why}", renamed(name, None))
                 }
             }
         };

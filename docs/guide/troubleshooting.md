@@ -70,7 +70,7 @@ Errors that people meet often, and programs that compile but don't work. For any
 
 1. **Are the names right?** Compare each `link` with the names that the game shows on the linked blocks. MLOG says nothing about names it doesn't know. A core shard is `shard1`, not `core1`.
 2. **Is everything linked and in range?** A processor controls linked blocks only.
-3. **Did it stop?** An array index out of range, a full `Vec` or too deep a recursion stops the program for good. Open the processor's **Variables** and look at `@counter`: if it never changes, the program stopped or waits there. Editing the code starts it again.
+3. **Did it stop?** An array index out of range, a full `Vec` or `Map` or too deep a recursion stops the program for good. Open the processor's **Variables** and look at `@counter`: if it never changes, the program stopped or waits there. Editing the code starts it again.
 4. **Does it reach `print_flush()`?** Text shows only then.
 5. **Is it the right kind of processor?** A program with `processors { main: world }` needs a world processor.
 6. **Is it the right version of the game?** See [Game versions](performance.md#game-versions).

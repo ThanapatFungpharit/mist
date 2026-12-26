@@ -663,10 +663,8 @@ impl<'a> Checker<'a> {
         if !is_struct || self.is_hidden_type(name) {
             let message = format!("unknown struct '{name}'");
             self.error_about(name, "S34", message, pattern.span);
-        } else if self.is_opaque(matched) {
-            let message = "the elements of a Vec are reached with 'v[i]', 'for x in v' and its \
-                           functions";
-            self.error("S31", message, pattern.span);
+        } else if let Some(collection) = self.is_opaque(matched) {
+            self.error(collection.rule(), collection.reached(), pattern.span);
         } else if own.is_none() && !matched.is_lenient() {
             self.misfit(&a(&Type::Struct(name.clone())), matched, pattern.span);
         } else {

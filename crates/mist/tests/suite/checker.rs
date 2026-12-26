@@ -278,6 +278,7 @@ const ERRORS: &[(&str, &str)] = &[
     // Types (§2).
     ("let x: Foo = 1;", "unknown type 'Foo'"),
     ("let x: number<2> = 1;", "does not take type arguments"),
+    ("let x: Queue<number, 2> = 1;", "unknown type 'Queue'"),
     ("let x: Array<number> = [1];", "Array<T, N>"),
     ("struct S { s: S }", "struct 'S' contains itself"),
     (
