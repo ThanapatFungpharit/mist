@@ -20,6 +20,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - Arguments can be named: `aim(3, fire: true)` (GRAMMAR.md D40, SEMANTICS.md S40).
 - `a..b` is a value of the type `Range`, and `a[1..4]` copies a part of an array (GRAMMAR.md D43).
 - Traits say which functions a type must have: `trait Shape { func area(&self) -> number; }`, `impl Shape for Square { … }`, `func f<T: Shape>(x: &T)`. A trait can write functions out for all its types, and `Self` is the type of an `impl` block (GRAMMAR.md D44, SEMANTICS.md S43).
+- `impl number { … }`, `impl Array<T, N> { … }` and the like give built-in types functions (SEMANTICS.md S44).
 - `type Route = Array<Point, 3>;` gives a type another name, which may be generic and exported (GRAMMAR.md D42).
 - A function can be declared in another, for that one's use only (GRAMMAR.md D41).
 - `[e; N]` repeats arrays and structs too: `[[0; 3]; 3]` (SEMANTICS.md S8).

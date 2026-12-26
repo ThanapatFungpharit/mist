@@ -1054,6 +1054,25 @@ fn traits_and_their_uses() {
 }
 
 #[test]
+fn functions_of_built_in_types() {
+    let source = "impl number { const TEN = 10; func half(self) -> number { self / 2 } func ten() -> number { 10 } }\n\
+                  impl Array<T, N> { func first(&self) -> T { self[0] } }\nlet n = 4;\nlet a = [1, 2];\nprint(n.half(), a.first());\n";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    assert_eq!(labels(&source.replace("n.half()", "n.|")), ["half"]);
+    assert_eq!(
+        labels(&source.replace("a.first()", "a.|")),
+        ["len", "first"]
+    );
+    assert_eq!(
+        labels(&source.replace("n.half()", "number::|")),
+        ["TEN", "ten"]
+    );
+    let (code, _) = hover(&document, source, "half()");
+    assert!(code.contains("half(self"), "{code}");
+}
+
+#[test]
 fn another_name_for_a_type() {
     let source = "struct V { x: number }\n// A pair.\ntype Two<T> = (T, V);\ntype W = V;\n\
                   func f(a: Two<V>) -> W { W { x: a.1.x } }\nprint(f((V { x: 1 }, V { x: 2 })).x);\n";

@@ -28,6 +28,8 @@ use crate::syntax::walk::{Node, walk};
 /// The most instances a program has. One that calls itself with ever larger types
 /// would never end.
 const MAX_INSTANCES: usize = 1000;
+/// The only built-in type with type parameters (S44).
+pub(super) const ARRAY: &str = "Array";
 /// The longest name of an instance, for the same reason.
 const MAX_NAME: usize = 1000;
 
@@ -114,6 +116,11 @@ impl<'a> Checker<'a> {
     fn parameters(&self, f: &Function) -> Vec<Generic> {
         let mut list = f.generics.params.clone();
         if let Some(owner) = &f.owner
+            && **owner == *ARRAY
+            && f.generics.outer == 2
+        {
+            list[1].is_const = true;
+        } else if let Some(owner) = &f.owner
             && let Some((_, s)) = self.generic.structs.get(owner)
         {
             for (g, declared) in list[..f.generics.outer].iter_mut().zip(&s.generics) {
@@ -747,31 +754,37 @@ impl<'a> Checker<'a> {
         self.generic_call(expr, callee, (item, f), found, None, args)
     }
 
-    /// The generic method `name` of an instance of a struct, with what that settles.
+    /// The generic method `name` of an array or an instance of a struct, with what that settles.
     pub(super) fn generic_method(
         &self,
-        owner: &str,
+        owner: &Type,
         name: &str,
     ) -> Option<((&'a Item, &'a Function), Arguments)> {
-        let origin = self
-            .result
-            .structs
-            .get(owner)
-            .and_then(|s| s.origin.as_ref());
-        let (base, args) = origin.map_or((owner, &[][..]), |o| (&o.name, &o.args[..]));
-        let Some(&(item, f)) = self.generic.functions.get(&member_path(base, name)) else {
+        let args = match owner {
+            Type::Array(element, size) => vec![
+                TypeArgument::Type((**element).clone()),
+                TypeArgument::Number((*size).into()),
+            ],
+            Type::Struct(own) => {
+                let origin = self.result.structs[own].origin.as_ref();
+                origin.map_or_else(Vec::new, |o| o.args.clone())
+            }
+            _ => Vec::new(),
+        };
+        let path = member_path(&self.base_name(owner), name);
+        let Some(&(item, f)) = self.generic.functions.get(&path) else {
             return self.trait_function(owner, name);
         };
         let names = f.generics.params.iter().map(|g| g.name.clone());
-        let found = names.zip(args.iter().cloned()).collect();
+        let found = names.zip(args).collect();
         Some(((item, f), found))
     }
 
     /// Whether a type has a function `name`, called as a method or not.
-    pub(super) fn has_function(&self, owner: &str, name: &str) -> bool {
+    pub(super) fn has_function(&self, owner: &Type, name: &str) -> bool {
         self.result
             .functions
-            .contains_key(&member_path(owner, name))
+            .contains_key(&member_path(&owner.to_string(), name))
             || self.generic_method(owner, name).is_some()
     }
 
@@ -863,13 +876,14 @@ impl<'a> Checker<'a> {
         if let Some(sig) = self.result.functions.get(&name) {
             return Some(sig.clone());
         }
-        if !self.meets_bounds(&f.name, generics, &args, span)
+        if !self.is_for(f, &args, span)
+            || !self.meets_bounds(&f.name, generics, &args, span)
             || self.is_too_large(&f.name, &name, span)
         {
             return None;
         }
         let is_generic = !outer.is_empty() && !f.is_of_trait();
-        if let Some(of) = f.owner.as_ref().filter(|_| is_generic) {
+        if let Some(of) = f.owner.as_ref().filter(|of| is_generic && ***of != *ARRAY) {
             // Its parameters may be the first to name the type.
             let t = self.struct_instance(of, outer.to_vec(), span);
             if t.is_lenient() || self.is_broken(&t) {
@@ -915,19 +929,18 @@ impl<'a> Checker<'a> {
 
     /// `impl Stack<T, N>` names each parameter of its type (S29).
     pub(super) fn check_impl_generics(&mut self, name: &Str, list: &[Generic], span: Span) {
-        let declared = self
-            .generic
-            .structs
-            .get(name)
-            .map_or(&[][..], |(_, s)| &s.generics);
+        let declared: Vec<&str> = match self.generic.structs.get(name) {
+            Some((_, s)) => s.generics.iter().map(|g| &*g.name).collect(),
+            None if **name == *ARRAY => vec!["T", "N"],
+            None => Vec::new(),
+        };
         if declared.len() != list.len() {
             let message = if declared.is_empty() {
                 format!("'{name}' has no type parameters")
             } else {
-                let names: Vec<&str> = declared.iter().map(|g| &*g.name).collect();
                 format!(
                     "'{name}' has type parameters: write 'impl {name}<{}>'",
-                    names.join(", ")
+                    declared.join(", ")
                 )
             };
             self.error("S29", message, span);

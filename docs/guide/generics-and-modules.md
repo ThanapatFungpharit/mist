@@ -124,6 +124,25 @@ error: 'double' needs a type with the trait 'Shape' for 'T', and a number has no
   |       ^^^^^^^^^^
 ```
 
+Built-in types can have traits and functions of their own too:
+
+```mist
+impl number {
+    func clamped(self, low: number, high: number) -> number { max(low, min(high, self)) }
+}
+
+impl Array<T, N> {
+    func last(&self) -> T { self[N - 1] }
+}
+
+let speed = 12;
+print(speed.clamped(0, 10), " ", [3, 4, 5].last());
+```
+
+```output
+10 5
+```
+
 A trait is not a type of its own: an array holds one type, not "anything with an area". For a mix of shapes, use an enum with values.
 
 ## Modules

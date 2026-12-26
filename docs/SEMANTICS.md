@@ -280,7 +280,7 @@ for h in open { print(" ", h); }
 
 **Decision S40: named arguments.** `aim(1, 2, fire: true)` gives the parameter `fire` its value by name (GRAMMAR.md D40). The arguments without a name go to the first parameters, in order. Each parameter gets one value at most, and those without a default need one. The arguments are evaluated in the order they are written in, so a name never changes when something runs, only where it goes, and it costs nothing. The functions and methods that the program declares have names to use. Built-in functions, variants and functions given as arguments (S32) don't: theirs are given in order. So the name of a parameter is part of what a function promises its callers.
 
-**Decision S26: methods.** The functions in `impl P { … }` belong to the type `P`, a struct or an enum that the program declares (GRAMMAR.md D24). Nothing can be added to the built-in types; the methods of `Unit` and `Building` are the game's (MINDUSTRY.md §2).
+**Decision S26: methods.** The functions in `impl P { … }` belong to the type `P` (GRAMMAR.md D24): a struct or an enum of the program, or a built-in type (S44).
 
 - A function with `self` is a method, called on a value: `p.f(a)` means `P::f(p, a)`, which may be written too, with the `&` or `&mut` that `self` has. `self` has the type `P`, `&P` or `&mut P`, and is a parameter like any other: it can't be assigned (S9), a `&self` can't be written through, and the call follows the rules of §7 and §8.
 - The method borrows what it is called on as it needs, without a `&`. For `&mut self` that must be a place that can be written: `p.f()` is an error if `p` isn't declared `mut`, and so is `make().f()`, whose change would be lost. For `&self` it may be a temporary value (S11). For `self` it is moved, unless it is an enum, which is copied (S12), so it can't be a field, an element or a reference parameter of a struct type; `copy(p).f()` copies it (S24).
@@ -297,7 +297,27 @@ A method costs what a function with the same parameters does, and is inlined und
 - **The block has each function that the trait asks for,** with the same parameters, names included, and the same result, where `Self` stands for the type. It has no others, and no constants: those go in an `impl Square` block. A type has a trait once.
 - **A function with a body** in the trait is one for each type whose block doesn't write it. Like a generic function (S29), it is checked for each type that it is used with, and only then.
 - **A bound,** `<T: Shape + Named>`, on a function, a struct or an enum is checked where it is used: a type that lacks one of the traits is an error there, not in the body. The body may still use what no bound names, as it is checked for each instance. An `impl` block of a generic type is for all its instances, and repeats no bounds.
+- **In a constant** (S21), a trait's function with a body can be called, unless it names `Self`.
 - **A trait isn't a type:** no variable can hold "any `Shape`". Which function a call means is known when the program is compiled, so a trait costs nothing at run time.
+
+**Decision S44: functions of built-in types.** An `impl` block may be for a type that Mist has: `number`, `bool`, `str`, content such as `Item`, `Unit`, `Building`, the enums and structs of the game, the library's `Vec`, `Option`, `Result` and `Range`, and arrays, as `impl Array<T, N>`:
+
+```mist
+impl number {
+    func half(self) -> number { self / 2 }
+}
+
+impl Array<T, N> {
+    func first(&self) -> T { self[0] }
+}
+
+print(5.half(), [7, 8].first());
+```
+
+- **They are called as any others** (S26): `x.half()`, `number::half(x)`, `Array::<number, 4>::first(&a)`. A trait can be for a built-in type too (S43).
+- **The type's own come first.** A function can't have the name of a method that the game gives the type, such as `sensor` of a `Building` (MINDUSTRY.md §2), or of one that the library declares.
+- **They are the whole program's.** A type has one list of functions, so once a module declares one, every file of the program can call it, and two files can't declare the same.
+- `null` is no value of its own type, and tuples and references have no `impl` blocks.
 
 ### 4.1 Recursion and `inline`
 
@@ -654,3 +674,4 @@ print(a[2], b[0]);
 | S41 | Ranges as values            | `a..b` is a `Range` of the library, with `start`, `end`, `contains` and `is_empty`; `for` goes over one |
 | S42 | Parts of arrays             | `a[1..4]` copies elements into a shorter array; both ends are constants, and in range |
 | S43 | Traits                      | Functions that a type must have; bounds are checked at the use, and functions with a body are made for each type |
+| S44 | Functions of built-in types | `impl number { … }` and `impl Array<T, N> { … }`, for the whole program, but not over a method of the game |

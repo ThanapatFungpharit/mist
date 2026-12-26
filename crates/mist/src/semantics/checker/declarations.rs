@@ -6,7 +6,7 @@ use std::sync::Arc;
 use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::generics::{Env, variants_of};
+use super::generics::{ARRAY, Env, variants_of};
 use super::{Checker, Scope, a};
 use crate::numbers::{EXACT_INT, Number};
 use crate::processors::{Allocation, Kind, MOST, number};
@@ -16,7 +16,7 @@ use crate::semantics::analysis::{
 };
 use crate::semantics::catalog::{
     BUILTIN_ENUMS, BUILTIN_STRUCTS, function, is_builtin_enum, is_builtin_struct,
-    is_indexed_content, renamed,
+    is_indexed_content, method, renamed,
 };
 use crate::semantics::constants::Constant;
 use crate::semantics::types::Type;
@@ -613,53 +613,58 @@ impl<'a> Checker<'a> {
         );
     }
 
-    /// `impl` blocks are for the types that the program declares (S26).
+    /// Each `impl` block is for a type that is known (S26, S44).
     fn check_impls(&mut self) {
         for item in self.program.items() {
             let ItemKind::Impl(block) = &item.kind else {
                 continue;
             };
             let name = &block.name;
-            let own: &str = name.rsplit("::").next().expect("a name");
-            if own == VEC {
-                if !self.program.is_library(item.span.file) {
-                    let message = "'Vec' is a type of the library: 'impl' is for the program's own \
-                                   types";
-                    self.error("S26", message, block.name_span);
-                }
-                continue;
-            }
-            let is_generic = self.generic.structs.contains_key(name);
-            if is_generic || self.is_declared(name) {
+            self.enter_file(item);
+            if self.has_impls(name) && !self.is_hidden_type(name) {
                 self.check_impl_generics(name, &block.generics, block.name_span);
-            }
-            let message = if is_generic || self.is_declared(name) {
-                let Some(info) = self.result.enums.get(name) else {
-                    continue;
-                };
                 let functions = block.members.iter().filter_map(|item| match &item.kind {
                     ItemKind::Function(f) => Some((item, f)),
                     _ => None,
                 });
-                let clashes = functions.filter(|(_, f)| info.variants.contains_key(f.own_name()));
-                for (item, f) in clashes.collect::<Vec<_>>() {
-                    let message = format!("'{}' is already a variant", f.name);
-                    self.error("S26", message, item.span);
+                let variants = self.result.enums.get(name).map(|info| &info.variants);
+                let of_game = Type::builtin(name);
+                let clash = |f: &Function| {
+                    if variants.is_some_and(|v| v.contains_key(f.own_name())) {
+                        Some(("S26", format!("'{}' is already a variant", f.name)))
+                    } else if (of_game.as_ref()).is_some_and(|t| method(t, f.own_name()).is_some())
+                    {
+                        let message = format!("'{name}' has a method '{}' already", f.own_name());
+                        Some(("S44", message))
+                    } else {
+                        None
+                    }
+                };
+                let clashes = functions.filter_map(|(item, f)| Some((clash(f)?, item.span)));
+                for ((rule, message), span) in clashes.collect::<Vec<_>>() {
+                    self.error(rule, message, span);
                 }
                 continue;
-            } else if Type::builtin(own).is_some()
-                || own == "Array"
-                || is_builtin_struct(own)
-                || is_builtin_enum(own)
-            {
-                format!("'{own}' is a built-in type: 'impl' is for the program's own types")
-            } else if self.program.files[self.file].aliases.contains(name) {
+            }
+            let own: &str = name.rsplit("::").next().expect("a name");
+            let message = if self.program.files[self.file].aliases.contains(name) {
                 format!("'{own}' stands for another type: write 'impl' for that")
             } else {
                 format!("unknown type '{own}'")
             };
             self.error_about(name, "S26", message, block.name_span);
         }
+    }
+
+    /// Whether `impl` blocks can be for the type `name`: one of the program or a built-in
+    /// one (S44).
+    pub(super) fn has_impls(&self, name: &str) -> bool {
+        self.generic.structs.contains_key(name)
+            || self.is_declared(name)
+            || Type::builtin(name).is_some()
+            || *name == *ARRAY
+            || is_builtin_struct(name)
+            || is_builtin_enum(name)
     }
 
     /// Whether the program declares a struct or an enum `name`.
@@ -672,7 +677,8 @@ impl<'a> Checker<'a> {
     pub(super) fn signature(&mut self, item: &Item, f: &'a Function) {
         let mut params: Vec<(Str, Type)> = Vec::new();
         // The block says it if its type is unknown (S15).
-        let is_lost = f.owner.as_ref().is_some_and(|o| !self.is_declared(o));
+        let is_known = |o: &Str| self.has_impls(o) || o.starts_with("Array<");
+        let is_lost = f.owner.as_ref().is_some_and(|o| !is_known(o));
         for p in &f.params {
             let ty = if is_lost && &*p.name == SELF {
                 Type::Error

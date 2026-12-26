@@ -2,6 +2,7 @@
 
 use indexmap::IndexMap;
 
+use super::generics::ARRAY;
 use super::{Checker, Context, a, quote_all};
 use crate::numbers::Number;
 use crate::semantics::analysis::{BindingId, BindingKind, Default};
@@ -64,7 +65,7 @@ impl<'a> Checker<'a> {
     fn misplaced(&self, c: &Const) -> Option<String> {
         let owner = c.owner.as_ref()?;
         let name = c.own_name();
-        if self.generic.structs.contains_key(owner) {
+        if self.generic.structs.contains_key(owner) || **owner == *ARRAY {
             return Some(format!(
                 "'{owner}' is generic, and a constant has one value for all: declare '{name}' \
                  outside of 'impl'"
@@ -80,7 +81,7 @@ impl<'a> Checker<'a> {
     /// The constant of a type that `Tank::MAX` names, if it is one (D36).
     pub(super) fn member_constant(&self, owner: &str, name: &str) -> Option<BindingId> {
         // `units::MAX` is one of a module, which has to be imported (D28).
-        if self.is_hidden_type(owner) || !self.is_declared(owner) {
+        if self.is_hidden_type(owner) || !self.has_impls(owner) {
             return None;
         }
         self.globals().get(&member_path(owner, name)).copied()
@@ -353,7 +354,11 @@ impl<'a> Names<'a> for Unchecked<'_, 'a> {
         if span.file > 0 && !name.contains("::") {
             return None;
         }
-        self.0.bodies.get(name).copied()
+        let written_out = || {
+            let (owner, name) = name.rsplit_once("::")?;
+            self.0.written_out(owner, name).map(|(_, f)| f)
+        };
+        self.0.bodies.get(name).copied().or_else(written_out)
     }
 
     fn structure(&self, name: &str) -> Option<&'a Struct> {

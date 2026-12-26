@@ -6,7 +6,7 @@
 
 use indexmap::{IndexMap, IndexSet};
 
-use super::generics::Arguments;
+use super::generics::{ARRAY, Arguments};
 use super::{Checker, a, quote_all};
 use crate::semantics::analysis::TypeArgument;
 use crate::semantics::types::Type;
@@ -114,8 +114,7 @@ impl<'a> Checker<'a> {
                 && let Some(of) = self.trait_named(name, *span)
             {
                 let is_new = self.traits.made.insert((block.name.clone(), name.clone()));
-                let is_known =
-                    self.generic.structs.contains_key(&block.name) || self.is_declared(&block.name);
+                let is_known = self.has_impls(&block.name);
                 if is_new && is_known {
                     self.check_trait(of, block);
                 } else if !is_new {
@@ -259,8 +258,9 @@ impl<'a> Checker<'a> {
     }
 
     /// The name of a type as an `impl` block has it, without its type arguments.
-    fn base_name(&self, t: &Type) -> Str {
+    pub(super) fn base_name(&self, t: &Type) -> Str {
         match t {
+            Type::Array(..) => ARRAY.into(),
             Type::Struct(name) => {
                 let origin = self.result.structs[name].origin.as_ref();
                 origin.map_or(name, |o| &o.name).clone()
@@ -269,27 +269,39 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// The function `name` that a trait of the type `owner` writes out for it.
-    pub(super) fn trait_function(
-        &self,
-        owner: &str,
-        name: &str,
-    ) -> Option<((&'a Item, &'a Function), Arguments)> {
-        let t = if self.result.structs.contains_key(owner) {
-            Type::Struct(owner.into())
-        } else if self.result.enums.contains_key(owner) {
-            Type::Enum(owner.into())
-        } else {
-            Type::builtin(owner)?
-        };
-        let base = self.base_name(&t);
-        let of = self.traits.made.iter().filter(|(own, _)| *own == base);
-        let mut found = of.filter_map(|(_, of)| {
+    /// The function `name` that a trait writes out for the type called `base`, without
+    /// type arguments.
+    pub(super) fn written_out(&self, base: &str, name: &str) -> Option<(&'a Item, &'a Function)> {
+        let mut of = self.traits.made.iter().filter(|(own, _)| **own == *base);
+        of.find_map(|(_, of)| {
             let members = &self.traits.declared[of].members;
             functions(members).find(|(_, f)| f.own_name() == name && !f.is_required)
-        });
-        let found = found.next()?;
-        let own = (SELF_TYPE.into(), TypeArgument::Type(t));
+        })
+    }
+
+    /// The function `name` that a trait of the type `t` writes out for it.
+    pub(super) fn trait_function(
+        &self,
+        t: &Type,
+        name: &str,
+    ) -> Option<((&'a Item, &'a Function), Arguments)> {
+        let found = self.written_out(&self.base_name(t), name)?;
+        let own = (SELF_TYPE.into(), TypeArgument::Type(t.clone()));
         Some((found, Arguments::from_iter([own])))
+    }
+
+    /// Whether the function `f` of a trait is for `args`, whose first is the type that
+    /// it is called for. Reports it if not.
+    pub(super) fn is_for(&mut self, f: &Function, args: &[TypeArgument], span: Span) -> bool {
+        let (Some(TypeArgument::Type(t)), true) = (args.first(), f.is_of_trait()) else {
+            return true;
+        };
+        let of = f.owner.clone().expect("the trait");
+        if self.traits.made.contains(&(self.base_name(t), of.clone())) {
+            return true;
+        }
+        let message = format!("'{}' is for types with 'impl {of}', not {}", f.name, a(t));
+        self.error("S43", message, span);
+        false
     }
 }

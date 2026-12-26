@@ -772,11 +772,13 @@ const ERRORS: &[(&str, &str)] = &[
         "unknown type 'Q'",
     ),
     (
-        "impl Unit { func f(&self) { } }",
-        "'Unit' is a built-in type",
+        "impl Array { }",
+        "'Array' has type parameters: write 'impl Array<T, N>'",
     ),
-    ("impl Array { }", "'Array' is a built-in type"),
-    ("impl Spot { }", "'Spot' is a built-in type"),
+    (
+        "impl Building { func sensor(&self) { } }",
+        "'Building' has a method 'sensor' already",
+    ),
     (
         "enum E { A } impl E { func A() { } }",
         "'E::A' is already a variant",
@@ -1149,8 +1151,8 @@ const ERRORS: &[(&str, &str)] = &[
     ),
     ("struct Vec { x: number }", "'Vec' is a type of the library"),
     (
-        "impl Vec<T, CAP> { func f() {} }",
-        "'Vec' is a type of the library: 'impl' is for",
+        "impl Vec<T, CAP> { func push() {} }",
+        "function 'Vec::push' is already declared",
     ),
     ("func f<Vec>(x: Vec) {}", "'Vec' is a built-in type"),
     ("import Vec;", "'Vec' is a type of the library"),

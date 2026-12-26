@@ -504,7 +504,7 @@ impl<'a> Checker<'a> {
                     .to_owned()
             }
             Type::Struct(s) if self.result.structs[s].variants.is_some() => {
-                if self.has_function(s, name) {
+                if self.has_function(base, name) {
                     only_called(&member_path(s, name))
                 } else {
                     format!(
@@ -515,7 +515,7 @@ impl<'a> Checker<'a> {
             }
             Type::Struct(s) => match self.result.structs[s].fields.get(name) {
                 Some(t) => return t.clone(),
-                None if self.has_function(s, name) => only_called(&member_path(s, name)),
+                None if self.has_function(base, name) => only_called(&member_path(s, name)),
                 None if is_tuple(s) => format!("{} has no part '{name}'", a(base)),
                 None => format!("struct '{s}' has no field '{name}'"),
             },
@@ -1021,7 +1021,7 @@ impl<'a> Checker<'a> {
         let mut t = self.expr(base);
         for (link, operand) in spine.into_iter().rev() {
             t = match &link.kind {
-                ExprKind::Call { callee, args } if self.has_methods(t.referent()) => {
+                ExprKind::Call { callee, args } if self.has_methods(t.referent(), callee) => {
                     self.own_method(link, callee, operand, args, &t)
                 }
                 ExprKind::Call { callee, args } => {
