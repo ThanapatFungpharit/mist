@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+crossbeam-channel = "0.5"
 indexmap.workspace = true
 lsp-server = "0.7"
 lsp-types = "0.97"

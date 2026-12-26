@@ -28,6 +28,12 @@ impl std::error::Error for RenameError {}
 impl Document {
     /// The name at `offset`, if it can be renamed.
     pub fn renameable(&self, offset: usize) -> Result<&Occurrence, RenameError> {
+        if self.checked.is_none() {
+            // What a new name would mean can't be told.
+            return Err(RenameError(
+                "correct the syntax error first: until then a rename can't be checked".to_owned(),
+            ));
+        }
         let declared = |here: &&Occurrence| {
             let mut all = self.index.occurrences.iter();
             all.any(|o| o.declaration && o.key == here.key)

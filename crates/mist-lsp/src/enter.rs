@@ -1,10 +1,9 @@
 //! What Enter completes: the `;` of a statement, or the block of a header
 //! such as `if ready` (LSP.md L10).
 
-use mist::syntax::parse;
 use mist::syntax::tokens::TokenKind;
 
-use crate::document::Document;
+use crate::document::{Document, syntax_error};
 
 /// Text to put in place of what is between two offsets.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -15,7 +14,7 @@ pub struct Edit {
 }
 
 impl Edit {
-    fn insert(at: usize, text: impl Into<String>) -> Edit {
+    pub(crate) fn insert(at: usize, text: impl Into<String>) -> Edit {
         Edit {
             start: at,
             end: at,
@@ -64,7 +63,7 @@ impl Document {
             let end = self.tokens[first - 1].span.end;
             edits.push(Edit::insert(end, ";"));
             let text = self.text(0, end) + ";" + &self.text(end, chars.len());
-            let Err(error) = parse(&text) else {
+            let Some(error) = syntax_error(&text) else {
                 return Some(edits);
             };
             at = error.span.start - 1; // without the `;`
