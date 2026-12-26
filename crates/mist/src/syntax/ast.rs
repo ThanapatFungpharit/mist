@@ -5,10 +5,11 @@
 //! kept under it.
 
 use std::ops::Range;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use indexmap::{IndexMap, IndexSet};
 
+use super::aliases::Aliases;
 use super::tokens::{Str, Token};
 use crate::numbers::Number;
 use crate::source::{Diagnostic, Folder, Span};
@@ -88,13 +89,13 @@ operators! {
 
 // Types (GRAMMAR.md §4.3).
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct TypeExpr {
     pub span: Span,
     pub kind: TypeKind,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum TypeKind {
     /// `number`, `Position`, `Array<number, 4>`.
     Named { name: Str, args: Vec<TypeArg> },
@@ -115,7 +116,7 @@ pub enum TypeKind {
     Unit,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum TypeArg {
     /// A type, or the name of a constant that is a length.
     Type(TypeExpr),
@@ -583,6 +584,16 @@ pub enum ItemKind {
     Remote(Remote),
     Processors(Processors),
     Import(Import),
+    Alias(Alias),
+}
+
+/// `type Grid<T> = Array<Array<T, 8>, 8>;` (GRAMMAR.md D42).
+#[derive(Debug)]
+pub struct Alias {
+    pub name: Str,
+    pub generics: Vec<Generic>,
+    /// Without aliases in it.
+    pub ty: TypeExpr,
 }
 
 /// `import lib/shapes as s;` (GRAMMAR.md D28).
@@ -879,6 +890,8 @@ pub struct Program {
     pub problems: Vec<Diagnostic>,
     /// What reads as a call with type arguments, but is two comparisons.
     pub unmarked: Vec<Unmarked>,
+    /// Where aliases are used, and which: the tree has what they stand for (D42).
+    pub aliased: Vec<(Span, Str)>,
     /// What is allowed, but hardly what was meant.
     pub warnings: Vec<Diagnostic>,
     /// The tokens of every file, for the instances of generic functions.
@@ -903,6 +916,8 @@ pub struct Names {
     pub imports: IndexMap<Str, Str>,
     /// The functions declared inside others, those of outer blocks first (D41).
     pub nested: Vec<Nested>,
+    /// What the aliases of the whole program stand for (D42).
+    pub aliases: Arc<Aliases>,
 }
 
 /// A function declared in a block of another, seen in all of the block.

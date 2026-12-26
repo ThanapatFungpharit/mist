@@ -29,6 +29,8 @@ pub(crate) enum Key {
     Function(Str),
     Struct(Str),
     Enum(Str),
+    /// Another name for a type (GRAMMAR.md D42).
+    Alias(Str),
     /// Of a struct.
     Field(Str, Str),
     /// Of an enum.
@@ -95,6 +97,11 @@ impl Index {
         }
         for item in program.items().filter(|item| item.span.file > 0) {
             builder.item(item);
+        }
+        for (span, name) in &program.aliased {
+            builder.qualifier(*span, name);
+            let at = builder.document.last_name(*span, own(name));
+            builder.add(at, Key::Alias(name.clone()));
         }
         let mut index = builder.index;
         index.occurrences.sort_by_key(|o| (o.start, o.end));
@@ -343,6 +350,7 @@ impl<'a> Builder<'a> {
             ItemKind::Struct(s) => &s.generics,
             ItemKind::Enum(e) => e.data.as_ref().map_or(&[][..], |d| &d.generics),
             ItemKind::Impl(block) => &block.generics,
+            ItemKind::Alias(a) => &a.generics,
             _ => &[],
         };
         self.generics = generics.iter().map(|g| (g, item.span)).collect();
@@ -396,6 +404,12 @@ impl<'a> Builder<'a> {
                 }
             }
             ItemKind::Processors(_) => {}
+            ItemKind::Alias(a) => {
+                let written = document.file(item.span);
+                let detail = written.text(item.span.start, item.span.end);
+                let detail = detail.trim_start_matches("export ").to_owned();
+                self.declare(&a.name, item.span, Key::Alias(a.name.clone()), detail);
+            }
             ItemKind::Impl(block) => self.type_name(block.name_span, &block.name),
             ItemKind::Import(i) => {
                 let end = i.path.rsplit('/').next().expect("a name");

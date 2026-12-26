@@ -330,6 +330,7 @@ impl Document {
                     (&f.name, CompletionKind::Function, label)
                 }
                 ItemKind::Struct(s) => (&s.name, CompletionKind::Struct, String::new()),
+                ItemKind::Alias(a) => (&a.name, CompletionKind::Type, String::new()),
                 ItemKind::Enum(e) => (&e.name, CompletionKind::Enum, String::new()),
                 ItemKind::Const(c) if c.owner.is_none() => {
                     (&c.name, CompletionKind::Variable, String::new())
@@ -402,6 +403,11 @@ impl Document {
                 ItemKind::Struct(s) if !s.generics.is_empty() => {
                     let doc = Some(self.comment(item.span));
                     found.add(&s.name, CompletionKind::Struct, "", doc);
+                    continue;
+                }
+                ItemKind::Alias(a) => {
+                    let doc = Some(self.comment(item.span));
+                    found.add(&a.name, CompletionKind::Type, "", doc);
                     continue;
                 }
                 ItemKind::Const(c) if c.owner.is_none() => &c.name,

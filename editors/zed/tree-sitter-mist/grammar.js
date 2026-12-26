@@ -43,6 +43,7 @@ module.exports = grammar({
       $.struct_declaration,
       $.enum_declaration,
       $.const_declaration,
+      $.type_declaration,
       $.impl_block,
       $.link_declaration,
       $.expose_declaration,
@@ -102,6 +103,13 @@ module.exports = grammar({
       optional('export'), 'const', field('name', $.identifier),
       optional(seq(':', field('type', $._type))),
       '=', field('value', $._expression), ';',
+    ),
+
+    // Another name for a type (D42).
+    type_declaration: $ => seq(
+      optional('export'), 'type', field('name', alias($.identifier, $.type_identifier)),
+      optional(field('type_parameters', $.type_parameters)),
+      '=', field('type', $._type), ';',
     ),
 
     impl_block: $ => seq(
@@ -251,6 +259,8 @@ module.exports = grammar({
       $.identifier,
       // `loop` is a name unless a block follows (D39).
       alias('loop', $.identifier),
+      // So is `type` unless one follows (D42).
+      alias('type', $.identifier),
       $.scoped_identifier,
       $.generic_path,
       $.constant,

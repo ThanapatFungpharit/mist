@@ -271,6 +271,7 @@ impl<'a> Checker<'a> {
                 ItemKind::Function(f) => f.name.clone(),
                 ItemKind::Struct(s) => s.name.clone(),
                 ItemKind::Enum(e) => e.name.clone(),
+                ItemKind::Alias(a) => a.name.clone(),
                 ItemKind::Const(c) if c.owner.is_none() => file.full(&c.name),
                 _ => continue,
             };
@@ -323,6 +324,15 @@ impl<'a> Checker<'a> {
         // Constants need the enums, and the fields of structs the constants.
         let structs = self.collect_types();
         self.collect_constants();
+        for item in self.program.items() {
+            // A generic one is checked where it is used.
+            if let ItemKind::Alias(a) = &item.kind
+                && a.generics.is_empty()
+            {
+                self.enter_file(item);
+                self.resolve_type(&a.ty, false);
+            }
+        }
         self.collect_fields(structs);
         self.check_struct_cycles();
         self.is_collected = true;
@@ -424,6 +434,7 @@ impl<'a> Checker<'a> {
             let name = match &item.kind {
                 ItemKind::Struct(s) => &s.name,
                 ItemKind::Enum(e) => &e.name,
+                ItemKind::Alias(a) => &a.name,
                 _ => continue,
             };
             let own: &str = name.rsplit("::").next().expect("a name");
@@ -445,12 +456,16 @@ impl<'a> Checker<'a> {
                 continue;
             } else {
                 let s = match &item.kind {
+                    ItemKind::Alias(a) => {
+                        self.check_generics(&a.generics);
+                        None
+                    }
                     ItemKind::Struct(s) => Some(s),
                     ItemKind::Enum(e) => {
                         self.enumeration(item, name, &e.variants);
                         e.data.as_ref()
                     }
-                    _ => unreachable!("a struct or an enum"),
+                    _ => unreachable!("a type"),
                 };
                 if let Some(s) = s.filter(|s| !s.generics.is_empty()) {
                     self.check_generics(&s.generics);
@@ -625,6 +640,8 @@ impl<'a> Checker<'a> {
                 || is_builtin_enum(own)
             {
                 format!("'{own}' is a built-in type: 'impl' is for the program's own types")
+            } else if self.program.files[self.file].aliases.contains(name) {
+                format!("'{own}' stands for another type: write 'impl' for that")
             } else {
                 format!("unknown type '{own}'")
             };

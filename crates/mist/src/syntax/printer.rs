@@ -417,6 +417,10 @@ fn declaration(kind: &ItemKind) -> String {
                 expr(&c.value)
             )
         }
+        ItemKind::Alias(a) => {
+            let list = generics(&a.generics);
+            format!("(type {}{list} {})", a.name, type_text(&a.ty))
+        }
         ItemKind::Impl(i) => {
             let list = generics(&i.generics);
             format!("(impl {}{list}{})", i.name, joined(&i.members, item))

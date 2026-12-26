@@ -18,6 +18,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - `loop { … }` runs until a `break`, and `break value;` gives it a value: `let n = loop { … break n; … };` (GRAMMAR.md D39, SEMANTICS.md S39). `loop` is still a name anywhere else.
 - `(a, b) = (b, a);` assigns several places at once (GRAMMAR.md D38, SEMANTICS.md S38).
 - Arguments can be named: `aim(3, fire: true)` (GRAMMAR.md D40, SEMANTICS.md S40).
+- `type Route = Array<Point, 3>;` gives a type another name, which may be generic and exported (GRAMMAR.md D42).
 - A function can be declared in another, for that one's use only (GRAMMAR.md D41).
 - `[e; N]` repeats arrays and structs too: `[[0; 3]; 3]` (SEMANTICS.md S8).
 - Blocks have no `then` or `do` before them any more: `if ready { … }`, `while n > 0 { … }`, `for x in items { … }` (GRAMMAR.md D31). **Breaking:** take the two words out of programs. They aren't keywords now. A struct literal in the header of an `if`, `while` or `for` needs parentheses, as in a `match`: `if (P { x: 1 }).is_ok() { … }`.

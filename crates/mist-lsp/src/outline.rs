@@ -91,6 +91,7 @@ impl Document {
                 let members = i.members.iter().map(|m| self.outlined_item(m));
                 (&*i.name, OutlineKind::Impl, members.collect())
             }
+            ItemKind::Alias(a) => (&*a.name, OutlineKind::Struct, Vec::new()),
             ItemKind::Struct(s) => (&*s.name, OutlineKind::Struct, members(&s.fields)),
             ItemKind::Remote(r) => (&*r.name, OutlineKind::Remote, members(&r.fields)),
             ItemKind::Link(l) => (&*l.name, OutlineKind::Link, Vec::new()),

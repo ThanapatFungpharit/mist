@@ -44,6 +44,26 @@ if title != plain { print("not the same"); }
 not the same
 ```
 
+## Names for types
+
+`type` gives a type a shorter or clearer name. It is the same type, not a new one:
+
+```mist
+type Point = (number, number);
+type Route = Array<Point, 3>;
+
+let route: Route = [(0, 0), (3, 4), (3, 10)];
+let mut length = 0;
+for i in 1..3 {
+    length += hypot(route[i].0 - route[i - 1].0, route[i].1 - route[i - 1].1);
+}
+print(length);
+```
+
+```output
+11
+```
+
 ## Enums
 
 An enum is one of several named variants:
