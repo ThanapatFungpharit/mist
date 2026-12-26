@@ -8,6 +8,8 @@ use mist::ir::*;
 use mist::opt::{Context, optimize, optimize_function};
 use mist_vm::Ending;
 
+use mist::ir::printer;
+
 use crate::testing::Random;
 use crate::{assert_has, assert_lacks, behavior, count, errors, lowered, optimized, print_of, run};
 
@@ -107,11 +109,11 @@ fn random_program(seed: u64) -> String {
         out += &match random.below(7) {
             0 => format!(" {array}[{i}] += {x};"),
             1 => format!(" s += {array}[{i}];"),
-            2 => format!(" if {test} then {{ {array}[{i}] = {x}; }}"),
-            3 => format!(" if {test} then {{ {name} = {x}; }}"),
-            4 => format!(" for q in 0..min({x}, 6) do {{ {array}[{i}] += q; s += b[q]; }}"),
+            2 => format!(" if {test} {{ {array}[{i}] = {x}; }}"),
+            3 => format!(" if {test} {{ {name} = {x}; }}"),
+            4 => format!(" for q in 0..min({x}, 6) {{ {array}[{i}] += q; s += b[q]; }}"),
             5 => format!(
-                " for q in 0..{size} do {{ {array}[q] = {x} + q; if {test} then {{ s += a[q]; }} }}"
+                " for q in 0..{size} {{ {array}[q] = {x} + q; if {test} {{ s += a[q]; }} }}"
             ),
             _ => " print(s);".to_owned(),
         };
@@ -139,7 +141,7 @@ fn random_programs_stop_and_print_the_same() {
 #[test]
 fn constants_fold_through_branches() {
     assert_eq!(
-        main_of("let x = 2 * 3; if x > 5 then { print(1); } else { print(2); }"),
+        main_of("let x = 2 * 3; if x > 5 { print(1); } else { print(2); }"),
         "\
 func main() -> () effects {
 b0:
@@ -163,14 +165,14 @@ fn match_on_a_constant_folds() {
 #[test]
 fn a_constant_survives_a_join() {
     let text = f("func f(c: bool) -> number { let mut x = 0; \
-                  if c then { x = 4; } else { x = 4; } x + 1 }");
+                  if c { x = 4; } else { x = 4; } x + 1 }");
     assert_has(&text, &["return 5"]);
 }
 
 #[test]
 fn a_loop_with_a_varying_value_is_kept() {
     assert_eq!(
-        f("func f() -> number { let mut i = 0; while i < 10 do { i += 1; } i }"),
+        f("func f() -> number { let mut i = 0; while i < 10 { i += 1; } i }"),
         "\
 func f() -> (number) {
 b0:
@@ -194,7 +196,7 @@ fn null_results_are_not_folded() {
 #[test]
 fn a_jump_only_block_is_threaded_and_merged() {
     assert_eq!(
-        f("func f(c: bool) { if c then { print(1); } print(2); }"),
+        f("func f(c: bool) { if c { print(1); } print(2); }"),
         "\
 func f(c.0: bool) -> () effects {
 b0:
@@ -209,9 +211,66 @@ b2:
     );
 }
 
+/// `grade` of `x`, tested against its best: whether it is below 0.25 changes
+/// nothing (O9).
+const GRADED: &str = "
+    func grade(x: number) -> number {
+        if x < 0.25 { 2 } else if x < 0.75 { 1 } else { 0 }
+    }
+    ";
+
+#[test]
+fn a_test_that_changes_nothing_goes() {
+    let program = |x: &str| {
+        format!("{GRADED} let x = {x}; if grade(x) != 0 {{ print(\"bad\"); }} print(\".\");")
+    };
+    let base = lowered(&program("get_link(0).sensor(@health)"));
+    let mut inlined = base.clone();
+    mist::calls::expand(&mut inlined, true, 100);
+    let text = printer::function(&inlined.main, &inlined.arrays);
+    assert_eq!(count(&text, "branch"), 1, "{text}");
+    // On each side of the bounds, and `null`, which reads as 0.
+    for (x, printed) in [
+        ("0.1", "bad."),
+        ("0.25", "bad."),
+        ("0.5", "bad."),
+        ("0.75", "."),
+        ("2", "."),
+        ("1 / 0", "bad."),
+        ("get_link(99).sensor(@health)", "bad."),
+    ] {
+        assert_eq!(
+            run(&optimized(&program(x))).printed.concat(),
+            printed,
+            "{x}"
+        );
+    }
+}
+
+/// `equal` allows a tolerance, so it settles no ordered test: 0.9999999 is equal
+/// to 1 and below it.
+#[test]
+fn a_test_for_equality_stays() {
+    let source = |x: &str| {
+        format!(
+            "func f(x: number) {{ if x == 1 or x >= 1 {{ print(\"in\"); }} print(\".\"); }}
+            f({x});"
+        )
+    };
+    assert_eq!(count(&f(&source("1")), "branch"), 2);
+    for (x, printed) in [
+        ("0.9999999", "in."),
+        ("1", "in."),
+        ("0.9", "."),
+        ("2", "in."),
+    ] {
+        assert_eq!(run(&optimized(&source(x))).printed.concat(), printed, "{x}");
+    }
+}
+
 #[test]
 fn an_endless_loop_stays() {
-    let text = main_of("while true do { print(1); }");
+    let text = main_of("while true { print(1); }");
     assert_has(&text, &["print(1)"]);
     assert_lacks(&text, &["end"]);
 }
@@ -229,9 +288,7 @@ fn changing_builtins_are_not_propagated() {
 #[test]
 fn forwarding_blocks_with_parameters_are_threaded() {
     assert_eq!(
-        f(
-            "func f(x: number) -> number { if x < 0 then { 0 } else if x > 1 then { 1 } else { x } }"
-        ),
+        f("func f(x: number) -> number { if x < 0 { 0 } else if x > 1 { 1 } else { x } }"),
         "\
 func f(x.0: number) -> (number) {
 b0:
@@ -259,11 +316,11 @@ fn an_identity_holds_for_null_where_only_arithmetic_reads_it() {
     let f = |body: &str| f(&format!("func f(x: number) -> number {{ {body} }}"));
     assert_lacks(&f("(x + 0) * 3"), &["add"]);
     assert_lacks(&f("(1 * x) - 3"), &["mul"]);
-    assert_lacks(&f("if x + 0 < 5 then { 1 } else { 2 }"), &["add"]);
-    assert_has(&f("if x + 0 == 5 then { 1 } else { 2 }"), &["add x.0, 0"]);
+    assert_lacks(&f("if x + 0 < 5 { 1 } else { 2 }"), &["add"]);
+    assert_has(&f("if x + 0 == 5 { 1 } else { 2 }"), &["add x.0, 0"]);
     assert_has(&f("let y = x + 0; print(y); y * 3"), &["add x.0, 0"]);
     assert_has(
-        &f("let mut y = x + 0; while y > 9 do { y = y / 2; } y"),
+        &f("let mut y = x + 0; while y > 9 { y = y / 2; } y"),
         &["add x.0, 0"],
     );
 }
@@ -272,20 +329,19 @@ fn an_identity_holds_for_null_where_only_arithmetic_reads_it() {
 #[test]
 fn identities_that_need_a_number() {
     assert_has(&f("func f(x: number) -> number { x + 0 }"), &["add x.0, 0"]);
-    let text = main_of("for i in 0..3 do { print(i + 0); print(i * 1); }");
+    let text = main_of("for i in 0..3 { print(i + 0); print(i * 1); }");
     assert_lacks(&text, &["add i.0, 0", "mul"]);
 }
 
 #[test]
 fn constant_chains_merge_when_exact() {
     // An integer counter's sums and products round once either way.
-    let text =
-        main_of("for i in 0..10 do { print(i + 1 + 2); print(i - 4 + 1); print(i * 2 * 3); }");
+    let text = main_of("for i in 0..10 { print(i + 1 + 2); print(i - 4 + 1); print(i * 2 * 3); }");
     assert_has(&text, &["add i.0, 3", "add i.0, -3", "mul i.0, 6"]);
     // Multiplying by a power of two first only scales: exact for any number.
     let text = main_of("let x = rand(10); print(x * 2 * 3);");
     assert_has(&text, &["mul x.0, 6"]);
-    let text = main_of("for i in 0..3 do { print(i - 1 + 1); }");
+    let text = main_of("for i in 0..3 { print(i - 1 + 1); }");
     assert_has(&text, &["print(i.0)"]);
 }
 
@@ -305,7 +361,7 @@ fn constant_chains_that_could_round_differently_stay() {
 #[test]
 fn bitwise_chains_merge_when_exact() {
     let text = main_of(
-        "for i in 0..10 do { print(i | 1 | 4); print(i & 7 & 13); \
+        "for i in 0..10 { print(i | 1 | 4); print(i & 7 & 13); \
          print(i ^ 3 ^ 5); print(i | -8 | 2); }",
     );
     assert_has(
@@ -324,7 +380,7 @@ fn bitwise_chains_that_could_round_differently_stay() {
     let text = main_of("let x = rand(10) * 9007199254740992; print(x | 1 | 2);");
     assert_has(&text, &[", 1\n", ", 2\n"]);
     // Different operators don't chain.
-    let text = main_of("for i in 0..10 do { print((i | 1) & 4); }");
+    let text = main_of("for i in 0..10 { print((i | 1) & 4); }");
     assert_has(&text, &["or i.0, 1", "and v"]);
 }
 
@@ -332,8 +388,8 @@ fn bitwise_chains_that_could_round_differently_stay() {
 fn a_branch_on_one_shifted_bit_tests_a_mask() {
     let text = main_of(
         "let w = floor(rand(1000)); \
-         if (w >> 5) & 1 == 1 then { print(1); } else { print(2); } \
-         if (w >> 6) & 1 == 0 then { print(3); }",
+         if (w >> 5) & 1 == 1 { print(1); } else { print(2); } \
+         if (w >> 6) & 1 == 0 { print(3); }",
     );
     assert_lacks(&text, &["shr"]);
     for (mask, test) in [(32, "notEqual"), (64, "equal")] {
@@ -350,11 +406,10 @@ fn a_branch_on_one_shifted_bit_tests_a_mask() {
 #[test]
 fn a_shifted_bit_used_elsewhere_or_past_bit_52_stays() {
     // The bit is printed too, so it must stay 0 or 1 (CODEGEN.md G2).
-    let text =
-        main_of("let w = floor(rand(1000)); let b = (w >> 6) & 1; if b == 1 then { print(b); }");
+    let text = main_of("let w = floor(rand(1000)); let b = (w >> 6) & 1; if b == 1 { print(b); }");
     assert_has(&text, &["shr w"]);
     // 2^53 is past the masks tested.
-    let text = main_of("let w = floor(rand(1000)); if (w >> 53) & 1 == 1 then { print(1); }");
+    let text = main_of("let w = floor(rand(1000)); if (w >> 53) & 1 == 1 { print(1); }");
     assert_has(&text, &["shr w"]);
 }
 
@@ -367,7 +422,7 @@ fn floor_of_a_quotient_is_idiv() {
     let text = main_of("let x = rand(100); print(floor(x / 0.25));");
     assert_lacks(&text, &["floor"]);
     // A divisor ranged away from 0, at least 1 in magnitude.
-    let text = main_of("for i in 1..5 do { print(floor(rand(10) / i)); }");
+    let text = main_of("for i in 1..5 { print(floor(rand(10) / i)); }");
     assert_has(&text, &["idiv"]);
     assert_lacks(&text, &["floor"]);
 }
@@ -440,7 +495,7 @@ fn short_circuit_diamonds_that_stay() {
         // So would a `not`.
         "func f(p: bool, q: bool) { print(not p and q); }",
         // A tested result is left to branch threading (O9).
-        "func f(p: bool, q: bool) { let r = p or q; if r then { print(1); } print(r); }",
+        "func f(p: bool, q: bool) { let r = p or q; if r { print(1); } print(r); }",
         // A returned one may be tested where the function is inlined.
         "func f(p: bool, q: bool) -> bool { p and q }",
     ] {
@@ -452,7 +507,7 @@ fn short_circuit_diamonds_that_stay() {
 
 #[test]
 fn a_while_counter_gets_a_range_from_its_test() {
-    let text = f("func f() -> number { let mut i = 0; while i < 10 do { i += 1; } i + 0 }");
+    let text = f("func f() -> number { let mut i = 0; while i < 10 { i += 1; } i + 0 }");
     // The range proves i.0 not null: `i + 0` is i.
     assert_has(&text, &["b1(i.0: number int [0, 10])", "return i.0"]);
 }
@@ -460,7 +515,7 @@ fn a_while_counter_gets_a_range_from_its_test() {
 /// x doubles until it overflows to null: no range, so `x + 0` stays.
 #[test]
 fn an_overflowing_value_gets_no_range() {
-    let text = f("func f() -> number { let mut x = 1; while x > 0 do { x = x * 2; } x + 0 }");
+    let text = f("func f() -> number { let mut x = 1; while x > 0 { x = x * 2; } x + 0 }");
     assert_has(&text, &["b1(x.0: number):", "add x.0, 0"]);
 }
 
@@ -469,7 +524,7 @@ fn a_test_proves_an_index_in_bounds() {
     let sum = |test: &str| {
         f(&format!(
             "func f(a: Array<number, 4>) -> number {{ let mut s = 0; let mut i = 0; \
-             while i {test} 4 do {{ s += a[i]; i += 1; }} s }}"
+             while i {test} 4 {{ s += a[i]; i += 1; }} s }}"
         ))
     };
     // i.0 is [0, 4] at the header, [0, 3] in the body.
@@ -482,7 +537,7 @@ fn a_test_proves_an_index_in_bounds() {
 #[test]
 fn a_tested_parameter_needs_no_bounds_check() {
     let text = f("func f(a: Array<number, 4>, i: number) -> number \
-                  { if i >= 0 and i < 4 then { a[i] } else { 0 } }");
+                  { if i >= 0 and i < 4 { a[i] } else { 0 } }");
     assert_has(&text, &["unchecked"]);
 }
 
@@ -529,7 +584,7 @@ fn reads_of_changing_builtins_are_not_merged() {
 
 #[test]
 fn only_dominating_twins_are_merged() {
-    let text = f("func f(c: bool, x: number) { if c then { print(x + 1); } print(x + 1); }");
+    let text = f("func f(c: bool, x: number) { if c { print(x + 1); } print(x + 1); }");
     assert_eq!(count(&text, "add"), 2);
 }
 
@@ -588,9 +643,9 @@ fn calls_that_might_not_come_back_are_kept() {
         "func g(a: &Array<number, 2>, i: number) -> number { a[i] } \
          let a = [1, 2]; let y = g(&a, 5); print(1);",
         // Might never return: a loop, or recursion.
-        "func spin(n: number) -> number { let mut i = 0; while i < 1 do { i += n; } i } \
+        "func spin(n: number) -> number { let mut i = 0; while i < 1 { i += n; } i } \
          let y = spin(0); print(1);",
-        "func down(n: number) -> number { if n > 0 then { down(n + 1) } else { 0 } } \
+        "func down(n: number) -> number { if n > 0 { down(n + 1) } else { 0 } } \
          let y = down(1); print(1);",
         // World effects.
         "func say(x: number) -> number { print(x); x } let y = say(3); print(1);",
@@ -605,7 +660,7 @@ fn summaries() {
         "func peek(a: &Array<number, 2>) -> number { a[0] } \
          func poke(a: &mut Array<number, 2>, b: &mut Array<number, 2>) { b[0] = 1; } \
          func via(a: &mut Array<number, 2>, b: &mut Array<number, 2>) { poke(b, a); } \
-         func spin(n: number) { while n > 0 do { } } \
+         func spin(n: number) { while n > 0 { } } \
          func rec(n: number) -> number { rec(n) } ",
     );
     let found = summarize(&program.functions, &program.arrays);
@@ -626,7 +681,7 @@ fn invariant_code_leaves_the_loop() {
     assert_eq!(
         f(
             "func f(a: Array<number, 4>, n: number) -> number { let mut s = 0; \
-           for i in 0..4 do { s += a[1] + n * n; } s }"
+           for i in 0..4 { s += a[1] + n * n; } s }"
         ),
         "\
 func f(a.a0: [number; 4], n.0: number) -> (number) {
@@ -654,12 +709,12 @@ fn what_may_stop_or_change_stays_in_the_loop() {
     // a[k] might stop; the loop might run zero times.
     let text = body(
         "func f(a: Array<number, 4>, n: number, k: number) -> number { let mut s = 0; \
-         for i in 0..n do { s += a[k]; } s }",
+         for i in 0..n { s += a[k]; } s }",
     );
     assert_has(&text, &["elem a.a0[k.1]"]);
     let text = body(
         "func f(a: &mut Array<number, 3>) -> number { let mut s = 0; \
-         for i in 0..3 do { s += a[1]; a[i] = 7; } s }",
+         for i in 0..3 { s += a[1]; a[i] = 7; } s }",
     );
     assert_has(&text, &["load"]);
 }
@@ -667,7 +722,7 @@ fn what_may_stop_or_change_stays_in_the_loop() {
 #[test]
 fn a_multiply_by_the_counter_is_strength_reduced() {
     assert_eq!(
-        main_of("for i in 0..10 do { print(i * 3); }"),
+        main_of("for i in 0..10 { print(i * 3); }"),
         "\
 func main() -> () effects {
 b0:
@@ -683,7 +738,7 @@ b3:
 }"
     );
     // A negative factor flips the test.
-    let text = main_of("for i in 2..7 do { print(i * -2); }");
+    let text = main_of("for i in 2..7 { print(i * -2); }");
     assert_has(&text, &["branch greaterThan i*-2.0, -14"]);
     assert_lacks(&text, &["mul"]);
 }
@@ -691,10 +746,10 @@ b3:
 #[test]
 fn a_counter_used_elsewhere_is_not_reduced() {
     for source in [
-        "func f() { for i in 0..4 do { print(i * 3); print(i); } }",
-        "func f() -> number { let mut i = 0; while i < 10 do { print(i * 3); i += 1; } i }",
-        "func f(c: bool) -> number { let mut i = 0; while i < 10 do \
-         { print(i * 3); i += 1; if c then { return i; } } 0 }",
+        "func f() { for i in 0..4 { print(i * 3); print(i); } }",
+        "func f() -> number { let mut i = 0; while i < 10 { print(i * 3); i += 1; } i }",
+        "func f(c: bool) -> number { let mut i = 0; while i < 10 \
+         { print(i * 3); i += 1; if c { return i; } } 0 }",
     ] {
         assert_has(&f(source), &["mul"]);
     }
@@ -743,21 +798,21 @@ fn dead_array_stores_are_removed() {
         ),
         // Written by a loop over every index before any read.
         (
-            "let mut a = [7; 9]; for i in 0..9 do { a[i] = i * i; } print(a[T] + a[8]);",
+            "let mut a = [7; 9]; for i in 0..9 { a[i] = i * i; } print(a[T] + a[8]);",
             &["64"],
             1,
         ),
         // ...also when the covering loop is inside another loop.
         (
-            "let mut a = [7; 9]; let mut s = 0; for r in 0..3 do { \
-             for i in 0..9 do { a[i] = i + r; } s += a[T + r]; } print(s);",
+            "let mut a = [7; 9]; let mut s = 0; for r in 0..3 { \
+             for i in 0..9 { a[i] = i + r; } s += a[T + r]; } print(s);",
             &["6"],
             1,
         ),
         // One loop may cover several arrays.
         (
             "let mut a = [7; 9]; let mut b = [8; 9]; \
-             for i in 0..9 do { a[i] = i; b[i] = i * i; } print(a[T + 3] + b[T + 4]);",
+             for i in 0..9 { a[i] = i; b[i] = i * i; } print(a[T + 3] + b[T + 4]);",
             &["19"],
             2,
         ),
@@ -776,55 +831,55 @@ fn array_stores_that_may_be_read_stay() {
         ("let mut a = [7; 9]; a[2] += 1; print(a[T]);", &["7"]),
         // The loop reads before it writes.
         (
-            "let mut a = [7; 9]; for i in 0..9 do { a[i] = a[i] + i; } print(a[T + 1]);",
+            "let mut a = [7; 9]; for i in 0..9 { a[i] = a[i] + i; } print(a[T + 1]);",
             &["8"],
         ),
         // The loop may leave early.
         (
-            "let mut a = [7; 9]; for i in 0..9 do { if i == T + 4 then { break; } a[i] = i; } \
+            "let mut a = [7; 9]; for i in 0..9 { if i == T + 4 { break; } a[i] = i; } \
              print(a[8]);",
             &["7"],
         ),
         // Not every iteration stores.
         (
-            "let mut a = [7; 9]; for i in 0..9 do { if i != T then { a[i] = i; } } \
+            "let mut a = [7; 9]; for i in 0..9 { if i != T { a[i] = i; } } \
              print(a[0] + a[1] + a[2]);",
             &["10"],
         ),
         // Doesn't start at 0, stops short, or skips some.
         (
-            "let mut a = [7; 9]; for i in 1..9 do { a[i] = i; } print(a[T]);",
+            "let mut a = [7; 9]; for i in 1..9 { a[i] = i; } print(a[T]);",
             &["7"],
         ),
         (
-            "let mut a = [7; 9]; for i in 0..8 do { a[i] = i; } print(a[T + 8]);",
+            "let mut a = [7; 9]; for i in 0..8 { a[i] = i; } print(a[T + 8]);",
             &["7"],
         ),
         (
             "let mut a = [7; 4]; a[2] = T + 5; let mut i = 0; \
-             while i < 4 do { a[i] = 1; i += 1.5; } print(a[T + 2]);",
+             while i < 4 { a[i] = 1; i += 1.5; } print(a[T + 2]);",
             &["5"],
         ),
         // Read between the stores and the loop.
         (
-            "let mut a = [7; 9]; print(a[T]); for i in 0..9 do { a[i] = i; } print(a[T]);",
+            "let mut a = [7; 9]; print(a[T]); for i in 0..9 { a[i] = i; } print(a[T]);",
             &["7", "0"],
         ),
         // Read on one path to the loop.
         (
-            "let mut a = [7; 9]; if T == 0 then { print(a[T]); } \
-             for i in 0..9 do { a[i] = i; } print(a[T]);",
+            "let mut a = [7; 9]; if T == 0 { print(a[T]); } \
+             for i in 0..9 { a[i] = i; } print(a[T]);",
             &["7", "0"],
         ),
         // Stored to an element other than a[i].
         (
-            "let mut a = [7; 9]; for i in 0..9 do { a[8 - i] = i; } print(a[T]);",
+            "let mut a = [7; 9]; for i in 0..9 { a[8 - i] = i; } print(a[T]);",
             &["8"],
         ),
         // Passed to a function that reads it.
         (
             "func f(a: &Array<number, 9>) -> number { a[4] } let mut a = [7; 9]; print(f(&a)); \
-             for i in 0..9 do { a[i] = i; } print(a[T]);",
+             for i in 0..9 { a[i] = i; } print(a[T]);",
             &["7", "0"],
         ),
     ];
@@ -838,10 +893,10 @@ fn array_stores_that_may_be_read_stay() {
 #[test]
 fn a_forwarded_index_changes_around_a_loop() {
     assert_prints(
-        "func at(n: number) -> number { if n == 0 then { 2 } else { (n + 2) % 4 } } \
+        "func at(n: number) -> number { if n == 0 { 2 } else { (n + 2) % 4 } } \
          let mut a = [0; 4]; let mut t = [0; 2]; let mut n = 0; \
-         while true do { \
-             t[0] = at(n); let x = t[0]; a[x] = 1; if n >= 3 then { break; } \
+         while true { \
+             t[0] = at(n); let x = t[0]; a[x] = 1; if n >= 3 { break; } \
              print(a[2]); a[x] = 2; n += 1; \
          }",
         &["1", "2", "2"],
@@ -857,7 +912,7 @@ fn a_forwarded_index_changes_around_a_loop() {
 /// `printed` when `f` is called with 0 to 3.
 #[track_caller]
 fn removed_stores(source: &str, printed: &[&str]) -> usize {
-    let source = format!("{source} for k in 0..4 do {{ print(f(k)); }}");
+    let source = format!("{source} for k in 0..4 {{ print(f(k)); }}");
     let mut program = lowered(&source);
     assert_eq!(run(&program).printed, printed, "{source}");
     let before = stores(&program, "f");
@@ -884,14 +939,14 @@ fn dead_stores_across_blocks_are_removed() {
         // go.
         (
             "func f(t: number) -> number { let mut a = [0; 3]; a[0] = 1; \
-             if t > 1 then { a[0] = t; } else { a[0] = 2 * t; } \
+             if t > 1 { a[0] = t; } else { a[0] = 2 * t; } \
              return a[0] + a[floor(t % 3)]; }",
             &["0", "2", "2", "6"],
         ),
         // Overwritten after the join, past a block that doesn't touch it.
         (
             "func f(t: number) -> number { let mut a = [0; 3]; let mut s = 0; \
-             a[1] = t; if t > 1 then { s = 10; } a[1] = s + t; \
+             a[1] = t; if t > 1 { s = 10; } a[1] = s + t; \
              return a[1] + a[floor(t % 3)]; }",
             &["0", "2", "12", "13"],
         ),
@@ -899,7 +954,7 @@ fn dead_stores_across_blocks_are_removed() {
         // own array is gone.
         (
             "func f(t: number) -> number { let mut a = [0; 3]; a[0] = 1; \
-             if t > 1 then { a[0] = t; return a[0] + a[floor(t % 3)]; } return t; }",
+             if t > 1 { a[0] = t; return a[0] + a[floor(t % 3)]; } return t; }",
             &["0", "1", "2", "6"],
         ),
     ];
@@ -914,7 +969,7 @@ fn stores_that_may_be_read_across_blocks_stay() {
         // Only one arm stores a[0] again: the 1 is read on the other path.
         (
             "func f(t: number) -> number { let mut a = [0; 3]; a[0] = 1; \
-             if t > 1 then { a[0] = t; } return a[0] + a[floor(t % 3)]; }",
+             if t > 1 { a[0] = t; } return a[0] + a[floor(t % 3)]; }",
             &["2", "1", "2", "6"],
             1,
         ),
@@ -922,7 +977,7 @@ fn stores_that_may_be_read_across_blocks_stay() {
         // isn't forwarded).
         (
             "func f(t: number) -> number { let mut a = [0; 3]; let mut s = 0; \
-             a[0] = t; if t > 1 then { s = a[floor(t % 2)]; } a[0] = 5; \
+             a[0] = t; if t > 1 { s = a[floor(t % 2)]; } a[0] = 5; \
              return s + a[floor(t % 3)]; }",
             &["5", "0", "2", "5"],
             1,
@@ -930,7 +985,7 @@ fn stores_that_may_be_read_across_blocks_stay() {
         // A parameter: the caller sees the last store, copied out.
         (
             "func g(a: &mut Array<number, 3>, t: number) { a[0] = t; \
-             if t > 1 then { a[0] = 2 * t; } } \
+             if t > 1 { a[0] = 2 * t; } } \
              func f(t: number) -> number { let mut a = [0; 3]; g(&mut a, t); return a[0]; }",
             &["0", "1", "4", "6"],
             0,
@@ -938,7 +993,7 @@ fn stores_that_may_be_read_across_blocks_stay() {
         // Returned: the caller reads it.
         (
             "func h(t: number) -> Array<number, 3> { let mut a = [0; 3]; \
-             a[1] = t; if t > 1 then { a[2] = t; } return a; } \
+             a[1] = t; if t > 1 { a[2] = t; } return a; } \
              func f(t: number) -> number { let a = h(t); return a[1] + a[2]; }",
             &["0", "1", "4", "6"],
             0,
@@ -949,7 +1004,7 @@ fn stores_that_may_be_read_across_blocks_stay() {
         // 0.
         (
             "func f(t: number) -> number { let mut a = [0; 5]; \
-             for i in 0..t do { a[i] = i + 1; a[0] = i; } \
+             for i in 0..t { a[i] = i + 1; a[0] = i; } \
              return a[0] + a[1] + a[2] + a[3]; }",
             &["0", "0", "3", "7"],
             1,
@@ -967,20 +1022,20 @@ fn stores_that_may_be_read_across_blocks_stay() {
 const SHIFTING: &[(&str, &str)] = &[
     (
         "let mut a = n * 3600; let mut b = n * 96; \
-         while b != 0 do { let t = a % b; a = b; b = t; } print(a);",
+         while b != 0 { let t = a % b; a = b; b = t; } print(a);",
         "48",
     ),
     // Three in turn; the loop may end in any of the copies.
     (
         "let mut a = 0; let mut b = 0; let mut c = 1; \
-         for i in 0..n + 10 do { let t = a + b + c; a = b; b = c; c = t; } \
+         for i in 0..n + 10 { let t = a + b + c; a = b; b = c; c = t; } \
          print(a); print(\" \"); print(b); print(\" \"); print(c);",
         "149 274 504",
     ),
     // A swap, with a way out in the middle.
     (
         "let mut a = n * 7; let mut b = a + 1; let mut s = 0; \
-         while true do { s = s * 2 + a; if s > 500 then { break; } \
+         while true { s = s * 2 + a; if s > 500 { break; } \
          let t = a; a = b; b = t; } print(s); print(\" \"); print(a);",
         "931 7",
     ),
@@ -1027,7 +1082,7 @@ fn copying_loops_and_joins_keeps_behavior() {
 
 #[test]
 fn an_unrolled_loop_is_gone() {
-    let mut program = optimized("for i in 0..4 do { print(i * @time); }");
+    let mut program = optimized("for i in 0..4 { print(i * @time); }");
     assert!(mist::opt::unroll(&mut program.main, 5) == 0); // no room
     assert!(mist::opt::unroll(&mut program.main, 100) > 0);
     optimize(&mut program);

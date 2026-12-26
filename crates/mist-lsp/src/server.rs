@@ -150,7 +150,7 @@ impl Server {
                 ..Default::default()
             })),
             completion_provider: Some(CompletionOptions {
-                trigger_characters: triggers(&[".", ":", "@"]),
+                trigger_characters: triggers(&[".", ":", "@", "/"]),
                 ..Default::default()
             }),
             signature_help_provider: Some(SignatureHelpOptions {
@@ -348,18 +348,23 @@ impl Server {
         best.map_or_else(|| Folder::around(path), |(_, folder)| folder)
     }
 
-    /// The errors of a file, or else why it doesn't compile.
+    /// The errors of a file, or else why it doesn't compile, and its warnings.
     fn diagnostics(&self, file: &Open) -> Vec<Diagnostic> {
         let document = &file.document;
         let unfit = file.unfit.iter().filter(|_| document.problems.is_empty());
         let all = document.problems.iter().chain(unfit);
+        let all = all.chain(&document.warnings);
         all.map(|p| self.diagnostic(document, p)).collect()
     }
 
     fn diagnostic(&self, document: &Document, p: &Problem) -> Diagnostic {
         Diagnostic {
             range: self.range(document, (p.start, p.end)),
-            severity: Some(DiagnosticSeverity::ERROR),
+            severity: Some(if p.is_warning {
+                DiagnosticSeverity::WARNING
+            } else {
+                DiagnosticSeverity::ERROR
+            }),
             source: Some("mist".to_owned()),
             message: p.message.clone(),
             // The editor shows it as a link (LSP.md L2).
@@ -453,6 +458,11 @@ impl Server {
             }),
             CompletionRequest::METHOD => reply(params, |p: CompletionParams| {
                 let (document, offset) = self.at(&p.text_document_position)?;
+                let typed = p.context.and_then(|c| c.trigger_character);
+                // Elsewhere, it divides or starts a comment.
+                if typed.as_deref() == Some("/") && !document.in_import(offset) {
+                    return Some(Vec::new());
+                }
                 Some(self.completion(document, offset))
             }),
             SignatureHelpRequest::METHOD => reply(params, |p: SignatureHelpParams| {
@@ -609,6 +619,7 @@ impl Server {
                 CompletionKind::Constant => CompletionItemKind::CONSTANT,
                 CompletionKind::Type => CompletionItemKind::CLASS,
                 CompletionKind::Module => CompletionItemKind::MODULE,
+                CompletionKind::Folder => CompletionItemKind::FOLDER,
             }),
             detail: (!c.detail.is_empty()).then_some(c.detail),
             documentation: described(c.doc),

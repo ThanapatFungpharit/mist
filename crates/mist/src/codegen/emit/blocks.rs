@@ -56,7 +56,9 @@ impl<'a> Emitter<'a> {
                 && !matches!(a, Operand::Undef(_))
             {
                 let from = self.operand(*a);
-                if from != p {
+                // The bound unit is read as `@unit`, and may be in `p` already.
+                let is_there = a.value().is_some_and(|a| self.named(a) == Some(p));
+                if from != p && !is_there {
                     pairs.push((p, from));
                 }
             }
@@ -64,27 +66,8 @@ impl<'a> Emitter<'a> {
         pairs
     }
 
-    /// The unit still bound on entry to `b` (MINDUSTRY.md W5): its only
-    /// predecessor's, unless the edge's copies write that variable.
-    fn inherited_bound(&mut self, b: BlockId) -> Option<Name> {
-        let predecessors = &self.function.predecessors[b.index()];
-        let p = *predecessors.first()?;
-        if predecessors.iter().any(|other| *other != p) {
-            return None;
-        }
-        let bound = self.bound_at_end[p.index()]?;
-        for n in 0..self.function.f[p].terminator.edges().count() {
-            if self.edge((p, n)).target == b
-                && self.edge_copies((p, n)).iter().any(|(d, _)| *d == bound)
-            {
-                return None;
-            }
-        }
-        Some(bound)
-    }
-
     pub fn block_code(&mut self, b: BlockId) {
-        self.bound = self.inherited_bound(b);
+        self.bound = self.bound_at_start[b.index()];
         let instrs = &self.function.f[b].instrs;
         let is_first = self.name.is_empty() && b == self.function.f.entry();
         let mut n = 0;
@@ -108,17 +91,8 @@ impl<'a> Emitter<'a> {
             if self.instr(b, at) {
                 return; // a tail call: the rest is never reached
             }
-            let is_lost = match i {
-                Instr::Save { .. } | Instr::Restore(_) => true,
-                Instr::Call { function, .. } if self.facts.binders.contains(function) => true,
-                Instr::Mindustry { .. } => false,
-                _ => self.bound.is_some() && i.defs().any(|d| self.named(d) == self.bound),
-            };
-            if is_lost {
-                self.bound = None;
-            }
+            self.bound = self.bound_after(i, self.bound);
         }
-        self.bound_at_end[b.index()] = self.bound;
         self.temporaries = 0;
         self.terminator(b);
     }
@@ -168,19 +142,19 @@ impl<'a> Emitter<'a> {
         if !self.edge_copies(stay).is_empty() {
             return false;
         }
-        let saved = (self.current, self.bound);
+        let current = self.current;
         self.is_rotating = true;
         self.current = header;
-        // The copy is emitted as the header is: with no unit known bound.
-        self.bound = None;
-        for n in 0..block.instrs.len() {
+        // The copy is emitted as the header is.
+        self.bound = self.bound_at_start[header.index()];
+        for (n, i) in block.instrs.iter().enumerate() {
             self.temporaries = 0;
             if !self.check_read(header, n) {
                 self.instr(header, n);
             }
+            self.bound = self.bound_after(i, self.bound);
         }
         self.temporaries = 0;
-        self.bound = saved.1;
         let (x, y) = (self.operand(*left), self.operand(*right));
         let back = self.block_labels[self.edge(stay).target.index()];
         self.jump_if(back, cmp, x, y);
@@ -196,7 +170,7 @@ impl<'a> Emitter<'a> {
         let leaves = self.chance(header, self.edge(leave).target).unwrap_or(0.0);
         self.weigh((copy, leaves), None);
         self.take(leave);
-        self.current = saved.0;
+        self.current = current;
         self.is_rotating = false;
         true
     }

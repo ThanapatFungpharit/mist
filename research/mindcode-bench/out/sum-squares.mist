@@ -2,6 +2,6 @@ link display = message1;
 
 let n = @links * 100;
 let mut s = 0;
-for i in 0..n do { s += i * i % 7; }
+for i in 0..n { s += i * i % 7; }
 print(s);
 display.print_flush();

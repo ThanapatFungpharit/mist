@@ -5,7 +5,6 @@ use std::sync::Arc;
 use indexmap::IndexSet;
 
 use super::constants::NO_RESULT;
-use super::statements::LOOSE_REFERENCE;
 use super::{Checker, a, quote_all};
 use crate::numbers::short_text;
 use crate::semantics::analysis::{Binding, BindingId, BindingKind, Resolved, StructInfo};
@@ -30,7 +29,7 @@ impl<'a> Checker<'a> {
     /// `expr`, already checked to be of type `t`, used as a value.
     pub(super) fn as_value(&mut self, expr: &Expr, t: Type) -> Type {
         if matches!(t, Type::Ref { .. }) {
-            self.error("S11", LOOSE_REFERENCE, expr.span);
+            self.loose_reference(expr, &t);
             return Type::Error;
         }
         if matches!(t, Type::Closure(_)) {
@@ -62,7 +61,9 @@ impl<'a> Checker<'a> {
             self.capture(id, false);
             return Some(id);
         }
-        let is_function = self.result.signature(name).is_some() && !self.is_hidden_function(name);
+        let is_declared =
+            self.result.signature(name).is_some() || self.generic.functions.contains_key(name);
+        let is_function = is_declared && !self.is_hidden_function(name);
         let message = if is_function {
             only_called(name)
         } else if self.ctx.unbound.contains(name) {
@@ -198,7 +199,15 @@ impl<'a> Checker<'a> {
         let message = if property(name).is_some() {
             format!("'@{name}' is a property: it can only be sensed, as in 'b.sensor(@{name})'")
         } else {
-            format!("unknown constant '@{name}'")
+            // `-` is a part of the names of content, so `@links-1` is one name (D4).
+            let is_number = |at: &usize| CONSTANTS.get(&name[..*at]) == Some(&Type::Number);
+            let dashes = name.rmatch_indices('-').map(|(at, _)| at);
+            let hint = dashes.filter(|&at| at + 1 < name.len()).find(is_number);
+            let hint = hint.map_or_else(String::new, |at| {
+                let (left, right) = (&name[..at], &name[at + 1..]);
+                format!("; to subtract, put a space before the '-': '@{left} - {right}'")
+            });
+            format!("unknown constant '@{name}'{hint}")
         };
         self.error("S4", message, span);
         Type::Error
@@ -829,8 +838,10 @@ fn is_tuple(name: &str) -> bool {
     name.starts_with('(')
 }
 
+pub(super) const ONLY_CALLED: &str = "a function; functions can only be called";
+
 fn only_called(name: &str) -> String {
-    format!("'{name}' is a function; functions can only be called")
+    format!("'{name}' is {ONLY_CALLED}")
 }
 
 /// The operand of a field access, an index or a method call: the next link

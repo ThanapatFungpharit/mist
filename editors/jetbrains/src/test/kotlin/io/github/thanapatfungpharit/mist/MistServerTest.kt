@@ -73,13 +73,29 @@ class MistServerTest : UsefulTestCase() {
         assertTrue("$offered", offered == null || "twice" in offered)
     }
 
+    fun testPathOfAnImport() {
+        assumeTrue("mist isn't installed", MistCompilerSettings.getInstance().find() != null)
+        fixture.addFileToProject("shapes.mist", "")
+        fixture.addFileToProject("shared/units.mist", "")
+        fixture.configureByText("c.mist", "import sh<caret>;\nmissing;\n")
+        waitFor("error") { all -> all.any { it.severity == HighlightSeverity.ERROR } }
+        fixture.completeBasic()
+        assertEquals(listOf("shapes", "shared"), fixture.lookupElementStrings)
+        fixture.type("ar\t/")
+        fixture.completeBasic()
+        val offered = fixture.lookupElementStrings
+        // The only one is written at once.
+        assertTrue("$offered", offered == null || offered == listOf("units"))
+        assertTrue(fixture.editor.document.text, offered != null || "import shared/units;" in fixture.editor.document.text)
+    }
+
     /** The server's Enter and the plugin's own indentation don't get in each other's way. */
     fun testEnterCompletesTheLine() {
         assumeTrue("mist isn't installed", MistCompilerSettings.getInstance().find() != null)
         fixture.configureByText("b.mist", "let ready = true;\nif ready<caret>\n")
         waitFor("error") { all -> all.any { it.severity == HighlightSeverity.ERROR } }
         fixture.type("\n")
-        val wanted = "let ready = true;\nif ready then {\n    \n}\n"
+        val wanted = "let ready = true;\nif ready {\n    \n}\n"
         val end = System.currentTimeMillis() + 5_000
         while (fixture.editor.document.text != wanted && System.currentTimeMillis() < end) {
             PlatformTestUtil.dispatchAllEventsInIdeEventQueue()

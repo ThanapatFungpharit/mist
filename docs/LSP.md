@@ -18,7 +18,8 @@ Each change sends the whole text, which is parsed and checked again. The
 diagnostics are the checker's errors (SEMANTICS.md S15), or the one syntax
 error: the parser stops at the first. The code of each is the rule it is about,
 such as `S17`, with a link to the docs. Errors that only compiling finds follow
-(L13).
+(L13). What is allowed but hardly meant, such as `7 // 2` before a line that goes on
+(GRAMMAR.md D9), is a warning, in the file that has it.
 
 A module (GRAMMAR.md D28) is read from the editor if it is open there, or else from
 the disk. The first error in one is reported at its import, with the file and the
@@ -52,7 +53,7 @@ its first instance, and none if nothing calls it.
 ## L5. Completion and signatures
 
 Text being written seldom parses. The word at the cursor is replaced by a
-placeholder, and `;`, `then {}`, `do {}` or the closing brackets are added
+placeholder, and `;`, `{}` or the closing brackets are added
 until it does. If it still doesn't, what else is wrong is taken out (L11), or what
 follows the cursor is dropped. The checker then
 gives the type before a `.` and the names in scope. `@` lists the constants and
@@ -63,6 +64,11 @@ The likeliest come first: names of the program before functions, types and
 keywords; after `sensor(@`, the properties. Where nothing follows on the line, a
 keyword such as `while` brings the rest of its construct, for a client that
 takes snippets.
+
+In an `import`, the path is completed one part at a time, from the disk and from the
+folder that paths start from (L2): the modules there, its folders, and `..` at the
+start. A `/` offers what is in the folder before it. Left out are the file itself and
+names that an import can't write, such as `2d.mist`. After the path comes `as`.
 
 ## L6. Renaming
 
@@ -130,8 +136,8 @@ parse.
 Enter at the end of a line completes the line, for a client that formats while
 typing (`textDocument/onTypeFormatting`). A statement gets its `;`. A header
 gets its block, with the cursor inside: `if ready` becomes
-`if ready then { … }`, `while` and `for` get `do { … }`, and `func`, `struct`,
-`enum`, `match`, `repeat`, `else` and `unsafe` get `{ … }`.
+`if ready { … }`, and so for `while`, `for`, `func`, `struct`, `enum`, `match`,
+`repeat`, `else` and `unsafe`.
 
 The parser says what is missing. Only an error right after the line's last
 token counts, so a line that ends inside brackets or after an operator is left
@@ -208,7 +214,7 @@ synchronization.
 | L2 | The checker's errors, or the first syntax error |
 | L3 | Positions in the client's encoding |
 | L4 | Names as the checker resolves them |
-| L5 | Completion patches unfinished text until it parses |
+| L5 | Completion patches unfinished text until it parses; the path of an `import` is completed from the disk |
 | L6 | A rename that would change the meaning is refused |
 | L7 | Descriptions: the `//` comment at a declaration, or the built-in's own |
 | L8 | Hints for types left out and for parameters' names, where they add something |

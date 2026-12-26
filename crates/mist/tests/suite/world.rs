@@ -4,6 +4,7 @@ use mist::analysis::names::name_values;
 use mist::codegen::Output;
 use mist::intern::Name;
 use mist::ir::*;
+use mist::semantics::catalog::FIXED;
 use mist::storage::Options;
 use mist::syntax::parse;
 use mist_vm::{Emulator, check};
@@ -28,14 +29,14 @@ func go_to(u: Unit, x: number, y: number) -> bool {
 
 ubind @mono as u {
     let core = u.locate_building(BlockGroup::Core, false);
-    if u.sensor(@totalItems) == 0 then {
+    if u.sensor(@totalItems) == 0 {
         // Empty: fetch a load from the core.
-        if go_to(u, core.x, core.y) then {
+        if go_to(u, core.x, core.y) {
             u.take_item(u.get_building(core.x, core.y), @copper, 20);
         }
     } else {
         // Loaded: drop it in the container.
-        if go_to(u, box.sensor(@x), box.sensor(@y)) then {
+        if go_to(u, box.sensor(@x), box.sensor(@y)) {
             u.drop_item(box, 20);
         }
     }
@@ -58,7 +59,7 @@ const PATROL: &str = r#"
 const COUNT: &str = "
     link msg = message1;
     func count(n: number) -> number {
-        if n <= 0 then { return 0; }
+        if n <= 0 { return 0; }
         print(n);
         msg.print_flush();
         let r = count(n - 1);
@@ -72,7 +73,7 @@ const COUNT: &str = "
 const DRAWING: &str = "
     link display = display1;
     let mut x = 0;
-    while x < 3 do {
+    while x < 3 {
         draw_clear(0, 0, 0);
         draw_color(255, x * 80, 0, 255);
         draw_rect(x, x, 10, 10);
@@ -101,7 +102,7 @@ const TWO_UNITS: &str = r#"
     ubind @poly as a { a.move(1, 1); }
     ubind @mono as b {
         b.move(2, 2);
-        if b.within(0, 0, 5) then { b.drop_item(get_link(0), 10); }
+        if b.within(0, 0, 5) { b.drop_item(get_link(0), 10); }
     } else {
         print("no mono");
     }
@@ -125,7 +126,7 @@ const WORLD: &[&str] = &[
     link core = core1;
     print(core.sensor(@copper));
     print(core.sensor(@health));
-    if core.sensor(@enabled) then { print("on"); }
+    if core.sensor(@enabled) { print("on"); }
     print(core.sensor(@team));
     print(core.sensor(@firstItem));
     print(core.sensor(@name));
@@ -147,7 +148,7 @@ const WORLD: &[&str] = &[
     r#"
     link cell = cell4;
     link other = processor1;
-    for i in 0..4 do { cell.write(i, i * i); }
+    for i in 0..4 { cell.write(i, i * i); }
     let total = cell.read(1) + cell.read(3);
     print(total);
     other.write_var("speed", total);
@@ -169,7 +170,7 @@ const WORLD: &[&str] = &[
     print(@mono.sensor(@flying), @router.sensor(@copper), @router.sensor(@id), @crux.sensor(@id));
     let c = unpack_color(pack_color(rand(1), rand(2), rand(0), 1));
     print(c.r, c.g, c.b, c.a);
-    for i in 0..3 do { print("a", i, "b"); print_char(65 + i); draw_print(i, 0, TextAlign::Left); }
+    for i in 0..3 { print("a", i, "b"); print_char(65 + i); draw_print(i, 0, TextAlign::Left); }
     print_char(@copper);
     draw_translate(1, 2); draw_rotate(45); draw_image(0, 0, display, 8, 0); draw_reset();
     display.draw_flush();
@@ -177,13 +178,13 @@ const WORLD: &[&str] = &[
     // Units: building, payloads and what they do.
     "
     ubind @mega as u {
-        if u.sensor(@building) == null then { u.build_with(1, 2, @sorter, 0, @lead); }
+        if u.sensor(@building) == null { u.build_with(1, 2, @sorter, 0, @lead); }
         u.deconstruct(3, 4);
         u.clear_item();
-        if u.payload_unit() == @dagger then { u.enter_payload(); } else { u.auto_pathfind(); }
+        if u.payload_unit() == @dagger { u.enter_payload(); } else { u.auto_pathfind(); }
         print(u.get_floor(1, 2), u.sensor(@controller), u.sensor(@velocityX), u.locate_spawn().x);
     }
-    if rand(3) > 1 then { stop(); }
+    if rand(3) > 1 { stop(); }
     print(1);
     ",
     // Buildings: control.
@@ -204,7 +205,7 @@ const RELEASE_EXITS: [(&str, usize); 2] = [
         "
     func f(n: number) {
         ubind @poly as u release {
-            if n > 0 then { return; }
+            if n > 0 { return; }
             u.move(1, 2);
         }
     }
@@ -216,12 +217,12 @@ const RELEASE_EXITS: [(&str, usize); 2] = [
     (
         "
     let mut k = 0;
-    while k < 3 do {
+    while k < 3 {
         k += 1;
         ubind @poly as u release {
-            for i in 0..2 do { if i == 1 then { break; } u.set_flag(i); }
-            if k == 2 then { continue; }
-            if k == 3 then { break; }
+            for i in 0..2 { if i == 1 { break; } u.set_flag(i); }
+            if k == 2 { continue; }
+            if k == 3 { break; }
             u.stop();
         }
     }
@@ -235,11 +236,11 @@ fn text(source: &str) -> String {
 }
 
 /// Much of what a world processor can do, together.
-const WORLD_PROCESSOR: &str = r#"#[world]
+const WORLD_PROCESSOR: &str = r#"processors { main: world }
     expose job: number;
     func spawned(team: Team, x: number) -> number {
         let mut n = 0;
-        for i in 0..count_units(team) do {
+        for i in 0..count_units(team) {
             let u = fetch_unit(team, i);
             u.set_prop(@health, u.sensor(@health) + x);
             u.set_prop(@team, @crux);
@@ -253,24 +254,24 @@ const WORLD_PROCESSOR: &str = r#"#[world]
     let team = lookup_team(rand(3));
     print(count_units_of(team, @dagger), fetch_core(team, 0), fetch_core(team, 9) == null, fetch_unit(null, 0) == null);
     let made = spawn_unit(@dagger, 1, 2, 90, team, true);
-    if made != null then { clear_status(made, @status-wet); }
-    for i in 0..find_units(null, 5, 6, 7) do { print(found_unit(i)); }
-    for i in 0..find_buildings(@crux, 5, 6, 7) do { found_building(i).set_prop(@totalPower, i); }
+    if made != null { clear_status(made, @status-wet); }
+    for i in 0..find_units(null, 5, 6, 7) { print(found_unit(i)); }
+    for i in 0..find_buildings(@crux, 5, 6, 7) { found_building(i).set_prop(@totalPower, i); }
     print("a", 1, "b"); print_locale("intro"); print("c", rand(3), "d");
     let mut wait_for: number = 3;
     let shown = try_show_message(MessageKind::Announce, wait_for);
     print("x", rand(3), "y"); show_message(MessageKind::Toast, wait_for);
-    if !shown then { print("busy"); }
-    if !get_flag("started") then { set_flag("started", true); }
+    if !shown { print("busy"); }
+    if !get_flag("started") { set_flag("started", true); }
     print(get_flag("started"), get_flag("other"));
-    let mut sound = @sfx-shoot; if rand(2) > 5 then { sound = @sfx-door; }
+    let mut sound = @sfx-shoot; if rand(2) > 5 { sound = @sfx-door; }
     play_sound_at(sound, 1, 2, 3, 4);
-    let mut weather = @rain; if weather_active(weather) then { set_weather(weather, false); }
+    let mut weather = @rain; if weather_active(weather) { set_weather(weather, false); }
     job = rand(9); sync(job); job += 1; sync(job);
-    if get_block(1, 2) != @air then { set_block(1, 2, @router, team, 0); }
-    if @server or @clientMobile then { print(@clientName, @clientUnit.sensor(@health), @clientTeam); }
+    if get_block(1, 2) != @air { set_block(1, 2, @router, team, 0); }
+    if @server or @clientMobile { print(@clientName, @clientUnit.sensor(@health), @clientTeam); }
     print("p"); set_marker_text(3); print("q");
-    if cutscene_active() and hud_shown() then { end_cutscene(); }
+    if cutscene_active() and hud_shown() { end_cutscene(); }
     "#;
 
 /// The operands of the first line that starts with `keyword`.
@@ -387,6 +388,195 @@ fn a_unit_parameter_costs_no_line() {
     // returns past the jump over the `else` (G10, return addresses threaded), which
     // then goes.
     assert_eq!(generate(&program, DRAFT).sizes[&Name::default()], 13);
+}
+
+// Facts of a building (OPTIMIZE.md O25).
+
+/// How many lines of the program sense `property`.
+fn senses(source: &str, property: &str) -> usize {
+    let program = plain(source);
+    let text = generate(&program, DRAFT).text;
+    let ends = format!(" @{property}");
+    let lines = text.lines().filter(|line| line.starts_with("sensor "));
+    lines.filter(|line| line.ends_with(&ends)).count()
+}
+
+/// Senses `property` of a vault, does `between`, and senses it again.
+fn sensed_twice(property: &str, between: &str) -> String {
+    format!(
+        "link box = vault1;
+        func deep(n: number) -> number {{ if n <= 0 {{ return 0; }} deep(n - 1) + n }}
+        ubind @mega as u {{
+            print(box.sensor(@{property}), \"a\");
+            {between}
+            print(box.sensor(@{property}), \"b\");
+        }}"
+    )
+}
+
+#[test]
+fn a_fact_of_a_building_is_sensed_once() {
+    for property in FIXED {
+        assert_eq!(
+            senses(&sensed_twice(property, ""), property),
+            1,
+            "{property}"
+        );
+    }
+    for between in [
+        "box.set_enabled(false);",
+        "u.approach(1, 2, 3); u.drop_item(box, 5);",
+        "if rand(2) > 1 { u.move(1, 2); } else { print(\"c\"); }",
+    ] {
+        assert_eq!(senses(&sensed_twice("x", between), "x"), 1, "{between}");
+    }
+    // Each building has its own.
+    let two = "print(get_link(0).sensor(@x), \" \", get_link(1).sensor(@x));";
+    assert_eq!(senses(two, "x"), 2);
+}
+
+/// What changes is sensed each time it is written, and so is a core's
+/// `@itemCapacity`, which grows with the containers next to it.
+#[test]
+fn what_changes_is_sensed_every_time() {
+    for property in ["health", "itemCapacity", "totalItems", "copper", "enabled"] {
+        assert_eq!(
+            senses(&sensed_twice(property, ""), property),
+            2,
+            "{property}"
+        );
+    }
+    // Not a unit's: it moves.
+    let unit = "ubind @mono as u { print(u.sensor(@x), \" \", u.sensor(@x)); }";
+    assert_eq!(senses(unit, "x"), 2);
+}
+
+/// A unit may carry a building off, so where it is holds for a moment only.
+#[test]
+fn a_building_may_be_elsewhere_later() {
+    for between in [
+        "wait(1);",
+        "for i in 0..@links { print(i); }",
+        "print(deep(@links));",
+        "u.take_building();",
+        "u.drop_payload();",
+        "if rand(2) > 1 { wait(1); }",
+    ] {
+        assert_eq!(senses(&sensed_twice("x", between), "x"), 2, "{between}");
+    }
+    // Sensed on one way only.
+    let one_way = "link box = vault1;
+        if rand(2) > 1 { print(box.sensor(@x)); }
+        print(\" \", box.sensor(@x));";
+    assert_eq!(senses(one_way, "x"), 2);
+    // A loop senses it on every lap.
+    let laps = "link box = vault1; let x = box.sensor(@x);
+        for i in 0..@links { print(box.sensor(@x) - x); wait(1); }";
+    assert_eq!(senses(laps, "x"), 2);
+    let message = "processors { main: world }
+        link box = vault1;
+        print(box.sensor(@x)); show_message(MessageKind::Toast, 3); print(box.sensor(@x));";
+    assert_eq!(senses(message, "x"), 2);
+}
+
+// The variable of the bound unit (MINDUSTRY.md W5).
+
+/// How many lines copy the bound unit.
+fn unit_copies(source: &str) -> usize {
+    let text = text(source);
+    text.lines()
+        .filter(|line| line.starts_with("set ") && line.ends_with(" @unit"))
+        .count()
+}
+
+/// The unit is `@unit` after an `if`, in a loop and after it, as long as nothing
+/// else was bound on the way.
+#[test]
+fn a_bound_unit_is_read_as_the_built_in() {
+    for body in [
+        "if rand(2) > 1 { u.stop(); } else { u.boost(true); }",
+        "for i in 0..@links { u.set_flag(i + u.sensor(@health)); }",
+        "let mut n = 0; while u.sensor(@health) > n { n += 1; }",
+        "if u.sensor(@health) > 5 { for i in 0..@links { print(i); } }",
+    ] {
+        let source = format!("ubind @poly as u {{ {body} print(u, u.sensor(@health)); }}");
+        assert_eq!(unit_copies(&source), 0, "{}", text(&source));
+        ran_right(&plain(&source));
+    }
+}
+
+/// Where one way binds another unit or lets this one go, its variable is read.
+#[test]
+fn a_unit_let_go_on_one_way_keeps_its_variable() {
+    let other = r#"func other() { ubind @mono as m { m.stop(); } }
+        let mut first: Unit = null;
+        ubind @poly as u { first = u; }
+        if rand(2) >= 0 { other(); }
+        print(first);"#;
+    let ran = ran_right(&plain(other));
+    assert_eq!(ran.outcome.printed, ["<poly>"]);
+    let released = "let mut last: Unit = null;
+        for i in 0..2 {
+            print(last, \" \");
+            ubind @poly as u release { last = u; }
+        }
+        print(last);";
+    let printed = ran_right(&plain(released)).outcome.printed.concat();
+    assert_eq!(printed, "null <poly> <poly>");
+}
+
+/// Once nothing reads the unit, another value may take its variable, and is read
+/// from there.
+#[test]
+fn a_value_in_the_variable_of_a_unit_is_not_the_unit() {
+    for (value, printed) in [("rand(9)", "<poly> 4.5 5.5 4.5"), ("@time", "<poly> 1 2 1")] {
+        let source = format!(
+            "ubind @poly as u {{
+                print(u, \" \");
+                let t = {value};
+                print(t, \" \", t + 1, \" \", t);
+            }}"
+        );
+        let ran = ran_right(&plain(&source));
+        assert_eq!(ran.outcome.printed.concat(), printed, "{value}");
+    }
+}
+
+/// The game reads the numbers of these as 0 where they are `null`, so `+ 0` tells
+/// nothing (OPTIMIZE.md O4). `print` shows it.
+#[test]
+fn adding_nothing_to_a_number_the_game_reads_goes() {
+    let sum = |use_: &str| {
+        let source = format!(
+            "link box = vault1;
+            ubind @poly as u {{ let x = box.sensor(@health) + 0; {use_} }}"
+        );
+        ran_right(&plain(&source));
+        text(&source)
+            .lines()
+            .filter(|x| x.starts_with("op add"))
+            .count()
+    };
+    for use_ in [
+        "u.move(x, 1);",
+        "u.approach(1, x, 2);",
+        "u.aim(x, x, true);",
+        "box.aim(x, 2, true);",
+        "if u.within(x, 1, 2) { u.mine(x, 1); }",
+    ] {
+        assert_eq!(sum(use_), 0, "{use_}");
+    }
+    for use_ in [
+        "print(x);",
+        "u.move(x, 1); print(x);",
+        "box.write_var(\"a\", x);",
+    ] {
+        assert_eq!(sum(use_), 1, "{use_}");
+    }
+    // Of no building, it is null, which is logged as the 0 that the game reads.
+    let nowhere = "ubind @poly as u { u.move(get_link(99).sensor(@x) + 0, 1); }";
+    let log = ran_right(&plain(nowhere)).outcome.log;
+    assert_eq!(log, ["ucontrol move <poly> 0 1"]);
 }
 
 /// What only a world processor can do (W10), in the order of the fields that
@@ -514,7 +704,7 @@ fn world_operations_are_the_instructions_they_name() {
         ("set_quad_position(7, 1, 2, 3);", "setmarker posi 7 1 2 3"),
     ];
     for (source, line) in cases {
-        let text = text(&format!("#[world] {source}"));
+        let text = text(&format!("processors {{ main: world }} {source}"));
         assert!(some_like(&text, line), "no '{line}' in\n{text}");
     }
 }
@@ -522,15 +712,15 @@ fn world_operations_are_the_instructions_they_name() {
 /// A constant team is never null, so a result needs no value of its own first.
 #[test]
 fn a_known_team_saves_the_initial_value() {
-    let known = text("#[world] print(fetch_core(@crux, 0));");
+    let known = text("processors { main: world } print(fetch_core(@crux, 0));");
     assert!(!known.contains("set "), "{known}");
-    let read = text("#[world] print(fetch_core(lookup_team(@tick), 0));");
+    let read = text("processors { main: world } print(fetch_core(lookup_team(@tick), 0));");
     assert!(some_like(&read, "set _v# null"), "{read}");
 }
 
 #[test]
 fn what_a_world_processor_reads_is_printed() {
-    let source = r#"#[world]
+    let source = r#"processors { main: world }
         expose job: number;
         print(count_cores(@crux), fetch_core(@crux, 1), fetch_core(@crux, 2), fetch_core(null, 1), count_units(null));
         print(get_flag("a")); set_flag("a", true); print(get_flag("a")); set_flag("a", false); print(get_flag("a"));
@@ -697,7 +887,7 @@ fn drawn_text_is_gone() {
 
 #[test]
 fn stop_ends_the_program_for_good() {
-    let source = "func f(x: number) -> number { if x > 2 then { print(\"no\"); stop() } x * 2 } \
+    let source = "func f(x: number) -> number { if x > 2 { print(\"no\"); stop() } x * 2 } \
          let n = @tick; print(f(n)); print(f(n + 2)); print(\"never\");";
     let ran = ran_right(&plain(source));
     assert_eq!(ran.outcome.printed.concat(), "2no");
@@ -745,7 +935,7 @@ fn a_link_has_no_variable_and_is_not_saved() {
 #[test]
 fn a_linked_block_cant_hold_arrays_or_the_stack() {
     let array = "link c = cell1; let mut a = [0; 70]; a[@tick] = 1; print(a[1]); c.print_flush();";
-    let recursive = "link b = bank1; func f(n: number) -> number { if n <= 0 then { return 0; } \
+    let recursive = "link b = bank1; func f(n: number) -> number { if n <= 0 { return 0; } \
          f(n - 1) + n } print(f(3)); b.print_flush();";
     for (source, options, stack) in [
         (array, memory(&["cell1"]), None),
@@ -838,10 +1028,10 @@ fn operations_that_find_things_check() {
             let s: Spot = u.locate_ore(@copper);
             let d = u.locate_damaged();
             let c: Spot = u.locate_building(BlockGroup::Core, true);
-            if c.found then { u.move(c.x, c.y); }
-            if s.found and d.found and u == u and r != r then { u.move(s.x, d.y); }
+            if c.found { u.move(c.x, c.y); }
+            if s.found and d.found and u == u and r != r { u.move(s.x, d.y); }
             let b: Building = u.get_building(1, 2);
-            if u.get_block(1, 2) == @conveyor then { u.build(1, 2, @titanium-conveyor, 0); }
+            if u.get_block(1, 2) == @conveyor { u.build(1, 2, @titanium-conveyor, 0); }
         }";
     assert_eq!(errors(source), [""; 0]);
 }
@@ -893,9 +1083,9 @@ fn full_buffers_are_warned_about() {
     let has = |source: &str, text: &str| warnings(source).iter().any(|w| w.contains(text));
     assert_each(
         &[
-            "let mut i = 0; while i < 9 do { draw_rect(i, i, 1, 1); i += 1; }",
+            "let mut i = 0; while i < 9 { draw_rect(i, i, 1, 1); i += 1; }",
             "func dot(i: number) { draw_rect(i, i, 1, 1); } \
-             let mut i = 0; while i < 9 do { dot(i); i += 1; }",
+             let mut i = 0; while i < 9 { dot(i); i += 1; }",
         ],
         |source| has(source, "draw buffer"),
     );
@@ -907,7 +1097,7 @@ fn full_buffers_are_warned_about() {
     };
     assert!(has(&twice(""), "text buffer"));
     let flushed = "link d = display1; func show() { d.draw_flush(); } \
-         let mut i = 0; while i < 9 do { draw_rect(i, i, 1, 1); show(); i += 1; }";
+         let mut i = 0; while i < 9 { draw_rect(i, i, 1, 1); show(); i += 1; }";
     for source in [DRAWING, flushed, &twice("m.print_flush();")] {
         assert_eq!(warnings(source), [""; 0]);
     }
@@ -958,7 +1148,7 @@ fn each_name_stands_for_an_instruction() {
 
 #[test]
 fn a_bool_sensor_is_normalized() {
-    let branched = text("link b = door1; if b.sensor(@enabled) then { print(1); }");
+    let branched = text("link b = door1; if b.sensor(@enabled) { print(1); }");
     let lines: Vec<&str> = branched.lines().collect();
     assert_eq!(lines[0], "sensor _v0 door1 @enabled");
     // Only branched on: the jump tests the sensed number itself.
@@ -982,7 +1172,7 @@ fn waits_with_nothing_logged_between_are_one() {
 #[test]
 fn within_is_false_at_first_and_never_overwrites_its_operands() {
     let text_of = |source| text(source).lines().map(str::to_owned).collect::<Vec<_>>();
-    let lines = text_of("ubind @poly as u { if u.within(1, 2, 3) then { print(1); } }");
+    let lines = text_of("ubind @poly as u { if u.within(1, 2, 3) { print(1); } }");
     let at = lines
         .iter()
         .position(|x| x.starts_with("ucontrol within"))
@@ -1002,7 +1192,7 @@ fn locate_reads_the_position_outputs() {
     let program = plain(
         "ubind @poly as u { \
          let c = u.locate_building(BlockGroup::Core, true); \
-         if c.found then { u.move(c.x, c.y); } }",
+         if c.found { u.move(c.x, c.y); } }",
     );
     let text = ran_right(&program).output.text;
     let locate = operands_of(&text, "ulocate");
@@ -1018,11 +1208,11 @@ fn locate_gives_the_building() {
     let program = plain(
         "ubind @poly as u { \
          let core = u.locate_building(BlockGroup::Core, false); \
-         if core.found then { u.take_item(core.building, @copper, 5); } \
+         if core.found { u.take_item(core.building, @copper, 5); } \
          let hurt = u.locate_damaged(); \
-         if hurt.building != null then { print(hurt.building.sensor(@health)); } \
+         if hurt.building != null { print(hurt.building.sensor(@health)); } \
          let ore = u.locate_ore(@copper); \
-         if ore.building == null then { print(\"free\"); } }",
+         if ore.building == null { print(\"free\"); } }",
     );
     let Ran {
         output, outcome, ..
@@ -1047,7 +1237,7 @@ fn locate_gives_the_building() {
 fn assigning_a_variable_again_writes_its_own_names() {
     let text = text(
         "ubind @poly as u { let mut s = u.locate_building(BlockGroup::Core, false); \
-         if not s.found then { s = u.locate_building(BlockGroup::Turret, false); } \
+         if not s.found { s = u.locate_building(BlockGroup::Turret, false); } \
          print(s.x); print(s.y); }",
     );
     let first = operands_of(&text, "ulocate building core")[5..7].to_vec();
@@ -1066,8 +1256,8 @@ fn assigning_a_variable_again_writes_its_own_names() {
 #[test]
 fn the_best_so_far_is_chosen_in_place() {
     let text = text(
-        "link c = core1; let mut best = 0; for i in 0..@links do { \
-         let v = get_link(i).sensor(@copper); if v > best then { best = v; } } print(best);",
+        "link c = core1; let mut best = 0; for i in 0..@links { \
+         let v = get_link(i).sensor(@copper); if v > best { best = v; } } print(best);",
     );
     assert!(!some_like(&text, "set _v# _v#"), "{text}");
     assert_eq!(count(&text, "select "), 1);
@@ -1080,7 +1270,7 @@ fn the_best_so_far_is_chosen_in_place() {
 fn a_unit_instructions_results_are_not_its_operands() {
     let text = text(
         "ubind @poly as u { let mut x = u.get_block(1, 2); let y = x; \
-         if x == @duo then { x = u.get_block(3, 4); } print(x); print(y); }",
+         if x == @duo { x = u.get_block(3, 4); } print(x); print(y); }",
     );
     assert!(!some_like(&text, "set _v# _v#"), "{text}");
     // Nor does its line keep the result from starting at null.

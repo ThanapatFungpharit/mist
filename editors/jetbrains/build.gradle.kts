@@ -62,6 +62,8 @@ intellijPlatform {
 }
 
 tasks.test {
+    // They need no screen, even where `DISPLAY` names one.
+    systemProperty("java.awt.headless", "true")
     // The compiler's own list of keywords, which the lexer's must equal.
     val tokens = layout.projectDirectory.file("../../crates/mist/src/syntax/tokens.rs")
     inputs.file(tokens)

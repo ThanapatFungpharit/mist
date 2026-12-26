@@ -83,9 +83,9 @@
 ; Keywords
 
 [
-  "as" "break" "const" "continue" "do" "else" "enum" "export" "expose" "for"
+  "as" "break" "const" "continue" "else" "enum" "export" "expose" "for"
   "func" "if" "impl" "import" "in" "inline" "let" "link" "match" "mut"
-  "processors" "release" "remote" "repeat" "return" "step" "struct" "then" "ubind" "unsafe"
+  "processors" "release" "remote" "repeat" "return" "step" "struct" "ubind" "unsafe"
   "until" "while"
 ] @keyword
 

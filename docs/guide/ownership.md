@@ -59,9 +59,9 @@ You can also lend a value that has no variable: `length(&Route { x: 6, y: 8 })`.
 
 ```mist
 func sort<const N>(a: &mut Array<number, N>) {
-    for i in 1..N do {
+    for i in 1..N {
         let mut j = i;
-        while j > 0 and a[j - 1] > a[j] do {
+        while j > 0 and a[j - 1] > a[j] {
             let t = a[j];
             a[j] = a[j - 1];
             a[j - 1] = t;
@@ -72,7 +72,7 @@ func sort<const N>(a: &mut Array<number, N>) {
 
 let mut scores = [30, 10, 20];
 sort(&mut scores);
-for s in scores do { print(s, " "); }
+for s in scores { print(s, " "); }
 ```
 
 ```output
@@ -138,15 +138,15 @@ struct Plan { steps: number }
 func run(p: Plan) {}
 
 let plan = Plan { steps: 3 };
-for i in 0..2 do { run(plan); }
+for i in 0..2 { run(plan); }
 ```
 
 ```errors
 error: 'plan' is moved in a loop; assign it a new value before the next iteration
- --> main.mist:5:24
+ --> main.mist:5:21
   |
-5 | for i in 0..2 do { run(plan); }
-  |                        ^^^^
+5 | for i in 0..2 { run(plan); }
+  |                     ^^^^
 ```
 
 Take the parameter as `&Plan`.

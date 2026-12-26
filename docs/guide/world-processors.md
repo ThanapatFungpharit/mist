@@ -2,15 +2,15 @@
 
 Scripting a map. Before: [Several processors](several-processors.md). Next: [Performance and limits](performance.md).
 
-A **world processor** is a block of the map editor. It can do what ordinary processors can't: change blocks and rules, make units, show messages, move the camera. `#[world]` at the top of a file makes these operations available:
+A **world processor** is a block of the map editor. It can do what ordinary processors can't: change blocks and rules, make units, show messages, move the camera. `processors { main: world }` makes these operations available:
 
 ```mist
-#[world]
+processors { main: world }
 
 // Two daggers at every core of crux, every 30 seconds.
-for i in 0..count_cores(@crux) do {
+for i in 0..count_cores(@crux) {
     let core = fetch_core(@crux, i);
-    for k in 0..2 do {
+    for k in 0..2 {
         spawn_unit(@dagger, core.sensor(@x) + k, core.sensor(@y), 90, @crux, true);
     }
 }
@@ -19,7 +19,7 @@ show_message(MessageKind::Announce, 3);
 wait(30);
 ```
 
-Without `#[world]`, using one is an error, as any other processor would skip it in silence.
+Without that line, using one is an error, as any other processor would skip it in silence.
 
 ## What there is
 
@@ -42,16 +42,16 @@ The [reference](../MINDUSTRY.md#25-world-processors) has every operation with it
 A flag remembers that something has happened, over all passes and processors:
 
 ```mist
-#[world]
+processors { main: world }
 
-if not get_flag("welcomed") then {
+if not get_flag("welcomed") {
     print("Hold out for [accent]30[] waves!");
     show_message(MessageKind::Mission, 5);
     set_flag("welcomed", true);
 }
 
-if @waveNumber >= 30 and not get_flag("rewarded") then {
-    for i in 0..count_players(@sharded) do {
+if @waveNumber >= 30 and not get_flag("rewarded") {
+    for i in 0..count_players(@sharded) {
         let player = fetch_player(@sharded, i);
         apply_status(player, @status-overdrive, 60);
     }
@@ -64,12 +64,12 @@ if @waveNumber >= 30 and not get_flag("rewarded") then {
 `find_units` counts the units in a circle, and `found_unit(i)` gives each. Both `find_…` operations fill the same list, so finish with one before you use the next.
 
 ```mist
-#[world]
+processors { main: world }
 
 // A swamp that slows whoever walks in.
-for i in 0..find_units(null, 50, 50, 8) do {
+for i in 0..find_units(null, 50, 50, 8) {
     let u = found_unit(i);
-    if not u.sensor(@flying) then { apply_status(u, @status-muddy, 2); }
+    if not u.sensor(@flying) { apply_status(u, @status-muddy, 2); }
 }
 wait(1);
 ```
@@ -81,4 +81,4 @@ wait(1);
 - `set_rate(n)` changes how many instructions the processor runs in a tick, from 1 to 1,000. It starts at 8.
 - `show_message` waits until no other message is in the way; `try_show_message` tells whether it could.
 - In a multiplayer game, a world processor runs on the server and on each client. `sync(name)` sends an exposed variable from the server to all of them, and `@server`, `@client` and `@clientTeam` tell where the program runs.
-- `#[world]` and `#[parallel(…)]` can't be combined: a world processor has no helpers.
+- A world processor has no [helpers](several-processors.md#one-program-on-several-processors): `processors` can't name another beside it.

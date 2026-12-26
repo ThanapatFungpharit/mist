@@ -37,7 +37,7 @@ On top of these you can build [structs and enums](structs-and-enums.md), [arrays
 
 There is no integer type. Whole numbers are exact up to 2⁵³; beyond that, a `number` rounds.
 
-A `bool` isn't a number: `if 1 then` and `true + 1` are errors. `number(b)` turns one into 1 or 0.
+A `bool` isn't a number: `if 1` and `true + 1` are errors. `number(b)` turns one into 1 or 0.
 
 ## Variables
 
@@ -67,7 +67,7 @@ A variable can be declared first and assigned later, as long as every way to its
 
 ```mist
 let state: str;
-if @links > 0 then { state = "linked"; } else { state = "alone"; }
+if @links > 0 { state = "linked"; } else { state = "alone"; }
 print(state);
 ```
 
@@ -184,7 +184,7 @@ Units: 3
 ready: 1
 ```
 
-- A `bool` prints as `1` or `0`, and an enum as the number of its variant. For words, use `if ready then { "yes" } else { "no" }`, or a `match`.
+- A `bool` prints as `1` or `0`, and an enum as the number of its variant. For words, use `if ready { "yes" } else { "no" }`, or a `match`.
 - Content, blocks and units print as their name in the game, such as `copper` or `thorium-reactor`. (The outputs in this guide come from the project's emulator, which shows content as `@copper`.)
 - In a string, `\n` starts a new line, `\"` is a quote and `\\` a backslash. There are no other escapes.
 - Color text with the game's markup: `"[green]ok[]"`.
@@ -202,7 +202,7 @@ Things in the world may not be there: a unit dies, a search finds nothing. So `U
 link chest = container1;
 
 let first = chest.sensor(@firstItem);
-if first == null then { print("empty"); } else { print("has ", first); }
+if first == null { print("empty"); } else { print("has ", first); }
 ```
 
 The compiler doesn't make you test for `null`. Asking a `null` unit for its health gives `null`, which counts as 0 in arithmetic and as false in a `bool`.

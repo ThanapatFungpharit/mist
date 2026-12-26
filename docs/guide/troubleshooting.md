@@ -8,9 +8,14 @@ Errors that people meet often, and programs that compile but don't work. For any
 
 | Error | Usual cause |
 |---|---|
-| `expected ';' after the statement` | A missing `;`. It is reported at the next word, which may be on the next line. Also words of other languages, such as `elif` (write `else if`) or `var` (write `let mut`) |
-| `expected 'then' after the 'if' condition` | `if ready {`: write `if ready then {` |
-| `expected 'do' after the 'while' condition` | The same for `while` and `for` |
+| `expected ';' after the statement` | A missing `;`. It is reported at the next word, which may be on the next line |
+| `a variable is declared with 'let' …`, `Mist has no 'elif'` | Words of other languages: write `let mut x = 1;` and `else if` |
+| `'//' starts a comment` | `7 // 2`: write `div_floor(7, 2)`. It is a warning where the program compiles without the `2` |
+| `this statement ends at its '}'` | `if a { 1 } else { 2 } + 1` at the start of a statement: write `(if a { 1 } else { 2 }) + 1` |
+| `type arguments in an expression need '::'` | `largest<number>(1, 2)`: write `largest::<number>(1, 2)` |
+| `a method called with '.' takes no type arguments` | `s.f<number>(1)`: write `s.f(1)` where they follow from the call, or else `S::f::<number>(&s, 1)` |
+| `expected '{' after the 'if' condition` | A block without braces, `if ready print(1);`: write `if ready { print(1); }`. The same for `while` and `for` |
+| `a struct literal before a block needs parentheses around it` | `if P { x: 1 }.is_ok() {`: write `if (P { x: 1 }).is_ok() {` |
 | `Mist has no '&&': use 'and'` | Also `or` for `\|\|`, and `+= 1` for `++` |
 | `comparison operators cannot be chained` | `0 < x < 9`: write `0 < x and x < 9` |
 | `'func' starts a declaration, which goes outside of functions and blocks` | Functions, types, constants and links go at the top level |
@@ -33,10 +38,11 @@ Errors that people meet often, and programs that compile but don't work. For any
 
 | Error | Usual cause |
 |---|---|
+| `a reference can only be dereferenced or passed to a call` | `n == 1` or `match self` where `n` and `self` are references: write `*n` and `*self`. For a struct or an array, `copy(p)` |
 | `cannot assign to immutable variable 'x'` | Declare it with `let mut` |
 | `'a' is used after it was moved` | A struct or an array was passed by value: lend it with `&a`, or pass `copy(&a)` |
 | `expected a &T; pass a borrow such as '&x'` | A `&` is missing in the call |
-| `cannot assign to 'a' … while a 'for' loop iterates over it` | Loop over indices: `for i in 0..a.len do` |
+| `cannot assign to 'a' … while a 'for' loop iterates over it` | Loop over indices: `for i in 0..a.len` |
 | `'x' is mutably borrowed twice in one call` | Two `&mut` to the same value, or to `a[i]` and `a[j]`, which may be the same |
 
 [Ownership](ownership.md) explains these rules.
@@ -49,7 +55,8 @@ Errors that people meet often, and programs that compile but don't work. For any
 | `'stop' controls a unit, and 'u' is the bound unit here` | A unit can only be commanded by the name that `ubind … as` gives it |
 | `'ubind' blocks can't be nested` | A processor binds one unit at a time: put the second block after the first |
 | `'@health' is a property: it can only be sensed` | Properties can't be kept in variables: write `sensor(@health)` where you need it |
-| `only a world processor has 'explode'` | `#[world]` at the top of the file, and a world processor |
+| `only a world processor has 'explode'` | The program needs `processors { main: world }`, and a world processor to run on |
+| `processors are a declaration, not an attribute` | `#[parallel(…)]` and `#[world]` of older programs: write the line that the error shows |
 
 ### The size
 
@@ -64,7 +71,7 @@ Errors that people meet often, and programs that compile but don't work. For any
 2. **Is everything linked and in range?** A processor controls linked blocks only.
 3. **Did it stop?** An array index out of range, a full `Vec` or too deep a recursion stops the program for good. Open the processor's **Variables** and look at `@counter`: if it never changes, the program stopped or waits there. Editing the code starts it again.
 4. **Does it reach `print_flush()`?** Text shows only then.
-5. **Is it the right kind of processor?** `#[world]` programs need a world processor.
+5. **Is it the right kind of processor?** A program with `processors { main: world }` needs a world processor.
 6. **Is it the right version of the game?** See [Game versions](performance.md#game-versions).
 
 ## The program does something odd

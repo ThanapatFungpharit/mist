@@ -281,8 +281,8 @@ fn keyed_arrays_share_a_category_when_they_run_out() {
 fn the_array_used_most_has_base_0() {
     let program = selected(
         "let x = @links; let mut a = [1; 130]; let mut b = [2; 130]; \
-         for i in 0..3 do { a[(x + i) % 130] += i; } \
-         for i in 0..40 do { b[(x * i) % 130] += i; } \
+         for i in 0..3 { a[(x + i) % 130] += i; } \
+         for i in 0..40 { b[(x * i) % 130] += i; } \
          print(a[(x + 1) % 130]); print(\" \"); print(b[(x * 2) % 130]);",
         &Options::default(),
     );
@@ -360,7 +360,7 @@ fn an_index_is_truncated_only_where_it_must_be() {
         assert_lacks(&main_of(&dynamic(TWO_ACCESSES, options)), &["or "]);
     }
     let program = selected(
-        "let mut a = [0; 4]; for i in 0..4 do { a[i] = i; } print(a[2]);",
+        "let mut a = [0; 4]; for i in 0..4 { a[i] = i; } print(a[2]);",
         &cell,
     );
     assert_lacks(&main_of(&program), &["or ", "check"]);
@@ -374,7 +374,7 @@ fn what_no_storage_fits() {
         "func f(i: number) {{ let mut a = [0; 300]; a[i] = 1; print(a[i]); }} f(3); {large}"
     );
     let swapped = "func f(a: &Array<number, 2>, b: &Array<number, 2>, n: number) -> number \
-        { if n > 0 then { f(b, a, n - 1) } else { a[0] } } \
+        { if n > 0 { f(b, a, n - 1) } else { a[0] } } \
         let x = [1, 2]; let y = [3, 4]; print(f(&x, &y, 3));";
     let cases: [(&str, Options, &[&str]); 4] = [
         (
@@ -620,7 +620,7 @@ fn functions_that_cant_be_active_together_share_names() {
 fn loop_variables_share_their_parameters_names() {
     let program = planned(
         "func f(n: number) -> number { let mut s = 0; let mut i = 0; \
-         while i < n do { s += i; i += 1; } s }",
+         while i < n { s += i; i += 1; } s }",
         &Options::default(),
     );
     let f = &program.functions[&Name::new("f")];

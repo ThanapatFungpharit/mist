@@ -1,6 +1,6 @@
 //! Remote calls: functions moved to helper processors (CALLS.md C7).
 //!
-//! When `#[parallel(…)]` gives a program helper processors (C8), a function that
+//! When a program declares helper processors (C8), a function that
 //! touches nothing but its arguments can run on a helper: the main program writes
 //! the arguments into the helper's variables by name, then the function's number,
 //! and waits until the helper sets that number back to 0; the results are then in

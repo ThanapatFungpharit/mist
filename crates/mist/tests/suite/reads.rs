@@ -65,19 +65,19 @@ fn loops() -> Vec<(&'static str, String, Option<&'static str>)> {
     vec![
         (
             "let a = [3, 1, 4, 1, 5, 9, 2, 6]; let mut s = @links - 1; \
-             for k in 0..500 do { s = s * 3 % 997 + a[(k * 3) % 8]; } print(s);",
+             for k in 0..500 { s = s * 3 % 997 + a[(k * 3) % 8]; } print(s);",
             mixed(500, &|k| f64::from(weights[at(k * 3, 8)])),
             Some(READ),
         ),
         (
             "let a = [0.5, 1.5, -2, 3, 4.5, 0, 1, 2]; let mut s = @links - 1; \
-             for k in 0..500 do { s = s * 3 % 997 + a[(k * 3) % 8]; } print(s);",
+             for k in 0..500 { s = s * 3 % 997 + a[(k * 3) % 8]; } print(s);",
             mixed(500, &|k| halves[at(k * 3, 8)]),
             None,
         ),
         (
             "let a = [true, false, false, true, true]; let mut s = @links - 1; \
-             for k in 0..500 do { if a[(k * 3) % 5] then { s += k; } else { s -= 1; } } \
+             for k in 0..500 { if a[(k * 3) % 5] { s += k; } else { s -= 1; } } \
              print(s);",
             sum(500, |s, k| {
                 if flags[at(k * 3, 5)] {
@@ -90,14 +90,14 @@ fn loops() -> Vec<(&'static str, String, Option<&'static str>)> {
         ),
         (
             "let a = [[1, 2, 3], [40, 50, 60]]; let mut s = @links - 1; \
-             for k in 0..300 do { s = s * 3 % 997 + a[k % 2][s % 3]; } print(s);",
+             for k in 0..300 { s = s * 3 % 997 + a[k % 2][s % 3]; } print(s);",
             sum(300, |s, k| {
                 s * 3.0 % 997.0 + f64::from(grid[at(k, 2)][(s % 3.0) as usize])
             }),
             Some(READ),
         ),
         (
-            "let mut s = @links - 1; for k in 0..500 do { let q = (k * 13) % 40 - 20; \
+            "let mut s = @links - 1; for k in 0..500 { let q = (k * 13) % 40 - 20; \
              s = s * 3 % 997; \
              match q { -3 => { s += 1; }, -2 => { s += 20; }, -1 => { s += 300; }, \
              0 => { s += 4; }, 1 => { s += 50; }, _ => { s += 6; }, } } print(s);",
@@ -105,22 +105,22 @@ fn loops() -> Vec<(&'static str, String, Option<&'static str>)> {
             None,
         ),
         (
-            "let mut s = @links - 1; for k in 0..500 do { let h = (k * 37) % 100 + 0.5; \
+            "let mut s = @links - 1; for k in 0..500 { let h = (k * 37) % 100 + 0.5; \
              s = s * 3 % 997; \
-             if h < 10 then { s += 1; } else if h < 25 then { s += 2; } \
-             else if h < 50 then { s += 3; } else { s += 4; } } print(s);",
+             if h < 10 { s += 1; } else if h < 25 { s += 2; } \
+             else if h < 50 { s += 3; } else { s += 4; } } print(s);",
             mixed(500, &|k| f64::from(banded(k))),
             Some(DISPATCH),
         ),
         (
             "let z = @links - 1; let mut a = [0, 0, 0, 0, 0]; \
-             for k in 0..500 do { a[(k * k + z) % 5] += k; } \
-             for i in 0..5 do { print(a[i]); print(\" \"); }",
+             for k in 0..500 { a[(k * k + z) % 5] += k; } \
+             for i in 0..5 { print(a[i]); print(\" \"); }",
             (0..5).map(|i| format!("{} ", counted(i))).collect(),
             Some(DISPATCH),
         ),
         (
-            "let mut s = @links - 1; for k in 0..500 do { let b = (k * 7) % 16; \
+            "let mut s = @links - 1; for k in 0..500 { let b = (k * 7) % 16; \
              s = s * 3 % 997 + (b * b + 3) % 11; } print(s);",
             mixed(500, &|k| (((k * 7 % 16).pow(2) + 3) % 11) as f64),
             Some(READ),
@@ -195,7 +195,7 @@ fn a_constant_string_is_held_when_read_in_several_places() {
     let cells: Vec<String> = (0..80).map(|k| (k * k % 101).to_string()).collect();
     let ran = ran(&format!(
         "let a = [{}]; print(a[x + 5]); print(\" \"); \
-         if x > 0 then {{ print(a[x + 40]); }} print(\" \"); print(a[x + 78]);",
+         if x > 0 {{ print(a[x + 40]); }} print(\" \"); print(a[x + 78]);",
         cells.join(", ")
     ));
     assert_eq!(
@@ -241,9 +241,9 @@ fn a_match_on_an_unproven_integer() {
 #[test]
 fn a_loop_test_on_the_dispatched_value() {
     let source = "let mut x = 1; let mut n = 0; let mut s = 0; let mut seed = 7; \
-         while x != 0 do { \
-         if x == 1 then { s += 1; } else if x == 2 then { s += 10; } \
-         else if x == 3 then { s += 100; } else { s += 1000; } \
+         while x != 0 { \
+         if x == 1 { s += 1; } else if x == 2 { s += 10; } \
+         else if x == 3 { s += 100; } else { s += 1000; } \
          n += 1; seed = (seed * 31 + 11) % 101; x = seed % 5; } \
          print(n); print(\" \"); print(s);";
     for speed in [true, false] {
@@ -274,9 +274,9 @@ fn split_arrays_keep_what_is_used_after_the_arms() {
         };
         let ran = compiled(
             "let mut a = [0, 0, 0, 0]; let mut b = [1, 1, 1, 1]; let mut s = 0; \
-             for k in 0..400 do { let i = (k * k + k) % 4; let old = a[i]; \
+             for k in 0..400 { let i = (k * k + k) % 4; let old = a[i]; \
              a[i] = old + b[i]; b[i] = (b[i] * 3 + k) % 50; s = (s + old * k) % 9973; } \
-             print(s); for i in 0..4 do { print(\" \"); print(a[i]); }",
+             print(s); for i in 0..4 { print(\" \"); print(a[i]); }",
             &options,
         );
         assert_eq!(ran.printed(), printed);
@@ -286,7 +286,7 @@ fn split_arrays_keep_what_is_used_after_the_arms() {
 #[test]
 fn an_unproven_index_is_not_split() {
     let ran = ran("let mut a = [0, 0, 0, 0]; a[x] += 5; a[x + 1] += 6; \
-         for i in 0..4 do { print(a[i]); } a[x + 3] += 1; print(9);");
+         for i in 0..4 { print(a[i]); } a[x + 3] += 1; print(9);");
     assert_eq!(
         (ran.printed().as_str(), ran.outcome.ending),
         ("0560", Ending::Stop)
@@ -316,7 +316,7 @@ fn a_key_known_at_compile_time_is_its_variable() {
 #[test]
 fn a_table_element_is_not_taken_for_a_variable_of_its_own() {
     let source = "func walk(n: number) -> number { let mut a = [n, n * 2, n * 3]; \
-         if n <= 0 then { 0 } else { let r = walk(n - 1); a[n % 3] += r; \
+         if n <= 0 { 0 } else { let r = walk(n - 1); a[n % 3] += r; \
          a[0] + a[1] + a[2] } } print(walk(4));";
     for tables in [Tables::Full, Tables::Hybrid] {
         let options = Options {

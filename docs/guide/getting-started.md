@@ -92,7 +92,7 @@ This shows `1` for ever. To count passes, keep the program in a loop, so that it
 link display = message1;
 
 let mut count = 0;
-while true do {
+while true {
     count += 1;
     print(count);
     display.print_flush();
@@ -115,7 +115,7 @@ let safe = coolant >= 0.5;
 reactor.set_enabled(safe);
 
 print("Coolant: ", floor(coolant * 100), "%\n");
-print(if safe then { "running" } else { "stopped" });
+print(if safe { "running" } else { "stopped" });
 display.print_flush();
 ```
 

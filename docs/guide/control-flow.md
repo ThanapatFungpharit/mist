@@ -6,9 +6,9 @@ Conditions, loops and `match`. Before: [Language basics](language-basics.md). Ne
 
 ```mist
 let heat = 0.8;
-if heat > 0.9 then {
+if heat > 0.9 {
     print("danger");
-} else if heat > 0.5 then {
+} else if heat > 0.5 {
     print("warm");
 } else {
     print("fine");
@@ -19,13 +19,13 @@ if heat > 0.9 then {
 warm
 ```
 
-- `then` goes before the block, and the braces are always needed.
-- The condition must be a `bool`: write `if count > 0 then`, not `if count then`.
+- The braces are always needed. There is no `then` or `do` before them: leave those of older programs out.
+- The condition must be a `bool`: write `if count > 0`, not `if count`.
 - As an expression, `if` needs an `else`, and both sides must have the same type:
 
 ```mist
 let stock = 120;
-let label = if stock >= 100 then { "full" } else { "filling" };
+let label = if stock >= 100 { "full" } else { "filling" };
 print(label);
 ```
 
@@ -40,7 +40,7 @@ full
 ```mist
 let mut n = 100;
 let mut halvings = 0;
-while n > 1 do {
+while n > 1 {
     n = floor(n / 2);
     halvings += 1;
 }
@@ -57,16 +57,16 @@ print(halvings, " ", tries);
 6 4
 ```
 
-`while true do { … }` runs for ever.
+`while true { … }` runs for ever.
 
 ## `for`
 
 Over numbers:
 
 ```mist
-for i in 0..3 do { print(i, " "); }
-for i in 0..=3 do { print(i, " "); }
-for i in 10..0 step -5 do { print(i, " "); }
+for i in 0..3 { print(i, " "); }
+for i in 0..=3 { print(i, " "); }
+for i in 10..0 step -5 { print(i, " "); }
 ```
 
 ```output
@@ -81,15 +81,15 @@ Over the elements of an [array or list](arrays-and-lists.md), with or without th
 
 ```mist
 let names = ["duo", "hail", "lancer"];
-for name in names do { print(name, " "); }
-for i, name in names do { print(i, "=", name, " "); }
+for name in names { print(name, " "); }
+for i, name in names { print(i, "=", name, " "); }
 ```
 
 ```output
 duo hail lancer 0=duo 1=hail 2=lancer 
 ```
 
-While a loop goes over an array, the array can't be changed. To change elements, loop over the indices: `for i in 0..a.len do { a[i] += 1; }`.
+While a loop goes over an array, the array can't be changed. To change elements, loop over the indices: `for i in 0..a.len { a[i] += 1; }`.
 
 A range is part of `for` and `match` only. It isn't a value that a variable can hold.
 
@@ -98,9 +98,9 @@ A range is part of `for` and `match` only. It isn't a value that a variable can 
 `break` leaves the innermost loop, and `continue` goes on with its next lap. Name a loop to reach it from one inside:
 
 ```mist
-search: for x in 1..10 do {
-    for y in 1..10 do {
-        if x * y == 42 then {
+search: for x in 1..10 {
+    for y in 1..10 {
+        if x * y == 42 {
             print(x, " * ", y);
             break search;
         }
@@ -170,7 +170,7 @@ error: 'match' is not exhaustive: missing Mode::Retreat
 
 Listing every variant rather than ending with `_` is a good habit: when you add a variant later, the compiler shows you each `match` to update. An arm that can never be taken is an error too.
 
-`null` isn't a pattern. Test for it with `if x == null then` first, or let `_` cover it.
+`null` isn't a pattern. Test for it with `if x == null` first, or let `_` cover it.
 
 ## Waiting
 

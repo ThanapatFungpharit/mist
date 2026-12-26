@@ -4,9 +4,9 @@
 //! `x + 0` and `x * 1` are `x` only if `x` isn't `null` at run time: `null + 0`
 //! is `0`, which prints differently from `null`. A value is known not to be
 //! `null` when it is a constant or has a range (O10). It may be `null` where
-//! nothing tells the two apart: when the result only goes into arithmetic and
-//! ordered comparisons, which read `null` as 0. A sum's first step, `0 + x`, is
-//! mostly one of these.
+//! nothing tells the two apart: when the result only goes into arithmetic,
+//! ordered comparisons and operations such as `Unit.move`, which read `null` as
+//! 0. A sum's first step, `0 + x`, is mostly one of these.
 //!
 //! A chain of constant steps, `(y + 1) + 2` or `(y * 2) * 3`, becomes one step,
 //! `y + 3` or `y * 6`, when both round the same: for additions, an integer `y`
@@ -47,7 +47,7 @@ use crate::analysis::fold::{bool_of, number, number_of};
 use crate::ir::*;
 use crate::mlog::{Cmp, OpKind};
 use crate::numbers::{EXACT_INT, Number, is_integer};
-use crate::semantics::catalog::{TEAM_OF, TEAMS};
+use crate::semantics::catalog::{Operation, TEAM_OF, TEAMS, operation};
 
 /// Rewrites operations that equal one of their operands into copies, chains of
 /// constant steps into one step, branches on a stored comparison into branches
@@ -103,7 +103,7 @@ impl Ops {
 }
 
 /// For each value, whether something could tell `null` from 0 in it: any use but
-/// arithmetic and ordered comparisons.
+/// arithmetic, ordered comparisons and what the game reads as a number.
 fn null_shows(f: &Function) -> Vec<bool> {
     let mut shows = vec![false; f.value_count()];
     let mut mark = |uses: Vec<Operand>| {
@@ -116,6 +116,8 @@ fn null_shows(f: &Function) -> Vec<bool> {
             use OpKind::*;
             match i {
                 Instr::Op { kind, .. } if !matches!(kind, Equal | NotEqual | Not | And | Or) => {}
+                Instr::Mindustry { name, .. }
+                    if operation(name).is_some_and(Operation::reads_numbers) => {}
                 _ => mark(i.uses()),
             }
         }

@@ -68,7 +68,7 @@ pub fn lower<'a>(program: &'a ast::Program, analysis: &'a Analysis, is_unsafe: b
             })
             .collect(),
         links: analysis.links.values().map(|b| Name::new(&**b)).collect(),
-        allocation: analysis.allocation,
+        allocation: analysis.allocation.clone(),
         ..Program::new(main)
     };
     mark_effects(&mut lowered);

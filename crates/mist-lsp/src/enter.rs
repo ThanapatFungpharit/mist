@@ -74,21 +74,16 @@ impl Document {
         }
 
         let end = last.span.end;
-        let header = [("'then'", " then {"), ("'do'", " do {"), ("'{'", " {")]
-            .into_iter()
-            .find(|(missing, _)| message.starts_with(&format!("expected {missing}")));
         if message.starts_with("expected ';'") {
             edits.push(Edit::insert(end, ";"));
-        } else if let Some((_, open)) = header
-            && following.kind != TokenKind::LBrace
-        {
+        } else if message.starts_with("expected '{'") && following.kind != TokenKind::LBrace {
             let indent: String = chars[above..].iter().take_while(blank).collect();
             // One edit up to the cursor, so that it ends up inside the block.
             let rest = self.text(end, line_end + 1);
             edits.push(Edit {
                 start: end,
                 end: offset,
-                text: format!("{open}{rest}{indent}{unit}"),
+                text: format!(" {{{rest}{indent}{unit}"),
             });
             edits.push(Edit::insert(offset, format!("\n{indent}}}")));
         }

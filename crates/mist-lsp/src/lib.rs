@@ -11,6 +11,7 @@ mod enter;
 mod fitting;
 mod fixes;
 mod hints;
+mod imports;
 mod index;
 mod names;
 mod outline;

@@ -21,8 +21,8 @@ module.exports = grammar({
   inline: $ => [$._block_like],
 
   conflicts: $ => [
-    // `match state {` opens the arms, `Position {` a literal (§6.4): what
-    // follows the brace tells.
+    // `match state {` opens the arms and `if ready {` the block, `Position {` a
+    // literal (§6.4): what follows the brace tells.
     [$._expression, $.struct_literal],
   ],
 
@@ -302,10 +302,11 @@ module.exports = grammar({
       commaSep1($._expression),
       seq(field('value', $._expression), ';', field('length', $._expression)),
     ), ']'),
-    struct_literal: $ => seq(
+    // Where both fit, as in `if a { x } { y }`, the brace opens the block.
+    struct_literal: $ => prec.dynamic(-1, seq(
       field('name', choice($.identifier, $.scoped_identifier)),
       '{', commaSep($.field_initializer), '}',
-    ),
+    )),
     field_initializer: $ => seq(
       field('name', alias($.identifier, $.field_identifier)),
       optional(seq(':', field('value', $._expression))),
@@ -327,11 +328,11 @@ module.exports = grammar({
     unsafe_block: $ => seq('unsafe', $.block),
     if_expression: $ => seq(
       'if', field('condition', $._expression),
-      'then', field('consequence', $.block),
+      field('consequence', $.block),
       optional(seq('else', field('alternative', choice($.block, $.if_expression)))),
     ),
     while_expression: $ => seq(
-      'while', field('condition', $._expression), 'do', field('body', $.block),
+      'while', field('condition', $._expression), field('body', $.block),
     ),
     repeat_expression: $ => prec.right(seq(
       'repeat', field('body', $.block), 'until', field('condition', $._expression),
@@ -340,7 +341,7 @@ module.exports = grammar({
       'for', optional(seq(field('index', $.identifier), ',')),
       field('name', $.identifier), 'in', field('iterable', $._expression),
       optional(seq('step', field('step', $._expression))),
-      'do', field('body', $.block),
+      field('body', $.block),
     ),
     ubind_expression: $ => seq(
       'ubind', field('unit', $._expression), 'as', field('name', $.identifier),

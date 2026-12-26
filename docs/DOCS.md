@@ -21,18 +21,18 @@ Its goals, in the order that settles conflicts:
 
 ## 2. Language syntax
 
-The syntax follows Rust, with fewer constructs and with words where they read better (`then`, `do`, `and`). [GRAMMAR.md](GRAMMAR.md) specifies all of it.
+The syntax follows Rust, with fewer constructs and with words where they read better (`and`, `or`, `not`). [GRAMMAR.md](GRAMMAR.md) specifies all of it.
 
 ### 2.1 Functions
 
 ```mist
 func calculate(x: number) -> number {
-    if x < 0 then { return 0; }
+    if x < 0 { return 0; }
     x * 2
 }
 
 inline func clamp01(x: number) -> number {
-    if x < 0 then { 0 } else if x > 1 then { 1 } else { x }
+    if x < 0 { 0 } else if x > 1 { 1 } else { x }
 }
 ```
 
@@ -49,12 +49,12 @@ A declaration is visible in all of its file. `export` lets other files use it, t
 ### 2.4 Conditional expressions
 
 ```mist
-let result = if x > 10 then { 100 } else { 0 };
+let result = if x > 10 { 100 } else { 0 };
 ```
 
 ### 2.5 Loops
 
-`while … do`, `repeat … until`, and `for … in … do` over ranges, arrays and lists. A loop may have a label for `break` and `continue` (GRAMMAR.md D13, D22).
+`while`, `repeat … until`, and `for … in` over ranges, arrays and lists. A loop may have a label for `break` and `continue` (GRAMMAR.md D13, D22).
 
 ### 2.6 Pattern matching
 
@@ -286,7 +286,7 @@ What the compiler assumes about the game, build 160 (v8).
 | Logic Processor | 8                     | 480                     |
 | Hyper Processor | 25                    | 1,500                   |
 
-A program has at most 1,000 instructions, on every kind of processor. More processors hold more: `#[parallel(…)]` lets the compiler move functions to helper processors (CALLS.md C7, C8).
+A program has at most 1,000 instructions, on every kind of processor. More processors hold more: `processors { … }` (GRAMMAR.md D30) lets the compiler move functions to helper processors (CALLS.md C7, C8).
 
 ### 6.2 Link range
 
@@ -343,7 +343,7 @@ The compiler is a library, the crate `mist`, with one function to call: `mist::c
 | 11 | Optimize the MLOG, line by line, and duplicate paths where that saves jumps | `codegen::post` | CODEGEN.md §6.1 |
 | 12 | Count lines, report, resolve labels to line numbers | `codegen` | CODEGEN.md §7 |
 
-`driver` runs them. Steps 9 to 12 run several times, for up to eight **speed levels**, which allow less and less code to be added for speed. The fastest level whose program fits 1,000 lines is kept, and where a program nearly fills the processor, two more levels are compared with it by an estimate of the instructions that each runs (DECISIONS.md V8, CODEGEN.md G11). With `#[parallel(…)]`, functions are first placed on processors, and each helper's program is compiled the same way.
+`driver` runs them. Steps 9 to 12 run several times, for up to eight **speed levels**, which allow less and less code to be added for speed. The fastest level whose program fits 1,000 lines is kept, and where a program nearly fills the processor, two more levels are compared with it by an estimate of the instructions that each runs (DECISIONS.md V8, CODEGEN.md G11). With helper processors, functions are first placed on processors, and each helper's program is compiled the same way.
 
 Independent work, such as the levels, runs on threads. Results are collected in the order of the input, so the output never depends on timing.
 

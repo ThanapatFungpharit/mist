@@ -2,9 +2,9 @@ link display = message1;
 
 let n = @links * 50;
 let mut total = 0;
-for i in 1..n do {
+for i in 1..n {
     let mut x = i;
-    while x > 0 do { total += x % 10; x = div_floor(x, 10); }
+    while x > 0 { total += x % 10; x = div_floor(x, 10); }
 }
 print(total);
 display.print_flush();

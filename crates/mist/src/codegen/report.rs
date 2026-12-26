@@ -48,7 +48,7 @@ pub struct Output {
     /// Whether a `select` could replace some jump (G17): always `false` for a
     /// program generated with them.
     pub is_selectable: bool,
-    /// The kind of processor this program is for, with `#[parallel(…)]`.
+    /// The kind of processor this program is for, where it has helpers.
     pub processor: Option<Kind>,
     /// With helpers, the estimated ticks per run of the program (C8).
     pub ticks: f64,

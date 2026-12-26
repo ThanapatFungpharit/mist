@@ -1,0 +1,28 @@
+// A mono carries copper from the core to a container. It arrives loaded, so the
+// run is a delivery: the container's position is sensed for the approach and for
+// the test of the distance (OPTIMIZE.md O25), and the unit is read on both ways
+// (MINDUSTRY.md W5).
+
+link box = container1;
+
+func reach(u: Unit, b: Building) -> bool {
+    u.approach(b.sensor(@x), b.sensor(@y), 2);
+    u.within(b.sensor(@x), b.sensor(@y), 3)
+}
+
+ubind @mono as u {
+    let core = u.locate_building(BlockGroup::Core, false);
+    let carried = u.sensor(@totalItems);
+    if carried == 0 or u.sensor(@firstItem) != @copper {
+        u.approach(core.x, core.y, 2);
+        if u.within(core.x, core.y, 3) {
+            if carried == 0 {
+                u.take_item(core.building, @copper, u.sensor(@itemCapacity));
+            } else {
+                u.drop_item(core.building, carried);
+            }
+        }
+    } else if reach(u, box) {
+        u.drop_item(box, carried);
+    }
+}

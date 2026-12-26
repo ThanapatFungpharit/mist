@@ -108,17 +108,15 @@ fn mend(chars: &mut Vec<char>, tokens: &[Token], e: &Diagnostic, size: usize) ->
     {
         return true;
     }
-    // `while a < b {` without its `do` may be noticed after the block, or inside it,
-    // where `b {` started a struct.
-    let is_header = ["expected 'do'", "expected 'then'"]
-        .iter()
-        .any(|missing| e.message.starts_with(missing));
-    let brace = if is_header && at > 0 && tokens[at - 1].kind == TokenKind::RBrace {
-        Place::of(tokens, at - 1).brace
-    } else {
-        place.brace
-    };
-    let header = brace.and_then(|brace| Some((unfinished_header(tokens, brace)?, brace)));
+    // In `while a < {`, the block is read as the operand that is missing, so the
+    // error comes after it.
+    let is_header = e.message.starts_with("expected '{' after the '")
+        && at > 0
+        && tokens[at - 1].kind == TokenKind::RBrace;
+    let header = is_header
+        .then(|| Place::of(tokens, at - 1).brace)
+        .flatten()
+        .and_then(|brace| Some((header_start(tokens, brace)?, brace)));
     let (start, end) = header.unwrap_or_else(|| place.region(tokens, at));
     let mut changed = false;
     // Token by token, so that comments stay.
@@ -234,8 +232,8 @@ impl Place {
 }
 
 /// Where the header right before the `{` at `brace` starts, if it is that of an `if`
-/// or a loop without its `then` or `do`.
-fn unfinished_header(tokens: &[Token], brace: usize) -> Option<usize> {
+/// or a loop.
+fn header_start(tokens: &[Token], brace: usize) -> Option<usize> {
     use TokenKind::*;
     let mut depth = 0usize;
     for (n, t) in tokens[..brace].iter().enumerate().rev() {
@@ -243,31 +241,12 @@ fn unfinished_header(tokens: &[Token], brace: usize) -> Option<usize> {
             RParen | RBracket | RBrace => depth += 1,
             LParen | LBracket | HashLBracket | LBrace => depth = depth.checked_sub(1)?,
             _ if depth > 0 => {}
-            Then | Do | Semicolon => return None,
-            If | While | For => {
-                // In `if p == P { x: 1 } then`, the braces are the condition's.
-                let next = after_block(tokens, brace);
-                let is_condition = next.is_some_and(|t| matches!(t.kind, Then | Do));
-                return (!is_condition).then_some(n);
-            }
+            Semicolon => return None,
+            If | While | For => return Some(n),
             _ => {}
         }
     }
     None
-}
-
-/// The token after the `}` that closes the `{` at `brace`.
-fn after_block(tokens: &[Token], brace: usize) -> Option<&Token> {
-    let mut depth = 0usize;
-    let close = tokens[brace..].iter().position(|t| {
-        match t.kind {
-            TokenKind::LBrace => depth += 1,
-            TokenKind::RBrace => depth -= 1,
-            _ => {}
-        }
-        depth == 0
-    })?;
-    tokens.get(brace + close + 1)
 }
 
 /// Whether the token `n` is the first on its line.
@@ -279,7 +258,18 @@ fn is_declaration(kind: TokenKind) -> bool {
     use TokenKind::*;
     matches!(
         kind,
-        Const | Enum | Export | Expose | Func | Impl | Import | Inline | Link | Remote | Struct
+        Const
+            | Enum
+            | Export
+            | Expose
+            | Func
+            | Impl
+            | Import
+            | Inline
+            | Link
+            | Processors
+            | Remote
+            | Struct
     )
 }
 

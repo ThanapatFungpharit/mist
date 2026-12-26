@@ -117,30 +117,30 @@ const PRIMARY: &[(&str, &str)] = &[
     ("[P { x: 1 }]", "(array (struct P (x 1)))"),
     // Block-like expressions.
     (
-        "if x < 0 then { 0 } else if x > 1 then { 1 } else { x }",
+        "if x < 0 { 0 } else if x > 1 { 1 } else { x }",
         "(if (< x 0) (block (tail 0)) (if (> x 1) (block (tail 1)) (block (tail x))))",
     ),
-    ("if c then { f(); }", "(if c (block (expr (call f))))"),
+    ("if c { f(); }", "(if c (block (expr (call f))))"),
     (
-        "if P { x: 1 }.x == 1 then { }",
+        "if (P { x: 1 }).x == 1 { }",
         "(if (== (. (struct P (x 1)) x) 1) (block))",
     ),
-    ("while c do { f(); }", "(while c (block (expr (call f))))"),
+    ("while c { f(); }", "(while c (block (expr (call f))))"),
     (
         "repeat { f(); } until c",
         "(repeat (block (expr (call f))) c)",
     ),
-    ("for i in 0..n do { }", "(for i (.. 0 n) (block))"),
-    ("for i in 0..=n do { }", "(for i (..= 0 n) (block))"),
+    ("for i in 0..n { }", "(for i (.. 0 n) (block))"),
+    ("for i in 0..=n { }", "(for i (..= 0 n) (block))"),
     (
-        "for i in n - 1..0 step -k do { }",
+        "for i in n - 1..0 step -k { }",
         "(for i (.. (- n 1) 0) (step (- k)) (block))",
     ),
     (
-        "for step in step step step do { }",
+        "for step in step step step { }",
         "(for step step (step step) (block))",
     ),
-    ("for i, x in a do { }", "(for i x a (block))"),
+    ("for i, x in a { }", "(for i x a (block))"),
     (
         r#"match state {
             0 => idle(),
@@ -170,6 +170,34 @@ const PRIMARY: &[(&str, &str)] = &[
         "match f(P { x: 1 }) { _ => 1 }",
         "(match (call f (struct P (x 1))) (_ 1))",
     ),
+    // Neither is what comes before another block (D31).
+    ("if a { b }", "(if a (block (tail b)))"),
+    (
+        "if a == b { c } else if S::A { d } else { e }",
+        "(if (== a b) (block (tail c)) (if S::A (block (tail d)) (block (tail e))))",
+    ),
+    (
+        "if (P { x: 1 }).f([Q { x }]) { a }",
+        "(if (call (. (struct P (x 1)) f) (array (struct Q (x x)))) (block (tail a)))",
+    ),
+    (
+        "if { P { x: 1 } } { a }",
+        "(if (block (tail (struct P (x 1)))) (block (tail a)))",
+    ),
+    (
+        "if a { P { x: 1 } }",
+        "(if a (block (tail (struct P (x 1)))))",
+    ),
+    ("while a { b(); }", "(while a (block (expr (call b))))"),
+    ("for x in a { b(); }", "(for x a (block (expr (call b))))"),
+    (
+        "for x in 9..n step k { }",
+        "(for x (.. 9 n) (step k) (block))",
+    ),
+    (
+        "if a { x: while b { } }",
+        "(if a (block (tail (while x: b (block)))))",
+    ),
 ];
 
 #[test]
@@ -189,6 +217,27 @@ const EXPRESSION_ERRORS: &[(&str, &str)] = &[
     ("a +", "expected an expression"),
     ("(a", "expected ')'"),
     ("f(a b)", "expected ')'"),
+    ("if a b", "expected '{' after the 'if' condition, found 'b'"),
+    (
+        "while a b",
+        "expected '{' after the 'while' condition, found 'b'",
+    ),
+    (
+        "for x in a b",
+        "expected '{' after the 'for' header, found 'b'",
+    ),
+    ("if a then { }", "after the 'if' condition, found 'then'"),
+    ("for x in a do { }", "after the 'for' header, found 'do'"),
+    ("if P { x: 1 }.f() { }", "needs parentheses"),
+    ("while a == m::P { x: 1 } { }", "needs parentheses"),
+    ("for x in P { x: 1 }.a { }", "needs parentheses"),
+    ("match P { x: 1 } { }", "needs parentheses"),
+    // What newcomers write (D5, D9, D27).
+    ("big<number>(1, 2)", "'::' before the '<': 'big::<…>'"),
+    ("Vec<number, 8>::new()", "'::' before the '<': 'Vec::<…>'"),
+    ("Vec<Array<number, 2>>::new()", "'::' before the '<'"),
+    ("a < b > (c)", "cannot be chained"),
+    ("f(7 // 2)", "expected ')'"),
     ("[]", "at least one element"),
     ("[0; ]", "expected an expression"),
     ("[1, 2", "expected ']'"),
@@ -263,16 +312,16 @@ const STATEMENTS: &[(&str, &str)] = &[
     ("f();", "(expr (call f))"),
     ("repeat { } until c;", "(expr (repeat (block) c))"),
     (
-        "a: repeat { b: while c do { break a; } } until c;",
+        "a: repeat { b: while c { break a; } } until c;",
         "(expr (repeat a: (block (tail (while b: c (block (break a))))) c))",
     ),
     (
-        "a: for i in 0..1 do { continue a; }",
+        "a: for i in 0..1 { continue a; }",
         "(expr (for a: i (.. 0 1) (block (continue a))))",
     ),
     (";;", ""),
     (
-        "func f() { while c do { break; continue; } return; }",
+        "func f() { while c { break; continue; } return; }",
         "(func f () () (block (expr (while c (block (break) (continue)))) (return)))",
     ),
     (
@@ -281,25 +330,25 @@ const STATEMENTS: &[(&str, &str)] = &[
     ),
     // Block-like statements need no semicolon.
     (
-        "if c then { } while c do { } for i in 0..1 do { } match x { _ => 1 } { } f();",
+        "if c { } while c { } for i in 0..1 { } match x { _ => 1 } { } f();",
         "(expr (if c (block)))\n(expr (while c (block)))\n(expr (for i (.. 0 1) (block)))\n(expr (match x (_ 1)))\n(expr (block))\n(expr (call f))",
     ),
     // They end at their brace: this isn't a subtraction.
     (
-        "func f() -> number { if c then { } - 1 }",
+        "func f() -> number { if c { } - 1 }",
         "(func f () number (block (expr (if c (block))) (tail (- 1))))",
     ),
     (
-        "func f() -> number { if c then { 1 } else { 2 } }",
+        "func f() -> number { if c { 1 } else { 2 } }",
         "(func f () number (block (tail (if c (block (tail 1)) (block (tail 2))))))",
     ),
     // With a semicolon, one isn't the tail.
     (
-        "func f() { if c then { }; }",
+        "func f() { if c { }; }",
         "(func f () () (block (expr (if c (block)))))",
     ),
     (
-        "let x = (if c then { 1 } else { 2 }) + 1;",
+        "let x = (if c { 1 } else { 2 }) + 1;",
         "(let x = (+ (if c (block (tail 1)) (block (tail 2))) 1))",
     ),
     // Declarations (GRAMMAR.md §4).
@@ -423,6 +472,74 @@ fn statements_and_declarations() {
 const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("let x = 1", "expected ';'"),
     ("x = 1", "expected ';'"),
+    ("f(7 // 2);", "'//' starts a comment"),
+    ("let a = 7 // 2;\nf(a);", "use 'div_floor(a, b)'"),
+    (
+        "let a = f(b) // (c + 1) * 2;\nf(a);",
+        "use 'div_floor(a, b)'",
+    ),
+    ("if a // 2 == 1 {\n b(); }", "use 'div_floor(a, b)'"),
+    // Comments that say something.
+    ("let a = 7 // One.\nf(a);", "expected ';'"),
+    ("let a = 7 // 2 entries\nf(a);", "expected ';'"),
+    ("let a = 7 // a (b)\nf(a);", "expected ';'"),
+    ("let a = 7 // (one)\nf(a);", "expected ';'"),
+    ("let a = 7 // floor(b);\nf(a);", "use 'div_floor(a, b)'"),
+    ("let a = 7 // 2\nf(a);", "use 'div_floor(a, b)'"),
+    ("let a = 7 // -2;\nf(a);", "use 'div_floor(a, b)'"),
+    ("a //= 2;\nf(a);", "use 'a = div_floor(a, b)'"),
+    ("let a = @links- 1;", "put a space before it: '@links -'"),
+    ("let a = @links-@time;", "put a space before it: '@links -'"),
+    ("let a = @links-(1);", "put a space before it: '@links -'"),
+    (
+        "let a = s.f<number>(1);",
+        "or call it by its type, as in 'Type::f::<…>(…)'",
+    ),
+    (
+        "let a = s.f<number, 2>(1);",
+        "a method called with '.' takes no type",
+    ),
+    (
+        "let a = s.f::<number, 2>(1);",
+        "a method called with '.' takes no type",
+    ),
+    (
+        "let a = Q<number> { x: 1 };",
+        "a struct literal takes no type arguments",
+    ),
+    (
+        "let a = Q<number, 2> { x: 1 };",
+        "a struct literal takes no type arguments",
+    ),
+    (
+        "f(Q<number, 2> { x: 1 });",
+        "a struct literal takes no type arguments",
+    ),
+    ("if a { } elif (b) { }", "use 'else if'"),
+    ("if a { } elif (b) and c { }", "use 'else if'"),
+    (
+        "var (a, b) = (1, 2);",
+        "as in 'let (a, mut b) = …', not 'var'",
+    ),
+    (
+        "func f() { if a { 1 } else { 2 } | 1 }",
+        "with the '|' after it",
+    ),
+    (
+        "let x = big<number, 2>(1);",
+        "'::' before the '<': 'big::<…>'",
+    ),
+    ("f(big<Array<number, 2>, 2>(a));", "'big::<…>'"),
+    ("return m::big<number, 2>(1);", "'m::big::<…>'"),
+    ("print(a<b, c>(d + ));", "expected an expression"),
+    ("var x = 1;", "not 'var'"),
+    ("if a { } elif b { }", "Mist has no 'elif': use 'else if'"),
+    ("let x = if a { 1 } elsif not b { 2 };", "use 'else if'"),
+    (
+        "func f() { if a { 1 } else { 2 } + 1 }",
+        "to use its value with the '+' after it, put parentheses around the 'if'",
+    ),
+    ("{ 1 } / 2;", "put parentheses around the block"),
     ("f()", "expected ';'"),
     ("repeat { } until c", "expected ';'"),
     ("func f() { let x = 1 }", "expected ';'"),
@@ -434,10 +551,7 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("f() = x;", "invalid assignment target"),
     ("a = b = c;", "expected ';'"),
     ("func f() { 1", "or '}' to end the block, found end of file"),
-    (
-        "func f() { if c then { }",
-        "expected '}' to close the block",
-    ),
+    ("func f() { if c { }", "expected '}' to close the block"),
     ("}", "expected an expression"),
     (
         "inline public func f() { }",
@@ -466,7 +580,7 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
         "'func' starts a declaration, which goes outside of functions and blocks",
     ),
     ("func f() { struct S { } }", "'struct' starts a declaration"),
-    ("if c then { import a; }", "'import' starts a declaration"),
+    ("if c { import a; }", "'import' starts a declaration"),
     (
         "export job: number;",
         "declared with 'expose', as in 'expose job: number;'",
@@ -510,7 +624,7 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
         "a: f();",
         "expected 'while', 'repeat' or 'for' after a label",
     ),
-    ("for i, in a do { }", "for the element"),
+    ("for i, in a { }", "for the element"),
     ("const A;", "expected '=' after the constant's name"),
     ("const A = 1", "expected ';' after the constant"),
     ("func f() { const A = 1; }", "outside of functions"),
@@ -650,11 +764,11 @@ const NESTINGS: &[(&str, Nesting)] = &[
         format!("y = {};", around("-{ ", &inner, " }", (k - 1) / 3))
     }),
     ("statement blocks", |k| around("{ ", "z", " }", k - 1)),
-    ("if conditions", |k| around("if ", "z", " then {}", k)),
-    ("if bodies", |k| around("if c then { ", "z", " }", k - 1)),
-    ("else if", |k| "if c then {} else ".repeat(k - 1) + "{ z }"),
-    ("while conditions", |k| around("while ", "z", " do {}", k)),
-    ("for iterables", |k| around("for i in ", "z", " do {}", k)),
+    ("if conditions", |k| around("if ", "z", " {}", k)),
+    ("if bodies", |k| around("if c { ", "z", " }", k - 1)),
+    ("else if", |k| "if c {} else ".repeat(k - 1) + "{ z }"),
+    ("while conditions", |k| around("while ", "z", " {}", k)),
+    ("for iterables", |k| around("for i in ", "z", " {}", k)),
     ("repeat conditions", |k| {
         "repeat {} until ".repeat(k - 2) + "(z);"
     }),
@@ -695,7 +809,7 @@ const NESTINGS: &[(&str, Nesting)] = &[
         // field, an operand and a parenthesized expression.
         let inner = around("(", "z", ")", (k - 1) % 5);
         let steps = around("f([S { a: -(", &inner, ")}])", (k - 1) / 5);
-        format!("if {steps} then {{}}")
+        format!("if {steps} {{}}")
     }),
 ];
 
@@ -741,8 +855,8 @@ fn the_nesting_limit_counts_nesting_not_length() {
     ok(&format!("y = {};", vec!["a"; 2000].join(" + ")));
     ok("y = a .. b or c and d == e | f ^ g & h << i + j * k ** l;");
     ok(&format!(
-        "if c then {{}} {}else {{}}",
-        "else if c then {} ".repeat(126)
+        "if c {{}} {}else {{}}",
+        "else if c {} ".repeat(126)
     ));
 }
 
@@ -751,4 +865,36 @@ fn the_nesting_limit_holds_on_huge_input() {
     let error = parse_error(&format!("y = {};", around("(", "1", ")", 100_000)));
     // The value is level 1, so level 129 starts after the 128th `(`.
     assert_eq!(error.span.start, "y = ".len() + MAX_EXPRESSION_DEPTH);
+}
+
+/// Where the program means something without what is after the `//`, as only a
+/// division would be written (GRAMMAR.md D9).
+#[test]
+fn a_lost_divisor_is_a_warning() {
+    let places = |source: &str| -> Vec<(usize, usize)> {
+        let warnings = parse(source).unwrap().warnings;
+        warnings
+            .iter()
+            .map(|w| (w.span.line, w.span.column))
+            .collect()
+    };
+    for (source, place) in [
+        ("let a = 7 // 2\n  + 1;", (1, 11)),
+        ("let a = 1;\nlet b = a // (a + 1);\n  - 2;", (2, 11)),
+        ("print(7 // 2\n);", (1, 9)),
+        ("let a = 7 // 2\n;", (1, 11)),
+    ] {
+        assert_eq!(places(source), [place], "{source}");
+    }
+    for source in [
+        "let a = 7; // 2",
+        "let a = 7 // tiles\n  + 1;",
+        "let a = 7 // 2 tiles\n  + 1;",
+        "let a = 7 // the width (in tiles)\n  + 1;",
+        "let a = [1, // 0\n  2 // 1\n];",
+        "let a = \"7 // 2\" == \"\"\n  or true;",
+        "let a = 7 /* 2 */\n  + 1;",
+    ] {
+        assert_eq!(places(source), [], "{source}");
+    }
 }

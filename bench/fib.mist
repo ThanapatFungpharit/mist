@@ -1,8 +1,8 @@
 // Recursion with a stack, and an iterative loop.
-func fib(n: number) -> number { if n < 2 then { n } else { fib(n - 1) + fib(n - 2) } }
+func fib(n: number) -> number { if n < 2 { n } else { fib(n - 1) + fib(n - 2) } }
 func fibi(n: number) -> number {
     let mut a = 0; let mut b = 1;
-    for k in 0..n do { let t = a + b; a = b; b = t; }
+    for k in 0..n { let t = a + b; a = b; b = t; }
     a
 }
 let seed = @tick;

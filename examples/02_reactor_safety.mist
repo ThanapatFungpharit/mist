@@ -17,7 +17,7 @@ reactor.set_enabled(safe);
 print("Cryofluid: ");
 print(floor(fraction * 100));
 print("%\n");
-if safe then { print("[green]running"); } else { print("[red]stopped: low cryofluid"); }
+if safe { print("[green]running"); } else { print("[red]stopped: low cryofluid"); }
 print("\nHeat: ");
 print(floor(reactor.sensor(@heat) * 100));
 print("%");

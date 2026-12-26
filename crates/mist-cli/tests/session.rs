@@ -205,7 +205,7 @@ fn a_session() {
     let construct = item(&s.request("textDocument/completion", place(2, 0)), "while");
     assert_eq!(construct["insertTextFormat"], 2);
     let text = construct["textEdit"]["newText"].as_str().unwrap();
-    assert!(text.starts_with("while ${1:condition} do {"), "{text}");
+    assert!(text.starts_with("while ${1:condition} {"), "{text}");
 
     let unknown = s.answer("textDocument/formatting", file.clone());
     assert_eq!(unknown["error"]["code"], -32601);
@@ -524,7 +524,7 @@ fn a_program_that_does_not_fit() {
 
 #[test]
 fn a_program_that_needs_a_memory_block() {
-    let text = "let mut b = [0; 900];\nfor i in 0..900 do { b[i] = rand(i); }\n\
+    let text = "let mut b = [0; 900];\nfor i in 0..900 { b[i] = rand(i); }\n\
                 print(b[floor(rand(900))]);\n";
     for (settings, is_told) in [
         (Value::Null, true),
@@ -551,4 +551,78 @@ fn a_program_that_needs_a_memory_block() {
             assert!(news.is_err(), "{news:?}");
         }
     }
+}
+
+/// Each part of an import's path is completed from the disk (LSP.md L5).
+#[test]
+fn the_path_of_an_import_completes() {
+    let files = [
+        ("program/main", ""),
+        ("program/shapes", ""),
+        ("program/areas", ""),
+        ("program/not-a-name", ""),
+        ("program/2d", ""),
+        ("program/match", ""),
+        ("program/lib/deep", ""),
+        ("program/lib/more/deeper", ""),
+        ("program/.hidden/a", ""),
+        ("common/units", ""),
+    ];
+    let mut f = Folder::new("paths of imports", &files);
+    fs::write(f.path.join("program/notes.txt"), "").unwrap();
+    f.open("program/main", "");
+    f.problems();
+    let mut offered = |text: &str, typed: Option<&str>| -> Vec<String> {
+        let (before, after) = text.split_once('|').unwrap();
+        f.change("program/main", &format!("{before}{after}"));
+        f.problems();
+        let line = before.matches('\n').count();
+        let character = before.rsplit('\n').next().unwrap().len();
+        let mut at = json!({
+            "textDocument": {"uri": f.uri("program/main")},
+            "position": {"line": line, "character": character},
+        });
+        if let Some(typed) = typed {
+            at["context"] = json!({"triggerKind": 2, "triggerCharacter": typed});
+        }
+        let found = f.session.request("textDocument/completion", at);
+        let label = |c: &Value| c["label"].as_str().unwrap().to_owned();
+        found.as_array().unwrap().iter().map(label).collect()
+    };
+    let here = ["areas", "shapes", "lib", ".."];
+    assert_eq!(offered("import |", None), here);
+    assert_eq!(offered("import sh|;\nprint(1);", None), here);
+    assert_eq!(offered("import lib/|", Some("/")), ["deep", "more"]);
+    assert_eq!(offered("import lib/more/d|", None), ["deeper"]);
+    assert_eq!(
+        offered("import ../|", Some("/")),
+        ["common", "program", ".."]
+    );
+    assert_eq!(offered("import ../common/|;", Some("/")), ["units"]);
+    assert_eq!(offered("import nowhere/|", Some("/")), [""; 0]);
+    assert_eq!(offered("import shapes |", None), ["as"]);
+    assert_eq!(offered("import shapes as |", None), [""; 0]);
+    assert_eq!(offered("import ..|", Some(".")), [""; 0]);
+    // Only there: a `/` divides, and starts comments.
+    assert_eq!(offered("let a = 1;\nprint(a /|);", Some("/")), [""; 0]);
+    assert_eq!(offered("/|", Some("/")), [""; 0]);
+    let names = offered("import shapes;\nlet a = 1;\nprint(|);", None);
+    assert!(names.contains(&"a".to_owned()), "{names:?}");
+    let below = offered("import shapes\n|", None);
+    assert!(below.contains(&"while".to_owned()), "{below:?}");
+}
+
+/// Without a folder there is nothing to import.
+#[test]
+fn a_file_without_a_folder_has_no_modules() {
+    let mut s = Session::start();
+    s.request("initialize", json!({"capabilities": {}}));
+    s.notify("initialized", json!({}));
+    let uri = "untitled:Untitled-1";
+    let file = json!({"uri": uri, "languageId": "mist", "version": 1, "text": "import "});
+    s.notify("textDocument/didOpen", json!({"textDocument": file}));
+    s.diagnostics();
+    let position = json!({"line": 0, "character": 7});
+    let at = json!({"textDocument": {"uri": uri}, "position": position});
+    assert_eq!(s.request("textDocument/completion", at), json!([]));
 }

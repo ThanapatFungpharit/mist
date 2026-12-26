@@ -7,7 +7,7 @@ There are two ways, for two needs:
 | You want | Use |
 |---|---|
 | programs of their own that exchange values | `expose` and `remote` |
-| one program to run faster, or to fit | `#[parallel(…)]` |
+| one program to run faster, or to fit | `processors { … }` |
 
 ## Exposed variables
 
@@ -18,7 +18,7 @@ expose target_x: number;
 expose target_y: number;
 expose is_ready: bool;
 
-if is_ready then {
+if is_ready {
     ubind @poly as u { u.approach(target_x, target_y, 3); }
 }
 ```
@@ -68,34 +68,34 @@ Shared memory works too: link the same memory cell to both, and use [`read` and 
 
 ## One program on several processors
 
-Put `#[parallel(…)]` at the top of a file to say how many processors of each kind it may use, the main one included:
+`processors` says which processors a program may use, and of which kind each is. `main` runs the program, and the others have the names that the game shows when you link them to it:
 
 ```mist
-#[parallel(micro = 1, logic = 2)]
+processors { main: logic, processor1: logic, processor2: micro }
 
 link display = message1;
 
 func primes_below(n: number) -> number {
     let mut count = 0;
-    for k in 2..n do {
+    for k in 2..n {
         let mut is_prime = true;
         let mut d = 2;
-        while is_prime and d * d <= k do {
-            if k % d == 0 then { is_prime = false; }
+        while is_prime and d * d <= k {
+            if k % d == 0 { is_prime = false; }
             d += 1;
         }
-        if is_prime then { count += 1; }
+        if is_prime { count += 1; }
     }
     count
 }
 
 func longest_chain(limit: number) -> number {
     let mut best = 0;
-    for start in 1..limit do {
+    for start in 1..limit {
         let mut n = start;
         let mut steps = 0;
-        while n != 1 do {
-            n = if n % 2 == 0 then { n / 2 } else { 3 * n + 1 };
+        while n != 1 {
+            n = if n % 2 == 0 { n / 2 } else { 3 * n + 1 };
             steps += 1;
         }
         best = max(best, steps);
@@ -109,11 +109,15 @@ print(primes, " ", chain);
 display.print_flush();
 ```
 
+Where all are of one kind, a count is enough, with the main one included: `processors { logic: 4 }`. The helpers are then `processor1`, `processor2` and so on.
+
+The kinds matter, as a hyper processor runs 25 instructions a tick, a logic one 8 and a micro one 2. The main one can be of any kind.
+
 The compiler moves functions to the other processors, the **helpers**, where that finishes the program sooner or makes it fit. Here it moves `primes_below` to one, which works while the main processor runs `longest_chain`. The result is the same as on one processor.
 
 - Compile with `-o`: `mist work.mist -o work.mlog` writes the main program to `work.mlog`, and that of the helper to `work.processor1.mlog`. More helpers have a file each.
 - Add `--report` to see which kind of processor each program is for.
-- Paste each file into its own processor, and link the helpers to the main one, so that the names match: first `processor1`, then `processor2`.
+- Paste each file into its own processor, and link the helpers to the main one. The game numbers them in the order you link them, so link `processor1` first, and check that each name is on a block of the kind that you declared: nothing else does.
 - A helper that isn't linked, or doesn't run its program, isn't noticed: its results are then `null`.
 
 What can move, and when it helps:

@@ -140,7 +140,7 @@ class MistColorSettingsPage : ColorSettingsPage {
     override fun getAttributeDescriptors() = DESCRIPTORS
     override fun getAdditionalHighlightingTagToDescriptorMap() = TAGS
     override fun getDemoText() = """
-        #[world]
+        processors { main: logic, processor1: micro }
         // Repairs what is damaged.
         import <module>shapes</module>;
         const <var>LIMIT</var> = 0.75; /* a fraction */
@@ -150,7 +150,7 @@ class MistColorSettingsPage : ColorSettingsPage {
 
         func <decl>report</decl>(<param>r</param>: &<struct>Reading</struct>, <param>block</param>: <type>Building</type>) {
             let mut <mut>left</mut> = <param>block</param>.<builtin>sensor</builtin>(@health) * 100;
-            while <mut>left</mut> > <var>LIMIT</var> do { <mut>left</mut> -= <param>r</param>.<field>score</field>; }
+            while <mut>left</mut> > <var>LIMIT</var> { <mut>left</mut> -= <param>r</param>.<field>score</field>; }
             <builtin>print</builtin>("Left:\n", <mut>left</mut>);
             <call>finish</call>(<param>r</param>.<method>label</method>());
         }

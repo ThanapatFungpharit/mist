@@ -15,7 +15,7 @@ use crate::index::Index;
 use crate::positions::Lines;
 use crate::recovery::recovered;
 
-/// An error, between two offsets.
+/// An error or a warning, between two offsets.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Problem {
     pub start: usize,
@@ -23,6 +23,7 @@ pub struct Problem {
     pub message: String,
     /// Where the docs give the rule it is about, if it is about one.
     pub rule: Option<Rule>,
+    pub is_warning: bool,
 }
 
 impl From<Diagnostic> for Problem {
@@ -33,6 +34,8 @@ impl From<Diagnostic> for Problem {
             end: end.max(start + 1),
             message: d.message,
             rule: Some(d.rule),
+
+            is_warning: false,
         }
     }
 }
@@ -72,6 +75,11 @@ impl Files {
         }
     }
 
+    /// Where the document is, if it is on the disk.
+    pub(crate) fn path(&self) -> Option<&str> {
+        (!self.path.is_empty()).then_some(&*self.path)
+    }
+
     /// The program with `text`, its line ends as they are, unlike in [`File::new`], so
     /// that offsets are those of the editor's text.
     pub(crate) fn sources(&self, text: &str) -> Sources {
@@ -100,6 +108,8 @@ pub struct Document {
     pub missing: Vec<Str>,
     /// The checker's errors, or the one syntax error (LSP.md L2).
     pub problems: Vec<Problem>,
+    /// What is allowed, but hardly what was meant.
+    pub warnings: Vec<Problem>,
     pub(crate) tokens: Vec<Token>,
     /// `None` when the text doesn't parse.
     pub(crate) checked: Option<Checked>,
@@ -140,6 +150,7 @@ impl Document {
             modules: Vec::new(),
             missing: Vec::new(),
             problems: Vec::new(),
+            warnings: Vec::new(),
             tokens: Vec::new(),
             checked: None,
             index: Index::default(),
@@ -178,6 +189,14 @@ impl Document {
                 let mut analysis = check(&program);
                 let errors = std::mem::take(&mut analysis.errors);
                 document.problems = document.placed(errors, &program);
+                let own = program.warnings.iter().filter(|w| w.span.file == 0);
+                document.warnings = own
+                    .cloned()
+                    .map(|w| Problem {
+                        is_warning: true,
+                        ..w.into()
+                    })
+                    .collect();
                 document.missing.clone_from(&program.missing);
                 document.index = Index::new(&document, &program, &analysis);
                 document.checked = Some(Checked { program, analysis });
@@ -195,6 +214,8 @@ impl Document {
             end: 1,
             message: "internal error in the checker".to_owned(),
             rule: None,
+
+            is_warning: false,
         });
         document
     }

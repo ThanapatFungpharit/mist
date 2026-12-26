@@ -14,7 +14,7 @@ ubind @poly as u {
     let px = post.sensor(@x);
     let py = post.sensor(@y);
     let damaged = u.locate_damaged();
-    if damaged.found and hypot(damaged.x - px, damaged.y - py) <= reach then {
+    if damaged.found and hypot(damaged.x - px, damaged.y - py) <= reach {
         u.approach(damaged.x, damaged.y, 4);
         u.aim(damaged.x, damaged.y, true);
     } else {

@@ -51,7 +51,7 @@ From Mindcode's **weak spots**, three ideas are worth more to Mist than to Mindc
 
 So argument `set`s with invariant values and the return-address `setaddr` of a call in a loop are hoisted. Its loop unroller then has to find "hoisted SETADDRs" again (`LoopUnroller.java` 213, 409). The documentation never mentions calls.
 
-**Mist.** Mist's LICM runs on SSA, before calls exist. Argument copies into the callee's frame and `set _ret1 N` only appear at code generation, so they are never hoisted. In p4 (`for i in 0..10 do { t += dist(i, 0, 3, 4); }`):
+**Mist.** Mist's LICM runs on SSA, before calls exist. Argument copies into the callee's frame and `set _ret1 N` only appear at code generation, so they are never hoisted. In p4 (`for i in 0..10 { t += dist(i, 0, 3, 4); }`):
 
 ```mlog
 22 set _v3 _v0       ; i: varies
@@ -140,7 +140,7 @@ The rewrite is not available for an index: Mist truncates indices with `trunc`, 
 
 Mindcode's `IfExpressionOptimizer` does two things here. Its documentation describes them; the first report missed them.
 
-**Instruction propagation.** When a value `if` feeds one instruction, `print(if c then {"a"} else {"b"})`, that instruction is placed in each arm in place of the copies:
+**Instruction propagation.** When a value `if` feeds one instruction, `print(if c {"a"} else {"b"})`, that instruction is placed in each arm in place of the copies:
 
 | | Lines | Executed per path |
 |---|---|---|

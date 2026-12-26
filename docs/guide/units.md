@@ -45,14 +45,14 @@ link chest = container1;
 const ORE = @copper;
 
 ubind @poly as u {
-    if u.sensor(@totalItems) >= u.sensor(@itemCapacity) then {
+    if u.sensor(@totalItems) >= u.sensor(@itemCapacity) {
         let x = chest.sensor(@x);
         let y = chest.sensor(@y);
         u.approach(x, y, 2);
-        if u.within(x, y, 3) then { u.drop_item(chest, u.sensor(@totalItems)); }
+        if u.within(x, y, 3) { u.drop_item(chest, u.sensor(@totalItems)); }
     } else {
         let spot = u.locate_ore(ORE);
-        if spot.found then {
+        if spot.found {
             u.approach(spot.x, spot.y, 2);
             u.mine(spot.x, spot.y);
         }
@@ -69,7 +69,7 @@ Taking and dropping items only works near the building, and the game lets a unit
 ```mist
 ubind @poly as u {
     let core = u.locate_building(BlockGroup::Core, false);
-    if core.found then {
+    if core.found {
         u.approach(core.x, core.y, 4);
         u.take_item(core.building, @silicon, 20);
     }
@@ -91,7 +91,7 @@ func deliver(u: Unit, to: Building) {
     let x = to.sensor(@x);
     let y = to.sensor(@y);
     u.approach(x, y, 2);
-    if u.within(x, y, 3) then { u.drop_item(to, u.sensor(@totalItems)); }
+    if u.within(x, y, 3) { u.drop_item(to, u.sensor(@totalItems)); }
 }
 
 link chest = container1;
@@ -114,8 +114,8 @@ link post = duo1;
 
 ubind @dagger as u {
     let flag = u.sensor(@flag);
-    if flag == 0 then { u.set_flag(GUARD); }
-    if flag == GUARD then {
+    if flag == 0 { u.set_flag(GUARD); }
+    if flag == GUARD {
         u.approach(post.sensor(@x), post.sensor(@y), 6);
     }
 }
@@ -125,8 +125,8 @@ To keep one particular unit, hold it in a variable and check that it is still al
 
 ```mist
 let mut mine: Unit = null;
-while true do {
-    if mine == null or mine.sensor(@dead) then {
+while true {
+    if mine == null or mine.sensor(@dead) {
         ubind @flare as u { mine = u; }
     } else {
         ubind mine as u { u.move(@thisx, @thisy); }

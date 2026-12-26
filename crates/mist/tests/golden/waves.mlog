@@ -1,0 +1,81 @@
+78 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     78     150.0  (entry)
+fetch coreCount _v0 @crux
+op sub _v1 _v0 3
+set _v2 0
+jump 61 greaterThanEq 0 _v1
+fetch core _v3 @crux _v2
+sensor _v4 _v3 @x
+sensor _v3 _v3 @y
+spawn @dagger _v4 _v3 90 @crux _v5 1
+op add _v5 _v4 1
+op sub _v6 _v3 1
+spawn @dagger _v5 _v6 90 @crux _v7 1
+op add _v5 _v4 2
+op sub _v6 _v3 2
+spawn @dagger _v5 _v6 90 @crux _v7 1
+op add _v4 _v4 3
+op sub _v3 _v3 3
+spawn @dagger _v4 _v3 90 @crux _v5 1
+op add _v3 _v2 1
+fetch core _v4 @crux _v3
+sensor _v3 _v4 @x
+sensor _v4 _v4 @y
+spawn @dagger _v3 _v4 90 @crux _v5 1
+op add _v5 _v3 1
+op sub _v6 _v4 1
+spawn @dagger _v5 _v6 90 @crux _v7 1
+op add _v5 _v3 2
+op sub _v6 _v4 2
+spawn @dagger _v5 _v6 90 @crux _v7 1
+op add _v3 _v3 3
+op sub _v4 _v4 3
+spawn @dagger _v3 _v4 90 @crux _v5 1
+op add _v3 _v2 2
+fetch core _v4 @crux _v3
+sensor _v3 _v4 @x
+sensor _v4 _v4 @y
+spawn @dagger _v3 _v4 90 @crux _v5 1
+op add _v5 _v3 1
+op sub _v6 _v4 1
+spawn @dagger _v5 _v6 90 @crux _v7 1
+op add _v5 _v3 2
+op sub _v6 _v4 2
+spawn @dagger _v5 _v6 90 @crux _v7 1
+op add _v3 _v3 3
+op sub _v4 _v4 3
+spawn @dagger _v3 _v4 90 @crux _v5 1
+op add _v3 _v2 3
+fetch core _v4 @crux _v3
+sensor _v3 _v4 @x
+sensor _v4 _v4 @y
+spawn @dagger _v3 _v4 90 @crux _v5 1
+op add _v5 _v3 1
+op sub _v6 _v4 1
+spawn @dagger _v5 _v6 90 @crux _v7 1
+op add _v5 _v3 2
+op sub _v6 _v4 2
+spawn @dagger _v5 _v6 90 @crux _v7 1
+op add _v3 _v3 3
+op sub _v4 _v4 3
+spawn @dagger _v3 _v4 90 @crux _v5 1
+op add _v2 _v2 4
+jump 4 lessThan _v2 _v1
+jump 77 greaterThanEq _v2 _v0
+fetch core _v1 @crux _v2
+sensor _v3 _v1 @x
+sensor _v1 _v1 @y
+spawn @dagger _v3 _v1 90 @crux _v4 1
+op add _v4 _v3 1
+op sub _v5 _v1 1
+spawn @dagger _v4 _v5 90 @crux _v6 1
+op add _v4 _v3 2
+op sub _v5 _v1 2
+spawn @dagger _v4 _v5 90 @crux _v6 1
+op add _v3 _v3 3
+op sub _v1 _v1 3
+spawn @dagger _v3 _v1 90 @crux _v4 1
+op add _v2 _v2 1
+jump 62 lessThan _v2 _v0
+message announce 3 @wait

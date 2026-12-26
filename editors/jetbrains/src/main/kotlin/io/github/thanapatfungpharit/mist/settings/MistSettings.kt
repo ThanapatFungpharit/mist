@@ -11,6 +11,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
 import com.intellij.openapi.options.BoundConfigurable
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.util.SystemInfo
 import com.intellij.ui.EditorNotifications
 import com.intellij.ui.dsl.builder.AlignX
@@ -36,7 +37,11 @@ class MistCompilerSettings : SimplePersistentStateComponent<MistCompilerSettings
     /** The one that is set, or else that in `PATH` or in Cargo's folder. */
     fun find(): Path? {
         val set = state.path?.trim().orEmpty()
-        if (set.isNotEmpty()) return Path.of(set).takeIf(Files::isExecutable)
+        if (set.isNotEmpty()) {
+            // Windows copies a path with quotes around it, which no path can hold there.
+            return runCatching { Path.of(set.removeSurrounding("\"")) }.getOrNull()
+                ?.takeIf { Files.isRegularFile(it) && Files.isExecutable(it) }
+        }
         val name = if (SystemInfo.isWindows) "mist.exe" else "mist"
         // An IDE started from the desktop may not have the shell's `PATH`.
         val folders = EnvironmentUtil.getValue("PATH").orEmpty().split(File.pathSeparator).filter(String::isNotBlank) +
@@ -98,8 +103,13 @@ class MistConfigurable(private val project: Project) : BoundConfigurable("Mist")
     }
 
     override fun apply() {
+        val before = compiler.state.path
         super.apply()
         restartServer(project)
+        // The compiler is the same for all projects, the blocks are this one's.
+        if (compiler.state.path != before) {
+            ProjectManager.getInstance().openProjects.filter { it != project }.forEach(::restartServer)
+        }
     }
 }
 

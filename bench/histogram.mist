@@ -1,6 +1,6 @@
 // Read-modify-write of a small array at a run-time index.
 let mut counts = [0, 0, 0, 0, 0, 0];
-for k in 0..2000 do {
+for k in 0..2000 {
     counts[(k * 7) % 6] += k;
 }
-for i in 0..6 do { print(counts[i]); print(" "); }
+for i in 0..6 { print(counts[i]); print(" "); }

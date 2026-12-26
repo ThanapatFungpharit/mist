@@ -39,12 +39,11 @@ A lone `_` is the wildcard token `"_"`, not an identifier.
 **Reserved keywords:**
 
 ```text
-and       as        break     const     continue  do        else
-enum      export    expose    false     for       func      if
-impl      import    in        inline    let       link      match
-mut       not       null      or        public    remote    repeat
-return    struct    then      true      ubind     unsafe    until
-while
+and       as        break     const     continue  else      enum
+export    expose    false     for       func      if        impl
+import    in        inline    let       link      match     mut
+not       null      or        processors  public    remote    repeat
+return    struct    true      ubind     unsafe    until     while
 ```
 
 Type names such as `number`, `bool`, `str`, `Item` and `Array` are **not** keywords. They are ordinary identifiers resolved during name resolution. `public` is reserved only so that using it is an error that names `export` (SEMANTICS.md S16).
@@ -86,10 +85,10 @@ AT_IDENT = "@" ( letter | digit ) { letter | digit | "-" } ;
 =   +=  -=  *=  /=  %=  **=     assignment
 <<= >>= &=  ^=  |=
 ->  =>  ..  ..= .   ,   :   ::  ;
-(   )   {   }   [   ]   #[                 #[ opens an attribute (D17)
+(   )   {   }   [   ]   #[                 #[ is kept for attributes (D17)
 ```
 
-`//` always starts a comment (D1), so integer division is the intrinsic `div_floor(a, b)` instead (D9).
+`//` always starts a comment (D1), so integer division is the intrinsic `div_floor(a, b)` instead (D9). An error that comes of `a // b` says so. Where the program means something without the `b`, as when the next line goes on with `+ 1`, it is a warning, if the comment reads as code: a number, or something that ends as code does.
 
 The lexer always takes the longest operator it can, so `**` is one token and `<=` is one token.
 
@@ -104,9 +103,9 @@ The lexer always takes the longest operator it can, so `**` is one token and `<=
 
 `repeat … until c` is **not** block-like, because it ends with the expression `c`. As a statement it needs `;`.
 
-Rule 2 has a consequence. A statement that **starts** with a block-like expression ends at that expression's closing `}`. So `if c then { … } - 1` is the statement `if c then { … }` followed by `-1`, not a subtraction. To use a block-like expression as an operand at the start of a statement, wrap it in parentheses.
+Rule 2 has a consequence. A statement that **starts** with a block-like expression ends at that expression's closing `}`. So `if c { … } - 1` is the statement `if c { … }` followed by `-1`, not a subtraction. To use a block-like expression as an operand at the start of a statement, wrap it in parentheses.
 
-Declarations are not statements, and go outside of functions and blocks (D6). Those that end with a `}` (`func`, `struct`, `enum`, `impl`, `remote`) take no `;`; the others (`const`, `link`, `expose`, `import`) end with one (§3).
+Declarations are not statements, and go outside of functions and blocks (D6). Those that end with a `}` (`func`, `struct`, `enum`, `impl`, `remote`, `processors`) take no `;`; the others (`const`, `link`, `expose`, `import`) end with one (§3).
 
 Extra `;` are allowed and ignored, so `;;` is fine.
 
@@ -115,16 +114,16 @@ Extra `;` are allowed and ignored, so `;;` is fine.
 ## 3. Program structure
 
 ```ebnf
-program = { attribute } { item | statement | ";" } ;
-attribute     = "#[" IDENT [ "(" [ attribute_arg { "," attribute_arg } [ "," ] ] ")" ] "]" ;
-attribute_arg = IDENT "=" NUMBER ;
+program = { item | statement | ";" } ;
 item    = [ "export" ] ( function | struct_decl | enum_decl | const_decl )
-        | impl_block | link_decl | expose_decl | remote_decl | import ;
+        | impl_block | link_decl | expose_decl | remote_decl | processors_decl | import ;
 import      = "import" { ".." "/" } { IDENT "/" } IDENT [ "as" IDENT ] ";" ;
 const_decl  = "const" IDENT [ ":" type ] "=" expr ";" ;
 link_decl   = "link" IDENT "=" IDENT ";" ;
 expose_decl = "expose" IDENT ":" type ";" ;
 remote_decl = "remote" IDENT "=" IDENT "{" [ field { "," field } [ "," ] ] "}" ;
+processors_decl = "processors" "{" [ processor { "," processor } [ "," ] ] "}" ;
+processor       = IDENT ":" ( IDENT | NUMBER ) ;
 ```
 
 `link`, `expose` and `remote` declare a linked block, a variable other processors reach by name, and a linked processor's variables (MINDUSTRY.md W1, W6, W7). The block after `=` is a name ending in digits, such as `processor2`.
@@ -172,12 +171,26 @@ let mut cells: Array<number, SIZE> = [0; SIZE];
 cells[LAST] = 1;
 ```
 
-**Decision D17: file attributes.** A file may start with attributes, `#[name]` or `#[name(key = number, …)]`, before any declaration or statement. `#[` is one token. An attribute anywhere else is a syntax error, `an attribute must come at the top of the file, before any declaration or statement`. The checker knows two attributes. `world` says that the program is for a world processor (MINDUSTRY.md W10). `parallel` gives the processors the program may use: `#[parallel(micro = 1, logic = 2, hyper = 1)]`, each a whole number from 0 to 32, at least one in all (CALLS.md C8). An unknown attribute or key, a key given twice, an attribute given twice or a count out of range is an error.
+**Decision D17: `#[…]` is kept for attributes.** `#[` is one token, and will open an attribute of the declaration after it, as in Rust. There are none yet, so any is an error, `unknown attribute 'inline': Mist has none yet`. What holds for the whole program is a declaration of its own instead (D30): the errors for `#[parallel(…)]` and `#[world]`, which programs once had, give the declaration to write.
+
+**Decision D30: `processors { … }` declares what the program runs on.** Processors differ in speed and range (DOCS §6.1), so a program says of which kind each is:
+
+| Form | Meaning |
+|---|---|
+| `processors { main: hyper, processor1: logic, processor2: micro }` | The kind of each: of `main`, which runs the program, and of the linked processors that help it (CALLS.md C8), by the names that the game gives them |
+| `processors { logic: 4 }` | So many of one kind, from 1 to 32, the main one included |
+| `processors { main: world }` | A world processor, which has no helpers (MINDUSTRY.md W10) |
 
 ```mist
-#[parallel(logic = 3)]
+processors { main: hyper, processor1: logic, processor2: micro }
 print(1);
 ```
+
+- The kinds are `micro`, `logic`, `hyper` and `world`. They aren't keywords, nor is `main`.
+- With names, `main` is required and can be of any kind. The others are blocks such as `processor1`, in any order, and numbers may be left out. A block that the program also links, with `link` or `remote`, is an error.
+- With a count, the helpers are numbered after the last processor that the program links itself.
+- Counts of several kinds are an error that gives the names to write, `name each processor when their kinds differ`: which block is which would depend on the order they are linked in, and nothing would show a mistake.
+- A program has one such declaration at most, in its own file: modules have none (D28). Without it, the program is for one processor of any kind but `world`.
 
 ---
 
@@ -456,12 +469,14 @@ Example: `Position { x: 1, y: 2 }`.
 
 **Decision D21: field shorthand.** `Position { x, y: 2 }` means `Position { x: x, y: 2 }`: a field without a value takes that of the variable or constant of its name.
 
-`if`, `while` and `for` end their headers with `then` or `do`, so `if p { … }` can never occur and struct literals are unambiguous there. `match` is different: its scrutinee is followed directly by `{`, so **a struct literal is not allowed as a `match` scrutinee** unless parenthesized. `match state {` always opens the arms.
+The headers of `if`, `while`, `for` and `match` are followed directly by `{`, so **a struct literal is not allowed in a header** unless it is inside brackets of any kind: `if (P { x: 1 }).is_ok() { … }`. `if ready {` always opens the block, and `match state {` the arms. A literal whose fields have values is reported as such, `a struct literal before a block needs parentheses around it`.
+
+**Decision D31: no word before a block.** `if ready { … }`, `while n > 0 { … }` and `for x in items { … }` need nothing between the header and its block, as in Rust. The braces are always required. There is no `then` or `do`, which programs once had there.
 
 ### 6.5 Conditionals
 
 ```ebnf
-if_expr = "if" expr "then" block [ "else" ( block | if_expr ) ] ;
+if_expr = "if" expr_no_struct block [ "else" ( block | if_expr ) ] ;
 ```
 
 Without `else`, an `if` has type `()` and its block must have type `()` too. With `else`, both branches must have the same type. `else if` chains nest to the right.
@@ -469,22 +484,23 @@ Without `else`, an `if` has type `()` and its block must have type `()` too. Wit
 ### 6.6 Loops
 
 ```ebnf
-while_expr  = "while" expr "do" block ;
+while_expr  = "while" expr_no_struct block ;
 repeat_expr = "repeat" block "until" expr ;
-for_expr    = "for" [ IDENT "," ] IDENT "in" expr [ "step" expr ] "do" block ;
+for_expr    = "for" [ IDENT "," ] IDENT "in" expr_no_struct
+              [ "step" expr_no_struct ] block ;
 label       = IDENT ":" ;      (* before a loop that starts a statement, §5 *)
 ```
 
 - Loops have type `()`.
 - `repeat … until c` always runs the body at least once. After each run it evaluates `c` and stops when `c` is true. Like a `while` condition, `c` is outside the body's scope, so bindings declared in the body are not visible in it. As a statement it needs `;` (§2).
-- **Decision D13: what `for` iterates.** `for i in a..b do` counts from `a` up to but not including `b`, and `a..=b` includes it. `step` after a range says how far to go each time (SEMANTICS.md S23): `for i in 9..=0 step -1 do`. It is a word of its own only there, and a name anywhere else. `for x in arr do` iterates over the elements of an `Array<T, N>`, and `for i, x in arr do` counts them too, from 0. As expressions, `..` and `..=` are accepted only directly in a `for` header in v1. Elsewhere they are a type error, not a syntax error. Patterns have ranges of their own (D14).
+- **Decision D13: what `for` iterates.** `for i in a..b` counts from `a` up to but not including `b`, and `a..=b` includes it. `step` after a range says how far to go each time (SEMANTICS.md S23): `for i in 9..=0 step -1`. It is a word of its own only there, and a name anywhere else. `for x in arr` iterates over the elements of an `Array<T, N>`, and `for i, x in arr` counts them too, from 0. As expressions, `..` and `..=` are accepted only directly in a `for` header in v1. Elsewhere they are a type error, not a syntax error. Patterns have ranges of their own (D14).
 - **Decision D22: labels.** A loop that starts a statement may have a name before it, and `break` and `continue` may say which loop they are about. Without a name, it is the innermost one.
 
 ```mist
 let grid = [[1, 2], [3, 4]];
-rows: for y, row in grid do {
-    for x, cell in row do {
-        if cell == 3 then { break rows; }
+rows: for y, row in grid {
+    for x, cell in row {
+        if cell == 3 { break rows; }
         print(x + y);
     }
 }
@@ -503,7 +519,7 @@ value_pattern = [ "-" ] NUMBER | STRING | "true" | "false" | AT_IDENT | name ;
 range_pattern = value_pattern ".." [ value_pattern ]
               | value_pattern "..=" value_pattern
               | ( ".." | "..=" ) value_pattern ;
-(* expr_no_struct: expr, but a struct_lit may appear only inside parentheses *)
+(* expr_no_struct: expr, but a struct_lit may appear only inside brackets, §6.4 *)
 ```
 
 - Arms are separated by commas, and a trailing comma is allowed. As in Rust, the comma after an arm whose body is a block may be left out.
@@ -558,7 +574,7 @@ closure_param = IDENT [ ":" type ] ;
 
 ```mist
 func each(items: &Array<number, 3>, f: func(number)) {
-    for x in items do { f(x); }
+    for x in items { f(x); }
 }
 
 let mut total = 0;
@@ -589,7 +605,7 @@ enum State {
 struct Position { x: number, y: number }
 
 inline func clamp01(x: number) -> number {
-    if x < 0 then { 0 } else if x > 1 then { 1 } else { x }
+    if x < 0 { 0 } else if x > 1 { 1 } else { x }
 }
 
 func step(state: &mut State, count: &mut number) {
@@ -597,7 +613,7 @@ func step(state: &mut State, count: &mut number) {
         State::Idle => { *state = State::Running; }
         State::Running => {
             *count -= 1;
-            if *count <= 0 then {
+            if *count <= 0 {
                 *state = State::Finished;
             }
         }
@@ -613,7 +629,7 @@ repeat {
     step(&mut state, &mut count);
 } until state == State::Finished;
 
-for i in 0..4 do {
+for i in 0..4 {
     print(clamp01(i / 4) + origin.x);
 }
 ```
@@ -640,7 +656,7 @@ for i in 0..4 do {
 | D14 | `match` patterns         | Literals, `_`, enum variants, content constants, names of constants, ranges; `\|` between alternatives, `if` for a condition; no bindings |
 | D15 | Array literals           | `[a, b, c]` and `[e; N]`, as in Rust |
 | D16 | Nesting depth            | At most 128 levels of expressions, blocks and types (§6.8) |
-| D17 | File attributes          | `#[name]` or `#[name(key = number, …)]` at the top of the file only; `parallel` and `world` are known (§3) |
+| D17 | Attributes               | `#[…]` is kept for attributes of the declaration after it, as in Rust; there are none yet (§3) |
 | D18 | `unsafe` blocks         | `unsafe { … }`: a block expression whose indices aren't checked at run time |
 | D19 | Constants                | `const NAME: T = value;` at the top level only |
 | D20 | Shared variables         | `expose name: T;`; `export` is for modules |
@@ -653,6 +669,8 @@ for i in 0..4 do {
 | D27 | Generics                 | `func f<T, const N>(…)`, `struct S<T>`, `impl S<T>`; `f::<number>(…)` where nothing else says it |
 | D28 | Modules                  | `import lib/shapes as s;` for the file `lib/shapes.mist`, from the folder of the program; `export` before what others may use, `s::area(…)` |
 | D29 | Closures                 | `\|x, y: number\| body`, `\|x\| -> number { … }`; `func(number) -> number` as the type of a parameter only |
+| D30 | Processors               | `processors { main: hyper, processor1: logic }` names each and its kind; `processors { logic: 4 }` counts those of one kind; `main: world` for a world processor |
+| D31 | Block headers            | `if c { … }`, `while c { … }`, `for x in a { … }`: no `then` or `do`; a struct literal in a header goes in brackets |
 
 Also settled:
 

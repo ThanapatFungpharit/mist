@@ -1,0 +1,12 @@
+// Units around every core of a team, from a world processor: each asks where the
+// core is (OPTIMIZE.md O25), the first one 0 tiles from it (O4).
+
+processors { main: world }
+
+for i in 0..count_cores(@crux) {
+    let core = fetch_core(@crux, i);
+    for k in 0..4 {
+        spawn_unit(@dagger, core.sensor(@x) + k, core.sensor(@y) - k, 90, @crux, true);
+    }
+}
+show_message(MessageKind::Announce, 3);
