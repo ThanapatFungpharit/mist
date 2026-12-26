@@ -117,6 +117,33 @@ pub const PRINTED: &[(&str, &str)] = &[
          const A = V { x: 1 } + V { x: 2 } + V { x: 3 }; const B = -A; const C = A > B; const D = V::sum(5); print(A.x, \" \", B.x, \" \", C, \" \", D.x, \" \", (A + D).x);",
         "6 -6 true 10 16",
     ),
+    // `for` over a program's types (S46).
+    (
+        "struct Evens { at: number, end: number } impl Evens { func to(end: number) -> Evens { Evens { at: 0, end } } \
+         func next(&mut self) -> Option<number> { if self.at >= self.end { return Option::None; } self.at += 2; Option::Some(self.at - 2) } } \
+         for x in Evens::to(8) { if x == 2 { continue; } print(x, \" \"); } for x in Evens::to(100) { if x > 5 { break; } print(x); } \
+         func first(from: number) -> number { for x in Evens::to(50) { if x > from { return x; } } -1 } print(\" \", first(9), first(70)); \
+         let mut n = 0; outer: for a in Evens::to(6) { for b in Evens::to(6) { if b > a { continue outer; } n += 1; if a == 4 { break outer; } } } print(\" \", n); for x in Evens::to(0) { print(\"!\"); }",
+        "0 4 6 024 10-1 4",
+    ),
+    // Values with parts, a generic type, one that a trait gives, and an iterator with an array.
+    (
+        "struct Pairs<T, const N> { a: Array<T, N>, at: number } impl Pairs<T, N> { func next(&mut self) -> Option<(number, T)> { \
+         if self.at == N { return Option::None; } self.at += 1; Option::Some((self.at - 1, self.a[self.at - 1])) } } \
+         func each<T, const N>(a: &Array<T, N>) -> Pairs<T, N> { Pairs { a: copy(a), at: 0 } } \
+         for p in each(&[7, 8]) { print(p.0, p.1, \" \"); } for p in each(&[\"a\", \"b\"]) { print(p.0, p.1, \" \"); } \
+         trait Down { func left(&mut self) -> number; func next(&mut self) -> Option<number> { let n = self.left(); if n < 0 { Option::None } else { Option::Some(n) } } } \
+         struct C { n: number } impl Down for C { func left(&mut self) -> number { self.n -= 1; self.n } } let c = C { n: 3 }; for x in c { print(x); } \
+         func total<I: Down>(it: I) -> number { let mut t = 0; for x in it { t += x; } t } print(\" \", total(C { n: 5 })); \
+         struct Row { cells: Array<number, 2> } struct Rows { n: number } impl Rows { func next(&mut self) -> Option<Row> { self.n += 1; if self.n > 2 { Option::None } else { Option::Some(Row { cells: [self.n, 9] }) } } } \
+         let mut keep = Row { cells: [0, 0] }; for row in (Rows { n: 0 }) { print(\" \", row.cells[0], row.cells[1]); keep = row; } print(\" \", keep.cells[0]);",
+        "07 18 0a 1b 210 10 19 29 2",
+    ),
+    (
+        "struct Up { n: number } impl Up { func next(&mut self) -> Option<number> { self.n += 1; if self.n > 4 { Option::None } else { Option::Some(self.n) } } } \
+         func sum() -> number { let mut t = 0; for x in (Up { n: 0 }) { if x == 3 { continue; } t += x; } t } const S = sum(); print(S);",
+        "7",
+    ),
 ];
 
 #[test]
@@ -212,6 +239,26 @@ fn wrong_traits_are_one_error() {
         (
             "impl S { func add(&self) -> S { S { x: 1 } } } let s = S { x: 1 }; print((s + s).x);",
             "'S::add' takes 0 argument(s), but 1 were given",
+        ),
+        (
+            "for x in (S { x: 1 }) { print(x); }",
+            "'for' iterates over a range 'a..b' or an array, found a S",
+        ),
+        (
+            "impl S { func next(&mut self) -> number { 1 } } for x in (S { x: 1 }) { print(x); }",
+            "'for' goes over a type whose method 'next' is 'func next(&mut self) -> Option<…>', and 'S::next' isn't",
+        ),
+        (
+            "impl S { func next(&mut self) -> Option<number> { Option::None } } for i, x in (S { x: 1 }) { print(x); }",
+            "only an array gives the index",
+        ),
+        (
+            "impl S { func next(&mut self) -> Option<number> { Option::None } } let s = S { x: 1 }; for x in s { print(x); } print(s.x);",
+            "'s' is used after it was moved",
+        ),
+        (
+            "impl S { func next(&mut self) -> Option<number> { Option::None } } func f(s: &mut S) { for x in s { print(x); } } let mut s = S { x: 1 }; f(&mut s);",
+            "'for' takes what it goes over",
         ),
         (
             "let x = 3; x.nothing();",

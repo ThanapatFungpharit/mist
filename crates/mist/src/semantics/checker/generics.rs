@@ -909,6 +909,19 @@ impl<'a> Checker<'a> {
         Some(sig.clone())
     }
 
+    /// The method `name` of the type `t`, which has one: an instance of it if it is
+    /// generic. `None` with an error if nothing says which.
+    pub(super) fn method_of(&mut self, t: &Type, name: &str, span: Span) -> Option<FunctionSig> {
+        let path = member_path(&t.to_string(), name);
+        if let Some(sig) = self.result.functions.get(&path) {
+            return Some(sig.clone());
+        }
+        let ((item, f), found) = self.generic_method(t, name)?;
+        let generics = self.parameters(f);
+        let args = self.settle(&f.name, &generics, &found, &[], span)?;
+        self.function_instance(item, f, &generics, args, span)
+    }
+
     /// Whether `t` is a struct of the library that can't be made of its arguments,
     /// which is reported.
     fn is_broken(&self, t: &Type) -> bool {

@@ -8,16 +8,18 @@ use super::calls::Site;
 use super::constants::NO_RESULT;
 use super::{Around, Checker, Gives, a, quote_all, settled_by};
 use crate::numbers::short_text;
-use crate::semantics::analysis::{Binding, BindingId, BindingKind, Resolved, StructInfo};
+use crate::semantics::analysis::{
+    Binding, BindingId, BindingKind, Resolved, StructInfo, TypeArgument,
+};
 use crate::semantics::catalog::{CONSTANTS, is_world_constant, property, renamed};
 use crate::semantics::constants::{Constant, Unknown};
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
-    BinaryOp, Block, Expr, ExprKind, FieldInit, For, If, Label, NEGATE, UnaryOp, member_path,
+    BinaryOp, Block, Expr, ExprKind, FieldInit, For, If, Label, NEGATE, NEXT, UnaryOp, member_path,
     operator_function,
 };
-use crate::syntax::parser::{MAX_EXPRESSION_DEPTH, RANGE, VEC};
+use crate::syntax::parser::{MAX_EXPRESSION_DEPTH, OPTION, RANGE, VEC};
 use crate::syntax::tokens::Str;
 use crate::syntax::walk::{Node, walk};
 
@@ -888,20 +890,27 @@ impl<'a> Checker<'a> {
             Type::Number
         } else {
             let t = self.expr(iterable);
-            let is_range = self.is_range(t.referent());
+            let next = self.next_of(expr, iterable, &t);
+            let is_range = next.is_none() && self.is_range(t.referent());
             // The ends of a range are read once, before the loop.
-            if !is_range {
+            if !is_range && next.is_none() {
                 iterated = self.borrowed_place(iterable);
             }
-            if let (Some(index), true) = (&node.index, is_range) {
-                self.error("D13", NO_INDEX, index.span);
+            if let Some(index) = &node.index {
+                if is_range {
+                    self.error("D13", NO_INDEX, index.span);
+                } else if next.is_some() {
+                    let message = "only an array gives the index of each element: count in a \
+                                   variable";
+                    self.error("S46", message, index.span);
+                }
             }
             if let Some((step, _)) = step
                 && !(t.is_lenient() || is_range)
             {
                 self.error("S23", "'step' needs a range, such as 'a..b'", step.span);
             }
-            self.iterated_element(iterable, t.referent())
+            next.unwrap_or_else(|| self.iterated_element(iterable, t.referent()))
         };
         self.scopes.push(Default::default());
         let mut declare = |name: &Str, ty, node, span| {
@@ -930,6 +939,63 @@ impl<'a> Checker<'a> {
         self.ctx.iterated.truncate(outer);
         self.scopes.pop();
         Type::Unit
+    }
+
+    /// What the loop `expr` goes over if `iterable`, of the type `t`, has a method `next`
+    /// (S46): the type of the values that this gives. The loop keeps `iterable` in a
+    /// variable of its own.
+    fn next_of(&mut self, expr: &Expr, iterable: &Expr, t: &Type) -> Option<Type> {
+        let own = t.referent();
+        let is_array = matches!(own, Type::Array(..)) || self.result.vec_parts(own).is_some();
+        if is_array || own.is_lenient() || !self.has_function(own, NEXT) {
+            return None;
+        }
+        if matches!(t, Type::Ref { .. }) {
+            let message = format!(
+                "'for' takes what it goes over, which a reference to {} doesn't give away: call \
+                 '{NEXT}' in a 'while let', or give the loop a copy",
+                a(own)
+            );
+            self.error("S46", message, iterable.span);
+            return Some(Type::Error);
+        }
+        let sig = self.method_of(own, NEXT, iterable.span)?;
+        let element = match &sig.returns {
+            Type::Struct(name) if self.program.is_library_type(OPTION) => {
+                let origin = self.result.structs[name].origin.as_ref();
+                origin
+                    .filter(|o| *o.name == *OPTION)
+                    .map(|o| o.args.clone())
+            }
+            _ => None,
+        };
+        let is_lent = matches!(&sig.params[..], [(_, Type::Ref { .. })]);
+        let Some([TypeArgument::Type(element)]) = element.as_deref().filter(|_| is_lent) else {
+            let message = format!(
+                "'for' goes over a type whose method '{NEXT}' is 'func next(&mut self) -> \
+                 Option<…>', and '{}' isn't",
+                sig.name
+            );
+            self.error("S46", message, iterable.span);
+            return Some(Type::Error);
+        };
+        let site = Site {
+            id: expr.id,
+            callee: expr.id,
+            span: iterable.span,
+        };
+        self.finish_call(site, &sig, (None, &[]), &[]);
+        let id = self.bind(Binding {
+            name: "it".into(),
+            ty: t.clone(),
+            kind: BindingKind::Let,
+            mutable: true,
+            declared_without_value: false,
+            node: iterable.id,
+            span: iterable.span,
+        });
+        self.result.declared.insert(iterable.id, id);
+        Some(element.clone())
     }
 
     /// The step of the loop `node` (SEMANTICS.md S23), if it has no error.

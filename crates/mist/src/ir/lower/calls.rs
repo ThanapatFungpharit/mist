@@ -7,7 +7,7 @@ use crate::intern::Name;
 use crate::ir::nodes::*;
 use crate::mlog::OpKind;
 use crate::numbers::{Number, pack_color};
-use crate::semantics::analysis::{COPY, NUMBER, TAG};
+use crate::semantics::analysis::{BindingId, COPY, NUMBER, TAG};
 use crate::semantics::catalog::{
     Operation, PACK_COLOR, SET_PROP, SYNC, TEAM_OF, Touches, math_operation,
 };
@@ -101,7 +101,8 @@ impl Lowerer<'_> {
 
     // Operators that are calls (SEMANTICS.md S45).
 
-    /// The function that the operator `node` calls, if it calls one.
+    /// The function that the operator `node` calls, if it calls one, or a loop before each
+    /// run (SEMANTICS.md S46).
     pub(super) fn operator_function(&self, node: NodeId) -> Option<&'_ Str> {
         match self.analysis.names.get(&node) {
             Some(Resolved::Function(name)) => Some(name),
@@ -154,6 +155,13 @@ impl Lowerer<'_> {
         for (access, item) in accesses.iter().zip(items) {
             self.write(access, item);
         }
+    }
+
+    /// Calls the method `name` of what the variable `it` holds, which may change it.
+    pub(super) fn called_on(&mut self, name: &Str, it: BindingId) -> Vec<Arg> {
+        let place = self.variable(it);
+        let place = Evaluated::Place(self.resolve(place), true);
+        self.called(name, vec![place])
     }
 
     /// Calls the function `name` of the program.

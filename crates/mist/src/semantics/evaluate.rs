@@ -14,8 +14,8 @@ use crate::numbers::{Number, pack_color};
 use crate::source::Span;
 use crate::syntax::ast::{
     AssignOp, BinaryOp, Block, COMPARE, Expr, ExprKind, For, Function, If, Label, MatchArm, NEGATE,
-    Path, Pattern, PatternKind, Stmt, StmtKind, Struct, Target, TypeArg, TypeExpr, TypeKind,
-    UnaryOp, assign_function, member_path, operator_function,
+    NEXT, Path, Pattern, PatternKind, SELF, Stmt, StmtKind, Struct, Target, TypeArg, TypeExpr,
+    TypeKind, UnaryOp, assign_function, member_path, operator_function,
 };
 use crate::syntax::parser::{RANGE, VEC};
 use crate::syntax::tokens::Str;
@@ -628,6 +628,38 @@ impl<'a> Evaluator<'_, 'a> {
         given: Vec<Option<(Constant, &Expr)>>,
         sizes: &[TypeArg],
     ) -> Found {
+        // Where to put what the function makes of its `&mut` parameters.
+        let mut places = Vec::new();
+        let mut values = Vec::new();
+        for (p, given) in f.params.iter().zip(given) {
+            let (value, arg) = given.unzip();
+            if let Some(arg) = arg
+                && matches!(p.ty.kind, TypeKind::Ref { mutable: true, .. })
+            {
+                places.push((p.name.clone(), self.place(arg)?));
+            }
+            values.push(value);
+        }
+        let (value, variables) = self.ran(expr, f, values, sizes)?;
+        for (name, (root, path)) in places {
+            let own = variables.iter().rev().find(|(n, _)| *n == name);
+            let value = own.expect("a parameter").1.clone();
+            if let Some(root) = root {
+                let variable = self.variable(&root).ok_or(Unknown::Wrong)?;
+                *inside(variable, &path, expr.span)? = value;
+            }
+        }
+        Ok(value)
+    }
+
+    /// What the function `f` gives, and its parameters afterwards.
+    fn ran(
+        &mut self,
+        expr: &Expr,
+        f: &'a Function,
+        given: Vec<Option<Constant>>,
+        sizes: &[TypeArg],
+    ) -> Found<(Constant, Variables)> {
         if self.calls.len() >= DEPTH {
             return Err(Unknown::Fails(expr.span, Fault::Endless).into());
         }
@@ -637,17 +669,12 @@ impl<'a> Evaluator<'_, 'a> {
                 variables.push((g.name.clone(), Constant::Number(Number::Int(*n))));
             }
         }
-        // Where to put what the function makes of its `&mut` parameters.
-        let mut places = Vec::new();
         let mut left_out = Vec::new();
         for (p, given) in f.params.iter().zip(given) {
-            let Some((value, arg)) = given else {
+            let Some(value) = given else {
                 left_out.push(p);
                 continue;
             };
-            if matches!(p.ty.kind, TypeKind::Ref { mutable: true, .. }) {
-                places.push((p.name.clone(), self.place(arg)?));
-            }
             lengths(&p.ty, &value, &mut variables);
             variables.push((p.name.clone(), value));
         }
@@ -677,15 +704,7 @@ impl<'a> Evaluator<'_, 'a> {
             }
             Err(_) => return Err(Unknown::Wrong.into()),
         };
-        for (name, (root, path)) in places {
-            let own = variables.iter().rev().find(|(n, _)| *n == name);
-            let value = own.expect("a parameter").1.clone();
-            if let Some(root) = root {
-                let variable = self.variable(&root).ok_or(Unknown::Wrong)?;
-                *inside(variable, &path, expr.span)? = value;
-            }
-        }
-        Ok(value)
+        Ok((value, variables))
     }
 
     // Statements.
@@ -983,8 +1002,12 @@ impl<'a> Evaluator<'_, 'a> {
     fn for_(&mut self, node: &For) -> Found {
         let label = node.label.as_ref();
         let Some((start, end, is_inclusive)) = node.range() else {
-            let elements = match self.value(&node.iterable)? {
+            let value = self.value(&node.iterable)?;
+            let elements = match value {
                 Constant::Array(elements) => elements,
+                value if let Some(f) = self.function_of(&value, NEXT, node.iterable.span) => {
+                    return self.for_next(node, f, value);
+                }
                 range @ Constant::Struct { .. } => {
                     let end = |name| match part(&range, name, node.iterable.span)? {
                         Constant::Number(n) => Ok(n.to_f64()),
@@ -1011,6 +1034,33 @@ impl<'a> Evaluator<'_, 'a> {
         };
         let ends = (self.index(start)?, self.index(end)?);
         self.count(node, ends, is_inclusive)
+    }
+
+    /// Runs a loop over what the method `next` of `value` gives (S46).
+    fn for_next(&mut self, node: &For, next: &'a Function, mut value: Constant) -> Found {
+        let at = &node.iterable;
+        loop {
+            self.step(at.span)?;
+            let (found, variables) = self.ran(at, next, vec![Some(value)], &[])?;
+            let own = variables
+                .into_iter()
+                .rev()
+                .find(|(name, _)| **name == *SELF);
+            value = own.ok_or(Unknown::Wrong)?.1;
+            let Constant::Made { values, .. } = found else {
+                return Err(Unknown::Wrong.into());
+            };
+            let Some(element) = values.first() else {
+                return Ok(Constant::unit()); // `Option::None`
+            };
+            let ends = self.scoped(|e| {
+                e.declare(&node.var, element.clone());
+                e.lap(node.label.as_ref(), &node.body)
+            })?;
+            if ends {
+                return Ok(Constant::unit());
+            }
+        }
     }
 
     /// Runs a loop over the numbers of a range.

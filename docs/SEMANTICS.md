@@ -307,6 +307,28 @@ for h in open { print(" ", h); }
 
 `contains(x)` is whether `x` is at least `start` and below `end`, and `is_empty()` whether nothing is. A loop over a range reads its ends once, before it starts, and takes a `step` (S23). Written in the header, `for i in a..b`, it needs no `Range`, and runs as fast either way. `a..=b` is no value, as a `Range` never includes its end. A program can declare a `Range` of its own, and then has no ranges as values.
 
+**Decision S46: `for` over other types.** `for x in e` goes over a value of any type with a method `next` (S26) that gives an `Option` (S35):
+
+```mist
+struct Halves { from: number }
+
+impl Halves {
+    func next(&mut self) -> Option<number> {
+        if self.from < 1 { return Option::None; }
+        self.from /= 2;
+        Option::Some(self.from)
+    }
+}
+
+for x in (Halves { from: 8 }) { print(x, " "); }
+```
+
+- **The loop calls `next` before each run,** and gives the value to the variable, until it gets `Option::None`. `break`, `continue` and `return` work as in any loop.
+- **The loop takes `e`,** as a `let mut` of its own would (S12), so a reference isn't enough. To go on with the rest afterwards, write `while let Option::Some(x) = e.next() { … }`, which borrows `e` each time.
+- **The variable holds the value,** which a run may move, and not a reference as with an array of structs (S17).
+- There is no index, and no `step` (S23). Arrays, a `Vec` and ranges are gone over as before.
+- It costs what the calls cost (CALLS.md).
+
 **Decision S42: parts of arrays.** `a[1..4]` is a new array with copies of the elements 1, 2 and 3 of `a`. Its type is `Array<T, 3>`, so both ends must be known when the program is compiled: numbers, constants or the numbers of a generic function. They are whole and within the array, and there is at least one element between them. `a` isn't moved, even if its elements move (S12): each is copied as `copy` does. A `Vec` has no parts, as how many elements it has isn't known.
 
 **Decision S40: named arguments.** `aim(1, 2, fire: true)` gives the parameter `fire` its value by name (GRAMMAR.md D40). The arguments without a name go to the first parameters, in order. Each parameter gets one value at most, and those without a default need one. The arguments are evaluated in the order they are written in, so a name never changes when something runs, only where it goes, and it costs nothing. The functions and methods that the program declares have names to use. Built-in functions, variants and functions given as arguments (S32) don't: theirs are given in order. So the name of a parameter is part of what a function promises its callers.
@@ -707,3 +729,4 @@ print(a[2], b[0]);
 | S43 | Traits                      | Functions that a type must have; bounds are checked at the use, and functions with a body are made for each type |
 | S44 | Functions of built-in types | `impl number { … }` and `impl Array<T, N> { … }`, for the whole program, but not over a method of the game |
 | S45 | Operators on other types | `a + b` is `a.add(b)`, `a < b` asks `a.compare(b)`, by the type of the left operand; `==` stays part by part |
+| S46 | `for` over other types | Calls `next(&mut self) -> Option<T>` before each run, until `Option::None`; the loop takes the value |
