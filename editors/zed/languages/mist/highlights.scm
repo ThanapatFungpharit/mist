@@ -69,15 +69,12 @@
 (call_expression function: (generic_path path: (scoped_identifier name: (identifier) @function)))
 (call_expression function: (field_expression field: (field_identifier) @function.method))
 
-; Attributes
-
-(attribute name: (identifier) @attribute)
-(attribute_argument name: (identifier) @property)
-
-; Linked blocks
+; Linked blocks, processors and their kinds
 
 (link_declaration block: (identifier) @constant)
 (remote_declaration block: (identifier) @constant)
+(processor name: (identifier) @constant)
+(processor value: (identifier) @type)
 
 ; Labels
 
@@ -88,7 +85,7 @@
 [
   "as" "break" "const" "continue" "do" "else" "enum" "export" "expose" "for"
   "func" "if" "impl" "import" "in" "inline" "let" "link" "match" "mut"
-  "release" "remote" "repeat" "return" "step" "struct" "then" "ubind" "unsafe"
+  "processors" "release" "remote" "repeat" "return" "step" "struct" "then" "ubind" "unsafe"
   "until" "while"
 ] @keyword
 
@@ -102,7 +99,7 @@
   "->" "=>" ".." "..="
 ] @operator
 
-["(" ")" "{" "}" "[" "]" "#["] @punctuation.bracket
+["(" ")" "{" "}" "[" "]"] @punctuation.bracket
 ["." "," ":" "::" ";"] @punctuation.delimiter
 [(type_arguments ["<" ">"] @punctuation.bracket) (type_parameters ["<" ">"] @punctuation.bracket)]
 (closure_parameters "|" @punctuation.bracket)
