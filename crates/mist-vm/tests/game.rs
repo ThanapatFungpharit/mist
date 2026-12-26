@@ -13,7 +13,7 @@ use mist_vm::world::Processor;
 use mist_vm::{Emulator, emulate};
 
 fn content() -> Content {
-    content::load(content::DEFAULT_VERSION).unwrap().categories
+    content::load()
 }
 
 /// The text a program prints. The game prints content by name; the emulator
@@ -21,7 +21,6 @@ fn content() -> Content {
 fn shown(text: &str) -> String {
     let options = Options {
         content: content(),
-        keeps_object: true,
         ..Options::default()
     };
     emulate(text, options)
@@ -241,6 +240,14 @@ fn processors_read_each_others_variables_as_in_game() {
     assert_eq!(out.printed, ["1", "null", "null"]);
 }
 
+#[test]
+fn memory_keeps_any_value() {
+    let text = "write \"a\" cell1 0\nwrite @copper cell1 1\nwrite null cell1 2\n\
+                read a cell1 0\nread b cell1 1\nread c cell1 2\nread d cell1 3\n\
+                print a\nprint b\nprint c\nprint d";
+    assert_eq!(shown(text), "acoppernull0"); // (STORAGE.md §8.4)
+}
+
 // Text that isn't a program (`Fault`).
 
 fn fault(text: &str) -> String {
@@ -275,10 +282,6 @@ fn a_fault_says_which_line_and_why() {
         (
             "print 1\nfly up",
             "line 1, 'fly up': the emulator doesn't model this instruction",
-        ),
-        (
-            "write \"a\" cell1 0",
-            "line 0, 'write \"a\" cell1 0': this memory holds only numbers, not a",
         ),
     ] {
         assert_eq!(fault(text), expected);
@@ -329,7 +332,6 @@ fn no_text_panics() {
             })
             .collect();
         let options = Options {
-            keeps_object: round % 2 == 0,
             buffers: round % 3 == 0,
             block: (round % 5 == 0).then(|| Name::new("@conveyor")),
             restarts_at_zero: round % 7 == 0,

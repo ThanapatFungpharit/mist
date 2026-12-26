@@ -124,7 +124,7 @@ pub struct Options {
     pub limit: usize,
     /// Whether to duplicate tails: a quick draft doesn't.
     pub duplicate: bool,
-    /// Whether to use `select`, a build 160 instruction.
+    /// Whether to use `select` (G17).
     pub select: bool,
 }
 

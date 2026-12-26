@@ -25,14 +25,6 @@ pub fn memory(blocks: &[&'static str]) -> Options {
     }
 }
 
-/// Memory that holds numbers only, as before build 160.
-pub fn numbers_only(options: Options) -> Options {
-    Options {
-        memory_keeps_object: false,
-        ..options
-    }
-}
-
 pub fn prefer(strategy: Strategy, options: Options) -> Options {
     Options {
         prefer: Some(strategy),
@@ -171,19 +163,6 @@ fn storage_and_names_keep_behavior() {
     }
 }
 
-#[test]
-fn an_unknown_game_version() {
-    let options = Options {
-        version: "0".to_owned(),
-        ..Options::default()
-    };
-    let error = select_storage(&mut optimized("print(1);"), &options).unwrap_err();
-    assert!(
-        error.0.contains("no content table for game version"),
-        "{error}"
-    );
-}
-
 // Moves (M1).
 
 #[test]
@@ -244,26 +223,19 @@ fn keyed_without_memory() {
 }
 
 #[test]
-fn a_value_that_may_be_null_goes_in_memory_only_if_it_keeps_objects() {
+fn a_value_that_may_be_null_goes_in_memory() {
     let source = "let mut a = [0; 3]; a[f(1)] = 1 / f(0); print(a[f(1)]);";
     let cell = memory(&["cell1"]);
     assert!(is_memory(&layout_of(&dynamic(source, &cell), "a")));
-    let program = dynamic(source, &numbers_only(cell));
-    assert!(is_keyed(&layout_of(&program, "a")));
 }
 
 #[test]
-fn strings_go_in_memory_only_if_it_keeps_any_value() {
+fn strings_go_in_memory() {
     let source =
         "let mut s = [\"a\", \"b\", \"c\"]; s[f(1)] = \"z\"; print(s[f(1)]); print(s[f(2)]);";
-    let cell = memory(&["cell1"]);
-    let kept = dynamic(source, &cell);
-    assert!(is_memory(&layout_of(&kept, "s")));
-    let program = dynamic(source, &numbers_only(cell));
-    assert!(is_keyed(&layout_of(&program, "s")));
-    for p in [kept, program] {
-        assert_eq!(run(&p).printed, ["z", "c"]);
-    }
+    let program = dynamic(source, &memory(&["cell1"]));
+    assert!(is_memory(&layout_of(&program, "s")));
+    assert_eq!(run(&program).printed, ["z", "c"]);
 }
 
 #[test]
@@ -354,14 +326,6 @@ fn an_unproven_index_off_base_0_reads_a_string() {
     let program = dynamic(TWO_OF_130, &Options::default());
     let indices: Vec<u16> = (130..260).collect();
     assert_eq!(index_strings(&program), [indices.clone(), indices]);
-}
-
-#[test]
-fn old_builds_add_the_base() {
-    let program = dynamic(TWO_OF_130, &numbers_only(Options::default()));
-    let layouts = ["a", "b"].map(|a| layout_of(&program, a));
-    assert!(layouts.contains(&keyed("block", 130)), "{layouts:?}");
-    assert!(index_strings(&program).is_empty());
 }
 
 #[test]
@@ -625,15 +589,10 @@ fn names_are_generated_and_reused() {
         "func f(a: number) -> number { let b = a * 2; let c = b + 1; let d = c * c; d - 1 }",
         &Options::default(),
     );
-    let content = content::load(content::DEFAULT_VERSION).unwrap();
+    let content = content::load();
     for name in name_values(&program).values().flatten().flatten() {
         assert!(name.starts_with("_v"), "{name}");
-        assert!(
-            !content
-                .categories
-                .values()
-                .any(|names| names.contains(name))
-        );
+        assert!(!content.values().any(|names| names.contains(name)));
     }
     // a, b, c, d and the result: never more than two live at once.
     assert!(slot_count(&program.functions[&Name::new("f")]) <= 2);

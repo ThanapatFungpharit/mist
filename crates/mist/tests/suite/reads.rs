@@ -8,7 +8,7 @@
 
 use mist::storage::{Strategy, Tables};
 use mist::{CompileError, Options, compile, compile_program};
-use mist_vm::{Emulator, Ending, check, emulator};
+use mist_vm::{Emulator, Ending, check};
 
 use crate::codegen::{Ran, emulated, plain, planned, ran_right};
 use crate::storage::prefer;
@@ -143,15 +143,6 @@ fn loops_print_what_the_same_loop_does_in_rust() {
             );
             assert_has(&ran.output.text, has.filter(|_| speed).as_slice());
         }
-        // Before build 160, nothing reads a string.
-        let old = Options {
-            memory: vec!["cell1".into()],
-            memory_keeps_object: false,
-            ..Options::default()
-        };
-        let ran = compiled(source, &old);
-        assert_eq!(ran.printed(), printed, "{source}");
-        assert_lacks(&ran.output.text, &[READ, DISPATCH, "@blockCount"]);
     }
 }
 
@@ -400,10 +391,7 @@ fn the_emulator_reads_strings_as_the_game_does() {
     let program = plain("let a = 1;");
     let output = compile("let a = 1;", &Options::default()).unwrap();
     for (lines, printed) in cases {
-        let options = emulator::Options {
-            keeps_object: false,
-            ..check::options(&program, &output)
-        };
+        let options = check::options(&program, &output);
         let outcome = Emulator::new(&lines.join("\n"), options)
             .unwrap()
             .run(1000, 1)

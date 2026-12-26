@@ -51,6 +51,12 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 ### Fixed
 
 - The carets under an error line up after characters that aren't one column wide, such as `日`, an emoji, or a tab inside what is underlined. Control characters in the source line are shown, not sent to the terminal.
+### Removed
+
+- **Breaking:** the choice of the game's version, with `--version v8` or `146`, and the content of v7. Mist targets v8, build 160 or later (STORAGE.md M5). `mist --version` now prints the version of `mist`.
+- **Breaking:** `--memory-numbers-only`, for the memory of builds before 160. Memory blocks keep any value (STORAGE.md §8.4).
+- **Breaking:** the build guard, a first line with `@blockCount` that made programs wait on builds before 160. Those builds aren't supported, and programs run an instruction or more less without it (CODEGEN.md G9).
+
 - The estimate of how often lines run (CODEGEN.md G11) guesses the unknown bound of a loop, not its laps. It took a loop whose body is repeated for five times the work, and often picked the slower program.
 - `mist-bench emulate` says which line of an MLOG file it can't run, and why; it crashed.
 - Showing many errors no longer takes time that grows with the square of the file's length.

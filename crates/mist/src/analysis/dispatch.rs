@@ -1,7 +1,7 @@
 //! Tests of one value that become one `read @counter` (CODEGEN.md G4).
 //!
 //! A `match`, or an `if` chain, tests one value against constants, one `jump` a
-//! test. On build 160, `read @counter "<lines>" x` goes straight to the arm:
+//! test. `read @counter "<lines>" x` goes straight to the arm:
 //! character `x` of the string is the arm's line.
 //!
 //! `read` truncates its index, so the arm it picks is the one the tests would

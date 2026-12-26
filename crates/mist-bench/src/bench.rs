@@ -10,7 +10,7 @@ use std::rc::Rc;
 use mist::codegen::Output;
 use mist::intern::Name;
 use mist::processors::Kind;
-use mist::{CompileError, Compiled, Options, compile_program, content, storage};
+use mist::{CompileError, Compiled, Options, compile_program, content};
 use mist_vm::emulator::run_linked;
 use mist_vm::{Emulator, Outcome, check, emulator};
 use rayon::prelude::*;
@@ -190,14 +190,10 @@ const RUNS: &str = "a compiled program runs";
 
 /// Runs `output` once with its helpers, each at its kind's speed.
 fn linked(output: &Output, kind: Kind) -> (Emulator, Outcome) {
-    let version = storage::Options::default().version;
-    let content = content::load(&version)
-        .expect("the default version")
-        .categories;
+    let content = content::load();
     let processor = |own: &Output, kind: Kind| {
         let options = emulator::Options {
             content: content.clone(),
-            keeps_object: true,
             restarts_at_zero: own.restarts_at_zero,
             ipt: kind.ipt(),
             ..emulator::Options::default()

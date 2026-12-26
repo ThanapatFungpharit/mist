@@ -15,7 +15,7 @@ use crate::testing::programs;
 
 /// Runs `main` once with other processors, by the names it knows them by.
 pub fn linked(main: &Output, others: &[(String, &Output, Kind)]) -> (Emulator, Outcome) {
-    let content = content::load("v8").unwrap().categories;
+    let content = content::load();
     let processor = |own: &Output, kind: Kind| {
         let options = emulator::Options {
             content: content.clone(),

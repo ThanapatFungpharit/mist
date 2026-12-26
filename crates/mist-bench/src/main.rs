@@ -13,6 +13,7 @@ use std::process::ExitCode;
 use clap::{Args, Parser, Subcommand};
 
 #[derive(Parser)]
+#[command(version, propagate_version = true)]
 #[command(about = "Measures the MLOG that Mist generates.")]
 struct Arguments {
     #[command(subcommand)]

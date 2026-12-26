@@ -1,24 +1,20 @@
-57 of 1000 instructions
+54 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
      54     198.6  (entry)
-      3            (declarations)
-jump 3 notEqual _decl 0
-jump 1 notEqual @blockCount 262
-set _decl 1
 set _v0 @unit
 set _v1 1
 set _v2 0
 ubind @poly
 set _v3 @unit
-jump 40 notEqual @unit null
+jump 37 notEqual @unit null
 op div _v0 @time 1000
 op mul _v0 _v0 20
 op add _v1 _v2 1
 set _v3 1
-jump 15 lessThan 1 _v1
+jump 12 lessThan 1 _v1
 end
 ubind @poly
-jump 28 equal @unit null
+jump 25 equal @unit null
 op mod _v5 _v3 _v2
 op mul _v5 _v5 360
 op div _v5 _v5 _v2
@@ -31,31 +27,31 @@ op mul _v5 6 _v5
 op add _v5 @thisy _v5
 ucontrol move _v6 _v5
 op add _v3 _v3 1
-jump 15 lessThan _v3 _v1
+jump 12 lessThan _v3 _v1
 end
 ubind @poly
 set _v3 @unit
-jump 40 notEqual @unit null
+jump 37 notEqual @unit null
 op div _v0 @time 1000
 op mul _v0 _v0 20
 op add _v1 _v2 1
 set _v3 1
-jump 15 lessThan 1 _v1
+jump 12 lessThan 1 _v1
 end
-jump 48 lessThanEq _v2 0
-jump 48 notEqual @unit _v0
+jump 45 lessThanEq _v2 0
+jump 45 notEqual @unit _v0
 op div _v0 @time 1000
 op mul _v0 _v0 20
 op add _v1 _v2 1
 set _v3 1
-jump 15 lessThan 1 _v1
+jump 12 lessThan 1 _v1
 end
 select _v0 notEqual _v2 0 _v0 _v3
 op add _v2 _v2 1
-jump 9 notEqual _v1 1
-jump 31 lessThan _v2 16
+jump 6 notEqual _v1 1
+jump 28 lessThan _v2 16
 op div _v0 @time 1000
 op mul _v0 _v0 20
 op add _v1 _v2 1
 set _v3 1
-jump 15 lessThan 1 _v1
+jump 12 lessThan 1 _v1

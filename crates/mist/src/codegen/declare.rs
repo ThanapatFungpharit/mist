@@ -120,36 +120,25 @@ pub fn constant_inits(facts: &Facts<'_>) -> Vec<(usize, Operand, Name)> {
 }
 
 impl Emitter<'_> {
-    /// Emits the block that only the first run executes: later runs would draw
-    /// the previous run's values (MINDUSTRY.md §6).
+    /// Emits the block that only the first run executes (G9). Declarations are
+    /// there as later runs would draw the previous run's values (MINDUSTRY.md §6).
     pub fn first_run(
         &mut self,
         facts: &Facts<'_>,
-        is_guarded: bool,
         declarations: Vec<Item>,
         inits: &[(usize, Operand, Name)],
     ) {
         let past = self.weights.label();
         let guard = Line::jump_if(past, Cmp::NotEqual, DECLARED.into(), "0".into());
         self.emit(guard.with_role(Role::Guard));
-        if is_guarded {
-            // Memory that keeps objects, or null: on another build, wait here
-            // instead of running wrong (G9).
-            let wait = self.weights.label();
-            self.place_label(wait);
-            let blocks = facts.storage.content.get(&Name::new("block"));
-            let blocks = blocks.map_or(0, Vec::len).to_string();
-            let count = "@blockCount".into();
-            self.emit(Line::jump_if(wait, Cmp::NotEqual, count, Name::new(blocks)));
-            for (codes, held) in &facts.texts {
-                let text = Name::new(coded(codes.iter().copied()));
-                self.emit(Line::set(*held, text));
-            }
-            for layout in &facts.storage.spans {
-                for (k, block) in (layout.table_base..).zip(&layout.blocks) {
-                    let (block, table) = (self.block(*block), self.block(layout.table));
-                    self.write(block, table, Name::new(k.to_string()));
-                }
+        for (codes, held) in &facts.texts {
+            let text = Name::new(coded(codes.iter().copied()));
+            self.emit(Line::set(*held, text));
+        }
+        for layout in &facts.storage.spans {
+            for (k, block) in (layout.table_base..).zip(&layout.blocks) {
+                let (block, table) = (self.block(*block), self.block(layout.table));
+                self.write(block, table, Name::new(k.to_string()));
             }
         }
         self.out.extend(declarations);

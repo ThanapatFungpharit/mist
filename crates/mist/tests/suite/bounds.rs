@@ -497,18 +497,18 @@ fn select_chooses_a_value() {
         let source = looping(body);
         let output = compile(&source, &Options::default()).unwrap();
         assert!(output.text.contains("select "), "{}", output.text);
-        // Only build 160 has it, so the program is guarded (G9).
-        assert!(output.text.lines().nth(1).unwrap().contains("@blockCount"));
         let expected = (0..passes).fold(0, step).to_string();
         assert_eq!(printed(&source, f64::from(passes / 9)), expected);
     }
 }
 
 #[test]
-fn select_is_left_out_where_it_gains_nothing() {
-    // One `select` saves at most a step; the guard costs one.
+fn select_replaces_only_arms_that_set_variables() {
     let straight = text_of("let x = @time; let y = if x > 3 then { 1 } else { x }; print(y);");
-    assert!(!straight.contains("@blockCount") && !straight.contains("select"));
+    assert_eq!(
+        straight,
+        "set _v0 @time\nselect _v0 lessThanEq _v0 3 _v0 1\nprint _v0\n"
+    );
     // Arms that do more than set variables keep their jump.
     let arms = text_of(&looping("if i > 4 then { print(i); s = i; }"));
     assert!(!arms.contains("select"));

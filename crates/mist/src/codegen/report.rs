@@ -45,8 +45,8 @@ pub struct Output {
     /// The program of each helper processor that runs functions for this one,
     /// with the processor it runs on (CALLS.md C8).
     pub helpers: Vec<(Helper, Output)>,
-    /// Whether a `select`, which needs the build guard, could replace some jump
-    /// (G17).
+    /// Whether a `select` could replace some jump (G17): always `false` for a
+    /// program generated with them.
     pub is_selectable: bool,
     /// The kind of processor this program is for, with `#[parallel(…)]`.
     pub processor: Option<Kind>,

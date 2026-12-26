@@ -63,6 +63,19 @@ fn errors_say_where_the_docs_give_their_rule() {
 }
 
 #[test]
+fn the_version_is_that_of_mist() {
+    let version = env!("CARGO_PKG_VERSION");
+    for (arguments, name) in [
+        (&["--version"][..], "mist"),
+        (&["-V"], "mist"),
+        (&["lsp", "--version"], "mist-lsp"),
+    ] {
+        let shown = run(Path::new("."), arguments);
+        assert_eq!(shown, (true, format!("{name} {version}\n"), String::new()));
+    }
+}
+
+#[test]
 fn a_rule_is_explained() {
     let nowhere = Path::new(".");
     let (ok, text, errors) = run(nowhere, &["explain", "s17"]);

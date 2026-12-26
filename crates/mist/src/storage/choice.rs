@@ -7,7 +7,7 @@ use super::cost::{Cost, cost, packed_overhead, words_of};
 use super::groups::{Group, Groups, Index, collect};
 use super::{Options, StorageError, Strategy, block_capacity};
 use crate::analysis::calls::CallGraph;
-use crate::content::ContentTable;
+use crate::content::Content;
 use crate::intern::Name;
 use crate::ir::*;
 use crate::numbers::is_integer;
@@ -76,13 +76,12 @@ pub(super) struct Words {
 /// The groups of a program and what is chosen for each.
 pub(super) struct Selection<'a> {
     pub options: &'a Options,
-    pub table: &'a ContentTable,
+    pub table: &'a Content,
     /// The program's groups, then those of the words of packed ones.
     pub groups: Vec<Group>,
     pub chosen: Vec<Choice>,
     /// The words of each packed group, by its number.
     pub words: IndexMap<usize, Words>,
-    group_of: FxHashMap<ArrayId, usize>,
     /// The arrays a recursive function saves.
     saved: FxHashSet<ArrayId>,
 }
@@ -132,10 +131,10 @@ impl<'a> Selection<'a> {
     pub fn new(
         program: &Program,
         options: &'a Options,
-        table: &'a ContentTable,
+        table: &'a Content,
         shared: &mut Groups,
     ) -> Selection<'a> {
-        let (groups, group_of) = collect(program, shared);
+        let groups = collect(program, shared);
         let recursive = CallGraph::new(program).recursive;
         let mut saved = FxHashSet::default();
         for f in program.functions.values() {
@@ -149,7 +148,6 @@ impl<'a> Selection<'a> {
             groups,
             chosen: Vec::new(),
             words: IndexMap::new(),
-            group_of,
             saved,
         }
     }
@@ -228,7 +226,7 @@ impl<'a> Selection<'a> {
 
     /// The most names a content category has.
     pub fn largest_category(&self) -> u64 {
-        let sizes = self.table.categories.values().map(Vec::len);
+        let sizes = self.table.values().map(Vec::len);
         sizes.max().unwrap_or(0) as u64
     }
 
@@ -298,28 +296,14 @@ impl<'a> Selection<'a> {
         }
         let largest_block = self.largest_block();
         let no_block = "no memory block is given (--memory)";
-        if !(matches!(g.element, Scalar::Number | Scalar::Bool | Scalar::Enum(_))
-            || options.memory_keeps_object)
-        {
-            let reason = format!("memory blocks hold numbers, not {}", g.element);
-            rule_out(Strategy::Memory, reason);
-        } else if options.memory.is_empty() {
+        if options.memory.is_empty() {
             rule_out(Strategy::Memory, no_block.into());
         } else if size > largest_block {
             let reason = format!("{size} elements don't fit a memory block");
             rule_out(Strategy::Memory, reason);
-        } else if g.element == Scalar::Number
-            && !options.memory_keeps_object
-            && !self.is_never_null(g)
-        {
-            let reason = "it may hold null, which memory might not keep (STORAGE.md §8.4)";
-            rule_out(Strategy::Memory, reason.into());
         }
         let span = self.span_capacity();
-        if !options.memory_keeps_object {
-            let reason = "spanning memory blocks needs memory that keeps objects (build 160)";
-            rule_out(Strategy::Spanned, reason.into());
-        } else if options.memory.is_empty() {
+        if options.memory.is_empty() {
             rule_out(Strategy::Spanned, no_block.into());
         } else if size <= largest_block {
             rule_out(Strategy::Spanned, "it fits one memory block".into());
@@ -332,17 +316,12 @@ impl<'a> Selection<'a> {
         }
         let capacity = self.largest_category();
         if size > capacity {
-            let reason = format!(
-                "{size} elements need more keys than a content category has ({capacity} in \
-                 game version {})",
-                self.table.version
-            );
+            let reason =
+                format!("{size} elements need more keys than a content category has ({capacity})");
             rule_out(Strategy::Keyed, reason);
         }
         for s in [Strategy::Table, Strategy::Hybrid] {
-            if !options.memory_keeps_object {
-                rule_out(s, "a table's select needs build 160".into());
-            } else if size > TABLE_MAX {
+            if size > TABLE_MAX {
                 let reason = format!("{size} elements would make a table past {TABLE_MAX} lines");
                 rule_out(s, reason);
             } else if !options.tables.is_some_and(|t| t.allows(s)) {
@@ -366,9 +345,6 @@ impl<'a> Selection<'a> {
     /// puts each read after the stores.
     fn text(&self, g: &Group) -> Result<Text, String> {
         let size = g.size();
-        if !self.options.memory_keeps_object {
-            return Err("read on a string needs build 160".into());
-        }
         if g.is_copied() {
             return Err("it is copied whole".into());
         }
@@ -412,7 +388,7 @@ impl<'a> Selection<'a> {
         match (x, element) {
             (Operand::Symbol(name, ty), _) => {
                 let (category, _) = CONTENT.iter().find(|(_, t)| *t == element && *t == ty)?;
-                let names = self.table.categories.get(&Name::new(*category))?;
+                let names = self.table.get(&Name::new(*category))?;
                 names.iter().position(|n| *n == name).map(|k| k as f64)
             }
             // Read as it is: an enum has no offset.
@@ -426,11 +402,10 @@ impl<'a> Selection<'a> {
     }
 
     /// Whether `g`, which nothing else holds, takes a hybrid table by default
-    /// (§5.7): only without `--tables` (which decides by itself), for build 160,
-    /// and only a non-`bool` array of `FALLBACK_MIN` to `TABLE_MAX` elements.
+    /// (§5.7): only without `--tables` (which decides by itself), and only a
+    /// non-`bool` array of `FALLBACK_MIN` to `TABLE_MAX` elements.
     fn falls_back(&self, g: &Group) -> bool {
         self.options.tables.is_none()
-            && self.options.memory_keeps_object
             && g.element != Scalar::Bool
             && (FALLBACK_MIN..=TABLE_MAX).contains(&g.size())
     }
@@ -445,33 +420,6 @@ impl<'a> Selection<'a> {
         }
         let is_saved = g.arrays.iter().any(|a| self.saved.contains(a));
         is_saved.then(|| "a recursive function saves it".into())
-    }
-
-    /// Whether memory holding numbers only would take `g` too.
-    pub fn is_plain(&self, g: &Group) -> bool {
-        match g.element {
-            Scalar::Bool | Scalar::Enum(_) => true,
-            Scalar::Number => self.is_never_null(g),
-            _ => false,
-        }
-    }
-
-    /// Whether no element of `g` can hold `null`, wherever it is copied from.
-    fn is_never_null(&self, g: &Group) -> bool {
-        let mut seen = FxHashSet::default();
-        let mut work = vec![g];
-        while let Some(g) = work.pop() {
-            if !g.stores_no_null {
-                return false;
-            }
-            for a in &g.copied_from {
-                let k = self.group_of[a];
-                if seen.insert(k) {
-                    work.push(&self.groups[k]);
-                }
-            }
-        }
-        true
     }
 
     /// The memory blocks given, with what each holds: their names were checked.
