@@ -373,19 +373,20 @@ impl<'a> Interpreter<'a> {
     }
 
     /// Puts what was passed where it goes. A parameter is its argument's
-    /// storage; a result (`copied`) is a new array.
+    /// storage; a result (`copied`) is copied into the array there.
     fn receive(&mut self, dests: &[Dest], passed: Vec<Passed>, copied: bool) {
         assert_eq!(dests.len(), passed.len(), "as many values as places");
         for (d, x) in dests.iter().zip(passed) {
             match (d, x) {
                 (Dest::Value(v), Passed::Value(x, is_undefined)) => self.put(*v, x, is_undefined),
                 (Dest::Array(a), Passed::Array(Some(elements))) => {
-                    let elements = if copied {
-                        Rc::new(RefCell::new(elements.borrow().clone()))
+                    if copied {
+                        // Elements selected before the call stay those of the array (I6).
+                        let values = elements.borrow().clone();
+                        *self.frame().elements(*a).borrow_mut() = values;
                     } else {
-                        elements
-                    };
-                    self.frame().arrays.insert(*a, elements);
+                        self.frame().arrays.insert(*a, elements);
+                    }
                 }
                 (Dest::Array(_), Passed::Array(None)) => {}
                 _ => panic!("a value passed where an array goes"),
