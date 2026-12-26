@@ -122,7 +122,14 @@ module.exports = grammar({
       '=', field('block', $.identifier),
       field('body', $.field_list),
     ),
-    import_declaration: $ => seq('import', field('module', $.identifier), ';'),
+    import_declaration: $ => seq(
+      'import',
+      repeat(seq('..', '/')),
+      repeat(seq(field('folder', $.identifier), '/')),
+      field('module', $.identifier),
+      optional(seq('as', field('name', $.identifier))),
+      ';',
+    ),
 
     // Types (§4.3).
 

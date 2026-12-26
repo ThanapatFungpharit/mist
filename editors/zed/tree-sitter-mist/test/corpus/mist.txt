@@ -208,6 +208,7 @@ Modules, constants and generics
 ================================================================================
 
 import shapes;
+import ../../common/lib/shapes as other;
 export const SIZE: number = 2 * 4;
 struct Stack<T, const N> { items: Array<T, N>, at: shapes::Point }
 impl Stack<T, N> { func new() -> Stack<T, N> { x } func len(&self, by: number = 1) -> number { self.len } }
@@ -218,6 +219,11 @@ largest::<number>(shapes::Kind::Dot, shapes::Point { x, y: 1 });
 
 (source_file
   (import_declaration
+    (identifier))
+  (import_declaration
+    (identifier)
+    (identifier)
+    (identifier)
     (identifier))
   (const_declaration
     (identifier)
