@@ -6,8 +6,8 @@ Declaring functions, tuples, closures and recursion. Before: [Control flow](cont
 
 ```mist
 func clamp(x: number, low: number, high: number) -> number {
-    if x < low then { return low; }
-    if x > high then { return high; }
+    if x < low { return low; }
+    if x > high { return high; }
     x
 }
 
@@ -90,8 +90,8 @@ A parameter can be a function. Its type is written `func(number) -> bool`. Give 
 ```mist
 func count_if<const N>(items: &Array<number, N>, test: func(number) -> bool) -> number {
     let mut found = 0;
-    for x in items do {
-        if test(x) then { found += 1; }
+    for x in items {
+        if test(x) { found += 1; }
     }
     found
 }
@@ -113,7 +113,7 @@ Unlike a function, a closure uses the variables around it, and can change those 
 
 ```mist
 func each<const N>(items: &Array<number, N>, do_it: func(number)) {
-    for x in items do { do_it(x); }
+    for x in items { do_it(x); }
 }
 
 let mut total = 0;
@@ -135,7 +135,7 @@ A function can call itself:
 
 ```mist
 func fibonacci(n: number) -> number {
-    if n < 2 then { n } else { fibonacci(n - 1) + fibonacci(n - 2) }
+    if n < 2 { n } else { fibonacci(n - 1) + fibonacci(n - 2) }
 }
 print(fibonacci(10));
 ```

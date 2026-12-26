@@ -4,6 +4,7 @@
 //! out in reverse postorder (G4).
 
 mod blocks;
+mod bound;
 mod calls;
 mod elements;
 mod instructions;
@@ -112,9 +113,9 @@ pub struct Emitter<'a> {
     next: Option<BlockId>,
     temporaries: usize,
     /// The variable that names the unit `@unit` holds (MINDUSTRY.md W5), and the
-    /// same at the end of each block done.
+    /// same at the start of each block.
     bound: Option<Name>,
-    bound_at_end: Vec<Option<Name>>,
+    bound_at_start: Vec<Option<Name>>,
     /// Reads of a constant string already emitted, as their own bounds check, by
     /// block and place.
     fused: FxHashSet<(BlockId, usize)>,
@@ -171,7 +172,7 @@ impl<'a> Emitter<'a> {
             next: None,
             temporaries: 0,
             bound: None,
-            bound_at_end: Vec::new(),
+            bound_at_start: Vec::new(),
             fused: FxHashSet::default(),
             is_return_reserved: false,
             weights,
@@ -374,7 +375,7 @@ impl<'a> Emitter<'a> {
             self.place_label(self.function_labels[number]);
         }
         let blocks = self.function.f.block_count();
-        self.bound_at_end = vec![None; blocks];
+        self.bound_at_start = self.bound_at_starts();
         self.block_labels = vec![Label::GONE; blocks];
         self.fused.clear();
         let order = self.function.order(self.layout.nested);

@@ -1,8 +1,8 @@
 === bank-checksum | fill a memory bank, then fold it
 link bank = bank1;
-for i in 0..512 do { bank.write(i, (i * i + @links) % 251); }
+for i in 0..512 { bank.write(i, (i * i + @links) % 251); }
 let mut h = 0;
-for i in 0..512 do { h = (h * 31 + bank.read(i)) % 65521; }
+for i in 0..512 { h = (h * 31 + bank.read(i)) % 65521; }
 print(h);
 ---
 linked bank1;
@@ -14,10 +14,10 @@ begin
 end;
 === bank-reverse | reverse a memory bank in place
 link bank = bank1;
-for i in 0..300 do { bank.write(i, i * @links); }
+for i in 0..300 { bank.write(i, i * @links); }
 let mut lo = 0;
 let mut hi = 299;
-while lo < hi do {
+while lo < hi {
     let t = bank.read(lo);
     bank.write(lo, bank.read(hi));
     bank.write(hi, t);
@@ -25,7 +25,7 @@ while lo < hi do {
     hi -= 1;
 }
 let mut s = 0;
-for i in 0..300 do { s += bank.read(i) * (i % 10); }
+for i in 0..300 { s += bank.read(i) * (i % 10); }
 print(s);
 ---
 linked bank1;
@@ -46,16 +46,16 @@ begin
 end;
 === bank-histogram | 800 samples counted into a memory cell
 link cell = cell1;
-for i in 0..64 do { cell.write(i, 0); }
+for i in 0..64 { cell.write(i, 0); }
 let mut x = @links;
-for i in 0..800 do {
+for i in 0..800 {
     x = (x * 1103 + 12345) % 65536;
     let k = x % 64;
     cell.write(k, cell.read(k) + 1);
 }
 let mut top = 0;
 let mut at = 0;
-for i in 0..64 do { let v = cell.read(i); if v > top then { top = v; at = i; } }
+for i in 0..64 { let v = cell.read(i); if v > top { top = v; at = i; } }
 print(at); print(" "); print(top);
 ---
 linked cell1;
@@ -75,15 +75,15 @@ end;
 === bank-sort | insertion sort of 50 numbers in a memory bank
 link bank = bank1;
 let mut x = @links;
-for i in 0..50 do { x = (x * 1103 + 12345) % 65536; bank.write(i, x); }
-for i in 1..50 do {
+for i in 0..50 { x = (x * 1103 + 12345) % 65536; bank.write(i, x); }
+for i in 1..50 {
     let key = bank.read(i);
     let mut j = i - 1;
-    while j >= 0 and bank.read(j) > key do { bank.write(j + 1, bank.read(j)); j -= 1; }
+    while j >= 0 and bank.read(j) > key { bank.write(j + 1, bank.read(j)); j -= 1; }
     bank.write(j + 1, key);
 }
 let mut chk = 0;
-for i in 0..50 do { chk += bank.read(i) * (i + 1); }
+for i in 0..50 { chk += bank.read(i) * (i + 1); }
 print(chk);
 ---
 linked bank1;
@@ -102,16 +102,16 @@ begin
 end;
 === bank-transpose | transpose a 16 by 16 matrix in a memory bank
 link bank = bank1;
-for i in 0..256 do { bank.write(i, i * 3 % @links); }
-for r in 0..16 do {
-    for c in r + 1..16 do {
+for i in 0..256 { bank.write(i, i * 3 % @links); }
+for r in 0..16 {
+    for c in r + 1..16 {
         let t = bank.read(r * 16 + c);
         bank.write(r * 16 + c, bank.read(c * 16 + r));
         bank.write(c * 16 + r, t);
     }
 }
 let mut s = 0;
-for i in 0..256 do { s += bank.read(i) * (i % 13); }
+for i in 0..256 { s += bank.read(i) * (i % 13); }
 print(s);
 ---
 linked bank1;
@@ -132,7 +132,7 @@ end;
 link bank = bank1;
 let mut head = 0;
 let mut x = @links;
-for i in 0..200 do {
+for i in 0..200 {
     x = (x * 1103 + 12345) % 65536;
     bank.write(head * 3, i);
     bank.write(head * 3 + 1, x % 4);
@@ -141,9 +141,9 @@ for i in 0..200 do {
 }
 let mut errors = 0;
 let mut sum = 0;
-for k in 0..100 do {
+for k in 0..100 {
     let at = (head + 99 - k) % 100 * 3;
-    if bank.read(at + 1) == 3 then { errors += 1; sum += bank.read(at + 2) * bank.read(at); }
+    if bank.read(at + 1) == 3 { errors += 1; sum += bank.read(at + 2) * bank.read(at); }
 }
 print(errors); print(" "); print(sum);
 ---

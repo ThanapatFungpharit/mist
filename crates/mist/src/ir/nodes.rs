@@ -1203,7 +1203,7 @@ pub struct Program {
     /// For each inlined function, its call sites inlined and its size then
     /// (CALLS.md C2), for the size report (CODEGEN.md G6).
     pub inlined: IndexMap<Name, (usize, usize)>,
-    /// The processors `#[parallel(…)]` gives the program (CALLS.md C8).
+    /// The processors that the program declares (CALLS.md C8).
     pub allocation: Option<Allocation>,
     /// A helper processor's program (CALLS.md C7): before it stops, it writes
     /// -1 to `mistcall`, so the processor that called it stops too.

@@ -35,7 +35,7 @@ let items = [@copper, @lead, @titanium, @thorium];
 let capacity = vault.sensor(@itemCapacity);
 
 draw_clear(20, 20, 30);
-for i, item in items do {
+for i, item in items {
     let height = 60 * vault.sensor(item) / capacity;
     draw_color(90, 160, 250, 255);
     draw_rect(6 + i * 18, 14, 14, height);
@@ -63,9 +63,9 @@ link screen = display1;
 
 draw_clear(0, 0, 0);
 draw_color(255, 200, 80, 255);
-for x in 0..80 do {
-    for y in 0..80 step 8 do {
-        if noise(x / 20, y / 20) > 0 then { draw_rect(x, y, 1, 8); }
+for x in 0..80 {
+    for y in 0..80 step 8 {
+        if noise(x / 20, y / 20) > 0 { draw_rect(x, y, 1, 8); }
     }
     screen.draw_flush();
 }

@@ -12,7 +12,7 @@ use mist_vm::{Ending, Outcome, interpret, interpreter};
 use crate::{assert_has, assert_lacks, behavior, count, lowered, optimized, print_of, run};
 use mist_vm::check::variables;
 
-const FIB: &str = "func fib(n: number) -> number { if n < 2 then { n } else \
+const FIB: &str = "func fib(n: number) -> number { if n < 2 { n } else \
      { fib(n - 1) + fib(n - 2) } } print(fib(10));";
 
 fn prepared(source: &str) -> Program {
@@ -110,7 +110,7 @@ fn missing_saves_are_caught() {
 #[test]
 fn the_call_graph_finds_cycles() {
     let program = lowered(
-        "func a(n: number) -> number { if n > 0 then { b(n - 1) } else { 0 } } \
+        "func a(n: number) -> number { if n > 0 { b(n - 1) } else { 0 } } \
          func b(n: number) -> number { a(n) + c() } func c() -> number { 1 } \
          func d(n: number) -> number { d(n) } print(a(3) + d(1));",
     );
@@ -151,7 +151,7 @@ fn what_is_inlined() {
 fn local_arrays_are_not_inlined_into_recursion() {
     let program = planned(
         "func get(i: number) -> number { let a = [10, 20, 30]; a[i] } \
-         func rec(n: number) -> number { if n <= 0 then { 0 } else \
+         func rec(n: number) -> number { if n <= 0 { 0 } else \
          { get(n % 3) + rec(n - 1) } } print(rec(5));",
         None,
     );
@@ -177,7 +177,7 @@ fn inlined_arrays_are_the_callers() {
 fn a_tail_self_call_becomes_a_loop() {
     let program = prepared(
         "func gcd(a: number, b: number) -> number \
-         { if b == 0 then { a } else { gcd(b, a % b) } } print(gcd(48, 18));",
+         { if b == 0 { a } else { gcd(b, a % b) } } print(gcd(48, 18));",
     );
     assert!(CallGraph::new(&program).recursive.is_empty());
     assert_lacks(&printer::program(&program), &["call"]);
@@ -187,7 +187,7 @@ fn a_tail_self_call_becomes_a_loop() {
 #[test]
 fn a_tail_call_with_a_mut_reference() {
     let program = prepared(
-        "func count(n: number, acc: &mut number) { if n > 0 then { *acc += n; \
+        "func count(n: number, acc: &mut number) { if n > 0 { *acc += n; \
          count(n - 1, acc); } } let mut t = 0; count(4, &mut t); print(t);",
     );
     assert!(CallGraph::new(&program).recursive.is_empty());
@@ -198,7 +198,7 @@ fn a_tail_call_with_a_mut_reference() {
 fn swapped_array_arguments_stay_a_call() {
     let program = prepared(
         "func f(a: &Array<number, 2>, b: &Array<number, 2>, n: number) -> number \
-         { if n > 0 then { f(b, a, n - 1) } else { a[0] } } \
+         { if n > 0 { f(b, a, n - 1) } else { a[0] } } \
          let x = [1, 2]; let y = [3, 4]; print(f(&x, &y, 3));",
     );
     assert!(CallGraph::new(&program).recursive.contains(&Name::new("f")));
@@ -222,7 +222,7 @@ fn only_live_values_are_saved() {
 #[test]
 fn mutual_recursion_saves_across_functions() {
     let program = planned(
-        "func a(n: number) -> number { if n > 0 then { 1 + b(n - 1) } else { 0 } } \
+        "func a(n: number) -> number { if n > 0 { 1 + b(n - 1) } else { 0 } } \
          func b(n: number) -> number { 2 + a(n) } print(a(4));",
         Some("bank1"),
     );
@@ -233,7 +233,7 @@ fn mutual_recursion_saves_across_functions() {
 #[test]
 fn local_arrays_of_recursive_functions_are_saved() {
     let source = "func walk(n: number) -> number { let mut a = [n, n * 2, n * 3]; \
-         if n <= 0 then { 0 } else { let r = walk(n - 1); a[n % 3] += r; \
+         if n <= 0 { 0 } else { let r = walk(n - 1); a[n % 3] += r; \
          a[0] + a[1] + a[2] } } print(walk(4));";
     let options = Options {
         memory: vec![Name::new("cell1")],
@@ -271,7 +271,7 @@ fn parameters_passed_on_unchanged_are_not_saved() {
     // `m` is live after the call, but every call passes it on as it came (C9).
     let program = planned(
         "func walk(n: number, m: number, limit: number) -> number { if n >= limit \
-         then { 0 } else { (walk(n + 1, m, limit) * 3 + n) % m } } \
+         { 0 } else { (walk(n + 1, m, limit) * 3 + n) % m } } \
          print(walk(0, 1000, 8));",
         Some("bank1"),
     );
@@ -286,7 +286,7 @@ fn parameters_passed_on_unchanged_are_not_saved() {
 fn unchanged_parameters_follow_their_position_through_a_cycle() {
     // `m` is f's second parameter and g's first; `k` changes on the way.
     let program = planned(
-        "func f(k: number, m: number) -> number { if k <= 0 then { 1 } else \
+        "func f(k: number, m: number) -> number { if k <= 0 { 1 } else \
          { (g(m, k) * 2 + k) % m } } \
          func g(m: number, k: number) -> number { (f(k - 1, m) + m) % 97 } \
          print(f(6, 1000));",
@@ -304,7 +304,7 @@ fn unchanged_parameters_follow_their_position_through_a_cycle() {
 #[test]
 fn swapped_parameters_are_still_saved() {
     let program = planned(
-        "func h(a: number, b: number, n: number) -> number { if n <= 0 then \
+        "func h(a: number, b: number, n: number) -> number { if n <= 0 \
          { a * 10 + b } else { h(b, a, n - 1) * 100 + a * 10 + b } } print(h(1, 2, 3));",
         Some("bank1"),
     );
@@ -321,8 +321,8 @@ fn calls_that_dont_recurse_save_nothing() {
     assert!(program.stack.is_none());
 
     let program = planned(
-        "func even(n: number) -> bool { if n == 0 then { true } else { odd(n - 1) } } \
-         func odd(n: number) -> bool { if n == 0 then { false } else { even(n - 1) } } \
+        "func even(n: number) -> bool { if n == 0 { true } else { odd(n - 1) } } \
+         func odd(n: number) -> bool { if n == 0 { false } else { even(n - 1) } } \
          print(even(10)); print(even(7));",
         None,
     );
@@ -346,7 +346,7 @@ fn bounded_recursion_needs_no_overflow_check() {
     ];
     for (depth, stack, checked) in cases {
         let source = format!(
-            "func depth(n: number) -> number {{ if n <= 0 then {{ 0 }} else \
+            "func depth(n: number) -> number {{ if n <= 0 {{ 0 }} else \
              {{ 1 + depth(n - 1) }} }} print(depth({depth}));"
         );
         let program = planned(&source, stack);
@@ -376,7 +376,7 @@ fn a_proved_keyed_stack_declares_only_what_it_needs() {
 #[test]
 fn no_bound_when_the_argument_can_grow() {
     let program = planned(
-        "func up(n: number) -> number { if n >= 5 then { 0 } else \
+        "func up(n: number) -> number { if n >= 5 { 0 } else \
          { 1 + up(n + 1) } } print(up(3));",
         Some("bank1"),
     );
@@ -385,7 +385,7 @@ fn no_bound_when_the_argument_can_grow() {
 
 #[test]
 fn deep_recursion_overflows_and_stops() {
-    let source = "func depth(n: number) -> number { if n <= 0 then { 0 } else \
+    let source = "func depth(n: number) -> number { if n <= 0 { 0 } else \
          { 1 + depth(n - 1) } } print(depth(3)); print(depth(300));";
     assert_eq!(run(&lowered(source)).printed, ["3", "300"]);
     let after = run_static(&planned(source, None));
@@ -417,7 +417,7 @@ fn what_has_no_stack() {
     assert_has(&error.0, &["also used for arrays"]);
 
     // A recursive call can't take an array of its caller's own.
-    let source = "func f(a: &mut Array<number, 2>, n: number) { if n > 0 then { \
+    let source = "func f(a: &mut Array<number, 2>, n: number) { if n > 0 { \
          let mut b = [n, n]; f(&mut b, n - 1); a[0] = b[0] + b[1]; } } \
          let mut x = [0, 0]; f(&mut x, 3); print(x[0]);";
     assert!(try_planned(source, &Options::default(), None).is_err());

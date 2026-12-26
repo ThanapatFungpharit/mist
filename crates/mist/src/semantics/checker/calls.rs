@@ -5,6 +5,7 @@ use std::sync::Arc;
 use super::closures::shown;
 use super::generics::Arguments;
 use super::places::Place;
+use super::statements::value_of;
 use super::units::UnitCall;
 use super::{Checker, a};
 use crate::semantics::analysis::{BindingKind, COPY, FunctionSig, NUMBER, Resolved, TypeArgument};
@@ -15,7 +16,7 @@ use crate::semantics::catalog::{
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{Expr, ExprKind, SELF, UnaryOp, member_path};
-use crate::syntax::tokens::Str;
+use crate::syntax::tokens::{Str, TokenKind};
 
 /// `x`, `x or y`, `x, y or z`.
 fn either(names: &[String]) -> String {
@@ -550,7 +551,7 @@ impl<'a> Checker<'a> {
     /// Report the use of what only a world processor can do (MINDUSTRY.md W10).
     pub(super) fn only_world(&mut self, name: &str, span: Span) {
         let message =
-            format!("only a world processor has '{name}': put '#[world]' at the top of the file");
+            format!("only a world processor has '{name}': write 'processors {{ main: world }}'");
         self.error("W10", message, span);
     }
 
@@ -859,7 +860,14 @@ impl<'a> Checker<'a> {
                     return;
                 }
             }
-            _ => format!("expected {}, found a reference {actual}", a(expected)),
+            _ => {
+                let tokens = &self.program.tokens;
+                let name = tokens
+                    .iter()
+                    .find(|t| t.span == span && t.kind == TokenKind::Ident);
+                let hint = name.map_or_else(String::new, |t| value_of(&t.text, inner));
+                format!("expected {}, found a reference {actual}{hint}", a(expected))
+            }
         };
         self.error("S11", message, span);
     }

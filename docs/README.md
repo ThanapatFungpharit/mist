@@ -20,7 +20,7 @@ New to Mist? Read [Getting started](guide/getting-started.md), then the tutorial
 9. [Blocks and sensors](guide/blocks-and-sensors.md): links, reading and control, turrets, memory
 10. [Units](guide/units.md): `ubind`, commands, finding things
 11. [Displays and text](guide/displays-and-text.md): message blocks, drawing, colors
-12. [Several processors](guide/several-processors.md): `expose`, `remote`, `#[parallel]`
+12. [Several processors](guide/several-processors.md): `expose`, `remote`, `processors`
 13. [World processors](guide/world-processors.md): scripting maps
 
 ### Help

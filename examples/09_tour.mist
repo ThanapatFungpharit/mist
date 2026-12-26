@@ -34,16 +34,16 @@ const BARS = 4;
 
 // An `inline` function whose body is an `if`/`else if` expression.
 inline func clamp01(x: number) -> number {
-    if x < 0 then { 0 } else if x > 1 then { 1 } else { x }
+    if x < 0 { 0 } else if x > 1 { 1 } else { x }
 }
 
 // The functions of a type (D24): `Health::of(0.5)` makes one, and `h.label()`
 // is called on one.
 impl Health {
     func of(fraction: number) -> Health {
-        if fraction < CRITICAL_AT then {
+        if fraction < CRITICAL_AT {
             Health::Critical
-        } else if fraction < WARN_AT then {
+        } else if fraction < WARN_AT {
             Health::Worn
         } else {
             Health::Good
@@ -80,9 +80,9 @@ func swap(a: &mut number, b: &mut number) {
 
 // A whole array passed by `&mut`, indexed through the reference (S7).
 func sort(scores: &mut Array<number, BARS>) {
-    for i in 1..scores.len do {
+    for i in 1..scores.len {
         let mut j = i;
-        while j > 0 and scores[j - 1] > scores[j] do {
+        while j > 0 and scores[j - 1] > scores[j] {
             let t = scores[j];
             scores[j] = scores[j - 1];
             scores[j - 1] = t;
@@ -110,12 +110,12 @@ func extremes(scores: &Array<number, BARS>, least: number = 0) -> (number, numbe
 
 // Type parameters (D27), and a function that is given another one (S32).
 func each<T, const N>(items: &Vec<T, N>, f: func(T)) {
-    for x in items do { f(x); }
+    for x in items { f(x); }
 }
 
 // Recursion: a function that calls itself (CALLS.md, DOCS §7.3).
 func digits(n: number) -> number {
-    if n < 10 then { 1 } else { 1 + digits(div_floor(n, 10)) }
+    if n < 10 { 1 } else { 1 + digits(div_floor(n, 10)) }
 }
 
 // A function that controls the unit it is given (W5). A field through a
@@ -138,28 +138,28 @@ let mut weakest = Reading {
 };
 let mut seen = 0;
 let mut low: Vec<number, 8> = Vec::new();   // up to 8 scores (S31)
-for i in 0..@links do {
+for i in 0..@links {
     let b = get_link(i);
-    if b.sensor(@dead) then { continue; }
+    if b.sensor(@dead) { continue; }
     let max = b.sensor(@maxHealth);
     let fraction: number;
-    if max > 0 then {
+    if max > 0 {
         fraction = clamp01(b.sensor(@health) / max);
     } else {
         fraction = 1;
     }
     let score = floor(fraction * 100);
-    if seen < BARS then { scores[seen] = score; }
-    if score < weakest.score then {
+    if seen < BARS { scores[seen] = score; }
+    if score < weakest.score {
         weakest = Reading {
             at: Point { x: b.sensor(@x), y: b.sensor(@y) },
             health: Health::of(fraction),
             score,                          // short for `score: score` (D21)
         };
     }
-    if score < 75 and !low.is_full() then { low.push(score); }
+    if score < 75 and !low.is_full() { low.push(score); }
     seen += 1;
-    if seen >= 16 then { break; }
+    if seen >= 16 { break; }
 }
 sort(&mut scores);
 
@@ -170,7 +170,7 @@ sort(&mut scores);
 
 let colors = [@copper, @lead, @titanium, @thorium];   // content constants
 draw_clear(0, 0, 0);
-for k, s in scores do {
+for k, s in scores {
     let shade = (FULL & MASK) >> 4 | k << 2 ^ 1;
     match colors[k] {
         @copper => draw_color(255, 160, 60, 255),
@@ -193,8 +193,8 @@ screen.draw_flush();
 let mut helper: Unit = null;
 ubind @poly as u release {
     helper = u;
-    if weakest.health != Health::Good then {
-        if not u.within(weakest.at.x, weakest.at.y, 3) then {
+    if weakest.health != Health::Good {
+        if not u.within(weakest.at.x, weakest.at.y, 3) {
             go_to(u, &weakest.at);
         }
     } else {
@@ -211,9 +211,9 @@ spot.shift(2);
 // Loops with a label (D22) and a step (S23): the first multiple of 7, counting
 // down from 20 by twos.
 let mut multiple = 0;
-search: for i in 20..=2 step -2 do {
-    for j in 1..=2 do {
-        if i == 7 * j then { multiple = i; break search; }
+search: for i in 20..=2 step -2 {
+    for j in 1..=2 {
+        if i == 7 * j { multiple = i; break search; }
     }
 }
 
@@ -227,7 +227,7 @@ repeat {
 let spread = {
     let mut lo = scores[3];
     let mut hi = scores[0];
-    if lo > hi then { swap(&mut lo, &mut hi); }
+    if lo > hi { swap(&mut lo, &mut hi); }
     max(hi - lo, 0)
 };
 

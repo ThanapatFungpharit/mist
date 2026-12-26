@@ -1,0 +1,20 @@
+// The linked blocks that need repair: the grade of a block is one of three, and
+// the list only asks whether it is the best one (OPTIMIZE.md O9).
+
+link display = message1;
+
+enum Health { Good, Worn, Critical }
+
+func grade(b: Building) -> Health {
+    let share = b.sensor(@health) / b.sensor(@maxHealth);
+    if share < 0.25 { Health::Critical }
+    else if share < 0.75 { Health::Worn }
+    else { Health::Good }
+}
+
+let mut damaged = 0;
+for i in 0..12 {
+    if grade(get_link(i)) != Health::Good { damaged += 1; }
+}
+print(damaged, " to repair");
+display.print_flush();

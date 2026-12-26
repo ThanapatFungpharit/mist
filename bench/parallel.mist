@@ -1,4 +1,4 @@
-#[parallel(logic = 4)]
+processors { logic: 4 }
 
 // Four independent workloads on scalars: the compiler may run them on
 // helper processors at the same time (CALLS.md C8).
@@ -7,24 +7,24 @@ expose seed: number;
 
 func primes_below(n: number) -> number {
     let mut count = 0;
-    for k in 2..n do {
+    for k in 2..n {
         let mut d = 2;
         let mut prime = true;
-        while prime and d * d <= k do {
-            if k % d == 0 then { prime = false; }
+        while prime and d * d <= k {
+            if k % d == 0 { prime = false; }
             d += 1;
         }
-        if prime then { count += 1; }
+        if prime { count += 1; }
     }
     count
 }
 
 func collatz_total(from: number, to: number) -> number {
     let mut total = 0;
-    for k in from..to do {
+    for k in from..to {
         let mut x = k;
-        while x != 1 do {
-            x = if x % 2 == 0 then { x / 2 } else { 3 * x + 1 };
+        while x != 1 {
+            x = if x % 2 == 0 { x / 2 } else { 3 * x + 1 };
             total += 1;
         }
     }
@@ -33,10 +33,10 @@ func collatz_total(from: number, to: number) -> number {
 
 func gcd_sum(n: number) -> number {
     let mut sum = 0;
-    for a in 1..n do {
+    for a in 1..n {
         let mut x = a;
         let mut y = n;
-        while y != 0 do {
+        while y != 0 {
             let t = x % y;
             x = y;
             y = t;
@@ -48,9 +48,9 @@ func gcd_sum(n: number) -> number {
 
 func digit_sums(n: number) -> number {
     let mut total = 0;
-    for k in 0..n do {
+    for k in 0..n {
         let mut x = k * 7919;
-        while x > 0 do {
+        while x > 0 {
             total += x % 10;
             x = div_floor(x, 10);
         }

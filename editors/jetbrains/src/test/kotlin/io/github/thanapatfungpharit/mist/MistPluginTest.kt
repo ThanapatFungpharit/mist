@@ -48,7 +48,7 @@ class MistPluginTest : BasePlatformTestCase() {
         assertEquals(listOf("0", "..", "4"), tokens(MistLexer(), "0..4").map { it.second })
         assertEquals(listOf("1.5e-3", "..=", "0xFF_FF", "1_000"), tokens(MistLexer(), "1.5e-3..=0xFF_FF 1_000").map { it.second })
         assertEquals(listOf("@phase-fabric", ".", "a", "::", "b"), tokens(MistLexer(), "@phase-fabric.a::b").map { it.second })
-        assertEquals(listOf(T.HASH, T.LBRACKET, T.ATTRIBUTE, T.RBRACKET, T.KEYWORD), kinds("#[world] let"))
+        assertEquals(listOf(T.HASH, T.LBRACKET, T.ATTRIBUTE, T.RBRACKET, T.KEYWORD), kinds("#[inline] let"))
         assertEquals(listOf(T.STRING, T.SEMICOLON), kinds(""" "a \" // b"; """))
         assertEquals(listOf(T.STRING, T.KEYWORD), kinds("\"open\nlet"))
         assertEquals(listOf(T.STRING), kinds("\"\\"))
@@ -96,7 +96,7 @@ class MistPluginTest : BasePlatformTestCase() {
         typed("func f() {\n    let x = 1;<caret>\n}", "\n", "func f() {\n    let x = 1;\n    <caret>\n}")
         typed("match x {\n    1 => \"a\",<caret>\n}", "\n", "match x {\n    1 => \"a\",\n    <caret>\n}")
         typed("struct P {\n    x: number,<caret>\n}", "\n", "struct P {\n    x: number,\n    <caret>\n}")
-        typed("func f() {\n    if a then {\n    }<caret>\n}", "\n", "func f() {\n    if a then {\n    }\n    <caret>\n}")
+        typed("func f() {\n    if a {\n    }<caret>\n}", "\n", "func f() {\n    if a {\n    }\n    <caret>\n}")
         typed("let x = 1;<caret>", "\n", "let x = 1;\n<caret>")
         typed("// a comment<caret>", "\n", "// a comment\n<caret>")
     }
@@ -106,7 +106,7 @@ class MistPluginTest : BasePlatformTestCase() {
         typed("let a = <caret>;", "\"", "let a = \"<caret>\";")
         typed("let a = <caret>;", "[1]", "let a = [1]<caret>;")
         typed("func f() {\n    <caret>", "}", "func f() {\n}<caret>")
-        typed("func f() {\n    if a then {\n        <caret>\n}", "}", "func f() {\n    if a then {\n    }<caret>\n}")
+        typed("func f() {\n    if a {\n        <caret>\n}", "}", "func f() {\n    if a {\n    }<caret>\n}")
     }
 
     fun testComment() {
@@ -137,6 +137,22 @@ class MistPluginTest : BasePlatformTestCase() {
         }
         assertEquals("""{"memory":["cell1","bank1"],"stack":"cell2"}""", options(settings).toString())
         assertEquals("""{"memory":[]}""", options(MistProjectSettings()).toString())
+    }
+
+    fun testPathOfTheCompiler() {
+        val mist = Files.createTempFile("mist", ".exe")
+        try {
+            mist.toFile().setExecutable(true)
+            fun find(path: String) = MistCompilerSettings().apply { state.path = path }.find()
+            assertEquals(mist, find(" $mist "))
+            assertEquals(mist, find("\"$mist\""))
+            assertNull(find("$mist.missing"))
+            assertNull(find("${mist.parent}"))
+            // No path on any system.
+            assertNull(find("mist\u0000"))
+        } finally {
+            Files.delete(mist)
+        }
     }
 
     fun testProcessors() {

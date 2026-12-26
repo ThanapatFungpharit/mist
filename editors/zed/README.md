@@ -19,10 +19,10 @@ cargo test
 cd tree-sitter-mist && tree-sitter test
 ```
 
-`cargo test` also parses every program, example and test of the repository with the grammar and with the compiler, and compares the trees. Both need the [`tree-sitter`](https://tree-sitter.github.io/tree-sitter/creating-parsers/1-getting-started.html) command.
+`cargo test` also parses every program, example and test of the repository with the grammar and with the compiler, and compares the trees, and checks that the queries fit the grammar that `rev` names (below). Both need the [`tree-sitter`](https://tree-sitter.github.io/tree-sitter/creating-parsers/1-getting-started.html) command.
 
 ## Change the grammar
 
 Run `tree-sitter generate` in `tree-sitter-mist` after changing `grammar.js`, then the checks above.
 
-Zed takes the grammar from the commit named by `rev` in `extension.toml`, not from the working folder. So commit the grammar and push it, set `rev` to that commit, and rebuild the extension on Zed's extensions page. To try a commit that isn't pushed, set `repository` under `[grammars.mist]` to `file:///path/to/mist` for the time being. Changes to `languages/` need only the rebuild.
+Zed takes the grammar from the commit named by `rev` in `extension.toml`, not from the working folder. So commit the grammar and push it, set `rev` to that commit in the same commit as the queries that need it, and rebuild the extension on Zed's extensions page. To try a commit that isn't pushed, set `repository` under `[grammars.mist]` to `file:///path/to/mist` for the time being. Changes to `languages/` need only the rebuild.

@@ -1,13 +1,13 @@
 === mandelbrot | escape counts on a 12 by 12 grid
 let mut s = 0;
-for py in 0..12 do {
-    for px in 0..12 do {
+for py in 0..12 {
+    for px in 0..12 {
         let cr = px / 12 * 3 - 2;
         let ci = py / 12 * 2 - @links / 36;
         let mut zr = 0;
         let mut zi = 0;
         let mut k = 0;
-        while k < 40 and zr * zr + zi * zi < 4 do {
+        while k < 40 and zr * zr + zi * zi < 4 {
             let t = zr * zr - zi * zi + cr;
             zi = 2 * zr * zi + ci;
             zr = t;
@@ -38,9 +38,9 @@ end;
 print(s);
 === newton-sqrt | square roots by Newton's method to a tolerance
 let mut s = 0;
-for i in 1..@links * 5 do {
+for i in 1..@links * 5 {
     let mut g = i;
-    while abs(g * g - i) > 0.0001 do { g = (g + i / g) / 2; }
+    while abs(g * g - i) > 0.0001 { g = (g + i / g) / 2; }
     s += floor(g * 1000);
 }
 print(s);
@@ -55,12 +55,12 @@ print(s);
 === bisection | roots of x**3 - x - c by bisection
 func f(x: number, c: number) -> number { x * x * x - x - c }
 let mut s = 0;
-for c in 1..@links do {
+for c in 1..@links {
     let mut lo = 1;
     let mut hi = 10;
-    for k in 0..30 do {
+    for k in 0..30 {
         let mid = (lo + hi) / 2;
-        if f(mid, c) > 0 then { hi = mid; } else { lo = mid; }
+        if f(mid, c) > 0 { hi = mid; } else { lo = mid; }
     }
     s += floor(lo * 1000);
 }
@@ -82,9 +82,9 @@ print(s);
 let n = @links * 10;
 let h = 180 / n;
 let mut s = 1 + sin(180) / 180;
-for i in 1..n do {
+for i in 1..n {
     let x = i * h;
-    let w = if i % 2 == 1 then { 4 } else { 2 };
+    let w = if i % 2 == 1 { 4 } else { 2 };
     s += w * sin(x) / x;
 }
 print(floor(s * 100000));
@@ -103,12 +103,12 @@ let mut pos = @links;
 let mut vel = 0;
 let dt = 0.01;
 let mut crossings = 0;
-for i in 0..1500 do {
+for i in 0..1500 {
     let before = pos;
     let acc = -4 * pos - 0.3 * vel;
     vel += acc * dt;
     pos += vel * dt;
-    if before * pos < 0 then { crossings += 1; }
+    if before * pos < 0 { crossings += 1; }
 }
 print(crossings); print(" "); print(floor(pos * 1000));
 ---
@@ -128,7 +128,7 @@ print(crossings, " ", floor(pos * 1000));
 func growth(y: number, r: number) -> number { r * y * (1 - y / 1000) }
 let mut y = @links;
 let h = 0.05;
-for i in 0..300 do {
+for i in 0..300 {
     let a = growth(y, 0.4);
     let b = growth(y + h / 2 * a, 0.4);
     let c = growth(y + h / 2 * b, 0.4);
@@ -152,19 +152,19 @@ print(floor(y * 100));
 let mut best = 0;
 let mut best_angle = 0;
 let mut angle = 10;
-while angle < 80 do {
+while angle < 80 {
     let mut x = 0;
     let mut y = 0;
     let mut vx = @links * cos(angle);
     let mut vy = @links * sin(angle);
-    while y >= 0 do {
+    while y >= 0 {
         let v = hypot(vx, vy);
         vx -= 0.002 * v * vx;
         vy -= 0.98 + 0.002 * v * vy;
         x += vx * 0.1;
         y += vy * 0.1;
     }
-    if x > best then { best = x; best_angle = angle; }
+    if x > best { best = x; best_angle = angle; }
     angle += 5;
 }
 print(best_angle); print(" "); print(floor(best));
@@ -193,11 +193,11 @@ let mut px = [0; 4];
 let mut py = [0; 4];
 let mut vx = [0; 4];
 let mut vy = [0; 4];
-for i in 0..4 do { px[i] = i * 10 + @links; py[i] = (i * 17) % 23; }
-for t in 0..20 do {
-    for i in 0..4 do {
-        for j in 0..4 do {
-            if i != j then {
+for i in 0..4 { px[i] = i * 10 + @links; py[i] = (i * 17) % 23; }
+for t in 0..20 {
+    for i in 0..4 {
+        for j in 0..4 {
+            if i != j {
                 let dx = px[j] - px[i];
                 let dy = py[j] - py[i];
                 let d = dx * dx + dy * dy + 1;
@@ -206,10 +206,10 @@ for t in 0..20 do {
             }
         }
     }
-    for i in 0..4 do { px[i] += vx[i]; py[i] += vy[i]; }
+    for i in 0..4 { px[i] += vx[i]; py[i] += vy[i]; }
 }
 let mut s = 0;
-for i in 0..4 do { s += floor(px[i] * 10) + floor(py[i] * 10); }
+for i in 0..4 { s += floor(px[i] * 10) + floor(py[i] * 10); }
 print(s);
 ---
 var px[4], py[4], vx[4], vy[4];
@@ -235,12 +235,12 @@ print(s);
 let mut t = [0; 40];
 let mut u = [0; 40];
 t[0] = @links * 10;
-for step in 0..60 do {
-    for i in 1..39 do { u[i] = t[i] + 0.25 * (t[i - 1] - 2 * t[i] + t[i + 1]); }
-    for i in 1..39 do { t[i] = u[i]; }
+for step in 0..60 {
+    for i in 1..39 { u[i] = t[i] + 0.25 * (t[i - 1] - 2 * t[i] + t[i + 1]); }
+    for i in 1..39 { t[i] = u[i]; }
 }
 let mut s = 0;
-for v in t do { s += v; }
+for v in t { s += v; }
 print(floor(s * 10));
 ---
 var t[40], u[40];
@@ -258,13 +258,13 @@ let mut ring = [0; 16];
 let mut sum = 0;
 let mut peak = 0;
 let mut x = @links;
-for i in 0..600 do {
+for i in 0..600 {
     x = (x * 1103 + 12345) % 65536;
     let v = x % 1000;
     let k = i % 16;
     sum += v - ring[k];
     ring[k] = v;
-    if i >= 15 then { peak = max(peak, sum / 16); }
+    if i >= 15 { peak = max(peak, sum / 16); }
 }
 print(floor(peak * 100));
 ---
@@ -288,13 +288,13 @@ let mut temp = 10;
 let mut integral = 0;
 let mut last = goal - temp;
 let mut on_time = 0;
-for t in 0..800 do {
+for t in 0..800 {
     let err = goal - temp;
     integral = min(max(integral + err * 0.1, -50), 50);
     let change = (err - last) / 0.1;
     last = err;
     let power = min(max(2 * err + 0.5 * integral + 0.1 * change, 0), 100);
-    if power > 0 then { on_time += 1; }
+    if power > 0 { on_time += 1; }
     temp += (power * 0.8 - (temp - 10) * 0.3) * 0.1;
 }
 print(on_time); print(" "); print(floor(temp * 100));
@@ -318,7 +318,7 @@ print(on_time, " ", floor(temp * 100));
 let mut est = 0;
 let mut p = 1000;
 let mut x = @links;
-for i in 0..700 do {
+for i in 0..700 {
     x = (x * 1103 + 12345) % 65536;
     let z = 50 + x % 21 - 10;
     p += 0.01;
@@ -347,7 +347,7 @@ let mut sxx = 0;
 let mut sxy = 0;
 let n = 500;
 let mut r = @links;
-for x in 0..n do {
+for x in 0..n {
     r = (r * 1103 + 12345) % 65536;
     let y = 3 * x + r % 50;
     sx += x; sy += y; sxx += x * x; sxy += x * y;
@@ -371,14 +371,14 @@ print(floor(slope * 1000), " ", floor((sy - slope * sx) / N));
 === statistics | mean, deviation, least and greatest of 50 samples
 let mut a = [0; 50];
 let mut x = @links;
-for i in 0..50 do { x = (x * 1103 + 12345) % 65536; a[i] = x % 1000; }
+for i in 0..50 { x = (x * 1103 + 12345) % 65536; a[i] = x % 1000; }
 let mut sum = 0;
 let mut lo = a[0];
 let mut hi = a[0];
-for v in a do { sum += v; lo = min(lo, v); hi = max(hi, v); }
+for v in a { sum += v; lo = min(lo, v); hi = max(hi, v); }
 let mean = sum / 50;
 let mut sq = 0;
-for v in a do { sq += (v - mean) * (v - mean); }
+for v in a { sq += (v - mean) * (v - mean); }
 print(floor(mean)); print(" "); print(floor(sqrt(sq / 50))); print(" "); print(lo); print(" "); print(hi);
 ---
 var a[50];
@@ -394,25 +394,25 @@ for var v in a do sq += (v - mean) * (v - mean); end;
 print(floor(mean), " ", floor(sqrt(sq / 50)), " ", lo, " ", hi);
 === gauss-elimination | solve a 6 by 6 linear system
 let mut m = [0; 42];
-for r in 0..6 do {
-    for c in 0..7 do { m[r * 7 + c] = (r * 5 + c * c * 3 + @links) % 11 + (if r == c then { 20 } else { 0 }); }
+for r in 0..6 {
+    for c in 0..7 { m[r * 7 + c] = (r * 5 + c * c * 3 + @links) % 11 + (if r == c { 20 } else { 0 }); }
 }
-for p in 0..6 do {
-    for r in p + 1..6 do {
+for p in 0..6 {
+    for r in p + 1..6 {
         let f = m[r * 7 + p] / m[p * 7 + p];
-        for c in p..7 do { m[r * 7 + c] -= f * m[p * 7 + c]; }
+        for c in p..7 { m[r * 7 + c] -= f * m[p * 7 + c]; }
     }
 }
 let mut v = [0; 6];
 let mut r = 5;
-while r >= 0 do {
+while r >= 0 {
     let mut s = m[r * 7 + 6];
-    for c in r + 1..6 do { s -= m[r * 7 + c] * v[c]; }
+    for c in r + 1..6 { s -= m[r * 7 + c] * v[c]; }
     v[r] = s / m[r * 7 + r];
     r -= 1;
 }
 let mut t = 0;
-for e in v do { t += e; }
+for e in v { t += e; }
 print(floor(t * 100000));
 ---
 var m[42], v[6];
@@ -436,10 +436,10 @@ print(floor(t * 100000));
 === horner | a degree 7 polynomial at 300 points
 let coef = [3, -2, 5, 1, -7, 4, 2, 9];
 let mut s = 0;
-for i in 0..300 do {
+for i in 0..300 {
     let x = i / 300 + @links / 100;
     let mut y = 0;
-    for c in coef do { y = y * x + c; }
+    for c in coef { y = y * x + c; }
     s += floor(y * 100);
 }
 print(s);
@@ -454,12 +454,12 @@ end;
 print(s);
 === taylor-exp | e to the x by its series
 let mut s = 0;
-for i in 1..@links * 3 do {
+for i in 1..@links * 3 {
     let x = i / 20;
     let mut term = 1;
     let mut sum = 1;
     let mut k = 1;
-    while term > 0.00001 do { term *= x / k; sum += term; k += 1; }
+    while term > 0.00001 { term *= x / k; sum += term; k += 1; }
     s += floor(sum * 10);
 }
 print(s);
@@ -477,12 +477,12 @@ print(s);
 === fourier | discrete Fourier transform of 24 samples
 let mut a = [0; 24];
 let mut x = @links;
-for i in 0..24 do { x = (x * 1103 + 12345) % 65536; a[i] = x % 100; }
+for i in 0..24 { x = (x * 1103 + 12345) % 65536; a[i] = x % 100; }
 let mut s = 0;
-for k in 0..24 do {
+for k in 0..24 {
     let mut re = 0;
     let mut im = 0;
-    for n in 0..24 do {
+    for n in 0..24 {
         re += a[n] * cos(k * n * 15);
         im -= a[n] * sin(k * n * 15);
     }
@@ -508,11 +508,11 @@ print(s);
 let kernel = [1, 4, 6, 4, 1];
 let mut a = [0; 60];
 let mut x = @links;
-for i in 0..60 do { x = (x * 1103 + 12345) % 65536; a[i] = x % 256; }
+for i in 0..60 { x = (x * 1103 + 12345) % 65536; a[i] = x % 256; }
 let mut s = 0;
-for i in 2..58 do {
+for i in 2..58 {
     let mut v = 0;
-    for k in 0..5 do { v += kernel[k] * a[i + k - 2]; }
+    for k in 0..5 { v += kernel[k] * a[i + k - 2]; }
     s += div_floor(v, 16);
 }
 print(s);
@@ -532,22 +532,22 @@ print(s);
 === polygon-area | shoelace area and winding test of 12 corners
 let mut px = [0; 12];
 let mut py = [0; 12];
-for i in 0..12 do { let r = 20 + (i * 7 + @links) % 9; px[i] = r * cos(i * 30); py[i] = r * sin(i * 30); }
+for i in 0..12 { let r = 20 + (i * 7 + @links) % 9; px[i] = r * cos(i * 30); py[i] = r * sin(i * 30); }
 let mut area = 0;
-for i in 0..12 do { let j = (i + 1) % 12; area += px[i] * py[j] - px[j] * py[i]; }
+for i in 0..12 { let j = (i + 1) % 12; area += px[i] * py[j] - px[j] * py[i]; }
 let mut inside = 0;
-for gy in -8..9 do {
-    for gx in -8..9 do {
+for gy in -8..9 {
+    for gx in -8..9 {
         let x = gx * 4 + 0.5;
         let y = gy * 4 + 0.5;
         let mut hit = false;
-        for i in 0..12 do {
+        for i in 0..12 {
             let j = (i + 11) % 12;
-            if (py[i] > y) != (py[j] > y) then {
-                if x < (px[j] - px[i]) * (y - py[i]) / (py[j] - py[i]) + px[i] then { hit = not hit; }
+            if (py[i] > y) != (py[j] > y) {
+                if x < (px[j] - px[i]) * (y - py[i]) / (py[j] - py[i]) + px[i] { hit = not hit; }
             }
         }
-        if hit then { inside += 1; }
+        if hit { inside += 1; }
     }
 }
 print(floor(area / 2)); print(" "); print(inside);
@@ -574,22 +574,22 @@ end;
 print(floor(area / 2), " ", inside);
 === bresenham | cells of 70 lines by Bresenham's algorithm
 let mut s = 0;
-for i in 0..70 do {
+for i in 0..70 {
     let mut x0 = i;
     let mut y0 = 5;
     let x1 = @links;
     let y1 = i * 3 % 40;
     let dx = abs(x1 - x0);
     let dy = -abs(y1 - y0);
-    let stepx = if x0 < x1 then { 1 } else { -1 };
-    let stepy = if y0 < y1 then { 1 } else { -1 };
+    let stepx = if x0 < x1 { 1 } else { -1 };
+    let stepy = if y0 < y1 { 1 } else { -1 };
     let mut err = dx + dy;
-    while true do {
+    while true {
         s += x0 * 3 + y0;
-        if x0 == x1 and y0 == y1 then { break; }
+        if x0 == x1 and y0 == y1 { break; }
         let e2 = 2 * err;
-        if e2 >= dy then { err += dy; x0 += stepx; }
-        if e2 <= dx then { err += dx; y0 += stepy; }
+        if e2 >= dy { err += dy; x0 += stepx; }
+        if e2 <= dx { err += dx; y0 += stepy; }
     }
 }
 print(s);
@@ -618,16 +618,16 @@ print(s);
 let mut px = [0; 30];
 let mut py = [0; 30];
 let mut x = @links;
-for i in 0..30 do {
+for i in 0..30 {
     x = (x * 1103 + 12345) % 65536; px[i] = x % 1000;
     x = (x * 1103 + 12345) % 65536; py[i] = x % 1000;
 }
 let mut best = 1000000;
 let mut pair = 0;
-for i in 0..30 do {
-    for j in i + 1..30 do {
+for i in 0..30 {
+    for j in i + 1..30 {
         let d = hypot(px[i] - px[j], py[i] - py[j]);
-        if d < best then { best = d; pair = i * 100 + j; }
+        if d < best { best = d; pair = i * 100 + j; }
     }
 }
 print(pair); print(" "); print(floor(best));
@@ -650,12 +650,12 @@ print(pair, " ", floor(best));
 === monte-carlo-pi | pi from 1500 pseudo-random points
 let mut r = @links;
 let mut inside = 0;
-for i in 0..1500 do {
+for i in 0..1500 {
     r = (r * 1103 + 12345) % 65536;
     let x = r / 65536;
     r = (r * 1103 + 12345) % 65536;
     let y = r / 65536;
-    if x * x + y * y < 1 then { inside += 1; }
+    if x * x + y * y < 1 { inside += 1; }
 }
 print(inside); print(" "); print(floor(inside / 1500 * 4000));
 ---

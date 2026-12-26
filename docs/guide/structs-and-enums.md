@@ -129,7 +129,7 @@ enum Level { Low, High }
 
 impl Level {
     func of(fraction: number) -> Level {
-        if fraction < 0.5 then { Level::Low } else { Level::High }
+        if fraction < 0.5 { Level::Low } else { Level::High }
     }
     func label(self) -> str {
         match self { Level::Low => "[red]low", Level::High => "[green]high" }

@@ -131,5 +131,6 @@ pub(crate) fn compile(text: &str, files: &Files, options: &Options) -> Option<Pr
         // The report that follows is a table.
         message: message.lines().next().unwrap_or_default().to_owned(),
         rule: error.rule(),
+        is_warning: false,
     })
 }

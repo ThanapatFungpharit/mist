@@ -15,7 +15,7 @@ reactor.set_enabled(safe);
 print("Cryofluid: ");
 print(floor(fraction * 100));
 print("%\n");
-if safe then { print("[green]running"); } else { print("[red]stopped: low cryofluid"); }
+if safe { print("[green]running"); } else { print("[red]stopped: low cryofluid"); }
 display.print_flush();
 ```
 
@@ -48,7 +48,7 @@ Three `print`s became one and a `format`, and the end of the program was copied 
 - **It speaks Mindustry.** Buildings and units are typed values with methods: `b.sensor(@health)` is a `number`, `@firstItem` an `Item`. World processors and communication between processors are covered too.
 - **Speed is the only goal.** The compiler minimizes the instructions *executed*, and spends lines up to the limit of 1,000 to do so.
 - **Arrays and recursion,** which MLOG has not. The compiler picks a storage for each array, with or without memory blocks.
-- **Several processors.** `#[parallel(logic = 4)]` moves heavy functions to helper processors that run at the same time.
+- **Several processors.** `processors { logic: 4 }` moves heavy functions to helper processors that run at the same time.
 - **A language server** in the same binary, for errors, completion and more in your editor.
 
 An example of the errors:
@@ -110,19 +110,19 @@ enum Health { Good, Worn, Critical }
 impl Health {
     func of(b: Building) -> Health {
         let fraction = b.sensor(@health) / b.sensor(@maxHealth);
-        if fraction < 0.25 then { Health::Critical }
-        else if fraction < 0.75 then { Health::Worn }
+        if fraction < 0.25 { Health::Critical }
+        else if fraction < 0.75 { Health::Worn }
         else { Health::Good }
     }
 }
 
 // Lists the damaged blocks linked to the processor.
 let mut damaged: Vec<Building, 8> = Vec::new();
-for i in 0..@links do {
+for i in 0..@links {
     let b = get_link(i);
-    if Health::of(b) != Health::Good and not damaged.is_full() then { damaged.push(b); }
+    if Health::of(b) != Health::Good and not damaged.is_full() { damaged.push(b); }
 }
-for b in damaged do {
+for b in damaged {
     print(b, match Health::of(b) { Health::Critical => ": critical\n", _ => ": worn\n" });
 }
 display.print_flush();
@@ -130,7 +130,7 @@ display.print_flush();
 // Sends a poly to repair what is broken, or home.
 ubind @poly as u {
     let spot = u.locate_damaged();
-    if spot.found then {
+    if spot.found {
         u.approach(spot.x, spot.y, 4);
         u.aim(spot.x, spot.y, true);
     } else {

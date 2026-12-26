@@ -237,12 +237,12 @@ pub struct Label {
     pub span: Span,
 }
 
-/// `for var in iterable do { … }` (GRAMMAR.md D13). The node of the loop
+/// `for var in iterable { … }` (GRAMMAR.md D13). The node of the loop
 /// declares `var`.
 #[derive(Debug)]
 pub struct For {
     pub label: Option<Label>,
-    /// The `i` of `for i, x in a do`.
+    /// The `i` of `for i, x in a`.
     pub index: Option<LoopIndex>,
     pub var: Str,
     pub iterable: Box<Expr>,
@@ -493,6 +493,7 @@ pub enum ItemKind {
     Link(Link),
     Expose(Expose),
     Remote(Remote),
+    Processors(Processors),
     Import(Import),
 }
 
@@ -662,20 +663,27 @@ pub struct Remote {
     pub fields: Vec<StructField>,
 }
 
-/// `name = value` in an attribute's arguments.
+/// `processors { main: hyper, processor1: logic }` or `processors { logic: 4 }`: the
+/// processors that the program runs on (GRAMMAR.md D30).
 #[derive(Debug)]
-pub struct AttributeArg {
-    pub span: Span,
-    pub name: Str,
-    pub value: Number,
+pub struct Processors {
+    pub entries: Vec<ProcessorEntry>,
 }
 
-/// `#[name(arg = value, …)]` at the top of the file (GRAMMAR.md D17).
 #[derive(Debug)]
-pub struct Attribute {
+pub struct ProcessorEntry {
     pub span: Span,
+    /// A processor, or the kind that is counted.
     pub name: Str,
-    pub args: Vec<AttributeArg>,
+    pub value: ProcessorValue,
+}
+
+#[derive(Debug)]
+pub enum ProcessorValue {
+    /// The kind of one processor.
+    Kind(Str),
+    /// How many there are of a kind.
+    Count(Number),
 }
 
 /// A declaration or a top-level statement.
@@ -718,13 +726,25 @@ impl Instances {
     }
 }
 
+/// `f<number, 2>(x)` in a list, without the `::` that D27 asks for. If `f` is a
+/// variable, it is `f < number` and `2 > (x)`, which only the checker can tell.
+#[derive(Clone, Debug)]
+pub struct Unmarked {
+    /// The name before the `<`.
+    pub name: Span,
+    /// The last `>`.
+    pub close: Span,
+    /// The `)` that ends the arguments.
+    pub end: Span,
+    /// What is wrong if it is a function.
+    pub error: Diagnostic,
+}
+
 #[derive(Debug)]
 pub struct Program {
     pub span: Span,
     /// Declarations and top-level statements, in source order (D6).
     pub body: Vec<TopLevel>,
-    /// The file's attributes, before everything else (D17).
-    pub attributes: Vec<Attribute>,
     /// How many ids its nodes have: they are below this.
     pub nodes: u32,
     /// The declarations of the other files, in the order of [`Self::files`].
@@ -740,6 +760,10 @@ pub struct Program {
     pub foreign: Vec<(Str, Span)>,
     /// What is wrong with the files as such.
     pub problems: Vec<Diagnostic>,
+    /// What reads as a call with type arguments, but is two comparisons.
+    pub unmarked: Vec<Unmarked>,
+    /// What is allowed, but hardly what was meant.
+    pub warnings: Vec<Diagnostic>,
     /// The tokens of every file, for the instances of generic functions.
     pub tokens: Vec<Token>,
     /// What the checker makes of generic functions (SEMANTICS.md S29).

@@ -54,8 +54,8 @@ fn trades_keep_what_the_program_does() {
 #[test]
 fn unrolling_folds_a_loop_over_an_array() {
     let program = fast(
-        "let mut a = [0; 8]; for i in 0..8 do { a[i] = i * 3 + 1; } \
-         let mut t = 0; for r in 0..5 do { for i in 0..8 do { t += a[i] * r; } } print(t);",
+        "let mut a = [0; 8]; for i in 0..8 { a[i] = i * 3 + 1; } \
+         let mut t = 0; for r in 0..5 { for i in 0..8 { t += a[i] * r; } } print(t);",
     );
     assert_eq!(generate(&program, DEFAULT).text, "print 920\n");
 }
@@ -63,7 +63,7 @@ fn unrolling_folds_a_loop_over_an_array() {
 /// Unrolling is a speed level of the whole compiler (DECISIONS.md V8).
 #[test]
 fn waits_in_an_unrolled_loop_become_one() {
-    let source = "for i in 0..4 do { wait(0.25); }";
+    let source = "for i in 0..4 { wait(0.25); }";
     let text = compile(source, &mist::Options::default()).unwrap().text;
     let waits: Vec<&str> = text.lines().filter(|x| x.starts_with("wait")).collect();
     assert_eq!(waits, ["wait 1"]);
@@ -71,8 +71,8 @@ fn waits_in_an_unrolled_loop_become_one() {
 
 #[test]
 fn unrolling_keeps_break_and_continue() {
-    let source = "let x = @tick; let mut s = 0; for i in 0..10 do { \
-         if i == x + 5 then { break; } if i % 2 == 0 then { continue; } s += i; } print(s);";
+    let source = "let x = @tick; let mut s = 0; for i in 0..10 { \
+         if i == x + 5 { break; } if i % 2 == 0 { continue; } s += i; } print(s);";
     let program = fast(source);
     let f = &program.main;
     let branches = |b: BlockId| matches!(f[b].terminator, Terminator::Branch { .. });
@@ -87,25 +87,25 @@ fn values_leave_an_unrolled_loop() {
         // Used past the block right after the loop (OPTIMIZE.md O12).
         (
             "let mut a = [0; 4]; let n = @links + 35; let mut at = -1; \
-             for i in 0..4 do { a[i] = (n * (i + 3)) % 11; } \
-             for i in 0..4 do { if a[i] == 1 then { at = i; } } \
-             if at >= 0 then { print(\"at \"); print(at); } else { print(\"none\"); } \
+             for i in 0..4 { a[i] = (n * (i + 3)) % 11; } \
+             for i in 0..4 { if a[i] == 1 { at = i; } } \
+             if at >= 0 { print(\"at \"); print(at); } else { print(\"none\"); } \
              print(\" \"); print(at * 2);",
             "at 1 2",
         ),
         // A break that does something first joins the loop's normal end.
         (
             "let n = @links + 35; let mut at = -1; let mut t = 0; \
-             for i in 0..6 do { t += i * n; if t > 100 then { at = i; break; } } \
-             if n > 5 then { print(t); } print(at);",
+             for i in 0..6 { t += i * n; if t > 100 { at = i; break; } } \
+             if n > 5 { print(t); } print(at);",
             "1082",
         ),
         // The same, with a value of each kind of exit used in a later loop.
         (
-            "let n = @links + 35; let mut s = 0; for r in 0..n do { let mut t = r; \
-             for i in 0..5 do { t += i; if t == 20 then { t = 1; break; } \
-             if t > 30 then { t -= 30; break; } } \
-             if t % 2 == 0 then { s += t; } else { s -= 1; } } print(s);",
+            "let n = @links + 35; let mut s = 0; for r in 0..n { let mut t = r; \
+             for i in 0..5 { t += i; if t == 20 { t = 1; break; } \
+             if t > 30 { t -= 30; break; } } \
+             if t % 2 == 0 { s += t; } else { s -= 1; } } print(s);",
             "140",
         ),
     ];
@@ -139,7 +139,7 @@ fn counted_loops_print_what_rust_does() {
         let sum = (0..laps).fold(0, |s, i| (s * 3 + i) % 1009);
         assert_prints(
             &format!(
-                "let mut s = 0; for i in 0..n - {} do {{ s = (s * 3 + i) % 1009; }} print(s);",
+                "let mut s = 0; for i in 0..n - {} {{ s = (s * 3 + i) % 1009; }} print(s);",
                 36 - laps
             ),
             &sum.to_string(),
@@ -157,19 +157,19 @@ fn counted_loops_print_what_rust_does() {
     }
     let (last, sum) = (-kept.pop().unwrap(), kept.iter().sum::<i32>());
     assert_prints(
-        "let mut s = 0; let mut last = 0; for i in 0..n do { if i % 3 == 0 then { continue; } \
-         if i * i > n * 25 then { last = i; break; } s += i; } print(s); print(\" \"); print(last);",
+        "let mut s = 0; let mut last = 0; for i in 0..n { if i % 3 == 0 { continue; } \
+         if i * i > n * 25 { last = i; break; } s += i; } print(s); print(\" \"); print(last);",
         &format!("{sum} {last}"),
     );
     // Down, by more than 1, to a bound that isn't whole.
     let down: i32 = (0..).map(|k| 36 - 3 * k).take_while(|j| *j >= 4).sum();
     assert_prints(
-        "let mut s = 0; let mut j = n; while j >= 3.5 do { s += j; j -= 3; } print(s);",
+        "let mut s = 0; let mut j = n; while j >= 3.5 { s += j; j -= 3; } print(s);",
         &down.to_string(),
     );
     let short = (0..36).flat_map(|a| (0..a % 7).map(move |b| a * b + 1));
     assert_prints(
-        "let mut s = 0; for a in 0..n do { for b in 0..a % 7 do { s += a * b + 1; } } print(s);",
+        "let mut s = 0; for a in 0..n { for b in 0..a % 7 { s += a * b + 1; } } print(s);",
         &short.sum::<i32>().to_string(),
     );
 }
@@ -199,7 +199,7 @@ fn counted_loops_end_at_any_bound() {
             assert_prints(
                 &format!(
                     "let b = {bound}; let mut laps = 0; let mut i = 0; \
-                     while i {cmp} b do {{ laps += 1; i += 1; }} print(laps);"
+                     while i {cmp} b {{ laps += 1; i += 1; }} print(laps);"
                 ),
                 &laps(value, is_through).to_string(),
             );
@@ -224,23 +224,23 @@ fn loops_whose_values_cycle_print_what_rust_does() {
     }
     assert_prints(
         "let mut up = true; let mut s = 0; \
-         for i in 0..n do { if up then { s += i; } else { s -= 2 * i; } up = not up; } print(s);",
+         for i in 0..n { if up { s += i; } else { s -= 2 * i; } up = not up; } print(s);",
         &s.to_string(),
     );
     assert_prints(
-        "let mut p = 0; let mut a = 0; let mut b = 0; let mut c = 0; for i in 0..n do { \
-         if p == 0 then { a += i; } else if p == 1 then { b += i; } else { c += i; } \
+        "let mut p = 0; let mut a = 0; let mut b = 0; let mut c = 0; for i in 0..n { \
+         if p == 0 { a += i; } else if p == 1 { b += i; } else { c += i; } \
          p = (p + 1) % 3; } print(a); print(\" \"); print(b); print(\" \"); print(c);",
         &by_phase.map(|x| x.to_string()).join(" "),
     );
     assert_prints(
         "let mut k = 0; let mut s = 0; \
-         for i in 0..n do { k += 1; if k == 4 then { k = 0; s += i; } } print(s);",
+         for i in 0..n { k += 1; if k == 4 { k = 0; s += i; } } print(s);",
         &hits.to_string(),
     );
     // The digits of 7777 * 36 = 279972, from the last, of alternating signs.
     assert_prints(
-        "let mut x = n * 7777; let mut sign = 1; let mut s = 0; while x > 0 do { \
+        "let mut x = n * 7777; let mut sign = 1; let mut s = 0; while x > 0 { \
          s += sign * (x % 10); sign = -sign; x = div_floor(x, 10); } print(s);",
         &(2 - 7 + 9 - 9 + 7 - 2).to_string(),
     );
@@ -251,14 +251,14 @@ fn loops_whose_values_cycle_print_what_rust_does() {
 #[test]
 fn loops_on_constants_run_while_compiling() {
     let gcd = "func gcd(a: number, b: number) -> number { let mut x = a; let mut y = b; \
-               while y != 0 do { let t = x % y; x = y; y = t; } x } ";
-    let collatz = "let mut longest = 0; let mut at = 0; for n in 1..100 do { let mut x = n; \
-                   let mut steps = 0; while x != 1 do { if x % 2 == 0 then { x = x / 2; } \
+               while y != 0 { let t = x % y; x = y; y = t; } x } ";
+    let collatz = "let mut longest = 0; let mut at = 0; for n in 1..100 { let mut x = n; \
+                   let mut steps = 0; while x != 1 { if x % 2 == 0 { x = x / 2; } \
                    else { x = 3 * x + 1; } steps += 1; } \
-                   if steps > longest then { longest = steps; at = n; } } \
+                   if steps > longest { longest = steps; at = n; } } \
                    print(at); print(\" \"); print(longest);";
     let sum = format!(
-        "{gcd} let mut s = 0; for a in 1..60 do {{ for b in 1..60 do {{ s += gcd(a, b); }} }} \
+        "{gcd} let mut s = 0; for a in 1..60 {{ for b in 1..60 {{ s += gcd(a, b); }} }} \
          print(s);"
     );
     for (source, printed) in [
@@ -273,15 +273,15 @@ fn loops_on_constants_run_while_compiling() {
     let program = fast(&kept);
     assert_eq!(loop_count(&program), 1);
     assert_eq!(ran(&program).printed(), "12");
-    let endless = optimized("let mut i = 0; while i >= 0 do { i = (i + 1) % 7; }");
+    let endless = optimized("let mut i = 0; while i >= 0 { i = (i + 1) % 7; }");
     assert_eq!(loop_count(&endless), 1);
 }
 
 /// What only some paths need is computed on them (O23).
 #[test]
 fn values_are_computed_where_they_are_used() {
-    let source = "let mut s = 0; for i in 0..n do { let far = sqrt(i * 7 + n); let near = i * i % 11; \
-                  if @time > 5 then { s += far; } else { s += near; } } print(s);";
+    let source = "let mut s = 0; for i in 0..n { let far = sqrt(i * 7 + n); let near = i * i % 11; \
+                  if @time > 5 { s += far; } else { s += near; } } print(s);";
     let near: i32 = (0..36).map(|i| i * i % 11).sum();
     assert_prints(source, &near.to_string());
     let program = fast(&format!("let n = @links + 35; {source}"));
@@ -298,10 +298,10 @@ fn values_are_computed_where_they_are_used() {
 /// Each element is a variable of its own: no lookup, no memory.
 #[test]
 fn duplicated_joins_make_indices_constant() {
-    let source = "func pick(x: number) -> number { if x % 3 == 0 then { 2 } \
-         else if x % 2 == 0 then { 1 } else { 0 } } \
+    let source = "func pick(x: number) -> number { if x % 3 == 0 { 2 } \
+         else if x % 2 == 0 { 1 } else { 0 } } \
          let mut c = [0; 3]; let n = @tick + 20; let mut i = 0; \
-         while i < n do { c[pick(i)] += 1; i += 1; } print(c[0]); print(c[1]); print(c[2]);";
+         while i < n { c[pick(i)] += 1; i += 1; } print(c[0]); print(c[1]); print(c[2]);";
     let ran = ran(&fast(source));
     assert_lacks(&ran.output.text, &["lookup", "read"]);
     assert_eq!(ran.outcome.printed, expected(source));
@@ -311,7 +311,7 @@ fn duplicated_joins_make_indices_constant() {
 #[test]
 fn the_compiler_backs_off_to_fit() {
     let source = "let x = @tick; let mut s = 0; \
-         for i in 0..200 do { s += (x + i) * (x - i) % 7 + i / (x + 1); } print(s);";
+         for i in 0..200 { s += (x + i) * (x - i) % 7 + i / (x + 1); } print(s);";
     let compiled = compile_program(source, &mist::Options::default()).unwrap();
     assert!(compiled.output.lines <= LIMIT);
     let ran = emulated(&compiled.program, compiled.output, 1);
@@ -351,9 +351,9 @@ fn threads_never_change_the_program() {
 #[test]
 fn strip_mining_splits_a_loop_entered_by_an_unrolled_if() {
     let source = "let mut a = [false; 600]; \
-         for i in 2..sqrt(600) do { if a[i] then { continue; } \
-         let mut j = i * i; while j < 600 do { a[j] = true; j += i; } } \
-         for i in 2..600 do { if not a[i] then { print(i); print(\" \"); } }";
+         for i in 2..sqrt(600) { if a[i] { continue; } \
+         let mut j = i * i; while j < 600 { a[j] = true; j += i; } } \
+         for i in 2..600 { if not a[i] { print(i); print(\" \"); } }";
     let is_prime = |n: &u32| (2..*n).all(|d| !n.is_multiple_of(d));
     let primes: String = (2..600).filter(is_prime).map(|n| format!("{n} ")).collect();
     let [split, whole] = [true, false].map(|strip_mine| {
@@ -378,20 +378,20 @@ fn a_loop_that_shifts_its_values_copies_none() {
         // gcd(3600, 96): two names that trade places.
         (
             "let n = @links; let mut a = n * 3600; let mut b = n * 96; \
-             while b != 0 do { let t = a % b; a = b; b = t; } print(a);",
+             while b != 0 { let t = a % b; a = b; b = t; } print(a);",
             "48",
         ),
         // Three in turn; the loop may end in any of the copies.
         (
             "let n = @links + 10; let mut a = 0; let mut b = 0; let mut c = 1; \
-             for i in 0..n do { let t = a + b + c; a = b; b = c; c = t; } \
+             for i in 0..n { let t = a + b + c; a = b; b = c; c = t; } \
              print(a); print(\" \"); print(b); print(\" \"); print(c);",
             "149 274 504",
         ),
         // A swap, with a way out in the middle.
         (
             "let n = @links * 7; let mut a = n; let mut b = n + 1; let mut s = 0; \
-             while true do { s = s * 2 + a; if s > 500 then { break; } \
+             while true { s = s * 2 + a; if s > 500 { break; } \
              let t = a; a = b; b = t; } print(s); print(\" \"); print(a);",
             "931 7",
         ),
@@ -447,8 +447,8 @@ fn null_reads_as_zero_in_arithmetic_only() {
 /// One template for text chosen at run time, filled by `format`.
 #[test]
 fn chosen_text_goes_into_a_template() {
-    let source = "link display = message1; let k = @links % 3; for i in 0..4 do { let n = (i + k) % 3; print(n); print(\" full\"); \
-                  print(if n == 1 then { \" crate, \" } else { \" crates, \" }); } print(\"done\"); display.print_flush();";
+    let source = "link display = message1; let k = @links % 3; for i in 0..4 { let n = (i + k) % 3; print(n); print(\" full\"); \
+                  print(if n == 1 { \" crate, \" } else { \" crates, \" }); } print(\"done\"); display.print_flush();";
     let one = compile_program(source, &mist::Options::default()).unwrap();
     assert!(one.output.text.contains("format"), "{}", one.output.text);
     let k = check::options(&one.program, &one.output).builtins[&Name::new("links")].number() % 3.0;
@@ -463,8 +463,8 @@ fn chosen_text_goes_into_a_template() {
 /// loops needs no jump back from each.
 #[test]
 fn what_follows_a_loop_stands_right_after_it() {
-    let source = "let mut s = 0; for i in 0..60 do { let mut d = (@links * 7919 + i * 104729) % 65536; \
-                  while d != 0 do { s += 1; d = d & (d - 1); } } print(s);";
+    let source = "let mut s = 0; for i in 0..60 { let mut d = (@links * 7919 + i * 104729) % 65536; \
+                  while d != 0 { s += 1; d = d & (d - 1); } } print(s);";
     let compiled = compile_program(source, &mist::Options::default()).unwrap();
     let loops = compiled.output.text.matches("op and").count();
     let jumps = compiled.output.text.matches(" always").count();

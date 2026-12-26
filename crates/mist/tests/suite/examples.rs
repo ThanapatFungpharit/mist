@@ -48,7 +48,7 @@ pub fn with_helpers(output: &Output) -> (Emulator, Outcome) {
 fn examples_behave_as_planned() {
     let failed: Vec<String> = programs()
         .par_iter()
-        .filter(|(_, source)| !source.contains("#[parallel("))
+        .filter(|(_, source)| !source.contains("processors {"))
         .flat_map_iter(|(name, source)| {
             let mut failed = Vec::new();
             for (k, (options, stack)) in setups().iter().enumerate() {

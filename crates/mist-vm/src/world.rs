@@ -249,6 +249,14 @@ impl World {
             parts.extend(shown(tokens));
             parts.join(" ")
         };
+        // Numbers that the game reads with `LVar.num`: null is 0.
+        let numbers = |tokens: &[Name]| -> String {
+            let read = tokens.iter().map(|x| match get(*x) {
+                Value::Null => "0".to_owned(),
+                x => x.show(),
+            });
+            read.collect::<Vec<_>>().join(" ")
+        };
         let has_unit = self.bound != Value::Null;
         let mut out = Vec::new();
         match (t[0].as_str(), t.get(1).map_or("", |x| x.as_str())) {
@@ -279,6 +287,11 @@ impl World {
                 if has_unit {
                     out.push((t[5], Value::Number(1.0)));
                 }
+            }
+            ("ucontrol", action @ ("move" | "approach" | "pathfind" | "target" | "mine")) => {
+                let unit = self.bound.show();
+                self.log
+                    .push(format!("ucontrol {action} {unit} {}", numbers(&t[2..])));
             }
             ("ucontrol", action) => {
                 let line = logged(&["ucontrol", action, &self.bound.show()], &t[2..]);
@@ -339,6 +352,11 @@ impl World {
                 let linked = usize::try_from(k).is_ok_and(|k| k < self.links);
                 let link = object(format!("<link{k}>"));
                 out.push((t[1], if linked { link } else { Value::Null }));
+            }
+            ("control", "shoot") => {
+                let block = get(t[2]).show();
+                self.log
+                    .push(format!("control shoot {block} {}", numbers(&t[3..])));
             }
             ("control", action) => self.log.push(logged(&["control", action], &t[2..])),
             ("wait", _) => self.wait(get(t[1]).number()),
@@ -401,8 +419,9 @@ impl World {
                 }
             }
             ("spawn", _) => {
-                self.log
-                    .push(logged(&["spawn"], &[&t[1..6], &t[7..]].concat()));
+                let (kind, at) = (get(t[1]).show(), numbers(&t[2..5]));
+                let rest = logged(&[], &[&t[5..6], &t[7..]].concat());
+                self.log.push(format!("spawn {kind} {at} {rest}"));
                 if get(t[1]) != Value::Null && get(t[5]) != Value::Null {
                     out.push((t[6], object("<spawned>")));
                 }

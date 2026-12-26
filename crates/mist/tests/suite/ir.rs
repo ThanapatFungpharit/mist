@@ -79,7 +79,7 @@ b0:
 
 #[test]
 fn if_joins_with_block_parameters() {
-    let source = "func f(c: bool) -> number { let mut x = 1; if c then { x = 2; } x }";
+    let source = "func f(c: bool) -> number { let mut x = 1; if c { x = 2; } x }";
     assert_eq!(
         function(source, "f"),
         "\
@@ -98,7 +98,7 @@ b3(x.1: number):
 
 #[test]
 fn if_value_and_short_circuit() {
-    let source = "func f(a: bool, b: bool) -> number { if a and b then { 1 } else { 2 } }";
+    let source = "func f(a: bool, b: bool) -> number { if a and b { 1 } else { 2 } }";
     assert_eq!(
         function(source, "f"),
         "\
@@ -119,17 +119,14 @@ b4(v2: number):
 
 #[test]
 fn a_comparison_condition_is_the_branch() {
-    let text = function(
-        "func f(x: number) { if not (x < 3) then { print(x); } }",
-        "f",
-    );
+    let text = function("func f(x: number) { if not (x < 3) { print(x); } }", "f");
     assert!(text.contains("branch lessThan x.0, 3 ? b1 : b2\nb1:\n  jump b3"));
     assert!(!text.contains("lessThan x.0, 3\n")); // no separate `op`
 }
 
 #[test]
 fn while_loop() {
-    let source = "func f() -> number { let mut i = 0; while i < 10 do { i += 1; } i }";
+    let source = "func f() -> number { let mut i = 0; while i < 10 { i += 1; } i }";
     assert_eq!(
         function(source, "f"),
         "\
@@ -150,7 +147,7 @@ b3:
 /// Both the end of the body and `continue` reach the one condition block.
 #[test]
 fn repeat_continue_goes_to_the_condition() {
-    let source = "func f() { let mut t = 0; repeat { t += 1; if t == 2 then { continue; } print(t); } until t > 3; }";
+    let source = "func f() { let mut t = 0; repeat { t += 1; if t == 2 { continue; } print(t); } until t > 3; }";
     let text = function(source, "f");
     assert_eq!(lines(&text, "branch greaterThan").len(), 1);
     assert_eq!(lines(&text, "print(").len(), 1);
@@ -158,16 +155,16 @@ fn repeat_continue_goes_to_the_condition() {
 
 #[test]
 fn for_range_counters() {
-    let text = main_of("for i in 0..4 do { print(i); }");
+    let text = main_of("for i in 0..4 { print(i); }");
     assert!(text.contains("i.0: number int [0, 4]"));
     assert!(text.contains("branch lessThan i.0, 4"));
     // The bounds are evaluated once.
-    let source = "func f(n: number) { let mut m = n; for i in 0..m do { m = 0; print(i); } }";
+    let source = "func f(n: number) { let mut m = n; for i in 0..m { m = 0; print(i); } }";
     assert!(function(source, "f").contains("branch lessThan i.1, n.0"));
     // The counter reaches 3 at the header before 3 < 2.5 ends the loop.
-    let text = main_of("for i in 0..2.5 do { print(i); }");
+    let text = main_of("for i in 0..2.5 { print(i); }");
     assert!(text.contains("i.0: number int [0, 3]"));
-    let text = main_of("let a = [1, 2, 3]; for x in a do { print(x); }");
+    let text = main_of("let a = [1, 2, 3]; for x in a { print(x); }");
     assert!(!lines(&text, ": number int [0, 3]").is_empty(), "{text}");
 }
 
@@ -274,7 +271,7 @@ fn world_effects() {
 
 #[test]
 fn code_after_an_infinite_loop_is_dropped() {
-    let text = main_of("while true do { print(1); } print(2);");
+    let text = main_of("while true { print(1); } print(2);");
     assert!(!text.contains("print(2)"));
     assert!(!text.contains("end"));
 }

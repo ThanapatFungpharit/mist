@@ -1,6 +1,6 @@
 //! Static lines and dynamic (executed) instruction counts (DOCS §8.1). A program
-//! with `#[parallel(…)]` also reports the ticks it takes with its helper
-//! processors, and alone on one processor of its kind (CALLS.md C8).
+//! with helper processors also reports the ticks it takes with them, and alone on
+//! one processor of its kind (CALLS.md C8).
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -124,7 +124,9 @@ fn measure(name: &str, source: &str, speed: bool) -> Result<Measured, CompileErr
         speed,
         ..Options::default()
     };
-    let Compiled { program, output } = compile_program(source, &options)?;
+    let Compiled {
+        program, output, ..
+    } = compile_program(source, &options)?;
     let (executed, outcome, parallel) = match output.processor {
         None => {
             let emulator = Emulator::new(&output.text, check::options(&program, &output));
@@ -173,15 +175,10 @@ fn measure(name: &str, source: &str, speed: bool) -> Result<Measured, CompileErr
     })
 }
 
-/// The program without its `#[parallel(…)]`.
+/// The program without its `processors { … }`, which has a line of its own.
 fn alone(source: &str) -> String {
-    let kept = source.split_inclusive('\n').map(|line| {
-        if line.starts_with("#[parallel(") {
-            line.split_once(")]").map_or("", |(_, rest)| rest)
-        } else {
-            line
-        }
-    });
+    let lines = source.split_inclusive('\n');
+    let kept = lines.filter(|line| !line.starts_with("processors {"));
     kept.collect()
 }
 

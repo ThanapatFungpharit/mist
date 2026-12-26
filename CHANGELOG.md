@@ -6,19 +6,22 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Added
 
+- Blocks have no `then` or `do` before them any more: `if ready { … }`, `while n > 0 { … }`, `for x in items { … }` (GRAMMAR.md D31). **Breaking:** take the two words out of programs. They aren't keywords now. A struct literal in the header of an `if`, `while` or `for` needs parentheses, as in a `match`: `if (P { x: 1 }).is_ok() { … }`.
+- Errors say what to write instead for `7 // 2`, `a //= 2`, `@links-1`, `elif`, `var`, `f<number>(…)` and `s.f<number>(…)`, a reference used as a value, and an `if` or a block at the start of a statement whose value goes on with an operator. The language server fixes them where the fix is clear. Where `7 // 2` compiles as `7`, it is a warning.
 - A guide to the language and the game, `docs/guide`, with an index of all documents, `docs/README.md`, and `CONTRIBUTING.md`. The tests compile its programs and compare what they print.
 - A plugin for JetBrains IDEs, `editors/jetbrains`: syntax colors, folding and indentation, everything that `mist lsp` gives, and actions that compile a program and copy its MLOG or show it beside the program.
 - An extension for Zed, `editors/zed`: a Tree-sitter grammar for syntax colors, outline and indentation, and everything that `mist lsp` gives.
-- `mist lsp` completes a line on Enter, in an editor that formats while typing: a statement gets its `;`, and a header such as `if ready` its `then { … }` (LSP.md L10).
+- `mist lsp` completes a line on Enter, in an editor that formats while typing: a statement gets its `;`, and a header such as `if ready` its `{ … }` (LSP.md L10).
+- `mist lsp` completes the path of an `import`: modules, folders and `..`, one part at a time (LSP.md L5).
 - `&` borrows a temporary value, not only a place, so calls that take references nest: `length(&sub(&a, &b))`, `f(&1)`. `&mut` still needs a place (SEMANTICS.md S11).
-- `!` is another way to write `not`: `if !ready then`. It binds as tightly as `-`, so `!a == b` is `(!a) == b` (GRAMMAR.md D9).
+- `!` is another way to write `not`: `if !ready`. It binds as tightly as `-`, so `!a == b` is `(!a) == b` (GRAMMAR.md D9).
 - `a && b` and `a || b` are errors that say to use `and` and `or` (GRAMMAR.md D9).
 - `const LIMIT = 50;` names a value that is known when the program is compiled. Every function sees it, it costs nothing at run time, and it can be an array's length (`[0; N]`, `Array<number, N>`) or a `match` pattern (GRAMMAR.md D19, SEMANTICS.md S21). **Breaking:** `const` is now a keyword.
 - `**=`, `<<=`, `>>=`, `&=`, `^=` and `|=` (GRAMMAR.md D10).
 - `Position { x, y: 2 }` takes the field `x` from the variable `x` (GRAMMAR.md D21).
 - `a.len` is the number of elements of an array, known when the program is compiled (SEMANTICS.md S22).
 - `for i in 0..=9` includes the last number, and `step` says how far to go: `for i in 9..=0 step -1` counts down (GRAMMAR.md D13, SEMANTICS.md S23). **Breaking:** a range of constants that counts the wrong way, such as `3..0`, is now an error; it never ran.
-- `for i, x in a do` gives the index of each element too (GRAMMAR.md D13).
+- `for i, x in a` gives the index of each element too (GRAMMAR.md D13).
 - `for` goes over arrays of structs and of arrays. Each element is read in place, without a copy (SEMANTICS.md S17).
 - `outer: for …` names a loop, for `break outer;` and `continue outer;` (GRAMMAR.md D22).
 - `print` takes several values: `print(name, ": ", count);` (SEMANTICS.md S13).
@@ -27,7 +30,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - `impl Position { func length(&self) -> number { … } }` gives a struct or an enum functions of its own: `p.length()` calls a method, which borrows `p` by itself, and `Position::new(1, 2)` a function without `self` (GRAMMAR.md D24, SEMANTICS.md S26). **Breaking:** `impl` is now a keyword.
 - `func wait_for(x: number, steps: number = 10)`: a call may leave out the last arguments, if their parameters have a value (GRAMMAR.md D25, SEMANTICS.md S27).
 - Tuples group values without a struct: `func f() -> (number, bool) { (1, true) }`, `t.0`, and `let (a, b) = f();` (GRAMMAR.md D26, SEMANTICS.md S28).
-- `#[world]` at the top of a file compiles it for a world processor, which can also change blocks and rules, make units, bullets, waves, explosions and effects, show messages and markers, move the camera, play sounds and find a team's units and buildings (MINDUSTRY.md W10). **Breaking:** a program's own type can't be called `StatusEffect`, `Weather`, `Sound`, `MessageKind`, `WorldRule`, `WorldSwitch`, `TeamRule`, `EffectKind` or `MarkerKind`.
+- `processors { main: world }` compiles a program for a world processor, which can also change blocks and rules, make units, bullets, waves, explosions and effects, show messages and markers, move the camera, play sounds and find a team's units and buildings (MINDUSTRY.md W10). **Breaking:** a program's own type can't be called `StatusEffect`, `Weather`, `Sound`, `MessageKind`, `WorldRule`, `WorldSwitch`, `TeamRule`, `EffectKind` or `MarkerKind`.
 - `@air`, the floors, ores and other blocks of the map are constants, for `get_floor` and the like (MINDUSTRY.md §5.4).
 - Functions and structs can be generic, over types and numbers: `struct Stack<T, const N> { items: Array<T, N>, len: number }`, `func largest<T>(a: T, b: T) -> T`. What a parameter stands for follows from the arguments or the result, or is written `largest::<number>(1, 2)` (GRAMMAR.md D27, SEMANTICS.md S29).
 - A program can have several files: `import shapes;` gives what `shapes.mist` marks with `export`, as `shapes::area(…)` and `shapes::Point`. `import ../common/shapes as other;` takes a file of another folder, by its path from the folder of the program, and gives it another name (GRAMMAR.md D28, SEMANTICS.md S30). **Breaking:** `import` is a keyword.
@@ -48,7 +51,9 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Changed
 
+- **Breaking:** `#[parallel(logic = 4)]` is now a declaration, `processors { logic: 4 }`. Processors of several kinds are named, `processors { main: hyper, processor1: logic, processor2: micro }`, so it no longer depends on the order they are linked in which is which, and the main one can be of any kind. The error for the old form gives the line to write. `processors` is a keyword, and `#[…]` is kept for attributes of declarations, as in Rust (GRAMMAR.md D17, D30, CALLS.md C8).
 - **Breaking:** `export job: number;` is now `expose job: number;`: it exposes a variable to other processors. `export` is kept for modules, and using it is an error that names `expose` (GRAMMAR.md D20, MINDUSTRY.md W6).
+- Programs that control units and buildings run fewer instructions: where a building is and what it is are sensed once (OPTIMIZE.md O25), a test that changes nothing goes, as in a `match` on a grade that an `if` chain gave (O9), and the bound unit isn't copied after an `if` or in a loop (MINDUSTRY.md W5).
 - An index that is out of range and calculated from numbers alone, such as `a[2 + 1]` for an array of 3, is an error when the program is compiled, as `a[3]` was (SEMANTICS.md S21).
 
 ### Removed
@@ -59,11 +64,12 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Fixed
 
+- `print(u); let t = rand(9); print(t);` in a `ubind … as u` block printed the unit, not the number: a value such as `rand(9)` or `@time`, put in the variable of a unit that nothing reads any more, was read as the bound unit (MINDUSTRY.md W5).
 - The carets under an error line up after characters that aren't one column wide, such as `日`, an emoji, or a tab inside what is underlined. Control characters in the source line are shown, not sent to the terminal.
 - The estimate of how often lines run (CODEGEN.md G11) guesses the unknown bound of a loop, not its laps. It took a loop whose body is repeated for five times the work, and often picked the slower program.
 - `mist-bench emulate` says which line of an MLOG file it can't run, and why; it crashed.
 - Showing many errors no longer takes time that grows with the square of the file's length.
-- An array used by value keeps its elements when later code in the same expression changes the variable it came from, as in `f(v, { v = [7, 8]; 0 })`, `f(&mut v, v)` or `for x in { v } do` (IR.md §4.3).
+- An array used by value keeps its elements when later code in the same expression changes the variable it came from, as in `f(v, { v = [7, 8]; 0 })`, `f(&mut v, v)` or `for x in { v }` (IR.md §4.3).
 - `sensor(@health)` on something that has an error, or can't be sensed, no longer also reports `@health` (SEMANTICS.md S15).
 - A missing `&`, as in `f(p)` for `f(&p)`, no longer also reports the next use of `p` as a use after a move (SEMANTICS.md S15).
 

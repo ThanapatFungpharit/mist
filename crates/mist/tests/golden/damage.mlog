@@ -1,0 +1,148 @@
+144 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+    144      69.5  (entry)
+  inlined grade: 1 call site(s), 6 IR instructions
+getlink _v0 0
+sensor _v1 _v0 @health
+sensor _v0 _v0 @maxHealth
+op div _v0 _v1 _v0
+jump 74 greaterThanEq _v0 0.25
+set _v0 1
+getlink _v1 1
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 81 greaterThanEq _v1 0.75
+set _v0 2
+getlink _v1 2
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 87 greaterThanEq _v1 0.75
+set _v0 3
+getlink _v1 3
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 93 greaterThanEq _v1 0.75
+set _v0 4
+getlink _v1 4
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 99 greaterThanEq _v1 0.75
+set _v0 5
+getlink _v1 5
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 105 greaterThanEq _v1 0.75
+set _v0 6
+getlink _v1 6
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 111 greaterThanEq _v1 0.75
+set _v0 7
+getlink _v1 7
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 117 greaterThanEq _v1 0.75
+set _v0 8
+getlink _v1 8
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 123 greaterThanEq _v1 0.75
+set _v0 9
+getlink _v1 9
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 129 greaterThanEq _v1 0.75
+set _v0 10
+getlink _v1 10
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 135 greaterThanEq _v1 0.75
+set _v0 11
+getlink _v1 11
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 141 greaterThanEq _v1 0.75
+print "12 to repair"
+printflush message1
+end
+select _v0 lessThan _v0 0.75 1 0
+getlink _v1 1
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 81 greaterThanEq _v1 0.75
+op add _v0 _v0 1
+getlink _v1 2
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 87 greaterThanEq _v1 0.75
+op add _v0 _v0 1
+getlink _v1 3
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 93 greaterThanEq _v1 0.75
+op add _v0 _v0 1
+getlink _v1 4
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 99 greaterThanEq _v1 0.75
+op add _v0 _v0 1
+getlink _v1 5
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 105 greaterThanEq _v1 0.75
+op add _v0 _v0 1
+getlink _v1 6
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 111 greaterThanEq _v1 0.75
+op add _v0 _v0 1
+getlink _v1 7
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 117 greaterThanEq _v1 0.75
+op add _v0 _v0 1
+getlink _v1 8
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 123 greaterThanEq _v1 0.75
+op add _v0 _v0 1
+getlink _v1 9
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 129 greaterThanEq _v1 0.75
+op add _v0 _v0 1
+getlink _v1 10
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 135 greaterThanEq _v1 0.75
+op add _v0 _v0 1
+getlink _v1 11
+sensor _v2 _v1 @health
+sensor _v1 _v1 @maxHealth
+op div _v1 _v2 _v1
+jump 141 greaterThanEq _v1 0.75
+op add _v0 _v0 1
+print _v0
+print " to repair"
+printflush message1

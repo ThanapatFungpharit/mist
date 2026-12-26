@@ -94,7 +94,7 @@ fn a_range_in_a_chain() {
                 source.len() - 2
             )]
         );
-        let source = format!("let x = 3;\nfor i in {difference}..{sum} do {{ print(i); }}");
+        let source = format!("let x = 3;\nfor i in {difference}..{sum} {{ print(i); }}");
         assert_eq!(errors(&source), []);
     }
 }
@@ -342,7 +342,7 @@ fn logical_chains_run() {
         let and = chain(n, "and", "t");
         let source = format!(
             "let t = @time >= 0;\nlet f = not t;\nprint({and});\nprint({} or t);\n\
-             if {and} and f then {{ print(1); }} else {{ print(2); }}\n\
+             if {and} and f {{ print(1); }} else {{ print(2); }}\n\
              print(f or f and {and});\nprint(f and t{});",
             chain(n - 1, "or", "f"),
             " or f".repeat(n)
@@ -387,7 +387,7 @@ fn long_block_chains_run() {
     for n in SHORTER {
         let source = format!(
             "let t = @time >= 0;\nlet mut x = 1;\nlet y = 2;\n{}print(x);\nprint(y);",
-            "if t then { x += 1; }\n".repeat(n)
+            "if t { x += 1; }\n".repeat(n)
         );
         assert_prints(&source, &[(n + 1).to_string(), "2".into()]);
     }
@@ -503,7 +503,7 @@ fn long_logical_chains_compile() {
         let terms = chain(3_000, op, term);
         let source = format!(
             "let t = @time >= 0;\nlet f = not t;\nprint({terms});\n\
-             if {terms} {op} f then {{ print(1); }} else {{ print(2); }}"
+             if {terms} {op} f {{ print(1); }} else {{ print(2); }}"
         );
         assert_eq!(compiled(&source), printed);
     }

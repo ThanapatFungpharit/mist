@@ -348,6 +348,7 @@ impl<'a> Builder<'a> {
                     self.declare(&f.name, item.span, key, detail);
                 }
             }
+            ItemKind::Processors(_) => {}
             ItemKind::Impl(block) => self.type_name(block.name_span, &block.name),
             ItemKind::Import(i) => {
                 let end = i.path.rsplit('/').next().expect("a name");

@@ -1,7 +1,7 @@
 //! Placement: which processor runs each function (CALLS.md C8).
 //!
-//! `#[parallel(…)]` gives a program processors of three speeds. The entry program
-//! runs on one of the fastest; any other function that touches nothing but its
+//! A program declares processors of up to three speeds (GRAMMAR.md D30). The entry
+//! program runs on the main one; any other function that touches nothing but its
 //! arguments may run on a helper (C7). Where each goes is chosen by an estimate of
 //! the **ticks** one run of the program takes, which models each processor as the
 //! game runs it:

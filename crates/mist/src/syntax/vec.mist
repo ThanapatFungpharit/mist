@@ -16,35 +16,35 @@ impl Vec<T, CAP> {
     // One with the elements of an array.
     func from<const N>(items: &Array<T, N>) -> Vec<T, CAP> {
         let mut v: Vec<T, CAP> = Vec::new();
-        for i in 0..N do { v.push(copy(&items[i])); }
+        for i in 0..N { v.push(copy(&items[i])); }
         v
     }
 
     // Adds an element at the end. A full one stops the program.
     func push(&mut self, item: T) {
-        if self.len >= CAP then { stop(); }
+        if self.len >= CAP { stop(); }
         unsafe { self.items[self.len] = item; }
         self.len += 1;
     }
 
     // Takes the last element. An empty one stops the program.
     func pop(&mut self) -> T {
-        if self.len <= 0 then { stop(); }
+        if self.len <= 0 { stop(); }
         self.len -= 1;
         unsafe { copy(&self.items[self.len]) }
     }
 
     // The last element. An empty one stops the program.
     func last(&self) -> T {
-        if self.len <= 0 then { stop(); }
+        if self.len <= 0 { stop(); }
         unsafe { copy(&self.items[self.len - 1]) }
     }
 
     // Puts an element at `index`, and moves those from there on one further.
     func insert(&mut self, index: number, item: T) {
-        if self.len >= CAP or index < 0 or index > self.len then { stop(); }
+        if self.len >= CAP or index < 0 or index > self.len { stop(); }
         let mut at = self.len;
-        while at > index do {
+        while at > index {
             unsafe { self.items[at] = copy(&self.items[at - 1]); }
             at -= 1;
         }
@@ -56,7 +56,7 @@ impl Vec<T, CAP> {
     func remove(&mut self, index: number) -> T {
         let taken = copy(&self[index]);
         self.len -= 1;
-        for at in index..self.len do {
+        for at in index..self.len {
             unsafe { self.items[at] = copy(&self.items[at + 1]); }
         }
         taken
@@ -84,8 +84,8 @@ impl Vec<T, CAP> {
     // Where `item` is first, or -1.
     func index_of(&self, item: T) -> number {
         let mut found = -1;
-        for i in 0..self.len do {
-            if unsafe { self.items[i] } == item then { found = i; break; }
+        for i in 0..self.len {
+            if unsafe { self.items[i] } == item { found = i; break; }
         }
         found
     }

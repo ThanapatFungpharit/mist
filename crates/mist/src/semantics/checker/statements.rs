@@ -3,10 +3,23 @@
 use super::{Checker, a};
 use crate::semantics::analysis::{Binding, BindingKind};
 use crate::semantics::types::Type;
-use crate::syntax::ast::{AssignOp, Block, Expr, Label, Let, Parts, Stmt, StmtKind};
-use crate::syntax::tokens::Str;
+use crate::source::Span;
+use crate::syntax::ast::{AssignOp, Block, Expr, ExprKind, Label, Let, Parts, Stmt, StmtKind};
+use crate::syntax::parser::ends_at_brace;
+use crate::syntax::tokens::{Str, TokenKind};
 
-pub(super) const LOOSE_REFERENCE: &str = "a reference can only be dereferenced or passed to a call";
+const LOOSE_REFERENCE: &str = "a reference can only be dereferenced or passed to a call";
+
+/// What to write for the value that the reference `name` is to.
+pub(super) fn value_of(name: &str, inner: &Type) -> String {
+    if inner.is_copy() {
+        format!("; to read its value, write '*{name}'")
+    } else if inner.is_lenient() {
+        String::new()
+    } else {
+        format!("; to copy its value, write 'copy({name})'")
+    }
+}
 
 impl<'a> Checker<'a> {
     /// Check a block. `returned` marks a function body, whose tail is the
@@ -87,21 +100,73 @@ impl<'a> Checker<'a> {
             StmtKind::Expr { expr, terminated } => {
                 let t = self.expr(expr);
                 if !terminated && !t.is_lenient() && t != Type::Unit {
-                    self.error(
-                        "SEMANTICS.md §3.3",
+                    let message = if let Some((message, rest)) = self.continued(expr) {
+                        self.continued.push(rest);
+                        message
+                    } else {
                         format!(
                             "this expression has type {t}; add ';' to discard its value, or use \
                              it as the block's final expression"
-                        ),
-                        expr.span,
-                    );
+                        )
+                    };
+                    self.error("SEMANTICS.md §3.3", message, expr.span);
                 }
                 if matches!(t, Type::Ref { .. }) {
-                    self.error("S11", LOOSE_REFERENCE, expr.span);
+                    self.loose_reference(expr, &t);
                 }
                 t == Type::Never
             }
         }
+    }
+
+    /// Reports the reference `expr`, of type `t`, used as a value (S11).
+    pub(super) fn loose_reference(&mut self, expr: &Expr, t: &Type) {
+        let message = match (&expr.kind, t) {
+            (ExprKind::Name(name), Type::Ref { inner, .. }) => {
+                format!("{LOOSE_REFERENCE}{}", value_of(name, inner))
+            }
+            _ => LOOSE_REFERENCE.to_owned(),
+        };
+        self.error("S11", message, expr.span);
+    }
+
+    /// What is wrong if the statement `expr`, which a `}` ends, was to go on with the
+    /// operator after it on the line, as in `if c { 5 } else { 6 } - 1` (D5). Also gives
+    /// the statement that the rest reads as.
+    fn continued(&self, expr: &Expr) -> Option<(String, Span)> {
+        let tokens = self.program.tokens.iter();
+        let tokens = tokens.filter(|t| t.span.file == expr.span.file);
+        let mut inside = tokens.skip_while(|t| t.span.start < expr.span.start);
+        let first = inside.next()?;
+        let mut last = first;
+        let next = inside.find(|t| {
+            let is_after = t.span.start >= expr.span.end;
+            if !is_after {
+                last = t;
+            }
+            is_after
+        })?;
+        let is_operator = matches!(
+            next.kind,
+            TokenKind::Minus | TokenKind::Star | TokenKind::StarStar | TokenKind::Amp
+        );
+        if !is_operator || next.span.line != last.span.line {
+            return None;
+        }
+        let mut depth = 0usize;
+        let end = inside.find(|t| {
+            use TokenKind::*;
+            match t.kind {
+                LParen | LBracket | LBrace => depth += 1,
+                RParen | RBracket | RBrace if depth == 0 => return true,
+                RParen | RBracket | RBrace => depth -= 1,
+                Semicolon | Eof => return depth == 0,
+                _ => {}
+            }
+            false
+        });
+        let rest = next.span.to(end.map_or(next.span, |t| t.span));
+        Some((ends_at_brace(&first.to_string(), next), rest))
     }
 
     fn let_(&mut self, stmt: &'a Stmt, l: &'a Let) {

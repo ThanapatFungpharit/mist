@@ -35,7 +35,7 @@ let mut grid = [[0; 3], [0; 3]];
 grid[1][2] = 7;
 
 let mut total = 0;
-for slot in slots do { total += slot.amount; }
+for slot in slots { total += slot.amount; }
 print(total, " ", grid[1][2]);
 ```
 
@@ -62,7 +62,7 @@ error: index 4 is out of range for Array<number, 4> (valid: 0 to 3)
 
 An index calculated at run time is tested when it is used, unless the compiler can prove it is right. If it is wrong, **the program stops for good**, rather than read or write something else. A processor that suddenly does nothing has often met such an index.
 
-The test costs one or two instructions. `for x in a do` and `for i in 0..a.len do` need none. Where you are sure and speed matters, `unsafe` leaves the tests out:
+The test costs one or two instructions. `for x in a` and `for i in 0..a.len` need none. Where you are sure and speed matters, `unsafe` leaves the tests out:
 
 ```mist
 let table = [3, 1, 4, 1, 5, 9, 2, 6];
@@ -84,7 +84,7 @@ queue.push(@sand);
 
 let first = queue.remove(0);
 print(first, " ", queue.len, " ", queue.contains(@lead), "\n");
-for i, item in queue do { print(i, ":", item, " "); }
+for i, item in queue { print(i, ":", item, " "); }
 ```
 
 ```output
@@ -101,17 +101,17 @@ for i, item in queue do { print(i, ":", item, " "); }
 | `v.swap_remove(i)` | take one, and put the last in its place: faster, where the order doesn't matter |
 | `v.index_of(x)`, `v.contains(x)` | where `x` is first, or -1; whether it is there |
 | `v.clear()`, `v.is_empty()`, `v.is_full()`, `v.capacity()` | |
-| `v[i]`, `v.len`, `for x in v do` | as for an array |
+| `v[i]`, `v.len`, `for x in v` | as for an array |
 
 **What stops the program:** `push` or `insert` on a full list, `pop` or `last` on an empty one, and an index that isn't below `v.len`. Test first:
 
 ```mist
 let mut recent: Vec<number, 3> = Vec::new();
-for i in 0..5 do {
-    if recent.is_full() then { recent.remove(0); }
+for i in 0..5 {
+    if recent.is_full() { recent.remove(0); }
     recent.push(i * 10);
 }
-for x in recent do { print(x, " "); }
+for x in recent { print(x, " "); }
 ```
 
 ```output
@@ -127,7 +127,7 @@ Pass arrays and lists by reference, so that they stay usable afterwards. A funct
 ```mist
 func largest<const N>(values: &Array<number, N>) -> number {
     let mut best = values[0];
-    for v in values do { best = max(best, v); }
+    for v in values { best = max(best, v); }
     best
 }
 print(largest(&[3, 9, 4]), " ", largest(&[1, 2]));

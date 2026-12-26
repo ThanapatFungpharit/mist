@@ -53,6 +53,7 @@ In a JetBrains IDE, set them in *Settings | Languages & Frameworks | Mist*. In Z
 ## Good to know
 
 - **Enter completes the line** in an editor that formats while typing: it adds the `;`, or `then { … }` after a condition.
+- **Paths of imports are completed** from the files on the disk: `import ` offers the modules and folders beside the program, and each `/` what is in that folder.
 - **Comments become documentation.** The `//` lines right above a declaration, or at its end, show on hover and in completion.
 - An error's code, such as `S17`, links to the rule.
 - Names of `expose` and `remote` variables and of what a module exports can't be renamed, since other files use them.

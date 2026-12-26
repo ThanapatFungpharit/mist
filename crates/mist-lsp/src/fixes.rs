@@ -3,6 +3,7 @@
 use mist::semantics::Type;
 use mist::syntax::ast::{Expr, ExprKind};
 use mist::syntax::parser::written_imports;
+use mist::syntax::tokenize;
 use mist::syntax::tokens::{Token, TokenKind};
 use mist::syntax::walk::{Node, walk};
 
@@ -31,7 +32,7 @@ impl Document {
     pub fn fixes(&self, start: usize, end: usize) -> Vec<Fix> {
         let near = |p: &&Problem| p.start <= end && start <= p.end;
         let mut found = Vec::new();
-        for problem in self.problems.iter().filter(near) {
+        for problem in self.problems.iter().chain(&self.warnings).filter(near) {
             let (mut solved, mut named) = (Vec::new(), Vec::new());
             for candidate in self.candidates(problem) {
                 match self.others(problem, &candidate.1) {
@@ -106,6 +107,39 @@ impl Document {
         if let Some(token) = message.strip_prefix("expected '").and_then(quoted) {
             found.extend(self.missing_token(problem, token));
         }
+        if message.starts_with("type arguments in an expression need '::'") {
+            found.push(insert("Add '::'", problem.start, "::"));
+        }
+        if message.contains(" takes no type arguments: ") {
+            let edit = Edit {
+                start: problem.start,
+                end: problem.end,
+                text: String::new(),
+            };
+            found.push(("Remove the type arguments".to_owned(), vec![edit]));
+        }
+        if message.starts_with("'//' starts a comment") {
+            found.extend(self.division(problem));
+        }
+        if message.contains("; to copy its value, write 'copy(") {
+            let edits = vec![
+                Edit::insert(problem.start, "copy("),
+                Edit::insert(problem.end, ")"),
+            ];
+            found.push(("Copy it".to_owned(), edits));
+        }
+        if message.contains("; to read its value, write '*")
+            || message.contains("; write through it with '*")
+        {
+            found.push(insert("Write '*' before it", problem.start, "*"));
+        }
+        if message.contains(", put parentheses around the ") {
+            let edits = vec![
+                Edit::insert(problem.start, "("),
+                Edit::insert(problem.end, ")"),
+            ];
+            found.push(("Add parentheses".to_owned(), edits));
+        }
         if message.contains("'let mut'") {
             found.extend(self.mutable(problem));
         }
@@ -132,7 +166,9 @@ impl Document {
         if let Some((_, arms)) = message.split_once("is not exhaustive: missing ") {
             found.extend(self.missing_arms(problem, arms));
         }
-        if let Some(name) = unknown(message) {
+        if let Some(name) = unknown(message)
+            && !message.contains("; to subtract, ")
+        {
             found.extend(self.similar(problem, name));
         }
         found.extend(self.missing_import(problem));
@@ -163,6 +199,20 @@ impl Document {
         }
         if message.starts_with("a function is declared with 'func'") {
             return vec![write("func")];
+        }
+        if message.starts_with("a variable is declared with 'let'") {
+            return vec![write("let mut")];
+        }
+        if message.starts_with("variables are declared with 'let'") {
+            return vec![write("let")];
+        }
+        if let Some((_, new)) = message.split_once("put a space before it: '") {
+            return vec![write(quoted(new).unwrap_or(new))];
+        }
+        if message.starts_with("unknown constant ")
+            && let Some((_, new)) = message.split_once("before the '-': '")
+        {
+            return vec![write(quoted(new).unwrap_or(new))];
         }
         if message.ends_with(", found '='") {
             return vec![write("==")];
@@ -201,6 +251,59 @@ impl Document {
             end,
             &format!("{space}{token}"),
         ))
+    }
+
+    /// `div_floor(a, b)` for `a // b`, where the operands are simple enough to tell
+    /// where they start and end.
+    fn division(&self, problem: &Problem) -> Option<Candidate> {
+        use TokenKind::{
+            Amp, AtIdent, Bang, ColonColon, Dot, Eq, Ident, LBracket, LParen, Minus, Mut, Number,
+            Percent, RBracket, RParen, Semicolon, Slash, Star, StarStar, Tilde,
+        };
+        let is_operand = |t: &Token| matches!(t.kind, Number | Ident | AtIdent);
+        let next = (self.tokens).partition_point(|t| t.span.start < problem.start);
+        let (left, before) = self.tokens[..next].split_last()?;
+        let is_infix = |n: usize| {
+            let t = before.len().checked_sub(n).map(|n| &before[n]);
+            t.is_some_and(|t| is_operand(t) || matches!(t.kind, RParen | RBracket))
+        };
+        let binds = match before.last().map(|t| t.kind) {
+            Some(Minus | Amp) => !is_infix(2),
+            Some(kind) => matches!(
+                kind,
+                Star | Slash | Percent | StarStar | Tilde | Bang | Dot | ColonColon | Mut
+            ),
+            None => false,
+        };
+        if !is_operand(left) || binds {
+            return None;
+        }
+
+        let chars = self.lines.chars();
+        let line = chars[problem.end..].iter().take_while(|c| **c != '\n');
+        let comment = tokenize(&line.collect::<String>()).ok()?;
+        let is_assigned = comment.first()?.kind == Eq;
+        let (right, after) = comment[usize::from(is_assigned)..].split_first()?;
+        let goes_on = matches!(
+            after.first()?.kind,
+            Dot | LParen | LBracket | ColonColon | StarStar
+        );
+        // `a //= b + c` divides by all of it.
+        let is_all = !is_assigned || after.first()?.kind == Semicolon;
+        if !is_operand(right) || goes_on || !is_all {
+            return None;
+        }
+        let assigned = if is_assigned {
+            format!("{} = ", left.text)
+        } else {
+            String::new()
+        };
+        let edit = Edit {
+            start: left.span.start,
+            end: problem.end + right.span.end,
+            text: format!("{assigned}div_floor({}, {})", left.text, right.text),
+        };
+        Some(("Use 'div_floor'".to_owned(), vec![edit]))
     }
 
     /// `mut` where the variable at the problem is declared.
@@ -355,13 +458,12 @@ impl Document {
         if let Some(import) = import {
             return line_start(import.span.start);
         }
-        // The attributes of the file come first (GRAMMAR.md D17).
+        // The processors that the program is for stay at the top (GRAMMAR.md D30).
         let mut first = 0;
-        while self.tokens[first].kind == TokenKind::HashLBracket {
-            let rest = self.tokens[first..].iter();
-            let close =
-                rest.take_while(|t| !matches!(t.kind, TokenKind::RBracket | TokenKind::Eof));
-            first = (first + close.count() + 1).min(self.tokens.len() - 1);
+        if self.tokens[0].kind == TokenKind::Processors {
+            let mut rest = self.tokens.iter();
+            let close = rest.position(|t| matches!(t.kind, TokenKind::RBrace | TokenKind::Eof));
+            first = close.map_or(0, |n| (n + 1).min(self.tokens.len() - 1));
         }
         let mut place = line_start(self.tokens[first].span.start);
         while place > 0 {

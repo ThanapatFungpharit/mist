@@ -39,6 +39,8 @@ pub enum CompletionKind {
     Constant,
     Type,
     Module,
+    /// One on the way to a module, in an `import`.
+    Folder,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,7 +55,7 @@ pub struct Completion {
 }
 
 impl Completion {
-    fn new(
+    pub(crate) fn new(
         label: impl Into<String>,
         kind: CompletionKind,
         detail: impl Into<String>,
@@ -90,6 +92,9 @@ impl Document {
         };
         if self.in_line_comment(start) {
             return Vec::new();
+        }
+        if let Some(found) = self.import_completions(&tokens, start) {
+            return found;
         }
         let before = |n: usize| tokens.iter().rev().nth(n);
         let previous = before(1).map(|t| t.kind);
@@ -148,7 +153,7 @@ impl Document {
             // The brackets of an unfinished call.
             whole.push(format!("{head}{};{rest}", &closers[..inner]));
         }
-        let suffixes = ["", ";", " then {}", " do {}", " {}"];
+        let suffixes = ["", ";", " {}"];
         let cut: Vec<String> = (suffixes.iter())
             .map(|s| format!("{head}{s}{closers}"))
             // Past the innermost open bracket, a statement may need its `;`.

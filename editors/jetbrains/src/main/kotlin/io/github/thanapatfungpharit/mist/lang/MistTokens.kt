@@ -14,7 +14,7 @@ object MistTokens {
     @JvmField val CONSTANT = MistElementType("CONSTANT")
     @JvmField val KEYWORD = MistElementType("KEYWORD")
     @JvmField val IDENTIFIER = MistElementType("IDENTIFIER")
-    /** The name in `#[world]`. */
+    /** The name in `#[name]`, which the compiler keeps for attributes to come. */
     @JvmField val ATTRIBUTE = MistElementType("ATTRIBUTE")
     @JvmField val HASH = MistElementType("HASH")
     @JvmField val OPERATOR = MistElementType("OPERATOR")
@@ -37,9 +37,9 @@ object MistTokens {
 
     /** The compiler's `KEYWORDS` (crates/mist/src/syntax/tokens.rs); a test compares them. */
     val KEYWORDS = setOf(
-        "and", "as", "break", "const", "continue", "do", "else", "enum", "export", "expose",
+        "and", "as", "break", "const", "continue", "else", "enum", "export", "expose",
         "false", "for", "func", "if", "impl", "import", "in", "inline", "let", "link", "match",
-        "mut", "not", "null", "or", "public", "remote", "repeat", "return", "struct", "then",
+        "mut", "not", "null", "or", "processors", "public", "remote", "repeat", "return", "struct",
         "true", "ubind", "unsafe", "until", "while",
     )
 }

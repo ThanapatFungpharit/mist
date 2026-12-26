@@ -93,7 +93,7 @@ fn an_unsafe_block_checks_no_index() {
         ("unsafe { a[i] = 7; } print(a[0]); print(a[1]);", "107"),
         // Blocks inside it are unsafe too.
         (
-            "let mut s = 0; unsafe { while s < 40 do { if s >= 0 then { s += a[i]; } } } print(s);",
+            "let mut s = 0; unsafe { while s < 40 { if s >= 0 { s += a[i]; } } } print(s);",
             "40",
         ),
         // It has a value.
@@ -155,11 +155,11 @@ fn an_unsafe_block_still_checks_everything_else() {
 fn an_access_for_longer_arrays_is_compiled_too() {
     let functions = "
 func at<const N>(a: &mut Array<number, N>, x: number) -> number {
-    if N > 2 then { a[2] += x; a[2] } else if x > 1 then { if a.len == 2 then { a[1] } else { a[0] } } else { -1 }
+    if N > 2 { a[2] += x; a[2] } else if x > 1 { if a.len == 2 { a[1] } else { a[0] } } else { -1 }
 }
 func peaks<const N>(a: &Array<number, N>) -> number {
     let mut n = 0;
-    for i in 1..N - 1 do { if a[i] > a[i - 1] and a[i] > a[i + 1] then { n += 1; } }
+    for i in 1..N - 1 { if a[i] > a[i - 1] and a[i] > a[i + 1] { n += 1; } }
     n
 }
 let mut a = [@time]; let mut b = [4, @time]; let mut c = [1, @time, -3];
@@ -265,7 +265,7 @@ fn the_unsafe_option_covers_helper_processors() {
 fn unsafe_runs_fewer_instructions() {
     let source = |step: &str| {
         unknown(&format!(
-            "let mut t = 0; while t < 50 do {{ {step} t += 1; }} print(a[1]);"
+            "let mut t = 0; while t < 50 {{ {step} t += 1; }} print(a[1]);"
         ))
     };
     let safe = ran(&plain(&source("a[(i + t) % 4 - 1] += 1;")));
@@ -285,13 +285,13 @@ fn only_unproven_sides_are_tested() {
     let (low, high) = ("lessThanEq", "greaterThanEq");
     for (body, sides) in [
         ("print(a[i]);", vec![low, high]),
-        ("if i >= 0 then { print(a[i]); }", vec![high]),
-        ("if i < 3 then { print(a[i]); }", vec![low]),
-        ("if i >= 0 and i < 3 then { print(a[i]); }", vec![]),
-        ("if i <= 3 and i >= 0 then { print(a[i]); }", vec![high]),
+        ("if i >= 0 { print(a[i]); }", vec![high]),
+        ("if i < 3 { print(a[i]); }", vec![low]),
+        ("if i >= 0 and i < 3 { print(a[i]); }", vec![]),
+        ("if i <= 3 and i >= 0 { print(a[i]); }", vec![high]),
         ("print(a[abs(i) % 3]);", vec![]),
-        ("if i >= j then { print(a[i - j]); }", vec![high]),
-        ("if i > j then { print(a[j - i]); }", vec![low, high]),
+        ("if i >= j { print(a[i - j]); }", vec![high]),
+        ("if i > j { print(a[j - i]); }", vec![low, high]),
     ] {
         assert_eq!(checks(&format!("{setup}{body}")), sides, "{body}");
     }
@@ -341,7 +341,7 @@ fn checks_of_the_same_index_dont_both_go() {
 #[test]
 fn a_function_of_one_value_bounds_itself() {
     let source = "let mut a = [0; 9]; let w = @time * 0.5; let x = floor(w); \
-         if x <= 4 then { if abs(w) < 3 then { a[w] = 1; } } print(a[x % 9]);";
+         if x <= 4 { if abs(w) < 3 { a[w] = 1; } } print(a[x % 9]);";
     assert_eq!(printed(source, 5.0), "1");
 }
 
@@ -357,10 +357,10 @@ fn optimizing_twice_keeps_the_checks_left() {
 
 fn tally(n: usize) -> String {
     format!(
-        "let mut a = [0; {n}]; for k in 0..{n} do {{ a[k] = k * k % 7; }} \
+        "let mut a = [0; {n}]; for k in 0..{n} {{ a[k] = k * k % 7; }} \
          let mut i = @time; let mut t = 0; \
-         while t < 200 do {{ a[i] += t; i = (i * 5 + 3) % {n}; t += 1; }} \
-         for k in 0..{n} do {{ print(a[k]); print(\" \"); }}"
+         while t < 200 {{ a[i] += t; i = (i * 5 + 3) % {n}; t += 1; }} \
+         for k in 0..{n} {{ print(a[k]); print(\" \"); }}"
     )
 }
 
@@ -385,7 +385,7 @@ fn a_table_updates_the_right_element() {
 #[test]
 fn a_table_stops_out_of_range() {
     let branching = "let mut a = [4; 12]; let mut i = @time; let mut s = 0; let mut t = 0; \
-         while t < 50 do { if a[i] > t then { s += 1; } a[(t * 5) % 12] = t; \
+         while t < 50 { if a[i] > t { s += 1; } a[(t * 5) % 12] = t; \
          i = (i * 5 + 3) % 12; t += 1; } print(s);";
     for source in [&tally(12), branching] {
         for time in [-1.0, -7.0, 12.0, 13.5, 4000.0] {
@@ -399,7 +399,7 @@ fn a_table_stops_out_of_range() {
 #[test]
 fn a_table_truncates_a_small_negative_index_to_zero() {
     let source = "let mut a = [5; 12]; let i = @time; let mut t = 0; \
-         while t < 50 do { a[i] += t; t += 1; } print(a[0]);";
+         while t < 50 { a[i] += t; t += 1; } print(a[0]);";
     assert_eq!(printed(source, -0.5), "1230");
     assert_eq!(printed(source, 0.0), "1230");
 }
@@ -407,7 +407,7 @@ fn a_table_truncates_a_small_negative_index_to_zero() {
 #[test]
 fn a_table_truncates_the_index_and_nothing_else() {
     let source = "let mut a = [4; 5]; let w = @time * 0.5; \
-         for q in 0..5 do { a[q] = (q * 7 + @time) % 11; } a[w] += w; print(a[2]);";
+         for q in 0..5 { a[q] = (q * 7 + @time) % 11; } a[w] += w; print(a[2]);";
     assert_eq!(printed(source, 5.0), "10.5"); // (2 * 7 + 5) % 11 + 2.5
 }
 
@@ -415,10 +415,10 @@ fn a_table_truncates_the_index_and_nothing_else() {
 #[test]
 fn the_index_of_a_table_may_come_out_of_another() {
     let source = "let mut a = [0; 12]; let mut b = [0; 12]; \
-         for k in 0..12 do { b[k] = k; } let i = @time; let mut t = 0; \
-         while t < i * 10 do { let x = t * 3 + i; a[(x + 1) % 12] += 1; \
-         let j = a[(x + 1) % 12]; if t % 2 == 0 then { b[j] += t; } t += 1; } \
-         for k in 0..12 do { print(b[k]); print(\" \"); }";
+         for k in 0..12 { b[k] = k; } let i = @time; let mut t = 0; \
+         while t < i * 10 { let x = t * 3 + i; a[(x + 1) % 12] += 1; \
+         let j = a[(x + 1) % 12]; if t % 2 == 0 { b[j] += t; } t += 1; } \
+         for k in 0..12 { print(b[k]); print(\" \"); }";
     let mut a = [0_usize; 12];
     let mut b: Vec<f64> = (0..12).map(f64::from).collect();
     for t in 0..40 {
@@ -445,12 +445,12 @@ fn a_table_makes_the_program_faster() {
 fn the_arms_of_a_table_test_the_element() {
     for n in [3, 6, 10] {
         let source = format!(
-            "let mut a = [0; {n}]; for k in 0..{n} do {{ a[k] = (k * 37 + @time) % 23; }} \
-             let mut t = 0; while t < 40 do {{ let mut most = 0; let mut least = 0; \
-             for k in 1..{n} do {{ if a[k] > a[most] then {{ most = k; }} \
-             if a[k] < a[least] then {{ least = k; }} }} \
+            "let mut a = [0; {n}]; for k in 0..{n} {{ a[k] = (k * 37 + @time) % 23; }} \
+             let mut t = 0; while t < 40 {{ let mut most = 0; let mut least = 0; \
+             for k in 1..{n} {{ if a[k] > a[most] {{ most = k; }} \
+             if a[k] < a[least] {{ least = k; }} }} \
              a[most] -= 2; a[least] += 1; t += 1; }} \
-             for k in 0..{n} do {{ print(a[k]); print(\" \"); }}"
+             for k in 0..{n} {{ print(a[k]); print(\" \"); }}"
         );
         // With 3 elements, copies of the code know each index instead.
         let output = compile(&source, &Options::default()).unwrap();
@@ -474,11 +474,11 @@ fn the_arms_of_a_table_test_the_element() {
 /// The loaded value, the index and a fraction go on past the branch.
 #[test]
 fn the_arms_of_a_table_branch_to_different_blocks() {
-    let source = "let mut a = [0; 12]; for k in 0..12 do { a[k] = k * 5 % 12; } \
-         let mut i = @time; let mut s = 0; let mut t = 0; while t < 60 do { \
-         if a[i] > 6 then { a[i] -= 3; s += i; } else { a[i] += 2; s -= t; } \
+    let source = "let mut a = [0; 12]; for k in 0..12 { a[k] = k * 5 % 12; } \
+         let mut i = @time; let mut s = 0; let mut t = 0; while t < 60 { \
+         if a[i] > 6 { a[i] -= 3; s += i; } else { a[i] += 2; s -= t; } \
          i = (i * 5 + 3) % 12; t += 1; } print(s); print(\" \"); \
-         for k in 0..12 do { print(a[k]); print(\" \"); }";
+         for k in 0..12 { print(a[k]); print(\" \"); }";
     for time in [0.0, 3.0, 7.5] {
         let mut a: Vec<f64> = (0..12).map(|k| f64::from(k * 5 % 12)).collect();
         let (mut i, mut s) = (time, 0.0);
@@ -499,7 +499,7 @@ fn the_arms_of_a_table_branch_to_different_blocks() {
 // select (CODEGEN.md G17).
 
 fn looping(body: &str) -> String {
-    format!("let mut s = 0; for i in 0..floor(@time) * 9 do {{ {body} }} print(s);")
+    format!("let mut s = 0; for i in 0..floor(@time) * 9 {{ {body} }} print(s);")
 }
 
 #[test]
@@ -508,12 +508,12 @@ fn select_chooses_a_value() {
     let smaller = |s, i| (if s > i * 3 { i } else { s }) + 2;
     for (body, passes, step) in [
         (
-            "if i % 4 > s % 5 then { s = i; }",
+            "if i % 4 > s % 5 { s = i; }",
             27,
             &larger as &dyn Fn(i32, i32) -> i32,
         ),
         (
-            "let v = if s > i * 3 then { i } else { s }; s = v + 2;",
+            "let v = if s > i * 3 { i } else { s }; s = v + 2;",
             18,
             &smaller,
         ),
@@ -528,13 +528,13 @@ fn select_chooses_a_value() {
 
 #[test]
 fn select_replaces_only_arms_that_set_variables() {
-    let straight = text_of("let x = @time; let y = if x > 3 then { 1 } else { x }; print(y);");
+    let straight = text_of("let x = @time; let y = if x > 3 { 1 } else { x }; print(y);");
     assert_eq!(
         straight,
         "set _v0 @time\nselect _v0 lessThanEq _v0 3 _v0 1\nprint _v0\n"
     );
     // Arms that do more than set variables keep their jump.
-    let arms = text_of(&looping("if i > 4 then { print(i); s = i; }"));
+    let arms = text_of(&looping("if i > 4 { print(i); s = i; }"));
     assert!(!arms.contains("select"));
 }
 
@@ -547,16 +547,16 @@ fn both_ways_the_same_value_is_a_set() {
         let mut used = [0; 8];
         let mut hits = 0;
         let mut x = floor(@time);
-        for t in 1..400 do {
+        for t in 1..400 {
             x = (x * 1103 + 12345) % 65536;
             let k = x % 14;
             let mut at = -1;
             let mut oldest = 0;
-            for i in 0..8 do {
-                if key[i] == k then { at = i; }
-                if used[i] < used[oldest] then { oldest = i; }
+            for i in 0..8 {
+                if key[i] == k { at = i; }
+                if used[i] < used[oldest] { oldest = i; }
             }
-            if at >= 0 then { hits += 1; } else { at = oldest; key[at] = k; }
+            if at >= 0 { hits += 1; } else { at = oldest; key[at] = k; }
             used[at] = t;
         }
         print(hits);";
@@ -616,9 +616,9 @@ fn random_program(seed: u64) -> String {
         out += &match r.below(6) {
             0 => format!("{array}[{i}] += {x}; "),
             1 => format!("s += {array}[{i}]; "),
-            2 => format!("if {test} then {{ {array}[{i}] = {x}; }} "),
-            3 => format!("if {test} then {{ {name} = {x}; }} "),
-            4 => format!("for q in 0..min({x}, 6) do {{ {array}[{i}] += q; s += b[q]; }} "),
+            2 => format!("if {test} {{ {array}[{i}] = {x}; }} "),
+            3 => format!("if {test} {{ {name} = {x}; }} "),
+            4 => format!("for q in 0..min({x}, 6) {{ {array}[{i}] += q; s += b[q]; }} "),
             _ => "print(s); ".to_owned(),
         };
     }

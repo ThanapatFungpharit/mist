@@ -3,24 +3,24 @@ let mut wall = [false; 64];
 let mut dist = [-1; 64];
 let mut queue = [0; 64];
 let mut x = @links;
-for i in 0..64 do { x = (x * 1103 + 12345) % 65536; wall[i] = x % 4 == 0; }
+for i in 0..64 { x = (x * 1103 + 12345) % 65536; wall[i] = x % 4 == 0; }
 wall[0] = false;
 wall[63] = false;
 dist[0] = 0;
 let mut head = 0;
 let mut tail = 1;
-while head < tail do {
+while head < tail {
     let p = queue[head];
     head += 1;
     let px = p % 8;
     let d = dist[p] + 1;
-    if px > 0 and not wall[p - 1] and dist[p - 1] < 0 then { dist[p - 1] = d; queue[tail] = p - 1; tail += 1; }
-    if px < 7 and not wall[p + 1] and dist[p + 1] < 0 then { dist[p + 1] = d; queue[tail] = p + 1; tail += 1; }
-    if p >= 8 and not wall[p - 8] and dist[p - 8] < 0 then { dist[p - 8] = d; queue[tail] = p - 8; tail += 1; }
-    if p < 56 and not wall[p + 8] and dist[p + 8] < 0 then { dist[p + 8] = d; queue[tail] = p + 8; tail += 1; }
+    if px > 0 and not wall[p - 1] and dist[p - 1] < 0 { dist[p - 1] = d; queue[tail] = p - 1; tail += 1; }
+    if px < 7 and not wall[p + 1] and dist[p + 1] < 0 { dist[p + 1] = d; queue[tail] = p + 1; tail += 1; }
+    if p >= 8 and not wall[p - 8] and dist[p - 8] < 0 { dist[p - 8] = d; queue[tail] = p - 8; tail += 1; }
+    if p < 56 and not wall[p + 8] and dist[p + 8] < 0 { dist[p + 8] = d; queue[tail] = p + 8; tail += 1; }
 }
 let mut s = 0;
-for d in dist do { s += d; }
+for d in dist { s += d; }
 print(dist[63]); print(" "); print(tail); print(" "); print(s);
 ---
 var wall[64], dist[64], queue[64];
@@ -50,20 +50,20 @@ let mut w = [0; 144];
 let mut dist = [1000000; 12];
 let mut done = [false; 12];
 let mut x = @links;
-for i in 0..144 do { x = (x * 1103 + 12345) % 65536; w[i] = x % 90 + 10; }
+for i in 0..144 { x = (x * 1103 + 12345) % 65536; w[i] = x % 90 + 10; }
 dist[0] = 0;
-for round in 0..12 do {
+for round in 0..12 {
     let mut u = -1;
     let mut best = 10000000;
-    for i in 0..12 do { if not done[i] and dist[i] < best then { best = dist[i]; u = i; } }
+    for i in 0..12 { if not done[i] and dist[i] < best { best = dist[i]; u = i; } }
     done[u] = true;
-    for v in 0..12 do {
+    for v in 0..12 {
         let d = best + w[u * 12 + v];
-        if d < dist[v] then { dist[v] = d; }
+        if d < dist[v] { dist[v] = d; }
     }
 }
 let mut s = 0;
-for d in dist do { s += d; }
+for d in dist { s += d; }
 print(s);
 ---
 var w[144], dist[12], done[12];
@@ -87,17 +87,17 @@ print(s);
 === floyd-warshall | all shortest paths between 8 nodes
 let mut d = [0; 64];
 let mut x = @links;
-for i in 0..64 do { x = (x * 1103 + 12345) % 65536; d[i] = if i % 9 == 0 then { 0 } else { x % 90 + 10 }; }
-for k in 0..8 do {
-    for i in 0..8 do {
-        for j in 0..8 do {
+for i in 0..64 { x = (x * 1103 + 12345) % 65536; d[i] = if i % 9 == 0 { 0 } else { x % 90 + 10 }; }
+for k in 0..8 {
+    for i in 0..8 {
+        for j in 0..8 {
             let t = d[i * 8 + k] + d[k * 8 + j];
-            if t < d[i * 8 + j] then { d[i * 8 + j] = t; }
+            if t < d[i * 8 + j] { d[i * 8 + j] = t; }
         }
     }
 }
 let mut s = 0;
-for v in d do { s += v; }
+for v in d { s += v; }
 print(s);
 ---
 var d[64];
@@ -120,7 +120,7 @@ let mut to = [0; 40];
 let mut cost = [0; 40];
 let mut dist = [100000; 15];
 let mut x = @links;
-for i in 0..40 do {
+for i in 0..40 {
     x = (x * 1103 + 12345) % 65536; from[i] = x % 15;
     x = (x * 1103 + 12345) % 65536; to[i] = x % 15;
     x = (x * 1103 + 12345) % 65536; cost[i] = x % 50 + 1;
@@ -128,16 +128,16 @@ for i in 0..40 do {
 dist[0] = 0;
 let mut changed = true;
 let mut rounds = 0;
-while changed do {
+while changed {
     changed = false;
     rounds += 1;
-    for e in 0..40 do {
+    for e in 0..40 {
         let d = dist[from[e]] + cost[e];
-        if d < dist[to[e]] then { dist[to[e]] = d; changed = true; }
+        if d < dist[to[e]] { dist[to[e]] = d; changed = true; }
     }
 }
 let mut s = 0;
-for d in dist do { s += d; }
+for d in dist { s += d; }
 print(rounds); print(" "); print(s);
 ---
 var from[40], to[40], cost[40], dist[15];
@@ -165,19 +165,19 @@ print(rounds, " ", s);
 === union-find | disjoint sets with path halving, 50 elements
 func find(parent: &mut Array<number, 50>, at: number) -> number {
     let mut v = at;
-    while parent[v] != v do { parent[v] = parent[parent[v]]; v = parent[v]; }
+    while parent[v] != v { parent[v] = parent[parent[v]]; v = parent[v]; }
     v
 }
 let mut parent = [0; 50];
-for i in 0..50 do { parent[i] = i; }
+for i in 0..50 { parent[i] = i; }
 let mut sets = 50;
 let mut x = @links;
-for i in 0..60 do {
+for i in 0..60 {
     x = (x * 1103 + 12345) % 65536;
     let a = find(&mut parent, x % 50);
     x = (x * 1103 + 12345) % 65536;
     let b = find(&mut parent, x % 50);
-    if a != b then { parent[a] = b; sets -= 1; }
+    if a != b { parent[a] = b; sets -= 1; }
 }
 print(sets);
 ---
@@ -204,17 +204,17 @@ end;
 let mut w = [0; 144];
 let mut near = [1000; 12];
 let mut used = [false; 12];
-for i in 0..12 do { for j in 0..12 do { w[i * 12 + j] = (i * j * 7 + (i + j) * @links) % 97 + 1; } }
+for i in 0..12 { for j in 0..12 { w[i * 12 + j] = (i * j * 7 + (i + j) * @links) % 97 + 1; } }
 near[0] = 0;
 let mut total = 0;
-for round in 0..12 do {
+for round in 0..12 {
     let mut u = -1;
-    for i in 0..12 do {
-        if not used[i] then { if u < 0 then { u = i; } else if near[i] < near[u] then { u = i; } }
+    for i in 0..12 {
+        if not used[i] { if u < 0 { u = i; } else if near[i] < near[u] { u = i; } }
     }
     used[u] = true;
     total += near[u];
-    for v in 0..12 do { if not used[v] then { near[v] = min(near[v], w[u * 12 + v]); } }
+    for v in 0..12 { if not used[v] { near[v] = min(near[v], w[u * 12 + v]); } }
 }
 print(total);
 ---
@@ -237,23 +237,23 @@ print(total);
 let mut dep = [false; 256];
 let mut degree = [0; 16];
 let mut queue = [0; 16];
-for i in 0..16 do {
-    for j in i + 1..16 do {
-        if (i * 5 + j * 3 + @links) % 4 == 0 then { dep[i * 16 + j] = true; degree[j] += 1; }
+for i in 0..16 {
+    for j in i + 1..16 {
+        if (i * 5 + j * 3 + @links) % 4 == 0 { dep[i * 16 + j] = true; degree[j] += 1; }
     }
 }
 let mut tail = 0;
-for i in 0..16 do { if degree[i] == 0 then { queue[tail] = i; tail += 1; } }
+for i in 0..16 { if degree[i] == 0 { queue[tail] = i; tail += 1; } }
 let mut head = 0;
 let mut s = 0;
-while head < tail do {
+while head < tail {
     let u = queue[head];
     head += 1;
     s += u * head;
-    for v in 0..16 do {
-        if dep[u * 16 + v] then {
+    for v in 0..16 {
+        if dep[u * 16 + v] {
             degree[v] -= 1;
-            if degree[v] == 0 then { queue[tail] = v; tail += 1; }
+            if degree[v] == 0 { queue[tail] = v; tail += 1; }
         }
     }
 }
@@ -287,25 +287,25 @@ print(tail, " ", s);
 let mut land = [false; 100];
 let mut todo = [0; 100];
 let mut x = @links;
-for i in 0..100 do { x = (x * 1103 + 12345) % 65536; land[i] = x % 9 < 4; }
+for i in 0..100 { x = (x * 1103 + 12345) % 65536; land[i] = x % 9 < 4; }
 let mut islands = 0;
 let mut largest = 0;
-for i in 0..100 do {
-    if land[i] then {
+for i in 0..100 {
+    if land[i] {
         islands += 1;
         let mut size = 0;
         let mut top = 1;
         todo[0] = i;
         land[i] = false;
-        while top > 0 do {
+        while top > 0 {
             top -= 1;
             let p = todo[top];
             size += 1;
             let px = p % 10;
-            if px > 0 and land[p - 1] then { land[p - 1] = false; todo[top] = p - 1; top += 1; }
-            if px < 9 and land[p + 1] then { land[p + 1] = false; todo[top] = p + 1; top += 1; }
-            if p >= 10 and land[p - 10] then { land[p - 10] = false; todo[top] = p - 10; top += 1; }
-            if p < 90 and land[p + 10] then { land[p + 10] = false; todo[top] = p + 10; top += 1; }
+            if px > 0 and land[p - 1] { land[p - 1] = false; todo[top] = p - 1; top += 1; }
+            if px < 9 and land[p + 1] { land[p + 1] = false; todo[top] = p + 1; top += 1; }
+            if p >= 10 and land[p - 10] { land[p - 10] = false; todo[top] = p - 10; top += 1; }
+            if p < 90 and land[p + 10] { land[p + 10] = false; todo[top] = p + 10; top += 1; }
         }
         largest = max(largest, size);
     }
@@ -342,10 +342,10 @@ print(islands, " ", largest);
 let mut now = [0; 100];
 let mut next = [0; 100];
 let mut x = @links;
-for i in 0..100 do { x = (x * 1103 + 12345) % 65536; now[i] = if x % 3 == 0 then { 1 } else { 0 }; }
-for gen in 0..5 do {
-    for r in 0..10 do {
-        for c in 0..10 do {
+for i in 0..100 { x = (x * 1103 + 12345) % 65536; now[i] = if x % 3 == 0 { 1 } else { 0 }; }
+for gen in 0..5 {
+    for r in 0..10 {
+        for c in 0..10 {
             let up = (r + 9) % 10 * 10;
             let down = (r + 1) % 10 * 10;
             let left = (c + 9) % 10;
@@ -353,13 +353,13 @@ for gen in 0..5 do {
             let n = now[up + left] + now[up + c] + now[up + right]
                 + now[r * 10 + left] + now[r * 10 + right]
                 + now[down + left] + now[down + c] + now[down + right];
-            next[r * 10 + c] = if n == 3 or (n == 2 and now[r * 10 + c] == 1) then { 1 } else { 0 };
+            next[r * 10 + c] = if n == 3 or (n == 2 and now[r * 10 + c] == 1) { 1 } else { 0 };
         }
     }
-    for i in 0..100 do { now[i] = next[i]; }
+    for i in 0..100 { now[i] = next[i]; }
 }
 let mut s = 0;
-for i in 0..100 do { s += now[i] * i; }
+for i in 0..100 { s += now[i] * i; }
 print(s);
 ---
 var now[100], next[100];
@@ -388,16 +388,16 @@ let n = floor(@links / 6);
 let mut col = [-1; 8];
 let mut row = 0;
 let mut found = 0;
-while row >= 0 do {
+while row >= 0 {
     col[row] += 1;
-    if col[row] >= n then { col[row] = -1; row -= 1; }
+    if col[row] >= n { col[row] = -1; row -= 1; }
     else {
         let mut ok = true;
-        for r in 0..row do {
+        for r in 0..row {
             let d = col[row] - col[r];
-            if d == 0 or abs(d) == row - r then { ok = false; break; }
+            if d == 0 or abs(d) == row - r { ok = false; break; }
         }
-        if ok then { if row == n - 1 then { found += 1; } else { row += 1; } }
+        if ok { if row == n - 1 { found += 1; } else { row += 1; } }
     }
 }
 print(found);
@@ -423,12 +423,12 @@ print(found);
 === permutations | all orders of 6 items by Heap's algorithm
 let mut a = [0; 6];
 let mut c = [0; 6];
-for i in 0..6 do { a[i] = i + @links; }
+for i in 0..6 { a[i] = i + @links; }
 let mut s = a[0] * a[5];
 let mut i = 1;
-while i < 6 do {
-    if c[i] < i then {
-        let k = if i % 2 == 0 then { 0 } else { c[i] };
+while i < 6 {
+    if c[i] < i {
+        let k = if i % 2 == 0 { 0 } else { c[i] };
         let t = a[k]; a[k] = a[i]; a[i] = t;
         s = (s * 3 + a[0] * a[5]) % 1000003;
         c[i] += 1;
@@ -453,7 +453,7 @@ end;
 print(s);
 === hanoi | towers of Hanoi, recursive, 9 discs
 func hanoi(n: number, from: number, to: number) -> number {
-    if n == 0 then { return 0; }
+    if n == 0 { return 0; }
     let via = 3 - from - to;
     hanoi(n - 1, from, via) + (from + 1) * (to + 1) + hanoi(n - 1, via, to)
 }
@@ -470,8 +470,8 @@ begin
 end;
 === ackermann | Ackermann's function, recursive
 func ack(m: number, n: number) -> number {
-    if m == 0 then { n + 1 }
-    else if n == 0 then { ack(m - 1, 1) }
+    if m == 0 { n + 1 }
+    else if n == 0 { ack(m - 1, 1) }
     else { let inner = ack(m, n - 1); ack(m - 1, inner) }
 }
 print(ack(2, @links / 6));
@@ -488,12 +488,12 @@ begin
 end;
 === subsets | sum over all 1024 subsets by bit mask
 let mut v = [0; 10];
-for i in 0..10 do { v[i] = (i * 31 + @links) % 50; }
+for i in 0..10 { v[i] = (i * 31 + @links) % 50; }
 let mut hits = 0;
-for mask in 0..1024 do {
+for mask in 0..1024 {
     let mut s = 0;
-    for i in 0..10 do { if mask >> i & 1 == 1 then { s += v[i]; } }
-    if s % 10 == 0 then { hits += 1; }
+    for i in 0..10 { if mask >> i & 1 == 1 { s += v[i]; } }
+    if s % 10 == 0 { hits += 1; }
 }
 print(hits);
 ---

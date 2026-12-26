@@ -24,6 +24,7 @@ use std::rc::Rc;
 use indexmap::{IndexMap, IndexSet};
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use self::expressions::ONLY_CALLED;
 pub(super) use self::generics::shortened;
 use self::generics::{Env, Generics};
 use self::places::Place;
@@ -33,7 +34,9 @@ use super::flow::check_flow;
 use super::types::Type;
 use crate::graph::components;
 use crate::source::{Diagnostic, Rule, Span};
-use crate::syntax::ast::{Expr, ExprKind, Function, Item, ItemKind, NodeId, Program, TypeKind};
+use crate::syntax::ast::{
+    Expr, ExprKind, Function, Item, ItemKind, NodeId, Program, TypeKind, Unmarked,
+};
 use crate::syntax::tokens::Str;
 
 /// Check a parsed program. Errors are collected in [`Analysis::errors`].
@@ -57,13 +60,21 @@ pub fn check(program: &Program) -> Analysis {
         is_endless: false,
         is_collected: false,
         reported: FxHashSet::default(),
+        continued: Vec::new(),
         owners: FxHashMap::default(),
     };
     checker.program();
     checker.show_first_instances();
-    let mut result = checker.result;
+    let (mut result, continued) = (checker.result, checker.continued);
     let flow = check_flow(program, &result);
     result.errors.extend(flow);
+    result.errors.retain(|e| {
+        let is_in = |s: &Span| s.file == e.span.file && (s.start..s.end).contains(&e.span.start);
+        !continued.iter().any(is_in)
+    });
+    for call in &program.unmarked {
+        mark(&mut result.errors, call);
+    }
     // Each says the names as its file does (S30).
     for e in &mut result.errors {
         e.message = program.files[e.span.file as usize].shortened(&e.message);
@@ -72,6 +83,25 @@ pub fn check(program: &Program) -> Analysis {
         .errors
         .sort_by(|a, b| (a.span.start, &a.message).cmp(&(b.span.start, &b.message)));
     result
+}
+
+/// Puts the missing `::` in the place of what comes of it, if `call` is about a
+/// function and not a variable of the same name (D27).
+fn mark(errors: &mut Vec<Diagnostic>, call: &Unmarked) {
+    let is_function = |e: &Diagnostic| {
+        (e.span.file, e.span.start, e.span.end) == (call.name.file, call.name.start, call.name.end)
+            && e.message.contains(ONLY_CALLED)
+    };
+    if !errors.iter().any(is_function) {
+        return;
+    }
+    // Also what is around it, such as a call that now has an argument too many.
+    errors.retain(|e| {
+        let is_inside = (call.name.start..call.end.end).contains(&e.span.start);
+        let is_around = e.span.start <= call.name.start && call.end.end <= e.span.end;
+        e.span.file != call.name.file || !(is_inside || is_around)
+    });
+    errors.push(call.error.clone());
 }
 
 type Scope = FxHashMap<Str, BindingId>;
@@ -107,6 +137,9 @@ struct Checker<'a> {
     is_collected: bool,
     /// What was reported in instances: each finds the same mistake again.
     reported: FxHashSet<(Span, Rule)>,
+    /// What was to go on with the value of the statement before it (D5): what is
+    /// wrong with it as a statement of its own says nothing.
+    continued: Vec<Span>,
     /// The body that declares each variable, `""` for the entry point.
     owners: FxHashMap<BindingId, Str>,
 }
@@ -175,7 +208,7 @@ impl<'a> Checker<'a> {
 
     fn program(&mut self) {
         self.modules();
-        self.attributes();
+        self.processors();
         self.collect_declarations();
         for item in self.program.items() {
             self.enter_file(item);

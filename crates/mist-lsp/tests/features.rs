@@ -6,7 +6,7 @@ use mist::semantics::analysis::BUILTIN_FUNCTIONS;
 use mist::semantics::catalog::{BUILTIN_ENUMS, BUILTIN_STRUCTS, CONSTANTS, OPERATIONS, PROPERTIES};
 use mist::semantics::types::BUILTIN_TYPES;
 use mist::source::File;
-use mist::syntax::ast::{ExprKind, ItemKind};
+use mist::syntax::ast::{ExprKind, ItemKind, ProcessorValue};
 use mist::syntax::parse;
 use mist::syntax::tokens::{KEYWORDS, TokenKind};
 use mist::syntax::walk::{Node, walk};
@@ -198,7 +198,7 @@ fn the_length_of_an_array() {
 
 #[test]
 fn loops() {
-    let source = "let a = [1];\nouter: for i, x in a do {\n  while x > i do { break outer; }\n  continue outer;\n}";
+    let source = "let a = [1];\nouter: for i, x in a {\n  while x > i { break outer; }\n  continue outer;\n}";
     let document = Document::new(source);
     assert_eq!(document.problems, []);
     let uses = source.match_indices("outer").map(|(k, _)| (k, k + 5));
@@ -208,8 +208,8 @@ fn loops() {
     );
     let hover = |name| document.hover(at(source, name)).unwrap().code;
     assert_eq!(hover("outer"), "(label) outer");
-    assert_eq!(hover("i do {"), "(loop variable) i: number");
-    let inside = labels("let a = [1];\nfor i, x in a do {\n  |\n}");
+    assert_eq!(hover("i {"), "(loop variable) i: number");
+    let inside = labels("let a = [1];\nfor i, x in a {\n  |\n}");
     assert!(["i", "x"].iter().all(|n| inside.iter().any(|l| l == n)));
 }
 
@@ -423,7 +423,7 @@ fn the_library_is_described() {
     assert_eq!(methods[..2], ["len", "push"]);
     let functions = labels(&format!("{source}Vec::|"));
     assert!(functions.contains(&"from".to_owned()), "{functions:?}");
-    let signature = labels(&format!("{source}for x in v do {{ x| }}"));
+    let signature = labels(&format!("{source}for x in v {{ x| }}"));
     assert!(signature.contains(&"x".to_owned()), "{signature:?}");
 }
 
@@ -700,7 +700,7 @@ fn methods_have_signatures_hints_and_tokens() {
 #[test]
 fn world_operations_complete_in_a_world_file() {
     let offered = |source: &str| labels(source).contains(&"explode".to_owned());
-    assert!(offered("#[world] let x = |"));
+    assert!(offered("processors { main: world } let x = |"));
     assert!(!offered("let x = |"));
 }
 
@@ -739,7 +739,7 @@ fn names_in_scope() {
 let top = 1;
 func f(arg: number) {
     let before = 2;
-    for i in 0..arg do { print(i); }
+    for i in 0..arg { print(i); }
     |
     let after = 3;
 }
@@ -779,7 +779,7 @@ fn the_likeliest_completions_come_first() {
 
 #[test]
 fn a_keyword_brings_its_construct() {
-    for (source, offered) in [("wh|", true), ("wh| x do {}", false)] {
+    for (source, offered) in [("wh|", true), ("wh| x {}", false)] {
         let found = completions(source);
         let keyword = found.iter().find(|c| c.label == "while").unwrap();
         assert_eq!(!keyword.snippet.is_empty(), offered, "{source}");
@@ -846,7 +846,7 @@ let near = 3;
 // ----------
 func size(s: &Span) -> number { s.end - s.start }
 // About the loop, not the variable.
-for i in 0..2 do { print(i); }
+for i in 0..2 { print(i); }
 let span = Span { start: gap, end: near, line: 1 };
 print(size(&span)); print(Mode::Idle == Mode::Run);
 ";
@@ -1059,7 +1059,7 @@ const HINTS: &[&str] = &[
     "let a‹: number› = 1;",
     "let mut a‹: Array<number, 2>› = [1, 2];",
     "let a: number = 1;",
-    "for i‹: number› in 0..3 do { print(i); }",
+    "for i‹: number› in 0..3 { print(i); }",
     "let a‹: number› = min(1, 2);",
     "let u‹: Unit› = @unit; u.move(‹x:›1, ‹y:›(2 + 3) * 4);",
     "let x‹: number› = 1; let u‹: Unit› = @unit; u.move(x, ‹y:›(x));",
@@ -1215,7 +1215,7 @@ fn every_name_in_the_examples_is_told_apart() {
         let tokens = document.semantic_tokens();
         assert!(!tokens.is_empty());
         assert!(tokens.windows(2).all(|w| w[0].end <= w[1].start));
-        // But for those in the file's attributes, the blocks of links, which
+        // But for the processors and their kinds, the blocks of links, which
         // are the game's, the labels of loops, which the protocol has no kind
         // for, and the `release` of `ubind` and the `step` of `for`.
         let program = document.program().unwrap();
@@ -1224,6 +1224,14 @@ fn every_name_in_the_examples_is_told_apart() {
             match &item.kind {
                 ItemKind::Link(l) => allowed.push(&l.block),
                 ItemKind::Remote(r) => allowed.push(&r.block),
+                ItemKind::Processors(p) => {
+                    for entry in &p.entries {
+                        allowed.push(&entry.name);
+                        if let ProcessorValue::Kind(kind) = &entry.value {
+                            allowed.push(kind);
+                        }
+                    }
+                }
                 _ => {}
             }
         }
@@ -1240,10 +1248,6 @@ fn every_name_in_the_examples_is_told_apart() {
             }
             .map(|label| &*label.name)
         }));
-        for attribute in &program.attributes {
-            allowed.push(&attribute.name);
-            allowed.extend(attribute.args.iter().map(|a| &*a.name));
-        }
         for t in document.tokens() {
             let known = tokens.iter().any(|s| s.start == t.span.start);
             assert!(
@@ -1289,17 +1293,17 @@ fn enter_ends_a_statement() {
         ),
         // The line before was the block's value until now.
         (
-            "if a then {\n    f()\n    g(1)\n    |\n}",
-            "if a then {\n    f();\n    g(1)\n    |\n}",
+            "if a {\n    f()\n    g(1)\n    |\n}",
+            "if a {\n    f();\n    g(1)\n    |\n}",
         ),
         (
-            "if a then {\n    f()\n    x = 1\n    |\n}",
-            "if a then {\n    f();\n    x = 1;\n    |\n}",
+            "if a {\n    f()\n    x = 1\n    |\n}",
+            "if a {\n    f();\n    x = 1;\n    |\n}",
         ),
         // Of a file with Windows line ends.
         (
-            "if a then {\r\n    f()\r\n    x = 1\r\n    |\r\n}",
-            "if a then {\r\n    f();\r\n    x = 1;\r\n    |\r\n}",
+            "if a {\r\n    f()\r\n    x = 1\r\n    |\r\n}",
+            "if a {\r\n    f();\r\n    x = 1;\r\n    |\r\n}",
         ),
     ] {
         assert_eq!(entered(before), after);
@@ -1309,12 +1313,11 @@ fn enter_ends_a_statement() {
 #[test]
 fn enter_opens_a_block() {
     for (line, header) in [
-        ("if a", "if a then {"),
-        ("if a then", "if a then {"),
-        ("if a then {} else if b", "if a then {} else if b then {"),
-        ("if a then {} else", "if a then {} else {"),
-        ("while a < 1", "while a < 1 do {"),
-        ("for i in 0..3", "for i in 0..3 do {"),
+        ("if a", "if a {"),
+        ("if a {} else if b", "if a {} else if b {"),
+        ("if a {} else", "if a {} else {"),
+        ("while a < 1", "while a < 1 {"),
+        ("for i in 0..3", "for i in 0..3 {"),
         (
             "func f(x: number) -> number",
             "func f(x: number) -> number {",
@@ -1322,7 +1325,7 @@ fn enter_opens_a_block() {
         ("match a", "match a {"),
         ("struct P", "struct P {"),
         ("repeat", "repeat {"),
-        ("if a // Why.", "if a then { // Why."),
+        ("if a // Why.", "if a { // Why."),
     ] {
         assert_eq!(
             entered(&format!("{line}\n|")),
@@ -1331,7 +1334,7 @@ fn enter_opens_a_block() {
     }
     assert_eq!(
         entered("func f() {\n    if a\n    |\n}"),
-        "func f() {\n    if a then {\n        |\n    }\n}"
+        "func f() {\n    if a {\n        |\n    }\n}"
     );
 }
 
@@ -1348,7 +1351,7 @@ fn enter_leaves_the_rest_alone() {
         "let a = [1, 2\n|]",
         "// A comment\n|",
         "let s = \"open\n|",
-        "if a then {\n    |\n}",
+        "if a {\n    |\n}",
         "func f() -> number {\n    1\n    |\n}",
         // Enter within a line, and an error further up.
         "let x = 1\n| + 2;",
@@ -1363,7 +1366,7 @@ fn enter_leaves_the_rest_alone() {
 
 const CLOSURES: &str = "\
 // Calls `f` for each.
-func each(a: &Array<number, 2>, f: func(number, number)) { for i, x in a do { f(i, x); } }
+func each(a: &Array<number, 2>, f: func(number, number)) { for i, x in a { f(i, x); } }
 let mut total = 0;
 each(&[1, 2], |i, x| { total += x * i; });
 ";
@@ -1445,9 +1448,9 @@ fn names_are_known_beside_a_syntax_error() {
         "func ‹f›(‹n›: ‹number›)\n    ‹print›(‹n›);\n}\nfunc ‹g›() { ‹f›(1); }",
         "func ‹f›(‹n›: ‹number›) {\n    ‹print›(‹n›); // here",
         // A header loses its block, but not what is in it.
-        "let ‹a› = 1;\nif a { ‹print›(‹a›); }",
-        "let ‹a› = 1;\nwhile a < a {\n    ‹print›(‹a›);\n}\n‹print›(‹a›);",
-        "let ‹a› = 1;\nif ‹a› then { ‹print›(‹a›); } else if { ‹print›(‹a›); }",
+        "let ‹a› = 1;\nif a < { ‹print›(‹a›); }",
+        "let ‹a› = 1;\nwhile a < a / {\n    ‹print›(‹a›);\n}\n‹print›(‹a›);",
+        "let ‹a› = 1;\nif ‹a› { ‹print›(‹a›); } else if { ‹print›(‹a›); }",
         // A field, or an arm.
         "struct ‹P› { ‹x›: ‹number›, y: , ‹z›: ‹number› }\nfunc ‹f›(‹p›: &‹P›) { ‹print›(‹p›.‹z›); }",
         "let ‹a› = 1;\nmatch ‹a› { 1 => ‹print›(‹a›), 2 => , _ => ‹print›(2) }",
@@ -1563,29 +1566,98 @@ fn fixes() {
             "let x = 1; // one\nprint(x);",
         ),
         ("print(min(1, 2);", "Add ')'", "print(min(1, 2));"),
-        ("if true { }", "Add 'then'", "if true then { }"),
-        ("while true { }", "Add 'do'", "while true do { }"),
         (
-            "let a = 1;\nif a = 1 then { }",
+            "let a = 1;\nif a = 1 { }",
             "Write '=='",
-            "let a = 1;\nif a == 1 then { }",
+            "let a = 1;\nif a == 1 { }",
         ),
         // Words of other languages.
         ("fn f() {}", "Write 'func'", "func f() {}"),
+        ("var x = 1;", "Write 'let mut'", "let mut x = 1;"),
+        (
+            "if true { } elif false { }",
+            "Write 'else if'",
+            "if true { } else if false { }",
+        ),
+        (
+            "var (a, b) = (1, 2);",
+            "Write 'let'",
+            "let (a, b) = (1, 2);",
+        ),
+        (
+            "print(@links-(1));",
+            "Write '@links -'",
+            "print(@links -(1));",
+        ),
+        (
+            "let a = 1 + 7 // 2;\nprint(a);",
+            "Use 'div_floor'",
+            "let a = 1 + div_floor(7, 2);\nprint(a);",
+        ),
+        (
+            "let mut a = 7;\na //= 2;\nprint(a);",
+            "Use 'div_floor'",
+            "let mut a = 7;\na = div_floor(a, 2);\nprint(a);",
+        ),
+        (
+            "func f(c: &mut number) { c = 1; }",
+            "Write '*' before it",
+            "func f(c: &mut number) { *c = 1; }",
+        ),
+        (
+            "struct P { x: number }\nfunc f(p: &P) { let q = p; }",
+            "Copy it",
+            "struct P { x: number }\nfunc f(p: &P) { let q = copy(p); }",
+        ),
+        (
+            "struct S { x: number }\nimpl S { func g<T>(&self, a: T) -> T { a } }\nprint(S { x: 1 }.g<number>(1));",
+            "Remove the type arguments",
+            "struct S { x: number }\nimpl S { func g<T>(&self, a: T) -> T { a } }\nprint(S { x: 1 }.g(1));",
+        ),
+        (
+            "print(@links-1);",
+            "Write '@links - 1'",
+            "print(@links - 1);",
+        ),
+        (
+            "func f(c: &number) -> bool { c == 1 }",
+            "Write '*' before it",
+            "func f(c: &number) -> bool { *c == 1 }",
+        ),
+        (
+            "func f<T>(a: T) -> T { a }\nprint(f<number>(1));",
+            "Add '::'",
+            "func f<T>(a: T) -> T { a }\nprint(f::<number>(1));",
+        ),
+        (
+            "func f<T, const N>(a: T) -> T { a }\nprint(f<number, 2>(1));",
+            "Add '::'",
+            "func f<T, const N>(a: T) -> T { a }\nprint(f::<number, 2>(1));",
+        ),
+        (
+            "print({ if true { 5 } else { 6 } - 1 });",
+            "Add parentheses",
+            "print({ (if true { 5 } else { 6 }) - 1 });",
+        ),
+        (
+            "print({ if true { 5 } else { 6 } + 1 });",
+            "Add parentheses",
+            "print({ (if true { 5 } else { 6 }) + 1 });",
+        ),
         (
             "let mut x = 1;\nx++;",
             "Write '+= 1'",
             "let mut x = 1;\nx += 1;",
         ),
         (
-            "let a = true;\nif a && a then { }",
+            "let a = true;\nif a && a { }",
             "Write 'and'",
-            "let a = true;\nif a and a then { }",
+            "let a = true;\nif a and a { }",
         ),
         (
-            "let a = true;\nif a&&a then { }",
+            "let a = true;\nif a&&a { }",
             "Write 'and'",
-            "let a = true;\nif a and a then { }",
+            "let a = true;\nif a and a { }",
         ),
         // `mut`, where the variable is declared.
         (
@@ -1701,8 +1773,8 @@ fn a_module_is_imported() {
             "import shapes;\nprint(shapes::SIDES);",
         ),
         (
-            "#[parallel(micro = 1)]\n\n// Prints.\nprint(shapes::SIDES);",
-            "#[parallel(micro = 1)]\n\nimport shapes;\n// Prints.\nprint(shapes::SIDES);",
+            "processors { micro: 1 }\n\n// Prints.\nprint(shapes::SIDES);",
+            "processors { micro: 1 }\n\nimport shapes;\n// Prints.\nprint(shapes::SIDES);",
         ),
     ] {
         let found = fixes_of(&with_module(source));
@@ -1733,4 +1805,35 @@ fn what_solves_nothing_is_not_offered() {
     // Those elsewhere aren't asked for.
     let document = Document::new("prnt(1);\nprnt(2);");
     assert_eq!(document.fixes(0, 3).len(), 1);
+}
+
+/// Where `div_floor` would change what else the expression means, it is left to the
+/// program's author.
+#[test]
+fn a_division_is_only_fixed_where_it_is_simple() {
+    for source in [
+        "let a = 3 * 7 // 2;\nprint(a);",
+        "let a = -7 // 2;\nprint(a);",
+        "let a = 7 // 2 ** 3;\nprint(a);",
+        "let a = 7 // floor(2);\nprint(a);",
+        "let mut a = 7;\na //= 2 + 1;\nprint(a);",
+    ] {
+        let fixes = fixes_of(&Document::new(source));
+        assert!(
+            fixes.iter().all(|(title, _)| title != "Use 'div_floor'"),
+            "{source}: {fixes:?}"
+        );
+    }
+}
+
+#[test]
+fn a_warning_has_a_fix_too() {
+    let document = Document::new("let a = 7 // 2\n  + 1;\nprint(a);");
+    assert!(document.problems.is_empty());
+    assert_eq!(document.warnings.len(), 1);
+    let fixed = "let a = div_floor(7, 2)\n  + 1;\nprint(a);";
+    assert_eq!(
+        fixes_of(&document),
+        [("Use 'div_floor'".to_owned(), fixed.to_owned())]
+    );
 }

@@ -183,7 +183,9 @@ fn compile(arguments: &Arguments, path: &Path) -> Result<(), String> {
         .map(|file| Renderer::new(&file.text, &file.path, color))
         .collect();
     let renderer = &renderers[0];
-    let Compiled { output, .. } = output.map_err(|e| match e {
+    let Compiled {
+        output, warnings, ..
+    } = output.map_err(|e| match e {
         CompileError::Syntax(e) => listed(&renderers, &[e], arguments.docs),
         CompileError::Source(errors) => listed(&renderers, &errors, arguments.docs),
         e => {
@@ -211,6 +213,18 @@ fn compile(arguments: &Arguments, path: &Path) -> Result<(), String> {
                 text += &own.text;
             }
             print(&text)?;
+        }
+    }
+    for Diagnostic {
+        message,
+        span,
+        rule,
+    } in &warnings
+    {
+        let renderer = &renderers[span.file as usize];
+        eprint!("{}", renderer.render(Level::Warning, message, *span));
+        if arguments.docs {
+            eprint!("{}", note(renderer, *span, rule));
         }
     }
     for warning in &output.warnings {

@@ -8,12 +8,12 @@ A function can leave a type open, `<T>`, or a number, `<const N>`:
 
 ```mist
 func either<T>(first: bool, a: T, b: T) -> T {
-    if first then { a } else { b }
+    if first { a } else { b }
 }
 
 func sum<const N>(values: &Array<number, N>) -> number {
     let mut total = 0;
-    for v in values do { total += v; }
+    for v in values { total += v; }
     total
 }
 
@@ -57,13 +57,13 @@ impl Ring<N> {
     }
     func average(&self) -> number {
         let mut total = 0;
-        for x in self.items do { total += x; }
+        for x in self.items { total += x; }
         total / N
     }
 }
 
 let mut recent = Ring::<4>::new();
-for x in 1..=6 do { recent.push(x); }
+for x in 1..=6 { recent.push(x); }
 print(recent.average());
 ```
 

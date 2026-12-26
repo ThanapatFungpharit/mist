@@ -43,7 +43,7 @@ let team = reactor.sensor(@team);            // Team
 let kind = reactor.sensor(@type);            // Block
 let fuel = reactor.sensor(@thorium);         // number: how much it holds
 
-if is_on and heat > 0.5 and kind == @thorium-reactor then { reactor.set_enabled(false); }
+if is_on and heat > 0.5 and kind == @thorium-reactor { reactor.set_enabled(false); }
 ```
 
 Common properties:
@@ -64,7 +64,7 @@ To read an amount, sense an item or a liquid, which may be in a variable:
 link vault = vault1;
 link display = message1;
 
-for item in [@copper, @lead, @titanium] do {
+for item in [@copper, @lead, @titanium] {
     print(item, ": ", vault.sensor(item), "\n");
 }
 display.print_flush();
@@ -94,9 +94,9 @@ link vault = vault1;
 
 let mut scarce = @copper;
 let mut least = vault.sensor(@copper);
-for item in [@lead, @graphite, @silicon, @titanium] do {
+for item in [@lead, @graphite, @silicon, @titanium] {
     let amount = vault.sensor(item);
-    if amount < least then {
+    if amount < least {
         scarce = item;
         least = amount;
     }
@@ -112,9 +112,9 @@ sorter.configure(scarce);
 link display = message1;
 
 let mut reactors = 0;
-for i in 0..@links do {
+for i in 0..@links {
     let b = get_link(i);
-    if b.sensor(@type) == @thorium-reactor then {
+    if b.sensor(@type) == @thorium-reactor {
         reactors += 1;
         let is_cooled = b.sensor(@cryofluid) > b.sensor(@liquidCapacity) / 2;
         b.set_enabled(is_cooled);
@@ -132,7 +132,7 @@ A turret, or any other building with a range, can look for units. `radar` takes 
 link turret = ripple1;
 
 let target = turret.radar(UnitFilter::Enemy, UnitFilter::Ground, UnitFilter::Any, Pick::Nearest);
-if target != null then {
+if target != null {
     turret.aim_unit(target, true);
 }
 ```

@@ -7,9 +7,9 @@ func weight(slot: number) -> number {
 
 let mut slot = 0;
 let mut total = 0;
-for k in 0..2000 do {
+for k in 0..2000 {
     total += weight(slot);
     slot = slot + 5;
-    if slot >= 16 then { slot -= 16; }
+    if slot >= 16 { slot -= 16; }
 }
 print(total);

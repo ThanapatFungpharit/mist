@@ -137,13 +137,13 @@ The conditions of `if`, `while` and `until` must be `bool`.
 - A block-like expression used as a statement without `;` must have type `()` (GRAMMAR §2).
 - An expression statement with `;` may have any type. Its value is discarded.
 
-**Diverging code.** `return`, `break` and `continue` never finish normally. A block diverges if one of its statements diverges. An `if` with `else`, or a `match`, diverges if all its branches diverge. A diverging block or branch fits any expected type, so `if c then { return 0; } else { 1 }` has type `number`. Statements after a diverging statement are unreachable, and that is an error.
+**Diverging code.** `return`, `break` and `continue` never finish normally. A block diverges if one of its statements diverges. An `if` with `else`, or a `match`, diverges if all its branches diverge. A diverging block or branch fits any expected type, so `if c { return 0; } else { 1 }` has type `number`. Statements after a diverging statement are unreachable, and that is an error.
 
-**Decision S23: ranges and steps.** `for i in a..b step k do` starts at `a` and adds `k` after each run of the body. Both ends are evaluated once, before the loop. They are numbers, whole or not.
+**Decision S23: ranges and steps.** `for i in a..b step k` starts at `a` and adds `k` after each run of the body. Both ends are evaluated once, before the loop. They are numbers, whole or not.
 
 - With `k > 0`, or without `step`, which means `step 1`, the loop runs while `i < b`, or `i <= b` for `a..=b`. With `k < 0`, it runs while `i > b`, or `i >= b`: `10..0 step -1` goes from 10 to 1.
 - `k` must be known when the program is compiled (S21) and not 0. Its sign decides the comparison, which a step from a variable would have to do on every run of the body.
-- A loop whose ends are known and that counts the wrong way, such as `for i in 3..0 do`, is an error, as it would never run. `3..3` is empty and allowed, and so is any range in a generic function whose ends depend on the instance (S29).
+- A loop whose ends are known and that counts the wrong way, such as `for i in 3..0`, is an error, as it would never run. `3..3` is empty and allowed, and so is any range in a generic function whose ends depend on the instance (S29).
 - A step such as `0.1` adds up its rounding, as `x += 0.1` does.
 
 ### 3.4 Where things may appear
@@ -151,7 +151,7 @@ The conditions of `if`, `while` and `until` must be `bool`.
 **Decision S6: context rules.**
 - `break` and `continue` only inside a loop body, and not across a function boundary. With a label (GRAMMAR.md D22), it must be that of a loop around it. Loops inside each other can't share a label.
 - `return` only inside a function. At the top level it is an error.
-- `..` and `..=` only as the iterable of a `for` header: `for i in a..b do`.
+- `..` and `..=` only as the iterable of a `for` header: `for i in a..b`.
 - A call's callee must be a function's name (DOCS §2.1), or a method's after what it is called on (S26). Calling anything else is an error.
 - `&e` and `&mut e` only as direct call arguments (§7.1).
 
@@ -171,7 +171,7 @@ impl Pair<A, B> {
 
 func sum<const N>(xs: &Array<number, N>) -> number {
     let mut total = 0;
-    for x in xs do { total += x; }
+    for x in xs { total += x; }
     total
 }
 
@@ -182,7 +182,7 @@ print(sum(&xs), Pair::new(1, "one").swap().a);
 - **What a parameter stands for** is what the call writes, `sum::<3>(&xs)`; or else what the arguments say, from the first to the last; or else the type that the result is needed as, as in `let p: Pair<number, str> = make();`. The first that says it counts, and the rest must agree. A literal of a generic struct takes it from the type it is needed as, or else from its fields. If nothing says it, that is an error. `null` says nothing.
 - **A type must be written whole** where one is declared: `Pair<number, str>`, not `Pair`.
 - **An instance is an ordinary function or struct,** named `sum<3>` or `Pair<number, str>`. Two structs are the same type if they are instances of the same declaration for the same arguments. A function is checked for each instance: there are no bounds on what `T` may be, and a body that adds two `T` is an error for the instances where that is wrong. The error is reported once, for the first of them, and names it. A generic function that nothing calls has no instances, so of it only the syntax is checked.
-- **What is only for other instances is no error.** `for i in 1..N - 1 do` runs zero times for an array of one element, though its ends then count the wrong way (S23). In `if N > 1 then { a[1] }`, or with `a.len > 1`, the index isn't checked for the instances where the condition is known to be false, and likewise in the `else` where it is true.
+- **What is only for other instances is no error.** `for i in 1..N - 1` runs zero times for an array of one element, though its ends then count the wrong way (S23). In `if N > 1 { a[1] }`, or with `a.len > 1`, the index isn't checked for the instances where the condition is known to be false, and likewise in the `else` where it is true.
 - **A number parameter is a constant** (S21): it can be a length or a pattern.
 - **`T::new()`** calls the function of the type that `T` stands for, if it has one.
 - A function may call itself for other types, but not for ever larger ones: a program has at most 1,000 instances.
@@ -220,24 +220,24 @@ An array is an ordinary binding for initialization purposes (§6). `let a: Array
 
 Arrays are never implicitly zero-filled. The initialization cost is visible in the source: `[e; N]` costs `N` writes, which code generation can emit as unrolled `set`s or as a loop. The optimizer removes the initial writes it can prove are overwritten before they are read, or never read (OPTIMIZE.md O5).
 
-`for x in a do` iterates over the elements in order, and `for i, x in a do` gives the index of each as well. `x` is a copy of the element if its type is a copy type (§8). Otherwise `x` is a reference to it, a `&T`, which is read in place like a reference parameter: `x.f`, `x[i]`, `x.len`, `f(x)`, or another `for` over it.
+`for x in a` iterates over the elements in order, and `for i, x in a` gives the index of each as well. `x` is a copy of the element if its type is a copy type (§8). Otherwise `x` is a reference to it, a `&T`, which is read in place like a reference parameter: `x.f`, `x[i]`, `x.len`, `f(x)`, or another `for` over it.
 
-**Decision S17: an iterated array can't change during the loop.** `for x in a do` reads `a`'s elements in place, one per iteration. It doesn't copy the array at loop entry, which would cost `N` copies.
+**Decision S17: an iterated array can't change during the loop.** `for x in a` reads `a`'s elements in place, one per iteration. It doesn't copy the array at loop entry, which would cost `N` copies.
 
 - A copy keeps its value for the whole iteration. A reference has nothing to notice, as the element can't change.
 - The body may read `a` freely.
 - The body may not change `a`. Assigning to `a`, to any of its elements, or to any place that overlaps it (§7.2) is an error. So is passing an overlapping place as `&mut`, directly or by passing on a `&mut` parameter. A call can change the array only through a `&mut` argument, because functions can't see the caller's variables (S2), so this covers mutation inside called functions too.
-- Places that don't overlap the iterated array may change. Inside `for x in s.items do`, `s.count += 1` is allowed, and so is writing `g[1][0]` inside `for x in g[0] do`.
+- Places that don't overlap the iterated array may change. Inside `for x in s.items`, `s.count += 1` is allowed, and so is writing `g[1][0]` inside `for x in g[0]`.
 - The array can't be moved and reassigned during the loop either, because reassigning it is an assignment. While `x` is a reference, it can't be moved at all.
 
-The rule applies when the iterable is a place: a variable, a field, an index or a reference parameter. A temporary array, such as `for x in [1, 2, 3] do`, has nothing else that could change it. That includes a block's value: `for x in { v } do` walks a copy of `v`.
+The rule applies when the iterable is a place: a variable, a field, an index or a reference parameter. A temporary array, such as `for x in [1, 2, 3]`, has nothing else that could change it. That includes a block's value: `for x in { v }` walks a copy of `v`.
 
 ---
 
 ## 4. Functions
 
 - A function's parameters have the types written.
-- With `-> T`, the body must have type `T` or diverge, and every `return e` must have type `T`. Falling off the end without a value is an error, so a function that ends in `if c then { return 1; }` with no `else` fails.
+- With `-> T`, the body must have type `T` or diverge, and every `return e` must have type `T`. Falling off the end without a value is an error, so a function that ends in `if c { return 1; }` with no `else` fails.
 - Without `-> T`, the return type is `()`, and `return;` is allowed.
 - `return;` without a value is allowed only when the return type is `()`.
 
@@ -397,10 +397,10 @@ A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding comp
 
 ```text
 error: cannot assign to 'a' or its elements while a 'for' loop iterates over it
- --> main.mist:2:17
+ --> main.mist:2:14
   |
-2 | for x in a do { a = [2]; }
-  |                 ^
+2 | for x in a { a = [2]; }
+  |              ^
   = docs: SEMANTICS.md S17: an iterated array can't change during the loop
 ```
 
@@ -414,7 +414,7 @@ error: cannot assign to 'a' or its elements while a 'for' loop iterates over it
 
 ```mist
 let mut total = 0;
-for i in 0..n do { total += unsafe { prices[order[i]] }; }
+for i in 0..n { total += unsafe { prices[order[i]] }; }
 ```
 
 - It covers every index in the text of the block: reads, writes, references, whole sub-arrays, and blocks inside it. It doesn't cover the body of a function the block calls, inlined or not.
@@ -438,8 +438,8 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 let mut queue: Vec<Item, 8> = Vec::new();
 queue.push(@copper);
 queue.push(@lead);
-if queue.contains(@lead) then { print(queue.len); }
-for item in queue do { print(item); }
+if queue.contains(@lead) { print(queue.len); }
+for item in queue { print(item); }
 let last = queue.pop();
 ```
 
@@ -464,7 +464,7 @@ let last = queue.pop();
 ```mist
 func map<T, U, const N>(items: &Array<T, N>, f: func(T) -> U) -> Array<U, N> {
     let mut out = [f(items[0]); N];
-    for i in 1..N do { out[i] = f(items[i]); }
+    for i in 1..N { out[i] = f(items[i]); }
     out
 }
 

@@ -24,7 +24,7 @@ impl Point {
 
 func dist(p: &Point) -> number { hypot(p.x, p.y) }
 export func area(p: &Point) -> number { p.x * p.y * UNIT }
-export func kind(p: &Point) -> Kind { if p.x == 0 then { Kind::Dot } else { Kind::Line } }
+export func kind(p: &Point) -> Kind { if p.x == 0 { Kind::Dot } else { Kind::Line } }
 export func many<const N>(x: number) -> Array<number, N> { [x * SIDES; N] }
 export func same<T>(x: T) -> T { let h = Hidden { v: 1 }; x }
 export func sides(xs: &Array<number, SIDES>) -> number { match xs[0] { SIDES => 1, _ => 0 } }
@@ -77,7 +77,7 @@ fn sources(main: &str) -> Sources {
             "nosy" => "import main; export func f() { main::block.print_flush(); }",
             "distant" => "import back; export func f() -> number { main::TWICE }",
             "broken" => "func f( {",
-            "program" => "link a = message1; print(1);",
+            "program" => "link a = message1; print(1); processors { logic: 2 }",
             "wrong" => "export func f() -> number { true }",
             _ => return Err(format!("no module '{module}'")),
         };
@@ -134,7 +134,7 @@ fn a_program_uses_its_modules() {
         ("import units; print(units::scaled(2));", "20"),
         // A constant of a module at either end of a range, or both.
         (
-            "import shapes; for v in [0, 1, 2] do { print(match v { ..shapes::UNIT => \"a\", shapes::UNIT..=shapes::UNIT => \"b\", _ => \"c\" }); }",
+            "import shapes; for v in [0, 1, 2] { print(match v { ..shapes::UNIT => \"a\", shapes::UNIT..=shapes::UNIT => \"b\", _ => \"c\" }); }",
             "abc",
         ),
         // A type parameter may have the name of a type of the program.
@@ -216,6 +216,7 @@ fn mistakes_with_modules() {
             &[
                 "program.mist:1:1: a module only declares functions, types and constants: links go in the program that imports it",
                 "program.mist:1:20: a module only declares functions, types and constants: statements go in the program that imports it",
+                "program.mist:1:30: a module only declares functions, types and constants: processors go in the program that imports it",
             ],
         ),
         (
@@ -328,7 +329,7 @@ fn modules_in_folders() {
                         "import ../maps/lib/shapes; export const TEN = 10; export func g(p: &shapes::P) -> number { p.x }"
                     }
                     "../common/shapes" => {
-                        "import ../../games/common/shapes as me; export struct P { y: number } export func f(p: &me::P) -> number { -p.y } export func down(n: number) -> number { if n < 1 then { 0 } else { n + me::down(n - 1) } }"
+                        "import ../../games/common/shapes as me; export struct P { y: number } export func f(p: &me::P) -> number { -p.y } export func down(n: number) -> number { if n < 1 { 0 } else { n + me::down(n - 1) } }"
                     }
                     "wrong" => "import lib/shapes; export func f() -> shapes::P { 1 }",
                     _ => return Err(format!("no module '{module}'")),
