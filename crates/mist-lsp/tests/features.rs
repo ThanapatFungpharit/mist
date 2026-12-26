@@ -166,6 +166,21 @@ fn a_constant_is_renamed_in_array_types_too() {
     assert_eq!(hover.code, "const N: number = 2");
 }
 
+/// An enum stands for how many variants it has (SEMANTICS.md S49).
+#[test]
+fn an_enum_is_renamed_as_a_length_too() {
+    let source = "enum Mode { A, B }\nlet mut n: Array<number, Mode> = [0; Mode];\n\
+        let v: Vec<number, Mode> = Vec::new();\nn[Mode::B] = v.len;\nprint(n[1]);";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    let mut renamed = source.to_owned();
+    let edits = document.rename(at(source, "Mode"), "State").unwrap();
+    for (start, end, new) in edits.into_iter().rev() {
+        renamed.replace_range(start..end, &new);
+    }
+    assert_eq!(renamed, source.replace("Mode", "State"));
+}
+
 /// `P { x }` names a field and a variable (GRAMMAR.md D21).
 #[test]
 fn a_field_shorthand_is_spelled_out() {

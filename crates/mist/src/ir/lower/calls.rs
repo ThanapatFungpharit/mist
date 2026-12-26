@@ -353,7 +353,12 @@ impl Lowerer<'_> {
     /// `number(e)`: what stands for `e` in MLOG already (SEMANTICS.md S25).
     fn number(&mut self, arg: &Expr) -> Vec<Arg> {
         let value = self.scalar(arg);
-        let numbers = match self.scalar_type(arg.id) {
+        vec![Arg::Scalar(self.numbered(value, self.scalar_type(arg.id)))]
+    }
+
+    /// The number of `value`, a variant or a `bool`.
+    pub(super) fn numbered(&mut self, value: Operand, ty: Scalar) -> Operand {
+        let numbers = match ty {
             Scalar::Enum(name) => {
                 let variants = &self.analysis.enums[&*name].variants;
                 variants.values().copied().collect()
@@ -368,7 +373,7 @@ impl Lowerer<'_> {
             kind: OpKind::Number,
             args: vec![value],
         });
-        vec![Arg::Scalar(number.into())]
+        number.into()
     }
 
     /// `copy(&x)`: what `x` holds, in storage of its own (SEMANTICS.md S24).

@@ -249,6 +249,11 @@ impl<'a> Checker<'a> {
                         return Some(TypeArgument::Number(n.trunc()));
                     }
                     Some(Err(Unknown::Wrong)) => return None,
+                    None if let TypeKind::Named { name, .. } = &t.kind
+                        && let Some(count) = self.values_of(name, t.span) =>
+                    {
+                        return count.map(|n| TypeArgument::Number(n.into()));
+                    }
                     _ => {
                         let message =
                             format!("'{}' stands for a whole number or a constant", g.name);

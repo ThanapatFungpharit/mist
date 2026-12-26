@@ -7,7 +7,9 @@ use super::{Lowerer, Slot};
 use crate::intern::Name;
 use crate::ir::nodes::*;
 use crate::mlog::{Cmp, OpKind};
-use crate::semantics::catalog::{EXPOSED_READ, EXPOSED_WRITE};
+use crate::numbers::Number;
+use crate::semantics::catalog::{CONTENT_SENSOR, EXPOSED_READ, EXPOSED_WRITE};
+use crate::semantics::constants::{id_count, id_of};
 use crate::semantics::{BindingId, BindingKind, Resolved};
 use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
 
@@ -117,7 +119,7 @@ impl Lowerer<'_> {
                     None => false,
                 }),
                 ExprKind::Index { target, index } => {
-                    let i = self.scalar(index);
+                    let i = self.index(index);
                     if self.is_vec(target) {
                         let len = self.vec_len(&out);
                         out = vec_items(out);
@@ -165,16 +167,58 @@ impl Lowerer<'_> {
         }
     }
 
+    /// The number that an index stands for (SEMANTICS.md S49).
+    fn index(&mut self, index: &Expr) -> Operand {
+        let ty = self.scalar_type(index.id);
+        let value = self.scalar(index);
+        let (Some(count), false) = (id_count(self.type_of(index.id)), ty == Scalar::Number) else {
+            return match (ty, value) {
+                (Scalar::Number, _) => value,
+                (_, Operand::Const(Const::Variant { number, .. })) => {
+                    Const::Number(Number::Int(number.into())).into()
+                }
+                _ => self.numbered(value, ty),
+            };
+        };
+        if let Operand::Symbol(name, _) = value {
+            return Operand::number(id_of(name.as_str()).expect("checked content"));
+        }
+        if !self.is_unsafe {
+            // `null` would read as id 0.
+            let (some, none) = (self.b.new_block(), self.b.new_block());
+            self.b
+                .branch(Cmp::NotEqual, value, Operand::null(ty), some, none);
+            self.stop_in(none);
+            self.b.seal(some);
+            self.b.block = Some(some);
+        }
+        let id = self.b.value(Scalar::Number);
+        self.b.f[id].range = Some(Range::integers(0.0, (count - 1) as f64));
+        let property = Operand::Symbol(Name::new("id"), Scalar::Property);
+        self.mindustry(
+            vec![id],
+            CONTENT_SENSOR,
+            vec![value, property],
+            Effect::Pure,
+        );
+        id.into()
+    }
+
+    /// Fills the block `b` with a `stop`.
+    fn stop_in(&mut self, b: BlockId) {
+        self.b.seal(b);
+        self.b.block = Some(b);
+        self.mindustry(vec![], "stop", vec![], Effect::Writes);
+        self.b.terminate(Terminator::Unreachable);
+    }
+
     /// Stops the program unless `i` is below `len`. That it isn't below 0 is up to
     /// the element's own test (IR.md §4.2).
     fn test_index(&mut self, i: Operand, len: Operand) {
         let (inside, outside) = (self.b.new_block(), self.b.new_block());
         self.b.branch(Cmp::LessThan, i, len, inside, outside);
         self.b.seal(inside);
-        self.b.seal(outside);
-        self.b.block = Some(outside);
-        self.mindustry(vec![], "stop", vec![], Effect::Writes);
-        self.b.terminate(Terminator::Unreachable);
+        self.stop_in(outside);
         self.b.block = Some(inside);
     }
 

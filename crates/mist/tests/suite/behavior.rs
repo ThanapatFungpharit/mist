@@ -5,7 +5,9 @@ use mist_vm::interpreter::Options;
 use mist_vm::{Ending, Outcome, interpret};
 
 use crate::testing::PROGRAMS;
-use crate::{checker, closures, conveniences, docs, enums, flow, lowered, parts, text, traits};
+use crate::{
+    checker, closures, collections, conveniences, docs, enums, flow, lowered, parts, text, traits,
+};
 
 /// Every program to check behavior on: those here, the example of
 /// GRAMMAR.md §8, and those the checker's tests accept.
@@ -21,7 +23,7 @@ pub fn programs() -> Vec<String> {
     );
     let more = text::PRINTED.iter().chain(parts::PRINTED);
     let more = more.chain(conveniences::PRINTED).chain(traits::PRINTED);
-    let more = more.chain(closures::PRINTED);
+    let more = more.chain(closures::PRINTED).chain(collections::PRINTED);
     all.extend(more.map(|(p, _)| (*p).to_owned()));
     all
 }

@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use super::analysis::{COPY, NUMBER};
 use super::catalog::{CONSTANTS, PACK_COLOR, math_constant, math_operation};
-use super::constants::{Constant, Fault, Known, Unknown, applied, operator};
+use super::constants::{Constant, Fault, Known, Unknown, applied, index_of, operator};
 use crate::mlog::OpKind;
 use crate::numbers::{Number, pack_color};
 use crate::source::Span;
@@ -259,10 +259,9 @@ impl<'a> Evaluator<'_, 'a> {
     }
 
     fn index(&mut self, index: &Expr) -> Found<f64> {
-        match self.value(index)? {
-            Constant::Number(n) => Ok(n.to_f64()),
-            _ => Err(Unknown::Wrong.into()),
-        }
+        let index = self.value(index)?;
+        let number = index_of(&index, |e, v| self.names.number(e, v));
+        Ok(number.ok_or(Unknown::Wrong)?.to_f64())
     }
 
     fn operand(&mut self, expr: &Expr) -> Found {

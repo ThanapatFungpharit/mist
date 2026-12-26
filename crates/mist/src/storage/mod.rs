@@ -200,6 +200,9 @@ pub fn select_storage(program: &mut Program, options: &Options) -> Result<(), St
     }
     // The index arithmetic is folded, shared and cleaned up (§1).
     optimize(program);
+    if rewrite::name_directly(program) {
+        optimize(program);
+    }
     if rewrite::compare_indices(program) {
         optimize(program);
     }

@@ -198,6 +198,9 @@ pub fn is_builtin_struct(name: &str) -> bool {
     BUILTIN_STRUCTS.iter().any(|(n, _)| *n == name)
 }
 
+/// The operation that reads a property of content.
+pub const CONTENT_SENSOR: &str = "Content.sensor";
+
 /// What `sensor` gives for each property (MINDUSTRY.md W3).
 pub const PROPERTIES: [(&str, Type); 64] = {
     use Type::{Bool as B, Number as N};
@@ -747,7 +750,7 @@ pub static OPERATIONS: LazyLock<Vec<Operation>> = LazyLock::new(|| {
         // building only near by: `building` is null otherwise.
         gives("Unit.locate_building", "group:G enemy:b", spot()),
         // Content (W9). It never changes.
-        pure("Content.sensor", "p:n", Type::Number),
+        pure(CONTENT_SENSOR, "p:n", Type::Number),
         // Functions (§2.3).
         gives("ubind", "type:t", Type::UnitRef),
         reads("get_link", "i:n", Type::Building),

@@ -5,8 +5,8 @@ use indexmap::IndexMap;
 use super::generics::ARRAY;
 use super::{Checker, Context, a, quote_all};
 use crate::numbers::Number;
-use crate::semantics::analysis::{BindingId, BindingKind, Default};
-use crate::semantics::constants::{Constant, Fault, Known, Unknown};
+use crate::semantics::analysis::{BindingId, BindingKind, Default, EnumInfo};
+use crate::semantics::constants::{Constant, Fault, Known, Unknown, id_count};
 use crate::semantics::evaluate::{Names, known};
 use crate::semantics::types::Type;
 use crate::source::{Rule, Span};
@@ -272,7 +272,7 @@ impl<'a> Checker<'a> {
         self.result.constants.get(&id).cloned().ok_or(missing)
     }
 
-    fn number_of(&self, enumeration: &str, variant: &str) -> Option<i64> {
+    pub(super) fn number_of(&self, enumeration: &str, variant: &str) -> Option<i64> {
         self.result
             .enums
             .get(enumeration)?
@@ -320,12 +320,57 @@ impl<'a> Checker<'a> {
         if let Some(written) = self.outer_constant(name) {
             return self.length(written, span);
         }
+        if let Some(size) = self.values_of(name, span) {
+            return size;
+        }
         self.error(
             "S21",
             format!("'{name}' isn't a constant: an array length is a number or a constant"),
             span,
         );
         None
+    }
+}
+
+impl Checker<'_> {
+    /// How many values the type `name` has, for an array with an element for each (S49).
+    /// `None` if it names no type with numbers of its own; `Some(None)` is an error.
+    pub(super) fn values_of(&mut self, name: &Str, span: Span) -> Option<Option<u64>> {
+        if self.is_hidden_type(name) {
+            return None;
+        }
+        if let Some(count) = Type::builtin(name).and_then(|t| id_count(&t)) {
+            return Some(Some(count));
+        }
+        let info = self.plain_enum(name)?;
+        let numbers = info.variants.values();
+        let (least, most) = numbers.clone().min().zip(numbers.max())?;
+        if *least < 0 {
+            let message = format!("'{name}' has a variant below 0, which is no index");
+            self.error("S49", message, span);
+            return Some(None);
+        }
+        Some(u64::try_from(*most + 1).ok())
+    }
+
+    /// The enum `name` that the program declares, if its variants hold no values.
+    fn plain_enum(&self, name: &Str) -> Option<&EnumInfo> {
+        let holds = self.result.structs.contains_key(name);
+        let info = self.result.enums.get(name);
+        info.filter(|e| e.node.is_some() && !holds)
+    }
+
+    /// As [`Checker::values_of`], for a name in a constant.
+    fn count_of(&self, name: &Str) -> Known {
+        let count = Type::builtin(name).and_then(|t| id_count(&t));
+        let most = || {
+            let info = self.plain_enum(name)?;
+            u64::try_from(info.variants.values().max()? + 1).ok()
+        };
+        match count.or_else(most) {
+            Some(count) => Ok(Constant::Number(Number::Int(count.into()))),
+            None => Err(Unknown::Wrong),
+        }
     }
 }
 
@@ -340,8 +385,8 @@ impl<'a> Names<'a> for Unchecked<'_, 'a> {
         match self.0.outer_constant(name) {
             Some(value) => value,
             None if self.0.globals().contains_key(name) => Err(Unknown::Varies(expr.span)),
-            // A function's name, or none at all.
-            None => Err(Unknown::Wrong),
+            // A type as a length, a function's name, or none at all.
+            None => self.0.count_of(name),
         }
     }
 
@@ -391,7 +436,7 @@ impl<'a> Names<'a> for Checked<'_, 'a> {
         match self.0.result.named_binding(expr.id) {
             Some(id) if self.0.result.binding(id).kind == BindingKind::Const => self.0.value_of(id),
             Some(_) => varies,
-            None if matches!(expr.kind, ExprKind::Name(_)) => Err(Unknown::Wrong),
+            None if let ExprKind::Name(name) = &expr.kind => self.0.count_of(name),
             None => varies,
         }
     }

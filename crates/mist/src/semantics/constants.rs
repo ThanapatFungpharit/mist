@@ -3,8 +3,10 @@
 use std::sync::Arc;
 
 use super::analysis::BindingId;
-use super::catalog::CONSTANTS;
+use super::catalog::{CONSTANTS, TEAMS};
 use super::types::Type;
+use crate::content::CONTENT;
+use crate::intern::Name;
 use crate::mlog::{OpKind, Value, evaluate};
 use crate::numbers::{EXACT_INT, Number, is_integer, nearest_literal};
 use crate::source::Span;
@@ -35,6 +37,41 @@ pub enum Constant {
         variant: Str,
         values: Arc<Vec<Constant>>,
     },
+}
+
+/// How many ids the values of a type of content have, from 0 (SEMANTICS.md S49).
+pub fn id_count(ty: &Type) -> Option<u64> {
+    let category = match ty {
+        Type::Item => "item",
+        Type::Liquid => "liquid",
+        Type::Block => "block",
+        Type::UnitType => "unit",
+        Type::Team => return Some(256),
+        _ => return None,
+    };
+    Some(CONTENT[&Name::new(category)].len() as u64)
+}
+
+/// The id of a constant, such as `copper`, if it has one of its own.
+pub fn id_of(name: &str) -> Option<u64> {
+    let place = |names: &Vec<Name>| names.iter().position(|n| n.as_str() == name);
+    let team = || TEAMS.iter().position(|t| *t == name);
+    let id = CONTENT.values().find_map(place).or_else(team);
+    id.map(|id| id as u64)
+}
+
+/// The number that a constant stands for as an index (SEMANTICS.md S49). `number` gives
+/// that of a variant.
+pub fn index_of(index: &Constant, number: impl Fn(&str, &str) -> Option<i64>) -> Option<Number> {
+    Some(match index {
+        Constant::Number(n) => *n,
+        Constant::Content(name) => Number::Int(id_of(name)?.into()),
+        Constant::Variant {
+            enumeration,
+            variant,
+        } => Number::Int(number(enumeration, variant)?.into()),
+        _ => return None,
+    })
 }
 
 /// Why an expression has no value while compiling.
