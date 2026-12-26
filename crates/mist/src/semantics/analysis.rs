@@ -284,6 +284,23 @@ impl Analysis {
         }
     }
 
+    /// `t` as a program writes it: a function is what it takes and gives.
+    pub fn shown_type(&self, t: &Type) -> String {
+        let sig = match t {
+            Type::Closure(name) => self.signature(name),
+            _ => None,
+        };
+        let Some(sig) = sig else {
+            return t.to_string();
+        };
+        let params: Vec<String> = sig.params.iter().map(|(_, t)| t.to_string()).collect();
+        let shown = format!("func({})", params.join(", "));
+        match &sig.returns {
+            Type::Unit => shown,
+            returns => format!("{shown} -> {returns}"),
+        }
+    }
+
     /// The function `name`: the program's, or else a built-in one.
     pub fn signature(&self, name: &str) -> Option<&FunctionSig> {
         self.functions

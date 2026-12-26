@@ -167,7 +167,7 @@ const ERRORS: &[(&str, &str)] = &[
     ("print(x);", "unknown name 'x'"),
     ("{ let x = 1; } print(x);", "unknown name 'x'"),
     ("g();", "unknown function 'g'"),
-    ("func f() { } let x = f;", "'f' is a function"),
+    ("func f() { } let x = [f];", "'f' is a function"),
     ("let f = 1; f();", "'f' is a variable, not a function"),
     (
         "func f() -> number { top } let top = 1;",
@@ -824,7 +824,7 @@ const ERRORS: &[(&str, &str)] = &[
         "'P::get' is a function; functions can only be called",
     ),
     (
-        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let f = P::new;",
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let f = [P::new];",
         "'P::new' is a function; functions can only be called",
     ),
     (
@@ -1199,7 +1199,7 @@ const ERRORS: &[(&str, &str)] = &[
     ),
     (
         "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let f = |x| x; print(f(1));",
-        "a closure can only be given to a function",
+        "nothing here says what 'x' is: write its type",
     ),
     (
         "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let n = 0; go(|| { n += 1; });",
@@ -1226,8 +1226,8 @@ const ERRORS: &[(&str, &str)] = &[
         "a closure with a 'return' says what it gives",
     ),
     (
-        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func hold(f: func()) { let g = f; } hold(|| {});",
-        "a parameter that is a function can only be called",
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func hold(f: func()) { let g = (f, 1); } hold(|| {});",
+        "a function can only be called, kept with 'let', or given to another",
     ),
     (
         "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func bad(f: func()) { f(1); } bad(|| {});",
@@ -1290,7 +1290,7 @@ fn type_arguments_without_colons_are_one_error() {
     );
     assert_eq!(
         errors(&format!("{DECLARED}let f = big;")),
-        ["'big' is a function; functions can only be called"]
+        ["'big' is no function of one type: give a closure that calls it, such as '|x| big(x)'"]
     );
 }
 

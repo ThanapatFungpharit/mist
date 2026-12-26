@@ -161,6 +161,7 @@ fn names_its_type(value: Option<&Expr>) -> bool {
 fn is_known(t: &Type) -> bool {
     match t {
         Type::Array(inner, _) | Type::Ref { inner, .. } => is_known(inner),
+        Type::Closure(_) => false, // it has no name
         t => !t.is_lenient() && *t != Type::Unit,
     }
 }

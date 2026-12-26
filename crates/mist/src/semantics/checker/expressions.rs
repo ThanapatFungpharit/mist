@@ -37,7 +37,8 @@ impl<'a> Checker<'a> {
             return Type::Error;
         }
         if matches!(t, Type::Closure(_)) {
-            let message = "a parameter that is a function can only be called, or given to another \
+            let message = "which function is called is known when the program is compiled: a \
+                           function can only be called, kept with 'let', or given to another \
                            function";
             self.error("S32", message, expr.span);
             return Type::Error;

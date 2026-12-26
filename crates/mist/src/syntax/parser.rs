@@ -1967,7 +1967,7 @@ impl Parser {
                 TypeKind::Tuple(parts)
             }
         } else if self.at(K::Func) {
-            let message = "a function type can only be the type of a parameter, as in 'func \
+            let message = "a function type can only be the type of a parameter or a 'let', as in 'func \
                            apply(f: func(number) -> number)'";
             return Err(self.error(message).about("D29"));
         } else {
@@ -2361,7 +2361,10 @@ impl Parser {
         let mutable = self.eat(K::Mut);
         let name = self.name("after 'let'")?;
         let ty = if self.eat(K::Colon) {
-            Some(self.ty()?)
+            Some(match self.at(K::Func) {
+                true => self.function_type(&name).map_err(|e| e.within("D29"))?,
+                false => self.ty()?,
+            })
         } else {
             None
         };

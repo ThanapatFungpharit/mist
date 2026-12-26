@@ -285,7 +285,11 @@ impl<'a> Builder<'a> {
         let detail = match b.kind {
             BindingKind::Let => {
                 let mutable = if b.mutable { "mut " } else { "" };
-                format!("let {mutable}{}: {}", b.name, b.ty)
+                format!(
+                    "let {mutable}{}: {}",
+                    b.name,
+                    self.analysis.shown_type(&b.ty)
+                )
             }
             BindingKind::Param => format!("(parameter) {}: {}", b.name, b.ty),
             BindingKind::For => format!("(loop variable) {}: {}", b.name, b.ty),

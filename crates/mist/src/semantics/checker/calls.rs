@@ -86,6 +86,7 @@ impl<'a> Checker<'a> {
         {
             let sig = self.result.signature(given).expect("a function").clone();
             self.result.given.insert(callee.id, id);
+            self.use_function(id, callee.span);
             self.hint = None;
             // Its type has no names for them.
             if args.iter().any(|a| a.parameter().is_some()) {
@@ -183,6 +184,7 @@ impl<'a> Checker<'a> {
             .collect();
         let (at, _) = self.placed(site, name, &names, args);
         let mut borrows = Vec::new();
+        self.lend_captures(name, site.span, &mut borrows);
         if let Some(receiver) = receiver {
             self.receiver(receiver, name, &sig.params[0].1, &mut borrows);
         }
@@ -974,6 +976,9 @@ impl<'a> Checker<'a> {
         }
         self.hint = expected;
         let t = self.expr(arg);
+        if matches!(t, Type::Closure(_)) {
+            return self.as_value(arg, t); // no parameter of a `func` type
+        }
         if let Type::Ref { mutable, .. } = t {
             // Passing a reference parameter on: an implicit re-borrow (S11).
             borrows.extend(self.borrowed_place(arg).map(|place| Borrow {
@@ -1035,6 +1040,9 @@ impl<'a> Checker<'a> {
         } else {
             self.value(operand)
         };
+        if matches!(t, Type::Closure(_)) {
+            t = self.as_value(operand, t);
+        }
         if let Some(shared) = self.shared_place(operand) {
             self.error(
                 "W6",

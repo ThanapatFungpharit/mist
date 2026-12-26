@@ -256,6 +256,13 @@ impl<'a> Lowerer<'a> {
 
     /// Lowers an expression where code runs.
     fn reached(&mut self, expr: &Expr) -> Vec<Arg> {
+        let is_name = matches!(
+            expr.kind,
+            ExprKind::Closure(_) | ExprKind::Name(_) | ExprKind::Variant { .. }
+        );
+        if is_name && matches!(self.type_of(expr.id), Type::Closure(_)) {
+            return Vec::new(); // the calls know which function it is (S47)
+        }
         let value: Operand = match &expr.kind {
             ExprKind::Number(x) => Const::Number(*x).into(),
             ExprKind::Str(text) => Const::Str(Name::new(&**text)).into(),

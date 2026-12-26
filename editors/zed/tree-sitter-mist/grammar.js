@@ -221,7 +221,7 @@ module.exports = grammar({
         seq(optional('mut'), field('name', $.identifier)),
         field('pattern', choice($.tuple_pattern, $.struct_pattern, $.variant_pattern, $.scoped_identifier)),
       ),
-      optional(seq(':', field('type', $._type))),
+      optional(seq(':', field('type', choice($._type, $.function_type)))),
       optional(seq(
         '=', field('value', $._expression),
         optional(seq('else', field('alternative', $.block))),

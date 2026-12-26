@@ -1463,6 +1463,10 @@
           {
             "type": "_type",
             "named": true
+          },
+          {
+            "type": "function_type",
+            "named": true
           }
         ]
       },

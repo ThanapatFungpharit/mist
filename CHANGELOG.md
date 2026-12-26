@@ -23,6 +23,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - `impl number { … }`, `impl Array<T, N> { … }` and the like give built-in types functions (SEMANTICS.md S44).
 - `+`, `-`, `*`, `/`, `%`, `<` and the like work on a program's types that have a method for them, such as `add` or `compare` (SEMANTICS.md S45).
 - `for x in e` goes over any type with a method `next(&mut self) -> Option<T>` (SEMANTICS.md S46).
+- `let double = |x: number| x * 2;` keeps a closure, or a function by its name, in a variable (SEMANTICS.md S47).
 - `type Route = Array<Point, 3>;` gives a type another name, which may be generic and exported (GRAMMAR.md D42).
 - A function can be declared in another, for that one's use only (GRAMMAR.md D41).
 - `[e; N]` repeats arrays and structs too: `[[0; 3]; 3]` (SEMANTICS.md S8).

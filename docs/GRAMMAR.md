@@ -395,7 +395,7 @@ statement = let_stmt ";"
           | label repeat_expr ";"
           | expr ";" ;
 
-let_stmt    = "let" [ "mut" ] IDENT [ ":" type ] [ "=" expr ]
+let_stmt    = "let" [ "mut" ] IDENT [ ":" ( type | func_type ) ] [ "=" expr ]
             | "let" let_pattern [ ":" type ] "=" expr [ "else" block ] ;   (* D26, D33, D34 *)
 let_pattern = tuple_pattern | struct_pattern | variant_pattern ;        (* §6.7 *)
 assign_stmt = place assign_op expr | targets "=" expr ;                 (* D38 *)
@@ -738,7 +738,7 @@ closure = "|" [ closure_param { "," closure_param } [ "," ] ] "|" ( expr | "->" 
 closure_param = IDENT [ ":" type ] ;
 ```
 
-**Decision D29: closures.** `|x| x * 2` is a function without a name, written where it is given to another function. Its body goes as far as an expression can, so in a call it ends at the `,` or the `)`. More than an expression goes in a block, `|x| { total += x; }`. The types of its parameters and of its result follow from the function it is given to; where they don't, they are written, `|x: number| -> number { … }`. With `->` the body is a block. `||` in front of a body has no parameters; between two values it is still the error that names `or` (D9).
+**Decision D29: closures.** `|x| x * 2` is a function without a name, written where it is given to another function or kept with `let` (SEMANTICS.md S47). Its body goes as far as an expression can, so in a call it ends at the `,` or the `)`. More than an expression goes in a block, `|x| { total += x; }`. The types of its parameters and of its result follow from the function it is given to; where they don't, they are written, `|x: number| -> number { … }`. With `->` the body is a block. `||` in front of a body has no parameters; between two values it is still the error that names `or` (D9).
 
 ```mist
 func each(items: &Array<number, 3>, f: func(number)) {
@@ -750,7 +750,7 @@ each(&[1, 2, 3], |x| { total += x; });
 each(&[1, 2, 3], |x| print(x));
 ```
 
-What a closure may do is up to SEMANTICS.md S32.
+What a closure may do is up to SEMANTICS.md S32 and S47.
 
 ---
 
@@ -836,7 +836,7 @@ for i in 0..4 {
 | D26 | Tuples                   | `(a, b)`, `(A, B)`, `t.0` and `let (a, _) = t;`; at least two parts |
 | D27 | Generics                 | `func f<T, const N>(…)`, `struct S<T>`, `impl S<T>`; `f::<number>(…)` where nothing else says it |
 | D28 | Modules                  | `import lib/shapes as s;` for the file `lib/shapes.mist`, from the folder of the program; `export` before what others may use, `s::area(…)` |
-| D29 | Closures                 | `\|x, y: number\| body`, `\|x\| -> number { … }`; `func(number) -> number` as the type of a parameter only |
+| D29 | Closures                 | `\|x, y: number\| body`, `\|x\| -> number { … }`; `func(number) -> number` as the type of a parameter or of a `let` only |
 | D30 | Processors               | `processors { main: hyper, processor1: logic }` names each and its kind; `processors { logic: 4 }` counts those of one kind; `main: world` for a world processor |
 | D31 | Block headers            | `if c { … }`, `while c { … }`, `for x in a { … }`: no `then` or `do`; a struct literal in a header goes in brackets |
 | D32 | Values of variants       | `enum Shape { Circle(number), Empty }`, made as `Shape::Circle(2)`; such an enum may be generic, and has no numbers |
