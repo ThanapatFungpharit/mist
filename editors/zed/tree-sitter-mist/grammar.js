@@ -230,7 +230,8 @@ module.exports = grammar({
     ),
 
     block: $ => seq(
-      '{', repeat(choice($._statement, ';')), optional($._expression), '}',
+      // A function may be declared in another (D41).
+      '{', repeat(choice($._statement, $.function_declaration, ';')), optional($._expression), '}',
     ),
 
     // Expressions (§6).

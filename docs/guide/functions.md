@@ -78,6 +78,22 @@ aim(speed: 9, x: 1);
 
 Arguments with a name come after those without. Built-in functions take theirs in order only.
 
+## Functions in functions
+
+A helper that only one function needs can stand in it. Nothing else sees it, and it sees none of the variables around it, so give it what it needs:
+
+```mist
+func area(w: number, h: number) -> number {
+    func positive(x: number) -> number { max(x, 0) }
+    positive(w) * positive(h)
+}
+print(area(3, 4), " ", area(-3, 4));
+```
+
+```output
+12 0
+```
+
 ## Tuples
 
 A tuple groups a few values without declaring a struct, for example to return two results:

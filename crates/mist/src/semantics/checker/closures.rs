@@ -89,7 +89,9 @@ impl<'a> Checker<'a> {
                     return self.fitting(&given, expected, arg.span);
                 }
                 let names = &self.program.files[self.file];
-                if names.functions.contains(name) {
+                if let Some(full) = names.inner(name, arg.span.start) {
+                    full.clone()
+                } else if names.functions.contains(name) {
                     names.full(name)
                 } else {
                     name.clone()

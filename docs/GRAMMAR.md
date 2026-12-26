@@ -114,7 +114,7 @@ The lexer always takes the longest operator it can, so `**` is one token and `<=
 
 Rule 2 has a consequence. A statement that **starts** with a block-like expression ends at that expression's closing `}`. So `if c { … } - 1` is the statement `if c { … }` followed by `-1`, not a subtraction. To use a block-like expression as an operand at the start of a statement, wrap it in parentheses.
 
-Declarations are not statements, and go outside of functions and blocks (D6). Those that end with a `}` (`func`, `struct`, `enum`, `impl`, `remote`, `processors`) take no `;`; the others (`const`, `link`, `expose`, `import`) end with one (§3).
+Declarations are not statements, and go outside of functions and blocks (D6), but for a `func` in another (D41). Those that end with a `}` (`func`, `struct`, `enum`, `impl`, `remote`, `processors`) take no `;`; the others (`const`, `link`, `expose`, `import`) end with one (§3).
 
 Extra `;` are allowed and ignored, so `;;` is fine.
 
@@ -340,6 +340,7 @@ block = "{" { statement | ";" } [ expr ] "}" ;
 
 statement = let_stmt ";"
           | assign_stmt ";"
+          | function                                (* in a function only: D41 *)
           | "return" [ expr ] ";"
           | "break" [ IDENT ] [ expr ] ";"        (* D39 *)
           | "continue" [ IDENT ] ";"
@@ -372,6 +373,18 @@ ubind_expr = "ubind" expr "as" IDENT [ "release" ] block [ "else" block ] ;
 - **`let` without `=`** declares a binding with no value yet (`let x: bool;`). Its type annotation is then required. Reading it before assigning it is an error (SEMANTICS.md S10).
 - **Assignment** is a statement, not an expression, so `a = b = c;` is a syntax error. The left side must be a **place**: a variable, a dereference `*e`, a field `e.f` or an index `e[i]`.
 - **Decision D10: compound assignment.** Every arithmetic and bitwise operator has one: `+=`, `**=`, `<<=`, `|=` and so on. `and` and `or` have none. `x += e` means `x = x + e` with `x` evaluated once. There is no `++` or `--`: after an operand, `i++` and `i--;` are errors that name `+= 1` and `-= 1`. `a--b` is `a - (-b)`.
+- **Decision D41: functions in functions.** A block in the body of a function may declare functions of its own, before or after they are used. Only that block sees them, so a helper needs no name that the whole program sees. They are functions like any other: they may be `inline`, generic or recursive, and nothing of what is around them can be used inside, neither variables nor type parameters. For that, give it as an argument, or write a closure (D29). In a function, each has a name of its own, wherever it is, and messages call it `outer::inner`.
+
+```mist
+func largest_square(values: &Array<number, 4>) -> number {
+    func square(x: number) -> number { x * x }
+
+    let mut largest = 0;
+    for x in values { largest = max(largest, square(x)); }
+    largest
+}
+```
+
 - **Decision D38: several places.** `(a, b) = (b, a);` takes a tuple apart into places that exist already, as `let (a, b) = …` does into new names (D26). A part may be `_`, which drops it, or parentheses of its own. Only `=` does this. In what order it happens is up to SEMANTICS.md S38.
 
 ```mist
@@ -785,6 +798,7 @@ for i in 0..4 {
 | D38 | Several places           | `(a, b) = (b, a);`, with `_` and nested `()`; `=` only |
 | D39 | `loop`                   | `loop { … }` until a `break`, which may give a value; a word of its own only before `{` |
 | D40 | Named arguments          | `aim(x, fire: true)`: `name: value`, after those without a name |
+| D41 | Functions in functions   | `func` in the body of another, seen in the block that declares it, and seeing nothing of the variables around |
 
 Also settled:
 

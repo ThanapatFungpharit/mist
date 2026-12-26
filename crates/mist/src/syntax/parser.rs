@@ -13,7 +13,7 @@ use indexmap::IndexMap;
 use super::ast::{
     AssignOp, BinaryOp, Bind, Block, Closure, Const, Destructure, Enum, Expose, Expr, ExprKind,
     FieldInit, FieldPattern, For, Function, Generic, Generics, If, Impl, Import, Instances, Item,
-    ItemKind, Label, Let, Link, LoopIndex, MatchArm, MatchForm, Names, NodeId, Param, Path,
+    ItemKind, Label, Let, Link, LoopIndex, MatchArm, MatchForm, Names, Nested, NodeId, Param, Path,
     Pattern, PatternKind, ProcessorEntry, ProcessorValue, Processors, Program, Remote, SELF, Stmt,
     StmtKind, Struct, StructField, Target, TopLevel, TypeArg, TypeExpr, TypeKind, UnaryOp,
     Unmarked, Variant, member_path, value_field,
@@ -423,6 +423,7 @@ fn ends_code(kind: TokenKind) -> bool {
 
 /// `names`, with those that a file declares and imports: outside all braces.
 fn declared(tokens: &[Token], mut names: Names) -> Names {
+    names.nested.clear();
     let mut depth = 0usize;
     for (n, token) in tokens.iter().enumerate() {
         let set = match token.kind {
@@ -546,6 +547,7 @@ pub fn instance(
     let mut parser = Parser::new(tokens);
     parser.names = program.files[item.span.file as usize].clone();
     parser.nodes = nodes;
+    parser.is_instance = true;
     let id = parser.id();
     let outer = &generic.generics.params[..generic.generics.outer];
     parser.open = outer.iter().map(|g| g.name.clone()).collect();
@@ -599,6 +601,12 @@ struct Parser {
     foreign: Vec<(Str, Span)>,
     /// What may be calls without the `::` of their type arguments (D27).
     unmarked: Vec<Unmarked>,
+    /// The function whose body the current token is in.
+    within: Option<Str>,
+    /// The functions declared in it, and in others before: they are items as well (D41).
+    inner: Vec<Item>,
+    /// Whether this is a generic function parsed again: those in it are known already.
+    is_instance: bool,
     /// How many tokens come before this file's in the program's.
     base: usize,
 }
@@ -611,6 +619,8 @@ type Pending = (u8, Option<BinaryOp>, Span);
 enum Statement {
     Stmt(Stmt),
     Tail(Expr),
+    /// A function, which is an item of the program (D41).
+    Declared,
 }
 
 impl Parser {
@@ -627,6 +637,9 @@ impl Parser {
             open: Vec::new(),
             foreign: Vec::new(),
             unmarked: Vec::new(),
+            within: None,
+            inner: Vec::new(),
+            is_instance: false,
             base: 0,
         }
     }
@@ -861,10 +874,11 @@ impl Parser {
                 let rule = item_rule(self.tok().kind);
                 let item = self.item().map_err(|e| e.within(rule))?;
                 body.push(TopLevel::Item(item));
+                body.extend(self.inner.drain(..).map(TopLevel::Item));
             } else {
                 match self.statement(false).map_err(in_statement)? {
                     Statement::Stmt(stmt) => body.push(TopLevel::Stmt(stmt)),
-                    Statement::Tail(_) => unreachable!("only a block has a tail"),
+                    _ => unreachable!("only a block has a tail or functions"),
                 }
             }
         }
@@ -1344,7 +1358,10 @@ impl Parser {
         let name = self.name("for the function name")?;
         let name = match owner {
             Some((owner, _)) => member_path(owner, &name),
-            None => self.names.full(&name),
+            None => match self.names.inner(&name, self.tokens[start].span.start) {
+                Some(full) => full.clone(),
+                None => self.names.full(&name),
+            },
         };
         let outer = owner.map_or(&[][..], |(_, generics)| generics);
         let mut generics = outer.to_vec();
@@ -1374,7 +1391,9 @@ impl Parser {
         } else {
             None
         };
+        let around = self.within.replace(name.clone());
         let body = self.block(false)?;
+        self.within = around;
         Ok(Function {
             name,
             owner: owner.map(|(owner, _)| owner.clone()),
@@ -1743,6 +1762,7 @@ impl Parser {
         let id = self.id();
         let open = self.expect(K::LBrace, "to open a block");
         let start = open.map_err(in_statement)?.span;
+        self.declare_inner(start);
         let (statements, tail) = self.bracketed(|p| {
             let mut statements = Vec::new();
             let mut tail = None;
@@ -1756,6 +1776,7 @@ impl Parser {
                 }
                 match p.statement(true).map_err(in_statement)? {
                     Statement::Stmt(stmt) => statements.push(stmt),
+                    Statement::Declared => {}
                     Statement::Tail(expr) => {
                         tail = Some(Box::new(expr));
                         break;
@@ -1773,6 +1794,59 @@ impl Parser {
             tail,
             is_unsafe,
         })
+    }
+
+    /// Notes the functions that the block opened at `open` declares: all of it sees them.
+    fn declare_inner(&mut self, open: Span) {
+        let Some(within) = self.within.as_ref().filter(|_| !self.is_instance) else {
+            return;
+        };
+        let mut depth = 0usize;
+        let mut found = Vec::new();
+        let mut end = open.start;
+        for (n, t) in self.tokens[self.pos..].iter().enumerate() {
+            end = t.span.start;
+            match t.kind {
+                K::LBrace | K::LParen | K::LBracket => depth += 1,
+                K::RBrace | K::RParen | K::RBracket if depth == 0 => break,
+                K::RBrace | K::RParen | K::RBracket => depth -= 1,
+                K::Func if depth == 0 => {
+                    let name = &self.tokens[self.pos + n + 1];
+                    if name.kind == K::Ident {
+                        found.push((name.text.clone(), member_path(within, &name.text)));
+                    }
+                }
+                _ => {}
+            }
+        }
+        let nested = found.into_iter().map(|(name, full)| Nested {
+            name,
+            full,
+            block: open.start..end,
+        });
+        self.names.nested.extend(nested);
+    }
+
+    /// A function in the body of another. It sees nothing of what is around it.
+    #[inline(never)] // as `destructure`
+    fn inner_function(&mut self) -> Parsed<()> {
+        let id = self.id();
+        let start = self.tok().span;
+        let inline = self.eat(K::Inline);
+        let loops = std::mem::take(&mut self.loops);
+        let open = std::mem::take(&mut self.open);
+        let function = self.function(inline, None)?;
+        self.loops = loops;
+        self.open = open;
+        if !self.is_instance {
+            self.inner.push(Item {
+                id,
+                span: self.span(start),
+                exported: false,
+                kind: ItemKind::Function(function),
+            });
+        }
+        Ok(())
     }
 
     /// Parse one statement.
@@ -1833,13 +1907,21 @@ impl Parser {
         }
         self.reject_fn()?;
         self.reject_var()?;
+        if self.within.is_some()
+            && (self.at(K::Func) || self.at(K::Inline) && self.next_is(K::Func))
+        {
+            self.inner_function().map_err(|e| e.within("D41"))?;
+            return Ok(Statement::Declared);
+        }
         // At the top level, a declaration isn't parsed as a statement.
         if starts_item(self.tok().kind) {
             self.reject_public()?;
-            let message = format!(
-                "{} starts a declaration, which goes outside of functions and blocks",
-                self.tok()
-            );
+            let place = if matches!(self.tok().kind, K::Func | K::Inline) {
+                "at the top level or in a function"
+            } else {
+                "outside of functions and blocks"
+            };
+            let message = format!("{} starts a declaration, which goes {place}", self.tok());
             return Err(self.error(message).about("D6"));
         }
 
@@ -2448,6 +2530,8 @@ impl Parser {
         let own = self.own_type(name);
         Ok(if is_type && own != *name {
             own
+        } else if is_call && let Some(full) = self.names.inner(name, first.span.start) {
+            full.clone()
         } else if is_call && self.names.functions.contains(name) {
             self.names.full(name)
         } else {

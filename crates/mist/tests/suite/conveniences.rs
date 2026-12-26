@@ -139,6 +139,30 @@ pub const PRINTED: &[(&str, &str)] = &[
         "func area(w: number, h: number = 2) -> number { w * h } const A = area(h: 5, w: 3); const B = area(w: 4); print(A, B);",
         "158",
     ),
+    // Functions in functions.
+    (
+        "func total(v: &Array<number, 3>) -> number { let mut t = 0; for x in v { t += half(square(x)); } \
+         func square(x: number) -> number { x * x } inline func half(x: number) -> number { x / 2 } t } \
+         func half(x: number) -> number { x / 20 } print(total(&[2, 4, 6]), half(20));",
+        "281",
+    ),
+    (
+        "func f(n: number) -> number { func g(n: number) -> number { func h(n: number) -> number { n + 1 } if n > 3 { h(n) } else { g(n + 1) } } \
+         if n > 0 { func k() -> number { 100 } return g(n) + k(); } 0 } print(f(1), f(0));",
+        "1050",
+    ),
+    (
+        "func sum<T, const N>(v: &Array<T, N>, f: func(T) -> number) -> number { func add<A>(a: A, b: A) -> A { a + b } \
+         func one(x: number) -> number { x } let mut t = 0; for x in v { t = add(t, one(f(x))); } t } \
+         print(sum(&[1, 2], |x| x * 2), sum(&[true], |x| 5));",
+        "65",
+    ),
+    (
+        "struct P { x: number } impl P { func far(&self) -> number { func twice(x: number) -> number { x * 2 } apply(self.x, twice) } } \
+         func apply(x: number, f: func(number) -> number) -> number { f(x) } print(P { x: 4 }.far()); \
+         func c() -> number { func d() -> number { 6 } d() } const C = c(); print(C);",
+        "86",
+    ),
     // All of it in constants.
     (
         "struct P { x: number, y: number = 3 } const A = P { x: 1 }; const B = P { x: 2, ..A }; \
@@ -230,6 +254,30 @@ const WRONG_LOOPS: &[(&str, &str)] = &[
     (
         "func f(g: func(number)) { g(x: 1); } f(|x| { print(x); });",
         "'x:' names a parameter",
+    ),
+    (
+        "func f() { let x = 1; func g() -> number { x } print(g(), x); } f();",
+        "unknown name 'x'; a function in another sees nothing",
+    ),
+    (
+        "func f() { func g() { print(1); } g(); } f(); g();",
+        "unknown function 'g'",
+    ),
+    (
+        "func f() { { func g() { print(1); } g(); } g(); } f();",
+        "unknown function 'g'",
+    ),
+    (
+        "func f() { func g() { print(1); } g(); func g() { print(2); } } f();",
+        "'f::g'",
+    ),
+    (
+        "func f() { func sqrt(x: number) -> number { x } print(sqrt(1)); } f();",
+        "'sqrt' is a built-in function",
+    ),
+    (
+        "func f<T>(x: T) { func g(y: T) { print(1); } g(x); } f(1);",
+        "'T'",
     ),
 ];
 

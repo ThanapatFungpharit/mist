@@ -54,6 +54,16 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// Whether what is checked is in a function declared inside another (D41).
+    fn is_inner(&self) -> bool {
+        let Some(function) = &self.ctx.function else {
+            return false;
+        };
+        let name = self.result.declared_function(&function.name);
+        let mut nested = self.program.files[self.file].nested.iter();
+        nested.any(|n| n.full == *name)
+    }
+
     /// The binding a name used as a value refers to.
     pub(super) fn resolve_value(&mut self, expr: &Expr, name: &Str) -> Option<BindingId> {
         if let Some(id) = self.lookup(name) {
@@ -69,7 +79,12 @@ impl<'a> Checker<'a> {
         } else if self.ctx.unbound.contains(name) {
             format!("'{name}' is out of scope: a unit is bound only inside its 'ubind' block")
         } else {
-            format!("unknown name '{name}'")
+            let around = if self.is_inner() {
+                "; a function in another sees nothing of the variables around it"
+            } else {
+                ""
+            };
+            format!("unknown name '{name}'{around}")
         };
         self.error_about(name, "SEMANTICS.md §1.2", message, expr.span);
         None

@@ -489,6 +489,10 @@
           "named": true
         },
         {
+          "type": "function_declaration",
+          "named": true
+        },
+        {
           "type": "labeled_statement",
           "named": true
         },

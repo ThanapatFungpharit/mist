@@ -901,6 +901,18 @@ pub struct Names {
     pub functions: IndexSet<Str>,
     /// The modules that it imports, by what it calls them.
     pub imports: IndexMap<Str, Str>,
+    /// The functions declared inside others, those of outer blocks first (D41).
+    pub nested: Vec<Nested>,
+}
+
+/// A function declared in a block of another, seen in all of the block.
+#[derive(Clone, Debug)]
+pub struct Nested {
+    pub name: Str,
+    /// `outer::name`, after the module's name.
+    pub full: Str,
+    /// Where the block is in the file.
+    pub block: Range<usize>,
 }
 
 impl Names {
@@ -911,6 +923,13 @@ impl Names {
         } else {
             member_path(&self.module, name)
         }
+    }
+
+    /// The name in the program of the function `name` that a block around `at` declares.
+    pub fn inner(&self, name: &str, at: usize) -> Option<&Str> {
+        let mut seen = self.nested.iter().rev();
+        let found = seen.find(|n| *n.name == *name && n.block.contains(&at));
+        found.map(|n| &n.full)
     }
 
     /// `text`, for a reader of this file: with the names of the program as they are

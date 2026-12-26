@@ -1021,6 +1021,27 @@ fn every_built_in_has_a_description() {
 }
 
 #[test]
+fn a_function_in_another_is_seen_there() {
+    let source = "func area(w: number) -> number {\n    // Not below 0.\n    func least(x: number) \
+                  -> number { max(x, 0) }\n    let y = 1;\n    least(w) + y\n}\nprint(area(1));\n";
+    let inside = labels(&source.replace("least(w)", "|least(w)"));
+    assert!(inside.contains(&"least".to_owned()) && inside.contains(&"w".to_owned()));
+    let within = labels(&source.replace("max(x", "|max(x"));
+    assert!(within.contains(&"x".to_owned()) && !within.contains(&"w".to_owned()));
+    let outside = labels(&source.replace("print(", "|print("));
+    assert!(!outside.iter().any(|l| l.contains("least")));
+
+    let document = Document::new(source);
+    let outline = document.outline();
+    assert_eq!(outline.len(), 1);
+    assert_eq!(outline[0].children[0].name, "least");
+    let (code, doc) = hover(&document, source, "least(w)");
+    assert!(code.contains("least(x: number) -> number"), "{code}");
+    assert_eq!(doc, "Not below 0.");
+    assert_eq!(document.references(at(source, "least(w)"), true).len(), 2);
+}
+
+#[test]
 fn a_named_argument_is_its_parameter() {
     let source =
         "func aim(x: number, fire: bool = false) { print(x, fire); }\naim(1, fire: true);\n";

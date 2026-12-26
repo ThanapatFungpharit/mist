@@ -421,6 +421,15 @@ impl Document {
         offset: usize,
         found: &mut Found,
     ) {
+        for n in &program.files[0].nested {
+            if n.block.contains(&offset)
+                && let Some((item, f)) = names::find(program, analysis, &n.full)
+                && let Some(declaration) = names::declaration(analysis, f)
+            {
+                let doc = Some(self.comment(item.span));
+                found.add(&n.name, CompletionKind::Function, declaration.label, doc);
+            }
+        }
         // The type of a parameter that is a function is what is written.
         let written = |p: &Param| {
             let is_function = matches!(p.ty.kind, TypeKind::Function { .. });
@@ -475,7 +484,8 @@ impl Document {
             }
             let mut inside = Vec::new();
             node.children(&mut inside);
-            next = inside.into_iter().find(|&n| covers(n));
+            // A function in another comes after it, and is not a part of it (D41).
+            next = inside.into_iter().rfind(|&n| covers(n));
         }
         // Top-level bindings aren't visible in functions (SEMANTICS.md S2).
         if !in_function {

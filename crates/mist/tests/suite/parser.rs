@@ -576,8 +576,8 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("func f() { i-- }", "Mist has no '--': use '-= 1'"),
     // Declarations inside of others.
     (
-        "func f() { func g() { } }",
-        "'func' starts a declaration, which goes outside of functions and blocks",
+        "if c { func g() { } }",
+        "'func' starts a declaration, which goes at the top level or in a function",
     ),
     ("func f() { struct S { } }", "'struct' starts a declaration"),
     ("if c { import a; }", "'import' starts a declaration"),
