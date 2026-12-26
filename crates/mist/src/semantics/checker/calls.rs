@@ -210,12 +210,28 @@ impl<'a> Checker<'a> {
 
     // The functions of a type (S26).
 
-    /// Whether a type is one that `impl` blocks are written for.
-    pub(super) fn has_methods(&self, t: &Type) -> bool {
-        match t {
+    /// Whether `callee`, on a value of the type `t`, is a function that the program
+    /// declares: one of its own type, or one that an `impl` block gives a built-in type
+    /// (S44).
+    pub(super) fn has_methods(&self, t: &Type, callee: &Expr) -> bool {
+        let is_own = match t {
             Type::Struct(name) => self.result.structs[name].node.is_some(),
             Type::Enum(name) => self.result.enums[name].node.is_some(),
             _ => false,
+        };
+        let is_given =
+            |t| matches!(&callee.kind, ExprKind::Field { name, .. } if self.has_function(t, name));
+        is_own || !t.is_lenient() && is_given(t)
+    }
+
+    /// The type that is called `name`, without type arguments.
+    fn type_called(&self, name: &Str) -> Option<Type> {
+        if self.result.structs.contains_key(name) {
+            Some(Type::Struct(name.clone()))
+        } else if self.result.enums.contains_key(name) {
+            Some(Type::Enum(name.clone()))
+        } else {
+            Type::builtin(name)
         }
     }
 
@@ -232,8 +248,12 @@ impl<'a> Checker<'a> {
             return Type::Error;
         }
         // `T::new()`, in a generic function (S29).
+        let mut given = self.type_called(owner);
         let owner = match self.env.args.get(owner) {
-            Some(TypeArgument::Type(t)) => &t.to_string().into(),
+            Some(TypeArgument::Type(t)) => {
+                given = Some(t.clone());
+                &t.to_string().into()
+            }
             _ if self.is_hidden_type(owner) => {
                 self.error("S26", format!("unknown type '{owner}'"), callee.span);
                 self.check_all(args);
@@ -250,10 +270,13 @@ impl<'a> Checker<'a> {
             self.hint = None;
             return self.program_call(expr, callee, &sig, None, args);
         }
-        if let Some((generic, found)) = self.generic_method(owner, name) {
+        let generic = given.and_then(|t| self.generic_method(&t, name));
+        if let Some((generic, found)) = generic {
             return self.generic_call(expr, callee, generic, found, None, args);
         }
-        if let Some(&generic) = self.generic.functions.get(&path) {
+        let generic = self.generic.functions.get(&path).copied();
+        // One that a trait has for all instances of a generic type.
+        if let Some(generic) = generic.or_else(|| self.written_out(owner, name)) {
             return self.generic_call(expr, callee, generic, Arguments::new(), None, args);
         }
         let message = if self.is_trait(owner) {
@@ -291,11 +314,10 @@ impl<'a> Checker<'a> {
         args: &'a [Expr],
         t: &Type,
     ) -> Type {
-        let (ExprKind::Field { name, .. }, Type::Struct(owner) | Type::Enum(owner)) =
-            (&callee.kind, t.referent())
-        else {
-            unreachable!("a method call on a type of the program");
+        let ExprKind::Field { name, .. } = &callee.kind else {
+            unreachable!("a method call's callee is a field access");
         };
+        let owner: &Str = &t.referent().to_string().into();
         let path = member_path(owner, name);
         let sig = self.result.functions.get(&path).cloned();
         let is_method =
@@ -303,7 +325,7 @@ impl<'a> Checker<'a> {
         if let Some(sig) = sig.as_ref().filter(|sig| is_method(sig)) {
             return self.program_call(expr, callee, sig, Some(receiver), args);
         }
-        let generic = self.generic_method(owner, name);
+        let generic = self.generic_method(t.referent(), name);
         if let Some((generic, found)) = &generic
             && Self::takes_self(generic.1)
         {

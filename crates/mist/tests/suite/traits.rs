@@ -47,6 +47,35 @@ pub const PRINTED: &[(&str, &str)] = &[
          let mut p = P { x: 2 }; p.by(5); print(p.x, p.map(|x| x + 1), p.put(true));",
         "1011true",
     ),
+    // Functions of built-in types (S44).
+    (
+        "impl number { const TEN = 10; func half(self) -> number { self / 2 } func add_to(&mut self, n: number) { *self += n; } func of(b: bool) -> number { if b { 1 } else { 0 } } } \
+         impl bool { func word(self) -> str { if self { \"yes\" } else { \"no\" } } } \
+         let mut x = 6; x.add_to(x.half()); print(x, \" \", 5.half(), \" \", (x + 1).half().half(), \" \", (x > 3).word(), \" \", number::of(true), number::half(8), number::TEN);",
+        "9 2.5 2.5 yes 1410",
+    ),
+    (
+        "impl Array<T, N> { func first(&self) -> T { self[0] } func fill(&mut self, x: T) { for i in 0..N { self[i] = x; } } func size() -> number { N } } \
+         impl Vec<T, CAP> { func top(&self) -> T { self[self.len - 1] } } \
+         struct P { a: Array<number, 3> } let mut p = P { a: [4, 5, 6] }; print(p.a.first()); p.a.fill(2); print(p.a[2], [true].first(), Array::<str, 7>::size()); \
+         let mut v: Vec<number, 4> = Vec::new(); v.push(3); v.push(8); print(v.top()); \
+         func f(a: &Array<number, 3>) -> number { a.first() } print(f(&p.a));",
+        "42true782",
+    ),
+    (
+        "trait Show { func show(&self) -> number; func shown(&self) { print(\"<\", self.show(), \">\"); } } \
+         impl Show for number { func show(&self) -> number { *self } } impl Show for Item { func show(&self) -> number { if *self == @copper { 1 } else { 2 } } } \
+         impl Show for Array<T, N> { func show(&self) -> number { N } } struct S<T> { x: T } impl Show for S<T> { func show(&self) -> number { 9 } } \
+         func all<T: Show>(x: &T) { x.shown(); } all(&3); all(&@lead); all(&[1, 2, 3, 4]); S::shown(&S { x: 1 }); let i = @copper; i.shown();",
+        "<3><2><4><9><1>",
+    ),
+    // In constants.
+    (
+        "impl number { func double(self) -> number { self * 2 } } impl Array<T, N> { func second(&self) -> T { self[1] } } \
+         trait A { func a(&self) -> number; func b(&self) -> number { self.a() + 1 } } struct S { x: number } impl A for S { func a(&self) -> number { self.x } } \
+         const D = 4.double(); const E = [5, 6].second().double(); const F = (S { x: 1 }).b(); let xs = [0; D]; print(xs.len, \" \", E, \" \", F);",
+        "8 12 2",
+    ),
 ];
 
 #[test]
@@ -98,6 +127,22 @@ fn wrong_traits_are_one_error() {
         (
             "trait A { func f() { } } impl A for S { } impl A for S { }",
             "'S' has 'impl A' already",
+        ),
+        (
+            "trait A { func f(&self) { } } struct G<T> { x: T } impl A for G<T> { } G::f(&1);",
+            "'A::f' is for types with 'impl A', not a number",
+        ),
+        (
+            "impl Array<T, N> { const A = 1; }",
+            "'Array' is generic, and a constant has one value for all",
+        ),
+        (
+            "let x = 3; x.nothing();",
+            "a number has no method 'nothing'",
+        ),
+        (
+            "impl number { func inc(&mut self) { *self += 1; } } let x = 3; x.inc();",
+            "'x'",
         ),
         ("impl Shap for S { }", "unknown trait 'Shap'"),
         ("impl S for S { }", "'S' is a type, not a trait"),

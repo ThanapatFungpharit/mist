@@ -85,6 +85,7 @@ fn sources(main: &str) -> Sources {
                 "export trait Shape { func area(&self) -> number; func twice(&self) -> number { doubled(self.area()) } } \
                  trait Own { } func doubled(x: number) -> number { x * 2 } export struct Dot { r: number } \
                  impl Shape for Dot { func area(&self) -> number { self.r } } \
+                 impl number { func tripled(self) -> number { self * 3 } } \
                  export func most<T: Shape>(a: &T, b: &T) -> number { max(a.twice(), b.twice()) }"
             }
             "other" => "import main; export type Whole = main::N;",
@@ -362,8 +363,8 @@ fn aliases_of_modules() {
 fn traits_of_modules() {
     let main = "import traits; struct P { x: number } impl traits::Shape for P { func area(&self) -> number { self.x } } \
                 trait Named { func name(&self) -> number; } impl Named for traits::Dot { func name(&self) -> number { 7 } } \
-                let d = traits::Dot { r: 4 }; print(traits::most(&P { x: 1 }, &P { x: 3 }), d.twice(), d.name());";
-    assert_eq!(printed(main), "687");
+                let d = traits::Dot { r: 4 }; print(traits::most(&P { x: 1 }, &P { x: 3 }), d.twice(), d.name(), 2.tripled());";
+    assert_eq!(printed(main), "6876");
     let cases = [
         (
             "import traits; struct P { x: number } print(traits::most(&P { x: 1 }, &P { x: 3 }));",

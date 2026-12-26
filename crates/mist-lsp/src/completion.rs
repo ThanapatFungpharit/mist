@@ -211,12 +211,15 @@ impl Document {
             Receiver::Value(t) if t.array_len().is_some() => {
                 let doc = descriptions::of(descriptions::MEMBERS, "Array.len");
                 let field = CompletionKind::Field;
-                return vec![Completion::new("len", field, "number", doc)];
+                let mut found = vec![Completion::new("len", field, "number", doc)];
+                found.extend(self.own_functions("Array", true));
+                return found;
             }
             Receiver::Value(t) => {
                 if let Type::Enum(owner) = t {
                     return self.own_functions(owner, true);
                 }
+                let given = self.own_functions(&t.to_string(), true);
                 return methods(t)
                     .map(|op| {
                         Completion::new(
@@ -226,6 +229,7 @@ impl Document {
                             names::operation_doc(op),
                         )
                     })
+                    .chain(given)
                     .collect();
             }
             Receiver::Struct(name) => {
@@ -638,7 +642,9 @@ fn members_of(patched: Option<&Document>, name: &str) -> Vec<Completion> {
     if let Some(module) = program.files[0].imports.get(name) {
         return document.exported(module);
     }
-    let name = &*document.full(name);
+    let is_built_in = Type::builtin(name).is_some() || name == "Array";
+    let full = document.full(name);
+    let name = if is_built_in { name } else { &*full };
     let mut own = document.own_constants(name);
     own.extend(document.own_functions(name, false));
     let Some(info) = analysis.enums.get(name) else {

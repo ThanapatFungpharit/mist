@@ -1475,7 +1475,7 @@ impl Parser {
             name.span = self.span(name.span);
             full
         } else {
-            self.names.full(&name.text)
+            self.own_type(&name.text)
         };
         let generics = self.generics(false)?;
         self.itself = Some(owner_type(&full, &generics, name.span));

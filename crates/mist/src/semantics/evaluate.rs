@@ -540,6 +540,10 @@ impl<'a> Evaluator<'_, 'a> {
             Constant::Variant { enumeration, .. } | Constant::Made { enumeration, .. } => {
                 enumeration
             }
+            Constant::Number(_) => "number",
+            Constant::Bool(_) => "bool",
+            Constant::Str(_) => "str",
+            Constant::Array(_) => "Array",
             _ => return Err(Unknown::Varies(expr.span).into()),
         };
         match self.names.function(&member_path(owner, name), callee.span) {

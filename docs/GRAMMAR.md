@@ -256,7 +256,7 @@ heat[2].0 = 5;
 
 It is only a name: the compiler puts the type in its place, so `Pair` and `(number, number)` are one type, and messages say the latter. It may be generic, exported (D28) and declared after its uses, but not stand for itself or for a reference. In an expression or a pattern, the name of a struct or an enum goes before `{` and `::` as the type's own does, `Side::Left`. There, one that leaves something open says it, `Row2::<number>::new()`, and a literal of a generic struct has the struct's own name. An `impl` block is written for the type itself. `type` is a word of its own only before a name, so a variable may still be called `type`.
 
-**Decision D24: `impl` blocks.** The functions of a struct or an enum are declared in an `impl` block with its name (SEMANTICS.md S26):
+**Decision D24: `impl` blocks.** The functions of a type are declared in an `impl` block with its name (SEMANTICS.md S26). It is mostly a struct or an enum of the program, but may be a built-in type (S44):
 
 ```ebnf
 impl_block = "impl" [ name "for" ] name [ "<" IDENT { "," IDENT } [ "," ] ">" ] "{" { method | const_decl } "}" ;   (* D36 *)
