@@ -1,8 +1,8 @@
 # Mist — Grammar
 
-This document is the formal grammar for the syntax described in [DOCS.md](DOCS.md) §2–§4. DOCS.md stays the source of truth for meaning. This file pins down only what is **written**.
+This document is the formal grammar of Mist. It says only what can be **written**; [SEMANTICS.md](SEMANTICS.md) says what it means. To learn the language, read the [guide](guide/language-basics.md).
 
-Where DOCS.md does not decide something, this grammar picks a default and marks it with **Decision D*n***. All decisions are listed in §9. The parser implements them.
+Each design choice is a numbered **Decision D*n***, which the parser's errors and the code cite. §9 lists them.
 
 Notation is EBNF:
 
@@ -74,7 +74,7 @@ escape = '\n' | '\"' | '\\' ;
 AT_IDENT = "@" ( letter | digit ) { letter | digit | "-" } ;
 ```
 
-**Decision D4: Mindustry constants.** Constants are written as in MLOG: `@copper`, `@water`, `@poly`, `@router`, `@sharded`, and builtins such as `@time`. The name decides the type (`Item`, `Liquid`, `UnitType`, `Block`, `Team`, …) during type checking, using the content tables for the target game version (DOCS §5.5). The lexer only recognizes the shape.
+**Decision D4: Mindustry constants.** Constants are written as in MLOG: `@copper`, `@water`, `@poly`, `@router`, `@sharded`, and builtins such as `@time`. The name decides the type (`Item`, `Liquid`, `UnitType`, `Block`, `Team`, …) during type checking, using the content of the target game (DOCS §5.5). The lexer only recognizes the shape.
 
 ### 1.5 Operators and punctuation
 
@@ -129,7 +129,7 @@ remote_decl = "remote" IDENT "=" IDENT "{" [ field { "," field } [ "," ] ] "}" ;
 
 `link`, `expose` and `remote` declare a linked block, a variable other processors reach by name, and a linked processor's variables (MINDUSTRY.md W1, W6, W7). The block after `=` is a name ending in digits, such as `processor2`.
 
-**Decision D6: top-level statements.** DOCS §7.3 has `let a = square(3)` at the top level. Top-level statements form the program's entry point and run in order, once per processor cycle. Functions and types can be declared anywhere at the top level and are visible throughout the file. A top-level statement follows the same `;` rules as one in a block. There is no final-expression exception at the top level. A declaration in a function or a block is a syntax error that says where it goes.
+**Decision D6: top-level statements.** Statements such as `let a = square(3);` may stand at the top level. They form the program's entry point and run in order, once per processor cycle. Functions and types can be declared anywhere at the top level and are visible throughout the file. A top-level statement follows the same `;` rules as one in a block. There is no final-expression exception at the top level. A declaration in a function or a block is a syntax error that says where it goes.
 
 **Decision D20: `expose`, not `export`.** A variable that other processors reach is declared with `expose`: it exposes the variable to them, and exports nothing from the file. `export` is for other files of the same program (D28). An error for `export job: number;` names `expose`.
 
@@ -196,7 +196,7 @@ generic  = [ "const" ] IDENT ;
 ```
 
 - **Decision D7: modifier order.** It is fixed: `export inline func`. `fn f()`, `fun f()`, `def f()` and `function f()` are errors that name `func`.
-- A function without `-> T` returns the unit type `()`. Its final expression, if any, must have type `()` (DOCS §4.2, §4.5).
+- A function without `-> T` returns the unit type `()`. Its final expression, if any, must have type `()`.
 - `<T, const N>` after the name leaves types and numbers open (D27, §4.4).
 - **Decision D25: defaults.** `b: number = 1` gives a parameter the value it has in a call that leaves it out. What the value may be is up to SEMANTICS.md S27.
 - A parameter may be a function: its type is `func(number, bool) -> number`, or `func()` for one that takes and returns nothing (D29, §6.9). That is the only place for such a type, and it has no default.
@@ -324,11 +324,11 @@ ubind_expr = "ubind" expr "as" IDENT [ "release" ] block [ "else" block ] ;
 - **`ubind`** binds a unit to the processor for its block (MINDUSTRY.md W5). `release` is not a keyword: it means "release" only in that place. The block's value is `()`.
 
 - **Decision D18: `unsafe` blocks.** `unsafe { … }` is a block in which the indices written aren't checked at run time (SEMANTICS.md S20). It is an expression with the block's value, so `let x = unsafe { a[i] };` works. `unsafe` is a keyword, and goes before a block only: a function or a loop can't be `unsafe`, but its body can hold an `unsafe` block.
-- **Block value.** The optional trailing `expr` with no `;` is the block's value. Otherwise the block has type `()`. DOCS §2.1. When a block ends with a block-like expression and no `;`, that expression is the block's value.
-- **`let` without `=`** declares a binding with no value yet (DOCS §5.5, `let x: bool;`). Its type annotation is then required. Reading it before assigning it is an error (SEMANTICS.md S10).
-- **Assignment** is a statement, not an expression, so `a = b = c;` is a syntax error. The left side must be a **place**: a variable, a dereference `*e`, a field `e.f` or an index `e[i]`. DOCS §4.3 needs `*value = *value + 1;`.
+- **Block value.** The optional trailing `expr` with no `;` is the block's value. Otherwise the block has type `()`. When a block ends with a block-like expression and no `;`, that expression is the block's value.
+- **`let` without `=`** declares a binding with no value yet (`let x: bool;`). Its type annotation is then required. Reading it before assigning it is an error (SEMANTICS.md S10).
+- **Assignment** is a statement, not an expression, so `a = b = c;` is a syntax error. The left side must be a **place**: a variable, a dereference `*e`, a field `e.f` or an index `e[i]`.
 - **Decision D10: compound assignment.** Every arithmetic and bitwise operator has one: `+=`, `**=`, `<<=`, `|=` and so on. `and` and `or` have none. `x += e` means `x = x + e` with `x` evaluated once. There is no `++` or `--`: after an operand, `i++` and `i--;` are errors that name `+= 1` and `-= 1`. `a--b` is `a - (-b)`.
-- **Decision D11: `break` and `continue`.** DOCS does not mention them, but every loop form needs them. Neither carries a value in v1.
+- **Decision D11: `break` and `continue`.** They work in every kind of loop. Neither carries a value.
 
 ---
 
@@ -425,7 +425,7 @@ In prefix position (where `unary` expects an operator), the token `**` means two
 
 - **Calls** are allowed only on a function's name, or that of a parameter that is a function (D29): `f(x)`, `v.f(x)` for a method, or `Position::f(x)` for another function of a type (D24). The parser accepts `postfix call_args` generally, and name resolution rejects calls on anything else. Built-ins such as `print` are called the same way.
 - **Decision D12: enum variants.** They are written `State::Idle`, both in expressions and in patterns. `::` cannot be confused with field access, and module paths are written the same way (D28). The functions of a type are written the same way, `Position::origin()` (D24).
-- **Field access and indexing** are `p.x` and `a[i]`. DOCS shows neither, but structs and `Array<T, N>` need them.
+- **Field access and indexing** are `p.x` and `a[i]`.
 - `()` is the unit value.
 - **Decision D26: tuples.** `(a, b)` is a value with several parts, `(number, bool)` its type and `t.0` its first part. A tuple has at least two parts: `(a)` is `a`, and `(a,)` is an error. `INDEX` is a whole number in decimal digits; `t.0.1`, which the lexer reads as `t` `.` `0.1`, is the second part of the first part. `let (a, mut b, _) = t;` names the parts, `_` those that aren't needed. The names are only that: they don't nest. What a tuple means is up to SEMANTICS.md S28.
 
@@ -464,7 +464,7 @@ Example: `Position { x: 1, y: 2 }`.
 if_expr = "if" expr "then" block [ "else" ( block | if_expr ) ] ;
 ```
 
-Without `else`, an `if` has type `()` and its block must have type `()` too. With `else`, both branches must have the same type. `else if` chains nest to the right. DOCS §2.4 and `clamp01` in §2.1.
+Without `else`, an `if` has type `()` and its block must have type `()` too. With `else`, both branches must have the same type. `else if` chains nest to the right.
 
 ### 6.6 Loops
 
@@ -570,7 +570,7 @@ What a closure may do is up to SEMANTICS.md S32.
 
 ---
 
-## 7. Checks on the DOCS examples
+## 7. Checked examples
 
 A test parses every Mist example in the specs (`crates/mist/tests/suite/parser.rs`), including the `;` rules (D5), `struct`/`enum` declarations (D8), top-level statements (D6), `let` without `=`, and assignment through `*`. The `match state {` example relies on the scrutinee rule (§6.4).
 
@@ -620,9 +620,9 @@ for i in 0..4 do {
 
 ---
 
-## 9. Decisions to review
+## 9. Summary of decisions
 
-| #   | Topic                    | Default chosen |
+| #   | Topic                    | Decision |
 |-----|--------------------------|----------------|
 | D1  | Comments                 | `//` line comments, `/* */` block comments that do not nest |
 | D2  | Number literals          | Decimal, fraction, exponent, `0x`, `0b`, `_` separators; no literal sign |
@@ -654,7 +654,7 @@ for i in 0..4 do {
 | D28 | Modules                  | `import lib/shapes as s;` for the file `lib/shapes.mist`, from the folder of the program; `export` before what others may use, `s::area(…)` |
 | D29 | Closures                 | `\|x, y: number\| body`, `\|x\| -> number { … }`; `func(number) -> number` as the type of a parameter only |
 
-Settled by the language owner:
+Also settled:
 
 - Statements end with `;`, as in Rust and C (D5).
 - The declaration kind is explicit, never inferred from the body (D8).

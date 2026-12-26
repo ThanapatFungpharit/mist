@@ -1,0 +1,162 @@
+# Functions
+
+Declaring functions, tuples, closures and recursion. Before: [Control flow](control-flow.md). Next: [Structs and enums](structs-and-enums.md).
+
+## Declare and call
+
+```mist
+func clamp(x: number, low: number, high: number) -> number {
+    if x < low then { return low; }
+    if x > high then { return high; }
+    x
+}
+
+print(clamp(120, 0, 100));
+```
+
+```output
+100
+```
+
+- Every parameter has a type. `-> T` gives the type of the result; without it, the function returns nothing.
+- The last expression, without `;`, is the result. `return` leaves early.
+- Functions are declared outside of other functions and blocks, in any order. They may be used before they are declared.
+- Parameters can't be assigned. Copy one into a `let mut` to change it.
+
+## What a function can see
+
+A function sees its parameters, its own variables, constants, links, and `expose` and `remote` variables. **It doesn't see the program's `let` variables:**
+
+```mist
+let bonus = 5;
+func score(hits: number) -> number { hits * 10 + bonus }
+print(score(3));
+```
+
+```errors
+error: unknown name 'bonus'
+ --> main.mist:2:50
+  |
+2 | func score(hits: number) -> number { hits * 10 + bonus }
+  |                                                  ^^^^^
+```
+
+Make it a `const` if it never changes, or pass it as an argument. To let a function change a variable, [lend it](ownership.md#lending-with-mut): `score(&mut total)`.
+
+## Defaults
+
+A parameter can have a default, which a call may leave out. The parameters after it then need one too.
+
+```mist
+func price(amount: number, each: number = 5, tax: number = 0) -> number {
+    amount * each + tax
+}
+print(price(2), " ", price(2, 10), " ", price(2, 10, 3));
+```
+
+```output
+10 20 23
+```
+
+A default is a constant or `null`. Arguments go by position; there are no named arguments.
+
+## Tuples
+
+A tuple groups a few values without declaring a struct, for example to return two results:
+
+```mist
+func split(total: number, size: number) -> (number, number) {
+    (div_floor(total, size), total % size)
+}
+
+let (stacks, rest) = split(130, 50);
+print(stacks, " stacks and ", rest, "\n");
+
+let pair = split(77, 10);
+print(pair.0, " ", pair.1);
+```
+
+```output
+2 stacks and 30
+7 7
+```
+
+`_` skips a part: `let (stacks, _) = split(130, 50);`. A tuple has at least two parts. Past two or three, a [struct](structs-and-enums.md) with names is easier to read.
+
+## Functions that take functions
+
+A parameter can be a function. Its type is written `func(number) -> bool`. Give it a **closure**, `|x| …`, or the name of a function:
+
+```mist
+func count_if<const N>(items: &Array<number, N>, test: func(number) -> bool) -> number {
+    let mut found = 0;
+    for x in items do {
+        if test(x) then { found += 1; }
+    }
+    found
+}
+
+func is_even(x: number) -> bool { x % 2 == 0 }
+
+let levels = [3, 8, 12, 5, 20];
+let limit = 6;
+print(count_if(&levels, |x| x > limit), " ", count_if(&levels, is_even));
+```
+
+```output
+3 3
+```
+
+(`<const N>` makes the function work for any length: see [Generics](generics-and-modules.md).)
+
+Unlike a function, a closure uses the variables around it, and can change those that are `let mut`:
+
+```mist
+func each<const N>(items: &Array<number, N>, do_it: func(number)) {
+    for x in items do { do_it(x); }
+}
+
+let mut total = 0;
+each(&[4, 5, 6], |x| { total += x; });
+print(total);
+```
+
+```output
+15
+```
+
+- A closure for a function that returns nothing needs braces and a `;`: `|x| { total += x; }`.
+- `return` inside a closure leaves the closure, not the function around it. Such a closure says its type: `|x| -> number { … }`.
+- Closures aren't values: they can't be kept in a variable, a struct or an array. This is what makes them free: which function is called is known when the program is compiled.
+
+## Recursion
+
+A function can call itself:
+
+```mist
+func fibonacci(n: number) -> number {
+    if n < 2 then { n } else { fibonacci(n - 1) + fibonacci(n - 2) }
+}
+print(fibonacci(10));
+```
+
+```output
+55
+```
+
+MLOG has no stack, so the compiler builds one, from the processor's variables or from a memory block that you give with `--stack bank1`. Its size is limited: a recursion that goes too deep stops the program. A function whose recursive call is the very last thing it does needs no stack at all, and becomes a loop. Where a loop is just as clear, it is faster.
+
+## `inline`
+
+The compiler copies functions into their callers wherever that makes the program faster and it still fits. So you rarely need the keyword, which forces the copy:
+
+```mist
+inline func square(x: number) -> number { x * x }
+print(square(7));
+```
+
+```output
+49
+```
+
+Split programs into functions for clarity: a function that is used once costs nothing. A recursive function can't be `inline`.

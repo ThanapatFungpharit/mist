@@ -1,8 +1,8 @@
 # 🌫️ Mist
 
-**A small, statically typed language for Mindustry processors, with a compiler that tries real hard to make your logic run fast.**
+**A small, statically typed language for Mindustry processors, with a compiler that works hard to make your logic run fast.**
 
-Mindustry Logic (MLOG) is a tiny assembly language: `jump 17 greaterThanEq _v0 0.5`, no functions, no arrays, no types, and a hard limit of 1,000 lines per processor. It's fun until a program grows. Mist lets you write the program you have in mind, with structs, enums, methods, `match`, functions, references and arrays, and compiles it into MLOG you can paste straight into the game.
+Mindustry Logic (MLOG) is a tiny assembly language: `jump 17 greaterThanEq _v0 0.5`, no functions, no arrays, no types, and at most 1,000 lines on a processor. Mist lets you write the program you have in mind, and compiles it to MLOG that you paste into the game. No mod is needed.
 
 ```mist
 link reactor = reactor1;
@@ -19,9 +19,9 @@ if safe then { print("[green]running"); } else { print("[red]stopped: low cryofl
 display.print_flush();
 ```
 
-Mist turns that into 15 lines of MLOG, and each run executes 12 or 13 of them:
+Mist turns that into 15 lines of MLOG, of which each pass runs 12 or 13:
 
-```text
+```mlog
 sensor _v0 reactor1 @cryofluid
 sensor _v1 reactor1 @liquidCapacity
 op div _v0 _v0 _v1
@@ -39,40 +39,40 @@ print "[green]running"
 printflush message1
 ```
 
-The five `print` calls became two `print`s and a `format`. The `if` doesn't jump back to shared code afterwards: the compiler copied the tail into each branch, because the extra lines cost nothing and the skipped jump saves a step every run.
+Three `print`s became one and a `format`, and the end of the program was copied into both branches, which saves a jump.
 
----
+## ✨ Features
 
-## ✨ Why Mist?
+- **A real language.** Structs, enums, methods, `match`, functions, closures, generics, arrays, lists, tuples and modules. All of it is settled while compiling, so abstractions cost nothing by themselves.
+- **Mistakes are caught before the game sees them.** Static types, ownership and borrowing in the style of Rust, exhaustive `match`, and checked array indices. The checker reports every mistake at once.
+- **It speaks Mindustry.** Buildings and units are typed values with methods: `b.sensor(@health)` is a `number`, `@firstItem` an `Item`. World processors and communication between processors are covered too.
+- **Speed is the only goal.** The compiler minimizes the instructions *executed*, and spends lines up to the limit of 1,000 to do so.
+- **Arrays and recursion,** which MLOG has not. The compiler picks a storage for each array, with or without memory blocks.
+- **Several processors.** `#[parallel(logic = 4)]` moves heavy functions to helper processors that run at the same time.
+- **A language server** in the same binary, for errors, completion and more in your editor.
 
-### 🚀 Speed is the only goal
+An example of the errors:
 
-Every processor runs a fixed number of instructions per tick, so **instructions executed** is what makes logic feel fast. Mist optimizes for exactly that. Lines matter only as the 1,000-line limit, so Mist happily spends them: it inlines functions, unrolls loops and duplicates code while the program still fits. It compiles your program at several speed levels and keeps the fastest one that fits.
+```mist
+enum Mode { Patrol, Guard }
 
-Against [Mindcode](https://github.com/cardillan/mindcode) 3.21.5 on 142 matching programs that print identical output ([full results](research/mindcode-bench/RESULTS.md)):
+let mut bins = [0; 4];
+let mode = Mode::Patrol;
+bins[4] = 1;
+match mode {
+    Mode::Patrol => print("patrol"),
+}
+```
 
-| Instructions executed (geometric mean) | Mist | Mist `--unsafe` |
-|---|---|---|
-| ÷ Mindcode's speed goal | **0.74** | **0.73** |
-| ÷ Mindcode's size goal | **0.58** | **0.57** |
-
-`--unsafe` leaves out the array bounds checks, which Mindcode never makes. Most programs have none left to remove, but 21 of the 142 run faster, by up to 20%.
-
-Against the better of Mindcode's two goals on each program, Mist with its checks runs fewer steps on 124, the same on 6 and more on 12, with both compilers keeping the recursion stack in a memory bank. The best case computes a least common multiple, which Mist works out while compiling: **99% fewer** steps; next is a matrix-chain solver, fully unrolled: **87% fewer**. The worst counts the ways to pay 100 with six coins, where Mist checks array indices and Mindcode checks none: **8% more** (6% fewer with `--unsafe`).
-
-### 🛡️ Mistakes are caught before the game sees them
-
-Mist has a real type checker, Rust-style ownership and borrowing, definite assignment, exhaustive `match` and constant index checks. It reports every error at once, with no cascades:
-
-```text
+```errors
 error: index 4 is out of range for Array<number, 4> (valid: 0 to 3)
- --> rover.mist:5:6
+ --> main.mist:5:6
   |
 5 | bins[4] = 1;
   |      ^
 
 error: 'match' is not exhaustive: missing Mode::Guard
- --> rover.mist:6:1
+ --> main.mist:6:1
   |
 6 | match mode {
   | ^^^^^^^^^^^^
@@ -80,197 +80,97 @@ error: 'match' is not exhaustive: missing Mode::Guard
 error: aborting due to 2 previous errors
 ```
 
-### 🎮 It speaks Mindustry
+## 🏁 Quick start
 
-Buildings and units are typed values with methods, and each method compiles to one MLOG instruction, so costs stay visible:
+You need [Rust](https://rustup.rs/) 1.96 or later.
+
+```sh
+git clone https://github.com/ThanapatFungpharit/mist.git && cd mist
+make install                                              # puts `mist` in ~/.cargo/bin
+mist examples/02_reactor_safety.mist -o reactor.mlog
+```
+
+Without `make`, run `cargo install --locked --path crates/mist-cli`. To remove it, run `make uninstall`. Both take `ROOT=folder`, to use `folder/bin` instead.
+
+Then, in the game:
+
+1. Link the blocks that the program names, here `reactor1` and `message1`, to a processor.
+2. Open the processor, choose **Edit**, then **Load from Clipboard**, with the contents of `reactor.mlog` on your clipboard.
+
+[Getting started](docs/guide/getting-started.md) goes through this step by step, with a first program of your own.
+
+## 🧭 A taste of the language
 
 ```mist
 link post = vault1;
+link display = message1;
 
+enum Health { Good, Worn, Critical }
+
+impl Health {
+    func of(b: Building) -> Health {
+        let fraction = b.sensor(@health) / b.sensor(@maxHealth);
+        if fraction < 0.25 then { Health::Critical }
+        else if fraction < 0.75 then { Health::Worn }
+        else { Health::Good }
+    }
+}
+
+// Lists the damaged blocks linked to the processor.
+let mut damaged: Vec<Building, 8> = Vec::new();
+for i in 0..@links do {
+    let b = get_link(i);
+    if Health::of(b) != Health::Good and not damaged.is_full() then { damaged.push(b); }
+}
+for b in damaged do {
+    print(b, match Health::of(b) { Health::Critical => ": critical\n", _ => ": worn\n" });
+}
+display.print_flush();
+
+// Sends a poly to repair what is broken, or home.
 ubind @poly as u {
-    let damaged = u.locate_damaged();
-    if damaged.found then {
-        u.approach(damaged.x, damaged.y, 4);
-        u.aim(damaged.x, damaged.y, true);
+    let spot = u.locate_damaged();
+    if spot.found then {
+        u.approach(spot.x, spot.y, 4);
+        u.aim(spot.x, spot.y, true);
     } else {
         u.move(post.sensor(@x), post.sensor(@y));
     }
 }
 ```
 
-- `link` names the processor's blocks. `sensor` returns a properly typed value: `@health` is a `number`, `@dead` is a `bool`, `@firstItem` is an `Item`.
-- `ubind … as u` scopes a unit to a block, and the checker makes sure no code can bind a second unit behind your back.
-- Content constants like `@copper` and `@poly` are checked against the game version's content tables.
+[`examples/`](examples/README.md) has complete programs: reactor safety, drone mining, item transport, a formation, and more. [`09_tour.mist`](examples/09_tour.mist) uses nearly every feature.
 
-### 🧠 Arrays and recursion
+## 📖 Documentation
 
-MLOG has neither. Mist chooses where each array lives (plain variables, `@counter` jump tables, memory cells or banks, packed bits) by estimating which choice runs fastest. Recursive functions work even without a memory block: if no bank is linked, the stack lives in processor variables.
-
-An index that can't be proven in range is tested, and the program stops when it is wrong. Where you know better and the steps matter, `unsafe { a[i] }` leaves the test out, and the `--unsafe` flag leaves out every one.
-
-### 🔬 Checked against an emulator
-
-The compiler ships with a reference interpreter and an MLOG emulator that follows the game's own `LExecutor`. The tests compile hundreds of programs, with arrays in every kind of storage, and check that the optimized MLOG does exactly what the source program does, including every world action the program takes.
-
----
-
-## 🧭 A quick tour of the language
-
-```mist
-enum Health { Good, Worn, Critical }
-struct Point { x: number, y: number }
-
-impl Point {
-    func shift(&mut self, dx: number) { self.x += dx; }
-    func distance(&self, other: &Point) -> number {
-        hypot(self.x - other.x, self.y - other.y)
-    }
-}
-
-let mut p = Point { x: 1, y: 2 };
-p.shift(3);
-print("distance: ", p.distance(&Point { x: 0, y: 0 }), "\n");
-
-func classify(fraction: number) -> Health {
-    if fraction < 0.25 then { Health::Critical }
-    else if fraction < 0.75 then { Health::Worn }
-    else { Health::Good }
-}
-
-func swap(a: &mut number, b: &mut number) {
-    let t = *a;
-    *a = *b;
-    *b = t;
-}
-
-let mut scores = [0; 4];
-for i in 0..@links do {
-    let b = get_link(i);
-    if b.sensor(@dead) then { continue; }
-    // …
-}
-
-let label = match classify(0.6) {
-    Health::Good => "good",
-    Health::Worn => "worn",
-    Health::Critical => "CRITICAL",
-};
-```
-
-Everything is an expression, statements end with `;`, and `if`, `while` and `for` use `then` or `do` before their block. [`examples/09_tour.mist`](examples/09_tour.mist) uses nearly every feature of the language in one program.
-
-Functions and structs can be generic, `Vec<T, CAP>` is a list with a fixed capacity, and functions take closures. All of it is settled when the program is compiled, so it costs nothing at run time:
-
-```mist
-func each<T, const N>(items: &Vec<T, N>, f: func(T)) {
-    for x in items do { f(x); }
-}
-
-let mut waiting: Vec<number, 8> = Vec::new();
-waiting.push(3);
-waiting.push(4);
-let mut total = 0;
-each(&waiting, |x| { total += x; });
-```
-
-A program can have several files: `import shapes;` gives what `shapes.mist`, beside it, marks with `export`.
-
-A program can also run on several processors. `#[parallel(logic = 4)]` at the top of a file gives it helper processors, and the compiler moves heavy functions to them so they run at the same time as the main program. [`examples/10_helper_processors.mist`](examples/10_helper_processors.mist) runs four workloads this way, one file per processor.
-
----
-
-## 🏁 Getting started
-
-You need [Rust](https://rustup.rs/) 1.96 or later.
-
-```sh
-git clone https://github.com/ThanapatFungpharit/mist.git && cd mist
-make install                                    # compiles `mist` and installs it in ~/.cargo/bin
-mist examples/02_reactor_safety.mist            # MLOG on stdout
-mist examples/02_reactor_safety.mist -o out.mlog
-mist examples/08_primes.mist --report           # how many lines, where they went
-```
-
-Copy the MLOG, open a processor in the game, use **Import from clipboard**, and link the blocks the program names (`reactor1`, `message1`, …). Useful flags:
-
-| Flag | What it does |
+| | |
 |---|---|
-| `--memory cell1 bank1` | let arrays live in memory blocks |
-| `--stack bank1` | keep the recursion stack in a memory bank |
-| `--report` | print the size report: lines per function, inlining, storage |
-| `--no-speed-trades` | don't grow the code to save steps |
-| `--docs` | under each error, say where the docs give the rule; `mist explain S17` prints it |
-| `--unsafe` | check no array index at run time, as if the whole program were in an `unsafe` block |
+| **Learn** | [Getting started](docs/guide/getting-started.md), then the tutorial, from [language basics](docs/guide/language-basics.md) to [units](docs/guide/units.md) and [world processors](docs/guide/world-processors.md) |
+| **Solve a problem** | [Troubleshooting](docs/guide/troubleshooting.md), [Performance and limits](docs/guide/performance.md) |
+| **Set up** | [The `mist` command](docs/guide/command-line.md), [Editors](docs/guide/editors.md) |
+| **Look up** | [Mindustry operations](docs/MINDUSTRY.md), [Semantics](docs/SEMANTICS.md), [Grammar](docs/GRAMMAR.md) |
+| **Work on Mist** | [CONTRIBUTING.md](CONTRIBUTING.md), [Design and architecture](docs/DOCS.md) |
 
-`mist --help` lists the rest. `make uninstall` removes `mist`. Both take `ROOT=folder`, to use `folder/bin` instead. Without `make`, run `cargo install --locked --path crates/mist-cli` and `cargo uninstall mist-cli`.
+[docs/README.md](docs/README.md) lists every page. The examples in the guide and in this file are compiled, and their output compared, by the tests.
 
-### 🖊️ Editor support
+## 🚀 How fast is it?
 
-`mist` has a language server: point your editor at `mist lsp` for `.mist` files. It reports errors as you type and gives hover, go to definition, references, renaming, an outline, completion, signature help, inlay hints and semantic highlighting, and adds the missing `;` or `then { … }` on Enter ([docs/LSP.md](docs/LSP.md)). In Neovim 0.11 or later:
+Against [Mindcode](https://github.com/cardillan/mindcode) 3.21.5, on 142 pairs of programs that print the same ([method and full results](research/mindcode-bench/RESULTS.md)):
 
-```lua
-vim.filetype.add({ extension = { mist = "mist" } })
-vim.lsp.config("mist", { cmd = { "mist", "lsp" }, filetypes = { "mist" }, root_markers = { ".git" } })
-vim.lsp.enable("mist")
-```
+| Instructions executed (geometric mean) | Mist | Mist `--unsafe` |
+|---|---|---|
+| ÷ Mindcode's speed goal | **0.74** | **0.73** |
+| ÷ Mindcode's size goal | **0.58** | **0.57** |
 
-In a JetBrains IDE, add a server with the command `mist lsp` and the file pattern `*.mist` in the [LSP4IJ](https://plugins.jetbrains.com/plugin/23257-lsp4ij) plugin.
+Mist's figures include its array bounds checks, which Mindcode doesn't make and `--unsafe` leaves out. With both recursion stacks in a memory bank, Mist runs fewer steps than the better of Mindcode's two goals on 124 programs, the same on 6 and more on 12. The runs were made in emulators, not in the game.
 
-### 📚 Examples
+## 🔬 Is it right?
 
-| Program | What it does |
-|---|---|
-| [`01_formation`](examples/01_formation.mist) | Every poly circles the processor on a turning ring |
-| [`02_reactor_safety`](examples/02_reactor_safety.mist) | Shuts a thorium reactor down when its coolant runs low |
-| [`03_reactors_safety`](examples/03_reactors_safety.mist) | The same for every linked reactor |
-| [`04_repair_patrol`](examples/04_repair_patrol.mist) | A poly patrols a building and heals anything damaged nearby |
-| [`05_drone_mining`](examples/05_drone_mining.mist) | A poly mines the nearest ore and unloads into a container |
-| [`06_item_transport`](examples/06_item_transport.mist) | A poly ferries items from the core to a container |
-| [`07_conveyor_upgrade`](examples/07_conveyor_upgrade.mist) | A poly replaces copper conveyors with titanium ones |
-| [`08_primes`](examples/08_primes.mist) | Sums the primes below 5,000 with a sieve |
-| [`09_tour`](examples/09_tour.mist) | A tour of nearly every language feature |
-| [`10_helper_processors`](examples/10_helper_processors.mist) | Four workloads on four processors: `#[parallel]` moves the heavy functions to helpers |
-| [`11_inter_processor`](examples/11_inter_processor) | A boss and a worker on two processors, sharing variables by name with `expose` and `remote` |
-
-[`examples/README.md`](examples/README.md) lists which blocks each one links.
-
-[`11_inter_processor/`](examples/11_inter_processor) is one example in two files: `boss.mist` and `worker.mist`, a boss and a worker on two processors that share variables by name. Neither works alone. [`examples/README.md`](examples/README.md) has the setup.
-
----
-
-## ⚙️ How it works
-
-```text
-source ─▶ parse ─▶ check ─▶ SSA IR ─▶ optimize & inline ─▶ choose storage ─▶ plan calls ─▶ MLOG ─▶ MLOG passes
-```
-
-The optimizer runs SCCP, GVN, load/store elimination, loop optimizations, unrolling and inlining on an SSA IR. A cost model then places each array, and each remaining call is planned: by return address, or with a stack for recursion. The last stage is an MLOG-level pass that, among other things, beam-searches which code paths to duplicate, guided by a static estimate of how often each line runs. Independent work, such as the speed levels, runs on all cores.
-
-## 📖 Learn more
-
-| If you want… | Read |
-|---|---|
-| the whole language and compiler, in one place | [docs/DOCS.md](docs/DOCS.md), the source of truth |
-| exact syntax | [GRAMMAR.md](docs/GRAMMAR.md) |
-| types, borrowing, diagnostics | [SEMANTICS.md](docs/SEMANTICS.md) |
-| buildings, units, sensors | [MINDUSTRY.md](docs/MINDUSTRY.md) |
-| how it gets fast | [OPTIMIZE.md](docs/OPTIMIZE.md), [STORAGE.md](docs/STORAGE.md), [CALLS.md](docs/CALLS.md), [CODEGEN.md](docs/CODEGEN.md), [IR.md](docs/IR.md) |
-| what's done and what's next | [TODO.md](docs/TODO.md), [DECISIONS.md](docs/DECISIONS.md) |
-| how it compares to Mindcode | [research/](research/README.md) |
-
-Each spec records its design choices as numbered decisions, such as `S15` or `W5`, and the code cites them.
+The repository has a reference interpreter and an MLOG emulator that follows the game's own source. The tests compile hundreds of programs, with arrays in every kind of storage, and check that the optimized MLOG does what the program says, with every action in the world. The target is build 160 of the game (v8).
 
 ## 🤝 Contributing
 
-```sh
-cargo test --workspace                                  # all of these must pass
-cargo clippy --workspace --all-targets -- -D warnings
-cargo fmt --check
-cargo run --release -p mist-cli -- examples/08_primes.mist   # the compiler as the source is now
-cargo run --release -p mist-bench -- bench               # instructions executed by every example and benchmark
-```
-
-[CLAUDE.md](CLAUDE.md) covers the pipeline, conventions and common pitfalls. One rule matters most: optimizations must be general compiler improvements, never tuned for a particular benchmark.
+Bug reports and changes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains the setup, the tests and the conventions.
 
 ## 📄 License
 

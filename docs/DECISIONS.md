@@ -1,6 +1,6 @@
-# Mist v1: the open design decisions
+# Larger design decisions
 
-DOCS.md §11 lists eight areas left open. This file records what v1 does in each, why, and what a later version could change. Each decision describes the compiler as it is. None of them adds a feature.
+Eight areas in which a language like Mist could go several ways: what it does in each, why, and what a later version could change. Everything but the parts under *Later* describes the compiler as it is. "v1" is the language as it is now.
 
 ---
 
@@ -40,15 +40,18 @@ Paths start from the program and not from the file that has them, so that a modu
 
 ## V5. Fixed-size arrays
 
-**Decision.** Storage selection chooses one of three strategies for each array, from its access pattern and an instruction-cost model (STORAGE.md §5, §6):
+**Decision.** Storage selection chooses a strategy for each array, from its access pattern and an instruction-cost model (STORAGE.md §5, §6):
 
 - **scalarized variables**: constant indices, or a selection on a small run-time index;
 - **memory blocks**: values in a `--memory` cell or bank;
-- **dynamically keyed processor variables**: `lookup` gives a name that `read` and `write` use on `@this`.
+- **dynamically keyed processor variables**: `lookup` gives a name that `read` and `write` use on `@this`;
+- **constant strings**, for arrays that never change;
+- **packed words**, for arrays of `bool`;
+- **jump tables** over variables, for small arrays and single accesses, and as the fallback for arrays that nothing else holds.
 
 The size report lists the resources each needs.
 
-**Why.** No single representation wins: scalarized variables are free with constant indices, memory needs a block (and before build 160 holds only numbers), and keying is limited by a content category's size. The compiler knows the accesses, so it chooses.
+**Why.** No single representation wins: scalarized variables are free with constant indices, memory needs a block, and keying is limited by a content category's size. The compiler knows the accesses, so it chooses.
 
 ## V6. Keyed array capacity and key domains
 
