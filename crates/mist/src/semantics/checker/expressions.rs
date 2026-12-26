@@ -18,6 +18,7 @@ use crate::syntax::ast::{
 };
 use crate::syntax::parser::{MAX_EXPRESSION_DEPTH, VEC};
 use crate::syntax::tokens::Str;
+use crate::syntax::walk::{Node, walk};
 
 impl<'a> Checker<'a> {
     /// Check an expression used as a value: references aren't values (S11).
@@ -61,7 +62,8 @@ impl<'a> Checker<'a> {
             self.capture(id, false);
             return Some(id);
         }
-        let message = if self.result.signature(name).is_some() {
+        let is_function = self.result.signature(name).is_some() && !self.is_hidden_function(name);
+        let message = if is_function {
             only_called(name)
         } else if self.ctx.unbound.contains(name) {
             format!("'{name}' is out of scope: a unit is bound only inside its 'ubind' block")
@@ -208,7 +210,9 @@ impl<'a> Checker<'a> {
             return false;
         }
         let path = member_path(enumeration, variant);
+        let unknown = || format!("unknown enum '{enumeration}'{}", renamed(enumeration, None));
         let message = match self.result.enums.get(enumeration) {
+            _ if self.is_hidden_type(enumeration) => unknown(),
             Some(info) if info.variants.contains_key(variant) => return true,
             _ if self.result.functions.contains_key(&path)
                 || self.generic.functions.contains_key(&path) =>
@@ -218,7 +222,7 @@ impl<'a> Checker<'a> {
             None if self.result.structs.contains_key(enumeration) => {
                 format!("'{enumeration}' is a struct, which has no variants")
             }
-            None => format!("unknown enum '{enumeration}'{}", renamed(enumeration, None)),
+            None => unknown(),
             Some(_) => format!("enum '{enumeration}' has no variant '{variant}'"),
         };
         self.error_about(enumeration, "D12", message, span);
@@ -270,7 +274,8 @@ impl<'a> Checker<'a> {
             }
             return Type::Error;
         }
-        if self.generic.structs.contains_key(name) {
+        let is_hidden = self.is_hidden_type(name);
+        if self.generic.structs.contains_key(name) && !is_hidden {
             return match self.literal_instance(expr, name, fields, hint.as_ref()) {
                 Ok(own) => {
                     self.check_fields(expr, &own, fields, None);
@@ -279,8 +284,8 @@ impl<'a> Checker<'a> {
                 Err(t) => t,
             };
         }
-        if !self.result.structs.contains_key(name) {
-            let message = if self.result.enums.contains_key(name) {
+        if !self.result.structs.contains_key(name) || is_hidden {
+            let message = if self.result.enums.contains_key(name) && !is_hidden {
                 format!("'{name}' is an enum, not a struct")
             } else {
                 format!("unknown struct '{name}'")
@@ -439,6 +444,7 @@ impl<'a> Checker<'a> {
             return Type::Error;
         };
         if let Ok(Constant::Number(n)) = self.known(index)
+            && !self.ctx.is_unused
             && !(n.is_integer() && (0..i128::from(size)).contains(&n.trunc()))
         {
             self.error(
@@ -575,7 +581,16 @@ impl<'a> Checker<'a> {
     fn if_(&mut self, i: &'a If, hint: Option<Type>) -> Type {
         self.condition(&i.condition);
         self.hint.clone_from(&hint);
+        // An instance may have branches that are for others, such as longer arrays (S29).
+        let known = (self.is_of_instance(&i.condition)).then(|| self.known(&i.condition));
+        let chosen = match known {
+            Some(Ok(Constant::Bool(chosen))) => Some(chosen),
+            _ => None,
+        };
+        let is_unused = self.ctx.is_unused;
+        self.ctx.is_unused |= chosen == Some(false);
         let then = self.block(&i.then, false);
+        self.ctx.is_unused = is_unused;
         let Some(otherwise) = &i.otherwise else {
             self.expect_with(
                 "SEMANTICS.md §3.3",
@@ -592,7 +607,9 @@ impl<'a> Checker<'a> {
             return Type::Unit;
         };
         self.hint = hint;
+        self.ctx.is_unused |= chosen == Some(true);
         let other = self.expr(otherwise);
+        self.ctx.is_unused = is_unused;
         self.join(
             &[(then, i.then.span), (other, otherwise.span)],
             "'if' and 'else' branches",
@@ -618,11 +635,11 @@ impl<'a> Checker<'a> {
                     index.span,
                 );
             }
-            self.check_direction(
-                iterable,
-                (first, last),
-                step.map_or(Some(1.0), |(_, by)| by),
-            );
+            // For a short array, a loop over a part of it may be empty (S29).
+            if !self.is_of_instance(first) && !self.is_of_instance(last) {
+                let step = step.map_or(Some(1.0), |(_, by)| by);
+                self.check_direction(iterable, (first, last), step);
+            }
             Type::Number
         } else {
             let t = self.expr(iterable);
@@ -684,6 +701,22 @@ impl<'a> Checker<'a> {
         };
         self.error("S23", message, span);
         None
+    }
+
+    /// Whether the value of `expr`, which is known, may differ between the instances of
+    /// the generic function being checked: it has a number parameter or the length of
+    /// an array in it.
+    fn is_of_instance(&self, expr: &Expr) -> bool {
+        self.env.instance.is_some()
+            && walk(Node::Expr(expr)).any(|node| match node {
+                Node::Expr(e) => match &e.kind {
+                    ExprKind::Name(_) => (self.result.named_binding(e.id))
+                        .is_some_and(|id| self.env.scope.values().any(|of| *of == id)),
+                    ExprKind::Field { name, .. } => &**name == "len",
+                    _ => false,
+                },
+                _ => false,
+            })
     }
 
     /// A range that is plainly empty counts the wrong way (S23).

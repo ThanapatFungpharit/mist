@@ -11,7 +11,8 @@
 //! ```
 
 use std::fmt;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
 use unicode_width::UnicodeWidthStr;
 
@@ -82,12 +83,96 @@ impl File {
     }
 }
 
+/// The folder of a program, which the paths of all its imports start from
+/// (GRAMMAR.md D28).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Folder {
+    path: PathBuf,
+    /// Its name and those of the folders it is in, the outermost first.
+    names: Arc<[String]>,
+}
+
+impl Folder {
+    pub fn new(path: &Path) -> Folder {
+        Folder {
+            path: path.to_owned(),
+            names: names(path).into(),
+        }
+    }
+
+    /// The folder that the file at `path` is in.
+    pub fn around(path: &Path) -> Folder {
+        Folder::new(path.parent().unwrap_or(path))
+    }
+
+    /// The module that an import of `path` means, such as `lib/shapes`: every path to
+    /// a file gives the same.
+    pub fn module(&self, path: &str) -> String {
+        let is_up = |part: &&str| *part == "..";
+        let ups = path.split('/').take_while(is_up).count();
+        let Some(outer) = self.names.len().checked_sub(ups) else {
+            return path.to_owned(); // there is no such folder
+        };
+        let mut target = self.names[..outer].to_vec();
+        target.extend(path.split('/').skip(ups).map(str::to_owned));
+        self.path_to(&target)
+    }
+
+    /// The module that the file at `path` is, if it can be one.
+    pub fn module_at(&self, path: &Path) -> Option<String> {
+        let mut target = names(path);
+        let file = target.pop()?;
+        target.push(file.strip_suffix(".mist")?.to_owned());
+        Some(self.path_to(&target))
+    }
+
+    fn path_to(&self, target: &[String]) -> String {
+        let both = self.names.iter().zip(target);
+        let shared = both.take_while(|(a, b)| a == b).count();
+        // The last is a file's name, not that of a folder.
+        let shared = shared.min(target.len() - 1);
+        "../".repeat(self.names.len() - shared) + &target[shared..].join("/")
+    }
+
+    /// Where the file of `module` is.
+    pub fn file(&self, module: &str) -> PathBuf {
+        let mut path = self.path.clone();
+        for part in module.split('/') {
+            if part != ".." {
+                path.push(part);
+            } else if path.file_name().is_some() {
+                path.pop();
+            } else {
+                path.push("..");
+            }
+        }
+        path.as_mut_os_string().push(".mist");
+        path
+    }
+}
+
+/// The names in a path, from the root of the disk on.
+fn names(path: &Path) -> Vec<String> {
+    let is_here = path.as_os_str().is_empty();
+    let path = if is_here { Path::new(".") } else { path };
+    let mut names = Vec::new();
+    for part in std::path::absolute(path).unwrap_or_default().components() {
+        match part {
+            Component::Normal(name) => names.push(name.to_string_lossy().into_owned()),
+            Component::ParentDir => drop(names.pop()),
+            _ => {}
+        }
+    }
+    names
+}
+
 type Load = Box<dyn Fn(&str) -> Result<File, String> + Send + Sync>;
 
 /// The files of a program: the one that is compiled, and the modules it imports,
 /// once they are read (GRAMMAR.md D28).
 pub struct Sources {
     files: Vec<File>,
+    folder: Folder,
     load: Load,
 }
 
@@ -98,28 +183,49 @@ impl Sources {
         Sources::with(File::new("", text), load)
     }
 
-    /// Gets each module from `load`, given its name, or why there is none.
+    /// Gets each module from `load`, given its path from the folder of `main`, such as
+    /// `lib/shapes`, or why there is none.
     pub fn with(
+        main: File,
+        load: impl Fn(&str) -> Result<File, String> + Send + Sync + 'static,
+    ) -> Sources {
+        let folder = Folder::around(Path::new(&main.path));
+        Sources::within(folder, main, load)
+    }
+
+    /// The same with paths that start from `folder`, which `main` may be a module of.
+    pub fn within(
+        folder: Folder,
         main: File,
         load: impl Fn(&str) -> Result<File, String> + Send + Sync + 'static,
     ) -> Sources {
         Sources {
             files: vec![main],
+            folder,
             load: Box::new(load),
         }
     }
 
-    /// `text`, from the file at `path`: its modules are the files beside that.
+    /// `text`, from the file at `path`: its modules are found from the folder of that.
     pub fn beside(path: &Path, text: &str) -> Sources {
         let main = File::new(path.display().to_string(), text);
-        let path = path.to_owned();
-        Sources::with(main, move |module| {
-            File::read(module, &path.with_file_name(format!("{module}.mist")))
+        let folder = Folder::around(path);
+        Sources::within(folder.clone(), main, move |module| {
+            File::read(module, &folder.file(module))
         })
     }
 
     pub fn main(&self) -> &str {
         &self.files[0].text
+    }
+
+    /// What the others import the main file as, if it is a file that can be imported.
+    pub(crate) fn main_module(&self) -> Option<String> {
+        self.folder.module_at(Path::new(&self.files[0].path))
+    }
+
+    pub(crate) fn folder(&self) -> &Folder {
+        &self.folder
     }
 
     /// Every file read so far, by number.
@@ -398,6 +504,39 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         let after_bar = |line: &str| line.split_once("| ").unwrap().1.to_owned();
         (after_bar(lines[3]), after_bar(lines[4]))
+    }
+
+    #[test]
+    fn a_module_has_one_path() {
+        let folder = Folder::around(Path::new("/games/maps/main.mist"));
+        for (written, module, file) in [
+            ("shapes", "shapes", "/games/maps/shapes.mist"),
+            ("lib/shapes", "lib/shapes", "/games/maps/lib/shapes.mist"),
+            (
+                "../maps/lib/shapes",
+                "lib/shapes",
+                "/games/maps/lib/shapes.mist",
+            ),
+            ("../../games/x", "../x", "/games/x.mist"),
+            ("../maps", "../maps", "/games/maps.mist"),
+            ("../../x", "../../x", "/x.mist"),
+            ("../../../x", "../../../x", "/../x.mist"),
+        ] {
+            assert_eq!(folder.module(written), module, "{written}");
+            assert_eq!(folder.file(module), Path::new(file), "{written}");
+        }
+        let at = |path: &str| folder.module_at(Path::new(path));
+        assert_eq!(at("/games/maps/lib/a.mist").as_deref(), Some("lib/a"));
+        assert_eq!(at("/games/a.mist").as_deref(), Some("../a"));
+        assert_eq!(at("/games/a.txt"), None);
+        assert_eq!(at(""), None);
+        let here = Folder::around(Path::new("main.mist"));
+        assert_eq!(here.file("a/b"), Path::new("a/b.mist"));
+        assert_eq!(here.file("../../b"), Path::new("../../b.mist"));
+        assert_eq!(
+            here.module_at(Path::new("a/b.mist")).as_deref(),
+            Some("a/b")
+        );
     }
 
     #[test]

@@ -142,7 +142,14 @@ pub fn parse(source: &str) -> Parsed<Program> {
 /// [`Program::problems`].
 pub fn parse_files(sources: &mut Sources) -> Parsed<Program> {
     let tokens = tokenize(sources.main())?;
-    let mut program = parse_file(tokens, Names::default(), 0, 0)?;
+    let folder = sources.folder().clone();
+    let names = |module: &Str| Names {
+        folder: folder.clone(),
+        module: module.clone(),
+        ..Names::default()
+    };
+    let mut program = parse_file(tokens, names(&"".into()), 0, 0)?;
+    let main: Option<Str> = sources.main_module().map(Into::into);
     // The modules found so far, and where each is imported first.
     let mut found: IndexMap<Str, Span> = IndexMap::new();
     let mut next = imports(&program);
@@ -152,14 +159,15 @@ pub fn parse_files(sources: &mut Sources) -> Parsed<Program> {
                 continue;
             }
             found.insert(module.clone(), span);
+            if main.as_ref() == Some(&module) {
+                program.name(names(&module));
+                continue;
+            }
             let file = u32::try_from(sources.files().len()).expect("few files");
             let parsed = match sources.load(&module) {
                 Ok(text) => tokenize_file(text, file).and_then(|tokens| {
-                    let names = Names {
-                        module: module.clone(),
-                        ..Names::default()
-                    };
-                    parse_file(tokens, names, program.nodes, program.tokens.len())
+                    let base = program.tokens.len();
+                    parse_file(tokens, names(&module), program.nodes, base)
                 }),
                 Err(message) => Err(Diagnostic::new("D28", message, span)),
             };
@@ -169,10 +177,7 @@ pub fn parse_files(sources: &mut Sources) -> Parsed<Program> {
                     program.add(parsed);
                 }
                 Err(e) => {
-                    let names = Names {
-                        module: module.clone(),
-                        ..Names::default()
-                    };
+                    let names = names(&module);
                     program.missing.push(module);
                     program.problems.push(e);
                     // So that files are numbered as `sources` does.
@@ -236,7 +241,15 @@ fn declared(tokens: &[Token], mut names: Names) -> Names {
             }
             K::Struct | K::Enum => &mut names.types,
             K::Func => &mut names.functions,
-            K::Import => &mut names.imports,
+            K::Import => {
+                if depth == 0
+                    && let Some((path, name)) = imported(&tokens[n + 1..])
+                {
+                    let module = names.folder.module(&path).into();
+                    names.imports.entry(name).or_insert(module);
+                }
+                continue;
+            }
             _ => continue,
         };
         if depth == 0
@@ -248,7 +261,48 @@ fn declared(tokens: &[Token], mut names: Names) -> Names {
     names
 }
 
+/// The path and the name of the import that `tokens` go on with, after its first word.
+/// What is wrong with it is up to the parser.
+fn imported(tokens: &[Token]) -> Option<(String, Str)> {
+    let is_path = |t: &&Token| matches!(t.kind, K::DotDot | K::Slash | K::Ident);
+    let path: Vec<&Token> = tokens.iter().take_while(is_path).collect();
+    let last = path.last().filter(|t| t.kind == K::Ident)?;
+    let name = match &tokens[path.len()..] {
+        [word, name, ..] if word.kind == K::As && name.kind == K::Ident => name,
+        _ => last,
+    };
+    let path = path.iter().map(|t| t.kind.text().to_owned()).zip(&path);
+    let path = path.map(|(text, t)| {
+        if t.kind == K::Ident {
+            t.text.to_string()
+        } else {
+            text
+        }
+    });
+    Some((path.collect(), name.text.clone()))
+}
+
+/// The paths that a file imports, and what it calls each, even if it doesn't parse.
+pub fn written_imports(tokens: &[Token]) -> Vec<(String, Str)> {
+    let imports = (tokens.iter().enumerate()).filter(|(_, t)| t.kind == K::Import);
+    imports
+        .filter_map(|(n, _)| imported(&tokens[n + 1..]))
+        .collect()
+}
+
 impl Program {
+    /// Gives the program's own file the name that another file imports it by: what it
+    /// declares then has its full name everywhere, as in any module.
+    fn name(&mut self, names: Names) {
+        let end = self.tokens.iter().position(|t| t.kind == K::Eof);
+        let tokens = self.tokens[..=end.expect("the end of the file")].to_vec();
+        // The same tree as before, so its nodes have the same ids.
+        let own = parse_file(tokens, names, 0, 0).expect("it was parsed before");
+        self.body = own.body;
+        self.files.splice(..1, own.files);
+        self.foreign.splice(..own.foreign.len(), own.foreign);
+    }
+
     /// Takes the declarations of a module's file.
     fn add(&mut self, module: Program) {
         for node in module.body {
@@ -509,11 +563,14 @@ impl Parser {
 
     /// `shapes::area`, if `first` is an imported module and a `::` follows.
     fn foreign(&mut self, first: &Token) -> Parsed<Option<Str>> {
-        if !self.names.imports.contains(&first.text) || !self.eat(K::ColonColon) {
+        let Some(module) = self.names.imports.get(&first.text).cloned() else {
+            return Ok(None);
+        };
+        if !self.eat(K::ColonColon) {
             return Ok(None);
         }
         let name = self.name("for something that the module declares");
-        let full = member_path(&first.text, &name.map_err(|e| e.about("D28"))?);
+        let full = member_path(&module, &name.map_err(|e| e.about("D28"))?);
         self.foreign.push((full.clone(), self.span(first.span)));
         Ok(Some(full))
     }
@@ -695,12 +752,7 @@ impl Parser {
             return Ok(ItemKind::Link(Link { name, block }));
         }
         if self.eat(K::Import) {
-            let name = self.ident("for the module to import")?;
-            self.expect(K::Semicolon, "after the import")?;
-            return Ok(ItemKind::Import(Import {
-                module: name.text,
-                span: name.span,
-            }));
+            return self.import().map(ItemKind::Import);
         }
         if self.eat(K::Expose) {
             let name = self.name("for the exposed variable's name")?;
@@ -775,10 +827,42 @@ impl Parser {
         Ok(block)
     }
 
+    /// `import ../lib/shapes as s;`, after its first word (D28).
+    fn import(&mut self) -> Parsed<Import> {
+        let start = self.tok().span;
+        let mut path = String::new();
+        while self.eat(K::DotDot) {
+            self.expect(K::Slash, "after '..'")?;
+            path += "../";
+        }
+        let mut name = self.ident("for the module to import")?;
+        path += &name.text;
+        while self.eat(K::Slash) {
+            if self.at(K::DotDot) {
+                return Err(self.error("'..' only goes at the start of a path"));
+            }
+            name = self.ident("for the module to import")?;
+            path = path + "/" + &name.text;
+        }
+        let span = self.span(start);
+        if self.eat(K::As) {
+            name = self.ident("for the module's name in this file")?;
+        }
+        self.expect(K::Semicolon, "after the import")?;
+        Ok(Import {
+            module: self.names.folder.module(&path).into(),
+            path: path.into(),
+            span,
+            name: name.text,
+            name_span: name.span,
+        })
+    }
+
     /// `impl Position { func …  func … }` (D24).
     fn implementation(&mut self) -> Parsed<Impl> {
         let name = self.ident("for the type whose functions these are")?;
-        let full = self.own_type(&name.text);
+        // Only the file that declares a type has its functions.
+        let full = self.names.full(&name.text);
         let generics = self.generics(false)?;
         self.expect(K::LBrace, "to open the 'impl' block")?;
         let mut functions = Vec::new();

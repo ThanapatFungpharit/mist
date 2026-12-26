@@ -120,7 +120,7 @@ attribute     = "#[" IDENT [ "(" [ attribute_arg { "," attribute_arg } [ "," ] ]
 attribute_arg = IDENT "=" NUMBER ;
 item    = [ "export" ] ( function | struct_decl | enum_decl | const_decl )
         | impl_block | link_decl | expose_decl | remote_decl | import ;
-import      = "import" IDENT ";" ;
+import      = "import" { ".." "/" } { IDENT "/" } IDENT [ "as" IDENT ] ";" ;
 const_decl  = "const" IDENT [ ":" type ] "=" expr ";" ;
 link_decl   = "link" IDENT "=" IDENT ";" ;
 expose_decl = "expose" IDENT ":" type ";" ;
@@ -133,7 +133,7 @@ remote_decl = "remote" IDENT "=" IDENT "{" [ field { "," field } [ "," ] ] "}" ;
 
 **Decision D20: `expose`, not `export`.** A variable that other processors reach is declared with `expose`: it exposes the variable to them, and exports nothing from the file. `export` is for other files of the same program (D28). An error for `export job: number;` names `expose`.
 
-**Decision D28: modules.** `import shapes;` lets a file use what the file `shapes.mist` beside it exports: the declarations that have `export` before them. They are called by the module's name, `shapes::area(&p)`, `shapes::Point`, `shapes::Kind::Dot` and `shapes::UNIT`, wherever a name of the file itself could stand. A path starts with one module at most, so `shapes::` can only be followed by what `shapes` declares itself. The functions of a type go with it, so an `impl` block isn't exported on its own. `import` and `export` are keywords. What a module may hold is up to SEMANTICS.md S30.
+**Decision D28: modules.** `import shapes;` lets a file use what the file `shapes.mist` exports: the declarations that have `export` before them. They are called by the module's name, `shapes::area(&p)`, `shapes::Point`, `shapes::Kind::Dot` and `shapes::UNIT`, wherever a name of the file itself could stand. A path starts with one module at most, so `shapes::` can only be followed by what `shapes` declares itself. The functions of a type go with it, so an `impl` block isn't exported on its own. `import` and `export` are keywords. What a module may hold is up to SEMANTICS.md S30.
 
 ```mist
 import shapes;
@@ -150,6 +150,17 @@ export struct Point { x: number, y: number }
 export func area(p: &Point) -> number {
     p.x * p.y
 }
+```
+
+- **A path says which folder the file is in:** `import lib/shapes;` is `lib/shapes.mist`, and `import ../common/shapes;` goes one folder up first. `..` only stands at the start.
+- **Every path starts from the folder of the program,** the file that is compiled, also in a module of another folder. So a module has the same path in every file, and a file can move to another folder without a change to what it imports.
+- **The module's name is the last part of the path,** `shapes` for `lib/shapes`. `as` gives it another one in this file, `import lib/shapes as s;` for `s::area(&p)`: two modules of a file can't have the same name.
+
+```mist
+import lib/shapes;
+import ../common/shapes as other;
+
+print(shapes::area(3), other::area(4));
 ```
 
 **Decision D19: constants.** `const NAME = value;` or `const NAME: T = value;` names a value that is known when the program is compiled (SEMANTICS.md S21). It is a declaration, so it goes at the top level only: a `const` in a function or a block is a syntax error that says so.
@@ -640,7 +651,7 @@ for i in 0..4 do {
 | D25 | Defaults of parameters   | `b: number = 1`: a constant or `null`, for the last parameters |
 | D26 | Tuples                   | `(a, b)`, `(A, B)`, `t.0` and `let (a, _) = t;`; at least two parts |
 | D27 | Generics                 | `func f<T, const N>(…)`, `struct S<T>`, `impl S<T>`; `f::<number>(…)` where nothing else says it |
-| D28 | Modules                  | `import shapes;` for the file `shapes.mist` beside it, `export` before what others may use, `shapes::area(…)` |
+| D28 | Modules                  | `import lib/shapes as s;` for the file `lib/shapes.mist`, from the folder of the program; `export` before what others may use, `s::area(…)` |
 | D29 | Closures                 | `\|x, y: number\| body`, `\|x\| -> number { … }`; `func(number) -> number` as the type of a parameter only |
 
 Settled by the language owner:

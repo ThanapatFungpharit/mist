@@ -20,8 +20,8 @@ use crate::semantics::constants::Constant;
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
-    Attribute, Function, Item, ItemKind, NodeId, SELF, Struct, StructField, TypeArg, TypeExpr,
-    TypeKind, Variant,
+    Attribute, Function, Import, Item, ItemKind, NodeId, SELF, Struct, StructField, TypeArg,
+    TypeExpr, TypeKind, Variant,
 };
 use crate::syntax::parser::VEC;
 use crate::syntax::tokens::Str;
@@ -114,35 +114,63 @@ impl<'a> Checker<'a> {
 
     /// Whether `name` is a module that this file doesn't import, which is reported.
     pub(super) fn is_not_imported(&mut self, name: &str, span: Span) -> bool {
-        let mut files = self.program.files.iter().skip(1);
-        let found = files.any(|file| *file.module == *name);
-        if found {
-            let message = format!("module '{name}' isn't imported here: write 'import {name};'");
-            self.error("D28", message, span);
-        }
-        found
+        let mut modules = self.program.files.iter().map(|file| &file.module);
+        let found = modules.find(|module| module.rsplit('/').next() == Some(name));
+        let Some(module) = found.filter(|_| !name.is_empty()) else {
+            return false;
+        };
+        let message = format!("module '{name}' isn't imported here: write 'import {module};'");
+        self.error("D28", message, span);
+        true
+    }
+
+    // A module doesn't see what the program's own file declares (S30). Only that has a
+    // name without a module's before it, but for the library's `Vec`.
+
+    /// Whether `name`, as it is written here, is a type that this file doesn't see.
+    pub(super) fn is_hidden_type(&self, name: &str) -> bool {
+        let is_foreign = self.file > 0 && !name.contains("::") && name != VEC;
+        is_foreign && (self.generic.structs.contains_key(name) || self.is_declared(name))
+    }
+
+    /// Whether `name`, as it is written here, is a function that this file doesn't see.
+    pub(super) fn is_hidden_function(&self, name: &str) -> bool {
+        let is_foreign = self.file > 0 && !name.contains("::");
+        is_foreign
+            && (self.generic.functions.contains_key(name)
+                || self.result.functions.contains_key(name))
     }
 
     /// Report what is wrong with imports, and uses of what isn't exported.
     pub(super) fn modules(&mut self) {
         let problems = self.program.problems.iter().cloned();
         self.result.errors.extend(problems);
-        let mut imported: FxHashSet<(u32, &str)> = FxHashSet::default();
+        let mut imported: FxHashMap<(u32, &str), &str> = FxHashMap::default();
         let mut declared: FxHashMap<Str, &Item> = FxHashMap::default();
         for item in self.program.items() {
             let file = &self.program.files[item.span.file as usize];
             let name = match &item.kind {
                 ItemKind::Import(i) => {
-                    let message = if &*i.module == VEC {
-                        "'Vec' is a type of the library".to_owned()
-                    } else if file.types.contains(&i.module) {
-                        format!("module '{}' has the name of a type of this file", i.module)
-                    } else if !imported.insert((item.span.file, &i.module)) {
-                        format!("module '{}' is already imported", i.module)
+                    let Import { path, name, .. } = i;
+                    let before = imported.insert((item.span.file, name), &i.module);
+                    let (message, span) = if &**name == VEC {
+                        ("'Vec' is a type of the library".to_owned(), i.name_span)
+                    } else if file.types.contains(name) {
+                        let message =
+                            format!("module '{name}' has the name of a type of this file");
+                        (message, i.name_span)
+                    } else if before == Some(&*i.module) {
+                        (format!("module '{name}' is already imported"), i.span)
+                    } else if before.is_some() {
+                        let message = format!(
+                            "'{name}' is already the name of another module: write \
+                             'import {path} as …;'"
+                        );
+                        (message, i.span)
                     } else {
                         continue;
                     };
-                    self.error("D28", message, i.span);
+                    self.error("D28", message, span);
                     continue;
                 }
                 ItemKind::Function(f) => f.name.clone(),
@@ -263,8 +291,8 @@ impl<'a> Checker<'a> {
             span: item.span,
         });
         self.globals[item.span.file as usize].insert(name.clone(), id);
-        if item.span.file > 0 {
-            let full = self.program.files[item.span.file as usize].full(name);
+        let full = self.program.files[item.span.file as usize].full(name);
+        if kind == BindingKind::Const && full != *name {
             for globals in &mut self.globals {
                 globals.insert(full.clone(), id);
             }
@@ -408,7 +436,8 @@ impl<'a> Checker<'a> {
                 continue;
             };
             let name = &block.name;
-            if &**name == VEC {
+            let own: &str = name.rsplit("::").next().expect("a name");
+            if own == VEC {
                 if self.program.library != Some(item.span.file) {
                     let message = "'Vec' is a type of the library: 'impl' is for the program's own \
                                    types";
@@ -436,14 +465,14 @@ impl<'a> Checker<'a> {
                     self.error("S26", message, item.span);
                 }
                 continue;
-            } else if Type::builtin(name).is_some()
-                || &**name == "Array"
-                || is_builtin_struct(name)
-                || is_builtin_enum(name)
+            } else if Type::builtin(own).is_some()
+                || own == "Array"
+                || is_builtin_struct(own)
+                || is_builtin_enum(own)
             {
-                format!("'{name}' is a built-in type: 'impl' is for the program's own types")
+                format!("'{own}' is a built-in type: 'impl' is for the program's own types")
             } else {
-                format!("unknown type '{name}'")
+                format!("unknown type '{own}'")
             };
             self.error_about(name, "S26", message, block.name_span);
         }
@@ -677,7 +706,9 @@ impl<'a> Checker<'a> {
                     }
                 }
             }
-            TypeKind::Named { name, args } if self.generic.structs.contains_key(name) => {
+            TypeKind::Named { name, args }
+                if self.generic.structs.contains_key(name) && !self.is_hidden_type(name) =>
+            {
                 return self.named_instance(name, args, t.span);
             }
             TypeKind::Named { name, args } if !args.is_empty() => {
@@ -687,10 +718,11 @@ impl<'a> Checker<'a> {
                 if let Some(t) = Type::builtin(name) {
                     return t;
                 }
-                if self.result.structs.contains_key(name) {
+                let is_hidden = self.is_hidden_type(name);
+                if self.result.structs.contains_key(name) && !is_hidden {
                     return Type::Struct(name.clone());
                 }
-                if self.result.enums.contains_key(name) {
+                if self.result.enums.contains_key(name) && !is_hidden {
                     return Type::Enum(name.clone());
                 }
                 format!("unknown type '{name}'{}", renamed(name, None))

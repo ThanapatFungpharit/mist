@@ -67,17 +67,21 @@ impl<'a> Checker<'a> {
             self.hint = None;
             return self.program_call(expr, callee, &sig, None, args);
         }
+        let is_hidden = self.is_hidden_function(name);
         if let Some(op) = function(name)
-            && !self.result.functions.contains_key(name)
+            && (is_hidden || !self.result.functions.contains_key(name))
         {
             return self.operation(expr, args, op, None);
         }
-        if let Some(&generic) = self.generic.functions.get(name) {
+        if let Some(&generic) = self.generic.functions.get(name)
+            && !is_hidden
+        {
             return self.generic_call(expr, callee, generic, Arguments::new(), None, args);
         }
         // What the call is for says nothing about its arguments.
         self.hint = None;
-        let Some(sig) = self.result.signature(name).cloned() else {
+        let sig = self.result.signature(name).filter(|_| !is_hidden);
+        let Some(sig) = sig.cloned() else {
             let variable = self.lookup(name).map(|id| &self.result.binding(id).ty);
             if variable == Some(&Type::Error) {
                 self.check_all(args);
@@ -213,6 +217,11 @@ impl<'a> Checker<'a> {
         // `T::new()`, in a generic function (S29).
         let owner = match self.env.args.get(owner) {
             Some(TypeArgument::Type(t)) => &t.to_string().into(),
+            _ if self.is_hidden_type(owner) => {
+                self.error("S26", format!("unknown type '{owner}'"), callee.span);
+                self.check_all(args);
+                return Type::Error;
+            }
             _ => owner,
         };
         let path = member_path(owner, name);
