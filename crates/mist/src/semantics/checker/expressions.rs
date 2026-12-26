@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use indexmap::IndexSet;
 
+use super::calls::Site;
 use super::constants::NO_RESULT;
 use super::{Around, Checker, Gives, a, quote_all, settled_by};
 use crate::numbers::short_text;
@@ -13,7 +14,8 @@ use crate::semantics::constants::{Constant, Unknown};
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
-    BinaryOp, Block, Expr, ExprKind, FieldInit, For, If, Label, UnaryOp, member_path,
+    BinaryOp, Block, Expr, ExprKind, FieldInit, For, If, Label, NEGATE, UnaryOp, member_path,
+    operator_function,
 };
 use crate::syntax::parser::{MAX_EXPRESSION_DEPTH, RANGE, VEC};
 use crate::syntax::tokens::Str;
@@ -570,7 +572,7 @@ impl<'a> Checker<'a> {
         !self.program.is_library(self.file as u32) && self.result.vec_parts(t).is_some()
     }
 
-    fn unary(&mut self, expr: &Expr, op: UnaryOp, operand: &'a Expr) -> Type {
+    fn unary(&mut self, expr: &'a Expr, op: UnaryOp, operand: &'a Expr) -> Type {
         let expected = match op {
             UnaryOp::Borrow | UnaryOp::BorrowMut => {
                 self.error(
@@ -594,7 +596,15 @@ impl<'a> Checker<'a> {
             UnaryOp::Not => Type::Bool,
             UnaryOp::Neg | UnaryOp::BitNot => Type::Number,
         };
-        let t = self.value(operand);
+        let t = self.expr(operand);
+        if op == UnaryOp::Neg && self.has_operator(&t, NEGATE) {
+            return self.operator(Site::of(expr, expr), NEGATE, (operand, &t), None);
+        }
+        let t = self.as_value(operand, t);
+        if op == UnaryOp::Neg && self.lacks_operator(&t, NEGATE, "'-' needs a number", operand.span)
+        {
+            return Type::Error;
+        }
         self.expect_with("SEMANTICS.md §3.1", &t, &expected, operand.span, || {
             format!("'{}' needs {}, found {}", op.text(), a(&expected), a(&t))
         });
@@ -614,8 +624,13 @@ impl<'a> Checker<'a> {
         }
         let mut t = self.expr(first);
         for (node, op, left, right) in spine.into_iter().rev() {
-            let left_type = self.as_value(left, t);
-            t = self.binary_node(node, op, (left, left_type), right);
+            let called = operator_function(op).filter(|name| self.has_operator(&t, name));
+            t = if let Some(name) = called {
+                self.operator(Site::of(node, node), name, (left, &t), Some(right))
+            } else {
+                let left_type = self.as_value(left, t);
+                self.binary_node(node, op, (left, left_type), right)
+            };
             self.record(node.id, t.clone());
         }
         t
@@ -738,12 +753,29 @@ impl<'a> Checker<'a> {
                 return Type::Bool;
             }
         };
+        if let Some(function) = operator_function(op) {
+            let needs = format!("'{}' needs {needs}", op.text());
+            if self.lacks_operator(&left, function, &needs, left_expr.span) {
+                return Type::Error;
+            }
+        }
         for (t, side) in [(&left, left_expr), (&right, right_expr)] {
             self.expect_with("SEMANTICS.md §3.1", t, &operands, side.span, || {
                 format!("'{}' needs {needs}, found {}", op.text(), a(t))
             });
         }
         result
+    }
+
+    /// Whether `t` is a type of the program without the method that an operator on it
+    /// calls, which is reported (S45).
+    fn lacks_operator(&mut self, t: &Type, function: &str, needs: &str, span: Span) -> bool {
+        let is_own = matches!(t, Type::Struct(name) if self.result.structs[name].node.is_some());
+        if is_own {
+            let message = format!("{needs}, found {}, which has no method '{function}'", a(t));
+            self.error("S45", message, span);
+        }
+        is_own
     }
 
     fn equality(&mut self, expr: &Expr, op: BinaryOp, left: &Type, right: &Type) {

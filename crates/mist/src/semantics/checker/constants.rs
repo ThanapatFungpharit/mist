@@ -361,6 +361,10 @@ impl<'a> Names<'a> for Unchecked<'_, 'a> {
         self.0.bodies.get(name).copied().or_else(written_out)
     }
 
+    fn runs(&self) -> bool {
+        true
+    }
+
     fn structure(&self, name: &str) -> Option<&'a Struct> {
         self.0.declared_structs.get(name).copied()
     }
@@ -398,6 +402,10 @@ impl<'a> Names<'a> for Checked<'_, 'a> {
 
     fn function(&self, _: &str, _: Span) -> Option<&'a Function> {
         None
+    }
+
+    fn runs(&self) -> bool {
+        false
     }
 
     fn structure(&self, name: &str) -> Option<&'a Struct> {

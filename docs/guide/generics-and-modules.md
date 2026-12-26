@@ -37,7 +37,7 @@ print(is_positive(Point { x: 1, y: 2 }));
 ```
 
 ```errors
-error: '>' needs numbers, found a Point (in 'is_positive<Point>')
+error: '>' needs numbers, found a Point, which has no method 'compare' (in 'is_positive<Point>')
  --> main.mist:3:37
   |
 3 | func is_positive<T>(a: T) -> bool { a > 0 }

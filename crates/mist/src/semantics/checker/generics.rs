@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use indexmap::IndexMap;
 
+use super::calls::Site;
 use super::{Checker, Scope, quote_all};
 use crate::numbers::Number;
 use crate::semantics::analysis::{
@@ -751,7 +752,7 @@ impl<'a> Checker<'a> {
             };
             found.extend(params.iter().map(|g| g.name.clone()).zip(given));
         }
-        self.generic_call(expr, callee, (item, f), found, None, args)
+        self.generic_call(Site::of(expr, callee), (item, f), found, None, args)
     }
 
     /// The generic method `name` of an array or an instance of a struct, with what that settles.
@@ -792,8 +793,7 @@ impl<'a> Checker<'a> {
     /// the values it is called with and the type it is called for settle.
     pub(super) fn generic_call(
         &mut self,
-        expr: &'a Expr,
-        callee: &'a Expr,
+        site: Site,
         (item, f): (&'a Item, &'a Function),
         mut found: Arguments,
         receiver: Option<&'a Expr>,
@@ -805,7 +805,7 @@ impl<'a> Checker<'a> {
         let names: Vec<(&Str, bool)> = (params.iter())
             .map(|p| (&p.name, p.default.is_some()))
             .collect();
-        let (at, is_whole) = self.placed(expr, &f.name, &names, args);
+        let (at, is_whole) = self.placed(site, &f.name, &names, args);
         let mut borrows = Vec::new();
         let mut types = Vec::new();
         // The functions given last: what they take follows from the rest, and what they
@@ -818,7 +818,7 @@ impl<'a> Checker<'a> {
             let arg = arg.given();
             let declared = params.get(at[i]).map(|p| &p.ty);
             let expected =
-                declared.and_then(|t| self.settled(&f.name, t, &generics, &found, expr.span));
+                declared.and_then(|t| self.settled(&f.name, t, &generics, &found, site.span));
             types[i] = self.argument_type(arg, expected, &mut borrows);
             if let Some(declared) = declared {
                 self.unify(declared, &types[i], &generics, &mut found);
@@ -836,10 +836,10 @@ impl<'a> Checker<'a> {
         if !is_whole {
             types.push(Type::Error); // already reported
         }
-        let Some(settled) = self.settle(&f.name, &generics, &found, &types, expr.span) else {
+        let Some(settled) = self.settle(&f.name, &generics, &found, &types, site.span) else {
             return Type::Error;
         };
-        let Some(sig) = self.function_instance(item, f, &generics, settled, expr.span) else {
+        let Some(sig) = self.function_instance(item, f, &generics, settled, site.span) else {
             return Type::Error;
         };
         let expected = &sig.params[usize::from(receiver.is_some())..];
@@ -851,7 +851,7 @@ impl<'a> Checker<'a> {
         if let Some(receiver) = receiver {
             self.receiver(receiver, &f.name, &sig.params[0].1, &mut borrows);
         }
-        self.finish_call(expr, callee, &sig, (receiver, args), &borrows)
+        self.finish_call(site, &sig, (receiver, args), &borrows)
     }
 
     /// The function that `f` is for these arguments, new or not.

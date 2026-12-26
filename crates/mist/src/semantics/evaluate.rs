@@ -13,8 +13,9 @@ use crate::mlog::OpKind;
 use crate::numbers::{Number, pack_color};
 use crate::source::Span;
 use crate::syntax::ast::{
-    AssignOp, BinaryOp, Block, Expr, ExprKind, For, Function, If, Label, MatchArm, Path, Pattern,
-    PatternKind, Stmt, StmtKind, Struct, Target, TypeArg, TypeExpr, TypeKind, UnaryOp, member_path,
+    AssignOp, BinaryOp, Block, COMPARE, Expr, ExprKind, For, Function, If, Label, MatchArm, NEGATE,
+    Path, Pattern, PatternKind, Stmt, StmtKind, Struct, Target, TypeArg, TypeExpr, TypeKind,
+    UnaryOp, assign_function, member_path, operator_function,
 };
 use crate::syntax::parser::{RANGE, VEC};
 use crate::syntax::tokens::Str;
@@ -37,6 +38,9 @@ pub trait Names<'a> {
 
     /// A function that may be called.
     fn function(&self, name: &str, span: Span) -> Option<&'a Function>;
+
+    /// Whether functions run here. Elsewhere a call has no value.
+    fn runs(&self) -> bool;
 
     /// The struct of a literal.
     fn structure(&self, name: &str) -> Option<&'a Struct>;
@@ -130,11 +134,23 @@ impl<'a> Evaluator<'_, 'a> {
             if op.is_range() {
                 break;
             }
-            spine.push((first.span, *op, right));
+            spine.push((first, *op, left, right));
             first = left;
         }
         let mut value = self.chain(first)?;
-        for (span, op, right) in spine.into_iter().rev() {
+        for (node, op, left, right) in spine.into_iter().rev() {
+            let span = node.span;
+            if let Some(name) = operator_function(op)
+                && let Some(f) = self.operator(&value, name, span)?
+            {
+                let right = (self.value(right.lent())?, right.lent());
+                value = self.run_with(node, f, vec![Some((value, &**left)), Some(right)], &[])?;
+                if name == COMPARE {
+                    let zero = Constant::Number(Number::Int(0));
+                    value = applied(operator(op).expect("a comparison"), &[value, zero], span)?;
+                }
+                continue;
+            }
             // In a function, the right side may not be meant to run.
             let settled = Constant::Bool(op == BinaryOp::Or);
             if matches!(op, BinaryOp::And | BinaryOp::Or)
@@ -370,6 +386,11 @@ impl<'a> Evaluator<'_, 'a> {
                     _ => return varies,
                 };
                 let value = self.value(operand)?;
+                if kind == OpKind::Neg
+                    && let Some(f) = self.operator(&value, NEGATE, expr.span)?
+                {
+                    return self.run_with(expr, f, vec![Some((value, operand))], &[]);
+                }
                 applied(kind, &[value], expr.span)?
             }
             ExprKind::Call { callee, args } => return self.call(expr, callee, args),
@@ -535,7 +556,15 @@ impl<'a> Evaluator<'_, 'a> {
         let ExprKind::Field { target, name } = &callee.kind else {
             unreachable!("a method is called on something");
         };
-        let owner = match &value {
+        match self.function_of(&value, name, callee.span) {
+            Some(f) => self.run(expr, f, Some((target, value)), args, &[]),
+            None => Err(Unknown::Varies(expr.span).into()),
+        }
+    }
+
+    /// The function `name` of the type of a value.
+    fn function_of(&self, value: &Constant, name: &str, span: Span) -> Option<&'a Function> {
+        let owner = match value {
             Constant::Struct { name, .. } if !name.is_empty() => name,
             Constant::Variant { enumeration, .. } | Constant::Made { enumeration, .. } => {
                 enumeration
@@ -544,12 +573,20 @@ impl<'a> Evaluator<'_, 'a> {
             Constant::Bool(_) => "bool",
             Constant::Str(_) => "str",
             Constant::Array(_) => "Array",
-            _ => return Err(Unknown::Varies(expr.span).into()),
+            _ => return None,
         };
-        match self.names.function(&member_path(owner, name), callee.span) {
-            Some(f) => self.run(expr, f, Some((target, value)), args, &[]),
-            None => Err(Unknown::Varies(expr.span).into()),
+        self.names.function(&member_path(owner, name), span)
+    }
+
+    /// The function that an operator on `value` calls, if it calls one (S45).
+    fn operator(&self, value: &Constant, name: &str, at: Span) -> Found<Option<&'a Function>> {
+        if matches!(value, Constant::Number(_)) {
+            return Ok(None);
         }
+        if !self.names.runs() {
+            return Err(Unknown::Varies(at).into());
+        }
+        Ok(self.function_of(value, name, at))
     }
 
     /// Runs the function `f`, called on `receiver`.
@@ -564,14 +601,6 @@ impl<'a> Evaluator<'_, 'a> {
         if self.calls.len() >= DEPTH {
             return Err(Unknown::Fails(expr.span, Fault::Endless).into());
         }
-        let mut variables = Variables::new();
-        for (g, size) in f.generics.written().iter().zip(sizes) {
-            if let TypeArg::Size(n) = size {
-                variables.push((g.name.clone(), Constant::Number(Number::Int(*n))));
-            }
-        }
-        // Where to put what the function makes of its `&mut` parameters.
-        let mut places = Vec::new();
         let mut given = Vec::new();
         given.resize_with(f.params.len(), || None);
         let own = usize::from(receiver.is_some());
@@ -583,18 +612,33 @@ impl<'a> Evaluator<'_, 'a> {
                 Some(name) => f.params.iter().position(|p| p.name == *name),
                 None => Some(n + own),
             };
-            let arg = arg.given();
-            let inner = match &arg.kind {
-                ExprKind::Unary {
-                    op: UnaryOp::Borrow | UnaryOp::BorrowMut,
-                    operand,
-                } => operand,
-                _ => arg,
-            };
+            let inner = arg.given().lent();
             let value = self.value(inner)?;
             let place = at.and_then(|at| given.get_mut(at));
             *place.ok_or(Unknown::Wrong)? = Some((value, inner));
         }
+        self.run_with(expr, f, given, sizes)
+    }
+
+    /// Runs the function `f` with the value of each parameter that is given one.
+    fn run_with(
+        &mut self,
+        expr: &Expr,
+        f: &'a Function,
+        given: Vec<Option<(Constant, &Expr)>>,
+        sizes: &[TypeArg],
+    ) -> Found {
+        if self.calls.len() >= DEPTH {
+            return Err(Unknown::Fails(expr.span, Fault::Endless).into());
+        }
+        let mut variables = Variables::new();
+        for (g, size) in f.generics.written().iter().zip(sizes) {
+            if let TypeArg::Size(n) = size {
+                variables.push((g.name.clone(), Constant::Number(Number::Int(*n))));
+            }
+        }
+        // Where to put what the function makes of its `&mut` parameters.
+        let mut places = Vec::new();
         let mut left_out = Vec::new();
         for (p, given) in f.params.iter().zip(given) {
             let Some((value, arg)) = given else {
@@ -683,8 +727,18 @@ impl<'a> Evaluator<'_, 'a> {
                 }
             }
             StmtKind::Assign { target, op, value } => {
-                let mut value = self.value(value)?;
+                let right = value.lent();
+                let mut value = self.value(right)?;
                 let (root, path) = self.place(target)?;
+                if let Some(name) = assign_function(*op) {
+                    let current = self.stored(root.clone(), &path, target.span)?.clone();
+                    if let Some(f) = self.operator(&current, name, stmt.span)? {
+                        let given = vec![Some((current, target)), Some((value, right))];
+                        let made = self.run_with(right, f, given, &[])?;
+                        *self.stored(root, &path, target.span)? = made;
+                        return Ok(());
+                    }
+                }
                 let place = self.stored(root, &path, target.span)?;
                 if let Some(kind) = compound(*op) {
                     value = applied(kind, &[place.clone(), value], stmt.span)?;

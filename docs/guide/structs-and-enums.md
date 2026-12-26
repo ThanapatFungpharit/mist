@@ -267,4 +267,41 @@ print(Tank { amount: 50 }.is_full(), " ", Tank::MAX);
 1 50
 ```
 
-`impl` is for the types that your program declares, not for `number` or `Building`. A method costs exactly what a function does.
+A method costs exactly what a function does. [Built-in types](generics-and-modules.md#traits) can have methods too.
+
+## Operators
+
+`+`, `-`, `*`, `/`, `%`, `<` and the like work on your types if they have a method for them:
+
+```mist
+struct Vector { x: number, y: number }
+
+impl Vector {
+    func add(&self, other: &Vector) -> Vector {
+        Vector { x: self.x + other.x, y: self.y + other.y }
+    }
+    func mul(&self, by: number) -> Vector {
+        Vector { x: self.x * by, y: self.y * by }
+    }
+    func compare(&self, other: &Vector) -> number {
+        hypot(self.x, self.y) - hypot(other.x, other.y)
+    }
+}
+
+let step = Vector { x: 3, y: 4 };
+let mut at = Vector { x: 1, y: 0 } + step * 2;
+at += step;
+print(at.x, ",", at.y, " ", step < at);
+```
+
+```output
+10,12 1
+```
+
+| Operator | Method |
+|---|---|
+| `a + b`, `a - b`, `a * b`, `a / b`, `a % b` | `add`, `sub`, `mul`, `div`, `rem` |
+| `-a` | `neg` |
+| `<`, `<=`, `>`, `>=` | `compare`: a number below 0 if `self` comes first, 0 if neither does, above 0 if `other` does |
+
+You write no `&` around an operator. The type on the left decides, so `step * 2` works and `2 * step` doesn't. `==` needs no method: it compares all parts.
