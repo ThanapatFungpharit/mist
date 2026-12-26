@@ -574,6 +574,39 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("i++;", "Mist has no '++': use '+= 1'"),
     ("i--;", "Mist has no '--': use '-= 1'"),
     ("func f() { i-- }", "Mist has no '--': use '-= 1'"),
+    // Names for types.
+    (
+        "type A = B; type B = Array<A, 2>; let x: A = 1; print(x);",
+        "type 'A' stands for itself",
+    ),
+    (
+        "type P<T> = (T, T); let x: P = (1, 2); print(x.0);",
+        "'P<T>' takes 1 type argument(s), but 0 were given",
+    ),
+    (
+        "type P = (number, number); let x: P<number> = (1, 2); print(x.0);",
+        "'P' does not take type arguments",
+    ),
+    (
+        "type P<T> = (T, T); let x: P<3> = (1, 2); print(x.0);",
+        "'T' of 'P' stands for a type, not for 3",
+    ),
+    (
+        "type P = (number, number); let x = P { x: 1 }; print(1);",
+        "'P' stands for (number, number), which is no struct",
+    ),
+    (
+        "struct S<T> { x: T } type A = S<number>; let x = A { x: 1 }; print(x.x);",
+        "has its own name: 'S { … }'",
+    ),
+    (
+        "struct S<T> { x: T } impl S<T> { func new(x: T) -> S<T> { S { x: x } } } type A<T> = S<T>; print(A::new(1).x);",
+        "write what 'A' leaves open",
+    ),
+    (
+        "func f() { type A = number; } f();",
+        "'type' starts a declaration",
+    ),
     // Declarations inside of others.
     (
         "if c { func g() { } }",
@@ -587,7 +620,7 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ),
     (
         "export link a = message1;",
-        "expected 'func', 'struct', 'enum' or 'const' after 'export', found 'link'",
+        "expected 'func', 'struct', 'enum', 'const' or 'type' after 'export', found 'link'",
     ),
     (
         "export impl S { }",
@@ -707,7 +740,7 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
         "enum E { A = N }",
         "expected the variant's number, found 'N'",
     ),
-    ("type S { x: number }", "expected ';'"),
+    ("type S { x: number }", "expected '=' after the type's name"),
     ("let v: Array<number, 1.5>;", "whole numbers"),
     ("let v: Array<number;", "expected '>'"),
 ];

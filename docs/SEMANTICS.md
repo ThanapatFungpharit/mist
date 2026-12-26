@@ -14,7 +14,7 @@ Each rule is a numbered **Decision S*n***, which errors and the code cite. §12 
 
 | Namespace | Contains                                                    |
 |-----------|-------------------------------------------------------------|
-| Types     | Built-in types (§2.1), `struct` and `enum` declarations, type parameters (S29) |
+| Types     | Built-in types (§2.1), `struct` and `enum` declarations, other names for types (GRAMMAR.md D42), type parameters (S29) |
 | Functions | `func` declarations and built-in functions (§9). Those in an `impl` block are in one of their type (S26) |
 | Values    | `const` declarations, `let` bindings, parameters, `for` loop variables |
 

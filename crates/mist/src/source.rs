@@ -243,6 +243,11 @@ impl Sources {
         Ok(self.add(file))
     }
 
+    /// Forgets the modules, to read them again.
+    pub(crate) fn restart(&mut self) {
+        self.files.truncate(1);
+    }
+
     pub(crate) fn add(&mut self, file: File) -> &str {
         self.files.push(file);
         &self.files.last().expect("it was just added").text

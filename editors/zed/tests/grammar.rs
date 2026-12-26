@@ -15,7 +15,7 @@ use std::process::Command;
 use mist::syntax::ast::{
     BinaryOp, ExprKind, ItemKind, MatchForm, Stmt, StmtKind, Target, TypeKind,
 };
-use mist::syntax::parse;
+use mist::syntax::parse_written;
 use mist::syntax::walk::{walk, Node};
 
 /// How often a kind of node has an extent.
@@ -129,7 +129,7 @@ fn places(chars: &[char], stmt: &Stmt) -> Vec<(usize, usize)> {
 }
 
 fn compiler_nodes(source: &str) -> Option<Nodes> {
-    let program = parse(source).ok()?;
+    let program = parse_written(source).ok()?;
     let chars: Vec<char> = source.chars().collect();
     let mut found = Nodes::new();
     for node in walk(Node::Program(&program)) {

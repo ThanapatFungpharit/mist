@@ -90,6 +90,10 @@ impl<'a> Node<'a> {
                         out.extend(data.fields.iter().map(|f| Node::Type(&f.ty)));
                     }
                 }
+                ItemKind::Alias(a) => {
+                    out.extend(a.generics.iter().map(Node::Generic));
+                    out.push(Node::Type(&a.ty));
+                }
                 ItemKind::Link(_) | ItemKind::Processors(_) | ItemKind::Import(_) => {}
             },
             Node::Param(p) => {

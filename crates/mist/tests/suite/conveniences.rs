@@ -163,6 +163,28 @@ pub const PRINTED: &[(&str, &str)] = &[
          func c() -> number { func d() -> number { 6 } d() } const C = c(); print(C);",
         "86",
     ),
+    // Names for types.
+    (
+        "struct Position { x: number, y: number } type Cell = Position; type Grid = Array<Array<Cell, W>, 2>; const W = 2; type Pair<T> = (T, T); \
+         struct Position2 { x: number } type P = Position2; func far(p: P, by: Pair<number>) -> number { p.x + by.0 * by.1 } \
+         let c: Cell = Position { x: 1, y: 2 }; let mut g: Grid = [[c; W]; 2]; g[1][0].x = 7; \
+         let type = P { x: g[1][0].x }; print(type.x, far(type, (2, 3)), g[0][1].y);",
+        "7132",
+    ),
+    (
+        "enum Side { Left, Right } type S = Side; struct Two<T, const N> { a: Array<T, N>, n: number } \
+         impl Two<T, N> { func new(x: T) -> Two<T, N> { Two { a: [x; N], n: N } } func size(&self) -> number { self.n } } \
+         type Four<T> = Two<T, 4>; type Bits = Four<bool>; func of<T>(v: &Four<T>) -> T { v.a[3] } \
+         print(Bits::new(true).size(), Four::<number>::new(9).a[3], of(&Bits::new(true))); \
+         match S::Right { S::Left => print(0), S::Right => print(2) } let s = Two { a: [5], n: 1 }; print(s.a[0]);",
+        "49true25",
+    ),
+    (
+        "struct V { x: number, y: number } type W = V; type Maybe = Option<W>; let m: Maybe = Option::Some(W { x: 3, y: 4 }); \
+         if let Option::Some(W { x, y }) = m { print(x * y); } type T = bool; \
+         func same<T>(x: T) -> T { let y: T = x; y } print(same(5));",
+        "125",
+    ),
     // All of it in constants.
     (
         "struct P { x: number, y: number = 3 } const A = P { x: 1 }; const B = P { x: 2, ..A }; \
@@ -254,6 +276,26 @@ const WRONG_LOOPS: &[(&str, &str)] = &[
     (
         "func f(g: func(number)) { g(x: 1); } f(|x| { print(x); });",
         "'x:' names a parameter",
+    ),
+    (
+        "type A = Foo; let x: A = 1; let y: A = 2; print(x, y);",
+        "unknown type 'Foo'",
+    ),
+    (
+        "type A = &number; func f(x: A) { print(*x); } f(&1);",
+        "reference types are only allowed",
+    ),
+    (
+        "struct S { x: number } type S = number; let x = S { x: 1 }; print(x.x);",
+        "type 'S' is already declared",
+    ),
+    (
+        "type number = bool; print(1);",
+        "'number' is a built-in type",
+    ),
+    (
+        "struct S { x: number } type A = S; impl A { func f() { } } print(1);",
+        "'A' stands for another type",
     ),
     (
         "func f() { let x = 1; func g() -> number { x } print(g(), x); } f();",

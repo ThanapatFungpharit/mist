@@ -1021,6 +1021,22 @@ fn every_built_in_has_a_description() {
 }
 
 #[test]
+fn another_name_for_a_type() {
+    let source = "struct V { x: number }\n// A pair.\ntype Two<T> = (T, V);\ntype W = V;\n\
+                  func f(a: Two<V>) -> W { W { x: a.1.x } }\nprint(f((V { x: 1 }, V { x: 2 })).x);\n";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    let (code, doc) = hover(&document, source, "Two<V>");
+    assert_eq!((&*code, &*doc), ("type Two<T> = (T, V);", "A pair."));
+    assert_eq!(document.references(at(source, "W = V"), true).len(), 3);
+    let edits = document
+        .rename(at(source, "V {"), "Vector")
+        .expect("a new name");
+    assert_eq!(edits.len(), 6);
+    assert!(labels(&source.replace("print(", "|print(")).contains(&"Two".to_owned()));
+}
+
+#[test]
 fn a_function_in_another_is_seen_there() {
     let source = "func area(w: number) -> number {\n    // Not below 0.\n    func least(x: number) \
                   -> number { max(x, 0) }\n    let y = 1;\n    least(w) + y\n}\nprint(area(1));\n";

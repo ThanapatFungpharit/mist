@@ -832,3 +832,29 @@ func f() { inline func g<T>(x: T) { } g(1); }
           (identifier)
           (arguments
             (number)))))))
+
+================================================================================
+Names for types
+================================================================================
+
+export type Row<T> = Array<T, 8>;
+type = type + 1;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (type_declaration
+    (type_identifier)
+    (type_parameters
+      (type_parameter
+        (identifier)))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier)
+        (number))))
+  (assignment_statement
+    (identifier)
+    (binary_expression
+      (identifier)
+      (number))))

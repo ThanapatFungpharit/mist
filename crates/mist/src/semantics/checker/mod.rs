@@ -92,6 +92,7 @@ pub fn check(program: &Program) -> Analysis {
     for call in &program.unmarked {
         mark(&mut result.errors, call);
     }
+    lost_aliases(program, &mut result.errors);
     // Each says the names as its file does (S30).
     for e in &mut result.errors {
         e.message = program.files[e.span.file as usize].shortened(&e.message);
@@ -100,6 +101,28 @@ pub fn check(program: &Program) -> Analysis {
         .errors
         .sort_by(|a, b| (a.span.start, &a.message).cmp(&(b.span.start, &b.message)));
     result
+}
+
+/// Leaves out what is wrong with a type where an alias stands for it, if the alias itself
+/// has an error (S15).
+fn lost_aliases(program: &Program, errors: &mut Vec<Diagnostic>) {
+    let mut lost: FxHashSet<&str> = FxHashSet::default();
+    for item in program.items() {
+        let (ItemKind::Alias(a), at) = (&item.kind, item.span) else {
+            continue;
+        };
+        let is_inside =
+            |e: &Diagnostic| e.span.file == at.file && (at.start..at.end).contains(&e.span.start);
+        if errors.iter().any(is_inside) {
+            lost.insert(&a.name);
+        }
+    }
+    let uses = program
+        .aliased
+        .iter()
+        .filter(|(_, name)| lost.contains(&**name));
+    let uses: FxHashSet<(u32, usize)> = uses.map(|(at, _)| (at.file, at.start)).collect();
+    errors.retain(|e| !uses.contains(&(e.span.file, e.span.start)));
 }
 
 /// Puts the missing `::` in the place of what comes of it, if `call` is about a

@@ -8,17 +8,21 @@
 //! recursive path through the grammar opens a level with `nested`. An error
 //! ends the parse, so only success needs to restore what a level changed.
 
+use std::sync::Arc;
+
 use indexmap::IndexMap;
 
+use super::aliases::Aliases;
 use super::ast::{
-    AssignOp, BinaryOp, Bind, Block, Closure, Const, Destructure, Enum, Expose, Expr, ExprKind,
-    FieldInit, FieldPattern, For, Function, Generic, Generics, If, Impl, Import, Instances, Item,
-    ItemKind, Label, Let, Link, LoopIndex, MatchArm, MatchForm, Names, Nested, NodeId, Param, Path,
-    Pattern, PatternKind, ProcessorEntry, ProcessorValue, Processors, Program, Remote, SELF, Stmt,
-    StmtKind, Struct, StructField, Target, TopLevel, TypeArg, TypeExpr, TypeKind, UnaryOp,
-    Unmarked, Variant, member_path, value_field,
+    Alias, AssignOp, BinaryOp, Bind, Block, Closure, Const, Destructure, Enum, Expose, Expr,
+    ExprKind, FieldInit, FieldPattern, For, Function, Generic, Generics, If, Impl, Import,
+    Instances, Item, ItemKind, Label, Let, Link, LoopIndex, MatchArm, MatchForm, Names, Nested,
+    NodeId, Param, Path, Pattern, PatternKind, ProcessorEntry, ProcessorValue, Processors, Program,
+    Remote, SELF, Stmt, StmtKind, Struct, StructField, Target, TopLevel, TypeArg, TypeExpr,
+    TypeKind, UnaryOp, Unmarked, Variant, member_path, value_field,
 };
 use super::lexer::{tokenize, tokenize_file};
+use super::printer;
 use super::tokens::TokenKind as K;
 use super::tokens::{Str, Token, TokenKind, TokenValue};
 use crate::numbers::Number;
@@ -103,6 +107,9 @@ pub(crate) fn ends_at_brace(word: &str, next: &Token) -> String {
 /// A word of its own only before a block (D39).
 const LOOP: &str = "loop";
 
+/// A word of its own only before a name (D42).
+const TYPE: &str = "type";
+
 fn starts_block_like(kind: TokenKind) -> bool {
     matches!(
         kind,
@@ -122,6 +129,7 @@ fn item_rule(kind: TokenKind) -> Rule {
         K::Import => "D28",
         K::Struct | K::Enum => "GRAMMAR.md §4.2",
         K::Inline | K::Func => "GRAMMAR.md §4.1",
+        K::Ident => "D42",
         _ => "GRAMMAR.md §4",
     }
 }
@@ -154,15 +162,40 @@ pub fn parse(source: &str) -> Parsed<Program> {
     parse_files(&mut Sources::new(source))
 }
 
+/// The tree of one file with the names of aliases where they are written, for tools that
+/// compare it with the text.
+pub fn parse_written(source: &str) -> Parsed<Program> {
+    read_files(&mut Sources::new(source), &Arc::default())
+}
+
 /// Parse a Mist program and the modules that it imports (GRAMMAR.md D28). Only a
 /// syntax error in its own file is an `Err`; what is wrong with a module is in
 /// [`Program::problems`].
 pub fn parse_files(sources: &mut Sources) -> Parsed<Program> {
+    let program = read_files(sources, &Arc::default())?;
+    let is_alias = |item: &Item| matches!(item.kind, ItemKind::Alias(_));
+    if !program.items().any(is_alias) {
+        return Ok(program);
+    }
+    // Again, with what the aliases stand for (D42).
+    let (aliases, problems) = Aliases::of(&program);
+    if let Some(e) = problems.iter().find(|e| e.span.file == 0) {
+        let message = program.files[0].shortened(&e.message);
+        return Err(Diagnostic::new(e.rule, message, e.span));
+    }
+    sources.restart();
+    let mut program = read_files(sources, &Arc::new(aliases))?;
+    program.problems.extend(problems);
+    Ok(program)
+}
+
+fn read_files(sources: &mut Sources, aliases: &Arc<Aliases>) -> Parsed<Program> {
     let tokens = tokenize(sources.main())?;
     let folder = sources.folder().clone();
     let names = |module: &Str| Names {
         folder: folder.clone(),
         module: module.clone(),
+        aliases: aliases.clone(),
         ..Names::default()
     };
     let text = sources.main();
@@ -178,7 +211,7 @@ pub fn parse_files(sources: &mut Sources) -> Parsed<Program> {
             }
             found.insert(module.clone(), span);
             if main.as_ref() == Some(&module) {
-                program.name(names(&module));
+                program.name(names(&module))?;
                 continue;
             }
             let file = u32::try_from(sources.files().len()).expect("few files");
@@ -255,7 +288,8 @@ fn parse_file(
     parser.nodes = nodes;
     parser.base = base;
     let program = parser.program();
-    let mut program = program.map_err(|e| {
+    let mut program = program.map_err(|mut e| {
+        e.message = parser.names.shortened(&e.message);
         // In `let x = f<number, 2>(1);`, the `,` can't go on with a comparison.
         let inside = |u: &&Unmarked| (u.name.start..u.close.end).contains(&e.span.start);
         if let Some(u) = parser.unmarked.iter().find(inside) {
@@ -437,6 +471,7 @@ fn declared(tokens: &[Token], mut names: Names) -> Names {
             }
             K::Struct | K::Enum => &mut names.types,
             K::Func => &mut names.functions,
+            K::Ident if *token.text == *TYPE => &mut names.types,
             K::Import => {
                 if depth == 0
                     && let Some((path, name)) = imported(&tokens[n + 1..])
@@ -489,14 +524,17 @@ pub fn written_imports(tokens: &[Token]) -> Vec<(String, Str)> {
 impl Program {
     /// Gives the program's own file the name that another file imports it by: what it
     /// declares then has its full name everywhere, as in any module.
-    fn name(&mut self, names: Names) {
+    fn name(&mut self, names: Names) -> Parsed<()> {
         let end = self.tokens.iter().position(|t| t.kind == K::Eof);
         let tokens = self.tokens[..=end.expect("the end of the file")].to_vec();
         // The same tree as before, so its nodes have the same ids.
-        let own = parse_file(tokens, "", names, 0, 0).expect("it was parsed before");
+        let own = parse_file(tokens, "", names, 0, 0)?;
         self.body = own.body;
         self.files.splice(..1, own.files);
         self.foreign.splice(..own.foreign.len(), own.foreign);
+        self.aliased.retain(|(span, _)| span.file > 0);
+        self.aliased.extend(own.aliased);
+        Ok(())
     }
 
     /// Takes the declarations of a module's file.
@@ -524,6 +562,7 @@ impl Program {
         self.files.extend(module.files);
         self.foreign.extend(module.foreign);
         self.unmarked.extend(module.unmarked);
+        self.aliased.extend(module.aliased);
         self.warnings.extend(module.warnings);
         self.tokens.extend(module.tokens);
         self.nodes = module.nodes;
@@ -601,6 +640,8 @@ struct Parser {
     foreign: Vec<(Str, Span)>,
     /// What may be calls without the `::` of their type arguments (D27).
     unmarked: Vec<Unmarked>,
+    /// Where aliases are used, and which.
+    aliased: Vec<(Span, Str)>,
     /// The function whose body the current token is in.
     within: Option<Str>,
     /// The functions declared in it, and in others before: they are items as well (D41).
@@ -637,6 +678,7 @@ impl Parser {
             open: Vec::new(),
             foreign: Vec::new(),
             unmarked: Vec::new(),
+            aliased: Vec::new(),
             within: None,
             inner: Vec::new(),
             is_instance: false,
@@ -870,7 +912,7 @@ impl Parser {
             if self.at(K::HashLBracket) {
                 return Err(self.attribute());
             }
-            if starts_item(self.tok().kind) {
+            if starts_item(self.tok().kind) || self.at_alias() {
                 let rule = item_rule(self.tok().kind);
                 let item = self.item().map_err(|e| e.within(rule))?;
                 body.push(TopLevel::Item(item));
@@ -892,6 +934,7 @@ impl Parser {
             library: Vec::new(),
             foreign: std::mem::take(&mut self.foreign),
             unmarked: std::mem::take(&mut self.unmarked),
+            aliased: std::mem::take(&mut self.aliased),
             warnings: Vec::new(),
             problems: Vec::new(),
             tokens: Vec::new(),
@@ -985,7 +1028,7 @@ impl Parser {
         let is_alone = !matches!(
             self.tok().kind,
             K::Inline | K::Func | K::Struct | K::Enum | K::Const
-        );
+        ) && !self.at_alias();
         if exported && is_alone {
             let found = self.tok();
             let message = if matches!(found.kind, K::Expose | K::Ident) {
@@ -997,7 +1040,8 @@ impl Parser {
                     .to_owned()
             } else {
                 format!(
-                    "expected 'func', 'struct', 'enum' or 'const' after 'export', found {found}"
+                    "expected 'func', 'struct', 'enum', 'const' or 'type' after 'export', found \
+                     {found}"
                 )
             };
             return Err(self.error(message).about("D20"));
@@ -1062,8 +1106,85 @@ impl Parser {
             K::Struct => self.structure().map(ItemKind::Struct),
             K::Enum => self.enumeration().map(ItemKind::Enum),
             K::Const => self.constant(None).map(ItemKind::Const),
+            K::Ident => self.alias().map(ItemKind::Alias),
             _ => unreachable!("`starts_item` names what starts a declaration"),
         }
+    }
+
+    /// Whether an alias starts here: two names in a row mean nothing else.
+    fn at_alias(&self) -> bool {
+        self.at(K::Ident) && *self.tok().text == *TYPE && self.next_is(K::Ident)
+    }
+
+    fn alias(&mut self) -> Parsed<Alias> {
+        self.advance();
+        let name = self.name("for the type's name")?;
+        let name = self.names.full(&name);
+        let generics = self.generics(true)?;
+        self.expect(K::Eq, "after the type's name")?;
+        let ty = self.ty()?;
+        self.expect(K::Semicolon, "after the type")?;
+        Ok(Alias { name, generics, ty })
+    }
+
+    /// Whether `name`, which starts with `first`, is an alias, and not a type parameter.
+    fn is_alias(&self, name: &Str, first: &Token) -> bool {
+        self.names.aliases.contains(name) && !(first.text == *name && self.open.contains(name))
+    }
+
+    /// The type that the alias `name` stands for before `::` or `{`, where it needs a
+    /// name, and its type arguments.
+    fn meant(&mut self, name: &Str, first: &Token) -> Parsed<(Str, Vec<TypeArg>)> {
+        let at = self.span(first.span);
+        self.aliased.push((at, name.clone()));
+        let wrong = |message: String| Err(Diagnostic::new("D42", message, at));
+        let aliases = self.names.aliases.clone();
+        let is_literal = self.at(K::LBrace);
+        let mut args = Vec::new();
+        if !is_literal && self.next_is(K::Lt) {
+            self.advance();
+            args = self.type_args()?;
+            if !self.at(K::ColonColon) {
+                return Err(self.error("expected '::' after a type's arguments"));
+            }
+        } else if aliases.is_generic(name) && !is_literal {
+            return wrong(format!(
+                "write what '{name}' leaves open, as in '{name}::<…>::…'"
+            ));
+        }
+        let ty = if is_literal && aliases.is_generic(name) {
+            None
+        } else {
+            Some(aliases.applied(name, &args, at)?)
+        };
+        match ty.map(|t| (printer::type_text(&t), t.kind)) {
+            Some((_, TypeKind::Named { name, args })) if args.is_empty() || !is_literal => {
+                Ok((name, args))
+            }
+            Some((text, _)) if aliases.named(name).is_none() => wrong(format!(
+                "'{name}' stands for {text}, which is no struct or enum"
+            )),
+            _ => {
+                let own = aliases.named(name).expect("a type with a name");
+                wrong(format!(
+                    "a literal of a generic struct has its own name: '{own} {{ … }}'"
+                ))
+            }
+        }
+    }
+
+    /// The type that a pattern names `name`: what it is matched with says the rest.
+    fn matched_type(&mut self, name: Str, first: &Token) -> Parsed<Str> {
+        if !self.is_alias(&name, first) {
+            return Ok(name);
+        }
+        let at = first.span;
+        self.aliased.push((at, name.clone()));
+        let own = self.names.aliases.named(&name).cloned();
+        own.ok_or_else(|| {
+            let message = format!("'{name}' stands for a type that is no struct or enum");
+            Diagnostic::new("D42", message, at)
+        })
     }
 
     /// `public`, which other languages have for `export` (SEMANTICS.md S16).
@@ -1718,12 +1839,19 @@ impl Parser {
             return Err(self.error(message).about("D29"));
         } else {
             let name = self.ident("for a type")?;
-            let name = self.type_name(&name)?;
+            let first = name;
+            let name = self.type_name(&first)?;
+            let at = self.span(start);
             let args = if self.at(K::Lt) {
                 self.type_args()?
             } else {
                 Vec::new()
             };
+            if self.is_alias(&name, &first) {
+                let ty = self.names.aliases.applied(&name, &args, at)?;
+                self.aliased.push((at, name));
+                return Ok(ty);
+            }
             TypeKind::Named { name, args }
         };
         Ok(TypeExpr {
@@ -1914,7 +2042,7 @@ impl Parser {
             return Ok(Statement::Declared);
         }
         // At the top level, a declaration isn't parsed as a statement.
-        if starts_item(self.tok().kind) {
+        if starts_item(self.tok().kind) || self.at_alias() {
             self.reject_public()?;
             let place = if matches!(self.tok().kind, K::Func | K::Inline) {
                 "at the top level or in a function"
@@ -2470,10 +2598,15 @@ impl Parser {
 
     fn path_or_struct(&mut self) -> Parsed<Expr> {
         let first = self.advance();
-        let name = self.path_name(&first)?;
+        let mut name = self.path_name(&first)?;
+        let mut args = Vec::new();
+        let is_type = self.at(K::ColonColon) || self.at(K::LBrace) && !self.no_struct;
+        if is_type && self.is_alias(&name, &first) {
+            (name, args) = self.meant(&name, &first)?;
+        }
         let kind = if self.eat(K::ColonColon) {
             let is_own = first.text == name;
-            let path = self.path(name)?;
+            let path = self.path(name, args)?;
             // `units::Point::new(…)` or `units::Point { … }`.
             let is_longer = self.at(K::ColonColon) || self.at(K::LBrace) && !self.no_struct;
             if is_own && is_longer && matches!(path, ExprKind::Variant { .. }) {
@@ -2541,9 +2674,9 @@ impl Parser {
 
     /// What follows `name::`: a variant, a function of a type, or type arguments
     /// (D12, D24, D27).
-    fn path(&mut self, name: Str) -> Parsed<ExprKind> {
+    fn path(&mut self, name: Str, given: Vec<TypeArg>) -> Parsed<ExprKind> {
         let args = |p: &mut Self| p.type_args().map_err(|e| e.within("D27"));
-        let (owner, owner_args) = if self.at(K::Lt) {
+        let (owner, owner_args) = if given.is_empty() && self.at(K::Lt) {
             let owner_args = args(self)?;
             if !self.eat(K::ColonColon) {
                 return Ok(ExprKind::Path(Path {
@@ -2554,7 +2687,7 @@ impl Parser {
             }
             (name, owner_args)
         } else {
-            (name, Vec::new())
+            (name, given)
         };
         let member = self.name("after '::'").map_err(|e| e.within("D12"))?;
         let has_args = self.at(K::ColonColon)
@@ -2981,10 +3114,13 @@ impl Parser {
             let first = self.advance();
             let foreign = self.foreign(&first)?;
             if self.eat(K::ColonColon) {
-                return self.variant_pattern(foreign.unwrap_or_else(|| self.own_type(&first.text)));
+                let name = foreign.unwrap_or_else(|| self.own_type(&first.text));
+                let name = self.matched_type(name, &first)?;
+                return self.variant_pattern(name);
             }
             if self.at(K::LBrace) {
                 let name = foreign.unwrap_or_else(|| self.own_type(&first.text));
+                let name = self.matched_type(name, &first)?;
                 return self.struct_pattern(name);
             }
             let name = foreign.unwrap_or(first.text);

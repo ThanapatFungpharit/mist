@@ -77,6 +77,11 @@ fn sources(main: &str) -> Sources {
             "private" => "import main; export func f() -> number { main::hidden() }",
             "nosy" => "import main; export func f() { main::block.print_flush(); }",
             "distant" => "import back; export func f() -> number { main::TWICE }",
+            "names" => {
+                "import shapes; import other; const SIZE = 2; type Own = number; export type Dot = shapes::Point; \
+                 export type Row<T> = Array<T, SIZE>; export func sum(r: &Row<other::Whole>) -> Own { r[0] + r[1] }"
+            }
+            "other" => "import main; export type Whole = main::N;",
             "broken" => "func f( {",
             "program" => "link a = message1; print(1); processors { logic: 2 }",
             "wrong" => "export func f() -> number { true }",
@@ -318,6 +323,32 @@ fn a_module_imports_the_program() {
     assert_each(&cases, |(source, expected)| {
         problems(source) == [expected.to_string()]
     });
+}
+
+/// An alias means the same in every file (GRAMMAR.md D42).
+#[test]
+fn aliases_of_modules() {
+    let main = "import names; export type N = number; const SIZE = 3; \
+                let d = names::Dot::new(3, 4); let r: names::Row<N> = [d.x, 5]; \
+                let e = names::Dot { x: 0, y: 1 }; match e { names::Dot { x, y } => print(x + y) } \
+                print(names::sum(&r), d.far());";
+    // `far` gives 5 * 10 * 1.
+    assert_eq!(printed(main), "1850");
+    let secret = "import names; export type N = number; let x: names::Own = 1; print(x);";
+    assert_eq!(
+        problems(secret),
+        [
+            "main.mist:1:46: 'Own' is private to module 'names': write 'export' before its declaration there"
+        ]
+    );
+    let wrong = "import names; export type N = number; let x: names::Row = 1; print(x);";
+    assert_eq!(
+        problems(wrong),
+        ["main.mist:1:46: 'names::Row<T>' takes 1 type argument(s), but 0 were given"]
+    );
+    let endless = "import names; export type N = M; type M = N; print(1);";
+    let found = problems(endless);
+    assert_eq!(found, ["main.mist:1:15: type 'N' stands for itself"]);
 }
 
 /// Every path starts from the folder of the program, wherever the file that has it

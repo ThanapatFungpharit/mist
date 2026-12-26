@@ -124,7 +124,7 @@ Extra `;` are allowed and ignored, so `;;` is fine.
 
 ```ebnf
 program = { item | statement | ";" } ;
-item    = [ "export" ] ( function | struct_decl | enum_decl | const_decl )
+item    = [ "export" ] ( function | struct_decl | enum_decl | const_decl | type_decl )
         | impl_block | link_decl | expose_decl | remote_decl | processors_decl | import ;
 import      = "import" { ".." "/" } { IDENT "/" } IDENT [ "as" IDENT ] ";" ;
 const_decl  = "const" IDENT [ ":" type ] "=" expr ";" ;
@@ -238,6 +238,23 @@ variant = IDENT [ "=" [ "-" ] NUMBER | "(" type { "," type } [ "," ] ")" ] ;
 **Decision D23: numbers of variants.** A variant may give the number that stands for it, `Idle = 1`: a literal, not an expression. What the numbers mean is up to SEMANTICS.md S25.
 
 **Decision D32: values of variants.** A variant may hold values, whose types go in parentheses: `enum Shape { Circle(number), Rect(number, number), Empty }`. `Shape::Circle(2)` makes one and a pattern takes it apart (D33). The values have no names, as those in the pattern say what they are; where there are many, a variant can hold a struct. A variant without values has no `()`. If any variant holds values, none has a number (D23), and the enum may be generic: `enum Option<T> { Some(T), None }`. What such an enum means is up to SEMANTICS.md S33.
+
+**Decision D42: names for types.** `type` gives a type another name:
+
+```ebnf
+type_decl = "type" IDENT [ generics ] "=" type ";" ;
+```
+
+```mist
+const SIZE = 8;
+type Row<T> = Array<T, SIZE>;
+type Pair = (number, number);
+
+let mut heat: Row<Pair> = [(0, 1); SIZE];
+heat[2].0 = 5;
+```
+
+It is only a name: the compiler puts the type in its place, so `Pair` and `(number, number)` are one type, and messages say the latter. It may be generic, exported (D28) and declared after its uses, but not stand for itself or for a reference. In an expression or a pattern, the name of a struct or an enum goes before `{` and `::` as the type's own does, `Side::Left`. There, one that leaves something open says it, `Row2::<number>::new()`, and a literal of a generic struct has the struct's own name. An `impl` block is written for the type itself. `type` is a word of its own only before a name, so a variable may still be called `type`.
 
 **Decision D24: `impl` blocks.** The functions of a struct or an enum are declared in an `impl` block with its name (SEMANTICS.md S26):
 
@@ -799,6 +816,7 @@ for i in 0..4 {
 | D39 | `loop`                   | `loop { … }` until a `break`, which may give a value; a word of its own only before `{` |
 | D40 | Named arguments          | `aim(x, fire: true)`: `name: value`, after those without a name |
 | D41 | Functions in functions   | `func` in the body of another, seen in the block that declares it, and seeing nothing of the variables around |
+| D42 | Names for types          | `type Row<T> = Array<T, 8>;` is the same type by another name |
 
 Also settled:
 
