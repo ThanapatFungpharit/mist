@@ -76,6 +76,47 @@ pub const PRINTED: &[(&str, &str)] = &[
          const D = 4.double(); const E = [5, 6].second().double(); const F = (S { x: 1 }).b(); let xs = [0; D]; print(xs.len, \" \", E, \" \", F);",
         "8 12 2",
     ),
+    // Operators (S45).
+    (
+        "struct V { x: number, y: number } impl V { func add(&self, o: &V) -> V { V { x: self.x + o.x, y: self.y + o.y } } \
+         func sub(&self, o: &V) -> V { V { x: self.x - o.x, y: self.y - o.y } } func mul(&self, n: number) -> V { V { x: self.x * n, y: self.y * n } } \
+         func div(&self, n: number) -> V { *self * (1 / n) } func rem(&self, n: number) -> number { self.x % n } func neg(&self) -> V { *self * -1 } \
+         func compare(&self, o: &V) -> number { self.x - o.x } func show(&self) { print(self.x, \",\", self.y, \" \"); } } \
+         let a = V { x: 1, y: 2 }; let b = V { x: 10, y: 20 }; (a + b).show(); (b - a * 2 + V { x: 0, y: 1 }).show(); (-a).show(); (b / 2).show(); print(b % 4, \" \"); \
+         print(a < b, a >= b, a + b == V { x: 11, y: 22 }, a + b != b, a + a + a < b); if a + b > b and not (a > b) { print(\"!\"); } a.show(); \
+         func total(p: &V, q: &V) -> V { p + q + *p } total(&a, &b).show();",
+        "11,22 8,17 -1,-2 5,10 2 truefalsetruetruetrue!1,2 12,24 ",
+    ),
+    (
+        "struct V { x: number } impl V { func add(&self, o: &V) -> V { V { x: self.x + o.x } } func mul(self, n: number) -> V { V { x: self.x * n } } } \
+         let mut vs = [V { x: 1 }, V { x: 2 }, V { x: 3 }]; let mut i = 0; let mut n = 0; \
+         vs[{ n += 1; i }] += V { x: 10 }; vs[{ n += 1; 2 }] += vs[1]; let mut v = V { x: 4 }; v *= 5; v += { i = 1; V { x: i } }; vs[i] += v; vs[i] += vs[i]; \
+         func grow(v: &mut V) { *v += V { x: 100 }; } grow(&mut v); print(vs[0].x, \" \", vs[1].x, \" \", vs[2].x, \" \", v.x, \" \", n);",
+        "11 46 5 121 2",
+    ),
+    // Taken by value, of arrays, and generic.
+    (
+        "struct B<const N> { a: Array<number, N> } impl B<N> { func add(self, o: B<N>) -> B<N> { let mut r = self; for i in 0..N { r.a[i] += o.a[i]; } r } } \
+         impl Array<T, N> { func mul(&self, k: T) -> Array<T, N> { let mut r = copy(self); for i in 0..N { r[i] = r[i] * k; } r } } \
+         func twice<T>(x: T, y: T) -> T { x + y } \
+         let mut p = B { a: [1, 2] }; let q = B { a: [10, 20] }; p = p + q; p += B { a: [100, 200] }; print(p.a[0], \" \", p.a[1]); \
+         let t = twice(B { a: [1] }, B { a: [2] }); let m = p.a * 2 * 2; print(\" \", t.a[0], \" \", m[1], \" \", p.a[1], \" \", twice(3, 4));",
+        "111 222 3 888 222 7",
+    ),
+    (
+        "trait Ord { func compare(&self, o: &Self) -> number; func least(&self, o: &Self) -> bool { *self <= *o } } \
+         struct D { d: number } impl Ord for D { func compare(&self, o: &D) -> number { self.d - o.d } } enum Rank { Low, High } \
+         impl Rank { func compare(self, o: Rank) -> number { number(self) - number(o) } func neg(self) -> Rank { match self { Rank::Low => Rank::High, _ => Rank::Low } } } \
+         func top<T: Ord>(a: T, b: T) -> T { if a > b { a } else { b } } print(top(D { d: 3 }, D { d: 7 }).d, D { d: 1 }.least(&D { d: 1 })); \
+         let r = Rank::Low; print(r < Rank::High, -r == Rank::High, -(-r) < r); let mut n = 0; while (D { d: n } < D { d: 4 }) { n += 1; } print(n);",
+        "7truetruetruefalse4",
+    ),
+    (
+        "struct V { x: number } impl V { func add(&self, o: &V) -> V { V { x: self.x + o.x } } func neg(&self) -> V { V { x: -self.x } } func compare(&self, o: &V) -> number { self.x - o.x } \
+         func sum(n: number) -> V { let mut s = V { x: 0 }; for i in 0..n { s += V { x: i }; } s } } \
+         const A = V { x: 1 } + V { x: 2 } + V { x: 3 }; const B = -A; const C = A > B; const D = V::sum(5); print(A.x, \" \", B.x, \" \", C, \" \", D.x, \" \", (A + D).x);",
+        "6 -6 true 10 16",
+    ),
 ];
 
 #[test]
@@ -137,6 +178,42 @@ fn wrong_traits_are_one_error() {
             "'Array' is generic, and a constant has one value for all",
         ),
         (
+            "print((S { x: 1 } + S { x: 2 }).x);",
+            "'+' needs numbers, found a S, which has no method 'add'",
+        ),
+        (
+            "print((-S { x: 1 }).x);",
+            "'-' needs a number, found a S, which has no method 'neg'",
+        ),
+        (
+            "impl S { func add(&self, o: &S) -> S { S { x: 1 } } } print((S { x: 1 } + 2).x);",
+            "expected &S, found &number",
+        ),
+        (
+            "impl S { func add(&mut self, o: number) -> S { S { x: 1 } } } let mut s = S { x: 1 }; print((s + 2).x);",
+            "an operator calls 'S::add', which can't take '&mut'",
+        ),
+        (
+            "impl S { func compare(&self, o: &S) -> bool { true } } let s = S { x: 1 }; print(s < s);",
+            "'S::compare' must give a number, below, at or above 0, to compare with: it gives a bool",
+        ),
+        (
+            "impl S { func mul(&self, o: &S) -> number { 1 } } let mut s = S { x: 1 }; s *= S { x: 1 };",
+            "expected a S, found a number",
+        ),
+        (
+            "impl S { func add(self, o: S) -> S { o } } let s = S { x: 1 }; let t = s + S { x: 1 }; print(s.x, t.x);",
+            "'s' is used after it was moved",
+        ),
+        (
+            "impl S { func add(&self, o: S) -> S { o } } let s = S { x: 1 }; let t = s + s; print(s.x, t.x);",
+            "'s'",
+        ),
+        (
+            "impl S { func add(&self) -> S { S { x: 1 } } } let s = S { x: 1 }; print((s + s).x);",
+            "'S::add' takes 0 argument(s), but 1 were given",
+        ),
+        (
             "let x = 3; x.nothing();",
             "a number has no method 'nothing'",
         ),
@@ -172,4 +249,15 @@ fn wrong_traits_are_one_error() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A chain of operators is one level deep however long it is (GRAMMAR.md D16).
+#[test]
+fn long_chains_of_operators() {
+    let chain = " + v".repeat(5000);
+    let source = format!(
+        "struct V {{ x: number }} impl V {{ func add(&self, o: &V) -> V {{ V {{ x: self.x + o.x }} }} }} \
+         const v = V {{ x: 1 }}; const S = v{chain}; let w = v{chain}; print(S.x, \" \", w.x, \" \", v{chain} == w);"
+    );
+    assert_eq!(run(&lowered(&source)).printed.concat(), "5001 5001 true");
 }

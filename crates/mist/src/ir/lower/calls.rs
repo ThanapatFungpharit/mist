@@ -12,7 +12,7 @@ use crate::semantics::catalog::{
     Operation, PACK_COLOR, SET_PROP, SYNC, TEAM_OF, Touches, math_operation,
 };
 use crate::semantics::{Resolved, Type};
-use crate::syntax::ast::{Expr, ExprKind, UnaryOp, value_field};
+use crate::syntax::ast::{Expr, ExprKind, NodeId, UnaryOp, value_field};
 use crate::syntax::tokens::Str;
 
 /// An argument, before any is copied in.
@@ -65,34 +65,101 @@ impl Lowerer<'_> {
         let mut entries: Vec<Option<Evaluated>> = Vec::new();
         entries.resize_with(sig.params.len(), || None);
         for (i, &(at, arg)) in args.iter().enumerate() {
-            let ty = &sig.params[at].1;
-            let mut entry = match ty {
-                Type::Ref { mutable, .. } => {
-                    let lent: &Expr = match &arg.kind {
-                        ExprKind::Unary {
-                            op: UnaryOp::Borrow | UnaryOp::BorrowMut,
-                            operand,
-                        } => operand,
-                        _ => arg,
-                    };
-                    if lent.is_place() || self.is_constant(lent) {
-                        let place = self.place(lent);
-                        Evaluated::Place(self.resolve(place), *mutable)
-                    } else {
-                        // A temporary value: nothing can write it (S11).
-                        Evaluated::Items(self.given(lent, ty.referent()))
-                    }
-                }
-                // The function called knows which one it is given (S32).
-                Type::Closure(_) => Evaluated::Items(Vec::new()),
-                _ => Evaluated::Items(self.given(arg, ty)),
-            };
-            if let Evaluated::Items(items) = &mut entry {
-                self.hold(items, args[i + 1..].iter().map(|(_, e)| *e));
-            }
-            entries[at] = Some(entry);
+            let later = args[i + 1..].iter().map(|(_, e)| *e);
+            entries[at] = Some(self.evaluated(arg, &sig.params[at].1, later));
         }
-        let mut evaluated: Vec<Evaluated> = entries.into_iter().flatten().collect();
+        self.called(name, entries.into_iter().flatten().collect())
+    }
+
+    /// An argument for a parameter of the type `ty`, before the `later` ones run.
+    fn evaluated<'e>(
+        &mut self,
+        arg: &Expr,
+        ty: &Type,
+        later: impl Iterator<Item = &'e Expr> + Clone,
+    ) -> Evaluated {
+        let mut entry = match ty {
+            Type::Ref { mutable, .. } => {
+                let lent = arg.lent();
+                if lent.is_place() || self.is_constant(lent) {
+                    let place = self.place(lent);
+                    Evaluated::Place(self.resolve(place), *mutable)
+                } else {
+                    // A temporary value: nothing can write it (S11).
+                    Evaluated::Items(self.given(lent, ty.referent()))
+                }
+            }
+            // The function called knows which one it is given (S32).
+            Type::Closure(_) => Evaluated::Items(Vec::new()),
+            _ => Evaluated::Items(self.given(arg, ty)),
+        };
+        if let Evaluated::Items(items) = &mut entry {
+            self.hold(items, later);
+        }
+        entry
+    }
+
+    // Operators that are calls (SEMANTICS.md S45).
+
+    /// The function that the operator `node` calls, if it calls one.
+    pub(super) fn operator_function(&self, node: NodeId) -> Option<&'_ Str> {
+        match self.analysis.names.get(&node) {
+            Some(Resolved::Function(name)) => Some(name),
+            _ => None,
+        }
+    }
+
+    /// The call of `name` for an operator: `left` is an expression, or what the operators
+    /// before it in a chain gave.
+    pub(super) fn operated(
+        &mut self,
+        name: &Str,
+        left: Result<&Expr, Vec<Arg>>,
+        right: Option<&Expr>,
+    ) -> Vec<Arg> {
+        let analysis = self.analysis;
+        let sig = analysis.signature(name).expect("a function");
+        let mut entries = vec![match left {
+            Ok(left) => self.evaluated(left, &sig.params[0].1, right.into_iter()),
+            Err(mut items) => {
+                self.hold(&mut items, right.into_iter());
+                Evaluated::Items(items)
+            }
+        }];
+        if let Some(right) = right {
+            entries.push(self.evaluated(right, &sig.params[1].1, std::iter::empty()));
+        }
+        self.called(name, entries)
+    }
+
+    /// `a += b` where that is a call. The place is worked out once, after `b` ran.
+    pub(super) fn operated_place(&mut self, name: &Str, target: &Expr, value: &Expr) {
+        let analysis = self.analysis;
+        let sig = analysis.signature(name).expect("a function");
+        let right = self.evaluated(value, &sig.params[1].1, std::iter::once(target));
+        if !self.b.is_reachable() {
+            return;
+        }
+        let place = self.place(target);
+        let accesses = self.resolve(place);
+        let left = if matches!(sig.params[0].1, Type::Ref { .. }) {
+            Evaluated::Place(accesses.clone(), false)
+        } else {
+            Evaluated::Items(accesses.iter().map(|access| self.read(access)).collect())
+        };
+        let items = self.called(name, vec![left, right]);
+        if !self.b.is_reachable() {
+            return;
+        }
+        for (access, item) in accesses.iter().zip(items) {
+            self.write(access, item);
+        }
+    }
+
+    /// Calls the function `name` of the program.
+    fn called(&mut self, name: &Str, mut evaluated: Vec<Evaluated>) -> Vec<Arg> {
+        let analysis = self.analysis;
+        let sig = analysis.signature(name).expect("a function");
         // What closures use is lent too, after the arguments (S32).
         for (&id, &mutable) in self.analysis.captures.get(name).into_iter().flatten() {
             let place = self.variable(id);

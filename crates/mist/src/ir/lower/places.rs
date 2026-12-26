@@ -41,11 +41,13 @@ pub enum Location {
 
 /// A place leaf ready to read or write: the `elem` of a full array index is
 /// made once (I4).
+#[derive(Clone)]
 pub struct Access {
     pub ty: Scalar,
     pub at: AccessTo,
 }
 
+#[derive(Clone)]
 pub enum AccessTo {
     Var(VarId),
     Elem(ValueId),

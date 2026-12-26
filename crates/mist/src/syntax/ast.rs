@@ -311,6 +311,17 @@ impl BinaryOp {
 }
 
 impl Expr {
+    /// What `&x` or `&mut x` borrows, or the expression itself.
+    pub fn lent(&self) -> &Expr {
+        match &self.kind {
+            ExprKind::Unary {
+                op: UnaryOp::Borrow | UnaryOp::BorrowMut,
+                operand,
+            } => operand,
+            _ => self,
+        }
+    }
+
     /// Whether this is written as a place: a variable, `*p`, a field or an
     /// index. Any other expression is a temporary value.
     /// What an argument gives, without its name.
@@ -1082,3 +1093,33 @@ fn with_members<'a>(items: impl Iterator<Item = &'a Item>) -> impl Iterator<Item
         std::iter::once(item).chain(inner)
     })
 }
+
+/// The function of a type that an operator between its values calls (SEMANTICS.md S45).
+pub fn operator_function(op: BinaryOp) -> Option<&'static str> {
+    Some(match op {
+        BinaryOp::Add => "add",
+        BinaryOp::Sub => "sub",
+        BinaryOp::Mul => "mul",
+        BinaryOp::Div => "div",
+        BinaryOp::Mod => "rem",
+        BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge => COMPARE,
+        _ => return None,
+    })
+}
+
+/// As [`operator_function`], for `+=` and the like.
+pub fn assign_function(op: AssignOp) -> Option<&'static str> {
+    operator_function(match op {
+        AssignOp::Add => BinaryOp::Add,
+        AssignOp::Sub => BinaryOp::Sub,
+        AssignOp::Mul => BinaryOp::Mul,
+        AssignOp::Div => BinaryOp::Div,
+        AssignOp::Mod => BinaryOp::Mod,
+        _ => return None,
+    })
+}
+
+/// The function that `<`, `<=`, `>` and `>=` call. It gives a number below, at or above 0.
+pub const COMPARE: &str = "compare";
+/// The function that `-x` calls.
+pub const NEGATE: &str = "neg";

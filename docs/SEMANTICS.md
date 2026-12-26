@@ -132,13 +132,44 @@ What only world processors use, such as weather and sounds, is there too (MINDUS
 | `== !=`                           | `T`, `T` (see below) | `bool`   |
 | `and` `or`                        | `bool`, `bool`      | `bool`   |
 | `not` `!`                         | `bool`              | `bool`   |
-| `..`                              | `number`, `number`  | only in a `for` header (§3.4) |
+| `..`                              | `number`, `number`  | `Range` (S41) |
+
+The table is for numbers and bools. On other types, some operators call a method (S45).
 
 **Decision S5: equality.** `==` and `!=` require both operands to have the same type, which must be `number`, `bool`, `str`, an enum, a content type, `Team`, `Unit`, `Building`, `StatusEffect`, `Weather` or `Sound`, or a struct, a tuple, an array or an enum with values that is made of these. Two numbers are equal when they differ by less than 0.000001, as MLOG's `equal` compares them. Two units or buildings are equal when they are the same one, as MLOG's `equal` compares objects. `()`, references and a `Vec` can't be compared, nor what holds one.
 
 Values with parts are equal when all their parts are, and enums with values when they are the same variant with equal values. They are compared in the order of declaration, up to the first part that differs. Comparing moves neither side: `a == b` reads both, and the left one is what it was before the right one ran.
 
 `and` and `or` short-circuit: the right operand is evaluated only when needed.
+
+**Decision S45: operators on other types.** Where the left operand isn't a number, an operator calls a method of its type (S26):
+
+| Operator | Calls | Gives |
+|---|---|---|
+| `a + b`, `a - b`, `a * b`, `a / b`, `a % b` | `a.add(b)`, `a.sub(b)`, `a.mul(b)`, `a.div(b)`, `a.rem(b)` | what the method gives |
+| `a < b`, `a <= b`, `a > b`, `a >= b` | `a.compare(b)` | whether that number is below, at most, above or at least 0 |
+| `-a` | `a.neg()` | what the method gives |
+
+```mist
+struct Vector { x: number, y: number }
+
+impl Vector {
+    func add(&self, other: &Vector) -> Vector {
+        Vector { x: self.x + other.x, y: self.y + other.y }
+    }
+    func mul(&self, by: number) -> Vector { Vector { x: self.x * by, y: self.y * by } }
+}
+
+let mut at = Vector { x: 1, y: 2 };
+at += Vector { x: 3, y: 4 } * 2;
+print(at.x, " ", at.y);
+```
+
+- **The type of the left operand decides.** The right one has the type that the method takes, so `v * 2` may work where `2 * v` can't: on a number, an operator is always the game's.
+- **Operands are borrowed without a `&`** where the method takes a reference, also `&self`. One that takes a value moves it, as a call does (S12). A method that takes `&mut` isn't for operators.
+- **`a += b` is `a = a + b`,** and so for `-=`, `*=`, `/=` and `%=`. The place `a` is worked out once, after `b`. The method must give the type of `a`.
+- **`==` and `!=` stay as they are** (S5): they compare all parts, and no method changes that. The other operators are for numbers and bools only.
+- They work in constants too (S21), and cost what the call costs (CALLS.md).
 
 ### 3.2 Conditions
 
@@ -675,3 +706,4 @@ print(a[2], b[0]);
 | S42 | Parts of arrays             | `a[1..4]` copies elements into a shorter array; both ends are constants, and in range |
 | S43 | Traits                      | Functions that a type must have; bounds are checked at the use, and functions with a body are made for each type |
 | S44 | Functions of built-in types | `impl number { … }` and `impl Array<T, N> { … }`, for the whole program, but not over a method of the game |
+| S45 | Operators on other types | `a + b` is `a.add(b)`, `a < b` asks `a.compare(b)`, by the type of the left operand; `==` stays part by part |

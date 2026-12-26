@@ -79,6 +79,11 @@ impl<'a> Lowerer<'a> {
                 }
                 self.bind_names(&d.pattern, (&items, ty));
             }
+            StmtKind::Assign { target, value, .. }
+                if let Some(name) = self.operator_function(stmt.id).cloned() =>
+            {
+                self.operated_place(&name, target, value);
+            }
             StmtKind::Assign { target, op, value } => {
                 let mut items = self.expr(value);
                 if !self.b.is_reachable() {
@@ -348,6 +353,11 @@ impl<'a> Lowerer<'a> {
                 let elements = self.slice(target, self.analysis.slices[&expr.id], *size);
                 return self.array_literal(expr, elements.iter().map(Vec::as_slice));
             }
+            ExprKind::Unary { operand, .. }
+                if let Some(name) = self.operator_function(expr.id).cloned() =>
+            {
+                return self.operated(&name, Ok(operand), None);
+            }
             ExprKind::Unary { op, operand } => {
                 let x = self.scalar(operand);
                 match op {
@@ -367,7 +377,7 @@ impl<'a> Lowerer<'a> {
                 let ends = [self.scalar(left), self.scalar(right)];
                 return ends.map(Arg::Scalar).into();
             }
-            ExprKind::Binary { .. } => self.binary(expr),
+            ExprKind::Binary { .. } => return self.binary(expr),
             ExprKind::Call { callee, args } => return self.call(expr, callee, args),
             ExprKind::Block(block) => return self.block_inner(block),
             ExprKind::If(node) => return self.if_expr(expr, node),
@@ -449,30 +459,49 @@ impl<'a> Lowerer<'a> {
     /// chain (GRAMMAR.md D16). Each node is lowered as `scalar` would lower
     /// it, in the same order. The chain stops at `and` and `or`, which branch
     /// (`cond`).
-    fn binary(&mut self, expr: &Expr) -> Operand {
+    fn binary(&mut self, expr: &Expr) -> Vec<Arg> {
         let mut spine = Vec::new();
         let mut first = expr;
+        let mut is_compared = false;
         while let ExprKind::Binary { op, left, right } = &first.kind
             && let Some(kind) = operator(*op)
         {
+            // One that compares values with parts, or by a function, branches too.
+            let is_called = self.operator_function(first.id).is_some();
+            is_compared = kind.cmp().is_some() && (is_called || !self.type_of(left.id).is_copy());
+            if is_compared {
+                break;
+            }
             spine.push((first, kind, right));
             first = left;
         }
         // Nothing is lowered on the way down, so the block that `expr` found
         // open is still open at each node below it.
-        let has_parts = !self.type_of(first.id).is_copy();
-        // Only the innermost compares values with parts: it gives a bool.
-        let compared = spine.pop_if(|_| has_parts);
-        let mut a = match compared {
-            Some((node, ..)) => self.bool_value(node),
-            None => self.scalar(first),
+        let mut spine = spine.into_iter().rev().peekable();
+        let innermost = spine
+            .peek()
+            .and_then(|(node, ..)| self.operator_function(node.id));
+        let mut a = if is_compared {
+            vec![Arg::Scalar(self.bool_value(first))]
+        } else if let Some(name) = innermost.cloned() {
+            let (node, _, right) = spine.next().expect("the innermost");
+            let items = self.operated(&name, Ok(first), Some(right));
+            self.finished(node.id, items)
+        } else {
+            vec![Arg::Scalar(self.scalar(first))]
         };
-        for (node, kind, right) in spine.into_iter().rev() {
-            let b = self.scalar(right);
-            a = self.b.op(kind, self.scalar_type(node.id), &[a, b]);
-            if !self.b.is_reachable() {
-                a = Operand::Undef(self.scalar_type(node.id));
-            }
+        for (node, kind, right) in spine {
+            a = if let Some(name) = self.operator_function(node.id).cloned() {
+                self.operated(&name, Err(a), Some(right))
+            } else {
+                let [Arg::Scalar(left)] = a[..] else {
+                    unreachable!("an operator of the game takes scalars");
+                };
+                let b = self.scalar(right);
+                let value = self.b.op(kind, self.scalar_type(node.id), &[left, b]);
+                vec![Arg::Scalar(value)]
+            };
+            a = self.finished(node.id, a);
         }
         a
     }
@@ -548,6 +577,21 @@ impl<'a> Lowerer<'a> {
             } => return self.cond(operand, otherwise, then),
             ExprKind::Bool(value) => {
                 return self.b.jump(if *value { then } else { otherwise });
+            }
+            ExprKind::Binary { op, left, right }
+                if let Some(name) = self.operator_function(expr.id).cloned()
+                    && let Some(cmp) = operator(*op).and_then(OpKind::cmp) =>
+            {
+                let items = self.operated(&name, Ok(left), Some(right));
+                if !self.b.is_reachable() {
+                    return;
+                }
+                let [Arg::Scalar(order)] = items[..] else {
+                    unreachable!("'compare' gives a number");
+                };
+                return self
+                    .b
+                    .branch(cmp, order, Operand::number(0), then, otherwise);
             }
             ExprKind::Binary { op, left, right } => {
                 if !self.type_of(left.id).is_copy() {

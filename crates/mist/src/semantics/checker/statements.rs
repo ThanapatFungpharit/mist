@@ -1,10 +1,13 @@
 //! Statements and blocks (SEMANTICS.md §3.3).
 
+use super::calls::Site;
 use super::{Checker, a, settled_by};
 use crate::semantics::analysis::{Binding, BindingKind};
 use crate::semantics::types::Type;
 use crate::source::Span;
-use crate::syntax::ast::{AssignOp, Block, Expr, ExprKind, Label, Let, Stmt, StmtKind, Target};
+use crate::syntax::ast::{
+    AssignOp, Block, Expr, ExprKind, Label, Let, Stmt, StmtKind, Target, assign_function,
+};
 use crate::syntax::parser::ends_at_brace;
 use crate::syntax::tokens::TokenKind;
 
@@ -75,7 +78,7 @@ impl<'a> Checker<'a> {
                 false
             }
             StmtKind::Assign { target, op, value } => {
-                self.assign(target, *op, value);
+                self.assign(stmt, target, *op, value);
                 false
             }
             StmtKind::AssignParts { targets, value } => {
@@ -348,10 +351,22 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn assign(&mut self, target: &'a Expr, op: AssignOp, value: &'a Expr) {
+    fn assign(&mut self, stmt: &Stmt, target: &'a Expr, op: AssignOp, value: &'a Expr) {
         let mut target_type = self.place(target, true, op == AssignOp::Assign);
         if matches!(target_type, Type::Ref { .. }) {
             target_type = Type::Error; // assigning to a reference is already reported
+        }
+        let called = assign_function(op).filter(|name| self.has_operator(&target_type, name));
+        if let Some(name) = called {
+            let site = Site {
+                id: stmt.id,
+                callee: stmt.id,
+                span: stmt.span,
+            };
+            let t = self.operator(site, name, (target, &target_type), Some(value));
+            self.check_not_iterated(target, "assign to", target.span);
+            self.expect("S45", &t, &target_type, stmt.span);
+            return;
         }
         let value_type = self.value_for(value, &target_type);
         self.check_not_iterated(target, "assign to", target.span);

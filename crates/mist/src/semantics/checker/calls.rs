@@ -15,7 +15,7 @@ use crate::semantics::catalog::{
 };
 use crate::semantics::types::Type;
 use crate::source::Span;
-use crate::syntax::ast::{Expr, ExprKind, SELF, UnaryOp, member_path};
+use crate::syntax::ast::{COMPARE, Expr, ExprKind, NodeId, SELF, TypeKind, UnaryOp, member_path};
 use crate::syntax::tokens::{Str, TokenKind};
 
 /// `x`, `x or y`, `x, y or z`.
@@ -35,6 +35,25 @@ pub(super) struct Borrow {
     pub span: Span,
     /// Whether a closure uses it: another may too, as one runs at a time (S32).
     pub is_capture: bool,
+}
+
+/// Where a call is: an expression, or a statement such as `a += b` (S45).
+#[derive(Clone, Copy)]
+pub(super) struct Site {
+    pub id: NodeId,
+    /// What gets the function's name.
+    pub callee: NodeId,
+    pub span: Span,
+}
+
+impl Site {
+    pub fn of(call: &Expr, callee: &Expr) -> Site {
+        Site {
+            id: call.id,
+            callee: callee.id,
+            span: call.span,
+        }
+    }
 }
 
 impl<'a> Checker<'a> {
@@ -75,7 +94,7 @@ impl<'a> Checker<'a> {
                 });
                 return sig.returns;
             }
-            return self.program_call(expr, callee, &sig, None, args);
+            return self.program_call(Site::of(expr, callee), &sig, None, args);
         }
         let is_hidden = self.is_hidden_function(name);
         if let Some(op) = function(name)
@@ -86,7 +105,13 @@ impl<'a> Checker<'a> {
         if let Some(&generic) = self.generic.functions.get(name)
             && !is_hidden
         {
-            return self.generic_call(expr, callee, generic, Arguments::new(), None, args);
+            return self.generic_call(
+                Site::of(expr, callee),
+                generic,
+                Arguments::new(),
+                None,
+                args,
+            );
         }
         // What the call is for says nothing about its arguments.
         self.hint = None;
@@ -107,7 +132,7 @@ impl<'a> Checker<'a> {
             return Type::Error;
         };
         if sig.node.is_some() {
-            return self.program_call(expr, callee, &sig, None, args);
+            return self.program_call(Site::of(expr, callee), &sig, None, args);
         }
         self.result
             .names
@@ -143,8 +168,7 @@ impl<'a> Checker<'a> {
     /// `receiver`, which is already checked, takes it as its first argument (S26).
     fn program_call(
         &mut self,
-        expr: &'a Expr,
-        callee: &'a Expr,
+        site: Site,
         sig: &FunctionSig,
         receiver: Option<&'a Expr>,
         args: &'a [Expr],
@@ -157,7 +181,7 @@ impl<'a> Checker<'a> {
         let names: Vec<(&Str, bool)> = (params.iter().enumerate())
             .map(|(n, (name, _))| (name, n >= required))
             .collect();
-        let (at, _) = self.placed(expr, name, &names, args);
+        let (at, _) = self.placed(site, name, &names, args);
         let mut borrows = Vec::new();
         if let Some(receiver) = receiver {
             self.receiver(receiver, name, &sig.params[0].1, &mut borrows);
@@ -166,14 +190,13 @@ impl<'a> Checker<'a> {
             let expected = params.get(at[i]).map_or(&Type::Error, |(_, t)| t);
             self.argument(arg.given(), expected, &mut borrows);
         }
-        self.finish_call(expr, callee, sig, (receiver, args), &borrows)
+        self.finish_call(site, sig, (receiver, args), &borrows)
     }
 
     /// The rest of a call whose arguments are checked: gives its type.
     pub(super) fn finish_call(
         &mut self,
-        expr: &Expr,
-        callee: &Expr,
+        site: Site,
         sig: &FunctionSig,
         (receiver, args): (Option<&'a Expr>, &'a [Expr]),
         borrows: &[Borrow],
@@ -181,7 +204,7 @@ impl<'a> Checker<'a> {
         let name = &sig.name;
         self.result
             .names
-            .insert(callee.id, Resolved::Function(name.clone()));
+            .insert(site.callee, Resolved::Function(name.clone()));
         self.ctx.calls.insert(name.clone());
         self.check_borrows(borrows);
         let own = usize::from(receiver.is_some());
@@ -190,7 +213,7 @@ impl<'a> Checker<'a> {
             given[0] = self.result.named_binding(receiver.id);
         }
         for (n, arg) in args.iter().enumerate() {
-            let at = self.result.parameter_of(expr.id, n).saturating_add(own);
+            let at = self.result.parameter_of(site.id, n).saturating_add(own);
             if let Some(place) = given.get_mut(at) {
                 *place = self.result.named_binding(arg.given().id);
             }
@@ -203,7 +226,7 @@ impl<'a> Checker<'a> {
             callee: name.clone(),
             bound: self.ctx.bound,
             args: given,
-            span: expr.span,
+            span: site.span,
         });
         sig.returns.clone()
     }
@@ -222,6 +245,114 @@ impl<'a> Checker<'a> {
         let is_given =
             |t| matches!(&callee.kind, ExprKind::Field { name, .. } if self.has_function(t, name));
         is_own || !t.is_lenient() && is_given(t)
+    }
+
+    // Operators (S45).
+
+    /// Whether an operator on a value of the type `t` calls its function `name`. On
+    /// numbers, an operator is the game's.
+    pub(super) fn has_operator(&self, t: &Type, name: &str) -> bool {
+        let t = t.referent();
+        if t.is_lenient() || *t == Type::Number {
+            return false;
+        }
+        let path = member_path(&t.to_string(), name);
+        match self.result.functions.get(&path) {
+            Some(sig) => sig.params.first().is_some_and(|(name, _)| **name == *SELF),
+            None => (self.generic_method(t, name)).is_some_and(|((_, f), _)| Self::takes_self(f)),
+        }
+    }
+
+    /// The call of the function `name` that an operator on `left`, of the type `t`,
+    /// stands for. A reference parameter borrows its operand by itself.
+    pub(super) fn operator(
+        &mut self,
+        site: Site,
+        name: &str,
+        (left, t): (&'a Expr, &Type),
+        right: Option<&'a Expr>,
+    ) -> Type {
+        let path = member_path(&t.referent().to_string(), name);
+        let args = right.map_or(&[][..], std::slice::from_ref);
+        let sig = self.result.functions.get(&path).cloned();
+        let generic = self.generic_method(t.referent(), name);
+        // What each parameter borrows, if it does: whether to change it.
+        let lent: Vec<Option<bool>> = if let Some(sig) = &sig {
+            let params = sig.params.iter().map(|(_, t)| match t {
+                Type::Ref { mutable, .. } => Some(*mutable),
+                _ => None,
+            });
+            params.collect()
+        } else if let Some(((_, f), _)) = &generic {
+            let params = f.params.iter().map(|p| match &p.ty.kind {
+                TypeKind::Ref { mutable, .. } => Some(*mutable),
+                _ => None,
+            });
+            params.collect()
+        } else {
+            unreachable!("a function of the type");
+        };
+        if lent.contains(&Some(true)) {
+            let message = format!("an operator calls '{path}', which can't take '&mut'");
+            self.error("S45", message, site.span);
+            self.check_all(args);
+            return Type::Error;
+        }
+        self.hint = None;
+        self.lent = right
+            .filter(|_| lent.get(1) == Some(&Some(false)))
+            .map(|e| e.id);
+        let returns = match (sig, generic) {
+            (Some(sig), _) => self.program_call(site, &sig, Some(left), args),
+            (None, Some((f, found))) => self.generic_call(site, f, found, Some(left), args),
+            (None, None) => unreachable!("a function of the type"),
+        };
+        self.lent = None;
+        if name != COMPARE {
+            return returns;
+        }
+        self.expect_with("S45", &returns, &Type::Number, site.span, || {
+            format!(
+                "'{path}' must give a number, below, at or above 0, to compare with: it gives {}",
+                a(&returns)
+            )
+        });
+        Type::Bool
+    }
+
+    /// The right side of an operator, borrowed without a `&` (S45).
+    fn lend(&mut self, arg: &'a Expr, hint: Option<Type>, borrows: &mut Vec<Borrow>) -> Type {
+        let t = if arg.is_place() {
+            self.place(arg, false, false)
+        } else {
+            self.hint = hint.map(|t| t.referent().clone());
+            self.expr(arg)
+        };
+        if let Some(shared) = self.shared_place(arg) {
+            let message = format!(
+                "cannot borrow {shared}: another processor may change it; copy it into a 'let' \
+                 first"
+            );
+            self.error("W6", message, arg.span);
+            return Type::Error;
+        }
+        borrows.extend(self.borrowed_place(arg).map(|place| Borrow {
+            place,
+            mutable: false,
+            span: arg.span,
+            is_capture: false,
+        }));
+        match t {
+            Type::Ref { inner, .. } => Type::Ref {
+                inner,
+                mutable: false,
+            },
+            t if t.is_lenient() => Type::Error,
+            t => Type::Ref {
+                inner: Arc::new(t),
+                mutable: false,
+            },
+        }
     }
 
     /// The type that is called `name`, without type arguments.
@@ -268,16 +399,22 @@ impl<'a> Checker<'a> {
         let path = member_path(owner, name);
         if let Some(sig) = self.result.functions.get(&path).cloned() {
             self.hint = None;
-            return self.program_call(expr, callee, &sig, None, args);
+            return self.program_call(Site::of(expr, callee), &sig, None, args);
         }
         let generic = given.and_then(|t| self.generic_method(&t, name));
         if let Some((generic, found)) = generic {
-            return self.generic_call(expr, callee, generic, found, None, args);
+            return self.generic_call(Site::of(expr, callee), generic, found, None, args);
         }
         let generic = self.generic.functions.get(&path).copied();
         // One that a trait has for all instances of a generic type.
         if let Some(generic) = generic.or_else(|| self.written_out(owner, name)) {
-            return self.generic_call(expr, callee, generic, Arguments::new(), None, args);
+            return self.generic_call(
+                Site::of(expr, callee),
+                generic,
+                Arguments::new(),
+                None,
+                args,
+            );
         }
         let message = if self.is_trait(owner) {
             format!("'{owner}' is a trait: call '{name}' on a value, or as a function of its type")
@@ -323,14 +460,14 @@ impl<'a> Checker<'a> {
         let is_method =
             |sig: &FunctionSig| sig.params.first().is_some_and(|(name, _)| &**name == SELF);
         if let Some(sig) = sig.as_ref().filter(|sig| is_method(sig)) {
-            return self.program_call(expr, callee, sig, Some(receiver), args);
+            return self.program_call(Site::of(expr, callee), sig, Some(receiver), args);
         }
         let generic = self.generic_method(t.referent(), name);
         if let Some((generic, found)) = &generic
             && Self::takes_self(generic.1)
         {
             let (generic, found) = (*generic, found.clone());
-            return self.generic_call(expr, callee, generic, found, Some(receiver), args);
+            return self.generic_call(Site::of(expr, callee), generic, found, Some(receiver), args);
         }
         let structs = &self.result.structs;
         let message = if sig.is_some() || generic.is_some() {
@@ -409,7 +546,7 @@ impl<'a> Checker<'a> {
     /// have one. Of the parameters, each may say that it has a default (S40).
     pub(super) fn placed(
         &mut self,
-        call: &Expr,
+        call: Site,
         function: &str,
         params: &[(&Str, bool)],
         args: &'a [Expr],
@@ -830,6 +967,10 @@ impl<'a> Checker<'a> {
             let mutable = *op == UnaryOp::BorrowMut;
             let t = self.borrow(arg, operand, mutable, borrows);
             return t.unwrap_or(Type::Error);
+        }
+        if self.lent == Some(arg.id) {
+            self.lent = None;
+            return self.lend(arg, expected, borrows);
         }
         self.hint = expected;
         let t = self.expr(arg);

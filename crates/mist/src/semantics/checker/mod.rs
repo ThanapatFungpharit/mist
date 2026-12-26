@@ -56,6 +56,7 @@ pub fn check(program: &Program) -> Analysis {
         unit_calls: Vec::new(),
         unit_bodies: IndexMap::new(),
         hint: None,
+        lent: None,
         env: Rc::default(),
         generic: Generics::default(),
         traits: Traits::default(),
@@ -163,6 +164,8 @@ struct Checker<'a> {
     unit_calls: Vec<UnitCall>,
     /// The type that the next expression checked should have, if it is known.
     hint: Option<Type>,
+    /// The right side of an operator, which is borrowed without a `&` (S45).
+    lent: Option<NodeId>,
     /// Each checked body by its function's name, `""` for the entry point.
     unit_bodies: IndexMap<Str, Context>,
     /// What the type parameters in scope stand for (S29).

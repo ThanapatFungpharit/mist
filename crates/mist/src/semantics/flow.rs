@@ -6,7 +6,7 @@
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::analysis::{Analysis, BindingId, BindingKind, Resolved};
+use super::analysis::{Analysis, BindingId, BindingKind, FunctionSig, Resolved};
 use super::checker::{names_in, shortened};
 use super::types::Type;
 use crate::bits::BitSet;
@@ -304,6 +304,15 @@ impl Flow<'_> {
                 }
                 self.declare_names(&d.pattern);
             }
+            StmtKind::Assign { target, value, .. } if self.operator(stmt.id).is_some() => {
+                // `a = a + b`, but `b` runs first (S45).
+                self.expr(value, self.takes(stmt.id, 1, value));
+                let takes = self.takes(stmt.id, 0, target);
+                self.expr(target, takes);
+                if takes && matches!(target.kind, ExprKind::Name(_)) {
+                    self.assign(target.id, target.span);
+                }
+            }
             StmtKind::Assign { target, op, value } => {
                 self.expr(value, true);
                 if matches!(target.kind, ExprKind::Name(_)) && *op == AssignOp::Assign {
@@ -405,6 +414,9 @@ impl Flow<'_> {
             }
             ExprKind::ArrayRepeat { value, .. } => self.expr(value, false),
             ExprKind::Named { value, .. } => self.expr(value, consume),
+            ExprKind::Unary { operand, .. } if self.operator(expr.id).is_some() => {
+                self.expr(operand, self.takes(expr.id, 0, operand));
+            }
             ExprKind::Unary { op, operand } => {
                 // Borrowing a place doesn't move it, but a temporary value
                 // takes what it is made of, as in `&{ x }` (S12). Other
@@ -618,20 +630,36 @@ impl Flow<'_> {
         let mut links = Vec::new();
         let mut first = expr;
         while let ExprKind::Binary { op, left, right } = &first.kind {
-            links.push((*op, right));
+            links.push((first.id, *op, right));
             first = left;
         }
-        self.expr(first, false);
-        for (op, right) in links.into_iter().rev() {
+        let innermost = links.last().expect("an operator").0;
+        self.expr(first, self.takes(innermost, 0, first));
+        for (node, op, right) in links.into_iter().rev() {
             if matches!(op, BinaryOp::And | BinaryOp::Or) {
                 // The right operand may not run.
                 let before = self.state.clone();
                 self.expr(right, false);
                 self.state = join(before, self.state.take());
             } else {
-                self.expr(right, false);
+                self.expr(right, self.takes(node, 1, right));
             }
         }
+    }
+
+    /// The function that the operator `node` calls, if it calls one (S45).
+    fn operator(&self, node: NodeId) -> Option<&FunctionSig> {
+        match self.analysis.names.get(&node) {
+            Some(Resolved::Function(name)) => self.analysis.signature(name),
+            _ => None,
+        }
+    }
+
+    /// Whether the operator `node` takes the value of its operand `at`: if it borrows it,
+    /// a temporary value takes what it is made of, as with `&` (S12).
+    fn takes(&self, node: NodeId, at: usize, operand: &Expr) -> bool {
+        let param = self.operator(node).and_then(|sig| sig.params.get(at));
+        param.is_some_and(|(_, t)| !matches!(t, Type::Ref { .. }) || !operand.is_place())
     }
 
     /// Moving out of a field, an element or a reference is an error (S12).
