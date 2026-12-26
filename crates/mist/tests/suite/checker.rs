@@ -1020,6 +1020,27 @@ const ERRORS: &[(&str, &str)] = &[
         "func f<T>(x: T) -> number { x + 1 } f(1); f(true);",
         "'+' needs numbers, found a bool (in 'f<bool>')",
     ),
+    // What doesn't depend on the instance is wrong in each.
+    (
+        "func f<const N>(a: &Array<number, N>) { for i in 3..0 do { } } f(&[1]);",
+        "it counts up from 3 to 0; to count down, add 'step -1' after it (in 'f<1>')",
+    ),
+    (
+        "func f<const N>(a: &Array<number, N>) -> number { a[1] } f(&[1]);",
+        "index 1 is out of range for Array<number, 1> (valid: 0 to 0) (in 'f<1>')",
+    ),
+    (
+        "func f<const N>(a: &Array<number, N>) -> number { if N > 1 then { 0 } else { a[1] } } f(&[1]);",
+        "index 1 is out of range for Array<number, 1> (valid: 0 to 0) (in 'f<1>')",
+    ),
+    (
+        "func f<const N>(a: &Array<number, N>) { if N > 1 then { a[1] = true; } } f(&[1]);",
+        "expected a number, found a bool",
+    ),
+    (
+        "const N = 1; let a = [1]; if N > 1 then { print(a[1]); }",
+        "index 1 is out of range",
+    ),
     (
         "func f<T>() {} f();",
         "nothing here says what 'T' of 'f' stands for: write it, as in 'f::<…>'",

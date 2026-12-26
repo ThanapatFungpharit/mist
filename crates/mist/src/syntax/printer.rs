@@ -347,7 +347,11 @@ fn declaration(kind: &ItemKind) -> String {
             let list = generics(&i.generics);
             format!("(impl {}{list}{})", i.name, joined(&i.functions, item))
         }
-        ItemKind::Import(i) => format!("(import {})", i.module),
+        ItemKind::Import(i) => {
+            let is_other = i.path.rsplit('/').next() != Some(&*i.name);
+            let name = is_other.then(|| format!(" as {}", i.name));
+            format!("(import {}{})", i.path, name.unwrap_or_default())
+        }
         ItemKind::Link(l) => format!("(link {} {})", l.name, l.block),
         ItemKind::Expose(e) => format!("(expose {} {})", e.name, type_text(&e.ty)),
         ItemKind::Remote(r) => format!("(remote {} {}{})", r.name, r.block, fields(&r.fields)),

@@ -64,6 +64,10 @@ pub fn check(program: &Program) -> Analysis {
     let mut result = checker.result;
     let flow = check_flow(program, &result);
     result.errors.extend(flow);
+    // Each says the names as its file does (S30).
+    for e in &mut result.errors {
+        e.message = program.files[e.span.file as usize].shortened(&e.message);
+    }
     result
         .errors
         .sort_by(|a, b| (a.span.start, &a.message).cmp(&(b.span.start, &b.message)));
@@ -139,6 +143,8 @@ struct Context {
     method_depth: usize,
     /// The variables of bodies further out that a closure uses (S32).
     captures: Captures,
+    /// Whether what is checked never runs in this instance of a generic function.
+    is_unused: bool,
     /// Whether it is a closure whose result follows from its body.
     has_open_result: bool,
 }

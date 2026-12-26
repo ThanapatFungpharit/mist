@@ -7,11 +7,11 @@
 use std::ops::Range;
 use std::sync::OnceLock;
 
-use indexmap::IndexSet;
+use indexmap::{IndexMap, IndexSet};
 
 use super::tokens::{Str, Token};
 use crate::numbers::Number;
-use crate::source::{Diagnostic, Span};
+use crate::source::{Diagnostic, Folder, Span};
 
 /// Tells the nodes of one program apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -496,11 +496,17 @@ pub enum ItemKind {
     Import(Import),
 }
 
-/// `import shapes;` (GRAMMAR.md D28).
+/// `import lib/shapes as s;` (GRAMMAR.md D28).
 #[derive(Debug)]
 pub struct Import {
-    pub module: Str,
+    /// The path as it is written, `lib/shapes`.
+    pub path: Str,
     pub span: Span,
+    /// The module that it means ([`Folder::module`]).
+    pub module: Str,
+    /// What this file calls it, `s`: what follows `as`, or the end of the path.
+    pub name: Str,
+    pub name_span: Span,
 }
 
 #[derive(Debug)]
@@ -741,15 +747,19 @@ pub struct Program {
 }
 
 /// What the names in a file stand for (GRAMMAR.md D28): a module's declarations
-/// are called `shapes::area` in the whole program, which its own file leaves out.
+/// are called `lib/shapes::area` in the whole program. Its own file leaves the module
+/// out, and one that imports it may have another name for that.
 #[derive(Clone, Debug, Default)]
 pub struct Names {
-    /// The module that the file is, empty for the program's own.
+    /// The folder of the program, which paths start from.
+    pub folder: Folder,
+    /// The module that the file is, such as `lib/shapes`: empty for the program's own,
+    /// unless another file imports it.
     pub module: Str,
     pub types: IndexSet<Str>,
     pub functions: IndexSet<Str>,
-    /// Those it imports.
-    pub imports: IndexSet<Str>,
+    /// The modules that it imports, by what it calls them.
+    pub imports: IndexMap<Str, Str>,
 }
 
 impl Names {
@@ -759,6 +769,47 @@ impl Names {
             name.clone()
         } else {
             member_path(&self.module, name)
+        }
+    }
+
+    /// `text`, for a reader of this file: with the names of the program as they are
+    /// written there.
+    pub fn shortened(&self, text: &str) -> String {
+        let own = (!self.module.is_empty()).then(|| (format!("{}::", self.module), String::new()));
+        let imports = self.imports.iter();
+        let imports = imports.map(|(name, module)| (format!("{module}::"), format!("{name}::")));
+        let names: Vec<(String, String)> = own.into_iter().chain(imports).collect();
+        let mut out = String::with_capacity(text.len());
+        let mut rest = text;
+        let mut before = None;
+        while let Some(c) = rest.chars().next() {
+            // Not in the middle of another path.
+            let starts = !before
+                .is_some_and(|c: char| c.is_alphanumeric() || matches!(c, '_' | ':' | '/' | '.'));
+            let known = names.iter().filter(|_| starts);
+            if let Some((full, name)) = known.clone().find(|(full, _)| rest.starts_with(full)) {
+                out += name;
+                rest = &rest[full.len()..];
+                before = Some(':');
+            } else {
+                out.push(c);
+                rest = &rest[c.len_utf8()..];
+                before = Some(c);
+            }
+        }
+        out
+    }
+
+    /// The name in the whole program of what this file writes as `path`: a function or
+    /// a type, and what follows it.
+    pub fn resolved(&self, path: &str) -> Str {
+        let (first, rest) = path.split_once("::").unwrap_or((path, ""));
+        match self.imports.get(first) {
+            Some(module) if !rest.is_empty() => member_path(module, rest),
+            _ if self.types.contains(first) || self.functions.contains(first) => {
+                self.full(&path.into())
+            }
+            _ => path.into(),
         }
     }
 }

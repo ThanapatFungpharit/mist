@@ -149,6 +149,30 @@ fn an_unsafe_block_still_checks_everything_else() {
     );
 }
 
+/// An instance for a short array may have accesses that only the others run
+/// (SEMANTICS.md S29).
+#[test]
+fn an_access_for_longer_arrays_is_compiled_too() {
+    let functions = "
+func at<const N>(a: &mut Array<number, N>, x: number) -> number {
+    if N > 2 then { a[2] += x; a[2] } else if x > 1 then { if a.len == 2 then { a[1] } else { a[0] } } else { -1 }
+}
+func peaks<const N>(a: &Array<number, N>) -> number {
+    let mut n = 0;
+    for i in 1..N - 1 do { if a[i] > a[i - 1] and a[i] > a[i + 1] then { n += 1; } }
+    n
+}
+let mut a = [@time]; let mut b = [4, @time]; let mut c = [1, @time, -3];
+";
+    let calls = "print(at(&mut a, @time), \" \", at(&mut b, @time), \" \", at(&mut c, @time), \" \", peaks(&a), peaks(&b), peaks(&c));";
+    let source = format!("{functions}{calls}");
+    for options in [Options::default(), slow()] {
+        let run = behaves_with(&source, 7.0, &options);
+        assert_eq!(run.ending, Ending::End);
+        assert_eq!(run.printed.concat(), "7 7 4 001");
+    }
+}
+
 #[test]
 fn unsafe_is_a_keyword_before_a_block_only() {
     for source in ["let unsafe = 1;", "unsafe print(1);", "unsafe func f() { }"] {

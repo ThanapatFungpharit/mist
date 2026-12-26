@@ -390,6 +390,10 @@ const STATEMENTS: &[(&str, &str)] = &[
         "(export (inline func f () () (block)))",
     ),
     (
+        "import lib/a/shapes; import ../../common/shapes as other; shapes::f(); let o: other::T = other::T::N;",
+        "(import lib/a/shapes)\n(import ../../common/shapes as other)\n(expr (call lib/a/shapes::f))\n(let o : ../../common/shapes::T = ../../common/shapes::T::N)",
+    ),
+    (
         "import s; s::f::<number>(s::S::<bool>::new(), s::E::A, s::N);",
         "(import s)\n(expr (call s::f<number> (call s::S<bool>::new) s::E::A s::N))",
     ),
@@ -478,6 +482,28 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     (
         "import shapes::area;",
         "expected ';' after the import, found '::'",
+    ),
+    ("import a/../b;", "'..' only goes at the start of a path"),
+    ("import ..;", "expected '/' after '..', found ';'"),
+    (
+        "import ../;",
+        "expected an identifier for the module to import",
+    ),
+    (
+        "import a/;",
+        "expected an identifier for the module to import",
+    ),
+    (
+        "import /a;",
+        "expected an identifier for the module to import",
+    ),
+    (
+        "import a as;",
+        "expected an identifier for the module's name in this file",
+    ),
+    (
+        "import a as b/c;",
+        "expected ';' after the import, found '/'",
     ),
     ("let import = 1;", "found 'import'"),
     (

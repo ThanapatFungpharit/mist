@@ -316,7 +316,7 @@ impl Document {
 
     fn declared_names(&self, Checked { program, analysis }: &Checked, found: &mut Found) {
         let doc = |node| names::item(program, node).map(|item| self.comment(item.span));
-        for module in &program.files[0].imports {
+        for module in program.files[0].imports.values() {
             found.add(module, CompletionKind::Module, "", None::<String>);
         }
         // Those of modules come after the module's name.
@@ -529,7 +529,7 @@ fn members_of(patched: Option<&Document>, name: &str) -> Vec<Completion> {
     else {
         return Vec::new();
     };
-    if program.files[0].imports.contains(name) {
+    if program.files[0].imports.contains_key(name) {
         return document.exported(name);
     }
     let own = document.own_functions(name, false);

@@ -223,6 +223,17 @@ fn the_interpreter() {
             &["3", "2", "100", "5"],
             End,
         ),
+        // What only runs for longer arrays is no mistake for a short one.
+        (
+            "func peaks<const N>(a: &Array<number, N>) -> number { let mut n = 0; for i in 1..N - 1 do { if a[i] > a[i - 1] and a[i] > a[i + 1] then { n += 1; } } for i in 1..a.len - 1 do { n += 10; } n }\nprint(peaks(&[1, 3, 2, 5, 4]), peaks(&[1, 2]), peaks(&[7]));",
+            &["32", "0", "0"],
+            End,
+        ),
+        (
+            "func second<const N>(a: &Array<number, N>) -> number { if N > 1 then { a[1] } else { -1 } }\nfunc last<const N>(a: &mut Array<number, N>) -> number { if a.len <= 2 then { 0 } else if N == 3 then { a[2] } else { a[3] += 1; a[3] } }\nlet mut a = [4]; let mut b = [5, 6, 7]; let mut c = [1, 2, 3, 8]; print(second(&a), second(&b), last(&mut a), last(&mut b), last(&mut c));",
+            &["-1", "6", "0", "7", "9"],
+            End,
+        ),
         // `Vec` (S31): its functions, and in structs, arrays and references.
         (
             "let mut v: Vec<number, 8> = Vec::new(); v.push(3); v.push(4); v.push(5); print(v.len, v[1], v.pop(), v.len); v[0] = 9; v.insert(1, 7); for i, x in v do { print(i, x); } print(v.index_of(4), v.index_of(5), v.contains(9), v.remove(0), v[0], v.len, v.capacity());",

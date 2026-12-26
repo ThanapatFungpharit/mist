@@ -229,7 +229,7 @@ fn each_helper_has_a_program_of_its_own() {
     assert_eq!(run(&folder, &["a.mist"]), (true, shown, String::new()));
 }
 
-/// Modules are the files beside the program (GRAMMAR.md D28).
+/// Modules are files, by their path from the folder of the program (GRAMMAR.md D28).
 #[test]
 fn a_program_of_two_files() {
     let folder = folder("modules");
@@ -256,6 +256,31 @@ fn a_program_of_two_files() {
     assert!(!is_done);
     assert!(shown.contains(" --> shapes.mist:2:5\n"), "{shown}");
     assert!(shown.contains("\n2 |     true\n"), "{shown}");
+    // Paths start from the folder of the program, not from that of the module.
+    fs::create_dir_all(folder.join("maps/lib")).unwrap();
+    write(
+        "maps/lib/deep.mist",
+        "import lib/other; export func f() -> number { other::g() }",
+    );
+    write(
+        "maps/lib/other.mist",
+        "import ../shapes as s; export func g() -> number { s::area(4) }",
+    );
+    write(
+        "shapes.mist",
+        "export func area(w: number) -> number { w * w }",
+    );
+    write("maps/main.mist", "import lib/deep;\nprint(deep::f());");
+    let (is_done, out, shown) = run(&folder, &["maps/main.mist"]);
+    assert!(is_done, "{shown}");
+    assert_eq!(out, "print 16\n");
+    assert_eq!(run(&folder.join("maps"), &["main.mist"]).1, out);
+    write("maps/main.mist", "import ../lib/deep;");
+    let (_, _, shown) = run(&folder.join("maps"), &["main.mist"]);
+    assert!(
+        shown.contains("can't read module '../lib/deep' from '../lib/deep.mist'"),
+        "{shown}"
+    );
     write("main.mist", "import nowhere;");
     let (_, _, shown) = run(&folder, &["main.mist"]);
     assert!(

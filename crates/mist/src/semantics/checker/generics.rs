@@ -551,8 +551,13 @@ impl<'a> Checker<'a> {
             Some((owner, _)) => member_path(owner, name),
             None => name.clone(),
         };
-        let Some(&(item, f)) = self.generic.functions.get(&full) else {
-            let message = if self.result.signature(&full).is_some() {
+        let is_hidden = match owner {
+            Some((owner, _)) => self.is_hidden_type(owner),
+            None => self.is_hidden_function(name),
+        };
+        let generic = self.generic.functions.get(&full).filter(|_| !is_hidden);
+        let Some(&(item, f)) = generic else {
+            let message = if self.result.signature(&full).is_some() && !is_hidden {
                 format!("'{full}' does not take type arguments")
             } else {
                 format!("unknown function '{full}'")

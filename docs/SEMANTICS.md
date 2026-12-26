@@ -142,7 +142,7 @@ The conditions of `if`, `while` and `until` must be `bool`.
 
 - With `k > 0`, or without `step`, which means `step 1`, the loop runs while `i < b`, or `i <= b` for `a..=b`. With `k < 0`, it runs while `i > b`, or `i >= b`: `10..0 step -1` goes from 10 to 1.
 - `k` must be known when the program is compiled (S21) and not 0. Its sign decides the comparison, which a step from a variable would have to do on every run of the body.
-- A loop whose ends are known and that counts the wrong way, such as `for i in 3..0 do`, is an error, as it would never run. `3..3` is empty and allowed.
+- A loop whose ends are known and that counts the wrong way, such as `for i in 3..0 do`, is an error, as it would never run. `3..3` is empty and allowed, and so is any range in a generic function whose ends depend on the instance (S29).
 - A step such as `0.1` adds up its rounding, as `x += 0.1` does.
 
 ### 3.4 Where things may appear
@@ -182,6 +182,7 @@ print(sum(&xs), Pair::new(1, "one").swap().a);
 - **A type must be written whole** where one is declared: `Pair<number, str>`, not `Pair`.
 - **An instance is an ordinary function or struct,** named `sum<3>` or `Pair<number, str>`. Two structs are the same type if they are instances of the same declaration for the same arguments. A function is checked for each instance: there are no bounds on what `T` may be, and a body that adds two `T` is an error for the instances where that is wrong. The error is reported once, for the first of them, and names it. A generic function that nothing calls has no instances, so of it only the syntax is checked.
 - **A number parameter is a constant** (S21): it can be a length or a pattern.
+- **What is only for other instances is no error.** `for i in 1..N - 1 do` runs zero times for an array of one element, though its ends then count the wrong way (S23). In `if N > 1 then { a[1] }`, or with `a.len > 1`, the index isn't checked for the instances where the condition is known to be false, and likewise in the `else` where it is true.
 - **`T::new()`** calls the function of the type that `T` stands for, if it has one.
 - A function may call itself for other types, but not for ever larger ones: a program has at most 1,000 instances.
 - An `impl` block of a generic struct is about all of its instances. Each has its own functions.
@@ -191,7 +192,7 @@ Each instance costs instructions like a function that is written out. Those that
 ### 3.6 Fields, indexing and structs
 
 - `e.f` requires `e` to be a struct with a field `f`.
-- `e[i]` requires `e` to be an `Array<T, N>`, or a `Vec<T, N>` (S31), and `i` a `number`. The result has type `T`. An index whose value is known when the program is compiled (S21), such as `3` or `LAST - 1`, must be a whole number in `0..N`; otherwise it is an error. A run-time index is not checked statically.
+- `e[i]` requires `e` to be an `Array<T, N>`, or a `Vec<T, N>` (S31), and `i` a `number`. The result has type `T`. An index whose value is known when the program is compiled (S21), such as `3` or `LAST - 1`, must be a whole number in `0..N`; otherwise it is an error, unless the access is only for other instances of a generic function (S29). A run-time index is not checked statically.
 - **Decision S7: access through references.** If `e` is a reference parameter of type `&S` or `&mut S`, then `e.f` and `e[i]` look through it automatically, so `p.x` works without writing `(*p).x`. Writing through it needs `&mut` (§5).
 - A struct literal `S { … }` must give every field exactly once.
 - `E::V` requires `E` to be an enum with a variant `V`.
@@ -421,11 +422,12 @@ for i in 0..n do { total += unsafe { prices[order[i]] }; }
 - It changes nothing else. Types, borrows, moves, definite assignment and constant indices are checked as everywhere, and a constant index out of range is still an error. The overflow check of the stack (CALLS.md §6) stays too.
 - `mist --unsafe` (`Options::is_unsafe`) compiles the whole program as if it were inside an `unsafe` block. Unlike a block, it covers the bodies of functions too, and the programs of helper processors (CALLS.md C8). Without the flag, the source alone says what is unsafe.
 
-**Decision S30: modules.** A program is the file that is compiled and every file it imports, directly or through others (GRAMMAR.md D28). Each file has its own names: two may declare a `Point`, and neither sees the other's without the module's name before it.
+**Decision S30: modules.** A program is the file that is compiled and every file it imports, directly or through others (GRAMMAR.md D28). Each file has its own names: two may declare a `Point`, and neither sees the other's without the module's name before it. A module sees no more of the program that imports it than of any other file.
 
 - A module only declares functions, types and constants. It has no statements, and links, `expose`, `remote` and attributes, which are about the processor, go in the file that is compiled: a function of a module takes a block as a parameter. An error says so for each.
 - Using a declaration without `export` from another file is an error. The fields and functions of an exported type are exported with it. An exported function may take or return a type that isn't: other files can pass such a value on, but not name its type.
-- Files may import each other: a declaration is visible in all of its file, wherever it stands, so the order doesn't matter. Each file is read once.
+- Files may import each other: a declaration is visible in all of its file, wherever it stands, so the order doesn't matter. Each file is read once, whatever paths lead to it. That goes for the file that is compiled too: a module may import it, and then uses its exported functions, types and constants. What else that file holds stays its own.
+- What a file calls a module, with `as` or without, is about that file only. Errors say the names as the file that they are in writes them; a module that it doesn't import has its path there, `lib/shapes::Point`.
 - A module that can't be read, or doesn't parse, is one error, and what is used of it none (S15).
 - Modules change names only. The program is compiled as if it were one file, so a call into a module is inlined like any other and costs nothing more.
 
@@ -521,7 +523,7 @@ print(a[2], b[0]);
 | S27 | Defaults of parameters      | Constants or `null`; a call may leave out the last arguments |
 | S28 | Tuples                      | A struct whose fields are numbers: moves and is borrowed as one, and can't be compared |
 | S29 | Generics                    | One function or struct for each use with other types; parameters come from the call, its arguments or its result |
-| S30 | Modules                     | Only declarations; `export` for what other files use; compiled as one program |
+| S30 | Modules                     | Only declarations; `export` for what other files use; each file sees only its own names and those it imports; compiled as one program |
 | S31 | `Vec<T, CAP>`               | A library struct with a fixed capacity: `v[i]` and `for` go by its length; a full `push` or an index past the length stops |
 | S32 | Functions as parameters     | Closures and function names, for parameters of a `func` type only; compiled once for each function given; a closure uses the variables around it by reference |
 
