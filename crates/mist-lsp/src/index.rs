@@ -544,6 +544,9 @@ impl<'a> Builder<'a> {
         if let Some(b) = constant {
             let key = self.value(b);
             self.add(Some(span), key);
+        } else {
+            // An element for each of its values (SEMANTICS.md S49).
+            self.type_name(span, name);
         }
     }
 
@@ -626,6 +629,10 @@ impl<'a> Builder<'a> {
                     self.qualifier(expr.span, &name);
                     let here = self.document.last_name(expr.span, own(&name));
                     self.add(here, Key::Function(name));
+                }
+                // An enum as the length of an array (SEMANTICS.md S49).
+                None if self.analysis.enums.contains_key(name) => {
+                    self.type_name(expr.span, name);
                 }
                 _ => {}
             },

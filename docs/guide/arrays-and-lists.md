@@ -85,6 +85,27 @@ print(unsafe { table[i] });
 
 If you are wrong, anything may happen, silently. `mist --unsafe` does this for a whole program.
 
+## An element for each item
+
+Content and enums work as indices, and their type as the length, for an array with an element for each value:
+
+```mist
+enum Mode { Idle, Mine, Build }
+
+let mut stock: Array<number, Item> = [0; Item];
+stock[@copper] = 5;
+stock[@lead] += 2;
+
+let names: Array<str, Mode> = ["idle", "mine", "build"];
+print(stock[@copper] + stock[@lead], " ", stock.len, " ", names[Mode::Mine]);
+```
+
+```output
+7 20 mine
+```
+
+It works for `Item`, `Liquid`, `Block`, `UnitType`, `Team` and your own enums without values. If an item may be `null`, test it first: `stock[null]` stops the program, like any wrong index.
+
 ## Lists: `Vec`
 
 `Vec<T, CAP>` holds a number of values that changes, up to `CAP`. MLOG has no memory to grow into, so the capacity is fixed.

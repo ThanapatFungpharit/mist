@@ -12,7 +12,7 @@ use crate::semantics::analysis::{
     Binding, BindingId, BindingKind, Resolved, StructInfo, TypeArgument,
 };
 use crate::semantics::catalog::{CONSTANTS, is_world_constant, property, renamed};
-use crate::semantics::constants::{Constant, Unknown};
+use crate::semantics::constants::{Constant, Unknown, id_count, id_of, index_of};
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
@@ -186,8 +186,17 @@ impl<'a> Checker<'a> {
             ExprKind::ArrayRepeat { value, count } => {
                 self.hint = element_of(hint);
                 let t = self.value(value);
-                self.value(count);
-                match self.length(self.known(count), count.span) {
+                let size = match &count.kind {
+                    ExprKind::Name(name) if self.lookup(name).is_none() => {
+                        self.values_of(name, count.span)
+                    }
+                    _ => None,
+                };
+                let size = size.unwrap_or_else(|| {
+                    self.value(count);
+                    self.length(self.known(count), count.span)
+                });
+                match size {
                     Some(size) => Type::Array(Arc::new(element_type(t)), size),
                     None => Type::Error,
                 }
@@ -539,9 +548,18 @@ impl<'a> Checker<'a> {
 
     pub(super) fn index_type(&mut self, base: &Type, index: &'a Expr, span: Span) -> Type {
         let t = self.value(index);
-        self.expect_with("SEMANTICS.md §3.6", &t, &Type::Number, index.span, || {
-            format!("an index must be a number, found {}", a(&t))
-        });
+        // Content and enums stand for their numbers (S49).
+        let is_index = match &t {
+            Type::Enum(name) => self.result.enums[name].node.is_some(),
+            t => *t == Type::Number || t.is_lenient() || id_count(t).is_some(),
+        };
+        if !is_index {
+            let message = format!(
+                "an index must be a number, content or a variant, found {}",
+                a(&t)
+            );
+            self.error("S49", message, index.span);
+        }
         if base.is_lenient() {
             return Type::Error;
         }
@@ -557,7 +575,15 @@ impl<'a> Checker<'a> {
             );
             return Type::Error;
         };
-        if let Ok(Constant::Number(n)) = self.known(index)
+        let known = self.known(index).ok();
+        if let Some(Constant::Content(name)) = &known
+            && id_of(name).is_none()
+        {
+            let message = format!("'@{name}' has no id, so it is no index");
+            self.error("S49", message, index.span);
+        }
+        let number = known.and_then(|c| index_of(&c, |e, v| self.number_of(e, v)));
+        if let Some(n) = number
             && !self.ctx.is_unused
             && !(n.is_integer() && (0..i128::from(size)).contains(&n.trunc()))
         {

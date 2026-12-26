@@ -101,6 +101,7 @@ Each element is a processor variable of its own (DOCS §5.2). It is only possibl
   ```
 
   Both operations are `pure`, so global value numbering computes a key once, and dynamic-key reuse (OPTIMIZE.md §4.3) carries over to them.
+- **Content as the index.** An index that is an item or a liquid (SEMANTICS.md S49) is `sensor i @id`. Where the array is at base 0 of that very category, `lookup` of it gives the same content back, so `s` is the `@name` of the index itself: `stock[item]` is one `sensor` and one `read`. Such an array prefers its index's category. Blocks and unit types keep the `lookup`, as those that it doesn't know share the id 0.
 - **Base.** The array at base 0 pays nothing: `lookup` truncates the index itself (M3). That place goes to the array selected most often at run-time indices, by weight (M6). For another array the content index is either `op add` of the base, or one `read` of a constant string that holds the indices `b` to `b + N - 1` (research/MINDCODE-TECHNIQUES.md A16):
 
   ```text

@@ -241,7 +241,7 @@ Each instance costs instructions like a function that is written out. Those that
 ### 3.6 Fields, indexing and structs
 
 - `e.f` requires `e` to be a struct with a field `f`.
-- `e[i]` requires `e` to be an `Array<T, N>`, or a `Vec<T, N>` (S31), and `i` a `number`. The result has type `T`. An index whose value is known when the program is compiled (S21), such as `3` or `LAST - 1`, must be a whole number in `0..N`; otherwise it is an error, unless the access is only for other instances of a generic function (S29). A run-time index is not checked statically.
+- `e[i]` requires `e` to be an `Array<T, N>`, or a `Vec<T, N>` (S31), and `i` a `number`, content or a variant (S49). The result has type `T`. An index whose value is known when the program is compiled (S21), such as `3` or `LAST - 1`, must be a whole number in `0..N`; otherwise it is an error, unless the access is only for other instances of a generic function (S29). A run-time index is not checked statically.
 - **Decision S7: access through references.** If `e` is a reference parameter of type `&S` or `&mut S`, then `e.f` and `e[i]` look through it automatically, so `p.x` works without writing `(*p).x`. Writing through it needs `&mut` (§5).
 - A struct literal `S { … }` must give every field exactly once, but for those of S37.
 - `E::V` requires `E` to be an enum with a variant `V`, and `E::V(…)` one that holds values (S33).
@@ -284,6 +284,23 @@ Arrays are never implicitly zero-filled. The initialization cost is visible in t
 - The array can't be moved and reassigned during the loop either, because reassigning it is an assignment. While `x` is a reference, it can't be moved at all.
 
 The rule applies when the iterable is a place: a variable, a field, an index or a reference parameter. A temporary array, such as `for x in [1, 2, 3]`, has nothing else that could change it. That includes a block's value: `for x in { v }` walks a copy of `v`.
+
+**Decision S49: content and enums as indices.** An index may be a value of `Item`, `Liquid`, `Block`, `UnitType` or `Team`, which stands for its id (MINDUSTRY.md §2.3), or of an enum of the program whose variants hold no values, which stands for its number (S25). That goes for arrays and for `Vec`. And where an array length is written, the name of such a type is how many values it has, so that an array has an element for each:
+
+```mist
+enum Mode { Idle, Mine, Build }
+
+let mut stock: Array<number, Item> = [0; Item];
+stock[@copper] = 5;
+let names: Array<str, Mode> = ["idle", "mine", "build"];
+let mode = if stock[@copper] > 3 { Mode::Mine } else { Mode::Idle };
+print(names[mode], stock.len);
+```
+
+- **It is only another way to write a number.** `Array<number, Item>` is `Array<number, 20>`, and takes numbers and any other content as indices too.
+- **How many.** For content, the length of its table (STORAGE.md §5.3); for `Team`, 256. For an enum, its highest number and one more, so a variant with a number of its own may leave elements that none stands for. An enum with a number below 0 is an error there. A program's own constant or type parameter of the same name counts first.
+- **A constant index** is known when the program is compiled, and must be in range (§3.6). Content without an id, such as `@air`, is an error.
+- **At run time** a `null` content stops the program, as an index out of range does, but in `unsafe`. A block that `lookup` doesn't know has the id 0 there (MINDUSTRY.md §5.3).
 
 ---
 
@@ -771,3 +788,4 @@ print(add3(4), " ", ids(), ids());
 | S46 | `for` over other types | Calls `next(&mut self) -> Option<T>` before each run, until `Option::None`; the loop takes the value |
 | S47 | Functions in variables | `let f = \|x: number\| x * 2;` or a function's name; always the same function; it uses the variables around it as they are at the call |
 | S48 | Functions as results | `func adder(n: number) -> func(number) -> number { \|x\| x + n }`; always the same function; each call makes one with variables of its own |
+| S49 | Content and enums as indices | `stock[@copper]`, `names[Mode::Idle]`; a type as a length is how many values it has: `Array<number, Item>` |

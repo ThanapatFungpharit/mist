@@ -7,6 +7,7 @@ mod chains;
 mod checker;
 mod closures;
 mod codegen;
+mod collections;
 mod conveniences;
 mod docs;
 mod enums;

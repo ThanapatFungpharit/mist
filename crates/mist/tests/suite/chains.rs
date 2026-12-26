@@ -127,7 +127,7 @@ fn the_first_link_that_fails_is_reported() {
         let mut expected = vec![found("cannot index a number", 19, 32)];
         expected.extend((0..n).map(|k| {
             found(
-                "an index must be a number, found a bool",
+                "an index must be a number, content or a variant, found a bool",
                 21 + 6 * k,
                 25 + 6 * k,
             )
