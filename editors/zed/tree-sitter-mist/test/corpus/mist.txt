@@ -2,7 +2,8 @@
 Declarations
 ================================================================================
 
-#[parallel(logic = 3)]
+processors { main: hyper, processor1: logic, }
+processors { logic: 3 }
 link post = vault1;
 expose job: number;
 remote w = processor2 { job: number, done: bool, }
@@ -12,9 +13,15 @@ export inline func f(s: &mut State, a: Array<Array<number, 2>, 3>) -> () { }
 --------------------------------------------------------------------------------
 
 (source_file
-  (attribute
-    (identifier)
-    (attribute_argument
+  (processors_declaration
+    (processor
+      (identifier)
+      (identifier))
+    (processor
+      (identifier)
+      (identifier)))
+  (processors_declaration
+    (processor
       (identifier)
       (number)))
   (link_declaration

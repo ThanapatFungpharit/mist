@@ -325,58 +325,6 @@
     }
   },
   {
-    "type": "attribute",
-    "named": true,
-    "fields": {
-      "name": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "identifier",
-            "named": true
-          }
-        ]
-      }
-    },
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "attribute_argument",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "attribute_argument",
-    "named": true,
-    "fields": {
-      "name": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "identifier",
-            "named": true
-          }
-        ]
-      },
-      "value": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "number",
-            "named": true
-          }
-        ]
-      }
-    }
-  },
-  {
     "type": "binary_expression",
     "named": true,
     "fields": {
@@ -1501,6 +1449,51 @@
     }
   },
   {
+    "type": "processor",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "value": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          },
+          {
+            "type": "number",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "processors_declaration",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "processor",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "range_expression",
     "named": true,
     "fields": {
@@ -1789,10 +1782,6 @@
           "named": true
         },
         {
-          "type": "attribute",
-          "named": true
-        },
-        {
           "type": "break_statement",
           "named": true
         },
@@ -1838,6 +1827,10 @@
         },
         {
           "type": "link_declaration",
+          "named": true
+        },
+        {
+          "type": "processors_declaration",
           "named": true
         },
         {
@@ -2226,10 +2219,6 @@
     "named": false
   },
   {
-    "type": "#[",
-    "named": false
-  },
-  {
     "type": "%",
     "named": false
   },
@@ -2513,6 +2502,10 @@
   },
   {
     "type": "or",
+    "named": false
+  },
+  {
+    "type": "processors",
     "named": false
   },
   {
