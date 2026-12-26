@@ -90,6 +90,7 @@ impl<'a> Node<'a> {
                         out.extend(data.fields.iter().map(|f| Node::Type(&f.ty)));
                     }
                 }
+                ItemKind::Trait(t) => out.extend(t.members.iter().map(Node::Item)),
                 ItemKind::Alias(a) => {
                     out.extend(a.generics.iter().map(Node::Generic));
                     out.push(Node::Type(&a.ty));

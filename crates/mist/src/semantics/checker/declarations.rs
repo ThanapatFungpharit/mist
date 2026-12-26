@@ -272,6 +272,7 @@ impl<'a> Checker<'a> {
                 ItemKind::Struct(s) => s.name.clone(),
                 ItemKind::Enum(e) => e.name.clone(),
                 ItemKind::Alias(a) => a.name.clone(),
+                ItemKind::Trait(t) => t.name.clone(),
                 ItemKind::Const(c) if c.owner.is_none() => file.full(&c.name),
                 _ => continue,
             };
@@ -323,6 +324,16 @@ impl<'a> Checker<'a> {
         self.collect_links();
         // Constants need the enums, and the fields of structs the constants.
         let structs = self.collect_types();
+        self.collect_traits();
+        for item in self.program.items() {
+            self.enter_file(item);
+            self.check_bounds(match &item.kind {
+                ItemKind::Function(f) => f.generics.own(),
+                ItemKind::Struct(s) => &s.generics,
+                ItemKind::Enum(e) => e.data.as_ref().map_or(&[], |d| &d.generics),
+                _ => &[],
+            });
+        }
         self.collect_constants();
         for item in self.program.items() {
             // A generic one is checked where it is used.
@@ -344,7 +355,7 @@ impl<'a> Checker<'a> {
             if let ItemKind::Function(f) = &item.kind {
                 if f.generics.params.is_empty() {
                     self.signature(item, f);
-                } else if self.is_free(item, &f.name) {
+                } else if !f.is_required && self.is_free(item, &f.name) {
                     self.generic_function(item, f);
                 }
             }
@@ -435,6 +446,7 @@ impl<'a> Checker<'a> {
                 ItemKind::Struct(s) => &s.name,
                 ItemKind::Enum(e) => &e.name,
                 ItemKind::Alias(a) => &a.name,
+                ItemKind::Trait(t) => &t.name,
                 _ => continue,
             };
             let own: &str = name.rsplit("::").next().expect("a name");
@@ -456,6 +468,7 @@ impl<'a> Checker<'a> {
                 continue;
             } else {
                 let s = match &item.kind {
+                    ItemKind::Trait(_) => None,
                     ItemKind::Alias(a) => {
                         self.check_generics(&a.generics);
                         None
@@ -916,7 +929,14 @@ impl<'a> Checker<'a> {
                 if self.result.enums.contains_key(name) && !is_hidden {
                     return Type::Enum(name.clone());
                 }
-                format!("unknown type '{name}'{}", renamed(name, None))
+                if self.is_trait(name) {
+                    format!(
+                        "'{name}' is a trait, not a type: write 'func f<T: {name}>(x: T)' for any \
+                         type that has it"
+                    )
+                } else {
+                    format!("unknown type '{name}'{}", renamed(name, None))
+                }
             }
         };
         let name = match &t.kind {

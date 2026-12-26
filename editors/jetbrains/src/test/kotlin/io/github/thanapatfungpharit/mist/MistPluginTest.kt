@@ -58,6 +58,7 @@ class MistPluginTest : BasePlatformTestCase() {
         assertEquals(listOf(T.IDENTIFIER, TokenType.BAD_CHARACTER), kinds("letter $"))
         assertEquals(listOf(T.KEYWORD, T.LBRACE, T.IDENTIFIER, T.OPERATOR), kinds("loop { loop +"))
         assertEquals(listOf(T.KEYWORD, T.IDENTIFIER, T.OPERATOR, T.IDENTIFIER), kinds("type A = type"))
+        assertEquals(listOf(T.KEYWORD, T.IDENTIFIER, T.LBRACE, T.IDENTIFIER, T.OPERATOR), kinds("trait A { trait +"))
     }
 
     fun testNothingInTheExamplesIsUnknown() {

@@ -81,6 +81,12 @@ fn sources(main: &str) -> Sources {
                 "import shapes; import other; const SIZE = 2; type Own = number; export type Dot = shapes::Point; \
                  export type Row<T> = Array<T, SIZE>; export func sum(r: &Row<other::Whole>) -> Own { r[0] + r[1] }"
             }
+            "traits" => {
+                "export trait Shape { func area(&self) -> number; func twice(&self) -> number { doubled(self.area()) } } \
+                 trait Own { } func doubled(x: number) -> number { x * 2 } export struct Dot { r: number } \
+                 impl Shape for Dot { func area(&self) -> number { self.r } } \
+                 export func most<T: Shape>(a: &T, b: &T) -> number { max(a.twice(), b.twice()) }"
+            }
             "other" => "import main; export type Whole = main::N;",
             "broken" => "func f( {",
             "program" => "link a = message1; print(1); processors { logic: 2 }",
@@ -349,6 +355,28 @@ fn aliases_of_modules() {
     let endless = "import names; export type N = M; type M = N; print(1);";
     let found = problems(endless);
     assert_eq!(found, ["main.mist:1:15: type 'N' stands for itself"]);
+}
+
+/// A trait of one file for types of another (SEMANTICS.md S43).
+#[test]
+fn traits_of_modules() {
+    let main = "import traits; struct P { x: number } impl traits::Shape for P { func area(&self) -> number { self.x } } \
+                trait Named { func name(&self) -> number; } impl Named for traits::Dot { func name(&self) -> number { 7 } } \
+                let d = traits::Dot { r: 4 }; print(traits::most(&P { x: 1 }, &P { x: 3 }), d.twice(), d.name());";
+    assert_eq!(printed(main), "687");
+    let cases = [
+        (
+            "import traits; struct P { x: number } print(traits::most(&P { x: 1 }, &P { x: 3 }));",
+            "main.mist:1:45: 'traits::most' needs a type with the trait 'traits::Shape' for 'T', and a P has no 'impl traits::Shape'",
+        ),
+        (
+            "import traits; struct P { x: number } impl traits::Own for P { }",
+            "main.mist:1:44: 'Own' is private to module 'traits': write 'export' before its declaration there",
+        ),
+    ];
+    assert_each(&cases, |(source, expected)| {
+        problems(source) == [expected.to_string()]
+    });
 }
 
 /// Every path starts from the folder of the program, wherever the file that has it

@@ -620,7 +620,7 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ),
     (
         "export link a = message1;",
-        "expected 'func', 'struct', 'enum', 'const' or 'type' after 'export', found 'link'",
+        "expected 'func', 'struct', 'enum', 'const', 'type' or 'trait' after 'export', found 'link'",
     ),
     (
         "export impl S { }",

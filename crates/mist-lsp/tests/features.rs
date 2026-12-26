@@ -1034,6 +1034,26 @@ fn a_range_and_a_part_of_an_array() {
 }
 
 #[test]
+fn traits_and_their_uses() {
+    let source = "// Has a size.\ntrait Shape { func area(&self) -> number; func twice(&self) -> number { self.area() * 2 } }\n\
+                  struct S { x: number }\nimpl Shape for S { func area(&self) -> number { self.x } }\n\
+                  func f<T: Shape>(t: &T) -> number { t.twice() }\nlet s = S { x: 1 };\nprint(f(&s), s.twice());\n";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    let (code, doc) = hover(&document, source, "Shape for");
+    assert_eq!(
+        (&*code, &*doc),
+        ("trait Shape { func area, func twice }", "Has a size.")
+    );
+    assert_eq!(document.references(at(source, "Shape>"), true).len(), 3);
+    assert!(document.rename(at(source, "Shape {"), "Form").is_ok());
+    let outline = document.outline();
+    assert_eq!(outline[0].children.len(), 2);
+    let methods = labels(&source.replace("s.twice()", "s.|"));
+    assert!(methods.contains(&"twice".to_owned()), "{methods:?}");
+}
+
+#[test]
 fn another_name_for_a_type() {
     let source = "struct V { x: number }\n// A pair.\ntype Two<T> = (T, V);\ntype W = V;\n\
                   func f(a: Two<V>) -> W { W { x: a.1.x } }\nprint(f((V { x: 1 }, V { x: 2 })).x);\n";

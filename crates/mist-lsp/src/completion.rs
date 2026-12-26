@@ -9,12 +9,13 @@ use mist::semantics::catalog::{
 use mist::semantics::types::BUILTIN_TYPES;
 use mist::semantics::{BindingKind, Type};
 use mist::syntax::ast::{
-    Expr, ExprKind, ItemKind, NodeId, Param, Pattern, PatternKind, Stmt, StmtKind, StructField,
-    TypeKind, member_path,
+    Alias, Expr, ExprKind, Function, ItemKind, NodeId, Param, Pattern, PatternKind, Stmt, StmtKind,
+    StructField, Trait, TypeKind, member_path,
 };
 use mist::syntax::parser::{OPTION, RANGE, RESULT, VEC};
 use mist::syntax::printer;
 use mist::syntax::tokenize;
+use mist::syntax::tokens::Str;
 use mist::syntax::tokens::{KEYWORDS, Token, TokenKind};
 use mist::syntax::walk::{Node, walk};
 use rustc_hash::FxHashMap;
@@ -286,8 +287,23 @@ impl Document {
         };
         let owner = &owner.into();
         let owner = analysis.declared_struct(owner);
+        // The traits that it has, and the functions that these ask for or write out.
+        let traits: Vec<&Str> = (program.items())
+            .filter_map(|item| match &item.kind {
+                ItemKind::Impl(block) if block.name == *owner => Some(&block.of.as_ref()?.0),
+                _ => None,
+            })
+            .collect();
+        let is_own = |f: &Function| f.owner.as_ref() == Some(owner);
+        let has_own = |name: &str| {
+            names::functions(program, analysis).any(|(_, f)| is_own(f) && f.own_name() == name)
+        };
+        let is_from_trait = |f: &Function| {
+            let is_theirs = f.owner.as_ref().is_some_and(|of| traits.contains(&of));
+            is_theirs && f.is_of_trait() && !has_own(f.own_name())
+        };
         names::functions(program, analysis)
-            .filter(|(_, f)| f.owner.as_ref() == Some(owner) && names::is_method(f) == methods)
+            .filter(|(_, f)| (is_own(f) || is_from_trait(f)) && names::is_method(f) == methods)
             .filter_map(|(item, f)| {
                 let label = names::declaration(analysis, f)?.label;
                 let doc = self.comment(item.span);
@@ -331,6 +347,7 @@ impl Document {
                 }
                 ItemKind::Struct(s) => (&s.name, CompletionKind::Struct, String::new()),
                 ItemKind::Alias(a) => (&a.name, CompletionKind::Type, String::new()),
+                ItemKind::Trait(t) => (&t.name, CompletionKind::Type, String::new()),
                 ItemKind::Enum(e) => (&e.name, CompletionKind::Enum, String::new()),
                 ItemKind::Const(c) if c.owner.is_none() => {
                     (&c.name, CompletionKind::Variable, String::new())
@@ -405,9 +422,9 @@ impl Document {
                     found.add(&s.name, CompletionKind::Struct, "", doc);
                     continue;
                 }
-                ItemKind::Alias(a) => {
+                ItemKind::Alias(Alias { name, .. }) | ItemKind::Trait(Trait { name, .. }) => {
                     let doc = Some(self.comment(item.span));
-                    found.add(&a.name, CompletionKind::Type, "", doc);
+                    found.add(name, CompletionKind::Type, "", doc);
                     continue;
                 }
                 ItemKind::Const(c) if c.owner.is_none() => &c.name,

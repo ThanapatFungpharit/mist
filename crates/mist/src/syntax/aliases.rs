@@ -109,7 +109,11 @@ impl Aliases {
 }
 
 /// `ty` at `at`, with what is `given` for its type parameters.
-fn replaced<'g>(ty: &TypeExpr, given: &impl Fn(&str) -> Option<&'g TypeArg>, at: Span) -> TypeExpr {
+pub fn replaced<'g>(
+    ty: &TypeExpr,
+    given: &impl Fn(&str) -> Option<&'g TypeArg>,
+    at: Span,
+) -> TypeExpr {
     let inner = |t: &TypeExpr| replaced(t, given, at);
     let kind = match &ty.kind {
         TypeKind::Named { name, args } => {
@@ -146,6 +150,15 @@ fn with_inner<'t>(
             mutable: *mutable,
         },
         TypeKind::Tuple(parts) => TypeKind::Tuple(parts.iter().map(replace).collect()),
+        TypeKind::Function {
+            name,
+            params,
+            result,
+        } => TypeKind::Function {
+            name: name.clone(),
+            params: params.iter().map(&mut replace).collect(),
+            result: result.as_ref().map(|t| Box::new(replace(t))),
+        },
         kind => kind.clone(),
     }
 }

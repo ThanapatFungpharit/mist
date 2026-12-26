@@ -256,7 +256,9 @@ impl<'a> Checker<'a> {
         if let Some(&generic) = self.generic.functions.get(&path) {
             return self.generic_call(expr, callee, generic, Arguments::new(), None, args);
         }
-        let message = if let Some(info) = self.result.enums.get(owner) {
+        let message = if self.is_trait(owner) {
+            format!("'{owner}' is a trait: call '{name}' on a value, or as a function of its type")
+        } else if let Some(info) = self.result.enums.get(owner) {
             if info.variants.contains_key(name) {
                 format!("'{path}' is a variant, not a function")
             } else {

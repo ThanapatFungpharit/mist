@@ -42,6 +42,7 @@ const KINDS: &[(&str, &str)] = &[
     ("loop_expression", "loop"),
     ("ubind_expression", "ubind"),
     ("function_declaration", "func"),
+    ("function_signature", "func"),
     ("generic_type", "generic"),
     ("reference_type", "reference"),
     ("tuple_type", "tuple type"),

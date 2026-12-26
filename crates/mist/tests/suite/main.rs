@@ -28,6 +28,7 @@ mod storage;
 #[path = "../../src/testing.rs"]
 mod testing;
 mod text;
+mod traits;
 mod world;
 
 use std::fmt::Debug;

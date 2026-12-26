@@ -290,10 +290,11 @@ impl<'a> Checker<'a> {
         if self.result.structs.contains_key(&own) {
             return Type::Struct(own);
         }
-        if self.is_too_large(name, &own, span) {
+        let (item, s) = self.generic.structs[name];
+        if !self.meets_bounds(name, &s.generics, &args, span) || self.is_too_large(name, &own, span)
+        {
             return Type::Error;
         }
-        let (item, s) = self.generic.structs[name];
         let names = s.generics.iter().map(|g| g.name.clone());
         let env = self.new_env(
             names.zip(args.iter().cloned()).collect(),
@@ -757,8 +758,10 @@ impl<'a> Checker<'a> {
             .structs
             .get(owner)
             .and_then(|s| s.origin.as_ref());
-        let (owner, args) = origin.map_or((owner, &[][..]), |o| (&o.name, &o.args[..]));
-        let (item, f) = *self.generic.functions.get(&member_path(owner, name))?;
+        let (base, args) = origin.map_or((owner, &[][..]), |o| (&o.name, &o.args[..]));
+        let Some(&(item, f)) = self.generic.functions.get(&member_path(base, name)) else {
+            return self.trait_function(owner, name);
+        };
         let names = f.generics.params.iter().map(|g| g.name.clone());
         let found = names.zip(args.iter().cloned()).collect();
         Some(((item, f), found))
@@ -849,7 +852,10 @@ impl<'a> Checker<'a> {
     ) -> Option<FunctionSig> {
         let (outer, own) = args.split_at(f.generics.outer);
         let own_name = instance_name(f.own_name(), own);
-        let owner = f.owner.as_ref().map(|owner| instance_name(owner, outer));
+        let owner = f.owner.as_ref().map(|owner| match outer {
+            [TypeArgument::Type(t)] if f.is_of_trait() => t.to_string().into(),
+            _ => instance_name(owner, outer),
+        });
         let name = match &owner {
             Some(owner) => member_path(owner, &own_name),
             None => own_name,
@@ -857,10 +863,13 @@ impl<'a> Checker<'a> {
         if let Some(sig) = self.result.functions.get(&name) {
             return Some(sig.clone());
         }
-        if self.is_too_large(&f.name, &name, span) {
+        if !self.meets_bounds(&f.name, generics, &args, span)
+            || self.is_too_large(&f.name, &name, span)
+        {
             return None;
         }
-        if let Some(of) = f.owner.as_ref().filter(|_| !outer.is_empty()) {
+        let is_generic = !outer.is_empty() && !f.is_of_trait();
+        if let Some(of) = f.owner.as_ref().filter(|_| is_generic) {
             // Its parameters may be the first to name the type.
             let t = self.struct_instance(of, outer.to_vec(), span);
             if t.is_lenient() || self.is_broken(&t) {

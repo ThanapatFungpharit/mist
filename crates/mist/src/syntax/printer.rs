@@ -55,7 +55,12 @@ fn type_args(args: &[TypeArg]) -> String {
 
 /// `<T, const N>`, or nothing.
 pub fn generics(list: &[Generic]) -> String {
-    let text = |g: &Generic| format!("{}{}", if g.is_const { "const " } else { "" }, g.name);
+    let text = |g: &Generic| {
+        let bounds: Vec<&str> = g.bounds.iter().map(|(name, _)| &**name).collect();
+        let word = if g.is_const { "const " } else { "" };
+        let colon = if bounds.is_empty() { "" } else { ": " };
+        format!("{word}{}{colon}{}", g.name, bounds.join(" + "))
+    };
     let list: Vec<String> = list.iter().map(text).collect();
     if list.is_empty() {
         String::new()
@@ -427,13 +432,16 @@ fn declaration(kind: &ItemKind) -> String {
                 expr(&c.value)
             )
         }
+        ItemKind::Trait(t) => format!("(trait {}{})", t.name, joined(&t.members, item)),
         ItemKind::Alias(a) => {
             let list = generics(&a.generics);
             format!("(type {}{list} {})", a.name, type_text(&a.ty))
         }
         ItemKind::Impl(i) => {
             let list = generics(&i.generics);
-            format!("(impl {}{list}{})", i.name, joined(&i.members, item))
+            let of = i.of.as_ref().map(|(name, _)| format!("{name} for "));
+            let of = of.unwrap_or_default();
+            format!("(impl {of}{}{list}{})", i.name, joined(&i.members, item))
         }
         ItemKind::Import(i) => {
             let is_other = i.path.rsplit('/').next() != Some(&*i.name);

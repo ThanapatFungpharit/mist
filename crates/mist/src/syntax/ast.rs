@@ -592,6 +592,15 @@ pub enum ItemKind {
     Processors(Processors),
     Import(Import),
     Alias(Alias),
+    Trait(Trait),
+}
+
+/// `trait Shape { func area(&self) -> number; }` (GRAMMAR.md D44).
+#[derive(Debug)]
+pub struct Trait {
+    pub name: Str,
+    /// Each a [`Function`], generic over [`SELF_TYPE`].
+    pub members: Vec<Item>,
 }
 
 /// `type Grid<T> = Array<Array<T, 8>, 8>;` (GRAMMAR.md D42).
@@ -626,11 +635,18 @@ pub struct Function {
     pub params: Vec<Param>,
     /// `None` when no `-> T` is written: the function returns `()`.
     pub return_type: Option<TypeExpr>,
+    /// Empty for one that a trait only asks for.
     pub body: Block,
     pub inline: bool,
+    pub is_required: bool,
 }
 
 impl Function {
+    /// Whether a trait has it.
+    pub fn is_of_trait(&self) -> bool {
+        self.generics.outer == 1 && *self.generics.params[0].name == *SELF_TYPE
+    }
+
     /// The name as it is declared, without its type's.
     pub fn own_name(&self) -> &str {
         match &self.owner {
@@ -649,6 +665,8 @@ pub struct Generic {
     /// Whether it stands for a number. In an `impl` block's list, which only
     /// names them, the type's declaration says so.
     pub is_const: bool,
+    /// The traits that the type must have, and where they are named (D44).
+    pub bounds: Vec<(Str, Span)>,
 }
 
 /// What a function leaves open: nothing, for most.
@@ -684,11 +702,15 @@ pub fn member_path(owner: &str, name: &str) -> Str {
 
 /// What a method calls the value it is called on (GRAMMAR.md D24).
 pub const SELF: &str = "self";
+/// The type that an `impl` block or a trait is about (GRAMMAR.md D44).
+pub const SELF_TYPE: &str = "Self";
 
 /// `impl Position { func length(&self) … }`: the functions of a struct or an
 /// enum (GRAMMAR.md D24).
 #[derive(Debug)]
 pub struct Impl {
+    /// The trait that the block is for, and where it is named (D44).
+    pub of: Option<(Str, Span)>,
     pub name: Str,
     pub name_span: Span,
     /// Its names for what its type leaves open.
@@ -927,6 +949,8 @@ pub struct Names {
     pub nested: Vec<Nested>,
     /// What the aliases of the whole program stand for (D42).
     pub aliases: Arc<Aliases>,
+    /// Whether the tree keeps `Self` as it is written.
+    pub is_written: bool,
 }
 
 /// A function declared in a block of another, seen in all of the block.
@@ -1052,6 +1076,7 @@ fn with_members<'a>(items: impl Iterator<Item = &'a Item>) -> impl Iterator<Item
     items.flat_map(|item| {
         let inner = match &item.kind {
             ItemKind::Impl(block) => &block.members[..],
+            ItemKind::Trait(t) => &t.members,
             _ => &[],
         };
         std::iter::once(item).chain(inner)
