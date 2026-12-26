@@ -1,7 +1,7 @@
 //! The outline of a source.
 
 use mist::source::Span;
-use mist::syntax::ast::{Item, ItemKind, StmtKind, StructField, TopLevel};
+use mist::syntax::ast::{Item, ItemKind, Program, StmtKind, StructField, TopLevel};
 
 use crate::document::{Document, own};
 
@@ -37,7 +37,23 @@ impl Document {
     pub fn outline(&self) -> Vec<Outline> {
         let document = self.legible();
         let body = document.program().map_or(&[][..], |p| &p.body);
-        (body.iter().filter_map(|n| document.outlined(n))).collect()
+        // One in a function is under that (GRAMMAR.md D41).
+        let is_inner = |n: &&TopLevel| match n {
+            TopLevel::Item(item) => document.around(item).is_some(),
+            TopLevel::Stmt(_) => false,
+        };
+        let outer = body.iter().filter(|n| !is_inner(n));
+        outer.filter_map(|n| document.outlined(n)).collect()
+    }
+
+    /// The full name of the function that `item` is declared in.
+    fn around<'d>(&self, item: &'d Item) -> Option<&'d str> {
+        let ItemKind::Function(f) = &item.kind else {
+            return None;
+        };
+        let mut nested = self.program()?.files[0].nested.iter();
+        nested.find(|n| n.full == f.name)?;
+        f.name.rsplit_once("::").map(|(outer, _)| outer)
     }
 
     fn outlined(&self, node: &TopLevel) -> Option<Outline> {
@@ -65,7 +81,12 @@ impl Document {
                 .collect()
         };
         let (name, kind, children) = match &item.kind {
-            ItemKind::Function(f) => (f.own_name(), OutlineKind::Function, Vec::new()),
+            ItemKind::Function(f) => {
+                let items = self.program().into_iter().flat_map(Program::own_items);
+                let inner = items.filter(|item| self.around(item) == Some(&*f.name));
+                let inner = inner.map(|item| self.outlined_item(item)).collect();
+                (f.own_name(), OutlineKind::Function, inner)
+            }
             ItemKind::Impl(i) => {
                 let members = i.members.iter().map(|m| self.outlined_item(m));
                 (&*i.name, OutlineKind::Impl, members.collect())

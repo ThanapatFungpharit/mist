@@ -2056,6 +2056,10 @@
                 "name": "_statement"
               },
               {
+                "type": "SYMBOL",
+                "name": "function_declaration"
+              },
+              {
                 "type": "STRING",
                 "value": ";"
               }

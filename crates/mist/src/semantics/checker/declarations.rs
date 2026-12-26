@@ -666,7 +666,11 @@ impl<'a> Checker<'a> {
         let first = f.params.iter().position(|p| p.default.is_some());
         let defaults = f.params.len() - first.unwrap_or(f.params.len());
         let name = &f.name;
-        if self.is_free(item, name) {
+        // One in a function has a name of its own even if it may not be called that.
+        let is_free = self.is_free(item, name);
+        let is_inner =
+            (self.program.files[item.span.file as usize].nested.iter()).any(|n| n.full == *name);
+        if is_free || is_inner && !self.result.functions.contains_key(name) {
             self.result.functions.insert(
                 name.clone(),
                 FunctionSig {

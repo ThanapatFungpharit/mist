@@ -803,3 +803,32 @@ aim(1, fire: true, x: loop { break 2; });
             (block
               (break_statement
                 (number)))))))))
+
+================================================================================
+Functions in functions
+================================================================================
+
+func f() { inline func g<T>(x: T) { } g(1); }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (function_declaration
+        (identifier)
+        (type_parameters
+          (type_parameter
+            (identifier)))
+        (parameters
+          (parameter
+            (identifier)
+            (type_identifier)))
+        (block))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (number)))))))

@@ -60,6 +60,8 @@ impl<'a> Checker<'a> {
         let own = name
             .strip_prefix(&**module)
             .and_then(|n| n.strip_prefix("::"));
+        let mut inner = self.program.files[self.file].nested.iter();
+        let own = inner.find(|n| n.full == *name).map(|n| &*n.name).or(own);
         if let Some(id) = self.lookup(own.unwrap_or(name))
             && let Type::Closure(given) = &self.result.binding(id).ty
         {

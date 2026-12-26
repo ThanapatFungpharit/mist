@@ -18,7 +18,7 @@ Errors that people meet often, and programs that compile but don't work. For any
 | `a struct literal before a block needs parentheses around it` | `if P { x: 1 }.is_ok() {`: write `if (P { x: 1 }).is_ok() {` |
 | `Mist has no '&&': use 'and'` | Also `or` for `\|\|`, and `+= 1` for `++` |
 | `comparison operators cannot be chained` | `0 < x < 9`: write `0 < x and x < 9` |
-| `'func' starts a declaration, which goes outside of functions and blocks` | Functions, types, constants and links go at the top level |
+| `'struct' starts a declaration, which goes outside of functions and blocks` | Types, constants and links go at the top level. A function may also go in another |
 
 ### Names and types
 
