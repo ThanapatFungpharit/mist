@@ -102,7 +102,10 @@ module.exports = grammar({
       optional(field('type_parameters', $.type_parameters)),
       field('body', $.method_list),
     ),
-    method_list: $ => seq('{', repeat($.function_declaration), '}'),
+    // Constants go between the functions (D36).
+    method_list: $ => seq(
+      '{', repeat(choice($.function_declaration, $.const_declaration)), '}',
+    ),
 
     link_declaration: $ => seq(
       'link', field('name', $.identifier),
@@ -237,6 +240,7 @@ module.exports = grammar({
       $.constant,
       $.number,
       $.string,
+      $.format_string,
       $.boolean,
       $.null,
       $.unit,
@@ -448,6 +452,20 @@ module.exports = grammar({
     ),
     string_content: _ => token.immediate(prec(1, /[^"\\\r\n]+/)),
     escape_sequence: _ => token.immediate(/\\[n"\\]/),
+    // `f"{n} items"` (D35).
+    format_string: $ => seq(
+      'f"',
+      repeat(choice(
+        $.escape_sequence,
+        alias($.brace_escape, $.escape_sequence),
+        alias($.format_content, $.string_content),
+        $.interpolation,
+      )),
+      token.immediate('"'),
+    ),
+    format_content: _ => token.immediate(prec(1, /[^"\\{}\r\n]+/)),
+    brace_escape: _ => token.immediate(/\{\{|\}\}/),
+    interpolation: $ => seq(token.immediate('{'), field('value', $._expression), '}'),
     boolean: _ => choice('true', 'false'),
     null: _ => 'null',
     unit: _ => seq('(', ')'),

@@ -59,11 +59,20 @@ hex_number = "0x" hex_digit { hex_digit | "_" } ;
 bin_number = "0b" ( "0" | "1" ) { "0" | "1" | "_" } ;
 
 STRING = '"' { string_char | escape } '"' ;
+FORMAT = 'f"' { format_char | escape | "{{" | "}}" | "{" expr "}" } '"' ;   (* D35; format_char: a string_char but '{' and '}' *)
 escape = '\n' | '\"' | '\\' ;
 (* string_char: any character except '"', '\', newline or carriage return *)
 ```
 
 - **Decision D2: number literals.** Decimal with an optional fraction and exponent, hex `0x`, binary `0b`, and `_` as a digit separator. A literal must start with a digit (`.5` is not a literal), and there is no literal sign: `-1` is unary minus applied to `1`. All number literals have type `number`.
+- **Decision D35: f-strings.** `f"{n} items"` has parts between braces, each an expression, and stands for the texts and the values in order: `print(f"{n} of {MAX}")` is `print(n, " of ", MAX)` (SEMANTICS.md S36). The `f` stands right before the quote, so a variable `f` is still a name. `{{` and `}}` are the two braces themselves, and the escapes are those of other strings. A part is any expression, with strings and f-strings in it too, but it ends on the line it starts on. A `}` that closes nothing and an empty part, `{}`, are errors. There are no formats, such as `{n:2}`: MLOG prints a number in one way only.
+
+```mist
+let stock = 40;
+print(f"stock: {stock}, half: {stock / 2}");
+print(f"{{a brace}}");
+```
+
 - **Decision D3: string literals.** Mist uses MLOG's escapes: `\n` for a newline, `\"` for a quote and `\\` for a backslash. The quote and backslash escapes are confirmed in game (`set result "f\"\\."`). Escapes are emitted to MLOG unchanged. A backslash followed by any other character is a syntax error, and a string cannot span lines.
 - `true` and `false` are keyword literals of type `bool`.
 
@@ -232,7 +241,7 @@ variant = IDENT [ "=" [ "-" ] NUMBER | "(" type { "," type } [ "," ] ")" ] ;
 **Decision D24: `impl` blocks.** The functions of a struct or an enum are declared in an `impl` block with its name (SEMANTICS.md S26):
 
 ```ebnf
-impl_block = "impl" IDENT [ "<" IDENT { "," IDENT } [ "," ] ">" ] "{" { method } "}" ;
+impl_block = "impl" IDENT [ "<" IDENT { "," IDENT } [ "," ] ">" ] "{" { method | const_decl } "}" ;   (* D36 *)
 method     = [ "inline" ] "func" IDENT [ generics ]
              "(" [ receiver [ "," ] | [ receiver "," ] param { "," param } [ "," ] ] ")"
              [ "->" type ] block ;
@@ -301,6 +310,23 @@ let mut s: Stack<number, 2> = Stack { items: [0, 0], len: 0 };
 s.push(5);
 print(largest(&s.items, 1), largest::<number, 2>(&s.items, 1));
 ```
+
+**Decision D36: constants of a type.** An `impl` block may declare constants (D19) between its functions, called by the type's name:
+
+```mist
+struct Tank { level: number }
+
+impl Tank {
+    const MAX = 100;
+
+    func share(&self) -> number { self.level / Tank::MAX }
+}
+
+let t = Tank { level: 25 };
+print(t.share(), " of ", Tank::MAX);
+```
+
+Everything that S21 says holds for them, also in a pattern (`Tank::MAX => …`) and as a length in brackets (`[0; Tank::MAX]`). Within the block, the type's name is written too. They go with their type to files that import it. The `impl` of a generic type can't have one, since a constant has one value for all, and a constant can't have the name of a variant or a function of its type.
 
 An `impl` block names what its type leaves open, in the same order and without `const`. The names are the block's own. An enum can't be generic, as its variants hold no values. A path with type arguments is only ever called.
 
@@ -454,7 +480,7 @@ array_lit = "[" expr { "," expr } [ "," ] "]"
 **Decision D15: array literals.** As in Rust:
 
 - `[a, b, c]` lists the elements. It needs at least one element, and a trailing comma is allowed.
-- `[e; N]` repeats `e` `N` times. `N` is an expression known when the program is compiled (SEMANTICS.md S21), a whole number of at least 1: `[0; 4]`, `[0; WIDTH * HEIGHT]`.
+- `[e; N]` repeats `e` `N` times, an array or a struct too: `[[0; 3]; 3]`. `N` is an expression known when the program is compiled (SEMANTICS.md S21), a whole number of at least 1: `[0; 4]`, `[0; WIDTH * HEIGHT]`.
 
 Examples: `[1, 2, 3]`, `[@copper, @lead]`, `[0; 4]`.
 
@@ -722,6 +748,8 @@ for i in 0..4 {
 | D32 | Values of variants       | `enum Shape { Circle(number), Empty }`, made as `Shape::Circle(2)`; such an enum may be generic, and has no numbers |
 | D33 | Patterns                 | `n`, `(p, q)`, `Shape::Circle(p)`, `Point { x, .. }`, nested; a name is a constant if there is one, and otherwise new |
 | D34 | `let` with a test        | `if let p = x { … } else { … }`, `while let p = x { … }`, `let p = x else { … };` |
+| D35 | f-strings                | `f"{n} items"`: expressions between braces, `{{` and `}}` for the braces; no formats |
+| D36 | Constants of a type      | `impl Tank { const MAX = 100; }`, called `Tank::MAX`; not for a generic type |
 
 Also settled:
 

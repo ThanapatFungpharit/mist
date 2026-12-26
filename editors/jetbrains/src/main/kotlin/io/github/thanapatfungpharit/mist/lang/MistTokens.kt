@@ -10,6 +10,8 @@ object MistTokens {
     @JvmField val LINE_COMMENT = MistElementType("LINE_COMMENT")
     @JvmField val BLOCK_COMMENT = MistElementType("BLOCK_COMMENT")
     @JvmField val STRING = MistElementType("STRING")
+    /** An f-string, `f"{n} items"`, with its parts: the server colors what is in them. */
+    @JvmField val FORMAT = MistElementType("FORMAT")
     @JvmField val NUMBER = MistElementType("NUMBER")
     @JvmField val CONSTANT = MistElementType("CONSTANT")
     @JvmField val KEYWORD = MistElementType("KEYWORD")
@@ -30,7 +32,7 @@ object MistTokens {
     @JvmField val RBRACE = MistElementType("RBRACE")
 
     val COMMENTS = TokenSet.create(LINE_COMMENT, BLOCK_COMMENT)
-    val STRINGS = TokenSet.create(STRING)
+    val STRINGS = TokenSet.create(STRING, FORMAT)
 
     /** Each opening bracket with the one that closes it. */
     val PAIRS: Map<IElementType, IElementType> = mapOf(LPAREN to RPAREN, LBRACKET to RBRACKET, LBRACE to RBRACE)

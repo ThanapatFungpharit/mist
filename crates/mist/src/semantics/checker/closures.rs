@@ -380,6 +380,12 @@ impl<'a> Checker<'a> {
         for c in self.result.closures.values() {
             all.insert(c.name.clone(), c.uses.clone());
         }
+        // Outside of closures, only constants are of another body (S21).
+        for (name, body) in &self.unit_bodies {
+            if !name.is_empty() && !body.captures.is_empty() {
+                all.entry(name.clone()).or_default().extend(&body.captures);
+            }
+        }
         let mut changed = !all.is_empty();
         while changed {
             changed = false;

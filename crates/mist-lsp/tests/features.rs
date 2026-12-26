@@ -1908,3 +1908,48 @@ fn names_in_patterns_and_variants_complete() {
     let found = labels("enum E { A(number), B } impl E { func f(&self) { } } let e = E::B; e.|");
     assert_eq!(found, ["f"]);
 }
+
+const TANK: &str = "\
+struct Tank { level: number }
+impl Tank {
+    // The most that fits.
+    const MAX = 100;
+    const START: Tank = Tank { level: 1 };
+    func full(&self, by: Tank = Tank::START) -> bool { self.level >= Tank::MAX }
+}
+let n = 2;
+print(f\"{n} of {Tank::MAX}\", match n { Tank::MAX => 1, _ => 0 });
+";
+
+/// Constants of a type, and the parts of f-strings (GRAMMAR.md D35, D36).
+#[test]
+fn constants_of_a_type_and_parts_of_a_text_are_names() {
+    let document = Document::new(TANK);
+    assert!(document.problems.is_empty(), "{:?}", document.problems);
+    let most = "The most that fits.".to_owned();
+    for place in ["MAX = 100", "MAX }", "MAX}", "MAX =>"] {
+        let found = hover(&document, TANK, place);
+        assert_eq!(
+            found,
+            ("const Tank::MAX: number = 100".to_owned(), most.clone())
+        );
+    }
+    assert_eq!(hover(&document, TANK, "n} of").0, "let n: number");
+    assert_eq!(document.references(at(TANK, "MAX}"), true).len(), 4);
+    assert_eq!(document.references(at(TANK, "n} of"), true).len(), 3);
+    let edits = document.rename(at(TANK, "MAX}"), "MOST").unwrap();
+    assert_eq!(edits.len(), 4);
+    let full = hover(&document, TANK, "full(").0;
+    assert!(full.contains("by: Tank = Tank { level: 1 }"), "{full}");
+    let outline = document.outline();
+    let block = outline
+        .iter()
+        .find(|o| o.kind == OutlineKind::Impl)
+        .unwrap();
+    let names: Vec<&str> = block.children.iter().map(|c| &*c.name).collect();
+    assert_eq!(names, ["MAX", "START", "full"]);
+    let written = TANK.replace("print(f", "let x = Tank::|;\nprint(f");
+    let found = labels(&written);
+    assert!(found.contains(&"MAX".to_owned()), "{found:?}");
+    assert!(!found.contains(&"full".to_owned()), "{found:?}");
+}

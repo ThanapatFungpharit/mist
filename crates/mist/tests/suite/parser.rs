@@ -664,12 +664,12 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("impl P;", "expected '{' to open the 'impl' block"),
     (
         "impl P { x: number }",
-        "expected 'func' or '}' in an 'impl' block",
+        "expected 'func', 'const' or '}' in an 'impl' block",
     ),
     ("impl P { func f()", "expected '{'"),
     (
         "impl P { func f(&self) { }",
-        "expected 'func' or '}' in an 'impl' block",
+        "expected 'func', 'const' or '}' in an 'impl' block",
     ),
     ("public impl P { }", "Mist has no 'public'"),
     ("func f() { impl P { } }", "'impl' starts a declaration"),

@@ -270,7 +270,7 @@ impl<'a> Checker<'a> {
                 ItemKind::Function(f) => f.name.clone(),
                 ItemKind::Struct(s) => s.name.clone(),
                 ItemKind::Enum(e) => e.name.clone(),
-                ItemKind::Const(c) => file.full(&c.name),
+                ItemKind::Const(c) if c.owner.is_none() => file.full(&c.name),
                 _ => continue,
             };
             if item.exported {
@@ -337,6 +337,16 @@ impl<'a> Checker<'a> {
                 }
             }
         }
+        // A constant may call a function, and the default of a parameter use one.
+        self.check_constants();
+        for item in self.program.items() {
+            self.enter_file(item);
+            if let ItemKind::Function(f) = &item.kind
+                && f.generics.params.is_empty()
+            {
+                self.defaults(item, f);
+            }
+        }
     }
 
     /// Links and remote processors (MINDUSTRY.md W1, W7).
@@ -388,8 +398,13 @@ impl<'a> Checker<'a> {
             span: item.span,
         });
         self.globals[item.span.file as usize].insert(name.clone(), id);
-        let full = self.program.files[item.span.file as usize].full(name);
-        if kind == BindingKind::Const && full != *name {
+        // One of a type has its whole name already (D36).
+        let full = if name.contains("::") {
+            name.clone()
+        } else {
+            self.program.files[item.span.file as usize].full(name)
+        };
+        if kind == BindingKind::Const && full.contains("::") {
             for globals in &mut self.globals {
                 globals.insert(full.clone(), id);
             }
@@ -556,7 +571,7 @@ impl<'a> Checker<'a> {
                 let Some(info) = self.result.enums.get(name) else {
                     continue;
                 };
-                let functions = block.functions.iter().filter_map(|item| match &item.kind {
+                let functions = block.members.iter().filter_map(|item| match &item.kind {
                     ItemKind::Function(f) => Some((item, f)),
                     _ => None,
                 });
@@ -580,7 +595,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Whether the program declares a struct or an enum `name`.
-    fn is_declared(&self, name: &str) -> bool {
+    pub(super) fn is_declared(&self, name: &str) -> bool {
         let structs = self.result.structs.get(name).map(|s| s.node);
         let node = structs.or_else(|| self.result.enums.get(name).map(|e| e.node));
         node.flatten().is_some()
@@ -588,7 +603,6 @@ impl<'a> Checker<'a> {
 
     pub(super) fn signature(&mut self, item: &Item, f: &'a Function) {
         let mut params: Vec<(Str, Type)> = Vec::new();
-        let mut defaults = Vec::new();
         // The block says it if its type is unknown (S15).
         let is_lost = f.owner.as_ref().is_some_and(|o| !self.is_declared(o));
         for p in &f.params {
@@ -604,19 +618,6 @@ impl<'a> Checker<'a> {
                     p.span,
                 );
             }
-            if let Some(default) = &p.default {
-                defaults.push(self.default_value(default, &ty));
-            } else if !defaults.is_empty() {
-                self.error(
-                    "S27",
-                    format!(
-                        "parameter '{}' needs a default too: it comes after one that has one",
-                        p.name
-                    ),
-                    p.span,
-                );
-                defaults.push(Default::Wrong);
-            }
             params.push((p.name.clone(), ty));
         }
         let returns = match &f.return_type {
@@ -630,12 +631,39 @@ impl<'a> Checker<'a> {
                 FunctionSig {
                     name: name.clone(),
                     params,
-                    defaults,
+                    defaults: Vec::new(),
                     returns,
                     node: Some(item.id),
                     origin: None,
                 },
             );
+        }
+    }
+
+    /// Checks the defaults of a function's parameters (S27).
+    pub(super) fn defaults(&mut self, item: &Item, f: &'a Function) {
+        let own = self.result.functions.get(&f.name);
+        let types: Vec<Type> = match own.filter(|sig| sig.node == Some(item.id)) {
+            Some(sig) => sig.params.iter().map(|(_, ty)| ty.clone()).collect(),
+            None => vec![Type::Error; f.params.len()],
+        };
+        let mut defaults = Vec::new();
+        for (p, ty) in f.params.iter().zip(&types) {
+            if let Some(default) = &p.default {
+                defaults.push(self.default_value(default, ty));
+            } else if !defaults.is_empty() {
+                let message = format!(
+                    "parameter '{}' needs a default too: it comes after one that has one",
+                    p.name
+                );
+                self.error("S27", message, p.span);
+                defaults.push(Default::Wrong);
+            }
+        }
+        if let Some(sig) = self.result.functions.get_mut(&f.name)
+            && sig.node == Some(item.id)
+        {
+            sig.defaults = defaults;
         }
     }
 

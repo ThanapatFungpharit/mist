@@ -14,6 +14,7 @@ const SIDES = 4;
 export const UNIT = SIDES / 4;
 
 export struct Point { x: number, y: number }
+impl Point { const CORNERS = [SIDES, UNIT]; const SIDE = SIDES; }
 export enum Kind { Dot, Line }
 struct Hidden { v: number }
 
@@ -132,6 +133,11 @@ fn a_program_uses_its_modules() {
             "12y",
         ),
         ("import units; print(units::scaled(2));", "20"),
+        // A constant of a type of a module.
+        (
+            "import shapes; func f(i: number) -> number { shapes::Point::CORNERS[i] } const N = shapes::Point::SIDE; print(f(0), f(1), N, match 4 { shapes::Point::SIDE => 1, _ => 2 });",
+            "4141",
+        ),
         // A constant of a module at either end of a range, or both.
         (
             "import shapes; for v in [0, 1, 2] { print(match v { ..shapes::UNIT => \"a\", shapes::UNIT..=shapes::UNIT => \"b\", _ => \"c\" }); }",

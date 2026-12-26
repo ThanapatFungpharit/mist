@@ -1028,7 +1028,7 @@ impl Parser {
             K::Func => self.function(false, None).map(ItemKind::Function),
             K::Struct => self.structure().map(ItemKind::Struct),
             K::Enum => self.enumeration().map(ItemKind::Enum),
-            K::Const => self.constant().map(ItemKind::Const),
+            K::Const => self.constant(None).map(ItemKind::Const),
             _ => unreachable!("`starts_item` names what starts a declaration"),
         }
     }
@@ -1220,24 +1220,34 @@ impl Parser {
         let full = self.names.full(&name.text);
         let generics = self.generics(false)?;
         self.expect(K::LBrace, "to open the 'impl' block")?;
-        let mut functions = Vec::new();
+        let mut members = Vec::new();
         while !self.eat(K::RBrace) {
             let id = self.id();
             let start = self.tok().span;
             self.reject_public()?;
+            if self.at(K::Const) {
+                let constant = self.constant(Some(&full)).map_err(|e| e.within("S21"))?;
+                members.push(Item {
+                    id,
+                    span: self.span(start),
+                    exported: false,
+                    kind: ItemKind::Const(constant),
+                });
+                continue;
+            }
             let inline = self.eat(K::Inline);
             self.reject_public()?;
             self.reject_fn()?;
             if !self.at(K::Func) {
                 let message = format!(
-                    "expected 'func' or '}}' in an 'impl' block, found {}",
+                    "expected 'func', 'const' or '}}' in an 'impl' block, found {}",
                     self.tok()
                 );
                 return Err(self.error(message));
             }
             self.open.truncate(generics.len());
             let function = self.function(inline, Some((&full, &generics)))?;
-            functions.push(Item {
+            members.push(Item {
                 id,
                 span: self.span(start),
                 exported: false,
@@ -1248,7 +1258,7 @@ impl Parser {
             name: full,
             name_span: name.span,
             generics,
-            functions,
+            members,
         })
     }
 
@@ -1606,7 +1616,7 @@ impl Parser {
     }
 
     /// `const NAME: T = value;` (D19).
-    fn constant(&mut self) -> Parsed<Const> {
+    fn constant(&mut self, owner: Option<&Str>) -> Parsed<Const> {
         self.expect(K::Const, "")?;
         let name = self.name("for the constant's name")?;
         let ty = if self.eat(K::Colon) {
@@ -1617,7 +1627,12 @@ impl Parser {
         self.expect(K::Eq, "after the constant's name: it needs a value")?;
         let value = self.expr()?;
         self.expect(K::Semicolon, "after the constant")?;
-        Ok(Const { name, ty, value })
+        Ok(Const {
+            name: owner.map_or(name.clone(), |owner| member_path(owner, &name)),
+            owner: owner.cloned(),
+            ty,
+            value,
+        })
     }
 
     // Types (§4.3).
@@ -2189,6 +2204,7 @@ impl Parser {
                 })
             }
             K::Pipe => self.nested(Self::closure).map_err(|e| e.within("D29")),
+            K::FormatStart => self.format().map_err(|e| e.within("D35")),
             K::LBracket => self.array().map_err(|e| e.within("D15")),
             K::LBrace => self.block(false).map(Self::block_expr),
             K::Unsafe => {
@@ -2325,6 +2341,26 @@ impl Parser {
             name: field.text,
             value,
         })
+    }
+
+    /// `f"{n} items"` (D35).
+    fn format(&mut self) -> Parsed<Expr> {
+        let start = self.expect(K::FormatStart, "")?.span;
+        let mut parts = Vec::new();
+        while !self.eat(K::FormatEnd) {
+            if !self.eat(K::LBrace) {
+                parts.push(self.primary()?);
+                continue;
+            }
+            if self.at(K::RBrace) {
+                let message = "expected a value between the braces of an f-string, as in f\"{n}\"";
+                return Err(self.error(message));
+            }
+            parts.push(self.bracketed(Self::expr)?);
+            self.expect(K::RBrace, "to close the part of the f-string")?;
+        }
+        let span = self.span(start);
+        Ok(self.node(span, ExprKind::Format(parts)))
     }
 
     fn array(&mut self) -> Parsed<Expr> {

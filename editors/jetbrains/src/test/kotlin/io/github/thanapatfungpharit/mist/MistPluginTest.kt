@@ -53,6 +53,8 @@ class MistPluginTest : BasePlatformTestCase() {
         assertEquals(listOf(T.STRING, T.KEYWORD), kinds("\"open\nlet"))
         assertEquals(listOf(T.STRING), kinds("\"\\"))
         assertEquals(listOf(T.BLOCK_COMMENT), kinds("/* open"))
+        assertEquals(listOf(T.FORMAT, T.SEMICOLON), kinds("""f"{n} {{ {f"{"}"}"} \" }}";"""))
+        assertEquals(listOf(T.FORMAT, T.IDENTIFIER, T.STRING), kinds("f\"open {n\nof\"a\""))
         assertEquals(listOf(T.IDENTIFIER, TokenType.BAD_CHARACTER), kinds("letter $"))
     }
 

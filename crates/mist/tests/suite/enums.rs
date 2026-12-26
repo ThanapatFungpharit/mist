@@ -303,7 +303,7 @@ fn wrong_values_and_patterns_are_errors() {
         ("let n = number(Shape::Empty);", "Shape"),
         ("let s = Shape::Circle(1); print(s.is);", "has no fields"),
         ("let s = Shape { r: 1 };", "Shape"),
-        ("const S = Shape::Empty;", "constant"),
+        ("const S = Shape::Circle;", "holds 1 value(s)"),
         (
             "let s = Shape::Circle(true);",
             "expected a number, found a bool",

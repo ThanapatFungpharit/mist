@@ -439,7 +439,10 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn printed(&mut self, arg: &'a Expr) {
+    pub(super) fn printed(&mut self, arg: &'a Expr) {
+        if let ExprKind::Format(parts) = &arg.kind {
+            return parts.iter().for_each(|part| self.printed(part));
+        }
         if let ExprKind::Unary {
             op: UnaryOp::Borrow | UnaryOp::BorrowMut,
             operand,

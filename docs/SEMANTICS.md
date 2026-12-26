@@ -48,13 +48,25 @@ This keeps every function's inputs and effects visible at the call site, which t
 const SPEED = 0.5;
 const STEPS = 3 / SPEED;
 const FUEL = @coal;
+const COSTS = [5, 7, 11];
+const SQUARES = squares();
+
+func squares() -> Array<number, 8> {
+    let mut a = [0; 8];
+    for i in 0..a.len { a[i] = i * i; }
+    a
+}
+
+func cost(kind: number) -> number { COSTS[kind] }
 ```
 
-- **What it holds.** A `number`, `bool`, `str`, enum variant or content constant. Arrays and structs, `null`, and built-ins that the processor sets, such as `@time` and `@this`, are errors.
-- **How its value is written.** With literals, other constants, every operator but `..`, and the math functions of S18 that are exact: `min`, `max`, `abs`, `sign`, `floor`, `ceil`, `round`, `sqrt`, `div_floor` and `mod_floor`, and `pack_color` (MINDUSTRY §2.3). It is computed as MLOG would compute it. A result that isn't finite, such as `1 / 0`, is an error, not `null`. One that no MLOG literal gives exactly becomes the nearest that a literal does.
-- **Order doesn't matter**: a constant may use one declared after it. Constants that are defined by each other are an error, reported once.
+- **What it holds.** A `number`, `bool`, `str`, enum variant or content constant, or an array, a tuple, a struct or an enum with values made of them. `null`, and built-ins that the processor sets, such as `@time` and `@this`, are errors, and so is a `Vec`.
+- **How its value is written.** With literals, other constants, every operator but `..`, and the math functions of S18 that are exact: `min`, `max`, `abs`, `sign`, `floor`, `ceil`, `round`, `sqrt`, `div_floor` and `mod_floor`, `number` (S25), and `pack_color` (MINDUSTRY §2.3). It is computed as MLOG would compute it. A result that isn't finite, such as `1 / 0`, is an error, not `null`. One that no MLOG literal gives exactly becomes the nearest that a literal does.
+- **Functions of the program** can be called, methods too: the compiler runs them. They can do everything but what needs the game or the processor, such as `print` or `@time`: the error says where that is. One that runs into `stop()`, or an index outside of its array, is an error, and so is one that takes more than 1,000,000 steps or 100 calls inside each other. A function runs while compiling only for a constant, and may be called by the program as well.
+- **Order doesn't matter**: a constant may use one declared after it, itself or through a function. Constants that are defined by each other are an error, reported once.
 - **Its type** is that of its value. A type may be written, `const N: number = 4;`, and must match.
-- **Where it can be used.** Wherever its value can, at no cost: the program holds the value itself. So it is also an array length (`[0; N]`, `Array<number, N>`), a `match` pattern, and a constant index, which is checked while compiling (§3.6). `&N` borrows it like a temporary value; it can't be assigned or borrowed `&mut`.
+- **With parts.** A field, or an element whose index is known, is a value like that of any constant: `COSTS[2]` costs nothing. An array that is indexed with a variable is kept once for the whole program, as an array that the top level makes and never changes, and lent to the functions that use it (STORAGE.md has the ways to keep one, some of which cost nothing to make). Using a constant by value is a copy, never a move: `let mut mine = COSTS;`. A part that moves (S12) is copied with `copy(&T.sizes)`.
+- **Where it can be used.** Wherever its value can, at no cost: the program holds the value itself. So it is also an array length (`[0; N]`, `Array<number, N>`), a `match` pattern unless it has parts, and a constant index, which is checked while compiling (§3.6). `&N` borrows it like a temporary value; it can't be assigned or borrowed `&mut`.
 - **Its name** is a value's (S1). It can't be that of another constant, a link, a remote processor or a shared variable. A `let` or a parameter may shadow it. In a type, `N` is always the constant.
 
 ---
@@ -213,9 +225,9 @@ let (quotient, rest) = divided(17, 5);
 **Decision S8: arrays are initialized whole, with an explicit value.** Every element must be initialized before the array is used, and the source says how (GRAMMAR D15):
 
 - `[a, b, c]` has type `Array<T, 3>`. All elements must have the same type `T`.
-- `[e; N]` has type `Array<T, N>`, where `T` is the type of `e`. `T` must be a copy type (§8), because one value is copied into every element. To fill an array of structs, list the elements.
+- `[e; N]` has type `Array<T, N>`, where `T` is the type of `e`. One value is made and copied into every element, a struct or an array too: `[[0; 3]; 3]`.
 
-**Decision S22: `a.len` is the number of elements of an array**, a `number`. It works through a reference too, as `e.f` does. It can't be assigned, and nothing of the array is read for it. Where `a` is a variable, a field or an element, and nothing in it has to run, `a.len` is known when the program is compiled (S21): it can be an array length, as in `[0; a.len]`, and `a[a.len]` is out of range. A `const` can't use it, as constants come before variables.
+**Decision S22: `a.len` is the number of elements of an array**, a `number`. It works through a reference too, as `e.f` does. It can't be assigned, and nothing of the array is read for it. Where `a` is a variable, a field or an element, and nothing in it has to run, `a.len` is known when the program is compiled (S21): it can be an array length, as in `[0; a.len]`, and `a[a.len]` is out of range. A `const` can use that of another constant.
 
 An array is an ordinary binding for initialization purposes (§6). `let a: Array<T, N>;` declares it without a value, and it must then be assigned a whole array, such as `a = [0; N];`, before any element is read or written.
 
@@ -345,6 +357,8 @@ Rules:
 | `div_floor(a, b)`         | `number`, `number`                           | `number` |
 
 `print` adds its values to the text buffer in order, with nothing between them: `print(name, ": ", count)`. As with any call, every argument is evaluated before the first is printed.
+
+**Decision S36: f-strings are only printed.** `print(f"{n} items")` is `print(n, " items")` (GRAMMAR.md D35): each part has a type that `print` takes, and all are evaluated before the first is printed. An f-string can stand between other arguments, and in the part of another. Anywhere else it is an error, as the processor has no operation that puts a text together, so there is no `str` that it could be.
 
 **Decision S24: `copy(&x)` copies.** It takes a reference to anything and returns what it refers to, so a struct or an array can be kept where using it by value would move it (S12): `store(copy(&p))`. The copy has storage of its own. A parameter that is a reference is passed as it is, `copy(p)`. Copying is written out because it costs an instruction for each number in the value. Only `print`, `copy` and `number` take more than one type.
 
@@ -489,7 +503,7 @@ for s in shapes { print(s.area()); }
 
 - **Making one** takes as many values as the variant holds, each of its type: `Shape::Rect(2, 3)`. One without values has no `()`.
 - **Only a pattern gives the values** (S34). There are no fields to read, so a value of another variant can't be read by mistake.
-- **It is a struct** in every other way: one variable for the variant and one for each value of each variant, so `Shape` is four. It moves (S12), can't be compared, printed or given to `number`, and can't be a constant. Values that the variant in question doesn't hold are never written or read. It can't contain itself, as there is no memory to put a chain of them in.
+- **It is a struct** in every other way: one variable for the variant and one for each value of each variant, so `Shape` is four. It moves (S12), and can't be compared, printed or given to `number`. Values that the variant in question doesn't hold are never written or read. It can't contain itself, as there is no memory to put a chain of them in.
 - **An enum without values** stays what it was: a number that is copied and compared (S25).
 - **It may be generic** (S29): `enum Tree<T> { … }`. What its parameters stand for comes from the values or the type that is expected, `let l: List<str> = List::Zero;`, or is written, `List::<str>::Zero`.
 
@@ -582,7 +596,7 @@ print(a[2], b[0]);
 | S17 | Iterated arrays             | `for x in a` reads `a` in place, without a copy; `x` is a copy, or a reference to an element that moves; changing `a` in the loop is an error |
 | S18 | Math functions              | `min`, `max`, `angle`, `angle_diff`, `hypot`, `mod_floor`, `abs`, `sign`, `floor`, `ceil`, `round`, `sqrt`, trigonometry in degrees, `log`, `log10`, `log_base`, `noise`, `rand` |
 | S20 | `unsafe` blocks             | Indices written in one aren't tested at run time; a broken promise may do anything; every other rule holds; `--unsafe` covers the whole program |
-| S21 | Constants                   | `const`: scalars known while compiling, seen by every function; usable as array lengths, patterns and constant indices |
+| S21 | Constants                   | `const`: values known while compiling, arrays, structs and the results of functions too; seen by every function; usable as array lengths, patterns and constant indices |
 | S22 | Array length                | `a.len`: a number known when the program is compiled |
 | S23 | Ranges and steps            | `a..=b` includes `b`; `step` is a constant other than 0, whose sign says which way to count |
 | S24 | Copies                      | `copy(&x)` returns what a reference refers to, a struct or an array too |
@@ -597,3 +611,4 @@ print(a[2], b[0]);
 | S33 | Values of variants          | The variant and a variable for each value: moves like a struct, isn't compared, and only patterns read it |
 | S34 | Names in patterns           | Variables of their own; naming a part that moves takes the whole value; a `let` matches every value or has an `else` |
 | S35 | `Option<T>`, `Result<T, E>` | Library enums, with `unwrap`, `unwrap_or` and tests; a program may declare its own |
+| S36 | f-strings                   | Only as an argument of `print`, which prints the parts in order |

@@ -63,7 +63,7 @@ impl Lowerer<'_> {
                         } => operand,
                         _ => arg,
                     };
-                    if lent.is_place() {
+                    if lent.is_place() || self.is_constant(lent) {
                         let place = self.place(lent);
                         Evaluated::Place(self.resolve(place), *mutable)
                     } else {
@@ -246,7 +246,7 @@ impl Lowerer<'_> {
             } => operand,
             _ => arg,
         };
-        if !lent.is_place() {
+        if !lent.is_place() && !self.is_constant(lent) {
             // A temporary value is no one else's.
             return self.expr(lent);
         }
@@ -268,7 +268,9 @@ impl Lowerer<'_> {
         if name == COPY {
             return self.copied(&args[0]);
         }
-        let values: Vec<Operand> = args.iter().map(|a| self.scalar(a)).collect();
+        let mut parts = Vec::new();
+        args.iter().for_each(|arg| printed_parts(arg, &mut parts));
+        let values: Vec<Operand> = parts.iter().map(|a| self.scalar(a)).collect();
         let result = match name {
             "print" => {
                 // Once every value is known, as for any other call (S13).
@@ -391,5 +393,14 @@ impl Lowerer<'_> {
             dests.push(self.b.value(Scalar::Number));
         }
         self.mindustry(dests, op.name, operands, effect);
+    }
+}
+
+/// What `print` prints of an argument: an f-string prints each of its parts
+/// (SEMANTICS.md S36).
+fn printed_parts<'e>(arg: &'e Expr, parts: &mut Vec<&'e Expr>) {
+    match &arg.kind {
+        ExprKind::Format(inner) => inner.iter().for_each(|part| printed_parts(part, parts)),
+        _ => parts.push(arg),
     }
 }

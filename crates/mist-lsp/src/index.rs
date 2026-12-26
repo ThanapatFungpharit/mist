@@ -4,7 +4,7 @@ use mist::semantics::analysis::BUILTIN_FUNCTIONS;
 use mist::semantics::catalog::{
     self, BUILTIN_ENUMS, BUILTIN_STRUCTS, is_builtin_enum, is_builtin_struct,
 };
-use mist::semantics::{Analysis, Binding, BindingKind, Resolved, Type};
+use mist::semantics::{Analysis, Binding, BindingId, BindingKind, Resolved, Type};
 use mist::source::Span;
 use mist::syntax::ast::{
     Expr, ExprKind, Generic, Item, ItemKind, Label, NodeId, PatternKind, Program, StmtKind,
@@ -228,7 +228,11 @@ impl<'a> Builder<'a> {
                         // Its values may have variants of the same name.
                         let first = values.iter().flatten().next();
                         let end = first.map_or(p.span.end, |v| v.span.start);
-                        self.variant(Span { end, ..p.span }, enumeration, variant);
+                        let span = Span { end, ..p.span };
+                        match self.analysis.named_binding(p.id) {
+                            Some(id) => self.member_constant(span, enumeration, variant, id),
+                            None => self.variant(span, enumeration, variant),
+                        }
                     }
                     PatternKind::Struct { name, fields, .. } if !is_builtin_struct(name) => {
                         self.type_name(p.span, name);
@@ -512,6 +516,13 @@ impl<'a> Builder<'a> {
         self.add(self.document.name(span, name), key);
     }
 
+    /// `Tank::MAX`, a constant of a type (GRAMMAR.md D36).
+    fn member_constant(&mut self, span: Span, owner: &Str, name: &Str, id: BindingId) {
+        self.type_name(span, owner);
+        let key = self.value(self.analysis.binding(id));
+        self.add(self.document.last_name(span, name), key);
+    }
+
     fn variant(&mut self, span: Span, enumeration: &Str, variant: &Str) {
         let here = self.document.last_name(span, variant);
         let key = Key::Variant(enumeration.clone(), variant.clone());
@@ -587,7 +598,10 @@ impl<'a> Builder<'a> {
                     let path = self.analysis.declared_function(path).clone();
                     self.add(here, Key::Function(path));
                 }
-                _ => self.variant(expr.span, enumeration, variant),
+                Some(Resolved::Binding(id)) => {
+                    self.member_constant(expr.span, enumeration, variant, *id);
+                }
+                None => self.variant(expr.span, enumeration, variant),
             },
             // `largest::<number>`, `Stack::<number, 8>::new` (GRAMMAR.md D27).
             ExprKind::Path(path) => {

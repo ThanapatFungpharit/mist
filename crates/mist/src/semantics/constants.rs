@@ -1,12 +1,14 @@
 //! Values known when the program is compiled (SEMANTICS.md S21).
 
-use super::analysis::NUMBER;
-use super::catalog::{CONSTANTS, PACK_COLOR, math_constant, math_operation};
+use std::sync::Arc;
+
+use super::analysis::BindingId;
+use super::catalog::CONSTANTS;
 use super::types::Type;
 use crate::mlog::{OpKind, Value, evaluate};
-use crate::numbers::{EXACT_INT, Number, is_integer, nearest_literal, pack_color};
+use crate::numbers::{EXACT_INT, Number, is_integer, nearest_literal};
 use crate::source::Span;
-use crate::syntax::ast::{BinaryOp, Expr, ExprKind, UnaryOp};
+use crate::syntax::ast::BinaryOp;
 use crate::syntax::tokens::Str;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -20,6 +22,19 @@ pub enum Constant {
         enumeration: Str,
         variant: Str,
     },
+    Array(Arc<Vec<Constant>>),
+    /// A struct with its fields as they are written, or a tuple, whose name is empty.
+    /// `()` is a tuple without parts.
+    Struct {
+        name: Str,
+        fields: Arc<Vec<(Str, Constant)>>,
+    },
+    /// A variant of an enum whose variants hold values (S33).
+    Made {
+        enumeration: Str,
+        variant: Str,
+        values: Arc<Vec<Constant>>,
+    },
 }
 
 /// Why an expression has no value while compiling.
@@ -29,110 +44,29 @@ pub enum Unknown {
     Varies(Span),
     /// What is there isn't a finite number, such as `1 / 0`: `null` in MLOG.
     Null(Span),
+    /// What is there calls a function that can't give a value.
+    Fails(Span, Fault),
+    /// A constant whose value isn't known yet.
+    Needs(BindingId),
     /// An error that the checker reports, or has reported.
     Wrong,
 }
 
+/// Why a function gives no value while compiling.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fault {
+    /// What is at this line and column needs the program to run.
+    Varies(usize, usize),
+    Endless,
+    /// It stops the program, or reaches past the end of an array.
+    Stops,
+    Index,
+}
+
 pub type Known = Result<Constant, Unknown>;
 
-/// The value of `expr`, computed as MLOG computes it. `named` gives the value
-/// of a name, or of another operand that only the checker knows.
-pub fn known(expr: &Expr, named: &impl Fn(&Expr) -> Known) -> Known {
-    // A chain of operators can be any length (GRAMMAR.md D16).
-    let mut spine = Vec::new();
-    let mut first = expr;
-    while let ExprKind::Binary { op, left, right } = &first.kind {
-        let kind = match op {
-            BinaryOp::And => OpKind::And,
-            BinaryOp::Or => OpKind::Or,
-            op => operator(*op).ok_or(Unknown::Varies(first.span))?,
-        };
-        spine.push((first.span, kind, right));
-        first = left;
-    }
-    let mut value = operand(first, named)?;
-    for (span, kind, right) in spine.into_iter().rev() {
-        value = applied(kind, &[value, known(right, named)?], span)?;
-    }
-    Ok(value)
-}
-
-fn operand(expr: &Expr, named: &impl Fn(&Expr) -> Known) -> Known {
-    let varies = Err(Unknown::Varies(expr.span));
-    match &expr.kind {
-        ExprKind::Number(n) => Ok(Constant::Number(*n)),
-        ExprKind::Bool(b) => Ok(Constant::Bool(*b)),
-        ExprKind::Str(text) => Ok(Constant::Str(text.clone())),
-        ExprKind::Constant(name) => match (math_constant(name), CONSTANTS.get(&**name)) {
-            (Some(x), _) => Ok(Constant::Number(Number::Float(x))),
-            (_, Some(t)) if t.is_named() => Ok(Constant::Content(name.clone())),
-            (_, Some(_)) => varies,
-            (_, None) => Err(Unknown::Wrong),
-        },
-        ExprKind::Variant {
-            enumeration,
-            variant,
-        } => named(expr).or_else(|why| match why {
-            // One of an enum whose variants hold values isn't constant (S33).
-            Unknown::Varies(_) => Err(why),
-            _ => Ok(Constant::Variant {
-                enumeration: enumeration.clone(),
-                variant: variant.clone(),
-            }),
-        }),
-        ExprKind::Unary { op, operand } => {
-            let kind = match op {
-                UnaryOp::Neg => OpKind::Neg,
-                UnaryOp::BitNot => OpKind::BitNot,
-                UnaryOp::Not => OpKind::Not,
-                UnaryOp::Deref | UnaryOp::Borrow | UnaryOp::BorrowMut => return varies,
-            };
-            applied(kind, &[known(operand, named)?], expr.span)
-        }
-        ExprKind::Call { callee, args } => {
-            let ExprKind::Name(name) = &callee.kind else {
-                return varies;
-            };
-            if &**name == NUMBER {
-                return named(expr);
-            }
-            if &**name == PACK_COLOR {
-                let channels: Vec<Constant> = args
-                    .iter()
-                    .map(|arg| known(arg, named))
-                    .collect::<Result<_, _>>()?;
-                return match channels[..] {
-                    [
-                        Constant::Number(r),
-                        Constant::Number(g),
-                        Constant::Number(b),
-                        Constant::Number(a),
-                    ] => {
-                        let color = pack_color([r, g, b, a].map(Number::to_f64));
-                        Ok(Constant::Number(Number::Float(color)))
-                    }
-                    _ => Err(Unknown::Wrong),
-                };
-            }
-            let Some(kind) = math_operation(name).filter(|k| k.is_exact()) else {
-                return varies;
-            };
-            let args: Vec<Constant> = args
-                .iter()
-                .map(|arg| known(arg, named))
-                .collect::<Result<_, _>>()?;
-            if args.len() != if kind.is_unary() { 1 } else { 2 } {
-                return Err(Unknown::Wrong);
-            }
-            applied(kind, &args, expr.span)
-        }
-        ExprKind::Name(_) | ExprKind::Field { .. } => named(expr),
-        _ => varies,
-    }
-}
-
 /// `kind` applied to values, for the expression at `span`.
-fn applied(kind: OpKind, args: &[Constant], span: Span) -> Known {
+pub(super) fn applied(kind: OpKind, args: &[Constant], span: Span) -> Known {
     use OpKind::*;
     let numbers = args.iter().all(|a| matches!(a, Constant::Number(_)));
     let bools = args.iter().all(|a| matches!(a, Constant::Bool(_)));
@@ -193,7 +127,8 @@ pub fn operator(op: BinaryOp) -> Option<OpKind> {
 }
 
 impl Constant {
-    /// Its type, given that of the content it names.
+    /// Its type, given that of the content it names. That of one with parts takes more
+    /// than its value.
     pub fn ty(&self) -> Type {
         match self {
             Constant::Number(_) => Type::Number,
@@ -201,6 +136,26 @@ impl Constant {
             Constant::Str(_) => Type::Str,
             Constant::Content(name) => CONSTANTS.get(&**name).cloned().unwrap_or(Type::Error),
             Constant::Variant { enumeration, .. } => Type::Enum(enumeration.clone()),
+            Constant::Array(_) | Constant::Struct { .. } | Constant::Made { .. } => Type::Error,
         }
+    }
+
+    pub(super) fn unit() -> Constant {
+        Constant::Struct {
+            name: "".into(),
+            fields: Arc::default(),
+        }
+    }
+
+    pub(super) fn number(x: f64) -> Constant {
+        Constant::Number(held(x))
+    }
+
+    /// Whether it has parts of its own.
+    pub fn has_parts(&self) -> bool {
+        matches!(
+            self,
+            Constant::Array(_) | Constant::Struct { .. } | Constant::Made { .. }
+        )
     }
 }

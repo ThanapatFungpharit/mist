@@ -81,7 +81,7 @@ impl<'a> Node<'a> {
                 }
                 ItemKind::Impl(i) => {
                     out.extend(i.generics.iter().map(Node::Generic));
-                    out.extend(i.functions.iter().map(Node::Item));
+                    out.extend(i.members.iter().map(Node::Item));
                 }
                 ItemKind::Enum(e) => {
                     if let Some(data) = &e.data {
@@ -178,7 +178,9 @@ fn expr_children<'a>(expr: &'a Expr, out: &mut Vec<Node<'a>>) {
             out.extend(owner.chain(&path.args).filter_map(type_of));
         }
         ExprKind::Struct { fields, .. } => out.extend(fields.iter().map(Node::FieldInit)),
-        ExprKind::Array(items) | ExprKind::Tuple(items) => out.extend(items.iter().map(Node::Expr)),
+        ExprKind::Array(items) | ExprKind::Tuple(items) | ExprKind::Format(items) => {
+            out.extend(items.iter().map(Node::Expr))
+        }
         ExprKind::Unary { operand: inner, .. } | ExprKind::Field { target: inner, .. } => {
             out.push(Node::Expr(inner))
         }

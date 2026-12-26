@@ -154,16 +154,42 @@ pub fn function(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
 /// A default, as it could be written.
 fn value(default: &Default) -> String {
     match default {
-        Default::Constant(Constant::Number(n)) => n.to_string(),
-        Default::Constant(Constant::Bool(b)) => b.to_string(),
-        Default::Constant(Constant::Str(s)) => format!("{s:?}"),
-        Default::Constant(Constant::Content(name)) => format!("@{name}"),
-        Default::Constant(Constant::Variant {
-            enumeration,
-            variant,
-        }) => format!("{enumeration}::{variant}"),
+        Default::Constant(value) => constant(value),
         Default::Null => "null".to_owned(),
         Default::Wrong => "?".to_owned(),
+    }
+}
+
+fn constant(value: &Constant) -> String {
+    let list = |values: &[Constant]| values.iter().map(constant).collect::<Vec<_>>().join(", ");
+    match value {
+        Constant::Number(n) => n.to_string(),
+        Constant::Bool(b) => b.to_string(),
+        Constant::Str(s) => format!("{s:?}"),
+        Constant::Content(name) => format!("@{name}"),
+        Constant::Variant {
+            enumeration,
+            variant,
+        } => format!("{enumeration}::{variant}"),
+        Constant::Array(elements) => format!("[{}]", list(elements)),
+        Constant::Struct { name, fields } if name.is_empty() => {
+            let parts: Vec<String> = fields.iter().map(|(_, x)| constant(x)).collect();
+            format!("({})", parts.join(", "))
+        }
+        Constant::Struct { name, fields } => {
+            let parts = fields.iter().map(|(n, x)| format!("{n}: {}", constant(x)));
+            format!("{name} {{ {} }}", parts.collect::<Vec<_>>().join(", "))
+        }
+        Constant::Made {
+            enumeration,
+            variant,
+            values,
+        } if values.is_empty() => format!("{enumeration}::{variant}"),
+        Constant::Made {
+            enumeration,
+            variant,
+            values,
+        } => format!("{enumeration}::{variant}({})", list(values)),
     }
 }
 
