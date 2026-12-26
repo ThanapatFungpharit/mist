@@ -78,7 +78,7 @@ impl Document {
             ItemKind::Const(c) => (&*c.name, OutlineKind::Constant, Vec::new()),
             ItemKind::Expose(e) => (&*e.name, OutlineKind::Expose, Vec::new()),
             ItemKind::Enum(e) => {
-                let variants = self.variants(item.span).map(|t| Outline {
+                let variants = self.variants(e).map(|t| Outline {
                     detail: own(&e.name).to_owned(),
                     ..self.entry(&t.text, OutlineKind::Variant, t.span)
                 });

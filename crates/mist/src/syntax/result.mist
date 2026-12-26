@@ -1,0 +1,19 @@
+// The library's own file: `Result` (SEMANTICS.md S35). It is read with a program that
+// names `Result` and doesn't declare one.
+
+// What was asked for, or why there is none.
+enum Result<T, E> { Ok(T), Err(E) }
+
+impl Result<T, E> {
+    func is_ok(&self) -> bool { match self { Result::Ok(_) => true, Result::Err(_) => false } }
+
+    func is_err(&self) -> bool { match self { Result::Ok(_) => false, Result::Err(_) => true } }
+
+    // The value. Without one, the program stops.
+    func unwrap(self) -> T { match self { Result::Ok(value) => value, Result::Err(_) => stop() } }
+
+    // The value, or `other` without one.
+    func unwrap_or(self, other: T) -> T {
+        match self { Result::Ok(value) => value, Result::Err(_) => other }
+    }
+}

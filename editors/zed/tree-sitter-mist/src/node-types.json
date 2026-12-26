@@ -134,6 +134,10 @@
         "named": true
       },
       {
+        "type": "mutable_pattern",
+        "named": true
+      },
+      {
         "type": "negative_number",
         "named": true
       },
@@ -155,6 +159,18 @@
       },
       {
         "type": "string",
+        "named": true
+      },
+      {
+        "type": "struct_pattern",
+        "named": true
+      },
+      {
+        "type": "tuple_pattern",
+        "named": true
+      },
+      {
+        "type": "variant_pattern",
         "named": true
       },
       {
@@ -672,6 +688,16 @@
             "named": true
           }
         ]
+      },
+      "type_parameters": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "type_parameters",
+            "named": true
+          }
+        ]
       }
     }
   },
@@ -811,6 +837,32 @@
           "named": true
         }
       ]
+    }
+  },
+  {
+    "type": "field_pattern",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "pattern": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "_pattern",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {
@@ -1036,6 +1088,10 @@
           {
             "type": "_expression",
             "named": true
+          },
+          {
+            "type": "let_condition",
+            "named": true
           }
         ]
       },
@@ -1192,9 +1248,45 @@
     }
   },
   {
+    "type": "let_condition",
+    "named": true,
+    "fields": {
+      "pattern": {
+        "multiple": true,
+        "required": true,
+        "types": [
+          {
+            "type": "_pattern",
+            "named": true
+          }
+        ]
+      },
+      "value": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "_expression",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "let_statement",
     "named": true,
     "fields": {
+      "alternative": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "block",
+            "named": true
+          }
+        ]
+      },
       "name": {
         "multiple": false,
         "required": false,
@@ -1210,7 +1302,19 @@
         "required": false,
         "types": [
           {
+            "type": "scoped_identifier",
+            "named": true
+          },
+          {
+            "type": "struct_pattern",
+            "named": true
+          },
+          {
             "type": "tuple_pattern",
+            "named": true
+          },
+          {
+            "type": "variant_pattern",
             "named": true
           }
         ]
@@ -1357,6 +1461,22 @@
           "named": true
         }
       ]
+    }
+  },
+  {
+    "type": "mutable_pattern",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {
@@ -1934,19 +2054,33 @@
     }
   },
   {
-    "type": "tuple_binding",
+    "type": "struct_pattern",
     "named": true,
     "fields": {
-      "name": {
+      "type": {
         "multiple": false,
         "required": true,
         "types": [
           {
             "type": "identifier",
             "named": true
+          },
+          {
+            "type": "scoped_identifier",
+            "named": true
           }
         ]
       }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "field_pattern",
+          "named": true
+        }
+      ]
     }
   },
   {
@@ -1973,11 +2107,7 @@
       "required": true,
       "types": [
         {
-          "type": "tuple_binding",
-          "named": true
-        },
-        {
-          "type": "wildcard",
+          "type": "_pattern",
           "named": true
         }
       ]
@@ -2162,6 +2292,16 @@
             "named": true
           }
         ]
+      },
+      "values": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "variant_values",
+            "named": true
+          }
+        ]
       }
     }
   },
@@ -2175,6 +2315,47 @@
       "types": [
         {
           "type": "variant",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "variant_pattern",
+    "named": true,
+    "fields": {
+      "variant": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "scoped_identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "_pattern",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "variant_values",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "_type",
           "named": true
         }
       ]
@@ -2200,6 +2381,10 @@
         "types": [
           {
             "type": "_expression",
+            "named": true
+          },
+          {
+            "type": "let_condition",
             "named": true
           }
         ]

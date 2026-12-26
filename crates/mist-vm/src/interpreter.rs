@@ -139,6 +139,9 @@ enum Place {
 #[derive(Clone)]
 enum Held {
     Value(Value),
+    /// One made of an `undef`, such as what a variant that isn't the value's holds
+    /// (SEMANTICS.md S33): the program never uses it, so its range says nothing of it.
+    Undefined(Value),
     Elem(Elements, u64),
     Place(Place),
     /// As in MLOG, the offset or key is read when the element is used, from
@@ -186,7 +189,8 @@ impl<'a> Frame<'a> {
 
 /// An argument or a result, passed between two frames.
 enum Passed {
-    Value(Value),
+    /// With whether it is undefined.
+    Value(Value, bool),
     Array(Option<Elements>),
 }
 
@@ -201,7 +205,8 @@ struct Interpreter<'a> {
     /// The calls running, innermost last: recursion in the program is none
     /// here.
     frames: Vec<Frame<'a>>,
-    stack: Vec<Vec<Value>>,
+    /// Values, and whether each is undefined.
+    stack: Vec<Vec<(Value, bool)>>,
     stack_used: u64,
     printed: Vec<String>,
     variables: FxHashMap<Name, Value>,
@@ -262,13 +267,32 @@ impl<'a> Interpreter<'a> {
     }
 
     fn set(&mut self, v: ValueId, x: Value) {
-        self.hold(v, Held::Value(x));
+        self.put(v, x, false);
+    }
+
+    fn put(&mut self, v: ValueId, x: Value, is_undefined: bool) {
+        let held = if is_undefined {
+            Held::Undefined(x)
+        } else {
+            Held::Value(x)
+        };
+        self.hold(v, held);
+    }
+
+    /// A value, and whether it is undefined.
+    fn read(&self, x: Operand) -> (Value, bool) {
+        let is_undefined = match x {
+            Operand::Undef(_) => true,
+            Operand::Value(v) => matches!(self.held(v), Held::Undefined(_)),
+            _ => false,
+        };
+        (self.get(x), is_undefined)
     }
 
     fn get(&self, x: Operand) -> Value {
         match x {
             Operand::Value(v) => match self.held(v) {
-                Held::Value(x) => *x,
+                Held::Value(x) | Held::Undefined(x) => *x,
                 _ => panic!("{v:?} is an element reference"),
             },
             Operand::Const(Const::Number(x)) => Value::Number(x.to_f64()),
@@ -325,10 +349,10 @@ impl<'a> Interpreter<'a> {
     }
 
     fn take(&mut self, edge: &Edge) {
-        let values: Vec<Value> = edge.args.iter().map(|a| self.get(*a)).collect();
+        let values: Vec<(Value, bool)> = edge.args.iter().map(|a| self.read(*a)).collect();
         let f = self.f();
-        for (p, x) in f[edge.target].params.iter().zip(values) {
-            self.set(*p, x);
+        for (p, (x, is_undefined)) in f[edge.target].params.iter().zip(values) {
+            self.put(*p, x, is_undefined);
         }
         let frame = self.frame();
         frame.block = edge.target;
@@ -338,7 +362,10 @@ impl<'a> Interpreter<'a> {
     fn pass(&mut self, args: &[Arg]) -> Vec<Passed> {
         args.iter()
             .map(|a| match a {
-                Arg::Scalar(x) => Passed::Value(self.get(*x)),
+                Arg::Scalar(x) => {
+                    let (x, is_undefined) = self.read(*x);
+                    Passed::Value(x, is_undefined)
+                }
                 Arg::Array(_) if self.storage.is_some() => Passed::Array(None),
                 Arg::Array(a) => Passed::Array(Some(self.frame().elements(*a))),
             })
@@ -351,7 +378,7 @@ impl<'a> Interpreter<'a> {
         assert_eq!(dests.len(), passed.len(), "as many values as places");
         for (d, x) in dests.iter().zip(passed) {
             match (d, x) {
-                (Dest::Value(v), Passed::Value(x)) => self.set(*v, x),
+                (Dest::Value(v), Passed::Value(x, is_undefined)) => self.put(*v, x, is_undefined),
                 (Dest::Array(a), Passed::Array(Some(elements))) => {
                     let elements = if copied {
                         Rc::new(RefCell::new(elements.borrow().clone()))
@@ -425,7 +452,9 @@ impl<'a> Interpreter<'a> {
                 Place::Memory(block, self.index(*offset))
             }
             Held::Key(name) => Place::Var(self.get(*name).object().expect("a name")),
-            Held::Value(_) | Held::Elem(..) => panic!("not an element reference"),
+            Held::Value(_) | Held::Undefined(_) | Held::Elem(..) => {
+                panic!("not an element reference")
+            }
         }
     }
 
@@ -527,9 +556,13 @@ impl<'a> Interpreter<'a> {
     fn execute(&mut self, instr: &'a Instr) -> Result<(), Halt> {
         let f = self.f();
         match instr {
-            Instr::Copy { dest, src } => self.set(*dest, self.get(*src)),
+            Instr::Copy { dest, src } => {
+                let (x, is_undefined) = self.read(*src);
+                self.put(*dest, x, is_undefined);
+            }
             Instr::Op { dest, kind, args } => {
                 let ty = f.type_of(args[0]);
+                let is_undefined = args.iter().any(|a| self.read(*a).1);
                 let args: Vec<Value> = args.iter().map(|a| self.get(*a)).collect();
                 let mut result = match (kind, args[0], ty) {
                     (OpKind::Number, Value::Object(variant), Scalar::Enum(name)) => {
@@ -544,7 +577,7 @@ impl<'a> Interpreter<'a> {
                 {
                     result = Value::Bool(x == 1.0);
                 }
-                self.set(*dest, result);
+                self.put(*dest, result, is_undefined);
             }
             Instr::Elem {
                 dest,
@@ -704,10 +737,15 @@ impl<'a> Interpreter<'a> {
             assert!(checked, "a save proved to fit overflowed");
             return Err(Halt::Stop { overflow: true }); // (CALLS.md C6)
         }
-        let mut values: Vec<Value> = saved.values.iter().map(|v| self.get((*v).into())).collect();
+        let mut values: Vec<(Value, bool)> = saved
+            .values
+            .iter()
+            .map(|v| self.read((*v).into()))
+            .collect();
         for a in &saved.arrays {
             for k in 0..arrays[*a].size() {
-                values.push(self.read_place(self.place(*a, k), arrays[*a].element));
+                let value = self.read_place(self.place(*a, k), arrays[*a].element);
+                values.push((value, false));
             }
         }
         self.stack.push(values);
@@ -720,11 +758,12 @@ impl<'a> Interpreter<'a> {
         let mut values = self.stack.pop().expect("a save").into_iter();
         self.stack_used -= saved.slots(arrays);
         for v in &saved.values {
-            self.set(*v, values.next().expect("a saved value"));
+            let (x, is_undefined) = values.next().expect("a saved value");
+            self.put(*v, x, is_undefined);
         }
         for a in &saved.arrays {
             for k in 0..arrays[*a].size() {
-                let value = values.next().expect("a saved element");
+                let (value, _) = values.next().expect("a saved element");
                 self.write_place(self.place(*a, k), value, arrays[*a].element);
             }
         }

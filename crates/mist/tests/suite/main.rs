@@ -7,6 +7,7 @@ mod chains;
 mod checker;
 mod codegen;
 mod docs;
+mod enums;
 mod examples;
 mod flow;
 mod frequency;

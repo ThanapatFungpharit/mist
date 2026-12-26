@@ -13,7 +13,7 @@ use super::types::Type;
 use crate::numbers::Number;
 use crate::processors::Allocation;
 use crate::source::{Diagnostic, Span};
-use crate::syntax::ast::NodeId;
+use crate::syntax::ast::{NodeId, value_field};
 use crate::syntax::parser::VEC;
 use crate::syntax::tokens::Str;
 
@@ -90,6 +90,23 @@ pub struct StructInfo {
     pub node: Option<NodeId>,
     /// What it is an instance of, for one of a generic struct (S29).
     pub origin: Option<Origin>,
+    /// How many values each variant holds, for an enum whose variants hold some: the
+    /// field [`TAG`] says which one it is, and there is one for each value (S33).
+    pub variants: Option<IndexMap<Str, usize>>,
+}
+
+/// The field of an enum with values that holds the variant.
+pub const TAG: &str = "is";
+
+impl StructInfo {
+    /// The types of the values that a variant holds.
+    pub fn values_of(&self, variant: &str) -> Vec<Type> {
+        let count = self.variants.as_ref().and_then(|v| v.get(variant)).copied();
+        (0..count.unwrap_or(0))
+            .map(|n| self.fields.get(&value_field(variant, n)))
+            .map(|t| t.cloned().unwrap_or(Type::Error))
+            .collect()
+    }
 }
 
 /// `Stack<number, 8>`: a generic struct and what its parameters stand for.
@@ -180,6 +197,8 @@ pub struct Analysis {
     /// The value of each constant (SEMANTICS.md S21), and of each number that a
     /// type parameter stands for (S29).
     pub constants: IndexMap<BindingId, Constant>,
+    /// The variant that an expression makes, with the values it holds (S33).
+    pub made: FxHashMap<NodeId, Str>,
     /// The step of each `for` loop that has one (SEMANTICS.md S23).
     pub steps: FxHashMap<NodeId, Number>,
     /// The loop that each `break` or `continue` with a label leaves or goes
@@ -249,6 +268,7 @@ impl Analysis {
             copy(&mut self.declared, old, new);
             copy(&mut self.operations, old, new);
             copy(&mut self.steps, old, new);
+            copy(&mut self.made, old, new);
         }
     }
 

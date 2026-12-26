@@ -244,7 +244,7 @@ const EXPRESSION_ERRORS: &[(&str, &str)] = &[
     ("[1 2]", "expected ']'"),
     ("match x { 1 => a 2 => b }", "expected ','"),
     ("match x { - y => 1 }", "expected a number"),
-    ("match x { (1) => 1 }", "expected a pattern"),
+    ("match x { (1) => 1 }", "two parts"),
     ("match x { 1 | => 1 }", "expected a pattern"),
     ("match x { .. => 1 }", "'..' alone matches everything"),
     (
@@ -645,7 +645,7 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
         "func f<1>() {}",
         "expected an identifier for a type parameter",
     ),
-    ("enum E<T> { A }", "an enum has no type parameters"),
+    ("enum E<T> { A }", "only if its variants hold values"),
     (
         "struct S<const N> {} impl S<const N> {}",
         "'const' is written where the type is declared",

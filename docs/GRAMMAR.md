@@ -218,14 +218,16 @@ generic  = [ "const" ] IDENT ;
 
 ```ebnf
 struct_decl = "struct" IDENT [ generics ] "{" [ field   { "," field   } [ "," ] ] "}" ;
-enum_decl   = "enum"   IDENT "{" [ variant { "," variant } [ "," ] ] "}" ;
+enum_decl   = "enum"   IDENT [ generics ] "{" [ variant { "," variant } [ "," ] ] "}" ;
 field   = IDENT ":" type ;
-variant = IDENT [ "=" [ "-" ] NUMBER ] ;
+variant = IDENT [ "=" [ "-" ] NUMBER | "(" type { "," type } [ "," ] ")" ] ;
 ```
 
-**Decision D8: declaration keywords.** Structs are declared with `struct` and enums with `enum`. The keyword alone decides the kind, so a body is never inspected to find out what is being declared. Entries are separated by commas, and a trailing comma is allowed. An empty body is allowed for both. Enum variants carry no data in v1.
+**Decision D8: declaration keywords.** Structs are declared with `struct` and enums with `enum`. The keyword alone decides the kind, so a body is never inspected to find out what is being declared. Entries are separated by commas, and a trailing comma is allowed. An empty body is allowed for both.
 
 **Decision D23: numbers of variants.** A variant may give the number that stands for it, `Idle = 1`: a literal, not an expression. What the numbers mean is up to SEMANTICS.md S25.
+
+**Decision D32: values of variants.** A variant may hold values, whose types go in parentheses: `enum Shape { Circle(number), Rect(number, number), Empty }`. `Shape::Circle(2)` makes one and a pattern takes it apart (D33). The values have no names, as those in the pattern say what they are; where there are many, a variant can hold a struct. A variant without values has no `()`. If any variant holds values, none has a number (D23), and the enum may be generic: `enum Option<T> { Some(T), None }`. What such an enum means is up to SEMANTICS.md S33.
 
 **Decision D24: `impl` blocks.** The functions of a struct or an enum are declared in an `impl` block with its name (SEMANTICS.md S26):
 
@@ -319,8 +321,8 @@ statement = let_stmt ";"
           | expr ";" ;
 
 let_stmt    = "let" [ "mut" ] IDENT [ ":" type ] [ "=" expr ]
-            | "let" "(" part "," part { "," part } [ "," ] ")" [ ":" type ] "=" expr ;   (* D26 *)
-part        = [ "mut" ] IDENT | "_" ;
+            | "let" let_pattern [ ":" type ] "=" expr [ "else" block ] ;   (* D26, D33, D34 *)
+let_pattern = tuple_pattern | struct_pattern | variant_pattern ;        (* §6.7 *)
 assign_stmt = place assign_op expr ;
 assign_op   = "="   | "+=" | "-=" | "*=" | "/=" | "%=" | "**="
             | "<<=" | ">>=" | "&=" | "^=" | "|=" ;
@@ -440,7 +442,7 @@ In prefix position (where `unary` expects an operator), the token `**` means two
 - **Decision D12: enum variants.** They are written `State::Idle`, both in expressions and in patterns. `::` cannot be confused with field access, and module paths are written the same way (D28). The functions of a type are written the same way, `Position::origin()` (D24).
 - **Field access and indexing** are `p.x` and `a[i]`.
 - `()` is the unit value.
-- **Decision D26: tuples.** `(a, b)` is a value with several parts, `(number, bool)` its type and `t.0` its first part. A tuple has at least two parts: `(a)` is `a`, and `(a,)` is an error. `INDEX` is a whole number in decimal digits; `t.0.1`, which the lexer reads as `t` `.` `0.1`, is the second part of the first part. `let (a, mut b, _) = t;` names the parts, `_` those that aren't needed. The names are only that: they don't nest. What a tuple means is up to SEMANTICS.md S28.
+- **Decision D26: tuples.** `(a, b)` is a value with several parts, `(number, bool)` its type and `t.0` its first part. A tuple has at least two parts: `(a)` is `a`, and `(a,)` is an error. `INDEX` is a whole number in decimal digits; `t.0.1`, which the lexer reads as `t` `.` `0.1`, is the second part of the first part. `let (a, mut b, _) = t;` names the parts, `_` those that aren't needed: it is a pattern (D33). What a tuple means is up to SEMANTICS.md S28.
 
 ### 6.3 Array literals
 
@@ -476,7 +478,8 @@ The headers of `if`, `while`, `for` and `match` are followed directly by `{`, so
 ### 6.5 Conditionals
 
 ```ebnf
-if_expr = "if" expr_no_struct block [ "else" ( block | if_expr ) ] ;
+if_expr = "if" ( expr_no_struct | let_header ) block [ "else" ( block | if_expr ) ] ;
+let_header = "let" pattern { "|" pattern } "=" expr_no_struct ;   (* D34 *)
 ```
 
 Without `else`, an `if` has type `()` and its block must have type `()` too. With `else`, both branches must have the same type. `else if` chains nest to the right.
@@ -484,7 +487,7 @@ Without `else`, an `if` has type `()` and its block must have type `()` too. Wit
 ### 6.6 Loops
 
 ```ebnf
-while_expr  = "while" expr_no_struct block ;
+while_expr  = "while" ( expr_no_struct | let_header ) block ;
 repeat_expr = "repeat" block "until" expr ;
 for_expr    = "for" [ IDENT "," ] IDENT "in" expr_no_struct
               [ "step" expr_no_struct ] block ;
@@ -513,9 +516,14 @@ match_expr = "match" expr_no_struct "{" [ arms ] "}" ;
 arms       = arm { arm_sep arm } [ "," ] ;
 arm        = pattern { "|" pattern } [ "if" expr ] "=>" ( expr | block ) ;
 arm_sep    = "," | (* nothing, if the previous arm's body is a block *) ;
-pattern    = "_" | value_pattern | range_pattern | name "::" IDENT ;
+pattern    = "_" | value_pattern | range_pattern | [ "mut" ] IDENT
+           | variant_pattern | tuple_pattern | struct_pattern ;
+variant_pattern = name "::" IDENT [ "(" pattern { "," pattern } [ "," ] ")" ] ;
+tuple_pattern   = "(" pattern "," pattern { "," pattern } [ "," ] ")" ;
+struct_pattern  = name "{" [ field_pattern { "," field_pattern } [ "," ] ] [ ".." ] "}" ;
+field_pattern   = IDENT ":" pattern | [ "mut" ] IDENT ;
 value_pattern = [ "-" ] NUMBER | STRING | "true" | "false" | AT_IDENT | name ;
-(* a name alone is that of a constant *)
+(* a name alone is that of a constant, or a new one: D33 *)
 range_pattern = value_pattern ".." [ value_pattern ]
               | value_pattern "..=" value_pattern
               | ( ".." | "..=" ) value_pattern ;
@@ -523,7 +531,7 @@ range_pattern = value_pattern ".." [ value_pattern ]
 ```
 
 - Arms are separated by commas, and a trailing comma is allowed. As in Rust, the comma after an arm whose body is a block may be left out.
-- **Decision D14: patterns.** A pattern is a literal (also a negative number), `_`, an enum variant (`State::Idle`), a content constant (`@copper`) or the name of a constant (D19). An identifier always names a constant, never a new binding.
+- **Decision D14: patterns.** A pattern is a literal (also a negative number), `_`, an enum variant (`State::Idle`), a content constant (`@copper`) or the name of a constant (D19). It may also name what it matches, or take it apart (D33).
   - **A range** matches the numbers between its ends: `1..5` leaves out 5 and `1..=5` includes it, as in a loop (D13). Either end may be left out: `..0` is every negative number, and `10..` is 10 and all above. The ends are numbers or names of constants. A range with no numbers in it is an error.
   - **`|` separates alternatives**: `1 | 2 => …` takes the arm if one of them matches.
   - **`if` adds a condition**: `x if ready => …` takes the arm only if it holds as well. It is evaluated once a pattern of the arm has matched; otherwise the next arm is tried. Of `1 | 2 if ready`, it is a condition on both.
@@ -537,6 +545,46 @@ let signal = match heat {
     _ => "too hot"
 };
 ```
+
+**Decision D33: patterns name parts, and take values apart.** As in Rust:
+
+- **A name** matches everything, and names it in the arm: `n => n + 1`, `mut n => …`, `n if n > 10 => …`. If there is a constant of that name, the pattern is the constant. A name that starts with a capital letter and isn't a constant is an error, as it is nearly always a constant that is misspelled or a variant without its enum.
+- **`(p, q)`** matches a tuple whose parts match, and **`Shape::Circle(p)`** a variant whose values do (D32).
+- **`Point { x: p, y }`** matches a struct whose fields do. `y` is short for `y: y`, and `..` at the end stands for the fields left out.
+- **They nest**: `(Shape::Circle(0), _)`.
+- **After `|`** nothing can be named, as only one of the alternatives has matched.
+- **In a `let`** a name is always a new one, also if there is a constant with that name. `let (a, _) = t;`, `let Point { x, .. } = p;` and `let Shape::Circle(r) = s else { … };` (D34) start with a pattern, any other `let` with a name.
+
+**Decision D34: `if let`, `while let` and `let … else`.** They test one pattern:
+
+```mist
+enum Order { Move(number, number), Mine(Item), Wait }
+
+func next(n: number) -> Order {
+    if n < 2 { Order::Move(n, 2 * n) } else if n < 4 { Order::Mine(@sand) } else { Order::Wait }
+}
+
+func first_x() -> number {
+    let Order::Move(x, _) = next(0) else { return -1; };
+    x
+}
+
+let mut n = first_x();
+while let Order::Move(x, y) = next(n) {
+    print(x, " ", y);
+    n += 1;
+}
+if let Order::Mine(item) = next(n) {
+    print(item);
+} else {
+    print("no item");
+}
+```
+
+- `if let p = x { a } else { b }` is `match x { p => { a } _ => { b } }`, and may go on with `else if` or `else if let`. `p` can be alternatives, `if let 1 | 2 = n`.
+- `while let p = x { a }` evaluates `x` before each lap, and ends when it doesn't match.
+- `let p = x else { b };` names the parts of `x` for the statements after it. `b` runs if `x` doesn't match, and has to leave: with `return`, `break`, `continue` or `stop()`.
+- There is no `and` after a pattern: nest an `if` in it, or use a `match` with a condition.
 
 ### 6.8 Nesting limit
 
@@ -653,7 +701,7 @@ for i in 0..4 {
 | D11 | `break` / `continue`     | Provided, without values |
 | D12 | Enum variants            | `State::Idle` |
 | D13 | `for` iteration          | `a..b` and `a..=b` ranges (as expressions, only in `for`), with a `step`, and arrays, with an index |
-| D14 | `match` patterns         | Literals, `_`, enum variants, content constants, names of constants, ranges; `\|` between alternatives, `if` for a condition; no bindings |
+| D14 | `match` patterns         | Literals, `_`, enum variants, content constants, names of constants, ranges; `\|` between alternatives, `if` for a condition |
 | D15 | Array literals           | `[a, b, c]` and `[e; N]`, as in Rust |
 | D16 | Nesting depth            | At most 128 levels of expressions, blocks and types (§6.8) |
 | D17 | Attributes               | `#[…]` is kept for attributes of the declaration after it, as in Rust; there are none yet (§3) |
@@ -671,6 +719,9 @@ for i in 0..4 {
 | D29 | Closures                 | `\|x, y: number\| body`, `\|x\| -> number { … }`; `func(number) -> number` as the type of a parameter only |
 | D30 | Processors               | `processors { main: hyper, processor1: logic }` names each and its kind; `processors { logic: 4 }` counts those of one kind; `main: world` for a world processor |
 | D31 | Block headers            | `if c { … }`, `while c { … }`, `for x in a { … }`: no `then` or `do`; a struct literal in a header goes in brackets |
+| D32 | Values of variants       | `enum Shape { Circle(number), Empty }`, made as `Shape::Circle(2)`; such an enum may be generic, and has no numbers |
+| D33 | Patterns                 | `n`, `(p, q)`, `Shape::Circle(p)`, `Point { x, .. }`, nested; a name is a constant if there is one, and otherwise new |
+| D34 | `let` with a test        | `if let p = x { … } else { … }`, `while let p = x { … }`, `let p = x else { … };` |
 
 Also settled:
 

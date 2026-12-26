@@ -72,9 +72,13 @@ fn operand(expr: &Expr, named: &impl Fn(&Expr) -> Known) -> Known {
         ExprKind::Variant {
             enumeration,
             variant,
-        } => Ok(Constant::Variant {
-            enumeration: enumeration.clone(),
-            variant: variant.clone(),
+        } => named(expr).or_else(|why| match why {
+            // One of an enum whose variants hold values isn't constant (S33).
+            Unknown::Varies(_) => Err(why),
+            _ => Ok(Constant::Variant {
+                enumeration: enumeration.clone(),
+                variant: variant.clone(),
+            }),
         }),
         ExprKind::Unary { op, operand } => {
             let kind = match op {

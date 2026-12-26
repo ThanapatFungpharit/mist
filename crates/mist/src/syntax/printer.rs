@@ -3,12 +3,12 @@
 //! `a + b * c` prints as `(+ a (* b c))`. Intended for tests and debugging.
 
 use super::ast::{
-    Block, Expr, ExprKind, Function, Generic, Item, ItemKind, Label, Pattern, PatternKind,
-    ProcessorEntry, ProcessorValue, Program, Stmt, StmtKind, StructField, TopLevel, TypeArg,
-    TypeExpr, TypeKind,
+    Block, Expr, ExprKind, Function, Generic, Item, ItemKind, Label, MatchForm, Pattern,
+    PatternKind, ProcessorEntry, ProcessorValue, Program, Stmt, StmtKind, StructField, TopLevel,
+    TypeArg, TypeExpr, TypeKind,
 };
 
-fn joined<T>(items: &[T], render: impl Fn(&T) -> String) -> String {
+fn joined<T>(items: &[T], mut render: impl FnMut(&T) -> String) -> String {
     items.iter().map(|x| format!(" {}", render(x))).collect()
 }
 
@@ -77,11 +77,35 @@ fn pattern(p: &Pattern) -> String {
             let dots = if *inclusive { "..=" } else { ".." };
             format!("{}{dots}{}", text(start), text(end))
         }
+        PatternKind::Name { name, mutable } => {
+            format!("{}{}", if *mutable { "mut " } else { "" }, expr(name))
+        }
         PatternKind::Variant {
             enumeration,
             variant,
-        } => format!("{enumeration}::{variant}"),
+            values,
+        } => {
+            let values = values.as_ref().map(|values| patterns(values));
+            format!("{enumeration}::{variant}{}", values.unwrap_or_default())
+        }
+        PatternKind::Tuple(parts) => patterns(parts),
+        PatternKind::Struct {
+            name,
+            fields,
+            is_open,
+        } => {
+            let fields = joined(fields, |f| format!("({} {})", f.name, pattern(&f.pattern)));
+            format!(
+                "(struct {name}{fields}{})",
+                if *is_open { " .." } else { "" }
+            )
+        }
     }
+}
+
+/// `(p q)`.
+fn patterns(list: &[Pattern]) -> String {
+    format!("({})", joined(list, pattern).trim_start())
 }
 
 fn block(b: &Block) -> String {
@@ -231,8 +255,17 @@ pub fn expr(node: &Expr) -> String {
                 block(&node.body)
             )
         }
-        ExprKind::Match { scrutinee, arms } => format!(
-            "(match {}{})",
+        ExprKind::Match {
+            scrutinee,
+            arms,
+            form,
+        } => format!(
+            "({} {}{})",
+            match form {
+                MatchForm::Match => "match",
+                MatchForm::IfLet(_) => "if-let",
+                MatchForm::WhileLet => "while-let",
+            },
             expr(scrutinee),
             joined(arms, |a| {
                 let patterns: Vec<String> = a.patterns.iter().map(pattern).collect();
@@ -252,14 +285,16 @@ fn label(label: &Option<Label>) -> String {
 
 pub fn stmt(node: &Stmt) -> String {
     match &node.kind {
-        StmtKind::Parts(p) => {
-            let parts = joined(&p.parts, |part| {
-                let name = part.name.as_deref().unwrap_or("_");
-                format!("{}{name}", if part.mutable { "mut " } else { "" })
-            });
-            let ty = p.ty.as_ref().map(|t| format!(" : {}", type_text(t)));
-            let ty = ty.unwrap_or_default();
-            format!("(let ({}){ty} = {})", parts.trim_start(), expr(&p.value))
+        StmtKind::Destructure(d) => {
+            let ty = d.ty.as_ref().map(|t| format!(" : {}", type_text(t)));
+            let otherwise = d.otherwise.as_ref().map(|b| format!(" {}", block(b)));
+            format!(
+                "(let {}{} = {}{})",
+                pattern(&d.pattern),
+                ty.unwrap_or_default(),
+                expr(&d.value),
+                otherwise.unwrap_or_default()
+            )
         }
         StmtKind::Let(l) => {
             let mut parts = vec!["let".to_owned()];
@@ -327,14 +362,25 @@ fn declaration(kind: &ItemKind) -> String {
             generics(&s.generics),
             fields(&s.fields)
         ),
-        ItemKind::Enum(e) => format!(
-            "(enum {}{})",
-            e.name,
-            joined(&e.variants, |v| match v.number {
+        ItemKind::Enum(e) => {
+            let list = e.data.as_ref().map(|d| generics(&d.generics));
+            let mut values = e.data.iter().flat_map(|d| &d.fields);
+            let variants = joined(&e.variants, |v| match v.number {
                 Some(n) => format!("({} {n})", v.name),
+                None if v.values > 0 => {
+                    let values: Vec<&StructField> = values.by_ref().take(v.values).collect();
+                    format!(
+                        "({}{})",
+                        v.name,
+                        joined(&values, |f| format!(" {}", type_text(&f.ty))
+                            .trim()
+                            .to_owned())
+                    )
+                }
                 None => v.name.to_string(),
-            })
-        ),
+            });
+            format!("(enum {}{}{variants})", e.name, list.unwrap_or_default())
+        }
         ItemKind::Const(c) => {
             let ty = c.ty.as_ref().map(|t| format!(" : {}", type_text(t)));
             format!(

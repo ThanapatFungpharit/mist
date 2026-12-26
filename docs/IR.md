@@ -60,7 +60,7 @@ Array elements are not SSA values. They live in arrays (§4) and are read and wr
 
 - a **constant**: a number, a string, a `bool`, an enum variant, a content or team constant (`@copper`), or one of the built-ins that can't change while the processor runs (`@this`, `@thisx`, `@thisy`, `@ipt`, `@mapw`, `@maph`, `@blockCount`, `@unitCount`, `@itemCount`, `@liquidCount`); the math constants (`@pi`, `@e`, `@degToRad`, `@radToDeg`) are numbers; or
 - an **SSA value**; or
-- `undef`, where a block parameter has an incoming path on which the source assigned nothing. Definite assignment (SEMANTICS S10) guarantees an `undef` is never read.
+- `undef`, where a block parameter has an incoming path on which the source assigned nothing, and for the values of an enum's other variants (SEMANTICS.md S33). Definite assignment (SEMANTICS S10) and patterns guarantee that no result of the program depends on an `undef`. A pass may still compute with one, before the test that rules it out, so a range says nothing about a value made of one.
 
 ---
 
@@ -221,7 +221,8 @@ This section plans how each AST construct is lowered. It follows the checker's `
 | `a and b`, `a or b`   | Branches: `b` runs only when needed. The join block takes the result.       |
 | `if` / `match` value  | Each branch jumps to the join block with its value.                          |
 | Comparison as a value | `op equal …`. As a condition, it becomes the `branch` itself.                |
-| `match`               | A chain of `branch equal` tests, one per pattern, or two tests for a range with two ends, then the arm's condition. A jump table through `@counter` is an optimization for later. The last test is dropped when the match is exhaustive. |
+| `match`               | A chain of `branch equal` tests, one per pattern, or two tests for a range with two ends, then the arm's condition. A jump table through `@counter` is an optimization for later. The last test is dropped when the match is exhaustive. A pattern with parts tests the variant first and then each part, in order. |
+| `E::V(x)`             | The leaves of the enum's struct (SEMANTICS.md S33): the variant's number, `x`, and `undef` for the values of other variants. |
 | `while c do b`        | Header block tests `c`; body jumps back to the header.                       |
 | `repeat b until c`    | Body, then a condition block, which `continue` targets; it branches back to the body while `c` is false. |
 | `for i in a..b`       | `a` and `b` are evaluated **once**, before the loop. A latch block increments the counter and is the `continue` target. |

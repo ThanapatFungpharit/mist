@@ -7,12 +7,13 @@ use crate::intern::Name;
 use crate::ir::nodes::*;
 use crate::mlog::OpKind;
 use crate::numbers::{Number, pack_color};
-use crate::semantics::analysis::{COPY, NUMBER};
+use crate::semantics::analysis::{COPY, NUMBER, TAG};
 use crate::semantics::catalog::{
     Operation, PACK_COLOR, SET_PROP, SYNC, TEAM_OF, Touches, math_operation,
 };
 use crate::semantics::{Resolved, Type};
-use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
+use crate::syntax::ast::{Expr, ExprKind, UnaryOp, value_field};
+use crate::syntax::tokens::Str;
 
 /// An argument, before any is copied in.
 enum Evaluated {
@@ -25,6 +26,9 @@ impl Lowerer<'_> {
     pub(super) fn call(&mut self, expr: &Expr, callee: &Expr, args: &[Expr]) -> Vec<Arg> {
         if let Some(op) = self.analysis.operations.get(&expr.id) {
             return self.operation(expr, op, callee, args);
+        }
+        if let Some(variant) = self.analysis.made.get(&expr.id) {
+            return self.made(expr, variant, args);
         }
         let Resolved::Function(name) = &self.analysis.names[&callee.id] else {
             unreachable!("only named functions are called");
@@ -169,6 +173,35 @@ impl Lowerer<'_> {
             }
         }
         results
+    }
+
+    /// `Shape::Circle(2)`: the number of the variant and the values it holds. Those of
+    /// the other variants are never read (SEMANTICS.md S33).
+    pub(super) fn made(&mut self, expr: &Expr, variant: &Str, values: &[Expr]) -> Vec<Arg> {
+        let Type::Struct(name) = self.type_of(expr.id) else {
+            unreachable!("an enum with values is a struct (S33)");
+        };
+        let info = &self.analysis.structs[name];
+        let types = info.values_of(variant);
+        let mut given = Vec::new();
+        for (n, (value, ty)) in values.iter().zip(&types).enumerate() {
+            let mut items = self.given(value, ty);
+            self.hold(&mut items, values[n + 1..].iter());
+            given.push((value_field(variant, n), items));
+        }
+        let mut all = Vec::new();
+        for (field, ty) in &info.fields {
+            let own = given.iter().position(|(name, _)| name == field);
+            all.extend(match (own, ty) {
+                (Some(own), _) => given.swap_remove(own).1,
+                (None, Type::Enum(name)) if &**field == TAG => {
+                    let tag = variant_const(self.analysis, name, variant);
+                    vec![Arg::Scalar(tag.into())]
+                }
+                (None, ty) => self.undef(ty),
+            });
+        }
+        all
     }
 
     /// The value of an argument for a parameter of type `ty`. A `null` has the

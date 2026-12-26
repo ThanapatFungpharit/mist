@@ -10,6 +10,7 @@
 mod calls;
 mod closures;
 mod constants;
+mod coverage;
 mod declarations;
 mod expressions;
 mod generics;
@@ -27,6 +28,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use self::expressions::ONLY_CALLED;
 pub(super) use self::generics::shortened;
 use self::generics::{Env, Generics};
+pub(super) use self::patterns::names_in;
 use self::places::Place;
 use self::units::UnitCall;
 use super::analysis::{Analysis, Binding, BindingId, BindingKind, Captures};
@@ -426,6 +428,13 @@ impl<'a> Checker<'a> {
             }
         }
     }
+}
+
+/// The type that several values have in common, as far as those checked say: what the next
+/// is expected to be, so that `[Option::Some(1), Option::None]` needs no more (S29).
+fn settled_by(types: &[(Type, Span)]) -> Option<Type> {
+    let says = |t: &&Type| !t.is_lenient() && **t != Type::Null;
+    types.iter().map(|(t, _)| t).find(says).cloned()
 }
 
 /// The span of each function declared `inline`.

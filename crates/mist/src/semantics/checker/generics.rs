@@ -19,7 +19,7 @@ use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
     Expr, FieldInit, Function, Generic, Item, ItemKind, Path, SELF, Struct, TypeArg, TypeExpr,
-    TypeKind, member_path,
+    TypeKind, member_path, value_field,
 };
 use crate::syntax::parser::{VEC, instance};
 use crate::syntax::tokens::Str;
@@ -71,6 +71,19 @@ pub fn shortened(name: &str) -> String {
     match name.char_indices().nth(LONGEST) {
         Some((end, _)) => format!("{}…", &name[..end]),
         None => name.to_owned(),
+    }
+}
+
+/// The variants of the enum that `s` stands for, if it stands for one (S33).
+pub(super) fn variants_of(s: &Struct) -> Option<IndexMap<Str, usize>> {
+    (!s.variants.is_empty()).then(|| s.variants.iter().cloned().collect())
+}
+
+fn kind_of(s: &Struct) -> &'static str {
+    if s.variants.is_empty() {
+        "struct"
+    } else {
+        "enum"
     }
 }
 
@@ -296,6 +309,7 @@ impl<'a> Checker<'a> {
                 name: name.clone(),
                 args,
             }),
+            variants: variants_of(s),
         };
         self.result.structs.insert(own.clone(), info);
         let fields = self.within(env, |checker| checker.declared_fields(s));
@@ -303,7 +317,7 @@ impl<'a> Checker<'a> {
         if self.is_collected && self.contains_itself(&own) {
             self.error(
                 "SEMANTICS.md §2.2",
-                format!("struct '{own}' contains itself"),
+                format!("{} '{own}' contains itself", kind_of(s)),
                 span,
             );
         }
@@ -383,6 +397,143 @@ impl<'a> Checker<'a> {
             }
             t => Err(t),
         }
+    }
+
+    // Enums whose variants hold values (S33).
+
+    /// Whether `name` is an enum whose variants hold values, or an instance of one.
+    pub(super) fn is_values_enum(&self, name: &str) -> bool {
+        let is_generic = |(_, s): &(_, &Struct)| !s.variants.is_empty();
+        (self.result.structs.get(name)).is_some_and(|s| s.variants.is_some())
+            || self.generic.structs.get(name).is_some_and(is_generic)
+    }
+
+    /// How many values the variant holds, if it is one of an enum whose variants hold
+    /// some and that can be named here.
+    pub(super) fn held_by(&self, name: &str, variant: &str) -> Option<usize> {
+        if self.is_hidden_type(name) {
+            return None;
+        }
+        if let Some((_, s)) = self.generic.structs.get(name) {
+            let mut variants = s.variants.iter();
+            return variants.find(|(v, _)| **v == *variant).map(|(_, n)| *n);
+        }
+        let variants = self.result.structs.get(name)?.variants.as_ref()?;
+        variants.get(variant).copied()
+    }
+
+    /// `Option::<number>::Some(1)`, if the path is of a variant with values.
+    pub(super) fn variant_path(
+        &mut self,
+        expr: &'a Expr,
+        path: &'a Path,
+        given: Option<&'a [Expr]>,
+        hint: Option<Type>,
+    ) -> Option<Type> {
+        let (owner, args) = path.owner.as_ref()?;
+        let holds = self.held_by(owner, &path.name)?;
+        if !path.args.is_empty() {
+            let message = format!(
+                "'{}' does not take type arguments",
+                member_path(owner, &path.name)
+            );
+            self.error("S29", message, expr.span);
+            self.check_all(given.unwrap_or_default());
+            return Some(Type::Error);
+        }
+        let made = (owner, Some(&args[..]), &path.name, holds);
+        Some(self.values(expr, made, given, hint))
+    }
+
+    /// `Shape::Circle(2)`: the variant of an enum with the values it holds, `None`
+    /// without parentheses. The type arguments come from those written, the type that is
+    /// expected, or the values.
+    pub(super) fn values(
+        &mut self,
+        expr: &'a Expr,
+        (owner, args, variant, holds): (&Str, Option<&[TypeArg]>, &Str, usize),
+        given: Option<&'a [Expr]>,
+        hint: Option<Type>,
+    ) -> Type {
+        let path = member_path(owner, variant);
+        let values = given.unwrap_or_default();
+        let is_generic = self.generic.structs.contains_key(owner);
+        let problem = if given.is_some() && holds == 0 {
+            Some(format!("'{path}' holds no values: leave out the '()'"))
+        } else if given.is_none() && holds > 0 {
+            Some(format!(
+                "'{path}' holds {holds} value(s): write '{path}(…)'"
+            ))
+        } else if values.len() != holds {
+            let given = values.len();
+            Some(format!(
+                "'{path}' holds {holds} value(s), but {given} were given"
+            ))
+        } else {
+            None
+        };
+        if let Some(problem) = problem {
+            self.error("S33", problem, expr.span);
+            self.check_all(values);
+            return if is_generic {
+                Type::Error
+            } else {
+                Type::Struct(owner.clone())
+            };
+        }
+        self.result.made.insert(expr.id, variant.clone());
+        let mut known = None;
+        let own = if !is_generic {
+            if args.is_some() {
+                let message = format!("'{owner}' does not take type arguments");
+                self.error("S29", message, expr.span);
+            }
+            owner.clone()
+        } else if let Some(args) = args {
+            match self.named_instance(owner, args, expr.span) {
+                Type::Struct(own) => own,
+                t => {
+                    self.check_all(values);
+                    return t;
+                }
+            }
+        } else if let Some(Type::Struct(own)) = &hint
+            && self.result.declared_struct(own) == owner
+        {
+            own.clone()
+        } else if hint == Some(Type::Error) && values.is_empty() {
+            return Type::Error; // the type written is wrong
+        } else {
+            let (_, s) = self.generic.structs[owner];
+            let mut found = Arguments::new();
+            let mut types = Vec::new();
+            for (n, value) in values.iter().enumerate() {
+                let field = value_field(variant, n);
+                let declared = s.fields.iter().find(|f| f.name == field);
+                let declared = &declared.expect("a field for each value").ty;
+                self.hint = self.settled(owner, declared, &s.generics, &found, expr.span);
+                let t = self.value(value);
+                self.unify(declared, &t, &s.generics, &mut found);
+                types.push(t);
+            }
+            let Some(args) = self.settle(owner, &s.generics, &found, &types, expr.span) else {
+                return Type::Error;
+            };
+            known = Some(types);
+            match self.struct_instance(owner, args, expr.span) {
+                Type::Struct(own) => own,
+                t => return t,
+            }
+        };
+        let expected = self.result.structs[&own].values_of(variant);
+        for (n, (value, expected)) in values.iter().zip(&expected).enumerate() {
+            let t = match &known {
+                Some(types) => types[n].clone(),
+                None => self.value_for(value, expected),
+            };
+            self.expect("S33", &t, expected, value.span);
+        }
+        Type::Struct(own)
     }
 
     // Inference.
@@ -536,6 +687,10 @@ impl<'a> Checker<'a> {
         path: &'a Path,
         args: &'a [Expr],
     ) -> Type {
+        let hint = self.hint.clone();
+        if let Some(t) = self.variant_path(expr, path, Some(args), hint) {
+            return t;
+        }
         let Path {
             owner,
             name,
@@ -729,7 +884,7 @@ impl<'a> Checker<'a> {
 
     /// Where to report what is wrong at `span`: in the program, not in the library.
     pub(super) fn told_at(&self, span: Span) -> Span {
-        if self.program.library == Some(span.file) {
+        if self.program.is_library(span.file) {
             return self.env.asked;
         }
         span

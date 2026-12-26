@@ -5,7 +5,7 @@ use mist::semantics::catalog::{self, BUILTIN_ENUMS, BUILTIN_STRUCTS, Operation};
 use mist::semantics::constants::Constant;
 use mist::semantics::{Analysis, Type};
 use mist::syntax::ast::{Function, Item, ItemKind, NodeId, Param, Program, SELF, TypeKind};
-use mist::syntax::parser::VEC;
+use mist::syntax::parser::{OPTION, RESULT, VEC};
 use mist::syntax::printer;
 use mist::syntax::tokens::Str;
 
@@ -241,6 +241,10 @@ pub fn builtin(name: &str, is_called: bool) -> Option<(String, &'static str)> {
         "Array<T, N>".to_owned()
     } else if name == VEC {
         "struct Vec<T, CAP>".to_owned()
+    } else if name == OPTION {
+        "enum Option<T> { Some(T), None }".to_owned()
+    } else if name == RESULT {
+        "enum Result<T, E> { Ok(T), Err(E) }".to_owned()
     } else {
         return None;
     };

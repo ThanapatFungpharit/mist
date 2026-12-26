@@ -78,13 +78,18 @@ module.exports = grammar({
     enum_declaration: $ => seq(
       optional('export'), 'enum',
       field('name', $.identifier),
+      optional(field('type_parameters', $.type_parameters)),
       field('body', $.variant_list),
     ),
     variant_list: $ => seq('{', commaSep($.variant), '}'),
     variant: $ => seq(
       field('name', $.identifier),
-      optional(seq('=', field('value', choice($.number, $.negative_number)))),
+      optional(choice(
+        seq('=', field('value', choice($.number, $.negative_number))),
+        field('values', $.variant_values),
+      )),
     ),
+    variant_values: $ => seq('(', commaSep1($._type), ')'),
 
     const_declaration: $ => seq(
       optional('export'), 'const', field('name', $.identifier),
@@ -174,14 +179,15 @@ module.exports = grammar({
       'let',
       choice(
         seq(optional('mut'), field('name', $.identifier)),
-        field('pattern', $.tuple_pattern),
+        field('pattern', choice($.tuple_pattern, $.struct_pattern, $.variant_pattern, $.scoped_identifier)),
       ),
       optional(seq(':', field('type', $._type))),
-      optional(seq('=', field('value', $._expression))),
+      optional(seq(
+        '=', field('value', $._expression),
+        optional(seq('else', field('alternative', $.block))),
+      )),
       ';',
     ),
-    tuple_pattern: $ => seq('(', commaSep1(choice($.tuple_binding, $.wildcard)), ')'),
-    tuple_binding: $ => seq(optional('mut'), field('name', $.identifier)),
 
     // A label goes before a loop only (D22).
     labeled_statement: $ => seq(
@@ -326,13 +332,14 @@ module.exports = grammar({
     ),
 
     unsafe_block: $ => seq('unsafe', $.block),
-    if_expression: $ => seq(
-      'if', field('condition', $._expression),
+    // An `else` belongs to the `if` before it, not to the `let` around it.
+    if_expression: $ => prec.right(seq(
+      'if', field('condition', choice($._expression, $.let_condition)),
       field('consequence', $.block),
       optional(seq('else', field('alternative', choice($.block, $.if_expression)))),
-    ),
+    )),
     while_expression: $ => seq(
-      'while', field('condition', $._expression), field('body', $.block),
+      'while', field('condition', choice($._expression, $.let_condition)), field('body', $.block),
     ),
     repeat_expression: $ => prec.right(seq(
       'repeat', field('body', $.block), 'until', field('condition', $._expression),
@@ -343,11 +350,11 @@ module.exports = grammar({
       optional(seq('step', field('step', $._expression))),
       field('body', $.block),
     ),
-    ubind_expression: $ => seq(
+    ubind_expression: $ => prec.right(seq(
       'ubind', field('unit', $._expression), 'as', field('name', $.identifier),
       optional('release'), field('body', $.block),
       optional(seq('else', field('alternative', $.block))),
-    ),
+    )),
 
     match_expression: $ => seq(
       'match', field('value', $._expression), field('body', $.match_block),
@@ -370,8 +377,33 @@ module.exports = grammar({
       optional(seq('if', field('condition', $._expression))),
       '=>',
     ),
-    _pattern: $ => choice($.wildcard, $._pattern_value, $.range_pattern),
-    // A name is that of a constant (D14).
+    _pattern: $ => choice(
+      $.wildcard,
+      $._pattern_value,
+      $.range_pattern,
+      $.mutable_pattern,
+      $.tuple_pattern,
+      $.variant_pattern,
+      $.struct_pattern,
+    ),
+    // D33.
+    mutable_pattern: $ => seq('mut', field('name', $.identifier)),
+    tuple_pattern: $ => seq('(', commaSep1($._pattern), ')'),
+    variant_pattern: $ => seq(field('variant', $.scoped_identifier), '(', commaSep1($._pattern), ')'),
+    struct_pattern: $ => seq(
+      field('type', choice($.identifier, $.scoped_identifier)),
+      '{', repeat(seq($.field_pattern, ',')), optional(choice($.field_pattern, '..')), '}',
+    ),
+    field_pattern: $ => choice(
+      seq(field('name', $.identifier), ':', field('pattern', $._pattern)),
+      seq(optional('mut'), field('name', $.identifier)),
+    ),
+    // `let p = x`, after `if` and `while` (D34).
+    let_condition: $ => seq(
+      'let', field('pattern', $._pattern), repeat(seq('|', field('pattern', $._pattern))),
+      '=', field('value', $._expression),
+    ),
+    // A name is that of a constant, or a new one.
     _pattern_value: $ => choice(
       $.identifier,
       $.scoped_identifier,

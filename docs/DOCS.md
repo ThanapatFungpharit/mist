@@ -67,7 +67,7 @@ match state {
 }
 ```
 
-The arms must cover every value, and an arm that can never be taken is an error (SEMANTICS.md S14).
+The arms must cover every value, and an arm that can never be taken is an error (SEMANTICS.md S14). Patterns take tuples, structs and variants with values apart and name what is in them, also in `let`, `if let` and `while let` (GRAMMAR.md D33, D34).
 
 ---
 
@@ -89,7 +89,7 @@ Types are static, and there are no implicit conversions ([SEMANTICS.md](SEMANTIC
 
 ### 3.3 User-defined types
 
-Structs, enums, tuples and `impl` blocks, all of which may be generic. A struct is one MLOG variable for each field, and a variant of an enum is a number, so neither costs anything by itself. Each use of a generic function or struct with other types is compiled as one of its own (SEMANTICS.md S29).
+Structs, enums, tuples and `impl` blocks, all of which may be generic. A struct is one MLOG variable for each field, and a variant of an enum is a number, with a variable for each value that a variant holds (SEMANTICS.md S33), so neither costs anything by itself. Each use of a generic function or struct with other types is compiled as one of its own (SEMANTICS.md S29).
 
 ---
 

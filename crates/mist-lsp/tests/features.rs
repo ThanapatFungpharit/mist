@@ -1006,7 +1006,7 @@ fn every_built_in_has_a_description() {
     let variables = CONSTANTS.iter().filter(|(_, t)| !t.is_named());
     check(VARIABLES, variables.map(|(n, _)| owned(n)).collect());
     let mut types: Vec<String> = BUILTIN_TYPES.iter().map(ToString::to_string).collect();
-    types.extend(["Array", "Vec"].map(str::to_owned));
+    types.extend(["Array", "Vec", "Option", "Result"].map(str::to_owned));
     types.extend(BUILTIN_ENUMS.iter().map(|(n, _)| owned(n)));
     types.extend(BUILTIN_STRUCTS.iter().map(|(n, _)| owned(n)));
     check(TYPES, types);
@@ -1836,4 +1836,75 @@ fn a_warning_has_a_fix_too() {
         fixes_of(&document),
         [("Use 'div_floor'".to_owned(), fixed.to_owned())]
     );
+}
+
+// Enums with values and patterns (GRAMMAR.md D32-D34).
+
+const PATTERNS: &str = "\
+enum Shape { Circle(number), Rect(number, number), Empty }
+struct Point { x: number, y: number }
+func area(s: &Shape) -> number {
+    match s { Shape::Circle(r) => r * r, Shape::Rect(w, h) => w * h, Shape::Empty => 0 }
+}
+let s = Shape::Circle(2);
+let Point { x, .. } = Point { x: 1, y: 2 };
+if let Shape::Rect(width, _) = s { print(width + x); }
+print(Option::Some(3).unwrap_or(1));
+";
+
+#[test]
+fn variants_with_values_are_described() {
+    let document = Document::new(PATTERNS);
+    assert_eq!(document.problems, []);
+    let code = |text: &str| document.hover(at(PATTERNS, text)).unwrap().code;
+    assert_eq!(
+        code("Shape {"),
+        "enum Shape {\n    Circle(number),\n    Rect(number, number),\n    Empty\n}"
+    );
+    assert_eq!(code("Rect(w,"), "Shape::Rect(number, number)");
+    assert_eq!(code("Circle(2)"), "Shape::Circle(number)");
+    assert_eq!(code("w * h"), "let w: number");
+    assert_eq!(code("width +"), "let width: number");
+    assert!(
+        document
+            .hover(at(PATTERNS, "Option"))
+            .unwrap()
+            .doc
+            .contains("or none")
+    );
+}
+
+#[test]
+fn variants_and_names_in_patterns_are_renamed() {
+    let renamed = |text: &str| {
+        let edits = Document::new(PATTERNS)
+            .rename(at(PATTERNS, text), "New")
+            .unwrap();
+        let mut renamed = PATTERNS.to_owned();
+        for (start, end, new) in edits.into_iter().rev() {
+            renamed.replace_range(start..end, &new);
+        }
+        renamed
+    };
+    assert_eq!(renamed("Circle(number)"), PATTERNS.replace("Circle", "New"));
+    assert_eq!(renamed("Shape {"), PATTERNS.replace("Shape", "New"));
+    let x = renamed("x); }");
+    assert!(x.contains("let Point { x: New, .. }"), "{x}");
+    assert!(x.contains("print(width + New)"), "{x}");
+    let field = renamed("x: number, y");
+    assert!(
+        field.contains("let Point { New: x, .. } = Point { New: 1, y: 2 }"),
+        "{field}"
+    );
+}
+
+#[test]
+fn names_in_patterns_and_variants_complete() {
+    let found =
+        labels("enum E { A(number), B } match E::B { E::A(size) => print(si|), E::B => () }");
+    assert!(found.contains(&"size".to_owned()), "{found:?}");
+    let found = labels("enum E { A(number), B } let e = E::|;");
+    assert_eq!(found[..2], ["A", "B"]);
+    let found = labels("enum E { A(number), B } impl E { func f(&self) { } } let e = E::B; e.|");
+    assert_eq!(found, ["f"]);
 }

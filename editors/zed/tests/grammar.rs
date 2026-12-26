@@ -12,7 +12,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use mist::syntax::ast::{BinaryOp, ExprKind, ItemKind, TypeKind};
+use mist::syntax::ast::{BinaryOp, ExprKind, ItemKind, MatchForm, TypeKind};
 use mist::syntax::parse;
 use mist::syntax::walk::{walk, Node};
 
@@ -61,7 +61,12 @@ fn kind(node: Node<'_>) -> Option<&'static str> {
             ExprKind::Array(_) | ExprKind::ArrayRepeat { .. } => "array",
             ExprKind::Struct { .. } => "struct",
             ExprKind::If(_) => "if",
-            ExprKind::Match { .. } => "match",
+            // The compiler reads `if let` and `while let` as a `match` (GRAMMAR.md D34).
+            ExprKind::Match { form, .. } => match form {
+                MatchForm::Match => "match",
+                MatchForm::IfLet(_) => "if",
+                MatchForm::WhileLet => return None,
+            },
             ExprKind::While { .. } => "while",
             ExprKind::For(_) => "for",
             ExprKind::Repeat { .. } => "repeat",
