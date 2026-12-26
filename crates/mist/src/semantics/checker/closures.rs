@@ -5,19 +5,21 @@
 //! becomes a function too. The variables around it that it uses, its captures, are
 //! passed to it by reference, through every function on the way.
 
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 
-use super::calls::Borrow;
+use super::calls::{Borrow, Site};
 use super::generics::Arguments;
 use super::places::Place;
 use super::{Checker, Context, Enclosing, a};
 use crate::semantics::analysis::{
-    Binding, BindingId, BindingKind, COPY, Captures, ClosureInfo, FunctionSig, NUMBER, Resolved,
+    Binding, BindingId, BindingKind, COPY, Captures, ClosureInfo, FunctionSig, NUMBER, Obtained,
+    Resolved, Returned,
 };
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
-    Closure, Expr, ExprKind, Generic, Param, TypeExpr, TypeKind, member_path,
+    Closure, Expr, ExprKind, Function, Generic, Item, NodeId, Param, TypeExpr, TypeKind,
+    member_path,
 };
 use crate::syntax::tokens::Str;
 
@@ -114,12 +116,194 @@ impl<'a> Checker<'a> {
             return Some(Type::Error);
         };
         let t = self.function_value(value, &expected);
+        self.never_mutable(mutable, span);
+        Some(t)
+    }
+
+    /// A variable that holds a function isn't `let mut`.
+    pub(super) fn never_mutable(&mut self, mutable: bool, span: Span) {
         if mutable {
             let message =
                 "a variable that holds a function always holds the same one: leave out 'mut'";
             self.error("S47", message, span);
         }
-        Some(t)
+    }
+
+    // Functions as results (S48).
+
+    /// The type of what `f` gives, a function declared as `t`. Which one that is, its body
+    /// says.
+    pub(super) fn returned_type(&mut self, item: &Item, f: &Function, t: &TypeExpr) -> Type {
+        let TypeKind::Function { params, result, .. } = &t.kind else {
+            unreachable!("the type of a function");
+        };
+        let name: Str = format!("result@{}", f.name).into();
+        let params = (params.iter().enumerate())
+            .map(|(n, t)| (format!("x{n}").into(), self.resolve_type(t, true)))
+            .collect();
+        let sig = FunctionSig {
+            name: name.clone(),
+            params,
+            defaults: Vec::new(),
+            returns: match result {
+                Some(t) => self.resolve_type(t, false),
+                None => Type::Unit,
+            },
+            node: Some(item.id),
+            origin: None,
+        };
+        let returned = Returned {
+            of: f.name.clone(),
+            sig,
+            function: None,
+            carried: Vec::new(),
+        };
+        self.result.returned.entry(name.clone()).or_insert(returned);
+        Type::Closure(name)
+    }
+
+    /// `expr`, given by a function that gives the function `result`.
+    pub(super) fn returned_function(&mut self, expr: &'a Expr, result: Str) -> Type {
+        let sig = &self.result.returned[&result].sig;
+        let expected = Expected {
+            params: Some(sig.params.iter().map(|(_, t)| Some(t.clone())).collect()),
+            result: Some(sig.returns.clone()),
+        };
+        let Type::Closure(given) = self.function_value(expr, &expected) else {
+            return Type::Error;
+        };
+        let returned = &mut self.result.returned[&result];
+        let known = returned.function.get_or_insert_with(|| given.clone());
+        if *known != given {
+            let message = format!(
+                "'{}' gives another function elsewhere: which one is called is known when the \
+                 program is compiled, so put the choice in the closure",
+                returned.of
+            );
+            self.error("S48", message, expr.span);
+            return Type::Error;
+        }
+        Type::Closure(result)
+    }
+
+    /// The type of the call `site`, whose function gives `returns`: the function that a
+    /// call gives is one of its own.
+    pub(super) fn obtained(&mut self, site: Site, returns: &Type, borrows: &[Borrow]) -> Type {
+        let Type::Closure(from) = returns else {
+            return returns.clone();
+        };
+        let mut uses = Captures::new();
+        for b in borrows.iter().filter(|b| b.is_capture) {
+            *uses.entry(b.place.root).or_default() |= b.mutable;
+        }
+        let name = self.closure_name(site.span, site.id);
+        let mut sig = self.result.returned[from].sig.clone();
+        sig.name = name.clone();
+        let obtained = Obtained {
+            sig,
+            from: from.clone(),
+            call: site.id,
+            caller: (self.ctx.function.as_ref()).map_or_else(|| "".into(), |f| f.name.clone()),
+            uses,
+            variables: IndexMap::new(),
+        };
+        self.result.obtained.insert(name.clone(), obtained);
+        Type::Closure(name)
+    }
+
+    /// Finds the function that each function which gives one does. Whether all are known.
+    pub(super) fn trace_results(&mut self) -> bool {
+        let mut lost = Vec::new();
+        for (name, first) in &self.result.returned {
+            let mut seen = IndexSet::from([name]);
+            let mut function = first.function.as_ref();
+            while let Some(o) = function.and_then(|f| self.result.obtained.get(f)) {
+                if !seen.insert(&o.from) {
+                    function = None;
+                    break;
+                }
+                function = self.result.returned[&o.from].function.as_ref();
+            }
+            if function.is_none() {
+                lost.push((first.of.clone(), first.sig.node));
+            }
+        }
+        // It may have an error that says more.
+        if self.result.errors.is_empty() {
+            for (name, node) in &lost {
+                let span = self.body_span(node.expect("a function of the program"));
+                let message = format!("'{name}' never comes to a function that it gives");
+                self.error("S48", message, span);
+            }
+        }
+        for (name, o) in &self.result.obtained {
+            if let Some(function) = &self.result.returned[&o.from].function {
+                let runs = IndexSet::from([function.clone()]);
+                self.call_graph.insert(name.clone(), runs);
+            }
+        }
+        lost.is_empty()
+    }
+
+    /// Gives the function `name`, which a call gave, what the one that it is captures: the
+    /// variables of the function called are held by its caller. Whether any is new.
+    fn obtain_captures(&mut self, name: &Str, all: &mut IndexMap<Str, Captures>) -> bool {
+        let o = &self.result.obtained[name];
+        let returned = &self.result.returned[&o.from];
+        let function = returned.function.as_ref().expect("a function returned");
+        let (of, caller, call) = (returned.of.clone(), o.caller.clone(), o.call);
+        let mut changed = false;
+        for (id, mutable) in all.get(function).cloned().unwrap_or_default() {
+            let mut here = id;
+            if self.owners.get(&id) == Some(&of) {
+                let known = self.result.obtained[name].variables.get(&id).copied();
+                here = known.unwrap_or_else(|| {
+                    let held = Binding {
+                        kind: BindingKind::Let,
+                        mutable: true,
+                        node: call,
+                        ..self.result.binding(id).clone()
+                    };
+                    let held = self.bind(held);
+                    self.owners.insert(held, caller.clone());
+                    self.result.obtained[name].variables.insert(id, held);
+                    held
+                });
+            }
+            let own = all.entry(name.clone()).or_default();
+            let is_new = !own.contains_key(&here);
+            let known = own.entry(here).or_default();
+            changed |= is_new || mutable && !*known;
+            *known |= mutable;
+        }
+        changed
+    }
+
+    /// Finds the variables whose values each function that gives a function gives with it.
+    fn carry(&mut self, all: &IndexMap<Str, Captures>) {
+        let mut errors = Vec::new();
+        for returned in self.result.returned.values_mut() {
+            let function = returned.function.as_ref().expect("a function returned");
+            let captures = all.get(function).into_iter().flat_map(|c| c.keys());
+            returned.carried = captures
+                .filter(|id| self.owners.get(*id) == Some(&returned.of))
+                .copied()
+                .collect();
+            for id in &returned.carried {
+                let binding = &self.result.bindings[id.0];
+                if matches!(binding.ty, Type::Ref { .. }) {
+                    let message = format!(
+                        "the function that '{}' gives uses '{1}', a reference that ends with the \
+                         call: let it use a copy, as after 'let own = copy({1});'",
+                        returned.of, binding.name
+                    );
+                    errors.push((message, binding.span));
+                }
+            }
+        }
+        for (message, span) in errors {
+            self.error("S48", message, span);
+        }
     }
 
     /// Whether `expr` can only be a function: a closure, or the name of one.
@@ -188,7 +372,11 @@ impl<'a> Checker<'a> {
     /// here.
     fn captured_here(&self, function: &str) -> Captures {
         let info = self.result.closures.values().find(|c| *c.name == *function);
-        info.map(|c| c.uses.clone()).unwrap_or_default()
+        let obtained = || self.result.obtained.get(function).map(|o| &o.uses);
+        info.map(|c| &c.uses)
+            .or_else(obtained)
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// A function given by its name, or the parameter of this one that is a function.
@@ -198,14 +386,14 @@ impl<'a> Checker<'a> {
         {
             let t = self.result.binding(id).ty.clone();
             let Type::Closure(given) = &t else {
-                return self.not_a_function(arg);
+                return self.unnamed_function(arg, expected);
             };
             self.result.names.insert(arg.id, Resolved::Binding(id));
             self.use_function(id, arg.span);
             return self.fitting(given, expected, arg.span);
         }
         let Some(name) = self.function_name(arg) else {
-            return self.not_a_function(arg);
+            return self.unnamed_function(arg, expected);
         };
         let is_special = matches!(&*name, "print" | COPY | NUMBER);
         let is_hidden = match &arg.kind {
@@ -228,7 +416,7 @@ impl<'a> Checker<'a> {
             return Type::Error;
         }
         if self.result.signature(&name).is_none() || is_hidden {
-            return self.not_a_function(arg);
+            return self.unnamed_function(arg, expected);
         }
         self.result
             .names
@@ -236,10 +424,14 @@ impl<'a> Checker<'a> {
         self.fitting(&name, expected, arg.span)
     }
 
-    /// Reports an argument that is no function.
-    fn not_a_function(&mut self, arg: &'a Expr) -> Type {
+    /// An argument that names no function: a call may give one (S48).
+    fn unnamed_function(&mut self, arg: &'a Expr, expected: &Expected) -> Type {
         let errors = self.result.errors.len();
-        let t = self.value(arg);
+        let t = self.expr(arg);
+        if let Type::Closure(given) = &t {
+            return self.fitting(given, expected, arg.span);
+        }
+        let t = self.as_value(arg, t);
         if self.result.errors.len() == errors && !t.is_lenient() {
             let message = format!(
                 "expected a function, such as the closure '|x| …' or the name of one, found {}",
@@ -317,7 +509,7 @@ impl<'a> Checker<'a> {
             (None, Some(_)) => wanted,
         };
 
-        let name = self.closure_name(expr);
+        let name = self.closure_name(expr.span, expr.id);
         let context = Context {
             function: Some(Enclosing {
                 name: name.clone(),
@@ -458,11 +650,11 @@ impl<'a> Checker<'a> {
 
     /// Where it is written, and its node where that isn't enough: in an instance of a
     /// generic function, or in a module.
-    fn closure_name(&self, expr: &Expr) -> Str {
-        if self.env.instance.is_some() || expr.span.file > 0 {
-            return format!("closure@{}#{}", expr.span, expr.id.0).into();
+    fn closure_name(&self, span: Span, id: NodeId) -> Str {
+        if self.env.instance.is_some() || span.file > 0 {
+            return format!("closure@{span}#{}", id.0).into();
         }
-        format!("closure@{}", expr.span).into()
+        format!("closure@{span}").into()
     }
 
     // Captures.
@@ -503,10 +695,23 @@ impl<'a> Checker<'a> {
                 all.entry(name.clone()).or_default().extend(&body.captures);
             }
         }
-        let mut changed = !all.is_empty();
+        let mut changed = !all.is_empty() || !self.result.obtained.is_empty();
         while changed {
             changed = false;
+            for n in 0..self.result.obtained.len() {
+                let name = self
+                    .result
+                    .obtained
+                    .get_index(n)
+                    .expect("a function")
+                    .0
+                    .clone();
+                changed |= self.obtain_captures(&name, &mut all);
+            }
             for (caller, calls) in &self.call_graph {
+                if self.result.obtained.contains_key(caller) {
+                    continue;
+                }
                 let passed = calls.iter().filter_map(|callee| all.get(callee));
                 let passed: Vec<(BindingId, bool)> = (passed.flatten())
                     .filter(|(id, _)| self.owners.get(*id) != Some(caller))
@@ -524,6 +729,7 @@ impl<'a> Checker<'a> {
                 }
             }
         }
+        self.carry(&all);
         self.result.captures = all;
     }
 }

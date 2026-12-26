@@ -112,7 +112,7 @@ The lexer always takes the longest operator it can, so `**` is one token and `<=
 
 `repeat … until c` is **not** block-like, because it ends with the expression `c`. As a statement it needs `;`.
 
-Rule 2 has a consequence. A statement that **starts** with a block-like expression ends at that expression's closing `}`. So `if c { … } - 1` is the statement `if c { … }` followed by `-1`, not a subtraction. To use a block-like expression as an operand at the start of a statement, wrap it in parentheses.
+Rule 2 has a consequence. A statement that **starts** with a block-like expression ends at that expression's closing `}`. So `if c { … } - 1` is the statement `if c { … }` followed by `-1`, not a subtraction. To use a block-like expression as an operand at the start of a statement, wrap it in parentheses. After the `}`, `|x|` and `||` start a closure (D29), as where a function ends with the one that it gives.
 
 Declarations are not statements, and go outside of functions and blocks (D6), but for a `func` in another (D41). Those that end with a `}` (`func`, `struct`, `enum`, `impl`, `remote`, `processors`) take no `;`; the others (`const`, `link`, `expose`, `import`) end with one (§3).
 
@@ -210,7 +210,7 @@ print(1);
 ```ebnf
 function = [ "inline" ] "func" IDENT [ generics ]
            "(" [ param { "," param } [ "," ] ] ")"
-           [ "->" type ] block ;
+           [ "->" ( type | func_type ) ] block ;
 param    = IDENT ":" ( type [ "=" expr ] | func_type ) ;
 func_type = "func" "(" [ type { "," type } [ "," ] ] ")" [ "->" type ] ;
 generics = "<" generic { "," generic } [ "," ] ">" ;
@@ -750,7 +750,7 @@ each(&[1, 2, 3], |x| { total += x; });
 each(&[1, 2, 3], |x| print(x));
 ```
 
-What a closure may do is up to SEMANTICS.md S32 and S47.
+What a closure may do is up to SEMANTICS.md S32, S47 and S48.
 
 ---
 
@@ -836,7 +836,7 @@ for i in 0..4 {
 | D26 | Tuples                   | `(a, b)`, `(A, B)`, `t.0` and `let (a, _) = t;`; at least two parts |
 | D27 | Generics                 | `func f<T, const N>(…)`, `struct S<T>`, `impl S<T>`; `f::<number>(…)` where nothing else says it |
 | D28 | Modules                  | `import lib/shapes as s;` for the file `lib/shapes.mist`, from the folder of the program; `export` before what others may use, `s::area(…)` |
-| D29 | Closures                 | `\|x, y: number\| body`, `\|x\| -> number { … }`; `func(number) -> number` as the type of a parameter or of a `let` only |
+| D29 | Closures                 | `\|x, y: number\| body`, `\|x\| -> number { … }`; `func(number) -> number` as the type of a parameter, a `let` or a result only |
 | D30 | Processors               | `processors { main: hyper, processor1: logic }` names each and its kind; `processors { logic: 4 }` counts those of one kind; `main: world` for a world processor |
 | D31 | Block headers            | `if c { … }`, `while c { … }`, `for x in a { … }`: no `then` or `do`; a struct literal in a header goes in brackets |
 | D32 | Values of variants       | `enum Shape { Circle(number), Empty }`, made as `Shape::Circle(2)`; such an enum may be generic, and has no numbers |

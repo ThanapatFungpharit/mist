@@ -42,6 +42,7 @@ pub fn lower<'a>(program: &'a ast::Program, analysis: &'a Analysis, is_unsafe: b
         slots: FxHashMap::default(),
         temps: FxHashSet::default(),
         mut_params: Vec::new(),
+        returns: Type::Unit,
         loops: Vec::new(),
         release: None,
         is_unsafe,
@@ -173,6 +174,8 @@ struct Lowerer<'a> {
     /// Arrays made for one value only, that a binding may adopt.
     temps: FxHashSet<ArrayId>,
     mut_params: Vec<BindingId>,
+    /// What the function being lowered returns.
+    returns: Type,
     loops: Vec<Loop>,
     /// The unit a `ubind … release` block unbinds, and the number of loops
     /// outside it: an exit past the block unbinds too (MINDUSTRY.md W5).
@@ -347,7 +350,8 @@ impl<'a> Lowerer<'a> {
             params.extend(self.param(binding));
         }
         let returns = &self.analysis.functions[name].returns;
-        let mut results: Vec<Shape> = self.leaves.of(returns).iter().map(shape).collect();
+        self.returns = returns.clone();
+        let mut results: Vec<Shape> = self.result_leaves(returns).iter().map(shape).collect();
         for binding in self.mut_params.clone() {
             let leaves = self.binding_leaves(binding);
             results.extend(leaves.iter().filter(|l| !l.is_array()).map(shape));
@@ -396,6 +400,9 @@ impl<'a> Lowerer<'a> {
     }
 
     fn ret(&mut self, mut values: Vec<Arg>) {
+        if matches!(self.returns, Type::Closure(_)) && self.b.is_reachable() {
+            values = self.carried(&self.returns.clone());
+        }
         for binding in &self.mut_params {
             for slot in &self.slots[binding] {
                 if let Slot::Var(var) = slot {

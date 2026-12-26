@@ -92,7 +92,7 @@ func cost(kind: number) -> number { COSTS[kind] }
 | `Vec<T, CAP>`   | Up to `CAP` elements of `T` (S31)                                      |
 | `Option<T>`, `Result<T, E>` | A `T` or none, a `T` or an `E` (S35)                       |
 | `Range`                 | The numbers from one up to another (S41)                       |
-| `func(A) -> B`  | A function. Allowed only as the type of a parameter (S32) or a `let` (S47) |
+| `func(A) -> B`  | A function. Allowed only as the type of a parameter (S32), a `let` (S47) or a result (S48) |
 
 **Decision S3: Mindustry types.** Kinds of things and the things themselves have types of their own. `UnitType` is a kind of unit, such as `@poly`. `Unit` is a particular unit at run time, such as the unit a `ubind` block binds or a result of `radar`. A block type such as `@router` is a `Block`, while a placed block is a `Building`.
 
@@ -666,7 +666,7 @@ print(a[2], b[0]);
 ```
 
 - **It costs what a call costs.** The function given is known when the program is compiled: a function is checked and compiled once for each function that it is given, like an instance of a generic one (S29). No choice is left for run time, and the call is inlined where that is faster.
-- **It isn't a value.** A parameter that is a function can be called, given to another function, or kept with `let` (S47). It can't be in a field or an array. A closure can only be written as an argument for such a parameter, or after `let x =`.
+- **It isn't a value.** A parameter that is a function can be called, given to another function, kept with `let` (S47) or returned (S48). It can't be in a field or an array. A closure can only be written as an argument for such a parameter, or after `let x =`.
 - **Types.** The closure's parameters are what the function's declaration says, after the other arguments and the expected result have said what its type parameters stand for. The closure's result may settle the last of them, as `U` above. Where nothing says a type, it is written. A function given by its name must take and return exactly what is declared. A generic function, `print`, `copy` and `number` are given in a closure that calls them.
 - **A closure uses the variables around it** by reference: it reads what they hold when it runs, and changes those that are `let mut`, or what a `&mut` refers to. They must hold a value where the closure is written. A closure can't move a variable out, as it may run again; it can `copy` it.
 - **They count as borrowed by the call** (§7.2). `f(&mut n, || { n += 1; })` is an error, and so is `each(&v, |x| { v.push(x); })`: the closure would change what the function holds a reference to. Two closures in one call may change the same variable: one runs at a time. An array that a `for` loop goes over can't be changed in a closure in the loop either (S17).
@@ -691,6 +691,27 @@ print(" ", grow(2));
 - **Types.** Nothing says what the closure takes, so its parameters' types are written, or that of the variable. The result follows from the body.
 - **It uses the variables around it when it runs,** not as they were at the `let` (S32). So they are free in between: they can be read, changed and borrowed. Where the variable is called or given to a function, they must hold a value (S10), they count as borrowed by that call (§7.2), and a `for` loop around it must not go over an array that the function changes (S17).
 - `let g = f;` is another name for the same function.
+
+**Decision S48: functions as results.** A function can give a function, whose type it declares:
+
+```mist
+func adder(n: number) -> func(number) -> number { |x| x + n }
+
+func counter() -> func() -> number {
+    let mut n = 0;
+    || { n += 1; n }
+}
+
+let add3 = adder(3);
+let ids = counter();
+print(add3(4), " ", ids(), ids());
+```
+
+- **It takes the function's variables with it.** Those of `adder` that the closure uses are part of what `adder` returns, with the values that they hold then. Each call makes a function with variables of its own, so a second `counter()` starts again. What it uses of others, such as of a closure that `adder` was given, it still uses by reference.
+- **It can't take a reference** (`self` in a method that has `&self`, or a parameter `a: &Array<…>`): that ends with the call. Let the closure use a copy.
+- **It always gives the same function,** whichever `return` it leaves by. A function by its name, and what another call gives, can be returned too.
+- **The result is kept with `let` or given to a function,** as any other (S47). `adder(3)(4)` is an error that says so.
+- **It costs** the results that the function returns more, which are gone where it is inlined (CALLS.md).
 
 **Decision S16: there is no `public`.** What other files may use is marked with `export` (S30). `public` is a reserved word, and using it is a syntax error that names `export`: as a word without an effect, it would look like it exports something.
 
@@ -749,3 +770,4 @@ print(" ", grow(2));
 | S45 | Operators on other types | `a + b` is `a.add(b)`, `a < b` asks `a.compare(b)`, by the type of the left operand; `==` stays part by part |
 | S46 | `for` over other types | Calls `next(&mut self) -> Option<T>` before each run, until `Option::None`; the loop takes the value |
 | S47 | Functions in variables | `let f = \|x: number\| x * 2;` or a function's name; always the same function; it uses the variables around it as they are at the call |
+| S48 | Functions as results | `func adder(n: number) -> func(number) -> number { \|x\| x + n }`; always the same function; each call makes one with variables of its own |

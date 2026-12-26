@@ -1,5 +1,6 @@
 //! Calls (I6), and operations of the game (I7).
 
+use super::Leaf;
 use super::Lowerer;
 use super::expressions::variant_const;
 use super::places::{Access, AccessTo};
@@ -89,8 +90,8 @@ impl Lowerer<'_> {
                     Evaluated::Items(self.given(lent, ty.referent()))
                 }
             }
-            // The function called knows which one it is given (S32).
-            Type::Closure(_) => Evaluated::Items(Vec::new()),
+            // The function called knows which one it is given (S32). A call may give it (S48).
+            Type::Closure(_) => Evaluated::Items(self.expr(arg)),
             _ => Evaluated::Items(self.given(arg, ty)),
         };
         if let Evaluated::Items(items) = &mut entry {
@@ -164,12 +165,57 @@ impl Lowerer<'_> {
         self.called(name, vec![place])
     }
 
+    /// The leaves of the results of a function that returns `ty`. One that gives a function
+    /// returns what this uses of its variables (SEMANTICS.md S48).
+    pub(super) fn result_leaves(&mut self, ty: &Type) -> Vec<Leaf> {
+        let returned = match ty {
+            Type::Closure(name) => self.analysis.returned.get(name),
+            _ => return self.leaves.of(ty).to_vec(),
+        };
+        let carried = returned.into_iter().flat_map(|r| &r.carried);
+        carried
+            .flat_map(|&id| self.binding_leaves(id).to_vec())
+            .collect()
+    }
+
+    /// What a function that gives a function returns with it.
+    pub(super) fn carried(&mut self, ty: &Type) -> Vec<Arg> {
+        let Type::Closure(name) = ty else {
+            return Vec::new();
+        };
+        let mut items = Vec::new();
+        for &id in &self.analysis.returned[name].carried {
+            let place = self.variable(id);
+            for access in self.resolve(place) {
+                items.push(self.read(&access));
+            }
+        }
+        items
+    }
+
+    /// Puts what the call `node` returned with the function it gives in the variables that
+    /// hold it.
+    pub(super) fn obtain(&mut self, node: NodeId, name: &Str, items: &[Arg]) {
+        let analysis = self.analysis;
+        let Some(o) = analysis.obtained.get(name).filter(|o| o.call == node) else {
+            return;
+        };
+        let mut rest = items;
+        for id in &analysis.returned[&o.from].carried {
+            let count = self.binding_leaves(*id).len();
+            let (own, others) = rest.split_at(count);
+            self.bind(o.variables[id], Some(own));
+            rest = others;
+        }
+    }
+
     /// Calls the function `name` of the program.
     fn called(&mut self, name: &Str, mut evaluated: Vec<Evaluated>) -> Vec<Arg> {
         let analysis = self.analysis;
         let sig = analysis.signature(name).expect("a function");
         // What closures use is lent too, after the arguments (S32).
-        for (&id, &mutable) in self.analysis.captures.get(name).into_iter().flatten() {
+        let (function, captures) = analysis.runs(name);
+        for (id, mutable) in captures {
             let place = self.variable(id);
             evaluated.push(Evaluated::Place(self.resolve(place), mutable));
         }
@@ -221,9 +267,9 @@ impl Lowerer<'_> {
             }
         }
         let mut dests = Vec::new();
-        for leaf in self.leaves.of(&sig.returns).iter() {
+        for leaf in self.result_leaves(&sig.returns) {
             dests.push(if leaf.is_array() {
-                Dest::Array(self.temp_array(leaf))
+                Dest::Array(self.temp_array(&leaf))
             } else {
                 Dest::Value(self.b.value(leaf.ty))
             });
@@ -244,7 +290,7 @@ impl Lowerer<'_> {
         dests.extend(back.iter().map(|v| Dest::Value(*v)));
         self.b.emit(Instr::Call {
             dests,
-            function: Name::new(&**name),
+            function: Name::new(&**function),
             args: given,
             tail: false,
         });

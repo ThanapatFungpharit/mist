@@ -2069,4 +2069,12 @@ fn functions_in_variables() {
         "{hints:?}"
     );
     assert_eq!(document.references(at(source, "scale ="), true).len(), 3);
+
+    let source = "func adder(n: number) -> func(number) -> number { |x| x + n }\nlet add = adder(2);\nprint(add(3));\n";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    let (code, _) = hover(&document, source, "add(3)");
+    assert_eq!(code, "let add: func(number) -> number");
+    let (code, _) = hover(&document, source, "adder(2)");
+    assert_eq!(code, "func adder(n: number) -> func(number) -> number");
 }

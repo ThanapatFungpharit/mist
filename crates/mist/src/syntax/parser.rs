@@ -808,6 +808,18 @@ impl Parser {
         (self.tokens.get(self.pos + 1)).is_some_and(|t| t.kind == kind)
     }
 
+    /// Whether the `|` here opens the parameters of a closure, where it may also be an
+    /// operator: `||`, or a name and what goes on with or ends the parameters.
+    fn at_closure(&self) -> bool {
+        let kind = |n: usize| self.tokens.get(self.pos + n).map(|t| t.kind);
+        self.at(K::Pipe)
+            && match kind(1) {
+                Some(K::Pipe) => true,
+                Some(K::Ident) => matches!(kind(2), Some(K::Pipe | K::Comma | K::Colon)),
+                _ => false,
+            }
+    }
+
     fn advance(&mut self) -> Token {
         let token = self.tok().clone();
         if token.kind != K::Eof {
@@ -1615,7 +1627,10 @@ impl Parser {
         let hidden = generics.len() - written;
         self.expect(K::RParen, "to close the parameter list")?;
         let return_type = if self.eat(K::Arrow) {
-            Some(self.ty()?)
+            Some(match self.at(K::Func) {
+                true => self.function_type("->").map_err(|e| e.within("D29"))?,
+                false => self.ty()?,
+            })
         } else {
             None
         };
@@ -1967,7 +1982,7 @@ impl Parser {
                 TypeKind::Tuple(parts)
             }
         } else if self.at(K::Func) {
-            let message = "a function type can only be the type of a parameter or a 'let', as in 'func \
+            let message = "a function type can only be the type of a parameter, a 'let' or a result, as in 'func \
                            apply(f: func(number) -> number)'";
             return Err(self.error(message).about("D29"));
         } else {
@@ -2198,6 +2213,7 @@ impl Parser {
             let expr = self.primary()?;
             // Those that could start the next statement are up to the checker.
             let is_operand = !matches!(self.tok().kind, K::Minus | K::Star | K::StarStar | K::Amp);
+            let is_operand = is_operand && !self.at_closure();
             if is_operand && binary_op(self.tok().kind).is_some() {
                 let message = ends_at_brace(&word, self.tok());
                 return Err(Diagnostic::new("D5", message, expr.span));

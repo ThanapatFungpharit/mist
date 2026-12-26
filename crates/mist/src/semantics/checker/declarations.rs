@@ -695,6 +695,9 @@ impl<'a> Checker<'a> {
             params.push((p.name.clone(), ty));
         }
         let returns = match &f.return_type {
+            Some(t) if matches!(t.kind, TypeKind::Function { .. }) => {
+                self.returned_type(item, f, t)
+            }
             Some(t) => self.resolve_type(t, false),
             None => Type::Unit,
         };

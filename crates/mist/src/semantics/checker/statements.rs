@@ -190,7 +190,12 @@ impl<'a> Checker<'a> {
         let declared = l.ty.as_ref().map(|t| self.resolve_type(t, false));
         let value = l.value.as_ref().map(|value| {
             self.hint.clone_from(&declared);
-            let t = self.value(value);
+            let mut t = self.expr(value);
+            if declared.is_none() && matches!(t, Type::Closure(_)) {
+                self.never_mutable(l.mutable, stmt.span);
+            } else {
+                t = self.as_value(value, t);
+            }
             if let Some(declared) = &declared {
                 self.expect("SEMANTICS.md §6", &t, declared, value.span);
             }

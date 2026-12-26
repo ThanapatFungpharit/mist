@@ -982,6 +982,7 @@ Functions in variables
 ================================================================================
 
 let half: func(number) -> number = |x| x / 2;
+func adder(n: number) -> func(number) -> number { if n > 0 { } |x| x + n }
 
 --------------------------------------------------------------------------------
 
@@ -997,4 +998,27 @@ let half: func(number) -> number = |x| x / 2;
           (identifier)))
       (binary_expression
         (identifier)
-        (number)))))
+        (number))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (function_type
+      (type_identifier)
+      (type_identifier))
+    (block
+      (expression_statement
+        (if_expression
+          (binary_expression
+            (identifier)
+            (number))
+          (block)))
+      (closure_expression
+        (closure_parameters
+          (closure_parameter
+            (identifier)))
+        (binary_expression
+          (identifier)
+          (identifier))))))

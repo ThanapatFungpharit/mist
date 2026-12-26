@@ -139,13 +139,18 @@ pub fn function(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
         .map(|(param, default)| written(param) + &default)
         .collect();
     let inline = node.is_some_and(|f| f.inline);
+    let written = node.and_then(|f| f.return_type.as_ref());
+    let returns = match (&sig.returns, written) {
+        (Type::Closure(_), Some(t)) => format!(" -> {}", printer::type_text(t)),
+        (t, _) => arrow(t),
+    };
     Declaration {
         label: format!(
             "{}func {}({}){}",
             if inline { "inline " } else { "" },
             sig.name,
             parameters.join(", "),
-            arrow(&sig.returns)
+            returns
         ),
         parameters,
     }

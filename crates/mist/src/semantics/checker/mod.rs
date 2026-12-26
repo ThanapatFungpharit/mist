@@ -297,6 +297,9 @@ impl<'a> Checker<'a> {
         self.leave_body("".into());
         self.check_instances();
 
+        if !self.trace_results() {
+            return;
+        }
         self.check_recursion();
         self.pass_captures();
         self.check_unit_binding();
@@ -384,6 +387,8 @@ impl<'a> Checker<'a> {
                 .iter()
                 .map(|&n| self.call_graph.get_index(n).expect("a function").0.clone())
                 .collect();
+            // A function that a call gives is one of the others (S48).
+            names.retain(|name| self.result.functions.contains_key(name));
             names.sort();
             let list = quote_all(&names);
             for name in &names {
