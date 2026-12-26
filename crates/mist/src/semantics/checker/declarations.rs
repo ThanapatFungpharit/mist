@@ -1,4 +1,4 @@
-//! Attributes and declarations (SEMANTICS.md §1.1, §2.2; GRAMMAR.md D17).
+//! Declarations (SEMANTICS.md §1.1, §2.2; GRAMMAR.md D30).
 
 use std::sync::Arc;
 
@@ -7,7 +7,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::{Checker, Scope, a};
 use crate::numbers::{EXACT_INT, Number};
-use crate::processors::Allocation;
+use crate::processors::{Allocation, Kind, MOST, number};
 use crate::semantics::analysis::{
     BUILTIN_FUNCTIONS, Binding, BindingId, BindingKind, Default, EnumInfo, FunctionSig, StructInfo,
     TypeArgument,
@@ -20,84 +20,176 @@ use crate::semantics::constants::Constant;
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
-    Attribute, Function, Item, ItemKind, NodeId, SELF, Struct, StructField, TypeArg, TypeExpr,
-    TypeKind, Variant,
+    Function, Import, Item, ItemKind, NodeId, ProcessorEntry, ProcessorValue, SELF, Struct,
+    StructField, TypeArg, TypeExpr, TypeKind, Variant,
 };
 use crate::syntax::parser::VEC;
 use crate::syntax::tokens::Str;
 
-/// The most processors of one kind `#[parallel(…)]` takes.
-const MAX_PROCESSORS: i128 = 32;
+/// What `processors` calls the one that runs the program.
+const MAIN: &str = "main";
+/// The kind of a world processor (MINDUSTRY.md W10).
+const WORLD: &str = "world";
 
 const ARRAY_ARGUMENTS: &str = "'Array' takes an element type and a length: Array<T, N>";
 
-impl<'a> Checker<'a> {
-    // Attributes (GRAMMAR.md D17).
+/// The name and the block of a link or a remote processor.
+fn linked(item: &Item) -> Option<(&Str, &Str)> {
+    match &item.kind {
+        ItemKind::Link(l) => Some((&l.name, &l.block)),
+        ItemKind::Remote(r) => Some((&r.name, &r.block)),
+        _ => None,
+    }
+}
 
-    pub(super) fn attributes(&mut self) {
-        let mut seen: IndexMap<&str, Span> = IndexMap::new();
-        for attribute in &self.program.attributes {
-            let name = &*attribute.name;
-            if !matches!(name, "parallel" | "world") {
-                let message = format!("unknown attribute '{name}'; use 'parallel' or 'world'");
-                self.error("D17", message, attribute.span);
-            } else if seen.insert(name, attribute.span).is_some() {
-                let message = format!("attribute '{name}' is given twice");
-                self.error("D17", message, attribute.span);
-            } else if name == "parallel" {
-                self.result.allocation = self.allocation(attribute);
-            } else {
-                self.result.world = true;
-                if let Some(arg) = attribute.args.first() {
-                    self.error("D17", "'world' takes no arguments", arg.span);
-                }
-            }
+impl<'a> Checker<'a> {
+    // The processors of the program (GRAMMAR.md D30).
+
+    pub(super) fn processors(&mut self) {
+        let mut found = self.program.items().filter_map(|item| match &item.kind {
+            ItemKind::Processors(p) => Some((item, p)),
+            _ => None,
+        });
+        let Some((item, declared)) = found.next() else {
+            return;
+        };
+        for (other, _) in found {
+            self.error("D30", "the processors are already declared", other.span);
         }
-        if let (Some(span), true) = (seen.get("parallel"), self.result.world) {
-            let message =
-                "a world processor has no helpers: 'parallel' and 'world' exclude each other";
-            self.error("W10", message, *span);
-            self.result.allocation = None;
-        }
+        let is_count = |e: &ProcessorEntry| matches!(e.value, ProcessorValue::Count(_));
+        let counts = declared.entries.iter().filter(|e| is_count(e)).count();
+        let mut seen: FxHashSet<&str> = FxHashSet::default();
+        let repeated = (declared.entries.iter()).find(|e| !seen.insert(&e.name));
+        self.result.allocation = if declared.entries.is_empty() {
+            let message = "name the main processor, as in 'processors { main: logic }'";
+            self.error("D30", message, item.span);
+            None
+        } else if let Some(entry) = repeated {
+            let message = format!("'{}' is given twice", entry.name);
+            self.error("D30", message, entry.span);
+            None
+        } else if counts == declared.entries.len() {
+            self.counted(item, &declared.entries)
+        } else if counts == 0 {
+            self.named(item, &declared.entries)
+        } else {
+            let message = "give the kind of each block, as in 'main: hyper', or one count, as in \
+                           'logic: 4', not both";
+            self.error("D30", message, item.span);
+            None
+        };
     }
 
-    /// `#[parallel(micro = m, logic = l, hyper = h)]` (CALLS.md C8).
-    fn allocation(&mut self, attribute: &Attribute) -> Option<Allocation> {
-        let mut counts: IndexMap<&str, u32> = IndexMap::new();
-        let mut ok = true;
-        for arg in &attribute.args {
-            let name = &*arg.name;
-            let problem = if !matches!(name, "micro" | "logic" | "hyper") {
-                format!("'parallel' takes 'micro', 'logic' and 'hyper', not '{name}'")
-            } else if counts.contains_key(name) {
-                format!("'{name}' is given twice")
-            } else if let Number::Int(n @ 0..=MAX_PROCESSORS) = arg.value {
-                counts.insert(name, n as u32);
+    /// `processors { logic: 4 }`: as many of one kind, the main one included.
+    fn counted(&mut self, item: &Item, entries: &[ProcessorEntry]) -> Option<Allocation> {
+        let mut counts = Vec::new();
+        for entry in entries {
+            let ProcessorValue::Count(n) = &entry.value else {
+                unreachable!("a kind among counts");
+            };
+            let name = &entry.name;
+            let (rule, problem) = match (Kind::named(name), n) {
+                (Some(kind), Number::Int(n)) if (1..=i128::from(MOST)).contains(n) => {
+                    counts.push((kind, *n as u32));
+                    continue;
+                }
+                (Some(_), _) => {
+                    let message =
+                        format!("'{name}' must be a whole number of processors, from 1 to {MOST}");
+                    ("D30", message)
+                }
+                (None, _) if &**name == WORLD => {
+                    let message = "a world processor has no helpers: write \
+                                   'processors { main: world }'";
+                    self.result.world = true;
+                    ("W10", message.to_owned())
+                }
+                (None, _) => {
+                    let message = format!(
+                        "'{name}' isn't a kind of processor; use 'micro', 'logic' or 'hyper'"
+                    );
+                    ("D30", message)
+                }
+            };
+            self.error(rule, problem, entry.span);
+        }
+        if counts.len() < entries.len() {
+            return None;
+        }
+        let blocks = self.program.items().filter_map(linked);
+        let last = blocks.filter_map(|(_, block)| number(block)).max();
+        let last = last.unwrap_or(0);
+        if let [(kind, count)] = counts[..] {
+            return Some(Allocation::of_kind(kind, count, last));
+        }
+        // In which order to link them only shows once they have names.
+        let named = Allocation::of_counts(&counts, last).expect("a processor");
+        let message = format!(
+            "name each processor when their kinds differ:\n  {}",
+            named.declaration()
+        );
+        self.error("D30", message, item.span);
+        None
+    }
+
+    /// `processors { main: hyper, processor1: logic }`: the kind of each.
+    fn named(&mut self, item: &Item, entries: &[ProcessorEntry]) -> Option<Allocation> {
+        let is_world =
+            |e: &ProcessorEntry| matches!(&e.value, ProcessorValue::Kind(k) if &**k == WORLD);
+        let main = entries.iter().find(|e| &*e.name == MAIN);
+        if main.is_some_and(is_world) {
+            self.result.world = true;
+            if entries.len() > 1 {
+                self.error("W10", "a world processor has no helpers", item.span);
+            }
+            return None;
+        }
+        let mut main_kind = None;
+        let mut helpers = Vec::new();
+        let mut is_ok = true;
+        for entry in entries {
+            let name = &*entry.name;
+            let ProcessorValue::Kind(kind) = &entry.value else {
+                unreachable!("a count among kinds");
+            };
+            let block = number(name);
+            let link = (self.program.items().filter_map(linked)).find(|(_, b)| ***b == *name);
+            let problem = if name != MAIN && block.is_none() {
+                format!(
+                    "'{name}' isn't a processor; name 'main', or a linked block such as \
+                     'processor1'"
+                )
+            } else if let Some((link, _)) = link {
+                format!(
+                    "block '{name}' is already linked as '{link}': a helper is a block of its own"
+                )
+            } else if is_world(entry) {
+                let message = "a world processor can't be a helper";
+                self.error("W10", message, entry.span);
+                is_ok = false;
+                continue;
+            } else if let Some(kind) = Kind::named(kind) {
+                match block {
+                    Some(n) => helpers.push((n, kind)),
+                    None => main_kind = Some(kind),
+                }
                 continue;
             } else {
-                format!("'{name}' must be a whole number of processors, at most {MAX_PROCESSORS}")
+                format!(
+                    "'{kind}' isn't a kind of processor; use 'micro', 'logic', 'hyper' or 'world'"
+                )
             };
-            self.error("C8", problem, arg.span);
-            ok = false;
+            self.error("D30", problem, entry.span);
+            is_ok = false;
         }
-        if !ok {
-            return None;
+        if main.is_none() {
+            let message = "'main' is missing: give the kind of the processor that runs the \
+                           program, as in 'main: logic'";
+            self.error("D30", message, item.span);
         }
-        let count = |name| counts.get(name).copied().unwrap_or(0);
-        let allocation = Allocation {
-            micro: count("micro"),
-            logic: count("logic"),
-            hyper: count("hyper"),
-        };
-        if allocation.total() == 0 {
-            self.error(
-                "C8",
-                "'parallel' needs at least one processor",
-                attribute.span,
-            );
-            return None;
-        }
-        Some(allocation)
+        main_kind
+            .filter(|_| is_ok)
+            .map(|main| Allocation::new(main, helpers))
     }
 
     // Files (S30).
@@ -114,35 +206,63 @@ impl<'a> Checker<'a> {
 
     /// Whether `name` is a module that this file doesn't import, which is reported.
     pub(super) fn is_not_imported(&mut self, name: &str, span: Span) -> bool {
-        let mut files = self.program.files.iter().skip(1);
-        let found = files.any(|file| *file.module == *name);
-        if found {
-            let message = format!("module '{name}' isn't imported here: write 'import {name};'");
-            self.error("D28", message, span);
-        }
-        found
+        let mut modules = self.program.files.iter().map(|file| &file.module);
+        let found = modules.find(|module| module.rsplit('/').next() == Some(name));
+        let Some(module) = found.filter(|_| !name.is_empty()) else {
+            return false;
+        };
+        let message = format!("module '{name}' isn't imported here: write 'import {module};'");
+        self.error("D28", message, span);
+        true
+    }
+
+    // A module doesn't see what the program's own file declares (S30). Only that has a
+    // name without a module's before it, but for the library's `Vec`.
+
+    /// Whether `name`, as it is written here, is a type that this file doesn't see.
+    pub(super) fn is_hidden_type(&self, name: &str) -> bool {
+        let is_foreign = self.file > 0 && !name.contains("::") && name != VEC;
+        is_foreign && (self.generic.structs.contains_key(name) || self.is_declared(name))
+    }
+
+    /// Whether `name`, as it is written here, is a function that this file doesn't see.
+    pub(super) fn is_hidden_function(&self, name: &str) -> bool {
+        let is_foreign = self.file > 0 && !name.contains("::");
+        is_foreign
+            && (self.generic.functions.contains_key(name)
+                || self.result.functions.contains_key(name))
     }
 
     /// Report what is wrong with imports, and uses of what isn't exported.
     pub(super) fn modules(&mut self) {
         let problems = self.program.problems.iter().cloned();
         self.result.errors.extend(problems);
-        let mut imported: FxHashSet<(u32, &str)> = FxHashSet::default();
+        let mut imported: FxHashMap<(u32, &str), &str> = FxHashMap::default();
         let mut declared: FxHashMap<Str, &Item> = FxHashMap::default();
         for item in self.program.items() {
             let file = &self.program.files[item.span.file as usize];
             let name = match &item.kind {
                 ItemKind::Import(i) => {
-                    let message = if &*i.module == VEC {
-                        "'Vec' is a type of the library".to_owned()
-                    } else if file.types.contains(&i.module) {
-                        format!("module '{}' has the name of a type of this file", i.module)
-                    } else if !imported.insert((item.span.file, &i.module)) {
-                        format!("module '{}' is already imported", i.module)
+                    let Import { path, name, .. } = i;
+                    let before = imported.insert((item.span.file, name), &i.module);
+                    let (message, span) = if &**name == VEC {
+                        ("'Vec' is a type of the library".to_owned(), i.name_span)
+                    } else if file.types.contains(name) {
+                        let message =
+                            format!("module '{name}' has the name of a type of this file");
+                        (message, i.name_span)
+                    } else if before == Some(&*i.module) {
+                        (format!("module '{name}' is already imported"), i.span)
+                    } else if before.is_some() {
+                        let message = format!(
+                            "'{name}' is already the name of another module: write \
+                             'import {path} as …;'"
+                        );
+                        (message, i.span)
                     } else {
                         continue;
                     };
-                    self.error("D28", message, i.span);
+                    self.error("D28", message, span);
                     continue;
                 }
                 ItemKind::Function(f) => f.name.clone(),
@@ -220,10 +340,12 @@ impl<'a> Checker<'a> {
     fn collect_links(&mut self) {
         let mut blocks: FxHashSet<&str> = FxHashSet::default();
         for item in self.program.items() {
-            let (name, block, kind) = match &item.kind {
-                ItemKind::Link(l) => (&l.name, &l.block, BindingKind::Link),
-                ItemKind::Remote(r) => (&r.name, &r.block, BindingKind::Remote),
-                _ => continue,
+            let Some((name, block)) = linked(item) else {
+                continue;
+            };
+            let kind = match item.kind {
+                ItemKind::Remote(_) => BindingKind::Remote,
+                _ => BindingKind::Link,
             };
             if self.globals().contains_key(name) {
                 self.error(
@@ -263,8 +385,8 @@ impl<'a> Checker<'a> {
             span: item.span,
         });
         self.globals[item.span.file as usize].insert(name.clone(), id);
-        if item.span.file > 0 {
-            let full = self.program.files[item.span.file as usize].full(name);
+        let full = self.program.files[item.span.file as usize].full(name);
+        if kind == BindingKind::Const && full != *name {
             for globals in &mut self.globals {
                 globals.insert(full.clone(), id);
             }
@@ -408,7 +530,8 @@ impl<'a> Checker<'a> {
                 continue;
             };
             let name = &block.name;
-            if &**name == VEC {
+            let own: &str = name.rsplit("::").next().expect("a name");
+            if own == VEC {
                 if self.program.library != Some(item.span.file) {
                     let message = "'Vec' is a type of the library: 'impl' is for the program's own \
                                    types";
@@ -436,14 +559,14 @@ impl<'a> Checker<'a> {
                     self.error("S26", message, item.span);
                 }
                 continue;
-            } else if Type::builtin(name).is_some()
-                || &**name == "Array"
-                || is_builtin_struct(name)
-                || is_builtin_enum(name)
+            } else if Type::builtin(own).is_some()
+                || own == "Array"
+                || is_builtin_struct(own)
+                || is_builtin_enum(own)
             {
-                format!("'{name}' is a built-in type: 'impl' is for the program's own types")
+                format!("'{own}' is a built-in type: 'impl' is for the program's own types")
             } else {
-                format!("unknown type '{name}'")
+                format!("unknown type '{own}'")
             };
             self.error_about(name, "S26", message, block.name_span);
         }
@@ -677,7 +800,9 @@ impl<'a> Checker<'a> {
                     }
                 }
             }
-            TypeKind::Named { name, args } if self.generic.structs.contains_key(name) => {
+            TypeKind::Named { name, args }
+                if self.generic.structs.contains_key(name) && !self.is_hidden_type(name) =>
+            {
                 return self.named_instance(name, args, t.span);
             }
             TypeKind::Named { name, args } if !args.is_empty() => {
@@ -687,10 +812,11 @@ impl<'a> Checker<'a> {
                 if let Some(t) = Type::builtin(name) {
                     return t;
                 }
-                if self.result.structs.contains_key(name) {
+                let is_hidden = self.is_hidden_type(name);
+                if self.result.structs.contains_key(name) && !is_hidden {
                     return Type::Struct(name.clone());
                 }
-                if self.result.enums.contains_key(name) {
+                if self.result.enums.contains_key(name) && !is_hidden {
                     return Type::Enum(name.clone());
                 }
                 format!("unknown type '{name}'{}", renamed(name, None))

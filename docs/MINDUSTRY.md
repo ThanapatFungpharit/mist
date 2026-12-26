@@ -1,6 +1,8 @@
-# Mindustry Integration
+# Mist and the game
 
-This document specifies Mist's access to the game world (DOCS §10; TODO §10): linked blocks, sensors, building and unit control, radar, displays, memory and processor communication (§2.4). It follows two decisions taken with the user: **operations are methods on the domain types**, and **linked blocks are declared**.
+This document specifies what a program can do in the game: linked blocks, sensors, buildings, units, displays, memory, other processors (§2.4) and world processors (§2.5). To learn it by example, start with [Blocks and sensors](guide/blocks-and-sensors.md) in the guide.
+
+Two ideas shape it: **an operation is a method of the type it acts on**, and **linked blocks are declared**. §1 to §4 are the reference, §5 says how it works in the compiler and what it was checked against, and §7 lists the decisions, `W1` to `W10`.
 
 ---
 
@@ -10,11 +12,11 @@ This document specifies Mist's access to the game world (DOCS §10; TODO §10): 
 
 ```mist
 link msg = message1;
-link core = core1;
+link core = shard1;
 link screen = display1;
 ```
 
-- A link is a top-level declaration, like a function. It binds `name`, of type `Building`, to the block the processor has linked under the MLOG name `block`. The block name is an identifier ending in digits (`message1`, `cell2`).
+- A link is a top-level declaration, like a function. It binds `name`, of type `Building`, to the block the processor has linked under the MLOG name `block`. The block name is an identifier ending in digits (`message1`, `cell2`). The game makes it from the last part of the block's name, without `large`, and the lowest free number: `reactor1` for a `thorium-reactor`, `display1` for either logic display, `processor1` for any processor, and `shard1` for a `core-shard`. Nothing checks that such a block is linked: MLOG skips what acts on a name it doesn't know.
 - Links are **visible everywhere**, inside functions too, unlike top-level `let` bindings (SEMANTICS S2): they name the processor's hardware, which doesn't change while the program runs.
 - A link is a constant: it can't be assigned or borrowed mutably, and it costs nothing to use. Code generation writes the block name itself wherever the link is used.
 - Two links can't name the same block, and a block named by a link can't also be given to `--memory` or `--stack`: arrays or the stack would overwrite what the program reads and writes there.
@@ -56,7 +58,7 @@ Every operation compiles to the MLOG instruction it names, so its cost stays vis
 
 What a building is set to, its ammo and what it carries can be one of several kinds of content, and a Mist value has one type. So there is a method for each type, all of them the same `sensor`. The method says what the program expects, and the game doesn't check it: `config_item` of a unit factory gives a kind of unit, which no `Item` is equal to. Nothing set, no ammo or no payload is `null`.
 
-`read` and `write` reach a memory block's numbers by address. `read_var` and `write_var` reach another processor's variables by name: DOCS §5.5 confirmed that a processor's variables can only be reached by name, though only for `@this`; reaching another processor's is confirmed in game too (§5.2). They carry numbers only; a remote processor (W7, §2.4) gives typed access by name to the variables it declares.
+`read` and `write` reach a memory block's numbers by address. `read_var` and `write_var` reach another processor's variables by name: a processor's variables can only be reached by name (DOCS §5.5), which is confirmed in game for other processors too (§5.2). They carry numbers only; a remote processor (W7, §2.4) gives typed access by name to the variables it declares.
 
 ### 2.2 Units (`Unit`)
 
@@ -169,7 +171,7 @@ func take() -> number {
 ```mist
 remote worker = processor2 { job: number, busy: bool }
 
-if not worker.busy then {
+if not worker.busy {
     worker.job = 7;
 }
 ```
@@ -180,15 +182,15 @@ if not worker.busy then {
 
 ### 2.5 World processors
 
-**Decision W10: `#[world]` at the top of a file says that the program is for a world processor**, the block of the map editor, and gives it the operations and variables below. Without it, using one is an error, `only a world processor has 'explode': put '#[world]' at the top of the file`, since any other processor skips the line without a word. Their names are free then: a program without `#[world]` can have a function `ban` of its own.
+**Decision W10: `processors { main: world }` says that the program is for a world processor** (GRAMMAR.md D30), the block of the map editor, and gives it the operations and variables below. Without it, using one is an error, `only a world processor has 'explode': write 'processors { main: world }'`, since any other processor skips the line without a word. Their names are free then: any other program can have a function `ban` of its own.
 
 ```mist
-#[world]
+processors { main: world }
 
 // Two daggers for every core that crux has, every 30 seconds.
-for i in 0..count_cores(@crux) do {
+for i in 0..count_cores(@crux) {
     let core = fetch_core(@crux, i);
-    for k in 0..2 do {
+    for k in 0..2 {
         spawn_unit(@dagger, core.sensor(@x) + k, core.sensor(@y), 90, @crux, true);
     }
 }
@@ -298,12 +300,15 @@ A parameter without a type is a `number`. `r` is the result.
 - **Rules.** `set_rule` takes the rules that are numbers (`WorldRule`: `CurrentWaveTime`, `Wave`, `WaveSpacing`, `EnemyCoreBuildRadius`, `DropZoneRadius`, `UnitCap`, `AmbientLight`, `SolarMultiplier`, `DragMultiplier`, `MusicVolume`), `switch_rule` those that are on or off (`WorldSwitch`: `WaveTimer`, `Waves`, `WaveSending`, `AttackMode`, `Lighting`, `CanGameOver`, `UnitLight`, `PauseDisabled`), and `set_team_rule` those of one team (`TeamRule`: `BuildSpeed`, `UnitHealth`, `UnitBuildSpeed`, `UnitMineSpeed`, `UnitCost`, `UnitDamage`, `BlockHealth`, `BlockDamage`, `RtsMinWeight`, `RtsMinSquad`).
 - **Messages** show what was printed, as `print_flush` does. `show_message` waits until nothing is in the way; `try_show_message` tells whether it showed the text, which stays in the buffer if not.
 - **`fetch_unit_of(team, null, i)`**, and the other operations that end in `_of`, count every type.
-- **Finding.** `find_units` and `find_buildings` fill one list, which the next of either empties: `for i in 0..find_units(@crux, x, y, 10) do { let u = found_unit(i); … }`. With `null` as the team they find every team's.
+- **Finding.** `find_units` and `find_buildings` fill one list, which the next of either empties: `for i in 0..find_units(@crux, x, y, 10) { let u = found_unit(i); … }`. With `null` as the team they find every team's.
 - **`set_prop`** changes `@health`, `@team`, `@totalPower` or an amount of an item or liquid of a building, and `@health`, `@shield`, `@armor`, `@x`, `@y`, `@velocityX`, `@velocityY`, `@rotation`, `@speed`, `@flag`, `@team`, `@payloadType` or an amount of an item of a unit. It needs no `ubind`: `@payloadType` with a unit type or a block adds one, and `null` drops the last.
 - **`sync(name)`** takes an exposed variable (W6), not a value: the program runs in each player's game, and this gives them all the server's value.
-- **Effects** (`EffectKind`), **markers** (`MarkerKind`) and **messages** (`MessageKind`) are named as in the game: `EffectKind::SmokeSquareBig` is `smokeSquareBig`.
+- **Kinds** are named as in the game, `EffectKind::SmokeSquareBig` for `smokeSquareBig`, and must be written in the call, as those of W4:
+  - `MessageKind`: `Announce`, `Notify`, `Toast`, `Mission`.
+  - `MarkerKind`: `ShapeText`, `Point`, `Shape`, `Text`, `Line`, `Texture`, `Quad`.
+  - `EffectKind`: `Warn`, `Cross`, `PlaceBlock`, `PlaceBlockSpark`, `BreakBlock`, `Spawn`, `Trail`, `BreakProp`, `SmokeCloud`, `Vapor`, `Hit`, `HitSquare`, `ShootSmall`, `ShootBig`, `SmokeSmall`, `SmokeBig`, `SmokeColor`, `SmokeSquare`, `SmokeSquareBig`, `Spark`, `SparkBig`, `SparkShoot`, `SparkShootBig`, `Drill`, `DrillBig`, `LightBlock`, `Explosion`, `SmokePuff`, `SparkExplosion`, `CrossExplosion`, `Wave`, `Bubble`.
 - **Variables**: `@server`, `@client`, `@clientMobile` and `@clientMusicPlaying` (`bool`), `@clientTeam` (a `number`, the team's id), `@clientName`, `@clientLocale` and `@clientCurrentMusic` (`str`) and `@clientUnit` (`Unit`) differ from player to player.
-- **Processors**: a world processor runs up to 1,000 instructions a tick (`set_rate`) and has no helpers, so `#[world]` and `#[parallel(…)]` exclude each other.
+- **Processors**: a world processor runs up to 1,000 instructions a tick (`set_rate`) and has no helpers: `processors` can't declare another beside it.
 - What is here is build 160.8's. An older game lacks some of it and skips those lines.
 
 ---
@@ -325,7 +330,9 @@ A parameter without a type is a `number`. `r` is the result.
 
 A `bool` property reads MLOG's 1 or 0, which is how `bool` is encoded (IR.md I2), but sensing a `null` unit or building gives `null`, and a `bool` must be true or false. So a `bool` `sensor` is followed by `op notEqual r r 0`, which makes `null` false. Properties are constants of their own type, `Property`, usable only as `sensor`'s argument.
 
-**`@team` takes two more lines.** `sensor r b @team` gives the team's **id**, a number, and `jump` and `op` compare a number with an object such as `@crux` as if the object were 1: the test would be true for id 1, `@sharded`, whatever the constant. So the id becomes a `Team` with `lookup team t r`, then `select r strictEqual r null null t`, since `null`, of a `null` unit or building, would look up id 0, `@derelict`. `lookup team` and `select` need build 160, so such a program gets the guard of CODEGEN.md G9. Compared with a team constant other than `@derelict`, the id itself is compared with the constant's (OPTIMIZE.md O9): `b.sensor(@team) == @crux` is `sensor`, then one test `equal r 2`, with no `lookup` and no guard.
+**`@team` takes two more lines.** `sensor r b @team` gives the team's **id**, a number, and `jump` and `op` compare a number with an object such as `@crux` as if the object were 1: the test would be true for id 1, `@sharded`, whatever the constant. So the id becomes a `Team` with `lookup team t r`, then `select r strictEqual r null null t`, since `null`, of a `null` unit or building, would look up id 0, `@derelict`. Compared with a team constant other than `@derelict`, the id itself is compared with the constant's (OPTIMIZE.md O9): `b.sensor(@team) == @crux` is `sensor`, then one test `equal r 2`, with no `lookup`.
+
+**Sensing where a building is, twice, costs once.** Its `@x`, `@y`, `@type`, `@size`, `@maxHealth`, `@liquidCapacity` and `@powerCapacity` are read again only after a loop, a call or a `wait` (OPTIMIZE.md O25). Everything else is read each time it is written.
 
 **`@name` is nearly always `null`.** The game gives a name only for a unit a player controls. A building's kind is its `@type`.
 
@@ -381,7 +388,7 @@ Inside its block, `u` is `@unit` in the generated code: no `set u @unit`, and no
 
 ## 5. In the compiler
 
-- **Types**: `Property` and the three enums are built in. `Unit` and `Building` values can be `null` at run time; the checker doesn't track it, as MLOG doesn't.
+- **Types**: `Property`, the ten enums (W4, W10) and the structs `Spot` and `Rgba` are built in. `Unit` and `Building` values can be `null` at run time; the checker doesn't track it, as MLOG doesn't.
 - **IR**: each operation is a `mindustry` instruction named `Building.sensor`, `Unit.move`, `ubind`, …, with the receiver as first operand and the effect from the table: `sensor`, the methods written as one, `read`, `read_var`, `get_link` and a building's `radar` read the world; `lookup_item` and the like, `pack_color`, `unpack_color` and the `sensor` of content are `pure`; the rest write it (§2.2). `stop` ends its block, which is then `unreachable`. A link is `v = mindustry link("message1")`, `pure`. A sensed team id becomes a `Team` with `t = mindustry team(n)`, `pure` (W3). An exposed variable is read with `v = mindustry expose.read("job")` and written with `mindustry expose.write("job", v)` (W6), which read and write the world; a remote processor's with `Building.read_var` and `Building.write_var` on its link, with the type the remote declares (W7).
 - **One table** (`semantics::catalog`) lists every operation with its parameters, result and effect, and how to write its MLOG instruction (`codegen::operations`), with the instruction's full operand list. The checker, lowering, the interpreter and code generation all read it, and the emulator reads the MLOG.
 - **Code generation** writes each template with its operands. A value made by `link` is written as the block name and emits nothing, as an element reference does (CODEGEN.md G3). It is never saved on the stack, since it never changes.
@@ -408,9 +415,11 @@ The tests compare the logs as well as what was printed. Since the two share this
 - **Restarting**: past the last line, or after `end`, the counter goes back to 0, and a jump past the end does the same. CODEGEN.md G8 relies on this.
 - **Binding**: `ubind <type>` takes that type's units in turn. With none, or when the rules forbid unit control, `@unit` is `null`; with a unit value, it binds that unit (§5.2).
 - **`within`** writes 1 or 0, but only when a unit is bound: hence `set r 0` first (§5.4). `getBlock` likewise writes nothing without a unit, and `null` for a position out of range. `ulocate` with no unit sets only `found`; the building output keeps its old value.
-- **Sensing**: `sensor @dead` of `null` is 1; any other property of `null` is `null`. The world model now gives both.
-- **Printing** (`PrintI`): a number within 0.00001 of an integer prints as that integer; any other number prints as Java's `Double.toString` (`1.23456785E7`, `1.0E-4`). The interpreter (in MLOG mode) and the emulator now print the same way (`mlog::value::number_text`).
-- **Buffers**: `print` stops adding text at 400 characters and `draw` stops at 256 commands, silently, as §6 assumed.
+- **Facts of a building** (`BuildingComp.sense`): what O25 of OPTIMIZE.md senses once follows from the block, which a building keeps, or from its place, which changes only when it is carried (`BuildPayload.set`). `@itemCapacity` is overridden by cores, the containers next to them, and unit factories.
+- **Numbers**: `ucontrol`, `control shoot` and `spawn` read them with `LVar.num`, where `null` is 0. The world model logs them so.
+- **Sensing**: `sensor @dead` of `null` is 1; any other property of `null` is `null`. The world model gives both.
+- **Printing** (`PrintI`): a number within 0.00001 of an integer prints as that integer; any other number prints as Java's `Double.toString` (`1.23456785E7`, `1.0E-4`). The interpreter (in MLOG mode) and the emulator print the same way (`mlog::value::number_text`).
+- **Buffers**: `print` stops adding text at 400 characters and `draw` stops at 256 commands, silently (§6). A message block shows up to 400 characters and 24 newlines.
 - **Size**: the parser reads at most 1,000 instructions and ignores the rest, silently. Labels and `#` comments don't count. A line has at most 16 tokens, and an instruction it can't read becomes a no-op without an error.
 - **Locating**: `ulocate` finds at any distance and, with a unit, always sets `found`. The position is set when something is found; otherwise it may stay as it was. The building output is always written, for ore too: the building there if it is on the processor's team, or within the unit's range or the game's building range, whichever is larger; otherwise `null`. Each output therefore needs a variable of its own, even one nothing reads.
 - **Content ids**: `sensor @id` gives content its `lookup` index, but **0** for content `lookup` doesn't know, such as `@air`, floors and missiles: the same as the content with index 0 (CODEGEN.md G4).
@@ -422,13 +431,13 @@ The tests compare the logs as well as what was printed. Since the two share this
 
 ### 5.4 As built
 
-- **Front end**: `link` is a keyword. The checker puts the links in a scope outside every function's, as immutable `Building` bindings of kind `link`; flow analysis treats them as always assigned. A method call is a call whose callee is a field access on a `Building` or `Unit`; any other receiver keeps the old error, "only named functions can be called". Declaring a function named like an operation (`wait`) or an enum named `UnitFilter`, `Pick`, `BlockGroup` or `TextAlign` is an error.
+- **Front end**: `link` is a keyword. The checker puts the links in a scope outside every function's, as immutable `Building` bindings of kind `link`; flow analysis treats them as always assigned. A method call is a call whose callee is a field access on a `Building` or `Unit`; on a type of the program, it is a method of its own (SEMANTICS.md S26). Declaring a function named like an operation (`wait`), or a type named like a built-in one (`Pick`, `Spot`), is an error.
 - **Air, floors and ores**: `@air`, `@stone`, `@ore-copper` and the others are `Block` constants too, though `lookup` doesn't know them, so a `match` on them never becomes a table (CODEGEN.md G4).
 - **World processors (W10)**: the operations are entries of the same table with a flag, `world`, which the checker compares with `Analysis.world`. `sync` alone has code of its own, since its operand is a name. The world model gives two units, buildings or cores of a team for its indexes 0 and 1, two results of a `query`, and the flags as they were set. A text of the map's locale bundle might hold `{0}`, so no print after a `localeprint` becomes a `format` until the buffer is known to be empty (CODEGEN.md G10).
-- **Unit types**: `@poly`, `@mono` and the other unit types are now `UnitType` constants in `constants.txt`, as are the blocks (`Block`). Both match the v8 table read in game (STORAGE.md §8.1).
+- **Unit types**: `@poly`, `@mono` and the other unit types are `UnitType` constants in `constants.txt`, as are the blocks (`Block`). Both match the v8 table read in game (STORAGE.md §8.1).
 - **Bools**: a `bool` sensor lowers to the instruction into a number, then `op notEqual r r 0`, so a `null` unit or building gives `false`. `within` is different: with no unit bound, MLOG leaves its result unchanged. So it is written `set r 0` then `ucontrol within x y radius r`, and its 0 or 1 is a `bool` as is. Variable naming keeps `r` apart from `x`, `y` and `radius`, which `set r 0` would otherwise overwrite before they are read. `get_block`, `get_building` and `get_floor` are the same with `set r null`: the unit can die while its block runs, as during a `wait`, and `r` may hold an earlier value.
 - **`locate_building`**: `ulocate building <group> <enemy> @copper x y found result`. The ore operand is a placeholder that `building` ignores. The four outputs are `Spot`'s four fields.
-- **Binding (W5)**: the checker enforces the block rules, so a unit method never emits `ubind`: its receiver is the bound unit. A `ubind` block lowers to `u = mindustry ubind(t)`, a branch on `u == null` (`Symbol("null")`, written `null`), the body, and `Unit.unbind(u)` for `release`. Code generation tracks the variable that names the bound unit: a block with one predecessor starts with that predecessor's binding, unless the edge's copies write the variable; any other block starts with none. While a unit is bound, a read of that variable reads `@unit` instead. Once the program is emitted, a `set _vN x` that no line reads is left out, repeatedly: the bind's `set u @unit`, and a unit argument a function only controls. The interpreter asserts that each unit method's receiver is the bound unit. A test removes a `ubind` from generated code and checks that the comparison fails.
+- **Binding (W5)**: the checker enforces the block rules, so a unit method never emits `ubind`: its receiver is the bound unit. A `ubind` block lowers to `u = mindustry ubind(t)`, a branch on `u == null` (`Symbol("null")`, written `null`), the body, and `Unit.unbind(u)` for `release`. Code generation knows the variable that names the bound unit at the start of each block (`codegen::emit::bound`): the one that every way into the block agrees on, around loops too, unless an edge copies another value to it. A `release`, a call that binds and another value put in the variable, once nothing reads the unit any more, end it. While a unit is bound, a read of that variable reads `@unit` instead. Once the program is emitted, a `set _vN x` that no line reads is left out, repeatedly: the bind's `set u @unit`, and a unit argument a function only controls. The interpreter asserts that each unit method's receiver is the bound unit. A test removes a `ubind` from generated code and checks that the comparison fails.
 - **Stand-ins** (§5.1): the emulator reads an unassigned name ending in a digit, such as `message1`, as that block, `<message1>`. Generated variables all start with `_`, so the two can't clash. A `sensor` of content is as in §5.1, and a property that type of content lacks is `null`.
 - **Draw log**: a `draw triangle` whose corners are all `null` or `0` draws nothing, so it isn't logged. That covers the declarations on the first run.
 - **Names**: a value made by `link` gets no `_v` variable (STORAGE.md §7). Code generation writes the block's name wherever it is used, so a recursive call can't overwrite it.
@@ -453,7 +462,7 @@ Unit binding is safe by W5.
 
 ---
 
-## 7. Decisions to review
+## 7. Summary of decisions
 
 | #  | Topic          | Decision                                                                      |
 |----|----------------|-------------------------------------------------------------------------------|
@@ -466,4 +475,4 @@ Unit binding is safe by W5.
 | W7 | Remotes        | `remote name = processor2 { x: T, … }`: a link whose variables `name.x` are read and written by name with `read` and `write` |
 | W8 | Names          | MLOG's word where clear, in `snake_case`, verb first, unabbreviated; an old name is an error that gives the new one |
 | W9 | Content        | `sensor` on an `Item`, `Liquid`, `UnitType`, `Block` or `Team`: its own properties, which never change; of a `Block` also what it costs |
-| W10 | World processors | `#[world]` at the top of the file; functions for what only they can do, `set_prop` and the `@client…` variables; an error without it |
+| W10 | World processors | `processors { main: world }`; functions for what only they can do, `set_prop` and the `@client…` variables; an error without it |

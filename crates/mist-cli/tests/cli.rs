@@ -48,10 +48,10 @@ fn run_on(input: &str, arguments: &[&str]) -> (bool, String, String) {
 
 #[test]
 fn errors_say_where_the_docs_give_their_rule() {
-    let source = "let a = [1];\nfor x in a do {\n  a = [2]\n}";
+    let source = "let a = [1];\nfor x in a {\n  a = [2]\n}";
     let missing = run_on(source, &["-", "--docs"]).2;
     assert!(missing.contains("\n  = docs: GRAMMAR.md D5: "), "{missing}");
-    let source = "let mut a = [1];\nfor x in a do { a = [2]; }\nprint(b, 1);";
+    let source = "let mut a = [1];\nfor x in a { a = [2]; }\nprint(b, 1);";
     let shown = run_on(source, &["-", "--docs"]).2;
     let note = "\n  = docs: SEMANTICS.md S17: an iterated array can't change during the loop\n";
     assert!(shown.contains(note), "{shown}");
@@ -60,6 +60,19 @@ fn errors_say_where_the_docs_give_their_rule() {
         "{shown}"
     );
     assert!(!run_on(source, &["-"]).2.contains("docs"));
+}
+
+#[test]
+fn the_version_is_that_of_mist() {
+    let version = env!("CARGO_PKG_VERSION");
+    for (arguments, name) in [
+        (&["--version"][..], "mist"),
+        (&["-V"], "mist"),
+        (&["lsp", "--version"], "mist-lsp"),
+    ] {
+        let shown = run(Path::new("."), arguments);
+        assert_eq!(shown, (true, format!("{name} {version}\n"), String::new()));
+    }
 }
 
 #[test]
@@ -157,10 +170,17 @@ fn a_file_or_flag_that_is_not_there_is_an_error() {
 #[test]
 fn warnings_and_the_report_go_to_standard_error() {
     let source = "let n = @tick; let mut i = 0; \
-         while i < n do { draw_rect(i, i, 1, 1); i += 1; }";
+         while i < n { draw_rect(i, i, 1, 1); i += 1; }";
     let (is_ok, out, shown) = run_on(source, &["-"]);
     assert!(is_ok && out.contains("draw rect"));
     assert!(shown.starts_with("warning: "), "{shown}");
+    let (is_ok, out, shown) = run_on("print(7 // 2\n + 1);", &["-"]);
+    assert!(is_ok && out == "print 8\n", "{out}");
+    assert!(
+        shown.starts_with("warning: '//' starts a comment"),
+        "{shown}"
+    );
+    assert!(shown.contains("--> <stdin>:1:9"), "{shown}");
     let (is_ok, out, shown) = run_on("print(1);", &["-", "--report"]);
     assert!(is_ok && out == "print 1\n");
     assert!(shown.starts_with("1 of 1000 instructions\n"), "{shown}");
@@ -180,16 +200,16 @@ fn flags_change_the_program() {
     assert!(text(&[]).contains("greaterThanEq"));
     assert!(!text(&["--unsafe"]).contains("greaterThanEq"));
     // Names are declared on the first run, or by a line that never runs.
-    let declaring = "let i = @tick; if i > 3 then { print(1); } let mut a = [0; 22]; \
+    let declaring = "let i = @tick; if i > 3 { print(1); } let mut a = [0; 22]; \
          a[i] = 4; a[i + 20] = 5; print(a[i] + a[21]);";
     let first = |flag| run_on(declaring, &["-", "--no-speed-trades", flag]).1;
     assert!(first("--declare-first").starts_with("jump 6 notEqual _decl 0\n"));
     assert!(!first("--declare-unreached").contains("_decl"));
-    let in_memory = "let mut a = [0; 200]; for i in 0..200 do { a[(i * 7 + @time) % 200] = i; } \
+    let in_memory = "let mut a = [0; 200]; for i in 0..200 { a[(i * 7 + @time) % 200] = i; } \
          print(a[@tick % 200]);";
     let (is_ok, out, _) = run_on(in_memory, &["-", "--memory", "bank1"]);
     assert!(is_ok && out.contains(" bank1 "), "{out}");
-    let recursive = "func f(n: number) -> number { if n < 1 then { return 0; } \
+    let recursive = "func f(n: number) -> number { if n < 1 { return 0; } \
          f(n - 1) + f(n - 2) + n } print(f(@links));";
     let (is_ok, out, _) = run_on(recursive, &["-", "--stack", "bank2"]);
     assert!(is_ok && out.contains(" bank2 "), "{out}");
@@ -216,7 +236,7 @@ fn each_helper_has_a_program_of_its_own() {
     assert_eq!(run(&folder, &["a.mist"]), (true, shown, String::new()));
 }
 
-/// Modules are the files beside the program (GRAMMAR.md D28).
+/// Modules are files, by their path from the folder of the program (GRAMMAR.md D28).
 #[test]
 fn a_program_of_two_files() {
     let folder = folder("modules");
@@ -243,6 +263,31 @@ fn a_program_of_two_files() {
     assert!(!is_done);
     assert!(shown.contains(" --> shapes.mist:2:5\n"), "{shown}");
     assert!(shown.contains("\n2 |     true\n"), "{shown}");
+    // Paths start from the folder of the program, not from that of the module.
+    fs::create_dir_all(folder.join("maps/lib")).unwrap();
+    write(
+        "maps/lib/deep.mist",
+        "import lib/other; export func f() -> number { other::g() }",
+    );
+    write(
+        "maps/lib/other.mist",
+        "import ../shapes as s; export func g() -> number { s::area(4) }",
+    );
+    write(
+        "shapes.mist",
+        "export func area(w: number) -> number { w * w }",
+    );
+    write("maps/main.mist", "import lib/deep;\nprint(deep::f());");
+    let (is_done, out, shown) = run(&folder, &["maps/main.mist"]);
+    assert!(is_done, "{shown}");
+    assert_eq!(out, "print 16\n");
+    assert_eq!(run(&folder.join("maps"), &["main.mist"]).1, out);
+    write("maps/main.mist", "import ../lib/deep;");
+    let (_, _, shown) = run(&folder.join("maps"), &["main.mist"]);
+    assert!(
+        shown.contains("can't read module '../lib/deep' from '../lib/deep.mist'"),
+        "{shown}"
+    );
     write("main.mist", "import nowhere;");
     let (_, _, shown) = run(&folder, &["main.mist"]);
     assert!(

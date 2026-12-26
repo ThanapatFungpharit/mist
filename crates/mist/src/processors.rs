@@ -1,10 +1,11 @@
 //! Processor kinds, their speeds, and a program's allocation of processors
 //! (CALLS.md C7, C8; DOCS §6.1).
 //!
-//! `#[parallel(micro = 1, logic = 1, hyper = 1)]` at the top of a file says
-//! which processors the program may use. The entry program runs on one of the
-//! fastest kind; the others are helpers, linked to it as `processor<n>`.
+//! `processors { main: hyper, processor1: logic }` says which processors the
+//! program may use (GRAMMAR.md D30). The entry program runs on the main one; the
+//! others are helpers, linked to it as `processor<n>`.
 
+use std::cmp::Reverse;
 use std::fmt;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -15,7 +16,15 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const FASTEST_FIRST: [Kind; 3] = [Kind::Hyper, Kind::Logic, Kind::Micro];
+    /// The kind that a program calls `name`.
+    pub fn named(name: &str) -> Option<Kind> {
+        match name {
+            "micro" => Some(Kind::Micro),
+            "logic" => Some(Kind::Logic),
+            "hyper" => Some(Kind::Hyper),
+            _ => None,
+        }
+    }
 
     /// Instructions it runs per tick (DOCS §6.1).
     pub fn ipt(self) -> u32 {
@@ -37,6 +46,9 @@ impl fmt::Display for Kind {
     }
 }
 
+/// The most processors that `processors { logic: 4 }` may count.
+pub const MOST: u32 = 32;
+
 /// A helper processor: the name the entry processor links it under, and its
 /// kind.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -45,58 +57,69 @@ pub struct Helper {
     pub kind: Kind,
 }
 
-/// How many processors of each kind the program may use, the one that runs
-/// the entry program included (CALLS.md C8): one at least.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// The processors that a program runs on (CALLS.md C8).
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Allocation {
-    pub micro: u32,
-    pub logic: u32,
-    pub hyper: u32,
+    /// The kind of the one that runs the entry program.
+    pub main: Kind,
+    /// The others, fastest first, then by number: which of two is as good for some
+    /// work doesn't depend on the order they are declared in.
+    pub helpers: Vec<Helper>,
 }
 
 impl Allocation {
-    pub fn count(self, kind: Kind) -> u32 {
-        match kind {
-            Kind::Micro => self.micro,
-            Kind::Logic => self.logic,
-            Kind::Hyper => self.hyper,
+    /// Each helper by its number, as in `processor2`, and its kind.
+    pub fn new(main: Kind, mut helpers: Vec<(u64, Kind)>) -> Allocation {
+        helpers.sort_unstable_by_key(|&(n, kind)| (Reverse(kind.ipt()), n));
+        let helper = |(n, kind)| Helper {
+            name: format!("processor{n}"),
+            kind,
+        };
+        Allocation {
+            main,
+            helpers: helpers.into_iter().map(helper).collect(),
         }
     }
 
-    pub fn total(self) -> u32 {
-        self.micro + self.logic + self.hyper
+    /// `count` processors of one kind, 1 at least, the main one included. The game
+    /// names a linked processor `processor<n>`, with the lowest free `n`, so helpers
+    /// are numbered after `linked`, the last that the program links itself
+    /// (MINDUSTRY.md W1).
+    pub fn of_kind(kind: Kind, count: u32, linked: u64) -> Allocation {
+        let helpers = (1..u64::from(count)).map(|n| (linked + n, kind));
+        Allocation::new(kind, helpers.collect())
     }
 
-    /// The kind that runs the entry program: the fastest given.
-    pub fn main(self) -> Kind {
-        Kind::FASTEST_FIRST
-            .into_iter()
-            .find(|&k| self.count(k) > 0)
-            .expect("an allocation has at least one processor")
+    /// Some of each kind, the main one of the fastest, unless there are none.
+    pub fn of_counts(counts: &[(Kind, u32)], linked: u64) -> Option<Allocation> {
+        let mut kinds: Vec<Kind> = (counts.iter())
+            .flat_map(|&(kind, count)| std::iter::repeat_n(kind, count as usize))
+            .collect();
+        kinds.sort_by_key(|kind| Reverse(kind.ipt()));
+        let (main, helpers) = kinds.split_first()?;
+        let helpers = (linked + 1..).zip(helpers.iter().copied());
+        Some(Allocation::new(*main, helpers.collect()))
     }
 
-    /// The helpers, fastest first, named `processor<n>` in the order they
-    /// must be linked, numbered after any processor the program links itself
-    /// (MINDUSTRY.md W1): the game names a processor of any kind
-    /// `processor<n>`, with the lowest free `n`, as it is linked.
-    pub fn helpers<'a>(self, links: impl IntoIterator<Item = &'a str>) -> Vec<Helper> {
-        let mut n = links
-            .into_iter()
-            .filter_map(|x| x.strip_prefix("processor")?.parse::<u64>().ok())
-            .max()
-            .unwrap_or(0);
-        let mut out = Vec::new();
-        for kind in Kind::FASTEST_FIRST {
-            for _ in u32::from(kind == self.main())..self.count(kind) {
-                n += 1;
-                out.push(Helper {
-                    name: format!("processor{n}"),
-                    kind,
-                });
-            }
+    /// As a program declares it (GRAMMAR.md D30).
+    pub fn declaration(&self) -> String {
+        if self.helpers.iter().all(|h| h.kind == self.main) {
+            let count = self.helpers.len() + 1;
+            return format!("processors {{ {}: {count} }}", self.main);
         }
-        out
+        let helpers = self.helpers.iter();
+        let helpers: String = helpers
+            .map(|h| format!(", {}: {}", h.name, h.kind))
+            .collect();
+        format!("processors {{ main: {}{helpers} }}", self.main)
     }
+}
+
+/// The number of a linked processor: 2 for `processor2`. The game counts from 1.
+pub fn number(block: &str) -> Option<u64> {
+    let digits = block.strip_prefix("processor")?;
+    let is_number = digits.bytes().all(|c| c.is_ascii_digit()) && !digits.starts_with('0');
+    is_number.then(|| digits.parse().ok())?
 }
 
 #[cfg(test)]
@@ -105,17 +128,41 @@ mod tests {
 
     #[test]
     fn helpers_come_after_the_links() {
-        let allocation = Allocation {
-            micro: 1,
-            logic: 2,
-            hyper: 0,
-        };
-        assert_eq!(allocation.main(), Kind::Logic);
-        let names: Vec<String> = allocation
-            .helpers(["processor3", "message1", "processorx"])
-            .into_iter()
-            .map(|h| format!("{} {}", h.name, h.kind))
+        let counts = [(Kind::Micro, 1), (Kind::Hyper, 0), (Kind::Logic, 2)];
+        let allocation = Allocation::of_counts(&counts, 3).unwrap();
+        assert_eq!(
+            allocation.declaration(),
+            "processors { main: logic, processor4: logic, processor5: micro }"
+        );
+        assert_eq!(Allocation::of_counts(&[(Kind::Logic, 0)], 0), None);
+        let logic = Allocation::of_kind(Kind::Logic, 3, 3);
+        assert_eq!(logic.declaration(), "processors { logic: 3 }");
+        assert_eq!(logic.helpers[0].name, "processor4");
+    }
+
+    #[test]
+    fn helpers_are_ordered_by_speed() {
+        let helpers = vec![(1, Kind::Micro), (7, Kind::Logic), (2, Kind::Logic)];
+        let allocation = Allocation::new(Kind::Micro, helpers);
+        let names: Vec<&str> = (allocation.helpers.iter())
+            .map(|h| h.name.as_str())
             .collect();
-        assert_eq!(names, ["processor4 logic", "processor5 micro"]);
+        assert_eq!(names, ["processor2", "processor7", "processor1"]);
+    }
+
+    #[test]
+    fn a_linked_processor_has_a_number() {
+        for (block, expected) in [
+            ("processor2", Some(2)),
+            ("processor10", Some(10)),
+            ("processor", None),
+            ("processor0", None),
+            ("processor02", None),
+            ("processorx", None),
+            ("processor+1", None),
+            ("message1", None),
+        ] {
+            assert_eq!(number(block), expected, "{block}");
+        }
     }
 }

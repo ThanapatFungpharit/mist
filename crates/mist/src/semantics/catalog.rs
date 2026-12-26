@@ -444,10 +444,47 @@ impl Operation {
         self.receiver == Some(Type::UnitRef) && self.touches == Touches::Writes && !self.world
     }
 
+    /// Whether the game reads each number it is given with `LVar.num`, where
+    /// `null` is 0 (OPTIMIZE.md O4).
+    pub fn reads_numbers(&self) -> bool {
+        matches!(
+            self.name,
+            "Unit.move"
+                | "Unit.approach"
+                | "Unit.pathfind"
+                | "Unit.within"
+                | "Unit.aim"
+                | "Unit.mine"
+                | "Building.aim"
+                | "spawn_unit"
+        )
+    }
+
+    /// Whether a building may be elsewhere after it: time passes, or a unit picks
+    /// up or puts down a load (OPTIMIZE.md O25).
+    pub fn moves_buildings(&self) -> bool {
+        matches!(
+            self.name,
+            "wait" | "show_message" | "Unit.take_building" | "Unit.take_unit" | "Unit.drop_payload"
+        )
+    }
+
     fn returning(self, returns: Type) -> Operation {
         Operation { returns, ..self }
     }
 }
+
+/// What a building keeps for as long as it stays in its place (OPTIMIZE.md O25).
+/// Not `@itemCapacity`: a core's grows with the containers next to it.
+pub const FIXED: [&str; 7] = [
+    "x",
+    "y",
+    "type",
+    "size",
+    "maxHealth",
+    "liquidCapacity",
+    "powerCapacity",
+];
 
 /// Content that a building holds, makes or is.
 pub const CONTENT_TYPES: [Type; 4] = [Type::Item, Type::Liquid, Type::UnitType, Type::Block];

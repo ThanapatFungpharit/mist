@@ -1,12 +1,8 @@
 993 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    990    9841.5  (entry)
-      3            (declarations)
+    993    9836.2  (entry)
   memory block bank1 (512 numbers) for arrays
   array composite packed: 2500 bools in 48 numbers (slower to access)
-jump 3 notEqual _decl 0
-jump 1 notEqual @blockCount 262
-set _decl 1
 write 0 bank1 0
 write 0 bank1 1
 write 0 bank1 2
@@ -370,7 +366,10 @@ write _v3 bank1 5
 read _v5 bank1 5
 op or _v3 _v5 35184372088832
 write _v3 bank1 5
-set _v1 627
+read _v5 bank1 5
+op or _v3 _v5 281474976710656
+write _v3 bank1 5
+set _v1 633
 jump 403 always
 jump 374 lessThan _v0 2500
 print "Primes up to 4999: {0}\nSum: {0}"

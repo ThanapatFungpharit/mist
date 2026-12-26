@@ -2,10 +2,10 @@
 let mut w = [0; 12];
 let mut v = [0; 12];
 let mut best = [0; 51];
-for i in 0..12 do { w[i] = (i * 7 + @links) % 13 + 2; v[i] = (i * 11 + @links) % 17 + 1; }
-for i in 0..12 do {
+for i in 0..12 { w[i] = (i * 7 + @links) % 13 + 2; v[i] = (i * 11 + @links) % 17 + 1; }
+for i in 0..12 {
     let mut c = 50;
-    while c >= w[i] do {
+    while c >= w[i] {
         best[c] = max(best[c], best[c - w[i]] + v[i]);
         c -= 1;
     }
@@ -25,11 +25,11 @@ print(best[50]);
 let mut a = [0; 40];
 let mut len1 = [1; 40];
 let mut x = @links;
-for i in 0..40 do { x = (x * 1103 + 12345) % 65536; a[i] = x % 500; }
+for i in 0..40 { x = (x * 1103 + 12345) % 65536; a[i] = x % 500; }
 let mut best = 1;
-for i in 1..40 do {
-    for j in 0..i do {
-        if a[j] < a[i] and len1[j] + 1 > len1[i] then { len1[i] = len1[j] + 1; }
+for i in 1..40 {
+    for j in 0..i {
+        if a[j] < a[i] and len1[j] + 1 > len1[i] { len1[i] = len1[j] + 1; }
     }
     best = max(best, len1[i]);
 }
@@ -51,15 +51,15 @@ let mut a = [0; 30];
 let mut b = [0; 30];
 let mut row = [0; 31];
 let mut x = @links;
-for i in 0..30 do {
+for i in 0..30 {
     x = (x * 1103 + 12345) % 65536; a[i] = x % 4;
     x = (x * 1103 + 12345) % 65536; b[i] = x % 4;
 }
-for i in 0..30 do {
+for i in 0..30 {
     let mut diag = 0;
-    for j in 0..30 do {
+    for j in 0..30 {
         let up = row[j + 1];
-        if a[i] == b[j] then { row[j + 1] = diag + 1; }
+        if a[i] == b[j] { row[j + 1] = diag + 1; }
         else { row[j + 1] = max(up, row[j]); }
         diag = up;
     }
@@ -88,17 +88,17 @@ let mut a = [0; 24];
 let mut b = [0; 24];
 let mut row = [0; 25];
 let mut x = @links;
-for i in 0..24 do {
+for i in 0..24 {
     x = (x * 1103 + 12345) % 65536; a[i] = x % 5;
     x = (x * 1103 + 12345) % 65536; b[i] = x % 5;
 }
-for j in 0..25 do { row[j] = j; }
-for i in 0..24 do {
+for j in 0..25 { row[j] = j; }
+for i in 0..24 {
     let mut diag = row[0];
     row[0] = i + 1;
-    for j in 0..24 do {
+    for j in 0..24 {
         let up = row[j + 1];
-        let cost = if a[i] == b[j] then { 0 } else { 1 };
+        let cost = if a[i] == b[j] { 0 } else { 1 };
         row[j + 1] = min(min(up + 1, row[j] + 1), diag + cost);
         diag = up;
     }
@@ -128,8 +128,8 @@ let coins = [1, 2, 5, 10, 20, 50];
 let mut ways = [0; 137];
 let top = 100 + @links;
 ways[0] = 1;
-for c in coins do {
-    for s in c..top + 1 do { ways[s] += ways[s - c]; }
+for c in coins {
+    for s in c..top + 1 { ways[s] += ways[s - c]; }
 }
 print(ways[100]); print(" "); print(ways[top]);
 ---
@@ -144,13 +144,13 @@ print(ways[100], " ", ways[top]);
 === fewest-coins | fewest coins for every sum up to 120
 let coins = [1, 7, 12, 25];
 let mut need = [0; 121];
-for s in 1..85 + @links do {
+for s in 1..85 + @links {
     let mut best = 1000;
-    for c in coins do { if c <= s then { best = min(best, need[s - c] + 1); } }
+    for c in coins { if c <= s { best = min(best, need[s - c] + 1); } }
     need[s] = best;
 }
 let mut t = 0;
-for n in need do { t += n; }
+for n in need { t += n; }
 print(t);
 ---
 var need[121];
@@ -167,7 +167,7 @@ print(t);
 let mut x = @links;
 let mut best = -100000;
 let mut here = 0;
-for i in 0..1000 do {
+for i in 0..1000 {
     x = (x * 1103 + 12345) % 65536;
     let v = x % 201 - 100;
     here = max(here + v, v);
@@ -188,13 +188,13 @@ print(best);
 === grid-paths | cheapest path down a 12 by 12 grid
 let mut cost = [0; 144];
 let mut x = @links;
-for i in 0..144 do { x = (x * 1103 + 12345) % 65536; cost[i] = x % 9 + 1; }
-for r in 0..12 do {
-    for c in 0..12 do {
-        if r > 0 and c > 0 then {
+for i in 0..144 { x = (x * 1103 + 12345) % 65536; cost[i] = x % 9 + 1; }
+for r in 0..12 {
+    for c in 0..12 {
+        if r > 0 and c > 0 {
             cost[r * 12 + c] += min(cost[(r - 1) * 12 + c], cost[r * 12 + c - 1]);
-        } else if r > 0 then { cost[r * 12 + c] += cost[(r - 1) * 12 + c]; }
-        else if c > 0 then { cost[r * 12 + c] += cost[r * 12 + c - 1]; }
+        } else if r > 0 { cost[r * 12 + c] += cost[(r - 1) * 12 + c]; }
+        else if c > 0 { cost[r * 12 + c] += cost[r * 12 + c - 1]; }
     }
 }
 print(cost[143]);
@@ -214,10 +214,10 @@ print(cost[143]);
 === rod-cutting | best way to cut rods up to length 30
 let mut price = [0; 31];
 let mut best = [0; 31];
-for i in 1..31 do { price[i] = i * 3 + (i * @links) % 7; }
-for n in 1..31 do {
+for i in 1..31 { price[i] = i * 3 + (i * @links) % 7; }
+for n in 1..31 {
     let mut b = 0;
-    for k in 1..n + 1 do { b = max(b, price[k] + best[n - k]); }
+    for k in 1..n + 1 { b = max(b, price[k] + best[n - k]); }
     best[n] = b;
 }
 print(best[30]);
@@ -234,12 +234,12 @@ print(best[30]);
 === matrix-chain | cheapest order for a chain of 9 matrices
 let mut dims = [0; 10];
 let mut m = [0; 81];
-for i in 0..10 do { dims[i] = (i * 13 + @links) % 20 + 5; }
-for span in 1..9 do {
-    for i in 0..9 - span do {
+for i in 0..10 { dims[i] = (i * 13 + @links) % 20 + 5; }
+for span in 1..9 {
+    for i in 0..9 - span {
         let j = i + span;
         let mut best = 1000000000;
-        for k in i..j do {
+        for k in i..j {
             best = min(best, m[i * 9 + k] + m[(k + 1) * 9 + j] + dims[i] * dims[k + 1] * dims[j + 1]);
         }
         m[i * 9 + j] = best;
@@ -264,13 +264,13 @@ print(m[8]);
 === subset-sum | reachable sums of 10 numbers, as booleans
 let mut can = [false; 120];
 can[0] = true;
-for i in 0..10 do {
+for i in 0..10 {
     let v = (i * 17 + @links) % 23 + 1;
     let mut s = 119;
-    while s >= v do { if can[s - v] then { can[s] = true; } s -= 1; }
+    while s >= v { if can[s - v] { can[s] = true; } s -= 1; }
 }
 let mut n = 0;
-for c in can do { if c then { n += 1; } }
+for c in can { if c { n += 1; } }
 print(n);
 ---
 var can[120];
@@ -287,7 +287,7 @@ print(n);
 let mut a = 0;
 let mut b = 0;
 let mut c = 1;
-for i in 0..@links * 20 do { let t = (a + b + c) % 1000003; a = b; b = c; c = t; }
+for i in 0..@links * 20 { let t = (a + b + c) % 1000003; a = b; b = c; c = t; }
 print(c);
 ---
 var a = 0;

@@ -6,7 +6,7 @@ use std::path::Path;
 use mist::intern::Name;
 use mist::mlog::Value;
 use mist::source::Sources;
-use mist::{Options, compile_files, content, storage};
+use mist::{Options, compile_files, content};
 use mist_vm::{Emulator, Ending, check, emulator};
 use serde_json::json;
 
@@ -34,8 +34,7 @@ pub fn compiled(arguments: &Run) -> Done {
 /// An MLOG file, run.
 pub fn emulated(arguments: &Emulate) -> Done {
     let options = emulator::Options {
-        content: content::load(&storage::Options::default().version)?.categories,
-        keeps_object: true,
+        content: content::load(),
         ..emulator::Options::default()
     };
     show(&read(&arguments.file)?, options, &arguments.limits)

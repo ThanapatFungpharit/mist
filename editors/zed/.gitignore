@@ -1,0 +1,4 @@
+/target/
+/grammars/
+/extension.wasm
+/tree-sitter-mist/build/

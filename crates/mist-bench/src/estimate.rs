@@ -77,7 +77,9 @@ pub fn estimate(arguments: &Estimate) -> Done {
 /// `None` for a program that doesn't end, or that runs on several processors.
 fn measure(name: &str, source: &str) -> Result<Option<Errors>, String> {
     let compiled = compile_program(source, &Options::default());
-    let Compiled { program, output } = compiled.map_err(|e| format!("{name}: {e}"))?;
+    let Compiled {
+        program, output, ..
+    } = compiled.map_err(|e| format!("{name}: {e}"))?;
     if output.processor.is_some() {
         return Ok(None);
     }

@@ -11,10 +11,10 @@ let limit = 999;                       // sum the primes up to here
 let mut composite = [false; 500];      // (limit + 1) / 2 entries
 
 let mut p = 3;
-while p * p <= limit do {
-    if not composite[(p - 1) / 2] then {
+while p * p <= limit {
+    if not composite[(p - 1) / 2] {
         let mut m = p * p;
-        while m <= limit do {
+        while m <= limit {
             composite[(m - 1) / 2] = true;
             m += 2 * p;
         }
@@ -24,8 +24,8 @@ while p * p <= limit do {
 
 let mut sum = 2;                       // 2, the only even prime
 let mut count = 1;
-for i in 1..(limit + 1) / 2 do {
-    if not composite[i] then {
+for i in 1..(limit + 1) / 2 {
+    if not composite[i] {
         sum += 2 * i + 1;
         count += 1;
     }

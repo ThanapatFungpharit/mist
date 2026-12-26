@@ -1,18 +1,17 @@
 //! What the language server's features answer (LSP.md).
 
 use std::path::Path;
-use std::sync::Arc;
 
 use mist::semantics::analysis::BUILTIN_FUNCTIONS;
 use mist::semantics::catalog::{BUILTIN_ENUMS, BUILTIN_STRUCTS, CONSTANTS, OPERATIONS, PROPERTIES};
 use mist::semantics::types::BUILTIN_TYPES;
 use mist::source::File;
-use mist::syntax::ast::{ExprKind, ItemKind};
+use mist::syntax::ast::{ExprKind, ItemKind, ProcessorValue};
 use mist::syntax::parse;
 use mist::syntax::tokens::{KEYWORDS, TokenKind};
 use mist::syntax::walk::{Node, walk};
 use mist_lsp::descriptions::{self, FUNCTIONS, MEMBERS, SNIPPETS, TYPES, VARIABLES};
-use mist_lsp::{Completion, Document, Encoding, Lines, OutlineKind, modifiers};
+use mist_lsp::{Completion, Document, Encoding, Files, Lines, OutlineKind, modifiers};
 
 const SHAPES: &str = "\
 struct P { x: number, y: number }
@@ -199,7 +198,7 @@ fn the_length_of_an_array() {
 
 #[test]
 fn loops() {
-    let source = "let a = [1];\nouter: for i, x in a do {\n  while x > i do { break outer; }\n  continue outer;\n}";
+    let source = "let a = [1];\nouter: for i, x in a {\n  while x > i { break outer; }\n  continue outer;\n}";
     let document = Document::new(source);
     assert_eq!(document.problems, []);
     let uses = source.match_indices("outer").map(|(k, _)| (k, k + 5));
@@ -209,8 +208,8 @@ fn loops() {
     );
     let hover = |name| document.hover(at(source, name)).unwrap().code;
     assert_eq!(hover("outer"), "(label) outer");
-    assert_eq!(hover("i do {"), "(loop variable) i: number");
-    let inside = labels("let a = [1];\nfor i, x in a do {\n  |\n}");
+    assert_eq!(hover("i {"), "(loop variable) i: number");
+    let inside = labels("let a = [1];\nfor i, x in a {\n  |\n}");
     assert!(["i", "x"].iter().all(|n| inside.iter().any(|l| l == n)));
 }
 
@@ -424,7 +423,7 @@ fn the_library_is_described() {
     assert_eq!(methods[..2], ["len", "push"]);
     let functions = labels(&format!("{source}Vec::|"));
     assert!(functions.contains(&"from".to_owned()), "{functions:?}");
-    let signature = labels(&format!("{source}for x in v do {{ x| }}"));
+    let signature = labels(&format!("{source}for x in v {{ x| }}"));
     assert!(signature.contains(&"x".to_owned()), "{signature:?}");
 }
 
@@ -455,7 +454,7 @@ fn with_module(source: &str) -> Document {
         "broken" => Ok(File::new("/maps/broken.mist", "\nfunc")),
         _ => Err("there is none".to_owned()),
     };
-    Document::open(source, Arc::new(load))
+    Document::open(source, Files::new("/maps/main.mist", load))
 }
 
 #[test]
@@ -524,6 +523,117 @@ fn modules_complete() {
     assert_eq!(signature.doc, "Its size.");
 }
 
+/// What a module declares is shown and completed by the name the file gives it.
+#[test]
+fn a_module_with_another_name() {
+    let read = |source: &str| {
+        let load = |module: &str| match module {
+            "lib/shapes" => Ok(File::new("/maps/lib/shapes.mist", MODULE)),
+            _ => Err("there is none".to_owned()),
+        };
+        Document::open(source, Files::new("/maps/main.mist", load))
+    };
+    let source = "import lib/shapes as s;\nlet p = s::Point { x: 1, y: 2 };\nlet k = p;\nprint(s::area(&k), s::Kind::Dot == s::Kind::Line);\n";
+    let document = read(source);
+    assert_eq!(document.problems, []);
+    let hover = document.hover(at(source, "area")).unwrap();
+    let code = hover.code.replace('\n', "").replace("    ", "");
+    assert_eq!(code, "func s::area(p: &s::Point) -> number");
+    let hints = document.hints(0, source.len());
+    assert!(hints.iter().any(|h| h.label == ": s::Point"), "{hints:?}");
+    for name in ["shapes as", "s;", "s::area"] {
+        let (module, place) = document.foreign_definition(at(source, name)).unwrap();
+        assert_eq!((&*module.path, place), ("/maps/lib/shapes.mist", (0, 0)));
+    }
+    let labels = |end: &str| -> Vec<String> {
+        let text = format!("{source}{end}");
+        let found = read(&text).completions(text.len());
+        found.into_iter().map(|c| c.label).collect()
+    };
+    assert_eq!(labels("s::"), ["SIDES", "Point", "Kind", "area"]);
+    assert_eq!(labels("s::Kind::"), ["Dot", "Line"]);
+    let visible = labels("");
+    assert!(visible.contains(&"s".to_owned()), "{visible:?}");
+    assert!(!visible.iter().any(|name| name.contains("shapes")));
+    let call = format!("{source}s::area(");
+    assert_eq!(read(&call).signature(call.len()).unwrap().doc, "Its size.");
+    // A name that is taken isn't imported again.
+    let unknown = "import lib/shapes as s;\nprint(shapes::SIDES);";
+    assert_eq!(read(unknown).fixes(0, unknown.len()), []);
+}
+
+/// A file that one of its modules imports is no other than one that none does.
+#[test]
+fn a_file_that_its_module_imports() {
+    let body = "\
+// A place.
+export struct P { x: number }
+impl P { func far(&self, by: number) -> number { self.x * by } func new() -> P { P { x: 1 } } }
+export enum Kind { A, B }
+// Doubles.
+export func twice(p: &P, times: number) -> number { p.x * 2 * times }
+export const LIMIT = 3;
+let p = P::new();
+print(twice(&p, LIMIT), p.far(2), Kind::A == Kind::B);
+";
+    let read = |text: &str| {
+        let load = |module: &str| match module {
+            "back" => Ok(File::new(
+                "/maps/back.mist",
+                "import main; export func f(p: &main::P) -> number { p.x + main::LIMIT }",
+            )),
+            _ => Err("there is none".to_owned()),
+        };
+        Document::open(text, Files::new("/maps/main.mist", load))
+    };
+    // The names of both are as long, so that the offsets are the same.
+    let import = "import back;\nback::f(&P { x: 1 });\n";
+    let blank = " ".repeat(import.len());
+    let (alone, imported) = (format!("{blank}{body}"), format!("{import}{body}"));
+    let (one, two) = (read(&alone), read(&imported));
+    assert_eq!((&one.problems, &two.problems), (&Vec::new(), &Vec::new()));
+    for offset in import.len()..alone.len() {
+        assert_eq!(one.hover(offset), two.hover(offset), "{offset}");
+        assert_eq!(one.definition(offset), two.definition(offset), "{offset}");
+        let signatures = (one.signature(offset), two.signature(offset));
+        assert_eq!(signatures.0, signatures.1, "{offset}");
+    }
+    let all = |d: &Document| d.hints(import.len(), alone.len());
+    assert_eq!(all(&one), all(&two));
+    assert_eq!(one.outline(), two.outline());
+    for end in [
+        "P::",
+        "Kind::",
+        "p.",
+        "twice(&p, ",
+        "p.far(",
+        "P { x: 1 }.",
+        "",
+    ] {
+        let texts = [format!("{alone}{end}"), format!("{imported}{end}")];
+        let [mut one, mut two] = texts.each_ref().map(|t| read(t).completions(t.len()));
+        one.retain(|c| c.label != "back");
+        two.retain(|c| c.label != "back");
+        assert!(!one.is_empty(), "{end}");
+        assert_eq!(one, two, "{end}");
+        let [one, two] = texts.each_ref().map(|t| read(t).signature(t.len()));
+        assert_eq!(one, two, "{end}");
+    }
+    let ends = [
+        "match Kind::A { Kind::A => {} }",
+        "P {};",
+        "let q: Kind = p;",
+    ];
+    for end in ends {
+        let texts = [format!("{alone}{end}"), format!("{imported}{end}")];
+        let [one, two] = texts.each_ref().map(|t| read(t));
+        assert!(!one.problems.is_empty(), "{end}");
+        assert_eq!(one.problems, two.problems, "{end}");
+        let fixes = |d: &Document| d.fixes(alone.len(), alone.len() + end.len());
+        assert_eq!(fixes(&one), fixes(&two), "{end}");
+    }
+}
+
 #[test]
 fn a_mistake_in_a_module_shows_at_its_import() {
     let problems = with_module("import shapes;\nimport broken;").problems;
@@ -590,7 +700,7 @@ fn methods_have_signatures_hints_and_tokens() {
 #[test]
 fn world_operations_complete_in_a_world_file() {
     let offered = |source: &str| labels(source).contains(&"explode".to_owned());
-    assert!(offered("#[world] let x = |"));
+    assert!(offered("processors { main: world } let x = |"));
     assert!(!offered("let x = |"));
 }
 
@@ -629,7 +739,7 @@ fn names_in_scope() {
 let top = 1;
 func f(arg: number) {
     let before = 2;
-    for i in 0..arg do { print(i); }
+    for i in 0..arg { print(i); }
     |
     let after = 3;
 }
@@ -669,7 +779,7 @@ fn the_likeliest_completions_come_first() {
 
 #[test]
 fn a_keyword_brings_its_construct() {
-    for (source, offered) in [("wh|", true), ("wh| x do {}", false)] {
+    for (source, offered) in [("wh|", true), ("wh| x {}", false)] {
         let found = completions(source);
         let keyword = found.iter().find(|c| c.label == "while").unwrap();
         assert_eq!(!keyword.snippet.is_empty(), offered, "{source}");
@@ -736,7 +846,7 @@ let near = 3;
 // ----------
 func size(s: &Span) -> number { s.end - s.start }
 // About the loop, not the variable.
-for i in 0..2 do { print(i); }
+for i in 0..2 { print(i); }
 let span = Span { start: gap, end: near, line: 1 };
 print(size(&span)); print(Mode::Idle == Mode::Run);
 ";
@@ -949,7 +1059,7 @@ const HINTS: &[&str] = &[
     "let a‹: number› = 1;",
     "let mut a‹: Array<number, 2>› = [1, 2];",
     "let a: number = 1;",
-    "for i‹: number› in 0..3 do { print(i); }",
+    "for i‹: number› in 0..3 { print(i); }",
     "let a‹: number› = min(1, 2);",
     "let u‹: Unit› = @unit; u.move(‹x:›1, ‹y:›(2 + 3) * 4);",
     "let x‹: number› = 1; let u‹: Unit› = @unit; u.move(x, ‹y:›(x));",
@@ -965,8 +1075,8 @@ const HINTS: &[&str] = &[
     "let a = [nothing, nothing];",
     // Nor are the names when their number is wrong.
     "func f(a: number, b: number) {}\nf(1);",
-    // Nothing while it doesn't parse.
-    "let a = 1; let b = ;",
+    // What doesn't parse takes only its own with it (L11).
+    "let a‹: number› = 1; let b = ;",
 ];
 
 #[test]
@@ -1105,7 +1215,7 @@ fn every_name_in_the_examples_is_told_apart() {
         let tokens = document.semantic_tokens();
         assert!(!tokens.is_empty());
         assert!(tokens.windows(2).all(|w| w[0].end <= w[1].start));
-        // But for those in the file's attributes, the blocks of links, which
+        // But for the processors and their kinds, the blocks of links, which
         // are the game's, the labels of loops, which the protocol has no kind
         // for, and the `release` of `ubind` and the `step` of `for`.
         let program = document.program().unwrap();
@@ -1114,6 +1224,14 @@ fn every_name_in_the_examples_is_told_apart() {
             match &item.kind {
                 ItemKind::Link(l) => allowed.push(&l.block),
                 ItemKind::Remote(r) => allowed.push(&r.block),
+                ItemKind::Processors(p) => {
+                    for entry in &p.entries {
+                        allowed.push(&entry.name);
+                        if let ProcessorValue::Kind(kind) = &entry.value {
+                            allowed.push(kind);
+                        }
+                    }
+                }
                 _ => {}
             }
         }
@@ -1130,10 +1248,6 @@ fn every_name_in_the_examples_is_told_apart() {
             }
             .map(|label| &*label.name)
         }));
-        for attribute in &program.attributes {
-            allowed.push(&attribute.name);
-            allowed.extend(attribute.args.iter().map(|a| &*a.name));
-        }
         for t in document.tokens() {
             let known = tokens.iter().any(|s| s.start == t.span.start);
             assert!(
@@ -1179,12 +1293,17 @@ fn enter_ends_a_statement() {
         ),
         // The line before was the block's value until now.
         (
-            "if a then {\n    f()\n    g(1)\n    |\n}",
-            "if a then {\n    f();\n    g(1)\n    |\n}",
+            "if a {\n    f()\n    g(1)\n    |\n}",
+            "if a {\n    f();\n    g(1)\n    |\n}",
         ),
         (
-            "if a then {\n    f()\n    x = 1\n    |\n}",
-            "if a then {\n    f();\n    x = 1;\n    |\n}",
+            "if a {\n    f()\n    x = 1\n    |\n}",
+            "if a {\n    f();\n    x = 1;\n    |\n}",
+        ),
+        // Of a file with Windows line ends.
+        (
+            "if a {\r\n    f()\r\n    x = 1\r\n    |\r\n}",
+            "if a {\r\n    f();\r\n    x = 1;\r\n    |\r\n}",
         ),
     ] {
         assert_eq!(entered(before), after);
@@ -1194,12 +1313,11 @@ fn enter_ends_a_statement() {
 #[test]
 fn enter_opens_a_block() {
     for (line, header) in [
-        ("if a", "if a then {"),
-        ("if a then", "if a then {"),
-        ("if a then {} else if b", "if a then {} else if b then {"),
-        ("if a then {} else", "if a then {} else {"),
-        ("while a < 1", "while a < 1 do {"),
-        ("for i in 0..3", "for i in 0..3 do {"),
+        ("if a", "if a {"),
+        ("if a {} else if b", "if a {} else if b {"),
+        ("if a {} else", "if a {} else {"),
+        ("while a < 1", "while a < 1 {"),
+        ("for i in 0..3", "for i in 0..3 {"),
         (
             "func f(x: number) -> number",
             "func f(x: number) -> number {",
@@ -1207,7 +1325,7 @@ fn enter_opens_a_block() {
         ("match a", "match a {"),
         ("struct P", "struct P {"),
         ("repeat", "repeat {"),
-        ("if a // Why.", "if a then { // Why."),
+        ("if a // Why.", "if a { // Why."),
     ] {
         assert_eq!(
             entered(&format!("{line}\n|")),
@@ -1216,7 +1334,7 @@ fn enter_opens_a_block() {
     }
     assert_eq!(
         entered("func f() {\n    if a\n    |\n}"),
-        "func f() {\n    if a then {\n        |\n    }\n}"
+        "func f() {\n    if a {\n        |\n    }\n}"
     );
 }
 
@@ -1233,7 +1351,7 @@ fn enter_leaves_the_rest_alone() {
         "let a = [1, 2\n|]",
         "// A comment\n|",
         "let s = \"open\n|",
-        "if a then {\n    |\n}",
+        "if a {\n    |\n}",
         "func f() -> number {\n    1\n    |\n}",
         // Enter within a line, and an error further up.
         "let x = 1\n| + 2;",
@@ -1248,7 +1366,7 @@ fn enter_leaves_the_rest_alone() {
 
 const CLOSURES: &str = "\
 // Calls `f` for each.
-func each(a: &Array<number, 2>, f: func(number, number)) { for i, x in a do { f(i, x); } }
+func each(a: &Array<number, 2>, f: func(number, number)) { for i, x in a { f(i, x); } }
 let mut total = 0;
 each(&[1, 2], |i, x| { total += x * i; });
 ";
@@ -1297,4 +1415,425 @@ fn closures_complete() {
     let declaration = &CLOSURES[..at(CLOSURES, "let mut")];
     assert_eq!(active(&format!("{declaration}each(&[1, 2], |i, ")), 1);
     assert_eq!(active(&format!("{declaration}each(|i, x| i | x, ")), 1);
+}
+
+// What is left beside a syntax error (L11).
+
+/// The names a hover finds, marked in a source that doesn't parse.
+fn legible(source: &str) -> String {
+    let document = Document::new(source);
+    assert!(document.program().is_none(), "{source} parses");
+    assert_eq!(document.problems.len(), 1);
+    let mut chars: Vec<char> = source.chars().collect();
+    for t in document.semantic_tokens().iter().rev() {
+        assert!(document.hover(t.start).is_some());
+        chars.insert(t.end, '›');
+        chars.insert(t.start, '‹');
+    }
+    chars.into_iter().collect()
+}
+
+#[test]
+fn names_are_known_beside_a_syntax_error() {
+    for shown in [
+        // The statement being written, before another.
+        "let ‹a› = 1;\nlet b = \nlet ‹c› = ‹a›;",
+        "let ‹a› = 1;\nprint(a, \nlet ‹c› = ‹a›;",
+        "let ‹a› = 1;\nif a < \nlet ‹c› = ‹a›;",
+        "let ‹a› = 1; let b = [0; ];\nlet ‹c› = ‹a›;",
+        // What is only missing a `;` or a bracket is kept.
+        "let ‹a› = 1\nlet ‹c› = ‹a›;",
+        "let ‹a› = 1;\n‹print›(‹a›)",
+        "func ‹f›(‹n›: ‹number›) {\n    ‹print›(‹n›);\n\nfunc ‹g›() { ‹f›(1); }",
+        "func ‹f›(‹n›: ‹number›)\n    ‹print›(‹n›);\n}\nfunc ‹g›() { ‹f›(1); }",
+        "func ‹f›(‹n›: ‹number›) {\n    ‹print›(‹n›); // here",
+        // A header loses its block, but not what is in it.
+        "let ‹a› = 1;\nif a < { ‹print›(‹a›); }",
+        "let ‹a› = 1;\nwhile a < a / {\n    ‹print›(‹a›);\n}\n‹print›(‹a›);",
+        "let ‹a› = 1;\nif ‹a› { ‹print›(‹a›); } else if { ‹print›(‹a›); }",
+        // A field, or an arm.
+        "struct ‹P› { ‹x›: ‹number›, y: , ‹z›: ‹number› }\nfunc ‹f›(‹p›: &‹P›) { ‹print›(‹p›.‹z›); }",
+        "let ‹a› = 1;\nmatch ‹a› { 1 => ‹print›(‹a›), 2 => , _ => ‹print›(2) }",
+        // One brace too many.
+        "let ‹a› = 1;\n}\n‹print›(‹a›);",
+        // What the lexer can't read.
+        "let ‹a› = 1;\nprint(\"a);\nlet ‹c› = ‹a›;",
+        "let ‹a› = 1;\r\nprint(\"a);\r\nlet ‹c› = ‹a›;",
+        "let ‹a› = 1;\n/* one\nlet ‹c› = ‹a›;",
+        // Several at once.
+        "let ‹a› = 1;\nlet b = ;\nlet ‹c› = ‹a›;\nlet d = );\n‹print›(‹c›);",
+    ] {
+        let hidden = shown.replace(['‹', '›'], "");
+        assert_eq!(legible(&hidden), *shown);
+    }
+}
+
+#[test]
+fn features_go_on_beside_a_syntax_error() {
+    let source = "// One.\nlet a = 1;\nlet b = ;\nfunc f(n: number) {}\nf(a);\n";
+    let document = Document::new(source);
+    let a = at(source, "a = 1");
+    let used = at(source, "a);");
+    assert_eq!(document.definition(used), Some((a, a + 1)));
+    assert_eq!(document.references(a, true).len(), 2);
+    assert_eq!(hover(&document, source, "a);").1, "One.");
+    let outline = document.outline();
+    let names: Vec<&str> = outline.iter().map(|o| &*o.name).collect();
+    assert_eq!(names, ["a", "f"]);
+    // Whether a new name would mean the same can't be told.
+    let refused = document.rename(a, "z").unwrap_err().0;
+    assert!(refused.starts_with("correct the syntax error"), "{refused}");
+}
+
+#[test]
+fn completion_goes_on_beside_a_syntax_error() {
+    let has = |source: &str, name: &str| labels(source).iter().any(|l| l == name);
+    // Before the cursor, or after it.
+    assert!(has("let b = ;\nlet apple = 1;\nprint(|);\n", "apple"));
+    assert!(has(
+        "struct P { x: number }\nlet b = ;\nlet p = P { x: 1 };\np.|\n",
+        "x"
+    ));
+    let after = "print(la|\nlet b = ;\nfunc later() -> number { 1 }\n";
+    assert!(has(after, "later"));
+    let source = "let b = ;\nfunc f(n: number) {}\nf(\n";
+    let document = Document::new(source);
+    let signature = document.signature(at(source, "f(\n") + 2).unwrap();
+    assert_eq!(signature.label, "func f(n: number)");
+}
+
+/// Wherever a token is missing from the examples, or the text ends, most names are
+/// still told apart.
+#[test]
+fn most_of_an_example_is_legible_without_any_token() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    for name in ["01_formation", "05_drone_mining", "08_primes", "09_tour"] {
+        let source = std::fs::read_to_string(folder.join(format!("{name}.mist"))).unwrap();
+        let whole = Document::new(&source);
+        let chars = whole.lines.chars();
+        let all = whole.semantic_tokens();
+        let check = |text: String, expected: usize| {
+            let document = Document::new(&text);
+            let found = document.semantic_tokens().len();
+            assert!(document.outline().len() <= text.len());
+            // A few names at the start of a file may all be in one statement.
+            assert!(
+                expected < 20 || found * 2 >= expected,
+                "{found} of {expected}:\n{text}"
+            );
+        };
+        for t in whole.tokens().iter().step_by(whole.tokens().len() / 40) {
+            let (start, end) = (t.span.start, t.span.end);
+            check(
+                whole.text(0, start) + &whole.text(end, chars.len()),
+                all.len(),
+            );
+            check(
+                whole.text(0, end),
+                all.iter().filter(|n| n.end <= end).count(),
+            );
+        }
+    }
+}
+
+// Quick fixes (L12).
+
+/// The fixes for all problems of a document: their titles, and what the text is
+/// after each.
+fn fixes_of(document: &Document) -> Vec<(String, String)> {
+    let size = document.lines.chars().len();
+    let fixes = document.fixes(0, size).into_iter();
+    let fixed = fixes.map(|fix| {
+        let mut text = String::new();
+        let mut last = 0;
+        for e in fix.edits {
+            text += &document.text(last, e.start);
+            text += &e.text;
+            last = e.end;
+        }
+        (fix.title, text + &document.text(last, size))
+    });
+    fixed.collect()
+}
+
+#[test]
+fn fixes() {
+    for (source, title, fixed) in [
+        // What the parser misses.
+        (
+            "let x = 1 // one\nprint(x);",
+            "Add ';'",
+            "let x = 1; // one\nprint(x);",
+        ),
+        ("print(min(1, 2);", "Add ')'", "print(min(1, 2));"),
+        (
+            "let a = 1;\nif a = 1 { }",
+            "Write '=='",
+            "let a = 1;\nif a == 1 { }",
+        ),
+        // Words of other languages.
+        ("fn f() {}", "Write 'func'", "func f() {}"),
+        ("var x = 1;", "Write 'let mut'", "let mut x = 1;"),
+        (
+            "if true { } elif false { }",
+            "Write 'else if'",
+            "if true { } else if false { }",
+        ),
+        (
+            "var (a, b) = (1, 2);",
+            "Write 'let'",
+            "let (a, b) = (1, 2);",
+        ),
+        (
+            "print(@links-(1));",
+            "Write '@links -'",
+            "print(@links -(1));",
+        ),
+        (
+            "let a = 1 + 7 // 2;\nprint(a);",
+            "Use 'div_floor'",
+            "let a = 1 + div_floor(7, 2);\nprint(a);",
+        ),
+        (
+            "let mut a = 7;\na //= 2;\nprint(a);",
+            "Use 'div_floor'",
+            "let mut a = 7;\na = div_floor(a, 2);\nprint(a);",
+        ),
+        (
+            "func f(c: &mut number) { c = 1; }",
+            "Write '*' before it",
+            "func f(c: &mut number) { *c = 1; }",
+        ),
+        (
+            "struct P { x: number }\nfunc f(p: &P) { let q = p; }",
+            "Copy it",
+            "struct P { x: number }\nfunc f(p: &P) { let q = copy(p); }",
+        ),
+        (
+            "struct S { x: number }\nimpl S { func g<T>(&self, a: T) -> T { a } }\nprint(S { x: 1 }.g<number>(1));",
+            "Remove the type arguments",
+            "struct S { x: number }\nimpl S { func g<T>(&self, a: T) -> T { a } }\nprint(S { x: 1 }.g(1));",
+        ),
+        (
+            "print(@links-1);",
+            "Write '@links - 1'",
+            "print(@links - 1);",
+        ),
+        (
+            "func f(c: &number) -> bool { c == 1 }",
+            "Write '*' before it",
+            "func f(c: &number) -> bool { *c == 1 }",
+        ),
+        (
+            "func f<T>(a: T) -> T { a }\nprint(f<number>(1));",
+            "Add '::'",
+            "func f<T>(a: T) -> T { a }\nprint(f::<number>(1));",
+        ),
+        (
+            "func f<T, const N>(a: T) -> T { a }\nprint(f<number, 2>(1));",
+            "Add '::'",
+            "func f<T, const N>(a: T) -> T { a }\nprint(f::<number, 2>(1));",
+        ),
+        (
+            "print({ if true { 5 } else { 6 } - 1 });",
+            "Add parentheses",
+            "print({ (if true { 5 } else { 6 }) - 1 });",
+        ),
+        (
+            "print({ if true { 5 } else { 6 } + 1 });",
+            "Add parentheses",
+            "print({ (if true { 5 } else { 6 }) + 1 });",
+        ),
+        (
+            "let mut x = 1;\nx++;",
+            "Write '+= 1'",
+            "let mut x = 1;\nx += 1;",
+        ),
+        (
+            "let a = true;\nif a && a { }",
+            "Write 'and'",
+            "let a = true;\nif a and a { }",
+        ),
+        (
+            "let a = true;\nif a&&a { }",
+            "Write 'and'",
+            "let a = true;\nif a and a { }",
+        ),
+        // `mut`, where the variable is declared.
+        (
+            "let x = 1;\nx = 2;",
+            "Declare 'x' with 'let mut'",
+            "let mut x = 1;\nx = 2;",
+        ),
+        (
+            "let (a, b) = (1, 2);\nb += a;",
+            "Declare 'b' with 'let mut'",
+            "let (a, mut b) = (1, 2);\nb += a;",
+        ),
+        (
+            "let x: number;\nx = 1;\nx = 2;",
+            "Declare 'x' with 'let mut'",
+            "let mut x: number;\nx = 1;\nx = 2;",
+        ),
+        // Borrows.
+        (
+            "func f(n: &mut number) {}\nlet mut x = 1;\nf(x);",
+            "Pass '&mut '",
+            "func f(n: &mut number) {}\nlet mut x = 1;\nf(&mut x);",
+        ),
+        (
+            "func f(n: &mut number) {}\nlet mut x = 1;\nf(&x);",
+            "Pass '&mut'",
+            "func f(n: &mut number) {}\nlet mut x = 1;\nf(&mut x);",
+        ),
+        // Names close to what is written.
+        (
+            "let count = 1;\nprint(cuont);",
+            "Write 'count'",
+            "let count = 1;\nprint(count);",
+        ),
+        ("let x: numbr = 1;", "Write 'number'", "let x: number = 1;"),
+        ("prnt(1);", "Write 'print'", "print(1);"),
+        (
+            "print(@unit.sensor(@maxHealht));",
+            "Write '@maxHealth'",
+            "print(@unit.sensor(@maxHealth));",
+        ),
+        ("@unit.moev(1, 2);", "Write 'move'", "@unit.move(1, 2);"),
+        (
+            "let g = BlockGroup::Cor;",
+            "Write 'Core'",
+            "let g = BlockGroup::Core;",
+        ),
+        (
+            "struct P { size: number }\nlet p = P { size: 1 };\nprint(p.siez);",
+            "Write 'size'",
+            "struct P { size: number }\nlet p = P { size: 1 };\nprint(p.size);",
+        ),
+        // An older name of the game's.
+        (
+            "print(idiv(5, 2));",
+            "Write 'div_floor'",
+            "print(div_floor(5, 2));",
+        ),
+        // Lists.
+        (
+            "struct P { x: number, b: bool, u: Unit }\nlet p = P { x: 1 };",
+            "Add the missing fields",
+            "struct P { x: number, b: bool, u: Unit }\nlet p = P { x: 1, b: false, u: null };",
+        ),
+        (
+            "struct P { x: number }\nlet p = P {};",
+            "Add the missing fields",
+            "struct P { x: number }\nlet p = P { x: 0 };",
+        ),
+        (
+            "enum S { A, B, C }\nlet s = S::A;\nmatch s {\n    S::A => print(1) // one\n}",
+            "Add the missing arms",
+            "enum S { A, B, C }\nlet s = S::A;\nmatch s {\n    S::A => print(1), // one\n    \
+             S::B => {},\n    S::C => {},\n}",
+        ),
+        (
+            "let b = true;\nmatch b { true => {} }",
+            "Add the missing arms",
+            "let b = true;\nmatch b { true => {}, false => {} }",
+        ),
+    ] {
+        let found = fixes_of(&Document::new(source));
+        assert_eq!(found, [(title.to_owned(), fixed.to_owned())], "{source}");
+    }
+}
+
+#[test]
+fn a_problem_may_have_several_fixes() {
+    let document = Document::new("public func f() {}");
+    let expected = [
+        ("Remove 'public'", "func f() {}"),
+        ("Write 'export'", "export func f() {}"),
+    ];
+    assert_eq!(
+        fixes_of(&document),
+        expected.map(|(a, b)| (a.to_owned(), b.to_owned()))
+    );
+    assert!(document.fixes(0, 0).iter().all(|fix| !fix.is_only));
+    // In a type's block, there is nothing to export.
+    let document = Document::new("struct P { x: number }\nimpl P { public func f() {} }");
+    let titles: Vec<String> = fixes_of(&document)
+        .into_iter()
+        .map(|(title, _)| title)
+        .collect();
+    assert_eq!(titles, ["Remove 'public'"]);
+}
+
+#[test]
+fn a_module_is_imported() {
+    for (source, fixed) in [
+        (
+            "print(shapes::SIDES);",
+            "import shapes;\nprint(shapes::SIDES);",
+        ),
+        (
+            "processors { micro: 1 }\n\n// Prints.\nprint(shapes::SIDES);",
+            "processors { micro: 1 }\n\nimport shapes;\n// Prints.\nprint(shapes::SIDES);",
+        ),
+    ] {
+        let found = fixes_of(&with_module(source));
+        assert_eq!(
+            found,
+            [("Import 'shapes'".to_owned(), fixed.to_owned())],
+            "{source}"
+        );
+    }
+    // Not one that there isn't.
+    assert_eq!(fixes_of(&with_module("print(nothing::SIDES);")), []);
+}
+
+#[test]
+fn what_solves_nothing_is_not_offered() {
+    for source in [
+        // Nothing is close to the name, or it is too short to tell.
+        "print(something);",
+        "let a = 1;\nprint(b);",
+        // A `;` would only move the error.
+        "let a = 1 );",
+        "print(1 2);",
+        // Where the brace goes can't be told.
+        "func f() {",
+    ] {
+        assert_eq!(fixes_of(&Document::new(source)), [], "{source}");
+    }
+    // Those elsewhere aren't asked for.
+    let document = Document::new("prnt(1);\nprnt(2);");
+    assert_eq!(document.fixes(0, 3).len(), 1);
+}
+
+/// Where `div_floor` would change what else the expression means, it is left to the
+/// program's author.
+#[test]
+fn a_division_is_only_fixed_where_it_is_simple() {
+    for source in [
+        "let a = 3 * 7 // 2;\nprint(a);",
+        "let a = -7 // 2;\nprint(a);",
+        "let a = 7 // 2 ** 3;\nprint(a);",
+        "let a = 7 // floor(2);\nprint(a);",
+        "let mut a = 7;\na //= 2 + 1;\nprint(a);",
+    ] {
+        let fixes = fixes_of(&Document::new(source));
+        assert!(
+            fixes.iter().all(|(title, _)| title != "Use 'div_floor'"),
+            "{source}: {fixes:?}"
+        );
+    }
+}
+
+#[test]
+fn a_warning_has_a_fix_too() {
+    let document = Document::new("let a = 7 // 2\n  + 1;\nprint(a);");
+    assert!(document.problems.is_empty());
+    assert_eq!(document.warnings.len(), 1);
+    let fixed = "let a = div_floor(7, 2)\n  + 1;\nprint(a);";
+    assert_eq!(
+        fixes_of(&document),
+        [("Use 'div_floor'".to_owned(), fixed.to_owned())]
+    );
 }

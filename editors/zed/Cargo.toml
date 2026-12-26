@@ -1,0 +1,19 @@
+[package]
+name = "zed_mist"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+path = "src/mist.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+zed_extension_api = "0.7.0"
+
+[dev-dependencies]
+mist = { path = "../../crates/mist" }
+
+# Not a member of the compiler's workspace: Zed builds it by itself.
+[workspace]

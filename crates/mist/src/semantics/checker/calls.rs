@@ -5,6 +5,7 @@ use std::sync::Arc;
 use super::closures::shown;
 use super::generics::Arguments;
 use super::places::Place;
+use super::statements::value_of;
 use super::units::UnitCall;
 use super::{Checker, a};
 use crate::semantics::analysis::{BindingKind, COPY, FunctionSig, NUMBER, Resolved, TypeArgument};
@@ -15,7 +16,7 @@ use crate::semantics::catalog::{
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{Expr, ExprKind, SELF, UnaryOp, member_path};
-use crate::syntax::tokens::Str;
+use crate::syntax::tokens::{Str, TokenKind};
 
 /// `x`, `x or y`, `x, y or z`.
 fn either(names: &[String]) -> String {
@@ -67,17 +68,21 @@ impl<'a> Checker<'a> {
             self.hint = None;
             return self.program_call(expr, callee, &sig, None, args);
         }
+        let is_hidden = self.is_hidden_function(name);
         if let Some(op) = function(name)
-            && !self.result.functions.contains_key(name)
+            && (is_hidden || !self.result.functions.contains_key(name))
         {
             return self.operation(expr, args, op, None);
         }
-        if let Some(&generic) = self.generic.functions.get(name) {
+        if let Some(&generic) = self.generic.functions.get(name)
+            && !is_hidden
+        {
             return self.generic_call(expr, callee, generic, Arguments::new(), None, args);
         }
         // What the call is for says nothing about its arguments.
         self.hint = None;
-        let Some(sig) = self.result.signature(name).cloned() else {
+        let sig = self.result.signature(name).filter(|_| !is_hidden);
+        let Some(sig) = sig.cloned() else {
             let variable = self.lookup(name).map(|id| &self.result.binding(id).ty);
             if variable == Some(&Type::Error) {
                 self.check_all(args);
@@ -213,6 +218,11 @@ impl<'a> Checker<'a> {
         // `T::new()`, in a generic function (S29).
         let owner = match self.env.args.get(owner) {
             Some(TypeArgument::Type(t)) => &t.to_string().into(),
+            _ if self.is_hidden_type(owner) => {
+                self.error("S26", format!("unknown type '{owner}'"), callee.span);
+                self.check_all(args);
+                return Type::Error;
+            }
             _ => owner,
         };
         let path = member_path(owner, name);
@@ -541,7 +551,7 @@ impl<'a> Checker<'a> {
     /// Report the use of what only a world processor can do (MINDUSTRY.md W10).
     pub(super) fn only_world(&mut self, name: &str, span: Span) {
         let message =
-            format!("only a world processor has '{name}': put '#[world]' at the top of the file");
+            format!("only a world processor has '{name}': write 'processors {{ main: world }}'");
         self.error("W10", message, span);
     }
 
@@ -850,7 +860,14 @@ impl<'a> Checker<'a> {
                     return;
                 }
             }
-            _ => format!("expected {}, found a reference {actual}", a(expected)),
+            _ => {
+                let tokens = &self.program.tokens;
+                let name = tokens
+                    .iter()
+                    .find(|t| t.span == span && t.kind == TokenKind::Ident);
+                let hint = name.map_or_else(String::new, |t| value_of(&t.text, inner));
+                format!("expected {}, found a reference {actual}{hint}", a(expected))
+            }
         };
         self.error("S11", message, span);
     }

@@ -1,11 +1,11 @@
 === roman-numerals | 1 to 36 in Roman numerals
-for i in 1..@links + 1 do {
+for i in 1..@links + 1 {
     let mut n = i;
-    while n >= 10 do { print("X"); n -= 10; }
-    if n == 9 then { print("IX"); n = 0; }
-    if n >= 5 then { print("V"); n -= 5; }
-    if n == 4 then { print("IV"); n = 0; }
-    while n > 0 do { print("I"); n -= 1; }
+    while n >= 10 { print("X"); n -= 10; }
+    if n == 9 { print("IX"); n = 0; }
+    if n >= 5 { print("V"); n -= 5; }
+    if n == 4 { print("IV"); n = 0; }
+    while n > 0 { print("I"); n -= 1; }
     print(" ");
 }
 ---
@@ -20,10 +20,10 @@ for var i in 1 .. @links do
 end;
 === times-table | a 9 by 9 multiplication table
 let top = floor(@links / 4);
-for a in 1..top + 1 do {
-    for b in 1..top + 1 do {
+for a in 1..top + 1 {
+    for b in 1..top + 1 {
         let p = a * b;
-        if p < 10 then { print(" "); }
+        if p < 10 { print(" "); }
         print(p);
         print(" ");
     }
@@ -41,9 +41,9 @@ for var a in 1 .. top do
 end;
 === progress-bars | eight status bars with levels
 func bar(value: number) {
-    for i in 0..10 do { if i * 10 < value then { print("#"); } else { print("."); } }
+    for i in 0..10 { if i * 10 < value { print("#"); } else { print("."); } }
 }
-for i in 0..8 do {
+for i in 0..8 {
     let v = (i * 37 + @links) % 101;
     print("Tank ");
     print(i);
@@ -51,7 +51,7 @@ for i in 0..8 do {
     bar(v);
     print("] ");
     print(v);
-    print(if v < 25 then { "% LOW\n" } else if v < 75 then { "% ok\n" } else { "% FULL\n" });
+    print(if v < 25 { "% LOW\n" } else if v < 75 { "% ok\n" } else { "% FULL\n" });
 }
 ---
 void bar(value)
@@ -67,8 +67,8 @@ begin
     end;
 end;
 === clock-format | seconds as hours, minutes and seconds
-func two(n: number) { if n < 10 then { print("0"); } print(n); }
-for i in 0..20 do {
+func two(n: number) { if n < 10 { print("0"); } print(n); }
+for i in 0..20 {
     let t = i * 4321 + @links;
     two(div_floor(t, 3600));
     print(":");
@@ -90,12 +90,12 @@ for var i in 0 ... 20 do
 end;
 === number-names | items counted and named from a table
 let names = ["copper", "lead", "sand", "coal", "titanium"];
-for i in 0..15 do {
+for i in 0..15 {
     let n = (i * 7 + @links) % 6;
     print(n);
     print(" ");
     print(names[i % 5]);
-    print(if n == 1 then { " crate\n" } else { " crates\n" });
+    print(if n == 1 { " crate\n" } else { " crates\n" });
 }
 ---
 var names[] = ("copper", "lead", "sand", "coal", "titanium");

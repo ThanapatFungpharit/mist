@@ -19,7 +19,8 @@ use crate::mlog::{Cmp, OpKind};
 struct Context<'a> {
     arrays: &'a Arrays,
     content: &'a Content,
-    /// Whether `read` takes a string (build 160).
+    /// Whether a constant string may give the content index of an element, which
+    /// checks the bounds too (STORAGE.md §5.3).
     has_text: bool,
 }
 
@@ -30,7 +31,7 @@ pub(super) fn rewrite(program: &mut Program) {
     let context = Context {
         arrays: &program.arrays,
         content: &info.content,
-        has_text: info.keeps_object,
+        has_text: true,
     };
     for f in program.functions.values_mut().chain([&mut program.main]) {
         // Dominators first: a packed element reference is defined before any

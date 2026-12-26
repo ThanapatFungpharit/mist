@@ -44,7 +44,6 @@ pub fn options(program: &Program, output: &Output) -> emulator::Options {
     emulator::Options {
         content: storage.content.clone(),
         builtins: builtins(program),
-        keeps_object: storage.keeps_object,
         restarts_at_zero: output.restarts_at_zero,
         ..emulator::Options::default()
     }

@@ -7,11 +7,11 @@
 use std::ops::Range;
 use std::sync::OnceLock;
 
-use indexmap::IndexSet;
+use indexmap::{IndexMap, IndexSet};
 
 use super::tokens::{Str, Token};
 use crate::numbers::Number;
-use crate::source::{Diagnostic, Span};
+use crate::source::{Diagnostic, Folder, Span};
 
 /// Tells the nodes of one program apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -237,12 +237,12 @@ pub struct Label {
     pub span: Span,
 }
 
-/// `for var in iterable do { … }` (GRAMMAR.md D13). The node of the loop
+/// `for var in iterable { … }` (GRAMMAR.md D13). The node of the loop
 /// declares `var`.
 #[derive(Debug)]
 pub struct For {
     pub label: Option<Label>,
-    /// The `i` of `for i, x in a do`.
+    /// The `i` of `for i, x in a`.
     pub index: Option<LoopIndex>,
     pub var: Str,
     pub iterable: Box<Expr>,
@@ -493,14 +493,21 @@ pub enum ItemKind {
     Link(Link),
     Expose(Expose),
     Remote(Remote),
+    Processors(Processors),
     Import(Import),
 }
 
-/// `import shapes;` (GRAMMAR.md D28).
+/// `import lib/shapes as s;` (GRAMMAR.md D28).
 #[derive(Debug)]
 pub struct Import {
-    pub module: Str,
+    /// The path as it is written, `lib/shapes`.
+    pub path: Str,
     pub span: Span,
+    /// The module that it means ([`Folder::module`]).
+    pub module: Str,
+    /// What this file calls it, `s`: what follows `as`, or the end of the path.
+    pub name: Str,
+    pub name_span: Span,
 }
 
 #[derive(Debug)]
@@ -656,20 +663,27 @@ pub struct Remote {
     pub fields: Vec<StructField>,
 }
 
-/// `name = value` in an attribute's arguments.
+/// `processors { main: hyper, processor1: logic }` or `processors { logic: 4 }`: the
+/// processors that the program runs on (GRAMMAR.md D30).
 #[derive(Debug)]
-pub struct AttributeArg {
-    pub span: Span,
-    pub name: Str,
-    pub value: Number,
+pub struct Processors {
+    pub entries: Vec<ProcessorEntry>,
 }
 
-/// `#[name(arg = value, …)]` at the top of the file (GRAMMAR.md D17).
 #[derive(Debug)]
-pub struct Attribute {
+pub struct ProcessorEntry {
     pub span: Span,
+    /// A processor, or the kind that is counted.
     pub name: Str,
-    pub args: Vec<AttributeArg>,
+    pub value: ProcessorValue,
+}
+
+#[derive(Debug)]
+pub enum ProcessorValue {
+    /// The kind of one processor.
+    Kind(Str),
+    /// How many there are of a kind.
+    Count(Number),
 }
 
 /// A declaration or a top-level statement.
@@ -712,13 +726,25 @@ impl Instances {
     }
 }
 
+/// `f<number, 2>(x)` in a list, without the `::` that D27 asks for. If `f` is a
+/// variable, it is `f < number` and `2 > (x)`, which only the checker can tell.
+#[derive(Clone, Debug)]
+pub struct Unmarked {
+    /// The name before the `<`.
+    pub name: Span,
+    /// The last `>`.
+    pub close: Span,
+    /// The `)` that ends the arguments.
+    pub end: Span,
+    /// What is wrong if it is a function.
+    pub error: Diagnostic,
+}
+
 #[derive(Debug)]
 pub struct Program {
     pub span: Span,
     /// Declarations and top-level statements, in source order (D6).
     pub body: Vec<TopLevel>,
-    /// The file's attributes, before everything else (D17).
-    pub attributes: Vec<Attribute>,
     /// How many ids its nodes have: they are below this.
     pub nodes: u32,
     /// The declarations of the other files, in the order of [`Self::files`].
@@ -734,6 +760,10 @@ pub struct Program {
     pub foreign: Vec<(Str, Span)>,
     /// What is wrong with the files as such.
     pub problems: Vec<Diagnostic>,
+    /// What reads as a call with type arguments, but is two comparisons.
+    pub unmarked: Vec<Unmarked>,
+    /// What is allowed, but hardly what was meant.
+    pub warnings: Vec<Diagnostic>,
     /// The tokens of every file, for the instances of generic functions.
     pub tokens: Vec<Token>,
     /// What the checker makes of generic functions (SEMANTICS.md S29).
@@ -741,15 +771,19 @@ pub struct Program {
 }
 
 /// What the names in a file stand for (GRAMMAR.md D28): a module's declarations
-/// are called `shapes::area` in the whole program, which its own file leaves out.
+/// are called `lib/shapes::area` in the whole program. Its own file leaves the module
+/// out, and one that imports it may have another name for that.
 #[derive(Clone, Debug, Default)]
 pub struct Names {
-    /// The module that the file is, empty for the program's own.
+    /// The folder of the program, which paths start from.
+    pub folder: Folder,
+    /// The module that the file is, such as `lib/shapes`: empty for the program's own,
+    /// unless another file imports it.
     pub module: Str,
     pub types: IndexSet<Str>,
     pub functions: IndexSet<Str>,
-    /// Those it imports.
-    pub imports: IndexSet<Str>,
+    /// The modules that it imports, by what it calls them.
+    pub imports: IndexMap<Str, Str>,
 }
 
 impl Names {
@@ -759,6 +793,47 @@ impl Names {
             name.clone()
         } else {
             member_path(&self.module, name)
+        }
+    }
+
+    /// `text`, for a reader of this file: with the names of the program as they are
+    /// written there.
+    pub fn shortened(&self, text: &str) -> String {
+        let own = (!self.module.is_empty()).then(|| (format!("{}::", self.module), String::new()));
+        let imports = self.imports.iter();
+        let imports = imports.map(|(name, module)| (format!("{module}::"), format!("{name}::")));
+        let names: Vec<(String, String)> = own.into_iter().chain(imports).collect();
+        let mut out = String::with_capacity(text.len());
+        let mut rest = text;
+        let mut before = None;
+        while let Some(c) = rest.chars().next() {
+            // Not in the middle of another path.
+            let starts = !before
+                .is_some_and(|c: char| c.is_alphanumeric() || matches!(c, '_' | ':' | '/' | '.'));
+            let known = names.iter().filter(|_| starts);
+            if let Some((full, name)) = known.clone().find(|(full, _)| rest.starts_with(full)) {
+                out += name;
+                rest = &rest[full.len()..];
+                before = Some(':');
+            } else {
+                out.push(c);
+                rest = &rest[c.len_utf8()..];
+                before = Some(c);
+            }
+        }
+        out
+    }
+
+    /// The name in the whole program of what this file writes as `path`: a function or
+    /// a type, and what follows it.
+    pub fn resolved(&self, path: &str) -> Str {
+        let (first, rest) = path.split_once("::").unwrap_or((path, ""));
+        match self.imports.get(first) {
+            Some(module) if !rest.is_empty() => member_path(module, rest),
+            _ if self.types.contains(first) || self.functions.contains(first) => {
+                self.full(&path.into())
+            }
+            _ => path.into(),
         }
     }
 }

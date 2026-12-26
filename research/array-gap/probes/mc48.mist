@@ -12,10 +12,10 @@ func get_bit(data: &Array<number, 53>, b: number) -> number {
 
 func test_and_set(data: &mut Array<number, 53>, n: number, maximum: number) -> bool {
     let fresh = get_bit(data, div_floor(n, 2)) == 0;
-    if fresh then {
+    if fresh {
         let max = div_floor(maximum, 2);
         let mut i = div_floor(n * n, 2);
-        while i <= max do {
+        while i <= max {
             set_bit(data, i);
             i += n;
         }
@@ -27,17 +27,17 @@ func sum_primes(data: &mut Array<number, 53>, maximum: number) -> number {
     let mut sum = 5;
     let mut i = 5;
     let sqrt_max = ceil(sqrt(maximum));
-    while i <= sqrt_max do {
-        if test_and_set(data, i, maximum) then { sum += i; }
+    while i <= sqrt_max {
+        if test_and_set(data, i, maximum) { sum += i; }
         i += 2;
-        if test_and_set(data, i, maximum) then { sum += i; }
+        if test_and_set(data, i, maximum) { sum += i; }
         i += 4;
     }
-    while i <= maximum do {
-        if get_bit(data, div_floor(i, 2)) == 0 then { sum += i; }
+    while i <= maximum {
+        if get_bit(data, div_floor(i, 2)) == 0 { sum += i; }
         i += 2;
-        if get_bit(data, div_floor(i, 2)) == 0 then {
-            if i <= maximum then { sum += i; }
+        if get_bit(data, div_floor(i, 2)) == 0 {
+            if i <= maximum { sum += i; }
         }
         i += 4;
     }

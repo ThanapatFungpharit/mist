@@ -959,9 +959,9 @@ mod tests {
     fn ranges_settle_past_hundreds_of_thresholds() {
         let tests: String = (0..2000)
             .step_by(10)
-            .map(|n| format!("if c > {n}.5 then {{ s += {n}; }} "))
+            .map(|n| format!("if c > {n}.5 {{ s += {n}; }} "))
             .collect();
-        let source = format!("let mut s = 0; for c in 1..@links do {{ {tests} }} print(s);");
+        let source = format!("let mut s = 0; for c in 1..@links {{ {tests} }} print(s);");
         let program = lowered(&source);
         assert!(Ranges::solved(&program.main, &program.arrays, false).1 < 60);
     }

@@ -25,14 +25,6 @@ pub fn memory(blocks: &[&'static str]) -> Options {
     }
 }
 
-/// Memory that holds numbers only, as before build 160.
-pub fn numbers_only(options: Options) -> Options {
-    Options {
-        memory_keeps_object: false,
-        ..options
-    }
-}
-
 pub fn prefer(strategy: Strategy, options: Options) -> Options {
     Options {
         prefer: Some(strategy),
@@ -171,19 +163,6 @@ fn storage_and_names_keep_behavior() {
     }
 }
 
-#[test]
-fn an_unknown_game_version() {
-    let options = Options {
-        version: "0".to_owned(),
-        ..Options::default()
-    };
-    let error = select_storage(&mut optimized("print(1);"), &options).unwrap_err();
-    assert!(
-        error.0.contains("no content table for game version"),
-        "{error}"
-    );
-}
-
 // Moves (M1).
 
 #[test]
@@ -244,26 +223,19 @@ fn keyed_without_memory() {
 }
 
 #[test]
-fn a_value_that_may_be_null_goes_in_memory_only_if_it_keeps_objects() {
+fn a_value_that_may_be_null_goes_in_memory() {
     let source = "let mut a = [0; 3]; a[f(1)] = 1 / f(0); print(a[f(1)]);";
     let cell = memory(&["cell1"]);
     assert!(is_memory(&layout_of(&dynamic(source, &cell), "a")));
-    let program = dynamic(source, &numbers_only(cell));
-    assert!(is_keyed(&layout_of(&program, "a")));
 }
 
 #[test]
-fn strings_go_in_memory_only_if_it_keeps_any_value() {
+fn strings_go_in_memory() {
     let source =
         "let mut s = [\"a\", \"b\", \"c\"]; s[f(1)] = \"z\"; print(s[f(1)]); print(s[f(2)]);";
-    let cell = memory(&["cell1"]);
-    let kept = dynamic(source, &cell);
-    assert!(is_memory(&layout_of(&kept, "s")));
-    let program = dynamic(source, &numbers_only(cell));
-    assert!(is_keyed(&layout_of(&program, "s")));
-    for p in [kept, program] {
-        assert_eq!(run(&p).printed, ["z", "c"]);
-    }
+    let program = dynamic(source, &memory(&["cell1"]));
+    assert!(is_memory(&layout_of(&program, "s")));
+    assert_eq!(run(&program).printed, ["z", "c"]);
 }
 
 #[test]
@@ -309,8 +281,8 @@ fn keyed_arrays_share_a_category_when_they_run_out() {
 fn the_array_used_most_has_base_0() {
     let program = selected(
         "let x = @links; let mut a = [1; 130]; let mut b = [2; 130]; \
-         for i in 0..3 do { a[(x + i) % 130] += i; } \
-         for i in 0..40 do { b[(x * i) % 130] += i; } \
+         for i in 0..3 { a[(x + i) % 130] += i; } \
+         for i in 0..40 { b[(x * i) % 130] += i; } \
          print(a[(x + 1) % 130]); print(\" \"); print(b[(x * 2) % 130]);",
         &Options::default(),
     );
@@ -357,14 +329,6 @@ fn an_unproven_index_off_base_0_reads_a_string() {
 }
 
 #[test]
-fn old_builds_add_the_base() {
-    let program = dynamic(TWO_OF_130, &numbers_only(Options::default()));
-    let layouts = ["a", "b"].map(|a| layout_of(&program, a));
-    assert!(layouts.contains(&keyed("block", 130)), "{layouts:?}");
-    assert!(index_strings(&program).is_empty());
-}
-
-#[test]
 fn an_array_that_is_only_checked_needs_no_storage() {
     let program = selected(
         "func f(i: number) { let mut a = [0; 30]; a[i] = 1; print(a[i]); } f(3);",
@@ -396,7 +360,7 @@ fn an_index_is_truncated_only_where_it_must_be() {
         assert_lacks(&main_of(&dynamic(TWO_ACCESSES, options)), &["or "]);
     }
     let program = selected(
-        "let mut a = [0; 4]; for i in 0..4 do { a[i] = i; } print(a[2]);",
+        "let mut a = [0; 4]; for i in 0..4 { a[i] = i; } print(a[2]);",
         &cell,
     );
     assert_lacks(&main_of(&program), &["or ", "check"]);
@@ -410,7 +374,7 @@ fn what_no_storage_fits() {
         "func f(i: number) {{ let mut a = [0; 300]; a[i] = 1; print(a[i]); }} f(3); {large}"
     );
     let swapped = "func f(a: &Array<number, 2>, b: &Array<number, 2>, n: number) -> number \
-        { if n > 0 then { f(b, a, n - 1) } else { a[0] } } \
+        { if n > 0 { f(b, a, n - 1) } else { a[0] } } \
         let x = [1, 2]; let y = [3, 4]; print(f(&x, &y, 3));";
     let cases: [(&str, Options, &[&str]); 4] = [
         (
@@ -625,15 +589,10 @@ fn names_are_generated_and_reused() {
         "func f(a: number) -> number { let b = a * 2; let c = b + 1; let d = c * c; d - 1 }",
         &Options::default(),
     );
-    let content = content::load(content::DEFAULT_VERSION).unwrap();
+    let content = content::load();
     for name in name_values(&program).values().flatten().flatten() {
         assert!(name.starts_with("_v"), "{name}");
-        assert!(
-            !content
-                .categories
-                .values()
-                .any(|names| names.contains(name))
-        );
+        assert!(!content.values().any(|names| names.contains(name)));
     }
     // a, b, c, d and the result: never more than two live at once.
     assert!(slot_count(&program.functions[&Name::new("f")]) <= 2);
@@ -661,7 +620,7 @@ fn functions_that_cant_be_active_together_share_names() {
 fn loop_variables_share_their_parameters_names() {
     let program = planned(
         "func f(n: number) -> number { let mut s = 0; let mut i = 0; \
-         while i < n do { s += i; i += 1; } s }",
+         while i < n { s += i; i += 1; } s }",
         &Options::default(),
     );
     let f = &program.functions[&Name::new("f")];

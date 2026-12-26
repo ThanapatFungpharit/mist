@@ -1,8 +1,8 @@
 === popcount | set bits of 1800 numbers, clearing the lowest each time
 let mut s = 0;
-for i in 0..@links * 50 do {
+for i in 0..@links * 50 {
     let mut n = i;
-    while n != 0 do { n = n & (n - 1); s += 1; }
+    while n != 0 { n = n & (n - 1); s += 1; }
 }
 print(s);
 ---
@@ -15,12 +15,12 @@ print(s);
 === gray-code | Gray code there and back
 let mut bad = 0;
 let mut s = 0;
-for i in 0..@links * 20 do {
+for i in 0..@links * 20 {
     let g = i ^ i >> 1;
     let mut b = g;
     let mut shift = 1;
-    while shift < 16 do { b = b ^ b >> shift; shift *= 2; }
-    if b != i then { bad += 1; }
+    while shift < 16 { b = b ^ b >> shift; shift *= 2; }
+    if b != i { bad += 1; }
     s += g;
 }
 print(bad); print(" "); print(s);
@@ -38,10 +38,10 @@ end;
 print(bad, " ", s);
 === bit-reverse | reverse the 12 bits of each index
 let mut s = 0;
-for i in 0..@links * 10 do {
+for i in 0..@links * 10 {
     let mut n = i;
     let mut r = 0;
-    for k in 0..12 do { r = r << 1 | n & 1; n = n >> 1; }
+    for k in 0..12 { r = r << 1 | n & 1; n = n >> 1; }
     s += r;
 }
 print(s);
@@ -57,11 +57,11 @@ print(s);
 === crc16 | CRC-16-CCITT of 100 bytes, bit by bit
 let mut crc = 65535;
 let mut x = @links;
-for i in 0..100 do {
+for i in 0..100 {
     x = (x * 1103 + 12345) % 65536;
     crc = crc ^ (x & 255) << 8;
-    for k in 0..8 do {
-        if (crc & 32768) != 0 then { crc = (crc << 1 ^ 4129) & 65535; }
+    for k in 0..8 {
+        if (crc & 32768) != 0 { crc = (crc << 1 ^ 4129) & 65535; }
         else { crc = crc << 1 & 65535; }
     }
 }
@@ -82,7 +82,7 @@ print(crc);
 let mut a = 1;
 let mut b = 0;
 let mut x = @links;
-for i in 0..1000 do {
+for i in 0..1000 {
     x = (x * 1103 + 12345) % 65536;
     a = (a + x % 256) % 65521;
     b = (b + a) % 65521;
@@ -100,7 +100,7 @@ end;
 print(b * 65536 + a);
 === fnv-hash | 24-bit multiply-and-xor hash of 800 bytes
 let mut h = 2166136;
-for i in 0..800 do {
+for i in 0..800 {
     h = h ^ (i * @links & 255);
     h = h * 403 & 16777215;
 }
@@ -135,7 +135,7 @@ print(period);
 === xorshift | 700 rounds of a 32-bit xorshift generator
 let mut r = @links;
 let mut s = 0;
-for i in 0..700 do {
+for i in 0..700 {
     r = r ^ (r << 13 & 4294967295);
     r = r ^ r >> 17;
     r = r ^ (r << 5 & 4294967295);
@@ -155,12 +155,12 @@ print(s);
 === hamming | total Hamming distance between 16 words
 let mut w = [0; 16];
 let mut x = @links;
-for i in 0..16 do { x = (x * 1103 + 12345) % 65536; w[i] = x; }
+for i in 0..16 { x = (x * 1103 + 12345) % 65536; w[i] = x; }
 let mut s = 0;
-for i in 0..16 do {
-    for j in i + 1..16 do {
+for i in 0..16 {
+    for j in i + 1..16 {
         let mut d = w[i] ^ w[j];
-        while d != 0 do { s += 1; d = d & (d - 1); }
+        while d != 0 { s += 1; d = d & (d - 1); }
     }
 }
 print(s);
@@ -178,18 +178,18 @@ end;
 print(s);
 === luhn | Luhn check digits of 300 card numbers
 let mut valid = 0;
-for i in 0..300 do {
+for i in 0..300 {
     let mut n = 79927398 * 10 + i * @links;
     let mut sum = 0;
     let mut twice = false;
-    while n > 0 do {
+    while n > 0 {
         let mut d = n % 10;
-        if twice then { d *= 2; if d > 9 then { d -= 9; } }
+        if twice { d *= 2; if d > 9 { d -= 9; } }
         sum += d;
         twice = not twice;
         n = div_floor(n, 10);
     }
-    if sum % 10 == 0 then { valid += 1; }
+    if sum % 10 == 0 { valid += 1; }
 }
 print(valid);
 ---
@@ -211,11 +211,11 @@ print(valid);
 === tea-cipher | 16 rounds of a 32-bit Feistel cipher, 12 blocks
 let mask = 4294967295;
 let mut s = 0;
-for block in 0..12 do {
+for block in 0..12 {
     let mut l = block * 77 + @links;
     let mut r = block * 131;
     let mut sum = 0;
-    for k in 0..16 do {
+    for k in 0..16 {
         sum = sum + 2654435769 & mask;
         l = l + ((r << 4 & mask) + 11 ^ r + sum ^ (r >> 5) + 22) & mask;
         r = r + ((l << 4 & mask) + 33 ^ l + sum ^ (l >> 5) + 44) & mask;
@@ -243,24 +243,24 @@ let mut data = [0; 120];
 let mut out = [0; 120];
 let mut x = @links;
 let mut v = 0;
-for i in 0..120 do {
+for i in 0..120 {
     x = (x * 1103 + 12345) % 65536;
-    if x % 4 == 0 then { v = x % 7; }
+    if x % 4 == 0 { v = x % 7; }
     data[i] = v;
 }
 let mut n = 0;
 let mut i = 0;
-while i < 120 do {
+while i < 120 {
     let c = data[i];
     let mut run = 1;
-    while i + run < 120 and data[i + run] == c do { run += 1; }
+    while i + run < 120 and data[i + run] == c { run += 1; }
     out[n] = c;
     out[n + 1] = run;
     n += 2;
     i += run;
 }
 let mut s = 0;
-for k in 0..n do { s = (s * 5 + out[k]) % 100003; }
+for k in 0..n { s = (s * 5 + out[k]) % 100003; }
 print(n); print(" "); print(s);
 ---
 var data[120], output[120];
@@ -289,21 +289,21 @@ print(n, " ", s);
 let mut keys = [-1; 97];
 let mut vals = [0; 97];
 let mut x = @links;
-for i in 0..60 do {
+for i in 0..60 {
     x = (x * 1103 + 12345) % 65536;
     let k = x % 500;
     let mut h = k * 31 % 97;
-    while keys[h] >= 0 and keys[h] != k do { h = (h + 1) % 97; }
+    while keys[h] >= 0 and keys[h] != k { h = (h + 1) % 97; }
     keys[h] = k;
     vals[h] += i;
 }
 let mut hits = 0;
 let mut s = 0;
-for q in 0..120 do {
+for q in 0..120 {
     let k = q * 4;
     let mut h = k * 31 % 97;
-    while keys[h] >= 0 and keys[h] != k do { h = (h + 1) % 97; }
-    if keys[h] == k then { hits += 1; s += vals[h]; }
+    while keys[h] >= 0 and keys[h] != k { h = (h + 1) % 97; }
+    if keys[h] == k { hits += 1; s += vals[h]; }
 }
 print(hits); print(" "); print(s);
 ---

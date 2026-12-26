@@ -33,21 +33,20 @@ fn branch(source: &str) -> (f64, Vec<f64>) {
 #[test]
 fn a_loop_of_known_trips_runs_its_header_once_more() {
     assert_near(
-        branch("let t = @tick; for i in 0..4 do { print(i * t); }").0,
+        branch("let t = @tick; for i in 0..4 { print(i * t); }").0,
         5.0,
     );
 }
 
 #[test]
 fn a_loop_of_unknown_trips_runs_ten_times() {
-    let (runs, _) = branch("for i in 0..@links do { print(i); }");
+    let (runs, _) = branch("for i in 0..@links { print(i); }");
     assert_near(runs, LOOP_TRIPS + 1.0);
 }
 
 #[test]
 fn an_if_takes_each_side_half_the_time() {
-    let (runs, chances) =
-        branch("let x = rand(1); if x < 0.5 then { print(1); } else { print(2); }");
+    let (runs, chances) = branch("let x = rand(1); if x < 0.5 { print(1); } else { print(2); }");
     assert_near(runs, 1.0);
     chances.iter().for_each(|p| assert_near(*p, 0.5));
 }
@@ -76,13 +75,13 @@ fn assert_some(source: &str, p: f64) {
 
 #[test]
 fn a_break_on_the_unknown_leaves_less_often_than_the_test() {
-    let source = "let mut i = 0; while i < @links do { if @time < 9 then { break; } i += 1; }";
+    let source = "let mut i = 0; while i < @links { if @time < 9 { break; } i += 1; }";
     assert_some(source, LOOP_EXIT_STAY);
 }
 
 #[test]
 fn a_break_on_known_values_leaves_by_their_chance() {
-    let source = "let mut i = 0; while i < @links do { if rand(1) < 0.1 then { break; } i += 1; }";
+    let source = "let mut i = 0; while i < @links { if rand(1) < 0.1 { break; } i += 1; }";
     assert_some(source, 0.9);
 }
 
@@ -90,44 +89,44 @@ fn a_break_on_known_values_leaves_by_their_chance() {
 fn a_loop_is_run_to_see_when_it_ends() {
     // 1000, 100, 10 and 1; then 0.
     let source = "let t = @time; let mut n = 1000; \
-                  while n > 0 do { print(n * t); n = div_floor(n, 10); }";
+                  while n > 0 { print(n * t); n = div_floor(n, 10); }";
     assert_near(branch(source).0, 5.0);
     // 2 to 10; then 121 > 100.
-    let source = "let t = @time; let mut d = 2; while d * d <= 100 do { print(d * t); d += 1; }";
+    let source = "let t = @time; let mut d = 2; while d * d <= 100 { print(d * t); d += 1; }";
     assert_near(branch(source).0, 10.0);
 }
 
 #[test]
 fn a_long_loop_goes_on_in_a_straight_line() {
-    let source = "let t = @time; let mut i = 0; while i < 90000 do { print(i * t); i += 3; }";
+    let source = "let t = @time; let mut i = 0; while i < 90000 { print(i * t); i += 3; }";
     assert_near(1.0 - 1.0 / branch(source).0, 1.0 - 1.0 / 10_000.0);
-    let source = "let t = @time; let mut i = 0; while i < 9000 do { print(i * t); i += 3; }";
+    let source = "let t = @time; let mut i = 0; while i < 9000 { print(i * t); i += 3; }";
     assert_near(branch(source).0, 3001.0);
 }
 
 #[test]
 fn a_remainder_is_anywhere_below_what_divides() {
     assert_some(
-        "if floor(@time) % 5 == 0 then { print(1); } else { print(2); }",
+        "if floor(@time) % 5 == 0 { print(1); } else { print(2); }",
         0.2,
     );
     assert_some(
-        "if floor(@time) % 10 < 3 then { print(1); } else { print(2); }",
+        "if floor(@time) % 10 < 3 { print(1); } else { print(2); }",
         0.3,
     );
 }
 
 #[test]
 fn values_told_apart_are_out() {
-    let source = "let x = floor(@time) % 4; if x == 0 then { print(1); } \
-                  else { if x == 1 then { print(2); } else { print(@time); } }";
+    let source = "let x = floor(@time) % 4; if x == 0 { print(1); } \
+                  else { if x == 1 { print(2); } else { print(@time); } }";
     assert_some(source, 0.25);
     assert_some(source, 1.0 / 3.0);
 }
 
 #[test]
 fn a_bit_is_set_half_the_time() {
-    let source = "if floor(@time) & 32768 != 0 then { print(1); } else { print(@time); }";
+    let source = "if floor(@time) & 32768 != 0 { print(1); } else { print(@time); }";
     assert_some(source, 0.5);
 }
 
@@ -142,9 +141,9 @@ fn most(source: &str) -> f64 {
 /// A check of an index would stop the program, and isn't how the loop ends.
 #[test]
 fn a_check_of_an_index_ends_no_loop() {
-    let source = "let mut a = [0; 50]; for i in 0..50 do { a[i] = @time; } \
+    let source = "let mut a = [0; 50]; for i in 0..50 { a[i] = @time; } \
                   let n = @links; let mut i = 0; let mut s = 0; \
-                  while i < 300 do { let k = i * n % 60; s += a[k]; a[k] = s; i += 1; if i == n then { s = 0; } } \
+                  while i < 300 { let k = i * n % 60; s += a[k]; a[k] = s; i += 1; if i == n { s = 0; } } \
                   print(s);";
     assert_near(most(source), 301.0);
 }
@@ -162,12 +161,12 @@ fn tests(source: &str) -> Vec<f64> {
 /// whose body is repeated takes as long as before.
 #[test]
 fn a_loop_repeated_in_its_body_takes_as_long() {
-    let source = "let t = @time; for i in 0..t do { print(i * t); }";
+    let source = "let t = @time; for i in 0..t { print(i * t); }";
     assert_near(branch(source).0, 11.0);
     // 0 to 9 in fives, and none left over.
     let source = "let t = @time; let mut i = 0; let last = t - 4; \
-                  while i < last do { print(i * t); i += 5; } \
-                  while i < t do { print(i); i += 1; }";
+                  while i < last { print(i * t); i += 5; } \
+                  while i < t { print(i); i += 1; }";
     let found = tests(source);
     assert_near(found[0], 3.0);
     assert!(found[1] < 4.0, "{found:?}");
@@ -176,14 +175,14 @@ fn a_loop_repeated_in_its_body_takes_as_long() {
 /// The start of a counter that runs to a constant is guessed as well.
 #[test]
 fn a_counter_down_from_the_unknown_takes_ten_laps() {
-    let source = "let t = @time; let mut i = t; while i > 0 do { print(i * t); i -= 1; }";
+    let source = "let t = @time; let mut i = t; while i > 0 { print(i * t); i -= 1; }";
     assert_near(branch(source).0, 11.0);
 }
 
 /// Nobody writes a loop that never runs: the guess was wrong.
 #[test]
 fn a_loop_is_taken_to_run() {
-    let source = "let t = @time; let mut i = 50; while i < @links do { print(i * t); i += 1; }";
+    let source = "let t = @time; let mut i = 50; while i < @links { print(i * t); i += 1; }";
     assert_near(branch(source).0, LOOP_TRIPS + 1.0);
 }
 
@@ -191,7 +190,7 @@ fn a_loop_is_taken_to_run() {
 /// that is no guess of how long a loop to it runs.
 #[test]
 fn a_proven_range_is_no_guess() {
-    let source = "let t = @time; for i in 0..floor(t) do { print(i * t); }";
+    let source = "let t = @time; for i in 0..floor(t) { print(i * t); }";
     let mut program = optimized(source);
     let f = &mut program.main;
     let bound = f.instrs().find_map(|i| match i {
@@ -210,13 +209,13 @@ fn calls(source: &str, name: &str) -> f64 {
 #[test]
 fn a_function_runs_as_often_as_its_calls() {
     let source = "func f(x: number) { print(x); print(x * 2); } \
-                  let t = @tick; for i in 0..4 do { f(i * t); }";
+                  let t = @tick; for i in 0..4 { f(i * t); }";
     assert_near(calls(source, "f"), 4.0);
 }
 
 #[test]
 fn a_recursive_function_runs_ten_times_its_outside_calls() {
-    let source = "func fib(n: number) -> number { if n < 2 then { n } else \
+    let source = "func fib(n: number) -> number { if n < 2 { n } else \
                   { fib(n - 1) + fib(n - 2) } } print(fib(@links));";
     assert_near(calls(source, "fib"), LOOP_TRIPS);
 }

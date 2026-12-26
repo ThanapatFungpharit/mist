@@ -10,10 +10,10 @@ use mist::storage::{Options, StorageError, Strategy, Tables, select_storage};
 use mist_vm::{Emulator, Ending, Outcome, check, emulator};
 use rayon::prelude::*;
 
-use crate::storage::{configs, memory, numbers_only, prefer};
+use crate::storage::{configs, memory, prefer};
 use crate::{assert_has, assert_lacks, behavior, count, layout_of, optimized};
 
-pub const FIB: &str = "func fib(n: number) -> number { if n < 2 then { n } else \
+pub const FIB: &str = "func fib(n: number) -> number { if n < 2 { n } else \
      { fib(n - 1) + fib(n - 2) } } print(fib(10));";
 
 /// Through every stage before code generation.
@@ -228,9 +228,9 @@ fn every_jump_is_a_line_number() {
 #[test]
 fn floor_of_a_quotient_prints_what_idiv_does() {
     let ran = ran(&plain(
-        "let mut total = 0; for x in -300..301 do { \
+        "let mut total = 0; for x in -300..301 { \
          total += floor(x / 2) * 1000 + floor(x / -0.5); \
-         if x == 300 then { print(floor(x / 0)); } } print(\",\"); print(total);",
+         if x == 300 { print(floor(x / 0)); } } print(\",\"); print(total);",
     ));
     assert_has(&ran.output.text, &["op idiv", "op floor"]);
     let total: i64 = (-300..=300i64)
@@ -257,19 +257,19 @@ fn unchanged_recursive_parameters_print_the_same() {
     let cases = [
         (
             "func walk(n: number, m: number, limit: number) -> number { if n >= limit \
-             then { 0 } else { (walk(n + 1, m, limit) * 3 + n) % m } } \
+             { 0 } else { (walk(n + 1, m, limit) * 3 + n) % m } } \
              print(walk(0, 1000, 8));",
             "324",
         ),
         (
-            "func f(k: number, m: number) -> number { if k <= 0 then { 1 } else \
+            "func f(k: number, m: number) -> number { if k <= 0 { 1 } else \
              { (g(m, k) * 2 + k) % m } } \
              func g(m: number, k: number) -> number { (f(k - 1, m) + m) % 97 } \
              print(f(6, 1000));",
             "84",
         ),
         (
-            "func f(n: number, acc: &mut number, m: &number) { if n > 0 then \
+            "func f(n: number, acc: &mut number, m: &number) { if n > 0 \
              { *acc = (*acc * 3 + n) % *m; f(n - 1, acc, m); *acc += *m % 7; } } \
              let mut t = 1; let m = 1000; f(5, &mut t, &m); print(t);",
             "820",
@@ -315,7 +315,7 @@ fn a_borrow_sees_later_argument_writes() {
 fn and_or_of_bools_print_as_logical_operations() {
     let ran = ran(&plain(
         "let ps = [false, false, true, true]; let qs = [false, true, false, true]; \
-         for i in 0..4 do { let p = ps[i]; let q = qs[i]; \
+         for i in 0..4 { let p = ps[i]; let q = qs[i]; \
          print(p and q); print(q or p); print(\";\"); }",
     ));
     assert_has(&ran.output.text, &["op land ", "op or "]);
@@ -341,9 +341,9 @@ fn constant_waits_merge() {
 fn a_sieve_uses_its_first_words_by_name() {
     let compiled = mist::compile_program(
         "link m = message1; let mut is_composite = [false; 600]; \
-         for i in 2..sqrt(600) do { if is_composite[i] then { continue; } \
-         let mut j = i * i; while j < 600 do { is_composite[j] = true; j += i; } } \
-         for i in 2..600 do { if not is_composite[i] then { print(i); print(\" \"); } } \
+         for i in 2..sqrt(600) { if is_composite[i] { continue; } \
+         let mut j = i * i; while j < 600 { is_composite[j] = true; j += i; } } \
+         for i in 2..600 { if not is_composite[i] { print(i); print(\" \"); } } \
          m.print_flush();",
         &mist::Options::default(),
     )
@@ -375,7 +375,7 @@ fn a_sieve_uses_its_first_words_by_name() {
 #[test]
 fn a_full_keyed_stack_stops() {
     let ran = ran(&plain(
-        "func depth(n: number) -> number { if n <= 0 then { 0 } else \
+        "func depth(n: number) -> number { if n <= 0 { 0 } else \
          { 1 + depth(n - 1) } } print(depth(3)); print(depth(300));",
     ));
     assert_has(&ran.output.text, &["lookup block _t0 _sp"]);
@@ -386,7 +386,7 @@ fn a_full_keyed_stack_stops() {
 }
 
 /// Called often enough not to be inlined (CALLS.md C2).
-const CALLED: &str = "func f(k: number, x: number) { for j in 0..k do { print(x * j); } } ";
+const CALLED: &str = "func f(k: number, x: number) { for j in 0..k { print(x * j); } } ";
 
 /// The call in each arm returns to the join itself, not to a jump to it (G10).
 /// Tail duplication, which could copy the join into the arm in place of the jump,
@@ -395,7 +395,7 @@ const CALLED: &str = "func f(k: number, x: number) { for j in 0..k do { print(x 
 fn a_call_returns_past_a_jump() {
     let program = plain(&format!(
         "{CALLED}let n = 3 + @tick; f(2, n); \
-         if n > 3 then {{ f(3, 1); }} else {{ f(4, 2); }} print(n);"
+         if n > 3 {{ f(3, 1); }} else {{ f(4, 2); }} print(n);"
     ));
     let ran = emulated(&program, generate(&program, DRAFT), 1);
     let lines = ran.lines();
@@ -429,7 +429,7 @@ fn a_parameter_that_always_holds_one_constant_is_never_set() {
 fn a_value_kept_across_a_call_still_reaches_copies_of_the_function() {
     let ran = ran(&plain(
         "func f(a: &Array<number, 4>, n: number, k: number) -> number \
-         { let mut s = 0; for i in 0..n do { s += a[k] + n * n; } s } \
+         { let mut s = 0; for i in 0..n { s += a[k] + n * n; } s } \
          let a = [1, 2, 3, 4]; print(f(&a, 3, 2)); print(f(&a, 0, 9)); \
          print(f(&a, 2, 9));",
     ));
@@ -437,7 +437,7 @@ fn a_value_kept_across_a_call_still_reaches_copies_of_the_function() {
         (ran.printed().as_str(), ran.outcome.ending),
         ("360", Ending::Stop)
     );
-    assert_eq!(ran.counts.iter().sum::<u64>(), 18);
+    assert_eq!(ran.counts.iter().sum::<u64>(), 15);
 }
 
 #[test]
@@ -456,8 +456,8 @@ fn uncalled_functions_emit_nothing() {
 #[test]
 fn a_tail_call_forwards_the_return_address() {
     let ran = ran(&plain(
-        "func even(n: number) -> bool { if n == 0 then { true } else { odd(n - 1) } } \
-         func odd(n: number) -> bool { if n == 0 then { false } else { even(n - 1) } } \
+        "func even(n: number) -> bool { if n == 0 { true } else { odd(n - 1) } } \
+         func odd(n: number) -> bool { if n == 0 { false } else { even(n - 1) } } \
          print(even(10)); print(even(7));",
     ));
     assert!(some_like(&ran.output.text, "set _ret# _ret#"));
@@ -471,9 +471,9 @@ fn a_tail_call_forwards_the_return_address() {
 fn called_in_a_loop(body: &str) -> Ran {
     let program = plain(&format!(
         "func f(k: number, x: number) -> number \
-         {{ let mut a = 0; for j in 0..k do {{ a += x * j; print(j); }} a }} \
+         {{ let mut a = 0; for j in 0..k {{ a += x * j; print(j); }} a }} \
          let n = 3 + @tick; let m = 2 + @tick; let mut s = 0; \
-         for i in 0..n do {{ {body} }} \
+         for i in 0..n {{ {body} }} \
          print(s); print(f(1, 1)); print(f(2, 2));"
     ));
     let options = codegen::Options {
@@ -513,7 +513,7 @@ fn invariant_call_frame_setup_moves_out_of_the_loop() {
 /// more than now when the loop never calls (G14).
 #[test]
 fn call_frame_setup_on_some_passes_only_stays_in_the_loop() {
-    let ran = called_in_a_loop("if i % 2 == 0 then { s += f(m, i); }");
+    let ran = called_in_a_loop("if i % 2 == 0 { s += f(m, i); }");
     assert!(first_loop(&ran).1.iter().any(|x| x.starts_with("set _ret")));
     assert_eq!(ran.printed(), "012012600012");
     assert_eq!(ran.executed("set _ret1"), 4);
@@ -537,13 +537,13 @@ fn two_calls_in_a_loop_each_set_their_frame() {
 /// to it goes to line 0.
 #[test]
 fn a_final_end_is_left_out_and_jumps_to_it_restart() {
-    let program = plain("let x = @tick; if x > 5 then { print(1); }");
+    let program = plain("let x = @tick; if x > 5 { print(1); }");
     let output = generate(&program, DEFAULT);
     assert!(output.restarts_at_zero && !output.text.ends_with("end\n"));
     assert!(output.text.lines().any(|x| x.starts_with("jump 0 ")));
     // @tick stands in as 1: no print, then a jump to line 0.
     assert_eq!(emulated(&program, output, 3).printed(), "");
-    let program = plain("let x = @tick; if x > 5 then { print(1); } else { print(2); }");
+    let program = plain("let x = @tick; if x > 5 { print(1); } else { print(2); }");
     let output = generate(&program, DEFAULT);
     assert_eq!(emulated(&program, output, 3).printed(), "222");
 }
@@ -583,7 +583,7 @@ fn keyed() -> Options {
 #[test]
 fn declarations_come_first_or_after_the_program() {
     let program = planned(
-        "let i = @tick; if i > 3 then { print(1); } let mut a = [0; 22]; \
+        "let i = @tick; if i > 3 { print(1); } let mut a = [0; 22]; \
          a[i] = 4; a[i + 20] = 5; print(a[i] + a[21]);",
         &keyed(),
     );
@@ -642,7 +642,7 @@ fn names_set_before_any_access_need_no_declaration() {
 #[test]
 fn rewritten_lines_before_any_access_declare_names() {
     let source = "let seed = @tick; let mut a = [0; 16]; \
-         for i in 0..16 do { a[i] = (i * 7919 + seed * 31) % 101; } \
+         for i in 0..16 { a[i] = (i * 7919 + seed * 31) % 101; } \
          let k = @tick % 16; print(a[k]);";
     let compiled = mist::compile_program(source, &mist::Options::default()).unwrap();
     let twice = emulated(&compiled.program, compiled.output, 2);
@@ -758,7 +758,7 @@ fn too_large_a_program_reports_functions_and_inlining() {
 #[test]
 fn the_report_estimates_what_runs() {
     let output = generate(
-        &plain("let t = @tick; for i in 0..4 do { print(i * t); }"),
+        &plain("let t = @tick; for i in 0..4 { print(i * t); }"),
         DEFAULT,
     );
     let entry = Name::default();
@@ -810,7 +810,7 @@ fn runs_of_equal_stores_become_loops_only_past_the_limit() {
 /// check.
 #[test]
 fn rand_is_never_merged_and_bounds_its_index() {
-    let source = "let mut a = [0; 5]; for i in 0..3 do { a[floor(rand(5))] += 1; } \
+    let source = "let mut a = [0; 5]; for i in 0..3 { a[floor(rand(5))] += 1; } \
          print(rand(2) - rand(2)); print(a[floor(rand(5))]);";
     let ran = ran_right(&plain(source));
     assert_eq!(ran.executed("op rand"), 3 + 2 + 1);
@@ -821,9 +821,9 @@ fn rand_is_never_merged_and_bounds_its_index() {
 #[test]
 fn rand_stays_in_a_loop_that_writes_nothing() {
     for source in [
-        "let mut s = 0; for i in 0..5 do { s += rand(1); } print(s);",
+        "let mut s = 0; for i in 0..5 { s += rand(1); } print(s);",
         "func roll() -> number { rand(6) } \
-         let mut s = 0; for i in 0..5 do { s += roll(); } print(s);",
+         let mut s = 0; for i in 0..5 { s += roll(); } print(s);",
     ] {
         let ran = ran_right(&plain(source));
         assert!(first_loop(&ran).1[0].starts_with("op rand"));
@@ -838,7 +838,7 @@ fn a_branch_on_a_stored_comparison_tests_the_comparison() {
     for negated in ["", "not "] {
         let ran = ran_right(&plain(&format!(
             "let x = floor(@time % 7); let f = x == 0; \
-             if {negated}f then {{ print(\"a\"); }} else {{ print(\"b\"); }}"
+             if {negated}f {{ print(\"a\"); }} else {{ print(\"b\"); }}"
         )));
         assert_lacks(&ran.output.text, &["op equal", "op not"]);
     }
@@ -851,8 +851,8 @@ fn a_branch_on_a_stored_comparison_tests_the_comparison() {
 fn a_condition_already_settled_is_not_tested_again() {
     let ran = ran_right(&plain(
         "let x = floor(@time % 7); let fresh = x == 0; let mut n = 0; \
-         if fresh then { while n < x + 5 do { n += 1; } } \
-         if fresh then { print(\"fresh\"); } else { print(\"old\"); } print(n);",
+         if fresh { while n < x + 5 { n += 1; } } \
+         if fresh { print(\"fresh\"); } else { print(\"old\"); } print(n);",
     ));
     let lines = ran.lines();
     let tests = lines
@@ -876,11 +876,11 @@ fn a_nested_sieve_needs_no_bounds_checks() {
     let sieve = |limit: u32| {
         format!(
             "let limit = {limit}; let mut composite = [false; 512]; let mut p = 3; \
-             while p * p <= limit do {{ if not composite[(p - 1) / 2] then {{ \
+             while p * p <= limit {{ if not composite[(p - 1) / 2] {{ \
              let mut m = p * p; \
-             while m <= limit do {{ composite[(m - 1) / 2] = true; m += 2 * p; }} }} \
+             while m <= limit {{ composite[(m - 1) / 2] = true; m += 2 * p; }} }} \
              p += 2; }} let mut count = 1; \
-             for i in 1..512 do {{ if not composite[i] then {{ count += 1; }} }} \
+             for i in 1..512 {{ if not composite[i] {{ count += 1; }} }} \
              print(count);"
         )
     };
@@ -909,7 +909,7 @@ fn a_condition_on_an_operation_bounds_its_operand() {
     for (condition, size, checked) in cases {
         let source = format!(
             "let mut a = [0; {size}]; let i = floor(rand(1000)); \
-             if {condition} then {{ a[i] = 1; }} print(a[0]);"
+             if {condition} {{ a[i] = 1; }} print(a[0]);"
         );
         let is_checked = is_checked(&source, &Options::default());
         assert_eq!(is_checked, checked, "{condition} {size}");
@@ -922,8 +922,8 @@ fn loop_conditions_bound_exactly_what_they_can() {
     // v is tested directly; w grows once from at most 9, so w * w stays finite
     // and bounds w: neither needs a check.
     assert!(!checked(
-        "let mut a = [0; 10]; let mut v = 1; while v <= 9 do { a[v] = 1; v *= 3; } \
-         let mut w = 1; while w * w <= 81 do { a[w] = 2; w = w * 1e18; } \
+        "let mut a = [0; 10]; let mut v = 1; while v <= 9 { a[v] = 1; v *= 3; } \
+         let mut w = 1; while w * w <= 81 { a[w] = 2; w = w * 1e18; } \
          print(a[floor(rand(10))]);"
     ));
     // u can start near 1e162: u * u overflows to null, which passes `<= 81`, so
@@ -931,20 +931,20 @@ fn loop_conditions_bound_exactly_what_they_can() {
     assert!(checked(
         "let mut a = [0; 10]; let x = floor(rand(1e18)); \
          let mut u = x * x * x * x * x * x * x * x * x; \
-         while u * u <= 81 do { a[u] = 2; u += 1; } print(a[floor(rand(10))]);"
+         while u * u <= 81 { a[u] = 2; u += 1; } print(a[floor(rand(10))]);"
     ));
     // The same without a loop.
     assert!(checked(
         "let mut a = [0; 11]; let x = floor(rand(1e18)); \
          let y = x * x * x * x * x * x * x * x * x; \
-         if y * y <= 100 then { a[y] = 1; } print(a[0]);"
+         if y * y <= 100 { a[y] = 1; } print(a[0]);"
     ));
     // A sensed value can be null; null * null is 0, which passes.
     let output = generate(
         &plain(
             "link b = door1; let mut a = [0; 11]; let x = b.sensor(@x); \
-             if x * x <= 100 then { a[x] = 1; } \
-             if x + 1 <= 10 then { a[x] = 2; } print(a[0]);",
+             if x * x <= 100 { a[x] = 1; } \
+             if x + 1 <= 10 { a[x] = 2; } print(a[0]);",
         ),
         DEFAULT,
     );
@@ -961,21 +961,21 @@ fn loop_tests_at_the_bottom_behave_as_at_the_top() {
     for source in [
         // Runs zero times.
         "let n = floor(@time % 7); let mut i = 10; let mut s = 0; \
-         while i < n do { s += i; i += 1; } print(s); print(i);",
-        "let mut s = 0; for i in 0..floor(@time % 7) + 5 do { s += i; } print(s);",
-        "let mut i = 0; while i < 100 do { if i * i > floor(@time % 7) + 20 then \
+         while i < n { s += i; i += 1; } print(s); print(i);",
+        "let mut s = 0; for i in 0..floor(@time % 7) + 5 { s += i; } print(s);",
+        "let mut i = 0; while i < 100 { if i * i > floor(@time % 7) + 20 \
          { break; } i += 1; } print(i);",
-        "let mut s = 0; for i in 0..floor(@time % 7) + 12 do { \
-         if i % 3 == 0 then { continue; } s += i; } print(s);",
-        "let n = floor(@time % 7) + 10; let mut i = 0; let mut s = 0; while i < n do { \
-         i += 1; if i % 2 == 0 then { continue; } s += i; } print(s); print(i);",
+        "let mut s = 0; for i in 0..floor(@time % 7) + 12 { \
+         if i % 3 == 0 { continue; } s += i; } print(s);",
+        "let n = floor(@time % 7) + 10; let mut i = 0; let mut s = 0; while i < n { \
+         i += 1; if i % 2 == 0 { continue; } s += i; } print(s); print(i);",
         "let n = floor(@time % 7) + 4; let mut s = 0; let mut i = 0; \
-         while i < n do { let mut j = i; while j * 2 < n + i do { \
-         if j == 5 then { break; } s += j; j += 1; } i += 1; } print(s);",
+         while i < n { let mut j = i; while j * 2 < n + i { \
+         if j == 5 { break; } s += j; j += 1; } i += 1; } print(s);",
         // Tests with effects, or that read the world.
-        "let mut s = 0; let mut k = 0; while rand(10) < 20 and k < 6 do { \
+        "let mut s = 0; let mut k = 0; while rand(10) < 20 and k < 6 { \
          k += 1; s += k; } print(s);",
-        "let mut k = 0; while @time < 100 and k < 3 do { k += 1; } print(k);",
+        "let mut k = 0; while @time < 100 and k < 3 { k += 1; } print(k);",
     ] {
         ran_right(&plain(source));
     }
@@ -983,8 +983,7 @@ fn loop_tests_at_the_bottom_behave_as_at_the_top() {
 
 #[test]
 fn a_loop_test_is_copied_to_the_bottom_of_the_loop() {
-    let source =
-        "let n = floor(@time % 7) + 5; let mut i = 0; while i < n do { print(i); i += 1; }";
+    let source = "let n = floor(@time % 7) + 5; let mut i = 0; while i < n { print(i); i += 1; }";
     let output = generate(&plain(source), DEFAULT);
     let lines: Vec<&str> = output.text.lines().collect();
     // Once before the first pass, once at the bottom; no jump back up to the
@@ -997,8 +996,8 @@ fn a_loop_test_is_copied_to_the_bottom_of_the_loop() {
     assert!(!some_like(&output.text, "jump # always"));
     // Three instructions before the test, and a test that calls rand, which runs
     // once per test as before.
-    let long = "let mut i = 0; while (i * 3 + 1) * 2 - 1 < 99 do { print(i); i += 1; }";
-    let effect = "let mut i = 0; while rand(10) + i < 30 do { print(i); i += 1; }";
+    let long = "let mut i = 0; while (i * 3 + 1) * 2 - 1 < 99 { print(i); i += 1; }";
+    let effect = "let mut i = 0; while rand(10) + i < 30 { print(i); i += 1; }";
     for source in [long, effect] {
         let ran = ran_right(&plain(source));
         assert!(!some_like(&ran.output.text, "jump # always"));
@@ -1012,7 +1011,7 @@ fn a_loop_test_is_copied_to_the_bottom_of_the_loop() {
 #[test]
 fn loop_tests_at_the_bottom_give_way_to_the_limit() {
     let loops: String = (0..8)
-        .map(|k| format!("let mut i{k} = 0; while i{k} * i{k} < n do {{ i{k} += 1; }} "))
+        .map(|k| format!("let mut i{k} = 0; while i{k} * i{k} < n {{ i{k} += 1; }} "))
         .collect();
     // Prints of a variable: constants would merge into one (G10).
     let source = |prints: usize| {
@@ -1031,29 +1030,28 @@ fn loop_tests_at_the_bottom_give_way_to_the_limit() {
 
 // A join whose first line is the one reader of its block parameter, before a long
 // straight run that no jump leaves (so no copy of 12 lines is made).
-const JOIN_CONSUMER: &str = "let mut s = 0; let mut t = 0; let mut i = floor(@time % 1); \
-     while i < 30 do { let v = if i % 3 == 0 then { 7 } else { i }; s += v * i; \
+const JOIN_CONSUMER: &str = "link c = cell1; let mut s = 0; let mut t = 0; let mut i = floor(@time % 1); \
+     while i < 30 { let v = if i % 3 == 0 { c.write(0, i); 7 } else { i }; s += v * i; \
      t = (t + s % 7 + abs(t - s) + floor(t / 3) + ceil(s / 5) + max(s, t)) % 1000; \
      s = (s + t % 13 + min(s, t) + floor(s / 7) + ceil(t / 9) + abs(s - t * 2)) % 9973; \
      i += 1; } print(s); print(\" \"); print(t);";
 
 /// The line that reads the edge copy is copied in place of the jump to the join,
-/// and reads the copied value; the copies go on both edges (G10). Without build
-/// 160's memory, no `select` replaces the branch (G17).
+/// and reads the copied value; the copies go on both edges (G10). The write
+/// in one arm keeps a `select` from replacing the branch (G17).
 #[test]
 fn a_joins_one_reader_of_its_parameter_moves_into_each_predecessor() {
-    let old = numbers_only(Options::default());
-    let ran_ = ran_right(&planned(JOIN_CONSUMER, &old));
+    let ran_ = ran_right(&plain(JOIN_CONSUMER));
     let lines = ran_.lines();
     let test = lines
         .iter()
         .position(|x| like(x, "op mod _v# _v# 3"))
         .unwrap();
     let i = lines[test].split(' ').nth(3).unwrap();
-    let arms = &lines[test + 1..test + 5];
+    let arms = &lines[test + 1..test + 6];
     assert!(like(arms[0], "jump # * * 0") && like(arms[2], "jump # always"));
     assert!(like(arms[1], &format!("op mul _v# {i} {i}")));
-    assert!(like(arms[3], &format!("op mul _v# 7 {i}")));
+    assert!(like(arms[3], "write _v# cell1 0") && like(arms[4], &format!("op mul _v# 7 {i}")));
     assert!(
         !lines
             .iter()
@@ -1070,7 +1068,7 @@ fn a_joins_one_reader_of_its_parameter_moves_into_each_predecessor() {
     // The value is read past the copied line: its copy would stay, so no line is
     // copied for it.
     let source = JOIN_CONSUMER.replace("s += v * i;", "s += v * i; t += v;");
-    let text = ran_right(&planned(&source, &old)).output.text;
+    let text = ran_right(&plain(&source)).output.text;
     assert!(some_like(&text, "set _v# 7") && !some_like(&text, "op mul _v# 7 _v#"));
 }
 
@@ -1079,19 +1077,19 @@ fn a_joins_one_reader_of_its_parameter_moves_into_each_predecessor() {
 #[test]
 fn an_array_larger_than_a_bank_spans_banks() {
     let source = "let n = floor(@time % 7) + 1000; let mut a = [0; 1000]; \
-         for i in 0..n - 6 do { a[i] = i * 2; } a[999] = 7; a[3] = 5; \
-         let mut b = [0; 1000]; for i in 0..1000 do { b[i] = a[i]; } b[600] = -1; \
+         for i in 0..n - 6 { a[i] = i * 2; } a[999] = 7; a[3] = 5; \
+         let mut b = [0; 1000]; for i in 0..1000 { b[i] = a[i]; } b[600] = -1; \
          print(a[600] + b[600]); print(a[999]); print(b[3]); \
-         let mut s = 0; for i in 0..1000 do { s += a[i]; } print(s); print(sum_of(&b)); \
+         let mut s = 0; for i in 0..1000 { s += a[i]; } print(s); print(sum_of(&b)); \
          func sum_of(c: &Array<number, 1000>) -> number { \
-         let mut t = 0; for i in 0..1000 do { t += c[i]; } t }";
+         let mut t = 0; for i in 0..1000 { t += c[i]; } t }";
     let program = planned(source, &memory(&["bank1", "bank2", "bank3", "bank4"]));
     assert_eq!(spans(&program)[0].capacity, 512);
     let ran = ran(&program);
     let lines = ran.lines();
-    // On the first run: the build guard, then the table.
-    assert!(like(lines[1], "jump 1 notEqual @blockCount #"));
-    assert!(lines[2..6].iter().any(|x| like(x, "write bank# bank# #")));
+    // On the first run: the table.
+    assert!(like(lines[0], "jump # notEqual _decl 0"));
+    assert!(lines[1..5].iter().any(|x| like(x, "write bank# bank# #")));
     assert_eq!(ran.outcome.printed, expected(source));
 }
 
@@ -1113,7 +1111,7 @@ fn an_index_out_of_range_stops() {
     // ahead of the bounds check that stops the program.
     let program = planned(
         "let mut a = [0; 700]; let k = floor(@time % 7) + 5000; \
-         for j in 0..3 do { a[k] = j; } print(a[floor(@time % 5)]);",
+         for j in 0..3 { a[k] = j; } print(a[floor(@time % 5)]);",
         &memory(&["bank1", "bank2"]),
     );
     assert_eq!(check::reference(&program, None).ending, Ending::Stop);
@@ -1133,7 +1131,6 @@ fn a_spanned_table_goes_where_there_is_room() {
         (layout.table, layout.table_base)
     };
     let banks = memory(&["bank1", "bank2"]);
-    assert_has(&failed(700, &numbers_only(banks.clone())), &["build 160"]);
     // 1020 of 1024 numbers: the table fits after the data, in bank2.
     let in_bank2 = (Name::new("bank2"), 1020 - 512);
     assert_eq!(table(&planned(&source(1020), &banks)), in_bank2);
@@ -1165,7 +1162,7 @@ fn rows_of_a_spanned_array_are_indexed_and_copied() {
     let rows = ["[0; 130]"; 5].join(", ");
     let source = format!(
         "let mut a = [{rows}]; let r = floor(@time % 4); \
-         for j in 0..130 do {{ a[r][j] = j; a[4][j] = 2 * j; }} \
+         for j in 0..130 {{ a[r][j] = j; a[4][j] = 2 * j; }} \
          let mut row = [9; 130]; row[5] = 4; a[3] = row; \
          print(a[r][7] + a[3][5] + a[3][129] + a[4][120]);"
     );
@@ -1180,7 +1177,7 @@ fn rows_of_a_spanned_array_are_indexed_and_copied() {
 fn a_head_table_doesnt_cost_a_memory_array_its_base() {
     let program = planned(
         "let mut a = [0; 2000]; let mut b = [0; 50]; \
-         for k in 0..9 do { a[(k * 211) % 2000] += k; b[(k * 7) % 50] += a[k]; } \
+         for k in 0..9 { a[(k * 211) % 2000] += k; b[(k * 7) % 50] += a[k]; } \
          print(a[floor(@time % 7)] + b[floor(@time % 5)]);",
         &memory(&["bank1", "bank2", "bank3", "bank4", "bank5"]),
     );
@@ -1195,7 +1192,7 @@ fn a_head_table_doesnt_cost_a_memory_array_its_base() {
 
 #[test]
 fn cells_only_prefer_keyed_to_spanned_unless_size_comes_first() {
-    let source = "let mut a = [0; 100]; for k in 0..50 do { a[(k * 7) % 100] += k; } \
+    let source = "let mut a = [0; 100]; for k in 0..50 { a[(k * 7) % 100] += k; } \
          print(a[floor(@time % 5)]);";
     let cells = memory(&["cell1", "cell2"]);
     let fast = planned(source, &cells);
@@ -1216,12 +1213,12 @@ fn packed_bools_behave_as_unpacked() {
         format!(
             "let n = floor(@time % 7) + 100; let mut a = [false; 120]; \
              let mut b = [true; 60]; a[3] = true; a[119] = true; b[59] = false; \
-             for i in 0..n do {{ if i % 3 == 0 then {{ a[i] = true; }} }} \
-             for i in 0..60 do {{ b[i] = a[i] and not b[i]; }} \
+             for i in 0..n {{ if i % 3 == 0 {{ a[i] = true; }} }} \
+             for i in 0..60 {{ b[i] = a[i] and not b[i]; }} \
              let mut c = [{row}, {row}]; c[1][floor(@time % 7) + 60] = true; \
              let mut count = 0; \
-             for i in 0..120 do {{ if a[i] then {{ count += 1; }} }} \
-             for i in 0..60 do {{ if b[i] then {{ count += 100; }} }} \
+             for i in 0..120 {{ if a[i] {{ count += 1; }} }} \
+             for i in 0..60 {{ if b[i] {{ count += 100; }} }} \
              print(count); print(a[3]); print(a[4]); print(b[59]); \
              print(c[1][61] or c[0][61]); print(flip(&mut a, 7)); print(a[7]); \
              func flip(x: &mut Array<bool, 120>, i: number) -> bool \
@@ -1258,7 +1255,7 @@ fn bools_are_packed_where_that_costs_less() {
     };
     assert_eq!(packed(&few(200)), [("a".into(), 200, 4)]);
     // Used in a loop of 1,000: each access costs more packed.
-    let busy = "let mut a = [false; 200]; for k in 0..1000 do { let j = (k * 7) % 200; \
+    let busy = "let mut a = [false; 200]; for k in 0..1000 { let j = (k * 7) % 200; \
          a[j] = not a[j]; } print(a[floor(@time % 5)]);";
     assert!(packed(&plain(busy)).is_empty());
     let small = Options {
@@ -1285,7 +1282,7 @@ fn elements_set_after_a_packed_initialization_join_its_words() {
     let program = planned(
         "let mut a = [false; 600]; a[0] = true; a[1] = true; a[100] = true; \
          a[7] = true; a[7] = false; a[7] = true; let k = floor(@time % 1); \
-         for i in [0, 1, 2, 7, 8, 99, 100, 101] do { print(a[i + k]); }",
+         for i in [0, 1, 2, 7, 8, 99, 100, 101] { print(a[i + k]); }",
         &pack(Options::default()),
     );
     assert!(!packed(&program).is_empty());
@@ -1313,7 +1310,7 @@ fn a_packed_word_is_not_joined_across_an_access() {
     ] {
         let source = format!(
             "let mut a = [false; 60]; a[0] = true; {between} a[1] = true; \
-             for i in 0..3 do {{ print(a[i]); }} \
+             for i in 0..3 {{ print(a[i]); }} \
              func touch(x: &mut Array<bool, 60>) {{ x[floor(@time % 2) + 1] = false; \
              print(x[0]); }}"
         );
@@ -1346,8 +1343,8 @@ fn a_packed_index_is_truncated() {
 fn a_packed_bool_read_in_a_branch_tests_its_bit_with_a_mask() {
     let ran = ran(&planned(
         "let mut a = [false; 120]; a[floor(@time % 1) + 37] = true; \
-         if a[37] then { print(\"set\"); } else { print(\"clear\"); } \
-         if not a[5] then { print(\" five clear\"); }",
+         if a[37] { print(\"set\"); } else { print(\"clear\"); } \
+         if not a[5] { print(\" five clear\"); }",
         &pack(Options::default()),
     ));
     assert_lacks(&ran.output.text, &["op shr"]);
@@ -1361,36 +1358,6 @@ fn a_packed_bool_read_in_a_branch_tests_its_bit_with_a_mask() {
         assert!(lines.windows(2).any(tests), "{}", ran.output.text);
     }
     assert_eq!(ran.printed(), "set five clear");
-}
-
-#[test]
-fn the_build_guard_comes_with_object_memory() {
-    let cases = [
-        // Numbers that can't be null: any build's memory keeps them.
-        (
-            "let mut a = [0; 9]; a[floor(@time % 7)] = 1; print(a[floor(@time % 5)]);",
-            false,
-        ),
-        // Strings, or a number that may be null (1 / 0 is null): only build 160's
-        // memory keeps them.
-        (
-            "let mut a = [\"x\"; 9]; a[floor(@time % 7)] = \"y\"; print(a[floor(@time % 5)]);",
-            true,
-        ),
-        (
-            "let mut a = [0; 9]; a[floor(@time % 7)] = 1 / floor(@time % 1); \
-             print(a[floor(@time % 5)]);",
-            true,
-        ),
-    ];
-    for (source, is_guarded) in cases {
-        let ran = ran_right(&planned(source, &memory(&["cell1"])));
-        assert_eq!(
-            ran.output.text.contains("@blockCount"),
-            is_guarded,
-            "{source}"
-        );
-    }
 }
 
 // Strip-mining loops over spanned and packed arrays (STORAGE.md §5.6).
@@ -1424,54 +1391,54 @@ fn strip_mining_splits_only_counted_loops() {
     // Numbers, and whether the loops split.
     let spanned = [
         (
-            "for i in 0..200 do { a[i] = a[i] * 2 + i; s += a[i]; } print(s);",
+            "for i in 0..200 { a[i] = a[i] * 2 + i; s += a[i]; } print(s);",
             Some(true),
         ),
         // Starts mid-block and stops mid-block.
         (
-            "for i in 40..170 do { a[i] += i; } for i in 0..200 do { s += a[i]; } print(s);",
+            "for i in 40..170 { a[i] += i; } for i in 0..200 { s += a[i]; } print(s);",
             None,
         ),
         // Shorter than one block, across a boundary.
         (
-            "for i in 60..70 do { a[i] = i; } for i in 0..200 do { s += a[i]; } print(s);",
+            "for i in 60..70 { a[i] = i; } for i in 0..200 { s += a[i]; } print(s);",
             Some(true),
         ),
         // Runs zero times.
         (
-            "for i in 150..t do { a[i] = 5; } for i in 0..200 do { s += a[i]; } print(s);",
+            "for i in 150..t { a[i] = 5; } for i in 0..200 { s += a[i]; } print(s);",
             None,
         ),
         // A bound known only at run time, and the counter used after the loop.
         (
             "let n = 100 + t * 10; let mut i = 0; \
-             while i < n do { s += a[i]; i += 1; } print(s); print(i);",
+             while i < n { s += a[i]; i += 1; } print(s); print(i);",
             None,
         ),
         // Nested, the inner loop split, the outer one carrying a sum.
         (
-            "for r in 0..3 do { for i in 0..200 do { a[i] = a[i] + r + i; } \
+            "for r in 0..3 { for i in 0..200 { a[i] = a[i] + r + i; } \
              s += a[199 - r]; } print(s);",
             Some(true),
         ),
         // Left alone: an early exit; a counter that can be negative; step 2.
         (
-            "for i in 0..200 do { if i == 100 + t then { break; } s += a[i]; } print(s);",
+            "for i in 0..200 { if i == 100 + t { break; } s += a[i]; } print(s);",
             Some(false),
         ),
         (
-            "let mut i = t - 3; while i < 200 do { s += a[i]; i += 1; } print(s);",
+            "let mut i = t - 3; while i < 200 { s += a[i]; i += 1; } print(s);",
             Some(false),
         ),
         (
-            "let mut i = 0; while i < 200 do { s += a[i] + i; i += 2; } print(s);",
+            "let mut i = 0; while i < 200 { s += a[i] + i; i += 2; } print(s);",
             Some(false),
         ),
         // Two edges into the loop: an `if` with no `else` falls into it, each edge
         // with its own sum.
         (
-            "if t < 3 then { s = 1000; a[5] = 7; } \
-             for i in 0..200 do { s += a[i]; } print(s);",
+            "if t < 3 { s = 1000; a[5] = 7; } \
+             for i in 0..200 { s += a[i]; } print(s);",
             Some(true),
         ),
     ];
@@ -1491,11 +1458,11 @@ fn strip_mining_splits_only_counted_loops() {
     }
     // Packed: chunks of 53.
     for body in [
-        "let mut c = 0; for i in 0..600 do { a[i] = i % 3 == 0; } \
-         for i in 7..590 do { if a[i] then { c += i; } } print(c);",
+        "let mut c = 0; for i in 0..600 { a[i] = i % 3 == 0; } \
+         for i in 7..590 { if a[i] { c += i; } } print(c);",
         "let c = floor(@time % 7); let mut n = 0; \
-         if c < 9 then { a[100] = true; n = 1; } \
-         for i in 0..600 do { if a[i] then { n += i; } } print(n);",
+         if c < 9 { a[100] = true; n = 1; } \
+         for i in 0..600 { if a[i] { n += i; } } print(n);",
     ] {
         let source = format!("let mut a = [false; 600]; {body}");
         let [program, whole] = stripped(&source, &pack(Options::default()));
@@ -1507,9 +1474,9 @@ fn strip_mining_splits_only_counted_loops() {
 /// loop (OPTIMIZE.md O7). The print before the loop gives it a single entry edge.
 #[test]
 fn strip_mining_hoists_the_word_load() {
-    let source = "let mut a = [false; 600]; for i in 0..600 do { a[i] = i % 7 != 3; } \
+    let source = "let mut a = [false; 600]; for i in 0..600 { a[i] = i % 7 != 3; } \
          print(\"odd one out:\"); \
-         for i in 2..600 do { if not a[i] then { print(i); print(\" \"); } }";
+         for i in 2..600 { if not a[i] { print(i); print(\" \"); } }";
     for options in [Options::default(), memory(&["bank1"])] {
         let [program, whole] = stripped(source, &pack(options));
         let f = &program.main;
@@ -1535,7 +1502,7 @@ fn a_hoisted_load_past_a_block_is_never_used() {
     let program = planned(
         "let mut a = [3; 40]; a[floor(@time % 3)] = 5; \
          let k = floor(@time % 7) + 1000; let n = floor(@time / 1e12); \
-         let mut s = 0; let mut i = 0; while i < n do { s += a[k]; i += 1; } \
+         let mut s = 0; let mut i = 0; while i < n { s += a[k]; i += 1; } \
          print(s); print(a[k - 1000]);",
         &memory(&["cell1"]),
     );
@@ -1560,31 +1527,31 @@ fn tables(kind: Tables) -> Options {
 #[test]
 fn tables_keep_behavior() {
     let sources = [
-        "let mut a = [0; 400]; for k in 0..600 do { a[(k * 37) % 400] += k; } \
-         let mut s = 0; for i in 0..400 do { s += a[i] * (i % 7); } print(s);",
+        "let mut a = [0; 400]; for k in 0..600 { a[(k * 37) % 400] += k; } \
+         let mut s = 0; for i in 0..400 { s += a[i] * (i % 7); } print(s);",
         // Across a hybrid's keyed prefix and table, both ways.
-        "let mut a = [1; 300]; for i in 250..280 do { a[i] = i; a[299 - i] = a[i] + 1; } \
-         let mut s = 0; for i in 0..300 do { s += a[i]; } print(s); print(a[261]);",
+        "let mut a = [1; 300]; for i in 250..280 { a[i] = i; a[299 - i] = a[i] + 1; } \
+         let mut s = 0; for i in 0..300 { s += a[i]; } print(s); print(a[261]);",
         // A fraction truncates; -0.5 is element 0.
-        "let mut a = [0; 300]; for i in 0..300 do { a[i] = i * 2; } \
+        "let mut a = [0; 300]; for i in 0..300 { a[i] = i * 2; } \
          let z = floor(@time % 1); print(a[z + 263.5]); print(a[z - 0.5]); \
          print(a[z + 2.75]); print(a[z + 261.9]); print(a[z + 1.5]);",
         // Out of range, past the end and before the start.
-        "let mut a = [0; 300]; for i in 0..300 do { a[i] = i; } \
+        "let mut a = [0; 300]; for i in 0..300 { a[i] = i; } \
          print(a[5]); print(a[@time % 1 + 300]); print(1);",
         "let mut a = [0; 300]; print(a[@time % 1 - 1]); print(1);",
         // A grid, indexed by hand.
         "let mut g = [0; 600]; \
-         for y in 0..20 do { for x in 0..30 do { g[y * 30 + x] = x * y; } } \
+         for y in 0..20 { for x in 0..30 { g[y * 30 + x] = x * y; } } \
          let r = floor(@time % 20); print(g[r * 30 + 17]); print(g[599]);",
         // A whole-array copy, element by element.
-        "let mut a = [0; 300]; for i in 0..300 do { a[i] = i; } \
+        "let mut a = [0; 300]; for i in 0..300 { a[i] = i; } \
          let mut b = a; b[floor(@time % 300)] = 0 - 1; \
-         let mut s = 0; for i in 0..300 do { s += b[i]; } print(s); print(b[299]);",
+         let mut s = 0; for i in 0..300 { s += b[i]; } print(s); print(b[299]);",
         "let mut a = [7; 700]; a[floor(@time % 700)] = 1; \
-         let mut s = 0; for i in 0..700 do { s += a[i]; } print(s);",
+         let mut s = 0; for i in 0..700 { s += a[i]; } print(s);",
         "let mut a = [0; 300]; let mut b = [0; 280]; \
-         for i in 0..280 do { a[i] = i; b[279 - i] = a[i] * 2; } \
+         for i in 0..280 { a[i] = i; b[279 - i] = a[i] * 2; } \
          print(a[floor(@time % 280)] + b[floor(@time % 3)]); print(b[0]);",
     ];
     for source in sources {
@@ -1597,14 +1564,14 @@ fn tables_keep_behavior() {
 
 fn numbers(n: u32) -> String {
     format!(
-        "let mut a = [0; {n}]; for i in 0..{n} do {{ a[i] = i * 3; }} \
+        "let mut a = [0; {n}]; for i in 0..{n} {{ a[i] = i * 3; }} \
          print(a[floor(@time % {n})] + a[{n} - 1]);"
     )
 }
 
 fn strings(n: u32) -> String {
     format!(
-        "let mut a = [\"\"; {n}]; for i in 0..{n} do {{ a[i] = \"x\"; }} \
+        "let mut a = [\"\"; {n}]; for i in 0..{n} {{ a[i] = \"x\"; }} \
          a[{n} - 2] = \"y\"; print(a[floor(@time % {n})]); print(a[{n} - 2]);"
     )
 }
@@ -1621,7 +1588,6 @@ fn a_hybrid_table_is_the_fallback() {
             };
             assert!(table.keyed.is_some() && table.prefix == 262);
             let ran = ran(&program);
-            assert_has(&ran.output.text, &["@blockCount"]); // `select` needs it (G9)
             assert_eq!(ran.outcome.printed, expected(&source));
         }
     }
@@ -1650,8 +1616,6 @@ fn the_fallback_leaves_other_layouts_alone() {
     for source in [numbers(801), strings(2000)] {
         assert_has(&failed(&source, Options::default()), &["past 800 lines"]);
     }
-    let old = failed(&numbers(400), numbers_only(Options::default()));
-    assert_has(&old, &["needs build 160"]);
 }
 
 #[test]
@@ -1697,32 +1661,27 @@ fn arrays_sharing_a_category_keep_their_bounds() {
         ("+ 128.9", Some(129)),
         ("+ 129", None),
     ];
-    for options in [Options::default(), numbers_only(Options::default())] {
-        for (offset, element) in cases {
-            for [name, other] in [["a", "b"], ["b", "a"]] {
-                let program = planned(
-                    &format!(
-                        "let mut a = [0; 130]; let mut b = [0; 130]; \
-                         for i in 0..130 do {{ a[i] = i; b[i] = i + 1000; }} \
+    for (offset, element) in cases {
+        for [name, other] in [["a", "b"], ["b", "a"]] {
+            let program = plain(&format!(
+                "let mut a = [0; 130]; let mut b = [0; 130]; \
+                         for i in 0..130 {{ a[i] = i; b[i] = i + 1000; }} \
                          let x = @links {offset}; \
                          print({name}[x]); print(\" \"); print({other}[x]);"
-                    ),
-                    &options,
-                );
-                let bases = ["a", "b"].map(|a| match layout_of(&program, a) {
-                    Layout::Keyed { base, .. } => base,
-                    other => panic!("{other:?}"),
-                });
-                assert_eq!(bases[0] + bases[1], 130);
-                let ran = ran(&program);
-                let shown = element.map(|k| {
-                    let value = |name| if name == "a" { k } else { k + 1000 };
-                    format!("{} {}", value(name), value(other))
-                });
-                let ending = shown.as_ref().map_or(Ending::Stop, |_| Ending::End);
-                assert_eq!(ran.outcome.ending, ending, "{name} {offset}");
-                assert_eq!(ran.printed(), shown.unwrap_or_default());
-            }
+            ));
+            let bases = ["a", "b"].map(|a| match layout_of(&program, a) {
+                Layout::Keyed { base, .. } => base,
+                other => panic!("{other:?}"),
+            });
+            assert_eq!(bases[0] + bases[1], 130);
+            let ran = ran(&program);
+            let shown = element.map(|k| {
+                let value = |name| if name == "a" { k } else { k + 1000 };
+                format!("{} {}", value(name), value(other))
+            });
+            let ending = shown.as_ref().map_or(Ending::Stop, |_| Ending::End);
+            assert_eq!(ran.outcome.ending, ending, "{name} {offset}");
+            assert_eq!(ran.printed(), shown.unwrap_or_default());
         }
     }
 }
@@ -1734,14 +1693,14 @@ fn arrays_sharing_a_category_keep_their_bounds() {
 fn cleanup_settles_when_a_jump_cannot_take_a_copied_value() {
     ran_right(&plain(
         "let mut first: Unit = null; let mut count = 0; let mut more = true; \
-         while more and count < 24 do { ubind @poly as u { \
-         if u == first then { more = false; } else { \
-         if count == 0 then { first = u; } count += 1; u.move(count, 0); } \
+         while more and count < 24 { ubind @poly as u { \
+         if u == first { more = false; } else { \
+         if count == 0 { first = u; } count += 1; u.move(count, 0); } \
          } else { more = false; } } print(count);",
     ));
     ran_right(&plain(
-        "let mut b: Building; let mut n = 0; while n < 3 do \
-         { if b == null then { b = @this; } n += 1; } print(b != null);",
+        "let mut b: Building; let mut n = 0; while n < 3 \
+         { if b == null { b = @this; } n += 1; } print(b != null);",
     ));
 }
 

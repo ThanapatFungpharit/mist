@@ -2,14 +2,14 @@ link display = message1;
 
 let n = @links * 10;
 let mut count = 0;
-for i in 2..n do {
+for i in 2..n {
     let mut prime = true;
     let mut d = 2;
-    while d * d <= i do {
-        if i % d == 0 then { prime = false; break; }
+    while d * d <= i {
+        if i % d == 0 { prime = false; break; }
         d += 1;
     }
-    if prime then { count += 1; }
+    if prime { count += 1; }
 }
 print(count);
 display.print_flush();

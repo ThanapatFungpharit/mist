@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 
 use mist::codegen::operations;
-use mist::content::{self, Content, DEFAULT_VERSION};
+use mist::content::{self, Content};
 use mist::intern::Name;
 use mist::ir::*;
 use mist::mlog::{OpKind, Value, evaluate};
@@ -71,7 +71,7 @@ pub fn interpret(program: &Program, options: &Options) -> Outcome {
 /// [`interpret`], also counting where its branches went.
 pub fn profile(program: &Program, options: &Options) -> (Outcome, Branches) {
     let storage = program.storage.as_ref();
-    let mut world = World::new(storage.is_some_and(|s| s.keeps_object));
+    let mut world = World::default();
     world.block = options.block;
     assert!(
         !options.static_frames || options.names.is_some(),
@@ -369,8 +369,7 @@ impl<'a> Interpreter<'a> {
     // Physical storage, after storage selection (STORAGE.md).
 
     fn content(&self) -> &'a Content {
-        static DEFAULT: LazyLock<Content> =
-            LazyLock::new(|| content::load(DEFAULT_VERSION).expect("a table").categories);
+        static DEFAULT: LazyLock<Content> = LazyLock::new(content::load);
         self.storage.map_or(&DEFAULT, |s| &s.content)
     }
 
@@ -490,20 +489,16 @@ impl<'a> Interpreter<'a> {
         }
     }
 
-    /// Memory holds numbers (IR.md I2): bools as 1 or 0, enums as their
-    /// variant index. Storage selection puts null there only when memory is
-    /// taken to keep it (STORAGE.md §8.4).
+    /// Memory holds bools as 1 or 0 and enums as their variant index (IR.md I2),
+    /// and keeps every other value as it is (STORAGE.md §8.4).
     fn encode(&self, value: Value, ty: Scalar) -> Value {
-        let keeps_object = self.info().keeps_object;
         match (value, ty) {
-            (Value::Null, _) if keeps_object => Value::Null,
+            (Value::Null, _) => Value::Null,
             (Value::Bool(_), Scalar::Bool) => Value::Number(value.number()),
             (Value::Object(variant), Scalar::Enum(name)) => {
                 Value::Number(self.variant_number(name, variant))
             }
-            (Value::Number(_), _) => value,
-            (_, _) if keeps_object => value, // build 160 keeps objects
-            _ => panic!("memory can't hold {value:?}"),
+            _ => value,
         }
     }
 
@@ -714,12 +709,6 @@ impl<'a> Interpreter<'a> {
             for k in 0..arrays[*a].size() {
                 values.push(self.read_place(self.place(*a, k), arrays[*a].element));
             }
-        }
-        if matches!(stack.layout, Layout::Memory { .. }) {
-            assert!(
-                self.info().keeps_object || !values.contains(&Value::Null),
-                "null saved in memory"
-            );
         }
         self.stack.push(values);
         self.stack_used += slots;

@@ -5,25 +5,25 @@ use crate::{assert_each, assert_errors, errors, located_errors};
 pub const ASSIGNED: &[&str] = &[
     "let x: number; x = 1; print(x);",
     "let mut x: number; x = 1; x = 2; print(x);",
-    "let x: number; if true then { x = 1; } else { x = 2; } print(x);",
-    "func f() { let x: number; if true then { x = 1; } else { return; } print(x); }",
-    "let x: number; if true then { x = 1; } else if false then { x = 2; } else { x = 3; } print(x);",
+    "let x: number; if true { x = 1; } else { x = 2; } print(x);",
+    "func f() { let x: number; if true { x = 1; } else { return; } print(x); }",
+    "let x: number; if true { x = 1; } else if false { x = 2; } else { x = 3; } print(x);",
     "enum E { A, B } let e = E::A; let x: number; match e { E::A => { x = 1; }, E::B => { x = 2; } } print(x);",
     // `repeat` runs its body at least once.
     "let mut x: number; repeat { x = 1; } until true; print(x);",
     // A loop condition always runs.
-    "let mut x: number; while { x = 1; false } do { } print(x);",
+    "let mut x: number; while { x = 1; false } { } print(x);",
     // Declared inside the loop: a fresh binding on each iteration.
-    "while false do { let x: number; x = 1; print(x); }",
-    "for i in 0..3 do { let x: number; x = i; print(x); }",
+    "while false { let x: number; x = 1; print(x); }",
+    "for i in 0..3 { let x: number; x = i; print(x); }",
     // Assigned before the loop, read inside it.
-    "let x: number; x = 1; while false do { print(x); }",
+    "let x: number; x = 1; while false { print(x); }",
     // A diverging branch doesn't need to assign.
-    "func f(c: bool) -> number { let x: number; if c then { x = 1; } else { return 0; } x }",
+    "func f(c: bool) -> number { let x: number; if c { x = 1; } else { return 0; } x }",
     // `continue` in `repeat` goes to the condition, after an assignment.
-    "let mut x: number; repeat { x = 1; if true then { continue; } } until x > 0; print(x);",
+    "let mut x: number; repeat { x = 1; if true { continue; } } until x > 0; print(x);",
     // Assigned in the left operand of `and`.
-    "let mut x: number; if { x = 1; true } and false then { } print(x);",
+    "let mut x: number; if { x = 1; true } and false { } print(x);",
     // Whole-value assignment of an array.
     "let a: Array<number, 2>; a = [1, 2]; print(a[0]);",
     "let mut a: Array<number, 2>; a = [1, 2]; a[0] = 3; print(a[0]);",
@@ -35,11 +35,11 @@ const UNASSIGNED: &[(&str, &str)] = &[
         "'x' is used before it is assigned",
     ),
     (
-        "let x: number; if true then { x = 1; } print(x);",
+        "let x: number; if true { x = 1; } print(x);",
         "'x' may be unassigned here",
     ),
     (
-        "let x: number; if true then { x = 1; } else { } print(x);",
+        "let x: number; if true { x = 1; } else { } print(x);",
         "'x' may be unassigned here",
     ),
     (
@@ -51,19 +51,19 @@ const UNASSIGNED: &[(&str, &str)] = &[
         "'x' may be unassigned here",
     ),
     (
-        "let mut x: number; while true do { x = 1; } print(x);",
+        "let mut x: number; while true { x = 1; } print(x);",
         "'x' may be unassigned here",
     ),
     (
-        "let mut x: number; for i in 0..3 do { x = i; } print(x);",
+        "let mut x: number; for i in 0..3 { x = i; } print(x);",
         "'x' may be unassigned here",
     ),
     (
-        "let mut x: number; repeat { if true then { break; } x = 1; } until true; print(x);",
+        "let mut x: number; repeat { if true { break; } x = 1; } until true; print(x);",
         "'x' may be unassigned here",
     ),
     (
-        "let mut x: number; if false and { x = 1; true } then { } print(x);",
+        "let mut x: number; if false and { x = 1; true } { } print(x);",
         "'x' may be unassigned here",
     ),
     // Reads in all their forms.
@@ -90,11 +90,11 @@ const UNASSIGNED: &[(&str, &str)] = &[
     // Immutable: assigned once on each path.
     ("let x: number; x = 1; x = 2;", "'x' is already assigned"),
     (
-        "let x: number; if true then { x = 1; } x = 2;",
+        "let x: number; if true { x = 1; } x = 2;",
         "'x' may already be assigned",
     ),
     (
-        "let x: number; while false do { x = 1; }",
+        "let x: number; while false { x = 1; }",
         "'x' is assigned in a loop",
     ),
     (
@@ -102,11 +102,11 @@ const UNASSIGNED: &[(&str, &str)] = &[
         "'x' is assigned in a loop",
     ),
     (
-        "let x: number; for i in 0..1 do { x = i; }",
+        "let x: number; for i in 0..1 { x = i; }",
         "'x' is assigned in a loop",
     ),
     (
-        "let x: number; while true do { while true do { x = 1; } }",
+        "let x: number; while true { while true { x = 1; } }",
         "'x' is assigned in a loop",
     ),
 ];
@@ -146,13 +146,13 @@ pub const MOVED: &[&str] = &[
     "struct P { a: number } func twice(r: &P) -> P { P { a: r.a * 2 } } let p = P { a: 1 }; print(twice(&twice(&p)).a + p.a);",
     // Reassigning after a move.
     "struct P { a: number } struct Q { p: P } func take(p: P) { } let mut p = P { a: 1 }; take(p); p = P { a: 2 }; print(p.a);",
-    "struct P { a: number } struct Q { p: P } func take(p: P) { } let mut p = P { a: 1 }; while true do { take(p); p = P { a: 1 }; }",
+    "struct P { a: number } struct Q { p: P } func take(p: P) { } let mut p = P { a: 1 }; while true { take(p); p = P { a: 1 }; }",
     // Moved on one branch, the other returns.
-    "struct R { a: number } func g(c: bool, r: R) -> number { if c then { let s = r; return s.a; } r.a }",
+    "struct R { a: number } func g(c: bool, r: R) -> number { if c { let s = r; return s.a; } r.a }",
     // Moved once, then the loop ends.
-    "struct P { a: number } struct Q { p: P } func take(p: P) { } let p = P { a: 1 }; while true do { take(p); break; }",
+    "struct P { a: number } struct Q { p: P } func take(p: P) { } let p = P { a: 1 }; while true { take(p); break; }",
     // Declared inside the loop.
-    "struct P { a: number } struct Q { p: P } func take(p: P) { } while true do { let p = P { a: 1 }; take(p); }",
+    "struct P { a: number } struct Q { p: P } func take(p: P) { } while true { let p = P { a: 1 }; take(p); }",
     // The tail of a block moves only if the block's value is used.
     "struct P { a: number } struct Q { p: P } func take(p: P) { } let p = P { a: 1 }; let q = { p }; print(q.a);",
     // Struct and array literals.
@@ -189,7 +189,7 @@ const MOVED_WRONGLY: &[(&str, &str)] = &[
         "'p' is used after it was moved",
     ),
     (
-        "struct P { a: number } struct Q { p: P } func take(p: P) { } let p = P { a: 1 }; if true then { take(p); } print(p.a);",
+        "struct P { a: number } struct Q { p: P } func take(p: P) { } let p = P { a: 1 }; if true { take(p); } print(p.a);",
         "'p' is used after it was moved",
     ),
     (
@@ -215,11 +215,11 @@ const MOVED_WRONGLY: &[(&str, &str)] = &[
     ),
     // Moves in loops.
     (
-        "struct P { a: number } struct Q { p: P } func take(p: P) { } let p = P { a: 1 }; while true do { take(p); }",
+        "struct P { a: number } struct Q { p: P } func take(p: P) { } let p = P { a: 1 }; while true { take(p); }",
         "'p' is moved in a loop",
     ),
     (
-        "struct P { a: number } struct Q { p: P } func take(p: P) { } let p = P { a: 1 }; for i in 0..3 do { take(p); }",
+        "struct P { a: number } struct Q { p: P } func take(p: P) { } let p = P { a: 1 }; for i in 0..3 { take(p); }",
         "'p' is moved in a loop",
     ),
     (
@@ -227,7 +227,7 @@ const MOVED_WRONGLY: &[(&str, &str)] = &[
         "'p' is moved in a loop",
     ),
     (
-        "struct P { a: number } struct Q { p: P } func take(p: P) { } let mut p = P { a: 1 }; while true do { take(p); if true then { continue; } p = P { a: 1 }; }",
+        "struct P { a: number } struct Q { p: P } func take(p: P) { } let mut p = P { a: 1 }; while true { take(p); if true { continue; } p = P { a: 1 }; }",
         "'p' is moved in a loop",
     ),
     // No partial moves.
@@ -260,9 +260,9 @@ fn moves() {
 fn a_move_in_a_loop_is_reported_once() {
     assert_eq!(
         located_errors(
-            "struct P { a: number } func take(p: P) { }\nlet p = P { a: 1 }; while true do { \
+            "struct P { a: number } func take(p: P) { }\nlet p = P { a: 1 }; while true { \
              take(p); }"
         ),
-        ["2:42: 'p' is moved in a loop; assign it a new value before the next iteration"]
+        ["2:39: 'p' is moved in a loop; assign it a new value before the next iteration"]
     );
 }

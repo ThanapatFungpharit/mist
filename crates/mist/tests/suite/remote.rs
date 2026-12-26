@@ -1,6 +1,6 @@
 //! Processor communication: exposed variables, remote processors (MINDUSTRY.md
 //! W6, W7), functions run on helper processors (CALLS.md C7) and their placement
-//! under `#[parallel(…)]` (C8, GRAMMAR.md D17).
+//! by a `processors` declaration (C8, GRAMMAR.md D30).
 
 use mist::calls::remote::{Remote, call_remotely, helper, offloadable};
 use mist::calls::{plan_calls, prepare_calls};
@@ -17,8 +17,8 @@ use crate::codegen::{DEFAULT, expected, generate};
 use crate::examples::{linked, with_helpers};
 use crate::{assert_each, assert_has, assert_rejected, errors, optimized};
 
-const LOGIC2: &str = "#[parallel(logic = 2)]\n";
-pub const LOGIC4: &str = "#[parallel(logic = 4)]\n";
+const LOGIC2: &str = "processors { logic: 2 }\n";
+pub const LOGIC4: &str = "processors { logic: 4 }\n";
 
 #[track_caller]
 fn compiled(source: &str) -> Output {
@@ -51,20 +51,84 @@ fn exposed_and_remotes_parse() {
     let source = "expose job: number; remote w = processor2 { job: number, done: bool, }";
     let printed = "(expose job number)\n(remote w processor2 (job number) (done bool))";
     assert_eq!(printer::program(&parse(source).unwrap()), printed);
-    let source = "#[parallel(micro = 1, hyper = 2)]\nprint(1);";
-    let printed = "(#parallel (micro 1) (hyper 2))\n(expr (call print 1))";
+    let cases = [(
+        "remote w = worker { x: number }",
+        "isn't a linked block name",
+    )];
+    assert_rejected(&cases, parse);
+}
+
+#[test]
+fn a_processors_declaration_parses() {
+    let source = "processors { main: hyper, processor1: logic, } print(1);";
+    let printed = "(processors (main hyper) (processor1 logic))\n(expr (call print 1))";
     assert_eq!(printer::program(&parse(source).unwrap()), printed);
+    let count = parse("print(1); processors { logic: 4 }").unwrap();
+    assert!(printer::program(&count).ends_with("(processors (logic 4))"));
     let cases = [
         (
-            "remote w = worker { x: number }",
-            "isn't a linked block name",
+            "processors { main }",
+            "expected ':' after the processor's name, found '}'",
         ),
         (
-            "print(1);\n#[parallel(logic = 2)]",
-            "must come at the top of the file",
+            "processors { main: \"logic\" }",
+            "expected a kind such as 'logic', or a number of processors, found",
         ),
+        (
+            "export processors { logic: 2 }",
+            "expected 'func', 'struct', 'enum' or 'const' after 'export'",
+        ),
+        ("let processors = 1;", "found 'processors'"),
     ];
     assert_rejected(&cases, parse);
+}
+
+/// `#[…]` is kept for attributes of the declaration after it, of which there are none
+/// yet. The two there were say what to write now.
+#[test]
+fn attributes_give_the_declaration_to_write() {
+    let declared = "processors are a declaration, not an attribute:\n  processors";
+    for (source, message) in [
+        (
+            "#[parallel(logic = 4)] print(1);",
+            format!("{declared} {{ logic: 4 }}"),
+        ),
+        // A kind that had none doesn't make it mixed.
+        (
+            "#[parallel(micro = 0, logic = 2)]",
+            format!("{declared} {{ logic: 2 }}"),
+        ),
+        // Helpers were numbered after the processors that the program links.
+        (
+            "#[parallel(logic = 2, hyper = 1)] link a = processor1;",
+            format!("{declared} {{ main: hyper, processor2: logic, processor3: logic }}"),
+        ),
+        // One that was wrong gets an example.
+        (
+            "#[parallel(fast = 1)]",
+            format!("{declared} {{ logic: 4 }}"),
+        ),
+        (
+            "#[parallel(logic = 4000000000)]",
+            format!("{declared} {{ logic: 4 }}"),
+        ),
+        (
+            "print(1); #[world]",
+            format!("{declared} {{ main: world }}"),
+        ),
+        (
+            "#[inline] func f() { }",
+            "unknown attribute 'inline': Mist has none yet".to_owned(),
+        ),
+        ("#[]", "expected an attribute's name, found ']'".to_owned()),
+        (
+            "#[derive(Copy, Clone)] struct P { x: number }",
+            "unknown attribute 'derive': Mist has none yet".to_owned(),
+        ),
+    ] {
+        let error = parse(source).unwrap_err();
+        assert_eq!((error.message, error.rule), (message, "D17"), "{source}");
+    }
 }
 
 #[test]
@@ -137,33 +201,70 @@ fn shared_variables_cannot_be_borrowed() {
 }
 
 #[test]
-fn the_attribute_is_checked() {
-    let range = "'logic' must be a whole number of processors, at most 32";
-    for (attribute, message) in [
+fn the_processors_are_checked() {
+    let range = "'logic' must be a whole number of processors, from 1 to 32";
+    let mixed = "name each processor when their kinds differ:\n  \
+                 processors { main: hyper, processor1: logic, processor2: logic }";
+    let unnamed = "isn't a processor; name 'main', or a linked block such as 'processor1'";
+    let no_helpers = "a world processor has no helpers";
+    for (entries, message) in [
         (
-            "#[serial(logic = 1)]",
-            "unknown attribute 'serial'; use 'parallel' or 'world'",
+            "",
+            "name the main processor, as in 'processors { main: logic }'",
         ),
         (
-            "#[parallel(logic = 1)] #[parallel(logic = 1)]",
-            "attribute 'parallel' is given twice",
+            "main: hyper, logic: 2",
+            "give the kind of each block, as in 'main: hyper', or one count, as in 'logic: 4', \
+             not both",
         ),
         (
-            "#[parallel(fast = 1)]",
-            "'parallel' takes 'micro', 'logic' and 'hyper', not 'fast'",
+            "fast: 2",
+            "'fast' isn't a kind of processor; use 'micro', 'logic' or 'hyper'",
         ),
         (
-            "#[parallel(logic = 1, logic = 2)]",
-            "'logic' is given twice",
+            "main: fast",
+            "'fast' isn't a kind of processor; use 'micro', 'logic', 'hyper' or 'world'",
         ),
-        ("#[parallel(logic = 1.5)]", range),
-        ("#[parallel(logic = 33)]", range),
+        ("logic: 0", range),
+        ("logic: 1.5", range),
+        ("logic: 33", range),
+        ("logic: 1, logic: 2", "'logic' is given twice"),
+        ("main: logic, main: micro", "'main' is given twice"),
+        ("logic: 2, hyper: 1", mixed),
+        ("main: logic, worker: logic", &format!("'worker' {unnamed}")),
         (
-            "#[parallel(logic = 0)]",
-            "'parallel' needs at least one processor",
+            "main: logic, processor0: logic",
+            &format!("'processor0' {unnamed}"),
+        ),
+        (
+            "processor1: logic",
+            "'main' is missing: give the kind of the processor that runs the program, as in \
+             'main: logic'",
+        ),
+        (
+            "main: logic, processor1: world",
+            "a world processor can't be a helper",
+        ),
+        ("main: world, processor1: logic", no_helpers),
+        (
+            "world: 1",
+            &format!("{no_helpers}: write 'processors {{ main: world }}'"),
         ),
     ] {
-        assert_eq!(errors(&format!("{attribute}\nprint(1);")), [message]);
+        let source = format!("processors {{ {entries} }}\nprint(1);");
+        assert_eq!(errors(&source), [message], "{entries}");
+    }
+    assert_eq!(
+        errors("processors { logic: 2 } processors { logic: 2 }"),
+        ["the processors are already declared"]
+    );
+    for other in ["link other = processor1;", "remote other = processor1 { }"] {
+        assert_eq!(
+            errors(&format!(
+                "processors {{ main: logic, processor1: micro }} {other}"
+            )),
+            ["block 'processor1' is already linked as 'other': a helper is a block of its own"]
+        );
     }
 }
 
@@ -202,7 +303,7 @@ fn exposed_variables_keep_their_values_from_run_to_run() {
 #[test]
 fn a_remote_variable_is_read_and_written_by_name() {
     let source = "remote w = processor2 { input: number, busy: bool, name: str } \
-         w.input = 5; if not w.busy then { w.name = \"hi\"; } print(w.input);";
+         w.input = 5; if not w.busy { w.name = \"hi\"; } print(w.input);";
     let expected = [
         "write 5 processor2 \"input\"",
         "read _v0 processor2 \"busy\"",
@@ -253,13 +354,13 @@ fn every_kind_of_function_runs_on_a_helper() {
         enum Mode { Low, High }
         func mix(x: number, k: number) -> number {
             let mut a = x;
-            for i in 0..6 do { a = (a * 7 + k + i) % 101; }
+            for i in 0..6 { a = (a * 7 + k + i) % 101; }
             a
         }
-        func label(high: bool) -> str { if high then { "high" } else { "low" } }
-        func mode(x: number) -> Mode { if x > 50 then { Mode::High } else { Mode::Low } }
+        func label(high: bool) -> str { if high { "high" } else { "low" } }
+        func mode(x: number) -> Mode { if x > 50 { Mode::High } else { Mode::Low } }
         func bump(v: &mut number, by: number) -> bool { *v = *v + by; *v > 10 }
-        func fact(n: number) -> number { if n <= 1 then { 1 } else { n * fact(n - 1) } }
+        func fact(n: number) -> number { if n <= 1 { 1 } else { n * fact(n - 1) } }
         let s = seed;
         let a = mix(s, 3);
         print(a);
@@ -380,21 +481,22 @@ fn a_short_function_stays_where_calling_it_costs_more() {
 }
 
 #[test]
-fn one_processor_compiles_as_without_the_attribute() {
+fn one_processor_compiles_as_without_the_declaration() {
     let source = chain(2, 30);
     for kind in ["micro", "logic", "hyper"] {
-        let output = compiled(&format!("#[parallel({kind} = 1)]\n{source}"));
-        assert_eq!(output.text, compiled(&source).text);
-        assert!(output.helpers.is_empty());
+        for entry in [format!("{kind}: 1"), format!("main: {kind}")] {
+            let output = compiled(&format!("processors {{ {entry} }}\n{source}"));
+            assert_eq!(output.text, compiled(&source).text);
+            assert!(output.helpers.is_empty());
+        }
     }
 }
 
-/// The program runs on the fastest kind given; micro helpers at 2 instructions a
-/// tick only slow a hyper processor at 25 down.
+/// Micro helpers at 2 instructions a tick only slow a hyper processor at 25 down.
 #[test]
 fn a_faster_main_processor_keeps_the_work() {
     let output = compiled(&format!(
-        "#[parallel(hyper = 1, micro = 2)]\n{}",
+        "processors {{ main: hyper, processor1: micro, processor2: micro }}\n{}",
         chain(3, 30)
     ));
     assert_eq!(output.processor, Some(Kind::Hyper));
@@ -406,7 +508,10 @@ fn a_faster_main_processor_keeps_the_work() {
 #[test]
 fn helpers_of_each_kind_are_timed_at_their_speed() {
     let source = chain(6, 45);
-    let output = compiled(&format!("#[parallel(hyper = 1, logic = 3)]\n{source}"));
+    let output = compiled(&format!(
+        "processors {{ main: hyper, processor1: logic, processor2: logic, processor3: logic }}\n\
+         {source}"
+    ));
     assert_eq!(output.processor, Some(Kind::Hyper));
     let kinds: Vec<Kind> = output.helpers.iter().map(|(h, _)| h.kind).collect();
     assert_eq!(kinds, [Kind::Logic; 3]);
@@ -427,6 +532,36 @@ fn helpers_are_named_after_the_programs_own_links() {
     assert_eq!(names, ["processor2", "processor3"]);
 }
 
+/// The main processor may be the slowest: the work then goes to the faster ones. The
+/// order of the declaration, and where it stands, change nothing.
+#[test]
+fn a_program_runs_on_the_main_processor_that_it_names() {
+    let source = chain(3, 30);
+    let first = compiled(&format!(
+        "processors {{ main: micro, processor1: hyper, processor3: logic }}\n{source}"
+    ));
+    assert_eq!(first.processor, Some(Kind::Micro));
+    let helpers = first.helpers.iter();
+    let helpers: Vec<_> = helpers.map(|(h, _)| (h.name.as_str(), h.kind)).collect();
+    assert!(
+        helpers.contains(&("processor1", Kind::Hyper)),
+        "{helpers:?}"
+    );
+    let (together, _) = right(&source, &first);
+    assert!(together < ticks(&source, Kind::Micro) / 2);
+    let last = compiled(&format!(
+        "{source}\nprocessors {{ processor3: logic, processor1: hyper, main: micro }}"
+    ));
+    assert_eq!(first.text, last.text);
+    let texts = |output: &Output| -> Vec<(String, String)> {
+        let helpers = output.helpers.iter();
+        helpers
+            .map(|(h, own)| (h.name.clone(), own.text.clone()))
+            .collect()
+    };
+    assert_eq!(texts(&first), texts(&last));
+}
+
 /// A function that may stop (an index it can't prove, DOCS §6.3) stops its helper,
 /// which says so in its call variable; the program, waiting, stops too instead of
 /// waiting forever. What `work`, which can't stop, prints meanwhile is as on one
@@ -436,10 +571,10 @@ fn a_helper_that_stops_stops_the_program() {
     let functions = "expose seed: number;
         func pick(i: number) -> number {
             let a = [3, 5, 7, 9]; let mut t = 1;
-            for j in 0..40 do { t = (t * 7 + a[(t + j) % 4]) % 101; } t + a[i]
+            for j in 0..40 { t = (t * 7 + a[(t + j) % 4]) % 101; } t + a[i]
         }
         func work(x: number) -> number {
-            let mut t = x; for j in 0..40 do { t = (t * 13 + j) % 1009; } t
+            let mut t = x; for j in 0..40 { t = (t * 13 + j) % 1009; } t
         }\n";
     for (calls, ending) in [
         ("print(pick(s + 9)); print(work(s));", Ending::Stop),
@@ -477,7 +612,7 @@ fn closures_run_on_helpers() {
     let source = "expose seed: number;
         func work(n: number, f: func(number) -> number) -> number {
             let mut t = 0;
-            for i in 0..n do { t += f(i) * sqrt(i + 1) + sin(i) * cos(i); }
+            for i in 0..n { t += f(i) * sqrt(i + 1) + sin(i) * cos(i); }
             t
         }
         let k = seed; let mut calls = 0;

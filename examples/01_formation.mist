@@ -12,12 +12,12 @@ let most = 16;         // never take more than this many units
 let mut count = 0;
 let mut first = @unit;
 let mut counting = true;
-while counting and count < most do {
+while counting and count < most {
     ubind @poly as u {
-        if count > 0 and u == first then {
+        if count > 0 and u == first {
             counting = false;
         } else {
-            if count == 0 then { first = u; }
+            if count == 0 { first = u; }
             count += 1;
         }
     } else {
@@ -28,7 +28,7 @@ while counting and count < most do {
 // The first poly is bound again now, so the next bind gives the second:
 // it takes slot 1, and the first poly takes slot 0 last.
 let turn = @time / 1000 * speed;
-for i in 1..count + 1 do {
+for i in 1..count + 1 {
     ubind @poly as u {
         let slot = i % count;
         let a = slot * 360 / count + turn;
