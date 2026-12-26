@@ -257,7 +257,7 @@ fn a_module_does_not_see_the_program() {
         "leaky.mist:5:22: unknown type 'P'",
         "leaky.mist:6:35: unknown function 'same'",
         "leaky.mist:7:41: unknown name 'helper'",
-        "leaky.mist:8:22: 'Pair' does not take type arguments",
+        "leaky.mist:8:22: unknown type 'Pair'",
         "leaky.mist:9:6: unknown type 'P'",
         "leaky.mist:10:50: 'LIMIT' is not a pattern: use a literal, a constant, an enum variant such as 'LIMIT::Variant', or '_'",
     ];

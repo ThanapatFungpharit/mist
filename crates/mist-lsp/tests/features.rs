@@ -442,6 +442,28 @@ fn the_library_is_described() {
     assert!(signature.contains(&"x".to_owned()), "{signature:?}");
 }
 
+/// `Map` (SEMANTICS.md S50), but not one of the program's own.
+#[test]
+fn a_map_is_described() {
+    let source = "let mut m: Map<number, number, 4> = Map::new();\nm.set(1, 2);\n";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    let hover = document.hover(at(source, "Map<")).unwrap();
+    assert!(
+        hover.code.starts_with("struct Map<K, V, const CAP>"),
+        "{hover:?}"
+    );
+    let hover = document.hover(at(source, "set")).unwrap();
+    assert!(hover.doc.starts_with("Gives `key` a value"), "{hover:?}");
+    assert!(document.rename(at(source, "set"), "other").is_err());
+    assert!(labels("|").contains(&"Map".to_owned()));
+    let members = labels(&format!("{source}m.|"));
+    assert_eq!(members[..2], ["len", "index_of"]);
+    assert!(!members.contains(&"keys".to_owned()));
+    let own = "struct Map { keys: number }\nlet m = Map { keys: 1 };\n";
+    assert_eq!(labels(&format!("{own}m.|")), ["keys"]);
+}
+
 // Modules (GRAMMAR.md D28).
 
 const AREAS: &str = "\
@@ -1021,7 +1043,7 @@ fn every_built_in_has_a_description() {
     let variables = CONSTANTS.iter().filter(|(_, t)| !t.is_named());
     check(VARIABLES, variables.map(|(n, _)| owned(n)).collect());
     let mut types: Vec<String> = BUILTIN_TYPES.iter().map(ToString::to_string).collect();
-    types.extend(["Array", "Vec", "Option", "Result", "Range"].map(str::to_owned));
+    types.extend(["Array", "Vec", "Map", "Option", "Result", "Range"].map(str::to_owned));
     types.extend(BUILTIN_ENUMS.iter().map(|(n, _)| owned(n)));
     types.extend(BUILTIN_STRUCTS.iter().map(|(n, _)| owned(n)));
     check(TYPES, types);

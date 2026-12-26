@@ -1,4 +1,4 @@
-//! Content and enums as indices (SEMANTICS.md S49).
+//! Content and enums as indices (SEMANTICS.md S49), and the library's `Map` (S50).
 
 use mist::{Options, compile};
 
@@ -27,6 +27,47 @@ pub const PRINTED: &[(&str, &str)] = &[
     (
         "let a = [0; Item]; print(a[@lead]); let item = lookup_item(floor(rand(0)) + 90); print(a[item]); print(\"!\");",
         "0",
+    ),
+    (
+        "let mut m: Map<Item, number, 4> = Map::new(); print(m.is_empty(), m.len); m.set(@copper, 5); m.set(@lead, 7); m.set(@copper, 6); m.set(@sand, 1); \
+         print(\" \", m.len, m.get_or(@copper, 0), m.get_or(@lead, 0), m.get_or(@coal, -1), m.has(@sand), m.has(@coal)); \
+         if let Option::Some(n) = m.remove(@copper) { print(\" \", n); } print(m.remove(@copper) == Option::None, m.len, m.key_at(0) == @sand, m.value_at(0), m.get_or(@lead, 0)); \
+         m.set(@coal, 2); m.set(@scrap, 3); print(\" \", m.is_full(), m.capacity()); for i in 0..m.len { print(m.value_at(i)); } m.clear(); print(m.len, m.has(@lead)); m.set(@lead, 9); print(m.value_at(0));",
+        "true0 367-1truefalse 6true2true17 true417230false9",
+    ),
+    // Keys and values of several parts, compared part by part, and a map in a struct,
+    // through a reference, and in a function.
+    (
+        "struct P { x: number, y: number } enum K { At(number), No } \
+         let mut seen: Map<P, Array<number, 2>, 3> = Map::new(); seen.set(P { x: 1, y: 2 }, [3, 4]); seen.set(P { x: 1, y: 3 }, [5, 6]); \
+         match seen.get(P { x: 1, y: 3 }) { Option::Some(a) => print(a[0], a[1]), Option::None => print(\"none\") } print(seen.has(P { x: 2, y: 2 })); \
+         let mut k: Map<K, str, 3> = Map::new(); k.set(K::No, \"n\"); k.set(K::At(4), \"f\"); print(\" \", k.get_or(K::At(4), \"?\"), k.get_or(K::At(5), \"?\"), k.get_or(K::No, \"?\")); \
+         struct S { by: Map<number, number, 5> } func count(s: &mut S, of: number) { s.by.set(of, s.by.get_or(of, 0) + 1); } \
+         let mut s = S { by: Map::new() }; for i in 0..12 { count(&mut s, i * i % 5); } print(\" \", s.by.len); for i in 0..s.by.len { print(s.by.key_at(i), s.by.value_at(i)); } \
+         func most<K, V, const N>(m: &Map<K, V, N>) -> number { N - m.len } print(\" \", most(&s.by));",
+        "56false f?n 3031544 2",
+    ),
+    // A full one stops at a new key, not at one that it has.
+    (
+        "let mut m: Map<number, number, 2> = Map::new(); m.set(1, 1); m.set(2, 2); m.set(1, 3); print(m.get_or(1, 0)); m.set(3, 3); print(\"!\");",
+        "3",
+    ),
+    (
+        "let m: Map<number, number, 2> = Map::new(); print(1); print(m.value_at(0));",
+        "1",
+    ),
+    // Programs that have such types of their own.
+    (
+        "struct Map { len: number } let mut m = Map { len: 2 }; m.len = 3; print(m.len); enum Option { Map, List } print(Option::Map == Option::List);",
+        "3false",
+    ),
+    (
+        "struct Map<K, V> { keys: K, values: V } impl Map<K, V> { func new(k: K, v: V) -> Map<K, V> { Map { keys: k, values: v } } } let m = Map::new(1, true); print(m.keys, m.values);",
+        "1true",
+    ),
+    (
+        "enum Option { Map, List } print(Option::Map == Option::Map);",
+        "true",
     ),
 ];
 
@@ -96,4 +137,76 @@ fn an_item_names_its_element() {
         .map(|l| l.split(' ').next().unwrap())
         .collect();
     assert_eq!(access, ["jump", "sensor", "read", "op"], "{mlog}");
+}
+
+#[test]
+fn wrong_maps_are_one_error() {
+    const M: &str = "let mut m: Map<number, number, 2> = Map::new(); ";
+    let errors_of: &[(&str, &str)] = &[
+        ("m.keys[0] = 1;", "the entries of a Map are reached with"),
+        (
+            "print(m.values[0]);",
+            "the entries of a Map are reached with",
+        ),
+        (
+            "m.len = 1;",
+            "the length of a Map changes with 'set', 'remove'",
+        ),
+        (
+            "let n: Map<number, number, 2> = Map { keys: [1, 2], values: [1, 2], len: 2 };",
+            "a Map is made with 'Map::new()'",
+        ),
+        (
+            "let Map { len, .. } = m; print(len);",
+            "the entries of a Map are reached with",
+        ),
+        ("print(m[0]);", "cannot index a Map<number, number, 2>"),
+        ("print(m.size);", "has no field 'size'"),
+        (
+            "print(m == m);",
+            "values of type Map<number, number, 2> cannot be compared",
+        ),
+        ("for x in m { print(x); }", "'for' iterates over"),
+        ("m.set(true, 1);", "expected a number, found a bool"),
+        (
+            "let x = Map::new();",
+            "nothing here says what 'K', 'V', 'CAP'",
+        ),
+        (
+            "let n: Map<number, number, 0> = Map::new();",
+            "an array length must be a whole number of at least 1",
+        ),
+        (
+            "struct F { f: () } let mut n: Map<F, number, 2> = Map::new(); n.set(F { f: () }, 1);",
+            "cannot be compared with '=='",
+        ),
+    ];
+    let own = (
+        "enum Option { A } let m: Map<number, number, 2> = 1;",
+        "this program has an 'Option' of its own",
+    );
+    let cases = errors_of
+        .iter()
+        .map(|(rest, message)| (format!("{M}{rest}"), *message));
+    for (source, message) in cases.chain([(own.0.to_owned(), own.1)]) {
+        let found = errors(&source);
+        assert_eq!(found.len(), 1, "{source}\n{found:#?}");
+        assert!(found[0].contains(message), "{source}\n{found:#?}");
+    }
+}
+
+/// The error names what the function uses, not a place in the library.
+#[test]
+fn collections_are_not_for_constants() {
+    for made in [
+        "Vec<number, 3> = Vec::new(); v.push(4); v[0]",
+        "Map<number, number, 3> = Map::new(); v.set(1, 4); v.get_or(1, 0)",
+    ] {
+        let source = format!("func f() -> number {{ let mut v: {made} }} const A = f(); print(A);");
+        let found = errors(&source);
+        assert_eq!(found.len(), 1, "{source}\n{found:#?}");
+        let name = &made[..3];
+        let message = format!("uses the library's '{name}' needs the program to run");
+        assert!(found[0].contains(&message), "{found:#?}");
+    }
 }

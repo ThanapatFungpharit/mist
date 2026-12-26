@@ -92,8 +92,8 @@ pub enum Unknown {
 /// Why a function gives no value while compiling.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {
-    /// What is at this line and column needs the program to run.
-    Varies(usize, usize),
+    /// What is here needs the program to run.
+    Varies(Span),
     Endless,
     /// It stops the program, or reaches past the end of an array.
     Stops,

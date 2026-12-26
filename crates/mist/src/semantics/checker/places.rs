@@ -2,7 +2,7 @@
 
 use super::{Checker, a};
 use crate::semantics::analysis::{BindingId, BindingKind};
-use crate::semantics::constants::Constant;
+use crate::semantics::constants::index_of;
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
@@ -133,11 +133,10 @@ impl<'a> Checker<'a> {
                     fixed = None;
                 } else if type_of(target).is_some_and(|t| t.referent().array_len().is_some()) {
                     fixed = Some("an array's length can't change".to_owned());
-                } else if type_of(target).is_some_and(|t| self.is_opaque(t.referent())) {
-                    fixed = Some(
-                        "the length of a Vec changes with 'push', 'pop' and its other functions"
-                            .to_owned(),
-                    );
+                } else if let Some(collection) =
+                    type_of(target).and_then(|t| self.is_opaque(t.referent()))
+                {
+                    fixed = Some(collection.resized().to_owned());
                 }
             }
         }
@@ -289,8 +288,11 @@ impl<'a> Checker<'a> {
                 }
                 ExprKind::Index { target, index } => {
                     path.push(match self.known(index) {
-                        Ok(Constant::Number(n)) if n.is_integer() => Step::Index(n.trunc()),
-                        _ => Step::Any,
+                        Ok(index) => match index_of(&index, |e, v| self.number_of(e, v)) {
+                            Some(n) if n.is_integer() => Step::Index(n.trunc()),
+                            _ => Step::Any,
+                        },
+                        Err(_) => Step::Any,
                     });
                     let t = self.result.types.get(&target.id).map(Type::referent);
                     if t.is_some_and(|t| self.result.vec_parts(t).is_some()) {

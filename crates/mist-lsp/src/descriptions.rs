@@ -61,6 +61,11 @@ pub const TYPES: Table = &[
          makes an empty one, `push` and `pop` add and take the last.",
     ),
     (
+        "Map",
+        "Up to `CAP` values of type `V`, each by a key of type `K`, with their number in `len`: \
+         `Map::new()` makes an empty one, `set` and `get` write and read a value.",
+    ),
+    (
         "Option",
         "A value of type `T`, or none: `Option::Some(x)` or `Option::None`.",
     ),

@@ -26,6 +26,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - `let double = |x: number| x * 2;` keeps a closure, or a function by its name, in a variable (SEMANTICS.md S47).
 - Functions can give functions: `func adder(n: number) -> func(number) -> number { |x| x + n }` (SEMANTICS.md S48).
 - Arrays take content and enums as indices, `stock[@copper]`, `names[Mode::Idle]`, and a type as their length: `Array<number, Item>` has an element for each item (SEMANTICS.md S49).
+- `Map<K, V, CAP>` keeps values by keys of any type that `==` compares: `seen.set(unit, 3)`, `seen.get_or(unit, 0)` (SEMANTICS.md S50).
 - `type Route = Array<Point, 3>;` gives a type another name, which may be generic and exported (GRAMMAR.md D42).
 - A function can be declared in another, for that one's use only (GRAMMAR.md D41).
 - `[e; N]` repeats arrays and structs too: `[[0; 3]; 3]` (SEMANTICS.md S8).

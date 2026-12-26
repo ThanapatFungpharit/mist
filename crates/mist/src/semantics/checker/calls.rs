@@ -441,7 +441,8 @@ impl<'a> Checker<'a> {
             if is_type {
                 format!("'{owner}' has no function '{name}'")
             } else {
-                format!("unknown type '{owner}'{}", renamed(owner, None))
+                let why = self.why_no_map(owner);
+                format!("unknown type '{owner}'{}{why}", renamed(owner, None))
             }
         };
         self.error_about(owner, "S26", message, callee.span);

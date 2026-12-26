@@ -5,6 +5,7 @@ use std::sync::Arc;
 use indexmap::IndexSet;
 
 use super::calls::Site;
+use super::collections::Collection;
 use super::constants::NO_RESULT;
 use super::{Around, Checker, Gives, a, quote_all, settled_by};
 use crate::numbers::short_text;
@@ -19,7 +20,7 @@ use crate::syntax::ast::{
     BinaryOp, Block, Expr, ExprKind, FieldInit, For, If, Label, NEGATE, NEXT, UnaryOp, member_path,
     operator_function,
 };
-use crate::syntax::parser::{MAX_EXPRESSION_DEPTH, OPTION, RANGE, VEC};
+use crate::syntax::parser::{MAP, MAX_EXPRESSION_DEPTH, OPTION, RANGE, VEC};
 use crate::syntax::tokens::Str;
 use crate::syntax::walk::{Node, walk};
 
@@ -365,9 +366,14 @@ impl<'a> Checker<'a> {
             (self.value(b), b.span)
         });
         let rest = base.as_ref().map(|(t, _)| t).filter(|t| !t.is_lenient());
-        if &**name == VEC && !self.program.is_library(self.file as u32) {
-            let message = "a Vec is made with 'Vec::new()' or 'Vec::from(&items)'";
-            self.error("S31", message, expr.span);
+        let is_library = self.program.is_library(self.file as u32);
+        let made = match &**name {
+            VEC => Some(Collection::Vec),
+            MAP if self.program.is_library_type(MAP) => Some(Collection::Map),
+            _ => None,
+        };
+        if let Some(made) = made.filter(|_| !is_library) {
+            self.error(made.rule(), made.made(), expr.span);
             for f in fields {
                 self.value(&f.value);
             }
@@ -518,9 +524,10 @@ impl<'a> Checker<'a> {
             return Type::Error;
         }
         let message = match base {
-            Type::Struct(_) if &**name == "items" && self.is_opaque(base) => {
-                "the elements of a Vec are reached with 'v[i]', 'for x in v' and its functions"
-                    .to_owned()
+            _ if let Some(collection) = self.is_opaque(base)
+                && collection.hides(name) =>
+            {
+                collection.reached().to_owned()
             }
             Type::Struct(s) if self.result.structs[s].variants.is_some() => {
                 if self.has_function(base, name) {
@@ -598,12 +605,6 @@ impl<'a> Checker<'a> {
             );
         }
         element
-    }
-
-    /// Whether `t` is a `Vec`, and this isn't the library, which keeps its length and
-    /// its elements in step (S31).
-    pub(super) fn is_opaque(&self, t: &Type) -> bool {
-        !self.program.is_library(self.file as u32) && self.result.vec_parts(t).is_some()
     }
 
     fn unary(&mut self, expr: &'a Expr, op: UnaryOp, operand: &'a Expr) -> Type {
@@ -849,8 +850,8 @@ impl<'a> Checker<'a> {
         while let Some(t) = types.pop() {
             match t {
                 Type::Array(element, _) => types.push(element),
-                // What is in a `Vec` past its length is no part of its value.
-                Type::Struct(name) if self.result.vec_parts(t).is_none() => {
+                // What is in a collection past its length is no part of its value.
+                Type::Struct(name) if self.collection(t).is_none() => {
                     types.extend(self.result.structs[name].fields.values().rev());
                 }
                 t if t.is_equatable() || t.is_lenient() => {}
