@@ -201,7 +201,6 @@ impl<'a> Builder<'a> {
                     }
                 }
             }
-            Node::Part(p) => self.local(p.id, p.span, false),
             Node::Generic(g) => {
                 let value = Value {
                     parameter: true,
@@ -219,12 +218,26 @@ impl<'a> Builder<'a> {
             Node::Item(item) => self.item(item),
             Node::Expr(expr) => self.expr(expr),
             Node::Pattern(p) => {
-                if let PatternKind::Variant {
-                    enumeration,
-                    variant,
-                } = &p.kind
-                {
-                    self.variant(p.span, enumeration, variant);
+                self.local(p.id, p.span, false);
+                match &p.kind {
+                    PatternKind::Variant {
+                        enumeration,
+                        variant,
+                        values,
+                    } => {
+                        // Its values may have variants of the same name.
+                        let first = values.iter().flatten().next();
+                        let end = first.map_or(p.span.end, |v| v.span.start);
+                        self.variant(Span { end, ..p.span }, enumeration, variant);
+                    }
+                    PatternKind::Struct { name, fields, .. } if !is_builtin_struct(name) => {
+                        self.type_name(p.span, name);
+                        for f in fields {
+                            let span = self.document.name(f.span, &f.name);
+                            self.add(span, Key::Field(name.clone(), f.name.clone()));
+                        }
+                    }
+                    _ => {}
                 }
             }
             Node::Type(t) => {
@@ -295,6 +308,7 @@ impl<'a> Builder<'a> {
         let generics = match &item.kind {
             ItemKind::Function(f) => f.generics.written(),
             ItemKind::Struct(s) => &s.generics,
+            ItemKind::Enum(e) => e.data.as_ref().map_or(&[][..], |d| &d.generics),
             ItemKind::Impl(block) => &block.generics,
             _ => &[],
         };
@@ -394,24 +408,36 @@ impl<'a> Builder<'a> {
                 let Some(info) = analysis.enums.get(&e.name).filter(|i| declares(i.node)) else {
                     return;
                 };
+                let values = |v: &Str| {
+                    let fields = e.data.iter().flat_map(|d| &d.fields);
+                    let own = fields.filter(|f| f.name.starts_with(&format!("{v}.")));
+                    let types: Vec<String> = own.map(|f| printer::type_text(&f.ty)).collect();
+                    if types.is_empty() {
+                        String::new()
+                    } else {
+                        format!("({})", types.join(", "))
+                    }
+                };
+                let list = e.data.as_ref().map(|d| printer::generics(&d.generics));
+                let list = list.unwrap_or_default();
                 let mut next = 0;
                 let variants = info.variants.iter().map(|(name, n)| {
                     let is_next = *n == std::mem::replace(&mut next, n + 1);
                     if is_next {
-                        name.to_string()
+                        format!("{name}{}", values(name))
                     } else {
                         format!("{name} = {n}")
                     }
                 });
                 let variants: Vec<String> = variants.collect();
-                let detail = format!("enum {} {{ {} }}", e.name, variants.join(", "));
+                let detail = format!("enum {}{list} {{ {} }}", e.name, variants.join(", "));
                 self.declare(&e.name, item.span, Key::Enum(e.name.clone()), detail);
-                for token in self.document.variants(item.span) {
+                for token in self.document.variants(e) {
                     self.declare(
                         &token.text,
                         token.span,
                         Key::Variant(e.name.clone(), token.text.clone()),
-                        format!("{}::{}", e.name, token.text),
+                        format!("{}::{}{}", e.name, token.text, values(&token.text)),
                     );
                 }
             }
@@ -476,10 +502,10 @@ impl<'a> Builder<'a> {
         let is_generic = |item: &Item| matches!(&item.kind, ItemKind::Struct(s) if s.name == *name && !s.generics.is_empty());
         let key = if is_builtin_struct(name) || is_builtin_enum(name) {
             return;
-        } else if self.analysis.structs.contains_key(name) || self.program.items().any(is_generic) {
-            Key::Struct(name.clone())
         } else if self.analysis.enums.contains_key(name) {
             Key::Enum(name.clone())
+        } else if self.analysis.structs.contains_key(name) || self.program.items().any(is_generic) {
+            Key::Struct(name.clone())
         } else {
             return;
         };
@@ -567,6 +593,15 @@ impl<'a> Builder<'a> {
             ExprKind::Path(path) => {
                 if let Some((owner, _)) = &path.owner {
                     self.type_name(expr.span, owner);
+                    if self
+                        .analysis
+                        .enums
+                        .get(owner)
+                        .is_some_and(|e| e.variants.contains_key(&path.name))
+                    {
+                        let here = self.document.last_name(expr.span, &path.name);
+                        self.add(here, Key::Variant(owner.clone(), path.name.clone()));
+                    }
                 } else {
                     self.qualifier(expr.span, &path.name);
                 }
@@ -657,11 +692,7 @@ impl Document {
         let document = self.legible();
         let here = document.index.at(offset)?;
         let (file, start, end) = *document.index.foreign.get(&here.key)?;
-        if document
-            .program()?
-            .library
-            .is_some_and(|n| n as usize == file)
-        {
+        if document.program()?.is_library(u32::try_from(file).ok()?) {
             return None; // it is no file of the disk
         }
         Some((document.modules.get(file - 1)?, (start, end)))

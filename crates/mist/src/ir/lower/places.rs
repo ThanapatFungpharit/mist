@@ -342,6 +342,8 @@ impl Lowerer<'_> {
         match (&access.at, item) {
             (AccessTo::Shared(shared), Arg::Scalar(x)) => self.write_shared(*shared, x),
             (AccessTo::Var(var), Arg::Scalar(x)) => self.b.write(*var, x),
+            // Nothing reads the values of another variant (SEMANTICS.md S33).
+            (AccessTo::Elem(_), Arg::Scalar(Operand::Undef(_))) => {}
             (AccessTo::Elem(elem), Arg::Scalar(value)) => {
                 self.b.emit(Instr::Store { elem: *elem, value });
             }

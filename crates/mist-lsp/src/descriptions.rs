@@ -61,6 +61,15 @@ pub const TYPES: Table = &[
          makes an empty one, `push` and `pop` add and take the last.",
     ),
     (
+        "Option",
+        "A value of type `T`, or none: `Option::Some(x)` or `Option::None`.",
+    ),
+    (
+        "Result",
+        "A value of type `T`, or what went wrong, of type `E`: `Result::Ok(x)` or \
+         `Result::Err(e)`.",
+    ),
+    (
         "Spot",
         "A place on the map, in tiles, as `locate_building`, `locate_ore` and \
          `locate_damaged` give it. Test `found` before using it.",

@@ -270,7 +270,7 @@ const ERRORS: &[(&str, &str)] = &[
     ),
     ("let a = [0; true];", "an array length must be a number"),
     ("let a = [0; 0];", "whole number of at least 1"),
-    ("match 1 { a => 1, _ => 2 };", "'a' is not a pattern"),
+    ("match 1 { A => 1, _ => 2 };", "'A' is not a pattern"),
     (
         "const A = 1; match 1 { A => 1, 1 => 2, _ => 3 };",
         "already matched",

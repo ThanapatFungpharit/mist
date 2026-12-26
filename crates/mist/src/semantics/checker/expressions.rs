@@ -5,7 +5,7 @@ use std::sync::Arc;
 use indexmap::IndexSet;
 
 use super::constants::NO_RESULT;
-use super::{Checker, a, quote_all};
+use super::{Checker, a, quote_all, settled_by};
 use crate::numbers::short_text;
 use crate::semantics::analysis::{Binding, BindingId, BindingKind, Resolved, StructInfo};
 use crate::semantics::catalog::{CONSTANTS, is_world_constant, property, renamed};
@@ -105,7 +105,10 @@ impl<'a> Checker<'a> {
                 enumeration,
                 variant,
             } => {
-                if self.variant(enumeration, variant, expr.span) {
+                if let Some(holds) = self.held_by(enumeration, variant) {
+                    let made = (enumeration, None, variant, holds);
+                    self.values(expr, made, None, hint)
+                } else if self.variant(enumeration, variant, expr.span) {
                     Type::Enum(enumeration.clone())
                 } else {
                     Type::Error
@@ -113,6 +116,9 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Struct { name, fields } => self.struct_literal(expr, name, fields, hint),
             ExprKind::Path(path) => {
+                if let Some(t) = self.variant_path(expr, path, None, hint) {
+                    return t;
+                }
                 self.error("S29", only_called(&path.name), expr.span);
                 Type::Error
             }
@@ -121,7 +127,7 @@ impl<'a> Checker<'a> {
                 let expected = element_of(hint);
                 let mut types = Vec::new();
                 for e in elements {
-                    self.hint.clone_from(&expected);
+                    self.hint = expected.clone().or_else(|| settled_by(&types));
                     types.push((self.value(e), e.span));
                 }
                 let element = self.join(&types, "array elements");
@@ -185,7 +191,11 @@ impl<'a> Checker<'a> {
                 Type::Unit
             }
             ExprKind::For(node) => self.for_(expr, node),
-            ExprKind::Match { scrutinee, arms } => self.match_(expr, scrutinee, arms, hint),
+            ExprKind::Match {
+                scrutinee,
+                arms,
+                form,
+            } => self.match_(expr, scrutinee, arms, *form, hint),
         }
     }
 
@@ -275,7 +285,7 @@ impl<'a> Checker<'a> {
         fields: &'a [FieldInit],
         hint: Option<Type>,
     ) -> Type {
-        if &**name == VEC && self.program.library != Some(self.file as u32) {
+        if &**name == VEC && !self.program.is_library(self.file as u32) {
             let message = "a Vec is made with 'Vec::new()' or 'Vec::from(&items)'";
             self.error("S31", message, expr.span);
             for f in fields {
@@ -284,7 +294,7 @@ impl<'a> Checker<'a> {
             return Type::Error;
         }
         let is_hidden = self.is_hidden_type(name);
-        if self.generic.structs.contains_key(name) && !is_hidden {
+        if self.generic.structs.contains_key(name) && !is_hidden && !self.is_values_enum(name) {
             return match self.literal_instance(expr, name, fields, hint.as_ref()) {
                 Ok(own) => {
                     self.check_fields(expr, &own, fields, None);
@@ -293,7 +303,7 @@ impl<'a> Checker<'a> {
                 Err(t) => t,
             };
         }
-        if !self.result.structs.contains_key(name) || is_hidden {
+        if !self.result.structs.contains_key(name) || is_hidden || self.is_values_enum(name) {
             let message = if self.result.enums.contains_key(name) && !is_hidden {
                 format!("'{name}' is an enum, not a struct")
             } else {
@@ -396,6 +406,7 @@ impl<'a> Checker<'a> {
                 fields: fields.collect(),
                 node: None,
                 origin: None,
+                variants: None,
             });
         Type::Struct(name)
     }
@@ -417,6 +428,16 @@ impl<'a> Checker<'a> {
             Type::Struct(_) if &**name == "items" && self.is_opaque(base) => {
                 "the elements of a Vec are reached with 'v[i]', 'for x in v' and its functions"
                     .to_owned()
+            }
+            Type::Struct(s) if self.result.structs[s].variants.is_some() => {
+                if self.has_function(s, name) {
+                    only_called(&member_path(s, name))
+                } else {
+                    format!(
+                        "{} has no fields: 'match' gives the values it holds",
+                        a(base)
+                    )
+                }
             }
             Type::Struct(s) => match self.result.structs[s].fields.get(name) {
                 Some(t) => return t.clone(),
@@ -472,7 +493,7 @@ impl<'a> Checker<'a> {
     /// Whether `t` is a `Vec`, and this isn't the library, which keeps its length and
     /// its elements in step (S31).
     pub(super) fn is_opaque(&self, t: &Type) -> bool {
-        self.program.library != Some(self.file as u32) && self.result.vec_parts(t).is_some()
+        !self.program.is_library(self.file as u32) && self.result.vec_parts(t).is_some()
     }
 
     fn unary(&mut self, expr: &Expr, op: UnaryOp, operand: &'a Expr) -> Type {
@@ -615,7 +636,8 @@ impl<'a> Checker<'a> {
             );
             return Type::Unit;
         };
-        self.hint = hint;
+        let first = [(then.clone(), result_span(&i.then))];
+        self.hint = hint.or_else(|| settled_by(&first));
         self.ctx.is_unused |= chosen == Some(true);
         let other = self.expr(otherwise);
         self.ctx.is_unused = is_unused;

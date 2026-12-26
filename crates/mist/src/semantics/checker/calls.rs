@@ -225,6 +225,10 @@ impl<'a> Checker<'a> {
             }
             _ => owner,
         };
+        if let Some(holds) = self.held_by(owner, name) {
+            let hint = self.hint.take();
+            return self.values(expr, (owner, None, name, holds), Some(args), hint);
+        }
         let path = member_path(owner, name);
         if let Some(sig) = self.result.functions.get(&path).cloned() {
             self.hint = None;

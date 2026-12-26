@@ -358,9 +358,8 @@ each(|x, y: number| x | y, || { }, |x| -> number { x });
     (block))
   (let_statement
     (tuple_pattern
-      (tuple_binding
-        (identifier))
-      (tuple_binding
+      (identifier)
+      (mutable_pattern
         (identifier))
       (wildcard))
     (tuple_type
@@ -523,3 +522,109 @@ if (P { x }) { }
           (field_initializer
             (field_identifier))))
       (block))))
+
+================
+Variants with values and patterns
+================
+
+enum Shape<T> { Circle(T), Rect(number, number), Empty }
+let Shape::Circle(r) = s else { return; };
+let Point { x, y: 0, .. } = p;
+if let (Shape::Rect(mut w, _), 1..3) = t { f(w); } else if a { }
+while let Option::Some(n) = next() { }
+match s { Shape::Empty | Shape::Circle(0) => 1, n if n > 1 => 2 }
+
+---
+
+(source_file
+  (enum_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (identifier)))
+    (variant_list
+      (variant
+        (identifier)
+        (variant_values
+          (type_identifier)))
+      (variant
+        (identifier)
+        (variant_values
+          (type_identifier)
+          (type_identifier)))
+      (variant
+        (identifier))))
+  (let_statement
+    (variant_pattern
+      (scoped_identifier
+        (identifier)
+        (identifier))
+      (identifier))
+    (identifier)
+    (block
+      (return_statement)))
+  (let_statement
+    (struct_pattern
+      (identifier)
+      (field_pattern
+        (identifier))
+      (field_pattern
+        (identifier)
+        (number)))
+    (identifier))
+  (expression_statement
+    (if_expression
+      (let_condition
+        (tuple_pattern
+          (variant_pattern
+            (scoped_identifier
+              (identifier)
+              (identifier))
+            (mutable_pattern
+              (identifier))
+            (wildcard))
+          (range_pattern
+            (number)
+            (number)))
+        (identifier))
+      (block
+        (expression_statement
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier)))))
+      (if_expression
+        (identifier)
+        (block))))
+  (expression_statement
+    (while_expression
+      (let_condition
+        (variant_pattern
+          (scoped_identifier
+            (identifier)
+            (identifier))
+          (identifier))
+        (call_expression
+          (identifier)
+          (arguments)))
+      (block)))
+  (expression_statement
+    (match_expression
+      (identifier)
+      (match_block
+        (match_arm
+          (scoped_identifier
+            (identifier)
+            (identifier))
+          (variant_pattern
+            (scoped_identifier
+              (identifier)
+              (identifier))
+            (number))
+          (number))
+        (match_arm
+          (identifier)
+          (binary_expression
+            (identifier)
+            (number))
+          (number))))))

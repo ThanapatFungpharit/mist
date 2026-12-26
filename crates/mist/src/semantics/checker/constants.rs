@@ -138,13 +138,24 @@ impl<'a> Checker<'a> {
             return self.number_of(args, &|e| self.global_constant(e));
         }
         let ExprKind::Name(name) = &expr.kind else {
-            return Err(Unknown::Varies(expr.span));
+            return Err(self.unnamed(expr));
         };
         match self.outer_constant(name) {
             Some(value) => value,
             None if self.globals().contains_key(name) => Err(Unknown::Varies(expr.span)),
             // A function's name, or none at all.
             None => Err(Unknown::Wrong),
+        }
+    }
+
+    /// Why an expression that isn't a name has no value of its own: it varies, but for a
+    /// variant without values, whose value is itself.
+    fn unnamed(&self, expr: &Expr) -> Unknown {
+        match &expr.kind {
+            ExprKind::Variant { enumeration, .. } if !self.is_values_enum(enumeration) => {
+                Unknown::Wrong
+            }
+            _ => Unknown::Varies(expr.span),
         }
     }
 
@@ -210,7 +221,7 @@ impl<'a> Checker<'a> {
                 }
             }
             None if matches!(e.kind, ExprKind::Name(_)) => Err(Unknown::Wrong),
-            None => Err(Unknown::Varies(e.span)),
+            None => Err(self.unnamed(e)),
         }
     }
 

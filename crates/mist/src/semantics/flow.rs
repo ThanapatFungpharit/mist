@@ -7,13 +7,13 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::analysis::{Analysis, BindingId, BindingKind, Resolved};
-use super::checker::shortened;
+use super::checker::{names_in, shortened};
 use super::types::Type;
 use crate::bits::BitSet;
 use crate::source::{Diagnostic, Rule, Span};
 use crate::syntax::ast::{
-    AssignOp, BinaryOp, Block, Closure, Expr, ExprKind, Function, NodeId, Program, Stmt, StmtKind,
-    UnaryOp,
+    AssignOp, BinaryOp, Block, Closure, Expr, ExprKind, Function, NodeId, Pattern, Program, Stmt,
+    StmtKind, UnaryOp,
 };
 use crate::syntax::tokens::Str;
 
@@ -30,7 +30,7 @@ pub fn check_flow(program: &Program, analysis: &Analysis) -> Vec<Diagnostic> {
         reported_loop_moves: FxHashSet::default(),
         outside: None,
         instance: None,
-        library: program.library,
+        library: program.library.iter().map(|(file, _)| *file).collect(),
         reported: FxHashSet::default(),
     };
     for (_, f) in program.functions() {
@@ -94,7 +94,7 @@ struct Flow<'a> {
     outside: Option<BitSet>,
     /// The instance of a generic function that is checked (S29).
     instance: Option<Str>,
-    library: Option<u32>,
+    library: Vec<u32>,
     /// What was reported in instances: each finds the same mistake again.
     reported: FxHashSet<(Span, Rule)>,
 }
@@ -167,6 +167,24 @@ impl Flow<'_> {
         }
     }
 
+    /// Declare what a pattern names.
+    fn declare_names(&mut self, pattern: &Pattern) {
+        for p in names_in(pattern) {
+            self.declare(p.id, true);
+        }
+    }
+
+    /// Whether a pattern names a part of a move type.
+    fn takes_parts(&self, pattern: &Pattern) -> bool {
+        names_in(pattern).any(|p| {
+            let bound = self.analysis.declared.get(&p.id);
+            bound.is_some_and(|b| {
+                let t = &self.analysis.binding(*b).ty;
+                !t.is_lenient() && !t.is_copy()
+            })
+        })
+    }
+
     /// A use of a binding's value: it must hold one.
     fn read(&mut self, name: NodeId, span: Span) -> Option<BindingId> {
         let id = self.binding(name)?;
@@ -182,7 +200,7 @@ impl Flow<'_> {
             return Some(id);
         }
         let binding = self.analysis.binding(id);
-        if self.library == Some(binding.span.file) {
+        if self.library.contains(&binding.span.file) {
             return Some(id); // it knows what it does
         }
         let name = &binding.name;
@@ -277,11 +295,14 @@ impl Flow<'_> {
                 let assigned = l.value.is_some() || self.analysis.null_init.contains(&stmt.id);
                 self.declare(stmt.id, assigned);
             }
-            StmtKind::Parts(p) => {
-                self.expr(&p.value, true);
-                for part in &p.parts {
-                    self.declare(part.id, true);
+            StmtKind::Destructure(d) => {
+                self.expr(&d.value, true);
+                if let Some(otherwise) = &d.otherwise {
+                    let matched = self.state.clone();
+                    self.block(otherwise, true);
+                    self.state = matched;
                 }
+                self.declare_names(&d.pattern);
             }
             StmtKind::Assign { target, op, value } => {
                 self.expr(value, true);
@@ -395,8 +416,13 @@ impl Flow<'_> {
                 }
                 self.state = join(after, self.state.take());
             }
-            ExprKind::Match { scrutinee, arms } => {
-                self.expr(scrutinee, false);
+            ExprKind::Match {
+                scrutinee, arms, ..
+            } => {
+                // Naming a part that can't be copied takes all of the value (S34).
+                let mut patterns = arms.iter().flat_map(|arm| &arm.patterns);
+                let takes = patterns.any(|p| self.takes_parts(p));
+                self.expr(scrutinee, takes);
                 if arms.is_empty() {
                     return;
                 }
@@ -404,6 +430,7 @@ impl Flow<'_> {
                 let mut result = None;
                 for arm in arms {
                     self.state = before.clone();
+                    arm.patterns.iter().for_each(|p| self.declare_names(p));
                     if let Some(guard) = &arm.guard {
                         self.expr(guard, false);
                         // The arms after it may come before or after the guard.

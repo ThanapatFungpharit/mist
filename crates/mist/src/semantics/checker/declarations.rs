@@ -5,12 +5,13 @@ use std::sync::Arc;
 use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use super::generics::variants_of;
 use super::{Checker, Scope, a};
 use crate::numbers::{EXACT_INT, Number};
 use crate::processors::{Allocation, Kind, MOST, number};
 use crate::semantics::analysis::{
     BUILTIN_FUNCTIONS, Binding, BindingId, BindingKind, Default, EnumInfo, FunctionSig, StructInfo,
-    TypeArgument,
+    TAG, TypeArgument,
 };
 use crate::semantics::catalog::{
     BUILTIN_ENUMS, BUILTIN_STRUCTS, function, is_builtin_enum, is_builtin_struct,
@@ -217,11 +218,12 @@ impl<'a> Checker<'a> {
     }
 
     // A module doesn't see what the program's own file declares (S30). Only that has a
-    // name without a module's before it, but for the library's `Vec`.
+    // name without a module's before it, but for what the library declares.
 
     /// Whether `name`, as it is written here, is a type that this file doesn't see.
     pub(super) fn is_hidden_type(&self, name: &str) -> bool {
-        let is_foreign = self.file > 0 && !name.contains("::") && name != VEC;
+        let is_foreign =
+            self.file > 0 && !name.contains("::") && !self.program.is_library_type(name);
         is_foreign && (self.generic.structs.contains_key(name) || self.is_declared(name))
     }
 
@@ -311,6 +313,7 @@ impl<'a> Checker<'a> {
                         .collect(),
                     node: None,
                     origin: None,
+                    variants: None,
                 },
             );
         }
@@ -406,7 +409,7 @@ impl<'a> Checker<'a> {
                 _ => continue,
             };
             let own: &str = name.rsplit("::").next().expect("a name");
-            let is_library = self.program.library == Some(item.span.file);
+            let is_library = self.program.is_library(item.span.file);
             let problem = if own == VEC && !is_library {
                 "is a type of the library"
             } else if is_builtin_enum(own) {
@@ -423,26 +426,26 @@ impl<'a> Checker<'a> {
                 );
                 continue;
             } else {
-                match &item.kind {
-                    ItemKind::Struct(s) if !s.generics.is_empty() => {
-                        self.check_generics(&s.generics);
-                        self.generic.structs.insert(name.clone(), (item, s));
-                    }
-                    ItemKind::Struct(s) => {
-                        structs.push((item, s));
-                        self.result.structs.insert(
-                            name.clone(),
-                            StructInfo {
-                                fields: IndexMap::new(),
-                                node: Some(item.id),
-                                origin: None,
-                            },
-                        );
-                    }
+                let s = match &item.kind {
+                    ItemKind::Struct(s) => Some(s),
                     ItemKind::Enum(e) => {
                         self.enumeration(item, name, &e.variants);
+                        e.data.as_ref()
                     }
                     _ => unreachable!("a struct or an enum"),
+                };
+                if let Some(s) = s.filter(|s| !s.generics.is_empty()) {
+                    self.check_generics(&s.generics);
+                    self.generic.structs.insert(name.clone(), (item, s));
+                } else if let Some(s) = s {
+                    structs.push((item, s));
+                    let info = StructInfo {
+                        fields: IndexMap::new(),
+                        node: Some(item.id),
+                        origin: None,
+                        variants: variants_of(s),
+                    };
+                    self.result.structs.insert(name.clone(), info);
                 }
                 continue;
             };
@@ -460,9 +463,15 @@ impl<'a> Checker<'a> {
 
     pub(super) fn declared_fields(&mut self, s: &Struct) -> IndexMap<Str, Type> {
         let mut fields: IndexMap<Str, Type> = IndexMap::new();
+        if !s.variants.is_empty() {
+            fields.insert(TAG.into(), Type::Enum(s.name.clone()));
+        }
         for f in &s.fields {
             let ty = self.resolve_type(&f.ty, false);
-            if fields.contains_key(&f.name) {
+            // A variant declared twice is reported already.
+            if !s.variants.is_empty() {
+                fields.entry(f.name.clone()).or_insert(ty);
+            } else if fields.contains_key(&f.name) {
                 self.error(
                     "S1",
                     format!(
@@ -532,7 +541,7 @@ impl<'a> Checker<'a> {
             let name = &block.name;
             let own: &str = name.rsplit("::").next().expect("a name");
             if own == VEC {
-                if self.program.library != Some(item.span.file) {
+                if !self.program.is_library(item.span.file) {
                     let message = "'Vec' is a type of the library: 'impl' is for the program's own \
                                    types";
                     self.error("S26", message, block.name_span);
@@ -543,9 +552,7 @@ impl<'a> Checker<'a> {
             if is_generic || self.is_declared(name) {
                 self.check_impl_generics(name, &block.generics, block.name_span);
             }
-            let message = if is_generic {
-                continue;
-            } else if self.is_declared(name) {
+            let message = if is_generic || self.is_declared(name) {
                 let Some(info) = self.result.enums.get(name) else {
                     continue;
                 };
@@ -893,7 +900,12 @@ impl<'a> Checker<'a> {
                             found.push((
                                 structs[start].node.expect("a built-in is on no cycle"),
                                 format!(
-                                    "struct '{}' contains itself ({})",
+                                    "{} '{}' contains itself ({})",
+                                    if structs[start].variants.is_some() {
+                                        "enum"
+                                    } else {
+                                        "struct"
+                                    },
                                     name(start),
                                     cycle.join(" -> ")
                                 ),

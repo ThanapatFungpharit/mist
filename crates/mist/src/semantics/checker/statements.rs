@@ -4,7 +4,7 @@ use super::{Checker, a};
 use crate::semantics::analysis::{Binding, BindingKind};
 use crate::semantics::types::Type;
 use crate::source::Span;
-use crate::syntax::ast::{AssignOp, Block, Expr, ExprKind, Label, Let, Parts, Stmt, StmtKind};
+use crate::syntax::ast::{AssignOp, Block, Expr, ExprKind, Label, Let, Stmt, StmtKind};
 use crate::syntax::parser::ends_at_brace;
 use crate::syntax::tokens::{Str, TokenKind};
 
@@ -63,8 +63,8 @@ impl<'a> Checker<'a> {
                 self.let_(stmt, l);
                 false
             }
-            StmtKind::Parts(p) => {
-                self.parts(p);
+            StmtKind::Destructure(d) => {
+                self.destructure(d);
                 false
             }
             StmtKind::Assign { target, op, value } => {
@@ -207,64 +207,6 @@ impl<'a> Checker<'a> {
                 span: stmt.span,
             },
         );
-    }
-
-    /// `let (a, b) = value;` (S28).
-    fn parts(&mut self, p: &'a Parts) {
-        let declared = p.ty.as_ref().map(|t| self.resolve_type(t, false));
-        self.hint.clone_from(&declared);
-        let t = self.value(&p.value);
-        if let Some(declared) = &declared {
-            self.expect("SEMANTICS.md §6", &t, declared, p.value.span);
-        }
-        let t = declared.unwrap_or(t);
-        let mut types = match self.parts_of(&t) {
-            Some(types) if types.len() == p.parts.len() => types,
-            Some(types) => {
-                let message = format!(
-                    "{} has {} parts, but {} are named",
-                    a(&t),
-                    types.len(),
-                    p.parts.len()
-                );
-                self.error("S28", message, p.value.span);
-                Vec::new()
-            }
-            None => {
-                if !t.is_lenient() {
-                    let message = format!(
-                        "expected a tuple of {} parts, found {}",
-                        p.parts.len(),
-                        a(&t)
-                    );
-                    self.error("S28", message, p.value.span);
-                }
-                Vec::new()
-            }
-        };
-        types.resize(p.parts.len(), Type::Error);
-        let mut named: Vec<&Str> = Vec::new();
-        for (part, ty) in p.parts.iter().zip(types) {
-            let Some(name) = &part.name else {
-                continue;
-            };
-            if named.contains(&name) {
-                self.error("S28", format!("'{name}' names two parts"), part.span);
-            }
-            named.push(name);
-            self.declare(
-                part.id,
-                Binding {
-                    name: name.clone(),
-                    ty,
-                    kind: BindingKind::Let,
-                    mutable: part.mutable,
-                    declared_without_value: false,
-                    node: part.id,
-                    span: part.span,
-                },
-            );
-        }
     }
 
     fn return_(&mut self, stmt: &'a Stmt, value: Option<&'a Expr>) {

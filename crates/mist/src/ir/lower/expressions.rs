@@ -12,8 +12,9 @@ use crate::semantics::catalog::math_constant;
 use crate::semantics::constants::operator;
 use crate::semantics::{Analysis, BindingId, BindingKind, Constant, Type};
 use crate::syntax::ast::{
-    self, AssignOp, BinaryOp, Expr, ExprKind, PatternKind, StmtKind, UnaryOp,
+    self, AssignOp, BinaryOp, Expr, ExprKind, PatternKind, StmtKind, UnaryOp, value_field,
 };
+use crate::syntax::tokens::Str;
 
 /// Built-in variables that don't change while a processor runs.
 const FIXED_BUILTINS: [&str; 10] = [
@@ -36,7 +37,10 @@ pub fn is_fixed(name: Name, ty: Scalar) -> bool {
     ty.is_named() || FIXED_BUILTINS.contains(&name.as_str())
 }
 
-impl Lowerer<'_> {
+/// The leaves of a value that patterns are matched with, and its type.
+type Matched<'v> = (&'v [Arg], &'v Type);
+
+impl<'a> Lowerer<'a> {
     // Statements.
 
     pub(super) fn stmt(&mut self, stmt: &ast::Stmt) {
@@ -59,23 +63,20 @@ impl Lowerer<'_> {
                     self.bind(binding, items.as_deref());
                 }
             }
-            StmtKind::Parts(p) => {
-                let items = self.expr(&p.value);
+            StmtKind::Destructure(d) => {
+                let items = self.expr(&d.value);
                 if !self.b.is_reachable() {
                     return;
                 }
-                let Type::Struct(tuple) = self.type_of(p.value.id) else {
-                    unreachable!("only a tuple has parts");
-                };
-                let types = self.analysis.structs[tuple].fields.values();
-                let mut rest = &items[..];
-                for (part, ty) in p.parts.iter().zip(types) {
-                    let (own, others) = rest.split_at(self.leaves.of(ty).len());
-                    rest = others;
-                    if part.name.is_some() {
-                        self.bind(self.analysis.declared[&part.id], Some(own));
-                    }
+                let ty = self.type_of(d.value.id).referent();
+                if let Some(otherwise) = &d.otherwise {
+                    let matched = self.b.new_block();
+                    self.pattern(&d.pattern, (&items, ty), matched);
+                    self.block(otherwise);
+                    self.b.seal(matched);
+                    self.b.block = Some(matched);
                 }
+                self.bind_names(&d.pattern, (&items, ty));
             }
             StmtKind::Assign { target, op, value } => {
                 let mut items = self.expr(value);
@@ -204,7 +205,13 @@ impl Lowerer<'_> {
             ExprKind::Variant {
                 enumeration,
                 variant,
-            } => variant_const(self.analysis, enumeration, variant).into(),
+            } => match self.analysis.made.get(&expr.id) {
+                Some(variant) => return self.made(expr, variant, &[]),
+                None => variant_const(self.analysis, enumeration, variant).into(),
+            },
+            ExprKind::Path(_) if let Some(variant) = self.analysis.made.get(&expr.id) => {
+                return self.made(expr, variant, &[]);
+            }
             ExprKind::Path(_) | ExprKind::Closure(_) => unreachable!("only called"),
             ExprKind::Name(name) => match self.link(expr) {
                 Some(block) => {
@@ -286,7 +293,9 @@ impl Lowerer<'_> {
             ExprKind::Call { callee, args } => return self.call(expr, callee, args),
             ExprKind::Block(block) => return self.block_inner(block),
             ExprKind::If(node) => return self.if_expr(expr, node),
-            ExprKind::Match { scrutinee, arms } => return self.match_expr(expr, scrutinee, arms),
+            ExprKind::Match {
+                scrutinee, arms, ..
+            } => return self.match_expr(expr, scrutinee, arms),
             ExprKind::While {
                 condition, body, ..
             } => {
@@ -540,7 +549,8 @@ impl Lowerer<'_> {
     }
 
     fn match_expr(&mut self, expr: &Expr, scrutinee: &Expr, arms: &[ast::MatchArm]) -> Vec<Arg> {
-        let scrutinee = self.scalar(scrutinee);
+        let items = self.expr(scrutinee);
+        let matched = (&items[..], self.type_of(scrutinee.id).referent());
         let (join, results) = self.join_point(self.type_of(expr.id));
         for (i, arm) in arms.iter().enumerate() {
             if !self.b.is_reachable() {
@@ -552,27 +562,35 @@ impl Lowerer<'_> {
             let is_last = i + 1 == arms.len();
             debug_assert!(!(is_last && arm.guard.is_some()), "an arm that can't fail");
             let following = (!is_last).then(|| self.b.new_block());
-            let matched = match arm.guard {
+            let holds = match arm.guard {
                 Some(_) => self.b.new_block(),
                 None => body,
             };
             match following {
                 Some(following) => {
-                    let is_done = (arm.patterns.iter())
-                        .any(|pattern| !self.pattern(pattern, scrutinee, matched));
+                    let is_done =
+                        (arm.patterns.iter()).any(|pattern| !self.pattern(pattern, matched, holds));
                     if !is_done {
                         self.b.jump(following);
                     }
                 }
-                None => self.b.jump(matched),
+                None => self.b.jump(holds),
             }
             if let (Some(guard), Some(following)) = (&arm.guard, following) {
-                self.b.seal(matched);
-                self.b.block = Some(matched);
+                self.b.seal(holds);
+                self.b.block = Some(holds);
+                // A later arm still matches the value if the condition doesn't hold, so
+                // what this one names is a copy.
+                let temps = std::mem::take(&mut self.temps);
+                self.bind_names(&arm.patterns[0], matched);
+                self.temps.extend(temps);
                 self.cond(guard, body, following);
             }
             self.b.seal(body);
             self.b.block = Some(body);
+            if arm.guard.is_none() {
+                self.bind_names(&arm.patterns[0], matched);
+            }
             let items = self.expr(&arm.body);
             self.enter_join(join, &results, &items);
             if let Some(following) = following {
@@ -585,22 +603,95 @@ impl Lowerer<'_> {
         results
     }
 
-    /// Goes to `body` if `x` matches, and on in a new block if it doesn't. Returns
+    /// Goes to `body` if the value matches, and on in a new block if it doesn't. Returns
     /// whether it may not match.
-    fn pattern(&mut self, pattern: &ast::Pattern, x: Operand, body: BlockId) -> bool {
-        let tests = match &pattern.kind {
-            PatternKind::Wildcard => {
-                self.b.jump(body);
-                return false;
+    fn pattern(&mut self, pattern: &ast::Pattern, value: Matched, body: BlockId) -> bool {
+        if !self.tests(pattern) {
+            self.b.jump(body);
+            return false;
+        }
+        let next = self.b.new_block();
+        self.test(pattern, value, Some(body), next);
+        self.b.seal(next);
+        self.b.block = Some(next);
+        true
+    }
+
+    /// Whether a pattern has anything to test.
+    fn tests(&self, pattern: &ast::Pattern) -> bool {
+        match &pattern.kind {
+            PatternKind::Wildcard => false,
+            PatternKind::Name { .. } => !self.analysis.declared.contains_key(&pattern.id),
+            PatternKind::Tuple(parts) => parts.iter().any(|p| self.tests(p)),
+            PatternKind::Struct { fields, .. } => fields.iter().any(|f| self.tests(&f.pattern)),
+            PatternKind::Literal(_) | PatternKind::Range { .. } | PatternKind::Variant { .. } => {
+                true
+            }
+        }
+    }
+
+    /// Goes to `body` if the value matches, or on in a new block without one, and to
+    /// `next` if it doesn't.
+    fn test(
+        &mut self,
+        pattern: &ast::Pattern,
+        value: Matched,
+        body: Option<BlockId>,
+        next: BlockId,
+    ) {
+        let parts = self.parts(pattern, value);
+        // The last test goes to `body` itself.
+        let mut left = parts.iter().filter(|(p, _)| self.tests(p)).count();
+        let tests = self.own_tests(pattern, value);
+        left += tests.len();
+        for (cmp, x, constant) in tests {
+            left -= 1;
+            let holds = body.filter(|_| left == 0);
+            let on = holds.unwrap_or_else(|| self.b.new_block());
+            self.b.branch(cmp, x, constant, on, next);
+            if holds.is_none() {
+                self.b.seal(on);
+                self.b.block = Some(on);
+            }
+        }
+        for (part, (items, ty)) in &parts {
+            if self.tests(part) {
+                left -= 1;
+                self.test(part, (items, ty), body.filter(|_| left == 0), next);
+            }
+        }
+    }
+
+    /// The tests of a pattern on the value itself, but for its parts.
+    fn own_tests(
+        &self,
+        pattern: &ast::Pattern,
+        (items, ty): Matched,
+    ) -> Vec<(Cmp, Operand, Operand)> {
+        // An enum with values has its variant first (SEMANTICS.md S33).
+        let first = || match items[0] {
+            Arg::Scalar(x) => x,
+            Arg::Array(_) => unreachable!("a scalar"),
+        };
+        match &pattern.kind {
+            PatternKind::Wildcard | PatternKind::Tuple(_) | PatternKind::Struct { .. } => {
+                Vec::new()
+            }
+            PatternKind::Name { .. } if self.analysis.declared.contains_key(&pattern.id) => {
+                Vec::new()
             }
             PatternKind::Variant {
                 enumeration,
                 variant,
-            } => vec![(
-                Cmp::Equal,
-                variant_const(self.analysis, enumeration, variant).into(),
-            )],
-            PatternKind::Literal(value) => vec![(Cmp::Equal, self.pattern_value(value))],
+                ..
+            } => {
+                debug_assert!(matches!(ty, Type::Enum(_) | Type::Struct(_)));
+                let constant = variant_const(self.analysis, enumeration, variant);
+                vec![(Cmp::Equal, first(), constant.into())]
+            }
+            PatternKind::Literal(value) | PatternKind::Name { name: value, .. } => {
+                vec![(Cmp::Equal, first(), self.pattern_value(value))]
+            }
             PatternKind::Range {
                 start,
                 end,
@@ -613,22 +704,64 @@ impl Lowerer<'_> {
                 };
                 let start = start.as_ref().map(|x| (Cmp::GreaterThanEq, x));
                 let ends = start.into_iter().chain(end.as_ref().map(|x| (below, x)));
-                ends.map(|(cmp, x)| (cmp, self.pattern_value(x))).collect()
-            }
-        };
-        let next = self.b.new_block();
-        for (n, (cmp, value)) in tests.iter().enumerate() {
-            let is_last = n + 1 == tests.len();
-            let holds = if is_last { body } else { self.b.new_block() };
-            self.b.branch(*cmp, x, *value, holds, next);
-            if !is_last {
-                self.b.seal(holds);
-                self.b.block = Some(holds);
+                ends.map(|(cmp, x)| (cmp, first(), self.pattern_value(x)))
+                    .collect()
             }
         }
-        self.b.seal(next);
-        self.b.block = Some(next);
-        true
+    }
+
+    /// The patterns under a pattern, each with what it matches of the value.
+    fn parts<'p, 'v>(
+        &mut self,
+        pattern: &'p ast::Pattern,
+        (items, ty): Matched<'v>,
+    ) -> Vec<(&'p ast::Pattern, Matched<'v>)>
+    where
+        'a: 'v,
+    {
+        let Type::Struct(name) = ty else {
+            return Vec::new();
+        };
+        let analysis = self.analysis;
+        let fields = &analysis.structs[name].fields;
+        let named: Vec<(Str, &ast::Pattern)> = match &pattern.kind {
+            PatternKind::Tuple(parts) => fields.keys().cloned().zip(parts).collect(),
+            PatternKind::Struct { fields, .. } => {
+                let named = fields.iter().map(|f| (f.name.clone(), &f.pattern));
+                named.collect()
+            }
+            PatternKind::Variant {
+                variant,
+                values: Some(values),
+                ..
+            } => {
+                let named = values.iter().enumerate();
+                named.map(|(n, p)| (value_field(variant, n), p)).collect()
+            }
+            _ => return Vec::new(),
+        };
+        let mut found = Vec::new();
+        for (field, part) in named {
+            let at = fields.get_index_of(&field).expect("a field");
+            let before = fields.values().take(at);
+            let start = before.map(|t| self.leaves.of(t).len()).sum::<usize>();
+            let ty = &fields[at];
+            let length = self.leaves.of(ty).len();
+            found.push((part, (&items[start..start + length], ty)));
+        }
+        found
+    }
+
+    /// Declares what a pattern names, with the parts of the value.
+    fn bind_names(&mut self, pattern: &ast::Pattern, value: Matched) {
+        if let PatternKind::Name { .. } = &pattern.kind
+            && let Some(&binding) = self.analysis.declared.get(&pattern.id)
+        {
+            return self.bind(binding, Some(value.0));
+        }
+        for (part, value) in self.parts(pattern, value) {
+            self.bind_names(part, value);
+        }
     }
 
     /// The constant that a pattern names.

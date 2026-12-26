@@ -75,9 +75,10 @@ const FUEL = @coal;
 | `Array<T, N>`   | `N` elements of `T`                                                    |
 | `&T`, `&mut T`  | References. Allowed only as parameter types (§7)                       |
 | `S` (a struct)  | One value per field                                                    |
-| `E` (an enum)   | One of its variants                                                    |
+| `E` (an enum)   | One of its variants, with the values it holds (S33)                    |
 | `(A, B)`        | A tuple: one value per part (S28)                                      |
 | `Vec<T, CAP>`   | Up to `CAP` elements of `T` (S31)                                      |
+| `Option<T>`, `Result<T, E>` | A `T` or none, a `T` or an `E` (S35)                       |
 | `func(A) -> B`  | A function. Allowed only as a parameter type (S32)                     |
 
 **Decision S3: Mindustry types.** Kinds of things and the things themselves have types of their own. `UnitType` is a kind of unit, such as `@poly`. `Unit` is a particular unit at run time, such as the unit a `ubind` block binds or a result of `radar`. A block type such as `@router` is a `Block`, while a placed block is a `Building`.
@@ -87,7 +88,7 @@ There are no implicit conversions between types. `bool` is not a number, and not
 ### 2.2 Type expressions
 
 - A named type must name a built-in type, a struct, an enum or a type parameter (S29).
-- `Array<T, N>` takes a type and a whole number `N ≥ 1`, or a constant that is one (S21). A generic struct takes what its declaration leaves open (S29). Other types take no arguments.
+- `Array<T, N>` takes a type and a whole number `N ≥ 1`, or a constant that is one (S21). A generic struct or enum takes what its declaration leaves open (S29). Other types take no arguments.
 - `&T` and `&mut T` follow §7.1.
 
 ### 2.3 Constants
@@ -196,7 +197,7 @@ Each instance costs instructions like a function that is written out. Those that
 - `e[i]` requires `e` to be an `Array<T, N>`, or a `Vec<T, N>` (S31), and `i` a `number`. The result has type `T`. An index whose value is known when the program is compiled (S21), such as `3` or `LAST - 1`, must be a whole number in `0..N`; otherwise it is an error, unless the access is only for other instances of a generic function (S29). A run-time index is not checked statically.
 - **Decision S7: access through references.** If `e` is a reference parameter of type `&S` or `&mut S`, then `e.f` and `e[i]` look through it automatically, so `p.x` works without writing `(*p).x`. Writing through it needs `&mut` (§5).
 - A struct literal `S { … }` must give every field exactly once.
-- `E::V` requires `E` to be an enum with a variant `V`.
+- `E::V` requires `E` to be an enum with a variant `V`, and `E::V(…)` one that holds values (S33).
 
 **Decision S28: tuples.** `(number, bool)` is a struct without a declaration, whose fields are called `0` and `1`. Two tuple types are the same if their parts are. So a tuple moves (S12), is borrowed part by part (§7.2), and can't be compared or printed, and `let (a, b) = t;` moves all of `t` into its parts, those named `_` too. The type of a `null` in a tuple comes from where the tuple goes: a declared type, a parameter or a result.
 
@@ -318,8 +319,8 @@ Errors: `f(&mut a, &a)`, `f(&mut a, &mut a)`, `f(&mut p.x, &mut p)`, `f(&mut v[0
 ## 8. Ownership and moves
 
 **Decision S12: copy types and move types.**
-- **Copy types** are `number`, `bool`, `str`, `()`, enums, content types, `Team`, `Unit`, `Building`, `StatusEffect`, `Weather` and `Sound`. Using one copies it.
-- **Move types** are structs, with tuples (S28) and `Vec` (S31) among them, and arrays. Using one by value moves it: passing it as an argument, assigning it, returning it, or using it as a field value in a struct literal. Afterwards the source binding can't be used until it is assigned again (DOCS §4.1).
+- **Copy types** are `number`, `bool`, `str`, `()`, enums without values, content types, `Team`, `Unit`, `Building`, `StatusEffect`, `Weather` and `Sound`. Using one copies it.
+- **Move types** are structs, with tuples (S28) and `Vec` (S31) among them, enums whose variants hold values (S33), and arrays. Using one by value moves it: passing it as an argument, assigning it, returning it, or using it as a field value in a struct literal. Afterwards the source binding can't be used until it is assigned again (DOCS §4.1).
 
 Rules:
 
@@ -380,12 +381,20 @@ A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding comp
 ## 10. `match`
 
 **Decision S14: `match` checking.**
-- The scrutinee may be a `number`, `bool`, `str`, enum or content type.
+- The scrutinee may be a `number`, `bool`, `str`, enum, content type, struct or tuple.
 - Every pattern must have the scrutinee's type. A variant pattern must name a variant of the scrutinee's enum.
 - **A condition** (`if`) must be a `bool`. An arm that has one may not be taken when its patterns match, so it doesn't count for the next two rules.
 - **Exhaustiveness.** An enum needs every variant, or `_`. A `bool` needs `true` and `false`, or `_`. Numbers need ranges that leave none out, such as `..0`, `0` and `0..`, or `_`: every number counts, not only the whole ones, so `..0` and `1..` leave out 0.5. Every other type needs `_`.
-- **Unreachable patterns are errors:** any after `_`, and one that matches only what earlier ones do, such as `3` after `1..5`.
+- **Of a struct, a tuple or an enum with values**, every combination of parts counts. The error shows up to three that are left out, such as `Shape::Rect(_, false)`.
+- **Unreachable patterns are errors:** any after `_` or a name, and one that matches only what earlier ones do, such as `3` after `1..5`.
 - **Flow** (S10, S12). The condition of an arm runs before any later arm, and may not run: a variable that it moves can't be used in them, and one that it assigns isn't assigned there.
+
+**Decision S34: names in patterns** (GRAMMAR.md D33).
+- A name is a variable of its arm, of the block of its `if let` or `while let`, or of the statements after its `let`. It has the type of what it matches, and holds a value of its own: assigning to the variable that was matched doesn't change it.
+- **Moves.** A pattern that names a part of a move type (S12) takes the whole value, in whichever arm it is: the variable that was matched can't be used afterwards. One that names only copy types, or nothing, leaves it. `match copy(&s) { … }` keeps `s`.
+- **Through a reference**, `match self { … }` looks at what `self` refers to, if that is a struct or an enum with values. Naming a part of a move type there is an error, as it would move out of the reference.
+- **A `let` must match every value**, or have an `else`, which can't go on after itself. In an `else`, and for a pattern in `if let` and `while let`, one that matches every value is an error: there is nothing to test.
+- An `if let` has a value under the same rules as an `if` (§3.3), and the body of a `while let` has type `()`.
 
 ---
 
@@ -459,6 +468,64 @@ let last = queue.pop();
 - It is written in Mist (`crates/mist/src/syntax/vec.mist`) and read with a program that names it. Its functions are generic ones (S29), inlined like any other, and its elements are an array, stored as any (STORAGE.md). What is wrong with an instance of it is reported where the program asks for it.
 - The name `Vec` can't be given to another type, a type parameter or a module.
 
+**Decision S33: variants hold values.** `enum Shape { Circle(number), Rect(number, number), Empty }` is an enum whose value is a variant together with what that variant holds:
+
+```mist
+enum Shape { Circle(number), Rect(number, number), Empty }
+
+impl Shape {
+    func area(&self) -> number {
+        match self {
+            Shape::Circle(r) => 3.14 * r ** 2,
+            Shape::Rect(w, h) => w * h,
+            Shape::Empty => 0,
+        }
+    }
+}
+
+let shapes = [Shape::Circle(1), Shape::Rect(2, 3), Shape::Empty];
+for s in shapes { print(s.area()); }
+```
+
+- **Making one** takes as many values as the variant holds, each of its type: `Shape::Rect(2, 3)`. One without values has no `()`.
+- **Only a pattern gives the values** (S34). There are no fields to read, so a value of another variant can't be read by mistake.
+- **It is a struct** in every other way: one variable for the variant and one for each value of each variant, so `Shape` is four. It moves (S12), can't be compared, printed or given to `number`, and can't be a constant. Values that the variant in question doesn't hold are never written or read. It can't contain itself, as there is no memory to put a chain of them in.
+- **An enum without values** stays what it was: a number that is copied and compared (S25).
+- **It may be generic** (S29): `enum Tree<T> { … }`. What its parameters stand for comes from the values or the type that is expected, `let l: List<str> = List::Zero;`, or is written, `List::<str>::Zero`.
+
+**Decision S35: `Option` and `Result`** are enums of the library, for a value that may be missing:
+
+```mist
+func half(n: number) -> Option<number> {
+    if n % 2 == 0 { Option::Some(n / 2) } else { Option::None }
+}
+
+func fuel(item: Item) -> Result<number, str> {
+    match item {
+        @coal => Result::Ok(1),
+        @spore-pod => Result::Ok(1.15),
+        _ => Result::Err("it doesn't burn"),
+    }
+}
+
+print(half(7).unwrap_or(0));
+match fuel(@sand) {
+    Result::Ok(power) => print(power),
+    Result::Err(why) => print(why),
+}
+```
+
+| Function | What it does |
+|---|---|
+| `o.is_some()`, `o.is_none()` | Whether an `Option` has a value; whether it has none |
+| `r.is_ok()`, `r.is_err()` | The same of a `Result` |
+| `x.unwrap()` | The value of either; without one, the program stops |
+| `x.unwrap_or(other)` | The value of either, or `other` |
+
+- They are declared as `enum Option<T> { Some(T), None }` and `enum Result<T, E> { Ok(T), Err(E) }`. Their variants are written with their type, like all others.
+- Like `Vec`, they are written in Mist (`crates/mist/src/syntax/option.mist` and `result.mist`) and read with a program that names them. Unlike `Vec`, a program can declare an `Option` or a `Result` of its own, which it then gets instead.
+- A `Unit` or a `Building` that may be missing is `null` already (S19), and needs no `Option`.
+
 **Decision S32: functions as parameters.** A parameter of a type such as `func(number) -> number` takes a function: a closure (GRAMMAR.md D29), the name of a function, or a parameter of the caller's that is one:
 
 ```mist
@@ -527,3 +594,6 @@ print(a[2], b[0]);
 | S30 | Modules                     | Only declarations; `export` for what other files use; each file sees only its own names and those it imports; compiled as one program |
 | S31 | `Vec<T, CAP>`               | A library struct with a fixed capacity: `v[i]` and `for` go by its length; a full `push` or an index past the length stops |
 | S32 | Functions as parameters     | Closures and function names, for parameters of a `func` type only; compiled once for each function given; a closure uses the variables around it by reference |
+| S33 | Values of variants          | The variant and a variable for each value: moves like a struct, isn't compared, and only patterns read it |
+| S34 | Names in patterns           | Variables of their own; naming a part that moves takes the whole value; a `let` matches every value or has an `else` |
+| S35 | `Option<T>`, `Result<T, E>` | Library enums, with `unwrap`, `unwrap_or` and tests; a program may declare its own |

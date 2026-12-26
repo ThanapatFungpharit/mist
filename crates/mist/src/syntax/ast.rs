@@ -208,7 +208,18 @@ pub enum ExprKind {
     Match {
         scrutinee: Box<Expr>,
         arms: Vec<MatchArm>,
+        form: MatchForm,
     },
+}
+
+/// How a `match` is written (GRAMMAR.md D34).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MatchForm {
+    Match,
+    /// `if let p = x { … }`, and whether it has an `else`: that is a second arm, `_`.
+    IfLet(bool),
+    /// The body of a `while let p = x { … }`: the second arm, `_`, leaves the loop.
+    WhileLet,
 }
 
 /// A function's name with type arguments, its own or its type's (GRAMMAR.md D27).
@@ -390,8 +401,14 @@ pub struct Pattern {
 #[derive(Debug)]
 pub enum PatternKind {
     Wildcard,
-    /// A number, a string, a bool, game content, or the name of a constant.
+    /// A number, a string, a bool or game content.
     Literal(Expr),
+    /// The name of a constant, or one for the value matched, which the node of the
+    /// pattern then declares: only the checker can tell (GRAMMAR.md D33).
+    Name {
+        name: Expr,
+        mutable: bool,
+    },
     /// `1..5`, `1..=5`, `..0` or `10..`: the numbers between two values, each a
     /// number or the name of a constant.
     Range {
@@ -402,7 +419,25 @@ pub enum PatternKind {
     Variant {
         enumeration: Str,
         variant: Str,
+        /// One for each value of the variant: `None` without parentheses.
+        values: Option<Vec<Pattern>>,
     },
+    /// `(p, q)`: at least two.
+    Tuple(Vec<Pattern>),
+    /// `Point { x, y: p, .. }`.
+    Struct {
+        name: Str,
+        fields: Vec<FieldPattern>,
+        /// Whether it ends in `..`, for the fields that it leaves out.
+        is_open: bool,
+    },
+}
+
+#[derive(Debug)]
+pub struct FieldPattern {
+    pub name: Str,
+    pub span: Span,
+    pub pattern: Pattern,
 }
 
 #[derive(Debug)]
@@ -427,7 +462,7 @@ pub struct Stmt {
 #[derive(Debug)]
 pub enum StmtKind {
     Let(Let),
-    Parts(Parts),
+    Destructure(Box<Destructure>),
     Assign {
         /// A place: a name, a dereference, a field access or an index.
         target: Expr,
@@ -454,22 +489,15 @@ pub struct Let {
     pub value: Option<Expr>,
 }
 
-/// `let (a, mut b, _) = value;`: a name for each part of a tuple (GRAMMAR.md
-/// D26).
+/// `let (a, mut b, _) = value;`: names for the parts of a value (GRAMMAR.md D26,
+/// D33).
 #[derive(Debug)]
-pub struct Parts {
-    pub parts: Vec<Part>,
+pub struct Destructure {
+    pub pattern: Pattern,
     pub ty: Option<TypeExpr>,
     pub value: Expr,
-}
-
-#[derive(Debug)]
-pub struct Part {
-    pub id: NodeId,
-    pub span: Span,
-    /// `None` for `_`.
-    pub name: Option<Str>,
-    pub mutable: bool,
+    /// `else { … }`, for a value that doesn't match: it never goes on (D34).
+    pub otherwise: Option<Block>,
 }
 
 // Declarations (GRAMMAR.md §4).
@@ -614,12 +642,23 @@ pub struct Struct {
     pub name: Str,
     pub generics: Vec<Generic>,
     pub fields: Vec<StructField>,
+    /// The variants of the enum that it stands for, and how many values each holds:
+    /// none for a struct.
+    pub variants: Vec<(Str, usize)>,
 }
 
 #[derive(Debug)]
 pub struct Enum {
     pub name: Str,
     pub variants: Vec<Variant>,
+    /// For one whose variants hold values, the struct that has a field for each
+    /// ([`value_field`]; SEMANTICS.md S33).
+    pub data: Option<Struct>,
+}
+
+/// The field of a value of a variant, the `n`th from 0. No program can write it.
+pub fn value_field(variant: &str, n: usize) -> Str {
+    format!("{variant}.{n}").into()
 }
 
 /// `Idle`, or `Idle = 1` (GRAMMAR.md D23).
@@ -627,6 +666,8 @@ pub struct Enum {
 pub struct Variant {
     pub name: Str,
     pub number: Option<Number>,
+    /// How many values it holds.
+    pub values: usize,
     pub span: Span,
 }
 
@@ -754,8 +795,9 @@ pub struct Program {
     /// Modules that couldn't be read, or don't parse: nothing is known of what
     /// they declare.
     pub missing: Vec<Str>,
-    /// The library's file, if the program uses it (SEMANTICS.md S31).
-    pub library: Option<u32>,
+    /// The files of the library that the program uses, each with the type that it
+    /// declares (SEMANTICS.md S31, S35).
+    pub library: Vec<(u32, Str)>,
     /// Each use of a name of another file.
     pub foreign: Vec<(Str, Span)>,
     /// What is wrong with the files as such.
@@ -851,6 +893,16 @@ impl Program {
             TopLevel::Item(item) => Some(item),
             TopLevel::Stmt(_) => None,
         }))
+    }
+
+    /// Whether a file is one of the library.
+    pub fn is_library(&self, file: u32) -> bool {
+        self.library.iter().any(|(f, _)| *f == file)
+    }
+
+    /// Whether `name` is a type that the library declares for this program.
+    pub fn is_library_type(&self, name: &str) -> bool {
+        self.library.iter().any(|(_, n)| **n == *name)
     }
 
     /// Whether `name` is one of a module that couldn't be read.

@@ -9,9 +9,10 @@ use mist::semantics::catalog::{
 use mist::semantics::types::BUILTIN_TYPES;
 use mist::semantics::{BindingKind, Type};
 use mist::syntax::ast::{
-    Expr, ExprKind, ItemKind, NodeId, Param, Stmt, StmtKind, StructField, TypeKind, member_path,
+    Expr, ExprKind, ItemKind, NodeId, Param, Pattern, PatternKind, Stmt, StmtKind, StructField,
+    TypeKind, member_path,
 };
-use mist::syntax::parser::VEC;
+use mist::syntax::parser::{OPTION, RESULT, VEC};
 use mist::syntax::printer;
 use mist::syntax::tokenize;
 use mist::syntax::tokens::{KEYWORDS, Token, TokenKind};
@@ -242,6 +243,9 @@ impl Document {
                     }
                 };
                 own = self.own_functions(name, true);
+                if info.variants.is_some() {
+                    return own; // a `match` gives its values
+                }
                 let is_vec = info.origin.as_ref().is_some_and(|o| &*o.name == VEC);
                 if is_vec {
                     // Its elements aren't reached as a field (SEMANTICS.md S31).
@@ -351,8 +355,9 @@ impl Document {
         }
         // Those of modules come after the module's name.
         let is_own = |name: &str| !self.shortened(name).contains("::");
-        let is_declared =
-            |name: &str, s: &StructInfo| is_own(name) && s.node.is_some() && s.origin.is_none();
+        let is_declared = |name: &str, s: &StructInfo| {
+            is_own(name) && s.node.is_some() && s.origin.is_none() && s.variants.is_none()
+        };
         for (name, info) in analysis.structs.iter().filter(|(n, s)| is_declared(n, s)) {
             found.add(name, CompletionKind::Struct, "", doc(info.node));
         }
@@ -437,6 +442,10 @@ impl Document {
                     }
                     _ => {}
                 },
+                Node::Arm(arm) => {
+                    let patterns = arm.patterns.iter().filter(|p| p.span.end <= offset);
+                    patterns.flat_map(named).for_each(|n| bind(n, None));
+                }
                 Node::Block(b) => {
                     let before = b.statements.iter().filter(|s| s.span.end <= offset);
                     before.flat_map(declares).for_each(|n| bind(n, None));
@@ -466,11 +475,20 @@ impl Document {
     }
 }
 
+/// The nodes of the names in a pattern. Those of constants declare nothing.
+fn named(pattern: &Pattern) -> Vec<NodeId> {
+    let names = walk(Node::Pattern(pattern)).filter_map(|node| match node {
+        Node::Pattern(p) if matches!(p.kind, PatternKind::Name { .. }) => Some(p.id),
+        _ => None,
+    });
+    names.collect()
+}
+
 /// The nodes of the variables that a statement declares.
 fn declares(stmt: &Stmt) -> Vec<NodeId> {
     match &stmt.kind {
         StmtKind::Let(_) => vec![stmt.id],
-        StmtKind::Parts(p) => p.parts.iter().map(|part| part.id).collect(),
+        StmtKind::Destructure(d) => named(&d.pattern),
         _ => Vec::new(),
     }
 }
@@ -527,6 +545,8 @@ impl Found {
         for (name, kind) in [
             ("Array", CompletionKind::Type),
             (VEC, CompletionKind::Struct),
+            (OPTION, CompletionKind::Enum),
+            (RESULT, CompletionKind::Enum),
         ]
         .into_iter()
         .chain(functions)
@@ -569,7 +589,10 @@ fn members_of(patched: Option<&Document>, name: &str) -> Vec<Completion> {
     };
     let docs: FxHashMap<&str, String> = names::item(program, info.node)
         .map(|item| {
-            let tokens = document.variants(item.span);
+            let ItemKind::Enum(e) = &item.kind else {
+                return FxHashMap::default();
+            };
+            let tokens = document.variants(e);
             tokens
                 .map(|t| (&*t.text, document.comment(t.span)))
                 .collect()

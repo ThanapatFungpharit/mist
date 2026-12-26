@@ -6,6 +6,10 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Added
 
+- Variants of an enum can hold values: `enum Shape { Circle(number), Rect(number, number), Empty }`, made as `Shape::Circle(2)`. Such an enum can be generic, and moves like a struct (GRAMMAR.md D32, SEMANTICS.md S33).
+- Patterns name what they match and take it apart: `n if n > 10 =>`, `(0, y) =>`, `Shape::Circle(r) =>`, `Point { x, .. } =>`, nested as deep as needed, in a `match` and in a `let` (GRAMMAR.md D33, SEMANTICS.md S34).
+- `if let p = x { … } else { … }`, `while let p = x { … }` and `let p = x else { … };` (GRAMMAR.md D34).
+- `Option<T>` and `Result<T, E>`, for values that may be missing (SEMANTICS.md S35).
 - Blocks have no `then` or `do` before them any more: `if ready { … }`, `while n > 0 { … }`, `for x in items { … }` (GRAMMAR.md D31). **Breaking:** take the two words out of programs. They aren't keywords now. A struct literal in the header of an `if`, `while` or `for` needs parentheses, as in a `match`: `if (P { x: 1 }).is_ok() { … }`.
 - Errors say what to write instead for `7 // 2`, `a //= 2`, `@links-1`, `elif`, `var`, `f<number>(…)` and `s.f<number>(…)`, a reference used as a value, and an `if` or a block at the start of a statement whose value goes on with an operator. The language server fixes them where the fix is clear. Where `7 // 2` compiles as `7`, it is a warning.
 - A guide to the language and the game, `docs/guide`, with an index of all documents, `docs/README.md`, and `CONTRIBUTING.md`. The tests compile its programs and compare what they print.

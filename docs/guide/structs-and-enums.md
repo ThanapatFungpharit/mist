@@ -48,8 +48,6 @@ mining
 
 Prefer an enum to numbers such as `0`, `1` and `2`: the compiler then checks that every `match` handles every case, and the program is as fast.
 
-Variants carry no data. Where you need some, put the enum in a struct beside it.
-
 Each variant is a number, counted from 0 or as you say, and `number(e)` gives it, for example to tell another processor:
 
 ```mist
@@ -79,6 +77,78 @@ print(order_of(10) == Order::Attack);
 ```output
 1
 ```
+
+## Variants with values
+
+A variant can hold values, which only it has:
+
+```mist
+enum Order {
+    Move(number, number),
+    Mine(Item),
+    Wait,
+}
+
+func describe(order: Order) {
+    match order {
+        Order::Move(x, y) => print("move to ", x, ", ", y),
+        Order::Mine(item) => print("mine ", item),
+        Order::Wait => print("wait"),
+    }
+    print("\n");
+}
+
+describe(Order::Move(10, 20));
+describe(Order::Mine(@sand));
+describe(Order::Wait);
+```
+
+```output
+move to 10, 20
+mine @sand
+wait
+```
+
+- The names in a pattern, such as `x` and `y`, hold the values in that arm. There is no other way to get at them, so you can't read the item of an order to move.
+- Such an enum is like a struct: it moves when you use it, `copy(&order)` copies it, and `==` doesn't compare it. It costs one variable for the variant and one for each value.
+- Its variants have no numbers.
+
+[Control flow](control-flow.md#match) has more on patterns, and `if let` for when only one variant matters.
+
+## A value that may be missing
+
+`Option<T>` is an enum that is always there: `Option::Some(value)` or `Option::None`. Return it where there may be nothing to return, instead of a number such as `-1` that a caller can forget to test:
+
+```mist
+func index_of(items: &Array<Item, 3>, wanted: Item) -> Option<number> {
+    for i, item in items {
+        if item == wanted { return Option::Some(i); }
+    }
+    Option::None
+}
+
+let items = [@copper, @lead, @sand];
+if let Option::Some(i) = index_of(&items, @sand) {
+    print("at ", i, "\n");
+}
+print(index_of(&items, @coal).unwrap_or(-1));
+```
+
+```output
+at 2
+-1
+```
+
+`Result<T, E>` also says why there is nothing: `Result::Ok(value)` or `Result::Err(why)`.
+
+| Function | What it does |
+|---|---|
+| `o.is_some()`, `o.is_none()` | tests an `Option` |
+| `r.is_ok()`, `r.is_err()` | tests a `Result` |
+| `x.unwrap_or(other)` | the value of either, or `other` |
+| `x.unwrap()` | the value of either; without one, the program stops |
+
+A unit or a building that may be missing is `null` instead ([Units](units.md)).
 
 ## Methods
 
@@ -122,7 +192,7 @@ The first parameter says how a method uses what it is called on:
 
 Use `&self` unless you have a reason not to. You don't write the `&` in the call: `tank.fill(30)`, not `(&mut tank).fill(30)`.
 
-Enums can have methods too. As enums are copied, `self` is fine there:
+Enums can have methods too. As enums without values are copied, `self` is fine there:
 
 ```mist
 enum Level { Low, High }
