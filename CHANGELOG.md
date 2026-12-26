@@ -22,6 +22,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - Traits say which functions a type must have: `trait Shape { func area(&self) -> number; }`, `impl Shape for Square { … }`, `func f<T: Shape>(x: &T)`. A trait can write functions out for all its types, and `Self` is the type of an `impl` block (GRAMMAR.md D44, SEMANTICS.md S43).
 - `impl number { … }`, `impl Array<T, N> { … }` and the like give built-in types functions (SEMANTICS.md S44).
 - `+`, `-`, `*`, `/`, `%`, `<` and the like work on a program's types that have a method for them, such as `add` or `compare` (SEMANTICS.md S45).
+- `for x in e` goes over any type with a method `next(&mut self) -> Option<T>` (SEMANTICS.md S46).
 - `type Route = Array<Point, 3>;` gives a type another name, which may be generic and exported (GRAMMAR.md D42).
 - A function can be declared in another, for that one's use only (GRAMMAR.md D41).
 - `[e; N]` repeats arrays and structs too: `[[0; 3]; 3]` (SEMANTICS.md S8).

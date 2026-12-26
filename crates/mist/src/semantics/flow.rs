@@ -501,7 +501,8 @@ impl Flow<'_> {
                 self.state = self.leave_loop(back).breaks;
             }
             ExprKind::For(node) => {
-                self.expr(&node.iterable, false);
+                // What has a method `next` is the loop's own (S46).
+                self.expr(&node.iterable, self.operator(expr.id).is_some());
                 self.enter_loop(expr.id);
                 self.declare(expr.id, true);
                 if let Some(index) = &node.index {
@@ -647,7 +648,8 @@ impl Flow<'_> {
         }
     }
 
-    /// The function that the operator `node` calls, if it calls one (S45).
+    /// The function that the operator `node` calls, if it calls one (S45), or the loop
+    /// `node` before each run (S46).
     fn operator(&self, node: NodeId) -> Option<&FunctionSig> {
         match self.analysis.names.get(&node) {
             Some(Resolved::Function(name)) => self.analysis.signature(name),

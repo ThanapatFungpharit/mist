@@ -8,6 +8,7 @@ use crate::ir::lower::places::{Location, PlaceLeaf, vec_items};
 use crate::ir::nodes::*;
 use crate::mlog::{Cmp, OpKind};
 use crate::numbers::{EXACT_INT, Number};
+use crate::semantics::analysis::TAG;
 use crate::semantics::catalog::math_constant;
 use crate::semantics::constants::operator;
 use crate::semantics::evaluate::compound;
@@ -1036,7 +1037,48 @@ impl<'a> Lowerer<'a> {
         self.b.block = Some(exit);
     }
 
+    /// A loop over what the method `name` of the type gives, until that is `None`
+    /// (SEMANTICS.md S46).
+    fn for_next(&mut self, expr: &Expr, node: &ast::For, name: &Str) {
+        let items = self.expr(&node.iterable);
+        if !self.b.is_reachable() {
+            return;
+        }
+        let it = self.analysis.declared[&node.iterable.id];
+        self.bind(it, Some(&items));
+        let header = self.b.new_block();
+        let body = self.b.new_block();
+        let exit = self.b.new_block();
+        self.b.jump(header);
+        self.b.block = Some(header);
+        let items = self.called_on(name, it);
+        let sig = self.analysis.signature(name).expect("a function");
+        let Type::Struct(option) = &sig.returns else {
+            unreachable!("'next' gives an 'Option'");
+        };
+        // Its tag, and then the value.
+        let Some(Type::Enum(tags)) = self.analysis.structs[option].fields.get(TAG) else {
+            unreachable!("an enum with values has a tag");
+        };
+        let some = variant_const(self.analysis, tags, "Some").into();
+        let (Arg::Scalar(tag), value) = (items[0], &items[1..]) else {
+            unreachable!("a tag is a scalar");
+        };
+        self.b.branch(Cmp::Equal, tag, some, body, exit);
+        self.b.seal(body);
+        self.b.block = Some(body);
+        self.bind(self.analysis.declared[&expr.id], Some(value));
+        self.loop_body(expr, &node.body, header, (exit, Vec::new()));
+        self.b.jump(header);
+        self.b.seal(header);
+        self.b.seal(exit);
+        self.b.block = Some(exit);
+    }
+
     fn for_loop(&mut self, expr: &Expr, node: &ast::For) {
+        if let Some(name) = self.operator_function(expr.id).cloned() {
+            return self.for_next(expr, node, &name);
+        }
         let binding = self.analysis.declared[&expr.id];
         let name = Name::new(&*node.var);
         let counter = self.b.declare(Scalar::Number, name);

@@ -1123,3 +1123,5 @@ pub fn assign_function(op: AssignOp) -> Option<&'static str> {
 pub const COMPARE: &str = "compare";
 /// The function that `-x` calls.
 pub const NEGATE: &str = "neg";
+/// The function that `for` calls for each value (SEMANTICS.md S46).
+pub const NEXT: &str = "next";

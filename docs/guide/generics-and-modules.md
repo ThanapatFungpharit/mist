@@ -124,6 +124,26 @@ error: 'double' needs a type with the trait 'Shape' for 'T', and a number has no
   |       ^^^^^^^^^^
 ```
 
+A type with a method `next` can be gone over with `for`, until `next` gives `Option::None`:
+
+```mist
+struct Countdown { left: number }
+
+impl Countdown {
+    func next(&mut self) -> Option<number> {
+        if self.left == 0 { return Option::None; }
+        self.left -= 1;
+        Option::Some(self.left)
+    }
+}
+
+for n in (Countdown { left: 3 }) { print(n, " "); }
+```
+
+```output
+2 1 0 
+```
+
 Built-in types can have traits and functions of their own too:
 
 ```mist
