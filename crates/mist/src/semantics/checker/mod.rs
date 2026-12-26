@@ -17,6 +17,7 @@ mod generics;
 mod patterns;
 mod places;
 mod statements;
+mod traits;
 mod units;
 
 use std::collections::VecDeque;
@@ -30,6 +31,7 @@ pub(super) use self::generics::shortened;
 use self::generics::{Env, Generics};
 pub(super) use self::patterns::names_in;
 use self::places::Place;
+use self::traits::Traits;
 use self::units::UnitCall;
 use super::analysis::{Analysis, Binding, BindingId, BindingKind, Captures};
 use super::flow::check_flow;
@@ -56,6 +58,7 @@ pub fn check(program: &Program) -> Analysis {
         hint: None,
         env: Rc::default(),
         generic: Generics::default(),
+        traits: Traits::default(),
         queue: VecDeque::new(),
         nodes: program.nodes,
         instances: 0,
@@ -165,6 +168,7 @@ struct Checker<'a> {
     /// What the type parameters in scope stand for (S29).
     env: Rc<Env>,
     generic: Generics<'a>,
+    traits: Traits<'a>,
     /// Instances whose bodies are still to be checked.
     queue: VecDeque<(&'a Item, Rc<Env>)>,
     /// The first id free for the nodes of another instance.

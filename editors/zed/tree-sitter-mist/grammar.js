@@ -44,6 +44,7 @@ module.exports = grammar({
       $.enum_declaration,
       $.const_declaration,
       $.type_declaration,
+      $.trait_declaration,
       $.impl_block,
       $.link_declaration,
       $.expose_declaration,
@@ -61,7 +62,12 @@ module.exports = grammar({
       field('body', $.block),
     ),
     type_parameters: $ => seq('<', commaSep1($.type_parameter), '>'),
-    type_parameter: $ => seq(optional('const'), field('name', $.identifier)),
+    type_parameter: $ => seq(
+      optional('const'), field('name', $.identifier),
+      optional(seq(':', field('bounds', $.trait_bounds))),
+    ),
+    // `T: Shape + Named` (D44).
+    trait_bounds: $ => seq($._type_name, repeat(seq('+', $._type_name))),
     // `self` is only right first in an `impl` block (D24).
     parameters: $ => seq('(', commaSep(choice($.self_parameter, $.parameter)), ')'),
     self_parameter: $ => seq(optional(seq('&', optional('mut'))), $.self),
@@ -112,8 +118,24 @@ module.exports = grammar({
       '=', field('type', $._type), ';',
     ),
 
+    // What a type must be able to do (D44).
+    trait_declaration: $ => seq(
+      optional('export'), 'trait', field('name', alias($.identifier, $.type_identifier)),
+      field('body', $.trait_body),
+    ),
+    trait_body: $ => seq('{', repeat(choice($.function_signature, $.function_declaration)), '}'),
+    function_signature: $ => seq(
+      optional('inline'), 'func',
+      field('name', $.identifier),
+      optional(field('type_parameters', $.type_parameters)),
+      field('parameters', $.parameters),
+      optional(seq('->', field('return_type', $._type))),
+      ';',
+    ),
+
     impl_block: $ => seq(
-      'impl', field('type', alias($.identifier, $.type_identifier)),
+      'impl', optional(seq(field('trait', $._type_name), 'for')),
+      field('type', $._type_name),
       optional(field('type_parameters', $.type_parameters)),
       field('body', $.method_list),
     ),
@@ -261,6 +283,8 @@ module.exports = grammar({
       alias('loop', $.identifier),
       // So is `type` unless one follows (D42).
       alias('type', $.identifier),
+      // And `trait` (D44).
+      alias('trait', $.identifier),
       $.scoped_identifier,
       $.generic_path,
       $.constant,

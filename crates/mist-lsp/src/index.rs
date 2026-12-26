@@ -31,6 +31,8 @@ pub(crate) enum Key {
     Enum(Str),
     /// Another name for a type (GRAMMAR.md D42).
     Alias(Str),
+    /// What a type must be able to do (GRAMMAR.md D44).
+    Trait(Str),
     /// Of a struct.
     Field(Str, Str),
     /// Of an enum.
@@ -224,6 +226,9 @@ impl<'a> Builder<'a> {
                 };
                 self.describe(Some(g.span), &Key::Value(g.id), detail, String::new());
                 self.occurrences(Some(g.span), Key::Value(g.id), true);
+                for (name, span) in &g.bounds {
+                    self.trait_name(*span, name);
+                }
             }
             Node::Item(item) => self.item(item),
             Node::Expr(expr) => self.expr(expr),
@@ -410,7 +415,17 @@ impl<'a> Builder<'a> {
                 let detail = detail.trim_start_matches("export ").to_owned();
                 self.declare(&a.name, item.span, Key::Alias(a.name.clone()), detail);
             }
-            ItemKind::Impl(block) => self.type_name(block.name_span, &block.name),
+            ItemKind::Trait(t) => {
+                let functions = names::trait_functions(t);
+                let detail = format!("trait {} {{ {} }}", t.name, functions.join(", "));
+                self.declare(&t.name, item.span, Key::Trait(t.name.clone()), detail);
+            }
+            ItemKind::Impl(block) => {
+                if let Some((name, span)) = &block.of {
+                    self.trait_name(*span, name);
+                }
+                self.type_name(block.name_span, &block.name);
+            }
             ItemKind::Import(i) => {
                 let end = i.path.rsplit('/').next().expect("a name");
                 self.module(document.last_name(i.span, end), &i.module);
@@ -557,6 +572,12 @@ impl<'a> Builder<'a> {
             return;
         };
         self.add(self.document.name(span, name), key);
+    }
+
+    fn trait_name(&mut self, span: Span, name: &Str) {
+        self.qualifier(span, name);
+        let at = self.document.last_name(span, own(name));
+        self.add(at, Key::Trait(name.clone()));
     }
 
     /// `Tank::MAX`, a constant of a type (GRAMMAR.md D36).

@@ -112,14 +112,14 @@ class MistLexer : LexerBase() {
         return SINGLE[c] ?: TokenType.BAD_CHARACTER
     }
 
-    /** Whether the name just read is a word of its own by what follows it (GRAMMAR.md D39, D42). */
+    /** Whether the name just read is a word of its own by what follows it (GRAMMAR.md D39, D42, D44). */
     private fun isWord(): Boolean {
         var after = end
         while (after < limit && isSpace(buffer[after])) after++
         if (after >= limit) return false
         return when (buffer.subSequence(start, end).toString()) {
             "loop" -> buffer[after] == '{'
-            "type" -> isIdentStart(buffer[after])
+            "type", "trait" -> isIdentStart(buffer[after])
             else -> false
         }
     }

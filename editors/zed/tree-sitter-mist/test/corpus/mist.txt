@@ -897,3 +897,82 @@ f(a[1..3], a[..n], a[n - 1..], a[..=2]);
           (identifier)
           (open_range
             (number)))))))
+
+================================================================================
+Traits
+================================================================================
+
+export trait Shape {
+    func area(&self) -> number;
+    func twice(&self) -> number { self.area() * 2 }
+}
+impl Shape for shapes::Stack<T, N> { func area(&self) -> number { N } }
+func f<T: Shape + a::Named, const N>(x: &T) { }
+let trait = 1;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (trait_declaration
+    (type_identifier)
+    (trait_body
+      (function_signature
+        (identifier)
+        (parameters
+          (self_parameter
+            (self)))
+        (type_identifier))
+      (function_declaration
+        (identifier)
+        (parameters
+          (self_parameter
+            (self)))
+        (type_identifier)
+        (block
+          (binary_expression
+            (call_expression
+              (field_expression
+                (identifier)
+                (field_identifier))
+              (arguments))
+            (number))))))
+  (impl_block
+    (type_identifier)
+    (scoped_type_identifier
+      (identifier)
+      (type_identifier))
+    (type_parameters
+      (type_parameter
+        (identifier))
+      (type_parameter
+        (identifier)))
+    (method_list
+      (function_declaration
+        (identifier)
+        (parameters
+          (self_parameter
+            (self)))
+        (type_identifier)
+        (block
+          (identifier)))))
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (identifier)
+        (trait_bounds
+          (type_identifier)
+          (scoped_type_identifier
+            (identifier)
+            (type_identifier))))
+      (type_parameter
+        (identifier)))
+    (parameters
+      (parameter
+        (identifier)
+        (reference_type
+          (type_identifier))))
+    (block))
+  (let_statement
+    (identifier)
+    (number)))

@@ -14,7 +14,7 @@ Each rule is a numbered **Decision S*n***, which errors and the code cite. §12 
 
 | Namespace | Contains                                                    |
 |-----------|-------------------------------------------------------------|
-| Types     | Built-in types (§2.1), `struct` and `enum` declarations, other names for types (GRAMMAR.md D42), type parameters (S29) |
+| Types     | Built-in types (§2.1), `struct` and `enum` declarations, other names for types (GRAMMAR.md D42), traits (S43), type parameters (S29) |
 | Functions | `func` declarations and built-in functions (§9). Those in an `impl` block are in one of their type (S26) |
 | Values    | `const` declarations, `let` bindings, parameters, `for` loop variables |
 
@@ -198,7 +198,7 @@ print(sum(&xs), Pair::new(1, "one").swap().a);
 
 - **What a parameter stands for** is what the call writes, `sum::<3>(&xs)`; or else what the arguments say, from the first to the last; or else the type that the result is needed as, as in `let p: Pair<number, str> = make();`. The first that says it counts, and the rest must agree. A literal of a generic struct takes it from the type it is needed as, or else from its fields. If nothing says it, that is an error. `null` says nothing.
 - **A type must be written whole** where one is declared: `Pair<number, str>`, not `Pair`.
-- **An instance is an ordinary function or struct,** named `sum<3>` or `Pair<number, str>`. Two structs are the same type if they are instances of the same declaration for the same arguments. A function is checked for each instance: there are no bounds on what `T` may be, and a body that adds two `T` is an error for the instances where that is wrong. The error is reported once, for the first of them, and names it. A generic function that nothing calls has no instances, so of it only the syntax is checked.
+- **An instance is an ordinary function or struct,** named `sum<3>` or `Pair<number, str>`. Two structs are the same type if they are instances of the same declaration for the same arguments. A function is checked for each instance, also where bounds say what `T` must have (S43): a body that adds two `T` is an error for the instances where that is wrong. The error is reported once, for the first of them, and names it. A generic function that nothing calls has no instances, so of it only the syntax is checked.
 - **What is only for other instances is no error.** `for i in 1..N - 1` runs zero times for an array of one element, though its ends then count the wrong way (S23). In `if N > 1 { a[1] }`, or with `a.len > 1`, the index isn't checked for the instances where the condition is known to be false, and likewise in the `else` where it is true.
 - **A number parameter is a constant** (S21): it can be a length or a pattern.
 - **`T::new()`** calls the function of the type that `T` stands for, if it has one.
@@ -290,6 +290,14 @@ for h in open { print(" ", h); }
 - Names are per type: two types may each have a `length`, a method may have the name of a field or of a function outside the block, and those in several blocks of one type must differ. A function of an enum can't have the name of a variant.
 
 A method costs what a function with the same parameters does, and is inlined under the same rules (CALLS.md).
+
+**Decision S43: traits.** A trait is a list of functions that a type may have (GRAMMAR.md D44). `impl Shape for Square { … }` says that `Square` has the trait `Shape`, and holds its functions:
+
+- **The functions are the type's own** (S26), called in the same ways: `s.area()`, `Square::area(&s)`. So a type can't have two of one name, also from two traits.
+- **The block has each function that the trait asks for,** with the same parameters, names included, and the same result, where `Self` stands for the type. It has no others, and no constants: those go in an `impl Square` block. A type has a trait once.
+- **A function with a body** in the trait is one for each type whose block doesn't write it. Like a generic function (S29), it is checked for each type that it is used with, and only then.
+- **A bound,** `<T: Shape + Named>`, on a function, a struct or an enum is checked where it is used: a type that lacks one of the traits is an error there, not in the body. The body may still use what no bound names, as it is checked for each instance. An `impl` block of a generic type is for all its instances, and repeats no bounds.
+- **A trait isn't a type:** no variable can hold "any `Shape`". Which function a call means is known when the program is compiled, so a trait costs nothing at run time.
 
 ### 4.1 Recursion and `inline`
 
@@ -645,3 +653,4 @@ print(a[2], b[0]);
 | S40 | Named arguments             | For the parameters of the program's functions, each once, evaluated as they are written |
 | S41 | Ranges as values            | `a..b` is a `Range` of the library, with `start`, `end`, `contains` and `is_empty`; `for` goes over one |
 | S42 | Parts of arrays             | `a[1..4]` copies elements into a shorter array; both ends are constants, and in range |
+| S43 | Traits                      | Functions that a type must have; bounds are checked at the use, and functions with a body are made for each type |

@@ -4,7 +4,7 @@ use mist::semantics::analysis::{BUILTIN_FUNCTIONS, COPY, Default, FunctionSig, N
 use mist::semantics::catalog::{self, BUILTIN_ENUMS, BUILTIN_STRUCTS, Operation};
 use mist::semantics::constants::Constant;
 use mist::semantics::{Analysis, Type};
-use mist::syntax::ast::{Function, Item, ItemKind, NodeId, Param, Program, SELF, TypeKind};
+use mist::syntax::ast::{Function, Item, ItemKind, NodeId, Param, Program, SELF, Trait, TypeKind};
 use mist::syntax::parser::{OPTION, RANGE, RESULT, VEC};
 use mist::syntax::printer;
 use mist::syntax::tokens::Str;
@@ -203,6 +203,15 @@ pub fn is_method(f: &Function) -> bool {
 pub fn method(mut declaration: Declaration) -> Declaration {
     declaration.parameters.remove(0);
     declaration
+}
+
+/// The functions that a trait has, by name.
+pub fn trait_functions(t: &Trait) -> Vec<String> {
+    let functions = t.members.iter().filter_map(|item| match &item.kind {
+        ItemKind::Function(f) => Some(format!("func {}", f.own_name())),
+        _ => None,
+    });
+    functions.collect()
 }
 
 /// The functions that the program declares, but for those whose name is taken.

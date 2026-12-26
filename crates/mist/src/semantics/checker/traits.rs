@@ -1,0 +1,295 @@
+//! Traits: what a type must be able to do (SEMANTICS.md S43).
+//!
+//! A bound is checked where a generic is used: its body is checked for each instance
+//! anyway (S29). A function that a trait writes out is a generic one over `Self`, which
+//! each type that doesn't have its own gets an instance of.
+
+use indexmap::{IndexMap, IndexSet};
+
+use super::generics::Arguments;
+use super::{Checker, a, quote_all};
+use crate::semantics::analysis::TypeArgument;
+use crate::semantics::types::Type;
+use crate::source::Span;
+use crate::syntax::aliases::replaced;
+use crate::syntax::ast::{
+    Function, Generic, Impl, Item, ItemKind, SELF, SELF_TYPE, Trait, TypeArg, TypeExpr, TypeKind,
+};
+use crate::syntax::printer::type_text;
+use crate::syntax::tokens::Str;
+
+#[derive(Default)]
+pub(super) struct Traits<'a> {
+    declared: IndexMap<Str, &'a Trait>,
+    /// Each type, without its type arguments, with a trait that it has.
+    made: IndexSet<(Str, Str)>,
+}
+
+/// The functions that a trait or an `impl` block has.
+fn functions(members: &[Item]) -> impl Iterator<Item = (&Item, &Function)> {
+    members.iter().filter_map(|item| match &item.kind {
+        ItemKind::Function(f) => Some((item, f)),
+        _ => None,
+    })
+}
+
+/// `func area(&self) -> number`, with what is `given` for its type parameters.
+fn signature<'g>(f: &Function, given: &impl Fn(&str) -> Option<&'g TypeArg>) -> String {
+    let text = |t: &TypeExpr| type_text(&replaced(t, given, t.span));
+    let params = f.params.iter().map(|p| match (&*p.name, &p.ty.kind) {
+        (SELF, TypeKind::Ref { mutable: true, .. }) => "&mut self".to_owned(),
+        (SELF, TypeKind::Ref { .. }) => "&self".to_owned(),
+        (SELF, _) => SELF.to_owned(),
+        _ => text(&p.ty),
+    });
+    let params: Vec<String> = params.collect();
+    let result = f.return_type.as_ref().map(|t| format!(" -> {}", text(t)));
+    let params = params.join(", ");
+    format!(
+        "func {}({params}){}",
+        f.own_name(),
+        result.unwrap_or_default()
+    )
+}
+
+impl<'a> Checker<'a> {
+    /// Reports the functions that a trait writes out for a type that has one of the name.
+    fn check_written_out(&mut self) {
+        let blocks = self.program.items().filter_map(|item| match &item.kind {
+            ItemKind::Impl(block) => Some((item, block)),
+            _ => None,
+        });
+        let blocks: Vec<(&Item, &Impl)> = blocks.collect();
+        let mut taken: IndexSet<(&str, &str)> = blocks
+            .iter()
+            .flat_map(|(_, b)| functions(&b.members).map(|(_, f)| (&*b.name, f.own_name())))
+            .collect();
+        let mut seen = IndexSet::new();
+        for (item, block) in blocks {
+            self.enter_file(item);
+            let of = block
+                .of
+                .as_ref()
+                .and_then(|(name, _)| self.traits.declared.get(name));
+            let Some(of) = of.copied() else {
+                continue;
+            };
+            if !seen.insert((&block.name, &of.name)) {
+                continue; // reported already
+            }
+            for (_, f) in functions(&of.members).filter(|(_, f)| !f.is_required) {
+                let name = f.own_name();
+                let is_in_block = functions(&block.members).any(|(_, own)| own.own_name() == name);
+                if !is_in_block && !taken.insert((&block.name, name)) {
+                    let message = format!(
+                        "'{}' already has a function '{name}', and the trait '{}' gives it another",
+                        block.name, of.name
+                    );
+                    self.error("S43", message, block.name_span);
+                }
+            }
+        }
+    }
+
+    /// Enters the traits, and which types have them. Says what is wrong with their
+    /// `impl` blocks, but for unknown types, which any block may have.
+    pub(super) fn collect_traits(&mut self) {
+        for item in self.program.items() {
+            self.enter_file(item);
+            if let ItemKind::Trait(t) = &item.kind {
+                self.traits.declared.entry(t.name.clone()).or_insert(t);
+                let mut names = IndexSet::new();
+                for (item, f) in functions(&t.members) {
+                    if !names.insert(f.own_name()) {
+                        let message = format!("function '{}' is already declared", f.name);
+                        self.error("S1", message, item.span);
+                    }
+                }
+            }
+        }
+        for item in self.program.items() {
+            self.enter_file(item);
+            if let ItemKind::Impl(block) = &item.kind
+                && let Some((name, span)) = &block.of
+                && let Some(of) = self.trait_named(name, *span)
+            {
+                let is_new = self.traits.made.insert((block.name.clone(), name.clone()));
+                let is_known =
+                    self.generic.structs.contains_key(&block.name) || self.is_declared(&block.name);
+                if is_new && is_known {
+                    self.check_trait(of, block);
+                } else if !is_new {
+                    let message = format!("'{}' has 'impl {name}' already", block.name);
+                    self.error("S43", message, block.name_span);
+                }
+            }
+        }
+        self.check_written_out();
+    }
+
+    /// The trait called `name` here, or `None` with an error.
+    fn trait_named(&mut self, name: &Str, span: Span) -> Option<&'a Trait> {
+        let found = self.traits.declared.get(name).copied();
+        // As with types, a module doesn't see those of the program's own file (S30).
+        let is_hidden = self.file > 0 && !name.contains("::");
+        if let Some(found) = found.filter(|_| !is_hidden) {
+            return Some(found);
+        }
+        let is_type = Type::builtin(name).is_some()
+            || self.generic.structs.contains_key(name)
+            || self.is_declared(name);
+        let message = if is_type && !self.is_hidden_type(name) {
+            format!("'{name}' is a type, not a trait")
+        } else {
+            format!("unknown trait '{name}'")
+        };
+        self.error_about(name, "S43", message, span);
+        None
+    }
+
+    pub(super) fn is_trait(&self, name: &str) -> bool {
+        self.traits.declared.contains_key(name) && (self.file == 0 || name.contains("::"))
+    }
+
+    /// Whether `block` has what `of` asks for.
+    fn check_trait(&mut self, of: &'a Trait, block: &'a Impl) {
+        let named = |name: &Str, args| {
+            let kind = TypeKind::Named {
+                name: name.clone(),
+                args,
+            };
+            TypeArg::Type(TypeExpr {
+                span: block.name_span,
+                kind,
+            })
+        };
+        let args = block.generics.iter().map(|g| named(&g.name, Vec::new()));
+        let own_type = named(&block.name, args.collect());
+        let mut missing = Vec::new();
+        for (_, asked) in functions(&of.members) {
+            let found = functions(&block.members).find(|(_, f)| f.own_name() == asked.own_name());
+            let Some((item, f)) = found else {
+                if asked.is_required {
+                    missing.push(asked.own_name());
+                }
+                continue;
+            };
+            // Type parameters may have other names.
+            let own: Vec<TypeArg> = (f.generics.own().iter())
+                .map(|g| named(&g.name, Vec::new()))
+                .collect();
+            let given = |name: &str| {
+                if name == SELF_TYPE {
+                    return Some(&own_type);
+                }
+                let n = asked.generics.own().iter().position(|g| *g.name == *name)?;
+                own.get(n)
+            };
+            let expected = signature(asked, &given);
+            if signature(f, &|_| None) != expected || own.len() != asked.generics.own().len() {
+                let message = format!(
+                    "'{}' isn't as the trait '{}' has it: '{expected}'",
+                    f.name, of.name
+                );
+                self.error("S43", message, item.span);
+            }
+        }
+        if !missing.is_empty() {
+            let message = format!(
+                "'{}' has no {}, which the trait '{}' asks for",
+                block.name,
+                quote_all(&missing),
+                of.name
+            );
+            self.error("S43", message, block.name_span);
+        }
+        for item in &block.members {
+            let message = match &item.kind {
+                ItemKind::Function(f) => {
+                    let mut asked = functions(&of.members);
+                    if asked.any(|(_, asked)| asked.own_name() == f.own_name()) {
+                        continue;
+                    }
+                    format!("the trait '{}' has no function '{}'", of.name, f.own_name())
+                }
+                _ => "an 'impl' block of a trait has only functions".to_owned(),
+            };
+            let message = format!("{message}: put it in an 'impl {}' block", block.name);
+            self.error("S43", message, item.span);
+        }
+    }
+
+    /// Reports the bounds in `list` that are no traits.
+    pub(super) fn check_bounds(&mut self, list: &[Generic]) {
+        for (name, span) in list.iter().flat_map(|g| &g.bounds) {
+            self.trait_named(name, *span);
+        }
+    }
+
+    /// Whether what a generic is used with has the traits that it asks for. Reports the
+    /// first that is missing.
+    pub(super) fn meets_bounds(
+        &mut self,
+        of: &str,
+        list: &[Generic],
+        args: &[TypeArgument],
+        span: Span,
+    ) -> bool {
+        for (g, arg) in list.iter().zip(args) {
+            let TypeArgument::Type(t) = arg else {
+                continue;
+            };
+            let has = |name: &Str| {
+                let base = self.base_name(t);
+                !self.traits.declared.contains_key(name)
+                    || self.traits.made.contains(&(base, name.clone()))
+            };
+            if let Some((name, _)) = g.bounds.iter().find(|(name, _)| !has(name)) {
+                let message = format!(
+                    "'{of}' needs a type with the trait '{name}' for '{}', and {} has no \
+                     'impl {name}'",
+                    g.name,
+                    a(t)
+                );
+                self.error("S43", message, span);
+                return false;
+            }
+        }
+        true
+    }
+
+    /// The name of a type as an `impl` block has it, without its type arguments.
+    fn base_name(&self, t: &Type) -> Str {
+        match t {
+            Type::Struct(name) => {
+                let origin = self.result.structs[name].origin.as_ref();
+                origin.map_or(name, |o| &o.name).clone()
+            }
+            t => t.to_string().into(),
+        }
+    }
+
+    /// The function `name` that a trait of the type `owner` writes out for it.
+    pub(super) fn trait_function(
+        &self,
+        owner: &str,
+        name: &str,
+    ) -> Option<((&'a Item, &'a Function), Arguments)> {
+        let t = if self.result.structs.contains_key(owner) {
+            Type::Struct(owner.into())
+        } else if self.result.enums.contains_key(owner) {
+            Type::Enum(owner.into())
+        } else {
+            Type::builtin(owner)?
+        };
+        let base = self.base_name(&t);
+        let of = self.traits.made.iter().filter(|(own, _)| *own == base);
+        let mut found = of.filter_map(|(_, of)| {
+            let members = &self.traits.declared[of].members;
+            functions(members).find(|(_, f)| f.own_name() == name && !f.is_required)
+        });
+        let found = found.next()?;
+        let own = (SELF_TYPE.into(), TypeArgument::Type(t));
+        Some((found, Arguments::from_iter([own])))
+    }
+}

@@ -26,7 +26,7 @@ yes 2 6
 
 What `T` and `N` stand for mostly follows from the arguments, or from the type that the result is needed as. Where nothing says it, write it: `sum::<3>(&values)`.
 
-The compiler makes one function for each list of types that you use, so generics cost nothing at run time. There are no traits: the body is checked for each type it is used with, and an error names it.
+The compiler makes one function for each list of types that you use, so generics cost nothing at run time. The body is checked for each type it is used with, and an error names it. To say what a type must have instead, use a [trait](#traits).
 
 ```mist
 struct Point { x: number, y: number }
@@ -72,6 +72,59 @@ print(recent.average());
 ```
 
 `impl Ring<N>` names the open parts again, without `const`. In a type, write them all: `let r: Ring<4> = Ring::new();`.
+
+## Traits
+
+A trait lists functions that a type must have. `impl … for` gives them to a type, and `<T: Shape>` takes only types that have them:
+
+```mist
+trait Shape {
+    func area(&self) -> number;
+    func twice(&self) -> number { self.area() * 2 }
+}
+
+struct Square { side: number }
+struct Rect { w: number, h: number }
+
+impl Shape for Square {
+    func area(&self) -> number { self.side ** 2 }
+}
+
+impl Shape for Rect {
+    func area(&self) -> number { self.w * self.h }
+}
+
+func larger<A: Shape, B: Shape>(a: &A, b: &B) -> number { max(a.area(), b.area()) }
+
+let s = Square { side: 3 };
+let r = Rect { w: 2, h: 5 };
+print(larger(&s, &r), " ", r.twice());
+```
+
+```output
+10 20
+```
+
+`area` ends in `;`, so each type writes it. `twice` has a body, which every type gets that doesn't write its own. `Self` is the type itself, in a trait and in any `impl` block: `func new() -> Self`.
+
+A type without the trait is an error where you use it:
+
+```mist
+trait Shape { func area(&self) -> number; }
+
+func double<T: Shape>(x: &T) -> number { x.area() * 2 }
+print(double(&5));
+```
+
+```errors
+error: 'double' needs a type with the trait 'Shape' for 'T', and a number has no 'impl Shape'
+ --> main.mist:4:7
+  |
+4 | print(double(&5));
+  |       ^^^^^^^^^^
+```
+
+A trait is not a type of its own: an array holds one type, not "anything with an area". For a mix of shapes, use an enum with values.
 
 ## Modules
 

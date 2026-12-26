@@ -124,7 +124,7 @@ Extra `;` are allowed and ignored, so `;;` is fine.
 
 ```ebnf
 program = { item | statement | ";" } ;
-item    = [ "export" ] ( function | struct_decl | enum_decl | const_decl | type_decl )
+item    = [ "export" ] ( function | struct_decl | enum_decl | const_decl | type_decl | trait_decl )
         | impl_block | link_decl | expose_decl | remote_decl | processors_decl | import ;
 import      = "import" { ".." "/" } { IDENT "/" } IDENT [ "as" IDENT ] ";" ;
 const_decl  = "const" IDENT [ ":" type ] "=" expr ";" ;
@@ -214,7 +214,7 @@ function = [ "inline" ] "func" IDENT [ generics ]
 param    = IDENT ":" ( type [ "=" expr ] | func_type ) ;
 func_type = "func" "(" [ type { "," type } [ "," ] ] ")" [ "->" type ] ;
 generics = "<" generic { "," generic } [ "," ] ">" ;
-generic  = [ "const" ] IDENT ;
+generic  = "const" IDENT | IDENT [ ":" bounds ] ;   (* bounds: D44 *)
 ```
 
 - **Decision D7: modifier order.** It is fixed: `export inline func`. `fn f()`, `fun f()`, `def f()` and `function f()` are errors that name `func`.
@@ -259,7 +259,7 @@ It is only a name: the compiler puts the type in its place, so `Pair` and `(numb
 **Decision D24: `impl` blocks.** The functions of a struct or an enum are declared in an `impl` block with its name (SEMANTICS.md S26):
 
 ```ebnf
-impl_block = "impl" IDENT [ "<" IDENT { "," IDENT } [ "," ] ">" ] "{" { method | const_decl } "}" ;   (* D36 *)
+impl_block = "impl" [ name "for" ] name [ "<" IDENT { "," IDENT } [ "," ] ">" ] "{" { method | const_decl } "}" ;   (* D36 *)
 method     = [ "inline" ] "func" IDENT [ generics ]
              "(" [ receiver [ "," ] | [ receiver "," ] param { "," param } [ "," ] ] ")"
              [ "->" type ] block ;
@@ -282,7 +282,7 @@ p.shift(3);
 print(p.distance(&Position::origin()));
 ```
 
-`self` is what the function is called on. It may only be the first parameter, and is written without a type, which the block already gives: `self`, `&self` or `&mut self`. It isn't a keyword, so anything else may be called `self`. An `impl` block is a declaration, so it goes at the top level only, before or after its type, and a type may have several.
+`self` is what the function is called on. It may only be the first parameter, and is written without a type, which the block already gives: `self`, `&self` or `&mut self`. It isn't a keyword, so anything else may be called `self`. In the block, `Self` is short for the type with what it leaves open, `Stack<T, N>`: `func new() -> Self`, `Self { … }`, `Self::new()`. A type of the program may still be called `Self`. An `impl` block is a declaration, so it goes at the top level only, before or after its type, and a type may have several.
 
 ### 4.3 Type expressions
 
@@ -345,6 +345,36 @@ print(t.share(), " of ", Tank::MAX);
 ```
 
 Everything that S21 says holds for them, also in a pattern (`Tank::MAX => …`) and as a length in brackets (`[0; Tank::MAX]`). Within the block, the type's name is written too. They go with their type to files that import it. The `impl` of a generic type can't have one, since a constant has one value for all, and a constant can't have the name of a variant or a function of its type.
+
+**Decision D44: traits.** `trait` says which functions a type must have, `impl Shape for Square` gives a type those functions, and `<T: Shape>` asks for a type that has them (SEMANTICS.md S43):
+
+```ebnf
+trait_decl = "trait" IDENT "{" { method | signature } "}" ;
+signature  = [ "inline" ] "func" IDENT [ generics ]
+             "(" [ receiver [ "," ] | [ receiver "," ] param { "," param } [ "," ] ] ")"
+             [ "->" type ] ";" ;
+bounds     = name { "+" name } ;   (* after ":" in generics *)
+```
+
+```mist
+trait Shape {
+    func area(&self) -> number;
+    func twice(&self) -> number { self.area() * 2 }
+}
+
+struct Square { side: number }
+
+impl Shape for Square {
+    func area(&self) -> number { self.side ** 2 }
+}
+
+func largest<T: Shape>(a: &T, b: &T) -> number { max(a.area(), b.area()) }
+
+let s = Square { side: 3 };
+print(s.twice(), " ", largest(&s, &Square { side: 4 }));
+```
+
+A function that ends in `;` is one that each type writes. One with a body is there for all of them, unless the type has its own. `Self` is the type that has the trait. A trait may be exported (D28), takes no type parameters, and has no constants. The block for a trait may be in another file than the type. A `const` parameter and another name for a type (D42) have no bounds. `trait` is a word of its own only before a name, like `type`.
 
 An `impl` block names what its type leaves open, in the same order and without `const`. The names are the block's own. An enum can't be generic, as its variants hold no values. A path with type arguments is only ever called.
 
@@ -821,6 +851,7 @@ for i in 0..4 {
 | D41 | Functions in functions   | `func` in the body of another, seen in the block that declares it, and seeing nothing of the variables around |
 | D42 | Names for types          | `type Row<T> = Array<T, 8>;` is the same type by another name |
 | D43 | Ranges and parts         | `a..b` is a value outside of `for`, and `a[1..4]` a copy of a part of an array, where either end may be left out |
+| D44 | Traits                   | `trait Shape { … }` lists functions, `impl Shape for Square { … }` has them, `<T: Shape>` asks for them; `Self` is the type itself |
 
 Also settled:
 
