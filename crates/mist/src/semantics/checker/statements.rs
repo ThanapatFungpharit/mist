@@ -171,6 +171,22 @@ impl<'a> Checker<'a> {
     }
 
     fn let_(&mut self, stmt: &'a Stmt, l: &'a Let) {
+        let function = self.kept_function(l.ty.as_ref(), l.value.as_ref(), (l.mutable, stmt.span));
+        if let Some(ty) = function {
+            self.declare(
+                stmt.id,
+                Binding {
+                    name: l.name.clone(),
+                    ty,
+                    kind: BindingKind::Let,
+                    mutable: l.mutable,
+                    declared_without_value: false,
+                    node: stmt.id,
+                    span: stmt.span,
+                },
+            );
+            return;
+        }
         let declared = l.ty.as_ref().map(|t| self.resolve_type(t, false));
         let value = l.value.as_ref().map(|value| {
             self.hint.clone_from(&declared);
@@ -352,6 +368,21 @@ impl<'a> Checker<'a> {
     }
 
     fn assign(&mut self, stmt: &Stmt, target: &'a Expr, op: AssignOp, value: &'a Expr) {
+        if let ExprKind::Name(name) = &target.kind
+            && let Some(id) = self.lookup(name)
+            && let binding = self.result.binding(id)
+            && matches!(binding.ty, Type::Closure(_))
+        {
+            // One declared with `let mut` is reported there.
+            if !binding.mutable {
+                let message = format!("'{name}' always holds the same function");
+                self.error("S47", message, target.span);
+            }
+            if !self.is_function(value) {
+                self.value(value);
+            }
+            return;
+        }
         let mut target_type = self.place(target, true, op == AssignOp::Assign);
         if matches!(target_type, Type::Ref { .. }) {
             target_type = Type::Error; // assigning to a reference is already reported

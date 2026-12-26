@@ -2055,3 +2055,18 @@ fn constants_of_a_type_and_parts_of_a_text_are_names() {
     assert!(found.contains(&"MAX".to_owned()), "{found:?}");
     assert!(!found.contains(&"full".to_owned()), "{found:?}");
 }
+
+#[test]
+fn functions_in_variables() {
+    let source = "let n = 2;\nlet scale = |x: number| x * n;\nlet twice = scale;\nprint(scale(3), twice(4));\n";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    let (code, _) = hover(&document, source, "scale(3)");
+    assert_eq!(code, "let scale: func(number) -> number");
+    let hints = document.hints(0, source.len());
+    assert!(
+        hints.iter().all(|h| !h.label.contains("closure")),
+        "{hints:?}"
+    );
+    assert_eq!(document.references(at(source, "scale ="), true).len(), 3);
+}

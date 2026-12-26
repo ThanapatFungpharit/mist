@@ -976,3 +976,25 @@ let trait = 1;
   (let_statement
     (identifier)
     (number)))
+
+================================================================================
+Functions in variables
+================================================================================
+
+let half: func(number) -> number = |x| x / 2;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_statement
+    (identifier)
+    (function_type
+      (type_identifier)
+      (type_identifier))
+    (closure_expression
+      (closure_parameters
+        (closure_parameter
+          (identifier)))
+      (binary_expression
+        (identifier)
+        (number)))))

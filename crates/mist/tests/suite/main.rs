@@ -5,6 +5,7 @@ mod bounds;
 mod calls;
 mod chains;
 mod checker;
+mod closures;
 mod codegen;
 mod conveniences;
 mod docs;

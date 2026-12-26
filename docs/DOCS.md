@@ -36,7 +36,7 @@ inline func clamp01(x: number) -> number {
 }
 ```
 
-The final expression of a block, without a `;`, is its value. Functions are called by their name. They aren't values that a variable can hold, but a function can be given to another as an argument, by its name or as a closure (SEMANTICS.md S32). Recursion is allowed (§7.3).
+The final expression of a block, without a `;`, is its value. Functions are called by their name. A function can be given to another as an argument, by its name or as a closure (SEMANTICS.md S32), and kept in a variable (S47), as long as the compiler knows which one it is. Recursion is allowed (§7.3).
 
 ### 2.2 Variables
 

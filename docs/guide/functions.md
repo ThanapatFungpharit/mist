@@ -161,7 +161,23 @@ print(total);
 
 - A closure for a function that returns nothing needs braces and a `;`: `|x| { total += x; }`.
 - `return` inside a closure leaves the closure, not the function around it. Such a closure says its type: `|x| -> number { … }`.
-- Closures aren't values: they can't be kept in a variable, a struct or an array. This is what makes them free: which function is called is known when the program is compiled.
+- Closures can't be in a struct or an array, and an `if` can't choose between two. This is what makes them free: which function is called is known when the program is compiled.
+
+`let` keeps a closure, or a function by its name. Write the types of a closure's parameters, as nothing else says them here:
+
+```mist
+let mut price = 5;
+let cost = |count: number| count * price;
+print(cost(2));
+price = 7;
+print(" ", cost(2));
+```
+
+```output
+10 14
+```
+
+The closure uses `price` as it is when it is called. A variable that holds a function always holds the same one.
 
 ## Recursion
 

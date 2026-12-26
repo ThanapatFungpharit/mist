@@ -18,7 +18,7 @@ Each rule is a numbered **Decision S*n***, which errors and the code cite. §12 
 | Functions | `func` declarations and built-in functions (§9). Those in an `impl` block are in one of their type (S26) |
 | Values    | `const` declarations, `let` bindings, parameters, `for` loop variables |
 
-The grammar decides which namespace a name is looked up in. A callee is a function, or a parameter that is one (S32). A name after `:` or `->` is a type. The part before `::` is a module (S30) or a type: an enum before a variant, any type of the program before one of its functions (S26). Any other name is a value. So a function and a variable may share a name.
+The grammar decides which namespace a name is looked up in. A callee is a function, or a variable that holds one (S32, S47). A name after `:` or `->` is a type. The part before `::` is a module (S30) or a type: an enum before a variant, any type of the program before one of its functions (S26). Any other name is a value. So a function and a variable may share a name.
 
 Within a file, it is an error to declare two functions, or two types, with the same name. The same applies to two parameters of one function, two fields of one struct, two variants of one enum, and two fields in one struct literal. A declaration may not reuse the name of a built-in type or built-in function.
 
@@ -92,7 +92,7 @@ func cost(kind: number) -> number { COSTS[kind] }
 | `Vec<T, CAP>`   | Up to `CAP` elements of `T` (S31)                                      |
 | `Option<T>`, `Result<T, E>` | A `T` or none, a `T` or an `E` (S35)                       |
 | `Range`                 | The numbers from one up to another (S41)                       |
-| `func(A) -> B`  | A function. Allowed only as a parameter type (S32)                     |
+| `func(A) -> B`  | A function. Allowed only as the type of a parameter (S32) or a `let` (S47) |
 
 **Decision S3: Mindustry types.** Kinds of things and the things themselves have types of their own. `UnitType` is a kind of unit, such as `@poly`. `Unit` is a particular unit at run time, such as the unit a `ubind` block binds or a result of `radar`. A block type such as `@router` is a `Block`, while a placed block is a `Building`.
 
@@ -666,13 +666,31 @@ print(a[2], b[0]);
 ```
 
 - **It costs what a call costs.** The function given is known when the program is compiled: a function is checked and compiled once for each function that it is given, like an instance of a generic one (S29). No choice is left for run time, and the call is inlined where that is faster.
-- **It isn't a value.** A parameter that is a function can be called, or given to another function. It can't be kept in a variable, a field or an array, or returned. A closure can only be written as an argument for such a parameter.
+- **It isn't a value.** A parameter that is a function can be called, given to another function, or kept with `let` (S47). It can't be in a field or an array. A closure can only be written as an argument for such a parameter, or after `let x =`.
 - **Types.** The closure's parameters are what the function's declaration says, after the other arguments and the expected result have said what its type parameters stand for. The closure's result may settle the last of them, as `U` above. Where nothing says a type, it is written. A function given by its name must take and return exactly what is declared. A generic function, `print`, `copy` and `number` are given in a closure that calls them.
 - **A closure uses the variables around it** by reference: it reads what they hold when it runs, and changes those that are `let mut`, or what a `&mut` refers to. They must hold a value where the closure is written. A closure can't move a variable out, as it may run again; it can `copy` it.
 - **They count as borrowed by the call** (§7.2). `f(&mut n, || { n += 1; })` is an error, and so is `each(&v, |x| { v.push(x); })`: the closure would change what the function holds a reference to. Two closures in one call may change the same variable: one runs at a time. An array that a `for` loop goes over can't be changed in a closure in the loop either (S17).
 - **`return` leaves the closure.** One that has it says its result, `|x| -> number { … }`, unless the function's declaration does. `break` and `continue` don't reach a loop around the closure.
 - **The bound unit** (MINDUSTRY.md W5) of the `ubind` block around a closure can be controlled in it, if the function it is given to binds no other.
 - An `unsafe` block covers the closures written in it (S20).
+
+**Decision S47: functions in variables.** `let` keeps a function: a closure, the name of a function, or another variable or parameter that holds one:
+
+```mist
+func twice(f: func(number) -> number, x: number) -> number { f(f(x)) }
+
+let mut scale = 3;
+let grow = |x: number| x * scale;
+let half: func(number) -> number = |x| x / 2;
+print(grow(2), " ", twice(grow, 1), " ", half(8));
+scale = 10;
+print(" ", grow(2));
+```
+
+- **It always holds the same function,** so that a call costs no more than one by name. There is no `let mut` of a function, no assigning to it, and no `let` without a value. An `if` or a `match` can't give one of several closures: put the choice in the closure.
+- **Types.** Nothing says what the closure takes, so its parameters' types are written, or that of the variable. The result follows from the body.
+- **It uses the variables around it when it runs,** not as they were at the `let` (S32). So they are free in between: they can be read, changed and borrowed. Where the variable is called or given to a function, they must hold a value (S10), they count as borrowed by that call (§7.2), and a `for` loop around it must not go over an array that the function changes (S17).
+- `let g = f;` is another name for the same function.
 
 **Decision S16: there is no `public`.** What other files may use is marked with `export` (S30). `public` is a reserved word, and using it is a syntax error that names `export`: as a word without an effect, it would look like it exports something.
 
@@ -730,3 +748,4 @@ print(a[2], b[0]);
 | S44 | Functions of built-in types | `impl number { … }` and `impl Array<T, N> { … }`, for the whole program, but not over a method of the game |
 | S45 | Operators on other types | `a + b` is `a.add(b)`, `a < b` asks `a.compare(b)`, by the type of the left operand; `==` stays part by part |
 | S46 | `for` over other types | Calls `next(&mut self) -> Option<T>` before each run, until `Option::None`; the loop takes the value |
+| S47 | Functions in variables | `let f = \|x: number\| x * 2;` or a function's name; always the same function; it uses the variables around it as they are at the call |

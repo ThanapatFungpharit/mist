@@ -21,9 +21,11 @@ use crate::syntax::ast::{
 };
 use crate::syntax::tokens::Str;
 
-/// What a parameter that is a function takes and gives, as far as it is known.
+/// What a function that is given or kept takes and gives, as far as it is known.
+#[derive(Default)]
 pub(super) struct Expected {
-    params: Vec<Option<Type>>,
+    /// `None` if nothing says how many it takes.
+    params: Option<Vec<Option<Type>>>,
     result: Option<Type>,
 }
 
@@ -45,27 +47,141 @@ impl<'a> Checker<'a> {
         };
         let settled = |c: &mut Self, t| c.settled(name, t, generics, found, arg.span);
         let expected = Expected {
-            params: params.iter().map(|t| settled(self, t)).collect(),
+            params: Some(params.iter().map(|t| settled(self, t)).collect()),
             result: match result {
                 Some(t) => settled(self, t),
                 None => Some(Type::Unit),
             },
         };
-        let t = match &arg.kind {
-            ExprKind::Closure(c) => self.closure(arg, c, Some(&expected)),
-            _ => self.named_function(arg, &expected),
-        };
+        let t = self.function_value(arg, &expected);
         if let Type::Closure(given) = &t {
-            for (id, mutable) in self.captured_here(given) {
-                borrows.push(Borrow {
-                    place: Place::whole(id),
-                    mutable,
-                    span: arg.span,
-                    is_capture: true,
-                });
+            self.lend_captures(given, arg.span, borrows);
+        }
+        t
+    }
+
+    /// A function used as one, which should be as `expected`: a closure, or a name.
+    fn function_value(&mut self, expr: &'a Expr, expected: &Expected) -> Type {
+        let t = match &expr.kind {
+            ExprKind::Closure(c) => self.closure(expr, c, Some(expected)),
+            _ => self.named_function(expr, expected),
+        };
+        self.record(expr.id, t)
+    }
+
+    /// What the function `given` uses of the variables here counts as borrowed by the
+    /// call that it takes part in.
+    pub(super) fn lend_captures(&self, given: &str, span: Span, borrows: &mut Vec<Borrow>) {
+        for (id, mutable) in self.captured_here(given) {
+            borrows.push(Borrow {
+                place: Place::whole(id),
+                mutable,
+                span,
+                is_capture: true,
+            });
+        }
+    }
+
+    // Variables that hold functions (S47).
+
+    /// The type of the function `value`, which a `let` keeps, if it is one. `declared` is
+    /// the type written for it.
+    pub(super) fn kept_function(
+        &mut self,
+        declared: Option<&TypeExpr>,
+        value: Option<&'a Expr>,
+        (mutable, span): (bool, Span),
+    ) -> Option<Type> {
+        let expected = match declared.map(|t| &t.kind) {
+            Some(TypeKind::Function { params, result, .. }) => Expected {
+                params: Some(
+                    (params.iter())
+                        .map(|t| Some(self.resolve_type(t, true)))
+                        .collect(),
+                ),
+                result: Some(match result {
+                    Some(t) => self.resolve_type(t, false),
+                    None => Type::Unit,
+                }),
+            },
+            None if value.is_some_and(|v| self.is_function(v)) => Expected::default(),
+            _ => return None,
+        };
+        let Some(value) = value else {
+            let message =
+                "a variable that holds a function always holds the same one: give it here";
+            self.error("S47", message, span);
+            return Some(Type::Error);
+        };
+        let t = self.function_value(value, &expected);
+        if mutable {
+            let message =
+                "a variable that holds a function always holds the same one: leave out 'mut'";
+            self.error("S47", message, span);
+        }
+        Some(t)
+    }
+
+    /// Whether `expr` can only be a function: a closure, or the name of one.
+    pub(super) fn is_function(&self, expr: &Expr) -> bool {
+        match &expr.kind {
+            ExprKind::Closure(_) => return true,
+            ExprKind::Name(name) => {
+                if let Some(id) = self.lookup(name) {
+                    return matches!(self.result.binding(id).ty, Type::Closure(_));
+                }
+            }
+            ExprKind::Variant { enumeration, .. } if self.is_hidden_type(enumeration) => {
+                return false;
+            }
+            ExprKind::Variant { .. } => {}
+            _ => return false,
+        }
+        let name = self.function_name(expr).expect("a name");
+        let is_declared =
+            self.result.signature(&name).is_some() || self.generic.functions.contains_key(&name);
+        is_declared && !self.is_hidden_function(&name)
+    }
+
+    /// The full name of the function that `expr` names, if it names one.
+    fn function_name(&self, expr: &Expr) -> Option<Str> {
+        match &expr.kind {
+            ExprKind::Name(name) => {
+                let names = &self.program.files[self.file];
+                Some(if let Some(full) = names.inner(name, expr.span.start) {
+                    full.clone()
+                } else if names.functions.contains(name) {
+                    names.full(name)
+                } else {
+                    name.clone()
+                })
+            }
+            ExprKind::Variant {
+                enumeration,
+                variant,
+            } => Some(member_path(enumeration, variant)),
+            _ => None,
+        }
+    }
+
+    /// Notes that the function in the variable `id` is called or given to another here: it
+    /// uses its variables as they are now.
+    pub(super) fn use_function(&mut self, id: BindingId, span: Span) {
+        let binding = self.result.binding(id);
+        let (Type::Closure(given), BindingKind::Let) = (&binding.ty, binding.kind) else {
+            return; // a parameter's are passed on (`pass_captures`)
+        };
+        for (id, mutable) in self.captured_here(given) {
+            self.capture(id, mutable);
+            let place = Place::whole(id);
+            if mutable && self.ctx.iterated.iter().any(|i| place.overlaps(i)) {
+                let message = format!(
+                    "this function may change '{}', which a 'for' loop iterates over",
+                    self.result.binding(id).name
+                );
+                self.error("S17", message, span);
             }
         }
-        self.record(arg.id, t)
     }
 
     /// What `function`, given in this body, uses of the variables that can be named
@@ -77,31 +193,19 @@ impl<'a> Checker<'a> {
 
     /// A function given by its name, or the parameter of this one that is a function.
     fn named_function(&mut self, arg: &'a Expr, expected: &Expected) -> Type {
-        let name = match &arg.kind {
-            ExprKind::Name(name) => {
-                if let Some(id) = self.lookup(name) {
-                    let t = self.result.binding(id).ty.clone();
-                    let Type::Closure(given) = &t else {
-                        return self.not_a_function(arg);
-                    };
-                    self.result.names.insert(arg.id, Resolved::Binding(id));
-                    let given = given.clone();
-                    return self.fitting(&given, expected, arg.span);
-                }
-                let names = &self.program.files[self.file];
-                if let Some(full) = names.inner(name, arg.span.start) {
-                    full.clone()
-                } else if names.functions.contains(name) {
-                    names.full(name)
-                } else {
-                    name.clone()
-                }
-            }
-            ExprKind::Variant {
-                enumeration,
-                variant,
-            } => member_path(enumeration, variant),
-            _ => return self.not_a_function(arg),
+        if let ExprKind::Name(name) = &arg.kind
+            && let Some(id) = self.lookup(name)
+        {
+            let t = self.result.binding(id).ty.clone();
+            let Type::Closure(given) = &t else {
+                return self.not_a_function(arg);
+            };
+            self.result.names.insert(arg.id, Resolved::Binding(id));
+            self.use_function(id, arg.span);
+            return self.fitting(given, expected, arg.span);
+        }
+        let Some(name) = self.function_name(arg) else {
+            return self.not_a_function(arg);
         };
         let is_special = matches!(&*name, "print" | COPY | NUMBER);
         let is_hidden = match &arg.kind {
@@ -109,10 +213,13 @@ impl<'a> Checker<'a> {
             _ => self.is_hidden_function(&name),
         };
         if self.generic.functions.contains_key(&name) && !is_hidden || is_special {
-            let given: Vec<String> = (0..expected.params.len())
-                .map(|n| format!("x{n}"))
-                .collect();
-            let given = given.join(", ");
+            let given = match &expected.params {
+                Some(params) => {
+                    let names: Vec<String> = (0..params.len()).map(|n| format!("x{n}")).collect();
+                    names.join(", ")
+                }
+                None => "x".to_owned(),
+            };
             let message = format!(
                 "'{name}' is no function of one type: give a closure that calls it, such as \
                  '|{given}| {name}({given})'"
@@ -147,11 +254,14 @@ impl<'a> Checker<'a> {
     fn fitting(&mut self, name: &Str, expected: &Expected, span: Span) -> Type {
         let sig = self.result.signature(name).expect("a function").clone();
         let shown = shown(name);
-        if sig.params.len() != expected.params.len() {
-            self.wrong_count(&shown, sig.params.len(), expected.params.len(), span);
+        let wanted = expected.params.as_deref();
+        if let Some(wanted) = wanted
+            && sig.params.len() != wanted.len()
+        {
+            self.wrong_count(&shown, sig.params.len(), wanted.len(), span);
             return Type::Error;
         }
-        let params = sig.params.iter().zip(&expected.params);
+        let params = sig.params.iter().zip(wanted.into_iter().flatten());
         let params = params.map(|((_, t), wanted)| ("takes", t, wanted));
         let result = [("returns", &sig.returns, &expected.result)];
         for (what, t, wanted) in params.chain(result) {
@@ -179,7 +289,8 @@ impl<'a> Checker<'a> {
 
     /// A closure where nothing takes one.
     pub(super) fn loose_closure(&mut self, expr: &'a Expr, c: &'a Closure) -> Type {
-        let message = "a closure can only be given to a function, for a parameter of a 'func' type";
+        let message = "which function is called is known when the program is compiled: a closure can \
+                       only be kept with 'let', or given to a function";
         self.error("S32", message, expr.span);
         self.closure(expr, c, None);
         Type::Error
@@ -304,10 +415,11 @@ impl<'a> Checker<'a> {
         params: &[Param],
         expected: Option<&Expected>,
     ) -> Vec<Type> {
-        if let Some(expected) = expected
-            && expected.params.len() != params.len()
+        let given = expected.map(|e| e.params.as_deref());
+        if let Some(Some(given)) = given
+            && given.len() != params.len()
         {
-            let (takes, given) = (params.len(), expected.params.len());
+            let (takes, given) = (params.len(), given.len());
             self.wrong_count("the closure", takes, given, expr.span);
         }
         let mut types = Vec::new();
@@ -316,7 +428,10 @@ impl<'a> Checker<'a> {
                 let message = format!("parameter '{}' is declared twice", p.name);
                 self.error("S1", message, p.span);
             }
-            let wanted = expected.map(|e| e.params.get(n));
+            let wanted = given.map(|given| match given {
+                Some(given) => given.get(n),
+                None => Some(&None),
+            });
             let is_inferred = matches!(p.ty.kind, TypeKind::Inferred);
             types.push(match wanted {
                 Some(Some(Some(wanted))) if is_inferred => wanted.clone(),

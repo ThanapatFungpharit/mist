@@ -695,8 +695,8 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
         "'const' is written where the type is declared",
     ),
     (
-        "let f: func() = g;",
-        "a function type can only be the type of a parameter",
+        "let f: Array<func(), 2> = g;",
+        "a function type can only be the type of a parameter or a 'let'",
     ),
     (
         "func f(g: func() = h) {}",

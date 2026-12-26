@@ -375,6 +375,9 @@ impl Flow<'_> {
         match &expr.kind {
             ExprKind::Name(_) => {
                 let read = self.read(expr.id, expr.span);
+                if let Some(id) = read {
+                    self.use_function(id, expr.span);
+                }
                 if let Some(b) = read.filter(|_| consume && self.moves(expr)) {
                     self.take(b, expr.span);
                 }
@@ -537,7 +540,8 @@ impl Flow<'_> {
             return;
         };
         for &id in info.uses.keys() {
-            if self.analysis.binding(id).kind != BindingKind::Const {
+            // Those of a function further out are what it was given itself (S47).
+            if self.declared.contains(id.0) {
                 self.read_binding(id, expr.span);
             }
         }
@@ -553,12 +557,29 @@ impl Flow<'_> {
         self.state = before;
     }
 
+    /// The function in the variable `id` is called or given to another: what it uses of
+    /// the variables of this body holds a value (S47).
+    fn use_function(&mut self, id: BindingId, span: Span) {
+        let Type::Closure(name) = &self.analysis.binding(id).ty else {
+            return;
+        };
+        let captures = self.analysis.captures.get(name);
+        for &used in captures.into_iter().flat_map(|c| c.keys()) {
+            if self.declared.contains(used.0) {
+                self.read_binding(used, span);
+            }
+        }
+    }
+
     /// The arguments of a call, but for the receiver of a method.
     fn call(&mut self, expr: &Expr, callee: &Expr, args: &[Expr]) {
         let sig = match self.analysis.names.get(&callee.id) {
             Some(Resolved::Function(name)) => self.analysis.signature(name),
             _ => None,
         };
+        if let Some(&id) = self.analysis.given.get(&callee.id) {
+            self.use_function(id, callee.span);
+        }
         let is_method = matches!(callee.kind, ExprKind::Field { .. });
         for (i, e) in args.iter().enumerate() {
             // A value given where a reference is due lacks its `&`, which is
