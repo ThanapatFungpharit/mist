@@ -4,7 +4,7 @@ A plugin for IntelliJ IDEA, RustRover, PyCharm, CLion, Rider and the others, fro
 
 - **From `mist lsp`** ([LSP.md](../../docs/LSP.md)), through [LSP4IJ](https://github.com/redhat-developer/lsp4ij): errors with quick fixes, completion, hover, go to definition, usages, renaming, structure, parameter info, inlay hints, semantic colors, and Enter that completes a line.
 - **Without it**: syntax colors, folding, matching brackets, indentation and comments.
-- **Compile and Copy MLOG** (Ctrl+Alt+Shift+M) and **Compile and Show MLOG**, in the *Tools* menu and the menus of the editor and the project view. Both save all files first.
+- **Compile and Copy MLOG** (Ctrl+Alt+Shift+M) and **Compile and Show MLOG**, in the *Tools* menu and the menus of the editor and the project view. Both save all files first. For a program with helper processors, the first copies the program itself, and its notification has an action that copies each helper's.
 - **Settings | Languages & Frameworks | Mist**: where `mist` is, if it is neither in `PATH` nor in `~/.cargo/bin`, and the memory blocks of the project.
 - **Settings | Editor | Color Scheme | Mist** for the colors, and *New | Mist File*.
 

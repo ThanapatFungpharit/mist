@@ -37,9 +37,27 @@ import javax.swing.SwingConstants
 
 /** What came of compiling: the MLOG and how big it is, or the errors. */
 sealed interface Compiled {
-    data class Program(val mlog: String, val size: String) : Compiled
+    data class Program(val mlog: String, val size: String) : Compiled {
+        /** The program of each processor: its own first, then those of its helpers (CALLS.md C8). */
+        val processors: List<Processor>
+            get() {
+                val headers = HELPER.findAll(mlog).toList()
+                val ends = headers.map { it.range.first } + mlog.length
+                val own = Processor(null, null, mlog.substring(0, ends.first()))
+                return listOf(own) + headers.mapIndexed { n, header ->
+                    val (name, kind) = header.destructured
+                    Processor(name, kind, mlog.substring(header.range.last + 1, ends[n + 1]))
+                }
+            }
+    }
     data class Failed(val errors: String) : Compiled
 }
+
+/** What goes into one processor. [name] is the block to link, `null` for the one that runs the program. */
+data class Processor(val name: String?, val kind: String?, val mlog: String)
+
+/** What `mist` writes before the program of a helper processor. */
+private val HELPER = Regex("^# (\\S+): an? (\\S+) processor\\R", RegexOption.MULTILINE)
 
 internal fun commandLine(mist: Path, source: Path, memory: List<String>, stack: String?) =
     GeneralCommandLine(mist.toString(), "--report", "--color=never")
@@ -71,9 +89,18 @@ class MistCompiler(private val project: Project, private val scope: CoroutineSco
     private val shown = HashMap<String, LightVirtualFile>()
 
     fun copy(source: VirtualFile) = compiling(source) { program ->
-        CopyPasteManager.getInstance().setContents(StringSelection(program.mlog))
-        notify("${program.size}, copied", "Paste it into a processor: Edit, then Import from Clipboard.", NotificationType.INFORMATION)
+        val (own, helpers) = program.processors.let { it.first() to it.drop(1) }
+        copy(own)
+        val paste = "Paste it into a processor: Edit, then Import from Clipboard."
+        val text = if (helpers.isEmpty()) paste else "$paste Then do the same for each processor linked to it."
+        // Each has a program of its own, and the clipboard holds one.
+        val actions = helpers.map { helper ->
+            NotificationAction.createSimple("Copy ${helper.name} (${helper.kind})") { copy(helper) }
+        }
+        notify("${program.size}, copied", text, NotificationType.INFORMATION, actions)
     }
+
+    private fun copy(processor: Processor) = CopyPasteManager.getInstance().setContents(StringSelection(processor.mlog))
 
     /** Shows the MLOG beside the program, in the same tab as before if that is still open. */
     fun show(source: VirtualFile) = compiling(source) { program ->
@@ -99,7 +126,10 @@ class MistCompiler(private val project: Project, private val scope: CoroutineSco
     private fun compiling(source: VirtualFile, done: suspend (Compiled.Program) -> Unit) {
         val mist = MistCompilerSettings.getInstance().find()
         if (mist == null) {
-            notify("mist isn't found", "Set the path of the compiler.", NotificationType.ERROR, settings = true)
+            val settings = NotificationAction.createSimple("Settings…") {
+                ShowSettingsUtil.getInstance().showSettingsDialog(project, MistConfigurable::class.java)
+            }
+            notify("mist isn't found", "Set the path of the compiler.", NotificationType.ERROR, listOf(settings))
             return
         }
         // It may import others that have changes too.
@@ -121,13 +151,9 @@ class MistCompiler(private val project: Project, private val scope: CoroutineSco
 
     private fun pre(text: String) = "<pre>${StringUtil.escapeXmlEntities(StringUtil.shortenTextWithEllipsis(text, 1500, 0))}</pre>"
 
-    private fun notify(title: String, text: String, type: NotificationType, settings: Boolean = false) {
+    private fun notify(title: String, text: String, type: NotificationType, actions: List<NotificationAction> = emptyList()) {
         val notification = NotificationGroupManager.getInstance().getNotificationGroup("Mist").createNotification(title, text, type)
-        if (settings) {
-            notification.addAction(NotificationAction.createSimple("Settings…") {
-                ShowSettingsUtil.getInstance().showSettingsDialog(project, MistConfigurable::class.java)
-            })
-        }
+        actions.forEach(notification::addAction)
         notification.notify(project)
     }
 }

@@ -8,6 +8,7 @@ import io.github.thanapatfungpharit.mist.lsp.options
 import io.github.thanapatfungpharit.mist.mlog.Compiled
 import io.github.thanapatfungpharit.mist.mlog.MlogLexer
 import io.github.thanapatfungpharit.mist.mlog.MlogTokens
+import io.github.thanapatfungpharit.mist.mlog.Processor
 import io.github.thanapatfungpharit.mist.mlog.commandLine
 import io.github.thanapatfungpharit.mist.mlog.compile
 import io.github.thanapatfungpharit.mist.settings.MistCompilerSettings
@@ -136,6 +137,35 @@ class MistPluginTest : BasePlatformTestCase() {
         }
         assertEquals("""{"memory":["cell1","bank1"],"stack":"cell2"}""", options(settings).toString())
         assertEquals("""{"memory":[]}""", options(MistProjectSettings()).toString())
+    }
+
+    fun testProcessors() {
+        val alone = Compiled.Program("print 1\nprint \"# x: a logic processor\"\n", "2 of 1000 instructions")
+        assertEquals(listOf(Processor(null, null, alone.mlog)), alone.processors)
+        val helped = Compiled.Program(
+            "print 1\n# processor1: a logic processor\nset a 1\nend\n# processor2: a hyper processor\nset b 2\n",
+            "1 of 1000 instructions",
+        )
+        assertEquals(
+            listOf(
+                Processor(null, null, "print 1\n"),
+                Processor("processor1", "logic", "set a 1\nend\n"),
+                Processor("processor2", "hyper", "set b 2\n"),
+            ),
+            helped.processors,
+        )
+    }
+
+    fun testProcessorsOfAnExample() {
+        val mist = MistCompilerSettings.getInstance().find()
+        assumeTrue("mist isn't installed", mist != null)
+        val source = Path.of(System.getProperty("mist.examples"), "10_helper_processors.mist")
+        val program = compile(commandLine(mist!!, source, emptyList(), null)) as Compiled.Program
+        assertEquals(listOf(null, "processor1", "processor2"), program.processors.map { it.name })
+        for (processor in program.processors) {
+            assertTrue(processor.toString(), processor.mlog.lines().size <= 1001)
+            assertFalse(processor.toString(), processor.mlog.contains("processor\n"))
+        }
     }
 
     fun testCompile() {
