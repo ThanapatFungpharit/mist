@@ -577,7 +577,6 @@ label       = IDENT ":" ;      (* before a loop that starts a statement, §5, or
 - `repeat … until c` always runs the body at least once. After each run it evaluates `c` and stops when `c` is true. Like a `while` condition, `c` is outside the body's scope, so bindings declared in the body are not visible in it. As a statement it needs `;` (§2).
 - **Decision D13: what `for` iterates.** `for i in a..b` counts from `a` up to but not including `b`, and `a..=b` includes it. `step` after a range says how far to go each time (SEMANTICS.md S23): `for i in 9..=0 step -1`. It is a word of its own only there, and a name anywhere else. `for x in arr` iterates over the elements of an `Array<T, N>`, and `for i, x in arr` counts them too, from 0. Elsewhere, a range is a value (D43). Patterns have ranges of their own (D14).
 - **Decision D43: ranges and parts of arrays.** `let r = 0..n;` keeps a range, which `for i in r` goes over (SEMANTICS.md S41). Between the brackets of an index, a range takes a part of an array (S42): `a[1..4]`, `a[1..=3]`, `a[..n]` up to `n`, and `a[n..]` from `n` on. It is no place, so nothing can be assigned to it.
-- **Decision D22: labels.** A loop that starts a statement may have a name before it, and `break` and `continue` may say which loop they are about. Without a name, it is the innermost one.
 - **Decision D39: `loop`.** `loop { … }` runs its body until a `break`, and `break value;` makes the value that of the loop. A name right after `break` is a label if a loop around has it, and in a `loop` a value otherwise; `break outer value;` has both. To give a variable that is called as a label is, write `break (x);`. `loop` isn't a keyword: it means a loop only before a `{`, and in the header of an `if`, a loop or a `match`, not even there. So it stays a name for anything else.
 
 ```mist
@@ -587,6 +586,8 @@ let multiple = loop {
     if n % 7 == 0 { break n; }
 };
 ```
+
+- **Decision D22: labels.** A loop that starts a statement may have a name before it, and `break` and `continue` may say which loop they are about. Without a name, it is the innermost one.
 
 ```mist
 let grid = [[1, 2], [3, 4]];
