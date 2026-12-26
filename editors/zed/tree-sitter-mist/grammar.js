@@ -27,21 +27,10 @@ module.exports = grammar({
   ],
 
   rules: {
-    source_file: $ => seq(
-      repeat($.attribute),
-      repeat(choice($._declaration, $._statement, ';')),
-    ),
+    source_file: $ => repeat(choice($._declaration, $._statement, ';')),
 
     line_comment: _ => token(seq('//', /[^\n]*/)),
     block_comment: _ => token(seq('/*', /[^*]*\*+([^/*][^*]*\*+)*/, '/')),
-
-    attribute: $ => seq(
-      '#[', field('name', $.identifier),
-      optional(seq('(', commaSep($.attribute_argument), ')')), ']',
-    ),
-    attribute_argument: $ => seq(
-      field('name', $.identifier), '=', field('value', $.number),
-    ),
 
     // Declarations (§3, §4).
 
@@ -54,6 +43,7 @@ module.exports = grammar({
       $.link_declaration,
       $.expose_declaration,
       $.remote_declaration,
+      $.processors_declaration,
       $.import_declaration,
     ),
 
@@ -121,6 +111,13 @@ module.exports = grammar({
       'remote', field('name', $.identifier),
       '=', field('block', $.identifier),
       field('body', $.field_list),
+    ),
+    processors_declaration: $ => seq(
+      'processors', '{', commaSep($.processor), '}',
+    ),
+    processor: $ => seq(
+      field('name', $.identifier), ':',
+      field('value', choice($.identifier, $.number)),
     ),
     import_declaration: $ => seq(
       'import',
