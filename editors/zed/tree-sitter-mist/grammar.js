@@ -58,7 +58,7 @@ module.exports = grammar({
       field('name', $.identifier),
       optional(field('type_parameters', $.type_parameters)),
       field('parameters', $.parameters),
-      optional(seq('->', field('return_type', $._type))),
+      optional(seq('->', field('return_type', choice($._type, $.function_type)))),
       field('body', $.block),
     ),
     type_parameters: $ => seq('<', commaSep1($.type_parameter), '>'),
@@ -129,7 +129,7 @@ module.exports = grammar({
       field('name', $.identifier),
       optional(field('type_parameters', $.type_parameters)),
       field('parameters', $.parameters),
-      optional(seq('->', field('return_type', $._type))),
+      optional(seq('->', field('return_type', choice($._type, $.function_type)))),
       ';',
     ),
 
@@ -197,7 +197,7 @@ module.exports = grammar({
     reference_type: $ => seq('&', optional('mut'), $._type),
     tuple_type: $ => seq('(', $._type, ',', commaSep1($._type), ')'),
     unit_type: _ => seq('(', ')'),
-    // The type of a parameter only (D29).
+    // The type of a parameter, a `let` or a result only (D29).
     function_type: $ => prec.right(seq(
       'func', '(', commaSep($._type), ')',
       optional(seq('->', field('return_type', $._type))),

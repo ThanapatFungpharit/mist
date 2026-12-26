@@ -185,7 +185,7 @@ impl<'a> Lowerer<'a> {
     }
 
     /// Declares a binding, with a value or without one.
-    fn bind(&mut self, binding: BindingId, items: Option<&[Arg]>) {
+    pub(super) fn bind(&mut self, binding: BindingId, items: Option<&[Arg]>) {
         let name = &self.analysis.binding(binding).name;
         let mut slots = Vec::new();
         for (i, leaf) in self.binding_leaves(binding).iter().enumerate() {
@@ -241,6 +241,12 @@ impl<'a> Lowerer<'a> {
             return self.undef(self.type_of(expr.id));
         }
         let items = self.reached(expr);
+        if let Type::Closure(name) = self.type_of(expr.id) {
+            if self.b.is_reachable() {
+                self.obtain(expr.id, name, &items);
+            }
+            return Vec::new(); // the calls know which function it is (S47)
+        }
         self.finished(expr.id, items)
     }
 
@@ -261,7 +267,7 @@ impl<'a> Lowerer<'a> {
             ExprKind::Closure(_) | ExprKind::Name(_) | ExprKind::Variant { .. }
         );
         if is_name && matches!(self.type_of(expr.id), Type::Closure(_)) {
-            return Vec::new(); // the calls know which function it is (S47)
+            return Vec::new();
         }
         let value: Operand = match &expr.kind {
             ExprKind::Number(x) => Const::Number(*x).into(),

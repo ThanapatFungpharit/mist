@@ -696,7 +696,7 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ),
     (
         "let f: Array<func(), 2> = g;",
-        "a function type can only be the type of a parameter or a 'let'",
+        "a function type can only be the type of a parameter, a 'let' or a result",
     ),
     (
         "func f(g: func() = h) {}",

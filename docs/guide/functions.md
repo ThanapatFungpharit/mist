@@ -179,6 +179,24 @@ print(" ", cost(2));
 
 The closure uses `price` as it is when it is called. A variable that holds a function always holds the same one.
 
+A function can also give one. The closure takes the variables that it uses with it, so each call makes one of its own:
+
+```mist
+func counter(step: number) -> func() -> number {
+    let mut n = 0;
+    || { n += step; n }
+}
+
+let ones = counter(1);
+let tens = counter(10);
+ones();
+print(ones(), " ", tens());
+```
+
+```output
+2 10
+```
+
 ## Recursion
 
 A function can call itself:

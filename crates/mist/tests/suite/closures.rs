@@ -1,4 +1,4 @@
-//! Functions in variables (SEMANTICS.md S47).
+//! Functions in variables, and as results (SEMANTICS.md S47 and S48).
 
 use crate::{errors, lowered, run};
 
@@ -30,6 +30,51 @@ pub const PRINTED: &[(&str, &str)] = &[
         "let mut a = [1, 2, 3]; let sum = || { let mut t = 0; for x in a { t += x; } t }; print(sum()); let b = a; a = [b[0], 0, 0]; print(sum()); \
          ubind @poly as u { let go = |x: number| u.move(x, x); go(3); }",
         "61",
+    ),
+    // Functions that give functions (S48): each call has variables of its own.
+    (
+        "func adder(n: number) -> func(number) -> number { |x| x + n } let a = adder(3); let b = adder(10); print(a(1), \" \", b(1), \" \", a(2)); \
+         func counter() -> func() -> number { let mut n = 0; || { n += 1; n } } let c = counter(); let d = counter(); c(); c(); d(); print(\" \", c(), d()); \
+         func map<T, U, const N>(a: &Array<T, N>, f: func(T) -> U) -> Array<U, N> { let mut out = [f(a[0]); N]; for i in 1..N { out[i] = f(a[i]); } out } \
+         let m = map(&[1, 2, 3], adder(5)); print(\" \", m[0], m[1], m[2]); let e = map(&map(&[1, 2], adder(1)), adder(2)); print(\" \", e[0], e[1]); \
+         for i in 0..3 { let f = adder(i * 10); print(\" \", f(i)); }",
+        "4 11 5 32 678 45 0 11 22",
+    ),
+    // Chains of them, one made of others, and one that uses an array.
+    (
+        "func adder(n: number) -> func(number) -> number { |x| x + n } func add2() -> func(number) -> number { adder(2) } func more() -> func(number) -> number { let f = add2(); let k = 100; |x| f(x) + k } \
+         func compose<A, B, C>(f: func(A) -> B, g: func(B) -> C) -> func(A) -> C { |x| g(f(x)) } let two = add2(); let far = more(); print(two(1), \" \", far(1)); \
+         let mut scale = 2; let both = compose(adder(1), |x| x * scale); print(\" \", both(4)); scale = 10; print(\" \", both(4)); let odd = compose(both, |x| x > 45); print(\" \", odd(4)); \
+         func table(n: number) -> func(number) -> number { let mut t = [0; 4]; for i in 0..4 { t[i] = i * n; } |i| { t[i] += 1; t[i] } } \
+         let t = table(7); let u = table(rand(0)); t(1); print(\" \", t(1), \" \", t(3), \" \", u(2)); func double(x: number) -> number { x * 2 } func pick() -> func(number) -> number { double } let p = pick(); print(\" \", p(21));",
+        "3 103 10 50 true 9 22 1 42",
+    ),
+    // From a method, a generic function, more than one `return`, and in a function.
+    (
+        "struct P { x: number } impl P { func by(&self) -> func(number) -> number { let own = self.x; |n| n * own } func new(x: number) -> P { P { x } } } let p = P::new(4); let by = p.by(); print(by(3)); \
+         func konst<T>(x: T) -> func() -> T { || x } let yes = konst(true); let six = konst(6); print(\" \", yes(), six()); \
+         func early(b: bool) -> func(number) { let mut n = 1; let f = |x: number| { n += x; print(\" \", n); }; if b { n = 50; return f; } f } let q = early(true); q(1); q(1); let r = early(false); r(1); \
+         func use_it(n: number) -> number { let f = konst(n); let g = konst(n * 2); f() + g() } print(\" \", use_it(1), use_it(2)); let nothing = early; let s = nothing(false); s(7);",
+        "12 true6 51 52 2 36 8",
+    ),
+    // From a trait, given to recursive functions, and with structs, arrays and an `Option`.
+    (
+        "trait Rule { func test(&self) -> func(number) -> bool; } struct Above { n: number } \
+         impl Rule for Above { func test(&self) -> func(number) -> bool { let n = self.n; |x| x > n } } \
+         func ok<R: Rule>(r: &R, x: number) -> bool { let t = r.test(); t(x) } print(ok(&Above { n: 3 }, 4), \" \"); \
+         func walk(n: number, f: func(number)) { if n > 0 { f(n); walk(n - 1, f); } } \
+         func tell(sep: str) -> func(number) { let mut count = 0; |x| { count += 1; print(x, sep, count, \" \"); } } \
+         let l = tell(\":\"); walk(3, l); walk(2, l); \
+         func depth(n: number) -> number { let g = add(n); if n > 0 { g(depth(n - 1)) } else { 0 } } func add(k: number) -> func(number) -> number { |x| x + k } print(depth(4));",
+        "true 3:1 2:2 1:3 2:4 1:5 10",
+    ),
+    (
+        "struct Pt { x: number, y: number } func near(ps: Array<Pt, 3>, r: number) -> func(number, number) -> number { \
+         |x, y| { let mut c = 0; for p in ps { if hypot(p.x - x, p.y - y) < r { c += 1; } } c } } \
+         let q = near([Pt { x: 1, y: 1 }, Pt { x: 5, y: 5 }, Pt { x: 1, y: 2 }], 2); print(q(1, 1), q(5, 4), q(9, 9)); \
+         func each<const N>(a: Array<number, N>) -> func() -> Option<number> { let mut i = 0; || { if i == N { return Option::None; } i += 1; Option::Some(a[i - 1]) } } \
+         let next = each([4, 5, 6]); while let Option::Some(v) = next() { print(\" \", v); }",
+        "210 4 5 6",
     ),
 ];
 
@@ -124,5 +169,67 @@ fn wrong_functions_in_variables_are_one_error() {
         let found = errors(source);
         assert_eq!(found.len(), 1, "{source}\n{found:#?}");
         assert!(found[0].contains(message), "{source}\n{found:#?}");
+    }
+}
+
+#[test]
+fn wrong_functions_as_results_are_one_error() {
+    const ERRORS: &[(&str, &str)] = &[
+        (
+            "func f(b: bool) -> func(number) -> number { if b { return |x| x; } |x| x + 1 } let g = f(true); print(g(1));",
+            "'f' gives another function elsewhere",
+        ),
+        (
+            "func f(a: &Array<number, 2>) -> func(number) -> number { |i| a[i] } let g = f(&[1, 2]); print(g(1));",
+            "uses 'a', a reference that ends with the call",
+        ),
+        (
+            "func f() -> func() { f() } let g = f(); g();",
+            "'f' never comes to a function",
+        ),
+        (
+            "func f() -> func() { g() } func g() -> func() { let x = f(); x } f();",
+            "'f' never comes to a function",
+        ),
+        (
+            "func f() -> func(number) { || { } } f();",
+            "the closure takes 0 argument(s), but is called with 1",
+        ),
+        ("func f() -> func(number) { 3 } f();", "expected a function"),
+        (
+            "func f() -> func(number) { } f();",
+            "must return a function on every path",
+        ),
+        (
+            "func f() -> func() -> number { || 1 } let mut g = f();",
+            "always holds the same one: leave out 'mut'",
+        ),
+        (
+            "func f() -> func() -> number { || 1 } let g = [f()];",
+            "a function can only be called",
+        ),
+        (
+            "func f() -> func() -> number { || 1 } let g: number = f();",
+            "a function can only be called",
+        ),
+        (
+            "func f() -> func() -> number { || 1 } let g = f(); print(g(3));",
+            "takes 0 argument(s), but 1 were given",
+        ),
+        (
+            "func f(g: func()) -> func() { g } func both(n: &mut number, g: func()) { g(); } let mut n = 0; let h = f(|| { n += 1; }); both(&mut n, h);",
+            "'n' is borrowed in a call",
+        ),
+        (
+            "func f(u: Unit) -> func() { || u.move(1, 2) } ubind @poly as u { let go = f(u); go(); }",
+            "controls its unit 'u'",
+        ),
+    ];
+    for (source, message) in ERRORS {
+        let found = errors(source);
+        assert!(!found.is_empty(), "{source}");
+        assert!(found[0].contains(message), "{source}\n{found:#?}");
+        let count = if source.contains("func g()") { 2 } else { 1 };
+        assert_eq!(found.len(), count, "{source}\n{found:#?}");
     }
 }

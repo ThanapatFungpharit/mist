@@ -70,7 +70,13 @@ impl<'a> Checker<'a> {
             return self.path_call(expr, callee, path, args);
         }
         let ExprKind::Name(name) = &callee.kind else {
-            self.error("S6", NOT_A_FUNCTION, callee.span);
+            if matches!(callee.kind, ExprKind::Call { .. }) {
+                let message = "only named functions can be called: keep the function that a call \
+                               gives with 'let' first";
+                self.error("S48", message, callee.span);
+            } else {
+                self.error("S6", NOT_A_FUNCTION, callee.span);
+            }
             self.check_all(args);
             return Type::Error;
         };
@@ -230,7 +236,7 @@ impl<'a> Checker<'a> {
             args: given,
             span: site.span,
         });
-        sig.returns.clone()
+        self.obtained(site, &sig.returns, borrows)
     }
 
     // The functions of a type (S26).

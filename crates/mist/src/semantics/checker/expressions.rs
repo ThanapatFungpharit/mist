@@ -50,6 +50,11 @@ impl<'a> Checker<'a> {
     /// reported again when the return type was already rejected for being
     /// one.
     pub(super) fn returned(&mut self, expr: &'a Expr) -> Type {
+        let returns = self.ctx.function.as_ref().map(|f| &f.returns);
+        if let Some(Type::Closure(result)) = returns {
+            let result = result.clone();
+            return self.returned_function(expr, result);
+        }
         if !self.ctx.ref_return {
             return self.value(expr);
         }
