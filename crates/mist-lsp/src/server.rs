@@ -7,41 +7,48 @@ use std::error::Error;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::sync::Arc;
 
+use crossbeam_channel::{Receiver, Sender, never, select};
 use lsp_server::{Connection, ErrorCode, Message, Notification, Request, Response, ResponseError};
 use lsp_types::notification::{
     DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, Notification as _,
     PublishDiagnostics,
 };
 use lsp_types::request::{
-    Completion as CompletionRequest, DocumentHighlightRequest, DocumentSymbolRequest,
-    GotoDefinition, HoverRequest, InlayHintRequest, OnTypeFormatting, PrepareRenameRequest,
-    References, Rename, Request as _, SemanticTokensFullRequest, SignatureHelpRequest,
+    CodeActionRequest, Completion as CompletionRequest, DocumentHighlightRequest,
+    DocumentSymbolRequest, GotoDefinition, HoverRequest, InlayHintRequest, OnTypeFormatting,
+    PrepareRenameRequest, References, Rename, Request as _, SemanticTokensFullRequest,
+    SignatureHelpRequest,
 };
 use lsp_types::{
-    CodeDescription, CompletionItem, CompletionItemKind, CompletionOptions, CompletionParams,
-    CompletionTextEdit, Diagnostic, DiagnosticSeverity, DidChangeTextDocumentParams,
-    DidCloseTextDocumentParams, DidOpenTextDocumentParams, DocumentHighlight,
-    DocumentHighlightParams, DocumentOnTypeFormattingOptions, DocumentOnTypeFormattingParams,
-    DocumentSymbol, DocumentSymbolParams, Documentation, GotoDefinitionParams, Hover,
-    HoverContents, HoverParams, HoverProviderCapability, InitializeParams, InlayHint,
-    InlayHintKind, InlayHintLabel, InlayHintParams, InsertTextFormat, Location, MarkupContent,
-    MarkupKind, NumberOrString, OneOf, ParameterInformation, ParameterLabel, Position,
-    PositionEncodingKind, PublishDiagnosticsParams, Range, ReferenceParams, RenameOptions,
-    RenameParams, SemanticToken as ProtocolToken, SemanticTokens, SemanticTokensFullOptions,
-    SemanticTokensLegend, SemanticTokensOptions, SemanticTokensParams, ServerCapabilities,
-    SignatureHelp, SignatureHelpOptions, SignatureHelpParams, SignatureInformation, SymbolKind,
-    TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Uri,
-    WorkspaceEdit,
+    CodeAction, CodeActionKind, CodeActionOptions, CodeActionOrCommand, CodeActionParams,
+    CodeActionProviderCapability, CodeDescription, CompletionItem, CompletionItemKind,
+    CompletionOptions, CompletionParams, CompletionTextEdit, Diagnostic, DiagnosticSeverity,
+    DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
+    DocumentHighlight, DocumentHighlightParams, DocumentOnTypeFormattingOptions,
+    DocumentOnTypeFormattingParams, DocumentSymbol, DocumentSymbolParams, Documentation,
+    GotoDefinitionParams, Hover, HoverContents, HoverParams, HoverProviderCapability,
+    InitializeParams, InlayHint, InlayHintKind, InlayHintLabel, InlayHintParams, InsertTextFormat,
+    Location, MarkupContent, MarkupKind, NumberOrString, OneOf, ParameterInformation,
+    ParameterLabel, Position, PositionEncodingKind, PublishDiagnosticsParams, Range,
+    ReferenceParams, RenameOptions, RenameParams, SemanticToken as ProtocolToken, SemanticTokens,
+    SemanticTokensFullOptions, SemanticTokensLegend, SemanticTokensOptions, SemanticTokensParams,
+    ServerCapabilities, SignatureHelp, SignatureHelpOptions, SignatureHelpParams,
+    SignatureInformation, SymbolKind, TextDocumentPositionParams, TextDocumentSyncCapability,
+    TextDocumentSyncKind, TextEdit, Uri, WorkspaceEdit,
 };
 use mist::docs;
-use mist::source::File;
+use mist::source::{File, Folder};
+use mist::syntax::parser::written_imports;
+use mist::syntax::tokenize;
+use mist::syntax::tokens::Token;
 use serde_json::{Value, json};
 
 use crate::completion::{Completion, CompletionKind, word_start};
-use crate::document::{Document, Loader};
+use crate::document::{Document, Files, Problem};
 use crate::enter::Edit;
+use crate::fitting::{self, Job, Outcome, Settings};
+use crate::fixes::Fix;
 use crate::hints::HintKind;
 use crate::outline::{Outline, OutlineKind};
 use crate::positions::Encoding;
@@ -54,27 +61,44 @@ pub fn serve() -> Result<(), Failure> {
     let (connection, threads) = Connection::stdio();
     let (id, params) = connection.initialize_start()?;
     let client: InitializeParams = serde_json::from_value(params)?;
-    let server = Server::new(&client);
+    let settings = client.initialization_options.clone();
+    let settings: Option<Settings> = settings.and_then(|s| serde_json::from_value(s).ok());
+    let (jobs, outcomes) = fitting::start(settings.unwrap_or_default())?;
+    let server = Server::new(&client, jobs);
     let answer = json!({
         "capabilities": server.capabilities(),
         "serverInfo": {"name": "mist", "version": env!("CARGO_PKG_VERSION")},
     });
     connection.initialize_finish(id, answer)?;
-    server.run(&connection)?;
+    server.run(&connection, outcomes)?;
     drop(connection);
     threads.join()?;
     Ok(())
 }
 
+/// An open file.
+struct Open {
+    document: Document,
+    /// Its text's own number.
+    revision: u64,
+    /// Why it doesn't compile, though it has no error: as it was last found, until
+    /// the text is compiled again.
+    unfit: Option<Problem>,
+}
+
 struct Server {
-    documents: HashMap<String, Document>,
+    files: HashMap<String, Open>,
+    /// How many texts there have been.
+    revisions: u64,
+    /// Takes the texts to compile.
+    jobs: Sender<Job>,
     encoding: Encoding,
     /// Whether the client takes snippets.
     snippets: bool,
 }
 
 impl Server {
-    fn new(client: &InitializeParams) -> Server {
+    fn new(client: &InitializeParams, jobs: Sender<Job>) -> Server {
         let offered = client
             .capabilities
             .general
@@ -91,7 +115,9 @@ impl Server {
             completion.completion_item.as_ref()?.snippet_support
         };
         Server {
-            documents: HashMap::new(),
+            files: HashMap::new(),
+            revisions: 0,
+            jobs,
             // The client lists the one it likes best first.
             encoding: offered
                 .iter()
@@ -119,6 +145,10 @@ impl Server {
                 work_done_progress_options: Default::default(),
             })),
             document_symbol_provider: Some(OneOf::Left(true)),
+            code_action_provider: Some(CodeActionProviderCapability::Options(CodeActionOptions {
+                code_action_kinds: Some(vec![CodeActionKind::QUICKFIX]),
+                ..Default::default()
+            })),
             completion_provider: Some(CompletionOptions {
                 trigger_characters: triggers(&[".", ":", "@"]),
                 ..Default::default()
@@ -147,25 +177,39 @@ impl Server {
         }
     }
 
-    fn run(mut self, connection: &Connection) -> Result<(), Failure> {
-        for message in &connection.receiver {
-            match message {
-                Message::Request(request) => {
-                    if connection.handle_shutdown(&request)? {
-                        break;
+    fn run(
+        mut self,
+        connection: &Connection,
+        mut outcomes: Receiver<Outcome>,
+    ) -> Result<(), Failure> {
+        loop {
+            select! {
+                recv(connection.receiver) -> message => match message {
+                    Ok(Message::Request(request)) => {
+                        if connection.handle_shutdown(&request)? {
+                            return Ok(());
+                        }
+                        let response = self.answer(request);
+                        connection.sender.send(response.into())?;
                     }
-                    let response = self.answer(request);
-                    connection.sender.send(response.into())?;
-                }
-                Message::Notification(notification) => {
-                    for reply in self.notice(notification) {
-                        connection.sender.send(reply.into())?;
+                    Ok(Message::Notification(notification)) => {
+                        for reply in self.notice(notification) {
+                            connection.sender.send(reply.into())?;
+                        }
                     }
-                }
-                Message::Response(_) => {}
+                    Ok(Message::Response(_)) => {}
+                    Err(_) => return Ok(()),
+                },
+                recv(outcomes) -> outcome => match outcome {
+                    Ok(outcome) => {
+                        if let Some(news) = self.compiled(outcome) {
+                            connection.sender.send(news.into())?;
+                        }
+                    }
+                    Err(_) => outcomes = never(),
+                },
             }
         }
-        Ok(())
     }
 
     // Notifications: each change of a text publishes its diagnostics.
@@ -175,21 +219,24 @@ impl Server {
             return Vec::new();
         };
         let mut found = vec![self.update(&uri, text.as_deref())];
-        // Those that import it may mean something else now.
+        // Those that import it may mean something else now, and so may its own modules,
+        // if it says where their paths start.
         let path = path_of(&uri);
-        let shown = path.map(|path| path.display().to_string());
-        let imports = |document: &Document| {
-            let mut modules = document.modules.iter();
-            modules.any(|m| Some(&m.path) == shown.as_ref())
+        let is_changed = |other: &str, document: &Document| {
+            path.as_ref().is_some_and(|path| imports(document, path))
+                || Uri::from_str(other).is_ok_and(|other| {
+                    let found = path_of(&other).map(|at| self.folder(&at, &document.tokens));
+                    found.is_some_and(|folder| folder != document.files.folder)
+                })
         };
-        let mut others: Vec<String> = (self.documents.iter())
-            .filter(|(other, document)| **other != *uri.as_str() && imports(document))
+        let mut others: Vec<String> = (self.files.iter())
+            .filter(|(other, file)| **other != *uri.as_str() && is_changed(other, &file.document))
             .map(|(other, _)| other.clone())
             .collect();
         others.sort();
         for other in others {
             if let Ok(uri) = Uri::from_str(&other) {
-                let text: String = self.documents[&other].lines.chars().iter().collect();
+                let text: String = self.files[&other].document.lines.chars().iter().collect();
                 found.push(self.update(&uri, Some(&text)));
             }
         }
@@ -199,36 +246,64 @@ impl Server {
     /// Takes a new text of the file at `uri`, `None` once it is closed, and gives its
     /// diagnostics.
     fn update(&mut self, uri: &Uri, text: Option<&str>) -> Notification {
+        let before = self.files.remove(uri.as_str());
         let mut diagnostics = Vec::new();
         if let Some(text) = text {
-            let document = open(text, self.loader(uri));
-            diagnostics = self.diagnostics(&document);
-            self.documents.insert(uri.as_str().to_owned(), document);
-        } else {
-            self.documents.remove(uri.as_str());
+            self.revisions += 1;
+            let file = Open {
+                document: open(text, self.modules(uri, text)),
+                revision: self.revisions,
+                unfit: before.and_then(|file| file.unfit),
+            };
+            if file.document.problems.is_empty() {
+                let job = Job {
+                    uri: uri.as_str().to_owned(),
+                    revision: file.revision,
+                    text: text.to_owned(),
+                    files: file.document.files.clone(),
+                };
+                // Without its thread, the server does the rest.
+                let _ = self.jobs.send(job);
+            }
+            diagnostics = self.diagnostics(&file);
+            self.files.insert(uri.as_str().to_owned(), file);
         }
-        let params = PublishDiagnosticsParams::new(uri.clone(), diagnostics, None);
-        Notification::new(PublishDiagnostics::METHOD.to_owned(), params)
+        published(uri.clone(), diagnostics)
     }
 
-    /// Finds the modules of the file at `uri` beside it: as they are in the editor, or
-    /// else on the disk.
-    fn loader(&self, uri: &Uri) -> Loader {
+    /// Takes what came of compiling a text, and gives the file's diagnostics if they
+    /// are others now.
+    fn compiled(&mut self, outcome: Outcome) -> Option<Notification> {
+        let file = self.files.get_mut(&outcome.uri)?;
+        if file.revision != outcome.revision || file.unfit == outcome.problem {
+            return None;
+        }
+        file.unfit = outcome.problem;
+        let diagnostics = self.diagnostics(&self.files[&outcome.uri]);
+        Some(published(Uri::from_str(&outcome.uri).ok()?, diagnostics))
+    }
+
+    /// The files that the one at `uri` can import: as they are in the editor, or else on
+    /// the disk. One of them may import the file itself, which is `text` now.
+    fn modules(&self, uri: &Uri, text: &str) -> Files {
         let Some(path) = path_of(uri) else {
-            return Arc::new(|module| {
+            return Files::new("", |module| {
                 Err(format!(
-                    "save this file: module '{module}' is looked for beside it"
+                    "save this file: module '{module}' is looked for from its folder"
                 ))
             });
         };
-        let open: HashMap<PathBuf, String> = (self.documents.iter())
-            .filter_map(|(uri, document)| {
+        let mut open: HashMap<PathBuf, String> = (self.files.iter())
+            .filter_map(|(uri, file)| {
                 let path = path_of(&Uri::from_str(uri).ok()?)?;
-                Some((path, document.lines.chars().iter().collect()))
+                Some((path, file.document.lines.chars().iter().collect()))
             })
             .collect();
-        Arc::new(move |module| {
-            let path = path.with_file_name(format!("{module}.mist"));
+        open.insert(path.clone(), text.to_owned());
+        let folder = self.folder(&path, &tokenize(text).unwrap_or_default());
+        let start = folder.clone();
+        Files::within(folder, &path.display().to_string(), move |module| {
+            let path = start.file(module);
             match open.get(&path) {
                 Some(text) => Ok(File::new(path.display().to_string(), text)),
                 None => File::read(module, &path),
@@ -236,24 +311,65 @@ impl Server {
         })
     }
 
-    fn diagnostics(&self, document: &Document) -> Vec<Diagnostic> {
-        document
-            .problems
-            .iter()
-            .map(|p| Diagnostic {
-                range: self.range(document, (p.start, p.end)),
-                severity: Some(DiagnosticSeverity::ERROR),
-                source: Some("mist".to_owned()),
-                message: p.message.clone(),
-                // The editor shows it as a link (LSP.md L2).
-                code: p.rule.map(|r| NumberOrString::String(r.to_owned())),
-                code_description: p
-                    .rule
-                    .and_then(|r| Uri::from_str(&docs::entry(r).link()).ok())
-                    .map(|href| CodeDescription { href }),
-                ..Default::default()
-            })
-            .collect()
+    /// The folder that the paths in the file at `path`, with these `tokens`, start
+    /// from: that of the program, which may import it from another folder (LSP.md L2).
+    /// It is that of an open program with the file, or else the nearest around the file
+    /// that has most of what it imports.
+    fn folder(&self, path: &Path, tokens: &[Token]) -> Folder {
+        let paths = written_imports(tokens);
+        let mut open: Vec<_> = self.files.iter().collect();
+        open.sort_by_key(|(uri, _)| *uri);
+        let is_open = |file: &Path| {
+            let mut uris = open.iter().filter_map(|(uri, _)| Uri::from_str(uri).ok());
+            uris.any(|uri| path_of(&uri).as_deref() == Some(file))
+        };
+        let programs = open.iter().map(|(_, file)| &file.document);
+        let programs = programs.filter(|document| {
+            let mut modules = document.modules.iter();
+            modules.any(|m| Path::new(&m.path) == path)
+        });
+        let around = path.ancestors().skip(1).map(Folder::new);
+        let folders = programs.map(|d| d.files.folder.clone()).chain(around);
+        let mut best = None;
+        for folder in folders {
+            let files = paths
+                .iter()
+                .map(|(path, _)| folder.file(&folder.module(path)));
+            let missing = files
+                .filter(|file| !is_open(file) && !file.is_file())
+                .count();
+            if best.as_ref().is_none_or(|(least, _)| missing < *least) {
+                best = Some((missing, folder));
+            }
+            if missing == 0 {
+                break;
+            }
+        }
+        best.map_or_else(|| Folder::around(path), |(_, folder)| folder)
+    }
+
+    /// The errors of a file, or else why it doesn't compile.
+    fn diagnostics(&self, file: &Open) -> Vec<Diagnostic> {
+        let document = &file.document;
+        let unfit = file.unfit.iter().filter(|_| document.problems.is_empty());
+        let all = document.problems.iter().chain(unfit);
+        all.map(|p| self.diagnostic(document, p)).collect()
+    }
+
+    fn diagnostic(&self, document: &Document, p: &Problem) -> Diagnostic {
+        Diagnostic {
+            range: self.range(document, (p.start, p.end)),
+            severity: Some(DiagnosticSeverity::ERROR),
+            source: Some("mist".to_owned()),
+            message: p.message.clone(),
+            // The editor shows it as a link (LSP.md L2).
+            code: p.rule.map(|r| NumberOrString::String(r.to_owned())),
+            code_description: p
+                .rule
+                .and_then(|r| Uri::from_str(&docs::entry(r).link()).ok())
+                .map(|href| CodeDescription { href }),
+            ..Default::default()
+        }
     }
 
     // Requests.
@@ -313,6 +429,22 @@ impl Server {
                 Some(self.range(document, (here.start, here.end)))
             }),
             Rename::METHOD => self.rename(read(params)?),
+            CodeActionRequest::METHOD => reply(params, |p: CodeActionParams| {
+                let uri = &p.text_document.uri;
+                let document = self.document(uri)?;
+                // A client may ask for a kind of action, such as `quickfix`.
+                let wanted = p.context.only.is_none_or(|kinds| {
+                    let mut kinds = kinds.iter().map(CodeActionKind::as_str);
+                    kinds.any(|kind| matches!(kind, "" | "quickfix"))
+                });
+                if !wanted {
+                    return None;
+                }
+                let [start, end] = [p.range.start, p.range.end].map(|p| self.offset(document, p));
+                let fixes = document.fixes(start, end).into_iter();
+                let actions = fixes.map(|fix| self.code_action(uri, document, fix));
+                Some(actions.collect::<Vec<_>>())
+            }),
             DocumentSymbolRequest::METHOD => reply(params, |p: DocumentSymbolParams| {
                 let document = self.document(&p.text_document.uri)?;
                 let symbols = document.outline();
@@ -354,7 +486,7 @@ impl Server {
     }
 
     fn document(&self, uri: &Uri) -> Option<&Document> {
-        self.documents.get(uri.as_str())
+        self.files.get(uri.as_str()).map(|file| &file.document)
     }
 
     fn at(&self, p: &TextDocumentPositionParams) -> Option<(&Document, usize)> {
@@ -397,13 +529,24 @@ impl Server {
         let found = document
             .rename(offset, &p.new_name)
             .map_err(|e| invalid(e.0))?;
-        let edits: Vec<TextEdit> = found
+        let edits = found
             .into_iter()
-            .map(|(start, end, text)| TextEdit::new(self.range(document, (start, end)), text))
-            .collect();
-        #[expect(clippy::mutable_key_type, reason = "the protocol's own type")]
-        let changes = HashMap::from([(at.text_document.uri.clone(), edits)]);
-        Ok(to_value(WorkspaceEdit::new(changes)))
+            .map(|(start, end, text)| TextEdit::new(self.range(document, (start, end)), text));
+        let uri = &at.text_document.uri;
+        Ok(to_value(workspace_edit(uri, edits.collect())))
+    }
+
+    fn code_action(&self, uri: &Uri, document: &Document, fix: Fix) -> CodeActionOrCommand {
+        let edits = (fix.edits.into_iter())
+            .map(|e| TextEdit::new(self.range(document, (e.start, e.end)), e.text));
+        CodeActionOrCommand::CodeAction(CodeAction {
+            title: fix.title,
+            kind: Some(CodeActionKind::QUICKFIX),
+            diagnostics: Some(vec![self.diagnostic(document, &fix.problem)]),
+            edit: Some(workspace_edit(uri, edits.collect())),
+            is_preferred: Some(fix.is_only),
+            ..Default::default()
+        })
     }
 
     fn symbol(&self, document: &Document, o: Outline) -> DocumentSymbol {
@@ -520,6 +663,18 @@ impl Server {
     }
 }
 
+fn published(uri: Uri, diagnostics: Vec<Diagnostic>) -> Notification {
+    let params = PublishDiagnosticsParams::new(uri, diagnostics, None);
+    Notification::new(PublishDiagnostics::METHOD.to_owned(), params)
+}
+
+/// Edits of one file.
+fn workspace_edit(uri: &Uri, edits: Vec<TextEdit>) -> WorkspaceEdit {
+    #[expect(clippy::mutable_key_type, reason = "the protocol's own type")]
+    let changes = HashMap::from([(uri.clone(), edits)]);
+    WorkspaceEdit::new(changes)
+}
+
 /// The file that a notification is about, and its new text, if it is still open.
 fn change(notification: Notification) -> Option<(Uri, Option<String>)> {
     let params = notification.params;
@@ -541,9 +696,21 @@ fn change(notification: Notification) -> Option<(Uri, Option<String>)> {
     })
 }
 
+/// Whether a document has the file at `path` among its modules, or one that it couldn't
+/// read and that this may be.
+fn imports(document: &Document, path: &Path) -> bool {
+    let document = document.legible();
+    let read = document.modules.iter().any(|m| Path::new(&m.path) == path);
+    read || document.missing.iter().any(|module| {
+        // Where its path starts may change with the file.
+        let below = module.trim_start_matches("../");
+        path.ends_with(format!("{below}.mist"))
+    })
+}
+
 /// A server survives any source.
-fn open(text: &str, load: Loader) -> Document {
-    let opened = catch_unwind(AssertUnwindSafe(|| Document::open(text, load)));
+fn open(text: &str, files: Files) -> Document {
+    let opened = catch_unwind(AssertUnwindSafe(|| Document::open(text, files)));
     opened.unwrap_or_else(|_| Document::failed(text))
 }
 

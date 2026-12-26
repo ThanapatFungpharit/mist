@@ -3,7 +3,7 @@
 use mist::source::Span;
 use mist::syntax::ast::{Item, ItemKind, StmtKind, StructField, TopLevel};
 
-use crate::document::Document;
+use crate::document::{Document, own};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OutlineKind {
@@ -35,8 +35,9 @@ pub struct Outline {
 
 impl Document {
     pub fn outline(&self) -> Vec<Outline> {
-        let body = self.program().map_or(&[][..], |p| &p.body);
-        body.iter().filter_map(|n| self.outlined(n)).collect()
+        let document = self.legible();
+        let body = document.program().map_or(&[][..], |p| &p.body);
+        (body.iter().filter_map(|n| document.outlined(n))).collect()
     }
 
     fn outlined(&self, node: &TopLevel) -> Option<Outline> {
@@ -73,7 +74,7 @@ impl Document {
             ItemKind::Expose(e) => (&*e.name, OutlineKind::Expose, Vec::new()),
             ItemKind::Enum(e) => {
                 let variants = self.variants(item.span).map(|t| Outline {
-                    detail: e.name.to_string(),
+                    detail: own(&e.name).to_owned(),
                     ..self.entry(&t.text, OutlineKind::Variant, t.span)
                 });
                 (&*e.name, OutlineKind::Enum, variants.collect())
@@ -93,7 +94,7 @@ impl Document {
         if kind != OutlineKind::Impl
             && let Some(found) = self.index.at(entry.name_range.0)
         {
-            entry.detail = self.index.detail(&found.key).to_owned();
+            entry.detail = self.shortened(self.index.detail(&found.key));
         }
         entry.children = children;
         entry
@@ -102,7 +103,7 @@ impl Document {
     fn entry(&self, name: &str, kind: OutlineKind, span: Span) -> Outline {
         let at = self.name(span, name).unwrap_or(span);
         Outline {
-            name: name.to_owned(),
+            name: own(name).to_owned(),
             kind,
             detail: String::new(),
             range: (span.start, span.end),

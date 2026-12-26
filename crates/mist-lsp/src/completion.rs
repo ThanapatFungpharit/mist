@@ -21,6 +21,7 @@ use rustc_hash::FxHashMap;
 use crate::descriptions;
 use crate::document::{Checked, Document, own};
 use crate::names::{self, SENSED_TYPE};
+use crate::recovery::recovered;
 
 /// Stands for the word being written, so that the source parses.
 const PLACEHOLDER: &str = "mist__completion";
@@ -98,7 +99,8 @@ impl Document {
             return constants(sensed);
         }
         let patched = self.patched(start);
-        match previous {
+        let document = patched.as_ref().unwrap_or(self.legible());
+        let mut found = match previous {
             Some(TokenKind::ColonColon) => {
                 let name = before(2).map_or("", |t| &t.text);
                 let outer = before(3).filter(|t| t.kind == TokenKind::ColonColon);
@@ -107,9 +109,9 @@ impl Document {
                     None => members_of(patched.as_ref(), name),
                 }
             }
-            Some(TokenKind::Dot) => patched.map_or(Vec::new(), |p| p.members()),
+            Some(TokenKind::Dot) => patched.as_ref().map_or(Vec::new(), Document::members),
             _ => {
-                let mut found = patched.as_ref().unwrap_or(self).in_scope(start);
+                let mut found = document.in_scope(start);
                 let word = chars[start..].iter().take_while(|&&c| is_word(c)).count();
                 let rest = chars[start + word..].iter().take_while(|&&c| c != '\n');
                 if rest.copied().all(|c| " \t\r)]};".contains(c)) {
@@ -123,27 +125,50 @@ impl Document {
                 }
                 found
             }
+        };
+        for c in &mut found {
+            c.label = document.shortened(&c.label);
+            c.detail = document.shortened(&c.detail);
         }
+        found
     }
 
     /// The document with the word at `start` replaced by a placeholder and as
-    /// much added as makes it parse; what follows is dropped if need be.
+    /// much added as makes it parse. What else is wrong is taken out (L11), or
+    /// what follows is dropped if need be.
     pub(crate) fn patched(&self, start: usize) -> Option<Document> {
         let chars = self.lines.chars();
         let word = chars[start..].iter().take_while(|&&c| is_word(c)).count();
         let head = self.text(0, start) + PLACEHOLDER;
         let rest = self.text(start + word, chars.len());
         let closers = closers(&head);
+        let inner = closers.find('}').unwrap_or(closers.len());
+        let mut whole = vec![format!("{head}{rest}"), format!("{head};{rest}")];
+        if inner > 0 {
+            // The brackets of an unfinished call.
+            whole.push(format!("{head}{};{rest}", &closers[..inner]));
+        }
         let suffixes = ["", ";", " then {}", " do {}", " {}"];
-        [format!("{head}{rest}"), format!("{head};{rest}")]
-            .into_iter()
-            .chain(suffixes.iter().map(|s| format!("{head}{s}{closers}")))
+        let cut: Vec<String> = (suffixes.iter())
+            .map(|s| format!("{head}{s}{closers}"))
             // Past the innermost open bracket, a statement may need its `;`.
             .chain(
                 (1..=closers.len()).map(|i| format!("{head}{};{}", &closers[..i], &closers[i..])),
             )
-            .map(|text| self.again(&text))
-            .find(|document| document.checked.is_some())
+            .collect();
+        let parsed = |texts: &[String]| {
+            let mut documents = texts.iter().map(|text| self.again(text));
+            documents.find(|document| document.checked.is_some())
+        };
+        // Without what is wrong elsewhere, if the word is still there.
+        let mended = |texts: &[String]| {
+            let mut left = texts.iter().filter_map(|text| recovered(text));
+            let text = left.find(|text| text.contains(PLACEHOLDER))?;
+            Some(self.again(&text))
+        };
+        (parsed(&whole).or_else(|| mended(&whole)))
+            .or_else(|| parsed(&cut))
+            .or_else(|| mended(&cut))
     }
 
     /// What the placeholder is a member of, in a patched document.
@@ -316,11 +341,11 @@ impl Document {
 
     fn declared_names(&self, Checked { program, analysis }: &Checked, found: &mut Found) {
         let doc = |node| names::item(program, node).map(|item| self.comment(item.span));
-        for module in program.files[0].imports.values() {
+        for module in program.files[0].imports.keys() {
             found.add(module, CompletionKind::Module, "", None::<String>);
         }
         // Those of modules come after the module's name.
-        let is_own = |name: &str| !name.contains("::");
+        let is_own = |name: &str| !self.shortened(name).contains("::");
         let is_declared =
             |name: &str, s: &StructInfo| is_own(name) && s.node.is_some() && s.origin.is_none();
         for (name, info) in analysis.structs.iter().filter(|(n, s)| is_declared(n, s)) {
@@ -529,9 +554,10 @@ fn members_of(patched: Option<&Document>, name: &str) -> Vec<Completion> {
     else {
         return Vec::new();
     };
-    if program.files[0].imports.contains_key(name) {
-        return document.exported(name);
+    if let Some(module) = program.files[0].imports.get(name) {
+        return document.exported(module);
     }
+    let name = &*document.full(name);
     let own = document.own_functions(name, false);
     let Some(info) = analysis.enums.get(name) else {
         return own;
@@ -606,7 +632,7 @@ pub fn word_start(chars: &[char], offset: usize) -> usize {
 }
 
 /// The brackets that close those left open in `source`.
-fn closers(source: &str) -> String {
+pub(crate) fn closers(source: &str) -> String {
     use TokenKind::*;
     let tokens: Vec<Token> = tokenize(source).unwrap_or_default();
     let mut open = Vec::new();

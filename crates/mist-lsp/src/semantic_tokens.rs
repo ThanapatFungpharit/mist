@@ -80,6 +80,10 @@ pub struct SemanticToken {
 impl Document {
     /// What each name is, in the order of the source.
     pub fn semantic_tokens(&self) -> Vec<SemanticToken> {
+        self.legible().told_apart()
+    }
+
+    fn told_apart(&self) -> Vec<SemanticToken> {
         let Some(Checked { program, analysis }) = &self.checked else {
             return Vec::new();
         };
