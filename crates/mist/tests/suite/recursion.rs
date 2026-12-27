@@ -1,9 +1,12 @@
-//! Recursive functions that take, keep and return arrays (CALLS.md §6, STORAGE.md §3).
+//! Recursion: what is undone after a call or runs as two loops instead of using the stack
+//! (CALLS.md C10, C11), and arrays that recursive functions take, keep and return (CALLS.md
+//! §6, STORAGE.md §3).
 
 use mist::Options;
 use mist::driver::compile_program;
 use mist::intern::Name;
-use mist_vm::{check, emulate};
+use mist::ir::*;
+use mist_vm::{Ending, Outcome, check, emulate};
 
 use crate::{lowered, run};
 
@@ -69,10 +72,96 @@ pub const PRINTED: &[(&str, &str)] = &[
     ),
 ];
 
+/// Recursion on numbers known only at run time, and what each prints: with effects before,
+/// between and after the calls, steps up and down, fractions, and calls in a loop.
+const NUMBERS: &[(&str, &str)] = &[
+    // An element whose index is another call's by the time it is used again.
+    (
+        "func f(a: &mut Array<number, 3>, n: number) { a[n] += @links; if n > 0 { f(a, n - 1); } a[n] *= 2; } let mut x = [@links, 2, 3]; f(&mut x, 2 * @links); print(x[0], x[1], x[2]);",
+        "468",
+    ),
+    (
+        "func show(n: number) { print(n); if n > 0 { show(n - 1); print(n * 2); } print(\",\"); } show(5 * @links);",
+        "543210,2,4,6,8,10,",
+    ),
+    (
+        "func fact(n: number) -> number { if n <= 1 { 1 } else { n * fact(n - 1) } } print(fact(9 * @links)); print(\" \"); print(fact(floor(rand(1)) + 12));",
+        "362880 479001600",
+    ),
+    (
+        "func sum(n: number) -> number { if n == 0 { 0 } else { n + sum(n - 1) } } let k = @links * 3 + 40; print(sum(k) - k * (k + 1) / 2);",
+        "0",
+    ),
+    (
+        "func sum(a: &Array<number, 6>, i: number) -> number { if i >= 6 { 0 } else { a[i] * 2 + sum(a, i + 1) } } let mut a = [1, 2, 3, 4, 5, 6]; a[2] = @links; print(sum(&a, 0)); a[1] = @links; print(sum(&a, @links * 0));",
+        "3836",
+    ),
+    (
+        "func depth(n: number) -> number { if n <= 0 { 0 } else { 1 + depth(n - 1) } } print(depth(2.5 * @links)); print(\" \"); print(depth(30 * @links));",
+        "3 30",
+    ),
+    (
+        "func f(n: number, limit: number) -> number { if n >= limit { return n; } print(n); let r = f(n + 2, limit); print(\"<\", n); r + n } print(\"=\", f(@links, 9));",
+        "1357<7<5<3<1=25",
+    ),
+    (
+        "func f(n: number) -> number { if n < -3 { 0 } else { f(n - 1) * 3 + n } } print(floor(f(0.1 * @links) * 10000 + 0.5)); print(\" \"); print(floor(f(0.7 * @links) * 10000 + 0.5));",
+        "-980000 -740000",
+    ),
+    (
+        "func f(n: number) -> number { if n < -2 { n } else { f(n - 1) + f(n - 1) * 0.5 + n } } print(floor(f(0.1 * @links) * 10000 + 0.5), \" \", floor(f(0.7 * @links) * 10000 + 0.5));",
+        "-153125 -104375",
+    ),
+    (
+        "func f(n: number) -> number { if n < 1 { n } else { f(n / 2) + f(n - 1) * 0.5 + n } } print(f(6.3 * @links), \" \", f(7 * @links));",
+        "23.534375 27.3828125",
+    ),
+    (
+        "func t(n: number, k: number) -> number { if n <= 0 { return k; } let a = t(n - 1, k + 1); let b = t(n - 1, k + 2); let c = t(n - 1, k); (a * 3 + b * 5 + c + n) % 1009 } print(t(5 * @links, 1));",
+        "416",
+    ),
+    (
+        "func show(n: number, d: number) { if n <= 0 { print(\".\"); return; } show(n - 1, d + 1); print(n, \":\", d, \" \"); show(n - 1, d + 1); print(\"/\"); } show(4 * @links, 0);",
+        ".1:3 ./2:2 .1:3 .//3:1 .1:3 ./2:2 .1:3 .///4:0 .1:3 ./2:2 .1:3 .//3:1 .1:3 ./2:2 .1:3 .////",
+    ),
+    (
+        "func hanoi(n: number, from: number, to: number, via: number) -> number { if n == 0 { 0 } else { hanoi(n - 1, from, via, to) + (from * 3 + to) % 5 + hanoi(n - 1, via, to, from) } } print(hanoi(8 * @links, 1, 3, 2));",
+        "344",
+    ),
+    (
+        "func choose(n: number, k: number) -> number { if k == 0 or k == n { 1 } else { choose(n - 1, k - 1) + choose(n - 1, k) } } print(choose(10 * @links, 4));",
+        "210",
+    ),
+    (
+        "func g(n: number, k: number) -> number { if n <= 0 { return k; } let x = n * k + 1; if n % 2 == 0 { let a = g(n - 1, k + 1); let y = x + a; let b = g(n - 2, k); a + b * 2 + y } else { let a = g(n - 1, k); let b = g(n - 2, k + 2); a - b + x } } print(g(9 * @links, 2));",
+        "1031",
+    ),
+    (
+        "func perms(d: number, used: number) -> number { if d == 0 { return 1; } let mut s = 0; for i in 0..4 { if (used >> i) & 1 == 0 { s += perms(d - 1, used | (1 << i)); } } s } print(perms(4 * @links, 0));",
+        "24",
+    ),
+    (
+        "func inner(n: number) -> number { if n <= 1 { 1 } else { (inner(n - 1) + inner(n - 2) + n) % 1000 } } func outer(n: number, m: number) -> number { if n <= 0 { m } else { let a = inner(n + 3) + n; let b = outer(n - 1, m); let c = inner(n + 2); (a * b + c + outer(n - 2, m + 1)) % 997 } } print(outer(7 * @links, 3));",
+        "542",
+    ),
+    (
+        "func walk(n: number, depth: number) -> number { if depth == 0 { return n % 7; } let l = walk(n * 2, depth - 1); let r = walk(n * 2 + 1, depth - 1); max(l, r) + n % 3 } print(walk(@links, 7));",
+        "18",
+    ),
+    (
+        "func digits(n: number, base: number) { if n >= base { digits(div_floor(n, base), base); } print(n % base); } digits(1234 * @links, 10); print(\" \"); digits(255 * @links, 2);",
+        "1234 11111111",
+    ),
+    (
+        "func pow(b: number, e: number) -> number { if e == 0 { return 1; } let h = pow(b, floor(e / 2)); if e % 2 == 0 { h * h } else { h * h * b } } print(pow(3, 13 * @links));",
+        "1594323",
+    ),
+];
+
 /// Before storage selection, and in the MLOG: by itself, and with the stack and the
 /// arrays in memory.
 #[test]
-fn arrays_in_recursion() {
+fn recursion_prints_the_same() {
     let in_memory = Options {
         stack: Some(Name::new("bank1")),
         memory: vec![Name::new("bank2")],
@@ -82,7 +171,7 @@ fn arrays_in_recursion() {
         prefer_size: true,
         ..Options::default()
     };
-    for (source, printed) in PRINTED {
+    for (source, printed) in PRINTED.iter().chain(NUMBERS) {
         let program = lowered(source);
         assert_eq!(run(&program).printed.concat(), *printed, "{source}");
         for options in [&Options::default(), &in_memory, &small] {
@@ -120,4 +209,164 @@ fn the_stack_gets_a_category() {
     )
     .unwrap();
     assert_eq!(done.printed, run(&program).printed);
+}
+
+/// The program as compiled, with its stack in memory, and what it does.
+fn made(source: &str) -> (Program, String, Outcome) {
+    let options = Options {
+        stack: Some(Name::new("bank1")),
+        ..Options::default()
+    };
+    let made = compile_program(source, &options).unwrap_or_else(|e| panic!("{source}: {e}"));
+    let options = check::options(&made.program, &made.output);
+    let done = emulate(&made.output.text, options).unwrap();
+    (made.program, made.output.text, done)
+}
+
+/// What each `save` of the program keeps: its values, and the steps undone.
+fn saves(program: &Program) -> Vec<(usize, Vec<i64>)> {
+    let instrs = program.each_function().flat_map(Function::instrs);
+    let saved = instrs.filter_map(|i| match i {
+        Instr::Save { saved, .. } => Some(saved),
+        _ => None,
+    });
+    let steps = |saved: &Saved| saved.undone.iter().map(|(_, by)| *by).collect();
+    saved.map(|s| (s.values.len(), steps(s))).collect()
+}
+
+/// One call that isn't a tail call needs no stack where what follows it can be computed
+/// again (C11), so nothing limits how deep it goes.
+#[test]
+fn one_call_becomes_two_loops() {
+    for (source, printed) in [
+        (
+            "func fact(n: number) -> number { if n <= 1 { 1 } else { n * fact(n - 1) } } \
+             print(fact(10 * @links));",
+            "3628800",
+        ),
+        (
+            "func sum(n: number) -> number { if n <= 0 { 0 } else { n + sum(n - 1) } } \
+             print(sum(5000 * @links));",
+            "12502500",
+        ),
+        // Nothing is needed after the call: only how deep it was is counted, for any `n`.
+        (
+            "func depth(n: number) -> number { if n <= 0 { 0 } else { 1 + depth(n - 1) } } \
+             print(depth(2.5 * @links));",
+            "3",
+        ),
+        (
+            "func show(n: number) { print(n); if n > 0 { show(n - 1); print(n * 2); } } \
+             show(3 * @links);",
+            "3210246",
+        ),
+    ] {
+        assert_eq!(run(&lowered(source)).printed.concat(), printed, "{source}");
+        let (program, text, done) = made(source);
+        assert!(program.stack.is_none(), "{source}\n{text}");
+        assert_eq!(
+            (done.printed.concat().as_str(), done.ending),
+            (printed, Ending::End)
+        );
+    }
+}
+
+/// As with a tail call (C3), a recursion that never ends goes on without a stack to fill.
+#[test]
+fn two_loops_that_never_end_go_on() {
+    let (program, _, done) = made(
+        "func down(n: number) -> number { if n == 0.5 { 1 } else { 1 + down(n - 1) } } \
+         print(\"a\"); print(down(3 * @links));",
+    );
+    assert!(program.stack.is_none());
+    assert_eq!(
+        (done.printed.concat().as_str(), done.ending),
+        ("a", Ending::Timeout)
+    );
+}
+
+/// A local array or a value from the world can't be computed again: the stack keeps it.
+#[test]
+fn what_two_loops_cant_compute_again_is_saved() {
+    for source in [
+        "func f(n: number) -> number { if n <= 0 { return 0; } let x = rand(1); f(n - 1) + x } \
+         print(f(4 * @links) >= 0);",
+        "func f(n: number) -> number { if n <= 0 { return 0; } let mut a = [n, 1, 2]; \
+         a[floor(rand(1))] += 1; f(n - 1) + a[floor(rand(1))] } print(f(4 * @links));",
+        // A half can't be told from what it is the half of.
+        "func f(n: number) -> number { if n < 1 { 0 } else { n + f(n / 3) } } \
+         print(f(10 * @links));",
+    ] {
+        let (program, _, done) = made(source);
+        assert!(program.stack.is_some(), "{source}");
+        assert_eq!(done.printed.concat(), checked(source), "{source}");
+    }
+}
+
+/// What the interpreter prints before any optimization, a `bool` as MLOG shows it.
+fn checked(source: &str) -> String {
+    let printed = run(&lowered(source)).printed.concat();
+    printed.replace("true", "1").replace("false", "0")
+}
+
+const FIB: &str =
+    "func fib(n: number) -> number { if n < 2 { n } else { fib(n - 1) + fib(n - 2) } }";
+
+/// `n` comes back from `n - 1`, and only the first result is saved (C10).
+#[test]
+fn a_parameter_is_undone() {
+    let (program, text, done) = made(&format!("{FIB} print(fib(15 * @links));"));
+    assert_eq!(saves(&program), [(0, vec![-1]), (1, vec![-2])], "{text}");
+    assert_eq!(done.printed.concat(), "610");
+}
+
+/// Between two calls the undoing and the next step are one instruction, or none.
+#[test]
+fn undoing_and_the_next_step_are_one() {
+    let (program, text, done) = made(
+        "func t(n: number) -> number { if n <= 0 { return 1; } \
+         let a = t(n - 1); let b = t(n - 1); (a * 3 + b) % 1009 } print(t(6 * @links));",
+    );
+    assert_eq!(saves(&program), [(0, vec![-1]), (1, vec![-1])], "{text}");
+    assert_eq!(done.printed.concat(), "60");
+}
+
+/// Undoing needs whole numbers: `0.1 - 1 + 1` isn't `0.1`. One call that may give another
+/// number, from outside or from the function itself, is enough to save `n`.
+#[test]
+fn what_may_not_be_whole_is_saved() {
+    for call in [
+        "fib(0.1 * @links)",
+        "fib(rand(1)) * 0",
+        "fib(9 * @links) + fib(@links / 3)",
+    ] {
+        let source = format!("{FIB} print({call});");
+        let (program, text, done) = made(&source);
+        assert!(
+            saves(&program).iter().all(|(_, steps)| steps.is_empty()),
+            "{text}"
+        );
+        assert_eq!(done.printed.concat(), checked(&source), "{source}");
+    }
+    let source = "func f(n: number) -> number { if n < 1 { n } else { f(n / 2) + f(n - 1) + n } } \
+                  print(f(7 * @links));";
+    let (program, text, done) = made(source);
+    assert!(
+        saves(&program).iter().all(|(_, steps)| steps.is_empty()),
+        "{text}"
+    );
+    assert_eq!(done.printed.concat(), checked(source));
+}
+
+/// A full stack still stops the program.
+#[test]
+fn undoing_still_stops_on_a_full_stack() {
+    let (_, _, done) = made(
+        "func f(n: number) -> number { if n <= 0 { 1 } else { f(n - 1) + f(n - 1) } } \
+         print(f(2 * @links)); print(f(4000 * @links));",
+    );
+    assert_eq!(
+        (done.printed.concat().as_str(), done.ending),
+        ("4", Ending::Stop)
+    );
 }

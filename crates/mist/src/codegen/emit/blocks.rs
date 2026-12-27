@@ -78,6 +78,7 @@ impl<'a> Emitter<'a> {
             if is_first && self.once.contains(&at) {
                 continue;
             }
+            self.undo_before(i);
             if self.layout.loop_fills
                 && matches!(i, Instr::Store { .. })
                 && let Some(end) = self.fill(instrs, at)
@@ -94,6 +95,7 @@ impl<'a> Emitter<'a> {
             self.bound = self.bound_after(i, self.bound);
         }
         self.temporaries = 0;
+        self.undo(|_| true);
         self.terminator(b);
     }
 

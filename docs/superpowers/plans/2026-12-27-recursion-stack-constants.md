@@ -46,9 +46,9 @@
 
 **Interfaces, produced:** `Saved::undone: Vec<(ValueId, i64)>`: after the call the variable holds the value plus that number. `linear::two_loops(program: &mut Program) -> bool`, before inlining.
 
-- [ ] Tests, each on a run-time value, with a memory and a keyed stack: `fib`, factorial, `n + sum(n - 1)`, a recursion that prints before and after its call, merge sort. Review Focus 3. Factorial has no `_sp`. Run: fail.
-- [ ] `undo`, then `linear`. Run: pass.
-- [ ] Checks, docs and commit, as in Task 1: `feat(calls): …`.
+- [x] Tests, each on a run-time value, with a memory and a keyed stack: `fib`, factorial, `n + sum(n - 1)`, a recursion that prints before and after its call, merge sort. Review Focus 3. Factorial has no `_sp`. Run: fail.
+- [x] `undo`, then `linear`. Run: pass.
+- [x] Checks, docs and commit, as in Task 1: `feat(calls): …`.
 
 ### Task 3: Frames
 

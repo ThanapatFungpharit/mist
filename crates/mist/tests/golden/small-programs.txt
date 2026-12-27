@@ -562,644 +562,43 @@ print 2
 print "0000.51"
 
 // func fib(n: number) -> number { if n < 2 { n } else { fib(n - 1) + fib(n - 2) } } print(fib((10 * @links)));
-995 of 1000 instructions
+100 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    645     216.0  fib
-    306      19.0  (entry)
-     43            (declarations)
+     46     192.5  fib
+     44            (declarations)
+      9       7.5  (entry)
       1            (stop)
   262 keyed names declared
   stack keyed in content category block, 262 slots
 op mul _v0 10 @links
 set _v1 _v0
-set _ret1 304
-jump 949 lessThan _v0 2
-op sub _v2 _v0 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v0 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-jump 606 always graphite-press multi-press
+set _ret1 7
+jump 13 greaterThanEq _v0 2
+set _v2 _v0
+set _r0 _v0
+set @counter _ret1
 print _r0
 end
-jump 949 lessThan _v1 2
-op sub _v2 _v1 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
+jump 13 greaterThanEq _v1 2
+set _v2 _v1
+set _r0 _v1
+set @counter _ret1
+jump 55 greaterThan _sp 261
 lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-jump 606 always silicon-smelter silicon-crucible
-set _v2 _r0
+op sub _v1 _v1 1
+set _ret1 24
+jump 13 greaterThanEq _v1 2
+set _v2 _v1
+set _r0 _v1
+set @counter _ret1
 op sub _sp _sp 1
 lookup block _t0 _sp
 sensor _t0 _t0 @name
 read _ret1 @this _t0
-op sub _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-read _v1 @this _t0
-op sub _v1 _v1 2
+jump 55 greaterThan _sp 260
 lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _r0 @this _t0
@@ -1208,308 +607,12 @@ lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _ret1 940
-jump 949 lessThan _v1 2
-op sub _v2 _v1 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-op sub _v2 _v2 1
-jump 951 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v1 _v2
-set _ret1 620
-jump 949 lessThan _v2 2
-jump 606 always kiln plastanium-compressor
+op sub _v1 _v1 1
+set _ret1 43
+jump 13 greaterThanEq _v1 2
+set _v2 _v1
+set _r0 _v1
+set @counter _ret1
 op sub _sp _sp 1
 lookup block _t0 _sp
 sensor _t0 _t0 @name
@@ -1518,10 +621,12 @@ op sub _sp _sp 1
 lookup block _t0 _sp
 sensor _t0 _t0 @name
 read _v2 @this _t0
-op add _v1 _v2 _r0
-set _r0 _v1
+op add _v2 _v2 _r0
+op add _v1 _v1 2
+set _r0 _v2
 set @counter _ret1
 stop
+draw triangle graphite-press multi-press silicon-smelter silicon-crucible kiln plastanium-compressor
 draw triangle phase-weaver cryofluid-mixer pyratite-mixer blast-mixer melter separator
 draw triangle disassembler spore-press pulverizer coal-centrifuge incinerator copper-wall
 draw triangle copper-wall-large titanium-wall titanium-wall-large plastanium-wall plastanium-wall-large thorium-wall
@@ -2999,98 +2104,64 @@ set @counter _ret2
 print "110"
 
 // func depth(n: number) -> number { if n <= 0 { 0 } else { 1 + depth(n - 1) } } print(depth((3 * @links))); print(depth((300 * @links)));
-84 of 1000 instructions
+54 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     44            (declarations)
-     22     185.0  depth
-     17      14.0  (entry)
-      1            (stop)
-  262 keyed names declared
-  stack keyed in content category block, 262 slots
+     54    9504.0  (entry)
+  inlined depth: 2 call site(s), 12 IR instructions
 op mul _v0 3 @links
 set _v1 _v0
-set _ret1 7
-jump 21 greaterThan _v0 0
-set _v1 0
-set _r0 0
-set @counter _ret1
-print _r0
+jump 5 lessThanEq _v0 7
+op add _v1 _v1 -8
+jump 3 greaterThan _v1 7
+jump 25 greaterThan _v1 0
+set _v2 0
+jump 32 equal _v1 _v0
+op sub _v1 _v1 -1
+set _v2 1
+jump 29 notEqual _v1 _v0
+print 1
 op mul _v0 300 @links
 set _v1 _v0
-set _ret1 15
-jump 21 greaterThan _v0 0
-set _v1 0
-set _r0 0
-set @counter _ret1
-print _r0
+jump 38 lessThanEq _v0 15
+op add _v1 _v0 -16
+jump 36 greaterThan _v1 15
+jump 46 greaterThan _v1 0
+set _v2 0
+jump 53 equal _v1 _v0
+op sub _v1 _v1 -1
+set _v2 1
+jump 50 notEqual _v1 _v0
+print 1
 end
-jump 21 greaterThan _v1 0
-set _v1 0
-set _r0 0
-set @counter _ret1
 op sub _v1 _v1 1
-jump 39 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 32
-jump 21 greaterThan _v1 0
-set _v1 0
-set _r0 0
-set @counter _ret1
-op sub _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-read _ret1 @this _t0
-op add _v1 1 _r0
-set _r0 _v1
-set @counter _ret1
-stop
-draw triangle graphite-press multi-press silicon-smelter silicon-crucible kiln plastanium-compressor
-draw triangle phase-weaver cryofluid-mixer pyratite-mixer blast-mixer melter separator
-draw triangle disassembler spore-press pulverizer coal-centrifuge incinerator copper-wall
-draw triangle copper-wall-large titanium-wall titanium-wall-large plastanium-wall plastanium-wall-large thorium-wall
-draw triangle thorium-wall-large phase-wall phase-wall-large surge-wall surge-wall-large door
-draw triangle door-large scrap-wall scrap-wall-large scrap-wall-huge scrap-wall-gigantic mender
-draw triangle mend-projector overdrive-projector overdrive-dome force-projector shock-mine conveyor
-draw triangle titanium-conveyor plastanium-conveyor armored-conveyor junction bridge-conveyor phase-conveyor
-draw triangle sorter inverted-sorter router distributor overflow-gate underflow-gate
-draw triangle mass-driver duct duct-router duct-bridge mechanical-pump rotary-pump
-draw triangle conduit pulse-conduit plated-conduit liquid-router liquid-tank liquid-junction
-draw triangle bridge-conduit phase-conduit power-node power-node-large surge-tower diode
-draw triangle battery battery-large combustion-generator thermal-generator steam-generator differential-generator
-draw triangle rtg-generator solar-panel solar-panel-large thorium-reactor impact-reactor mechanical-drill
-draw triangle pneumatic-drill laser-drill blast-drill water-extractor cultivator oil-extractor
-draw triangle core-shard core-foundation core-nucleus vault container unloader
-draw triangle duo scatter scorch hail wave lancer
-draw triangle arc parallax swarmer salvo segment tsunami
-draw triangle fuse ripple cyclone foreshadow spectre meltdown
-draw triangle command-center ground-factory air-factory naval-factory additive-reconstructor multiplicative-reconstructor
-draw triangle exponential-reconstructor tetrative-reconstructor repair-point repair-turret payload-conveyor payload-router
-draw triangle power-source power-void item-source item-void liquid-source liquid-void
-draw triangle payload-void payload-source illuminator launch-pad interplanetary-accelerator message
-draw triangle switch micro-processor logic-processor hyper-processor memory-cell memory-bank
-draw triangle logic-display large-logic-display liquid-container deconstructor constructor thruster
-draw triangle large-constructor payload-loader payload-unloader silicon-arc-furnace cliff-crusher plasma-bore
-draw triangle reinforced-liquid-junction breach core-bastion turbine-condenser beam-node beam-tower
-draw triangle build-tower impact-drill carbide-crucible surge-conveyor duct-unloader surge-router
-draw triangle reinforced-conduit reinforced-liquid-router reinforced-liquid-container reinforced-liquid-tank reinforced-bridge-conduit core-citadel
-draw triangle core-acropolis heat-reactor impulse-pump reinforced-pump electrolyzer oxidation-chamber
-draw triangle surge-smelter surge-crucible overflow-duct large-plasma-bore cyanogen-synthesizer slag-centrifuge
-draw triangle electric-heater slag-incinerator phase-synthesizer sublimate reinforced-container reinforced-vault
-draw triangle atmospheric-concentrator unit-cargo-loader unit-cargo-unload-point chemical-combustion-chamber pyrolysis-generator regen-projector
-draw triangle titan small-deconstructor vent-condenser phase-heater heat-redirector tungsten-wall
-draw triangle tungsten-wall-large tank-assembler beryllium-wall beryllium-wall-large eruption-drill ship-assembler
-draw triangle mech-assembler shield-projector beam-link world-processor reinforced-payload-conveyor reinforced-payload-router
-draw triangle disperse large-shield-projector payload-mass-driver world-cell carbide-wall carbide-wall-large
-draw triangle tank-fabricator mech-fabricator ship-fabricator reinforced-surge-wall radar blast-door
-draw triangle canvas armored-duct unit-repair-tower diffuse prime-refabricator basic-assembler-module
-draw triangle reinforced-surge-wall-large tank-refabricator mech-refabricator ship-refabricator slag-heater afflict
-draw triangle shielded-wall lustre scathe smite underflow-duct malign
-draw triangle shockwave-tower heat-source flux-reactor neoplasia-reactor heat-router large-payload-mass-driver
-draw triangle reinforced-message world-message world-switch small-heat-redirector large-cliff-crusher advanced-launch-pad
-draw triangle landing-pad tile-logic-display large-canvas target-dummy 0 0
+jump 25 greaterThan _v1 0
+set _v2 0
+jump 32 equal _v1 _v0
+op sub _v1 _v1 -1
+op add _v2 1 _v2
+jump 29 notEqual _v1 _v0
+print _v2
+op mul _v0 300 @links
+set _v1 _v0
+jump 38 lessThanEq _v0 15
+op add _v1 _v1 -16
+jump 36 greaterThan _v1 15
+jump 46 greaterThan _v1 0
+set _v2 0
+jump 53 equal _v1 _v0
+op sub _v1 _v1 -1
+set _v2 1
+jump 50 notEqual _v1 _v0
+print 1
+end
+op sub _v1 _v1 1
+jump 46 greaterThan _v1 0
+set _v2 0
+jump 53 equal _v1 _v0
+op sub _v1 _v1 -1
+op add _v2 1 _v2
+jump 50 notEqual _v1 _v0
+print _v2
 
 // func depth(n: number) -> number { if n <= 0 { 0 } else { 1 + depth(n - 1) } } print(depth(3)); print(depth(300));
 1 of 1000 instructions
@@ -3346,101 +2417,39 @@ draw triangle landing-pad tile-logic-display large-canvas target-dummy 0 0
 print 12
 
 // func walk(n: number, m: number, limit: number) -> number { if n >= limit { 0 } else { (walk(n + 1, m, limit) * 3 + n) % m } } print(walk((0 * @links), (1000 * @links), (8 * @links)));
-87 of 1000 instructions
+29 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     44            (declarations)
-     33     147.5  walk
-      9       8.0  (entry)
-      1            (stop)
-  262 keyed names declared
-  stack keyed in content category block, 262 slots
+     29     432.7  (entry)
+  inlined walk: 1 call site(s), 14 IR instructions
 op mul _v0 1000 @links
 op mul _v1 8 @links
-set _v2 0
-set _ret1 7
-jump 13 lessThan 0 _v1
-set _r0 0
-set @counter _ret1
-print _r0
+op sub _v2 _v1 12
+set _v3 0
+jump 19 lessThan 0 _v2
+jump 8 lessThan 0 _v1
+print 0
 end
-jump 13 lessThan _v2 _v1
-set _v2 0
-set _r0 0
-set @counter _ret1
-op add _v5 _v2 1
-jump 42 greaterThan _sp 260
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _v2 @this _t0
-op add _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _v2 _v5
-set _ret1 29
-jump 13 lessThan _v5 _v1
-set _v2 0
-set _r0 0
-set @counter _ret1
-op sub _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-read _ret1 @this _t0
-op sub _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-read _v2 @this _t0
-op mul _v5 _r0 3
-op add _v2 _v5 _v2
-op mod _v2 _v2 _v0
-set _r0 _v2
-set @counter _ret1
-stop
-draw triangle graphite-press multi-press silicon-smelter silicon-crucible kiln plastanium-compressor
-draw triangle phase-weaver cryofluid-mixer pyratite-mixer blast-mixer melter separator
-draw triangle disassembler spore-press pulverizer coal-centrifuge incinerator copper-wall
-draw triangle copper-wall-large titanium-wall titanium-wall-large plastanium-wall plastanium-wall-large thorium-wall
-draw triangle thorium-wall-large phase-wall phase-wall-large surge-wall surge-wall-large door
-draw triangle door-large scrap-wall scrap-wall-large scrap-wall-huge scrap-wall-gigantic mender
-draw triangle mend-projector overdrive-projector overdrive-dome force-projector shock-mine conveyor
-draw triangle titanium-conveyor plastanium-conveyor armored-conveyor junction bridge-conveyor phase-conveyor
-draw triangle sorter inverted-sorter router distributor overflow-gate underflow-gate
-draw triangle mass-driver duct duct-router duct-bridge mechanical-pump rotary-pump
-draw triangle conduit pulse-conduit plated-conduit liquid-router liquid-tank liquid-junction
-draw triangle bridge-conduit phase-conduit power-node power-node-large surge-tower diode
-draw triangle battery battery-large combustion-generator thermal-generator steam-generator differential-generator
-draw triangle rtg-generator solar-panel solar-panel-large thorium-reactor impact-reactor mechanical-drill
-draw triangle pneumatic-drill laser-drill blast-drill water-extractor cultivator oil-extractor
-draw triangle core-shard core-foundation core-nucleus vault container unloader
-draw triangle duo scatter scorch hail wave lancer
-draw triangle arc parallax swarmer salvo segment tsunami
-draw triangle fuse ripple cyclone foreshadow spectre meltdown
-draw triangle command-center ground-factory air-factory naval-factory additive-reconstructor multiplicative-reconstructor
-draw triangle exponential-reconstructor tetrative-reconstructor repair-point repair-turret payload-conveyor payload-router
-draw triangle power-source power-void item-source item-void liquid-source liquid-void
-draw triangle payload-void payload-source illuminator launch-pad interplanetary-accelerator message
-draw triangle switch micro-processor logic-processor hyper-processor memory-cell memory-bank
-draw triangle logic-display large-logic-display liquid-container deconstructor constructor thruster
-draw triangle large-constructor payload-loader payload-unloader silicon-arc-furnace cliff-crusher plasma-bore
-draw triangle reinforced-liquid-junction breach core-bastion turbine-condenser beam-node beam-tower
-draw triangle build-tower impact-drill carbide-crucible surge-conveyor duct-unloader surge-router
-draw triangle reinforced-conduit reinforced-liquid-router reinforced-liquid-container reinforced-liquid-tank reinforced-bridge-conduit core-citadel
-draw triangle core-acropolis heat-reactor impulse-pump reinforced-pump electrolyzer oxidation-chamber
-draw triangle surge-smelter surge-crucible overflow-duct large-plasma-bore cyanogen-synthesizer slag-centrifuge
-draw triangle electric-heater slag-incinerator phase-synthesizer sublimate reinforced-container reinforced-vault
-draw triangle atmospheric-concentrator unit-cargo-loader unit-cargo-unload-point chemical-combustion-chamber pyrolysis-generator regen-projector
-draw triangle titan small-deconstructor vent-condenser phase-heater heat-redirector tungsten-wall
-draw triangle tungsten-wall-large tank-assembler beryllium-wall beryllium-wall-large eruption-drill ship-assembler
-draw triangle mech-assembler shield-projector beam-link world-processor reinforced-payload-conveyor reinforced-payload-router
-draw triangle disperse large-shield-projector payload-mass-driver world-cell carbide-wall carbide-wall-large
-draw triangle tank-fabricator mech-fabricator ship-fabricator reinforced-surge-wall radar blast-door
-draw triangle canvas armored-duct unit-repair-tower diffuse prime-refabricator basic-assembler-module
-draw triangle reinforced-surge-wall-large tank-refabricator mech-refabricator ship-refabricator slag-heater afflict
-draw triangle shielded-wall lustre scathe smite underflow-duct malign
-draw triangle shockwave-tower heat-source flux-reactor neoplasia-reactor heat-router large-payload-mass-driver
-draw triangle reinforced-message world-message world-switch small-heat-redirector large-cliff-crusher advanced-launch-pad
-draw triangle landing-pad tile-logic-display large-canvas target-dummy 0 0
+op add _v3 _v3 1
+jump 8 lessThan _v3 _v1
+set _v1 0
+jump 17 equal _v3 0
+op sub _v3 _v3 1
+op mul _v1 _v1 3
+op add _v1 _v1 _v3
+op mod _v1 _v1 _v0
+jump 12 notEqual _v3 0
+print _v1
+end
+op add _v3 _v3 13
+jump 19 lessThan _v3 _v2
+jump 8 lessThan _v3 _v1
+set _v1 0
+jump 17 equal _v3 0
+op sub _v3 _v3 1
+op add _v1 0 _v3
+op mod _v1 _v1 _v0
+jump 12 notEqual _v3 0
+print _v1
 
 // func walk(n: number, m: number, limit: number) -> number { if n >= limit { 0 } else { (walk(n + 1, m, limit) * 3 + n) % m } } print(walk(0, 1000, 8));
 1 of 1000 instructions
@@ -3743,627 +2752,83 @@ draw triangle large-cliff-crusher advanced-launch-pad landing-pad tile-logic-dis
 print 21122112
 
 // func f(n: number, acc: &mut number, m: &number) { if n > 0 { *acc = (*acc * 3 + n) % *m; f(n - 1, acc, m); *acc += *m % 7; } } let mut t = (1 * @links); let m = (1000 * @links); f((5 * @links), &mut t, &m); print(t);
-613 of 1000 instructions
+73 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    548      20.0  (entry)
-     43            (declarations)
-     21     107.0  f
-      1            (stop)
-  262 keyed names declared
-  stack keyed in content category block, 262 slots
+     73     384.0  (entry)
+  inlined f: 1 call site(s), 16 IR instructions
 set _v0 @links
 op mul _v1 1000 @links
 op mul _v2 5 @links
 set _v3 _v2
-set _v4 _v0
-set _ret1 546
-jump 567 lessThanEq _v2 0
-op mul _v4 _v0 3
-op add _v4 _v4 _v2
-op mod _v4 _v4 _v1
-op sub _v3 _v2 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
-op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 548 always graphite-press multi-press
-print _r0
+jump 25 greaterThan _v2 9
+jump 13 greaterThan _v2 0
+op mod _v1 _v1 7
+jump 11 equal _v2 _v2
+op sub _v3 _v3 -1
+op add _v0 _v0 _v1
+jump 8 notEqual _v3 _v2
+print _v0
 end
-jump 567 lessThanEq _v3 0
-op mul _v4 _v4 3
-op add _v4 _v4 _v3
-op mod _v4 _v4 _v1
+op mul _v0 _v0 3
+op add _v0 _v0 _v3
+op mod _v0 _v0 _v1
 op sub _v3 _v3 1
-jump 569 greaterThan _sp 261
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 560
-jump 548 always silicon-smelter silicon-crucible
-set _v3 _r0
-op sub _sp _sp 1
-lookup block _t0 _sp
-sensor _t0 _t0 @name
-read _ret1 @this _t0
-op mod _v4 _v1 7
-op add _v4 _r0 _v4
-set _r0 _v4
-set @counter _ret1
-stop
-draw triangle kiln plastanium-compressor phase-weaver cryofluid-mixer pyratite-mixer blast-mixer
-draw triangle melter separator disassembler spore-press pulverizer coal-centrifuge
-draw triangle incinerator copper-wall copper-wall-large titanium-wall titanium-wall-large plastanium-wall
-draw triangle plastanium-wall-large thorium-wall thorium-wall-large phase-wall phase-wall-large surge-wall
-draw triangle surge-wall-large door door-large scrap-wall scrap-wall-large scrap-wall-huge
-draw triangle scrap-wall-gigantic mender mend-projector overdrive-projector overdrive-dome force-projector
-draw triangle shock-mine conveyor titanium-conveyor plastanium-conveyor armored-conveyor junction
-draw triangle bridge-conveyor phase-conveyor sorter inverted-sorter router distributor
-draw triangle overflow-gate underflow-gate mass-driver duct duct-router duct-bridge
-draw triangle mechanical-pump rotary-pump conduit pulse-conduit plated-conduit liquid-router
-draw triangle liquid-tank liquid-junction bridge-conduit phase-conduit power-node power-node-large
-draw triangle surge-tower diode battery battery-large combustion-generator thermal-generator
-draw triangle steam-generator differential-generator rtg-generator solar-panel solar-panel-large thorium-reactor
-draw triangle impact-reactor mechanical-drill pneumatic-drill laser-drill blast-drill water-extractor
-draw triangle cultivator oil-extractor core-shard core-foundation core-nucleus vault
-draw triangle container unloader duo scatter scorch hail
-draw triangle wave lancer arc parallax swarmer salvo
-draw triangle segment tsunami fuse ripple cyclone foreshadow
-draw triangle spectre meltdown command-center ground-factory air-factory naval-factory
-draw triangle additive-reconstructor multiplicative-reconstructor exponential-reconstructor tetrative-reconstructor repair-point repair-turret
-draw triangle payload-conveyor payload-router power-source power-void item-source item-void
-draw triangle liquid-source liquid-void payload-void payload-source illuminator launch-pad
-draw triangle interplanetary-accelerator message switch micro-processor logic-processor hyper-processor
-draw triangle memory-cell memory-bank logic-display large-logic-display liquid-container deconstructor
-draw triangle constructor thruster large-constructor payload-loader payload-unloader silicon-arc-furnace
-draw triangle cliff-crusher plasma-bore reinforced-liquid-junction breach core-bastion turbine-condenser
-draw triangle beam-node beam-tower build-tower impact-drill carbide-crucible surge-conveyor
-draw triangle duct-unloader surge-router reinforced-conduit reinforced-liquid-router reinforced-liquid-container reinforced-liquid-tank
-draw triangle reinforced-bridge-conduit core-citadel core-acropolis heat-reactor impulse-pump reinforced-pump
-draw triangle electrolyzer oxidation-chamber surge-smelter surge-crucible overflow-duct large-plasma-bore
-draw triangle cyanogen-synthesizer slag-centrifuge electric-heater slag-incinerator phase-synthesizer sublimate
-draw triangle reinforced-container reinforced-vault atmospheric-concentrator unit-cargo-loader unit-cargo-unload-point chemical-combustion-chamber
-draw triangle pyrolysis-generator regen-projector titan small-deconstructor vent-condenser phase-heater
-draw triangle heat-redirector tungsten-wall tungsten-wall-large tank-assembler beryllium-wall beryllium-wall-large
-draw triangle eruption-drill ship-assembler mech-assembler shield-projector beam-link world-processor
-draw triangle reinforced-payload-conveyor reinforced-payload-router disperse large-shield-projector payload-mass-driver world-cell
-draw triangle carbide-wall carbide-wall-large tank-fabricator mech-fabricator ship-fabricator reinforced-surge-wall
-draw triangle radar blast-door canvas armored-duct unit-repair-tower diffuse
-draw triangle prime-refabricator basic-assembler-module reinforced-surge-wall-large tank-refabricator mech-refabricator ship-refabricator
-draw triangle slag-heater afflict shielded-wall lustre scathe smite
-draw triangle underflow-duct malign shockwave-tower heat-source flux-reactor neoplasia-reactor
-draw triangle heat-router large-payload-mass-driver reinforced-message world-message world-switch small-heat-redirector
-draw triangle large-cliff-crusher advanced-launch-pad landing-pad tile-logic-display large-canvas target-dummy
+jump 13 greaterThan _v3 0
+op mod _v1 _v1 7
+jump 11 equal _v3 _v2
+op sub _v3 _v3 -1
+op add _v0 _v0 _v1
+jump 8 notEqual _v3 _v2
+print _v0
+end
+op mul _v0 _v0 3
+op add _v0 _v0 _v3
+op mod _v0 _v0 _v1
+op add _v4 _v3 -1
+op mul _v0 _v0 3
+op add _v0 _v0 _v4
+op mod _v0 _v0 _v1
+op add _v4 _v3 -2
+op mul _v0 _v0 3
+op add _v0 _v0 _v4
+op mod _v0 _v0 _v1
+op add _v4 _v3 -3
+op mul _v0 _v0 3
+op add _v0 _v0 _v4
+op mod _v0 _v0 _v1
+op add _v4 _v3 -4
+op mul _v0 _v0 3
+op add _v0 _v0 _v4
+op mod _v0 _v0 _v1
+op add _v4 _v3 -5
+op mul _v0 _v0 3
+op add _v0 _v0 _v4
+op mod _v0 _v0 _v1
+op add _v4 _v3 -6
+op mul _v0 _v0 3
+op add _v0 _v0 _v4
+op mod _v0 _v0 _v1
+op add _v4 _v3 -7
+op mul _v0 _v0 3
+op add _v0 _v0 _v4
+op mod _v0 _v0 _v1
+op add _v4 _v3 -8
+op mul _v0 _v0 3
+op add _v0 _v0 _v4
+op mod _v0 _v0 _v1
+op add _v4 _v3 -9
+op mul _v0 _v0 3
+op add _v0 _v0 _v4
+op mod _v0 _v0 _v1
+op add _v3 _v3 -10
+jump 25 greaterThan _v3 9
+jump 13 greaterThan _v3 0
+op mod _v1 _v1 7
+jump 11 equal _v3 _v2
+op sub _v3 _v3 -1
+op add _v0 _v0 _v1
+jump 8 notEqual _v3 _v2
+print _v0
 
 // func f(n: number, acc: &mut number, m: &number) { if n > 0 { *acc = (*acc * 3 + n) % *m; f(n - 1, acc, m); *acc += *m % 7; } } let mut t = 1; let m = 1000; f(5, &mut t, &m); print(t);
 1 of 1000 instructions
@@ -4372,9 +2837,9 @@ draw triangle large-cliff-crusher advanced-launch-pad landing-pad tile-logic-dis
 print 820
 
 // func walk(n: number) -> number { let mut a = [n, n * 2, n * 3]; if n <= 0 { 0 } else { let r = walk(n - 1); a[n % 3] += r; a[0] + a[1] + a[2] } } print(walk((4 * @links)));
-102 of 1000 instructions
+94 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     77     362.5  walk
+     69     322.5  walk
      14      12.5  (entry)
      10            (declarations)
       1            (stop)
@@ -4390,7 +2855,7 @@ set graphite-press _v0
 set multi-press _v2
 set silicon-smelter _v3
 jump 23 greaterThan _v0 0
-set _v1 0
+set _v2 0
 set _r0 0
 set @counter _ret1
 print _r0
@@ -4401,15 +2866,10 @@ set graphite-press _v1
 set multi-press _v2
 set silicon-smelter _v3
 jump 23 greaterThan _v1 0
-set _v1 0
+set _v2 0
 set _r0 0
 set @counter _ret1
-op sub _v2 _v1 1
-jump 91 greaterThan _sp 51
-lookup unit _t0 _sp
-sensor _t0 _t0 @name
-write _v1 @this _t0
-op add _sp _sp 1
+jump 83 greaterThan _sp 52
 set _t1 graphite-press
 lookup unit _t0 _sp
 sensor _t0 _t0 @name
@@ -4429,15 +2889,15 @@ lookup unit _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
 op add _sp _sp 1
-set _v1 _v2
-set _ret1 59
-op mul _v2 _v2 2
+op sub _v1 _v1 1
+set _ret1 54
+op mul _v2 _v1 2
 op mul _v3 _v1 3
 set graphite-press _v1
 set multi-press _v2
 set silicon-smelter _v3
 jump 23 greaterThan _v1 0
-set _v1 0
+set _v2 0
 set _r0 0
 set @counter _ret1
 op sub _sp _sp 1
@@ -4457,20 +2917,17 @@ lookup unit _t0 _sp
 sensor _t0 _t0 @name
 read _t1 @this _t0
 set graphite-press _t1
-op sub _sp _sp 1
-lookup unit _t0 _sp
-sensor _t0 _t0 @name
-read _v1 @this _t0
-op mod _v1 _v1 3
-lookup block _v1 _v1
-sensor _v1 _v1 @name
-read _v3 @this _v1
-op add _v2 _v3 _r0
-write _v2 @this _v1
-op add _v1 graphite-press multi-press
-set _v2 silicon-smelter
-op add _v1 _v1 _v2
-set _r0 _v1
+op add _v1 _v1 1
+op mod _v3 _v1 3
+lookup block _v3 _v3
+sensor _v3 _v3 @name
+read _v4 @this _v3
+op add _v2 _v4 _r0
+write _v2 @this _v3
+op add _v2 graphite-press multi-press
+set _v3 silicon-smelter
+op add _v2 _v2 _v3
+set _r0 _v2
 set @counter _ret1
 stop
 draw triangle dagger mace fortress scepter reign nova

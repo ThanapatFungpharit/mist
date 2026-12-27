@@ -121,6 +121,9 @@ pub struct Emitter<'a> {
     fused: FxHashSet<(BlockId, usize)>,
     /// Whether a `save` just counted the next call's return address.
     is_return_reserved: bool,
+    /// Parameters whose variables hold more than the parameter by this much, since a
+    /// call: undone when something needs them (CALLS.md C10).
+    shifted: Vec<(ValueId, i64)>,
 }
 
 fn integer(n: impl ToString) -> Name {
@@ -175,6 +178,7 @@ impl<'a> Emitter<'a> {
             bound_at_start: Vec::new(),
             fused: FxHashSet::default(),
             is_return_reserved: false,
+            shifted: Vec::new(),
             weights,
             facts,
         }

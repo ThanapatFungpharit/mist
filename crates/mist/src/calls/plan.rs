@@ -1,4 +1,4 @@
-//! Call planning (CALLS.md §5, §6; C4–C6, C9).
+//! Call planning (CALLS.md §5, §6; C4–C6, C9, C10).
 //!
 //! After storage selection, every function is marked `address` or `stack`, tail
 //! calls are marked, and each call that can re-enter an active function gets
@@ -11,7 +11,9 @@ use indexmap::{IndexMap, IndexSet};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::bound::{drop_covered_checks, drop_proven_checks};
+use super::steps::{Passed, Whole, passed};
 use super::tail::ends_with_tail_call;
+use super::undo::{step_again, undone_params};
 use crate::analysis::arrays::ArrayLiveness;
 use crate::analysis::calls::CallGraph;
 use crate::analysis::dominators::Dominators;
@@ -21,6 +23,11 @@ use crate::bits::BitSet;
 use crate::intern::Name;
 use crate::ir::*;
 use crate::storage::{StorageError, block_capacity};
+
+/// The instructions of a push and a pop, on a memory stack and on a keyed one
+/// (CODEGEN.md §5).
+const MEMORY_PAIR: f64 = 4.0;
+const KEYED_PAIR: f64 = 8.0;
 
 /// Marks strategies and tail calls, and saves around re-entering calls. Runs
 /// after storage selection, and nothing optimizes afterwards. `stack_block`: the
@@ -46,12 +53,24 @@ pub fn plan_calls(program: &mut Program, stack_block: Option<Name>) -> Result<()
             Strategy::Address
         });
     }
-    for (name, k) in unchanged_params(program, &graph) {
+    let pair = if stack_block.is_some() {
+        MEMORY_PAIR
+    } else {
+        KEYED_PAIR
+    };
+    let whole = Whole::new(program);
+    let alone: Vec<Name> = (program.functions.keys().copied())
+        .filter(|name| graph.recursive.contains(name) && is_alone(program, &graph, *name))
+        .collect();
+    for name in &alone {
+        step_again(&mut program.functions[name], &whole, pair);
+    }
+    for (name, k) in kept_params(program, &graph, pair) {
         let f = &mut program.functions[&name];
         let Dest::Value(param) = f.params[k] else {
             unreachable!("a scalar parameter");
         };
-        f.unchanged_params.push(param);
+        f.kept_params.push(param);
     }
     let mut is_stacked = false;
     let functions = ([(Name::default(), &mut program.main)].into_iter())
@@ -155,6 +174,28 @@ impl Passing {
     }
 }
 
+/// Whether the function `name` is on no cycle with another.
+pub(super) fn is_alone(program: &Program, graph: &CallGraph, name: Name) -> bool {
+    !(program.functions.keys()).any(|other| *other != name && graph.is_same_cycle(name, *other))
+}
+
+/// The parameters of recursive functions whose variables keep their value or get it
+/// back without the stack (CALLS.md C9, C10), in order.
+fn kept_params(program: &Program, graph: &CallGraph, pair: f64) -> Vec<Param> {
+    let mut found = unchanged_params(program, graph);
+    let whole = Whole::new(program);
+    for (name, f) in &program.functions {
+        if graph.recursive.contains(name) && is_alone(program, graph, *name) {
+            let undone = undone_params(f, &whole, pair, ends_with_tail_call);
+            let undone = undone.into_iter().map(|k| (*name, k));
+            found.extend(undone.collect::<Vec<_>>());
+        }
+    }
+    found.sort_unstable();
+    found.dedup();
+    found
+}
+
 /// The parameters of recursive functions that keep their value across every call
 /// into their cycle, so need no save (CALLS.md C9), in order.
 ///
@@ -241,8 +282,9 @@ fn save_around_calls(
     let live = Liveness::new(f, &dom);
     let local = ArrayLiveness::new(f, arrays, is_saved_array, &[]);
     // Not saved: a link, which is its block's name in MLOG (MINDUSTRY.md W1),
-    // and a parameter every call in the cycle passes on unchanged (C9).
-    let mut constant: BitSet = f.unchanged_params.iter().map(|p| p.index()).collect();
+    // and a parameter whose variable is kept (C9, C10), but where a call passes
+    // something it can't be told from.
+    let mut constant: BitSet = f.kept_params.iter().map(|p| p.index()).collect();
     // The order the values are defined in, for a stack that doesn't depend on
     // how the compiler came to them.
     let mut defined = vec![0; f.value_count()];
@@ -269,6 +311,14 @@ fn save_around_calls(
             continue;
         }
         let after_each = live.after_each(f, *b);
+        // How each call of `f` itself passes its parameters: asked before the block is
+        // taken apart, as the steps may be computed in it.
+        let passed_on: Vec<Vec<Passed>> = (f[*b].instrs.iter())
+            .map(|i| match i {
+                Instr::Call { function, args, .. } if *function == f.name => passed(f, args),
+                _ => Vec::new(),
+            })
+            .collect();
         let mut out = Vec::new();
         for (n, i) in std::mem::take(&mut f[*b].instrs).into_iter().enumerate() {
             if !is_saved(&i) {
@@ -280,6 +330,18 @@ fn save_around_calls(
             i.defs().for_each(|d| {
                 keep.remove(d.index());
             });
+            let mut undone = Vec::new();
+            for (p, passed) in f.params.iter().zip(&passed_on[n]) {
+                let Dest::Value(p) = p else { continue };
+                match passed {
+                    _ if !f.kept_params.contains(p) => {}
+                    Passed::Same => {}
+                    Passed::Step(by) => undone.push((*p, *by)),
+                    Passed::Other => {
+                        keep.insert(p.index());
+                    }
+                }
+            }
             let mut values: Vec<ValueId> = keep.iter().map(ValueId::from).collect();
             values.sort_by_key(|v| (f[*v].hint, defined[v.index()]));
             let kept = local.after(*b, n).collect();
@@ -287,6 +349,7 @@ fn save_around_calls(
                 values,
                 ret: true,
                 arrays: kept,
+                undone,
             };
             out.push(Instr::Save {
                 saved: saved.clone(),

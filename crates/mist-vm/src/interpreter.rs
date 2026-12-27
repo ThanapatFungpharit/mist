@@ -610,7 +610,16 @@ impl<'a> Interpreter<'a> {
                 self.hold(*dest, Held::Place(place));
             }
             Instr::Save { saved, checked } => return self.save(saved, *checked),
-            Instr::Restore(saved) => self.restore(saved),
+            Instr::Restore(saved) => {
+                self.restore(saved);
+                if self.options.static_frames {
+                    // Its variable holds what the call was given (CALLS.md C10).
+                    for (p, by) in &saved.undone {
+                        let x = self.get((*p).into()).number() - *by as f64;
+                        self.set(*p, Value::Number(x));
+                    }
+                }
+            }
             Instr::Bank { dest, part, layout } => {
                 // Moved out of a loop, a bank can be read before the bounds
                 // check that guards its use: past the table it holds no block,

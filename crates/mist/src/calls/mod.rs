@@ -7,18 +7,23 @@
 
 mod bound;
 mod inline;
+mod linear;
 pub mod placement;
 mod plan;
 pub mod remote;
 mod schedule;
+mod steps;
 mod tail;
+mod undo;
 
 pub use self::plan::{plan_calls, stacked_returns};
 pub use self::schedule::{movable, schedule};
+pub(crate) use self::steps::{step_of, stepped};
 
 use rustc_hash::FxHashSet;
 
 use self::inline::inline_calls;
+use self::linear::two_loops;
 use self::tail::tail_loops;
 use crate::analysis::calls::CallGraph;
 use crate::intern::Name;
@@ -57,6 +62,11 @@ pub fn expand(program: &mut Program, inline_all: bool, mut budget: usize) -> usi
     }
     inline_calls(program, inline_all);
     optimize(program);
+    // Inlined, a function says what its calls pass; two loops can be inlined in turn.
+    if two_loops(program) {
+        inline_calls(program, inline_all);
+        optimize(program);
+    }
     for n in 0..=program.functions.len() {
         let mut rounds = 0;
         budget -= optimize_with_room(program, n, budget.min(ELEMENTS_ROOM));

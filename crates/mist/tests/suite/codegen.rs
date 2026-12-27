@@ -270,20 +270,20 @@ fn unchanged_recursive_parameters_print_the_same() {
         (
             "func walk(n: number, m: number, limit: number) -> number { if n >= limit \
              { 0 } else { (walk(n + 1, m, limit) * 3 + n) % m } } \
-             print(walk(0, 1000, 8));",
+             print(walk(0, 1000, 8 * @links));",
             "324",
         ),
         (
             "func f(k: number, m: number) -> number { if k <= 0 { 1 } else \
              { (g(m, k) * 2 + k) % m } } \
              func g(m: number, k: number) -> number { (f(k - 1, m) + m) % 97 } \
-             print(f(6, 1000));",
+             print(f(6 * @links, 1000));",
             "84",
         ),
         (
             "func f(n: number, acc: &mut number, m: &number) { if n > 0 \
              { *acc = (*acc * 3 + n) % *m; f(n - 1, acc, m); *acc += *m % 7; } } \
-             let mut t = 1; let m = 1000; f(5, &mut t, &m); print(t);",
+             let mut t = 1; let m = 1000; f(5 * @links, &mut t, &m); print(t);",
             "820",
         ),
     ];
@@ -388,12 +388,13 @@ fn a_sieve_uses_its_first_words_by_name() {
 fn a_full_keyed_stack_stops() {
     let ran = ran(&plain(
         "func depth(n: number) -> number { if n <= 0 { 0 } else \
-         { 1 + depth(n - 1) } } print(depth(3)); print(depth(300 * @links));",
+         if n % 2 == 0 { 1 + depth(n - 1) } else { 2 + depth(n - 1) } } \
+         print(depth(3)); print(depth(300 * @links));",
     ));
     assert_has(&ran.output.text, &["lookup block _t0 _sp"]);
     assert_eq!(
         (ran.printed().as_str(), ran.outcome.ending),
-        ("3", Ending::Stop)
+        ("5", Ending::Stop)
     );
 }
 
@@ -670,10 +671,16 @@ fn rewritten_lines_before_any_access_declare_names() {
 /// first into operands lines leave unused.
 #[test]
 fn unused_operands_declare_keys() {
-    let program = planned(FIB, &keyed());
+    let floors: String = (2..8)
+        .map(|k| format!(" print(floor(@links * 0.{k}));"))
+        .collect();
+    let program = planned(&format!("{FIB}{floors}"), &keyed());
     let twice = emulated(&program, generate(&program, DEFAULT), 2);
     let text = &twice.output.text;
-    assert!(some_like(text, "jump # always * *"));
+    assert!(
+        text.lines()
+            .any(|x| x.starts_with("op floor") && !x.ends_with(" 0"))
+    );
     let declared = &program.storage.as_ref().unwrap().declared;
     let triangles = twice
         .lines()
@@ -683,7 +690,7 @@ fn unused_operands_declare_keys() {
     assert!(triangles < declared.len().div_ceil(6));
     let words: Vec<&str> = text.split_whitespace().collect();
     assert!(declared.iter().all(|name| words.contains(&name.as_str())));
-    assert_eq!(twice.printed(), "5555");
+    assert_eq!(twice.printed(), "5500000055000000");
     // The unused operand doesn't change what a line computes.
     let floor = |text| {
         mist_vm::emulate(text, emulator::Options::default())

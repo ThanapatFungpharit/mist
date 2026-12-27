@@ -414,7 +414,8 @@ At those call sites, the caller **pushes** every value it still needs after the 
 
 - A recursive call in tail position saves nothing and compiles to a loop.
 - A call from a recursive function to a non-recursive function uses plain call by address with no stack traffic.
-- A parameter that every call in the cycle passes on unchanged, such as a modulus or a limit, keeps its value and is not saved (CALLS.md C9).
+- A parameter that every call in the cycle passes on unchanged, such as a modulus or a limit, keeps its value and is not saved (CALLS.md C9). One that steps, as in `fib(n - 1)`, is undone instead (C10).
+- A function that calls itself in only one place, such as a factorial, becomes two loops and needs no stack, where what follows the call can be computed from its parameters (C11).
 
 Each pushed or popped value costs about 2 instructions: one to move the stack pointer and one for the `write` or `read`.
 
