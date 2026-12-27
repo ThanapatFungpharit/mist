@@ -817,6 +817,10 @@ impl<'a> Evaluator<'_, 'a> {
     /// The value of a default. It sees the program's constants and the numbers of what it
     /// is a default of, and nothing of the function around it (S27, S37).
     fn default_value(&mut self, default: &Expr, open: &Open) -> Found {
+        // One may contain itself. The deepest call can still leave fields out.
+        if self.calls.len() > DEPTH {
+            return Err(Unknown::Fails(default.span, Fault::Endless).into());
+        }
         self.calls.push(Frame {
             variables: Variables::new(),
             open: open.clone(),

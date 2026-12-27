@@ -346,3 +346,46 @@ fn deep_code_has_room_on_the_stack() {
     let (is_done, text, errors) = run_on(&program, &["-"]);
     assert!(is_done && text.contains("print "), "{errors}");
 }
+
+/// The default of a field or a parameter that needs itself ends as a call without an end
+/// does (SEMANTICS.md S21, S27, S37), and not the compiler.
+#[test]
+fn a_default_that_contains_itself_is_an_error() {
+    let endless = "error: this call doesn't end, or takes too long for a constant";
+    for (source, wrong) in [
+        (
+            "struct P { a: number = P { }.a }\nlet p = P { };\nprint(p.a);",
+            1,
+        ),
+        (
+            "struct P { a: number = Q { }.a }\nstruct Q { a: number = P { }.a }",
+            2,
+        ),
+        (
+            "struct P<T> { a: T, b: number = P { a: 1 }.b }\nprint(P { a: 2 }.b);",
+            1,
+        ),
+        (
+            "struct P { a: number = f() }\nfunc f() -> number { P { }.a }\nprint(P { }.a);",
+            1,
+        ),
+        ("func f(a: number = f()) -> number { a }\nprint(f());", 1),
+    ] {
+        let (is_done, _, errors) = run_on(source, &["-"]);
+        assert!(!is_done, "{source}");
+        assert_eq!(errors.matches(endless).count(), wrong, "{source}: {errors}");
+        assert_eq!(
+            errors.matches("error: ").count(),
+            wrong + 1,
+            "{source}: {errors}"
+        );
+    }
+    // As deep as calls may be, a field can still be left out.
+    let deep = "struct S { k: number = 7 }\n\
+                func f(n: number) -> number { if n == 0 { S { }.k } else { f(n - 1) } }\n\
+                const X = f(99);\nprint(X);";
+    assert_eq!(
+        run_on(deep, &["-"]),
+        (true, "print 7\n".to_owned(), String::new())
+    );
+}
