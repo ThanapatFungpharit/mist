@@ -595,6 +595,19 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
         "type P = (number, number); let x = P { x: 1 }; print(1);",
         "'P' stands for (number, number), which is no struct",
     ),
+    // A generic one too, which leaves the parts open.
+    (
+        "type P<T> = (T, T); let x = P { x: 1 }; print(1);",
+        "'P' stands for (T, T), which is no struct or enum",
+    ),
+    (
+        "type Q<T> = (T, T); type P<T> = Q<T>; let x = P { }; print(1);",
+        "'P' stands for (T, T), which is no struct or enum",
+    ),
+    (
+        "type P<T, const N> = (T, Array<T, N>); print(P { x: 1 }.x);",
+        "'P' stands for (T, Array<T, N>), which is no struct or enum",
+    ),
     (
         "struct S<T> { x: T } type A = S<number>; let x = A { x: 1 }; print(x.x);",
         "has its own name: 'S { … }'",

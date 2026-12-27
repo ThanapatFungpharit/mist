@@ -100,6 +100,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Fixed
 
+- `P { … }` for a generic name of a type that has none itself, such as `type P<T> = (T, T);`, is an error. It crashed the compiler, and `mist lsp` showed only an internal error (GRAMMAR.md D42).
 - A default that needs itself, such as `struct P { a: number = P { }.a }`, is an error. It overflowed the stack, which ended the compiler or the language server (SEMANTICS.md S21).
 - Long chains of tests, such as a `match` with 2,000 arms or an `and` of 4,000 terms, are compiled or rejected in seconds. They took up to 42, for the square of their length.
 - `mist` and `mist lsp` have room on the stack for the deepest code that the language allows. Constants from functions with many nested blocks that call themselves overflowed it, which ended the compiler or the server (SEMANTICS.md S21).
@@ -108,7 +109,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - `mist lsp` shows the defaults of a generic function's parameters as they are written, `b: number = 1 + 2 * K`, not as `(+ 1 (* 2 K))`.
 - The JetBrains plugin shows the size of a program that has warnings, not a line of the program that has "of" in it.
 - Programs with a long chain of small integers, such as a loop of 300 laps that is unrolled, compile soon: finding what one read of a string can stand for took time for the cube of its length (OPTIMIZE.md O15). One of 996 lines took 15 seconds, and takes 0.1.
-- `impl X<T>` for a type `X` that isn't declared yet, or has no type parameters, crashed the compiler and the language server where one of its functions was called.
+- `impl X<T>` for a type `X` that isn't declared yet, or has no type parameters, crashed the compiler where one of its functions was called, and `mist lsp` showed only an internal error.
 - A long array no longer takes time and memory for the square of its length: 100,000 elements took 1.5 GB. One with more, counting those of the arrays in it, is an error (SEMANTICS.md §2.2); a length such as `99999999` ended the compiler.
 - A constant whose function copies large arrays could compile for hours: a copy now takes steps by its length (SEMANTICS.md S21).
 - A function that a constant calls could give it another value than it gives the program (SEMANTICS.md S21): a number parameter such as `N` was the program's constant `N`, if there was one, a default was worked out with the variables of the caller, and the indices in `f(&mut a[next(&mut i)])` ran twice, or from right to left. `f::<3>()` and `Buf::<3>::new()` now work in constants too.

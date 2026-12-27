@@ -1304,24 +1304,24 @@ impl Parser {
                 "write what '{name}' leaves open, as in '{name}::<…>::…'"
             ));
         }
-        let ty = if is_literal && aliases.is_generic(name) {
-            None
+        // A literal doesn't say what a generic one leaves open.
+        let is_open = is_literal && aliases.is_generic(name);
+        let ty = if is_open {
+            aliases.declared(name).clone()
         } else {
-            Some(aliases.applied(name, &args, at)?)
+            aliases.applied(name, &args, at)?
         };
-        match ty.map(|t| (printer::type_text(&t), t.kind)) {
-            Some((_, TypeKind::Named { name, args })) if args.is_empty() || !is_literal => {
+        let text = printer::type_text(&ty);
+        match (ty.kind, aliases.named(name)) {
+            (TypeKind::Named { name, args }, _) if !is_literal || !is_open && args.is_empty() => {
                 Ok((name, args))
             }
-            Some((text, _)) if aliases.named(name).is_none() => wrong(format!(
+            (_, None) => wrong(format!(
                 "'{name}' stands for {text}, which is no struct or enum"
             )),
-            _ => {
-                let own = aliases.named(name).expect("a type with a name");
-                wrong(format!(
-                    "a literal of a generic struct has its own name: '{own} {{ … }}'"
-                ))
-            }
+            (_, Some(own)) => wrong(format!(
+                "a literal of a generic struct has its own name: '{own} {{ … }}'"
+            )),
         }
     }
 

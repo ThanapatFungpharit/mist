@@ -66,6 +66,11 @@ impl Aliases {
         self.0.get(name).is_some_and(|m| !m.generics.is_empty())
     }
 
+    /// The type that the alias `name` stands for, with its type parameters.
+    pub fn declared(&self, name: &str) -> &TypeExpr {
+        &self.0[name].ty
+    }
+
     /// The name of the type that the alias `name` stands for, if it has one.
     pub fn named(&self, name: &str) -> Option<&Str> {
         match &self.0.get(name)?.ty.kind {
