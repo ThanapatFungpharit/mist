@@ -49,6 +49,54 @@ pub fn programs() -> Vec<(String, String)> {
     found
 }
 
+/// `source` with the numbers it starts from, those that a variable, an array or a call is
+/// given, times `@links`: 1 in the tests, which the compiler doesn't know. What is left of
+/// a small program is little once constants have decided all they can (OPTIMIZE.md O24).
+/// `None` if it has no such number.
+pub fn at_run_time(source: &str) -> Option<String> {
+    let bytes = source.as_bytes();
+    let is_word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'.';
+    let mut out = String::new();
+    let mut last = b' ';
+    let mut from = 0;
+    let mut is_changed = false;
+    while from < bytes.len() {
+        let start = bytes[from];
+        let mut to = from + 1;
+        if start == b'"' {
+            while bytes[to] != b'"' {
+                to += 1 + usize::from(bytes[to] == b'\\');
+            }
+            to += 1;
+        } else if is_word(start) {
+            while to < bytes.len() && is_word(bytes[to]) {
+                to += 1;
+            }
+        } else if source[from..].starts_with("//") {
+            to = source[from..].find('\n').map_or(bytes.len(), |n| from + n);
+        } else {
+            while !source.is_char_boundary(to) {
+                to += 1;
+            }
+        }
+        let token = &source[from..to];
+        let next = source[to..].trim_start().bytes().next().unwrap_or(b' ');
+        let is_index = last == b'[' && next == b']';
+        if start.is_ascii_digit() && b"(,=[".contains(&last) && b"),;]".contains(&next) && !is_index
+        {
+            out += &format!("({token} * @links)");
+            is_changed = true;
+        } else {
+            out += token;
+        }
+        if !start.is_ascii_whitespace() {
+            last = start;
+        }
+        from = to;
+    }
+    is_changed.then_some(out)
+}
+
 /// Small programs that use each part of the language and compiler.
 pub const PROGRAMS: &[&str] = &[
     // null units and buildings (SEMANTICS.md S19).

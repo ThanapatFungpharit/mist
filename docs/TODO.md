@@ -4,7 +4,6 @@ What isn't done yet. What is done is described by the documents of the [index](R
 
 ## Optimizer
 
-- **Constant loops that fill or read arrays**, run while compiling. Those on single values already are (OPTIMIZE.md O24).
 - **The first laps of a loop peeled** while its values are constant, as in `for r in 0..@links` over work that only depends on `r`. Tail duplication does it only by luck (OPTIMIZE.md O21, CODEGEN.md G10).
 - **A frequency estimate on the MLOG lines themselves**: branch probabilities carried through the line rewrites, so that they keep the flow, and a copy's fall-through known exactly. A first try chose slower programs and was too slow for the beam search (CODEGEN.md G11).
 

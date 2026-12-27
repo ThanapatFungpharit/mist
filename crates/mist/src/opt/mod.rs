@@ -117,16 +117,40 @@ fn optimize_nth_with(
     });
 }
 
-/// Optimizes function number `n`, also running its loops on constants (O24).
+/// The most instructions run while compiling for a loop or a call on constants (O24): in
+/// a whole program, and in a function that is optimized again and again.
+const STEPS: usize = 1_000_000;
+const STEPS_AGAIN: usize = 100_000;
+
+/// Optimizes function number `n`, also running what follows from constants (O24).
 pub fn optimize_nth(program: &mut Program, n: usize) {
+    optimize_and_run(program, n, STEPS_AGAIN, 0);
+}
+
+/// [`optimize_nth`], where a run may leave `room` more instructions than it replaces.
+/// Returns how many more it left.
+pub fn optimize_with_room(program: &mut Program, n: usize, room: usize) -> usize {
+    optimize_and_run(program, n, STEPS_AGAIN, room)
+}
+
+fn optimize_and_run(program: &mut Program, n: usize, steps: usize, room: usize) -> usize {
+    let mut grown = 0;
     optimize_nth_with(program, n, |_, _, _| {});
-    while evaluate::run_constant_loops(program.nth_function_mut(n)) {
+    while let Some(more) = evaluate::run_constants(program, n, steps, room - grown) {
+        grown += more;
         optimize_nth_with(program, n, |_, _, _| {});
     }
+    grown
 }
 
 pub fn optimize(program: &mut Program) {
+    // What is folded after storage selection is only the arithmetic of indices.
+    let steps = if program.storage.is_none() {
+        STEPS
+    } else {
+        STEPS_AGAIN
+    };
     for n in 0..=program.functions.len() {
-        optimize_nth(program, n);
+        optimize_and_run(program, n, steps, 0);
     }
 }

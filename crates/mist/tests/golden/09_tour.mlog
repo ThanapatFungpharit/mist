@@ -17,7 +17,6 @@
   inlined go_to: 1 call site(s), 3 IR instructions
   inlined grade: 1 call site(s), 7 IR instructions
   inlined sort: 1 call site(s), 15 IR instructions
-  inlined swap: 1 call site(s), 1 IR instructions
   content category block for keyed arrays
   content category unit for keyed arrays
   32 keyed names declared

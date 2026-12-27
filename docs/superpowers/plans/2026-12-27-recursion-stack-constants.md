@@ -35,10 +35,10 @@
 
 **Interfaces, produced:** `pub fn run_constants(program: &mut Program, n: usize, steps: usize) -> bool`, called by `optimize_nth` (100,000) and `optimize` (1,000,000).
 
-- [ ] Tests: `fib(15)`, mutual recursion, a sieve of 1,000, a sort of a constant array by a recursive function, and a table of 300 elements read at a run-time index: printed output, and no `call` or loop left. Review Focus 1 and 2. Run: fail.
-- [ ] The evaluator. Run: pass.
-- [ ] Tests of run-time recursion that now fold get an argument the compiler can't know.
-- [ ] All tests, clippy, fmt, `bench --compare`; golden files; docs; commit `feat(opt): …`.
+- [x] Tests: `fib(15)`, mutual recursion, a sieve of 1,000, a sort of a constant array by a recursive function, and a table of 300 elements read at a run-time index: printed output, and no `call` or loop left. Review Focus 1 and 2. Run: fail.
+- [x] The evaluator. Run: pass.
+- [x] Tests of run-time recursion that now fold get an argument the compiler can't know.
+- [x] All tests, clippy, fmt, `bench --compare`; golden files; docs; commit `feat(opt): …`.
 
 ### Task 2: Undoing, and two loops
 

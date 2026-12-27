@@ -61,7 +61,7 @@ A recursion that fills the stack stops the program today. Run while compiling, o
 
 ## Rules
 
-**Constants (O24, widened).** A region starts at one point and runs along the one way that constants decide. It is replaced when it ran a loop or a call, by what is left of it: the world operations it passed, in order, then a store for each element it wrote that is still read. It ends before a branch that isn't settled, an operation without an exact result, an element whose value isn't known, an index out of range, and a call that does more than compute. A call takes at most 1,000,000 instructions, a loop 100,000. The stores left are at most 64, or the instructions of the region.
+**Constants (O24, widened).** A region starts at one point and runs along the one way that constants decide. It is replaced when it ran a loop or a call, by what is left of it: the world operations it passed, in order, then a store for each element it wrote that is still read. It ends before a branch that isn't settled, an operation without an exact result, an element whose value isn't known, an index out of range, and a call that does more than compute. A call takes at most 1,000,000 instructions, a loop 100,000. The stores left are at most the instructions of the region, and the room that the speed level has, up to 512; or the array is constant from there on.
 
 **Undoing (C10).** For a function that only calls itself. A parameter that every call passes as `p + c` keeps its variable, and `p` comes back as `p - c`. Every call from outside must pass a whole number, of a range that keeps every step exact. Chosen where it runs fewer instructions than saving.
 

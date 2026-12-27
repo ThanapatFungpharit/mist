@@ -6,7 +6,7 @@ use mist::intern::Name;
 use mist::ir::verify::verify_function;
 use mist::ir::*;
 use mist::opt::{Context, optimize, optimize_function};
-use mist_vm::Ending;
+use mist_vm::{Ending, check};
 
 use mist::ir::printer;
 
@@ -1102,4 +1102,115 @@ fn an_unrolled_loop_is_gone() {
     let text = print_of(&program, "main");
     assert_lacks(&text, &["branch", "jump"]);
     assert_eq!(count(&text, "print("), 4);
+}
+
+// What constants decide, run while compiling (O24).
+
+/// Checks what the compiled program prints, and gives its MLOG.
+#[track_caller]
+fn folded(source: &str, printed: &str) -> String {
+    assert_eq!(run(&lowered(source)).printed.concat(), printed, "{source}");
+    let compiled = mist::compile_program(source, &mist::Options::default()).unwrap();
+    let text = compiled.output.text.clone();
+    let ran = mist_vm::emulate(&text, check::options(&compiled.program, &compiled.output));
+    let ran = ran.unwrap();
+    // A bool is a number in MLOG.
+    assert_eq!(ran.printed.concat(), printed, "{text}");
+    text
+}
+
+const FIB: &str = "func fib(n: number) -> number \
+                   { if n < 2 { n } else { fib(n - 1) + fib(n - 2) } } ";
+
+#[test]
+fn calls_on_constants_run_while_compiling() {
+    let cases = [
+        (format!("{FIB}print(fib(15));"), "610"),
+        (
+            "func even(n: number) -> number { if n == 0 { 1 } else { odd(n - 1) } } \
+             func odd(n: number) -> number { if n == 0 { 0 } else { even(n - 1) } } \
+             print(even(30) + 1);"
+                .into(),
+            "2",
+        ),
+        (
+            "let mut c = [true; 1000]; let mut n = 0; for i in 2..1000 { if c[i] { n += 1; \
+             let mut j = i * i; while j < 1000 { c[j] = false; j += i; } } } print(n);"
+                .into(),
+            "168",
+        ),
+    ];
+    for (source, printed) in cases {
+        assert_eq!(folded(&source, printed), format!("print {printed}\n"));
+    }
+}
+
+/// The array is constant once sorted: only the element read is chosen in the game.
+#[test]
+fn an_array_that_constants_fill_is_a_table() {
+    let sorted = folded(
+        "func sort(a: &mut Array<number, 7>, lo: number, hi: number) { \
+         if hi - lo < 2 { return; } let mid = floor((lo + hi) / 2); \
+         sort(a, lo, mid); sort(a, mid, hi); let b = copy(a); \
+         let mut i = lo; let mut j = mid; for k in lo..hi { \
+         if j >= hi or i < mid and b[i] <= b[j] { a[k] = b[i]; i += 1; } \
+         else { a[k] = b[j]; j += 1; } } } \
+         let mut x = [5, 2, 9, 1, 7, 3, 8]; sort(&mut x, 0, 7); print(x[(@links + 2) % 7]);",
+        "5",
+    );
+    assert!(sorted.lines().count() <= 6, "{sorted}");
+    let squares = folded(
+        "let mut a = [0; 300]; for i in 0..300 { a[i] = i * i % 1000; } print(a[@links + 200]);",
+        "401",
+    );
+    assert!(squares.lines().count() <= 20, "{squares}");
+}
+
+/// A call that does more than compute stays, and so does the order of what the world sees.
+#[test]
+fn what_a_call_prints_stays() {
+    let source = "func down(n: number) -> number { print(n); \
+                  if n == 0 { 0 } else { n + down(n - 1) } } print(\"a\", down(3));";
+    assert_has(&print_of(&optimized(source), "main"), &["call down(3)"]);
+    folded(source, "3210a6");
+    let between = format!("{FIB}print(fib(9)); print(\" \"); print(fib(@links)); print(fib(8));");
+    folded(&between, "34 121");
+}
+
+/// Recursion that never ends isn't followed forever: the call stays, and stops where the
+/// stack is full.
+#[test]
+fn endless_recursion_on_constants_still_compiles() {
+    let source = "func down(n: number) -> number { if n == 0.5 { 1 } else { 1 + down(n - 1) } } \
+                  print(\"a\"); print(down(3));";
+    let program = optimized(source);
+    assert_has(&print_of(&program, "main"), &["call down(3)"]);
+    let compiled = mist::compile_program(source, &mist::Options::default()).unwrap();
+    let options = check::options(&compiled.program, &compiled.output);
+    let ran = mist_vm::emulate(&compiled.output.text, options).unwrap();
+    assert_eq!(
+        (ran.printed.concat().as_str(), ran.ending),
+        ("a", Ending::Stop)
+    );
+}
+
+/// An index out of range stops the program where it did, after what it printed.
+#[test]
+fn an_index_out_of_range_in_a_constant_call_still_stops() {
+    let source = "func pick(a: &Array<number, 3>, n: number) -> number \
+                  { if n > 5 { a[n] } else { pick(a, n + 1) } } \
+                  print(\"a\"); let t = [1, 2, 3]; print(pick(&t, 1)); print(\"b\");";
+    let before = run(&lowered(source));
+    assert_eq!(
+        (before.printed.concat().as_str(), before.ending),
+        ("a", Ending::Stop)
+    );
+    assert_eq!(run(&optimized(source)), before);
+    let compiled = mist::compile_program(source, &mist::Options::default()).unwrap();
+    let options = check::options(&compiled.program, &compiled.output);
+    let ran = mist_vm::emulate(&compiled.output.text, options).unwrap();
+    assert_eq!(
+        (ran.printed.concat().as_str(), ran.ending),
+        ("a", Ending::Stop)
+    );
 }

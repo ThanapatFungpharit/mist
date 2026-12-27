@@ -38,7 +38,7 @@ The entry function is never called, so it is never recursive.
 
 This size rule predates the speed objective (DOCS §8.1, DECISIONS.md V8). It is now the fallback: at every speed level but the last, **every non-recursive function is inlined** (`prepare_calls(speed=True)`), since a call executes its argument copies, a jump and a return that an inlined body doesn't, and constant arguments fold into the copy. The rule above applies only when the program would not fit otherwise, or with `--no-speed-trades`.
 
-Functions are inlined callees first, in a postorder of the call graph, so a body is inlined after its own calls have been. A function that is no longer called after inlining is removed. As built, a function that was never called is kept: removing unused functions is left to code generation's size report.
+Functions are inlined callees first, in a postorder of the call graph, so a body is inlined after its own calls have been. A function that is no longer called after inlining is removed. So is one that the program never calls, at the end of `calls::expand`: also a function whose calls all ran while compiling (OPTIMIZE.md O24).
 
 **Not into recursion when the callee has local arrays.** Its arrays would become the recursive caller's local arrays, which are saved whole, element by element, around every re-entering call that they outlive (§6). Keeping the call is cheaper: the callee's arrays are static. Such call sites keep the call, and the function stays when any does.
 
