@@ -75,6 +75,7 @@ pub fn check(program: &Program) -> Analysis {
         declared_structs: (program.items())
             .filter_map(|item| match &item.kind {
                 ItemKind::Struct(s) => Some((&*s.name, s)),
+                ItemKind::Enum(e) => e.data.as_ref().map(|s| (&*s.name, s)),
                 _ => None,
             })
             .collect(),

@@ -100,6 +100,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Fixed
 
+- A function that a constant calls could give it another value than it gives the program (SEMANTICS.md S21): a number parameter such as `N` was the program's constant `N`, if there was one, a default was worked out with the variables of the caller, and the indices in `f(&mut a[next(&mut i)])` ran twice, or from right to left. `f::<3>()` and `Buf::<3>::new()` now work in constants too.
 - A recursive function beside arrays often stopped at its first calls: the arrays took the largest content categories, and left the stack 11 slots. They now leave it the largest one that they can, and the compiler warns where the stack still holds fewer than 8 calls inside each other (CALLS.md C6).
 - `let v: number = loop { stop(); };` crashed the compiler, as did any typed `let` of a `loop` that never gives a value.
 - What follows a `let` or an assignment whose value always leaves, as in `let v = { return 1; }; 3`, is reported as unreachable (SEMANTICS.md §3.3).
