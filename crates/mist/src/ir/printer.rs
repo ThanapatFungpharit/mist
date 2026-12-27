@@ -149,11 +149,19 @@ impl Printer<'_> {
     }
 
     fn saved(&mut self, saved: &Saved) -> String {
-        let mut items: Vec<String> = saved.values.iter().map(|v| self.value(*v)).collect();
+        // In parentheses: what stays where it is.
+        let is_moved = |k: usize| saved.moves.contains(&k);
+        let shown = |text: String, k| {
+            if is_moved(k) {
+                text
+            } else {
+                format!("({text})")
+            }
+        };
+        let values = saved.values.iter().enumerate();
+        let mut items: Vec<String> = values.map(|(k, v)| shown(self.value(*v), k + 1)).collect();
         items.extend(saved.arrays.iter().map(|a| self.array(*a) + "[..]"));
-        if saved.ret {
-            items.push("@ret".to_owned());
-        }
+        items.push(shown("@ret".to_owned(), 0));
         items.join(", ")
     }
 

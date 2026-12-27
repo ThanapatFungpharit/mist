@@ -410,14 +410,15 @@ Further rules:
 
 A function is **recursive** if it is part of a cycle in the call graph, including mutual recursion. Recursive functions still use static frames and return addresses. The difference is at call sites that can re-enter a function that is still active, meaning calls to a function in the same cycle.
 
-At those call sites, the caller **pushes** every value it still needs after the call onto a stack, then **pops** them back afterward. That includes its return address and any parameters and locals that are still live. Only live values are saved:
+At those call sites, the caller writes every value it still needs after the call onto a stack, then reads them back afterward. That includes its return address and any parameters and locals that are still live. Only live values are saved:
 
 - A recursive call in tail position saves nothing and compiles to a loop.
 - A call from a recursive function to a non-recursive function uses plain call by address with no stack traffic.
 - A parameter that every call in the cycle passes on unchanged, such as a modulus or a limit, keeps its value and is not saved (CALLS.md C9). One that steps, as in `fib(n - 1)`, is undone instead (C10).
+- A value needed after several calls is written once, before the first, and read once, when it is needed (C12).
 - A function that calls itself in only one place, such as a factorial, becomes two loops and needs no stack, where what follows the call can be computed from its parameters (C11).
 
-Each pushed or popped value costs about 2 instructions: one to move the stack pointer and one for the `write` or `read`.
+Each value written or read costs about 2 instructions: one to move the stack pointer and one for the `write` or `read`.
 
 **Stack storage.** The stack is an array plus a stack-pointer variable, stored using the strategies in §5:
 
@@ -428,7 +429,7 @@ Each pushed or popped value costs about 2 instructions: one to move the stack po
 
 Memory block names (`cell1`, `bank1`) depend on how the processor is linked in the world, so the memory block for the stack is given as a compiler option, for example `--stack cell1`. If a program needs a stack and no usable storage is available, compilation fails with an error that names the recursive functions.
 
-**Overflow.** Writing past the end of a memory block does not raise an error in MLOG. If the compiler can prove that recursion depth stays within the stack's capacity, it emits no check. Otherwise it checks before each push and executes `stop` on overflow, so the failure is visible instead of silently corrupting data.
+**Overflow.** Writing past the end of a memory block does not raise an error in MLOG. If the compiler can prove that recursion depth stays within the stack's capacity, it emits no check. Otherwise it checks before it writes and executes `stop` on overflow, so the failure is visible instead of silently corrupting data.
 
 #### Choosing a strategy
 

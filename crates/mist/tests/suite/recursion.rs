@@ -8,7 +8,10 @@ use mist::intern::Name;
 use mist::ir::*;
 use mist_vm::{Ending, Outcome, check, emulate};
 
-use crate::{lowered, run};
+use rayon::prelude::*;
+
+use crate::testing::Random;
+use crate::{lowered, print_of, run};
 
 /// Programs, and what each prints.
 pub const PRINTED: &[(&str, &str)] = &[
@@ -369,4 +372,199 @@ fn undoing_still_stops_on_a_full_stack() {
         (done.printed.concat().as_str(), done.ending),
         ("4", Ending::Stop)
     );
+}
+
+// Slots of the stack (C12).
+
+/// The `save`s and `restore`s of a function, as printed: what is in parentheses stays.
+fn moves(program: &Program, name: &'static str) -> Vec<String> {
+    let text = print_of(program, name);
+    let lines = text.lines().map(str::trim);
+    let lines = lines.filter(|l| l.starts_with("save") || l.starts_with("restore"));
+    lines.map(str::to_owned).collect()
+}
+
+/// `x` is needed after both calls: it is written before the first and read after the
+/// second, as is the return address with a keyed stack.
+#[test]
+fn a_value_is_written_once_and_read_once() {
+    let source = "func f(n: number, x: number) -> number { if n <= 0 { return x; } \
+         let y = x * n % 7; let a = f(n - 1, y); let b = f(n - 2, a); \
+         (a * 3 + b + y) % 1009 } print(f(9 * @links, 2));";
+    let made = compile_program(
+        source,
+        &Options {
+            prefer_size: true,
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    let moves = moves(&made.program, "f");
+    let [first, after, second, last] = &moves[..] else {
+        panic!("{moves:?}");
+    };
+    assert!(!first.contains('('), "{moves:?}");
+    assert!(
+        after.starts_with("restore (y") && after.contains("(@ret)"),
+        "{moves:?}"
+    );
+    assert!(
+        second.starts_with("save (y") && second.contains("(@ret)"),
+        "{moves:?}"
+    );
+    assert!(!last.contains('('), "{moves:?}");
+    let done = emulate(
+        &made.output.text,
+        check::options(&made.program, &made.output),
+    )
+    .unwrap();
+    assert_eq!(done.printed.concat(), checked(source));
+}
+
+/// A value used after the second call on one way and before it on another is read where it
+/// is used, and a function that calls another recursive one leaves nothing in its way.
+#[test]
+fn slots_on_different_ways() {
+    for source in [
+        "func f(n: number, k: number) -> number { if n <= 0 { return k; } \
+         let x = n * k + 1; let a = f(n - 1, k + 1); let mut r = a; \
+         if a % 2 == 0 { r = f(n - 2, a % 5) + x; } else { r = x - f(n - 2, x % 3); } \
+         (r + a + x) % 1009 } print(f(9 * @links, 2));",
+        "func f(n: number, k: number) -> number { if n <= 0 { return k; } \
+         let mut s = k; for i in 0..3 { let t = s + i; s = (f(n - 1, t % 7) + t) % 1009; } \
+         s + n } print(f(4 * @links, 2));",
+        "func g(n: number) -> number { if n < 2 { n } else { g(n - 1) + g(n - 2) } } \
+         func f(n: number, k: number) -> number { if n <= 0 { return k; } \
+         let x = n * k + 1; let a = f(n - 1, k + 1); let y = g(n) + a; \
+         let b = f(n - 2, k); let z = g(n + 1); (a + b * 2 + x * 3 + y * 5 + z * 7) % 1009 } \
+         print(f(7 * @links, 2));",
+        "func f(n: number, k: number) -> number { if n <= 0 { return k; } let x = n * k + 1; \
+         let a = g(n - 1, x); let b = g(n - 1, k); a + b * 2 + x } \
+         func g(n: number, k: number) -> number { if n <= 0 { return k + 1; } let y = k % 5; \
+         let a = f(n - 1, y); if a % 2 == 0 { return a + y; } (f(n - 2, a % 3) + a * y) % 1009 } \
+         print(f(8 * @links, 2));",
+    ] {
+        assert_eq!(agrees(source), 2, "{source}");
+    }
+}
+
+/// Checks that the compiled program prints what the interpreter does, with every kind of
+/// stack, and that the plan holds in static frames. Gives how many of the two programs with
+/// a keyed stack had room for all of it.
+#[track_caller]
+fn agrees(source: &str) -> usize {
+    let expected = checked(source);
+    let mut finished = 0;
+    for prefer_size in [false, true] {
+        for stack in [None, Some(Name::new("bank1"))] {
+            let options = Options {
+                stack,
+                prefer_size,
+                ..Options::default()
+            };
+            let made =
+                compile_program(source, &options).unwrap_or_else(|e| panic!("{source}: {e}"));
+            let done = emulate(
+                &made.output.text,
+                check::options(&made.program, &made.output),
+            );
+            let done = done.unwrap();
+            // A bank has room for all of it; the keyed stack stops where it is full.
+            let said = done.printed.concat();
+            if stack.is_none() && done.ending == Ending::Stop {
+                assert!(expected.starts_with(&said), "{source}");
+                continue;
+            }
+            assert_eq!(
+                said, expected,
+                "{source}\n{options:?}\n{}",
+                made.output.text
+            );
+            let planned = check::reference(&made.program, None);
+            assert_eq!(planned.printed.concat(), expected, "{source}");
+            finished += usize::from(stack.is_none());
+        }
+    }
+    finished
+}
+
+/// A recursive function `f` or `g` of random statements: calls of itself and of the other
+/// functions given, on fewer numbers, whose results and other values later ones use.
+fn random_function(random: &mut Random, name: &str, others: &[&str]) -> String {
+    let mut names: Vec<String> = ["n", "a", "b"].map(str::to_owned).into();
+    let mut body = String::new();
+    let count = 4 + random.below(5);
+    let mut calls = 0;
+    for k in 0..count {
+        let pick = |random: &mut Random, names: &[String]| names[random.below(names.len())].clone();
+        let mut value = |random: &mut Random, names: &[String]| {
+            let (x, y) = (pick(random, names), pick(random, names));
+            match random.below(if calls < 3 { 8 } else { 4 }) {
+                0 => format!("({x} * 3 + {y}) % 101"),
+                1 => format!("{x} - {y}"),
+                2 => format!("max({x}, {y}) + {k}"),
+                3 => format!("own[floor(abs({x})) % 2] + {y}"),
+                other => {
+                    calls += 1;
+                    let called = if other < 6 || others.is_empty() {
+                        name
+                    } else {
+                        others[random.below(others.len())]
+                    };
+                    let less =
+                        random.choose(&["n - 1", "n - 2", "n - 1", "floor(n / 2)", "floor(n / 3)"]);
+                    let first = random.choose(&["a", "a + 1", "b", "n"]);
+                    format!("{called}({less}, {first}, {y}) % 101")
+                }
+            }
+        };
+        let new = format!("v{k}");
+        match random.below(6) {
+            0 => {
+                let test = pick(random, &names);
+                let (x, y) = (value(random, &names), value(random, &names));
+                body += &format!(
+                    "let mut {new} = 0; if {test} % 2 < 1 {{ {new} = {x}; }} else {{ {new} = {y}; }} "
+                );
+            }
+            1 => {
+                let (start, x) = (pick(random, &names), value(random, &names));
+                body += &format!(
+                    "let mut {new} = {start}; for i in 0..2 {{ {new} = ({new} + i + {x}) % 101; }} "
+                );
+            }
+            2 => {
+                let x = value(random, &names);
+                body += &format!("let {new} = {x}; own[{}] = {new}; ", k % 2);
+            }
+            _ => {
+                let x = value(random, &names);
+                body += &format!("let {new} = {x}; ");
+            }
+        }
+        names.push(new);
+    }
+    let sum = names.join(" + ");
+    format!(
+        "func {name}(n: number, a: number, b: number) -> number {{ if n <= 0 {{ return a - b; }} \
+         let mut own = [a, n]; {body}({sum} + own[0]) % 101 }} "
+    )
+}
+
+/// Random recursive functions, one of which calls the other or not.
+#[test]
+fn random_recursion_prints_the_same() {
+    let seeds = std::env::var("MIST_SEEDS")
+        .ok()
+        .and_then(|n| n.parse().ok());
+    (0..seeds.unwrap_or(60_u64))
+        .into_par_iter()
+        .for_each(|seed| {
+            let random = &mut Random::new(seed + 1);
+            let is_cycle = random.below(4) == 0;
+            let g = random_function(random, "g", if is_cycle { &["f"] } else { &[] });
+            let f = random_function(random, "f", &["g"]);
+            let start = random.choose(&["3 * @links", "4 * @links", "5 * @links"]);
+            agrees(&format!("{g}{f}print(f({start}, @links, 5));"));
+        });
 }

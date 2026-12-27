@@ -54,8 +54,8 @@
 
 **Files:** Create `calls/frame.rs`; modify `calls/{plan,bound}.rs`, `ir/nodes.rs`, `codegen/emit/calls.rs`, `mist-vm/src/interpreter.rs`; test `tests/suite/recursion.rs`; docs CALLS.md C5, C6, C12, CODEGEN.md §4.1, §5, DOCS.md §7.3.
 
-**Interfaces, produced:** `Saved` with a slot for each value and array and for the return address, and `top`, the slots the activation holds at the call.
+**Interfaces, produced:** `Saved::moves: Vec<usize>`: the slots that a `save` writes or a `restore` reads, slot 0 for the return address. `Saved::slots` is what the activation holds at the call.
 
-- [ ] Tests: Review Focus 4 and 5; a value used only after both calls is written once and read once; a full stack still stops. Run: fail.
-- [ ] Slots and data flow, the emitter's pointer, the interpreter. Run: pass.
-- [ ] Checks, docs and commit, as in Task 1: `feat(calls,codegen): …`.
+- [x] Tests: Review Focus 4 and 5; a value used only after both calls is written once and read once; a full stack still stops. Run: fail.
+- [x] Slots and data flow, the emitter's pointer, the interpreter. Run: pass.
+- [x] Checks, docs and commit, as in Task 1: `feat(calls,codegen): …`.
