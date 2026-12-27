@@ -332,3 +332,36 @@ fn copies_count_as_steps() {
                   const X = f(); print(X);";
     assert_eq!(printed(source), "1000");
 }
+
+/// A number that no literal gives, as one past the integers of the game or with digits after
+/// the 18th place, takes no longer than another: each took 4 milliseconds, so a constant of
+/// a few steps took minutes (S21).
+#[test]
+fn numbers_without_a_literal_are_found_soon() {
+    let laps = |start: &str, change: &str| {
+        format!(
+            "func f() -> number {{ let mut x = {start}; let mut n = 0; \
+             while n < 20000 {{ x = {change}; n += 1; }} n }} \
+             const X = f(); print(X);"
+        )
+    };
+    for (start, change) in [
+        ("1e200", "x * 1"),
+        ("-1e19", "x * 1"),
+        ("0.00000123456789", "x * 1.0000001"),
+        ("0.000000001", "x * -1.0000001"),
+    ] {
+        let source = laps(start, change);
+        assert_eq!(in_time(10, move || printed(&source)), "20000", "{change}");
+    }
+    // It ends where the number isn't finite any more.
+    let doubled =
+        "func f() -> number { let mut x = 1; loop { x = x * 2; } } const X = f(); print(X);";
+    let at = doubled.find("x * 2").unwrap() + 1;
+    assert_eq!(
+        in_time(10, move || errors(doubled)),
+        [format!(
+            "this call isn't constant: what the function does at 1:{at} needs the program to run"
+        )]
+    );
+}
