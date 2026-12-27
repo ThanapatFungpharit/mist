@@ -415,12 +415,23 @@ fn what_has_no_stack() {
     };
     let error = try_planned(&source, &options, Some("cell1")).unwrap_err();
     assert_has(&error.0, &["also used for arrays"]);
+}
 
-    // A recursive call can't take an array of its caller's own.
+/// A recursive call takes an array of its caller's own through the parameter's storage,
+/// and only what is needed later is saved (STORAGE.md M11).
+#[test]
+fn a_recursive_call_takes_a_local_array() {
     let source = "func f(a: &mut Array<number, 2>, n: number) { if n > 0 { \
          let mut b = [n, n]; f(&mut b, n - 1); a[0] = b[0] + b[1]; } } \
          let mut x = [0, 0]; f(&mut x, 3); print(x[0]);";
-    assert!(try_planned(source, &Options::default(), None).is_err());
+    let program = try_planned(source, &Options::default(), None).unwrap();
+    assert_eq!(run_static(&program).printed, ["7"]);
+    let saved = instrs(&program).filter_map(|i| match i {
+        Instr::Save { saved, .. } => Some(saved.arrays.len()),
+        _ => None,
+    });
+    // The array of its own for `a`, and not `b`, which the call gives back.
+    assert_eq!(saved.collect::<Vec<_>>(), [1]);
 }
 
 // Helper processors (C7).

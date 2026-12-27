@@ -112,7 +112,11 @@ pub fn configs() -> Vec<Options> {
 /// planning (CALLS.md §6).
 fn planned(source: &str, options: &Options) -> Program {
     let mut program = selected(source, options);
-    plan_calls(&mut program, None).unwrap_or_else(|e| panic!("{source}: {e}"));
+    // Forced into a strategy, the arrays may take every category: the stack is in
+    // memory then.
+    let is_full = program.storage.as_ref().expect("storage").categories.len() == 4;
+    let stack = is_full.then(|| Name::new("bank9"));
+    plan_calls(&mut program, stack).unwrap_or_else(|e| panic!("{source}: {e}"));
     verify(&program).unwrap_or_else(|e| panic!("{source}: {e}"));
     program
 }
@@ -373,10 +377,7 @@ fn what_no_storage_fits() {
     let both = format!(
         "func f(i: number) {{ let mut a = [0; 300]; a[i] = 1; print(a[i]); }} f(3); {large}"
     );
-    let swapped = "func f(a: &Array<number, 2>, b: &Array<number, 2>, n: number) -> number \
-        { if n > 0 { f(b, a, n - 1) } else { a[0] } } \
-        let x = [1, 2]; let y = [3, 4]; print(f(&x, &y, 3));";
-    let cases: [(&str, Options, &[&str]); 4] = [
+    let cases: [(&str, Options, &[&str]); 3] = [
         (
             &both,
             Options::default(),
@@ -389,11 +390,6 @@ fn what_no_storage_fits() {
             large,
             memory(&["cell1"]),
             &["900 elements don't fit a memory block"],
-        ),
-        (
-            swapped,
-            Options::default(),
-            &["'f' is recursive and is passed different arrays"],
         ),
         (
             "print(1);",

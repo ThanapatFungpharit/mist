@@ -31,6 +31,13 @@ pub fn load() -> Content {
 /// The content table, for what is known of content before storage selection.
 pub static CONTENT: LazyLock<Content> = LazyLock::new(load);
 
+/// The `lookup` categories, the largest first.
+pub fn categories() -> Vec<Name> {
+    let mut found: Vec<Name> = CONTENT.keys().copied().collect();
+    found.sort_by_key(|c| std::cmp::Reverse(CONTENT[c].len()));
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

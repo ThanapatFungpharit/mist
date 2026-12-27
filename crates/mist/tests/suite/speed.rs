@@ -12,7 +12,7 @@ use mist::{compile, compile_program};
 use mist_vm::check;
 use rayon::prelude::*;
 
-use crate::codegen::{DEFAULT, FIB, emulated, expected, generate, plain, ran};
+use crate::codegen::{DEFAULT, FIB, emulated, expected, generate, plain, ran, try_planned};
 use crate::{assert_lacks, behavior, optimized};
 
 /// The program at the fastest speed level, planned.
@@ -38,9 +38,16 @@ fn trades_keep_what_the_program_does() {
     let failed: Vec<String> = behavior::programs()
         .into_par_iter()
         .filter(|source| {
-            let slow = check::reference(&plain(source), None);
+            let mut slow = check::reference(&plain(source), None);
             let program = fast(source);
-            let mut is_same = check::is_same(&check::reference(&program, None), &slow);
+            let quick = check::reference(&program, None);
+            if slow.overflow && !quick.overflow {
+                // Its arrays left the stack a smaller category: a bank holds all of it.
+                let roomy = try_planned(source, &Options::default(), Some("bank9")).unwrap();
+                slow = check::reference(&roomy, None);
+                assert!(!slow.overflow, "{source}");
+            }
+            let mut is_same = check::is_same(&quick, &slow);
             let output = generate_any(&program, DEFAULT).unwrap();
             if output.lines <= LIMIT {
                 is_same &= check::is_same(&emulated(&program, output, 1).outcome, &slow);

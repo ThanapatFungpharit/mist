@@ -29,9 +29,20 @@ pub fn try_planned(
     Ok(program)
 }
 
+/// The same with the stack in memory, where the arrays are keyed in every category and
+/// leave none for it. The compiler itself would leave one out (CALLS.md C6).
+#[track_caller]
+fn planned_with(source: &str, options: &Options, stack: Option<&'static str>) -> Program {
+    let planned = try_planned(source, options, stack).or_else(|e| {
+        assert!(e.0.contains("need a stack"), "{source}: {e}");
+        try_planned(source, options, Some("bank9"))
+    });
+    planned.unwrap_or_else(|e| panic!("{source}: {e}"))
+}
+
 #[track_caller]
 pub fn planned(source: &str, options: &Options) -> Program {
-    try_planned(source, options, None).unwrap_or_else(|e| panic!("{source}: {e}"))
+    planned_with(source, options, None)
 }
 
 #[track_caller]
@@ -190,7 +201,7 @@ fn generated_mlog_behaves_as_the_planned_program() {
                 .par_iter()
                 .enumerate()
                 .filter_map(move |(k, (options, stack))| {
-                    let program = try_planned(source, options, *stack).unwrap();
+                    let program = planned_with(source, options, *stack);
                     let ran = ran(&program);
                     let reference = check::reference(&program, None);
                     let mut is_right = check::is_same(&ran.outcome, &reference);

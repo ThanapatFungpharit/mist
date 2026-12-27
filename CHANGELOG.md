@@ -27,6 +27,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - Functions can give functions: `func adder(n: number) -> func(number) -> number { |x| x + n }` (SEMANTICS.md S48).
 - Arrays take content and enums as indices, `stock[@copper]`, `names[Mode::Idle]`, and a type as their length: `Array<number, Item>` has an element for each item (SEMANTICS.md S49).
 - `Map<K, V, CAP>` keeps values by keys of any type that `==` compares: `seen.set(unit, 3)`, `seen.get_or(unit, 0)` (SEMANTICS.md S50).
+- Recursive functions can take, keep and return arrays of their own: `sum(&rest, n - 1)` (STORAGE.md M11, CALLS.md §6). Such programs were rejected.
 - `type Route = Array<Point, 3>;` gives a type another name, which may be generic and exported (GRAMMAR.md D42).
 - A function can be declared in another, for that one's use only (GRAMMAR.md D41).
 - `[e; N]` repeats arrays and structs too: `[[0; 3]; 3]` (SEMANTICS.md S8).
@@ -88,6 +89,8 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Fixed
 
+- A recursive function that lent a local array to a function which called it again got wrong values in it: the inner call wrote over the array of the outer one, without an error.
+- Recursion saves fewer arrays: not one that is made anew before it is read (CALLS.md §6).
 - `print(u); let t = rand(9); print(t);` in a `ubind … as u` block printed the unit, not the number: a value such as `rand(9)` or `@time`, put in the variable of a unit that nothing reads any more, was read as the bound unit (MINDUSTRY.md W5).
 - The carets under an error line up after characters that aren't one column wide, such as `日`, an emoji, or a tab inside what is underlined. Control characters in the source line are shown, not sent to the terminal.
 - The estimate of how often lines run (CODEGEN.md G11) guesses the unknown bound of a loop, not its laps. It took a loop whose body is repeated for five times the work, and often picked the slower program.

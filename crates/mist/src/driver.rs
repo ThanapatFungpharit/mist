@@ -7,10 +7,12 @@ use std::fmt;
 use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
+use crate::analysis::calls::CallGraph;
 use crate::calls::placement::{Estimator, numbered};
 use crate::calls::remote::{call_remotely, helper, offloadable};
 use crate::calls::{expand, movable, plan_calls, repeat_loops, schedule};
 use crate::codegen::{self, CodegenError, Output, generate};
+use crate::content::categories;
 use crate::intern::Name;
 use crate::ir::{self, Program};
 use crate::opt::optimize;
@@ -393,12 +395,12 @@ fn with_tables(prepared: &Program, options: &Options) -> Result<Vec<Draft>, Comp
 /// instructions with jump tables at array accesses (STORAGE.md §5.9), 0 for no
 /// table; `branches` says whether a table's arms may end with a branch.
 fn planned(
-    mut program: Program,
+    program: Program,
     options: &Options,
     split: usize,
     branches: bool,
 ) -> Result<Program, CompileError> {
-    let how = storage::Options {
+    let mut how = storage::Options {
         memory: options.memory.clone(),
         pack: options.pack,
         prefer_size: options.prefer_size,
@@ -407,9 +409,23 @@ fn planned(
         branches,
         ..storage::Options::default()
     };
-    select_storage(&mut program, &how)?;
-    plan_calls(&mut program, options.stack)?;
-    Ok(program)
+    let placed = |how: &storage::Options| {
+        let mut program = program.clone();
+        select_storage(&mut program, how)?;
+        plan_calls(&mut program, options.stack).map(|()| program)
+    };
+    placed(&how).or_else(|error| {
+        // Arrays may be keyed in every category, and leave none for the stack.
+        if options.stack.is_none() && !CallGraph::new(&program).recursive.is_empty() {
+            for category in categories() {
+                how.reserved = Some(category);
+                if let Ok(program) = placed(&how) {
+                    return Ok(program);
+                }
+            }
+        }
+        Err(error.into())
+    })
 }
 
 /// `draft`, with tail duplication.

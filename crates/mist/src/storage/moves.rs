@@ -51,26 +51,7 @@ impl Change {
     fn apply(self, f: &mut Function) {
         f[self.block].instrs.remove(self.at);
         match self.kind {
-            Kind::Merge { old, new } => {
-                let rename = |a: &mut ArrayId| {
-                    if *a == old {
-                        *a = new;
-                    }
-                };
-                for k in 0..f.order.len() {
-                    let b = f.order[k];
-                    for i in &mut f[b].instrs {
-                        i.for_each_array_mut(rename);
-                    }
-                    if let Terminator::Return(values) = &mut f[b].terminator {
-                        for v in values {
-                            if let Arg::Array(a) = v {
-                                rename(a);
-                            }
-                        }
-                    }
-                }
-            }
+            Kind::Merge { old, new } => f.rename_array(old, new),
             Kind::Retarget {
                 first,
                 src,

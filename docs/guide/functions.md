@@ -214,6 +214,25 @@ print(fibonacci(10));
 
 MLOG has no stack, so the compiler builds one, from the processor's variables or from a memory block that you give with `--stack bank1`. Its size is limited: a recursion that goes too deep stops the program. A function whose recursive call is the very last thing it does needs no stack at all, and becomes a loop. Where a loop is just as clear, it is faster.
 
+Each call has arrays of its own, and can pass and return them:
+
+```mist
+func smaller(values: &Array<number, 4>, count: number, limit: number) -> number {
+    if count == 0 { return 0; }
+    let mut rest = [0; 4];
+    for i in 1..count { rest[i - 1] = values[i]; }
+    let found = smaller(&rest, count - 1, limit);
+    if values[0] < limit { found + 1 } else { found }
+}
+print(smaller(&[4, 9, 2, 7], 4, 5));
+```
+
+```output
+2
+```
+
+That copies the array at each call, and keeps it on the stack. Passing the same array on, as in `sort(a, low, middle)`, costs nothing.
+
 ## `inline`
 
 The compiler copies functions into their callers wherever that makes the program faster and it still fits. So you rarely need the keyword, which forces the copy:
