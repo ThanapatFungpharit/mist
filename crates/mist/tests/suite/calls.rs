@@ -211,9 +211,13 @@ fn swapped_array_arguments_stay_a_call() {
 fn only_live_values_are_saved() {
     let program = planned(FIB, Some("bank1"));
     let text = print_of(&program, "fib");
-    // `n` is undone (C10).
-    assert_has(&text, &["[stack]", "save @ret", "save v2, @ret"]);
-    assert_has(&text, &["restore @ret, n.0 back from -1"]);
+    // `n` is undone (C10), and the return address stays in its slot until the second
+    // call is over (C12).
+    assert_has(&text, &["[stack]", "save @ret", "save v2, (@ret)"]);
+    assert_has(
+        &text,
+        &["restore (@ret), n.0 back from -1", "restore v2, @ret,"],
+    );
     assert_eq!(count(&text, "save"), 2);
     let expected = Layout::Memory {
         block: Name::new("bank1"),

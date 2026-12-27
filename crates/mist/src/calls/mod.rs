@@ -6,6 +6,7 @@
 //! [`remote`] and [`placement`] move functions to helper processors (C7, C8).
 
 mod bound;
+mod frame;
 mod inline;
 mod linear;
 pub mod placement;
@@ -16,7 +17,7 @@ mod steps;
 mod tail;
 mod undo;
 
-pub use self::plan::{plan_calls, stacked_returns};
+pub use self::plan::{plan_calls, stack_users, stacked_returns};
 pub use self::schedule::{movable, schedule};
 pub(crate) use self::steps::{step_of, stepped};
 

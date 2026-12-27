@@ -11,6 +11,7 @@ use indexmap::{IndexMap, IndexSet};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::bound::{drop_covered_checks, drop_proven_checks};
+use super::frame::arrange;
 use super::steps::{Passed, Whole, passed};
 use super::tail::ends_with_tail_call;
 use super::undo::{step_again, undone_params};
@@ -46,6 +47,7 @@ pub fn plan_calls(program: &mut Program, stack_block: Option<Name>) -> Result<()
         )));
     }
     let graph = CallGraph::new(program);
+    let uses_stack = stack_users(program);
     for (name, f) in &mut program.functions {
         f.strategy = Some(if graph.recursive.contains(name) {
             Strategy::Stack
@@ -99,6 +101,7 @@ pub fn plan_calls(program: &mut Program, stack_block: Option<Name>) -> Result<()
                     && !matches!(layout, None | Some(Layout::Text(_)))
             };
             save_around_calls(f, &program.arrays, is_saved, is_cycle);
+            arrange(f, &uses_stack);
             is_stacked |= f.instrs().any(|i| matches!(i, Instr::Save { .. }));
         }
     }
@@ -109,6 +112,22 @@ pub fn plan_calls(program: &mut Program, stack_block: Option<Name>) -> Result<()
         }
     }
     Ok(())
+}
+
+/// The functions that may use the stack: those on a cycle, and those that lead to one.
+pub fn stack_users(program: &Program) -> FxHashSet<Name> {
+    let graph = CallGraph::new(program);
+    // Callees come first, but within a cycle, whose functions are all in it.
+    let mut found = graph.recursive.iter().copied().collect::<FxHashSet<Name>>();
+    for name in &graph.postorder {
+        if graph.edges[name]
+            .iter()
+            .any(|callee| found.contains(callee))
+        {
+            found.insert(*name);
+        }
+    }
+    found
 }
 
 /// The functions whose return addresses live on the stack (CALLS.md C5): those
@@ -346,8 +365,8 @@ fn save_around_calls(
             values.sort_by_key(|v| (f[*v].hint, defined[v.index()]));
             let kept = local.after(*b, n).collect();
             let saved = Saved {
+                moves: (0..=values.len()).collect(),
                 values,
-                ret: true,
                 arrays: kept,
                 undone,
             };

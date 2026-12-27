@@ -84,14 +84,14 @@ impl Liveness {
     }
 
     /// Goes back over `i`: from what is live after it to what is before.
-    fn enter(&self, f: &Function, i: &Instr, live: &mut BitSet) {
+    pub fn enter(&self, f: &Function, i: &Instr, live: &mut BitSet) {
         for d in i.defs() {
             live.remove(d.index());
         }
         i.for_each_use(|x| self.read(f, x, live));
     }
 
-    fn enter_terminator(&self, f: &Function, t: &Terminator, live: &mut BitSet) {
+    pub fn enter_terminator(&self, f: &Function, t: &Terminator, live: &mut BitSet) {
         match t {
             Terminator::Branch { left, right, .. } => {
                 self.read(f, *left, live);
@@ -103,7 +103,8 @@ impl Liveness {
         }
     }
 
-    fn read(&self, f: &Function, x: Operand, live: &mut BitSet) {
+    /// Reads `x`, as an operand.
+    pub fn read(&self, f: &Function, x: Operand, live: &mut BitSet) {
         let Some(v) = x.value() else {
             return;
         };

@@ -85,7 +85,6 @@ pub fn profile(program: &Program, options: &Options) -> (Outcome, Branches) {
         shared: options.static_frames.then(Values::default),
         frames: vec![Frame::of(&program.main)],
         stack: Vec::new(),
-        stack_used: 0,
         printed: Vec::new(),
         variables: FxHashMap::default(),
         memory: FxHashMap::default(),
@@ -168,6 +167,10 @@ struct Frame<'a> {
     at: usize,
     /// Where the call that runs in the meantime puts its results.
     awaited: &'a [Dest],
+    /// Where its part of the stack starts, and how many slots the next call leaves
+    /// (CALLS.md C12).
+    base: u64,
+    left: u64,
 }
 
 impl<'a> Frame<'a> {
@@ -179,6 +182,8 @@ impl<'a> Frame<'a> {
             block: f.entry(),
             at: 0,
             awaited: &[],
+            base: 0,
+            left: 0,
         }
     }
 
@@ -205,9 +210,9 @@ struct Interpreter<'a> {
     /// The calls running, innermost last: recursion in the program is none
     /// here.
     frames: Vec<Frame<'a>>,
-    /// Values, and whether each is undefined.
-    stack: Vec<Vec<(Value, bool)>>,
-    stack_used: u64,
+    /// By slot, a value and whether it is undefined. The return addresses have slots
+    /// that stay empty here.
+    stack: Vec<Option<(Value, bool)>>,
     printed: Vec<String>,
     variables: FxHashMap<Name, Value>,
     memory: FxHashMap<Name, FxHashMap<i64, Value>>,
@@ -686,7 +691,12 @@ impl<'a> Interpreter<'a> {
                 let callee = &self.program.functions[function];
                 let args = self.pass(args);
                 self.frame().awaited = dests;
-                self.frames.push(Frame::of(callee));
+                let caller = self.frame();
+                let base = caller.base + std::mem::take(&mut caller.left);
+                self.frames.push(Frame {
+                    base,
+                    ..Frame::of(callee)
+                });
                 self.receive(&callee.params, args, false);
             }
             Instr::Mindustry {
@@ -743,38 +753,43 @@ impl<'a> Interpreter<'a> {
         let stack = self.program.stack.as_ref().expect("a planned stack");
         let arrays = &self.program.arrays;
         let slots = saved.slots(arrays);
-        if self.stack_used + slots > stack.capacity {
+        let base = self.frame().base;
+        if base + slots > stack.capacity {
             assert!(checked, "a save proved to fit overflowed");
             return Err(Halt::Stop { overflow: true }); // (CALLS.md C6)
         }
-        let mut values: Vec<(Value, bool)> = saved
-            .values
-            .iter()
-            .map(|v| self.read((*v).into()))
-            .collect();
+        self.frame().left = slots;
+        let base = base as usize;
+        if self.stack.len() < base + slots as usize {
+            self.stack.resize(base + slots as usize, None);
+        }
+        for slot in saved.moves.iter().filter(|slot| **slot > 0) {
+            self.stack[base + slot] = Some(self.read(saved.values[slot - 1].into()));
+        }
+        let mut slot = base + 1 + saved.values.len();
         for a in &saved.arrays {
             for k in 0..arrays[*a].size() {
                 let value = self.read_place(self.place(*a, k), arrays[*a].element);
-                values.push((value, false));
+                self.stack[slot] = Some((value, false));
+                slot += 1;
             }
         }
-        self.stack.push(values);
-        self.stack_used += slots;
         Ok(())
     }
 
     fn restore(&mut self, saved: &Saved) {
         let arrays = &self.program.arrays;
-        let mut values = self.stack.pop().expect("a save").into_iter();
-        self.stack_used -= saved.slots(arrays);
-        for v in &saved.values {
-            let (x, is_undefined) = values.next().expect("a saved value");
-            self.put(*v, x, is_undefined);
+        let base = self.frame().base as usize;
+        for slot in saved.moves.iter().filter(|slot| **slot > 0) {
+            let (x, is_undefined) = self.stack[base + slot].expect("a saved value");
+            self.put(saved.values[slot - 1], x, is_undefined);
         }
+        let mut slot = base + 1 + saved.values.len();
         for a in &saved.arrays {
             for k in 0..arrays[*a].size() {
-                let (value, _) = values.next().expect("a saved element");
+                let (value, _) = self.stack[slot].expect("a saved element");
                 self.write_place(self.place(*a, k), value, arrays[*a].element);
+                slot += 1;
             }
         }
     }

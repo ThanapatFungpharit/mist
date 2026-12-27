@@ -483,12 +483,14 @@ pub enum MemoryBlock {
     Held(ValueId),
 }
 
-/// What a `save` pushes and the matching `restore` pops.
+/// What a call leaves on the stack: its function's return address, in slot 0, then
+/// `values`, a slot each, then the elements of `arrays` (CALLS.md C12).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Saved {
     pub values: Vec<ValueId>,
-    /// Whether the return address goes with them.
-    pub ret: bool,
+    /// The slots of the return address and of `values` that this `save` writes or this
+    /// `restore` reads, in order. The others are there already, or aren't needed yet.
+    pub moves: Vec<usize>,
     /// Whole arrays local to the function, saved element by element after
     /// `values` (CALLS.md §6).
     pub arrays: Vec<ArrayId>,
@@ -500,7 +502,7 @@ pub struct Saved {
 impl Saved {
     pub fn slots(&self, arrays: &Arrays) -> u64 {
         let elements: u64 = self.arrays.iter().map(|a| arrays[*a].size()).sum();
-        self.values.len() as u64 + elements + u64::from(self.ret)
+        1 + self.values.len() as u64 + elements
     }
 }
 
