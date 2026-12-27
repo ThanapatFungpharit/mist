@@ -86,8 +86,7 @@ fn code_blocks(text: &str) -> Vec<Block> {
 /// What `mist` writes to stderr for a program that is wrong.
 fn reported(sources: &Sources, error: &CompileError) -> String {
     let errors = match error {
-        CompileError::Syntax(e) => std::slice::from_ref(e),
-        CompileError::Source(errors) => errors,
+        CompileError::Syntax(errors) | CompileError::Source(errors) => errors,
         other => return format!("error: {other}\n"),
     };
     let rendered = errors.iter().map(|e| {

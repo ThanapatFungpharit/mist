@@ -7,10 +7,12 @@ use std::fmt;
 use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
+use crate::analysis::calls::CallGraph;
 use crate::calls::placement::{Estimator, numbered};
 use crate::calls::remote::{call_remotely, helper, offloadable};
 use crate::calls::{expand, movable, plan_calls, repeat_loops, schedule};
 use crate::codegen::{self, CodegenError, Output, generate};
+use crate::content::categories;
 use crate::intern::Name;
 use crate::ir::{self, Program};
 use crate::opt::optimize;
@@ -18,7 +20,7 @@ use crate::processors::Allocation;
 use crate::semantics::{Analysis, check_files, check_source};
 use crate::source::{Diagnostic, Rule, Sources};
 use crate::storage::{self, StorageError, Tables, select_storage};
-use crate::syntax::ast;
+use crate::syntax::{ast, recovery::syntax_errors};
 
 /// How to compile a program.
 #[derive(Clone, Debug)]
@@ -63,8 +65,8 @@ impl Default for Options {
 /// Why a program doesn't compile.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CompileError {
-    /// The source doesn't parse.
-    Syntax(Diagnostic),
+    /// The source doesn't parse: every place where it doesn't (SEMANTICS.md S15).
+    Syntax(Vec<Diagnostic>),
     /// What the checker found (SEMANTICS.md S15).
     Source(Vec<Diagnostic>),
     /// The options don't go with the program.
@@ -79,8 +81,9 @@ impl CompileError {
     /// Where the docs give the rule that a program breaks as a whole.
     pub fn rule(&self) -> Option<Rule> {
         match self {
-            CompileError::Syntax(e) => Some(e.rule),
-            CompileError::Source(errors) => errors.first().map(|e| e.rule),
+            CompileError::Syntax(errors) | CompileError::Source(errors) => {
+                errors.first().map(|e| e.rule)
+            }
             CompileError::Invalid(_) | CompileError::Codegen(CodegenError::Invalid(_)) => None,
             CompileError::Storage(_) => Some("STORAGE.md §5"),
             CompileError::Codegen(CodegenError::Unfit(_)) => Some("DOCS.md §8.1"),
@@ -96,8 +99,7 @@ impl CompileError {
 impl fmt::Display for CompileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            CompileError::Syntax(e) => e.fmt(f),
-            CompileError::Source(errors) => {
+            CompileError::Syntax(errors) | CompileError::Source(errors) => {
                 for (n, e) in errors.iter().enumerate() {
                     if n > 0 {
                         f.write_str("\n")?;
@@ -200,7 +202,8 @@ pub fn compile(source: &str, options: &Options) -> Result<Output, CompileError> 
 /// [`compile_program`], for a program that may import modules (GRAMMAR.md D28). They are
 /// in `sources` afterwards, for the errors in them.
 pub fn compile_files(sources: &mut Sources, options: &Options) -> Result<Compiled, CompileError> {
-    compile_checked(check_files(sources), options)
+    let checked = check_files(sources);
+    compile_checked(sources.main(), checked, options)
 }
 
 /// [`compile`], also returning the program as planned. The fastest speed level
@@ -208,14 +211,16 @@ pub fn compile_files(sources: &mut Sources, options: &Options) -> Result<Compile
 /// (`processors { … }`, GRAMMAR.md D30), functions are placed on helpers where that runs the program in
 /// fewer ticks, or where it makes it fit (CALLS.md C8).
 pub fn compile_program(source: &str, options: &Options) -> Result<Compiled, CompileError> {
-    compile_checked(check_source(source), options)
+    compile_checked(source, check_source(source), options)
 }
 
 fn compile_checked(
+    source: &str,
     checked: Result<(ast::Program, Analysis), Diagnostic>,
     options: &Options,
 ) -> Result<Compiled, CompileError> {
-    let (program, analysis) = checked.map_err(CompileError::Syntax)?;
+    let (program, analysis) =
+        checked.map_err(|e| CompileError::Syntax(syntax_errors(source, e)))?;
     if !analysis.is_ok() {
         return Err(CompileError::Source(analysis.errors));
     }
@@ -393,12 +398,12 @@ fn with_tables(prepared: &Program, options: &Options) -> Result<Vec<Draft>, Comp
 /// instructions with jump tables at array accesses (STORAGE.md §5.9), 0 for no
 /// table; `branches` says whether a table's arms may end with a branch.
 fn planned(
-    mut program: Program,
+    program: Program,
     options: &Options,
     split: usize,
     branches: bool,
 ) -> Result<Program, CompileError> {
-    let how = storage::Options {
+    let mut how = storage::Options {
         memory: options.memory.clone(),
         pack: options.pack,
         prefer_size: options.prefer_size,
@@ -407,9 +412,23 @@ fn planned(
         branches,
         ..storage::Options::default()
     };
-    select_storage(&mut program, &how)?;
-    plan_calls(&mut program, options.stack)?;
-    Ok(program)
+    let placed = |how: &storage::Options| {
+        let mut program = program.clone();
+        select_storage(&mut program, how)?;
+        plan_calls(&mut program, options.stack).map(|()| program)
+    };
+    placed(&how).or_else(|error| {
+        // Arrays may be keyed in every category, and leave none for the stack.
+        if options.stack.is_none() && !CallGraph::new(&program).recursive.is_empty() {
+            for category in categories() {
+                how.reserved = Some(category);
+                if let Ok(program) = placed(&how) {
+                    return Ok(program);
+                }
+            }
+        }
+        Err(error.into())
+    })
 }
 
 /// `draft`, with tail duplication.

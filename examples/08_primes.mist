@@ -31,10 +31,5 @@ for i in 1..(limit + 1) / 2 {
     }
 }
 
-print("Primes up to ");
-print(limit);
-print(": ");
-print(count);
-print("\nSum: ");
-print(sum);
+print(f"Primes up to {limit}: {count}\nSum: {sum}");
 display.print_flush();

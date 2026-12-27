@@ -115,6 +115,17 @@ print(pair.0, " ", pair.1);
 7 7
 ```
 
+A parameter can take a tuple or a struct apart as well. It has a type like any other, and `_` stands for one that isn't used:
+
+```mist
+func length((x, y): (number, number), _: number) -> number { hypot(x, y) }
+print(length((3, 4), 0));
+```
+
+```output
+5
+```
+
 `_` skips a part: `let (stacks, _) = split(130, 50);`. Without `let`, the parts go to variables that exist already: `(a, b) = (b, a);` swaps two. A tuple has at least two parts. Past two or three, a [struct](structs-and-enums.md) with names is easier to read.
 
 ## Functions that take functions
@@ -159,6 +170,7 @@ print(total);
 15
 ```
 
+- Its parameters can be patterns too: `|(x, y)| x + y`, `|_, b| b`.
 - A closure for a function that returns nothing needs braces and a `;`: `|x| { total += x; }`.
 - `return` inside a closure leaves the closure, not the function around it. Such a closure says its type: `|x| -> number { … }`.
 - Closures can't be in a struct or an array, and an `if` can't choose between two. This is what makes them free: which function is called is known when the program is compiled.
@@ -212,7 +224,26 @@ print(fibonacci(10));
 55
 ```
 
-MLOG has no stack, so the compiler builds one, from the processor's variables or from a memory block that you give with `--stack bank1`. Its size is limited: a recursion that goes too deep stops the program. A function whose recursive call is the very last thing it does needs no stack at all, and becomes a loop. Where a loop is just as clear, it is faster.
+MLOG has no stack, so the compiler builds one, from the processor's variables or from a memory block that you give with `--stack bank1`. Its size is limited: a recursion that goes too deep stops the program. A function whose recursive call is the very last thing it does needs no stack at all, and becomes a loop. So does most often one that calls itself in a single place, such as `n * fact(n - 1)`: it becomes two loops. One that never reaches its end then runs forever. Where a loop is just as clear, it is as fast or faster.
+
+Each call has arrays of its own, and can pass and return them:
+
+```mist
+func smaller(values: &Array<number, 4>, count: number, limit: number) -> number {
+    if count == 0 { return 0; }
+    let mut rest = [0; 4];
+    for i in 1..count { rest[i - 1] = values[i]; }
+    let found = smaller(&rest, count - 1, limit);
+    if values[0] < limit { found + 1 } else { found }
+}
+print(smaller(&[4, 9, 2, 7], 4, 5));
+```
+
+```output
+2
+```
+
+That copies the array at each call, and keeps it on the stack. Passing the same array on, as in `sort(a, low, middle)`, costs nothing.
 
 ## `inline`
 

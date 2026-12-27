@@ -27,7 +27,11 @@ impl Emitter<'_> {
             }
             Instr::Op { dest, kind, args } => {
                 if let Some(d) = self.named(*dest) {
-                    self.compute(d, *kind, args);
+                    match self.shifted_step(*kind, args) {
+                        Some((p, 0)) => self.set(d, p),
+                        Some((p, by)) => self.step(d, p, by),
+                        None => self.compute(d, *kind, args),
+                    }
                 }
             }
             Instr::Check {

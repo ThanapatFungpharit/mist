@@ -17,8 +17,8 @@ use crate::semantics::constants::{Constant, Unknown, id_count, id_of, index_of};
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
-    BinaryOp, Block, Expr, ExprKind, FieldInit, For, If, Label, NEGATE, NEXT, UnaryOp, member_path,
-    operator_function,
+    BinaryOp, Block, Expr, ExprKind, FieldInit, For, If, Label, NEGATE, NEXT, NOTHING, UnaryOp,
+    member_path, operator_function,
 };
 use crate::syntax::parser::{MAP, MAX_EXPRESSION_DEPTH, OPTION, RANGE, VEC};
 use crate::syntax::tokens::Str;
@@ -99,6 +99,14 @@ impl<'a> Checker<'a> {
         };
         self.error_about(name, "SEMANTICS.md §1.2", message, expr.span);
         None
+    }
+
+    /// Whether `name` is that of nothing at all.
+    pub(super) fn is_unknown(&self, name: &Str) -> bool {
+        self.lookup(name).is_none()
+            && self.result.signature(name).is_none()
+            && !self.generic.functions.contains_key(name)
+            && !self.ctx.unbound.contains(name)
     }
 
     /// Check an expression used as a value of the type `expected`, which the
@@ -961,7 +969,7 @@ impl<'a> Checker<'a> {
         declare(&node.var, ty, expr.id, expr.span);
         if let Some(index) = &node.index {
             declare(&index.name, Type::Number, index.id, index.span);
-            if index.name == node.var {
+            if index.name == node.var && *node.var != *NOTHING {
                 let message = format!("the index and the element are both named '{}'", node.var);
                 self.error("D13", message, index.span);
             }

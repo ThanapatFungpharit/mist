@@ -7,13 +7,13 @@ use mist::semantics::{Analysis, check};
 use mist::source::{Diagnostic, File, Folder, Rule, Sources, Span};
 use mist::syntax::ast::{Enum, ItemKind, Program};
 use mist::syntax::lexer::tokenize_file;
+use mist::syntax::recovery::{recovered, syntax_errors};
 use mist::syntax::tokens::{Str, Token, TokenKind};
 use mist::syntax::{parse_files, tokenize};
 use rustc_hash::FxHashSet;
 
 use crate::index::Index;
 use crate::positions::Lines;
-use crate::recovery::recovered;
 
 /// An error or a warning, between two offsets.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -116,6 +116,8 @@ pub struct Document {
     pub(crate) index: Index,
     /// When the text doesn't parse, what is left without what is wrong (LSP.md L11).
     recovered: Option<Box<Document>>,
+    /// The first syntax error, until the others are looked for.
+    unread: Option<Diagnostic>,
 }
 
 pub(crate) struct Checked {
@@ -155,11 +157,16 @@ impl Document {
             checked: None,
             index: Index::default(),
             recovered: None,
+            unread: None,
         }
     }
 
     pub fn open(source: &str, files: Files) -> Document {
         let mut document = Document::read(source, &files);
+        if let Some(first) = document.unread.take() {
+            let errors = syntax_errors(source, first);
+            document.problems = errors.into_iter().map(Into::into).collect();
+        }
         if document.checked.is_none()
             && let Some(rest) = recovered(source)
         {
@@ -184,7 +191,10 @@ impl Document {
             });
         }
         match parsed {
-            Err(e) => document.problems.push(e.into()),
+            Err(e) => {
+                document.problems.push(e.clone().into());
+                document.unread = Some(e);
+            }
             Ok(program) => {
                 let mut analysis = check(&program);
                 let errors = std::mem::take(&mut analysis.errors);
@@ -359,13 +369,6 @@ impl Document {
             String::new()
         }
     }
-}
-
-/// The syntax error in a text, if there is one.
-pub(crate) fn syntax_error(source: &str) -> Option<Diagnostic> {
-    // What is wrong with an import is no syntax error.
-    let files = Files::new("", |_| Err(String::new()));
-    parse_files(&mut files.sources(source)).err()
 }
 
 /// The last part of a path, `area` of `shapes::area`: what it is called where it is

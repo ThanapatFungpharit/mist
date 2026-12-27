@@ -11,7 +11,7 @@ use crate::analysis::dominators::{Dominators, Loop, loops};
 use crate::analysis::frequency::Frequencies;
 use crate::analysis::names::name_values;
 use crate::analysis::ranges::integral_values;
-use crate::calls::stacked_returns;
+use crate::calls::{stack_users, stacked_returns};
 use crate::intern::Name;
 use crate::ir::*;
 
@@ -84,6 +84,8 @@ pub struct Facts<'a> {
     pub called: Vec<Name>,
     /// Functions whose return addresses live on the stack.
     pub stacked: FxHashSet<Name>,
+    /// The functions that may use the stack.
+    pub stack_users: FxHashSet<Name>,
     /// Functions that may bind a unit, themselves or through a call: only a call
     /// to one of them changes `@unit` (MINDUSTRY.md W5).
     pub binders: FxHashSet<Name>,
@@ -112,6 +114,7 @@ impl<'a> Facts<'a> {
             storage,
             called: called(program, &graph),
             stacked: stacked_returns(program),
+            stack_users: stack_users(program),
             binders: binders(program, &graph),
             texts: held_texts(program),
             functions,

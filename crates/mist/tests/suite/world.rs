@@ -904,7 +904,9 @@ fn a_link_is_its_blocks_name() {
 
 #[test]
 fn a_link_has_no_variable_and_is_not_saved() {
-    let program = plain(COUNT);
+    // Two calls, as one would be two loops without a stack (CALLS.md C11).
+    let two = "if n == 2 { count(n - 1) } else { count(n - 1) + 1 }";
+    let program = plain(&COUNT.replace("count(n - 1)", two));
     let (mut links, mut saves) = (0, 0);
     let functions = [&program.main]
         .into_iter()

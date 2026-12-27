@@ -185,7 +185,7 @@ The conditions of `if`, `while` and `until` must be `bool`.
 - A block-like expression used as a statement without `;` must have type `()` (GRAMMAR §2).
 - An expression statement with `;` may have any type. Its value is discarded.
 
-**Diverging code.** `return`, `break` and `continue` never finish normally. A block diverges if one of its statements diverges. An `if` with `else`, or a `match`, diverges if all its branches diverge. A diverging block or branch fits any expected type, so `if c { return 0; } else { 1 }` has type `number`. Statements after a diverging statement are unreachable, and that is an error.
+**Diverging code.** `return`, `break` and `continue` never finish normally. Neither does one of them that stands for a value (GRAMMAR.md D45), nor what is given that value: `let x = return 1;` diverges. A block diverges if one of its statements diverges. An `if` with `else`, or a `match`, diverges if all its branches diverge. A diverging block or branch fits any expected type, so `if c { return 0; } else { 1 }` has type `number`. Statements after a diverging statement are unreachable, and that is an error.
 
 **Decision S39: values of loops.** A `loop` (GRAMMAR.md D39) has the type that all its `break`s give, which must be the same, as for the branches of a `match`: `()` for a `break` without a value. If none is about it, it never ends, so it diverges, and a function may end with one. A `break` with a value out of a `while`, a `repeat` or a `for` is an error, as those also end by themselves, with no value.
 
@@ -540,7 +540,7 @@ A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding comp
 
 ## 11. Diagnostics and implementation notes
 
-**Decision S15: report every error.** The checker reports all errors it finds, sorted by position, each with a span and a message. An expression whose type can't be determined gets an internal error type. That type is compatible with everything, so one mistake doesn't cascade into many. For the same reason, a value passed where a reference is due, `f(p)` for `f(&p)`, doesn't count as moved (S12). The checker gives no warnings; the few that there are come from code generation (MINDUSTRY.md §6).
+**Decision S15: report every error.** After a syntax error, what is wrong is taken out of the text and the rest is read again (LSP.md L11), so the others are reported too: one for a line at most, as a second mostly comes of the first. They end where the meaning of the rest is a guess, as after a brace or a bracket that is missing or one too many. A program with a syntax error isn't checked further. The checker reports all errors it finds, sorted by position, each with a span and a message. An expression whose type can't be determined gets an internal error type. That type is compatible with everything, so one mistake doesn't cascade into many. For the same reason, a value passed where a reference is due, `f(p)` for `f(&p)`, doesn't count as moved (S12). The checker gives no warnings; the few that there are come from code generation (MINDUSTRY.md §6).
 - The command line prints each error as rustc does: `error: message`, then ` --> file:line:column`, then the source line with the span underlined by carets (to the end of its first line), by the width that a terminal gives each character, and closes with `error: aborting due to N previous errors`. It colors them when standard error is a terminal and `NO_COLOR` is unset (`--color` overrides). Errors with no span, such as a program too large for a processor, print the header line alone (`source::Renderer`).
 - Each error names the rule it is about: a decision, such as `S17`, or a section, such as `SEMANTICS.md §3.5` (`source::Rule`). `mist --docs` shows it under the error, and `mist explain S17` prints what the docs say about it, as they were when the compiler was built (`docs`):
 
@@ -578,7 +578,7 @@ for i in 0..n { total += unsafe { prices[order[i]] }; }
 - Using a declaration without `export` from another file is an error. The fields and functions of an exported type are exported with it. An exported function may take or return a type that isn't: other files can pass such a value on, but not name its type.
 - Files may import each other: a declaration is visible in all of its file, wherever it stands, so the order doesn't matter. Each file is read once, whatever paths lead to it. That goes for the file that is compiled too: a module may import it, and then uses its exported functions, types and constants. What else that file holds stays its own.
 - What a file calls a module, with `as` or without, is about that file only. Errors say the names as the file that they are in writes them; a module that it doesn't import has its path there, `lib/shapes::Point`.
-- A module that can't be read, or doesn't parse, is one error, and what is used of it none (S15).
+- A module that can't be read is one error, one that doesn't parse has its syntax errors, and what is used of it is none (S15).
 - Modules change names only. The program is compiled as if it were one file, so a call into a module is inlined like any other and costs nothing more.
 
 **Decision S31: `Vec<T, CAP>` holds up to `CAP` elements.** It is a struct of the library, an array and the number of its elements that are in use, for collections that grow and shrink:
@@ -776,14 +776,14 @@ print(add3(4), " ", ids(), ids());
 | S5  | Equality                    | Same type only; every type but `()`, references, `Vec` and `Map`. Structs, tuples, arrays and enums with values part by part |
 | S6  | Context rules               | `break`/`continue` in loops; `return` in functions only; calls only on names of functions and methods |
 | S7  | Access through references   | `p.x` and `p[i]` look through reference parameters automatically |
-| S8  | Arrays                      | Initialized whole by `[a, b, c]` or `[e; N]` (copy-type `e`); no implicit zero-fill |
+| S8  | Arrays                      | Initialized whole by `[a, b, c]` or `[e; N]`; no implicit zero-fill |
 | S9  | Mutability                  | `let mut`; parameters immutable; writing through needs `&mut` |
 | S10 | Definite assignment         | Rust rules; `let x: T;` assigned once on each path; loops counted conservatively |
 | S11 | References                  | `&e` only as call arguments, of a place or a temporary value; `&mut e` of a place only; reference types only as parameter types |
 | S12 | Copy vs move                | Scalars, `str`, enums, content and run-time references copy; structs, tuples and arrays move |
 | S13 | Built-ins                   | `print`, of one or more values; `copy`; `number`; `div_floor` |
 | S14 | `match`                     | Exhaustive, also by ranges; patterns that match nothing new are errors; arms with a condition count for neither |
-| S15 | Diagnostics                 | All errors, sorted by position, with cascades suppressed; rendered rustc-style |
+| S15 | Diagnostics                 | All errors, those of syntax first, sorted by position, with cascades suppressed; rendered rustc-style |
 | S19 | `null`                      | Literal for `Unit`, `Building`, content, teams, status effects, weather and sounds only; `let mut a: Unit;` starts as `null`; `==`/`!=` against `null` allowed |
 | S16 | `public`                    | An error that names `export` |
 | S17 | Iterated arrays             | `for x in a` reads `a` in place, without a copy; `x` is a copy, or a reference to an element that moves; changing `a` in the loop is an error |
@@ -794,7 +794,7 @@ print(add3(4), " ", ids(), ids());
 | S23 | Ranges and steps            | `a..=b` includes `b`; `step` is a constant other than 0, whose sign says which way to count |
 | S24 | Copies                      | `copy(&x)` returns what a reference refers to, a struct or an array too |
 | S25 | Numbers of variants         | `number(e)`, of an enum or a `bool`; variants count from 0, or from the number one is given |
-| S26 | Methods                     | `impl P`: `p.f()` borrows or moves `p` as `self` says; `P::f()` without `self`; only for the program's own types |
+| S26 | Methods                     | `impl P`: `p.f()` borrows or moves `p` as `self` says; `P::f()` without `self`; also for built-in types (S44) |
 | S27 | Defaults of parameters      | Constants or `null`; a call may leave out the last arguments |
 | S28 | Tuples                      | A struct whose fields are numbers: moves, is borrowed and is compared as one |
 | S29 | Generics                    | One function or struct for each use with other types; parameters come from the call, its arguments or its result |

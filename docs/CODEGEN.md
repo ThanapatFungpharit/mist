@@ -118,7 +118,7 @@ The offset or key is read when the `load` or `store` runs, as the interpreter mo
 
 **Decision G4: blocks in reverse postorder, falling through where possible.**
 
-- The entry function comes first, at line 0, then the other functions in order. **Only functions reachable from the entry in the call graph are emitted** and counted: a function that is never called, or only called by one that never is, emits nothing (CALLS.md §3 leaves its removal to code generation). Within a function, blocks are laid out in reverse postorder of the control-flow graph.
+- The entry function comes first, at line 0, then the other functions in order. **Only functions reachable from the entry in the call graph are emitted** and counted: a function that is never called, or only called by one that never is, emits nothing (CALLS.md §3 removes it before). Within a function, blocks are laid out in reverse postorder of the control-flow graph.
 - **Two such orders are tried.** The plain one puts a loop's body after everything that follows the loop, so each way out ends with a `jump … always` back, which only tail duplication (G10) takes away, while lines last. The other keeps the blocks of a loop together (`facts::nested_order`): of the ways out of a block, those that leave the most loops are followed first, and so are laid out last. What follows a loop then stands right after it, where its test falls through. Neither is always better, as duplication starts from different jumps, so both are generated, each with loop tests at the top and at the bottom, and the estimate chooses.
 - `jump b(args)` emits the copies of its edge (§6) and then `jump <b> always`, left out when `b` is the next block laid out.
 - `branch cmp x, y ? b1 : b2` emits `jump <b1> cmp x y`, then the `otherwise` edge as for `jump`. An edge that needs copies gets its own few lines: when only `b1`'s edge has copies, the condition is negated so that the copies are on the fall-through side; when both have, the `then` edge jumps to its copies, placed after the `otherwise` edge's jump.
@@ -151,28 +151,32 @@ set <dest k> _r<k>                ; for each scalar result
 - **In a loop**, arguments that don't change and the return address are set once before it (G14).
 - **A function's entry** is its first block's label. Its parameters are its own names, so the callee needs no code to receive them.
 - **`return x…`** emits `set _r<k> x` for each scalar and `set @counter _ret<n>`.
-- **Returns on the stack.** A function that uses a memory stack (CALLS.md C5) keeps its return address there instead of in `_ret<n>`. A call pushes the line after its jump, `write <line> cell1 _sp` and `op add _sp _sp 1`, then jumps; `return` pops it with `op sub _sp _sp 1` and `read @counter cell1 _sp`. The function's own `save`s then push no return address. Around a recursive call that is two instructions fewer: the `set _ret<n>`, and the `set @counter`, which the pop replaces, against the push and pop of `_ret<n>` that are gone. The `save` before the call counted the pushed address in its slots, so its check covers it; a call with no `save` before it, from outside the recursion, checks for one slot itself. A tail call between the two conventions moves the address across: popped into `_ret<g>`, or pushed from `_ret<f>`. The keyed stack keeps `_ret<n>`: `read @counter` can't read a keyed name.
+- **Returns on the stack.** A function that uses a memory stack (CALLS.md C5) keeps its return address there instead of in `_ret<n>`. A call moves `_sp` to the start of the called function's part (§5), writes the line after its jump there, `write <line> cell1 _sp`, and jumps. `return` is `read @counter cell1 _sp`, with `_sp` at the same place: a function that calls nothing on the way doesn't move it at all. The function's own `save`s then write no return address. The check of the `save` before the call counts that slot; a call with no `save` before it, from outside the recursion, checks for one slot itself. A tail call between the two conventions moves the address across: read into `_ret<g>`, or written from `_ret<f>`. The keyed stack keeps `_ret<n>`: `read @counter` can't read a keyed name.
 
 ---
 
 ## 5. The stack
 
-`save` and `restore` use the stack of CALLS.md C6. The stack pointer `_sp` counts the slots in use. It starts at `0`: a variable that was never set reads as `0`, and every `restore` undoes its `save`, so `_sp` is `0` again whenever the program reaches `end` and MLOG starts it over.
+`save` and `restore` use the stack of CALLS.md C6. The stack pointer `_sp` starts at `0`: a variable that was never set reads as `0`.
+
+**Decision G18: the emitter knows which slot `_sp` is at.** When a function is called, `_sp` is at slot 0 of its part of the stack (CALLS.md C12), and again when it returns, so it is `0` whenever the program reaches `end` and MLOG starts it over. In between, `_sp` moves only when the next slot used is another, by one `op add` or `op sub` for any distance. A re-entering call moves it past all slots of its `save`, which is the called function's slot 0. At the start of a block, `_sp` is where the block before left it if that is the only way in, for both sides of a branch; otherwise it is at slot 0, and the blocks before go back there. A block without instructions counts as having other ways in, since a jump may go past it (G4).
 
 **Memory stack** (`--stack cell1`), for `save v1, …, vn, @ret` with `s` slots:
 
 ```mlog
-jump <stop> greaterThan _sp <capacity - s>
-write v1 cell1 _sp
+jump <stop> greaterThan _sp <capacity - s - 1>
 op add _sp _sp 1
-…                                  ; the same for each value, then _ret<n>
+write v1 cell1 _sp
+…                                  ; the same for each value
+op add _sp _sp 1
+write <line> cell1 _sp             ; the call: slot 0 of the called function
 ```
 
-and `restore` the reverse, `op sub _sp _sp 1` then `read`, last value first.
+and `restore` the reverse, `op sub _sp _sp 1` then `read`, last value first. Slots that are already written or not needed yet are passed over: `op sub _sp _sp 3`.
 
-**Keyed stack**: each `write` and `read` goes through `@this`, with its key made by `lookup <category> _t0 _sp` and `sensor _t0 _t0 @name`.
+**Keyed stack**: each `write` and `read` goes through `@this`, with its key made by `lookup <category> _t0 _sp` and `sensor _t0 _t0 @name`. `_ret<n>` is written to slot 0, and the check is for `s` slots.
 
-The overflow check is the one jump before each `save`, left out when the depth is proved bounded (CALLS.md §6), or when a `save` of at least as many slots dominates it in the same function, which `calls::bound::drop_covered_checks` checks: saves and restores pair up around each call, so `_sp` is the same at both, and the first check already showed room.
+The overflow check is the one jump before each `save`, left out when the depth is proved bounded (CALLS.md §6), or when a `save` of at least as many slots dominates it in the same function, which `calls::bound::drop_covered_checks` checks: both are for slots from the start of the same part, so the first check already showed room. Where `_sp` is at slot `k`, the check compares it with `k` more.
 
 ---
 
@@ -327,6 +331,7 @@ A **wait for a helper processor** (CALLS.md C7), the IR's `remote.wait(p, stops)
 | G7 | Declarations          | `draw triangle` after the program, where it never runs (STORAGE.md §8.3, settled by the game's source); a first-run block only for what must run once; `--declare-first` runs them at the start, first run only |
 | G16 | Declarations in place | No triangle for a name another line names, then names in operands a line leaves unused (`jump … always`, unary `op`, `draw`); with declarations first, only the lines that open every run count, and an empty first-run block goes |
 | G17 | `select` | A jump whose two ways only set variables becomes a `select` for each, when neither way gets longer, where the estimate says it pays; the same value both ways is a `set` |
+| G18 | The stack pointer | Moved only when the next slot used is another, by one instruction; at slot 0 at the start of a block with several ways in |
 | G8 | Final `end`           | Left out, jumps to it go to line 0, unless something already jumps to line 0 |
 | G9 | First-run setup | Held strings are set and spanned tables written once, behind `_decl`; the build of the game isn't checked |
 | G10 | MLOG optimization    | Constants (content at constant indices to its keyed name), unreachable and dead lines, copy propagation (also past jumps, for a temporary whose every write is one copy), built-ins and exposed variables in place, fusion (into an exposed variable from the next line only), values computed in the variable or element they are copied to, operations and tests made once in a straight run, constant bitwise chains on packed words, print merging (`format` on build 160, also for strings chosen among constants), wait merging, jump threading and inversion, return addresses threaded through jumps, values known across calls not set again, tail duplication within the limit (also up to a join's one reader of an edge copy), chosen by a beam search 4 states wide (at least 3) |

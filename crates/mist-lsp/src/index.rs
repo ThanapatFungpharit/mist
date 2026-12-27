@@ -264,6 +264,11 @@ impl<'a> Builder<'a> {
                     if let ("Array", [_, TypeArg::Type(length)]) = (&**name, &args[..]) {
                         self.lengths.insert(length.span);
                     }
+                    for arg in args {
+                        if let TypeArg::Length(length) = arg {
+                            self.lengths.extend(length.names().iter().map(|t| t.span));
+                        }
+                    }
                     if self.lengths.contains(&t.span) {
                         self.length(t.span, name);
                     } else {

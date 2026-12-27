@@ -1,471 +1,28 @@
-557 of 1000 instructions
+113 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    557   10142.9  (entry)
+    113   14020.0  (entry)
+      1            (stop)
 set _a0_0 0
 set _a0_1 0
 set _a0_2 0
 set _a0_3 0
 set _a0_4 0
 set _a0_5 0
-set _v0 0
+op mod _v0 @tick 6
+op floor _v0 _v0
 set _v1 0
-read @counter "% \u001b\u0016\u0011\u000c" _v1
-op mul _v1 _v0 7
-op mod _v1 _v1 6
-read @counter "% \u001b\u0016\u0011\u000c" _v1
-op add _a0_5 _a0_5 _v0
-op add _v1 _v0 1
-op mul _v2 _v1 7
+op add _v2 0 _v0
 op mod _v2 _v2 6
-read @counter "C>94/*" _v2
-op add _a0_4 _a0_4 _v0
-op add _v1 _v0 1
+read @counter "bRB2\u0022\u0012" _v2
+stop
 op mul _v2 _v1 7
+op add _v2 _v2 _v0
 op mod _v2 _v2 6
-read @counter "C>94/*" _v2
-op add _a0_3 _a0_3 _v0
-op add _v1 _v0 1
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "C>94/*" _v2
-op add _a0_2 _a0_2 _v0
-op add _v1 _v0 1
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "C>94/*" _v2
-op add _a0_1 _a0_1 _v0
-op add _v1 _v0 1
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "C>94/*" _v2
-op add _a0_0 _a0_0 _v0
-op add _v1 _v0 1
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "C>94/*" _v2
+read @counter "bRB2\u0022\u0012" _v2
+stop
 op add _a0_5 _a0_5 _v1
-op add _v1 _v0 2
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "a\u005cWRMH" _v2
-op add _a0_4 _a0_4 _v1
-op add _v1 _v0 2
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "a\u005cWRMH" _v2
-op add _a0_3 _a0_3 _v1
-op add _v1 _v0 2
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "a\u005cWRMH" _v2
-op add _a0_2 _a0_2 _v1
-op add _v1 _v0 2
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "a\u005cWRMH" _v2
-op add _a0_1 _a0_1 _v1
-op add _v1 _v0 2
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "a\u005cWRMH" _v2
-op add _a0_0 _a0_0 _v1
-op add _v1 _v0 2
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "a\u005cWRMH" _v2
-op add _a0_5 _a0_5 _v1
-op add _v1 _v0 3
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u007fzupkf" _v2
-op add _a0_4 _a0_4 _v1
-op add _v1 _v0 3
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u007fzupkf" _v2
-op add _a0_3 _a0_3 _v1
-op add _v1 _v0 3
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u007fzupkf" _v2
-op add _a0_2 _a0_2 _v1
-op add _v1 _v0 3
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u007fzupkf" _v2
-op add _a0_1 _a0_1 _v1
-op add _v1 _v0 3
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u007fzupkf" _v2
-op add _a0_0 _a0_0 _v1
-op add _v1 _v0 3
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u007fzupkf" _v2
-op add _a0_5 _a0_5 _v1
-op add _v1 _v0 4
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u009d\u0098\u0093\u008e\u0089\u0084" _v2
-op add _a0_4 _a0_4 _v1
-op add _v1 _v0 4
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u009d\u0098\u0093\u008e\u0089\u0084" _v2
-op add _a0_3 _a0_3 _v1
-op add _v1 _v0 4
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u009d\u0098\u0093\u008e\u0089\u0084" _v2
-op add _a0_2 _a0_2 _v1
-op add _v1 _v0 4
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u009d\u0098\u0093\u008e\u0089\u0084" _v2
-op add _a0_1 _a0_1 _v1
-op add _v1 _v0 4
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u009d\u0098\u0093\u008e\u0089\u0084" _v2
-op add _a0_0 _a0_0 _v1
-op add _v1 _v0 4
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u009d\u0098\u0093\u008e\u0089\u0084" _v2
-op add _a0_5 _a0_5 _v1
-op add _v1 _v0 5
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u00bb\u00b6\u00b1\u00ac\u00a7\u00a2" _v2
-op add _a0_4 _a0_4 _v1
-op add _v1 _v0 5
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u00bb\u00b6\u00b1\u00ac\u00a7\u00a2" _v2
-op add _a0_3 _a0_3 _v1
-op add _v1 _v0 5
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u00bb\u00b6\u00b1\u00ac\u00a7\u00a2" _v2
-op add _a0_2 _a0_2 _v1
-op add _v1 _v0 5
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u00bb\u00b6\u00b1\u00ac\u00a7\u00a2" _v2
-op add _a0_1 _a0_1 _v1
-op add _v1 _v0 5
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u00bb\u00b6\u00b1\u00ac\u00a7\u00a2" _v2
-op add _a0_0 _a0_0 _v1
-op add _v1 _v0 5
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u00bb\u00b6\u00b1\u00ac\u00a7\u00a2" _v2
-op add _a0_5 _a0_5 _v1
-op add _v1 _v0 6
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u00d9\u00d4\u00cf\u00ca\u00c5\u00c0" _v2
-op add _a0_4 _a0_4 _v1
-op add _v1 _v0 6
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u00d9\u00d4\u00cf\u00ca\u00c5\u00c0" _v2
-op add _a0_3 _a0_3 _v1
-op add _v1 _v0 6
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u00d9\u00d4\u00cf\u00ca\u00c5\u00c0" _v2
-op add _a0_2 _a0_2 _v1
-op add _v1 _v0 6
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u00d9\u00d4\u00cf\u00ca\u00c5\u00c0" _v2
-op add _a0_1 _a0_1 _v1
-op add _v1 _v0 6
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u00d9\u00d4\u00cf\u00ca\u00c5\u00c0" _v2
-op add _a0_0 _a0_0 _v1
-op add _v1 _v0 6
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u00d9\u00d4\u00cf\u00ca\u00c5\u00c0" _v2
-op add _a0_5 _a0_5 _v1
-op add _v1 _v0 7
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u00f7\u00f2\u00ed\u00e8\u00e3\u00de" _v2
-op add _a0_4 _a0_4 _v1
-op add _v1 _v0 7
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u00f7\u00f2\u00ed\u00e8\u00e3\u00de" _v2
-op add _a0_3 _a0_3 _v1
-op add _v1 _v0 7
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u00f7\u00f2\u00ed\u00e8\u00e3\u00de" _v2
-op add _a0_2 _a0_2 _v1
-op add _v1 _v0 7
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u00f7\u00f2\u00ed\u00e8\u00e3\u00de" _v2
-op add _a0_1 _a0_1 _v1
-op add _v1 _v0 7
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u00f7\u00f2\u00ed\u00e8\u00e3\u00de" _v2
-op add _a0_0 _a0_0 _v1
-op add _v1 _v0 7
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u00f7\u00f2\u00ed\u00e8\u00e3\u00de" _v2
-op add _a0_5 _a0_5 _v1
-op add _v1 _v0 8
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u0115\u0110\u010b\u0106\u0101\u00fc" _v2
-op add _a0_4 _a0_4 _v1
-op add _v1 _v0 8
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u0115\u0110\u010b\u0106\u0101\u00fc" _v2
-op add _a0_3 _a0_3 _v1
-op add _v1 _v0 8
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u0115\u0110\u010b\u0106\u0101\u00fc" _v2
-op add _a0_2 _a0_2 _v1
-op add _v1 _v0 8
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u0115\u0110\u010b\u0106\u0101\u00fc" _v2
-op add _a0_1 _a0_1 _v1
-op add _v1 _v0 8
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u0115\u0110\u010b\u0106\u0101\u00fc" _v2
-op add _a0_0 _a0_0 _v1
-op add _v1 _v0 8
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u0115\u0110\u010b\u0106\u0101\u00fc" _v2
-op add _a0_5 _a0_5 _v1
-op add _v1 _v0 9
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u0133\u012e\u0129\u0124\u011f\u011a" _v2
-op add _a0_4 _a0_4 _v1
-op add _v1 _v0 9
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u0133\u012e\u0129\u0124\u011f\u011a" _v2
-op add _a0_3 _a0_3 _v1
-op add _v1 _v0 9
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u0133\u012e\u0129\u0124\u011f\u011a" _v2
-op add _a0_2 _a0_2 _v1
-op add _v1 _v0 9
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u0133\u012e\u0129\u0124\u011f\u011a" _v2
-op add _a0_1 _a0_1 _v1
-op add _v1 _v0 9
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u0133\u012e\u0129\u0124\u011f\u011a" _v2
-op add _a0_0 _a0_0 _v1
-op add _v1 _v0 9
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u0133\u012e\u0129\u0124\u011f\u011a" _v2
-op add _a0_5 _a0_5 _v1
-op add _v1 _v0 10
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u0151\u014c\u0147\u0142\u013d\u0138" _v2
-op add _a0_4 _a0_4 _v1
-op add _v1 _v0 10
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u0151\u014c\u0147\u0142\u013d\u0138" _v2
-op add _a0_3 _a0_3 _v1
-op add _v1 _v0 10
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u0151\u014c\u0147\u0142\u013d\u0138" _v2
-op add _a0_2 _a0_2 _v1
-op add _v1 _v0 10
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u0151\u014c\u0147\u0142\u013d\u0138" _v2
-op add _a0_1 _a0_1 _v1
-op add _v1 _v0 10
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u0151\u014c\u0147\u0142\u013d\u0138" _v2
-op add _a0_0 _a0_0 _v1
-op add _v1 _v0 10
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u0151\u014c\u0147\u0142\u013d\u0138" _v2
-op add _a0_5 _a0_5 _v1
-op add _v1 _v0 11
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u016f\u016a\u0165\u0160\u015b\u0156" _v2
-op add _a0_4 _a0_4 _v1
-op add _v1 _v0 11
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u016f\u016a\u0165\u0160\u015b\u0156" _v2
-op add _a0_3 _a0_3 _v1
-op add _v1 _v0 11
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u016f\u016a\u0165\u0160\u015b\u0156" _v2
-op add _a0_2 _a0_2 _v1
-op add _v1 _v0 11
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u016f\u016a\u0165\u0160\u015b\u0156" _v2
-op add _a0_1 _a0_1 _v1
-op add _v1 _v0 11
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u016f\u016a\u0165\u0160\u015b\u0156" _v2
-op add _a0_0 _a0_0 _v1
-op add _v1 _v0 11
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u016f\u016a\u0165\u0160\u015b\u0156" _v2
-op add _a0_5 _a0_5 _v1
-op add _v1 _v0 12
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u018d\u0188\u0183\u017e\u0179\u0174" _v2
-op add _a0_4 _a0_4 _v1
-op add _v1 _v0 12
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u018d\u0188\u0183\u017e\u0179\u0174" _v2
-op add _a0_3 _a0_3 _v1
-op add _v1 _v0 12
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u018d\u0188\u0183\u017e\u0179\u0174" _v2
-op add _a0_2 _a0_2 _v1
-op add _v1 _v0 12
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u018d\u0188\u0183\u017e\u0179\u0174" _v2
-op add _a0_1 _a0_1 _v1
-op add _v1 _v0 12
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u018d\u0188\u0183\u017e\u0179\u0174" _v2
-op add _a0_0 _a0_0 _v1
-op add _v1 _v0 12
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u018d\u0188\u0183\u017e\u0179\u0174" _v2
-op add _a0_5 _a0_5 _v1
-op add _v1 _v0 13
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u01ab\u01a6\u01a1\u019c\u0197\u0192" _v2
-op add _a0_4 _a0_4 _v1
-op add _v1 _v0 13
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u01ab\u01a6\u01a1\u019c\u0197\u0192" _v2
-op add _a0_3 _a0_3 _v1
-op add _v1 _v0 13
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u01ab\u01a6\u01a1\u019c\u0197\u0192" _v2
-op add _a0_2 _a0_2 _v1
-op add _v1 _v0 13
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u01ab\u01a6\u01a1\u019c\u0197\u0192" _v2
-op add _a0_1 _a0_1 _v1
-op add _v1 _v0 13
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u01ab\u01a6\u01a1\u019c\u0197\u0192" _v2
-op add _a0_0 _a0_0 _v1
-op add _v1 _v0 13
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u01ab\u01a6\u01a1\u019c\u0197\u0192" _v2
-op add _a0_5 _a0_5 _v1
-op add _v1 _v0 14
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u01c9\u01c4\u01bf\u01ba\u01b5\u01b0" _v2
-op add _a0_4 _a0_4 _v1
-op add _v1 _v0 14
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u01c9\u01c4\u01bf\u01ba\u01b5\u01b0" _v2
-op add _a0_3 _a0_3 _v1
-op add _v1 _v0 14
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u01c9\u01c4\u01bf\u01ba\u01b5\u01b0" _v2
-op add _a0_2 _a0_2 _v1
-op add _v1 _v0 14
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u01c9\u01c4\u01bf\u01ba\u01b5\u01b0" _v2
-op add _a0_1 _a0_1 _v1
-op add _v1 _v0 14
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u01c9\u01c4\u01bf\u01ba\u01b5\u01b0" _v2
-op add _a0_0 _a0_0 _v1
-op add _v1 _v0 14
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u01c9\u01c4\u01bf\u01ba\u01b5\u01b0" _v2
-op add _a0_5 _a0_5 _v1
-op add _v1 _v0 15
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u021e\u020e\u01fe\u01ee\u01de\u01ce" _v2
-op add _a0_4 _a0_4 _v1
-op add _v1 _v0 15
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u021e\u020e\u01fe\u01ee\u01de\u01ce" _v2
-op add _a0_3 _a0_3 _v1
-op add _v1 _v0 15
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u021e\u020e\u01fe\u01ee\u01de\u01ce" _v2
-op add _a0_2 _a0_2 _v1
-op add _v1 _v0 15
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u021e\u020e\u01fe\u01ee\u01de\u01ce" _v2
-op add _a0_1 _a0_1 _v1
-op add _v1 _v0 15
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u021e\u020e\u01fe\u01ee\u01de\u01ce" _v2
-op add _a0_0 _a0_0 _v1
-op add _v1 _v0 15
-op mul _v2 _v1 7
-op mod _v2 _v2 6
-read @counter "\u021e\u020e\u01fe\u01ee\u01de\u01ce" _v2
-op add _a0_5 _a0_5 _v1
-op add _v0 _v0 16
-jump 9 lessThan _v0 1985
+op add _v1 _v1 1
+jump 13 lessThan _v1 2000
 print _a0_0
 print " "
 print _a0_1
@@ -480,8 +37,8 @@ print _a0_5
 print " "
 end
 op add _a0_4 _a0_4 _v1
-op add _v0 _v0 16
-jump 9 lessThan _v0 1985
+op add _v1 _v1 1
+jump 13 lessThan _v1 2000
 print _a0_0
 print " "
 print _a0_1
@@ -496,8 +53,8 @@ print _a0_5
 print " "
 end
 op add _a0_3 _a0_3 _v1
-op add _v0 _v0 16
-jump 9 lessThan _v0 1985
+op add _v1 _v1 1
+jump 13 lessThan _v1 2000
 print _a0_0
 print " "
 print _a0_1
@@ -512,8 +69,8 @@ print _a0_5
 print " "
 end
 op add _a0_2 _a0_2 _v1
-op add _v0 _v0 16
-jump 9 lessThan _v0 1985
+op add _v1 _v1 1
+jump 13 lessThan _v1 2000
 print _a0_0
 print " "
 print _a0_1
@@ -528,8 +85,8 @@ print _a0_5
 print " "
 end
 op add _a0_1 _a0_1 _v1
-op add _v0 _v0 16
-jump 9 lessThan _v0 1985
+op add _v1 _v1 1
+jump 13 lessThan _v1 2000
 print _a0_0
 print " "
 print _a0_1
@@ -544,8 +101,8 @@ print _a0_5
 print " "
 end
 op add _a0_0 _a0_0 _v1
-op add _v0 _v0 16
-jump 9 lessThan _v0 1985
+op add _v1 _v1 1
+jump 13 lessThan _v1 2000
 print _a0_0
 print " "
 print _a0_1

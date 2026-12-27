@@ -1,8 +1,6 @@
-990 of 1000 instructions
+994 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    967     230.8  (entry)
-     22      92.5  digits
-      1            (stop)
+    994     253.5  (entry)
   inlined Health::label: 1 call site(s), 3 IR instructions
   inlined Health::of: 1 call site(s), 3 IR instructions
   inlined Point::distance: 1 call site(s), 4 IR instructions
@@ -12,16 +10,15 @@
   inlined Vec<number, 8>::push: 1 call site(s), 7 IR instructions
   inlined clamp01: 1 call site(s), 3 IR instructions
   inlined closure@236:12: 1 call site(s), 3 IR instructions
+  inlined digits: 1 call site(s), 13 IR instructions
   inlined each<number, 8, closure@236:12>: 1 call site(s), 11 IR instructions
   inlined extremes: 1 call site(s), 6 IR instructions
   inlined go_to: 1 call site(s), 3 IR instructions
   inlined grade: 1 call site(s), 7 IR instructions
   inlined sort: 1 call site(s), 15 IR instructions
-  inlined swap: 1 call site(s), 1 IR instructions
   content category block for keyed arrays
   content category unit for keyed arrays
-  32 keyed names declared
-  stack keyed in content category item, 20 slots
+  12 keyed names declared
 set dagger 0
 set mace 0
 set fortress 0
@@ -35,714 +32,739 @@ set _v5 0
 set _v6 0
 set _v7 0
 set _v8 0
-jump 523 greaterThanEq 0 _v1
+jump 552 greaterThanEq 0 _v1
+getlink _v9 0
+sensor _v10 _v9 @dead
+jump 155 notEqual _v10 0
+sensor _v10 _v9 @maxHealth
+jump 50 greaterThan _v10 0
+set _v10 1
+set _v11 100
+set dagger 100
+jump 147 greaterThanEq 100 _v4
+sensor _v7 _v9 @x
+sensor _v8 _v9 @y
+set _v4 _v11
+select _v6 lessThan _v10 0.75 1 0
+jump 153 greaterThanEq _v11 75
+jump 153 greaterThanEq _v5 8
+lookup block _v9 _v5
+sensor _v9 _v9 @name
+write _v11 @this _v9
+op add _v5 _v5 1
+op add _v3 _v3 1
+jump 718 greaterThanEq _v3 16
+op add _v9 _v2 1
+getlink _v9 _v9
+sensor _v10 _v9 @dead
+jump 279 notEqual _v10 0
+sensor _v10 _v9 @maxHealth
+jump 198 greaterThan _v10 0
+set _v10 1
+set _v11 100
+jump 239 greaterThanEq _v3 4
+lookup unit _v12 _v3
+sensor _v12 _v12 @name
+write 100 @this _v12
+jump 271 greaterThanEq 100 _v4
+sensor _v7 _v9 @x
+jump 169 always
+sensor _v11 _v9 @health
+op div _v10 _v11 _v10
+jump 95 greaterThanEq _v10 0
+set _v10 0
+set _v11 0
+jump 102 greaterThanEq _v3 4
+lookup unit _v12 _v3
+sensor _v12 _v12 @name
+write 0 @this _v12
+jump 147 greaterThanEq 0 _v4
+sensor _v7 _v9 @x
+sensor _v8 _v9 @y
+set _v4 0
+set _v6 2
+jump 153 greaterThanEq _v5 8
+lookup block _v9 _v5
+sensor _v9 _v9 @name
+write 0 @this _v9
+op add _v5 _v5 1
+op add _v3 _v3 1
+jump 718 greaterThanEq _v3 16
+op add _v9 _v2 1
+getlink _v9 _v9
+sensor _v10 _v9 @dead
+jump 279 notEqual _v10 0
+sensor _v10 _v9 @maxHealth
+jump 198 greaterThan _v10 0
+set _v10 1
+set _v11 100
+jump 239 greaterThanEq _v3 4
+lookup unit _v12 _v3
+sensor _v12 _v12 @name
+write 100 @this _v12
+op add _v3 _v3 1
+jump 718 greaterThanEq _v3 16
+op add _v9 _v2 2
+getlink _v9 _v9
+sensor _v10 _v9 @dead
+jump 403 notEqual _v10 0
+sensor _v10 _v9 @maxHealth
+jump 322 greaterThan _v10 0
+set _v10 1
+jump 363 greaterThanEq _v3 4
+lookup unit _v12 _v3
+jump 289 always
+select _v10 lessThanEq _v10 1 _v10 1
+op mul _v11 _v10 100
+op floor _v11 _v11
+jump 102 greaterThanEq _v3 4
+lookup unit _v12 _v3
+sensor _v12 _v12 @name
+write _v11 @this _v12
+jump 147 greaterThanEq _v11 _v4
+sensor _v7 _v9 @x
+sensor _v8 _v9 @y
+jump 145 greaterThanEq _v10 0.25
+set _v4 _v11
+set _v6 2
+jump 153 greaterThanEq _v11 75
+jump 153 greaterThanEq _v5 8
+lookup block _v9 _v5
+sensor _v9 _v9 @name
+write _v11 @this _v9
+op add _v5 _v5 1
+op add _v3 _v3 1
+jump 718 greaterThanEq _v3 16
+op add _v9 _v2 1
+getlink _v9 _v9
+sensor _v10 _v9 @dead
+jump 279 notEqual _v10 0
+sensor _v10 _v9 @maxHealth
+jump 198 greaterThan _v10 0
+set _v10 1
+set _v11 100
+jump 239 greaterThanEq _v3 4
+lookup unit _v12 _v3
+sensor _v12 _v12 @name
+write 100 @this _v12
+jump 271 greaterThanEq 100 _v4
+sensor _v7 _v9 @x
+sensor _v8 _v9 @y
+set _v4 100
+select _v6 lessThan 1 0.75 1 0
+op add _v3 _v3 1
+jump 718 greaterThanEq _v3 16
+op add _v9 _v2 2
+getlink _v9 _v9
+sensor _v10 _v9 @dead
+jump 403 notEqual _v10 0
+sensor _v10 _v9 @maxHealth
+jump 322 greaterThan _v10 0
+set _v10 1
+jump 363 greaterThanEq _v3 4
+lookup unit _v12 _v3
+jump 289 always
+set _v4 _v11
+select _v6 lessThan _v10 0.75 1 0
+jump 153 greaterThanEq _v11 75
+jump 153 greaterThanEq _v5 8
+lookup block _v9 _v5
+sensor _v9 _v9 @name
+write _v11 @this _v9
+op add _v5 _v5 1
+op add _v3 _v3 1
+jump 718 greaterThanEq _v3 16
+op add _v9 _v2 1
+getlink _v9 _v9
+sensor _v10 _v9 @dead
+jump 279 notEqual _v10 0
+sensor _v10 _v9 @maxHealth
+jump 198 greaterThan _v10 0
+set _v10 1
+set _v11 100
+jump 239 greaterThanEq _v3 4
+lookup unit _v12 _v3
+sensor _v12 _v12 @name
+write 100 @this _v12
+jump 271 greaterThanEq 100 _v4
+sensor _v7 _v9 @x
+sensor _v8 _v9 @y
+set _v4 100
+select _v6 lessThan 1 0.75 1 0
+op add _v3 _v3 1
+jump 718 greaterThanEq _v3 16
+op add _v9 _v2 2
+getlink _v9 _v9
+sensor _v10 _v9 @dead
+jump 403 notEqual _v10 0
+sensor _v10 _v9 @maxHealth
+jump 322 greaterThan _v10 0
+set _v10 1
+set _v11 100
+jump 363 greaterThanEq _v3 4
+lookup unit _v12 _v3
+sensor _v12 _v12 @name
+write 100 @this _v12
+op add _v3 _v3 1
+jump 718 greaterThanEq _v3 16
+op add _v9 _v2 3
+getlink _v9 _v9
+sensor _v10 _v9 @dead
+jump 520 notEqual _v10 0
+sensor _v10 _v9 @maxHealth
+jump 435 greaterThan _v10 0
+set _v10 1
+jump 477 greaterThanEq _v3 4
+lookup unit _v12 _v3
+jump 413 always
+sensor _v11 _v9 @health
+op div _v10 _v11 _v10
+jump 232 greaterThanEq _v10 0
+set _v10 0
+set _v11 0
+jump 239 greaterThanEq _v3 4
+lookup unit _v12 _v3
+sensor _v12 _v12 @name
+write 0 @this _v12
+jump 271 greaterThanEq 0 _v4
+sensor _v7 _v9 @x
+sensor _v8 _v9 @y
+set _v4 0
+set _v6 2
+jump 277 greaterThanEq _v5 8
+lookup block _v9 _v5
+sensor _v9 _v9 @name
+write 0 @this _v9
+op add _v5 _v5 1
+op add _v3 _v3 1
+jump 718 greaterThanEq _v3 16
+op add _v9 _v2 2
+getlink _v9 _v9
+sensor _v10 _v9 @dead
+jump 403 notEqual _v10 0
+sensor _v10 _v9 @maxHealth
+jump 322 greaterThan _v10 0
+set _v10 1
+set _v11 100
+jump 363 greaterThanEq _v3 4
+lookup unit _v12 _v3
+sensor _v12 _v12 @name
+write 100 @this _v12
+jump 395 always
+select _v10 lessThanEq _v10 1 _v10 1
+op mul _v11 _v10 100
+op floor _v11 _v11
+jump 239 greaterThanEq _v3 4
+lookup unit _v12 _v3
+sensor _v12 _v12 @name
+write _v11 @this _v12
+jump 271 greaterThanEq _v11 _v4
+sensor _v7 _v9 @x
+sensor _v8 _v9 @y
+jump 269 greaterThanEq _v10 0.25
+set _v4 _v11
+set _v6 2
+jump 277 greaterThanEq _v11 75
+jump 277 greaterThanEq _v5 8
+lookup block _v9 _v5
+sensor _v9 _v9 @name
+write _v11 @this _v9
+op add _v5 _v5 1
+op add _v3 _v3 1
+jump 718 greaterThanEq _v3 16
+op add _v9 _v2 2
+getlink _v9 _v9
+sensor _v10 _v9 @dead
+jump 403 notEqual _v10 0
+sensor _v10 _v9 @maxHealth
+jump 322 greaterThan _v10 0
+set _v10 1
+set _v11 100
+jump 363 greaterThanEq _v3 4
+lookup unit _v12 _v3
+sensor _v12 _v12 @name
+write 100 @this _v12
+jump 395 greaterThanEq 100 _v4
+sensor _v7 _v9 @x
+sensor _v8 _v9 @y
+jump 393 always
+set _v4 _v11
+select _v6 lessThan _v10 0.75 1 0
+jump 277 greaterThanEq _v11 75
+jump 277 greaterThanEq _v5 8
+lookup block _v9 _v5
+sensor _v9 _v9 @name
+write _v11 @this _v9
+op add _v5 _v5 1
+op add _v3 _v3 1
+jump 718 greaterThanEq _v3 16
+op add _v9 _v2 2
+getlink _v9 _v9
+sensor _v10 _v9 @dead
+jump 403 notEqual _v10 0
+sensor _v10 _v9 @maxHealth
+jump 322 greaterThan _v10 0
+set _v10 1
+set _v11 100
+jump 363 greaterThanEq _v3 4
+lookup unit _v12 _v3
+sensor _v12 _v12 @name
+write 100 @this _v12
+jump 395 greaterThanEq 100 _v4
+sensor _v7 _v9 @x
+sensor _v8 _v9 @y
+set _v4 100
+select _v6 lessThan 1 0.75 1 0
+op add _v3 _v3 1
+jump 718 greaterThanEq _v3 16
+op add _v9 _v2 3
+getlink _v9 _v9
+sensor _v10 _v9 @dead
+jump 520 notEqual _v10 0
+sensor _v10 _v9 @maxHealth
+jump 435 greaterThan _v10 0
+set _v10 1
+set _v11 100
+jump 477 greaterThanEq _v3 4
+lookup unit _v12 _v3
+sensor _v12 _v12 @name
+write 100 @this _v12
+op add _v3 _v3 1
+jump 718 greaterThanEq _v3 16
+op add _v2 _v2 4
+jump 552 greaterThanEq _v2 _v1
 getlink _v9 _v2
 sensor _v10 _v9 @dead
-jump 137 notEqual _v10 0
+jump 155 notEqual _v10 0
 sensor _v10 _v9 @maxHealth
-jump 58 greaterThan _v10 0
+jump 50 greaterThan _v10 0
 set _v10 1
-set _v11 100
-jump 92 greaterThanEq _v3 4
-lookup unit _v12 _v3
-sensor _v12 _v12 @name
-write 100 @this _v12
-jump 129 greaterThanEq 100 _v4
-sensor _v7 _v9 @x
-sensor _v8 _v9 @y
-set _v4 100
-set _v6 0
-jump 135 always copper lead
-jump 135 greaterThanEq _v5 8
-lookup block _v9 _v5
-sensor _v9 _v9 @name
-write 100 @this _v9
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v9 _v2 1
-getlink _v9 _v9
-sensor _v10 _v9 @dead
-jump 261 notEqual _v10 0
-jump 141 always metaglass graphite
-set _v4 _v11
-set _v6 2
-jump 135 greaterThanEq _v11 75
-jump 135 greaterThanEq _v5 8
-lookup block _v9 _v5
-sensor _v9 _v9 @name
-write _v11 @this _v9
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v9 _v2 1
-getlink _v9 _v9
-sensor _v10 _v9 @dead
-jump 261 notEqual _v10 0
-jump 141 always sand coal
+jump 102 greaterThanEq _v3 4
+jump 530 always
 sensor _v11 _v9 @health
 op div _v10 _v11 _v10
-jump 84 greaterThanEq _v10 0
+jump 356 greaterThanEq _v10 0
 set _v10 0
 set _v11 0
-jump 92 greaterThanEq _v3 4
+jump 363 greaterThanEq _v3 4
 lookup unit _v12 _v3
 sensor _v12 _v12 @name
 write 0 @this _v12
-jump 129 greaterThanEq 0 _v4
+jump 395 greaterThanEq 0 _v4
 sensor _v7 _v9 @x
 sensor _v8 _v9 @y
 set _v4 0
 set _v6 2
-jump 135 greaterThanEq _v5 8
+jump 401 greaterThanEq _v5 8
 lookup block _v9 _v5
 sensor _v9 _v9 @name
 write 0 @this _v9
 op add _v5 _v5 1
 op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v9 _v2 1
+jump 718 greaterThanEq _v3 16
+op add _v9 _v2 3
 getlink _v9 _v9
 sensor _v10 _v9 @dead
-jump 261 notEqual _v10 0
-jump 141 always titanium thorium
-jump 86 lessThanEq _v10 1
-set _v10 1
-op mul _v11 _v10 100
-op floor _v11 _v11 scrap
-jump 92 greaterThanEq _v3 4
-lookup unit _v12 _v3
-sensor _v12 _v12 @name
-write _v11 @this _v12
-jump 129 greaterThanEq _v11 _v4
-sensor _v7 _v9 @x
-sensor _v8 _v9 @y
-jump 111 greaterThanEq _v10 0.25
-set _v4 _v11
-set _v6 2
-jump 135 greaterThanEq _v11 75
-jump 135 greaterThanEq _v5 8
-lookup block _v9 _v5
-sensor _v9 _v9 @name
-write _v11 @this _v9
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v9 _v2 1
-getlink _v9 _v9
-sensor _v10 _v9 @dead
-jump 261 notEqual _v10 0
-jump 141 always silicon plastanium
-jump 127 lessThan _v10 0.75
-set _v4 _v11
-set _v6 0
-jump 135 greaterThanEq _v11 75
-jump 135 greaterThanEq _v5 8
-lookup block _v9 _v5
-sensor _v9 _v9 @name
-write _v11 @this _v9
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v9 _v2 1
-getlink _v9 _v9
-sensor _v10 _v9 @dead
-jump 261 notEqual _v10 0
-jump 141 always phase-fabric surge-alloy
-set _v4 _v11
-set _v6 1
-jump 135 greaterThanEq _v11 75
-jump 135 greaterThanEq _v5 8
-lookup block _v9 _v5
-sensor _v9 _v9 @name
-write _v11 @this _v9
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v9 _v2 1
-getlink _v9 _v9
-sensor _v10 _v9 @dead
-jump 261 notEqual _v10 0
+jump 520 notEqual _v10 0
 sensor _v10 _v9 @maxHealth
-jump 182 greaterThan _v10 0
+jump 435 greaterThan _v10 0
 set _v10 1
 set _v11 100
-jump 216 greaterThanEq _v3 4
+jump 477 greaterThanEq _v3 4
 lookup unit _v12 _v3
 sensor _v12 _v12 @name
 write 100 @this _v12
-jump 253 greaterThanEq 100 _v4
-sensor _v7 _v9 @x
-sensor _v8 _v9 @y
-set _v4 100
-set _v6 0
-jump 259 always spore-pod blast-compound
-jump 259 greaterThanEq _v5 8
-lookup block _v9 _v5
-sensor _v9 _v9 @name
-write 100 @this _v9
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v9 _v2 2
-getlink _v9 _v9
-sensor _v10 _v9 @dead
-jump 385 notEqual _v10 0
-jump 265 always pyratite beryllium
-set _v4 _v11
-set _v6 2
-jump 259 greaterThanEq _v11 75
-jump 259 greaterThanEq _v5 8
-lookup block _v9 _v5
-sensor _v9 _v9 @name
-write _v11 @this _v9
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v9 _v2 2
-getlink _v9 _v9
-sensor _v10 _v9 @dead
-jump 385 notEqual _v10 0
-jump 265 always tungsten oxide
-sensor _v11 _v9 @health
-op div _v10 _v11 _v10
-jump 208 greaterThanEq _v10 0
-set _v10 0
-set _v11 0
-jump 216 greaterThanEq _v3 4
-lookup unit _v12 _v3
-sensor _v12 _v12 @name
-write 0 @this _v12
-jump 253 greaterThanEq 0 _v4
-sensor _v7 _v9 @x
-sensor _v8 _v9 @y
-set _v4 0
-set _v6 2
-jump 259 greaterThanEq _v5 8
-lookup block _v9 _v5
-sensor _v9 _v9 @name
-write 0 @this _v9
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v9 _v2 2
-getlink _v9 _v9
-sensor _v10 _v9 @dead
-jump 385 notEqual _v10 0
-jump 265 always carbide multi-press
-jump 210 lessThanEq _v10 1
-set _v10 1
-op mul _v11 _v10 100
-op floor _v11 _v11 silicon-smelter
-jump 216 greaterThanEq _v3 4
-lookup unit _v12 _v3
-sensor _v12 _v12 @name
-write _v11 @this _v12
-jump 253 greaterThanEq _v11 _v4
-sensor _v7 _v9 @x
-sensor _v8 _v9 @y
-jump 235 greaterThanEq _v10 0.25
-set _v4 _v11
-set _v6 2
-jump 259 greaterThanEq _v11 75
-jump 259 greaterThanEq _v5 8
-lookup block _v9 _v5
-sensor _v9 _v9 @name
-write _v11 @this _v9
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v9 _v2 2
-getlink _v9 _v9
-sensor _v10 _v9 @dead
-jump 385 notEqual _v10 0
-jump 265 always silicon-crucible kiln
-jump 251 lessThan _v10 0.75
-set _v4 _v11
-set _v6 0
-jump 259 greaterThanEq _v11 75
-jump 259 greaterThanEq _v5 8
-lookup block _v9 _v5
-sensor _v9 _v9 @name
-write _v11 @this _v9
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v9 _v2 2
-getlink _v9 _v9
-sensor _v10 _v9 @dead
-jump 385 notEqual _v10 0
-jump 265 always plastanium-compressor phase-weaver
-set _v4 _v11
-set _v6 1
-jump 259 greaterThanEq _v11 75
-jump 259 greaterThanEq _v5 8
-lookup block _v9 _v5
-sensor _v9 _v9 @name
-write _v11 @this _v9
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v9 _v2 2
-getlink _v9 _v9
-sensor _v10 _v9 @dead
-jump 385 notEqual _v10 0
-sensor _v10 _v9 @maxHealth
-jump 306 greaterThan _v10 0
-set _v10 1
-set _v11 100
-jump 340 greaterThanEq _v3 4
-lookup unit _v12 _v3
-sensor _v12 _v12 @name
-write 100 @this _v12
-jump 377 greaterThanEq 100 _v4
-sensor _v7 _v9 @x
-sensor _v8 _v9 @y
-set _v4 100
-set _v6 0
-jump 383 always cryofluid-mixer
-jump 383 greaterThanEq _v5 8
-lookup block _v9 _v5
-sensor _v9 _v9 @name
-write 100 @this _v9
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v9 _v2 3
-getlink _v9 _v9
-sensor _v10 _v9 @dead
-jump 521 notEqual _v10 0
-jump 389 always
-set _v4 _v11
-set _v6 2
-jump 383 greaterThanEq _v11 75
-jump 383 greaterThanEq _v5 8
-lookup block _v9 _v5
-sensor _v9 _v9 @name
-write _v11 @this _v9
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v9 _v2 3
-getlink _v9 _v9
-sensor _v10 _v9 @dead
-jump 521 notEqual _v10 0
-jump 389 always
-sensor _v11 _v9 @health
-op div _v10 _v11 _v10
-jump 332 greaterThanEq _v10 0
-set _v10 0
-set _v11 0
-jump 340 greaterThanEq _v3 4
-lookup unit _v12 _v3
-sensor _v12 _v12 @name
-write 0 @this _v12
-jump 377 greaterThanEq 0 _v4
-sensor _v7 _v9 @x
-sensor _v8 _v9 @y
-set _v4 0
-set _v6 2
-jump 383 greaterThanEq _v5 8
-lookup block _v9 _v5
-sensor _v9 _v9 @name
-write 0 @this _v9
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v9 _v2 3
-getlink _v9 _v9
-sensor _v10 _v9 @dead
-jump 521 notEqual _v10 0
-jump 389 always
-jump 334 lessThanEq _v10 1
-set _v10 1
+jump 512 always
+select _v10 lessThanEq _v10 1 _v10 1
 op mul _v11 _v10 100
 op floor _v11 _v11
-jump 340 greaterThanEq _v3 4
+jump 363 greaterThanEq _v3 4
 lookup unit _v12 _v3
 sensor _v12 _v12 @name
 write _v11 @this _v12
-jump 377 greaterThanEq _v11 _v4
+jump 395 greaterThanEq _v11 _v4
 sensor _v7 _v9 @x
 sensor _v8 _v9 @y
-jump 359 greaterThanEq _v10 0.25
+jump 393 greaterThanEq _v10 0.25
 set _v4 _v11
 set _v6 2
-jump 383 greaterThanEq _v11 75
-jump 383 greaterThanEq _v5 8
+jump 401 greaterThanEq _v11 75
+jump 401 greaterThanEq _v5 8
 lookup block _v9 _v5
 sensor _v9 _v9 @name
 write _v11 @this _v9
 op add _v5 _v5 1
 op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
+jump 718 greaterThanEq _v3 16
 op add _v9 _v2 3
 getlink _v9 _v9
 sensor _v10 _v9 @dead
-jump 521 notEqual _v10 0
-jump 389 always
-jump 375 lessThan _v10 0.75
-set _v4 _v11
-set _v6 0
-jump 383 greaterThanEq _v11 75
-jump 383 greaterThanEq _v5 8
-lookup block _v9 _v5
-sensor _v9 _v9 @name
-write _v11 @this _v9
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v9 _v2 3
-getlink _v9 _v9
-sensor _v10 _v9 @dead
-jump 521 notEqual _v10 0
-jump 389 always
-set _v4 _v11
-set _v6 1
-jump 383 greaterThanEq _v11 75
-jump 383 greaterThanEq _v5 8
-lookup block _v9 _v5
-sensor _v9 _v9 @name
-write _v11 @this _v9
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v9 _v2 3
-getlink _v9 _v9
-sensor _v10 _v9 @dead
-jump 521 notEqual _v10 0
+jump 520 notEqual _v10 0
 sensor _v10 _v9 @maxHealth
-jump 430 greaterThan _v10 0
+jump 435 greaterThan _v10 0
 set _v10 1
 set _v11 100
-jump 464 greaterThanEq _v3 4
+jump 477 greaterThanEq _v3 4
 lookup unit _v12 _v3
 sensor _v12 _v12 @name
 write 100 @this _v12
-jump 513 greaterThanEq 100 _v4
+jump 512 greaterThanEq 100 _v4
 sensor _v7 _v9 @x
 sensor _v8 _v9 @y
-set _v4 100
-set _v6 0
-jump 519 always
-jump 519 greaterThanEq _v5 8
-lookup block _v9 _v5
-sensor _v9 _v9 @name
-write 100 @this _v9
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v2 _v2 4
-jump 14 lessThan _v2 _v1
-jump 658 greaterThanEq _v2 _v0
-getlink _v1 _v2
-jump 525 always
+jump 510 always
 set _v4 _v11
-set _v6 2
-jump 519 greaterThanEq _v11 75
-jump 519 greaterThanEq _v5 8
+select _v6 lessThan _v10 0.75 1 0
+jump 401 greaterThanEq _v11 75
+jump 401 greaterThanEq _v5 8
 lookup block _v9 _v5
 sensor _v9 _v9 @name
 write _v11 @this _v9
 op add _v5 _v5 1
 op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
+jump 718 greaterThanEq _v3 16
+op add _v9 _v2 3
+getlink _v9 _v9
+sensor _v10 _v9 @dead
+jump 520 notEqual _v10 0
+sensor _v10 _v9 @maxHealth
+jump 435 greaterThan _v10 0
+set _v10 1
+set _v11 100
+jump 477 greaterThanEq _v3 4
+lookup unit _v12 _v3
+sensor _v12 _v12 @name
+write 100 @this _v12
+jump 512 greaterThanEq 100 _v4
+sensor _v7 _v9 @x
+sensor _v8 _v9 @y
+set _v4 100
+select _v6 lessThan 1 0.75 1 0
+op add _v3 _v3 1
+jump 718 greaterThanEq _v3 16
 op add _v2 _v2 4
-jump 14 lessThan _v2 _v1
-jump 658 greaterThanEq _v2 _v0
-getlink _v1 _v2
-jump 482 always
+jump 552 greaterThanEq _v2 _v1
+getlink _v9 _v2
+sensor _v10 _v9 @dead
+jump 155 notEqual _v10 0
+sensor _v10 _v9 @maxHealth
+jump 50 greaterThan _v10 0
+set _v10 1
+jump 102 greaterThanEq _v3 4
+lookup unit _v12 _v3
+sensor _v12 _v12 @name
+write 100 @this _v12
+jump 153 always
 sensor _v11 _v9 @health
 op div _v10 _v11 _v10
-jump 456 greaterThanEq _v10 0
+jump 470 greaterThanEq _v10 0
 set _v10 0
 set _v11 0
-jump 464 greaterThanEq _v3 4
+jump 477 greaterThanEq _v3 4
 lookup unit _v12 _v3
 sensor _v12 _v12 @name
 write 0 @this _v12
-jump 513 greaterThanEq 0 _v4
+jump 512 greaterThanEq 0 _v4
 sensor _v7 _v9 @x
 sensor _v8 _v9 @y
 set _v4 0
 set _v6 2
-jump 519 greaterThanEq _v5 8
+jump 518 greaterThanEq _v5 8
 lookup block _v9 _v5
 sensor _v9 _v9 @name
 write 0 @this _v9
 op add _v5 _v5 1
 op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
+jump 718 greaterThanEq _v3 16
 op add _v2 _v2 4
-jump 14 lessThan _v2 _v1
-jump 658 greaterThanEq _v2 _v0
-getlink _v1 _v2
-jump 482 always
-jump 458 lessThanEq _v10 1
+jump 552 greaterThanEq _v2 _v1
+getlink _v9 _v2
+sensor _v10 _v9 @dead
+jump 155 notEqual _v10 0
+sensor _v10 _v9 @maxHealth
+jump 50 greaterThan _v10 0
 set _v10 1
+set _v11 100
+jump 102 greaterThanEq _v3 4
+lookup unit _v12 _v3
+sensor _v12 _v12 @name
+write 100 @this _v12
+jump 22 always
+select _v10 lessThanEq _v10 1 _v10 1
 op mul _v11 _v10 100
 op floor _v11 _v11
-jump 464 greaterThanEq _v3 4
+jump 477 greaterThanEq _v3 4
 lookup unit _v12 _v3
 sensor _v12 _v12 @name
 write _v11 @this _v12
-jump 513 greaterThanEq _v11 _v4
+jump 512 greaterThanEq _v11 _v4
 sensor _v7 _v9 @x
 sensor _v8 _v9 @y
-jump 495 greaterThanEq _v10 0.25
+jump 510 greaterThanEq _v10 0.25
 set _v4 _v11
 set _v6 2
-jump 519 greaterThanEq _v11 75
-jump 519 greaterThanEq _v5 8
+jump 518 greaterThanEq _v11 75
+jump 518 greaterThanEq _v5 8
 lookup block _v9 _v5
 sensor _v9 _v9 @name
 write _v11 @this _v9
 op add _v5 _v5 1
 op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
+jump 718 greaterThanEq _v3 16
 op add _v2 _v2 4
-jump 14 lessThan _v2 _v1
-jump 658 greaterThanEq _v2 _v0
+jump 552 greaterThanEq _v2 _v1
+getlink _v9 _v2
+sensor _v10 _v9 @dead
+jump 155 notEqual _v10 0
+sensor _v10 _v9 @maxHealth
+jump 50 greaterThan _v10 0
+set _v10 1
+set _v11 100
+jump 102 greaterThanEq _v3 4
+lookup unit _v12 _v3
+sensor _v12 _v12 @name
+write 100 @this _v12
+jump 147 greaterThanEq 100 _v4
+sensor _v7 _v9 @x
+sensor _v8 _v9 @y
+set _v4 100
+select _v6 lessThan 1 0.75 1 0
+jump 153 always
+set _v4 _v11
+select _v6 lessThan _v10 0.75 1 0
+jump 518 greaterThanEq _v11 75
+jump 518 greaterThanEq _v5 8
+lookup block _v9 _v5
+sensor _v9 _v9 @name
+write _v11 @this _v9
+op add _v5 _v5 1
+op add _v3 _v3 1
+jump 718 greaterThanEq _v3 16
+op add _v2 _v2 4
+jump 552 greaterThanEq _v2 _v1
+getlink _v9 _v2
+sensor _v10 _v9 @dead
+jump 155 notEqual _v10 0
+sensor _v10 _v9 @maxHealth
+jump 50 greaterThan _v10 0
+set _v10 1
+set _v11 100
+jump 102 greaterThanEq _v3 4
+lookup unit _v12 _v3
+sensor _v12 _v12 @name
+write 100 @this _v12
+jump 147 greaterThanEq 100 _v4
+sensor _v7 _v9 @x
+sensor _v8 _v9 @y
+set _v4 100
+select _v6 lessThan 1 0.75 1 0
+op add _v3 _v3 1
+jump 718 greaterThanEq _v3 16
+op add _v9 _v2 1
+getlink _v9 _v9
+sensor _v10 _v9 @dead
+jump 279 notEqual _v10 0
+sensor _v10 _v9 @maxHealth
+jump 198 greaterThan _v10 0
+set _v10 1
+jump 239 greaterThanEq _v3 4
+lookup unit _v12 _v3
+sensor _v12 _v12 @name
+write 100 @this _v12
+jump 271 always
+jump 718 greaterThanEq _v2 _v0
 getlink _v1 _v2
 sensor _v9 _v1 @dead
-jump 656 notEqual _v9 0
+jump 677 notEqual _v9 0
 sensor _v9 _v1 @maxHealth
-jump 569 greaterThan _v9 0
+jump 592 greaterThan _v9 0
 set _v9 1
 set _v10 100
-jump 603 greaterThanEq _v3 4
+jump 634 greaterThanEq _v3 4
 lookup unit _v11 _v3
 sensor _v11 _v11 @name
 write 100 @this _v11
-jump 648 greaterThanEq 100 _v4
-sensor _v7 _v1 @x
-jump 537 always
-jump 511 lessThan _v10 0.75
-set _v4 _v11
-set _v6 0
-jump 519 greaterThanEq _v11 75
-jump 519 greaterThanEq _v5 8
-lookup block _v9 _v5
-sensor _v9 _v9 @name
-write _v11 @this _v9
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v2 _v2 4
-jump 14 lessThan _v2 _v1
-jump 658 greaterThanEq _v2 _v0
-getlink _v1 _v2
-jump 525 always
-set _v4 _v11
-set _v6 1
-jump 519 greaterThanEq _v11 75
-jump 519 greaterThanEq _v5 8
-lookup block _v9 _v5
-sensor _v9 _v9 @name
-write _v11 @this _v9
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v2 _v2 4
-jump 14 lessThan _v2 _v1
-jump 658 greaterThanEq _v2 _v0
-getlink _v1 _v2
-sensor _v9 _v1 @dead
-jump 656 notEqual _v9 0
-sensor _v9 _v1 @maxHealth
-jump 569 greaterThan _v9 0
-set _v9 1
-set _v10 100
-jump 603 greaterThanEq _v3 4
-lookup unit _v11 _v3
-sensor _v11 _v11 @name
-write 100 @this _v11
-jump 648 greaterThanEq 100 _v4
+jump 669 greaterThanEq 100 _v4
 sensor _v7 _v1 @x
 sensor _v8 _v1 @y
-jump 646 lessThan _v9 0.75
 set _v4 _v10
-set _v6 0
-jump 654 greaterThanEq _v10 75
-jump 654 greaterThanEq _v5 8
+select _v6 lessThan _v9 0.75 1 0
+jump 675 greaterThanEq _v10 75
+jump 675 greaterThanEq _v5 8
 lookup block _v1 _v5
 sensor _v1 _v1 @name
 write _v10 @this _v1
 op add _v5 _v5 1
 op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
+jump 718 greaterThanEq _v3 16
 op add _v2 _v2 1
-jump 524 lessThan _v2 _v0
-set _v0 dagger
-set _v1 mace
-jump 660 always
-set _v4 _v10
-set _v6 2
-jump 654 greaterThanEq _v10 75
-jump 654 greaterThanEq _v5 8
-lookup block _v1 _v5
-sensor _v1 _v1 @name
-write _v10 @this _v1
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v2 _v2 1
-jump 524 lessThan _v2 _v0
-set _v0 dagger
-set _v1 mace
-jump 621 always
+jump 718 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v9 _v1 @dead
+jump 677 notEqual _v9 0
+sensor _v9 _v1 @maxHealth
+jump 592 greaterThan _v9 0
+set _v9 1
+set _v10 100
+jump 634 greaterThanEq _v3 4
+lookup unit _v11 _v3
+sensor _v11 _v11 @name
+write 100 @this _v11
+jump 669 greaterThanEq 100 _v4
+jump 691 always
 sensor _v10 _v1 @health
 op div _v9 _v10 _v9
-jump 595 greaterThanEq _v9 0
+jump 627 greaterThanEq _v9 0
 set _v9 0
 set _v10 0
-jump 603 greaterThanEq _v3 4
+jump 634 greaterThanEq _v3 4
 lookup unit _v11 _v3
 sensor _v11 _v11 @name
 write 0 @this _v11
-jump 648 greaterThanEq 0 _v4
+jump 669 greaterThanEq 0 _v4
 sensor _v7 _v1 @x
 sensor _v8 _v1 @y
 set _v4 0
 set _v6 2
-jump 654 greaterThanEq _v5 8
+jump 675 greaterThanEq _v5 8
 lookup block _v1 _v5
 sensor _v1 _v1 @name
 write 0 @this _v1
 op add _v5 _v5 1
 op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
+jump 718 greaterThanEq _v3 16
 op add _v2 _v2 1
-jump 524 lessThan _v2 _v0
-set _v0 dagger
-set _v1 mace
-jump 621 always
-jump 597 lessThanEq _v9 1
+jump 718 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v9 _v1 @dead
+jump 677 notEqual _v9 0
+sensor _v9 _v1 @maxHealth
+jump 592 greaterThan _v9 0
 set _v9 1
+set _v10 100
+jump 634 greaterThanEq _v3 4
+lookup unit _v11 _v3
+sensor _v11 _v11 @name
+write 100 @this _v11
+jump 564 always
+select _v9 lessThanEq _v9 1 _v9 1
 op mul _v10 _v9 100
 op floor _v10 _v10
-jump 603 greaterThanEq _v3 4
+jump 634 greaterThanEq _v3 4
 lookup unit _v11 _v3
 sensor _v11 _v11 @name
 write _v10 @this _v11
-jump 648 greaterThanEq _v10 _v4
+jump 669 greaterThanEq _v10 _v4
 sensor _v7 _v1 @x
 sensor _v8 _v1 @y
-jump 630 greaterThanEq _v9 0.25
+jump 667 greaterThanEq _v9 0.25
 set _v4 _v10
 set _v6 2
-jump 654 greaterThanEq _v10 75
-jump 654 greaterThanEq _v5 8
+jump 675 greaterThanEq _v10 75
+jump 675 greaterThanEq _v5 8
 lookup block _v1 _v5
 sensor _v1 _v1 @name
 write _v10 @this _v1
 op add _v5 _v5 1
 op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
+jump 718 greaterThanEq _v3 16
 op add _v2 _v2 1
-jump 524 lessThan _v2 _v0
+jump 718 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v9 _v1 @dead
+jump 677 notEqual _v9 0
+sensor _v9 _v1 @maxHealth
+jump 592 greaterThan _v9 0
+set _v9 1
+set _v10 100
+jump 634 greaterThanEq _v3 4
+lookup unit _v11 _v3
+sensor _v11 _v11 @name
+write 100 @this _v11
+jump 669 greaterThanEq 100 _v4
+sensor _v7 _v1 @x
+sensor _v8 _v1 @y
+set _v4 100
+select _v6 lessThan 1 0.75 1 0
+jump 675 always
+set _v4 _v10
+select _v6 lessThan _v9 0.75 1 0
+jump 675 greaterThanEq _v10 75
+jump 675 greaterThanEq _v5 8
+lookup block _v1 _v5
+sensor _v1 _v1 @name
+write _v10 @this _v1
+op add _v5 _v5 1
+op add _v3 _v3 1
+jump 718 greaterThanEq _v3 16
+op add _v2 _v2 1
+jump 718 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v9 _v1 @dead
+jump 677 notEqual _v9 0
+sensor _v9 _v1 @maxHealth
+jump 592 greaterThan _v9 0
+set _v9 1
+set _v10 100
+jump 634 greaterThanEq _v3 4
+lookup unit _v11 _v3
+sensor _v11 _v11 @name
+write 100 @this _v11
+jump 669 greaterThanEq 100 _v4
+sensor _v7 _v1 @x
+sensor _v8 _v1 @y
+set _v4 _v10
+select _v6 lessThan _v9 0.75 1 0
+jump 675 greaterThanEq _v10 75
+jump 675 greaterThanEq _v5 8
+lookup block _v1 _v5
+sensor _v1 _v1 @name
+write _v10 @this _v1
+op add _v5 _v5 1
+op add _v3 _v3 1
+jump 718 greaterThanEq _v3 16
+op add _v2 _v2 1
+jump 718 greaterThanEq _v2 _v0
+getlink _v1 _v2
+sensor _v9 _v1 @dead
+jump 677 notEqual _v9 0
+sensor _v9 _v1 @maxHealth
+jump 592 greaterThan _v9 0
+set _v9 1
+set _v10 100
+jump 634 greaterThanEq _v3 4
+lookup unit _v11 _v3
+sensor _v11 _v11 @name
+write 100 @this _v11
+jump 669 greaterThanEq 100 _v4
+jump 691 always
 set _v0 dagger
 set _v1 mace
-jump 681 greaterThan _v0 _v1
+jump 743 greaterThan _v0 _v1
 set _v1 1
 set _v2 "mace"
 set _v3 mace
 set _v0 "fortress"
 set _v9 fortress
-jump 747 greaterThan _v3 _v9
-set _v0 3
-jump 752 always
-jump 646 lessThan _v9 0.75
-set _v4 _v10
-set _v6 0
-jump 654 greaterThanEq _v10 75
-jump 654 greaterThanEq _v5 8
-lookup block _v1 _v5
-sensor _v1 _v1 @name
-write _v10 @this _v1
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v2 _v2 1
-jump 524 lessThan _v2 _v0
-set _v0 dagger
-set _v1 mace
-jump 660 always
-set _v4 _v10
-set _v6 1
-jump 654 greaterThanEq _v10 75
-jump 654 greaterThanEq _v5 8
-lookup block _v1 _v5
-sensor _v1 _v1 @name
-write _v10 @this _v1
-op add _v5 _v5 1
-op add _v3 _v3 1
-jump 658 greaterThanEq _v3 16
-op add _v2 _v2 1
-jump 524 lessThan _v2 _v0
-set _v0 dagger
-set _v1 mace
-jump 681 greaterThan _v0 _v1
-set _v1 1
-set _v2 "mace"
-set _v3 mace
-set _v0 "fortress"
-set _v9 fortress
-jump 747 greaterThan _v3 _v9
+jump 770 greaterThan _v3 _v9
 set _v3 fortress
 set _v9 scepter
-jump 764 lessThanEq _v3 _v9
+jump 789 lessThanEq _v3 _v9
 set scepter _v3
 set fortress _v9
 set _v3 mace
 set _v9 fortress
-jump 764 lessThanEq _v3 _v9
+jump 789 lessThanEq _v3 _v9
 set fortress _v3
 set mace _v9
-set _v0 1
-jump 752 always
-jump 764 always
-jump 764 always
+set _v3 dagger
+set _v9 mace
+jump 789 lessThanEq _v3 _v9
+set mace _v3
+set dagger _v9
+jump 789 always
 set mace _v0
 set dagger _v1
-set _v1 1
-set _v2 "mace"
-set _v3 mace
-set _v0 "fortress"
-set _v9 fortress
-jump 747 greaterThan _v3 _v9
-set _v3 fortress
-set _v9 scepter
-jump 764 lessThanEq _v3 _v9
-set scepter _v3
-set fortress _v9
-set _v3 mace
-set _v9 fortress
-jump 764 lessThanEq _v3 _v9
-set fortress _v3
-set mace _v9
-set _v0 1
-jump 752 always
-jump 764 always
-jump 764 always
-set _v3 fortress
-set _v9 scepter
-jump 764 lessThanEq _v3 _v9
-set scepter _v3
-set fortress _v9
-set _v3 mace
-set _v9 fortress
-jump 764 lessThanEq _v3 _v9
-set fortress _v3
-set mace _v9
-set _v3 dagger
-set _v9 mace
-jump 764 lessThanEq _v3 _v9
-set mace _v3
-set dagger _v9
-jump 764 always
-jump 764 always
-jump 764 always
+set _v0 2
 op sub _v1 _v0 1
 lookup unit _v2 _v1
 sensor _v2 _v2 @name
@@ -750,42 +772,42 @@ read _v3 @this _v2
 lookup unit _v0 _v0
 sensor _v0 _v0 @name
 read _v9 @this _v0
-jump 747 greaterThan _v3 _v9
+jump 770 greaterThan _v3 _v9
 set _v3 fortress
 set _v9 scepter
-jump 764 lessThanEq _v3 _v9
+jump 789 lessThanEq _v3 _v9
 set scepter _v3
 set fortress _v9
 set _v3 mace
 set _v9 fortress
-jump 764 lessThanEq _v3 _v9
+jump 789 lessThanEq _v3 _v9
 set fortress _v3
 set mace _v9
 set _v3 dagger
 set _v9 mace
-jump 764 lessThanEq _v3 _v9
+jump 789 lessThanEq _v3 _v9
 set mace _v3
 set dagger _v9
-jump 764 always
-jump 764 always
-jump 764 always
+jump 789 always
 write _v3 @this _v0
 write _v9 @this _v2
 set _v0 _v1
-jump 721 greaterThan _v1 0
-set _v0 3
-op sub _v1 _v0 1
-lookup unit _v2 _v1
-sensor _v2 _v2 @name
-read _v3 @this _v2
-lookup unit _v0 _v0
-sensor _v0 _v0 @name
-read _v9 @this _v0
-jump 764 lessThanEq _v3 _v9
-write _v3 @this _v0
-write _v9 @this _v2
-set _v0 _v1
-jump 752 greaterThan _v1 0
+jump 746 greaterThan _v1 0
+set _v3 fortress
+set _v9 scepter
+jump 789 lessThanEq _v3 _v9
+set scepter _v3
+set fortress _v9
+set _v3 mace
+set _v9 fortress
+jump 789 lessThanEq _v3 _v9
+set fortress _v3
+set mace _v9
+set _v3 dagger
+set _v9 mace
+jump 789 lessThanEq _v3 _v9
+set mace _v3
+set dagger _v9
 draw clear 0 0 0
 set _v0 dagger
 draw color 255 160 60 255
@@ -816,199 +838,178 @@ draw triangle 4 90 12 90 8 98
 drawflush display1
 ubind @poly
 set _v2 @unit
-jump 826 equal @unit null
-jump 809 notEqual _v6 0
+jump 898 equal @unit null
+jump 852 notEqual _v6 0
 ucontrol move @thisx @thisy
 ucontrol unbind
 op add _v3 _v7 2
-jump 848 greaterThan _v1 _v0
-op sub _v7 _v0 _v1
+select _v7 greaterThan _v1 _v0 _v1 _v0
+select _v9 greaterThan _v1 _v0 _v0 _v1
+op sub _v7 _v7 _v9
 op max _v7 _v7 0
 set _v10 0
-jump 860 greaterThanEq 0 _v5
+jump 915 greaterThanEq 0 _v5
 op sub _v11 100 graphite-press
 op add _v10 0 _v11
-set _v9 1
-jump 853 lessThan 1 _v5
-jump 860 always
+jump 915 greaterThanEq 1 _v5
+op sub _v11 100 multi-press
+op add _v10 _v10 _v11
+jump 915 greaterThanEq 2 _v5
+op sub _v11 100 silicon-smelter
+op add _v10 _v10 _v11
+jump 915 greaterThanEq 3 _v5
+op sub _v11 100 silicon-crucible
+op add _v10 _v10 _v11
+jump 915 greaterThanEq 4 _v5
+op sub _v11 100 kiln
+op add _v10 _v10 _v11
+jump 915 greaterThanEq 5 _v5
+op sub _v11 100 plastanium-compressor
+op add _v10 _v10 _v11
+jump 915 greaterThanEq 6 _v5
+op sub _v11 100 phase-weaver
+op add _v10 _v10 _v11
+set _v9 7
+jump 907 always
 set _v3 0
 ucontrol within _v7 _v8 3 _v3
-jump 814 equal _v3 1
+jump 857 equal _v3 1
 ucontrol approach _v7 _v8 2
 ucontrol target _v7 _v8 1
 ucontrol unbind
 op add _v3 _v7 2
-jump 848 greaterThan _v1 _v0
-op sub _v7 _v0 _v1
+select _v7 greaterThan _v1 _v0 _v1 _v0
+select _v9 greaterThan _v1 _v0 _v0 _v1
+op sub _v7 _v7 _v9
 op max _v7 _v7 0
 set _v10 0
-jump 860 greaterThanEq 0 _v5
+jump 915 greaterThanEq 0 _v5
 op sub _v11 100 graphite-press
 op add _v10 0 _v11
-set _v9 1
-jump 853 lessThan 1 _v5
-jump 860 always
+jump 915 greaterThanEq 1 _v5
+op sub _v11 100 multi-press
+op add _v10 _v10 _v11
+jump 915 greaterThanEq 2 _v5
+op sub _v11 100 silicon-smelter
+op add _v10 _v10 _v11
+jump 915 greaterThanEq 3 _v5
+op sub _v11 100 silicon-crucible
+op add _v10 _v10 _v11
+jump 915 greaterThanEq 4 _v5
+op sub _v11 100 kiln
+op add _v10 _v10 _v11
+jump 915 greaterThanEq 5 _v5
+op sub _v11 100 plastanium-compressor
+op add _v10 _v10 _v11
+jump 915 greaterThanEq 6 _v5
+op sub _v11 100 phase-weaver
+op add _v10 _v10 _v11
+jump 915 greaterThanEq 7 _v5
+op sub _v11 100 cryofluid-mixer
+op add _v10 _v10 _v11
+jump 915 greaterThanEq 8 _v5
+read _v11 @this "pyratite-mixer"
+op sub _v11 100 _v11
+op add _v10 _v10 _v11
+jump 915 greaterThanEq 9 _v5
+read _v11 @this "blast-mixer"
+op sub _v11 100 _v11
+op add _v10 _v10 _v11
+set _v9 10
+jump 907 always
 print "[no poly]\n"
 set _v2 null
 op add _v3 _v7 2
-jump 848 greaterThan _v1 _v0
-op sub _v7 _v0 _v1
-op max _v7 _v7 0
-set _v10 0
-jump 860 greaterThanEq 0 _v5
-op sub _v11 100 graphite-press
-op add _v10 0 _v11
-set _v9 1
-jump 853 lessThan 1 _v5
-op max _v0 _v0 0
-print "Base \"monitor\"\\tour\n"
-jump 875 notEqual _v6 0
-set _v9 "good"
-print "weakest: good "
-print _v6
-op idiv _v6 _v4 25
-jump 900 notEqual _v6 4
-set _v6 "A+"
-jump 933 always
-op sub _v7 _v1 _v0
+select _v7 greaterThan _v1 _v0 _v1 _v0
+select _v9 greaterThan _v1 _v0 _v0 _v1
+op sub _v7 _v7 _v9
 op max _v7 _v7 0
 set _v9 0
 set _v10 0
-jump 860 greaterThanEq 0 _v5
+jump 915 greaterThanEq _v9 _v5
 lookup block _v11 _v9
 sensor _v11 _v11 @name
 read _v11 @this _v11
 op sub _v11 100 _v11
 op add _v10 _v10 _v11
 op add _v9 _v9 1
-jump 853 lessThan _v9 _v5
+jump 907 always
 op max _v0 _v0 0
 print "Base \"monitor\"\\tour\n"
-jump 875 notEqual _v6 0
-set _v9 "good"
-print "weakest: good "
-print _v6
+jump 927 notEqual _v6 0
+print "weakest: good {0}"
+format _v6
 op idiv _v6 _v4 25
-jump 900 notEqual _v6 4
+jump 938 notEqual _v6 4
 set _v6 "A+"
-set _v13 _v4
-set _ret1 939
-jump 971 greaterThanEq _v4 10
-set _v13 1
-set _r0 1
-set @counter _ret1
-jump 888 equal _v6 1
-set _v9 "CRITICAL"
-print "weakest: CRITICAL "
-print _v6
+set _v9 0
+jump 967 greaterThanEq _v4 10
+print " (A+, 1 digits)\nlow: {0}, missing {0}%\nfrom {0} to {0}, spread: {0}  dist: "
+jump 978 always
+select _v9 equal _v6 1 "worn" "CRITICAL"
+print "weakest: {0} {0}"
+format _v9
+format _v6
 op idiv _v6 _v4 25
-jump 900 notEqual _v6 4
+jump 938 notEqual _v6 4
 set _v6 "A+"
-set _v13 _v4
-set _ret1 939
-jump 971 greaterThanEq _v4 10
-set _v13 1
-set _r0 1
-set @counter _ret1
-set _v9 "worn"
-print "weakest: worn "
-print _v6
-op idiv _v6 _v4 25
-jump 900 notEqual _v6 4
-set _v6 "A+"
-set _v13 _v4
-set _ret1 939
-jump 971 greaterThanEq _v4 10
-set _v13 1
-set _r0 1
-set @counter _ret1
-jump 908 notEqual _v6 3
+set _v9 0
+jump 967 greaterThanEq _v4 10
+print " (A+, 1 digits)\nlow: {0}, missing {0}%\nfrom {0} to {0}, spread: {0}  dist: "
+jump 978 always
+jump 944 notEqual _v6 3
 set _v6 "A"
-set _v13 _v4
-set _ret1 939
-jump 971 greaterThanEq _v4 10
-set _v13 1
-set _r0 1
-set @counter _ret1
-jump 916 notEqual _v6 1
+set _v9 0
+jump 967 greaterThanEq _v4 10
+print " (A, 1 digits)\nlow: {0}, missing {0}%\nfrom {0} to {0}, spread: {0}  dist: "
+jump 978 always
+jump 950 notEqual _v6 1
 set _v6 "B"
-set _v13 _v4
-set _ret1 939
-jump 971 greaterThanEq _v4 10
-set _v13 1
-set _r0 1
-set @counter _ret1
-jump 924 notEqual _v6 2
+set _v9 0
+jump 967 greaterThanEq _v4 10
+print " (B, 1 digits)\nlow: {0}, missing {0}%\nfrom {0} to {0}, spread: {0}  dist: "
+jump 978 always
+jump 956 notEqual _v6 2
 set _v6 "B"
-set _v13 _v4
-set _ret1 939
-jump 971 greaterThanEq _v4 10
-set _v13 1
-set _r0 1
-set @counter _ret1
-jump 932 lessThan _v6 0
+set _v9 0
+jump 967 greaterThanEq _v4 10
+print " (B, 1 digits)\nlow: {0}, missing {0}%\nfrom {0} to {0}, spread: {0}  dist: "
+jump 978 always
+jump 962 lessThan _v6 0
 set _v6 "C"
-set _v13 _v4
-set _ret1 939
-jump 971 greaterThanEq _v4 10
-set _v13 1
-set _r0 1
-set @counter _ret1
+set _v9 0
+jump 967 greaterThanEq _v4 10
+print " (C, 1 digits)\nlow: {0}, missing {0}%\nfrom {0} to {0}, spread: {0}  dist: "
+jump 978 always
 set _v6 "?"
-set _v13 _v4
-set _ret1 939
-jump 971 greaterThanEq _v4 10
-set _v13 1
-set _r0 1
-set @counter _ret1
-print " ("
-print _v6
-print ", "
-print _r0
-print " digits)\nlow: "
-print _v5
-print ", missing "
-print _v10
-print "%\nfrom "
-print _v0
-print " to "
-print _v1
-print ", spread: "
-print _v7
-print "  dist: "
+set _v9 0
+jump 967 greaterThanEq _v4 10
+print " (?, 1 digits)\nlow: {0}, missing {0}%\nfrom {0} to {0}, spread: {0}  dist: "
+jump 978 always
+op idiv _v4 _v4 10
+op add _v9 _v9 1
+jump 967 greaterThanEq _v4 10
+set _v4 1
+jump 975 equal _v9 0
+op sub _v9 _v9 1
+op add _v4 1 _v4
+jump 971 always
+print " ({0}, {0} digits)\nlow: {0}, missing {0}%\nfrom {0} to {0}, spread: {0}  dist: "
+format _v6
+format _v4
+format _v5
+format _v10
+format _v0
+format _v1
+format _v7
 op sub _v0 _v3 @thisx
 op sub _v1 _v8 @thisy
 op len _v0 _v0 _v1
 op floor _v0 _v0
 print _v0
 print "  multiple: 14"
-jump 964 notEqual _v2 null
-print "\nhelper: 0\n"
+select _v0 notEqual _v2 null 1 0
+print "\nhelper: "
+print _v0
+print "\n"
 printflush message1
-end
-print "\nhelper: 1\n"
-printflush message1
-end
-jump 971 greaterThanEq _v13 10
-set _v13 1
-set _r0 1
-set @counter _ret1
-op idiv _v13 _v13 10
-jump 989 greaterThan _sp 19
-lookup item _t0 _sp
-sensor _t0 _t0 @name
-write _ret1 @this _t0
-op add _sp _sp 1
-set _ret1 982
-jump 971 greaterThanEq _v13 10
-set _v13 1
-set _r0 1
-set @counter _ret1
-op sub _sp _sp 1
-lookup item _t0 _sp
-sensor _t0 _t0 @name
-read _ret1 @this _t0
-op add _v13 1 _r0
-set _r0 _v13
-set @counter _ret1
-stop

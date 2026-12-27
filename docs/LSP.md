@@ -15,8 +15,8 @@ protocol's types. Only its `server` module speaks the protocol (`lsp-server`,
 ## L2. Diagnostics
 
 Each change sends the whole text, which is parsed and checked again. The
-diagnostics are the checker's errors (SEMANTICS.md S15), or the one syntax
-error: the parser stops at the first. The code of each is the rule it is about,
+diagnostics are the checker's errors (SEMANTICS.md S15), or its syntax
+errors. The code of each is the rule it is about,
 such as `S17`, with a link to the docs. Errors that only compiling finds follow
 (L13). What is allowed but hardly meant, such as `7 // 2` before a line that goes on
 (GRAMMAR.md D9), is a warning, in the file that has it.
@@ -148,7 +148,7 @@ to be finished.
 
 ## L11. Text that doesn't parse
 
-The parser stops at the first error, and text being written seldom parses. So that
+The parser stops at an error, and text being written seldom parses. So that
 the rest of a file keeps its names, colors and hints meanwhile, what is wrong is
 taken out, and what is left is checked:
 
@@ -159,6 +159,9 @@ taken out, and what is left is checked:
   before a line that starts with a keyword such as `let` or `func`. If it is the
   header of a block, the block stays.
 - A string or a comment that isn't closed ends with its line.
+
+The compiler finds the syntax errors after the first in the same way (`syntax::recovery`,
+SEMANTICS.md S15).
 
 This is repeated until the text parses, up to 40 times. What is left stays where it
 is, so its offsets are those of the text. Only names are taken from it: its errors
@@ -211,7 +214,7 @@ synchronization.
 | Decision | |
 |---|---|
 | L1 | `mist lsp` is part of every `mist`; only `server` knows the protocol |
-| L2 | The checker's errors, or the first syntax error |
+| L2 | The checker's errors, or the syntax errors |
 | L3 | Positions in the client's encoding |
 | L4 | Names as the checker resolves them |
 | L5 | Completion patches unfinished text until it parses; the path of an `import` is completed from the disk |

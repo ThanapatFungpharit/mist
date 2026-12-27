@@ -6,10 +6,18 @@ Errors that people meet often, and programs that compile but don't work. For any
 
 ### Syntax
 
+Syntax errors are reported together, one for a line, up to a bracket or a brace that is missing or one too many: correct that first. Names and types are checked once there are none.
+
 | Error | Usual cause |
 |---|---|
 | `expected ';' after the statement` | A missing `;`. It is reported at the next word, which may be on the next line |
 | `a variable is declared with 'let' …`, `Mist has no 'elif'` | Words of other languages: write `let mut x = 1;` and `else if` |
+| `Mist has no 'switch'`, `'do'`, `'use'` or `'pub'` | Words of other languages: write `match`, `repeat { … } until c`, `import` and `export` |
+| `a comment starts with '//', not '#'` | A comment of another language |
+| `an assignment is a statement, not a value` | `0 => x = 2,` in a `match`: write `0 => { x = 2; }` |
+| `the type of a result follows '->', not ':'` | `func f(): number`: write `func f() -> number` |
+| `nothing can follow the value of an 'if let' …` | `if let Option::Some(x) = o and x > 1`: put a second `if` in the block |
+| `'not' takes in all of a comparison` | `a == not b`: write `a == (not b)` or `a == !b` |
 | `'//' starts a comment` | `7 // 2`: write `div_floor(7, 2)`. It is a warning where the program compiles without the `2` |
 | `this statement ends at its '}'` | `if a { 1 } else { 2 } + 1` at the start of a statement: write `(if a { 1 } else { 2 }) + 1` |
 | `type arguments in an expression need '::'` | `largest<number>(1, 2)`: write `largest::<number>(1, 2)` |
@@ -25,6 +33,9 @@ Errors that people meet often, and programs that compile but don't work. For any
 | Error | Usual cause |
 |---|---|
 | `unknown name 'x'` | In a function: it can't see the program's `let` variables. Pass `x`, or make it a `const` |
+| `unknown name 'x', and no loop around this has that label` | `break x;` in a `loop` leaves the loop called `x` or gives it the value `x`: one of them is misspelled |
+| `'x' is a label and a variable` | Give the label another name, or write `break (x);` for the value |
+| `this pattern doesn't match every value …: name the value` | `for Option::Some(x) in items`: write `for item in items`, and `if let Option::Some(x) = item` in the loop |
 | `unknown constant '@links-1'` | `-` is a part of names after `@`: write `@links - 1` |
 | `unknown constant '@coper'` | A misspelled name of the game |
 | `a condition must be a bool, found a number` | Write what you test: `count > 0` |

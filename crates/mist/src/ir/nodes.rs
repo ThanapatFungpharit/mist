@@ -483,21 +483,26 @@ pub enum MemoryBlock {
     Held(ValueId),
 }
 
-/// What a `save` pushes and the matching `restore` pops.
+/// What a call leaves on the stack: its function's return address, in slot 0, then
+/// `values`, a slot each, then the elements of `arrays` (CALLS.md C12).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Saved {
     pub values: Vec<ValueId>,
-    /// Whether the return address goes with them.
-    pub ret: bool,
+    /// The slots of the return address and of `values` that this `save` writes or this
+    /// `restore` reads, in order. The others are there already, or aren't needed yet.
+    pub moves: Vec<usize>,
     /// Whole arrays local to the function, saved element by element after
     /// `values` (CALLS.md §6).
     pub arrays: Vec<ArrayId>,
+    /// Parameters that aren't saved: after the call the variable of each holds the
+    /// parameter plus this number (CALLS.md C10).
+    pub undone: Vec<(ValueId, i64)>,
 }
 
 impl Saved {
     pub fn slots(&self, arrays: &Arrays) -> u64 {
         let elements: u64 = self.arrays.iter().map(|a| arrays[*a].size()).sum();
-        self.values.len() as u64 + elements + u64::from(self.ret)
+        1 + self.values.len() as u64 + elements
     }
 }
 
@@ -1030,10 +1035,11 @@ pub struct Function {
     pub inline: bool,
     /// Set by call planning.
     pub strategy: Option<Strategy>,
-    /// Set by call planning: the scalar parameters that every call in the
-    /// function's cycle passes on unchanged, so they are never saved, and
-    /// whose variables naming keeps for them alone (CALLS.md C9).
-    pub unchanged_params: Vec<ValueId>,
+    /// Set by call planning: the scalar parameters whose variables naming keeps
+    /// for them alone, as they hold the parameter's value whenever the function
+    /// calls or returns: those that every call in its cycle passes on unchanged
+    /// (CALLS.md C9), and those that it undoes after its calls (C10).
+    pub kept_params: Vec<ValueId>,
     /// Every value and block made so far, those no longer in use included.
     values: Vec<Value>,
     blocks: Vec<Block>,
@@ -1049,7 +1055,7 @@ impl Function {
             world_effects: false,
             inline: false,
             strategy: None,
-            unchanged_params: Vec::new(),
+            kept_params: Vec::new(),
             values: Vec::new(),
             blocks: Vec::new(),
         }
@@ -1117,6 +1123,28 @@ impl Function {
             Dest::Value(v) => Some(*v),
             Dest::Array(_) => None,
         })
+    }
+
+    /// Has everything but the parameters use the array `new` in the place of `old`.
+    pub fn rename_array(&mut self, old: ArrayId, new: ArrayId) {
+        let rename = |a: &mut ArrayId| {
+            if *a == old {
+                *a = new;
+            }
+        };
+        for k in 0..self.order.len() {
+            let b = self.order[k];
+            for i in &mut self[b].instrs {
+                i.for_each_array_mut(rename);
+            }
+            if let Terminator::Return(values) = &mut self[b].terminator {
+                for v in values {
+                    if let Arg::Array(a) = v {
+                        rename(a);
+                    }
+                }
+            }
+        }
     }
 
     pub fn array_params(&self) -> impl Iterator<Item = ArrayId> + '_ {
@@ -1208,6 +1236,9 @@ pub struct Program {
     /// A helper processor's program (CALLS.md C7): before it stops, it writes
     /// -1 to `mistcall`, so the processor that called it stops too.
     pub helper: bool,
+    /// The arrays that hold something only right before and right after a call: the
+    /// parameters and the results that a call copies (STORAGE.md §3).
+    pub transfers: FxHashSet<ArrayId>,
     /// How many array accesses went through a jump table of their own
     /// (STORAGE.md §5.9).
     pub split: usize,
@@ -1232,6 +1263,7 @@ impl Program {
             inlined: IndexMap::new(),
             allocation: None,
             helper: false,
+            transfers: FxHashSet::default(),
             split: 0,
             branched: 0,
             storage: None,

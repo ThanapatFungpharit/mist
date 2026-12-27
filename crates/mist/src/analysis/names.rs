@@ -150,7 +150,7 @@ impl<'a> Coloring<'a> {
         }
         // A parameter that keeps its value across recursion has no save, so no
         // other value may take its slot (CALLS.md C9).
-        let kept = f.unchanged_params.iter();
+        let kept = f.kept_params.iter();
         let reserved: BitSet = kept.filter_map(|p| self.slot(*p)).collect();
         for b in dom.preorder() {
             let mut taken = reserved.clone();

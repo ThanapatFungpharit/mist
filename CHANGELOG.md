@@ -27,11 +27,18 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - Functions can give functions: `func adder(n: number) -> func(number) -> number { |x| x + n }` (SEMANTICS.md S48).
 - Arrays take content and enums as indices, `stock[@copper]`, `names[Mode::Idle]`, and a type as their length: `Array<number, Item>` has an element for each item (SEMANTICS.md S49).
 - `Map<K, V, CAP>` keeps values by keys of any type that `==` compares: `seen.set(unit, 3)`, `seen.get_or(unit, 0)` (SEMANTICS.md S50).
+- Recursive functions can take, keep and return arrays of their own: `sum(&rest, n - 1)` (STORAGE.md M11, CALLS.md §6). Such programs were rejected.
+- `return`, `break` and `continue` can stand where a value does, such as `Option::None => return 0,` in a `match` (GRAMMAR.md D45). At the end of a block they need no `;`.
+- `for (a, b) in pairs`, `func f((x, y): (number, number))` and `|_, (a, b)| a + b` take apart what they are given, and `let _ = f();` drops a value (GRAMMAR.md D33).
+- Lengths in types can be calculated: `Array<number, N * 2 + 1>` (GRAMMAR.md D27).
+- `link`, `expose`, `remote` and `processors` are names anywhere but where they start a declaration, as `type` is (GRAMMAR.md D46).
+- The syntax errors of a file are reported together, not only the first (SEMANTICS.md S15).
 - `type Route = Array<Point, 3>;` gives a type another name, which may be generic and exported (GRAMMAR.md D42).
 - A function can be declared in another, for that one's use only (GRAMMAR.md D41).
 - `[e; N]` repeats arrays and structs too: `[[0; 3]; 3]` (SEMANTICS.md S8).
 - Blocks have no `then` or `do` before them any more: `if ready { … }`, `while n > 0 { … }`, `for x in items { … }` (GRAMMAR.md D31). **Breaking:** take the two words out of programs. They aren't keywords now. A struct literal in the header of an `if`, `while` or `for` needs parentheses, as in a `match`: `if (P { x: 1 }).is_ok() { … }`.
 - Errors say what to write instead for `7 // 2`, `a //= 2`, `@links-1`, `elif`, `var`, `f<number>(…)` and `s.f<number>(…)`, a reference used as a value, and an `if` or a block at the start of a statement whose value goes on with an operator. The language server fixes them where the fix is clear. Where `7 // 2` compiles as `7`, it is a warning.
+- Errors also say what to write for `do { … }`, `switch`, `use`, `pub`, a comment after `#`, `func f(): T`, `let mut (a, b)`, `a == not b`, `0 => x = 2,` in a `match`, `if let p = x and c`, `f"{a // b}"`, and a label that no loop has.
 - A guide to the language and the game, `docs/guide`, with an index of all documents, `docs/README.md`, and `CONTRIBUTING.md`. The tests compile its programs and compare what they print.
 - A plugin for JetBrains IDEs, `editors/jetbrains`: syntax colors, folding and indentation, everything that `mist lsp` gives, and actions that compile a program and copy its MLOG or show it beside the program.
 - An extension for Zed, `editors/zed`: a Tree-sitter grammar for syntax colors, outline and indentation, and everything that `mist lsp` gives.
@@ -75,8 +82,13 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Changed
 
+- **Breaking:** `break x;` in a `loop` is an error where `x` is both a label and a variable. It meant the label. Write `break (x);` for the value, or give the label another name (GRAMMAR.md D22, D39).
+- `mist::CompileError::Syntax` holds a list of errors.
 - **Breaking:** `#[parallel(logic = 4)]` is now a declaration, `processors { logic: 4 }`. Processors of several kinds are named, `processors { main: hyper, processor1: logic, processor2: micro }`, so it no longer depends on the order they are linked in which is which, and the main one can be of any kind. The error for the old form gives the line to write. `processors` is a keyword, and `#[…]` is kept for attributes of declarations, as in Rust (GRAMMAR.md D17, D30, CALLS.md C8).
 - **Breaking:** `export job: number;` is now `expose job: number;`: it exposes a variable to other processors. `export` is kept for modules, and using it is an error that names `expose` (GRAMMAR.md D20, MINDUSTRY.md W6).
+- Everything that constants decide runs while compiling, up to 1,000,000 instructions: loops that fill and read arrays, and calls, recursive ones too. `print(fib(15))` is one instruction, and `examples/08_primes.mist` two, from 45,591 (OPTIMIZE.md O24).
+- Recursion runs fewer instructions. A function that calls itself in one place, such as `n * fact(n - 1)`, becomes two loops without a stack, 3 to 5 times faster and as deep as it likes; one that never ends then goes on forever, where it stopped on a full stack (CALLS.md C11). In others, `n` comes back from `n - 1` instead of from the stack: 8% to 41% fewer instructions where a function calls itself twice or more (C10).
+- What a recursive function keeps on the stack is written once and read once, also across several calls, and the stack pointer moves only to slots that are used: up to 30% fewer instructions in recursions that call themselves twice or more, and never more in the programs measured (CALLS.md C12, CODEGEN.md G18).
 - Programs that control units and buildings run fewer instructions: where a building is and what it is are sensed once (OPTIMIZE.md O25), a test that changes nothing goes, as in a `match` on a grade that an `if` chain gave (O9), and the bound unit isn't copied after an `if` or in a loop (MINDUSTRY.md W5).
 - An index that is out of range and calculated from numbers alone, such as `a[2 + 1]` for an array of 3, is an error when the program is compiled, as `a[3]` was (SEMANTICS.md S21).
 
@@ -88,6 +100,10 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Fixed
 
+- `let v: number = loop { stop(); };` crashed the compiler, as did any typed `let` of a `loop` that never gives a value.
+- What follows a `let` or an assignment whose value always leaves, as in `let v = { return 1; }; 3`, is reported as unreachable (SEMANTICS.md §3.3).
+- A recursive function that lent a local array to a function which called it again got wrong values in it: the inner call wrote over the array of the outer one, without an error.
+- Recursion saves fewer arrays: not one that is made anew before it is read (CALLS.md §6).
 - `print(u); let t = rand(9); print(t);` in a `ubind … as u` block printed the unit, not the number: a value such as `rand(9)` or `@time`, put in the variable of a unit that nothing reads any more, was read as the bound unit (MINDUSTRY.md W5).
 - The carets under an error line up after characters that aren't one column wide, such as `日`, an emoji, or a tab inside what is underlined. Control characters in the source line are shown, not sent to the terminal.
 - The estimate of how often lines run (CODEGEN.md G11) guesses the unknown bound of a loop, not its laps. It took a loop whose body is repeated for five times the work, and often picked the slower program.

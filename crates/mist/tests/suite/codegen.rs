@@ -13,8 +13,9 @@ use rayon::prelude::*;
 use crate::storage::{configs, memory, prefer};
 use crate::{assert_has, assert_lacks, behavior, count, layout_of, optimized};
 
+/// The argument is 10 in these runs, and at most that, which is all the compiler knows.
 pub const FIB: &str = "func fib(n: number) -> number { if n < 2 { n } else \
-     { fib(n - 1) + fib(n - 2) } } print(fib(10));";
+     { fib(n - 1) + fib(n - 2) } } print(fib(10 * min(@links, 1)));";
 
 /// Through every stage before code generation.
 pub fn try_planned(
@@ -29,9 +30,20 @@ pub fn try_planned(
     Ok(program)
 }
 
+/// The same with the stack in memory, where the arrays are keyed in every category and
+/// leave none for it. The compiler itself would leave one out (CALLS.md C6).
+#[track_caller]
+fn planned_with(source: &str, options: &Options, stack: Option<&'static str>) -> Program {
+    let planned = try_planned(source, options, stack).or_else(|e| {
+        assert!(e.0.contains("need a stack"), "{source}: {e}");
+        try_planned(source, options, Some("bank9"))
+    });
+    planned.unwrap_or_else(|e| panic!("{source}: {e}"))
+}
+
 #[track_caller]
 pub fn planned(source: &str, options: &Options) -> Program {
-    try_planned(source, options, None).unwrap_or_else(|e| panic!("{source}: {e}"))
+    planned_with(source, options, None)
 }
 
 #[track_caller]
@@ -190,7 +202,7 @@ fn generated_mlog_behaves_as_the_planned_program() {
                 .par_iter()
                 .enumerate()
                 .filter_map(move |(k, (options, stack))| {
-                    let program = try_planned(source, options, *stack).unwrap();
+                    let program = planned_with(source, options, *stack);
                     let ran = ran(&program);
                     let reference = check::reference(&program, None);
                     let mut is_right = check::is_same(&ran.outcome, &reference);
@@ -258,20 +270,20 @@ fn unchanged_recursive_parameters_print_the_same() {
         (
             "func walk(n: number, m: number, limit: number) -> number { if n >= limit \
              { 0 } else { (walk(n + 1, m, limit) * 3 + n) % m } } \
-             print(walk(0, 1000, 8));",
+             print(walk(0, 1000, 8 * @links));",
             "324",
         ),
         (
             "func f(k: number, m: number) -> number { if k <= 0 { 1 } else \
              { (g(m, k) * 2 + k) % m } } \
              func g(m: number, k: number) -> number { (f(k - 1, m) + m) % 97 } \
-             print(f(6, 1000));",
+             print(f(6 * @links, 1000));",
             "84",
         ),
         (
             "func f(n: number, acc: &mut number, m: &number) { if n > 0 \
              { *acc = (*acc * 3 + n) % *m; f(n - 1, acc, m); *acc += *m % 7; } } \
-             let mut t = 1; let m = 1000; f(5, &mut t, &m); print(t);",
+             let mut t = 1; let m = 1000; f(5 * @links, &mut t, &m); print(t);",
             "820",
         ),
     ];
@@ -376,12 +388,13 @@ fn a_sieve_uses_its_first_words_by_name() {
 fn a_full_keyed_stack_stops() {
     let ran = ran(&plain(
         "func depth(n: number) -> number { if n <= 0 { 0 } else \
-         { 1 + depth(n - 1) } } print(depth(3)); print(depth(300));",
+         if n % 2 == 0 { 1 + depth(n - 1) } else { 2 + depth(n - 1) } } \
+         print(depth(3)); print(depth(300 * @links));",
     ));
     assert_has(&ran.output.text, &["lookup block _t0 _sp"]);
     assert_eq!(
         (ran.printed().as_str(), ran.outcome.ending),
-        ("3", Ending::Stop)
+        ("5", Ending::Stop)
     );
 }
 
@@ -430,14 +443,14 @@ fn a_value_kept_across_a_call_still_reaches_copies_of_the_function() {
     let ran = ran(&plain(
         "func f(a: &Array<number, 4>, n: number, k: number) -> number \
          { let mut s = 0; for i in 0..n { s += a[k] + n * n; } s } \
-         let a = [1, 2, 3, 4]; print(f(&a, 3, 2)); print(f(&a, 0, 9)); \
+         let a = [1, 2, 3 * @links, 4]; print(f(&a, 3, 2)); print(f(&a, 0, 9)); \
          print(f(&a, 2, 9));",
     ));
     assert_eq!(
         (ran.printed().as_str(), ran.outcome.ending),
         ("360", Ending::Stop)
     );
-    assert_eq!(ran.counts.iter().sum::<u64>(), 15);
+    assert_eq!(ran.counts.iter().sum::<u64>(), 14);
 }
 
 #[test]
@@ -447,7 +460,7 @@ fn uncalled_functions_emit_nothing() {
         "func big(x: number) {{ {body} }} \
          func unused() {{ big(1); big(2); big(3); }} print(1);"
     ));
-    assert!(program.functions.contains_key(&Name::new("big")));
+    assert!(program.functions.is_empty());
     let output = generate(&program, DEFAULT);
     assert_eq!(output.sizes.keys().collect::<Vec<_>>(), [&Name::default()]);
     assert_eq!(output.text, "print 1\n"); // past the last line, MLOG starts over
@@ -458,7 +471,7 @@ fn a_tail_call_forwards_the_return_address() {
     let ran = ran(&plain(
         "func even(n: number) -> bool { if n == 0 { true } else { odd(n - 1) } } \
          func odd(n: number) -> bool { if n == 0 { false } else { even(n - 1) } } \
-         print(even(10)); print(even(7));",
+         print(even(10 * @links)); print(even(7 * @links));",
     ));
     assert!(some_like(&ran.output.text, "set _ret# _ret#"));
     assert_lacks(&ran.output.text, &["write"]);
@@ -658,10 +671,16 @@ fn rewritten_lines_before_any_access_declare_names() {
 /// first into operands lines leave unused.
 #[test]
 fn unused_operands_declare_keys() {
-    let program = planned(FIB, &keyed());
+    let floors: String = (2..8)
+        .map(|k| format!(" print(floor(@links * 0.{k}));"))
+        .collect();
+    let program = planned(&format!("{FIB}{floors}"), &keyed());
     let twice = emulated(&program, generate(&program, DEFAULT), 2);
     let text = &twice.output.text;
-    assert!(some_like(text, "jump # always * *"));
+    assert!(
+        text.lines()
+            .any(|x| x.starts_with("op floor") && !x.ends_with(" 0"))
+    );
     let declared = &program.storage.as_ref().unwrap().declared;
     let triangles = twice
         .lines()
@@ -671,7 +690,7 @@ fn unused_operands_declare_keys() {
     assert!(triangles < declared.len().div_ceil(6));
     let words: Vec<&str> = text.split_whitespace().collect();
     assert!(declared.iter().all(|name| words.contains(&name.as_str())));
-    assert_eq!(twice.printed(), "5555");
+    assert_eq!(twice.printed(), "5500000055000000");
     // The unused operand doesn't change what a line computes.
     let floor = |text| {
         mist_vm::emulate(text, emulator::Options::default())
@@ -1177,7 +1196,7 @@ fn rows_of_a_spanned_array_are_indexed_and_copied() {
 fn a_head_table_doesnt_cost_a_memory_array_its_base() {
     let program = planned(
         "let mut a = [0; 2000]; let mut b = [0; 50]; \
-         for k in 0..9 { a[(k * 211) % 2000] += k; b[(k * 7) % 50] += a[k]; } \
+         for k in 0..9 { a[(k * 211) % 2000] += k * @links; b[(k * 7) % 50] += a[k]; } \
          print(a[floor(@time % 7)] + b[floor(@time % 5)]);",
         &memory(&["bank1", "bank2", "bank3", "bank4", "bank5"]),
     );
@@ -1192,7 +1211,7 @@ fn a_head_table_doesnt_cost_a_memory_array_its_base() {
 
 #[test]
 fn cells_only_prefer_keyed_to_spanned_unless_size_comes_first() {
-    let source = "let mut a = [0; 100]; for k in 0..50 { a[(k * 7) % 100] += k; } \
+    let source = "let mut a = [0; 100]; for k in 0..50 { a[(k * 7) % 100] += k * @links; } \
          print(a[floor(@time % 5)]);";
     let cells = memory(&["cell1", "cell2"]);
     let fast = planned(source, &cells);
@@ -1255,7 +1274,7 @@ fn bools_are_packed_where_that_costs_less() {
     };
     assert_eq!(packed(&few(200)), [("a".into(), 200, 4)]);
     // Used in a loop of 1,000: each access costs more packed.
-    let busy = "let mut a = [false; 200]; for k in 0..1000 { let j = (k * 7) % 200; \
+    let busy = "let mut a = [false; 200]; for k in 0..1000 { let j = (k * 7 * @links) % 200; \
          a[j] = not a[j]; } print(a[floor(@time % 5)]);";
     assert!(packed(&plain(busy)).is_empty());
     let small = Options {
@@ -1444,7 +1463,7 @@ fn strip_mining_splits_only_counted_loops() {
     ];
     let size = |program: &Program| program.main.order.len();
     for (body, is_split) in spanned {
-        let start = "let mut a = [1; 200]; let mut s = 0; let t = floor(@time % 7); ";
+        let start = "let mut a = [@links; 200]; let mut s = 0; let t = floor(@time % 7); ";
         let [program, whole] = stripped(&format!("{start}{body}"), &cells());
         let Some(is_split) = is_split else { continue };
         assert_eq!(size(&program) > size(&whole), is_split, "{body}");
@@ -1458,15 +1477,15 @@ fn strip_mining_splits_only_counted_loops() {
     }
     // Packed: chunks of 53.
     for body in [
-        "let mut c = 0; for i in 0..600 { a[i] = i % 3 == 0; } \
+        "let mut c = 0; for i in 0..600 { a[i] = i % 3 == @links - 1; } \
          for i in 7..590 { if a[i] { c += i; } } print(c);",
         "let c = floor(@time % 7); let mut n = 0; \
-         if c < 9 { a[100] = true; n = 1; } \
+         if c < 5 { a[100] = true; n = 1; } \
          for i in 0..600 { if a[i] { n += i; } } print(n);",
     ] {
         let source = format!("let mut a = [false; 600]; {body}");
         let [program, whole] = stripped(&source, &pack(Options::default()));
-        assert!(size(&program) > size(&whole));
+        assert!(size(&program) > size(&whole), "{body}");
     }
 }
 
@@ -1527,10 +1546,10 @@ fn tables(kind: Tables) -> Options {
 #[test]
 fn tables_keep_behavior() {
     let sources = [
-        "let mut a = [0; 400]; for k in 0..600 { a[(k * 37) % 400] += k; } \
+        "let mut a = [0; 400]; for k in 0..600 { a[(k * 37) % 400] += k * @links; } \
          let mut s = 0; for i in 0..400 { s += a[i] * (i % 7); } print(s);",
         // Across a hybrid's keyed prefix and table, both ways.
-        "let mut a = [1; 300]; for i in 250..280 { a[i] = i; a[299 - i] = a[i] + 1; } \
+        "let mut a = [1; 300]; for i in 250..280 { a[i] = i * @links; a[299 - i] = a[i] + 1; } \
          let mut s = 0; for i in 0..300 { s += a[i]; } print(s); print(a[261]);",
         // A fraction truncates; -0.5 is element 0.
         "let mut a = [0; 300]; for i in 0..300 { a[i] = i * 2; } \
@@ -1665,7 +1684,7 @@ fn arrays_sharing_a_category_keep_their_bounds() {
         for [name, other] in [["a", "b"], ["b", "a"]] {
             let program = plain(&format!(
                 "let mut a = [0; 130]; let mut b = [0; 130]; \
-                         for i in 0..130 {{ a[i] = i; b[i] = i + 1000; }} \
+                         for i in 0..130 {{ a[i] = i * @links; b[i] = i * @links + 1000; }} \
                          let x = @links {offset}; \
                          print({name}[x]); print(\" \"); print({other}[x]);"
             ));

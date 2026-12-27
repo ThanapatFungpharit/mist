@@ -427,10 +427,12 @@ again: repeat { step <<= 1; } until !step == 1;
       (unary_expression
         (number))
       (block
-        (break_statement
-          (label
-            (identifier)))
-        (continue_statement))))
+        (expression_statement
+          (break_expression
+            (label
+              (identifier))))
+        (expression_statement
+          (continue_expression)))))
   (let_statement
     (identifier)
     (binary_expression
@@ -562,7 +564,8 @@ match s { Shape::Empty | Shape::Circle(0) => 1, n if n > 1 => 2 }
       (identifier))
     (identifier)
     (block
-      (return_statement)))
+      (expression_statement
+        (return_expression))))
   (let_statement
     (struct_pattern
       (identifier)
@@ -738,15 +741,18 @@ if loop { loop { break outer; } }
       (label
         (identifier))
       (block
-        (break_statement
-          (label
-            (identifier))
-          (number))
-        (break_statement
-          (binary_expression
-            (identifier)
+        (expression_statement
+          (break_expression
+            (label
+              (identifier))
             (number)))
-        (break_statement))))
+        (expression_statement
+          (break_expression
+            (binary_expression
+              (identifier)
+              (number))))
+        (expression_statement
+          (break_expression)))))
   (expression_statement
     (if_expression
       (identifier)
@@ -754,9 +760,10 @@ if loop { loop { break outer; } }
         (expression_statement
           (loop_expression
             (block
-              (break_statement
-                (label
-                  (identifier)))))))))
+              (expression_statement
+                (break_expression
+                  (label
+                    (identifier))))))))))
   (assignment_statement
     (tuple_expression
       (identifier)
@@ -801,8 +808,9 @@ aim(1, fire: true, x: loop { break 2; });
           (identifier)
           (loop_expression
             (block
-              (break_statement
-                (number)))))))))
+              (expression_statement
+                (break_expression
+                  (number))))))))))
 
 ================================================================================
 Functions in functions
@@ -1022,3 +1030,145 @@ func adder(n: number) -> func(number) -> number { if n > 0 { } |x| x + n }
         (binary_expression
           (identifier)
           (identifier))))))
+
+================================================================================
+Jumps as values
+================================================================================
+
+let x = match n { 1 => return, _ => break rows };
+f(return 2);
+{ continue }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_statement
+    (identifier)
+    (match_expression
+      (identifier)
+      (match_block
+        (match_arm
+          (number)
+          (return_expression))
+        (match_arm
+          (wildcard)
+          (break_expression
+            (label
+              (identifier)))))))
+  (expression_statement
+    (call_expression
+      (identifier)
+      (arguments
+        (return_expression
+          (number)))))
+  (expression_statement
+    (block
+      (continue_expression))))
+
+================================================================================
+Patterns where a name is declared
+================================================================================
+
+for (a, _) in pairs { }
+for _, P { x } in all { }
+func f((a, b): (number, number), _: number) { }
+let g = |(p, q), _| p;
+let _ = f();
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (for_expression
+      (tuple_pattern
+        (identifier)
+        (wildcard))
+      (identifier)
+      (block)))
+  (expression_statement
+    (for_expression
+      (wildcard)
+      (struct_pattern
+        (identifier)
+        (field_pattern
+          (identifier)))
+      (identifier)
+      (block)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (tuple_pattern
+          (identifier)
+          (identifier))
+        (tuple_type
+          (type_identifier)
+          (type_identifier)))
+      (parameter
+        (wildcard)
+        (type_identifier)))
+    (block))
+  (let_statement
+    (identifier)
+    (closure_expression
+      (closure_parameters
+        (closure_parameter
+          (tuple_pattern
+            (identifier)
+            (identifier)))
+        (closure_parameter
+          (wildcard)))
+      (identifier)))
+  (let_statement
+    (wildcard)
+    (call_expression
+      (identifier)
+      (arguments))))
+
+================================================================================
+Calculated lengths
+================================================================================
+
+let a: Array<number, (N + 1) * 2 - M> = b;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_statement
+    (identifier)
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier)
+        (length_expression
+          (length_expression
+            (parenthesized_length
+              (length_expression
+                (type_identifier)
+                (number)))
+            (number))
+          (type_identifier))))
+    (identifier)))
+
+================================================================================
+Words that are also names
+================================================================================
+
+link link = message1;
+let remote = link + expose;
+processors = 2;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (link_declaration
+    (identifier)
+    (identifier))
+  (let_statement
+    (identifier)
+    (binary_expression
+      (identifier)
+      (identifier)))
+  (assignment_statement
+    (identifier)
+    (number)))

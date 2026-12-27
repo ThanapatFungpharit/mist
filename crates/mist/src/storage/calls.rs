@@ -4,42 +4,58 @@
 use indexmap::{IndexMap, IndexSet};
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::StorageError;
 use super::groups::Groups;
+use super::recursion::{read_back, separate_params};
+use crate::analysis::arrays::ArrayLiveness;
 use crate::analysis::calls::CallGraph;
 use crate::analysis::summary::summarize;
 use crate::intern::Name;
 use crate::ir::*;
 
 /// A parameter or a result: of which function, and its number.
-type Place = (Name, usize);
+pub(super) type Place = (Name, usize);
+/// The array parameters that a function may write, so that a call copies them back.
+pub(super) type Copied = FxHashSet<Place>;
 
-/// Makes parameters and arguments share a layout where they can, and copies
-/// arrays in and out where they can't.
-pub(super) fn rewrite_calls(
-    program: &mut Program,
-    groups: &mut Groups,
-) -> Result<(), StorageError> {
-    let shared = share_params(program, groups)?;
-    let results = result_arrays(program);
-    let copied_out: FxHashSet<Place> = (summarize(&program.functions, &program.arrays).iter())
-        .flat_map(|(name, summary)| summary.writes.iter().map(|n| (*name, n)))
-        .collect();
-    let params: FxHashMap<Name, Vec<Dest>> = (program.functions.iter())
-        .map(|(name, f)| (*name, f.params.clone()))
-        .collect();
-    let copy = |dest, src| Instr::CopyArray {
+pub(super) fn copy(dest: ArrayId, src: ArrayId) -> Instr {
+    Instr::CopyArray {
         dest,
         dest_indices: Vec::new(),
         src,
         src_indices: Vec::new(),
         is_unsafe: false,
-    };
+    }
+}
+
+/// Makes parameters and arguments share a layout where they can, and copies
+/// arrays in and out where they can't.
+pub(super) fn rewrite_calls(program: &mut Program, groups: &mut Groups) {
+    let copied_out: Copied = (summarize(&program.functions, &program.arrays).iter())
+        .flat_map(|(name, summary)| summary.writes.iter().map(|n| (*name, n)))
+        .collect();
+    let params: FxHashMap<Name, Vec<Dest>> = (program.functions.iter())
+        .map(|(name, f)| (*name, f.params.clone()))
+        .collect();
+    let shared = separate_params(program, groups, &copied_out);
+    let results = result_arrays(program);
+    let mut transfers: FxHashSet<ArrayId> = results.values().flatten().copied().collect();
+    for (name, f) in &program.functions {
+        for (n, p) in f.params.iter().enumerate() {
+            if let Dest::Array(p) = p
+                && !shared.contains(&(*name, n))
+            {
+                transfers.insert(*p);
+            }
+        }
+    }
+    program.transfers = transfers;
+    let arrays = std::mem::take(&mut program.arrays);
     for f in program.each_function_mut() {
+        let used = ArrayLiveness::new(f, &arrays, |_| true, &read_back(f, &copied_out));
         for k in 0..f.order.len() {
             let b = f.order[k];
             let mut out = Vec::new();
-            for i in std::mem::take(&mut f[b].instrs) {
+            for (at, i) in std::mem::take(&mut f[b].instrs).into_iter().enumerate() {
                 let Instr::Call {
                     dests,
                     function,
@@ -54,9 +70,11 @@ pub(super) fn rewrite_calls(
                 for (n, (a, p)) in args.iter().zip(&params[function]).enumerate() {
                     if let (Arg::Array(a), Dest::Array(p)) = (a, p)
                         && !shared.contains(&(*function, n))
+                        && a != p
                     {
                         out.push(copy(*p, *a));
-                        if copied_out.contains(&(*function, n)) {
+                        let mut read = used.after(b, at);
+                        if copied_out.contains(&(*function, n)) && read.any(|x| x == *a) {
                             after.push(copy(*a, *p));
                         }
                     }
@@ -66,7 +84,9 @@ pub(super) fn rewrite_calls(
                     Dest::Value(_) => None,
                 });
                 for (d, result) in given.zip(&results[function]) {
-                    after.push(copy(d, *result));
+                    if d != *result {
+                        after.push(copy(d, *result));
+                    }
                 }
                 out.push(i);
                 out.append(&mut after);
@@ -74,17 +94,24 @@ pub(super) fn rewrite_calls(
             f[b].instrs = out;
         }
     }
-    Ok(())
+    program.arrays = arrays;
 }
 
 /// Each callee's parameter shares its argument's layout if it only ever
-/// receives one array. Returns the parameters that do.
-fn share_params(program: &Program, groups: &mut Groups) -> Result<FxHashSet<Place>, StorageError> {
+/// receives one array, and isn't one of those kept `separate`. Returns the parameters
+/// that do.
+pub(super) fn share_params(
+    program: &Program,
+    groups: &mut Groups,
+    separate: &FxHashSet<Place>,
+) -> FxHashSet<Place> {
     let mut received: IndexMap<Place, IndexSet<ArrayId>> = IndexMap::new();
     for i in program.each_function().flat_map(Function::instrs) {
         if let Instr::Call { function, args, .. } = i {
             for (n, a) in args.iter().enumerate() {
-                if let Arg::Array(a) = a {
+                if let Arg::Array(a) = a
+                    && !separate.contains(&(*function, n))
+                {
                     received.entry((*function, n)).or_default().insert(*a);
                 }
             }
@@ -119,26 +146,32 @@ fn share_params(program: &Program, groups: &mut Groups) -> Result<FxHashSet<Plac
             }
         }
     }
-    let recursive = CallGraph::new(program).recursive;
-    for (name, n) in received.keys() {
-        if !shared.contains(&(*name, *n)) && recursive.contains(name) {
-            // A copy into the parameter would overwrite it for the calls still
-            // active (§3).
-            return Err(StorageError(format!(
-                "function '{name}' is recursive and is passed different arrays as one \
-                 parameter, which isn't supported: each call would need the array copied in \
-                 and saved for the calls still active"
-            )));
-        }
+    shared
+}
+
+/// Whether `f` uses its local array `a` after a call that enters `f` again.
+fn is_kept(f: &Function, arrays: &Arrays, graph: &CallGraph, a: ArrayId) -> bool {
+    if !graph.recursive.contains(&f.name) {
+        return false;
     }
-    Ok(shared)
+    let used = ArrayLiveness::new(f, arrays, |x| x == a, &[]);
+    f.each_block().any(|(b, block)| {
+        (block.instrs.iter().enumerate()).any(|(at, i)| {
+            matches!(i, Instr::Call { function, .. } if graph.is_same_cycle(f.name, *function))
+                && used.after(b, at).next().is_some()
+        })
+    })
 }
 
 /// The array that holds each array result of each function (§3), in order: the
-/// one it always returns, or a new one that every `return` copies to.
+/// one it always returns, or a new one that every `return` copies to. It is a new one
+/// too if the function needs its array after a call that enters it again: call planning
+/// gives that back its elements before the caller reads the result.
 fn result_arrays(program: &mut Program) -> FxHashMap<Name, Vec<ArrayId>> {
+    let graph = CallGraph::new(program);
     let mut results = FxHashMap::default();
     for (name, f) in &mut program.functions {
+        let params: Vec<ArrayId> = f.array_params().collect();
         let mut own = Vec::new();
         for (n, shape) in f.results.clone().into_iter().enumerate() {
             let Shape::Array(shape) = shape else {
@@ -155,6 +188,7 @@ fn result_arrays(program: &mut Program) -> FxHashMap<Name, Vec<ArrayId>> {
                 .collect();
             if let Some((_, first)) = returned.first()
                 && returned.iter().all(|(_, a)| a == first)
+                && (params.contains(first) || !is_kept(f, &program.arrays, &graph, *first))
             {
                 own.push(*first);
                 continue;

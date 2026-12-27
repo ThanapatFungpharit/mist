@@ -216,7 +216,7 @@ fn chances(f: &Function, dom: &Dominators, found: &[Loop]) -> (Chances, Vec<[f64
             if l.contains(then) != l.contains(other) {
                 let is_test = b == l.header || l.latches.contains(&b);
                 let stay = if let Some(leaving) = guesses.leaving.get(&b) {
-                    leaving.stays / (leaving.stays + 1.0)
+                    (leaving.stays / (leaving.stays + 1.0)).min(MAX_CYCLIC)
                 } else if is_test {
                     LOOP_TRIPS / (LOOP_TRIPS + 1.0)
                 } else if let Some(first) = guessed {

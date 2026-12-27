@@ -119,8 +119,15 @@ pub struct Emitter<'a> {
     /// Reads of a constant string already emitted, as their own bounds check, by
     /// block and place.
     fused: FxHashSet<(BlockId, usize)>,
-    /// Whether a `save` just counted the next call's return address.
-    is_return_reserved: bool,
+    /// The slot of the function's part of the stack that `_sp` is at, 0 when it is
+    /// called and when it returns, and the same at the start of each block (CALLS.md C12).
+    slot: u64,
+    slot_at_start: Vec<u64>,
+    /// How many slots the next call leaves, set by its `save`.
+    left: Option<u64>,
+    /// Parameters whose variables hold more than the parameter by this much, since a
+    /// call: undone when something needs them (CALLS.md C10).
+    shifted: Vec<(ValueId, i64)>,
 }
 
 fn integer(n: impl ToString) -> Name {
@@ -174,7 +181,10 @@ impl<'a> Emitter<'a> {
             bound: None,
             bound_at_start: Vec::new(),
             fused: FxHashSet::default(),
-            is_return_reserved: false,
+            slot: 0,
+            slot_at_start: Vec::new(),
+            left: None,
+            shifted: Vec::new(),
             weights,
             facts,
         }
@@ -376,6 +386,7 @@ impl<'a> Emitter<'a> {
         }
         let blocks = self.function.f.block_count();
         self.bound_at_start = self.bound_at_starts();
+        self.slot_at_start = self.slots_at_starts();
         self.block_labels = vec![Label::GONE; blocks];
         self.fused.clear();
         let order = self.function.order(self.layout.nested);

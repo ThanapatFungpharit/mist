@@ -155,70 +155,18 @@ pub(super) fn lap(f: &Function, l: &Loop, state: &[Option<Operand>]) -> Lap {
     }
 }
 
-/// How a loop that runs on constants ends.
-pub(super) struct Ended {
-    /// The edge it leaves by.
-    pub exit: Edge,
-    /// The last value of each of its values that is constant.
-    pub values: Substitution,
-}
-
-/// Runs `l` from `entry`, the edge into it, for at most `steps` instructions:
-/// `None` when it takes more, does something, or a branch isn't settled.
-pub(super) fn run_loop(f: &Function, l: &Loop, entry: &Edge, steps: usize) -> Option<Ended> {
-    let mut found = Propagation {
-        f,
-        within: None,
-        passed: Vec::new(),
-        values: vec![Varying; f.value_count()],
-        is_reached: Vec::new(),
-        is_taken: Vec::new(),
+/// Character `index` of a constant string, as a value of type `ty`.
+pub(super) fn character(codes: &[u16], index: Operand, ty: Scalar) -> Option<Operand> {
+    let Operand::Const(Const::Number(n)) = index else {
+        return None;
     };
-    let mut edge = entry;
-    let mut left = steps;
-    while l.contains(edge.target) {
-        let block = &f[edge.target];
-        left = left.checked_sub(block.instrs.len() + 1)?;
-        // All at once: an argument may be another of the block's parameters.
-        let args: Vec<Lattice> = edge.args.iter().map(|a| found.get(*a)).collect();
-        for (p, x) in block.params.iter().zip(args) {
-            found.values[p.index()] = x;
-        }
-        for i in &block.instrs {
-            let only_computes = matches!(
-                i,
-                Instr::Op { .. }
-                    | Instr::Copy { .. }
-                    | Instr::TextRead { .. }
-                    | Instr::Mindustry {
-                        effect: Effect::Pure,
-                        ..
-                    }
-            );
-            if !only_computes {
-                return None;
-            }
-            for d in i.defs() {
-                found.values[d.index()] = found.result(i, f[d].ty);
-            }
-        }
-        let live = found.live_edges(&block.terminator);
-        let mut taken = (block.terminator.edges().zip(live)).filter(|(_, is_live)| *is_live);
-        edge = taken.next()?.0;
-        if taken.next().is_some() {
-            return None;
-        }
+    let code = usize::try_from(n.trunc()).ok().and_then(|k| codes.get(k))?;
+    match ty {
+        Scalar::Number => Some(Operand::number(*code)),
+        Scalar::Bool => Some(Const::Bool(*code != 0).into()),
+        // An enum, whose variants aren't known here.
+        _ => None,
     }
-    let values = (found.values.iter().enumerate())
-        .filter_map(|(v, x)| match x {
-            Constant(c) => Some((ValueId::from(v), *c)),
-            Unknown | Varying => None,
-        })
-        .collect();
-    Some(Ended {
-        exit: edge.clone(),
-        values,
-    })
 }
 
 impl Propagation<'_> {
@@ -340,17 +288,10 @@ impl Propagation<'_> {
 
     /// A character of a constant string at a constant index.
     fn character(&self, codes: &[u16], index: Operand, ty: Scalar) -> Lattice {
-        let at = match self.get(index) {
-            Unknown => return Unknown,
-            Constant(Operand::Const(Const::Number(n))) => n.trunc(),
-            Constant(_) | Varying => return Varying,
-        };
-        let code = usize::try_from(at).ok().and_then(|k| codes.get(k));
-        match (code, ty) {
-            (Some(code), Scalar::Number) => Constant(Operand::number(*code)),
-            (Some(code), Scalar::Bool) => Constant(Operand::Const(Const::Bool(*code != 0))),
-            // null, or an enum, whose variants aren't known here.
-            _ => Varying,
+        match self.get(index) {
+            Unknown => Unknown,
+            Constant(at) => character(codes, at, ty).map_or(Varying, Constant),
+            Varying => Varying,
         }
     }
 

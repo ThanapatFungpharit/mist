@@ -1,10 +1,10 @@
-17 of 1000 instructions
+59 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     17      17.0  (entry)
+     59     850.2  (entry)
   inlined digit_sum_total: 1 call site(s), 12 IR instructions
   inlined gcd_sum: 1 call site(s), 9 IR instructions
   runs on a logic processor
-  75.6 ticks per run, estimated (CALLS.md C8)
+  76.1 ticks per run, estimated (CALLS.md C8)
 processor1 (logic processor):
   996 of 1000 instructions
     lines  executed  function (executed: estimated per run, G11)
@@ -15,22 +15,64 @@ processor2 (logic processor):
     lines  executed  function (executed: estimated per run, G11)
       784      58.4  (entry)
     inlined primes_below: 1 call site(s), 14 IR instructions
-print "Primes below 120: "
-write 120 processor2 "mista0"
+op min _v0 @links 1
+op mul _v0 120 _v0
+write _v0 processor2 "mista0"
 write 1 processor2 "mistcall"
+print "Primes below {0}: "
+format _v0
+op div _v1 _v0 3
 write 1 processor1 "mista0"
-write 40 processor1 "mista1"
+write _v1 processor1 "mista1"
 write 1 processor1 "mistcall"
+set _v2 1
+set _v3 0
+jump 33 greaterThanEq _v2 _v0
+set _v4 _v0
+set _v5 _v2
+jump 23 equal _v0 0
+op mod _v5 _v5 _v4
+jump 21 notEqual _v5 0
+op add _v3 _v3 _v4
+op add _v2 _v2 1
+jump 12 always
+op mod _v4 _v4 _v5
+jump 16 notEqual _v4 0
+op add _v3 _v3 _v5
+op add _v2 _v2 1
+jump 33 greaterThanEq _v2 _v0
+set _v4 _v0
+set _v5 _v2
+jump 23 equal _v0 0
+op mod _v5 _v2 _v0
+jump 21 notEqual _v5 0
+set _v5 _v0
+jump 23 always
+op sub _v0 _v0 40
+set _v2 0
+set _v4 0
+jump 45 greaterThanEq 0 _v0
+op mul _v5 _v2 7919
+jump 43 lessThanEq _v5 0
+op mod _v6 _v5 10
+op add _v4 _v4 _v6
+op idiv _v5 _v5 10
+jump 39 greaterThan _v5 0
+op add _v2 _v2 1
+jump 37 lessThan _v2 _v0
 read _t0 processor2 "mistcall"
-jump 6 greaterThan _t0 0
+jump 45 greaterThan _t0 0
 read _v0 processor2 "mistr0"
-print "{0}\nCollatz steps 1..40: "
+print "{0}\nCollatz steps 1..{0}: "
 format _v0
+format _v1
 read _t0 processor1 "mistcall"
-jump 11 greaterThan _t0 0
+jump 51 greaterThan _t0 0
 read _v0 processor1 "mistr0"
-print "{0}\ngcd sum: 780\nDigit sums: 1988"
+print "{0}\ngcd sum: {0}\nDigit sums: {0}"
 format _v0
+format _v3
+format _v4
 printflush message1
 
 # processor1: a logic processor
