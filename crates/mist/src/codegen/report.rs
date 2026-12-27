@@ -8,6 +8,7 @@ use super::LIMIT;
 use super::post::TEXT_BUFFER;
 use crate::analysis::calls::CallGraph;
 use crate::analysis::dominators::{Dominators, loops};
+use crate::calls::{FEW_CALLS, room_for_calls};
 use crate::intern::Name;
 use crate::ir::*;
 use crate::processors::{Helper, Kind};
@@ -32,7 +33,8 @@ pub struct Output {
     /// What the program needs besides instructions: memory blocks, content
     /// categories for keyed arrays, the stack.
     pub resources: Vec<String>,
-    /// Buffers that may overflow (MINDUSTRY.md §6).
+    /// A stack for only a few calls (CALLS.md C6), and buffers that may overflow
+    /// (MINDUSTRY.md §6).
     pub warnings: Vec<String>,
     /// Whether the final `end` was left out: every jump to line 0 then starts
     /// the program over (G8).
@@ -177,7 +179,8 @@ fn reaching(
     found
 }
 
-/// Buffers the compiler can't always count (MINDUSTRY.md §6).
+/// A stack for only a few calls (CALLS.md C6), and buffers the compiler can't always count
+/// (MINDUSTRY.md §6).
 pub fn warnings(program: &Program) -> Vec<String> {
     let graph = CallGraph::new(program);
     let is_draw = |name: &str| name.starts_with("draw_");
@@ -185,6 +188,12 @@ pub fn warnings(program: &Program) -> Vec<String> {
     let draws = reaching(program, &graph, is_draw);
     let flushes = reaching(program, &graph, is_flush);
     let mut out = Vec::new();
+    if let Some(calls) = room_for_calls(program).filter(|calls| *calls < FEW_CALLS) {
+        out.push(format!(
+            "the stack holds only {calls} call(s) inside each other, and the program stops where \
+             it needs more: give it a memory block with --stack (CALLS.md C6)"
+        ));
+    }
     let entry = (String::from("the entry point"), &program.main);
     let functions = program.functions.iter();
     let functions = functions.map(|(name, f)| (format!("function '{name}'"), f));

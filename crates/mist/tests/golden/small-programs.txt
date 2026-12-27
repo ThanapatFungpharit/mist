@@ -2194,16 +2194,16 @@ print _v0
 print "132541"
 
 // func get(i: number) -> number { let a = [(10 * @links), (20 * @links), (30 * @links)]; a[i] } func rec(n: number) -> number { if n <= 0 { 0 } else { get(n % 3) + rec(n - 1) } } print(rec((5 * @links)));
-79 of 1000 instructions
+113 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
      46     212.5  rec
+     44            (declarations)
      13       0.0  get
-     10            (declarations)
       9       7.5  (entry)
       1            (stop)
-  content category block for keyed arrays
-  59 keyed names declared
-  stack keyed in content category unit, 56 slots
+  content category liquid for keyed arrays
+  265 keyed names declared
+  stack keyed in content category block, 262 slots
 op mul _v0 5 @links
 set _v1 _v0
 set _ret2 7
@@ -2216,12 +2216,12 @@ end
 op mul _v4 10 @links
 op mul _v5 20 @links
 op mul _v6 30 @links
-set graphite-press _v4
-set multi-press _v5
-set silicon-smelter _v6
+set water _v4
+set slag _v5
+set oil _v6
 jump 68 lessThanEq _v3 -1
 jump 68 greaterThanEq _v3 3
-lookup block _v3 _v3
+lookup liquid _v3 _v3
 sensor _v3 _v3 @name
 read _v3 @this _v3
 set _r0 _v3
@@ -2235,24 +2235,24 @@ set _ret1 41
 op mul _v4 10 @links
 op mul _v5 20 @links
 op mul _v6 30 @links
-set graphite-press _v4
-set multi-press _v5
-set silicon-smelter _v6
+set water _v4
+set slag _v5
+set oil _v6
 jump 68 lessThanEq _v2 -1
 jump 68 greaterThanEq _v2 3
-lookup block _v3 _v2
+lookup liquid _v3 _v2
 sensor _v3 _v3 @name
 read _v3 @this _v3
 set _r0 _v3
 set @counter _ret1
 set _v2 _r0
 op sub _v1 _v1 1
-jump 68 greaterThan _sp 54
-lookup unit _t0 _sp
+jump 68 greaterThan _sp 260
+lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret2 @this _t0
 op add _sp _sp 1
-lookup unit _t0 _sp
+lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _r0 @this _t0
 op add _sp _sp 1
@@ -2262,27 +2262,61 @@ set _v1 0
 set _r0 0
 set @counter _ret2
 op sub _sp _sp 1
-lookup unit _t0 _sp
+lookup block _t0 _sp
 sensor _t0 _t0 @name
 read _v2 @this _t0
 op sub _sp _sp 1
-lookup unit _t0 _sp
+lookup block _t0 _sp
 sensor _t0 _t0 @name
 read _ret2 @this _t0
 op add _v1 _v2 _r0
 set _r0 _v1
 set @counter _ret2
 stop
-draw triangle dagger mace fortress scepter reign nova
-draw triangle pulsar quasar vela corvus crawler atrax
-draw triangle spiroct arkyid toxopid flare horizon zenith
-draw triangle antumbra eclipse mono poly mega quad
-draw triangle oct risso minke bryde sei omura
-draw triangle retusa oxynoe cyerce aegires navanax alpha
-draw triangle beta gamma stell locus precept vanquish
-draw triangle conquer merui cleroi anthicus tecta collaris
-draw triangle elude avert obviate quell disrupt evoke
-draw triangle incite emanate 0 0 0 0
+draw triangle graphite-press multi-press silicon-smelter silicon-crucible kiln plastanium-compressor
+draw triangle phase-weaver cryofluid-mixer pyratite-mixer blast-mixer melter separator
+draw triangle disassembler spore-press pulverizer coal-centrifuge incinerator copper-wall
+draw triangle copper-wall-large titanium-wall titanium-wall-large plastanium-wall plastanium-wall-large thorium-wall
+draw triangle thorium-wall-large phase-wall phase-wall-large surge-wall surge-wall-large door
+draw triangle door-large scrap-wall scrap-wall-large scrap-wall-huge scrap-wall-gigantic mender
+draw triangle mend-projector overdrive-projector overdrive-dome force-projector shock-mine conveyor
+draw triangle titanium-conveyor plastanium-conveyor armored-conveyor junction bridge-conveyor phase-conveyor
+draw triangle sorter inverted-sorter router distributor overflow-gate underflow-gate
+draw triangle mass-driver duct duct-router duct-bridge mechanical-pump rotary-pump
+draw triangle conduit pulse-conduit plated-conduit liquid-router liquid-tank liquid-junction
+draw triangle bridge-conduit phase-conduit power-node power-node-large surge-tower diode
+draw triangle battery battery-large combustion-generator thermal-generator steam-generator differential-generator
+draw triangle rtg-generator solar-panel solar-panel-large thorium-reactor impact-reactor mechanical-drill
+draw triangle pneumatic-drill laser-drill blast-drill water-extractor cultivator oil-extractor
+draw triangle core-shard core-foundation core-nucleus vault container unloader
+draw triangle duo scatter scorch hail wave lancer
+draw triangle arc parallax swarmer salvo segment tsunami
+draw triangle fuse ripple cyclone foreshadow spectre meltdown
+draw triangle command-center ground-factory air-factory naval-factory additive-reconstructor multiplicative-reconstructor
+draw triangle exponential-reconstructor tetrative-reconstructor repair-point repair-turret payload-conveyor payload-router
+draw triangle power-source power-void item-source item-void liquid-source liquid-void
+draw triangle payload-void payload-source illuminator launch-pad interplanetary-accelerator message
+draw triangle switch micro-processor logic-processor hyper-processor memory-cell memory-bank
+draw triangle logic-display large-logic-display liquid-container deconstructor constructor thruster
+draw triangle large-constructor payload-loader payload-unloader silicon-arc-furnace cliff-crusher plasma-bore
+draw triangle reinforced-liquid-junction breach core-bastion turbine-condenser beam-node beam-tower
+draw triangle build-tower impact-drill carbide-crucible surge-conveyor duct-unloader surge-router
+draw triangle reinforced-conduit reinforced-liquid-router reinforced-liquid-container reinforced-liquid-tank reinforced-bridge-conduit core-citadel
+draw triangle core-acropolis heat-reactor impulse-pump reinforced-pump electrolyzer oxidation-chamber
+draw triangle surge-smelter surge-crucible overflow-duct large-plasma-bore cyanogen-synthesizer slag-centrifuge
+draw triangle electric-heater slag-incinerator phase-synthesizer sublimate reinforced-container reinforced-vault
+draw triangle atmospheric-concentrator unit-cargo-loader unit-cargo-unload-point chemical-combustion-chamber pyrolysis-generator regen-projector
+draw triangle titan small-deconstructor vent-condenser phase-heater heat-redirector tungsten-wall
+draw triangle tungsten-wall-large tank-assembler beryllium-wall beryllium-wall-large eruption-drill ship-assembler
+draw triangle mech-assembler shield-projector beam-link world-processor reinforced-payload-conveyor reinforced-payload-router
+draw triangle disperse large-shield-projector payload-mass-driver world-cell carbide-wall carbide-wall-large
+draw triangle tank-fabricator mech-fabricator ship-fabricator reinforced-surge-wall radar blast-door
+draw triangle canvas armored-duct unit-repair-tower diffuse prime-refabricator basic-assembler-module
+draw triangle reinforced-surge-wall-large tank-refabricator mech-refabricator ship-refabricator slag-heater afflict
+draw triangle shielded-wall lustre scathe smite underflow-duct malign
+draw triangle shockwave-tower heat-source flux-reactor neoplasia-reactor heat-router large-payload-mass-driver
+draw triangle reinforced-message world-message world-switch small-heat-redirector large-cliff-crusher advanced-launch-pad
+draw triangle landing-pad tile-logic-display large-canvas target-dummy 0 0
 
 // func get(i: number) -> number { let a = [10, 20, 30]; a[i] } func rec(n: number) -> number { if n <= 0 { 0 } else { get(n % 3) + rec(n - 1) } } print(rec(5));
 1 of 1000 instructions
@@ -2829,23 +2863,23 @@ print _v0
 print 820
 
 // func walk(n: number) -> number { let mut a = [n, n * 2, n * 3]; if n <= 0 { 0 } else { let r = walk(n - 1); a[n % 3] += r; a[0] + a[1] + a[2] } } print(walk((4 * @links)));
-94 of 1000 instructions
+128 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
      69     322.5  walk
+     44            (declarations)
      14      12.5  (entry)
-     10            (declarations)
       1            (stop)
-  content category block for keyed arrays
-  59 keyed names declared
-  stack keyed in content category unit, 56 slots
+  content category liquid for keyed arrays
+  265 keyed names declared
+  stack keyed in content category block, 262 slots
 op mul _v0 4 @links
 set _v1 _v0
 set _ret1 12
 op mul _v2 _v0 2
 op mul _v3 _v0 3
-set graphite-press _v0
-set multi-press _v2
-set silicon-smelter _v3
+set water _v0
+set slag _v2
+set oil _v3
 jump 23 greaterThan _v0 0
 set _v2 0
 set _r0 0
@@ -2854,30 +2888,30 @@ print _r0
 end
 op mul _v2 _v1 2
 op mul _v3 _v1 3
-set graphite-press _v1
-set multi-press _v2
-set silicon-smelter _v3
+set water _v1
+set slag _v2
+set oil _v3
 jump 23 greaterThan _v1 0
 set _v2 0
 set _r0 0
 set @counter _ret1
-jump 83 greaterThan _sp 52
-lookup unit _t0 _sp
+jump 83 greaterThan _sp 258
+lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _ret1 @this _t0
-set _t1 graphite-press
+set _t1 water
 op add _sp _sp 1
-lookup unit _t0 _sp
+lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _t1 @this _t0
-set _t2 multi-press
+set _t2 slag
 op add _sp _sp 1
-lookup unit _t0 _sp
+lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _t2 @this _t0
-set _t3 silicon-smelter
+set _t3 oil
 op add _sp _sp 1
-lookup unit _t0 _sp
+lookup block _t0 _sp
 sensor _t0 _t0 @name
 write _t3 @this _t0
 op sub _v1 _v1 1
@@ -2885,53 +2919,87 @@ op add _sp _sp 1
 set _ret1 54
 op mul _v2 _v1 2
 op mul _v3 _v1 3
-set graphite-press _v1
-set multi-press _v2
-set silicon-smelter _v3
+set water _v1
+set slag _v2
+set oil _v3
 jump 23 greaterThan _v1 0
 set _v2 0
 set _r0 0
 set @counter _ret1
 op sub _sp _sp 1
-lookup unit _t0 _sp
+lookup block _t0 _sp
 sensor _t0 _t0 @name
-read silicon-smelter @this _t0
+read oil @this _t0
 op sub _sp _sp 1
-lookup unit _t0 _sp
+lookup block _t0 _sp
 sensor _t0 _t0 @name
-read multi-press @this _t0
+read slag @this _t0
 op sub _sp _sp 1
-lookup unit _t0 _sp
+lookup block _t0 _sp
 sensor _t0 _t0 @name
 read _t1 @this _t0
-set graphite-press _t1
+set water _t1
 op sub _sp _sp 1
-lookup unit _t0 _sp
+lookup block _t0 _sp
 sensor _t0 _t0 @name
 read _ret1 @this _t0
 op add _v1 _v1 1
 op mod _v3 _v1 3
-lookup block _v3 _v3
+lookup liquid _v3 _v3
 sensor _v3 _v3 @name
 read _v4 @this _v3
 op add _v2 _v4 _r0
 write _v2 @this _v3
-op add _v2 graphite-press multi-press
-set _v3 silicon-smelter
+op add _v2 water slag
+set _v3 oil
 op add _v2 _v2 _v3
 set _r0 _v2
 set @counter _ret1
 stop
-draw triangle dagger mace fortress scepter reign nova
-draw triangle pulsar quasar vela corvus crawler atrax
-draw triangle spiroct arkyid toxopid flare horizon zenith
-draw triangle antumbra eclipse mono poly mega quad
-draw triangle oct risso minke bryde sei omura
-draw triangle retusa oxynoe cyerce aegires navanax alpha
-draw triangle beta gamma stell locus precept vanquish
-draw triangle conquer merui cleroi anthicus tecta collaris
-draw triangle elude avert obviate quell disrupt evoke
-draw triangle incite emanate 0 0 0 0
+draw triangle graphite-press multi-press silicon-smelter silicon-crucible kiln plastanium-compressor
+draw triangle phase-weaver cryofluid-mixer pyratite-mixer blast-mixer melter separator
+draw triangle disassembler spore-press pulverizer coal-centrifuge incinerator copper-wall
+draw triangle copper-wall-large titanium-wall titanium-wall-large plastanium-wall plastanium-wall-large thorium-wall
+draw triangle thorium-wall-large phase-wall phase-wall-large surge-wall surge-wall-large door
+draw triangle door-large scrap-wall scrap-wall-large scrap-wall-huge scrap-wall-gigantic mender
+draw triangle mend-projector overdrive-projector overdrive-dome force-projector shock-mine conveyor
+draw triangle titanium-conveyor plastanium-conveyor armored-conveyor junction bridge-conveyor phase-conveyor
+draw triangle sorter inverted-sorter router distributor overflow-gate underflow-gate
+draw triangle mass-driver duct duct-router duct-bridge mechanical-pump rotary-pump
+draw triangle conduit pulse-conduit plated-conduit liquid-router liquid-tank liquid-junction
+draw triangle bridge-conduit phase-conduit power-node power-node-large surge-tower diode
+draw triangle battery battery-large combustion-generator thermal-generator steam-generator differential-generator
+draw triangle rtg-generator solar-panel solar-panel-large thorium-reactor impact-reactor mechanical-drill
+draw triangle pneumatic-drill laser-drill blast-drill water-extractor cultivator oil-extractor
+draw triangle core-shard core-foundation core-nucleus vault container unloader
+draw triangle duo scatter scorch hail wave lancer
+draw triangle arc parallax swarmer salvo segment tsunami
+draw triangle fuse ripple cyclone foreshadow spectre meltdown
+draw triangle command-center ground-factory air-factory naval-factory additive-reconstructor multiplicative-reconstructor
+draw triangle exponential-reconstructor tetrative-reconstructor repair-point repair-turret payload-conveyor payload-router
+draw triangle power-source power-void item-source item-void liquid-source liquid-void
+draw triangle payload-void payload-source illuminator launch-pad interplanetary-accelerator message
+draw triangle switch micro-processor logic-processor hyper-processor memory-cell memory-bank
+draw triangle logic-display large-logic-display liquid-container deconstructor constructor thruster
+draw triangle large-constructor payload-loader payload-unloader silicon-arc-furnace cliff-crusher plasma-bore
+draw triangle reinforced-liquid-junction breach core-bastion turbine-condenser beam-node beam-tower
+draw triangle build-tower impact-drill carbide-crucible surge-conveyor duct-unloader surge-router
+draw triangle reinforced-conduit reinforced-liquid-router reinforced-liquid-container reinforced-liquid-tank reinforced-bridge-conduit core-citadel
+draw triangle core-acropolis heat-reactor impulse-pump reinforced-pump electrolyzer oxidation-chamber
+draw triangle surge-smelter surge-crucible overflow-duct large-plasma-bore cyanogen-synthesizer slag-centrifuge
+draw triangle electric-heater slag-incinerator phase-synthesizer sublimate reinforced-container reinforced-vault
+draw triangle atmospheric-concentrator unit-cargo-loader unit-cargo-unload-point chemical-combustion-chamber pyrolysis-generator regen-projector
+draw triangle titan small-deconstructor vent-condenser phase-heater heat-redirector tungsten-wall
+draw triangle tungsten-wall-large tank-assembler beryllium-wall beryllium-wall-large eruption-drill ship-assembler
+draw triangle mech-assembler shield-projector beam-link world-processor reinforced-payload-conveyor reinforced-payload-router
+draw triangle disperse large-shield-projector payload-mass-driver world-cell carbide-wall carbide-wall-large
+draw triangle tank-fabricator mech-fabricator ship-fabricator reinforced-surge-wall radar blast-door
+draw triangle canvas armored-duct unit-repair-tower diffuse prime-refabricator basic-assembler-module
+draw triangle reinforced-surge-wall-large tank-refabricator mech-refabricator ship-refabricator slag-heater afflict
+draw triangle shielded-wall lustre scathe smite underflow-duct malign
+draw triangle shockwave-tower heat-source flux-reactor neoplasia-reactor heat-router large-payload-mass-driver
+draw triangle reinforced-message world-message world-switch small-heat-redirector large-cliff-crusher advanced-launch-pad
+draw triangle landing-pad tile-logic-display large-canvas target-dummy 0 0
 
 // func walk(n: number) -> number { let mut a = [n, n * 2, n * 3]; if n <= 0 { 0 } else { let r = walk(n - 1); a[n % 3] += r; a[0] + a[1] + a[2] } } print(walk(4));
 1 of 1000 instructions

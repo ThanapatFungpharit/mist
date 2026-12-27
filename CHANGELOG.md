@@ -100,6 +100,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Fixed
 
+- A recursive function beside arrays often stopped at its first calls: the arrays took the largest content categories, and left the stack 11 slots. They now leave it the largest one that they can, and the compiler warns where the stack still holds fewer than 8 calls inside each other (CALLS.md C6).
 - `let v: number = loop { stop(); };` crashed the compiler, as did any typed `let` of a `loop` that never gives a value.
 - What follows a `let` or an assignment whose value always leaves, as in `let v = { return 1; }; 3`, is reported as unreachable (SEMANTICS.md §3.3).
 - A recursive function that lent a local array to a function which called it again got wrong values in it: the inner call wrote over the array of the outer one, without an error.
