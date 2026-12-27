@@ -13,6 +13,7 @@ mod docs;
 mod enums;
 mod examples;
 mod flow;
+mod forms;
 mod frequency;
 mod game;
 mod golden;

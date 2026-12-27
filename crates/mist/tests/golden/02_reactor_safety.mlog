@@ -6,9 +6,9 @@ sensor _v1 reactor1 @liquidCapacity
 op div _v0 _v0 _v1
 op greaterThanEq _v1 _v0 0.5
 control enabled reactor1 _v1
-print "Cryofluid: {0}%\n"
 op mul _v1 _v0 100
 op floor _v1 _v1
+print "Cryofluid: {0}%\n"
 format _v1
 jump 17 greaterThanEq _v0 0.5
 print "[red]stopped: low cryofluid\nHeat: {0}%"

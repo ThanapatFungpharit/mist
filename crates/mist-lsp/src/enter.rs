@@ -3,7 +3,9 @@
 
 use mist::syntax::tokens::TokenKind;
 
-use crate::document::{Document, syntax_error};
+use mist::syntax::recovery::syntax_error;
+
+use crate::document::Document;
 
 /// Text to put in place of what is between two offsets.
 #[derive(Clone, Debug, PartialEq, Eq)]

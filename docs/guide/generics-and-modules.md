@@ -26,6 +26,25 @@ yes 2 6
 
 What `T` and `N` stand for mostly follows from the arguments, or from the type that the result is needed as. Where nothing says it, write it: `sum::<3>(&values)`.
 
+A length in a type can be calculated from other numbers, with `+`, `-`, `*`, `/`, `%` and parentheses:
+
+```mist
+func with_last<const N>(values: &Array<number, N>, last: number) -> Array<number, N + 1> {
+    let mut all = [last; N + 1];
+    for i, v in values { all[i] = v; }
+    all
+}
+
+let all = with_last(&[1, 2, 3], 4);
+print(all.len, " ", all[3]);
+```
+
+```output
+4 4
+```
+
+`N` has to follow from something simpler then: an argument of the type `Array<number, N + 1>` alone doesn't say what `N` is.
+
 The compiler makes one function for each list of types that you use, so generics cost nothing at run time. The body is checked for each type it is used with, and an error names it. To say what a type must have instead, use a [trait](#traits).
 
 ```mist

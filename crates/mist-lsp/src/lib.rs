@@ -16,7 +16,6 @@ mod index;
 mod names;
 mod outline;
 mod positions;
-mod recovery;
 mod rename;
 mod semantic_tokens;
 mod server;

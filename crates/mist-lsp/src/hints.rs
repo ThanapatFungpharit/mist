@@ -1,7 +1,7 @@
 //! Inlay hints: the types and parameter names left out (LSP.md L8).
 
 use mist::semantics::{Analysis, Resolved, Type};
-use mist::syntax::ast::{Expr, ExprKind, StmtKind, TypeKind, UnaryOp};
+use mist::syntax::ast::{Expr, ExprKind, NOTHING, StmtKind, TypeKind, UnaryOp, shown_name};
 use mist::syntax::tokens::TokenKind;
 use mist::syntax::walk::{Node, walk};
 
@@ -112,7 +112,8 @@ impl Document {
             if arg.parameter().is_some() {
                 break; // it says so, and so do the rest
             }
-            if written_name(arg) != Some(name) && (names.len() > 1 || bare) {
+            let is_named = shown_name(name) != NOTHING;
+            if is_named && written_name(arg) != Some(name) && (names.len() > 1 || bare) {
                 found.push(Hint {
                     offset,
                     label: format!("{name}:"),

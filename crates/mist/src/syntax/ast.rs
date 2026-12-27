@@ -121,6 +121,56 @@ pub enum TypeArg {
     /// A type, or the name of a constant that is a length.
     Type(TypeExpr),
     Size(i128),
+    /// `N * 2 + 1`.
+    Length(Length),
+}
+
+/// A length that is calculated in a type (GRAMMAR.md D27).
+#[derive(Clone, Debug)]
+pub enum Length {
+    Number(i128),
+    /// The name of a constant, or of a type with values to count (SEMANTICS.md S49).
+    Name(TypeExpr),
+    /// `first`, then each operator of one level with its right side, from left to right: a
+    /// chain can be any length, and only brackets nest (GRAMMAR.md D16).
+    Chain(Box<Length>, Vec<(BinaryOp, Length)>),
+}
+
+impl Length {
+    /// The names in it, in order.
+    pub fn names(&self) -> Vec<&TypeExpr> {
+        match self {
+            Length::Number(_) => Vec::new(),
+            Length::Name(name) => vec![name],
+            Length::Chain(first, rest) => {
+                let rest = rest.iter().flat_map(|(_, length)| length.names());
+                first.names().into_iter().chain(rest).collect()
+            }
+        }
+    }
+
+    /// The same calculation with other names.
+    pub fn renamed(&self, name: &mut impl FnMut(&TypeExpr) -> Length) -> Length {
+        match self {
+            Length::Number(n) => Length::Number(*n),
+            Length::Name(t) => name(t),
+            Length::Chain(first, rest) => {
+                let first = Box::new(first.renamed(name));
+                let rest = rest.iter().map(|(op, length)| (*op, length.renamed(name)));
+                Length::Chain(first, rest.collect())
+            }
+        }
+    }
+}
+
+impl From<TypeArg> for Length {
+    fn from(arg: TypeArg) -> Length {
+        match arg {
+            TypeArg::Type(t) => Length::Name(t),
+            TypeArg::Size(n) => Length::Number(n),
+            TypeArg::Length(length) => length,
+        }
+    }
 }
 
 // Expressions (GRAMMAR.md §6).
@@ -577,6 +627,27 @@ pub struct Destructure {
     pub value: Expr,
     /// `else { … }`, for a value that doesn't match: it never goes on (D34).
     pub otherwise: Option<Block>,
+}
+
+/// What starts the name of a value that a pattern takes apart right where it is given, as in
+/// `for (a, b) in pairs` (GRAMMAR.md D33): no program can write it.
+const UNNAMED: &str = "_.";
+
+/// A name for such a value, unlike that of any other with another `id`.
+pub fn unnamed(id: NodeId) -> Str {
+    format!("{UNNAMED}{}", id.0).into()
+}
+
+pub fn is_unnamed(name: &str) -> bool {
+    name.starts_with(UNNAMED)
+}
+
+/// The name of what `_` stands for, where a name is declared.
+pub const NOTHING: &str = "_";
+
+/// The name of a parameter as a message shows it: a pattern has none.
+pub fn shown_name(name: &str) -> &str {
+    if is_unnamed(name) { NOTHING } else { name }
 }
 
 // Declarations (GRAMMAR.md §4).

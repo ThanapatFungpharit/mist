@@ -2,7 +2,7 @@
 
 use mist::semantics::Type;
 use mist::syntax::ast::{Expr, ExprKind};
-use mist::syntax::parser::written_imports;
+use mist::syntax::parser::{starts_declaring, written_imports};
 use mist::syntax::tokenize;
 use mist::syntax::tokens::{Token, TokenKind};
 use mist::syntax::walk::{Node, walk};
@@ -462,7 +462,7 @@ impl Document {
         }
         // The processors that the program is for stay at the top (GRAMMAR.md D30).
         let mut first = 0;
-        if self.tokens[0].kind == TokenKind::Processors {
+        if starts_declaring(&self.tokens, 0) && *self.tokens[0].text == *"processors" {
             let mut rest = self.tokens.iter();
             let close = rest.position(|t| matches!(t.kind, TokenKind::RBrace | TokenKind::Eof));
             first = close.map_or(0, |n| (n + 1).min(self.tokens.len() - 1));
