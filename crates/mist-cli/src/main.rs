@@ -1,9 +1,10 @@
 //! The `mist` command: compiles a file, or runs the language server.
 
 use std::io::{self, IsTerminal, Read, Write};
+use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::{env, fs};
+use std::{env, fs, thread};
 
 use clap::{Parser, Subcommand, ValueEnum};
 use mist::codegen::Output;
@@ -147,6 +148,20 @@ impl Arguments {
 }
 
 fn main() -> ExitCode {
+    // The main thread's stack is as large as the system makes it.
+    let work = thread::Builder::new()
+        .name("main".to_owned())
+        .stack_size(mist::STACK_SIZE)
+        .spawn(run);
+    match work.map(thread::JoinHandle::join) {
+        Ok(Ok(code)) => code,
+        Ok(Err(panic)) => resume_unwind(panic),
+        // Where so much can't be reserved, most programs need far less.
+        Err(_) => run(),
+    }
+}
+
+fn run() -> ExitCode {
     let arguments = Arguments::parse();
     let done = match (&arguments.command, &arguments.source) {
         (Some(Command::Lsp), _) => mist_lsp::serve().map_err(|e| e.to_string()),

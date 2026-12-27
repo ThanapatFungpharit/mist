@@ -12,7 +12,7 @@ use mist_vm::{Emulator, Ending, check};
 
 use crate::codegen::{Ran, emulated, plain, planned, ran_right};
 use crate::storage::prefer;
-use crate::{assert_has, assert_lacks, count};
+use crate::{assert_has, assert_lacks, count, in_time};
 
 /// `@thisx` is 1 in the emulator, and unknown to the compiler.
 const X: &str = "let x = floor(@thisx); ";
@@ -144,6 +144,40 @@ fn loops_print_what_the_same_loop_does_in_rust() {
             assert_has(&ran.output.text, has.filter(|_| speed).as_slice());
         }
     }
+}
+
+/// A read takes the place of all work between it and the nearest value that saves the most
+/// (OPTIMIZE.md O15): here `a`, whether through one operation or two that meet again. What
+/// needs a second value, as `z`, stays.
+#[test]
+fn a_read_starts_at_the_nearest_value() {
+    let body = |body: &str| {
+        let source = format!(
+            "let z = @links - 1; let mut s = z; \
+             for k in 0..500 {{ let a = k * 7 % 11; {body} }} print(s);"
+        );
+        compiled(&source, &Options::default())
+    };
+    let mixed =
+        |value: &dyn Fn(i64) -> i64| sum(500, |s, k| s * 3.0 % 997.0 + value(k * 7 % 11) as f64);
+    let meets = body("let b = a * 3 + 1; let c = a * a; s = s * 3 % 997 + (b + c) % 5;");
+    assert_eq!(meets.printed(), mixed(&|a| (a * 3 + 1 + a * a) % 5));
+    let codes = r#""\u0001\u0000\u0001\u0004\u0004\u0001\u0000\u0001\u0004\u0004\u0001""#;
+    assert_has(&meets.output.text, &[codes]);
+    assert_lacks(&meets.output.text, &[" 5\n"]);
+    let needs_two = body("let b = a * 3 + 1; s = s * 3 % 997 + (b + z) % 5;");
+    assert_eq!(needs_two.printed(), mixed(&|a| (a * 3 + 1) % 5));
+    let codes = r#""\u0001\u0004\u0007\u000a\u000d\u0010\u0013\u0016\u0019\u001c\u001f""#;
+    assert_has(&needs_two.output.text, &[codes, " 5\n"]);
+}
+
+/// Finding what a string can stand for takes time that grows with the program, not with its
+/// cube: this took 14 seconds in a release build.
+#[test]
+fn a_long_chain_is_tabulated_soon() {
+    let source = "let a = [[1, 2, 3], [40, 50, 60]]; let mut s = @links - 1; \
+                  for k in 0..300 { s = s * 3 % 997 + a[k % 2][s % 3]; } print(s);";
+    in_time(5, || compile(source, &Options::default()).map(|_| ())).unwrap();
 }
 
 #[test]

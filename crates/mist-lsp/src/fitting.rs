@@ -61,8 +61,7 @@ pub(crate) fn start(settings: Settings) -> io::Result<(Sender<Job>, Receiver<Out
     let (done, outcomes) = unbounded();
     thread::Builder::new()
         .name("fitting".to_owned())
-        // As much as the thread that `mist` compiles on has.
-        .stack_size(8 << 20)
+        .stack_size(mist::STACK_SIZE)
         .spawn(move || work(&settings.options(), &taken, &done))?;
     Ok((jobs, outcomes))
 }

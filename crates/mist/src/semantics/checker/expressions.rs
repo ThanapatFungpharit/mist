@@ -1,7 +1,5 @@
 //! Expressions (SEMANTICS.md §3).
 
-use std::sync::Arc;
-
 use indexmap::IndexSet;
 
 use super::calls::Site;
@@ -183,7 +181,7 @@ impl<'a> Checker<'a> {
                 if element == Type::Error {
                     return element;
                 }
-                Type::Array(Arc::new(element_type(element)), elements.len() as u64)
+                self.array_of(element_type(element), elements.len() as u64, expr.span)
             }
             ExprKind::Format(_) => {
                 let message = "an f-string can only be printed, as in 'print(f\"…\")': the \
@@ -206,7 +204,7 @@ impl<'a> Checker<'a> {
                     self.length(self.known(count), count.span)
                 });
                 match size {
-                    Some(size) => Type::Array(Arc::new(element_type(t)), size),
+                    Some(size) => self.array_of(element_type(t), size, expr.span),
                     None => Type::Error,
                 }
             }

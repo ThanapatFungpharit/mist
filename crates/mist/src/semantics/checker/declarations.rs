@@ -6,6 +6,7 @@ use std::sync::Arc;
 use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use super::constants::too_large;
 use super::generics::{ARRAY, Env, variants_of};
 use super::{Checker, Scope, a};
 use crate::numbers::{EXACT_INT, Number};
@@ -18,7 +19,7 @@ use crate::semantics::catalog::{
     BUILTIN_ENUMS, BUILTIN_STRUCTS, function, is_builtin_enum, is_builtin_struct,
     is_indexed_content, method, renamed,
 };
-use crate::semantics::constants::Constant;
+use crate::semantics::constants::{Constant, MAX_ELEMENTS};
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
@@ -347,6 +348,7 @@ impl<'a> Checker<'a> {
         self.collect_fields(structs);
         self.check_struct_cycles();
         self.is_collected = true;
+        self.check_array_sizes();
         self.file = 0;
         self.collect_shared();
         self.check_impls();
@@ -907,7 +909,7 @@ impl<'a> Checker<'a> {
                         },
                     };
                     return match size {
-                        Some(size) => Type::Array(Arc::new(element), size),
+                        Some(size) => self.array_of(element, size, t.span),
                         None => Type::Error,
                     };
                 }
@@ -1057,6 +1059,83 @@ impl<'a> Checker<'a> {
         for (node, message) in found {
             let span = self.item_span(node);
             self.error("SEMANTICS.md §2.2", message, span);
+        }
+    }
+
+    // How large arrays are.
+
+    /// The type of an array of `size` elements, written at `span`, or an error if it is too
+    /// large.
+    pub(super) fn array_of(&mut self, element: Type, size: u64, span: Span) -> Type {
+        let array = Type::Array(Arc::new(element), size);
+        if !self.is_collected && contained(&array).is_some() {
+            // The structs in it may not have their fields yet.
+            self.unsized_arrays
+                .push((array.clone(), span, self.env.clone()));
+            return array;
+        }
+        if self.is_too_long(&array) {
+            self.error("SEMANTICS.md §2.2", too_large(), span);
+            return Type::Error;
+        }
+        array
+    }
+
+    /// Reports the arrays that were left unchecked until structs had their fields.
+    fn check_array_sizes(&mut self) {
+        let mut reported = FxHashSet::default();
+        for (array, span, env) in std::mem::take(&mut self.unsized_arrays) {
+            // An alias is resolved wherever it is used.
+            if self.is_too_long(&array) && reported.insert(span) {
+                self.within(env, |checker| {
+                    checker.error("SEMANTICS.md §2.2", too_large(), span);
+                });
+            }
+        }
+    }
+
+    fn is_too_long(&mut self, array: &Type) -> bool {
+        self.count_elements(array);
+        let Type::Array(element, size) = array else {
+            return false;
+        };
+        size.saturating_mul(self.elements_in(element).max(1)) > MAX_ELEMENTS
+    }
+
+    /// Finds how many elements the structs in `t` have, those further in first: a chain of
+    /// them can be any length.
+    fn count_elements(&mut self, t: &Type) {
+        let mut stack: Vec<Str> = contained(t).into_iter().cloned().collect();
+        let mut open = FxHashSet::default();
+        while let Some(name) = stack.last().cloned() {
+            if self.element_counts.contains_key(&name) {
+                stack.pop();
+                continue;
+            }
+            let fields = &self.result.structs[&name].fields;
+            if open.insert(name.clone()) {
+                let inner = fields.values().filter_map(contained);
+                stack.extend(inner.filter(|name| !open.contains(*name)).cloned());
+                continue;
+            }
+            let counts = fields.values().map(|t| self.elements_in(t));
+            let count = counts.fold(0, u64::saturating_add);
+            self.element_counts.insert(name, count);
+            stack.pop();
+        }
+    }
+
+    /// How many elements the arrays in a value of `t` have together. One that is too large
+    /// counts for nothing: it is reported where it is written.
+    fn elements_in(&self, t: &Type) -> u64 {
+        match t {
+            // One that isn't counted yet contains itself.
+            Type::Struct(name) => self.element_counts.get(name).copied().unwrap_or(0),
+            Type::Array(element, size) => {
+                let count = size.saturating_mul(self.elements_in(element).max(1));
+                if count > MAX_ELEMENTS { 0 } else { count }
+            }
+            _ => 0,
         }
     }
 

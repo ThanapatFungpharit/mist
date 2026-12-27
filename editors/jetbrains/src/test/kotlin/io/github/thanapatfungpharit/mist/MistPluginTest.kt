@@ -11,6 +11,7 @@ import io.github.thanapatfungpharit.mist.mlog.MlogTokens
 import io.github.thanapatfungpharit.mist.mlog.Processor
 import io.github.thanapatfungpharit.mist.mlog.commandLine
 import io.github.thanapatfungpharit.mist.mlog.compile
+import io.github.thanapatfungpharit.mist.mlog.sizeOf
 import io.github.thanapatfungpharit.mist.settings.MistCompilerSettings
 import io.github.thanapatfungpharit.mist.settings.MistProjectSettings
 import com.intellij.lexer.Lexer
@@ -190,6 +191,16 @@ class MistPluginTest : BasePlatformTestCase() {
             assertTrue(processor.toString(), processor.mlog.lines().size <= 1001)
             assertFalse(processor.toString(), processor.mlog.contains("processor\n"))
         }
+    }
+
+    fun testSizeIsTheReports() {
+        val report = "3 of 1000 instructions\n  lines  executed  function\n      3       3.0  (entry)\nprint \"2 of 5\"\n"
+        assertEquals("3 of 1000 instructions", sizeOf(report))
+        // Warnings come first, and quote the program.
+        val warning = "warning: '//' starts a comment, so what is after it is left out\n --> a.mist:2:31\n  |\n" +
+            "2 | print(\"half of \", n); print(n //2\n  |                               ^^\n"
+        assertEquals("3 of 1000 instructions", sizeOf(warning + report))
+        assertEquals("Compiled", sizeOf(warning))
     }
 
     fun testCompile() {

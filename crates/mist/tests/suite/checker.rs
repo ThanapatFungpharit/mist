@@ -1632,3 +1632,47 @@ fn what_operations_take() {
         );
     }
 }
+
+/// An `impl` block with type parameters, of what has none, is one error, whatever calls its
+/// functions (S15, S29).
+#[test]
+fn an_impl_of_no_generic_type_is_one_error() {
+    let imp = |of: &str| format!("impl {of}<T> {{ func size(n: T) -> number {{ 1 }} }}");
+    let calls = [
+        "",
+        "print({}::size(1));",
+        "print({}::<number>::size(1));",
+        "const X = {}::size(1); print(X);",
+        "func f() -> number { {}::size(1) } print(f());",
+    ];
+    for (declared, of, message) in [
+        ("", "Stack", "unknown type 'Stack'"),
+        ("struct S { x: number }", "S", "'S' has no type parameters"),
+        ("enum E { A, B }", "E", "'E' has no type parameters"),
+        ("", "number", "'number' has no type parameters"),
+    ] {
+        for call in calls {
+            let source = format!("{declared} {} {}", imp(of), call.replace("{}", of));
+            assert_eq!(errors(&source), [message], "{source}");
+        }
+    }
+    // On a value too.
+    for (source, message) in [
+        (
+            "struct S { x: number } impl S<T> { func get(&self, n: T) -> T { n } } \
+             let s = S { x: 1 }; print(s.get(1));",
+            "'S' has no type parameters",
+        ),
+        (
+            "enum E { A, B } impl E<T> { func get(self, n: T) -> T { n } } print(E::A.get(1));",
+            "'E' has no type parameters",
+        ),
+        (
+            "struct S<T> { x: T } impl S<T, U> { func get(n: U) -> number { 1 } } \
+             print(S::<number, number>::get(1));",
+            "'S' has type parameters: write 'impl S<T>'",
+        ),
+    ] {
+        assert_eq!(errors(source), [message], "{source}");
+    }
+}

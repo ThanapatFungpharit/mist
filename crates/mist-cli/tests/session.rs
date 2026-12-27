@@ -626,3 +626,24 @@ fn a_file_without_a_folder_has_no_modules() {
     let at = json!({"textDocument": {"uri": uri}, "position": position});
     assert_eq!(s.request("textDocument/completion", at), json!([]));
 }
+
+/// The server goes on after a program that takes much of the stack to check, as `mist` does.
+#[test]
+fn a_session_with_deep_code() {
+    let mut s = Session::start();
+    s.request("initialize", json!({"capabilities": {}}));
+    s.notify("initialized", json!({}));
+    let nested = (0..120).fold("f(n - 1) + 1".to_owned(), |code, _| {
+        format!("if n > 0 {{ {code} }} else {{ 0 }}")
+    });
+    let source = format!(
+        "func f(n: number) -> number {{ if n <= 0 {{ return 0; }} {nested} }}\n\
+         const X = f(95);\nprint(X);\n"
+    );
+    assert_eq!(s.open(&source), json!([]));
+    let hover = s.request("textDocument/hover", place(1, 6));
+    assert_eq!(
+        hover["contents"]["value"],
+        "```mist\nconst X: number = f(95)\n```"
+    );
+}

@@ -130,7 +130,8 @@ impl Document {
             Key::Label(_) => return None,
             Key::Module(_) => (SemanticKind::Module, 0),
             Key::Value(node) => {
-                let value = self.index.values[node];
+                // An unfinished declaration may have none.
+                let value = self.index.values.get(node)?;
                 (
                     if value.parameter {
                         SemanticKind::Parameter

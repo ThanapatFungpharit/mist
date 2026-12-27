@@ -3,7 +3,8 @@
 //! §6, STORAGE.md §3).
 
 use mist::Options;
-use mist::driver::compile_program;
+use mist::calls::room_for_calls;
+use mist::driver::{Compiled, compile_program};
 use mist::intern::Name;
 use mist::ir::*;
 use mist_vm::{Ending, Outcome, check, emulate};
@@ -11,7 +12,7 @@ use mist_vm::{Ending, Outcome, check, emulate};
 use rayon::prelude::*;
 
 use crate::testing::Random;
-use crate::{lowered, print_of, run};
+use crate::{layout_of, lowered, print_of, run};
 
 /// Programs, and what each prints.
 pub const PRINTED: &[(&str, &str)] = &[
@@ -212,6 +213,138 @@ fn the_stack_gets_a_category() {
     )
     .unwrap();
     assert_eq!(done.printed, run(&program).printed);
+}
+
+/// Permutations: each call keeps two arrays that are indexed at run time.
+const PERMUTATIONS: &str = "\
+func perm(used: Array<bool, 4>, order: Array<number, 4>, n: number, k: number) -> number {
+    if n == 4 { print(order[0], order[1], order[2], order[3], \" \"); return 1; }
+    let mut count = 0;
+    for i in 0..4 {
+        if used[(i + k) % 4] { continue; }
+        let mut u = copy(&used);
+        let mut o = copy(&order);
+        u[(i + k) % 4] = true;
+        o[(n + k) % 4] = i;
+        count += perm(u, o, n + 1, k);
+    }
+    count
+}
+print(perm([false; 4], [0; 4], 0, @links - 1));
+";
+
+/// A recursion of unknown depth beside arrays of three lengths, indexed at run time.
+fn beside_arrays(sizes: [u32; 3], call: &str) -> String {
+    let [a, b, c] = sizes;
+    format!(
+        "func f(n: number, by: number) -> number {{ if n < 1 {{ return 1; }} \
+         let r = f(n - by, by); r + f(n - by * 2, by) * n }} \
+         let i = @tick % 7; let mut a = [0; {a}]; let mut b = [0; {b}]; let mut c = [0; {c}]; \
+         for k in 0..40 {{ a[(k * i) % {a}] += k; b[(k * i) % {b}] += k; c[(k * i) % {c}] += k; }} \
+         print(a[i], \" \", b[i], \" \", c[i], \" \", {call});"
+    )
+}
+
+/// The program as compiled with the default options, and what it does.
+#[track_caller]
+fn made_keyed(source: &str) -> (Compiled, Outcome) {
+    let made = compile_program(source, &Options::default()).unwrap_or_else(|e| panic!("{e}"));
+    let options = check::options(&made.program, &made.output);
+    let done = emulate(&made.output.text, options).unwrap();
+    (made, done)
+}
+
+/// The category and the slots of a keyed stack.
+#[track_caller]
+fn keyed_stack(program: &Program) -> (Name, u64) {
+    match program.stack.as_ref().expect("a stack") {
+        Stack {
+            layout: Layout::Keyed { category, .. },
+            capacity,
+        } => (*category, *capacity),
+        stack => panic!("{stack:?}"),
+    }
+}
+
+/// Arrays take the smallest categories that hold them, and the stack the largest
+/// (CALLS.md C6): with the least one, this program stopped at its first call.
+#[test]
+fn arrays_leave_the_stack_the_largest_category() {
+    let (made, done) = made_keyed(PERMUTATIONS);
+    assert_eq!(keyed_stack(&made.program), (Name::new("block"), 262));
+    assert_eq!(done.ending, Ending::End);
+    assert_eq!(
+        done.printed.concat(),
+        "0123 0132 0213 0231 0312 0321 1023 1032 1203 1230 1302 1320 \
+         2013 2031 2103 2130 2301 2310 3012 3021 3102 3120 3201 3210 24"
+    );
+    assert!(
+        made.output.warnings.is_empty(),
+        "{:?}",
+        made.output.warnings
+    );
+}
+
+/// Where a large array takes the largest category and others the next ones, two of them
+/// share one, for a stack that holds more than a few calls.
+#[test]
+fn a_small_stack_takes_a_category_from_arrays() {
+    let source = beside_arrays([100, 15, 15], "f(9, @links)");
+    let (program, _, in_memory) = made(&source);
+    assert!(program.stack.is_some());
+    let (made, done) = made_keyed(&source);
+    let (category, slots) = keyed_stack(&made.program);
+    assert!(slots > 11, "{category}, {slots}");
+    assert_eq!(done, in_memory);
+    assert_eq!(done.ending, Ending::End);
+}
+
+/// The compiler says so where the stack holds only a few calls all the same.
+#[test]
+fn a_stack_for_few_calls_is_warned_about() {
+    let source = "func f(n: number, by: number) -> Array<number, 40> { \
+         let mut a = [n; 40]; if n > 0 { let b = f(n - by, by); a[(n * by) % 40] += b[n]; } a } \
+         print(f(2, @links)[@links]);";
+    let (made, done) = made_keyed(source);
+    // Its two arrays only fit `block` together. A call saves one of them, `n` and its
+    // return address.
+    assert_eq!(keyed_stack(&made.program), (Name::new("unit"), 56));
+    assert_eq!(room_for_calls(&made.program), Some(56 / 42));
+    assert_eq!(done.ending, Ending::Stop);
+    assert_eq!(
+        made.output.warnings,
+        [
+            "the stack holds only 1 call(s) inside each other, and the program stops where it \
+          needs more: give it a memory block with --stack (CALLS.md C6)"
+        ]
+    );
+    for source in [
+        crate::codegen::FIB,
+        &beside_arrays([3, 3, 3], "f(4, @links)"),
+    ] {
+        let (made, _) = made_keyed(source);
+        assert!(
+            made.output.warnings.is_empty(),
+            "{:?}",
+            made.output.warnings
+        );
+    }
+}
+
+/// With a memory block for the stack, or none at all, arrays are keyed as in any program.
+#[test]
+fn arrays_make_room_only_for_a_keyed_stack() {
+    let category = |program: &Program, hint| match layout_of(program, hint) {
+        Layout::Keyed { category, .. } => category,
+        layout => panic!("{layout:?}"),
+    };
+    let (program, ..) = made(&beside_arrays([10, 9, 8], "f(9, @links)"));
+    assert_eq!(category(&program, "a"), "block");
+    let (made, _) = made_keyed(&beside_arrays([10, 9, 8], "1"));
+    assert_eq!(category(&made.program, "a"), "block");
+    let (made, _) = made_keyed(&beside_arrays([10, 9, 8], "f(9, @links)"));
+    assert_eq!(category(&made.program, "a"), "liquid");
+    assert_eq!(keyed_stack(&made.program), (Name::new("block"), 262));
 }
 
 /// The program as compiled, with its stack in memory, and what it does.
