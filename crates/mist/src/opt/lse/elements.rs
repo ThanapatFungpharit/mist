@@ -1,6 +1,6 @@
 //! The elements a function accesses, and how it uses its arrays.
 
-use indexmap::IndexSet;
+use indexmap::{IndexMap, IndexSet};
 use rustc_hash::{FxBuildHasher, FxHashMap};
 
 use crate::analysis::fold::number_of;
@@ -54,8 +54,9 @@ pub struct Elements {
     keys: IndexSet<Key, FxBuildHasher>,
     /// The element that each reference names, if known.
     of_reference: FxHashMap<ValueId, usize>,
-    /// For each element, those that may be the same one, itself included.
-    aliases: Vec<BitSet>,
+    /// For each element at a run-time index, those that may be the same one, itself
+    /// included. Two at constant indices alias only if they are one.
+    aliases: IndexMap<usize, BitSet, FxBuildHasher>,
     of_array: FxHashMap<ArrayId, BitSet>,
 }
 
@@ -79,20 +80,17 @@ impl Elements {
                 of_array.entry(array).or_default().insert(k);
             }
         }
-        // Two elements at constant indices alias only if they are one, which
-        // in an unrolled loop most are: only the others need comparing.
-        let mut aliases: Vec<BitSet> = (0..keys.len()).map(|k| [k].into_iter().collect()).collect();
-        for (k, key) in keys.iter().enumerate() {
-            if key.is_constant() {
-                continue;
-            }
-            for other in of_array[&key.array].iter() {
-                if key.may_alias(&keys[other], f) {
-                    aliases[k].insert(other);
-                    aliases[other].insert(k);
-                }
-            }
-        }
+        // Most have constant indices, in an unrolled loop or a large array: a set for each
+        // would take memory for the square of their number.
+        let of_key = |(k, key): (usize, &Key)| {
+            let others = of_array[&key.array].iter();
+            (k, others.filter(|&n| key.may_alias(&keys[n], f)).collect())
+        };
+        let varying = keys
+            .iter()
+            .enumerate()
+            .filter(|(_, key)| !key.is_constant());
+        let aliases = varying.map(of_key).collect();
         Elements {
             keys,
             of_reference,
@@ -120,8 +118,19 @@ impl Elements {
     }
 
     /// The elements that may be the same as `k`, itself included.
-    pub fn aliases(&self, k: usize) -> &BitSet {
-        &self.aliases[k]
+    pub fn aliases(&self, k: usize) -> impl Iterator<Item = usize> + '_ {
+        let own = self.aliases.get(&k);
+        // One at a constant index is itself, or any other whose set has it.
+        let itself = own.is_none().then_some(k);
+        let others = self
+            .aliases
+            .iter()
+            .filter(move |(_, set)| own.is_none() && set.contains(k));
+        let others = others.map(|(&other, _)| other);
+        own.into_iter()
+            .flat_map(BitSet::iter)
+            .chain(itself)
+            .chain(others)
     }
 
     /// The elements of an array.

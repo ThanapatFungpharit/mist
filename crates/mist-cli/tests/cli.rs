@@ -295,3 +295,31 @@ fn a_program_of_two_files() {
         "{shown}"
     );
 }
+
+/// The memory that compiling takes grows with the program, not with its square: 100,000
+/// elements took 1.5 GB.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_large_array_takes_little_memory() {
+    let folder = folder("large-array");
+    fs::write(
+        folder.join("large.mist"),
+        "let a = [0; 100000];\nprint(a[@links]);\n",
+    )
+    .unwrap();
+    let mut command = mist(&folder, &["large.mist"]);
+    let mut child = command.stderr(Stdio::piped()).spawn().unwrap();
+    let status = format!("/proc/{}/status", child.id());
+    let mut most = 0;
+    while child.try_wait().unwrap().is_none() {
+        let text = fs::read_to_string(&status).unwrap_or_default();
+        let line = text.lines().find_map(|line| line.strip_prefix("VmHWM:"));
+        if let Some(size) = line.and_then(|line| line.trim().strip_suffix(" kB")) {
+            most = most.max(size.parse::<u64>().unwrap());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let (_, _, errors) = done(child.wait_with_output().unwrap());
+    assert!(errors.contains("no storage"), "{errors}");
+    assert!((1..500_000).contains(&most), "{most} kB");
+}

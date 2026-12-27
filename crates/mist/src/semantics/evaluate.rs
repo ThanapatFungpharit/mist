@@ -8,7 +8,9 @@ use std::sync::Arc;
 
 use super::analysis::{COPY, NUMBER};
 use super::catalog::{CONSTANTS, PACK_COLOR, math_constant, math_operation};
-use super::constants::{Constant, Fault, Known, Unknown, applied, index_of, operator};
+use super::constants::{
+    Constant, Fault, Known, MAX_ELEMENTS, Unknown, applied, index_of, operator,
+};
 use crate::mlog::OpKind;
 use crate::numbers::{Number, pack_color};
 use crate::source::Span;
@@ -25,8 +27,8 @@ use crate::syntax::tokens::Str;
 const STEPS: u32 = 1_000_000;
 /// How deep the calls in a constant may go.
 const DEPTH: usize = 100;
-/// How many elements an array may have while compiling: no processor holds as many.
-const ELEMENTS: usize = 100_000;
+/// How many elements of an array are copied in the time of a step.
+const COPIED: usize = 64;
 
 /// What an expression finds around it.
 pub trait Names<'a> {
@@ -103,6 +105,13 @@ struct Frame {
     open: Open,
 }
 
+impl Frame {
+    fn variable(&mut self, name: &str) -> Option<&mut Constant> {
+        let mut own = self.variables.iter_mut().rev();
+        own.find(|(n, _)| **n == *name).map(|(_, value)| value)
+    }
+}
+
 struct Evaluator<'n, 'a> {
     names: &'n dyn Names<'a>,
     steps: u32,
@@ -137,14 +146,11 @@ type Written<'e> = [&'e [TypeArg]; 2];
 
 impl<'a> Evaluator<'_, 'a> {
     fn step(&mut self, span: Span) -> Found<()> {
-        let left = self.steps.checked_sub(1);
-        self.steps = left.ok_or(Unknown::Fails(span, Fault::Endless))?;
-        Ok(())
+        take(&mut self.steps, 1, span)
     }
 
     fn variable(&mut self, name: &str) -> Option<&mut Constant> {
-        let mut own = self.calls.last_mut()?.variables.iter_mut().rev();
-        own.find(|(n, _)| **n == *name).map(|(_, value)| value)
+        self.calls.last_mut()?.variable(name)
     }
 
     fn declare(&mut self, name: &Str, value: Constant) {
@@ -368,7 +374,9 @@ impl<'a> Evaluator<'_, 'a> {
                 let end = end.as_ref().map_or(Ok(size), |e| self.index(e))?;
                 let end = end + f64::from(u8::from(*is_inclusive));
                 let own = elements.get(first as usize..end as usize);
-                Constant::Array(Arc::new(own.ok_or(Unknown::Wrong)?.to_vec()))
+                let own = own.ok_or(Unknown::Wrong)?;
+                take(&mut self.steps, own.len() / COPIED, expr.span)?;
+                Constant::Array(Arc::new(own.to_vec()))
             }
             ExprKind::Unit => Constant::unit(),
             ExprKind::Constant(name) => match (math_constant(name), CONSTANTS.get(&**name)) {
@@ -451,9 +459,10 @@ impl<'a> Evaluator<'_, 'a> {
                 if n.fract() != 0.0 || n < 1.0 {
                     return Err(Unknown::Wrong.into());
                 }
-                if n > ELEMENTS as f64 {
-                    return varies;
+                if n * value.elements().max(1) as f64 > MAX_ELEMENTS as f64 {
+                    return Err(Unknown::Fails(expr.span, Fault::Large).into());
                 }
+                take(&mut self.steps, n as usize / COPIED, expr.span)?;
                 Constant::Array(Arc::new(vec![value; n as usize]))
             }
             ExprKind::Unary { op, operand } => {
@@ -717,8 +726,8 @@ impl<'a> Evaluator<'_, 'a> {
     /// once, for the value and for what the function makes of it.
     fn given(&mut self, arg: &Expr, is_changed: bool) -> Found<Given> {
         if is_changed && let Some(place) = self.place(arg)? {
-            let variable = self.variable(&place.0).ok_or(Unknown::Wrong)?;
-            let value = inside(variable, &place.1, arg.span)?.clone();
+            self.variable(&place.0).ok_or(Unknown::Wrong)?;
+            let value = self.stored(&place, arg.span)?.clone();
             let place = Some(place);
             return Ok(Given { value, place });
         }
@@ -745,11 +754,11 @@ impl<'a> Evaluator<'_, 'a> {
             values.push(value);
         }
         let (value, variables) = self.ran(expr, f, values, written)?;
-        for (name, (root, path)) in places {
+        for (name, place) in places {
             let own = variables.iter().rev().find(|(n, _)| n == name);
             let value = own.expect("a parameter").1.clone();
-            let variable = self.variable(&root).ok_or(Unknown::Wrong)?;
-            *inside(variable, &path, expr.span)? = value;
+            self.variable(&place.0).ok_or(Unknown::Wrong)?;
+            *self.stored(&place, expr.span)? = value;
         }
         Ok(value)
     }
@@ -1073,8 +1082,13 @@ impl<'a> Evaluator<'_, 'a> {
 
     /// What is at a place.
     fn stored(&mut self, (root, path): &Place, span: Span) -> Found<&mut Constant> {
-        let variable = self.variable(root).ok_or(Unknown::Varies(span))?;
-        inside(variable, path, span)
+        let own = self.calls.last_mut().and_then(|own| own.variable(root));
+        inside(
+            own.ok_or(Unknown::Varies(span))?,
+            path,
+            span,
+            &mut self.steps,
+        )
     }
 
     /// The place that `expr` names, its indices worked out from left to right. `None` for a
@@ -1386,8 +1400,21 @@ fn element(value: &Constant, at: f64, span: Span) -> Found {
         .ok_or(Unknown::Fails(span, Fault::Index).into())
 }
 
-/// The part of `value` that `path` leads to.
-fn inside<'c>(value: &'c mut Constant, path: &[Step], span: Span) -> Found<&'c mut Constant> {
+/// Takes `n` steps of those left.
+fn take(steps: &mut u32, n: usize, span: Span) -> Found<()> {
+    let left = u32::try_from(n).ok().and_then(|n| steps.checked_sub(n));
+    *steps = left.ok_or(Unknown::Fails(span, Fault::Endless))?;
+    Ok(())
+}
+
+/// The part of `value` that `path` leads to. What else has the arrays on the way keeps
+/// them as they are, so they are copied, which takes some of the `steps` left.
+fn inside<'c>(
+    value: &'c mut Constant,
+    path: &[Step],
+    span: Span,
+    steps: &mut u32,
+) -> Found<&'c mut Constant> {
     let mut own = value;
     for step in path {
         own = match (step, own) {
@@ -1397,6 +1424,9 @@ fn inside<'c>(value: &'c mut Constant, path: &[Step], span: Span) -> Found<&'c m
                 own.map(|(_, x)| x).ok_or(Unknown::Wrong)?
             }
             (Step::Index(n), Constant::Array(elements)) => {
+                if Arc::strong_count(elements) > 1 {
+                    take(steps, elements.len() / COPIED, span)?;
+                }
                 let own = Arc::make_mut(elements).get_mut(*n);
                 own.ok_or(Unknown::Fails(span, Fault::Index))?
             }

@@ -222,7 +222,9 @@ impl<'a> Walk<'a> {
         if fact.arrays.contains(a.index()) {
             self.read_array(fact, a);
         } else {
-            fact.elements.subtract(self.elements.aliases(k));
+            for other in self.elements.aliases(k) {
+                fact.elements.remove(other);
+            }
         }
     }
 

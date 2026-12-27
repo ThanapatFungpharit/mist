@@ -5,7 +5,7 @@ use mist::Options;
 use mist::driver::compile_program;
 use mist_vm::{Ending, check, emulate};
 
-use crate::errors;
+use crate::{errors, in_time, located_errors};
 
 /// What the program prints, compiled and run.
 #[track_caller]
@@ -251,4 +251,84 @@ fn what_isnt_known_is_never_another() {
     }
     let run = printed(&format!("{fixed} print(f());"));
     assert_eq!(run, "100");
+}
+
+const TOO_LARGE: &str = "this array is too large: with the elements of the arrays in it, one can \
+                         have at most 100000";
+
+/// An array that no processor could hold is an error, not hours of work: one error for each,
+/// where it is written, and none for what is made of it.
+#[test]
+fn arrays_have_a_largest_size() {
+    let large = [
+        "let a = [0; 100001]; let b = [a; 2]; print(b[0][0]);",
+        "let a = [0; 99999999999999999999999]; print(a[0]);",
+        "let a = [[0; 1000]; 1000]; print(a[0][0]);",
+        "func f(a: &Array<Array<number, 1000>, 1000>) -> number { a[0][0] } print(1);",
+        "struct S { a: Array<number, 1000>, n: number } \
+         let s = S { a: [0; 1000], n: 1 }; let a = [s; 1000]; print(a[0].n);",
+        "struct S { a: Array<number, 60000>, b: Array<number, 60000> } \
+         func f(s: &Array<S, 1>) { } print(1);",
+        "func f(o: &Array<Option<Array<number, 1000>>, 1000>) { } print(1);",
+        // Also where what it holds is declared later.
+        "struct A { b: Array<B, 1000> } struct B { a: Array<number, 1000> } \
+         func f(a: &Array<A, 2>) { } print(1);",
+        "struct A { b: Array<Array<B, 100>, 10> } struct B { a: Array<number, 1000> } print(1);",
+        "const A = [0; 100001]; print(A[0]);",
+        "const A = [[0; 1000]; 1000]; print(A[0][0]);",
+    ];
+    for source in large {
+        assert_eq!(errors(source), [TOO_LARGE], "{source}");
+    }
+    // One in a `Vec` is reported where the program asks for it.
+    for (source, at) in [
+        ("let v: Vec<number, 200000> = Vec::new(); print(1);", 8),
+        (
+            "struct A { v: Vec<B, 1000> } struct B { a: Array<number, 1000> } print(1);",
+            15,
+        ),
+    ] {
+        let name = &source[at - 1..source.find("> ").unwrap() + 1];
+        assert_eq!(
+            located_errors(source),
+            [format!("1:{at}: {TOO_LARGE} (in '{name}')")]
+        );
+    }
+    // A function that a constant calls: where it makes it, and where that is needed.
+    let source = "func f() -> number { let a = [0; 100001]; a[0] } const X = f(); print(X);";
+    assert_eq!(errors(source), [TOO_LARGE; 2]);
+    for source in [
+        "let a = [0; 100000]; print(a[0]);",
+        "let a = [[0; 1000]; 100]; print(a[0][0]);",
+        "func f() -> number { let a = [0; 100000]; a[0] } const X = f(); print(X);",
+        "struct S { a: Array<number, 60000>, b: Array<number, 60000> } func f(s: &S) { } print(1);",
+        "struct A { b: Array<B, 100> } struct B { a: Array<number, 1000> } print(1);",
+        "struct A { b: Option<Array<B, 100>> } struct B { x: number, y: number } print(1);",
+    ] {
+        assert_eq!(errors(source), [""; 0], "{source}");
+    }
+}
+
+/// Copying an array while compiling takes time too, so it counts.
+#[test]
+fn copies_count_as_steps() {
+    let loops = |change: &str| {
+        format!(
+            "func f() -> number {{ let mut a = [0; 100000]; let mut n = 0; \
+             loop {{ let b = {change}; a[0] = n; n += 1 + b[1]; }} }} \
+             const X = f(); print(X);"
+        )
+    };
+    for change in ["copy(&a)", "[n; 100000]", "a[1..99999]"] {
+        let source = loops(change);
+        assert_eq!(
+            in_time(60, move || errors(&source)),
+            ["this call doesn't end, or takes too long for a constant"],
+            "{change}"
+        );
+    }
+    let source = "func f() -> number { let mut a = [0; 1000]; let mut n = 0; \
+                  for i in 0..1000 { let b = copy(&a); a[i] = 1; n += b[i] + 1; } n } \
+                  const X = f(); print(X);";
+    assert_eq!(printed(source), "1000");
 }

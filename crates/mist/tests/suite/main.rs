@@ -37,6 +37,9 @@ mod traits;
 mod world;
 
 use std::fmt::Debug;
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
 
 use mist::ir::{Layout, Program, printer};
 use mist::semantics::check_source;
@@ -106,6 +109,19 @@ fn assert_lacks(text: &str, parts: &[&str]) {
 /// What the program does, run by the interpreter.
 fn run(program: &Program) -> Outcome {
     interpret(program, &interpreter::Options::default())
+}
+
+/// What `work` gives, which must take less than `seconds`: about ten times what it does
+/// take, for a slow computer, and well below what it took when its cost grew faster than
+/// the program.
+#[track_caller]
+fn in_time<T: Send + 'static>(seconds: u64, work: impl FnOnce() -> T + Send + 'static) -> T {
+    let (done, result) = mpsc::channel();
+    thread::spawn(move || done.send(work()));
+    match result.recv_timeout(Duration::from_secs(seconds)) {
+        Ok(result) => result,
+        Err(e) => panic!("not done in {seconds} seconds: {e}"),
+    }
 }
 
 /// Every case must hold: all that don't are listed.
