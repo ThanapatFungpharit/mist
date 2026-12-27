@@ -73,11 +73,15 @@ class MistLexer : LexerBase() {
                 end = minOf(end + 2, limit)
                 return MistTokens.BLOCK_COMMENT
             }
+            c == 'f' && peek(1) == '"' -> {
+                format()
+                return MistTokens.FORMAT
+            }
             isIdentStart(c) -> {
                 skip(::isIdentPart)
                 return when {
                     state == 2 -> MistTokens.ATTRIBUTE
-                    buffer.subSequence(start, end).toString() in MistTokens.KEYWORDS -> MistTokens.KEYWORD
+                    buffer.subSequence(start, end).toString() in MistTokens.KEYWORDS || isWord() -> MistTokens.KEYWORD
                     else -> MistTokens.IDENTIFIER
                 }
             }
@@ -106,6 +110,18 @@ class MistLexer : LexerBase() {
         }
         end++
         return SINGLE[c] ?: TokenType.BAD_CHARACTER
+    }
+
+    /** Whether the name just read is a word of its own by what follows it (GRAMMAR.md D39, D42, D44). */
+    private fun isWord(): Boolean {
+        var after = end
+        while (after < limit && isSpace(buffer[after])) after++
+        if (after >= limit) return false
+        return when (buffer.subSequence(start, end).toString()) {
+            "loop" -> buffer[after] == '{'
+            "type", "trait" -> isIdentStart(buffer[after])
+            else -> false
+        }
     }
 
     private fun number() {
@@ -138,6 +154,40 @@ class MistLexer : LexerBase() {
                 }
                 '\\' -> end += if (end + 1 < limit && buffer[end + 1] != '\n') 2 else 1
                 else -> end++
+            }
+        }
+    }
+
+    /** An f-string up to its quote, or to the end of the line without one. */
+    private fun format() {
+        end += 2
+        while (end < limit) {
+            when (buffer[end]) {
+                '\n' -> return
+                '"' -> {
+                    end++
+                    return
+                }
+                '\\' -> end += if (end + 1 < limit && buffer[end + 1] != '\n') 2 else 1
+                '{' -> if (peek(1) == '{') end += 2 else part()
+                else -> end++
+            }
+        }
+    }
+
+    /** What stands between the braces of an f-string, with them. */
+    private fun part() {
+        var depth = 0
+        while (end < limit && buffer[end] != '\n') {
+            when {
+                buffer[end] == '"' -> string()
+                buffer[end] == 'f' && peek(1) == '"' && !isIdentPart(buffer[end - 1]) -> format()
+                else -> {
+                    if (buffer[end] == '{') depth++
+                    if (buffer[end] == '}') depth--
+                    end++
+                    if (depth == 0) return
+                }
             }
         }
     }

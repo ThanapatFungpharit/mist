@@ -12,10 +12,6 @@ What isn't done yet. What is done is described by the documents of the [index](R
 
 - **Placement that splits one function's calls** between helpers, with a copy on each, and that runs a loop's laps on several helpers (CALLS.md C8).
 
-## Tools
-
-- **An extension for an editor**, with a grammar for highlighting. The language server exists ([LSP.md](LSP.md)).
-
 ## To confirm in the game
 
 - The build whose content is in `content/v8.txt` still has to be named (STORAGE.md §8.1).

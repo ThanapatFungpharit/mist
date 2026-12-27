@@ -1,0 +1,13 @@
+// The library's own file: `Range` (SEMANTICS.md S41). It is read with a program that
+// names `Range` or has a range as a value, and doesn't declare one. `for i in r` is the
+// compiler's own.
+
+// The numbers from `start` up to `end`, which isn't one of them.
+struct Range { start: number, end: number }
+
+impl Range {
+    func contains(&self, x: number) -> bool { x >= self.start and x < self.end }
+
+    // Whether no number is in it.
+    func is_empty(&self) -> bool { self.start >= self.end }
+}

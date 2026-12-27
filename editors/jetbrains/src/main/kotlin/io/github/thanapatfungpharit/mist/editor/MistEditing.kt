@@ -60,7 +60,7 @@ class MistBraceMatcher : PairedBraceMatcher {
     }
 }
 
-class MistQuoteHandler : SimpleTokenSetQuoteHandler(MistTokens.STRING)
+class MistQuoteHandler : SimpleTokenSetQuoteHandler(MistTokens.STRING, MistTokens.FORMAT)
 
 /** The indentation of a new line, where the server's completion of it (LSP.md L10) adds nothing. */
 class MistLineIndentProvider : JavaLikeLangLineIndentProvider() {

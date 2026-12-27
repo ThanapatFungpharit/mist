@@ -5,8 +5,12 @@ mod bounds;
 mod calls;
 mod chains;
 mod checker;
+mod closures;
 mod codegen;
+mod collections;
+mod conveniences;
 mod docs;
+mod enums;
 mod examples;
 mod flow;
 mod frequency;
@@ -18,12 +22,15 @@ mod lexer;
 mod modules;
 mod opt;
 mod parser;
+mod parts;
 mod reads;
 mod remote;
 mod speed;
 mod storage;
 #[path = "../../src/testing.rs"]
 mod testing;
+mod text;
+mod traits;
 mod world;
 
 use std::fmt::Debug;

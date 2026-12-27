@@ -13,7 +13,7 @@ use super::types::Type;
 use crate::numbers::Number;
 use crate::processors::Allocation;
 use crate::source::{Diagnostic, Span};
-use crate::syntax::ast::NodeId;
+use crate::syntax::ast::{NodeId, value_field};
 use crate::syntax::parser::VEC;
 use crate::syntax::tokens::Str;
 
@@ -90,6 +90,25 @@ pub struct StructInfo {
     pub node: Option<NodeId>,
     /// What it is an instance of, for one of a generic struct (S29).
     pub origin: Option<Origin>,
+    /// How many values each variant holds, for an enum whose variants hold some: the
+    /// field [`TAG`] says which one it is, and there is one for each value (S33).
+    pub variants: Option<IndexMap<Str, usize>>,
+    /// What a literal that leaves a field out gives it (S37).
+    pub defaults: IndexMap<Str, Default>,
+}
+
+/// The field of an enum with values that holds the variant.
+pub const TAG: &str = "is";
+
+impl StructInfo {
+    /// The types of the values that a variant holds.
+    pub fn values_of(&self, variant: &str) -> Vec<Type> {
+        let count = self.variants.as_ref().and_then(|v| v.get(variant)).copied();
+        (0..count.unwrap_or(0))
+            .map(|n| self.fields.get(&value_field(variant, n)))
+            .map(|t| t.cloned().unwrap_or(Type::Error))
+            .collect()
+    }
 }
 
 /// `Stack<number, 8>`: a generic struct and what its parameters stand for.
@@ -145,6 +164,35 @@ pub struct ClosureInfo {
     pub uses: Captures,
 }
 
+/// What a function gives that gives a function (SEMANTICS.md S48). The type of its result
+/// names this.
+#[derive(Clone, Debug)]
+pub struct Returned {
+    /// The function that gives it.
+    pub of: Str,
+    /// As the function declares it.
+    pub sig: FunctionSig,
+    /// The function that every `return` gives, once the body is checked.
+    pub function: Option<Str>,
+    /// The variables of its own which that one uses: their values are the result.
+    pub carried: Vec<BindingId>,
+}
+
+/// A function that a call gives (SEMANTICS.md S48).
+#[derive(Clone, Debug)]
+pub struct Obtained {
+    pub sig: FunctionSig,
+    /// What the function called gives, in `Analysis::returned`.
+    pub from: Str,
+    pub call: NodeId,
+    /// The function that the call is in, `""` for the entry point.
+    pub caller: Str,
+    /// What the functions given to the call use of the variables that can be named there.
+    pub uses: Captures,
+    /// The variable of the caller that holds each one carried.
+    pub variables: IndexMap<BindingId, BindingId>,
+}
+
 /// The result of checking a program.
 #[derive(Debug, Default)]
 pub struct Analysis {
@@ -163,6 +211,9 @@ pub struct Analysis {
     pub enums: IndexMap<Str, EnumInfo>,
     /// Functions that are part of a call-graph cycle (DOCS.md §7.3).
     pub recursive: FxHashSet<Str>,
+    /// The parameter that each argument is for, in a call that names some. A method's
+    /// `self` doesn't count (S40).
+    pub arguments: FxHashMap<NodeId, Vec<usize>>,
     /// The Mindustry operation each call of one performs (MINDUSTRY.md).
     pub operations: FxHashMap<NodeId, &'static Operation>,
     /// Each link's block, by link name (MINDUSTRY.md W1), remote processors
@@ -180,6 +231,10 @@ pub struct Analysis {
     /// The value of each constant (SEMANTICS.md S21), and of each number that a
     /// type parameter stands for (S29).
     pub constants: IndexMap<BindingId, Constant>,
+    /// The variant that an expression makes, with the values it holds (S33).
+    pub made: FxHashMap<NodeId, Str>,
+    /// The first element of each part of an array (S42).
+    pub slices: FxHashMap<NodeId, u64>,
     /// The step of each `for` loop that has one (SEMANTICS.md S23).
     pub steps: FxHashMap<NodeId, Number>,
     /// The loop that each `break` or `continue` with a label leaves or goes
@@ -191,6 +246,10 @@ pub struct Analysis {
     /// The parameter that each callee names which is a function given (S32).
     pub given: FxHashMap<NodeId, BindingId>,
     pub closures: IndexMap<NodeId, ClosureInfo>,
+    /// By the name that the type of the result has (S48).
+    pub returned: IndexMap<Str, Returned>,
+    /// By their own names (S48).
+    pub obtained: IndexMap<Str, Obtained>,
     /// The variables of others that a function is given besides its arguments, for
     /// itself or for a function it calls (S32).
     pub captures: IndexMap<Str, Captures>,
@@ -203,6 +262,11 @@ impl Analysis {
 
     pub fn binding(&self, id: BindingId) -> &Binding {
         &self.bindings[id.0]
+    }
+
+    /// The parameter that the argument `n` of `call` is for.
+    pub fn parameter_of(&self, call: NodeId, n: usize) -> usize {
+        self.arguments.get(&call).map_or(n, |a| a[n])
     }
 
     /// The binding a name refers to, if it refers to one.
@@ -249,14 +313,53 @@ impl Analysis {
             copy(&mut self.declared, old, new);
             copy(&mut self.operations, old, new);
             copy(&mut self.steps, old, new);
+            copy(&mut self.made, old, new);
+        }
+    }
+
+    /// `t` as a program writes it: a function is what it takes and gives.
+    pub fn shown_type(&self, t: &Type) -> String {
+        let sig = match t {
+            Type::Closure(name) => self.signature(name),
+            _ => None,
+        };
+        let Some(sig) = sig else {
+            return t.to_string();
+        };
+        let params: Vec<String> = sig.params.iter().map(|(_, t)| t.to_string()).collect();
+        let shown = format!("func({})", params.join(", "));
+        match &sig.returns {
+            Type::Unit => shown,
+            returns => format!("{shown} -> {returns}"),
         }
     }
 
     /// The function `name`: the program's, or else a built-in one.
     pub fn signature(&self, name: &str) -> Option<&FunctionSig> {
-        self.functions
-            .get(name)
+        (self.functions.get(name))
+            .or_else(|| self.obtained.get(name).map(|o| &o.sig))
+            .or_else(|| self.returned.get(name).map(|r| &r.sig))
             .or_else(|| BUILTIN_FUNCTIONS.get(name))
+    }
+
+    /// The function that a call of `name` runs, and what it captures, as the variables
+    /// where `name` is: another than `name` if a call gave it (S48).
+    pub fn runs<'a>(&'a self, name: &'a Str) -> (&'a Str, Vec<(BindingId, bool)>) {
+        let mut function = name;
+        let mut calls = Vec::new();
+        while let Some(o) = self.obtained.get(function) {
+            calls.push(o);
+            function = (self.returned[&o.from].function.as_ref()).expect("a function returned");
+        }
+        let captures = self.captures.get(function).into_iter().flatten();
+        let here = captures.map(|(&id, &mutable)| {
+            let id = calls
+                .iter()
+                .rev()
+                .fold(id, |id, o| *o.variables.get(&id).unwrap_or(&id));
+            (id, mutable)
+        });
+        (function, here.collect())
     }
 }
 

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use mist::semantics::{Analysis, check};
 use mist::source::{Diagnostic, File, Folder, Rule, Sources, Span};
-use mist::syntax::ast::{ItemKind, Program};
+use mist::syntax::ast::{Enum, ItemKind, Program};
 use mist::syntax::lexer::tokenize_file;
 use mist::syntax::tokens::{Str, Token, TokenKind};
 use mist::syntax::{parse_files, tokenize};
@@ -311,9 +311,10 @@ impl Document {
             .map(|t| t.span)
     }
 
-    /// The names of an enum's variants, given its declaration.
-    pub(crate) fn variants(&self, declaration: Span) -> impl Iterator<Item = &Token> {
-        self.names(declaration).skip(1) // the enum's own name
+    /// The names of an enum's variants.
+    pub(crate) fn variants(&self, e: &Enum) -> impl Iterator<Item = &Token> {
+        let spans = e.variants.iter().map(|v| v.span);
+        spans.filter_map(|span| self.names(span).next())
     }
 
     /// The `//` comment that describes the declaration at `span`: the lines

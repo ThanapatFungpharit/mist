@@ -166,6 +166,21 @@ fn a_constant_is_renamed_in_array_types_too() {
     assert_eq!(hover.code, "const N: number = 2");
 }
 
+/// An enum stands for how many variants it has (SEMANTICS.md S49).
+#[test]
+fn an_enum_is_renamed_as_a_length_too() {
+    let source = "enum Mode { A, B }\nlet mut n: Array<number, Mode> = [0; Mode];\n\
+        let v: Vec<number, Mode> = Vec::new();\nn[Mode::B] = v.len;\nprint(n[1]);";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    let mut renamed = source.to_owned();
+    let edits = document.rename(at(source, "Mode"), "State").unwrap();
+    for (start, end, new) in edits.into_iter().rev() {
+        renamed.replace_range(start..end, &new);
+    }
+    assert_eq!(renamed, source.replace("Mode", "State"));
+}
+
 /// `P { x }` names a field and a variable (GRAMMAR.md D21).
 #[test]
 fn a_field_shorthand_is_spelled_out() {
@@ -425,6 +440,28 @@ fn the_library_is_described() {
     assert!(functions.contains(&"from".to_owned()), "{functions:?}");
     let signature = labels(&format!("{source}for x in v {{ x| }}"));
     assert!(signature.contains(&"x".to_owned()), "{signature:?}");
+}
+
+/// `Map` (SEMANTICS.md S50), but not one of the program's own.
+#[test]
+fn a_map_is_described() {
+    let source = "let mut m: Map<number, number, 4> = Map::new();\nm.set(1, 2);\n";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    let hover = document.hover(at(source, "Map<")).unwrap();
+    assert!(
+        hover.code.starts_with("struct Map<K, V, const CAP>"),
+        "{hover:?}"
+    );
+    let hover = document.hover(at(source, "set")).unwrap();
+    assert!(hover.doc.starts_with("Gives `key` a value"), "{hover:?}");
+    assert!(document.rename(at(source, "set"), "other").is_err());
+    assert!(labels("|").contains(&"Map".to_owned()));
+    let members = labels(&format!("{source}m.|"));
+    assert_eq!(members[..2], ["len", "index_of"]);
+    assert!(!members.contains(&"keys".to_owned()));
+    let own = "struct Map { keys: number }\nlet m = Map { keys: 1 };\n";
+    assert_eq!(labels(&format!("{own}m.|")), ["keys"]);
 }
 
 // Modules (GRAMMAR.md D28).
@@ -1006,7 +1043,7 @@ fn every_built_in_has_a_description() {
     let variables = CONSTANTS.iter().filter(|(_, t)| !t.is_named());
     check(VARIABLES, variables.map(|(n, _)| owned(n)).collect());
     let mut types: Vec<String> = BUILTIN_TYPES.iter().map(ToString::to_string).collect();
-    types.extend(["Array", "Vec"].map(str::to_owned));
+    types.extend(["Array", "Vec", "Map", "Option", "Result", "Range"].map(str::to_owned));
     types.extend(BUILTIN_ENUMS.iter().map(|(n, _)| owned(n)));
     types.extend(BUILTIN_STRUCTS.iter().map(|(n, _)| owned(n)));
     check(TYPES, types);
@@ -1021,9 +1058,111 @@ fn every_built_in_has_a_description() {
 }
 
 #[test]
+fn a_range_and_a_part_of_an_array() {
+    let source = "let r = 0..4;\nlet part = [1, 2, 3][1..];\nprint(r.start, part[0]);\n";
+    let document = Document::new(source);
+    assert_eq!(hover(&document, source, "r = ").0, "let r: Range");
+    assert_eq!(
+        hover(&document, source, "part = ").0,
+        "let part: Array<number, 2>"
+    );
+    let methods = labels(&source.replace("r.start", "r.|"));
+    assert!(methods.contains(&"contains".to_owned()), "{methods:?}");
+}
+
+#[test]
+fn traits_and_their_uses() {
+    let source = "// Has a size.\ntrait Shape { func area(&self) -> number; func twice(&self) -> number { self.area() * 2 } }\n\
+                  struct S { x: number }\nimpl Shape for S { func area(&self) -> number { self.x } }\n\
+                  func f<T: Shape>(t: &T) -> number { t.twice() }\nlet s = S { x: 1 };\nprint(f(&s), s.twice());\n";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    let (code, doc) = hover(&document, source, "Shape for");
+    assert_eq!(
+        (&*code, &*doc),
+        ("trait Shape { func area, func twice }", "Has a size.")
+    );
+    assert_eq!(document.references(at(source, "Shape>"), true).len(), 3);
+    assert!(document.rename(at(source, "Shape {"), "Form").is_ok());
+    let outline = document.outline();
+    assert_eq!(outline[0].children.len(), 2);
+    let methods = labels(&source.replace("s.twice()", "s.|"));
+    assert!(methods.contains(&"twice".to_owned()), "{methods:?}");
+}
+
+#[test]
+fn functions_of_built_in_types() {
+    let source = "impl number { const TEN = 10; func half(self) -> number { self / 2 } func ten() -> number { 10 } }\n\
+                  impl Array<T, N> { func first(&self) -> T { self[0] } }\nlet n = 4;\nlet a = [1, 2];\nprint(n.half(), a.first());\n";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    assert_eq!(labels(&source.replace("n.half()", "n.|")), ["half"]);
+    assert_eq!(
+        labels(&source.replace("a.first()", "a.|")),
+        ["len", "first"]
+    );
+    assert_eq!(
+        labels(&source.replace("n.half()", "number::|")),
+        ["TEN", "ten"]
+    );
+    let (code, _) = hover(&document, source, "half()");
+    assert!(code.contains("half(self"), "{code}");
+}
+
+#[test]
+fn another_name_for_a_type() {
+    let source = "struct V { x: number }\n// A pair.\ntype Two<T> = (T, V);\ntype W = V;\n\
+                  func f(a: Two<V>) -> W { W { x: a.1.x } }\nprint(f((V { x: 1 }, V { x: 2 })).x);\n";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    let (code, doc) = hover(&document, source, "Two<V>");
+    assert_eq!((&*code, &*doc), ("type Two<T> = (T, V);", "A pair."));
+    assert_eq!(document.references(at(source, "W = V"), true).len(), 3);
+    let edits = document
+        .rename(at(source, "V {"), "Vector")
+        .expect("a new name");
+    assert_eq!(edits.len(), 6);
+    assert!(labels(&source.replace("print(", "|print(")).contains(&"Two".to_owned()));
+}
+
+#[test]
+fn a_function_in_another_is_seen_there() {
+    let source = "func area(w: number) -> number {\n    // Not below 0.\n    func least(x: number) \
+                  -> number { max(x, 0) }\n    let y = 1;\n    least(w) + y\n}\nprint(area(1));\n";
+    let inside = labels(&source.replace("least(w)", "|least(w)"));
+    assert!(inside.contains(&"least".to_owned()) && inside.contains(&"w".to_owned()));
+    let within = labels(&source.replace("max(x", "|max(x"));
+    assert!(within.contains(&"x".to_owned()) && !within.contains(&"w".to_owned()));
+    let outside = labels(&source.replace("print(", "|print("));
+    assert!(!outside.iter().any(|l| l.contains("least")));
+
+    let document = Document::new(source);
+    let outline = document.outline();
+    assert_eq!(outline.len(), 1);
+    assert_eq!(outline[0].children[0].name, "least");
+    let (code, doc) = hover(&document, source, "least(w)");
+    assert!(code.contains("least(x: number) -> number"), "{code}");
+    assert_eq!(doc, "Not below 0.");
+    assert_eq!(document.references(at(source, "least(w)"), true).len(), 2);
+}
+
+#[test]
+fn a_named_argument_is_its_parameter() {
+    let source =
+        "func aim(x: number, fire: bool = false) { print(x, fire); }\naim(1, fire: true);\n";
+    let document = Document::new(source);
+    let used = source.rfind("fire").unwrap();
+    let found = document.references(used, true);
+    let starts: Vec<usize> = found.iter().map(|(start, _)| *start).collect();
+    let all: Vec<usize> = source.match_indices("fire").map(|(at, _)| at).collect();
+    assert_eq!(starts, all);
+}
+
+#[test]
 fn a_snippet_is_a_construct() {
     for (keyword, snippet) in SNIPPETS {
-        assert!(KEYWORDS.iter().any(|k| k.text() == *keyword), "{keyword}");
+        let is_keyword = KEYWORDS.iter().any(|k| k.text() == *keyword);
+        assert!(is_keyword || *keyword == "loop", "{keyword}");
         // `${1:name}` is `name`, and `$0` nothing.
         let mut text = String::new();
         let mut rest = *snippet;
@@ -1836,4 +1975,143 @@ fn a_warning_has_a_fix_too() {
         fixes_of(&document),
         [("Use 'div_floor'".to_owned(), fixed.to_owned())]
     );
+}
+
+// Enums with values and patterns (GRAMMAR.md D32-D34).
+
+const PATTERNS: &str = "\
+enum Shape { Circle(number), Rect(number, number), Empty }
+struct Point { x: number, y: number }
+func area(s: &Shape) -> number {
+    match s { Shape::Circle(r) => r * r, Shape::Rect(w, h) => w * h, Shape::Empty => 0 }
+}
+let s = Shape::Circle(2);
+let Point { x, .. } = Point { x: 1, y: 2 };
+if let Shape::Rect(width, _) = s { print(width + x); }
+print(Option::Some(3).unwrap_or(1));
+";
+
+#[test]
+fn variants_with_values_are_described() {
+    let document = Document::new(PATTERNS);
+    assert_eq!(document.problems, []);
+    let code = |text: &str| document.hover(at(PATTERNS, text)).unwrap().code;
+    assert_eq!(
+        code("Shape {"),
+        "enum Shape {\n    Circle(number),\n    Rect(number, number),\n    Empty\n}"
+    );
+    assert_eq!(code("Rect(w,"), "Shape::Rect(number, number)");
+    assert_eq!(code("Circle(2)"), "Shape::Circle(number)");
+    assert_eq!(code("w * h"), "let w: number");
+    assert_eq!(code("width +"), "let width: number");
+    assert!(
+        document
+            .hover(at(PATTERNS, "Option"))
+            .unwrap()
+            .doc
+            .contains("or none")
+    );
+}
+
+#[test]
+fn variants_and_names_in_patterns_are_renamed() {
+    let renamed = |text: &str| {
+        let edits = Document::new(PATTERNS)
+            .rename(at(PATTERNS, text), "New")
+            .unwrap();
+        let mut renamed = PATTERNS.to_owned();
+        for (start, end, new) in edits.into_iter().rev() {
+            renamed.replace_range(start..end, &new);
+        }
+        renamed
+    };
+    assert_eq!(renamed("Circle(number)"), PATTERNS.replace("Circle", "New"));
+    assert_eq!(renamed("Shape {"), PATTERNS.replace("Shape", "New"));
+    let x = renamed("x); }");
+    assert!(x.contains("let Point { x: New, .. }"), "{x}");
+    assert!(x.contains("print(width + New)"), "{x}");
+    let field = renamed("x: number, y");
+    assert!(
+        field.contains("let Point { New: x, .. } = Point { New: 1, y: 2 }"),
+        "{field}"
+    );
+}
+
+#[test]
+fn names_in_patterns_and_variants_complete() {
+    let found =
+        labels("enum E { A(number), B } match E::B { E::A(size) => print(si|), E::B => () }");
+    assert!(found.contains(&"size".to_owned()), "{found:?}");
+    let found = labels("enum E { A(number), B } let e = E::|;");
+    assert_eq!(found[..2], ["A", "B"]);
+    let found = labels("enum E { A(number), B } impl E { func f(&self) { } } let e = E::B; e.|");
+    assert_eq!(found, ["f"]);
+}
+
+const TANK: &str = "\
+struct Tank { level: number }
+impl Tank {
+    // The most that fits.
+    const MAX = 100;
+    const START: Tank = Tank { level: 1 };
+    func full(&self, by: Tank = Tank::START) -> bool { self.level >= Tank::MAX }
+}
+let n = 2;
+print(f\"{n} of {Tank::MAX}\", match n { Tank::MAX => 1, _ => 0 });
+";
+
+/// Constants of a type, and the parts of f-strings (GRAMMAR.md D35, D36).
+#[test]
+fn constants_of_a_type_and_parts_of_a_text_are_names() {
+    let document = Document::new(TANK);
+    assert!(document.problems.is_empty(), "{:?}", document.problems);
+    let most = "The most that fits.".to_owned();
+    for place in ["MAX = 100", "MAX }", "MAX}", "MAX =>"] {
+        let found = hover(&document, TANK, place);
+        assert_eq!(
+            found,
+            ("const Tank::MAX: number = 100".to_owned(), most.clone())
+        );
+    }
+    assert_eq!(hover(&document, TANK, "n} of").0, "let n: number");
+    assert_eq!(document.references(at(TANK, "MAX}"), true).len(), 4);
+    assert_eq!(document.references(at(TANK, "n} of"), true).len(), 3);
+    let edits = document.rename(at(TANK, "MAX}"), "MOST").unwrap();
+    assert_eq!(edits.len(), 4);
+    let full = hover(&document, TANK, "full(").0;
+    assert!(full.contains("by: Tank = Tank { level: 1 }"), "{full}");
+    let outline = document.outline();
+    let block = outline
+        .iter()
+        .find(|o| o.kind == OutlineKind::Impl)
+        .unwrap();
+    let names: Vec<&str> = block.children.iter().map(|c| &*c.name).collect();
+    assert_eq!(names, ["MAX", "START", "full"]);
+    let written = TANK.replace("print(f", "let x = Tank::|;\nprint(f");
+    let found = labels(&written);
+    assert!(found.contains(&"MAX".to_owned()), "{found:?}");
+    assert!(!found.contains(&"full".to_owned()), "{found:?}");
+}
+
+#[test]
+fn functions_in_variables() {
+    let source = "let n = 2;\nlet scale = |x: number| x * n;\nlet twice = scale;\nprint(scale(3), twice(4));\n";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    let (code, _) = hover(&document, source, "scale(3)");
+    assert_eq!(code, "let scale: func(number) -> number");
+    let hints = document.hints(0, source.len());
+    assert!(
+        hints.iter().all(|h| !h.label.contains("closure")),
+        "{hints:?}"
+    );
+    assert_eq!(document.references(at(source, "scale ="), true).len(), 3);
+
+    let source = "func adder(n: number) -> func(number) -> number { |x| x + n }\nlet add = adder(2);\nprint(add(3));\n";
+    let document = Document::new(source);
+    assert_eq!(document.problems, []);
+    let (code, _) = hover(&document, source, "add(3)");
+    assert_eq!(code, "let add: func(number) -> number");
+    let (code, _) = hover(&document, source, "adder(2)");
+    assert_eq!(code, "func adder(n: number) -> func(number) -> number");
 }

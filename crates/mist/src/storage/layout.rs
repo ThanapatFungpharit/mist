@@ -243,12 +243,16 @@ impl<'s, 'a> Plan<'s, 'a> {
                 let most = members.iter().map(|m| run_times[*m]).fold(0.0, f64::max);
                 most.min(run_times[k])
             };
+            // Content of its own category names an element by itself (§5.3).
+            let own = self.selection.named_by(k);
             let best = (self.keyed.iter())
                 .filter(|(c, members)| fits(members, &categories[*c]))
                 .min_by(|(c, x), (d, y)| {
                     let names = |c: &Name| Reverse(categories[c].len());
-                    (rank(x).total_cmp(&rank(y)))
-                        .then_with(|| (x.len(), names(c)).cmp(&(y.len(), names(d))))
+                    let other = |c: &Name| own != Some(*c);
+                    (rank(x).total_cmp(&rank(y))).then_with(|| {
+                        (x.len(), other(c), names(c)).cmp(&(y.len(), other(d), names(d)))
+                    })
                 })
                 .map(|(c, _)| *c);
             let Some(best) = best else {

@@ -36,11 +36,11 @@ inline func clamp01(x: number) -> number {
 }
 ```
 
-The final expression of a block, without a `;`, is its value. Functions are called by their name. They aren't values that a variable can hold, but a function can be given to another as an argument, by its name or as a closure (SEMANTICS.md S32). Recursion is allowed (§7.3).
+The final expression of a block, without a `;`, is its value. Functions are called by their name. A function can be given to another as an argument, by its name or as a closure (SEMANTICS.md S32), kept in a variable (S47) or returned (S48), as long as the compiler knows which one it is. Recursion is allowed (§7.3).
 
 ### 2.2 Variables
 
-`let` declares a variable that doesn't change, `let mut` one that does, and `const` a value that is known when the program is compiled and that every function sees (SEMANTICS.md S9, S21). A function doesn't see the `let`s of the top level (SEMANTICS.md S2).
+`let` declares a variable that doesn't change, `let mut` one that does, and `const` a value that is known when the program is compiled and that every function sees, which may be an array or what a function computes (SEMANTICS.md S9, S21). A function doesn't see the `let`s of the top level (SEMANTICS.md S2).
 
 ### 2.3 Visibility
 
@@ -67,7 +67,7 @@ match state {
 }
 ```
 
-The arms must cover every value, and an arm that can never be taken is an error (SEMANTICS.md S14).
+The arms must cover every value, and an arm that can never be taken is an error (SEMANTICS.md S14). Patterns take tuples, structs and variants with values apart and name what is in them, also in `let`, `if let` and `while let` (GRAMMAR.md D33, D34).
 
 ---
 
@@ -89,7 +89,7 @@ Types are static, and there are no implicit conversions ([SEMANTICS.md](SEMANTIC
 
 ### 3.3 User-defined types
 
-Structs, enums, tuples and `impl` blocks, all of which may be generic. A struct is one MLOG variable for each field, and a variant of an enum is a number, so neither costs anything by itself. Each use of a generic function or struct with other types is compiled as one of its own (SEMANTICS.md S29).
+Structs, enums, tuples and `impl` blocks, all of which may be generic. A struct is one MLOG variable for each field, and a variant of an enum is a number, with a variable for each value that a variant holds (SEMANTICS.md S33), so neither costs anything by itself. Each use of a generic function or struct with other types is compiled as one of its own (SEMANTICS.md S29).
 
 ---
 
@@ -141,7 +141,7 @@ Mist's scopes, shadowing and mutability exist in the source only. The compiler g
 
 ### 5.3 Dynamic collections
 
-There is no heap. `Vec<T, CAP>` is a struct of an array and a length, with the capacity in its type (SEMANTICS.md S31).
+There is no heap. `Vec<T, CAP>` is a struct of an array and a length, with the capacity in its type (SEMANTICS.md S31), and `Map<K, V, CAP>` one of two arrays and a length (S50).
 
 ### 5.4 Memory blocks
 
@@ -502,7 +502,7 @@ For each array, the compiler estimates what every storage would cost, with its i
 
 ## 9. Safety and verification
 
-A program that compiles has no errors of types, ownership, initialization or `match` coverage. At run time, it stops rather than use an array index that is out of range, a full `Vec`, or a full stack. An `unsafe` block, or `--unsafe`, leaves the tests of indices out, on the word of the programmer (SEMANTICS.md S20):
+A program that compiles has no errors of types, ownership, initialization or `match` coverage. At run time, it stops rather than use an array index that is out of range, a full `Vec` or `Map`, or a full stack. An `unsafe` block, or `--unsafe`, leaves the tests of indices out, on the word of the programmer (SEMANTICS.md S20):
 
 ```mist
 let x = unsafe { a[i] };

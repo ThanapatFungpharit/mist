@@ -4,6 +4,7 @@ pub mod analysis;
 pub mod catalog;
 mod checker;
 pub mod constants;
+pub mod evaluate;
 mod flow;
 pub mod types;
 

@@ -3,12 +3,12 @@
 //! `a + b * c` prints as `(+ a (* b c))`. Intended for tests and debugging.
 
 use super::ast::{
-    Block, Expr, ExprKind, Function, Generic, Item, ItemKind, Label, Pattern, PatternKind,
-    ProcessorEntry, ProcessorValue, Program, Stmt, StmtKind, StructField, TopLevel, TypeArg,
-    TypeExpr, TypeKind,
+    Block, Expr, ExprKind, Function, Generic, Item, ItemKind, Label, MatchForm, Pattern,
+    PatternKind, ProcessorEntry, ProcessorValue, Program, Stmt, StmtKind, StructField, Target,
+    TopLevel, TypeArg, TypeExpr, TypeKind,
 };
 
-fn joined<T>(items: &[T], render: impl Fn(&T) -> String) -> String {
+fn joined<T>(items: &[T], mut render: impl FnMut(&T) -> String) -> String {
     items.iter().map(|x| format!(" {}", render(x))).collect()
 }
 
@@ -55,7 +55,12 @@ fn type_args(args: &[TypeArg]) -> String {
 
 /// `<T, const N>`, or nothing.
 pub fn generics(list: &[Generic]) -> String {
-    let text = |g: &Generic| format!("{}{}", if g.is_const { "const " } else { "" }, g.name);
+    let text = |g: &Generic| {
+        let bounds: Vec<&str> = g.bounds.iter().map(|(name, _)| &**name).collect();
+        let word = if g.is_const { "const " } else { "" };
+        let colon = if bounds.is_empty() { "" } else { ": " };
+        format!("{word}{}{colon}{}", g.name, bounds.join(" + "))
+    };
     let list: Vec<String> = list.iter().map(text).collect();
     if list.is_empty() {
         String::new()
@@ -77,11 +82,35 @@ fn pattern(p: &Pattern) -> String {
             let dots = if *inclusive { "..=" } else { ".." };
             format!("{}{dots}{}", text(start), text(end))
         }
+        PatternKind::Name { name, mutable } => {
+            format!("{}{}", if *mutable { "mut " } else { "" }, expr(name))
+        }
         PatternKind::Variant {
             enumeration,
             variant,
-        } => format!("{enumeration}::{variant}"),
+            values,
+        } => {
+            let values = values.as_ref().map(|values| patterns(values));
+            format!("{enumeration}::{variant}{}", values.unwrap_or_default())
+        }
+        PatternKind::Tuple(parts) => patterns(parts),
+        PatternKind::Struct {
+            name,
+            fields,
+            is_open,
+        } => {
+            let fields = joined(fields, |f| format!("({} {})", f.name, pattern(&f.pattern)));
+            format!(
+                "(struct {name}{fields}{})",
+                if *is_open { " .." } else { "" }
+            )
+        }
     }
+}
+
+/// `(p q)`.
+fn patterns(list: &[Pattern]) -> String {
+    format!("({})", joined(list, pattern).trim_start())
 }
 
 fn block(b: &Block) -> String {
@@ -155,10 +184,15 @@ pub fn expr(node: &Expr) -> String {
                 None => own,
             }
         }
-        ExprKind::Struct { name, fields } => format!(
-            "(struct {name}{})",
-            joined(fields, |f| format!("({} {})", f.name, expr(&f.value)))
-        ),
+        ExprKind::Struct { name, fields, base } => {
+            let base = base.as_ref().map(|b| format!(" (.. {})", expr(b)));
+            format!(
+                "(struct {name}{}{})",
+                joined(fields, |f| format!("({} {})", f.name, expr(&f.value))),
+                base.unwrap_or_default()
+            )
+        }
+        ExprKind::Format(parts) => format!("(format{})", joined(parts, expr)),
         ExprKind::Tuple(parts) => format!("(tuple{})", joined(parts, expr)),
         ExprKind::Array(elements) => format!("(array{})", joined(elements, expr)),
         ExprKind::ArrayRepeat { value, count } => {
@@ -169,6 +203,16 @@ pub fn expr(node: &Expr) -> String {
         | ExprKind::Call { .. }
         | ExprKind::Field { .. }
         | ExprKind::Index { .. } => chain(node),
+        ExprKind::Slice {
+            target,
+            ends: [start, end],
+            is_inclusive,
+        } => {
+            let end_text = |e: &Option<Box<Expr>>| e.as_ref().map_or(String::new(), |e| expr(e));
+            let op = if *is_inclusive { "..=" } else { ".." };
+            let ends = format!("{}{op}{}", end_text(start), end_text(end));
+            format!("(slice {} {ends})", expr(target))
+        }
         ExprKind::Closure(c) => {
             let params = joined(&c.params, |p| format!("({} {})", p.name, type_text(&p.ty)));
             let result = c.result.as_ref().map(|t| format!(" -> {}", type_text(t)));
@@ -179,6 +223,7 @@ pub fn expr(node: &Expr) -> String {
                 expr(&c.body)
             )
         }
+        ExprKind::Named { name, value } => format!("({name}: {})", expr(value)),
         ExprKind::Block(b) => block(b),
         ExprKind::If(i) => {
             let otherwise = i
@@ -219,6 +264,9 @@ pub fn expr(node: &Expr) -> String {
                 expr(condition)
             )
         }
+        ExprKind::Loop { label: name, body } => {
+            format!("(loop {}{})", label(name), block(body))
+        }
         ExprKind::For(node) => {
             let index = (node.index.as_ref()).map_or_else(String::new, |i| format!("{} ", i.name));
             let step =
@@ -231,8 +279,17 @@ pub fn expr(node: &Expr) -> String {
                 block(&node.body)
             )
         }
-        ExprKind::Match { scrutinee, arms } => format!(
-            "(match {}{})",
+        ExprKind::Match {
+            scrutinee,
+            arms,
+            form,
+        } => format!(
+            "({} {}{})",
+            match form {
+                MatchForm::Match => "match",
+                MatchForm::IfLet(_) => "if-let",
+                MatchForm::WhileLet => "while-let",
+            },
             expr(scrutinee),
             joined(arms, |a| {
                 let patterns: Vec<String> = a.patterns.iter().map(pattern).collect();
@@ -252,14 +309,16 @@ fn label(label: &Option<Label>) -> String {
 
 pub fn stmt(node: &Stmt) -> String {
     match &node.kind {
-        StmtKind::Parts(p) => {
-            let parts = joined(&p.parts, |part| {
-                let name = part.name.as_deref().unwrap_or("_");
-                format!("{}{name}", if part.mutable { "mut " } else { "" })
-            });
-            let ty = p.ty.as_ref().map(|t| format!(" : {}", type_text(t)));
-            let ty = ty.unwrap_or_default();
-            format!("(let ({}){ty} = {})", parts.trim_start(), expr(&p.value))
+        StmtKind::Destructure(d) => {
+            let ty = d.ty.as_ref().map(|t| format!(" : {}", type_text(t)));
+            let otherwise = d.otherwise.as_ref().map(|b| format!(" {}", block(b)));
+            format!(
+                "(let {}{} = {}{})",
+                pattern(&d.pattern),
+                ty.unwrap_or_default(),
+                expr(&d.value),
+                otherwise.unwrap_or_default()
+            )
         }
         StmtKind::Let(l) => {
             let mut parts = vec!["let".to_owned()];
@@ -274,10 +333,20 @@ pub fn stmt(node: &Stmt) -> String {
         StmtKind::Assign { target, op, value } => {
             format!("({} {} {})", op.text(), expr(target), expr(value))
         }
+        StmtKind::AssignParts { targets, value } => {
+            format!("(=(tuple{}) {})", joined(targets, target), expr(value))
+        }
         StmtKind::Return(None) => "(return)".to_owned(),
         StmtKind::Return(Some(value)) => format!("(return {})", expr(value)),
-        StmtKind::Break(None) => "(break)".to_owned(),
-        StmtKind::Break(Some(to)) => format!("(break {})", to.name),
+        StmtKind::Break { label: to, value } => {
+            let to = to.as_ref().map(|l| format!(" {}", l.name));
+            let value = value.as_ref().map(|v| format!(" (value {})", expr(v)));
+            format!(
+                "(break{}{})",
+                to.unwrap_or_default(),
+                value.unwrap_or_default()
+            )
+        }
         StmtKind::Continue(None) => "(continue)".to_owned(),
         StmtKind::Continue(Some(to)) => format!("(continue {})", to.name),
         StmtKind::Expr { expr: e, .. } => format!("(expr {})", expr(e)),
@@ -307,6 +376,14 @@ fn function(f: &Function) -> String {
     )
 }
 
+fn target(target: &Target) -> String {
+    match target {
+        Target::Place(place) => expr(place),
+        Target::Nowhere => "_".to_owned(),
+        Target::Parts(_, parts) => format!("(tuple{})", joined(parts, self::target)),
+    }
+}
+
 fn fields(fields: &[StructField]) -> String {
     joined(fields, |f| format!("({} {})", f.name, type_text(&f.ty)))
 }
@@ -327,14 +404,25 @@ fn declaration(kind: &ItemKind) -> String {
             generics(&s.generics),
             fields(&s.fields)
         ),
-        ItemKind::Enum(e) => format!(
-            "(enum {}{})",
-            e.name,
-            joined(&e.variants, |v| match v.number {
+        ItemKind::Enum(e) => {
+            let list = e.data.as_ref().map(|d| generics(&d.generics));
+            let mut values = e.data.iter().flat_map(|d| &d.fields);
+            let variants = joined(&e.variants, |v| match v.number {
                 Some(n) => format!("({} {n})", v.name),
+                None if v.values > 0 => {
+                    let values: Vec<&StructField> = values.by_ref().take(v.values).collect();
+                    format!(
+                        "({}{})",
+                        v.name,
+                        joined(&values, |f| format!(" {}", type_text(&f.ty))
+                            .trim()
+                            .to_owned())
+                    )
+                }
                 None => v.name.to_string(),
-            })
-        ),
+            });
+            format!("(enum {}{}{variants})", e.name, list.unwrap_or_default())
+        }
         ItemKind::Const(c) => {
             let ty = c.ty.as_ref().map(|t| format!(" : {}", type_text(t)));
             format!(
@@ -344,9 +432,16 @@ fn declaration(kind: &ItemKind) -> String {
                 expr(&c.value)
             )
         }
+        ItemKind::Trait(t) => format!("(trait {}{})", t.name, joined(&t.members, item)),
+        ItemKind::Alias(a) => {
+            let list = generics(&a.generics);
+            format!("(type {}{list} {})", a.name, type_text(&a.ty))
+        }
         ItemKind::Impl(i) => {
             let list = generics(&i.generics);
-            format!("(impl {}{list}{})", i.name, joined(&i.functions, item))
+            let of = i.of.as_ref().map(|(name, _)| format!("{name} for "));
+            let of = of.unwrap_or_default();
+            format!("(impl {of}{}{list}{})", i.name, joined(&i.members, item))
         }
         ItemKind::Import(i) => {
             let is_other = i.path.rsplit('/').next() != Some(&*i.name);

@@ -244,7 +244,7 @@ const EXPRESSION_ERRORS: &[(&str, &str)] = &[
     ("[1 2]", "expected ']'"),
     ("match x { 1 => a 2 => b }", "expected ','"),
     ("match x { - y => 1 }", "expected a number"),
-    ("match x { (1) => 1 }", "expected a pattern"),
+    ("match x { (1) => 1 }", "two parts"),
     ("match x { 1 | => 1 }", "expected a pattern"),
     ("match x { .. => 1 }", "'..' alone matches everything"),
     (
@@ -574,10 +574,43 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("i++;", "Mist has no '++': use '+= 1'"),
     ("i--;", "Mist has no '--': use '-= 1'"),
     ("func f() { i-- }", "Mist has no '--': use '-= 1'"),
+    // Names for types.
+    (
+        "type A = B; type B = Array<A, 2>; let x: A = 1; print(x);",
+        "type 'A' stands for itself",
+    ),
+    (
+        "type P<T> = (T, T); let x: P = (1, 2); print(x.0);",
+        "'P<T>' takes 1 type argument(s), but 0 were given",
+    ),
+    (
+        "type P = (number, number); let x: P<number> = (1, 2); print(x.0);",
+        "'P' does not take type arguments",
+    ),
+    (
+        "type P<T> = (T, T); let x: P<3> = (1, 2); print(x.0);",
+        "'T' of 'P' stands for a type, not for 3",
+    ),
+    (
+        "type P = (number, number); let x = P { x: 1 }; print(1);",
+        "'P' stands for (number, number), which is no struct",
+    ),
+    (
+        "struct S<T> { x: T } type A = S<number>; let x = A { x: 1 }; print(x.x);",
+        "has its own name: 'S { … }'",
+    ),
+    (
+        "struct S<T> { x: T } impl S<T> { func new(x: T) -> S<T> { S { x: x } } } type A<T> = S<T>; print(A::new(1).x);",
+        "write what 'A' leaves open",
+    ),
+    (
+        "func f() { type A = number; } f();",
+        "'type' starts a declaration",
+    ),
     // Declarations inside of others.
     (
-        "func f() { func g() { } }",
-        "'func' starts a declaration, which goes outside of functions and blocks",
+        "if c { func g() { } }",
+        "'func' starts a declaration, which goes at the top level or in a function",
     ),
     ("func f() { struct S { } }", "'struct' starts a declaration"),
     ("if c { import a; }", "'import' starts a declaration"),
@@ -587,7 +620,7 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ),
     (
         "export link a = message1;",
-        "expected 'func', 'struct', 'enum' or 'const' after 'export', found 'link'",
+        "expected 'func', 'struct', 'enum', 'const', 'type' or 'trait' after 'export', found 'link'",
     ),
     (
         "export impl S { }",
@@ -622,8 +655,19 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("let import = 1;", "found 'import'"),
     (
         "a: f();",
-        "expected 'while', 'repeat' or 'for' after a label",
+        "expected 'while', 'repeat', 'loop' or 'for' after a label",
     ),
+    (
+        "let mut a = 1; (a, 2) = (2, 3);",
+        "invalid assignment target",
+    ),
+    (") = 2;", "expected an expression, found ')'"),
+    (
+        "f(a: 1, 2);",
+        "an argument without a name can't follow one with a name",
+    ),
+    ("let mut a = 1; (a,) = 2;", "expected two places or more"),
+    ("let mut a = 1; (a, _) += (2, 3);", "found '_'"),
     ("for i, in a { }", "for the element"),
     ("const A;", "expected '=' after the constant's name"),
     ("const A = 1", "expected ';' after the constant"),
@@ -645,14 +689,14 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
         "func f<1>() {}",
         "expected an identifier for a type parameter",
     ),
-    ("enum E<T> { A }", "an enum has no type parameters"),
+    ("enum E<T> { A }", "only if its variants hold values"),
     (
         "struct S<const N> {} impl S<const N> {}",
         "'const' is written where the type is declared",
     ),
     (
-        "let f: func() = g;",
-        "a function type can only be the type of a parameter",
+        "let f: Array<func(), 2> = g;",
+        "a function type can only be the type of a parameter, a 'let' or a result",
     ),
     (
         "func f(g: func() = h) {}",
@@ -664,12 +708,12 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("impl P;", "expected '{' to open the 'impl' block"),
     (
         "impl P { x: number }",
-        "expected 'func' or '}' in an 'impl' block",
+        "expected 'func', 'const' or '}' in an 'impl' block",
     ),
     ("impl P { func f()", "expected '{'"),
     (
         "impl P { func f(&self) { }",
-        "expected 'func' or '}' in an 'impl' block",
+        "expected 'func', 'const' or '}' in an 'impl' block",
     ),
     ("public impl P { }", "Mist has no 'public'"),
     ("func f() { impl P { } }", "'impl' starts a declaration"),
@@ -696,7 +740,7 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
         "enum E { A = N }",
         "expected the variant's number, found 'N'",
     ),
-    ("type S { x: number }", "expected ';'"),
+    ("type S { x: number }", "expected '=' after the type's name"),
     ("let v: Array<number, 1.5>;", "whole numbers"),
     ("let v: Array<number;", "expected '>'"),
 ];

@@ -9,13 +9,16 @@
 
 mod calls;
 mod closures;
+mod collections;
 mod constants;
+mod coverage;
 mod declarations;
 mod expressions;
 mod generics;
 mod patterns;
 mod places;
 mod statements;
+mod traits;
 mod units;
 
 use std::collections::VecDeque;
@@ -27,7 +30,9 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use self::expressions::ONLY_CALLED;
 pub(super) use self::generics::shortened;
 use self::generics::{Env, Generics};
+pub(super) use self::patterns::names_in;
 use self::places::Place;
+use self::traits::Traits;
 use self::units::UnitCall;
 use super::analysis::{Analysis, Binding, BindingId, BindingKind, Captures};
 use super::flow::check_flow;
@@ -35,7 +40,7 @@ use super::types::Type;
 use crate::graph::components;
 use crate::source::{Diagnostic, Rule, Span};
 use crate::syntax::ast::{
-    Expr, ExprKind, Function, Item, ItemKind, NodeId, Program, TypeKind, Unmarked,
+    Const, Expr, ExprKind, Function, Item, ItemKind, NodeId, Program, Struct, TypeKind, Unmarked,
 };
 use crate::syntax::tokens::Str;
 
@@ -52,8 +57,10 @@ pub fn check(program: &Program) -> Analysis {
         unit_calls: Vec::new(),
         unit_bodies: IndexMap::new(),
         hint: None,
+        lent: None,
         env: Rc::default(),
         generic: Generics::default(),
+        traits: Traits::default(),
         queue: VecDeque::new(),
         nodes: program.nodes,
         instances: 0,
@@ -62,6 +69,21 @@ pub fn check(program: &Program) -> Analysis {
         reported: FxHashSet::default(),
         continued: Vec::new(),
         owners: FxHashMap::default(),
+        pending: FxHashSet::default(),
+        open_defaults: VecDeque::new(),
+        constants: Vec::new(),
+        declared_structs: (program.items())
+            .filter_map(|item| match &item.kind {
+                ItemKind::Struct(s) => Some((&*s.name, s)),
+                _ => None,
+            })
+            .collect(),
+        bodies: (program.items())
+            .filter_map(|item| match &item.kind {
+                ItemKind::Function(f) => Some((&*f.name, f)),
+                _ => None,
+            })
+            .collect(),
     };
     checker.program();
     checker.show_first_instances();
@@ -75,6 +97,7 @@ pub fn check(program: &Program) -> Analysis {
     for call in &program.unmarked {
         mark(&mut result.errors, call);
     }
+    lost_aliases(program, &mut result.errors);
     // Each says the names as its file does (S30).
     for e in &mut result.errors {
         e.message = program.files[e.span.file as usize].shortened(&e.message);
@@ -83,6 +106,28 @@ pub fn check(program: &Program) -> Analysis {
         .errors
         .sort_by(|a, b| (a.span.start, &a.message).cmp(&(b.span.start, &b.message)));
     result
+}
+
+/// Leaves out what is wrong with a type where an alias stands for it, if the alias itself
+/// has an error (S15).
+fn lost_aliases(program: &Program, errors: &mut Vec<Diagnostic>) {
+    let mut lost: FxHashSet<&str> = FxHashSet::default();
+    for item in program.items() {
+        let (ItemKind::Alias(a), at) = (&item.kind, item.span) else {
+            continue;
+        };
+        let is_inside =
+            |e: &Diagnostic| e.span.file == at.file && (at.start..at.end).contains(&e.span.start);
+        if errors.iter().any(is_inside) {
+            lost.insert(&a.name);
+        }
+    }
+    let uses = program
+        .aliased
+        .iter()
+        .filter(|(_, name)| lost.contains(&**name));
+    let uses: FxHashSet<(u32, usize)> = uses.map(|(at, _)| (at.file, at.start)).collect();
+    errors.retain(|e| !uses.contains(&(e.span.file, e.span.start)));
 }
 
 /// Puts the missing `::` in the place of what comes of it, if `call` is about a
@@ -120,11 +165,14 @@ struct Checker<'a> {
     unit_calls: Vec<UnitCall>,
     /// The type that the next expression checked should have, if it is known.
     hint: Option<Type>,
+    /// The right side of an operator, which is borrowed without a `&` (S45).
+    lent: Option<NodeId>,
     /// Each checked body by its function's name, `""` for the entry point.
     unit_bodies: IndexMap<Str, Context>,
     /// What the type parameters in scope stand for (S29).
     env: Rc<Env>,
     generic: Generics<'a>,
+    traits: Traits<'a>,
     /// Instances whose bodies are still to be checked.
     queue: VecDeque<(&'a Item, Rc<Env>)>,
     /// The first id free for the nodes of another instance.
@@ -142,6 +190,16 @@ struct Checker<'a> {
     continued: Vec<Span>,
     /// The body that declares each variable, `""` for the entry point.
     owners: FxHashMap<BindingId, Str>,
+    /// Constants whose value isn't known yet.
+    pending: FxHashSet<BindingId>,
+    /// Structs with defaults of fields that are still to be checked, by name.
+    open_defaults: VecDeque<(Str, &'a Struct, Rc<Env>)>,
+    /// Those that are still to be checked, once everything has its type.
+    constants: Vec<(&'a Item, &'a Const)>,
+    /// Every struct, for the literals in constants.
+    declared_structs: FxHashMap<&'a str, &'a Struct>,
+    /// Every function, for those that constants call.
+    bodies: FxHashMap<&'a str, &'a Function>,
 }
 
 /// The function a body belongs to.
@@ -150,13 +208,24 @@ struct Enclosing {
     returns: Type,
 }
 
+/// A loop around what is checked.
+#[derive(Debug)]
+struct Around {
+    label: Option<Str>,
+    node: NodeId,
+    /// For a `loop`: what its value is wanted as, and what each `break` gives (S39).
+    gives: Option<Gives>,
+}
+
+type Gives = (Option<Type>, Vec<(Type, Span)>);
+
 /// Per-body state.
 #[derive(Default)]
 struct Context {
     /// `None` for the entry point.
     function: Option<Enclosing>,
     /// The loops around, outermost first.
-    loops: Vec<(Option<Str>, NodeId)>,
+    loops: Vec<Around>,
     calls: IndexSet<Str>,
     /// Arrays that enclosing `for` loops iterate over (S17).
     iterated: Vec<Place>,
@@ -192,10 +261,11 @@ impl<'a> Checker<'a> {
             }
             message += &format!(" (in '{}')", shortened(instance));
         }
-        let span = self.told_at(span);
-        self.result
-            .errors
-            .push(Diagnostic::new(rule, message, span));
+        let error = Diagnostic::new(rule, message, self.told_at(span));
+        // Two places in the library may be one in the program.
+        if self.env.instance.is_none() || !self.result.errors.contains(&error) {
+            self.result.errors.push(error);
+        }
     }
 
     /// Reports an error about `name`, unless that is of a module that couldn't be
@@ -229,6 +299,9 @@ impl<'a> Checker<'a> {
         self.leave_body("".into());
         self.check_instances();
 
+        if !self.trace_results() {
+            return;
+        }
         self.check_recursion();
         self.pass_captures();
         self.check_unit_binding();
@@ -316,6 +389,8 @@ impl<'a> Checker<'a> {
                 .iter()
                 .map(|&n| self.call_graph.get_index(n).expect("a function").0.clone())
                 .collect();
+            // A function that a call gives is one of the others (S48).
+            names.retain(|name| self.result.functions.contains_key(name));
             names.sort();
             let list = quote_all(&names);
             for name in &names {
@@ -418,7 +493,7 @@ impl<'a> Checker<'a> {
 
     /// Checks the arguments of a call that has an error already (S15).
     fn check_all(&mut self, exprs: &'a [Expr]) {
-        for e in exprs {
+        for e in exprs.iter().map(Expr::given) {
             if let ExprKind::Closure(c) = &e.kind {
                 self.closure(e, c, None);
             } else {
@@ -426,6 +501,13 @@ impl<'a> Checker<'a> {
             }
         }
     }
+}
+
+/// The type that several values have in common, as far as those checked say: what the next
+/// is expected to be, so that `[Option::Some(1), Option::None]` needs no more (S29).
+fn settled_by(types: &[(Type, Span)]) -> Option<Type> {
+    let says = |t: &&Type| !t.is_lenient() && **t != Type::Null;
+    types.iter().map(|(t, _)| t).find(says).cloned()
 }
 
 /// The span of each function declared `inline`.

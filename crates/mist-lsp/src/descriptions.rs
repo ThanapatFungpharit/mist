@@ -61,6 +61,24 @@ pub const TYPES: Table = &[
          makes an empty one, `push` and `pop` add and take the last.",
     ),
     (
+        "Map",
+        "Up to `CAP` values of type `V`, each by a key of type `K`, with their number in `len`: \
+         `Map::new()` makes an empty one, `set` and `get` write and read a value.",
+    ),
+    (
+        "Option",
+        "A value of type `T`, or none: `Option::Some(x)` or `Option::None`.",
+    ),
+    (
+        "Range",
+        "The numbers from `start` up to `end`, which isn't one of them: `0..10`.",
+    ),
+    (
+        "Result",
+        "A value of type `T`, or what went wrong, of type `E`: `Result::Ok(x)` or \
+         `Result::Err(e)`.",
+    ),
+    (
         "Spot",
         "A place on the map, in tiles, as `locate_building`, `locate_ore` and \
          `locate_damaged` give it. Test `found` before using it.",
@@ -1201,6 +1219,7 @@ pub const SNIPPETS: Table = &[
     ("for", "for ${1:i} in ${2:0..10} {\n    $0\n}"),
     ("func", "func ${1:name}($2) {\n    $0\n}"),
     ("if", "if ${1:condition} {\n    $0\n}"),
+    ("loop", "loop {\n    $0\n}"),
     ("match", "match ${1:value} {\n    $0\n}"),
     ("repeat", "repeat {\n    $0\n} until ${1:condition};"),
     ("struct", "struct ${1:Name} {\n    $0\n}"),

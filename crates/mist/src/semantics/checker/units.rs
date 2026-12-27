@@ -119,6 +119,11 @@ impl<'a> Checker<'a> {
     /// argument must be the block's unit.
     pub(super) fn check_unit_binding(&mut self) {
         let mut bodies = self.unit_summaries();
+        for c in &mut self.unit_calls {
+            if self.result.obtained.contains_key(&c.callee) {
+                c.callee = self.result.runs(&c.callee).0.clone();
+            }
+        }
         let mut changed = true;
         while changed {
             changed = false;

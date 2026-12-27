@@ -66,6 +66,8 @@ impl Document {
             Key::Function(name)
             | Key::Struct(name)
             | Key::Enum(name)
+            | Key::Alias(name)
+            | Key::Trait(name)
             | Key::Field(name, _)
             | Key::Variant(name, _) => (&**name, None),
             Key::Value(node) => ("", Some(*node)),
@@ -76,6 +78,8 @@ impl Document {
             // The functions of a type are exported with it.
             let is_it = match &item.kind {
                 ItemKind::Function(f) => *f.name == *name && f.owner.is_none(),
+                ItemKind::Alias(a) => *a.name == *name,
+                ItemKind::Trait(t) => *t.name == *name,
                 ItemKind::Struct(s) => *s.name == *name || is_of(name, &s.name),
                 ItemKind::Enum(e) => *e.name == *name || is_of(name, &e.name),
                 _ => node == Some(item.id),

@@ -109,7 +109,28 @@ print(is_over(900), " ", MAIN_ITEM);
 1 @silicon
 ```
 
-A constant can be a number, `bool`, string, enum variant or content, and be calculated from other constants, with operators and with exact functions such as `floor`, `min` and `sqrt`. It can't be an array, call a function of your own, or read the game: `const START = @time;` is an error.
+A constant can be a number, `bool`, string, enum variant or content, or an array, a tuple or a struct of them. It can be calculated from other constants, with operators and with functions, your own too: the compiler runs them, so a table costs no instructions to calculate.
+
+```mist
+const COSTS = [5, 7, 11];
+const SQUARES = squares();
+
+func squares() -> Array<number, 6> {
+    let mut a = [0; 6];
+    for i in 0..a.len { a[i] = i * i; }
+    a
+}
+
+func price(kind: number, count: number) -> number { COSTS[kind] * count }
+
+print(price(1, 2), " ", SQUARES[5]);
+```
+
+```output
+14 25
+```
+
+What needs the game can't be a constant: `const START = @time;` is an error, and so is one whose function prints.
 
 ## Operators
 

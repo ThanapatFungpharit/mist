@@ -1,5 +1,6 @@
 //! Calls (I6), and operations of the game (I7).
 
+use super::Leaf;
 use super::Lowerer;
 use super::expressions::variant_const;
 use super::places::{Access, AccessTo};
@@ -7,12 +8,13 @@ use crate::intern::Name;
 use crate::ir::nodes::*;
 use crate::mlog::OpKind;
 use crate::numbers::{Number, pack_color};
-use crate::semantics::analysis::{COPY, NUMBER};
+use crate::semantics::analysis::{BindingId, COPY, NUMBER, TAG};
 use crate::semantics::catalog::{
     Operation, PACK_COLOR, SET_PROP, SYNC, TEAM_OF, Touches, math_operation,
 };
 use crate::semantics::{Resolved, Type};
-use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
+use crate::syntax::ast::{Expr, ExprKind, NodeId, UnaryOp, value_field};
+use crate::syntax::tokens::Str;
 
 /// An argument, before any is copied in.
 enum Evaluated {
@@ -25,6 +27,9 @@ impl Lowerer<'_> {
     pub(super) fn call(&mut self, expr: &Expr, callee: &Expr, args: &[Expr]) -> Vec<Arg> {
         if let Some(op) = self.analysis.operations.get(&expr.id) {
             return self.operation(expr, op, callee, args);
+        }
+        if let Some(variant) = self.analysis.made.get(&expr.id) {
+            return self.made(expr, variant, args);
         }
         let Resolved::Function(name) = &self.analysis.names[&callee.id] else {
             unreachable!("only named functions are called");
@@ -42,42 +47,175 @@ impl Lowerer<'_> {
             ExprKind::Field { target, .. } => Some(&**target),
             _ => None,
         };
-        let mut args: Vec<&Expr> = receiver.into_iter().chain(args).collect();
+        let own = usize::from(receiver.is_some());
+        // Each with its parameter, in the order they are written in (S40).
+        let given = (args.iter().enumerate())
+            .map(|(n, arg)| (self.analysis.parameter_of(expr.id, n) + own, arg.given()));
+        let mut args: Vec<(usize, &Expr)> =
+            receiver.into_iter().map(|r| (0, r)).chain(given).collect();
         // Those left out are constant, so the call can compute them (S27).
         if let Some(f) = self.functions.get(&**name) {
-            let left_out = f.params[args.len()..].iter();
-            args.extend(left_out.filter_map(|p| p.default.as_ref()));
-        }
-        let mut evaluated = Vec::new();
-        for (i, ((_, ty), arg)) in sig.params.iter().zip(&args).enumerate() {
-            let mut entry = match ty {
-                Type::Ref { mutable, .. } => {
-                    let lent: &Expr = match &arg.kind {
-                        ExprKind::Unary {
-                            op: UnaryOp::Borrow | UnaryOp::BorrowMut,
-                            operand,
-                        } => operand,
-                        _ => arg,
-                    };
-                    if lent.is_place() {
-                        let place = self.place(lent);
-                        Evaluated::Place(self.resolve(place), *mutable)
-                    } else {
-                        // A temporary value: nothing can write it (S11).
-                        Evaluated::Items(self.given(lent, ty.referent()))
-                    }
+            for (at, p) in f.params.iter().enumerate() {
+                if let Some(default) = &p.default
+                    && args.iter().all(|(n, _)| *n != at)
+                {
+                    args.push((at, default));
                 }
-                // The function called knows which one it is given (S32).
-                Type::Closure(_) => Evaluated::Items(Vec::new()),
-                _ => Evaluated::Items(self.given(arg, ty)),
-            };
-            if let Evaluated::Items(items) = &mut entry {
-                self.hold(items, args[i + 1..].iter().copied());
             }
-            evaluated.push(entry);
         }
+        let mut entries: Vec<Option<Evaluated>> = Vec::new();
+        entries.resize_with(sig.params.len(), || None);
+        for (i, &(at, arg)) in args.iter().enumerate() {
+            let later = args[i + 1..].iter().map(|(_, e)| *e);
+            entries[at] = Some(self.evaluated(arg, &sig.params[at].1, later));
+        }
+        self.called(name, entries.into_iter().flatten().collect())
+    }
+
+    /// An argument for a parameter of the type `ty`, before the `later` ones run.
+    fn evaluated<'e>(
+        &mut self,
+        arg: &Expr,
+        ty: &Type,
+        later: impl Iterator<Item = &'e Expr> + Clone,
+    ) -> Evaluated {
+        let mut entry = match ty {
+            Type::Ref { mutable, .. } => {
+                let lent = arg.lent();
+                if lent.is_place() || self.is_constant(lent) {
+                    let place = self.place(lent);
+                    Evaluated::Place(self.resolve(place), *mutable)
+                } else {
+                    // A temporary value: nothing can write it (S11).
+                    Evaluated::Items(self.given(lent, ty.referent()))
+                }
+            }
+            // The function called knows which one it is given (S32). A call may give it (S48).
+            Type::Closure(_) => Evaluated::Items(self.expr(arg)),
+            _ => Evaluated::Items(self.given(arg, ty)),
+        };
+        if let Evaluated::Items(items) = &mut entry {
+            self.hold(items, later);
+        }
+        entry
+    }
+
+    // Operators that are calls (SEMANTICS.md S45).
+
+    /// The function that the operator `node` calls, if it calls one, or a loop before each
+    /// run (SEMANTICS.md S46).
+    pub(super) fn operator_function(&self, node: NodeId) -> Option<&'_ Str> {
+        match self.analysis.names.get(&node) {
+            Some(Resolved::Function(name)) => Some(name),
+            _ => None,
+        }
+    }
+
+    /// The call of `name` for an operator: `left` is an expression, or what the operators
+    /// before it in a chain gave.
+    pub(super) fn operated(
+        &mut self,
+        name: &Str,
+        left: Result<&Expr, Vec<Arg>>,
+        right: Option<&Expr>,
+    ) -> Vec<Arg> {
+        let analysis = self.analysis;
+        let sig = analysis.signature(name).expect("a function");
+        let mut entries = vec![match left {
+            Ok(left) => self.evaluated(left, &sig.params[0].1, right.into_iter()),
+            Err(mut items) => {
+                self.hold(&mut items, right.into_iter());
+                Evaluated::Items(items)
+            }
+        }];
+        if let Some(right) = right {
+            entries.push(self.evaluated(right, &sig.params[1].1, std::iter::empty()));
+        }
+        self.called(name, entries)
+    }
+
+    /// `a += b` where that is a call. The place is worked out once, after `b` ran.
+    pub(super) fn operated_place(&mut self, name: &Str, target: &Expr, value: &Expr) {
+        let analysis = self.analysis;
+        let sig = analysis.signature(name).expect("a function");
+        let right = self.evaluated(value, &sig.params[1].1, std::iter::once(target));
+        if !self.b.is_reachable() {
+            return;
+        }
+        let place = self.place(target);
+        let accesses = self.resolve(place);
+        let left = if matches!(sig.params[0].1, Type::Ref { .. }) {
+            Evaluated::Place(accesses.clone(), false)
+        } else {
+            Evaluated::Items(accesses.iter().map(|access| self.read(access)).collect())
+        };
+        let items = self.called(name, vec![left, right]);
+        if !self.b.is_reachable() {
+            return;
+        }
+        for (access, item) in accesses.iter().zip(items) {
+            self.write(access, item);
+        }
+    }
+
+    /// Calls the method `name` of what the variable `it` holds, which may change it.
+    pub(super) fn called_on(&mut self, name: &Str, it: BindingId) -> Vec<Arg> {
+        let place = self.variable(it);
+        let place = Evaluated::Place(self.resolve(place), true);
+        self.called(name, vec![place])
+    }
+
+    /// The leaves of the results of a function that returns `ty`. One that gives a function
+    /// returns what this uses of its variables (SEMANTICS.md S48).
+    pub(super) fn result_leaves(&mut self, ty: &Type) -> Vec<Leaf> {
+        let returned = match ty {
+            Type::Closure(name) => self.analysis.returned.get(name),
+            _ => return self.leaves.of(ty).to_vec(),
+        };
+        let carried = returned.into_iter().flat_map(|r| &r.carried);
+        carried
+            .flat_map(|&id| self.binding_leaves(id).to_vec())
+            .collect()
+    }
+
+    /// What a function that gives a function returns with it.
+    pub(super) fn carried(&mut self, ty: &Type) -> Vec<Arg> {
+        let Type::Closure(name) = ty else {
+            return Vec::new();
+        };
+        let mut items = Vec::new();
+        for &id in &self.analysis.returned[name].carried {
+            let place = self.variable(id);
+            for access in self.resolve(place) {
+                items.push(self.read(&access));
+            }
+        }
+        items
+    }
+
+    /// Puts what the call `node` returned with the function it gives in the variables that
+    /// hold it.
+    pub(super) fn obtain(&mut self, node: NodeId, name: &Str, items: &[Arg]) {
+        let analysis = self.analysis;
+        let Some(o) = analysis.obtained.get(name).filter(|o| o.call == node) else {
+            return;
+        };
+        let mut rest = items;
+        for id in &analysis.returned[&o.from].carried {
+            let count = self.binding_leaves(*id).len();
+            let (own, others) = rest.split_at(count);
+            self.bind(o.variables[id], Some(own));
+            rest = others;
+        }
+    }
+
+    /// Calls the function `name` of the program.
+    fn called(&mut self, name: &Str, mut evaluated: Vec<Evaluated>) -> Vec<Arg> {
+        let analysis = self.analysis;
+        let sig = analysis.signature(name).expect("a function");
         // What closures use is lent too, after the arguments (S32).
-        for (&id, &mutable) in self.analysis.captures.get(name).into_iter().flatten() {
+        let (function, captures) = analysis.runs(name);
+        for (id, mutable) in captures {
             let place = self.variable(id);
             evaluated.push(Evaluated::Place(self.resolve(place), mutable));
         }
@@ -129,9 +267,9 @@ impl Lowerer<'_> {
             }
         }
         let mut dests = Vec::new();
-        for leaf in self.leaves.of(&sig.returns).iter() {
+        for leaf in self.result_leaves(&sig.returns) {
             dests.push(if leaf.is_array() {
-                Dest::Array(self.temp_array(leaf))
+                Dest::Array(self.temp_array(&leaf))
             } else {
                 Dest::Value(self.b.value(leaf.ty))
             });
@@ -152,7 +290,7 @@ impl Lowerer<'_> {
         dests.extend(back.iter().map(|v| Dest::Value(*v)));
         self.b.emit(Instr::Call {
             dests,
-            function: Name::new(&**name),
+            function: Name::new(&**function),
             args: given,
             tail: false,
         });
@@ -171,6 +309,35 @@ impl Lowerer<'_> {
         results
     }
 
+    /// `Shape::Circle(2)`: the number of the variant and the values it holds. Those of
+    /// the other variants are never read (SEMANTICS.md S33).
+    pub(super) fn made(&mut self, expr: &Expr, variant: &Str, values: &[Expr]) -> Vec<Arg> {
+        let Type::Struct(name) = self.type_of(expr.id) else {
+            unreachable!("an enum with values is a struct (S33)");
+        };
+        let info = &self.analysis.structs[name];
+        let types = info.values_of(variant);
+        let mut given = Vec::new();
+        for (n, (value, ty)) in values.iter().zip(&types).enumerate() {
+            let mut items = self.given(value, ty);
+            self.hold(&mut items, values[n + 1..].iter());
+            given.push((value_field(variant, n), items));
+        }
+        let mut all = Vec::new();
+        for (field, ty) in &info.fields {
+            let own = given.iter().position(|(name, _)| name == field);
+            all.extend(match (own, ty) {
+                (Some(own), _) => given.swap_remove(own).1,
+                (None, Type::Enum(name)) if &**field == TAG => {
+                    let tag = variant_const(self.analysis, name, variant);
+                    vec![Arg::Scalar(tag.into())]
+                }
+                (None, ty) => self.undef(ty),
+            });
+        }
+        all
+    }
+
     /// The value of an argument for a parameter of type `ty`. A `null` has the
     /// parameter's type, such as `Building` (SEMANTICS.md S19).
     pub(super) fn given(&mut self, arg: &Expr, ty: &Type) -> Vec<Arg> {
@@ -186,7 +353,12 @@ impl Lowerer<'_> {
     /// `number(e)`: what stands for `e` in MLOG already (SEMANTICS.md S25).
     fn number(&mut self, arg: &Expr) -> Vec<Arg> {
         let value = self.scalar(arg);
-        let numbers = match self.scalar_type(arg.id) {
+        vec![Arg::Scalar(self.numbered(value, self.scalar_type(arg.id)))]
+    }
+
+    /// The number of `value`, a variant or a `bool`.
+    pub(super) fn numbered(&mut self, value: Operand, ty: Scalar) -> Operand {
+        let numbers = match ty {
             Scalar::Enum(name) => {
                 let variants = &self.analysis.enums[&*name].variants;
                 variants.values().copied().collect()
@@ -201,7 +373,7 @@ impl Lowerer<'_> {
             kind: OpKind::Number,
             args: vec![value],
         });
-        vec![Arg::Scalar(number.into())]
+        number.into()
     }
 
     /// `copy(&x)`: what `x` holds, in storage of its own (SEMANTICS.md S24).
@@ -213,7 +385,7 @@ impl Lowerer<'_> {
             } => operand,
             _ => arg,
         };
-        if !lent.is_place() {
+        if !lent.is_place() && !self.is_constant(lent) {
             // A temporary value is no one else's.
             return self.expr(lent);
         }
@@ -235,7 +407,9 @@ impl Lowerer<'_> {
         if name == COPY {
             return self.copied(&args[0]);
         }
-        let values: Vec<Operand> = args.iter().map(|a| self.scalar(a)).collect();
+        let mut parts = Vec::new();
+        args.iter().for_each(|arg| printed_parts(arg, &mut parts));
+        let values: Vec<Operand> = parts.iter().map(|a| self.scalar(a)).collect();
         let result = match name {
             "print" => {
                 // Once every value is known, as for any other call (S13).
@@ -358,5 +532,14 @@ impl Lowerer<'_> {
             dests.push(self.b.value(Scalar::Number));
         }
         self.mindustry(dests, op.name, operands, effect);
+    }
+}
+
+/// What `print` prints of an argument: an f-string prints each of its parts
+/// (SEMANTICS.md S36).
+fn printed_parts<'e>(arg: &'e Expr, parts: &mut Vec<&'e Expr>) {
+    match &arg.kind {
+        ExprKind::Format(inner) => inner.iter().for_each(|part| printed_parts(part, parts)),
+        _ => parts.push(arg),
     }
 }

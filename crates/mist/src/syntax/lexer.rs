@@ -37,6 +37,12 @@ struct Lexer {
     line_start: usize,
 }
 
+/// How deep f-strings can be in one another.
+const MAX_FORMATS: usize = 16;
+
+const UNCLOSED_PART: &str =
+    "this '{' isn't closed on its line: write '{{' for a brace in an f-string";
+
 /// Where a token starts: its offset, line and column.
 type Start = (usize, usize, usize);
 
@@ -101,8 +107,98 @@ impl Lexer {
                 result.push(self.token(TokenKind::Eof, TokenValue::None, start));
                 return Ok(result);
             };
-            result.push(self.next(c, start)?);
+            if c == 'f' && self.peek(1) == Some('"') {
+                self.format(start, &mut result, 1)?;
+            } else {
+                result.push(self.next(c, start)?);
+            }
         }
+    }
+
+    /// `f"{n} items"` (D35): the texts and the tokens of the parts between braces, between
+    /// a `FormatStart` and a `FormatEnd`. It is in `depth - 1` others.
+    fn format(
+        &mut self,
+        start: Start,
+        result: &mut Vec<Token>,
+        depth: usize,
+    ) -> Result<(), Diagnostic> {
+        if depth > MAX_FORMATS {
+            let message = format!("at most {MAX_FORMATS} f-strings can be in one another");
+            return Err(self.error("D35", message, start));
+        }
+        self.advance(2);
+        result.push(self.token(TokenKind::FormatStart, TokenValue::None, start));
+        loop {
+            let here = self.here();
+            let mut text = String::new();
+            loop {
+                match (self.peek(0), self.peek(1)) {
+                    (Some(c @ ('{' | '}')), Some(next)) if c == next => {
+                        text.push(c);
+                        self.advance(2);
+                    }
+                    (Some('"' | '{'), _) => break,
+                    (Some('}'), _) => {
+                        let message = "this '}' closes nothing: write '}}' for a brace in an \
+                                       f-string";
+                        return Err(self.error("D35", message, self.here()));
+                    }
+                    _ => text.push(self.character(start)?),
+                }
+            }
+            if !text.is_empty() {
+                let value = TokenValue::Text(text.into());
+                result.push(self.token(TokenKind::String, value, here));
+            }
+            let here = self.here();
+            self.advance(1);
+            if self.source[here.0] == '"' {
+                result.push(self.token(TokenKind::FormatEnd, TokenValue::None, here));
+                return Ok(());
+            }
+            result.push(self.token(TokenKind::LBrace, TokenValue::None, here));
+            self.format_part(here, result, depth)?;
+        }
+    }
+
+    /// The tokens after the `{` at `open`, up to its `}`.
+    fn format_part(
+        &mut self,
+        open: Start,
+        result: &mut Vec<Token>,
+        depth: usize,
+    ) -> Result<(), Diagnostic> {
+        let mut braces = 1;
+        while braces > 0 {
+            self.skip_trivia()?;
+            let start = self.here();
+            // A string there that doesn't end began with the quote that ends this one.
+            let is_open = match self.peek(0) {
+                _ if start.1 != open.1 => true,
+                None => true,
+                Some('"') => !self.has_string(),
+                _ => false,
+            };
+            if is_open {
+                let mut error = self.error("D35", UNCLOSED_PART, open);
+                error.span.end = open.0 + 1;
+                return Err(error);
+            }
+            let c = self.peek(0).expect("a character");
+            if c == 'f' && self.peek(1) == Some('"') {
+                self.format(start, result, depth + 1)?;
+                continue;
+            }
+            let token = self.next(c, start)?;
+            match token.kind {
+                TokenKind::LBrace => braces += 1,
+                TokenKind::RBrace => braces -= 1,
+                _ => {}
+            }
+            result.push(token);
+        }
+        Ok(())
     }
 
     fn skip_trivia(&mut self) -> Result<(), Diagnostic> {
@@ -236,46 +332,63 @@ impl Lexer {
     fn string(&mut self, start: Start) -> Result<Token, Diagnostic> {
         self.advance(1); // opening quote
         let mut text = String::new();
-        loop {
-            match self.peek(0) {
-                None | Some('\n') => {
-                    return Err(self.error("D3", "unterminated string literal", start));
-                }
-                Some('\r') => {
-                    let here = self.here();
-                    return Err(self.error("D3", "carriage return in a string literal", here));
-                }
-                Some('"') => {
-                    self.advance(1);
-                    break;
-                }
-                Some('\\') => {
-                    let escape = self.here();
-                    let next = self.peek(1);
-                    text.push(match next {
-                        Some('n') => '\n',
-                        Some(c @ ('"' | '\\')) => c,
-                        _ => {
-                            self.advance(if matches!(next, None | Some('\n')) { 1 } else { 2 });
-                            let shown = next.map(String::from).unwrap_or_default();
-                            return Err(self.error("D3",
-                                format!(
-                                    "invalid escape '\\{shown}' (only \\n, \\\" and \\\\ are allowed)"
-                                ),
-                                escape,
-                            ));
-                        }
-                    });
-                    self.advance(2);
-                }
-                Some(c) => {
-                    text.push(c);
-                    self.advance(1);
-                }
-            }
+        while self.peek(0) != Some('"') {
+            text.push(self.character(start)?);
         }
+        self.advance(1);
         let value = TokenValue::Text(text.into());
         Ok(self.token(TokenKind::String, value, start))
+    }
+
+    /// Whether a string that begins here ends, on its line.
+    fn has_string(&self) -> bool {
+        let mut rest = self.source[self.pos + 1..].iter();
+        while let Some(c) = rest.next() {
+            match c {
+                '"' => return true,
+                '\n' => return false,
+                '\\' => _ = rest.next(),
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// The next character of a string that began at `start`, or the escape for one.
+    fn character(&mut self, start: Start) -> Result<char, Diagnostic> {
+        let (c, length) = match self.peek(0) {
+            None | Some('\n') => {
+                return Err(self.error("D3", "unterminated string literal", start));
+            }
+            Some('\r') => {
+                let here = self.here();
+                return Err(self.error("D3", "carriage return in a string literal", here));
+            }
+            Some('\\') => {
+                let escape = self.here();
+                let next = self.peek(1);
+                let c = match next {
+                    Some('n') => '\n',
+                    Some(c @ ('"' | '\\')) => c,
+                    _ => {
+                        self.advance(if matches!(next, None | Some('\n')) {
+                            1
+                        } else {
+                            2
+                        });
+                        let shown = next.map(String::from).unwrap_or_default();
+                        let message = format!(
+                            "invalid escape '\\{shown}' (only \\n, \\\" and \\\\ are allowed)"
+                        );
+                        return Err(self.error("D3", message, escape));
+                    }
+                };
+                (c, 2)
+            }
+            Some(c) => (c, 1),
+        };
+        self.advance(length);
+        Ok(c)
     }
 
     fn at_ident(&mut self, start: Start) -> Result<Token, Diagnostic> {

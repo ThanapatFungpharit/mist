@@ -5,10 +5,11 @@
 //! kept under it.
 
 use std::ops::Range;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use indexmap::{IndexMap, IndexSet};
 
+use super::aliases::Aliases;
 use super::tokens::{Str, Token};
 use crate::numbers::Number;
 use crate::source::{Diagnostic, Folder, Span};
@@ -88,13 +89,13 @@ operators! {
 
 // Types (GRAMMAR.md §4.3).
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct TypeExpr {
     pub span: Span,
     pub kind: TypeKind,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum TypeKind {
     /// `number`, `Position`, `Array<number, 4>`.
     Named { name: Str, args: Vec<TypeArg> },
@@ -115,7 +116,7 @@ pub enum TypeKind {
     Unit,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum TypeArg {
     /// A type, or the name of a constant that is a length.
     Type(TypeExpr),
@@ -146,6 +147,11 @@ pub enum ExprKind {
     /// A plain identifier: a variable or function name.
     Name(Str),
     /// `State::Idle`.
+    /// `name: value`, only as an argument of a call (GRAMMAR.md D40).
+    Named {
+        name: Str,
+        value: Box<Expr>,
+    },
     Variant {
         enumeration: Str,
         variant: Str,
@@ -157,11 +163,16 @@ pub enum ExprKind {
     Struct {
         name: Str,
         fields: Vec<FieldInit>,
+        /// `..p`: what has the other fields (GRAMMAR.md D37).
+        base: Option<Box<Expr>>,
     },
     /// `[a, b, c]`: at least one element.
     Array(Vec<Expr>),
     /// `(a, b)`: at least two values (GRAMMAR.md D26).
     Tuple(Vec<Expr>),
+    /// `f"{n} items"`: the texts, as strings, and what stands between them (GRAMMAR.md
+    /// D35).
+    Format(Vec<Expr>),
     /// `[value; count]`: `count` copies of `value`, a constant (SEMANTICS.md
     /// S21).
     ArrayRepeat {
@@ -190,6 +201,13 @@ pub enum ExprKind {
         target: Box<Expr>,
         index: Box<Expr>,
     },
+    /// `a[1..4]`: a copy of some of the elements (GRAMMAR.md D43).
+    Slice {
+        target: Box<Expr>,
+        /// Either end may be left out.
+        ends: [Option<Box<Expr>>; 2],
+        is_inclusive: bool,
+    },
     Block(Block),
     If(If),
     Bind(Bind),
@@ -204,11 +222,27 @@ pub enum ExprKind {
         body: Block,
         condition: Box<Expr>,
     },
+    /// `loop { body }`: until a `break`, which may give a value (GRAMMAR.md D39).
+    Loop {
+        label: Option<Label>,
+        body: Block,
+    },
     For(For),
     Match {
         scrutinee: Box<Expr>,
         arms: Vec<MatchArm>,
+        form: MatchForm,
     },
+}
+
+/// How a `match` is written (GRAMMAR.md D34).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MatchForm {
+    Match,
+    /// `if let p = x { … }`, and whether it has an `else`: that is a second arm, `_`.
+    IfLet(bool),
+    /// The body of a `while let p = x { … }`: the second arm, `_`, leaves the loop.
+    WhileLet,
 }
 
 /// A function's name with type arguments, its own or its type's (GRAMMAR.md D27).
@@ -277,8 +311,35 @@ impl BinaryOp {
 }
 
 impl Expr {
+    /// What `&x` or `&mut x` borrows, or the expression itself.
+    pub fn lent(&self) -> &Expr {
+        match &self.kind {
+            ExprKind::Unary {
+                op: UnaryOp::Borrow | UnaryOp::BorrowMut,
+                operand,
+            } => operand,
+            _ => self,
+        }
+    }
+
     /// Whether this is written as a place: a variable, `*p`, a field or an
     /// index. Any other expression is a temporary value.
+    /// What an argument gives, without its name.
+    pub fn given(&self) -> &Expr {
+        match &self.kind {
+            ExprKind::Named { value, .. } => value,
+            _ => self,
+        }
+    }
+
+    /// The parameter that an argument names.
+    pub fn parameter(&self) -> Option<&Str> {
+        match &self.kind {
+            ExprKind::Named { name, .. } => Some(name),
+            _ => None,
+        }
+    }
+
     pub fn is_place(&self) -> bool {
         matches!(
             self.kind,
@@ -390,8 +451,14 @@ pub struct Pattern {
 #[derive(Debug)]
 pub enum PatternKind {
     Wildcard,
-    /// A number, a string, a bool, game content, or the name of a constant.
+    /// A number, a string, a bool or game content.
     Literal(Expr),
+    /// The name of a constant, or one for the value matched, which the node of the
+    /// pattern then declares: only the checker can tell (GRAMMAR.md D33).
+    Name {
+        name: Expr,
+        mutable: bool,
+    },
     /// `1..5`, `1..=5`, `..0` or `10..`: the numbers between two values, each a
     /// number or the name of a constant.
     Range {
@@ -402,7 +469,25 @@ pub enum PatternKind {
     Variant {
         enumeration: Str,
         variant: Str,
+        /// One for each value of the variant: `None` without parentheses.
+        values: Option<Vec<Pattern>>,
     },
+    /// `(p, q)`: at least two.
+    Tuple(Vec<Pattern>),
+    /// `Point { x, y: p, .. }`.
+    Struct {
+        name: Str,
+        fields: Vec<FieldPattern>,
+        /// Whether it ends in `..`, for the fields that it leaves out.
+        is_open: bool,
+    },
+}
+
+#[derive(Debug)]
+pub struct FieldPattern {
+    pub name: Str,
+    pub span: Span,
+    pub pattern: Pattern,
 }
 
 #[derive(Debug)]
@@ -427,16 +512,25 @@ pub struct Stmt {
 #[derive(Debug)]
 pub enum StmtKind {
     Let(Let),
-    Parts(Parts),
+    Destructure(Box<Destructure>),
     Assign {
         /// A place: a name, a dereference, a field access or an index.
         target: Expr,
         op: AssignOp,
         value: Expr,
     },
+    /// `(a, b) = value;` (GRAMMAR.md D38).
+    AssignParts {
+        targets: Vec<Target>,
+        value: Expr,
+    },
     Return(Option<Expr>),
-    /// `break;`, or `break outer;` out of the loop with that label.
-    Break(Option<Label>),
+    /// `break;`, or `break outer;` out of the loop with that label. Out of a `loop`, it
+    /// may give a value (GRAMMAR.md D39).
+    Break {
+        label: Option<Label>,
+        value: Option<Expr>,
+    },
     Continue(Option<Label>),
     Expr {
         expr: Expr,
@@ -444,6 +538,26 @@ pub enum StmtKind {
         /// which must have type `()` (GRAMMAR.md §2).
         terminated: bool,
     },
+}
+
+/// Where a part of a value goes, in `(a, b.x, _) = value;` (GRAMMAR.md D38).
+#[derive(Debug)]
+pub enum Target {
+    Place(Expr),
+    /// `_`: nowhere.
+    Nowhere,
+    Parts(Span, Vec<Target>),
+}
+
+impl Target {
+    /// The places in it, in order.
+    pub fn places(&self) -> Vec<&Expr> {
+        match self {
+            Target::Place(place) => vec![place],
+            Target::Nowhere => Vec::new(),
+            Target::Parts(_, parts) => parts.iter().flat_map(Target::places).collect(),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -454,22 +568,15 @@ pub struct Let {
     pub value: Option<Expr>,
 }
 
-/// `let (a, mut b, _) = value;`: a name for each part of a tuple (GRAMMAR.md
-/// D26).
+/// `let (a, mut b, _) = value;`: names for the parts of a value (GRAMMAR.md D26,
+/// D33).
 #[derive(Debug)]
-pub struct Parts {
-    pub parts: Vec<Part>,
+pub struct Destructure {
+    pub pattern: Pattern,
     pub ty: Option<TypeExpr>,
     pub value: Expr,
-}
-
-#[derive(Debug)]
-pub struct Part {
-    pub id: NodeId,
-    pub span: Span,
-    /// `None` for `_`.
-    pub name: Option<Str>,
-    pub mutable: bool,
+    /// `else { … }`, for a value that doesn't match: it never goes on (D34).
+    pub otherwise: Option<Block>,
 }
 
 // Declarations (GRAMMAR.md §4).
@@ -495,6 +602,25 @@ pub enum ItemKind {
     Remote(Remote),
     Processors(Processors),
     Import(Import),
+    Alias(Alias),
+    Trait(Trait),
+}
+
+/// `trait Shape { func area(&self) -> number; }` (GRAMMAR.md D44).
+#[derive(Debug)]
+pub struct Trait {
+    pub name: Str,
+    /// Each a [`Function`], generic over [`SELF_TYPE`].
+    pub members: Vec<Item>,
+}
+
+/// `type Grid<T> = Array<Array<T, 8>, 8>;` (GRAMMAR.md D42).
+#[derive(Debug)]
+pub struct Alias {
+    pub name: Str,
+    pub generics: Vec<Generic>,
+    /// Without aliases in it.
+    pub ty: TypeExpr,
 }
 
 /// `import lib/shapes as s;` (GRAMMAR.md D28).
@@ -520,11 +646,18 @@ pub struct Function {
     pub params: Vec<Param>,
     /// `None` when no `-> T` is written: the function returns `()`.
     pub return_type: Option<TypeExpr>,
+    /// Empty for one that a trait only asks for.
     pub body: Block,
     pub inline: bool,
+    pub is_required: bool,
 }
 
 impl Function {
+    /// Whether a trait has it.
+    pub fn is_of_trait(&self) -> bool {
+        self.generics.outer == 1 && *self.generics.params[0].name == *SELF_TYPE
+    }
+
     /// The name as it is declared, without its type's.
     pub fn own_name(&self) -> &str {
         match &self.owner {
@@ -543,6 +676,8 @@ pub struct Generic {
     /// Whether it stands for a number. In an `impl` block's list, which only
     /// names them, the type's declaration says so.
     pub is_const: bool,
+    /// The traits that the type must have, and where they are named (D44).
+    pub bounds: Vec<(Str, Span)>,
 }
 
 /// What a function leaves open: nothing, for most.
@@ -578,17 +713,21 @@ pub fn member_path(owner: &str, name: &str) -> Str {
 
 /// What a method calls the value it is called on (GRAMMAR.md D24).
 pub const SELF: &str = "self";
+/// The type that an `impl` block or a trait is about (GRAMMAR.md D44).
+pub const SELF_TYPE: &str = "Self";
 
 /// `impl Position { func length(&self) … }`: the functions of a struct or an
 /// enum (GRAMMAR.md D24).
 #[derive(Debug)]
 pub struct Impl {
+    /// The trait that the block is for, and where it is named (D44).
+    pub of: Option<(Str, Span)>,
     pub name: Str,
     pub name_span: Span,
     /// Its names for what its type leaves open.
     pub generics: Vec<Generic>,
-    /// Each a [`Function`].
-    pub functions: Vec<Item>,
+    /// Each a [`Function`] or a [`Const`].
+    pub members: Vec<Item>,
 }
 
 #[derive(Debug)]
@@ -607,6 +746,8 @@ pub struct StructField {
     pub span: Span,
     pub name: Str,
     pub ty: TypeExpr,
+    /// `= value`: what a literal that leaves it out has (GRAMMAR.md D37).
+    pub default: Option<Expr>,
 }
 
 #[derive(Debug)]
@@ -614,12 +755,23 @@ pub struct Struct {
     pub name: Str,
     pub generics: Vec<Generic>,
     pub fields: Vec<StructField>,
+    /// The variants of the enum that it stands for, and how many values each holds:
+    /// none for a struct.
+    pub variants: Vec<(Str, usize)>,
 }
 
 #[derive(Debug)]
 pub struct Enum {
     pub name: Str,
     pub variants: Vec<Variant>,
+    /// For one whose variants hold values, the struct that has a field for each
+    /// ([`value_field`]; SEMANTICS.md S33).
+    pub data: Option<Struct>,
+}
+
+/// The field of a value of a variant, the `n`th from 0. No program can write it.
+pub fn value_field(variant: &str, n: usize) -> Str {
+    format!("{variant}.{n}").into()
 }
 
 /// `Idle`, or `Idle = 1` (GRAMMAR.md D23).
@@ -627,6 +779,8 @@ pub struct Enum {
 pub struct Variant {
     pub name: Str,
     pub number: Option<Number>,
+    /// How many values it holds.
+    pub values: usize,
     pub span: Span,
 }
 
@@ -634,9 +788,22 @@ pub struct Variant {
 /// program is compiled (SEMANTICS.md S21).
 #[derive(Debug)]
 pub struct Const {
+    /// Its path, `Tank::MAX`, for one of an `impl` block (GRAMMAR.md D36).
     pub name: Str,
+    /// The type whose `impl` block it is in.
+    pub owner: Option<Str>,
     pub ty: Option<TypeExpr>,
     pub value: Expr,
+}
+
+impl Const {
+    /// The name as it is declared, without its type's.
+    pub fn own_name(&self) -> &str {
+        match &self.owner {
+            Some(owner) => &self.name[owner.len() + "::".len()..],
+            None => &self.name,
+        }
+    }
 }
 
 /// `link name = block1;`: a block linked to the processor (MINDUSTRY.md W1).
@@ -754,14 +921,19 @@ pub struct Program {
     /// Modules that couldn't be read, or don't parse: nothing is known of what
     /// they declare.
     pub missing: Vec<Str>,
-    /// The library's file, if the program uses it (SEMANTICS.md S31).
-    pub library: Option<u32>,
+    /// The files of the library that the program uses, each with the type that it
+    /// declares (SEMANTICS.md S31, S35).
+    pub library: Vec<(u32, Str)>,
     /// Each use of a name of another file.
     pub foreign: Vec<(Str, Span)>,
     /// What is wrong with the files as such.
     pub problems: Vec<Diagnostic>,
     /// What reads as a call with type arguments, but is two comparisons.
     pub unmarked: Vec<Unmarked>,
+    /// Where aliases are used, and which: the tree has what they stand for (D42).
+    pub aliased: Vec<(Span, Str)>,
+    /// Whether a range is a value somewhere (D43).
+    pub has_ranges: bool,
     /// What is allowed, but hardly what was meant.
     pub warnings: Vec<Diagnostic>,
     /// The tokens of every file, for the instances of generic functions.
@@ -784,6 +956,22 @@ pub struct Names {
     pub functions: IndexSet<Str>,
     /// The modules that it imports, by what it calls them.
     pub imports: IndexMap<Str, Str>,
+    /// The functions declared inside others, those of outer blocks first (D41).
+    pub nested: Vec<Nested>,
+    /// What the aliases of the whole program stand for (D42).
+    pub aliases: Arc<Aliases>,
+    /// Whether the tree keeps `Self` as it is written.
+    pub is_written: bool,
+}
+
+/// A function declared in a block of another, seen in all of the block.
+#[derive(Clone, Debug)]
+pub struct Nested {
+    pub name: Str,
+    /// `outer::name`, after the module's name.
+    pub full: Str,
+    /// Where the block is in the file.
+    pub block: Range<usize>,
 }
 
 impl Names {
@@ -794,6 +982,13 @@ impl Names {
         } else {
             member_path(&self.module, name)
         }
+    }
+
+    /// The name in the program of the function `name` that a block around `at` declares.
+    pub fn inner(&self, name: &str, at: usize) -> Option<&Str> {
+        let mut seen = self.nested.iter().rev();
+        let found = seen.find(|n| *n.name == *name && n.block.contains(&at));
+        found.map(|n| &n.full)
     }
 
     /// `text`, for a reader of this file: with the names of the program as they are
@@ -842,15 +1037,25 @@ impl Program {
     /// Every declaration, those in an `impl` block after it, and those of modules
     /// last.
     pub fn items(&self) -> impl Iterator<Item = &Item> {
-        self.own_items().chain(with_functions(self.modules.iter()))
+        self.own_items().chain(with_members(self.modules.iter()))
     }
 
     /// The declarations in the program's own file.
     pub fn own_items(&self) -> impl Iterator<Item = &Item> {
-        with_functions(self.body.iter().filter_map(|node| match node {
+        with_members(self.body.iter().filter_map(|node| match node {
             TopLevel::Item(item) => Some(item),
             TopLevel::Stmt(_) => None,
         }))
+    }
+
+    /// Whether a file is one of the library.
+    pub fn is_library(&self, file: u32) -> bool {
+        self.library.iter().any(|(f, _)| *f == file)
+    }
+
+    /// Whether `name` is a type that the library declares for this program.
+    pub fn is_library_type(&self, name: &str) -> bool {
+        self.library.iter().any(|(_, n)| **n == *name)
     }
 
     /// Whether `name` is one of a module that couldn't be read.
@@ -877,13 +1082,46 @@ impl Program {
     }
 }
 
-/// `items`, each `impl` block followed by its functions.
-fn with_functions<'a>(items: impl Iterator<Item = &'a Item>) -> impl Iterator<Item = &'a Item> {
+/// `items`, each `impl` block followed by what is in it.
+fn with_members<'a>(items: impl Iterator<Item = &'a Item>) -> impl Iterator<Item = &'a Item> {
     items.flat_map(|item| {
         let inner = match &item.kind {
-            ItemKind::Impl(block) => &block.functions[..],
+            ItemKind::Impl(block) => &block.members[..],
+            ItemKind::Trait(t) => &t.members,
             _ => &[],
         };
         std::iter::once(item).chain(inner)
     })
 }
+
+/// The function of a type that an operator between its values calls (SEMANTICS.md S45).
+pub fn operator_function(op: BinaryOp) -> Option<&'static str> {
+    Some(match op {
+        BinaryOp::Add => "add",
+        BinaryOp::Sub => "sub",
+        BinaryOp::Mul => "mul",
+        BinaryOp::Div => "div",
+        BinaryOp::Mod => "rem",
+        BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge => COMPARE,
+        _ => return None,
+    })
+}
+
+/// As [`operator_function`], for `+=` and the like.
+pub fn assign_function(op: AssignOp) -> Option<&'static str> {
+    operator_function(match op {
+        AssignOp::Add => BinaryOp::Add,
+        AssignOp::Sub => BinaryOp::Sub,
+        AssignOp::Mul => BinaryOp::Mul,
+        AssignOp::Div => BinaryOp::Div,
+        AssignOp::Mod => BinaryOp::Mod,
+        _ => return None,
+    })
+}
+
+/// The function that `<`, `<=`, `>` and `>=` call. It gives a number below, at or above 0.
+pub const COMPARE: &str = "compare";
+/// The function that `-x` calls.
+pub const NEGATE: &str = "neg";
+/// The function that `for` calls for each value (SEMANTICS.md S46).
+pub const NEXT: &str = "next";

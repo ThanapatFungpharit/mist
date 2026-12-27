@@ -11,7 +11,7 @@ New to Mist? Read [Getting started](guide/getting-started.md), then the tutorial
 3. [Control flow](guide/control-flow.md): `if`, loops, `match`
 4. [Functions](guide/functions.md): defaults, tuples, closures, recursion
 5. [Structs and enums](guide/structs-and-enums.md): your own types, and methods
-6. [Arrays and lists](guide/arrays-and-lists.md): `Array`, `Vec`, indices
+6. [Arrays and lists](guide/arrays-and-lists.md): `Array`, `Vec`, `Map`, indices
 7. [Ownership](guide/ownership.md): moving, copying, `&` and `&mut`
 8. [Generics and modules](guide/generics-and-modules.md): reusing code
 
@@ -38,7 +38,7 @@ These specify the language exactly, with the reasons. Each rule has a name, such
 | | Rules | |
 |---|---|---|
 | [Grammar](GRAMMAR.md) | `D` | What can be written: tokens, precedence, every construct |
-| [Semantics](SEMANTICS.md) | `S` | What it means: types, scopes, ownership, borrowing, built-in functions, `Vec` |
+| [Semantics](SEMANTICS.md) | `S` | What it means: types, scopes, ownership, borrowing, built-in functions, `Vec`, `Map` |
 | [Mindustry](MINDUSTRY.md) | `W` | Every operation, property and constant of the game |
 
 ## Inside the compiler
