@@ -14,6 +14,8 @@
 (boolean) @boolean
 (null) @constant.builtin
 (string) @string
+(format_string) @string
+(interpolation ["{" "}"] @punctuation.special)
 (escape_sequence) @string.escape
 (constant) @constant
 (wildcard) @variable.special
@@ -39,6 +41,10 @@
 (struct_literal name: (identifier) @type)
 (struct_literal name: (scoped_identifier name: (identifier) @type))
 (variant name: (identifier) @variant)
+(trait_declaration name: (type_identifier) @type.interface)
+(trait_bounds (type_identifier) @type.interface)
+(impl_block trait: (type_identifier) @type.interface)
+(struct_pattern type: (identifier) @type)
 
 ; Paths: a module's name is in lower case, a type's isn't
 
@@ -57,12 +63,15 @@
 (const_declaration name: (identifier) @constant)
 ((identifier) @constant (#match? @constant "^[A-Z][A-Z0-9_]+$"))
 (field name: (identifier) @property)
+(field_pattern name: (identifier) @property)
 
 ; Functions
 
 (function_declaration name: (identifier) @function)
+(function_signature name: (identifier) @function)
 (parameter name: (identifier) @variable.parameter)
 (closure_parameter name: (identifier) @variable.parameter)
+(named_argument name: (identifier) @variable.parameter)
 (call_expression function: (identifier) @function)
 (call_expression function: (scoped_identifier name: (identifier) @function))
 (call_expression function: (generic_path path: (identifier) @function))
@@ -88,6 +97,11 @@
   "processors" "release" "remote" "repeat" "return" "step" "struct" "ubind" "unsafe"
   "until" "while"
 ] @keyword
+
+; Names anywhere else
+(loop_expression "loop" @keyword)
+(type_declaration "type" @keyword)
+(trait_declaration "trait" @keyword)
 
 ["and" "or" "not"] @keyword.operator
 
