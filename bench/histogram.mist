@@ -1,6 +1,8 @@
 // Read-modify-write of a small array at a run-time index.
+// Without `@tick`, the whole loop would run while compiling (OPTIMIZE.md O24).
 let mut counts = [0, 0, 0, 0, 0, 0];
+let start = floor(@tick % 6);
 for k in 0..2000 {
-    counts[(k * 7) % 6] += k;
+    counts[(k * 7 + start) % 6] += k;
 }
 for i in 0..6 { print(counts[i]); print(" "); }

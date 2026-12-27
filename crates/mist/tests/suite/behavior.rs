@@ -1,17 +1,19 @@
 //! Programs that every stage must keep the behavior of (DOCS §8.2): they
 //! print the same on the reference interpreter before and after it.
 
+use mist::semantics::check_source;
 use mist_vm::interpreter::Options;
 use mist_vm::{Ending, Outcome, interpret};
 
-use crate::testing::PROGRAMS;
+use crate::testing::{PROGRAMS, at_run_time};
 use crate::{
     checker, closures, collections, conveniences, docs, enums, flow, lowered, parts, recursion,
     text, traits,
 };
 
 /// Every program to check behavior on: those here, the example of
-/// GRAMMAR.md §8, and those the checker's tests accept.
+/// GRAMMAR.md §8, and those the checker's tests accept; then the same with what they start
+/// from known at run time only, where that is a program too.
 pub fn programs() -> Vec<String> {
     let mut all = vec![docs::grammar_example()];
     for list in [PROGRAMS, checker::VALID, flow::ASSIGNED, flow::MOVED] {
@@ -27,6 +29,14 @@ pub fn programs() -> Vec<String> {
     let more = more.chain(closures::PRINTED).chain(collections::PRINTED);
     let more = more.chain(recursion::PRINTED);
     all.extend(more.map(|(p, _)| (*p).to_owned()));
+    let is_program =
+        |source: &String| check_source(source).is_ok_and(|(_, found)| found.errors.is_empty());
+    let later: Vec<String> = (all.iter())
+        .filter_map(|p| at_run_time(p))
+        .filter(is_program)
+        .collect();
+    assert!(later.len() > all.len() / 3, "{}", later.len());
+    all.extend(later);
     all
 }
 

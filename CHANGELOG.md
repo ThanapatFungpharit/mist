@@ -78,6 +78,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 - **Breaking:** `#[parallel(logic = 4)]` is now a declaration, `processors { logic: 4 }`. Processors of several kinds are named, `processors { main: hyper, processor1: logic, processor2: micro }`, so it no longer depends on the order they are linked in which is which, and the main one can be of any kind. The error for the old form gives the line to write. `processors` is a keyword, and `#[…]` is kept for attributes of declarations, as in Rust (GRAMMAR.md D17, D30, CALLS.md C8).
 - **Breaking:** `export job: number;` is now `expose job: number;`: it exposes a variable to other processors. `export` is kept for modules, and using it is an error that names `expose` (GRAMMAR.md D20, MINDUSTRY.md W6).
+- Everything that constants decide runs while compiling, up to 1,000,000 instructions: loops that fill and read arrays, and calls, recursive ones too. `print(fib(15))` is one instruction, and `examples/08_primes.mist` two, from 45,591 (OPTIMIZE.md O24).
 - Programs that control units and buildings run fewer instructions: where a building is and what it is are sensed once (OPTIMIZE.md O25), a test that changes nothing goes, as in a `match` on a grade that an `if` chain gave (O9), and the bound unit isn't copied after an `if` or in a loop (MINDUSTRY.md W5).
 - An index that is out of range and calculated from numbers alone, such as `a[2 + 1]` for an array of 3, is an error when the program is compiled, as `a[3]` was (SEMANTICS.md S21).
 

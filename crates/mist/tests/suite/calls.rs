@@ -12,8 +12,9 @@ use mist_vm::{Ending, Outcome, interpret, interpreter};
 use crate::{assert_has, assert_lacks, behavior, count, lowered, optimized, print_of, run};
 use mist_vm::check::variables;
 
+/// The argument is 10 in these runs, and at most that, which is all the compiler knows.
 const FIB: &str = "func fib(n: number) -> number { if n < 2 { n } else \
-     { fib(n - 1) + fib(n - 2) } } print(fib(10));";
+     { fib(n - 1) + fib(n - 2) } } print(fib(10 * min(@links, 1)));";
 
 fn prepared(source: &str) -> Program {
     let mut program = optimized(source);
@@ -152,7 +153,7 @@ fn local_arrays_are_not_inlined_into_recursion() {
     let program = planned(
         "func get(i: number) -> number { let a = [10, 20, 30]; a[i] } \
          func rec(n: number) -> number { if n <= 0 { 0 } else \
-         { get(n % 3) + rec(n - 1) } } print(rec(5));",
+         { get(n % 3) + rec(n - 1) } } print(rec(5 * @links));",
         None,
     );
     assert!(is_kept(&program, "get"));
@@ -199,7 +200,7 @@ fn swapped_array_arguments_stay_a_call() {
     let program = prepared(
         "func f(a: &Array<number, 2>, b: &Array<number, 2>, n: number) -> number \
          { if n > 0 { f(b, a, n - 1) } else { a[0] } } \
-         let x = [1, 2]; let y = [3, 4]; print(f(&x, &y, 3));",
+         let x = [1, 2]; let y = [3, 4]; print(f(&x, &y, 3 * @links));",
     );
     assert!(CallGraph::new(&program).recursive.contains(&Name::new("f")));
 }
@@ -223,7 +224,7 @@ fn only_live_values_are_saved() {
 fn mutual_recursion_saves_across_functions() {
     let program = planned(
         "func a(n: number) -> number { if n > 0 { 1 + b(n - 1) } else { 0 } } \
-         func b(n: number) -> number { 2 + a(n) } print(a(4));",
+         func b(n: number) -> number { 2 + a(n) } print(a(4 * @links));",
         Some("bank1"),
     );
     assert!(!saves_checked(&program).is_empty());
@@ -234,7 +235,7 @@ fn mutual_recursion_saves_across_functions() {
 fn local_arrays_of_recursive_functions_are_saved() {
     let source = "func walk(n: number) -> number { let mut a = [n, n * 2, n * 3]; \
          if n <= 0 { 0 } else { let r = walk(n - 1); a[n % 3] += r; \
-         a[0] + a[1] + a[2] } } print(walk(4));";
+         a[0] + a[1] + a[2] } } print(walk(4 * @links));";
     let options = Options {
         memory: vec![Name::new("cell1")],
         ..Options::default()
@@ -272,7 +273,7 @@ fn parameters_passed_on_unchanged_are_not_saved() {
     let program = planned(
         "func walk(n: number, m: number, limit: number) -> number { if n >= limit \
          { 0 } else { (walk(n + 1, m, limit) * 3 + n) % m } } \
-         print(walk(0, 1000, 8));",
+         print(walk(0, 1000, 8 * @links));",
         Some("bank1"),
     );
     assert_eq!(unchanged(&program, "walk"), ["m", "limit"].map(Name::new));
@@ -289,7 +290,7 @@ fn unchanged_parameters_follow_their_position_through_a_cycle() {
         "func f(k: number, m: number) -> number { if k <= 0 { 1 } else \
          { (g(m, k) * 2 + k) % m } } \
          func g(m: number, k: number) -> number { (f(k - 1, m) + m) % 97 } \
-         print(f(6, 1000));",
+         print(f(6 * @links, 1000));",
         Some("bank1"),
     );
     assert_eq!(unchanged(&program, "f"), [Name::new("m")]);
@@ -305,7 +306,7 @@ fn unchanged_parameters_follow_their_position_through_a_cycle() {
 fn swapped_parameters_are_still_saved() {
     let program = planned(
         "func h(a: number, b: number, n: number) -> number { if n <= 0 \
-         { a * 10 + b } else { h(b, a, n - 1) * 100 + a * 10 + b } } print(h(1, 2, 3));",
+         { a * 10 + b } else { h(b, a, n - 1) * 100 + a * 10 + b } } print(h(1, 2, 3 * @links));",
         Some("bank1"),
     );
     assert!(unchanged(&program, "h").is_empty());
@@ -323,7 +324,7 @@ fn calls_that_dont_recurse_save_nothing() {
     let program = planned(
         "func even(n: number) -> bool { if n == 0 { true } else { odd(n - 1) } } \
          func odd(n: number) -> bool { if n == 0 { false } else { even(n - 1) } } \
-         print(even(10)); print(even(7));",
+         print(even(10 * @links)); print(even(7 * @links));",
         None,
     );
     assert!(instrs(&program).any(|i| matches!(i, Instr::Call { tail: true, .. })));
@@ -347,7 +348,7 @@ fn bounded_recursion_needs_no_overflow_check() {
     for (depth, stack, checked) in cases {
         let source = format!(
             "func depth(n: number) -> number {{ if n <= 0 {{ 0 }} else \
-             {{ 1 + depth(n - 1) }} }} print(depth({depth}));"
+             {{ 1 + depth(n - 1) }} }} print(depth({depth} * min(@links, 1)));"
         );
         let program = planned(&source, stack);
         let saves = saves_checked(&program);
@@ -377,7 +378,7 @@ fn a_proved_keyed_stack_declares_only_what_it_needs() {
 fn no_bound_when_the_argument_can_grow() {
     let program = planned(
         "func up(n: number) -> number { if n >= 5 { 0 } else \
-         { 1 + up(n + 1) } } print(up(3));",
+         { 1 + up(n + 1) } } print(up(3 * @links));",
         Some("bank1"),
     );
     assert_eq!(saves_checked(&program), [true]);
@@ -386,7 +387,7 @@ fn no_bound_when_the_argument_can_grow() {
 #[test]
 fn deep_recursion_overflows_and_stops() {
     let source = "func depth(n: number) -> number { if n <= 0 { 0 } else \
-         { 1 + depth(n - 1) } } print(depth(3)); print(depth(300));";
+         { 1 + depth(n - 1) } } print(depth(3)); print(depth(300 * @links));";
     assert_eq!(run(&lowered(source)).printed, ["3", "300"]);
     let after = run_static(&planned(source, None));
     assert_eq!(after.printed, ["3"]);
@@ -423,7 +424,7 @@ fn what_has_no_stack() {
 fn a_recursive_call_takes_a_local_array() {
     let source = "func f(a: &mut Array<number, 2>, n: number) { if n > 0 { \
          let mut b = [n, n]; f(&mut b, n - 1); a[0] = b[0] + b[1]; } } \
-         let mut x = [0, 0]; f(&mut x, 3); print(x[0]);";
+         let mut x = [0, 0]; f(&mut x, 3 * @links); print(x[0]);";
     let program = try_planned(source, &Options::default(), None).unwrap();
     assert_eq!(run_static(&program).printed, ["7"]);
     let saved = instrs(&program).filter_map(|i| match i {
@@ -448,7 +449,7 @@ fn a_function_that_touches_the_world_stays() {
          func takes(a: Array<number, 2>) -> number { a[0] }
          inline func marked(x: number) -> number { x * 3 }
          let a = [1, 2];
-         print(shown(1) + here(2) + flushed(3) + pure(4) + outer(5) + takes(a));
+         print(shown(1) + here(2) + flushed(3) + pure(4 * @links) + outer(5) + takes(a));
          print(marked(6));",
     );
     assert_eq!(offloadable(&program), [Name::new("pure")]);

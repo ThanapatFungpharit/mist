@@ -106,7 +106,7 @@ mod tests {
     use crate::ir::Instr;
     use crate::mlog::Cmp;
     use crate::storage::{self, select_storage};
-    use crate::testing::{PROGRAMS, programs};
+    use crate::testing::{PROGRAMS, at_run_time, programs};
 
     fn found(items: Vec<Item>, weights: &Weights) -> Vec<String> {
         let kinds = violations(&View::new(items), weights, &[]).into_iter();
@@ -167,8 +167,11 @@ mod tests {
     /// Every example, benchmark and program paired with Mindcode's, and the small
     /// programs.
     fn all() -> Vec<(String, String)> {
-        let small = PROGRAMS.iter().enumerate();
-        let small = small.map(|(n, source)| (format!("program {n}"), (*source).to_owned()));
+        let small = PROGRAMS.iter().enumerate().flat_map(|(n, source)| {
+            let source = (*source).to_owned();
+            let both = [at_run_time(&source), Some(source)].into_iter().flatten();
+            both.map(move |source| (format!("program {n}"), source))
+        });
         programs().into_iter().chain(small).collect()
     }
 

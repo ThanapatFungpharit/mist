@@ -15,8 +15,8 @@ use crate::{
     assert_has, assert_lacks, behavior, count, layout_of, lowered, optimized, print_of, run,
 };
 
-/// A function whose result nothing is known about.
-const DYNAMIC: &str = "func f(i: number) -> number { i } ";
+/// A function whose result nothing is known about: `@links` is 1 in these runs.
+const DYNAMIC: &str = "func f(i: number) -> number { i * @links } ";
 
 pub fn memory(blocks: &[&'static str]) -> Options {
     Options {
@@ -195,7 +195,7 @@ fn a_sub_array_copy_is_written_in_place() {
 fn constant_indices_are_scalarized() {
     let program = selected(
         "func bump(a: &mut Array<number, 3>) { a[0] += 1; a[2] += 1; } \
-         let mut a = [1, 2, 3]; bump(&mut a); bump(&mut a); print(a[0] + a[2]);",
+         let mut a = [@links, 2, 3]; bump(&mut a); bump(&mut a); print(a[0] + a[2]);",
         &Options::default(),
     );
     assert!(matches!(layout_of(&program, "a"), Layout::Scalar(_)));
@@ -364,7 +364,7 @@ fn an_index_is_truncated_only_where_it_must_be() {
         assert_lacks(&main_of(&dynamic(TWO_ACCESSES, options)), &["or "]);
     }
     let program = selected(
-        "let mut a = [0; 4]; for i in 0..4 { a[i] = i; } print(a[2]);",
+        "let mut a = [0; 4]; for i in 0..4 { a[i] = i * @links; } print(a[2]);",
         &cell,
     );
     assert_lacks(&main_of(&program), &["or ", "check"]);
@@ -448,7 +448,7 @@ fn a_parameter_with_several_arguments_copies_in_and_out() {
 fn a_read_only_parameter_isnt_copied_out() {
     let program = selected(
         "func sum(a: &Array<number, 2>) -> number { a[0] + a[1] } \
-         let x = [1, 2]; let y = [5, 6]; print(sum(&x) + sum(&y));",
+         let x = [@links, 2]; let y = [5, @links]; print(sum(&x) + sum(&y));",
         &Options::default(),
     );
     let main = main_of(&program);
@@ -565,7 +565,7 @@ fn arrays_are_numbered_in_program_order() {
 
 #[test]
 fn a_run_with_names_catches_a_bad_allocation() {
-    let source = "func f(x: number, y: number) -> number { x - y } print(f(5, 2));";
+    let source = "func f(x: number, y: number) -> number { x - y } print(f(5 * @links, 2));";
     let program = planned(source, &Options::default());
     let mut names = variables(&program);
     assert_eq!(run_named(&program, &names).printed, ["3"]);

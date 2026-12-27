@@ -11,7 +11,9 @@ processors { logic: 4 }
 
 link display = message1;
 
-let limit = 120;                       // the workloads scale with this
+// The workloads scale with this: 120, as `display` is a link. The compiler doesn't know
+// how many there are, or it would do all the work itself (OPTIMIZE.md O24).
+let limit = 120 * min(@links, 1);
 
 func primes_below(n: number) -> number {
     let mut count = 0;
