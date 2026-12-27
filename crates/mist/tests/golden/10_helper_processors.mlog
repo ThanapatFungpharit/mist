@@ -17,10 +17,10 @@ processor2 (logic processor):
     inlined primes_below: 1 call site(s), 14 IR instructions
 op min _v0 @links 1
 op mul _v0 120 _v0
-print "Primes below {0}: "
-format _v0
 write _v0 processor2 "mista0"
 write 1 processor2 "mistcall"
+print "Primes below {0}: "
+format _v0
 op div _v1 _v0 3
 write 1 processor1 "mista0"
 write _v1 processor1 "mista1"

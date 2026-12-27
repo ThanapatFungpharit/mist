@@ -14,11 +14,7 @@ let fraction = cryo / reactor.sensor(@liquidCapacity);
 let safe = fraction >= minimum;
 reactor.set_enabled(safe);
 
-print("Cryofluid: ");
-print(floor(fraction * 100));
-print("%\n");
+print(f"Cryofluid: {floor(fraction * 100)}%\n");
 if safe { print("[green]running"); } else { print("[red]stopped: low cryofluid"); }
-print("\nHeat: ");
-print(floor(reactor.sensor(@heat) * 100));
-print("%");
+print(f"\nHeat: {floor(reactor.sensor(@heat) * 100)}%");
 display.print_flush();
