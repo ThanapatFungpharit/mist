@@ -237,15 +237,15 @@ each(&low, |score| { missing += 100 - score; });
 let (lowest, highest) = extremes(&scores);
 
 // ---------------------------------------------------------------------
-// Report: strings with escapes (D3), `print` of every kind of value and of
-// several, the number of an enum's variant (S25),
+// Report: strings with escapes (D3), f-strings (D35), `print` of every kind of
+// value and of several, the number of an enum's variant (S25),
 // `and`/`or`/`not`, comparisons, and a `Building` method.
 
 print("Base \"monitor\"\\tour\n");
-print("weakest: ", weakest.health.label(), " ", number(weakest.health));
-print(" (", grade(weakest.score), ", ", digits(weakest.score), " digits)\n");
-print("low: ", low.len, ", missing ", missing, "%\n");
-print("from ", lowest, " to ", highest, ", spread: ", spread, "  dist: ");
-print(floor(spot.distance(@thisx, @thisy)), "  multiple: ", multiple);
+print(f"weakest: {weakest.health.label()} {number(weakest.health)}");
+print(f" ({grade(weakest.score)}, {digits(weakest.score)} digits)\n");
+print(f"low: {low.len}, missing {missing}%\n");
+print(f"from {lowest} to {highest}, spread: {spread}  dist: ");
+print(f"{floor(spot.distance(@thisx, @thisy))}  multiple: {multiple}");
 print("\nhelper: ", helper != null and not (tries == 0 or seen < 0), "\n");
 display.print_flush();
