@@ -8,6 +8,7 @@ mod checker;
 mod closures;
 mod codegen;
 mod collections;
+mod constants;
 mod conveniences;
 mod docs;
 mod enums;
