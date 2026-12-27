@@ -6,7 +6,9 @@ use super::generics::ARRAY;
 use super::{Checker, Context, a, quote_all};
 use crate::numbers::Number;
 use crate::semantics::analysis::{BindingId, BindingKind, Default, EnumInfo};
-use crate::semantics::constants::{Constant, Fault, Known, Unknown, applied, id_count, operator};
+use crate::semantics::constants::{
+    Constant, Fault, Known, MAX_ELEMENTS, Unknown, applied, id_count, operator,
+};
 use crate::semantics::evaluate::{Names, known};
 use crate::semantics::types::Type;
 use crate::source::{Rule, Span};
@@ -531,8 +533,16 @@ impl Checker<'_> {
             Fault::Endless => "this call doesn't end, or takes too long for a constant".to_owned(),
             Fault::Stops => "this call isn't constant: it stops the program".to_owned(),
             Fault::Index => "this index is outside of the array".to_owned(),
+            Fault::Large => too_large(),
         }
     }
+}
+
+pub(super) fn too_large() -> String {
+    format!(
+        "this array is too large: with the elements of the arrays in it, one can have at most \
+         {MAX_ELEMENTS}"
+    )
 }
 
 pub(super) const NO_RESULT: &str = "this calculation has no result: it isn't a finite number";

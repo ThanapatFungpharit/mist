@@ -66,6 +66,8 @@ pub fn check(program: &Program) -> Analysis {
         instances: 0,
         is_endless: false,
         is_collected: false,
+        unsized_arrays: Vec::new(),
+        element_counts: FxHashMap::default(),
         reported: FxHashSet::default(),
         continued: Vec::new(),
         owners: FxHashMap::default(),
@@ -184,6 +186,11 @@ struct Checker<'a> {
     is_endless: bool,
     /// Whether every declaration is collected.
     is_collected: bool,
+    /// The arrays of structs in declarations, with where they are written and what is
+    /// around them: they are checked once structs have their fields.
+    unsized_arrays: Vec<(Type, Span, Rc<Env>)>,
+    /// How many elements the arrays in a value of each struct have together.
+    element_counts: FxHashMap<Str, u64>,
     /// What was reported in instances: each finds the same mistake again.
     reported: FxHashSet<(Span, Rule)>,
     /// What was to go on with the value of the statement before it (D5): what is

@@ -62,7 +62,7 @@ func cost(kind: number) -> number { COSTS[kind] }
 
 - **What it holds.** A `number`, `bool`, `str`, enum variant or content constant, or an array, a tuple, a struct or an enum with values made of them. `null`, and built-ins that the processor sets, such as `@time` and `@this`, are errors, and so are a `Vec` and a `Map`.
 - **How its value is written.** With literals, other constants, every operator but `..`, and the math functions of S18 that are exact: `min`, `max`, `abs`, `sign`, `floor`, `ceil`, `round`, `sqrt`, `div_floor` and `mod_floor`, `number` (S25), and `pack_color` (MINDUSTRY §2.3). It is computed as MLOG would compute it. A result that isn't finite, such as `1 / 0`, is an error, not `null`. One that no MLOG literal gives exactly becomes the nearest that a literal does.
-- **Functions of the program** can be called, methods too: the compiler runs them. They can do everything but what needs the game or the processor, such as `print` or `@time`: the error says where that is. One that runs into `stop()`, or an index outside of its array, is an error, and so is one that takes more than 1,000,000 steps or 100 calls inside each other. A function runs while compiling only for a constant, and may be called by the program as well: both give the same.
+- **Functions of the program** can be called, methods too: the compiler runs them. They can do everything but what needs the game or the processor, such as `print` or `@time`: the error says where that is. One that runs into `stop()`, or an index outside of its array, is an error, and so is one that takes more than 1,000,000 steps or 100 calls inside each other. An array that is copied, as `copy(&a)` is once one of the two changes, takes a step for each 64 elements. A function runs while compiling only for a constant, and may be called by the program as well: both give the same.
 - **Generic functions** (S29) can be called where the call writes what their number parameters stand for, or an array in the arguments has that length. The compiler knows no types yet when it runs them, as the length of an array may depend on a constant. So a number that only the type of a value says is an error there, as `S` is for `struct Fixed<const S> { raw: number }`, and so is `T::new()`.
 - **Order doesn't matter**: a constant may use one declared after it, itself or through a function. Constants that are defined by each other are an error, reported once.
 - **Its type** is that of its value. A type may be written, `const N: number = 4;`, and must match.
@@ -103,7 +103,7 @@ There are no implicit conversions between types. `bool` is not a number, and not
 ### 2.2 Type expressions
 
 - A named type must name a built-in type, a struct, an enum or a type parameter (S29).
-- `Array<T, N>` takes a type and a whole number `N ≥ 1`, or a constant that is one (S21). A generic struct or enum takes what its declaration leaves open (S29). Other types take no arguments.
+- `Array<T, N>` takes a type and a whole number `N ≥ 1`, or a constant that is one (S21). An array has at most 100,000 elements, with those of the arrays in it: no processor holds as many. A generic struct or enum takes what its declaration leaves open (S29). Other types take no arguments.
 - `&T` and `&mut T` follow §7.1.
 
 ### 2.3 Constants

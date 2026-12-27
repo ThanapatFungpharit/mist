@@ -13,6 +13,10 @@ use crate::source::Span;
 use crate::syntax::ast::BinaryOp;
 use crate::syntax::tokens::Str;
 
+/// How many elements an array may have, with those of the arrays in it: no processor holds
+/// as many (SEMANTICS.md §2.2).
+pub const MAX_ELEMENTS: u64 = 100_000;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Constant {
     Number(Number),
@@ -98,6 +102,8 @@ pub enum Fault {
     /// It stops the program, or reaches past the end of an array.
     Stops,
     Index,
+    /// It makes an array of more than [`MAX_ELEMENTS`].
+    Large,
 }
 
 pub type Known = Result<Constant, Unknown>;
@@ -186,6 +192,22 @@ impl Constant {
 
     pub(super) fn number(x: f64) -> Constant {
         Constant::Number(held(x))
+    }
+
+    /// How many elements the arrays in it have together.
+    pub(super) fn elements(&self) -> u64 {
+        let all = |parts: &mut dyn Iterator<Item = &Constant>| {
+            parts.map(Constant::elements).fold(0, u64::saturating_add)
+        };
+        match self {
+            Constant::Array(elements) => {
+                let each = elements.first().map_or(0, Constant::elements);
+                (elements.len() as u64).saturating_mul(each.max(1))
+            }
+            Constant::Struct { fields, .. } => all(&mut fields.iter().map(|(_, x)| x)),
+            Constant::Made { values, .. } => all(&mut values.iter()),
+            _ => 0,
+        }
     }
 
     /// Whether it has parts of its own.

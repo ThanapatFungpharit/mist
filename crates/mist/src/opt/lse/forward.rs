@@ -104,7 +104,7 @@ impl Forwarding<'_> {
                     state.clear();
                     return None;
                 };
-                for other in self.elements.aliases(k).iter() {
+                for other in self.elements.aliases(k) {
                     state.remove(&other);
                 }
                 if !matches!(value, Operand::Undef(_)) {
