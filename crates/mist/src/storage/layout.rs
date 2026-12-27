@@ -104,7 +104,10 @@ impl<'s, 'a> Plan<'s, 'a> {
             room: Room(selection.blocks().map(whole).collect()),
             used: IndexMap::new(),
             spans: Vec::new(),
-            keyed: (selection.table.keys()).map(|c| (*c, Vec::new())).collect(),
+            keyed: (selection.table.keys())
+                .filter(|c| selection.options.reserved != Some(**c))
+                .map(|c| (*c, Vec::new()))
+                .collect(),
             declared: FxHashSet::default(),
         };
         plan.span(head_tables)?;

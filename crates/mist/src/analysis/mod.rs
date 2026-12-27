@@ -1,5 +1,6 @@
 //! What is true of a program's IR. Nothing here changes it.
 
+pub mod arrays;
 pub mod calls;
 pub mod conditions;
 pub mod dispatch;

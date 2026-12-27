@@ -24,6 +24,7 @@ mod opt;
 mod parser;
 mod parts;
 mod reads;
+mod recursion;
 mod remote;
 mod speed;
 mod storage;

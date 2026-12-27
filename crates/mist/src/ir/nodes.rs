@@ -1119,6 +1119,28 @@ impl Function {
         })
     }
 
+    /// Has everything but the parameters use the array `new` in the place of `old`.
+    pub fn rename_array(&mut self, old: ArrayId, new: ArrayId) {
+        let rename = |a: &mut ArrayId| {
+            if *a == old {
+                *a = new;
+            }
+        };
+        for k in 0..self.order.len() {
+            let b = self.order[k];
+            for i in &mut self[b].instrs {
+                i.for_each_array_mut(rename);
+            }
+            if let Terminator::Return(values) = &mut self[b].terminator {
+                for v in values {
+                    if let Arg::Array(a) = v {
+                        rename(a);
+                    }
+                }
+            }
+        }
+    }
+
     pub fn array_params(&self) -> impl Iterator<Item = ArrayId> + '_ {
         self.params.iter().filter_map(|p| match p {
             Dest::Array(a) => Some(*a),
@@ -1208,6 +1230,9 @@ pub struct Program {
     /// A helper processor's program (CALLS.md C7): before it stops, it writes
     /// -1 to `mistcall`, so the processor that called it stops too.
     pub helper: bool,
+    /// The arrays that hold something only right before and right after a call: the
+    /// parameters and the results that a call copies (STORAGE.md §3).
+    pub transfers: FxHashSet<ArrayId>,
     /// How many array accesses went through a jump table of their own
     /// (STORAGE.md §5.9).
     pub split: usize,
@@ -1232,6 +1257,7 @@ impl Program {
             inlined: IndexMap::new(),
             allocation: None,
             helper: false,
+            transfers: FxHashSet::default(),
             split: 0,
             branched: 0,
             storage: None,

@@ -12,6 +12,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::bound::{drop_covered_checks, drop_proven_checks};
 use super::tail::ends_with_tail_call;
+use crate::analysis::arrays::ArrayLiveness;
 use crate::analysis::calls::CallGraph;
 use crate::analysis::dominators::Dominators;
 use crate::analysis::liveness::Liveness;
@@ -70,7 +71,15 @@ pub fn plan_calls(program: &mut Program, stack_block: Option<Name>) -> Result<()
         }
         if re_enters {
             let is_cycle = |callee| graph.is_same_cycle(name, callee);
-            save_around_calls(f, &program.arrays, is_cycle)?;
+            // A constant string is never written, and what a call copies is only in use
+            // at that call (STORAGE.md §3).
+            let params: FxHashSet<ArrayId> = f.array_params().collect();
+            let is_saved = |a: ArrayId| {
+                let layout = &program.arrays[a].layout;
+                !(params.contains(&a) || program.transfers.contains(&a))
+                    && !matches!(layout, None | Some(Layout::Text(_)))
+            };
+            save_around_calls(f, &program.arrays, is_saved, is_cycle);
             is_stacked |= f.instrs().any(|i| matches!(i, Instr::Save { .. }));
         }
     }
@@ -98,98 +107,6 @@ pub fn stacked_returns(program: &Program) -> FxHashSet<Name> {
             .map(|f| f.name)
             .collect(),
         _ => FxHashSet::default(),
-    }
-}
-
-/// For each instruction of each block, by block, the arrays local to `f` that may
-/// be used after it, in the order they first appear: whole arrays have no SSA
-/// liveness, so this is reachability of a later use (CALLS.md §6).
-struct LocalArrays {
-    arrays: Vec<ArrayId>,
-    /// By number in `arrays`.
-    live_after: Vec<Vec<BitSet>>,
-}
-
-impl LocalArrays {
-    fn new(f: &Function, arrays: &Arrays) -> LocalArrays {
-        let params: FxHashSet<ArrayId> = f.array_params().collect();
-        let mut of = FxHashMap::default();
-        for i in f.instrs() {
-            i.for_each_array(|a| {
-                of.extend(
-                    i.defs()
-                        .filter(|d| f[*d].ty == Scalar::ElemRef)
-                        .map(|d| (d, a)),
-                );
-            });
-        }
-        let mut found = IndexSet::new();
-        // What each instruction uses, and then the terminator.
-        let mut uses: Vec<Vec<BitSet>> = vec![Vec::new(); f.block_count()];
-        for (b, block) in f.each_block() {
-            let mut add = |used: &mut BitSet, a: ArrayId| {
-                if !params.contains(&a) && arrays[a].layout.is_some() {
-                    used.insert(found.insert_full(a).0);
-                }
-            };
-            for i in &block.instrs {
-                let mut used = BitSet::new();
-                match i {
-                    Instr::Load { elem, .. } | Instr::Store { elem, .. } => {
-                        if let Some(a) = of.get(elem) {
-                            add(&mut used, *a);
-                        }
-                    }
-                    Instr::Call { .. } => i.for_each_array(|a| {
-                        // A constant string is never written, so it needs no
-                        // saving.
-                        if !matches!(arrays[a].layout, Some(Layout::Text(_))) {
-                            add(&mut used, a);
-                        }
-                    }),
-                    _ => i.for_each_array(|a| add(&mut used, a)),
-                }
-                uses[b.index()].push(used);
-            }
-            let mut used = BitSet::new();
-            block.terminator.arrays().for_each(|a| add(&mut used, a));
-            uses[b.index()].push(used);
-        }
-        let mut live_after = vec![Vec::new(); f.block_count()];
-        if !found.is_empty() {
-            for (b, block) in f.each_block() {
-                let mut live = BitSet::new();
-                let mut seen = BitSet::new();
-                let mut work: Vec<BlockId> = block.successors().collect();
-                while let Some(s) = work.pop() {
-                    if seen.insert(s.index()) {
-                        for used in &uses[s.index()] {
-                            live.union_with(used);
-                        }
-                        work.extend(f[s].successors());
-                    }
-                }
-                let own = &uses[b.index()];
-                live.union_with(own.last().expect("the terminator's"));
-                let mut after = Vec::new();
-                for used in own.iter().rev().skip(1) {
-                    after.push(live.clone());
-                    live.union_with(used);
-                }
-                after.reverse();
-                live_after[b.index()] = after;
-            }
-        }
-        LocalArrays {
-            arrays: found.into_iter().collect(),
-            live_after,
-        }
-    }
-
-    fn after(&self, b: BlockId, n: usize) -> Vec<ArrayId> {
-        let live = self.live_after[b.index()].get(n);
-        let live = live.into_iter().flat_map(BitSet::iter);
-        live.map(|k| self.arrays[k]).collect()
     }
 }
 
@@ -317,11 +234,12 @@ fn unchanged_params(program: &Program, graph: &CallGraph) -> Vec<Param> {
 fn save_around_calls(
     f: &mut Function,
     arrays: &Arrays,
+    is_saved_array: impl Fn(ArrayId) -> bool,
     is_cycle: impl Fn(Name) -> bool,
-) -> Result<(), StorageError> {
+) {
     let dom = Dominators::new(f);
     let live = Liveness::new(f, &dom);
-    let local = LocalArrays::new(f, arrays);
+    let local = ArrayLiveness::new(f, arrays, is_saved_array, &[]);
     // Not saved: a link, which is its block's name in MLOG (MINDUSTRY.md W1),
     // and a parameter every call in the cycle passes on unchanged (C9).
     let mut constant: BitSet = f.unchanged_params.iter().map(|p| p.index()).collect();
@@ -364,20 +282,7 @@ fn save_around_calls(
             });
             let mut values: Vec<ValueId> = keep.iter().map(ValueId::from).collect();
             values.sort_by_key(|v| (f[*v].hint, defined[v.index()]));
-            let kept = local.after(*b, n);
-            let mut passed = FxHashSet::default();
-            i.for_each_array(|a| {
-                passed.insert(a);
-            });
-            if let Some(a) = kept.iter().find(|a| passed.contains(*a)) {
-                let hint = arrays[*a].hint;
-                return Err(StorageError(format!(
-                    "function '{}' passes its local array '{}' to a recursive call, which isn't \
-                     supported",
-                    f.name,
-                    if hint.is_empty() { "array" } else { &hint }
-                )));
-            }
+            let kept = local.after(*b, n).collect();
             let saved = Saved {
                 values,
                 ret: true,
@@ -392,7 +297,6 @@ fn save_around_calls(
         }
         f[*b].instrs = out;
     }
-    Ok(())
 }
 
 /// Where the stack goes (C6): the memory block given, or the largest content category that no array uses.
