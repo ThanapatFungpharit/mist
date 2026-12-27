@@ -229,9 +229,11 @@ impl<'s, 'a> Plan<'s, 'a> {
         Ok(())
     }
 
-    /// Keyed: the largest first, into the category with the most room.
+    /// Keyed: the largest first, into the category with the most room, or, beside a
+    /// keyed stack, the least that is enough (CALLS.md C6).
     fn key(&mut self) -> Result<(), Unplaced> {
-        let categories = self.selection.table;
+        let selection = self.selection;
+        let categories = selection.table;
         let run_times: Vec<f64> = (self.selection.groups.iter())
             .map(|g| g.run_time())
             .collect();
@@ -251,7 +253,14 @@ impl<'s, 'a> Plan<'s, 'a> {
             let best = (self.keyed.iter())
                 .filter(|(c, members)| fits(members, &categories[*c]))
                 .min_by(|(c, x), (d, y)| {
-                    let names = |c: &Name| Reverse(categories[c].len());
+                    let names = |c: &Name| {
+                        let count = categories[c].len() as i64;
+                        if selection.options.stacked {
+                            count
+                        } else {
+                            -count
+                        }
+                    };
                     let other = |c: &Name| own != Some(*c);
                     (rank(x).total_cmp(&rank(y))).then_with(|| {
                         (x.len(), other(c), names(c)).cmp(&(y.len(), other(d), names(d)))

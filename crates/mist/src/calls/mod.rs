@@ -17,7 +17,7 @@ mod steps;
 mod tail;
 mod undo;
 
-pub use self::plan::{plan_calls, stack_users, stacked_returns};
+pub use self::plan::{plan_calls, room_for_calls, stack_users, stacked_returns};
 pub use self::schedule::{movable, schedule};
 pub(crate) use self::steps::{step_of, stepped};
 
@@ -33,6 +33,10 @@ use crate::opt::{
     duplicate_joins, optimize, optimize_nth, optimize_with_room, repeat_counted, repeat_shifting,
     sink_copies, unroll,
 };
+
+/// A keyed stack that holds fewer calls inside each other is a small one: arrays make room
+/// for it where they can, and the compiler warns where they can't (CALLS.md C6).
+pub const FEW_CALLS: u64 = 8;
 
 /// How many joins are copied one at a time, with the function optimized after
 /// each, before twice as many are copied in each round (OPTIMIZE.md O13).

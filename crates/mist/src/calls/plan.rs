@@ -114,6 +114,25 @@ pub fn plan_calls(program: &mut Program, stack_block: Option<Name>) -> Result<()
     Ok(())
 }
 
+/// How many calls inside each other a keyed stack surely holds, by the largest `save`, or
+/// `None` where that says nothing: without one, in memory, or where the depth is proved
+/// to fit.
+pub fn room_for_calls(program: &Program) -> Option<u64> {
+    let stack = program.stack.as_ref()?;
+    let Layout::Keyed { .. } = stack.layout else {
+        return None;
+    };
+    let saves = program.each_function().flat_map(Function::instrs);
+    let checked = saves.filter_map(|i| match i {
+        Instr::Save {
+            saved,
+            checked: true,
+        } => Some(saved.slots(&program.arrays)),
+        _ => None,
+    });
+    checked.max().map(|slots| stack.capacity / slots)
+}
+
 /// The functions that may use the stack: those on a cycle, and those that lead to one.
 pub fn stack_users(program: &Program) -> FxHashSet<Name> {
     let graph = CallGraph::new(program);
