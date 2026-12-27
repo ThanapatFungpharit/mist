@@ -296,6 +296,25 @@ impl Document {
         self.lines.chars()[start..end].iter().collect()
     }
 
+    /// What the program has at `span`, on one line and without its comments.
+    pub(crate) fn code(&self, span: Span) -> String {
+        let file = self.file(span);
+        let at = file.tokens.partition_point(|t| t.span.start < span.start);
+        let mut text = String::new();
+        let mut end = span.start;
+        for t in file.tokens[at..]
+            .iter()
+            .take_while(|t| t.span.end <= span.end)
+        {
+            if t.span.start > end {
+                text.push(' ');
+            }
+            text += &file.text(t.span.start, t.span.end);
+            end = t.span.end;
+        }
+        text
+    }
+
     // Names in the source.
 
     /// The identifiers in a span.

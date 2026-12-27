@@ -230,6 +230,19 @@ const MOVED_WRONGLY: &[(&str, &str)] = &[
         "struct P { a: number } struct Q { p: P } func take(p: P) { } let mut p = P { a: 1 }; while true { take(p); if true { continue; } p = P { a: 1 }; }",
         "'p' is moved in a loop",
     ),
+    // In the condition, which runs before each lap.
+    (
+        "func f(a: Array<number, 2>) -> bool { a[0] > 0 } let a = [1, 2]; let mut n = 0; while f(a) { n += 1; }",
+        "'a' is moved in a loop",
+    ),
+    (
+        "func f(a: Array<number, 2>) -> bool { a[0] > 0 } let mut a = [1, 2]; while f(a) { a = [3, 4]; } print(a[0]);",
+        "'a' is used after it was moved",
+    ),
+    (
+        "func f(a: Array<number, 2>) -> bool { a[0] > 0 } let mut a = [1, 2]; let mut n = 0; while f(a) { n += 1; if n > 2 { continue; } a = [3, 4]; }",
+        "'a' is moved in a loop",
+    ),
     // No partial moves.
     (
         "struct P { a: number } struct Q { p: P } func take(p: P) { } let q = Q { p: P { a: 1 } }; let p = q.p;",
@@ -265,4 +278,64 @@ fn a_move_in_a_loop_is_reported_once() {
         ),
         ["2:39: 'p' is moved in a loop; assign it a new value before the next iteration"]
     );
+}
+
+/// The condition of a `while` belongs to its laps (SEMANTICS.md §8), but a `break` in it
+/// leaves the loop around, as one in the condition of a `repeat` does.
+#[test]
+fn a_condition_runs_before_each_lap() {
+    let f = "func f(a: Array<number, 2>) -> bool { a[0] > 0 }\n";
+    let wrong = |rest: &str| located_errors(&format!("{f}{rest}"));
+    let in_loop = "'a' is moved in a loop; assign it a new value before the next iteration";
+    assert_eq!(
+        wrong("let a = [1, 2]; let mut n = 0; while f(a) { n += 1; }"),
+        [format!("2:40: {in_loop}")]
+    );
+    assert_eq!(
+        wrong("let mut n = 0; let x: number; while { x = n; n < 3 } { n += 1; }"),
+        [
+            "2:39: immutable variable 'x' is assigned in a loop, which could assign it more than \
+             once (declare it with 'let mut')"
+        ]
+    );
+    let moved = "'a' is used after it was moved";
+    for (rest, at) in [
+        // The loop ends after a condition, which took it.
+        (
+            "let mut a = [1, 2]; while f(a) { a = [3, 4]; } print(a[0]);",
+            54,
+        ),
+        // A `break` in a condition is one of the loop around.
+        (
+            "let mut a = [1, 2]; loop { while { if f(a) { break; } a = [1, 2]; false } { } } \
+             print(a[0]);",
+            87,
+        ),
+        (
+            "let mut a = [1, 2]; loop { repeat { } until { if f(a) { break; } a = [1, 2]; true } } \
+             print(a[0]);",
+            93,
+        ),
+    ] {
+        let errors = wrong(rest);
+        assert_eq!(errors.len(), 1, "{rest}: {errors:?}");
+        assert!(
+            errors[0].starts_with(&format!("2:{at}: {moved}")),
+            "{errors:?}"
+        );
+    }
+    for rest in [
+        "let mut a = [1, 2]; while f(a) { a = [3, 4]; }",
+        "let mut a = [1, 2]; while f(a) { a = [3, 4]; } a = [5, 6]; print(a[0]);",
+        // What the condition gives is there in the body and after the loop.
+        "let x: number; let mut n = 0; while { n += 1; n < 3 } { } x = n; print(x);",
+        "let mut n = 0; let mut x: number; while { x = n; n < 3 } { n += x + 1; } print(x);",
+        "let mut n = 0; let mut a: Array<number, 2>; while { a = [n, 1]; n < 3 } { n += 1; f(a); } print(a[0]);",
+        // Loops in conditions, and conditions that leave.
+        "let mut n = 0; loop { while { n += 1; if n > 5 { break; } n % 2 == 1 } { } } print(n);",
+        "let mut a = [1, 2]; loop { while { if a[0] > 1 { break; } false } { } a = [3, 4]; } print(a[0]);",
+        "let mut n = 0; while { while n < 3 { n += 1; if n == 2 { break; } } n < 2 } { n += 1; } print(n);",
+    ] {
+        assert_eq!(wrong(rest), [""; 0], "{rest}");
+    }
 }

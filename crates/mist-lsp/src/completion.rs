@@ -311,7 +311,7 @@ impl Document {
         names::functions(program, analysis)
             .filter(|(_, f)| (is_own(f) || is_from_trait(f)) && names::is_method(f) == methods)
             .filter_map(|(item, f)| {
-                let label = names::declaration(analysis, f)?.label;
+                let label = names::declaration(self, analysis, f)?.label;
                 let doc = self.comment(item.span);
                 Some(Completion::new(f.own_name(), kind, label, doc))
             })
@@ -348,7 +348,7 @@ impl Document {
         let found = items.filter_map(|item| {
             let (path, kind, detail) = match &item.kind {
                 ItemKind::Function(f) => {
-                    let label = names::declaration(analysis, f)?.label;
+                    let label = names::declaration(self, analysis, f)?.label;
                     (&f.name, CompletionKind::Function, label)
                 }
                 ItemKind::Struct(s) => (&s.name, CompletionKind::Struct, String::new()),
@@ -415,7 +415,7 @@ impl Document {
             // One of a type is called on it.
             if f.owner.is_none()
                 && is_own(&f.name)
-                && let Some(declaration) = names::declaration(analysis, f)
+                && let Some(declaration) = names::declaration(self, analysis, f)
             {
                 let doc = Some(self.comment(item.span));
                 found.add(&f.name, CompletionKind::Function, declaration.label, doc);
@@ -453,7 +453,7 @@ impl Document {
         for n in &program.files[0].nested {
             if n.block.contains(&offset)
                 && let Some((item, f)) = names::find(program, analysis, &n.full)
-                && let Some(declaration) = names::declaration(analysis, f)
+                && let Some(declaration) = names::declaration(self, analysis, f)
             {
                 let doc = Some(self.comment(item.span));
                 found.add(&n.name, CompletionKind::Function, declaration.label, doc);

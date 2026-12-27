@@ -323,3 +323,26 @@ fn a_large_array_takes_little_memory() {
     assert!(errors.contains("no storage"), "{errors}");
     assert!((1..500_000).contains(&most), "{most} kB");
 }
+
+/// Calls as deep as a constant allows, in blocks nested nearly as deep as the grammar does
+/// (SEMANTICS.md S21, GRAMMAR.md D16).
+#[test]
+fn deep_code_has_room_on_the_stack() {
+    let nested = |code: &str| {
+        (0..120).fold(code.to_owned(), |code, _| {
+            format!("if n > 0 {{ {code} }} else {{ 0 }}")
+        })
+    };
+    let constant = format!(
+        "func f(n: number) -> number {{ if n <= 0 {{ return 0; }} {} }}\n\
+         const X = f(95);\nprint(X);\n",
+        nested("f(n - 1) + 1")
+    );
+    assert_eq!(
+        run_on(&constant, &["-"]),
+        (true, "print 95\n".to_owned(), String::new())
+    );
+    let program = format!("let n = @links;\nprint({});\n", nested("n"));
+    let (is_done, text, errors) = run_on(&program, &["-"]);
+    assert!(is_done && text.contains("print "), "{errors}");
+}

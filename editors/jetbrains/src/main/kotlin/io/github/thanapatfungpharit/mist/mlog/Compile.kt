@@ -76,10 +76,14 @@ internal fun compile(command: GeneralCommandLine): Compiled {
     return when {
         output.isTimeout -> Compiled.Failed("mist took longer than ${TIMEOUT / 1000} seconds")
         output.exitCode != 0 -> Compiled.Failed(output.stderr.trim().ifEmpty { "mist ended with ${output.exitCode}" })
-        // The report starts with "23 of 1000 instructions".
-        else -> Compiled.Program(output.stdout, output.stderr.lineSequence().firstOrNull { it.contains(" of ") } ?: "Compiled")
+        else -> Compiled.Program(output.stdout, sizeOf(output.stderr))
     }
 }
+
+private val SIZE = Regex("^\\d+ of \\d+ instructions", RegexOption.MULTILINE)
+
+/** The report starts with "23 of 1000 instructions", after the warnings, which quote the program. */
+internal fun sizeOf(stderr: String) = SIZE.find(stderr)?.value ?: "Compiled"
 
 private const val TIMEOUT = 120_000
 
