@@ -11,7 +11,7 @@ use indexmap::IndexMap;
 
 use super::calls::Site;
 use super::{Checker, Scope, quote_all};
-use crate::numbers::Number;
+use crate::numbers::{Number, short_text};
 use crate::semantics::analysis::{
     Binding, BindingKind, FunctionSig, Origin, StructInfo, TypeArgument,
 };
@@ -235,6 +235,18 @@ impl<'a> Checker<'a> {
     fn type_argument(&mut self, g: &Generic, arg: &TypeArg, span: Span) -> Option<TypeArgument> {
         let (message, span) = match arg {
             TypeArg::Size(n) if g.is_const => return Some(TypeArgument::Number(*n)),
+            TypeArg::Length(length) if g.is_const => {
+                let n = self.calculated(length, span)?;
+                if n.is_integer() {
+                    return Some(TypeArgument::Number(n.trunc()));
+                }
+                let n = short_text(n.to_f64());
+                (
+                    format!("'{}' stands for a whole number, not {n}", g.name),
+                    span,
+                )
+            }
+            TypeArg::Length(_) => (format!("'{}' is a type, not a number", g.name), span),
             TypeArg::Size(n) => (
                 format!("'{}' is a type, not a number: found {n}", g.name),
                 span,
@@ -662,7 +674,8 @@ impl<'a> Checker<'a> {
                     found.entry(name.clone()).or_insert_with(|| given.clone());
                 }
             }
-            (TypeArg::Size(_), _) => {}
+            // `N + 1` doesn't say what `N` is.
+            (TypeArg::Size(_) | TypeArg::Length(_), _) => {}
         }
     }
 

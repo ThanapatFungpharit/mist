@@ -186,8 +186,9 @@ fn compile(arguments: &Arguments, path: &Path) -> Result<(), String> {
     let Compiled {
         output, warnings, ..
     } = output.map_err(|e| match e {
-        CompileError::Syntax(e) => listed(&renderers, &[e], arguments.docs),
-        CompileError::Source(errors) => listed(&renderers, &errors, arguments.docs),
+        CompileError::Syntax(errors) | CompileError::Source(errors) => {
+            listed(&renderers, &errors, arguments.docs)
+        }
         e => {
             let header = renderer.header(Level::Error, &e.to_string());
             match e.rule().filter(|_| arguments.docs) {

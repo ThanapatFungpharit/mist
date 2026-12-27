@@ -92,9 +92,9 @@
 ; Keywords
 
 [
-  "as" "break" "const" "continue" "else" "enum" "export" "expose" "for"
-  "func" "if" "impl" "import" "in" "inline" "let" "link" "match" "mut"
-  "processors" "release" "remote" "repeat" "return" "step" "struct" "ubind" "unsafe"
+  "as" "break" "const" "continue" "else" "enum" "export" "for"
+  "func" "if" "impl" "import" "in" "inline" "let" "match" "mut"
+  "release" "repeat" "return" "step" "struct" "ubind" "unsafe"
   "until" "while"
 ] @keyword
 
@@ -102,6 +102,10 @@
 (loop_expression "loop" @keyword)
 (type_declaration "type" @keyword)
 (trait_declaration "trait" @keyword)
+(link_declaration "link" @keyword)
+(expose_declaration "expose" @keyword)
+(remote_declaration "remote" @keyword)
+(processors_declaration "processors" @keyword)
 
 ["and" "or" "not"] @keyword.operator
 

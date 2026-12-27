@@ -6,11 +6,14 @@ use super::generics::ARRAY;
 use super::{Checker, Context, a, quote_all};
 use crate::numbers::Number;
 use crate::semantics::analysis::{BindingId, BindingKind, Default, EnumInfo};
-use crate::semantics::constants::{Constant, Fault, Known, Unknown, id_count};
+use crate::semantics::constants::{Constant, Fault, Known, Unknown, applied, id_count, operator};
 use crate::semantics::evaluate::{Names, known};
 use crate::semantics::types::Type;
 use crate::source::{Rule, Span};
-use crate::syntax::ast::{Const, Expr, ExprKind, Function, Item, ItemKind, Struct, member_path};
+use crate::syntax::ast::{
+    Const, Expr, ExprKind, Function, Item, ItemKind, Length, Struct, TypeKind, member_path,
+};
+use crate::syntax::printer;
 use crate::syntax::tokens::Str;
 use crate::syntax::walk::{Node, walk};
 
@@ -313,6 +316,49 @@ impl<'a> Checker<'a> {
         };
         self.error("S21", message, span);
         None
+    }
+
+    /// What a length such as `N * 2 + 1` comes to in a type at `span`, or `None` with an
+    /// error (GRAMMAR.md D27).
+    pub(super) fn calculated(&mut self, length: &Length, span: Span) -> Option<Number> {
+        let known = self.length_value(length, span)?;
+        match known {
+            Ok(Constant::Number(n)) => Some(n),
+            // It isn't a number, or has none: a length says why.
+            known => self.length(known, span).map(|n| Number::Int(n.into())),
+        }
+    }
+
+    fn length_value(&mut self, length: &Length, span: Span) -> Option<Known> {
+        let (first, rest) = match length {
+            Length::Number(n) => return Some(Ok(Constant::Number(Number::Int(*n)))),
+            Length::Name(t) => {
+                let name = match &t.kind {
+                    TypeKind::Named { name, args } if args.is_empty() => name,
+                    _ => {
+                        let message = format!("{} is no number", printer::type_text(t));
+                        self.error("S21", message, t.span);
+                        return None;
+                    }
+                };
+                if let Some(known) = self.outer_constant(name) {
+                    return Some(known);
+                }
+                let size = self.length_named(name, t.span)?;
+                return Some(Ok(Constant::Number(Number::Int(size.into()))));
+            }
+            Length::Chain(first, rest) => (first, rest),
+        };
+        let mut value = self.length_value(first, span)?;
+        for (op, right) in rest {
+            let right = self.length_value(right, span)?;
+            let kind = operator(*op).expect("an operator of numbers");
+            value = match (value, right) {
+                (Ok(left), Ok(right)) => applied(kind, &[left, right], span),
+                (Err(e), _) | (_, Err(e)) => Err(e),
+            };
+        }
+        Some(value)
     }
 
     /// The constant that gives the length in a type such as `Array<T, N>`.

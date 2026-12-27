@@ -4,7 +4,9 @@ use mist::semantics::analysis::{BUILTIN_FUNCTIONS, COPY, Default, FunctionSig, N
 use mist::semantics::catalog::{self, BUILTIN_ENUMS, BUILTIN_STRUCTS, Operation};
 use mist::semantics::constants::Constant;
 use mist::semantics::{Analysis, Type};
-use mist::syntax::ast::{Function, Item, ItemKind, NodeId, Param, Program, SELF, Trait, TypeKind};
+use mist::syntax::ast::{
+    Function, Item, ItemKind, NodeId, Param, Program, SELF, Trait, TypeKind, shown_name,
+};
 use mist::syntax::parser::{MAP, OPTION, RANGE, RESULT, VEC};
 use mist::syntax::printer;
 use mist::syntax::tokens::Str;
@@ -79,7 +81,8 @@ pub fn declaration(analysis: &Analysis, f: &Function) -> Option<Declaration> {
                 let default = p.default.as_ref();
                 let default = default.map(|e| format!(" = {}", printer::expr(e)));
                 let default = default.unwrap_or_default();
-                format!("{}: {}{default}", p.name, printer::type_text(&p.ty))
+                let name = shown_name(&p.name);
+                format!("{name}: {}{default}", printer::type_text(&p.ty))
             }
         }
     };
@@ -129,7 +132,7 @@ pub fn function(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
             format!("&{}{SELF}", if *mutable { "mut " } else { "" })
         }
         _ if &**name == SELF => SELF.to_owned(),
-        _ => format!("{name}: {t}"),
+        _ => format!("{}: {t}", shown_name(name)),
     };
     let defaults = (0..sig.params.len()).map(|k| match sig.default_of(k) {
         Some(default) => format!(" = {}", value(default)),
