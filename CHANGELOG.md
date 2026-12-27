@@ -100,6 +100,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Fixed
 
+- `impl X<T>` for a type `X` that isn't declared yet, or has no type parameters, crashed the compiler and the language server where one of its functions was called.
 - A long array no longer takes time and memory for the square of its length: 100,000 elements took 1.5 GB. One with more, counting those of the arrays in it, is an error (SEMANTICS.md §2.2); a length such as `99999999` ended the compiler.
 - A constant whose function copies large arrays could compile for hours: a copy now takes steps by its length (SEMANTICS.md S21).
 - A function that a constant calls could give it another value than it gives the program (SEMANTICS.md S21): a number parameter such as `N` was the program's constant `N`, if there was one, a default was worked out with the variables of the caller, and the indices in `f(&mut a[next(&mut i)])` ran twice, or from right to left. `f::<3>()` and `Buf::<3>::new()` now work in constants too.

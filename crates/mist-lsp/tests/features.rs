@@ -53,6 +53,19 @@ fn problems(source: &str) -> Vec<(usize, usize, String)> {
         .collect()
 }
 
+/// A type that isn't written yet is one problem, and what is right is still described.
+#[test]
+fn an_impl_of_an_unknown_type_leaves_the_rest() {
+    let source = "impl Stack<T> { func size(n: T) -> number { 1 } }\n\
+                  let count = 2;\nprint(Stack::size(count));\n";
+    assert_eq!(
+        problems(source),
+        [(5, 10, "unknown type 'Stack'".to_owned())]
+    );
+    let document = Document::new(source);
+    assert_eq!(hover(&document, source, "count").0, "let count: number");
+}
+
 #[test]
 fn errors_are_the_checkers() {
     assert_eq!(

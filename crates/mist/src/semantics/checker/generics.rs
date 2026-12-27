@@ -902,6 +902,10 @@ impl<'a> Checker<'a> {
         }
         let is_generic = !outer.is_empty() && !f.is_of_trait();
         if let Some(of) = f.owner.as_ref().filter(|of| is_generic && ***of != *ARRAY) {
+            let declared = self.generic.structs.get(of);
+            if declared.is_none_or(|(_, s)| s.generics.len() != outer.len()) {
+                return None; // the `impl` block has the error
+            }
             // Its parameters may be the first to name the type.
             let t = self.struct_instance(of, outer.to_vec(), span);
             if t.is_lenient() || self.is_broken(&t) {
