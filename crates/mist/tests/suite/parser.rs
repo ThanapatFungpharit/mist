@@ -595,6 +595,19 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
         "type P = (number, number); let x = P { x: 1 }; print(1);",
         "'P' stands for (number, number), which is no struct",
     ),
+    // A generic one too, which leaves the parts open.
+    (
+        "type P<T> = (T, T); let x = P { x: 1 }; print(1);",
+        "'P' stands for (T, T), which is no struct or enum",
+    ),
+    (
+        "type Q<T> = (T, T); type P<T> = Q<T>; let x = P { }; print(1);",
+        "'P' stands for (T, T), which is no struct or enum",
+    ),
+    (
+        "type P<T, const N> = (T, Array<T, N>); print(P { x: 1 }.x);",
+        "'P' stands for (T, Array<T, N>), which is no struct or enum",
+    ),
     (
         "struct S<T> { x: T } type A = S<number>; let x = A { x: 1 }; print(x.x);",
         "has its own name: 'S { … }'",
@@ -748,6 +761,20 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
 #[test]
 fn statement_and_declaration_errors() {
     assert_rejected(STATEMENT_ERRORS, parse);
+}
+
+/// A `)` where type arguments start closes nothing.
+#[test]
+fn a_parenthesis_that_closes_nothing_in_type_arguments() {
+    for (source, start) in [
+        ("let v: Vec<)", 11),
+        ("func f(a: Array<)", 16),
+        ("let a: Array<number, );", 21),
+    ] {
+        let e = parse(source).unwrap_err();
+        let expected = "expected an identifier for a type, found ')'";
+        assert_eq!((&*e.message, e.span.start), (expected, start), "{source}");
+    }
 }
 
 #[test]

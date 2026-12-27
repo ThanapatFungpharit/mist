@@ -23,6 +23,9 @@ pub const EQUAL_TOLERANCE: f64 = 1e-6;
 /// The largest magnitude up to which every integer is a double.
 pub const EXACT_INT: f64 = 9_007_199_254_740_992.0;
 
+/// The largest number that a plain decimal gives: `i64::MAX`, as a double.
+const LARGEST_LITERAL: f64 = 9_223_372_036_854_775_808.0;
+
 /// A number that keeps its kind: an int stays an int, and prints as one.
 /// Equal numbers of either kind are equal, and hash alike.
 #[derive(Clone, Copy, Debug)]
@@ -394,6 +397,15 @@ fn same(a: Option<f64>, b: f64) -> bool {
     a.is_some_and(|a| a.to_bits() == b.to_bits())
 }
 
+/// Whether `x` may be what the game reads for a plain decimal. It surely isn't past the
+/// integers that the game reads, nor between two multiples of 10^-18: with up to 18 digits
+/// after the dot, a literal is one of them, but for rounding.
+fn is_near_a_literal(x: f64) -> bool {
+    let units = x.abs() * 1e18;
+    let rounding = units * f64::EPSILON * 8.0;
+    x.abs() <= LARGEST_LITERAL && (units - units.round()).abs() <= rounding
+}
+
 /// A plain decimal spelling the game reads back as exactly `x`, the shortest
 /// that is found, or `None` if there is none. A packed color is spelled as one,
 /// `%ff0000ff`.
@@ -404,6 +416,9 @@ pub fn spell(x: f64) -> Option<String> {
     // Decimals that small are hundreds of digits long.
     if let Ok(bits @ 1..) = u32::try_from(x.to_bits()) {
         return Some(format!("%{bits:08x}"));
+    }
+    if !is_near_a_literal(x) {
+        return None;
     }
     let mut first = shortest_plain(x);
     if !first.contains('.') && (x == 0.0 || x.abs() < 1e16) {
@@ -641,6 +656,35 @@ mod tests {
             .collect();
         assert!(!missing.is_empty());
         assert!(!missing.into_iter().any(representable));
+    }
+
+    /// The game reads integers up to `i64::MAX`, and 18 digits after the dot.
+    #[test]
+    fn literals_end_somewhere() {
+        let largest = LARGEST_LITERAL;
+        for x in [largest, largest.next_down(), 1e-18, 3e-18, 1.5e-17, 1e-6] {
+            for x in [x, -x] {
+                assert!(representable(x), "{x}");
+                assert_eq!(nearest_literal(x), x);
+            }
+        }
+        for x in [
+            largest.next_up(),
+            1e19,
+            1e200,
+            f64::MAX,
+            1.5e-18,
+            1e-19,
+            1e-300,
+        ] {
+            assert!(!representable(x) && !representable(-x), "{x}");
+        }
+        assert_eq!(nearest_literal(largest.next_up()), largest);
+        assert_eq!(nearest_literal(1e200), 1e200);
+        assert_eq!(nearest_literal(-1e-300), -1e-300);
+        // A packed color is a very small number.
+        assert_eq!(spell(f64::from_bits(0xff)).as_deref(), Some("%000000ff"));
+        assert_eq!(spell(-0.0).as_deref(), Some("-0.0"));
     }
 
     #[test]

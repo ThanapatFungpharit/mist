@@ -134,7 +134,10 @@ pub struct Options {
     /// Whether an arm of such a table may end with the block's branch. The
     /// compiler tries both.
     pub branches: bool,
-    /// A content category that no array is keyed in, for the stack (CALLS.md C6).
+    /// Whether the stack is keyed too: arrays then leave it the largest category
+    /// that they can (CALLS.md C6).
+    pub stacked: bool,
+    /// A content category that no array is keyed in, for the stack.
     pub reserved: Option<Name>,
 }
 
@@ -149,6 +152,7 @@ impl Default for Options {
             strip_mine: true,
             split: 0,
             branches: true,
+            stacked: false,
             reserved: None,
         }
     }

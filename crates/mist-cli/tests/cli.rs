@@ -295,3 +295,97 @@ fn a_program_of_two_files() {
         "{shown}"
     );
 }
+
+/// The memory that compiling takes grows with the program, not with its square: 100,000
+/// elements took 1.5 GB.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_large_array_takes_little_memory() {
+    let folder = folder("large-array");
+    fs::write(
+        folder.join("large.mist"),
+        "let a = [0; 100000];\nprint(a[@links]);\n",
+    )
+    .unwrap();
+    let mut command = mist(&folder, &["large.mist"]);
+    let mut child = command.stderr(Stdio::piped()).spawn().unwrap();
+    let status = format!("/proc/{}/status", child.id());
+    let mut most = 0;
+    while child.try_wait().unwrap().is_none() {
+        let text = fs::read_to_string(&status).unwrap_or_default();
+        let line = text.lines().find_map(|line| line.strip_prefix("VmHWM:"));
+        if let Some(size) = line.and_then(|line| line.trim().strip_suffix(" kB")) {
+            most = most.max(size.parse::<u64>().unwrap());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let (_, _, errors) = done(child.wait_with_output().unwrap());
+    assert!(errors.contains("no storage"), "{errors}");
+    assert!((1..500_000).contains(&most), "{most} kB");
+}
+
+/// Calls as deep as a constant allows, in blocks nested nearly as deep as the grammar does
+/// (SEMANTICS.md S21, GRAMMAR.md D16).
+#[test]
+fn deep_code_has_room_on_the_stack() {
+    let nested = |code: &str| {
+        (0..120).fold(code.to_owned(), |code, _| {
+            format!("if n > 0 {{ {code} }} else {{ 0 }}")
+        })
+    };
+    let constant = format!(
+        "func f(n: number) -> number {{ if n <= 0 {{ return 0; }} {} }}\n\
+         const X = f(95);\nprint(X);\n",
+        nested("f(n - 1) + 1")
+    );
+    assert_eq!(
+        run_on(&constant, &["-"]),
+        (true, "print 95\n".to_owned(), String::new())
+    );
+    let program = format!("let n = @links;\nprint({});\n", nested("n"));
+    let (is_done, text, errors) = run_on(&program, &["-"]);
+    assert!(is_done && text.contains("print "), "{errors}");
+}
+
+/// The default of a field or a parameter that needs itself ends as a call without an end
+/// does (SEMANTICS.md S21, S27, S37), and not the compiler.
+#[test]
+fn a_default_that_contains_itself_is_an_error() {
+    let endless = "error: this call doesn't end, or takes too long for a constant";
+    for (source, wrong) in [
+        (
+            "struct P { a: number = P { }.a }\nlet p = P { };\nprint(p.a);",
+            1,
+        ),
+        (
+            "struct P { a: number = Q { }.a }\nstruct Q { a: number = P { }.a }",
+            2,
+        ),
+        (
+            "struct P<T> { a: T, b: number = P { a: 1 }.b }\nprint(P { a: 2 }.b);",
+            1,
+        ),
+        (
+            "struct P { a: number = f() }\nfunc f() -> number { P { }.a }\nprint(P { }.a);",
+            1,
+        ),
+        ("func f(a: number = f()) -> number { a }\nprint(f());", 1),
+    ] {
+        let (is_done, _, errors) = run_on(source, &["-"]);
+        assert!(!is_done, "{source}");
+        assert_eq!(errors.matches(endless).count(), wrong, "{source}: {errors}");
+        assert_eq!(
+            errors.matches("error: ").count(),
+            wrong + 1,
+            "{source}: {errors}"
+        );
+    }
+    // As deep as calls may be, a field can still be left out.
+    let deep = "struct S { k: number = 7 }\n\
+                func f(n: number) -> number { if n == 0 { S { }.k } else { f(n - 1) } }\n\
+                const X = f(99);\nprint(X);";
+    assert_eq!(
+        run_on(deep, &["-"]),
+        (true, "print 7\n".to_owned(), String::new())
+    );
+}

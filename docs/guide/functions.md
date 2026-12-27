@@ -224,7 +224,7 @@ print(fibonacci(10));
 55
 ```
 
-MLOG has no stack, so the compiler builds one, from the processor's variables or from a memory block that you give with `--stack bank1`. Its size is limited: a recursion that goes too deep stops the program. A function whose recursive call is the very last thing it does needs no stack at all, and becomes a loop. So does most often one that calls itself in a single place, such as `n * fact(n - 1)`: it becomes two loops. One that never reaches its end then runs forever. Where a loop is just as clear, it is as fast or faster.
+MLOG has no stack, so the compiler builds one, from the processor's variables or from a memory block that you give with `--stack bank1`. Its size is limited: a recursion that goes too deep stops the program. The compiler warns where the stack holds only a few calls. A function whose recursive call is the very last thing it does needs no stack at all, and becomes a loop. So does most often one that calls itself in a single place, such as `n * fact(n - 1)`: it becomes two loops. One that never reaches its end then runs forever. Where a loop is just as clear, it is as fast or faster.
 
 Each call has arrays of its own, and can pass and return them:
 

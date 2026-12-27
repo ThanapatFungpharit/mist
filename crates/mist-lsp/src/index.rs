@@ -410,7 +410,7 @@ impl<'a> Builder<'a> {
                 let sig = analysis.functions.get(&f.name);
                 let is_generic = !f.generics.params.is_empty();
                 if (is_generic || sig.is_some_and(|sig| declares(sig.node)))
-                    && let Some(declaration) = names::declaration(analysis, f)
+                    && let Some(declaration) = names::declaration(self.document, analysis, f)
                 {
                     let detail = declaration.label;
                     let key = Key::Function(f.name.clone());

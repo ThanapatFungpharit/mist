@@ -10,7 +10,9 @@ use rustc_hash::FxHashSet;
 use crate::analysis::calls::CallGraph;
 use crate::calls::placement::{Estimator, numbered};
 use crate::calls::remote::{call_remotely, helper, offloadable};
-use crate::calls::{expand, movable, plan_calls, repeat_loops, schedule};
+use crate::calls::{
+    FEW_CALLS, expand, movable, plan_calls, repeat_loops, room_for_calls, schedule,
+};
 use crate::codegen::{self, CodegenError, Output, generate};
 use crate::content::categories;
 use crate::intern::Name;
@@ -403,6 +405,8 @@ fn planned(
     split: usize,
     branches: bool,
 ) -> Result<Program, CompileError> {
+    // Whether the stack, if there is one, shares the content categories with arrays.
+    let is_keyed = options.stack.is_none() && !CallGraph::new(&program).recursive.is_empty();
     let mut how = storage::Options {
         memory: options.memory.clone(),
         pack: options.pack,
@@ -410,6 +414,7 @@ fn planned(
         tables: options.tables,
         split,
         branches,
+        stacked: is_keyed,
         ..storage::Options::default()
     };
     let placed = |how: &storage::Options| {
@@ -417,18 +422,24 @@ fn planned(
         select_storage(&mut program, how)?;
         plan_calls(&mut program, options.stack).map(|()| program)
     };
-    placed(&how).or_else(|error| {
-        // Arrays may be keyed in every category, and leave none for the stack.
-        if options.stack.is_none() && !CallGraph::new(&program).recursive.is_empty() {
-            for category in categories() {
-                how.reserved = Some(category);
-                if let Ok(program) = placed(&how) {
-                    return Ok(program);
-                }
-            }
+    let mut best = placed(&how);
+    // How many calls the stack holds, where that is only a few: 0 without a place for it.
+    let few = |placed: &Result<Program, StorageError>| match placed {
+        Ok(program) => room_for_calls(program).filter(|calls| *calls < FEW_CALLS),
+        Err(_) => Some(0),
+    };
+    // Arrays may be keyed in every category, or leave only a small one for the stack.
+    for category in categories() {
+        let Some(calls) = few(&best).filter(|_| is_keyed) else {
+            break;
+        };
+        how.reserved = Some(category);
+        let other = placed(&how);
+        if other.is_ok() && (best.is_err() || few(&other).is_none_or(|more| more > calls)) {
+            best = other;
         }
-        Err(error.into())
-    })
+    }
+    Ok(best?)
 }
 
 /// `draft`, with tail duplication.

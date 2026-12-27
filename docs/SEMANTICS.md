@@ -62,7 +62,8 @@ func cost(kind: number) -> number { COSTS[kind] }
 
 - **What it holds.** A `number`, `bool`, `str`, enum variant or content constant, or an array, a tuple, a struct or an enum with values made of them. `null`, and built-ins that the processor sets, such as `@time` and `@this`, are errors, and so are a `Vec` and a `Map`.
 - **How its value is written.** With literals, other constants, every operator but `..`, and the math functions of S18 that are exact: `min`, `max`, `abs`, `sign`, `floor`, `ceil`, `round`, `sqrt`, `div_floor` and `mod_floor`, `number` (S25), and `pack_color` (MINDUSTRY §2.3). It is computed as MLOG would compute it. A result that isn't finite, such as `1 / 0`, is an error, not `null`. One that no MLOG literal gives exactly becomes the nearest that a literal does.
-- **Functions of the program** can be called, methods too: the compiler runs them. They can do everything but what needs the game or the processor, such as `print` or `@time`: the error says where that is. One that runs into `stop()`, or an index outside of its array, is an error, and so is one that takes more than 1,000,000 steps or 100 calls inside each other. A function runs while compiling only for a constant, and may be called by the program as well.
+- **Functions of the program** can be called, methods too: the compiler runs them. They can do everything but what needs the game or the processor, such as `print` or `@time`: the error says where that is. One that runs into `stop()`, or an index outside of its array, is an error, and so is one that takes more than 1,000,000 steps or 100 calls inside each other. A default that needs itself, `struct P { a: number = P { }.a }`, never ends either. An array that is copied, as `copy(&a)` is once one of the two changes, takes a step for each 64 elements. A function runs while compiling only for a constant, and may be called by the program as well: both give the same.
+- **Generic functions** (S29) can be called where the call writes what their number parameters stand for, or an array in the arguments has that length. The compiler knows no types yet when it runs them, as the length of an array may depend on a constant. So a number that only the type of a value says is an error there, as `S` is for `struct Fixed<const S> { raw: number }`, and so is `T::new()`.
 - **Order doesn't matter**: a constant may use one declared after it, itself or through a function. Constants that are defined by each other are an error, reported once.
 - **Its type** is that of its value. A type may be written, `const N: number = 4;`, and must match.
 - **With parts.** A field, or an element whose index is known, is a value like that of any constant: `COSTS[2]` costs nothing. An array that is indexed with a variable is kept once for the whole program, as an array that the top level makes and never changes, and lent to the functions that use it (STORAGE.md has the ways to keep one, some of which cost nothing to make). Using a constant by value is a copy, never a move: `let mut mine = COSTS;`. A part that moves (S12) is copied with `copy(&T.sizes)`.
@@ -102,7 +103,7 @@ There are no implicit conversions between types. `bool` is not a number, and not
 ### 2.2 Type expressions
 
 - A named type must name a built-in type, a struct, an enum or a type parameter (S29).
-- `Array<T, N>` takes a type and a whole number `N ≥ 1`, or a constant that is one (S21). A generic struct or enum takes what its declaration leaves open (S29). Other types take no arguments.
+- `Array<T, N>` takes a type and a whole number `N ≥ 1`, or a constant that is one (S21). An array has at most 100,000 elements, with those of the arrays in it: no processor holds as many. A generic struct or enum takes what its declaration leaves open (S29). Other types take no arguments.
 - `&T` and `&mut T` follow §7.1.
 
 ### 2.3 Constants
@@ -463,7 +464,7 @@ Errors: `f(&mut a, &a)`, `f(&mut a, &mut a)`, `f(&mut p.x, &mut p)`, `f(&mut v[0
 Rules:
 
 - **Use after move** is an error. A binding that is moved on some path, and not reassigned on every path afterwards, counts as moved.
-- **Moves in loops.** Moving a binding declared outside a loop, inside the loop body, is an error unless the body assigns it a new value before the next iteration.
+- **Moves in loops.** Moving a binding declared outside a loop, inside the loop's body or condition, is an error unless the loop assigns it a new value before the next iteration.
 - **No partial moves.** A field or element with a move type can't be moved out: `let q = p.pos;` is an error when `pos` is a struct. Reading copy-type fields and elements is always allowed.
 - **No moves out of references.** `*p`, or a field of `p`, can't be moved out when it has a move type and `p` is a reference parameter.
 - **To keep a value** that would move, pass a copy: `f(copy(&p))` (S24).

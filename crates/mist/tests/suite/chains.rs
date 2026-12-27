@@ -4,14 +4,21 @@
 //! A chain is one nesting level however long it is, so the parser accepts any
 //! length, and nothing after it may recurse down one.
 
+use mist::analysis::dispatch::Dispatches;
+use mist::analysis::dominators::Dominators;
+use mist::analysis::frequency::BlockFrequencies;
+use mist::analysis::ranges::integral_values;
+use mist::content::Content;
+use mist::opt::tabulate;
 use mist::semantics::check_source;
+use mist::storage::{self, select_storage};
 use mist::syntax::parser::MAX_EXPRESSION_DEPTH;
 use mist::syntax::{parse, printer};
 use mist::{CompileError, Options, compile_program};
 use mist_vm::{Ending, interpret, interpreter};
 
 use crate::codegen::emulated;
-use crate::lowered;
+use crate::{in_time, lowered};
 
 const LENGTHS: [usize; 3] = [300, 3_000, 30_000];
 /// For programs that take time quadratic in the length to write out.
@@ -501,4 +508,32 @@ fn long_logical_chains_compile() {
         );
         assert_eq!(compiled(&source), printed);
     }
+}
+
+/// How often lines run (CODEGEN.md G11), what a string can replace (OPTIMIZE.md O15) and
+/// where a dispatch starts (G4) are looked for at every test of a chain. Each took time for
+/// the square of its length.
+#[test]
+fn long_chains_of_tests_are_analyzed_soon() {
+    let tests: Vec<String> = (0..6_000).map(|n| format!("x != {n}")).collect();
+    let mut program = lowered(&format!(
+        "let x = @links;\nif {} {{ print(x); }}",
+        tests.join(" and ")
+    ));
+    select_storage(&mut program, &storage::Options::default()).unwrap();
+    in_time(4, move || {
+        let weights = [BlockFrequencies::new(&program.main).runs];
+        assert!(!tabulate(&mut program, &weights));
+        let dispatches = Dispatches {
+            f: &program.main,
+            predecessors: &program.main.predecessors(),
+            integral: &integral_values(&program.main),
+            enums: &program.enums,
+            content: &Content::default(),
+        };
+        // No string holds more than the last 512.
+        let found = dispatches.all(&Dominators::new(&program.main).rpo);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].table.len(), 512);
+    });
 }

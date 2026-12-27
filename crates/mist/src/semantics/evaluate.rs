@@ -8,14 +8,17 @@ use std::sync::Arc;
 
 use super::analysis::{COPY, NUMBER};
 use super::catalog::{CONSTANTS, PACK_COLOR, math_constant, math_operation};
-use super::constants::{Constant, Fault, Known, Unknown, applied, index_of, operator};
+use super::constants::{
+    Constant, Fault, Known, MAX_ELEMENTS, Unknown, applied, index_of, operator,
+};
 use crate::mlog::OpKind;
 use crate::numbers::{Number, pack_color};
 use crate::source::Span;
 use crate::syntax::ast::{
-    AssignOp, BinaryOp, Block, COMPARE, Expr, ExprKind, For, Function, If, Label, MatchArm, NEGATE,
-    NEXT, Path, Pattern, PatternKind, SELF, Stmt, StmtKind, Struct, Target, TypeArg, TypeExpr,
-    TypeKind, UnaryOp, assign_function, member_path, operator_function,
+    AssignOp, BinaryOp, Block, COMPARE, Expr, ExprKind, For, Function, Generic, If, Label, Length,
+    MatchArm, NEGATE, NEXT, Param, Path, Pattern, PatternKind, SELF, Stmt, StmtKind, Struct,
+    Target, TypeArg, TypeExpr, TypeKind, UnaryOp, assign_function, member_path, operator_function,
+    value_field,
 };
 use crate::syntax::parser::{RANGE, VEC};
 use crate::syntax::tokens::Str;
@@ -24,8 +27,8 @@ use crate::syntax::tokens::Str;
 const STEPS: u32 = 1_000_000;
 /// How deep the calls in a constant may go.
 const DEPTH: usize = 100;
-/// How many elements an array may have while compiling: no processor holds as many.
-const ELEMENTS: usize = 100_000;
+/// How many elements of an array are copied in the time of a step.
+const COPIED: usize = 64;
 
 /// What an expression finds around it.
 pub trait Names<'a> {
@@ -42,7 +45,7 @@ pub trait Names<'a> {
     /// Whether functions run here. Elsewhere a call has no value.
     fn runs(&self) -> bool;
 
-    /// The struct of a literal.
+    /// A struct of the program, also that of an enum whose variants hold values.
     fn structure(&self, name: &str) -> Option<&'a Struct>;
 
     /// The number of a variant.
@@ -85,10 +88,34 @@ type Found<T = Constant> = Result<T, Stop>;
 /// The variables of a function that runs, the innermost last.
 type Variables = Vec<(Str, Constant)>;
 
+/// What a type parameter stands for, as far as the call and the values given say it (S29).
+#[derive(Clone)]
+enum Shown {
+    Number(Option<Number>),
+    /// A type, by a value of it.
+    Type(Option<Constant>),
+}
+
+/// The type parameters of what runs. They hide what the program calls the same.
+type Open = Vec<(Str, Shown)>;
+
+/// A function that runs.
+struct Frame {
+    variables: Variables,
+    open: Open,
+}
+
+impl Frame {
+    fn variable(&mut self, name: &str) -> Option<&mut Constant> {
+        let mut own = self.variables.iter_mut().rev();
+        own.find(|(n, _)| **n == *name).map(|(_, value)| value)
+    }
+}
+
 struct Evaluator<'n, 'a> {
     names: &'n dyn Names<'a>,
     steps: u32,
-    calls: Vec<Variables>,
+    calls: Vec<Frame>,
 }
 
 /// A part of a variable, from the outside in.
@@ -97,29 +124,60 @@ enum Step {
     Index(usize),
 }
 
+/// A variable, and the way to a part of it.
+type Place = (Str, Vec<Step>);
+
+/// What a parameter is given, and where that is, if it has a place.
+struct Given {
+    value: Constant,
+    place: Option<Place>,
+}
+
+impl Given {
+    /// A value that the function can't change.
+    fn value(value: Constant) -> Option<Given> {
+        Some(Given { value, place: None })
+    }
+}
+
+/// The type arguments that a call writes: those of the type, as in `Buf::<3>::new()`, and
+/// those of the function.
+type Written<'e> = [&'e [TypeArg]; 2];
+
 impl<'a> Evaluator<'_, 'a> {
     fn step(&mut self, span: Span) -> Found<()> {
-        let left = self.steps.checked_sub(1);
-        self.steps = left.ok_or(Unknown::Fails(span, Fault::Endless))?;
-        Ok(())
+        take(&mut self.steps, 1, span)
     }
 
     fn variable(&mut self, name: &str) -> Option<&mut Constant> {
-        let mut own = self.calls.last_mut()?.iter_mut().rev();
-        own.find(|(n, _)| **n == *name).map(|(_, value)| value)
+        self.calls.last_mut()?.variable(name)
     }
 
     fn declare(&mut self, name: &Str, value: Constant) {
         let own = self.calls.last_mut().expect("a function that runs");
-        own.push((name.clone(), value));
+        own.variables.push((name.clone(), value));
+    }
+
+    /// What the function that runs leaves open under that name.
+    fn shown(&self, name: &str) -> Option<&Shown> {
+        let open = &self.calls.last()?.open;
+        open.iter().find(|(n, _)| **n == *name).map(|(_, x)| x)
+    }
+
+    /// The value of a constant or a number parameter, if `name` is one.
+    fn constant(&self, name: &str, span: Span) -> Option<Known> {
+        match self.shown(name) {
+            Some(Shown::Number(n)) => Some(n.map(Constant::Number).ok_or(Unknown::Varies(span))),
+            Some(Shown::Type(_)) | None => self.names.constant(name, span),
+        }
     }
 
     /// Runs `code`, and forgets the variables that it declares.
     fn scoped<T>(&mut self, code: impl FnOnce(&mut Self) -> Found<T>) -> Found<T> {
-        let depth = self.calls.last().map_or(0, Vec::len);
+        let depth = self.calls.last().map_or(0, |own| own.variables.len());
         let found = code(self);
         if let Some(own) = self.calls.last_mut() {
-            own.truncate(depth);
+            own.variables.truncate(depth);
         }
         found
     }
@@ -134,17 +192,18 @@ impl<'a> Evaluator<'_, 'a> {
             if op.is_range() {
                 break;
             }
-            spine.push((first, *op, left, right));
+            spine.push((first, *op, right));
             first = left;
         }
         let mut value = self.chain(first)?;
-        for (node, op, left, right) in spine.into_iter().rev() {
+        for (node, op, right) in spine.into_iter().rev() {
             let span = node.span;
             if let Some(name) = operator_function(op)
                 && let Some(f) = self.operator(&value, name, span)?
             {
-                let right = (self.value(right.lent())?, right.lent());
-                value = self.run_with(node, f, vec![Some((value, &**left)), Some(right)], &[])?;
+                let right = self.value(right.lent())?;
+                let given = vec![Given::value(value), Given::value(right)];
+                value = self.run_with(node, f, given, Written::default())?;
                 if name == COMPARE {
                     let zero = Constant::Number(Number::Int(0));
                     value = applied(operator(op).expect("a comparison"), &[value, zero], span)?;
@@ -234,6 +293,19 @@ impl<'a> Evaluator<'_, 'a> {
         if spine.is_empty() {
             return self.operand(first);
         }
+        // Where the value is, for a method that changes what it is called on.
+        let mut root = first;
+        while let ExprKind::Unary {
+            op: UnaryOp::Deref,
+            operand,
+        } = &root.kind
+        {
+            root = operand;
+        }
+        let mut place = match &root.kind {
+            ExprKind::Name(name) => Some((name.clone(), Vec::new())),
+            _ => None,
+        };
         // The length of an array is known where its elements aren't (S22).
         let mut value = self.operand(first);
         for link in spine.into_iter().rev() {
@@ -246,12 +318,23 @@ impl<'a> Evaluator<'_, 'a> {
             }
             let own = value?;
             value = match &link.kind {
-                ExprKind::Field { name, .. } => part(&own, name, link.span),
+                ExprKind::Field { name, .. } => {
+                    if let Some((_, path)) = &mut place {
+                        path.push(Step::Field(name.clone()));
+                    }
+                    part(&own, name, link.span)
+                }
                 ExprKind::Index { index, .. } => {
                     let at = self.index(index)?;
+                    if let Some((_, path)) = &mut place {
+                        path.push(Step::Index(at as usize));
+                    }
                     element(&own, at, index.span)
                 }
-                ExprKind::Call { callee, args } => self.method(link, callee, own, args),
+                ExprKind::Call { callee, args } => {
+                    let place = place.take();
+                    self.method(link, callee, Given { value: own, place }, args)
+                }
                 _ => unreachable!("a link"),
             };
         }
@@ -291,7 +374,9 @@ impl<'a> Evaluator<'_, 'a> {
                 let end = end.as_ref().map_or(Ok(size), |e| self.index(e))?;
                 let end = end + f64::from(u8::from(*is_inclusive));
                 let own = elements.get(first as usize..end as usize);
-                Constant::Array(Arc::new(own.ok_or(Unknown::Wrong)?.to_vec()))
+                let own = own.ok_or(Unknown::Wrong)?;
+                take(&mut self.steps, own.len() / COPIED, expr.span)?;
+                Constant::Array(Arc::new(own.to_vec()))
             }
             ExprKind::Unit => Constant::unit(),
             ExprKind::Constant(name) => match (math_constant(name), CONSTANTS.get(&**name)) {
@@ -307,7 +392,7 @@ impl<'a> Evaluator<'_, 'a> {
                 if self.calls.is_empty() {
                     return Ok(self.names.named(expr)?);
                 }
-                match self.names.constant(name, expr.span) {
+                match self.constant(name, expr.span) {
                     Some(known) => known?,
                     None => return varies,
                 }
@@ -320,7 +405,9 @@ impl<'a> Evaluator<'_, 'a> {
                 Some((owner, _)) => return self.variant(expr, owner, &path.name, Vec::new()),
                 None => return varies,
             },
-            ExprKind::Struct { name, .. } if &**name == VEC => return varies,
+            ExprKind::Struct { name, .. } if &**name == VEC || self.shown(name).is_some() => {
+                return varies;
+            }
             ExprKind::Struct { name, fields, base } => {
                 let mut values = Vec::new();
                 for f in fields {
@@ -334,15 +421,19 @@ impl<'a> Evaluator<'_, 'a> {
                     let rest: Vec<_> = rest.cloned().collect();
                     values.extend(rest);
                 } else if let Some(s) = self.names.structure(name) {
+                    let mut left_out = Vec::new();
                     for f in &s.fields {
                         if let Some(default) = &f.default
                             && !is_given(&values, &f.name)
                         {
-                            // It sees nothing of the function around it.
-                            self.calls.push(Variables::new());
-                            let value = self.value(default);
-                            self.calls.pop();
-                            values.push((f.name.clone(), value?));
+                            left_out.push((&f.name, default));
+                        }
+                    }
+                    if !left_out.is_empty() {
+                        let open = self.open_of(s, values.iter().map(|(n, x)| (n, x)));
+                        for (name, default) in left_out {
+                            let value = self.default_value(default, &open)?;
+                            values.push((name.clone(), value));
                         }
                     }
                 }
@@ -368,9 +459,10 @@ impl<'a> Evaluator<'_, 'a> {
                 if n.fract() != 0.0 || n < 1.0 {
                     return Err(Unknown::Wrong.into());
                 }
-                if n > ELEMENTS as f64 {
-                    return varies;
+                if n * value.elements().max(1) as f64 > MAX_ELEMENTS as f64 {
+                    return Err(Unknown::Fails(expr.span, Fault::Large).into());
                 }
+                take(&mut self.steps, n as usize / COPIED, expr.span)?;
                 Constant::Array(Arc::new(vec![value; n as usize]))
             }
             ExprKind::Unary { op, operand } => {
@@ -388,7 +480,7 @@ impl<'a> Evaluator<'_, 'a> {
                 if kind == OpKind::Neg
                     && let Some(f) = self.operator(&value, NEGATE, expr.span)?
                 {
-                    return self.run_with(expr, f, vec![Some((value, operand))], &[]);
+                    return self.run_with(expr, f, vec![Given::value(value)], Written::default());
                 }
                 applied(kind, &[value], expr.span)?
             }
@@ -450,6 +542,9 @@ impl<'a> Evaluator<'_, 'a> {
         variant: &Str,
         values: Vec<Constant>,
     ) -> Found {
+        if self.shown(enumeration).is_some() {
+            return Err(Unknown::Varies(expr.span).into()); // of the type it stands for
+        }
         if let Some(held) = self.names.held(enumeration, variant) {
             if held != values.len() {
                 return Err(Unknown::Wrong.into());
@@ -476,8 +571,16 @@ impl<'a> Evaluator<'_, 'a> {
 
     fn call(&mut self, expr: &Expr, callee: &Expr, args: &[Expr]) -> Found {
         let varies = Err(Unknown::Varies(expr.span).into());
-        let (name, sizes): (Str, &[TypeArg]) = match &callee.kind {
-            ExprKind::Name(name) => (name.clone(), &[]),
+        let owner = match &callee.kind {
+            ExprKind::Variant { enumeration, .. } => Some(enumeration),
+            ExprKind::Path(path) => path.owner.as_ref().map(|(owner, _)| owner),
+            _ => None,
+        };
+        if owner.is_some_and(|owner| self.shown(owner).is_some()) {
+            return varies; // `T::new()`, of the type that `T` stands for
+        }
+        let (name, written): (Str, Written) = match &callee.kind {
+            ExprKind::Name(name) => (name.clone(), Written::default()),
             ExprKind::Variant {
                 enumeration,
                 variant,
@@ -486,24 +589,24 @@ impl<'a> Evaluator<'_, 'a> {
                     let values = self.values(args)?;
                     return self.variant(expr, enumeration, variant, values);
                 }
-                (member_path(enumeration, variant), &[])
+                (member_path(enumeration, variant), Written::default())
             }
             ExprKind::Path(Path {
-                owner: Some((owner, _)),
+                owner: Some((owner, of_owner)),
                 name,
-                args: sizes,
+                args: own,
             }) => {
                 if self.names.held(owner, name).is_some() {
                     let values = self.values(args)?;
                     return self.variant(expr, owner, name, values);
                 }
-                (member_path(owner, name), sizes)
+                (member_path(owner, name), [of_owner, own])
             }
-            ExprKind::Path(path) => (path.name.clone(), &path.args),
+            ExprKind::Path(path) => (path.name.clone(), [&[], &path.args]),
             _ => return varies,
         };
         if let Some(f) = self.names.function(&name, callee.span) {
-            return self.run(expr, f, None, args, sizes);
+            return self.run(expr, f, None, args, written);
         }
         match (&*name, args) {
             (NUMBER, [arg]) => {
@@ -551,12 +654,12 @@ impl<'a> Evaluator<'_, 'a> {
     }
 
     /// `v.f(…)`, on a value of a type that the program declares.
-    fn method(&mut self, expr: &Expr, callee: &Expr, value: Constant, args: &[Expr]) -> Found {
-        let ExprKind::Field { target, name } = &callee.kind else {
+    fn method(&mut self, expr: &Expr, callee: &Expr, receiver: Given, args: &[Expr]) -> Found {
+        let ExprKind::Field { name, .. } = &callee.kind else {
             unreachable!("a method is called on something");
         };
-        match self.function_of(&value, name, callee.span) {
-            Some(f) => self.run(expr, f, Some((target, value)), args, &[]),
+        match self.function_of(&receiver.value, name, callee.span) {
+            Some(f) => self.run(expr, f, Some(receiver), args, Written::default()),
             None => Err(Unknown::Varies(expr.span).into()),
         }
     }
@@ -593,9 +696,9 @@ impl<'a> Evaluator<'_, 'a> {
         &mut self,
         expr: &Expr,
         f: &'a Function,
-        receiver: Option<(&Expr, Constant)>,
+        receiver: Option<Given>,
         args: &[Expr],
-        sizes: &[TypeArg],
+        written: Written,
     ) -> Found {
         if self.calls.len() >= DEPTH {
             return Err(Unknown::Fails(expr.span, Fault::Endless).into());
@@ -603,20 +706,33 @@ impl<'a> Evaluator<'_, 'a> {
         let mut given = Vec::new();
         given.resize_with(f.params.len(), || None);
         let own = usize::from(receiver.is_some());
-        if let Some((target, value)) = receiver {
-            *given.get_mut(0).ok_or(Unknown::Wrong)? = Some((value, target));
+        if let Some(receiver) = receiver {
+            *given.get_mut(0).ok_or(Unknown::Wrong)? = Some(receiver);
         }
         for (n, arg) in args.iter().enumerate() {
             let at = match arg.parameter() {
                 Some(name) => f.params.iter().position(|p| p.name == *name),
                 None => Some(n + own),
             };
-            let inner = arg.given().lent();
-            let value = self.value(inner)?;
+            let is_changed = at.and_then(|at| f.params.get(at)).is_some_and(is_changed);
+            let value = self.given(arg.given().lent(), is_changed)?;
             let place = at.and_then(|at| given.get_mut(at));
-            *place.ok_or(Unknown::Wrong)? = Some((value, inner));
+            *place.ok_or(Unknown::Wrong)? = Some(value);
         }
-        self.run_with(expr, f, given, sizes)
+        self.run_with(expr, f, given, written)
+    }
+
+    /// What an argument gives. Where the function may change it, its place is worked out
+    /// once, for the value and for what the function makes of it.
+    fn given(&mut self, arg: &Expr, is_changed: bool) -> Found<Given> {
+        if is_changed && let Some(place) = self.place(arg)? {
+            self.variable(&place.0).ok_or(Unknown::Wrong)?;
+            let value = self.stored(&place, arg.span)?.clone();
+            let place = Some(place);
+            return Ok(Given { value, place });
+        }
+        let value = self.value(arg)?;
+        Ok(Given { value, place: None })
     }
 
     /// Runs the function `f` with the value of each parameter that is given one.
@@ -624,29 +740,25 @@ impl<'a> Evaluator<'_, 'a> {
         &mut self,
         expr: &Expr,
         f: &'a Function,
-        given: Vec<Option<(Constant, &Expr)>>,
-        sizes: &[TypeArg],
+        given: Vec<Option<Given>>,
+        written: Written,
     ) -> Found {
         // Where to put what the function makes of its `&mut` parameters.
         let mut places = Vec::new();
         let mut values = Vec::new();
         for (p, given) in f.params.iter().zip(given) {
-            let (value, arg) = given.unzip();
-            if let Some(arg) = arg
-                && matches!(p.ty.kind, TypeKind::Ref { mutable: true, .. })
-            {
-                places.push((p.name.clone(), self.place(arg)?));
+            let (value, place) = given.map(|g| (g.value, g.place)).unzip();
+            if let Some(place) = place.flatten().filter(|_| is_changed(p)) {
+                places.push((&p.name, place));
             }
             values.push(value);
         }
-        let (value, variables) = self.ran(expr, f, values, sizes)?;
-        for (name, (root, path)) in places {
-            let own = variables.iter().rev().find(|(n, _)| *n == name);
+        let (value, variables) = self.ran(expr, f, values, written)?;
+        for (name, place) in places {
+            let own = variables.iter().rev().find(|(n, _)| n == name);
             let value = own.expect("a parameter").1.clone();
-            if let Some(root) = root {
-                let variable = self.variable(&root).ok_or(Unknown::Wrong)?;
-                *inside(variable, &path, expr.span)? = value;
-            }
+            self.variable(&place.0).ok_or(Unknown::Wrong)?;
+            *self.stored(&place, expr.span)? = value;
         }
         Ok(value)
     }
@@ -657,53 +769,219 @@ impl<'a> Evaluator<'_, 'a> {
         expr: &Expr,
         f: &'a Function,
         given: Vec<Option<Constant>>,
-        sizes: &[TypeArg],
+        written: Written,
     ) -> Found<(Constant, Variables)> {
         if self.calls.len() >= DEPTH {
             return Err(Unknown::Fails(expr.span, Fault::Endless).into());
         }
+        let mut open = self.written(f, written)?;
         let mut variables = Variables::new();
-        for (g, size) in f.generics.written().iter().zip(sizes) {
-            if let TypeArg::Size(n) = size {
-                variables.push((g.name.clone(), Constant::Number(Number::Int(*n))));
-            }
-        }
         let mut left_out = Vec::new();
         for (p, given) in f.params.iter().zip(given) {
             let Some(value) = given else {
                 left_out.push(p);
                 continue;
             };
-            lengths(&p.ty, &value, &mut variables);
+            self.show(&p.ty, &value, &mut open);
             variables.push((p.name.clone(), value));
         }
+        // Outside of functions, the call is what isn't constant.
+        let is_first = self.calls.is_empty();
+        let blamed = |why| match why {
+            Unknown::Varies(at) | Unknown::Null(at) if is_first => {
+                Unknown::Fails(expr.span, Fault::Varies(at))
+            }
+            Unknown::Fails(_, fault) if is_first => Unknown::Fails(expr.span, fault),
+            why => why,
+        };
         for p in left_out {
             let default = p.default.as_ref().ok_or(Unknown::Wrong)?;
-            variables.push((p.name.clone(), self.value(default)?));
+            let value = self.default_value(default, &open);
+            let value = value.map_err(|stop| match stop {
+                Stop::Unknown(why) => blamed(why).into(),
+                stop => stop,
+            })?;
+            variables.push((p.name.clone(), value));
         }
-        // What a type parameter stands for is seen first.
-        let shared = variables.len();
-        self.calls.push(variables);
+        self.calls.push(Frame { variables, open });
         let found = self.block(&f.body);
-        let mut variables = self.calls.pop().expect("the call");
-        variables.truncate(shared);
+        let variables = self.calls.pop().expect("the call").variables;
         let value = match found {
             Ok(value) | Err(Stop::Return(value)) => value,
-            Err(Stop::Unknown(why)) => {
-                // Outside of functions, the call is what isn't constant.
-                let is_first = self.calls.is_empty();
-                return Err(match why {
-                    Unknown::Varies(at) | Unknown::Null(at) if is_first => {
-                        Unknown::Fails(expr.span, Fault::Varies(at))
-                    }
-                    Unknown::Fails(_, fault) if is_first => Unknown::Fails(expr.span, fault),
-                    why => why,
-                }
-                .into());
-            }
+            Err(Stop::Unknown(why)) => return Err(blamed(why).into()),
             Err(_) => return Err(Unknown::Wrong.into()),
         };
         Ok((value, variables))
+    }
+
+    /// The value of a default. It sees the program's constants and the numbers of what it
+    /// is a default of, and nothing of the function around it (S27, S37).
+    fn default_value(&mut self, default: &Expr, open: &Open) -> Found {
+        // One may contain itself. The deepest call can still leave fields out.
+        if self.calls.len() > DEPTH {
+            return Err(Unknown::Fails(default.span, Fault::Endless).into());
+        }
+        self.calls.push(Frame {
+            variables: Variables::new(),
+            open: open.clone(),
+        });
+        let value = self.value(default);
+        self.calls.pop();
+        value
+    }
+
+    // What type parameters stand for (S29).
+
+    /// The type parameters of `f`, with the numbers that the call writes.
+    fn written(&self, f: &Function, written: Written) -> Found<Open> {
+        if f.generics.params.is_empty() {
+            return Ok(Open::new());
+        }
+        // The list of an `impl` block only names those of its type.
+        let owner = f.owner.as_ref().and_then(|name| self.names.structure(name));
+        let of_owner = owner.map_or(&[][..], |s| &s.generics);
+        let own = f.generics.own();
+        let (outer, _) = f.generics.params.split_at(f.generics.outer);
+        let mut open = Open::new();
+        for (n, g) in outer.iter().enumerate() {
+            open.push(unknown(&g.name, of_owner.get(n).unwrap_or(g)));
+        }
+        open.extend(own.iter().map(|g| unknown(&g.name, g)));
+        let (of_outer, of_own) = open.split_at_mut(outer.len());
+        for (open, args) in [of_outer, of_own].into_iter().zip(written) {
+            for ((_, shown), arg) in open.iter_mut().zip(args) {
+                if let Shown::Number(n) = shown {
+                    *n = self.size(arg)?;
+                }
+            }
+        }
+        Ok(open)
+    }
+
+    /// The number that a type argument is, where it is known. In a type, a name is that of
+    /// a constant or a number parameter, never of a variable (S21).
+    fn size(&self, arg: &TypeArg) -> Found<Option<Number>> {
+        match arg {
+            TypeArg::Size(n) => Ok(Some(Number::Int(*n))),
+            TypeArg::Type(t) => self.size_named(t),
+            TypeArg::Length(length) => self.length(length),
+        }
+    }
+
+    fn size_named(&self, t: &TypeExpr) -> Found<Option<Number>> {
+        let known = plain_name(t).and_then(|name| self.constant(name, t.span));
+        Ok(match known.transpose()? {
+            Some(Constant::Number(n)) => Some(n),
+            _ => None,
+        })
+    }
+
+    fn length(&self, length: &Length) -> Found<Option<Number>> {
+        let (first, rest) = match length {
+            Length::Number(n) => return Ok(Some(Number::Int(*n))),
+            Length::Name(t) => return self.size_named(t),
+            Length::Chain(first, rest) => (first, rest),
+        };
+        let Some(mut value) = self.length(first)? else {
+            return Ok(None);
+        };
+        for (op, right) in rest {
+            let Some(right) = self.length(right)? else {
+                return Ok(None);
+            };
+            let kind = operator(*op).expect("an operator of numbers");
+            let args = [Constant::Number(value), Constant::Number(right)];
+            let Ok(Constant::Number(n)) = applied(kind, &args, Span::default()) else {
+                return Ok(None);
+            };
+            value = n;
+        }
+        Ok(Some(value))
+    }
+
+    /// The type parameters of a struct, by the values that it holds.
+    fn open_of<'v>(
+        &self,
+        s: &Struct,
+        values: impl Iterator<Item = (&'v Str, &'v Constant)>,
+    ) -> Open {
+        let mut open: Open = s.generics.iter().map(|g| unknown(&g.name, g)).collect();
+        if !open.is_empty() {
+            for (name, value) in values {
+                if let Some(f) = s.fields.iter().find(|f| f.name == *name) {
+                    self.show(&f.ty, value, &mut open);
+                }
+            }
+        }
+        open
+    }
+
+    /// Finds what `ty` leaves open, as in `&Array<T, N>`, from a value of that type. What is
+    /// known already stays.
+    fn show(&self, ty: &TypeExpr, value: &Constant, open: &mut Open) {
+        if open.is_empty() {
+            return;
+        }
+        let (name, args) = match (&ty.kind, value) {
+            (TypeKind::Ref { inner, .. }, _) => return self.show(inner, value, open),
+            (TypeKind::Tuple(parts), Constant::Struct { fields, .. }) => {
+                for (part, (_, value)) in parts.iter().zip(fields.iter()) {
+                    self.show(part, value, open);
+                }
+                return;
+            }
+            (TypeKind::Named { name, args }, _) => (name, args),
+            _ => return,
+        };
+        if args.is_empty() {
+            if let Some(Shown::Type(t @ None)) = of(open, name) {
+                *t = Some(value.clone());
+            }
+            return;
+        }
+        // What the arguments are, from the parts of the value.
+        let args_shown: Open = match value {
+            Constant::Array(elements) if &**name == "Array" => {
+                let length = Number::Int(elements.len() as i128);
+                vec![
+                    ("".into(), Shown::Type(elements.first().cloned())),
+                    ("".into(), Shown::Number(Some(length))),
+                ]
+            }
+            Constant::Struct { name: own, fields } if own == name => {
+                let Some(s) = self.names.structure(name) else {
+                    return;
+                };
+                self.open_of(s, fields.iter().map(|(n, x)| (n, x)))
+            }
+            Constant::Made {
+                enumeration,
+                variant,
+                values,
+            } if enumeration == name => {
+                let Some(s) = self.names.structure(name) else {
+                    return;
+                };
+                let names: Vec<Str> = (0..values.len()).map(|n| value_field(variant, n)).collect();
+                self.open_of(s, names.iter().zip(values.iter()))
+            }
+            _ => return,
+        };
+        for (arg, (_, shown)) in args.iter().zip(args_shown) {
+            let TypeArg::Type(t) = arg else {
+                continue; // `N + 1` doesn't say what `N` is
+            };
+            match shown {
+                Shown::Type(Some(value)) => self.show(t, &value, open),
+                Shown::Number(Some(length)) => {
+                    let own = plain_name(t).and_then(|name| of(open, name));
+                    if let Some(Shown::Number(n @ None)) = own {
+                        *n = Some(length);
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     // Statements.
@@ -747,17 +1025,17 @@ impl<'a> Evaluator<'_, 'a> {
             StmtKind::Assign { target, op, value } => {
                 let right = value.lent();
                 let mut value = self.value(right)?;
-                let (root, path) = self.place(target)?;
+                let at = self.place(target)?.ok_or(Unknown::Varies(target.span))?;
                 if let Some(name) = assign_function(*op) {
-                    let current = self.stored(root.clone(), &path, target.span)?.clone();
+                    let current = self.stored(&at, target.span)?.clone();
                     if let Some(f) = self.operator(&current, name, stmt.span)? {
-                        let given = vec![Some((current, target)), Some((value, right))];
-                        let made = self.run_with(right, f, given, &[])?;
-                        *self.stored(root, &path, target.span)? = made;
+                        let given = vec![Given::value(current), Given::value(value)];
+                        let made = self.run_with(right, f, given, Written::default())?;
+                        *self.stored(&at, target.span)? = made;
                         return Ok(());
                     }
                 }
-                let place = self.stored(root, &path, target.span)?;
+                let place = self.stored(&at, target.span)?;
                 if let Some(kind) = compound(*op) {
                     value = applied(kind, &[place.clone(), value], stmt.span)?;
                 }
@@ -797,8 +1075,8 @@ impl<'a> Evaluator<'_, 'a> {
             match target {
                 Target::Nowhere => {}
                 Target::Place(place) => {
-                    let (root, path) = self.place(place)?;
-                    *self.stored(root, &path, place.span)? = part.clone();
+                    let at = self.place(place)?.ok_or(Unknown::Varies(place.span))?;
+                    *self.stored(&at, place.span)? = part.clone();
                 }
                 Target::Parts(_, targets) => self.assign_parts(targets, part)?,
             }
@@ -806,42 +1084,51 @@ impl<'a> Evaluator<'_, 'a> {
         Ok(())
     }
 
-    /// What the variable `root` has at `path`.
-    fn stored(&mut self, root: Option<Str>, path: &[Step], span: Span) -> Found<&mut Constant> {
-        let name = root.ok_or(Unknown::Varies(span))?;
-        let variable = self.variable(&name).ok_or(Unknown::Varies(span))?;
-        inside(variable, path, span)
+    /// What is at a place.
+    fn stored(&mut self, (root, path): &Place, span: Span) -> Found<&mut Constant> {
+        let own = self.calls.last_mut().and_then(|own| own.variable(root));
+        inside(
+            own.ok_or(Unknown::Varies(span))?,
+            path,
+            span,
+            &mut self.steps,
+        )
     }
 
-    /// The variable that a place is in, if it is in one, and the way to it from there.
-    fn place(&mut self, expr: &Expr) -> Found<(Option<Str>, Vec<Step>)> {
-        let mut path = Vec::new();
+    /// The place that `expr` names, its indices worked out from left to right. `None` for a
+    /// temporary value, of which nothing has run yet.
+    fn place(&mut self, expr: &Expr) -> Found<Option<Place>> {
+        let mut links = Vec::new();
         let mut node = expr;
-        loop {
-            match &node.kind {
-                ExprKind::Name(name) => {
-                    path.reverse();
-                    return Ok((Some(name.clone()), path));
-                }
-                ExprKind::Field { target, name } => {
-                    path.push(Step::Field(name.clone()));
-                    node = target;
-                }
-                ExprKind::Index { target, index } => {
-                    let at = self.index(index)?;
-                    if at.trunc() < 0.0 {
-                        return Err(Unknown::Fails(index.span, Fault::Index).into());
-                    }
-                    path.push(Step::Index(at as usize));
-                    node = target;
+        let root = loop {
+            node = match &node.kind {
+                ExprKind::Name(name) => break name.clone(),
+                ExprKind::Field { target, .. } | ExprKind::Index { target, .. } => {
+                    links.push(node);
+                    target
                 }
                 ExprKind::Unary {
                     op: UnaryOp::Deref,
                     operand,
-                } => node = operand,
-                _ => return Ok((None, path)),
+                } => operand,
+                _ => return Ok(None),
             }
+        };
+        let mut path = Vec::new();
+        for link in links.into_iter().rev() {
+            path.push(match &link.kind {
+                ExprKind::Field { name, .. } => Step::Field(name.clone()),
+                ExprKind::Index { index, .. } => {
+                    let at = self.index(index)?;
+                    if at.trunc() < 0.0 {
+                        return Err(Unknown::Fails(index.span, Fault::Index).into());
+                    }
+                    Step::Index(at as usize)
+                }
+                _ => unreachable!("a link"),
+            });
         }
+        Ok(Some((root, path)))
     }
 
     // Branches and loops.
@@ -896,7 +1183,7 @@ impl<'a> Evaluator<'_, 'a> {
                 let ExprKind::Name(text) = &name.kind else {
                     unreachable!("a name");
                 };
-                let constant = self.names.constant(text, name.span);
+                let constant = self.constant(text, name.span);
                 if let Some(known) = constant.filter(|_| !is_let && !mutable) {
                     return Ok(
                         applied(OpKind::Equal, &[known?, value.clone()], pattern.span)?
@@ -905,6 +1192,9 @@ impl<'a> Evaluator<'_, 'a> {
                 }
                 named.push((text.clone(), value.clone()));
                 return Ok(true);
+            }
+            (PatternKind::Variant { enumeration, .. }, _) if self.shown(enumeration).is_some() => {
+                return Err(Unknown::Varies(pattern.span).into());
             }
             (
                 PatternKind::Variant {
@@ -1040,7 +1330,7 @@ impl<'a> Evaluator<'_, 'a> {
         let at = &node.iterable;
         loop {
             self.step(at.span)?;
-            let (found, variables) = self.ran(at, next, vec![Some(value)], &[])?;
+            let (found, variables) = self.ran(at, next, vec![Some(value)], Written::default())?;
             let own = variables
                 .into_iter()
                 .rev()
@@ -1114,8 +1404,21 @@ fn element(value: &Constant, at: f64, span: Span) -> Found {
         .ok_or(Unknown::Fails(span, Fault::Index).into())
 }
 
-/// The part of `value` that `path` leads to.
-fn inside<'c>(value: &'c mut Constant, path: &[Step], span: Span) -> Found<&'c mut Constant> {
+/// Takes `n` steps of those left.
+fn take(steps: &mut u32, n: usize, span: Span) -> Found<()> {
+    let left = u32::try_from(n).ok().and_then(|n| steps.checked_sub(n));
+    *steps = left.ok_or(Unknown::Fails(span, Fault::Endless))?;
+    Ok(())
+}
+
+/// The part of `value` that `path` leads to. What else has the arrays on the way keeps
+/// them as they are, so they are copied, which takes some of the `steps` left.
+fn inside<'c>(
+    value: &'c mut Constant,
+    path: &[Step],
+    span: Span,
+    steps: &mut u32,
+) -> Found<&'c mut Constant> {
     let mut own = value;
     for step in path {
         own = match (step, own) {
@@ -1125,6 +1428,9 @@ fn inside<'c>(value: &'c mut Constant, path: &[Step], span: Span) -> Found<&'c m
                 own.map(|(_, x)| x).ok_or(Unknown::Wrong)?
             }
             (Step::Index(n), Constant::Array(elements)) => {
+                if Arc::strong_count(elements) > 1 {
+                    take(steps, elements.len() / COPIED, span)?;
+                }
                 let own = Arc::make_mut(elements).get_mut(*n);
                 own.ok_or(Unknown::Fails(span, Fault::Index))?
             }
@@ -1134,28 +1440,30 @@ fn inside<'c>(value: &'c mut Constant, path: &[Step], span: Span) -> Found<&'c m
     Ok(own)
 }
 
-/// Finds what the lengths that `ty` leaves open are, as in `&Array<T, N>`, from a value of
-/// that type (S29).
-fn lengths(ty: &TypeExpr, value: &Constant, found: &mut Variables) {
-    match (&ty.kind, value) {
-        (TypeKind::Ref { inner, .. }, _) => lengths(inner, value, found),
-        (TypeKind::Named { name, args }, Constant::Array(elements)) if &**name == "Array" => {
-            let [TypeArg::Type(element), length] = &args[..] else {
-                return;
-            };
-            if let TypeArg::Type(TypeExpr {
-                kind: TypeKind::Named { name, .. },
-                ..
-            }) = length
-            {
-                let length = Number::Int(elements.len() as i128);
-                found.push((name.clone(), Constant::Number(length)));
-            }
-            if let Some(first) = elements.first() {
-                lengths(element, first, found);
-            }
-        }
-        _ => {}
+/// Whether a function may change what it is given for `p`.
+fn is_changed(p: &Param) -> bool {
+    matches!(p.ty.kind, TypeKind::Ref { mutable: true, .. })
+}
+
+/// A type parameter of which nothing is known yet. `declared` says whether it is a number.
+fn unknown(name: &Str, declared: &Generic) -> (Str, Shown) {
+    let shown = if declared.is_const {
+        Shown::Number(None)
+    } else {
+        Shown::Type(None)
+    };
+    (name.clone(), shown)
+}
+
+fn of<'o>(open: &'o mut Open, name: &str) -> Option<&'o mut Shown> {
+    open.iter_mut().find(|(n, _)| **n == *name).map(|(_, x)| x)
+}
+
+/// The name that a type is, without arguments.
+fn plain_name(t: &TypeExpr) -> Option<&Str> {
+    match &t.kind {
+        TypeKind::Named { name, args } if args.is_empty() => Some(name),
+        _ => None,
     }
 }
 

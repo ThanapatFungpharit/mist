@@ -53,6 +53,19 @@ fn problems(source: &str) -> Vec<(usize, usize, String)> {
         .collect()
 }
 
+/// A type that isn't written yet is one problem, and what is right is still described.
+#[test]
+fn an_impl_of_an_unknown_type_leaves_the_rest() {
+    let source = "impl Stack<T> { func size(n: T) -> number { 1 } }\n\
+                  let count = 2;\nprint(Stack::size(count));\n";
+    assert_eq!(
+        problems(source),
+        [(5, 10, "unknown type 'Stack'".to_owned())]
+    );
+    let document = Document::new(source);
+    assert_eq!(hover(&document, source, "count").0, "let count: number");
+}
+
 #[test]
 fn errors_are_the_checkers() {
     assert_eq!(
@@ -2175,4 +2188,61 @@ fn functions_in_variables() {
     assert_eq!(code, "let add: func(number) -> number");
     let (code, _) = hover(&document, source, "adder(2)");
     assert_eq!(code, "func adder(n: number) -> func(number) -> number");
+}
+
+/// While a program is being typed, any of its beginnings may be all there is.
+#[test]
+fn every_beginning_of_a_program_has_tokens() {
+    let unfinished = "trait Ord {\n    func compare(self, o: Self) -> number;";
+    let names: Vec<String> = (Document::new(unfinished).semantic_tokens().iter())
+        .map(|t| unfinished[t.start..t.end].to_owned())
+        .collect();
+    assert!(names.contains(&"compare".to_owned()), "{names:?}");
+    let source = "trait Ord { func compare(self, o: Self) -> number; func same(self, o: Self) -> bool { self.compare(o) == 0 } }\n\
+                  struct P<T, const N> { a: Array<T, N>, n: number = N }\n\
+                  impl Ord for number { func compare(self, o: number) -> number { self - o } }\n\
+                  impl P<T, N> { func each(&self, f: func(T) -> number) -> number { f(self.a[0]) } }\n\
+                  let p = P { a: [1, 2] };\nprint(p.each(|x| x + 1), 1.same(2));\n";
+    assert_eq!(Document::new(source).problems, []);
+    for end in 0..=source.len() {
+        let document = Document::new(&source[..end]);
+        document.semantic_tokens();
+        document.outline();
+    }
+}
+
+/// A default is shown as it is written, not as the compiler sees it (LSP.md L4).
+#[test]
+fn defaults_are_shown_as_written() {
+    let function =
+        "func f<T>(a: T, b: number = 1 + 2 * K, c: Array<number, 2> = [1, // One.\n    -2]) {}";
+    let label = "func f<T>(a: T, b: number = 1 + 2 * K, c: Array<number, 2> = [1, -2])";
+    let source = format!("const K = 3;\n{function}\nf(1, 2);\n");
+    let document = Document::new(&source);
+    assert_eq!(document.problems, []);
+    assert_eq!(
+        hover(&document, &source, "f(1").0,
+        "func f<T>(\n    a: T,\n    b: number = 1 + 2 * K,\n    c: Array<number, 2> = [1, -2]\n)"
+    );
+    let shown = |source: &str| {
+        let offset = at(source, "|");
+        let document = Document::new(&source.replacen('|', "", 1));
+        let signature = document.signature(offset).unwrap();
+        let completion = document
+            .completions(offset)
+            .into_iter()
+            .find(|c| c.label == "f");
+        (signature.label, completion.unwrap().detail)
+    };
+    let source = format!("const K = 3;\n{function}\nf(1, |");
+    assert_eq!(shown(&source), (label.to_owned(), label.to_owned()));
+    // Its text is in the module.
+    let module = format!("const K = 3;\nexport {function}\n");
+    let load = move |_: &str| Ok(File::new("/maps/m.mist", &module));
+    let source = "import m;\nlet far = \"(1 + 2)\";\nm::f(1, 2);\nm::f(1, ";
+    let document = Document::open(source, Files::new("/maps/main.mist", load));
+    let label = label.replace("func f", "func m::f");
+    assert_eq!(document.signature(source.len()).unwrap().label, label);
+    let hovered = hover(&document, source, "f(1, 2)").0;
+    assert!(hovered.contains("b: number = 1 + 2 * K,"), "{hovered}");
 }
