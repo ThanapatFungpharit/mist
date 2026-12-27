@@ -46,7 +46,7 @@ impl Document {
                     ExprKind::For(_) => e.id,
                     _ => continue,
                 },
-                Node::Part(p) => p.id,
+                Node::Pattern(p) => p.id,
                 Node::Param(p) if matches!(p.ty.kind, TypeKind::Inferred) => p.id,
                 Node::Stmt(s) => match &s.kind {
                     StmtKind::Let(l) if l.ty.is_none() && !names_its_type(l.value.as_ref()) => s.id,
@@ -109,6 +109,9 @@ impl Document {
                 arg.kind,
                 ExprKind::Number(_) | ExprKind::Bool(_) | ExprKind::Null
             );
+            if arg.parameter().is_some() {
+                break; // it says so, and so do the rest
+            }
             if written_name(arg) != Some(name) && (names.len() > 1 || bare) {
                 found.push(Hint {
                     offset,
@@ -158,6 +161,7 @@ fn names_its_type(value: Option<&Expr>) -> bool {
 fn is_known(t: &Type) -> bool {
     match t {
         Type::Array(inner, _) | Type::Ref { inner, .. } => is_known(inner),
+        Type::Closure(_) => false, // it has no name
         t => !t.is_lenient() && *t != Type::Unit,
     }
 }

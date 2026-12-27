@@ -5,6 +5,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::cost::{Cost, cost, packed_overhead, words_of};
 use super::groups::{Group, Groups, Index, collect};
+use super::rewrite::sensed_ids;
 use super::{Options, StorageError, Strategy, block_capacity};
 use crate::analysis::calls::CallGraph;
 use crate::content::Content;
@@ -84,6 +85,25 @@ pub(super) struct Selection<'a> {
     pub words: IndexMap<usize, Words>,
     /// The arrays a recursive function saves.
     saved: FxHashSet<ArrayId>,
+    /// The category of the content whose id selects an element of each array.
+    named: FxHashMap<ArrayId, Name>,
+}
+
+/// See [`Selection::named_by`].
+fn named_by_content(program: &Program) -> FxHashMap<ArrayId, Name> {
+    let mut named = FxHashMap::default();
+    for f in program.each_function() {
+        let ids = sensed_ids(f);
+        for i in f.instrs() {
+            if let Instr::Elem { array, indices, .. } = i
+                && let [Operand::Value(x)] = indices[..]
+                && let Some((_, category)) = ids.get(&x)
+            {
+                named.insert(*array, *category);
+            }
+        }
+    }
+    named
 }
 
 /// `values` as characters: as they are, or with one operation after the read, a
@@ -149,7 +169,14 @@ impl<'a> Selection<'a> {
             chosen: Vec::new(),
             words: IndexMap::new(),
             saved,
+            named: named_by_content(program),
         }
+    }
+
+    /// The category whose content gives the run-time indices of group `k`, if any does.
+    pub fn named_by(&self, k: usize) -> Option<Name> {
+        let mut arrays = self.groups[k].arrays.iter();
+        arrays.find_map(|a| self.named.get(a).copied())
     }
 
     /// Chooses each group's strategy and lays the groups out.

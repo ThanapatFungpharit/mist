@@ -4,18 +4,23 @@ use std::sync::Arc;
 
 use indexmap::IndexSet;
 
+use super::calls::Site;
+use super::collections::Collection;
 use super::constants::NO_RESULT;
-use super::{Checker, a, quote_all};
+use super::{Around, Checker, Gives, a, quote_all, settled_by};
 use crate::numbers::short_text;
-use crate::semantics::analysis::{Binding, BindingId, BindingKind, Resolved, StructInfo};
+use crate::semantics::analysis::{
+    Binding, BindingId, BindingKind, Resolved, StructInfo, TypeArgument,
+};
 use crate::semantics::catalog::{CONSTANTS, is_world_constant, property, renamed};
-use crate::semantics::constants::{Constant, Unknown};
+use crate::semantics::constants::{Constant, Unknown, id_count, id_of, index_of};
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
-    BinaryOp, Block, Expr, ExprKind, FieldInit, For, If, Label, UnaryOp, member_path,
+    BinaryOp, Block, Expr, ExprKind, FieldInit, For, If, Label, NEGATE, NEXT, UnaryOp, member_path,
+    operator_function,
 };
-use crate::syntax::parser::{MAX_EXPRESSION_DEPTH, VEC};
+use crate::syntax::parser::{MAP, MAX_EXPRESSION_DEPTH, OPTION, RANGE, VEC};
 use crate::syntax::tokens::Str;
 use crate::syntax::walk::{Node, walk};
 
@@ -33,7 +38,8 @@ impl<'a> Checker<'a> {
             return Type::Error;
         }
         if matches!(t, Type::Closure(_)) {
-            let message = "a parameter that is a function can only be called, or given to another \
+            let message = "which function is called is known when the program is compiled: a \
+                           function can only be called, kept with 'let', or given to another \
                            function";
             self.error("S32", message, expr.span);
             return Type::Error;
@@ -45,6 +51,11 @@ impl<'a> Checker<'a> {
     /// reported again when the return type was already rejected for being
     /// one.
     pub(super) fn returned(&mut self, expr: &'a Expr) -> Type {
+        let returns = self.ctx.function.as_ref().map(|f| &f.returns);
+        if let Some(Type::Closure(result)) = returns {
+            let result = result.clone();
+            return self.returned_function(expr, result);
+        }
         if !self.ctx.ref_return {
             return self.value(expr);
         }
@@ -52,6 +63,16 @@ impl<'a> Checker<'a> {
             Type::Ref { .. } => Type::Error,
             t => t,
         }
+    }
+
+    /// Whether what is checked is in a function declared inside another (D41).
+    fn is_inner(&self) -> bool {
+        let Some(function) = &self.ctx.function else {
+            return false;
+        };
+        let name = self.result.declared_function(&function.name);
+        let mut nested = self.program.files[self.file].nested.iter();
+        nested.any(|n| n.full == *name)
     }
 
     /// The binding a name used as a value refers to.
@@ -69,7 +90,12 @@ impl<'a> Checker<'a> {
         } else if self.ctx.unbound.contains(name) {
             format!("'{name}' is out of scope: a unit is bound only inside its 'ubind' block")
         } else {
-            format!("unknown name '{name}'")
+            let around = if self.is_inner() {
+                "; a function in another sees nothing of the variables around it"
+            } else {
+                ""
+            };
+            format!("unknown name '{name}'{around}")
         };
         self.error_about(name, "SEMANTICS.md §1.2", message, expr.span);
         None
@@ -92,6 +118,15 @@ impl<'a> Checker<'a> {
     fn expr_type(&mut self, expr: &'a Expr, hint: Option<Type>) -> Type {
         match &expr.kind {
             ExprKind::Number(_) => Type::Number,
+            ExprKind::Named { name, value } => {
+                let message = format!(
+                    "'{name}:' names a parameter, which only a function that the program declares \
+                     has: give the values in order"
+                );
+                self.error("S40", message, expr.span);
+                self.check_all(std::slice::from_ref(value));
+                Type::Error
+            }
             ExprKind::Str(_) => Type::Str,
             ExprKind::Bool(_) => Type::Bool,
             ExprKind::Null => Type::Null,
@@ -105,14 +140,26 @@ impl<'a> Checker<'a> {
                 enumeration,
                 variant,
             } => {
-                if self.variant(enumeration, variant, expr.span) {
+                if let Some(id) = self.member_constant(enumeration, variant) {
+                    self.result.names.insert(expr.id, Resolved::Binding(id));
+                    self.capture(id, false);
+                    self.result.binding(id).ty.clone()
+                } else if let Some(holds) = self.held_by(enumeration, variant) {
+                    let made = (enumeration, None, variant, holds);
+                    self.values(expr, made, None, hint)
+                } else if self.variant(enumeration, variant, expr.span) {
                     Type::Enum(enumeration.clone())
                 } else {
                     Type::Error
                 }
             }
-            ExprKind::Struct { name, fields } => self.struct_literal(expr, name, fields, hint),
+            ExprKind::Struct { name, fields, base } => {
+                self.struct_literal(expr, name, (fields, base.as_deref()), hint)
+            }
             ExprKind::Path(path) => {
+                if let Some(t) = self.variant_path(expr, path, None, hint) {
+                    return t;
+                }
                 self.error("S29", only_called(&path.name), expr.span);
                 Type::Error
             }
@@ -121,7 +168,7 @@ impl<'a> Checker<'a> {
                 let expected = element_of(hint);
                 let mut types = Vec::new();
                 for e in elements {
-                    self.hint.clone_from(&expected);
+                    self.hint = expected.clone().or_else(|| settled_by(&types));
                     types.push((self.value(e), e.span));
                 }
                 let element = self.join(&types, "array elements");
@@ -130,22 +177,27 @@ impl<'a> Checker<'a> {
                 }
                 Type::Array(Arc::new(element_type(element)), elements.len() as u64)
             }
+            ExprKind::Format(_) => {
+                let message = "an f-string can only be printed, as in 'print(f\"…\")': the \
+                               processor can't keep a text that it puts together";
+                self.error("S36", message, expr.span);
+                self.printed(expr);
+                Type::Error
+            }
             ExprKind::ArrayRepeat { value, count } => {
                 self.hint = element_of(hint);
                 let t = self.value(value);
-                if !t.is_lenient() && !t.is_copy() {
-                    self.error(
-                        "S8",
-                        format!(
-                            "'[e; N]' copies its value, but {} is a move type; list the elements \
-                             instead",
-                            a(&t)
-                        ),
-                        value.span,
-                    );
-                }
-                self.value(count);
-                match self.length(self.known(count), count.span) {
+                let size = match &count.kind {
+                    ExprKind::Name(name) if self.lookup(name).is_none() => {
+                        self.values_of(name, count.span)
+                    }
+                    _ => None,
+                };
+                let size = size.unwrap_or_else(|| {
+                    self.value(count);
+                    self.length(self.known(count), count.span)
+                });
+                match size {
                     Some(size) => Type::Array(Arc::new(element_type(t)), size),
                     None => Type::Error,
                 }
@@ -159,6 +211,11 @@ impl<'a> Checker<'a> {
             ExprKind::Call { .. } | ExprKind::Field { .. } | ExprKind::Index { .. } => {
                 self.postfix(expr)
             }
+            ExprKind::Slice {
+                target,
+                ends,
+                is_inclusive,
+            } => self.slice(expr, target, ends, *is_inclusive),
             ExprKind::Closure(c) => self.loose_closure(expr, c),
             ExprKind::Block(b) => {
                 self.hint = hint;
@@ -172,20 +229,34 @@ impl<'a> Checker<'a> {
                 body,
             } => {
                 self.condition(condition);
-                self.loop_body(expr, label.as_ref(), body);
+                self.loop_body(expr, label.as_ref(), None, body);
                 Type::Unit
+            }
+            ExprKind::Loop { label, body } => {
+                let gives = Some((hint, Vec::new()));
+                let given = self.loop_body(expr, label.as_ref(), gives, body);
+                // Without a `break` it never ends.
+                match &given[..] {
+                    [] => Type::Never,
+                    [(t, _)] => t.clone(),
+                    given => self.join(given, "the values of a 'loop'"),
+                }
             }
             ExprKind::Repeat {
                 label,
                 body,
                 condition,
             } => {
-                self.loop_body(expr, label.as_ref(), body);
+                self.loop_body(expr, label.as_ref(), None, body);
                 self.condition(condition);
                 Type::Unit
             }
             ExprKind::For(node) => self.for_(expr, node),
-            ExprKind::Match { scrutinee, arms } => self.match_(expr, scrutinee, arms, hint),
+            ExprKind::Match {
+                scrutinee,
+                arms,
+                form,
+            } => self.match_(expr, scrutinee, arms, *form, hint),
         }
     }
 
@@ -229,7 +300,9 @@ impl<'a> Checker<'a> {
                 only_called(&path)
             }
             None if self.result.structs.contains_key(enumeration) => {
-                format!("'{enumeration}' is a struct, which has no variants")
+                format!(
+                    "'{enumeration}' is a struct, which has no variants, and no constant '{variant}'"
+                )
             }
             None => unknown(),
             Some(_) => format!("enum '{enumeration}' has no variant '{variant}'"),
@@ -245,10 +318,17 @@ impl<'a> Checker<'a> {
         });
     }
 
-    fn loop_body(&mut self, node: &Expr, label: Option<&Label>, body: &'a Block) {
+    /// Checks the body of a loop. What each `break` gives, if it `gives` a value (S39).
+    fn loop_body(
+        &mut self,
+        node: &Expr,
+        label: Option<&Label>,
+        gives: Option<Gives>,
+        body: &'a Block,
+    ) -> Vec<(Type, Span)> {
         let name = label.map(|l| l.name.clone());
         if let Some(Label { name, span }) = label
-            && self.ctx.loops.iter().any(|(l, _)| l.as_ref() == Some(name))
+            && (self.ctx.loops.iter()).any(|l| l.label.as_ref() == Some(name))
         {
             self.error(
                 "D22",
@@ -256,9 +336,13 @@ impl<'a> Checker<'a> {
                 *span,
             );
         }
-        self.ctx.loops.push((name, node.id));
+        self.ctx.loops.push(Around {
+            label: name,
+            node: node.id,
+            gives,
+        });
         let t = self.block(body, false);
-        self.ctx.loops.pop();
+        let left = self.ctx.loops.pop();
         self.expect_with(
             "SEMANTICS.md §3.3",
             &t,
@@ -266,34 +350,46 @@ impl<'a> Checker<'a> {
             result_span(body),
             || format!("a loop body must have type (), found {}", a(&t)),
         );
+        left.and_then(|l| l.gives)
+            .map_or_else(Vec::new, |(_, given)| given)
     }
 
     fn struct_literal(
         &mut self,
         expr: &Expr,
         name: &Str,
-        fields: &'a [FieldInit],
+        (fields, base): (&'a [FieldInit], Option<&'a Expr>),
         hint: Option<Type>,
     ) -> Type {
-        if &**name == VEC && self.program.library != Some(self.file as u32) {
-            let message = "a Vec is made with 'Vec::new()' or 'Vec::from(&items)'";
-            self.error("S31", message, expr.span);
+        let base = base.map(|b| {
+            self.hint = hint.clone();
+            (self.value(b), b.span)
+        });
+        let rest = base.as_ref().map(|(t, _)| t).filter(|t| !t.is_lenient());
+        let is_library = self.program.is_library(self.file as u32);
+        let made = match &**name {
+            VEC => Some(Collection::Vec),
+            MAP if self.program.is_library_type(MAP) => Some(Collection::Map),
+            _ => None,
+        };
+        if let Some(made) = made.filter(|_| !is_library) {
+            self.error(made.rule(), made.made(), expr.span);
             for f in fields {
                 self.value(&f.value);
             }
             return Type::Error;
         }
         let is_hidden = self.is_hidden_type(name);
-        if self.generic.structs.contains_key(name) && !is_hidden {
-            return match self.literal_instance(expr, name, fields, hint.as_ref()) {
+        if self.generic.structs.contains_key(name) && !is_hidden && !self.is_values_enum(name) {
+            return match self.literal_instance(expr, name, (fields, rest), hint.as_ref()) {
                 Ok(own) => {
-                    self.check_fields(expr, &own, fields, None);
+                    self.check_fields(expr, &own, (fields, base), None);
                     Type::Struct(own)
                 }
                 Err(t) => t,
             };
         }
-        if !self.result.structs.contains_key(name) || is_hidden {
+        if !self.result.structs.contains_key(name) || is_hidden || self.is_values_enum(name) {
             let message = if self.result.enums.contains_key(name) && !is_hidden {
                 format!("'{name}' is an enum, not a struct")
             } else {
@@ -305,7 +401,7 @@ impl<'a> Checker<'a> {
             }
             return Type::Error;
         }
-        self.check_fields(expr, name, fields, None);
+        self.check_fields(expr, name, (fields, base), None);
         Type::Struct(name.clone())
     }
 
@@ -315,7 +411,7 @@ impl<'a> Checker<'a> {
         &mut self,
         expr: &Expr,
         name: &Str,
-        fields: &'a [FieldInit],
+        (fields, base): (&'a [FieldInit], Option<(Type, Span)>),
         types: Option<&[Type]>,
     ) {
         let declared = self.result.structs[name].fields.clone();
@@ -342,7 +438,19 @@ impl<'a> Checker<'a> {
                 );
             }
         }
-        let missing: Vec<&Str> = declared.keys().filter(|n| !given.contains(&***n)).collect();
+        if let Some((t, span)) = base {
+            let own = Type::Struct(name.clone());
+            return self.expect_with("D37", &t, &own, span, || {
+                format!(
+                    "'..' takes the other fields from {}, found {}",
+                    a(&own),
+                    a(&t)
+                )
+            });
+        }
+        let defaults = &self.result.structs[name].defaults;
+        let missing = declared.keys().filter(|n| !given.contains(&***n));
+        let missing: Vec<&Str> = missing.filter(|n| !defaults.contains_key(*n)).collect();
         if !missing.is_empty() {
             self.error(
                 "SEMANTICS.md §3.6",
@@ -396,6 +504,8 @@ impl<'a> Checker<'a> {
                 fields: fields.collect(),
                 node: None,
                 origin: None,
+                variants: None,
+                defaults: indexmap::IndexMap::new(),
             });
         Type::Struct(name)
     }
@@ -414,13 +524,24 @@ impl<'a> Checker<'a> {
             return Type::Error;
         }
         let message = match base {
-            Type::Struct(_) if &**name == "items" && self.is_opaque(base) => {
-                "the elements of a Vec are reached with 'v[i]', 'for x in v' and its functions"
-                    .to_owned()
+            _ if let Some(collection) = self.is_opaque(base)
+                && collection.hides(name) =>
+            {
+                collection.reached().to_owned()
+            }
+            Type::Struct(s) if self.result.structs[s].variants.is_some() => {
+                if self.has_function(base, name) {
+                    only_called(&member_path(s, name))
+                } else {
+                    format!(
+                        "{} has no fields: 'match' gives the values it holds",
+                        a(base)
+                    )
+                }
             }
             Type::Struct(s) => match self.result.structs[s].fields.get(name) {
                 Some(t) => return t.clone(),
-                None if self.has_function(s, name) => only_called(&member_path(s, name)),
+                None if self.has_function(base, name) => only_called(&member_path(s, name)),
                 None if is_tuple(s) => format!("{} has no part '{name}'", a(base)),
                 None => format!("struct '{s}' has no field '{name}'"),
             },
@@ -434,9 +555,18 @@ impl<'a> Checker<'a> {
 
     pub(super) fn index_type(&mut self, base: &Type, index: &'a Expr, span: Span) -> Type {
         let t = self.value(index);
-        self.expect_with("SEMANTICS.md §3.6", &t, &Type::Number, index.span, || {
-            format!("an index must be a number, found {}", a(&t))
-        });
+        // Content and enums stand for their numbers (S49).
+        let is_index = match &t {
+            Type::Enum(name) => self.result.enums[name].node.is_some(),
+            t => *t == Type::Number || t.is_lenient() || id_count(t).is_some(),
+        };
+        if !is_index {
+            let message = format!(
+                "an index must be a number, content or a variant, found {}",
+                a(&t)
+            );
+            self.error("S49", message, index.span);
+        }
         if base.is_lenient() {
             return Type::Error;
         }
@@ -452,7 +582,15 @@ impl<'a> Checker<'a> {
             );
             return Type::Error;
         };
-        if let Ok(Constant::Number(n)) = self.known(index)
+        let known = self.known(index).ok();
+        if let Some(Constant::Content(name)) = &known
+            && id_of(name).is_none()
+        {
+            let message = format!("'@{name}' has no id, so it is no index");
+            self.error("S49", message, index.span);
+        }
+        let number = known.and_then(|c| index_of(&c, |e, v| self.number_of(e, v)));
+        if let Some(n) = number
             && !self.ctx.is_unused
             && !(n.is_integer() && (0..i128::from(size)).contains(&n.trunc()))
         {
@@ -469,13 +607,7 @@ impl<'a> Checker<'a> {
         element
     }
 
-    /// Whether `t` is a `Vec`, and this isn't the library, which keeps its length and
-    /// its elements in step (S31).
-    pub(super) fn is_opaque(&self, t: &Type) -> bool {
-        self.program.library != Some(self.file as u32) && self.result.vec_parts(t).is_some()
-    }
-
-    fn unary(&mut self, expr: &Expr, op: UnaryOp, operand: &'a Expr) -> Type {
+    fn unary(&mut self, expr: &'a Expr, op: UnaryOp, operand: &'a Expr) -> Type {
         let expected = match op {
             UnaryOp::Borrow | UnaryOp::BorrowMut => {
                 self.error(
@@ -499,7 +631,15 @@ impl<'a> Checker<'a> {
             UnaryOp::Not => Type::Bool,
             UnaryOp::Neg | UnaryOp::BitNot => Type::Number,
         };
-        let t = self.value(operand);
+        let t = self.expr(operand);
+        if op == UnaryOp::Neg && self.has_operator(&t, NEGATE) {
+            return self.operator(Site::of(expr, expr), NEGATE, (operand, &t), None);
+        }
+        let t = self.as_value(operand, t);
+        if op == UnaryOp::Neg && self.lacks_operator(&t, NEGATE, "'-' needs a number", operand.span)
+        {
+            return Type::Error;
+        }
         self.expect_with("SEMANTICS.md §3.1", &t, &expected, operand.span, || {
             format!("'{}' needs {}, found {}", op.text(), a(&expected), a(&t))
         });
@@ -514,21 +654,110 @@ impl<'a> Checker<'a> {
         let mut spine = Vec::new();
         let mut first = expr;
         while let ExprKind::Binary { op, left, right } = &first.kind {
-            // `..` reports before its operands are checked.
-            if op.is_range() {
-                let message = format!("'{}' is only allowed in a 'for' header", op.text());
-                self.error("S6", message, first.span);
-            }
             spine.push((first, *op, &**left, &**right));
             first = left;
         }
         let mut t = self.expr(first);
         for (node, op, left, right) in spine.into_iter().rev() {
-            let left_type = self.as_value(left, t);
-            t = self.binary_node(node, op, (left, left_type), right);
+            let called = operator_function(op).filter(|name| self.has_operator(&t, name));
+            t = if let Some(name) = called {
+                self.operator(Site::of(node, node), name, (left, &t), Some(right))
+            } else {
+                let left_type = self.as_value(left, t);
+                self.binary_node(node, op, (left, left_type), right)
+            };
             self.record(node.id, t.clone());
         }
         t
+    }
+
+    /// A range that is a value (S41).
+    fn range_value(&mut self, span: Span, op: BinaryOp, sides: [(&Expr, Type); 2]) -> Type {
+        for (side, t) in &sides {
+            self.expect_with("S41", t, &Type::Number, side.span, || {
+                format!("a range needs numbers, found {}", a(t))
+            });
+        }
+        let message = if op == BinaryOp::RangeInclusive {
+            "a range that is a value leaves out its end: write 'a..b', with the first number after"
+        } else if !self.program.is_library_type(RANGE) {
+            "a range is a 'Range' of the library, and this program has its own type of that name"
+        } else {
+            return Type::Struct(RANGE.into());
+        };
+        self.error("S41", message, span);
+        Type::Error
+    }
+
+    /// `a[1..4]`, a copy of a part of an array (S42).
+    fn slice(
+        &mut self,
+        expr: &'a Expr,
+        target: &'a Expr,
+        ends: &'a [Option<Box<Expr>>; 2],
+        is_inclusive: bool,
+    ) -> Type {
+        let t = self.expr(target);
+        let mut is_known = true;
+        let mut at = [None, None];
+        for (end, at) in ends.iter().zip(&mut at) {
+            if let Some(end) = end {
+                *at = self.slice_end(end);
+                is_known &= at.is_some();
+            }
+        }
+        let (element, size) = match t.referent() {
+            Type::Array(element, size) => (element.clone(), *size),
+            t if t.is_lenient() => return Type::Error,
+            t => {
+                let message = format!("only an array has parts such as 'a[1..4]', found {}", a(t));
+                self.error("S42", message, target.span);
+                return Type::Error;
+            }
+        };
+        if !is_known {
+            return Type::Error;
+        }
+        let first = at[0].unwrap_or(0);
+        let end = at[1].map_or(size, |n| n.saturating_add(u64::from(is_inclusive)));
+        let message = if end > size {
+            format!("this goes up to {end}, but the array has {size} element(s)")
+        } else if first >= end {
+            format!("there is no element from {first} up to {end}, and no array is empty")
+        } else {
+            self.result.slices.insert(expr.id, first);
+            return Type::Array(element, end - first);
+        };
+        self.error("S42", message, expr.span);
+        Type::Error
+    }
+
+    fn slice_end(&mut self, end: &'a Expr) -> Option<u64> {
+        let t = self.value(end);
+        self.expect_with("S42", &t, &Type::Number, end.span, || {
+            format!(
+                "the ends of a part of an array are numbers, found {}",
+                a(&t)
+            )
+        });
+        let (message, span) = match self.known(end) {
+            Ok(Constant::Number(n)) if n.is_integer() && n.to_f64() >= 0.0 => {
+                return Some(u64::try_from(n.trunc()).unwrap_or(u64::MAX));
+            }
+            Ok(Constant::Number(_)) => (
+                "the ends of a part of an array are whole numbers of at least 0",
+                end.span,
+            ),
+            Err(Unknown::Varies(span)) => (
+                "the ends of a part of an array must be known when the program is compiled, as \
+                 its length is a part of its type: use numbers or constants",
+                span,
+            ),
+            Err(Unknown::Null(span)) => (NO_RESULT, span),
+            Ok(_) | Err(Unknown::Wrong | Unknown::Fails(..) | Unknown::Needs(_)) => return None,
+        };
+        self.error("S42", message, span);
+        None
     }
 
     /// Check a binary operator whose left operand is already checked.
@@ -540,9 +769,15 @@ impl<'a> Checker<'a> {
         right_expr: &'a Expr,
     ) -> Type {
         use BinaryOp::*;
+        // What it is compared with says what `Option::None` is.
+        let is_compared = matches!(op, Eq | Ne) && !left.is_copy();
+        self.hint = is_compared.then(|| left.clone());
         let right = self.value(right_expr);
         let (operands, needs, result) = match op {
-            Range | RangeInclusive => return Type::Error,
+            Range | RangeInclusive => {
+                let sides = [(left_expr, left), (right_expr, right)];
+                return self.range_value(expr.span, op, sides);
+            }
             Add | Sub | Mul | Div | Mod | Pow | BitOr | BitXor | BitAnd | Shl | Shr => {
                 (Type::Number, "numbers", Type::Number)
             }
@@ -553,12 +788,29 @@ impl<'a> Checker<'a> {
                 return Type::Bool;
             }
         };
+        if let Some(function) = operator_function(op) {
+            let needs = format!("'{}' needs {needs}", op.text());
+            if self.lacks_operator(&left, function, &needs, left_expr.span) {
+                return Type::Error;
+            }
+        }
         for (t, side) in [(&left, left_expr), (&right, right_expr)] {
             self.expect_with("SEMANTICS.md §3.1", t, &operands, side.span, || {
                 format!("'{}' needs {needs}, found {}", op.text(), a(t))
             });
         }
         result
+    }
+
+    /// Whether `t` is a type of the program without the method that an operator on it
+    /// calls, which is reported (S45).
+    fn lacks_operator(&mut self, t: &Type, function: &str, needs: &str, span: Span) -> bool {
+        let is_own = matches!(t, Type::Struct(name) if self.result.structs[name].node.is_some());
+        if is_own {
+            let message = format!("{needs}, found {}, which has no method '{function}'", a(t));
+            self.error("S45", message, span);
+        }
+        is_own
     }
 
     fn equality(&mut self, expr: &Expr, op: BinaryOp, left: &Type, right: &Type) {
@@ -575,16 +827,38 @@ impl<'a> Checker<'a> {
                 format!("cannot compare {} with {}", a(left), a(right)),
                 expr.span,
             );
-        } else if !left.is_equatable() {
+        } else if let Some(part) = self.incomparable(left) {
+            let holds = if part == *left {
+                String::new()
+            } else {
+                format!(": it holds {}", a(&part))
+            };
             self.error(
                 "S5",
                 format!(
-                    "values of type {left} cannot be compared with '{}'",
+                    "values of type {left} cannot be compared with '{}'{holds}",
                     op.text()
                 ),
                 expr.span,
             );
         }
+    }
+
+    /// The first type in `t` whose values can't be compared, if there is one (S5).
+    fn incomparable(&self, t: &Type) -> Option<Type> {
+        let mut types = vec![t];
+        while let Some(t) = types.pop() {
+            match t {
+                Type::Array(element, _) => types.push(element),
+                // What is in a collection past its length is no part of its value.
+                Type::Struct(name) if self.collection(t).is_none() => {
+                    types.extend(self.result.structs[name].fields.values().rev());
+                }
+                t if t.is_equatable() || t.is_lenient() => {}
+                t => return Some(t.clone()),
+            }
+        }
+        None
     }
 
     fn if_(&mut self, i: &'a If, hint: Option<Type>) -> Type {
@@ -615,7 +889,8 @@ impl<'a> Checker<'a> {
             );
             return Type::Unit;
         };
-        self.hint = hint;
+        let first = [(then.clone(), result_span(&i.then))];
+        self.hint = hint.or_else(|| settled_by(&first));
         self.ctx.is_unused |= chosen == Some(true);
         let other = self.expr(otherwise);
         self.ctx.is_unused = is_unused;
@@ -638,11 +913,7 @@ impl<'a> Checker<'a> {
             }
             self.record(iterable.id, Type::Unit);
             if let Some(index) = &node.index {
-                self.error(
-                    "D13",
-                    "a range has no index: only a loop over an array takes two variables",
-                    index.span,
-                );
+                self.error("D13", NO_INDEX, index.span);
             }
             // For a short array, a loop over a part of it may be empty (S29).
             if !self.is_of_instance(first) && !self.is_of_instance(last) {
@@ -652,13 +923,27 @@ impl<'a> Checker<'a> {
             Type::Number
         } else {
             let t = self.expr(iterable);
-            iterated = self.borrowed_place(iterable);
+            let next = self.next_of(expr, iterable, &t);
+            let is_range = next.is_none() && self.is_range(t.referent());
+            // The ends of a range are read once, before the loop.
+            if !is_range && next.is_none() {
+                iterated = self.borrowed_place(iterable);
+            }
+            if let Some(index) = &node.index {
+                if is_range {
+                    self.error("D13", NO_INDEX, index.span);
+                } else if next.is_some() {
+                    let message = "only an array gives the index of each element: count in a \
+                                   variable";
+                    self.error("S46", message, index.span);
+                }
+            }
             if let Some((step, _)) = step
-                && !t.is_lenient()
+                && !(t.is_lenient() || is_range)
             {
                 self.error("S23", "'step' needs a range, such as 'a..b'", step.span);
             }
-            self.iterated_element(iterable, t.referent())
+            next.unwrap_or_else(|| self.iterated_element(iterable, t.referent()))
         };
         self.scopes.push(Default::default());
         let mut declare = |name: &Str, ty, node, span| {
@@ -683,10 +968,67 @@ impl<'a> Checker<'a> {
         }
         let outer = self.ctx.iterated.len();
         self.ctx.iterated.extend(iterated);
-        self.loop_body(expr, node.label.as_ref(), &node.body);
+        self.loop_body(expr, node.label.as_ref(), None, &node.body);
         self.ctx.iterated.truncate(outer);
         self.scopes.pop();
         Type::Unit
+    }
+
+    /// What the loop `expr` goes over if `iterable`, of the type `t`, has a method `next`
+    /// (S46): the type of the values that this gives. The loop keeps `iterable` in a
+    /// variable of its own.
+    fn next_of(&mut self, expr: &Expr, iterable: &Expr, t: &Type) -> Option<Type> {
+        let own = t.referent();
+        let is_array = matches!(own, Type::Array(..)) || self.result.vec_parts(own).is_some();
+        if is_array || own.is_lenient() || !self.has_function(own, NEXT) {
+            return None;
+        }
+        if matches!(t, Type::Ref { .. }) {
+            let message = format!(
+                "'for' takes what it goes over, which a reference to {} doesn't give away: call \
+                 '{NEXT}' in a 'while let', or give the loop a copy",
+                a(own)
+            );
+            self.error("S46", message, iterable.span);
+            return Some(Type::Error);
+        }
+        let sig = self.method_of(own, NEXT, iterable.span)?;
+        let element = match &sig.returns {
+            Type::Struct(name) if self.program.is_library_type(OPTION) => {
+                let origin = self.result.structs[name].origin.as_ref();
+                origin
+                    .filter(|o| *o.name == *OPTION)
+                    .map(|o| o.args.clone())
+            }
+            _ => None,
+        };
+        let is_lent = matches!(&sig.params[..], [(_, Type::Ref { .. })]);
+        let Some([TypeArgument::Type(element)]) = element.as_deref().filter(|_| is_lent) else {
+            let message = format!(
+                "'for' goes over a type whose method '{NEXT}' is 'func next(&mut self) -> \
+                 Option<…>', and '{}' isn't",
+                sig.name
+            );
+            self.error("S46", message, iterable.span);
+            return Some(Type::Error);
+        };
+        let site = Site {
+            id: expr.id,
+            callee: expr.id,
+            span: iterable.span,
+        };
+        self.finish_call(site, &sig, (None, &[]), &[]);
+        let id = self.bind(Binding {
+            name: "it".into(),
+            ty: t.clone(),
+            kind: BindingKind::Let,
+            mutable: true,
+            declared_without_value: false,
+            node: iterable.id,
+            span: iterable.span,
+        });
+        self.result.declared.insert(iterable.id, id);
+        Some(element.clone())
     }
 
     /// The step of the loop `node` (SEMANTICS.md S23), if it has no error.
@@ -706,7 +1048,8 @@ impl<'a> Checker<'a> {
                 span,
             ),
             Err(Unknown::Null(span)) => (NO_RESULT, span),
-            Ok(_) | Err(Unknown::Wrong) => return None,
+            // An index out of range is reported where it is checked (S20).
+            Ok(_) | Err(Unknown::Wrong | Unknown::Fails(..) | Unknown::Needs(_)) => return None,
         };
         self.error("S23", message, span);
         None
@@ -753,6 +1096,11 @@ impl<'a> Checker<'a> {
         );
     }
 
+    /// Whether `t` is the library's `Range` (S41).
+    fn is_range(&self, t: &Type) -> bool {
+        matches!(t, Type::Struct(name) if **name == *RANGE) && self.program.is_library_type(RANGE)
+    }
+
     /// The type of the variable that goes over an array: a copy of each
     /// element, or a reference to one that can't be copied (S17).
     fn iterated_element(&mut self, iterable: &Expr, t: &Type) -> Type {
@@ -761,6 +1109,7 @@ impl<'a> Checker<'a> {
         }
         let element = match t {
             Type::Array(element, _) => Some(&**element),
+            t if self.is_range(t) => return Type::Number,
             _ => self.result.vec_parts(t).map(|(element, _)| element),
         };
         let Some(element) = element.cloned() else {
@@ -803,7 +1152,7 @@ impl<'a> Checker<'a> {
         let mut t = self.expr(base);
         for (link, operand) in spine.into_iter().rev() {
             t = match &link.kind {
-                ExprKind::Call { callee, args } if self.has_methods(t.referent()) => {
+                ExprKind::Call { callee, args } if self.has_methods(t.referent(), callee) => {
                     self.own_method(link, callee, operand, args, &t)
                 }
                 ExprKind::Call { callee, args } => {
@@ -837,6 +1186,8 @@ impl<'a> Checker<'a> {
 fn is_tuple(name: &str) -> bool {
     name.starts_with('(')
 }
+
+const NO_INDEX: &str = "a range has no index: only a loop over an array takes two variables";
 
 pub(super) const ONLY_CALLED: &str = "a function; functions can only be called";
 

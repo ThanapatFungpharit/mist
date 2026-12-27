@@ -318,14 +318,20 @@ fn the_reference_names_everything_built_in() {
             missing.push(t.to_string());
         }
     }
-    let library = include_str!("../../src/syntax/vec.mist");
-    for (_, rest) in library
-        .match_indices("func ")
-        .map(|(at, f)| library.split_at(at + f.len()))
-    {
-        let name = rest.split(['(', '<']).next().unwrap();
-        if !has_word(&language, name) {
-            missing.push(format!("Vec::{name}"));
+    let library = [
+        ("Vec", include_str!("../../src/syntax/vec.mist")),
+        ("Map", include_str!("../../src/syntax/map.mist")),
+        ("Option", include_str!("../../src/syntax/option.mist")),
+        ("Result", include_str!("../../src/syntax/result.mist")),
+        ("Range", include_str!("../../src/syntax/range.mist")),
+    ];
+    for (of, library) in library {
+        let functions = library.match_indices("func ");
+        for (_, rest) in functions.map(|(at, f)| library.split_at(at + f.len())) {
+            let name = rest.split(['(', '<']).next().unwrap();
+            if !has_word(&language, name) {
+                missing.push(format!("{of}::{name}"));
+            }
         }
     }
     assert!(missing.is_empty(), "{missing:#?}");

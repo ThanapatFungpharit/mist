@@ -167,7 +167,7 @@ const ERRORS: &[(&str, &str)] = &[
     ("print(x);", "unknown name 'x'"),
     ("{ let x = 1; } print(x);", "unknown name 'x'"),
     ("g();", "unknown function 'g'"),
-    ("func f() { } let x = f;", "'f' is a function"),
+    ("func f() { } let x = [f];", "'f' is a function"),
     ("let f = 1; f();", "'f' is a variable, not a function"),
     (
         "func f() -> number { top } let top = 1;",
@@ -225,10 +225,10 @@ const ERRORS: &[(&str, &str)] = &[
     ("const A = @time;", "this isn't constant"),
     ("const A = rand(3);", "this isn't constant"),
     (
-        "func f() -> number { 1 } const A = f();",
-        "this isn't constant",
+        "func f() -> number { rand(3) } const A = f();",
+        "this call isn't constant",
     ),
-    ("const A = [1, 2];", "this isn't constant"),
+    ("const A = [1, rand(2)];", "this isn't constant"),
     ("const A = null;", "this isn't constant"),
     ("let x = 1; const A = x;", "unknown name 'x'"),
     (
@@ -270,7 +270,7 @@ const ERRORS: &[(&str, &str)] = &[
     ),
     ("let a = [0; true];", "an array length must be a number"),
     ("let a = [0; 0];", "whole number of at least 1"),
-    ("match 1 { a => 1, _ => 2 };", "'a' is not a pattern"),
+    ("match 1 { A => 1, _ => 2 };", "'A' is not a pattern"),
     (
         "const A = 1; match 1 { A => 1, 1 => 2, _ => 3 };",
         "already matched",
@@ -278,6 +278,7 @@ const ERRORS: &[(&str, &str)] = &[
     // Types (§2).
     ("let x: Foo = 1;", "unknown type 'Foo'"),
     ("let x: number<2> = 1;", "does not take type arguments"),
+    ("let x: Queue<number, 2> = 1;", "unknown type 'Queue'"),
     ("let x: Array<number> = [1];", "Array<T, N>"),
     ("struct S { s: S }", "struct 'S' contains itself"),
     (
@@ -307,10 +308,10 @@ const ERRORS: &[(&str, &str)] = &[
     ("let x = 1 == true;", "cannot compare a number with a bool"),
     (r#"let x = "a" < "b";"#, "'<' needs numbers"),
     (
-        "struct P { x: number } let a = P { x: 1 }; let b = a == a;",
-        "cannot be compared",
+        "struct P { x: number } let a = P { x: 1 }; let b = a < a;",
+        "needs numbers",
     ),
-    ("let a = [1] == [1];", "cannot be compared"),
+    ("let a = [()] == [()];", "cannot be compared"),
     ("if 1 { }", "a condition must be a bool"),
     ("while 0 { }", "a condition must be a bool"),
     ("repeat { } until 1;", "a condition must be a bool"),
@@ -330,7 +331,6 @@ const ERRORS: &[(&str, &str)] = &[
     ("for i in 0..1 { } break;", "'break' outside of a loop"),
     ("while true { func_call(); } ", "unknown function"),
     ("return;", "'return' outside of a function"),
-    ("let r = 0..3;", "'..' is only allowed in a 'for' header"),
     ("let x = 1; x(2);", "'x' is a variable"),
     (
         "struct P { f: number } let p = P { f: 1 }; p.f();",
@@ -454,14 +454,6 @@ const ERRORS: &[(&str, &str)] = &[
     // Arrays (S8).
     ("let a = [1, true];", "array elements have different types"),
     (
-        "struct P { } let a = [P { }; 2];",
-        "'[e; N]' copies its value",
-    ),
-    (
-        "let g = [[0; 2]; 3];",
-        "'[e; N]' copies its value, but an Array<number, 2>",
-    ),
-    (
         "let a: Array<number, 3> = [0; 2];",
         "expected an Array<number, 3>",
     ),
@@ -503,7 +495,6 @@ const ERRORS: &[(&str, &str)] = &[
         "const N = 3; for i in 0..=N step -1 { }",
         "it counts down from 0 to 3",
     ),
-    ("let r = 0..=3;", "'..=' is only allowed in a 'for' header"),
     // Labels (GRAMMAR.md D22).
     (
         "a: while true { break b; }",
@@ -782,11 +773,13 @@ const ERRORS: &[(&str, &str)] = &[
         "unknown type 'Q'",
     ),
     (
-        "impl Unit { func f(&self) { } }",
-        "'Unit' is a built-in type",
+        "impl Array { }",
+        "'Array' has type parameters: write 'impl Array<T, N>'",
     ),
-    ("impl Array { }", "'Array' is a built-in type"),
-    ("impl Spot { }", "'Spot' is a built-in type"),
+    (
+        "impl Building { func sensor(&self) { } }",
+        "'Building' has a method 'sensor' already",
+    ),
     (
         "enum E { A } impl E { func A() { } }",
         "'E::A' is already a variant",
@@ -832,7 +825,7 @@ const ERRORS: &[(&str, &str)] = &[
         "'P::get' is a function; functions can only be called",
     ),
     (
-        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let f = P::new;",
+        "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let f = [P::new];",
         "'P::new' is a function; functions can only be called",
     ),
     (
@@ -1150,7 +1143,7 @@ const ERRORS: &[(&str, &str)] = &[
         "an array length must be a whole number of at least 1 (in 'Vec<number, 0>')",
     ),
     (
-        "struct P { x: number, y: number } let v: Vec<P, 2> = Vec::new(); print(v.contains(P { x: 1, y: 2 }));",
+        "struct P { x: number, y: () } let v: Vec<P, 2> = Vec::new(); print(v.contains(P { x: 1, y: () }));",
         "values of type P cannot be compared with '=='",
     ),
     (
@@ -1159,8 +1152,8 @@ const ERRORS: &[(&str, &str)] = &[
     ),
     ("struct Vec { x: number }", "'Vec' is a type of the library"),
     (
-        "impl Vec<T, CAP> { func f() {} }",
-        "'Vec' is a type of the library: 'impl' is for",
+        "impl Vec<T, CAP> { func push() {} }",
+        "function 'Vec::push' is already declared",
     ),
     ("func f<Vec>(x: Vec) {}", "'Vec' is a built-in type"),
     ("import Vec;", "'Vec' is a type of the library"),
@@ -1207,7 +1200,7 @@ const ERRORS: &[(&str, &str)] = &[
     ),
     (
         "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let f = |x| x; print(f(1));",
-        "a closure can only be given to a function",
+        "nothing here says what 'x' is: write its type",
     ),
     (
         "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } let n = 0; go(|| { n += 1; });",
@@ -1234,8 +1227,8 @@ const ERRORS: &[(&str, &str)] = &[
         "a closure with a 'return' says what it gives",
     ),
     (
-        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func hold(f: func()) { let g = f; } hold(|| {});",
-        "a parameter that is a function can only be called",
+        "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func hold(f: func()) { let g = (f, 1); } hold(|| {});",
+        "a function can only be called, kept with 'let', or given to another",
     ),
     (
         "func apply(f: func(number) -> number, x: number) -> number { f(x) } func go(f: func()) { f(); } func both(x: &mut number, f: func()) { *x += 1; f(); } func gen<T>(x: T, f: func(T) -> bool) -> bool { f(x) } func bad(f: func()) { f(1); } bad(|| {});",
@@ -1298,7 +1291,7 @@ fn type_arguments_without_colons_are_one_error() {
     );
     assert_eq!(
         errors(&format!("{DECLARED}let f = big;")),
-        ["'big' is a function; functions can only be called"]
+        ["'big' is no function of one type: give a closure that calls it, such as '|x| big(x)'"]
     );
 }
 

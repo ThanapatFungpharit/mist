@@ -158,6 +158,7 @@ impl Document {
             Key::Method(..) => (SemanticKind::Method, library(true)),
             Key::Struct(_) => (SemanticKind::Struct, 0),
             Key::Enum(_) => (SemanticKind::Enum, 0),
+            Key::Alias(_) | Key::Trait(_) => (SemanticKind::Type, 0),
             Key::Remote(..) => (SemanticKind::Property, 0),
             Key::Field(s, _) => (SemanticKind::Property, library(is_builtin_struct(s))),
             Key::Variant(e, _) => (SemanticKind::EnumMember, library(is_builtin_enum(e))),
@@ -198,7 +199,9 @@ impl Document {
                     let found = builtin.then_some((callee.span, SemanticKind::Function, 0));
                     found.into_iter().collect()
                 }
-                ExprKind::Struct { name: s, fields } if is_builtin_struct(s) => {
+                ExprKind::Struct {
+                    name: s, fields, ..
+                } if is_builtin_struct(s) => {
                     let mut found = name(e.span, s, SemanticKind::Struct);
                     for f in fields {
                         found.extend(name(f.span, &f.name, SemanticKind::Property));

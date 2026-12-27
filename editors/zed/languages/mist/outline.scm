@@ -20,7 +20,26 @@
 
 (variant name: (identifier) @name) @item
 
-(impl_block "impl" @context type: (type_identifier) @name) @item
+(impl_block
+  "impl" @context
+  trait: (type_identifier)? @context
+  "for"? @context
+  type: (type_identifier) @name) @item
+
+(trait_declaration
+  "export"? @context
+  "trait" @context
+  name: (type_identifier) @name) @item
+
+(function_signature
+  "inline"? @context
+  "func" @context
+  name: (identifier) @name) @item
+
+(type_declaration
+  "export"? @context
+  "type" @context
+  name: (type_identifier) @name) @item
 
 (const_declaration
   "export"? @context
@@ -40,4 +59,4 @@
 (source_file
   (let_statement
     "let" @context
-    pattern: (tuple_pattern) @name) @item)
+    pattern: (_) @name) @item)

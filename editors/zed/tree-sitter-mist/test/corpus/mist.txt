@@ -358,9 +358,8 @@ each(|x, y: number| x | y, || { }, |x| -> number { x });
     (block))
   (let_statement
     (tuple_pattern
-      (tuple_binding
-        (identifier))
-      (tuple_binding
+      (identifier)
+      (mutable_pattern
         (identifier))
       (wildcard))
     (tuple_type
@@ -523,3 +522,503 @@ if (P { x }) { }
           (field_initializer
             (field_identifier))))
       (block))))
+
+================
+Variants with values and patterns
+================
+
+enum Shape<T> { Circle(T), Rect(number, number), Empty }
+let Shape::Circle(r) = s else { return; };
+let Point { x, y: 0, .. } = p;
+if let (Shape::Rect(mut w, _), 1..3) = t { f(w); } else if a { }
+while let Option::Some(n) = next() { }
+match s { Shape::Empty | Shape::Circle(0) => 1, n if n > 1 => 2 }
+
+---
+
+(source_file
+  (enum_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (identifier)))
+    (variant_list
+      (variant
+        (identifier)
+        (variant_values
+          (type_identifier)))
+      (variant
+        (identifier)
+        (variant_values
+          (type_identifier)
+          (type_identifier)))
+      (variant
+        (identifier))))
+  (let_statement
+    (variant_pattern
+      (scoped_identifier
+        (identifier)
+        (identifier))
+      (identifier))
+    (identifier)
+    (block
+      (return_statement)))
+  (let_statement
+    (struct_pattern
+      (identifier)
+      (field_pattern
+        (identifier))
+      (field_pattern
+        (identifier)
+        (number)))
+    (identifier))
+  (expression_statement
+    (if_expression
+      (let_condition
+        (tuple_pattern
+          (variant_pattern
+            (scoped_identifier
+              (identifier)
+              (identifier))
+            (mutable_pattern
+              (identifier))
+            (wildcard))
+          (range_pattern
+            (number)
+            (number)))
+        (identifier))
+      (block
+        (expression_statement
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier)))))
+      (if_expression
+        (identifier)
+        (block))))
+  (expression_statement
+    (while_expression
+      (let_condition
+        (variant_pattern
+          (scoped_identifier
+            (identifier)
+            (identifier))
+          (identifier))
+        (call_expression
+          (identifier)
+          (arguments)))
+      (block)))
+  (expression_statement
+    (match_expression
+      (identifier)
+      (match_block
+        (match_arm
+          (scoped_identifier
+            (identifier)
+            (identifier))
+          (variant_pattern
+            (scoped_identifier
+              (identifier)
+              (identifier))
+            (number))
+          (number))
+        (match_arm
+          (identifier)
+          (binary_expression
+            (identifier)
+            (number))
+          (number))))))
+
+================================================================================
+f-strings and constants of a type
+================================================================================
+
+impl Tank {
+    const MAX = [1, 2];
+    func f() {}
+}
+print(f"{{a}}\n {n + 1} of {Tank::MAX[0]}", f"", "{n}");
+print(f"{f"{1}"}{"}"}");
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (impl_block
+    (type_identifier)
+    (method_list
+      (const_declaration
+        (identifier)
+        (array_literal
+          (number)
+          (number)))
+      (function_declaration
+        (identifier)
+        (parameters)
+        (block))))
+  (expression_statement
+    (call_expression
+      (identifier)
+      (arguments
+        (format_string
+          (escape_sequence)
+          (string_content)
+          (escape_sequence)
+          (escape_sequence)
+          (string_content)
+          (interpolation
+            (binary_expression
+              (identifier)
+              (number)))
+          (string_content)
+          (interpolation
+            (index_expression
+              (scoped_identifier
+                (identifier)
+                (identifier))
+              (number))))
+        (format_string)
+        (string
+          (string_content)))))
+  (expression_statement
+    (call_expression
+      (identifier)
+      (arguments
+        (format_string
+          (interpolation
+            (format_string
+              (interpolation
+                (number))))
+          (interpolation
+            (string
+              (string_content))))))))
+
+================================================================================
+Fields with defaults, and the rest from another value
+================================================================================
+
+struct Style { size: number = 8, bold: bool }
+Style { bold: true, ..plain };
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (identifier)
+    (field_list
+      (field
+        (identifier)
+        (type_identifier)
+        (number))
+      (field
+        (identifier)
+        (type_identifier))))
+  (expression_statement
+    (struct_literal
+      (identifier)
+      (field_initializer
+        (field_identifier)
+        (boolean))
+      (identifier))))
+
+================================================================================
+Loops with values, and several places
+================================================================================
+
+let n = outer: loop { break outer 3; break x + 1; break; };
+if loop { loop { break outer; } }
+(a, _, (b.x, c)) = f();
+(loop + 1).max(2);
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_statement
+    (identifier)
+    (loop_expression
+      (label
+        (identifier))
+      (block
+        (break_statement
+          (label
+            (identifier))
+          (number))
+        (break_statement
+          (binary_expression
+            (identifier)
+            (number)))
+        (break_statement))))
+  (expression_statement
+    (if_expression
+      (identifier)
+      (block
+        (expression_statement
+          (loop_expression
+            (block
+              (break_statement
+                (label
+                  (identifier)))))))))
+  (assignment_statement
+    (tuple_expression
+      (identifier)
+      (wildcard)
+      (tuple_expression
+        (field_expression
+          (identifier)
+          (field_identifier))
+        (identifier)))
+    (call_expression
+      (identifier)
+      (arguments)))
+  (expression_statement
+    (call_expression
+      (field_expression
+        (parenthesized_expression
+          (binary_expression
+            (identifier)
+            (number)))
+        (field_identifier))
+      (arguments
+        (number)))))
+
+================================================================================
+Named arguments
+================================================================================
+
+aim(1, fire: true, x: loop { break 2; });
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (call_expression
+      (identifier)
+      (arguments
+        (number)
+        (named_argument
+          (identifier)
+          (boolean))
+        (named_argument
+          (identifier)
+          (loop_expression
+            (block
+              (break_statement
+                (number)))))))))
+
+================================================================================
+Functions in functions
+================================================================================
+
+func f() { inline func g<T>(x: T) { } g(1); }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (function_declaration
+        (identifier)
+        (type_parameters
+          (type_parameter
+            (identifier)))
+        (parameters
+          (parameter
+            (identifier)
+            (type_identifier)))
+        (block))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (number)))))))
+
+================================================================================
+Names for types
+================================================================================
+
+export type Row<T> = Array<T, 8>;
+type = type + 1;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (type_declaration
+    (type_identifier)
+    (type_parameters
+      (type_parameter
+        (identifier)))
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier)
+        (number))))
+  (assignment_statement
+    (identifier)
+    (binary_expression
+      (identifier)
+      (number))))
+
+================================================================================
+Parts of arrays
+================================================================================
+
+let r = 0..n;
+f(a[1..3], a[..n], a[n - 1..], a[..=2]);
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_statement
+    (identifier)
+    (range_expression
+      (number)
+      (identifier)))
+  (expression_statement
+    (call_expression
+      (identifier)
+      (arguments
+        (index_expression
+          (identifier)
+          (range_expression
+            (number)
+            (number)))
+        (index_expression
+          (identifier)
+          (open_range
+            (identifier)))
+        (index_expression
+          (identifier)
+          (open_range
+            (binary_expression
+              (identifier)
+              (number))))
+        (index_expression
+          (identifier)
+          (open_range
+            (number)))))))
+
+================================================================================
+Traits
+================================================================================
+
+export trait Shape {
+    func area(&self) -> number;
+    func twice(&self) -> number { self.area() * 2 }
+}
+impl Shape for shapes::Stack<T, N> { func area(&self) -> number { N } }
+func f<T: Shape + a::Named, const N>(x: &T) { }
+let trait = 1;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (trait_declaration
+    (type_identifier)
+    (trait_body
+      (function_signature
+        (identifier)
+        (parameters
+          (self_parameter
+            (self)))
+        (type_identifier))
+      (function_declaration
+        (identifier)
+        (parameters
+          (self_parameter
+            (self)))
+        (type_identifier)
+        (block
+          (binary_expression
+            (call_expression
+              (field_expression
+                (identifier)
+                (field_identifier))
+              (arguments))
+            (number))))))
+  (impl_block
+    (type_identifier)
+    (scoped_type_identifier
+      (identifier)
+      (type_identifier))
+    (type_parameters
+      (type_parameter
+        (identifier))
+      (type_parameter
+        (identifier)))
+    (method_list
+      (function_declaration
+        (identifier)
+        (parameters
+          (self_parameter
+            (self)))
+        (type_identifier)
+        (block
+          (identifier)))))
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (identifier)
+        (trait_bounds
+          (type_identifier)
+          (scoped_type_identifier
+            (identifier)
+            (type_identifier))))
+      (type_parameter
+        (identifier)))
+    (parameters
+      (parameter
+        (identifier)
+        (reference_type
+          (type_identifier))))
+    (block))
+  (let_statement
+    (identifier)
+    (number)))
+
+================================================================================
+Functions in variables
+================================================================================
+
+let half: func(number) -> number = |x| x / 2;
+func adder(n: number) -> func(number) -> number { if n > 0 { } |x| x + n }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_statement
+    (identifier)
+    (function_type
+      (type_identifier)
+      (type_identifier))
+    (closure_expression
+      (closure_parameters
+        (closure_parameter
+          (identifier)))
+      (binary_expression
+        (identifier)
+        (number))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type_identifier)))
+    (function_type
+      (type_identifier)
+      (type_identifier))
+    (block
+      (expression_statement
+        (if_expression
+          (binary_expression
+            (identifier)
+            (number))
+          (block)))
+      (closure_expression
+        (closure_parameters
+          (closure_parameter
+            (identifier)))
+        (binary_expression
+          (identifier)
+          (identifier))))))

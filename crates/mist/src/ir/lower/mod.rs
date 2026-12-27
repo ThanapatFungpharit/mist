@@ -8,6 +8,8 @@
 //! without errors.
 
 mod calls;
+mod constants;
+mod equality;
 mod expressions;
 mod leaves;
 mod places;
@@ -22,8 +24,8 @@ use self::leaves::{Leaf, LeafTable};
 use self::ssa::{Builder, VarId};
 use super::nodes::*;
 use crate::intern::Name;
-use crate::semantics::{Analysis, BindingId, Type};
-use crate::syntax::ast::{self, Expr, ExprKind, NodeId, Param, StmtKind};
+use crate::semantics::{Analysis, BindingId, Resolved, Type};
+use crate::syntax::ast::{self, Expr, ExprKind, NodeId, Param, StmtKind, Target};
 use crate::syntax::walk::{Node, walk};
 
 /// Lowers a program without errors. With `is_unsafe`, all of it counts as
@@ -40,6 +42,7 @@ pub fn lower<'a>(program: &'a ast::Program, analysis: &'a Analysis, is_unsafe: b
         slots: FxHashMap::default(),
         temps: FxHashSet::default(),
         mut_params: Vec::new(),
+        returns: Type::Unit,
         loops: Vec::new(),
         release: None,
         is_unsafe,
@@ -56,7 +59,12 @@ pub fn lower<'a>(program: &'a ast::Program, analysis: &'a Analysis, is_unsafe: b
         functions.insert(Name::new(name), lowered);
     }
     lowerer.is_unsafe = is_unsafe;
-    let main = lowerer.main(program.statements());
+    let used = analysis.names.values().filter_map(|name| match name {
+        Resolved::Binding(id) => Some(*id),
+        Resolved::Function(_) => None,
+    });
+    let used: FxHashSet<BindingId> = used.collect();
+    let main = lowerer.main(program.statements(), &used);
     let mut lowered = Program {
         functions,
         arrays: lowerer.arrays,
@@ -150,6 +158,8 @@ struct Loop {
     node: NodeId,
     continue_to: BlockId,
     break_to: BlockId,
+    /// Where the values that a `break` gives go.
+    results: Vec<Arg>,
 }
 
 struct Lowerer<'a> {
@@ -164,6 +174,8 @@ struct Lowerer<'a> {
     /// Arrays made for one value only, that a binding may adopt.
     temps: FxHashSet<ArrayId>,
     mut_params: Vec<BindingId>,
+    /// What the function being lowered returns.
+    returns: Type,
     loops: Vec<Loop>,
     /// The unit a `ubind … release` block unbinds, and the number of loops
     /// outside it: an exit past the block unbinds too (MINDUSTRY.md W5).
@@ -284,14 +296,20 @@ impl<'a> Lowerer<'a> {
             let Node::Stmt(stmt) = node else {
                 return false;
             };
-            let StmtKind::Assign { target, .. } = &stmt.kind else {
-                return false;
+            let targets = match &stmt.kind {
+                StmtKind::Assign { target, .. } => vec![target],
+                StmtKind::AssignParts { targets, .. } => {
+                    targets.iter().flat_map(Target::places).collect()
+                }
+                _ => return false,
             };
-            let binding = self.analysis.named_binding(target.id);
-            let slots = binding.and_then(|b| self.slots.get(&b));
-            slots.is_some_and(|slots| {
-                let holds = |s: &Slot| matches!(s, Slot::Array(b) if *b == a);
-                slots.iter().any(holds)
+            targets.into_iter().any(|target| {
+                let binding = self.analysis.named_binding(target.id);
+                let slots = binding.and_then(|b| self.slots.get(&b));
+                slots.is_some_and(|slots| {
+                    let holds = |s: &Slot| matches!(s, Slot::Array(b) if *b == a);
+                    slots.iter().any(holds)
+                })
             })
         })
     }
@@ -332,7 +350,8 @@ impl<'a> Lowerer<'a> {
             params.extend(self.param(binding));
         }
         let returns = &self.analysis.functions[name].returns;
-        let mut results: Vec<Shape> = self.leaves.of(returns).iter().map(shape).collect();
+        self.returns = returns.clone();
+        let mut results: Vec<Shape> = self.result_leaves(returns).iter().map(shape).collect();
         for binding in self.mut_params.clone() {
             let leaves = self.binding_leaves(binding);
             results.extend(leaves.iter().filter(|l| !l.is_array()).map(shape));
@@ -381,6 +400,9 @@ impl<'a> Lowerer<'a> {
     }
 
     fn ret(&mut self, mut values: Vec<Arg>) {
+        if matches!(self.returns, Type::Closure(_)) && self.b.is_reachable() {
+            values = self.carried(&self.returns.clone());
+        }
         for binding in &self.mut_params {
             for slot in &self.slots[binding] {
                 if let Slot::Var(var) = slot {
@@ -391,9 +413,14 @@ impl<'a> Lowerer<'a> {
         self.b.terminate(Terminator::Return(values));
     }
 
-    fn main<'s>(&mut self, statements: impl Iterator<Item = &'s ast::Stmt>) -> Function {
+    fn main<'s>(
+        &mut self,
+        statements: impl Iterator<Item = &'s ast::Stmt>,
+        used: &FxHashSet<BindingId>,
+    ) -> Function {
         self.mut_params.clear();
         self.b = Builder::new(Name::new("main"));
+        self.constant_arrays(used);
         for stmt in statements {
             self.stmt(stmt);
         }

@@ -1,6 +1,6 @@
 # Arrays and lists
 
-Many values of one type. Before: [Structs and enums](structs-and-enums.md). Next: [Ownership](ownership.md).
+Many values of one type, in order or by a key. Before: [Structs and enums](structs-and-enums.md). Next: [Ownership](ownership.md).
 
 ## Arrays
 
@@ -20,7 +20,7 @@ print(costs[2], " ", stock[1], " ", stock.len);
 
 - `[a, b, c]` lists the elements. `[value; N]` repeats one, and `N` must be known when the program is compiled: a number, a `const`, or the `.len` of another array.
 - Indices start at 0. An index with a fraction is rounded towards 0.
-- `[value; N]` can't repeat a struct or an array, as only one of the copies could be the original. List them: `[[0; 3], [0; 3]]`.
+- `[value; N]` copies a struct or an array too: `[[0; 3]; 3]` is a grid of 3 by 3.
 
 Arrays of arrays, and of structs, work as you'd expect:
 
@@ -41,6 +41,19 @@ print(total, " ", grid[1][2]);
 
 ```output
 13 7
+```
+
+A range between the brackets copies a part of an array into a shorter one. Its ends are numbers or constants, and either may be left out:
+
+```mist
+let days = [5, 8, 2, 9, 4, 1, 7];
+let work = days[..5];
+let rest = days[5..];
+print(work.len, " ", rest[0] + rest[1]);
+```
+
+```output
+5 8
 ```
 
 ## Indices are checked
@@ -71,6 +84,27 @@ print(unsafe { table[i] });
 ```
 
 If you are wrong, anything may happen, silently. `mist --unsafe` does this for a whole program.
+
+## An element for each item
+
+Content and enums work as indices, and their type as the length, for an array with an element for each value:
+
+```mist
+enum Mode { Idle, Mine, Build }
+
+let mut stock: Array<number, Item> = [0; Item];
+stock[@copper] = 5;
+stock[@lead] += 2;
+
+let names: Array<str, Mode> = ["idle", "mine", "build"];
+print(stock[@copper] + stock[@lead], " ", stock.len, " ", names[Mode::Mine]);
+```
+
+```output
+7 20 mine
+```
+
+It works for `Item`, `Liquid`, `Block`, `UnitType`, `Team` and your own enums without values. If an item may be `null`, test it first: `stock[null]` stops the program, like any wrong index.
 
 ## Lists: `Vec`
 
@@ -119,6 +153,36 @@ for x in recent { print(x, " "); }
 ```
 
 A new `Vec` needs its type, as `Vec::new()` alone doesn't say what it is for.
+
+## Values by keys: `Map`
+
+`Map<K, V, CAP>` keeps up to `CAP` values, each by a key: a unit, a number, a text, or a struct.
+
+```mist
+let mut ammo: Map<str, number, 4> = Map::new();
+ammo.set("duo", 12);
+ammo.set("hail", 5);
+ammo.set("duo", ammo.get_or("duo", 0) + 3);
+
+if let Option::Some(n) = ammo.get("hail") { print("hail: ", n, "\n"); }
+ammo.remove("hail");
+for i in 0..ammo.len { print(ammo.key_at(i), ": ", ammo.value_at(i)); }
+```
+
+```output
+hail: 5
+duo: 15
+```
+
+| | |
+|---|---|
+| `m.set(k, x)` | give `k` the value `x`; a new key in a full map stops the program |
+| `m.get(k)`, `m.get_or(k, other)` | the value of `k`, as an [`Option`](structs-and-enums.md), or `other` if there is none |
+| `m.has(k)`, `m.remove(k)` | whether `k` has a value; take it away |
+| `m.key_at(i)`, `m.value_at(i)` | the entries, with `i` from 0 up to `m.len` |
+| `m.clear()`, `m.is_empty()`, `m.is_full()` | like those of a `Vec` |
+
+A map looks at its keys one after another, so keep it small. For items and your own enums, an [array with an element for each](#an-element-for-each-item) is faster.
 
 ## Arrays in functions
 

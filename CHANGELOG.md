@@ -6,6 +6,30 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Added
 
+- Variants of an enum can hold values: `enum Shape { Circle(number), Rect(number, number), Empty }`, made as `Shape::Circle(2)`. Such an enum can be generic, and moves like a struct (GRAMMAR.md D32, SEMANTICS.md S33).
+- Patterns name what they match and take it apart: `n if n > 10 =>`, `(0, y) =>`, `Shape::Circle(r) =>`, `Point { x, .. } =>`, nested as deep as needed, in a `match` and in a `let` (GRAMMAR.md D33, SEMANTICS.md S34).
+- `if let p = x { … } else { … }`, `while let p = x { … }` and `let p = x else { … };` (GRAMMAR.md D34).
+- `Option<T>` and `Result<T, E>`, for values that may be missing (SEMANTICS.md S35).
+- `print(f"{n} items")` puts values between the text (GRAMMAR.md D35, SEMANTICS.md S36).
+- Constants can be arrays, tuples, structs and enums with values, `const COSTS = [5, 7, 11];`, and the results of functions, which run while compiling: `const PRIMES = primes();` (SEMANTICS.md S21).
+- `impl Tank { const MAX = 100; }` gives a type constants, `Tank::MAX` (GRAMMAR.md D36).
+- `==` and `!=` compare structs, tuples, arrays and enums with values, part by part (SEMANTICS.md S5).
+- Fields can have defaults, `struct Style { size: number = 8 }`, and `Style { bold: true, ..plain }` takes the other fields from `plain` (GRAMMAR.md D37, SEMANTICS.md S37).
+- `loop { … }` runs until a `break`, and `break value;` gives it a value: `let n = loop { … break n; … };` (GRAMMAR.md D39, SEMANTICS.md S39). `loop` is still a name anywhere else.
+- `(a, b) = (b, a);` assigns several places at once (GRAMMAR.md D38, SEMANTICS.md S38).
+- Arguments can be named: `aim(3, fire: true)` (GRAMMAR.md D40, SEMANTICS.md S40).
+- `a..b` is a value of the type `Range`, and `a[1..4]` copies a part of an array (GRAMMAR.md D43).
+- Traits say which functions a type must have: `trait Shape { func area(&self) -> number; }`, `impl Shape for Square { … }`, `func f<T: Shape>(x: &T)`. A trait can write functions out for all its types, and `Self` is the type of an `impl` block (GRAMMAR.md D44, SEMANTICS.md S43).
+- `impl number { … }`, `impl Array<T, N> { … }` and the like give built-in types functions (SEMANTICS.md S44).
+- `+`, `-`, `*`, `/`, `%`, `<` and the like work on a program's types that have a method for them, such as `add` or `compare` (SEMANTICS.md S45).
+- `for x in e` goes over any type with a method `next(&mut self) -> Option<T>` (SEMANTICS.md S46).
+- `let double = |x: number| x * 2;` keeps a closure, or a function by its name, in a variable (SEMANTICS.md S47).
+- Functions can give functions: `func adder(n: number) -> func(number) -> number { |x| x + n }` (SEMANTICS.md S48).
+- Arrays take content and enums as indices, `stock[@copper]`, `names[Mode::Idle]`, and a type as their length: `Array<number, Item>` has an element for each item (SEMANTICS.md S49).
+- `Map<K, V, CAP>` keeps values by keys of any type that `==` compares: `seen.set(unit, 3)`, `seen.get_or(unit, 0)` (SEMANTICS.md S50).
+- `type Route = Array<Point, 3>;` gives a type another name, which may be generic and exported (GRAMMAR.md D42).
+- A function can be declared in another, for that one's use only (GRAMMAR.md D41).
+- `[e; N]` repeats arrays and structs too: `[[0; 3]; 3]` (SEMANTICS.md S8).
 - Blocks have no `then` or `do` before them any more: `if ready { … }`, `while n > 0 { … }`, `for x in items { … }` (GRAMMAR.md D31). **Breaking:** take the two words out of programs. They aren't keywords now. A struct literal in the header of an `if`, `while` or `for` needs parentheses, as in a `match`: `if (P { x: 1 }).is_ok() { … }`.
 - Errors say what to write instead for `7 // 2`, `a //= 2`, `@links-1`, `elif`, `var`, `f<number>(…)` and `s.f<number>(…)`, a reference used as a value, and an `if` or a block at the start of a statement whose value goes on with an operator. The language server fixes them where the fix is clear. Where `7 // 2` compiles as `7`, it is a warning.
 - A guide to the language and the game, `docs/guide`, with an index of all documents, `docs/README.md`, and `CONTRIBUTING.md`. The tests compile its programs and compare what they print.

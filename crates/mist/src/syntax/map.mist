@@ -1,0 +1,88 @@
+// The library's own file: `Map` (SEMANTICS.md S50). It is read with a program that names
+// `Map` and doesn't declare one.
+
+// Up to `CAP` values, each by a key of its own, with their number in `len`.
+struct Map<K, V, const CAP> { keys: Array<K, CAP>, values: Array<V, CAP>, len: number }
+
+impl Map<K, V, CAP> {
+    // One without entries.
+    func new() -> Map<K, V, CAP> {
+        // Nothing reads an entry before it is written.
+        let keys: Array<K, CAP>;
+        let values: Array<V, CAP>;
+        Map { keys, values, len: 0 }
+    }
+
+    // Where `key` is, or -1.
+    func index_of(&self, key: &K) -> number {
+        let mut found = -1;
+        for i in 0..self.len {
+            if unsafe { self.keys[i] } == *key { found = i; break; }
+        }
+        found
+    }
+
+    func has(&self, key: K) -> bool { self.index_of(&key) >= 0 }
+
+    // Gives `key` a value, in the place of the one that it has. A full map stops the
+    // program at another key.
+    func set(&mut self, key: K, value: V) {
+        let at = self.index_of(&key);
+        if at >= 0 {
+            unsafe { self.values[at] = value; }
+        } else {
+            if self.len >= CAP { stop(); }
+            unsafe {
+                self.keys[self.len] = key;
+                self.values[self.len] = value;
+            }
+            self.len += 1;
+        }
+    }
+
+    // The value of `key`, if it has one.
+    func get(&self, key: K) -> Option<V> {
+        let at = self.index_of(&key);
+        if at >= 0 { Option::Some(unsafe { copy(&self.values[at]) }) } else { Option::None }
+    }
+
+    // The value of `key`, or `other`.
+    func get_or(&self, key: K, other: V) -> V {
+        let at = self.index_of(&key);
+        if at >= 0 { unsafe { copy(&self.values[at]) } } else { other }
+    }
+
+    // Takes `key` and its value away. The last entry goes in their place.
+    func remove(&mut self, key: K) -> Option<V> {
+        let at = self.index_of(&key);
+        if at < 0 { return Option::None; }
+        self.len -= 1;
+        unsafe {
+            let taken = copy(&self.values[at]);
+            self.keys[at] = copy(&self.keys[self.len]);
+            self.values[at] = copy(&self.values[self.len]);
+            Option::Some(taken)
+        }
+    }
+
+    // The key and the value of the entry `index`, from 0 up to `len`.
+    func key_at(&self, index: number) -> K {
+        if index < 0 or index >= self.len { stop(); }
+        unsafe { copy(&self.keys[index]) }
+    }
+
+    func value_at(&self, index: number) -> V {
+        if index < 0 or index >= self.len { stop(); }
+        unsafe { copy(&self.values[index]) }
+    }
+
+    // Takes every entry away.
+    func clear(&mut self) { self.len = 0; }
+
+    func is_empty(&self) -> bool { self.len == 0 }
+
+    func is_full(&self) -> bool { self.len >= CAP }
+
+    // How many entries fit.
+    func capacity(&self) -> number { CAP }
+}

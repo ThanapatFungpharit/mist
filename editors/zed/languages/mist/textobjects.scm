@@ -10,6 +10,11 @@
 (impl_block
   body: (method_list "{" (_)* @class.inside "}")) @class.around
 
+(trait_declaration
+  body: (trait_body "{" (_)* @class.inside "}")) @class.around
+
+(function_signature) @function.around
+
 (closure_expression body: (_) @function.inside) @function.around
 
 (line_comment)+ @comment.around

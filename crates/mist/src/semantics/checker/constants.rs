@@ -2,57 +2,44 @@
 
 use indexmap::IndexMap;
 
-use super::{Checker, a, quote_all};
-use crate::graph::components;
+use super::generics::ARRAY;
+use super::{Checker, Context, a, quote_all};
 use crate::numbers::Number;
-use crate::semantics::analysis::{BindingId, BindingKind, Default};
-use crate::semantics::constants::{Constant, Known, Unknown, known};
+use crate::semantics::analysis::{BindingId, BindingKind, Default, EnumInfo};
+use crate::semantics::constants::{Constant, Fault, Known, Unknown, id_count};
+use crate::semantics::evaluate::{Names, known};
 use crate::semantics::types::Type;
 use crate::source::{Rule, Span};
-use crate::syntax::ast::{Const, Expr, ExprKind, Item, ItemKind};
+use crate::syntax::ast::{Const, Expr, ExprKind, Function, Item, ItemKind, Struct, member_path};
 use crate::syntax::tokens::Str;
 use crate::syntax::walk::{Node, walk};
 
 impl<'a> Checker<'a> {
-    /// Gives each constant its type and value, those it uses first.
+    /// Gives each constant its value, those it uses first.
     pub(super) fn collect_constants(&mut self) {
         // Every name first: a constant may use one declared after it.
-        let mut declared: IndexMap<BindingId, (&'a Item, &'a Const)> = IndexMap::new();
+        let mut declared: IndexMap<BindingId, (&'a Item, &'a Const, bool)> = IndexMap::new();
         for item in self.program.items() {
             let ItemKind::Const(c) = &item.kind else {
                 continue;
             };
             self.enter_file(item);
-            if self.globals().contains_key(&c.name) {
+            if let Some(problem) = self.misplaced(c) {
+                self.error("D36", problem, item.span);
+            } else if self.globals().contains_key(&c.name) {
                 self.error("S1", format!("'{}' is already declared", c.name), item.span);
             } else {
                 let id = self.global(item, &c.name, Type::Error, BindingKind::Const);
-                declared.insert(id, (item, c));
+                declared.insert(id, (item, c, true));
             }
         }
-        let uses: Vec<Vec<usize>> = (declared.values())
-            .map(|(item, c)| {
-                let globals = &self.globals[item.span.file as usize];
-                walk(Node::Expr(&c.value))
-                    .filter_map(|node| match node {
-                        Node::Expr(e) => match &e.kind {
-                            ExprKind::Name(name) => declared.get_index_of(globals.get(name)?),
-                            _ => None,
-                        },
-                        _ => None,
-                    })
-                    .collect()
-            })
-            .collect();
-        for component in components(&uses) {
-            if component.len() == 1 && !uses[component[0]].contains(&component[0]) {
-                let (&id, &(item, c)) = declared.get_index(component[0]).expect("a constant");
-                self.enter_file(item);
-                self.scopes = vec![self.globals().clone()];
-                self.constant_declaration(id, c);
-                continue;
-            }
-            let mut cycle = component;
+        self.pending = declared.keys().copied().collect();
+        let mut cycles = Vec::new();
+        for n in 0..declared.len() {
+            self.settle_constant(n, &declared, &mut cycles);
+        }
+        self.pending.clear();
+        for mut cycle in cycles {
             cycle.sort_unstable();
             let names: Vec<&Str> = cycle.iter().map(|&n| &declared[n].1.name).collect();
             let (first, item) = (names[0], declared[cycle[0]].0);
@@ -62,17 +49,124 @@ impl<'a> Checker<'a> {
                 format!("constants {} are defined by each other", quote_all(&names))
             };
             self.error("S21", message, item.span);
+            for n in cycle {
+                declared[n].2 = false;
+            }
         }
         self.scopes.clear();
+        self.constants = declared
+            .into_values()
+            .filter(|(.., is_sound)| *is_sound)
+            .map(|(item, c, _)| (item, c))
+            .collect();
     }
 
-    fn constant_declaration(&mut self, id: BindingId, c: &'a Const) {
-        let declared = c.ty.as_ref().map(|t| self.resolve_type(t, false));
-        let what = "a constant";
-        if let Some((t, value)) = self.constant_value("S21", what, &c.value, declared.as_ref()) {
-            self.result.bindings[id.0].ty = t;
-            self.result.constants.insert(id, value);
+    /// Why a constant can't be in its `impl` block, if it can't.
+    fn misplaced(&self, c: &Const) -> Option<String> {
+        let owner = c.owner.as_ref()?;
+        let name = c.own_name();
+        if self.generic.structs.contains_key(owner) || **owner == *ARRAY {
+            return Some(format!(
+                "'{owner}' is generic, and a constant has one value for all: declare '{name}' \
+                 outside of 'impl'"
+            ));
         }
+        let variants = self.result.enums.get(owner).map(|e| &e.variants);
+        if variants.is_some_and(|v| v.contains_key(name)) {
+            return Some(format!("'{}' is already a variant", c.name));
+        }
+        (self.bodies.contains_key(&*c.name)).then(|| format!("'{}' is already a function", c.name))
+    }
+
+    /// The constant of a type that `Tank::MAX` names, if it is one (D36).
+    pub(super) fn member_constant(&self, owner: &str, name: &str) -> Option<BindingId> {
+        // `units::MAX` is one of a module, which has to be imported (D28).
+        if self.is_hidden_type(owner) || !self.has_impls(owner) {
+            return None;
+        }
+        self.globals().get(&member_path(owner, name)).copied()
+    }
+
+    /// Finds the value of a constant, and before it those that functions it calls need.
+    fn settle_constant(
+        &mut self,
+        n: usize,
+        declared: &IndexMap<BindingId, (&'a Item, &'a Const, bool)>,
+        cycles: &mut Vec<Vec<usize>>,
+    ) {
+        let mut stack = vec![n];
+        while let Some(&n) = stack.last() {
+            let (&id, &(item, c, _)) = declared.get_index(n).expect("a constant");
+            if !self.pending.contains(&id) {
+                stack.pop();
+                continue;
+            }
+            self.enter_file(item);
+            match known(&c.value, &Unchecked(self)) {
+                Err(Unknown::Needs(other)) => {
+                    let other = declared.get_index_of(&other).expect("a constant");
+                    let Some(at) = stack.iter().position(|&k| k == other) else {
+                        stack.push(other);
+                        continue;
+                    };
+                    let cycle = stack.split_off(at);
+                    for &k in &cycle {
+                        self.pending.remove(declared.get_index(k).expect("one").0);
+                    }
+                    cycles.push(cycle);
+                }
+                value => {
+                    self.pending.remove(&id);
+                    if let Ok(value) = value {
+                        self.result.bindings[id.0].ty = value.ty();
+                        self.result.constants.insert(id, value);
+                    }
+                    stack.pop();
+                }
+            }
+        }
+    }
+
+    /// Gives each constant its type, once the fields of structs have theirs, and reports
+    /// those that have no value.
+    pub(super) fn check_constants(&mut self) {
+        for (item, c) in std::mem::take(&mut self.constants) {
+            self.enter_file(item);
+            self.scopes = vec![self.globals().clone()];
+            let id = self.globals()[&c.name];
+            self.ctx = Context::default();
+            let declared = c.ty.as_ref().map(|t| self.resolve_type(t, false));
+            let found = self.constant_value("S21", "a constant", &c.value, declared.as_ref());
+            match found {
+                Some((t, value)) => {
+                    if self.has_arrays(&t) {
+                        // One for all functions, which the entry point makes.
+                        self.owners.insert(id, "".into());
+                    }
+                    self.result.bindings[id.0].ty = declared.unwrap_or(t);
+                    self.result.constants.insert(id, value);
+                }
+                None => {
+                    self.result.bindings[id.0].ty = Type::Error;
+                    self.result.constants.shift_remove(&id);
+                }
+            }
+        }
+        self.scopes.clear();
+        self.ctx = Context::default();
+    }
+
+    /// Whether a value of this type has an array in it.
+    fn has_arrays(&self, ty: &Type) -> bool {
+        let mut types = vec![ty];
+        while let Some(t) = types.pop() {
+            match t {
+                Type::Array(..) => return true,
+                Type::Struct(name) => types.extend(self.result.structs[name].fields.values()),
+                _ => {}
+            }
+        }
+        false
     }
 
     /// Checks an expression that must be constant, of the type `declared` if it
@@ -84,23 +178,26 @@ impl<'a> Checker<'a> {
         expr: &'a Expr,
         declared: Option<&Type>,
     ) -> Option<(Type, Constant)> {
-        let value = known(expr, &|e| self.global_constant(e));
+        let value = known(expr, &Unchecked(self));
         let problem = match value {
             Err(Unknown::Varies(span)) => {
                 let message = format!(
                     "this isn't constant: {what} is a number, a bool, a string, an enum \
-                     variant or content, known when the program is compiled"
+                     variant, content, or an array or a struct of them, known when the program \
+                     is compiled"
                 );
                 Some((message, span))
             }
             Err(Unknown::Null(span)) => Some((NO_RESULT.to_owned(), span)),
-            Ok(_) | Err(Unknown::Wrong) => None,
+            Err(Unknown::Fails(span, fault)) => Some((self.failure(fault), span)),
+            Ok(_) | Err(Unknown::Wrong | Unknown::Needs(_)) => None,
         };
         if let Some((message, span)) = problem {
             self.error(rule, message, span);
             return None;
         }
         let reported = self.result.errors.len();
+        self.hint = declared.cloned();
         let t = self.value(expr);
         if let Some(declared) = declared {
             self.expect(rule, &t, declared, expr.span);
@@ -108,7 +205,14 @@ impl<'a> Checker<'a> {
         // One with an error has the error type, and no value.
         let is_right =
             self.result.errors.len() == reported && declared.is_none_or(|t| !t.is_lenient());
-        is_right.then_some((t, value.ok()?))
+        if !is_right || t.is_lenient() {
+            return None;
+        }
+        if value.is_err() {
+            let message = "this isn't constant: the compiler can't compute it";
+            self.error(rule, message, expr.span);
+        }
+        Some((t, value.ok()?))
     }
 
     /// What a call that leaves out a parameter of the type `ty` passes (S27).
@@ -132,55 +236,9 @@ impl<'a> Checker<'a> {
         found.unwrap_or(Default::Wrong)
     }
 
-    /// The value of a name in a constant's value, before it is checked.
-    fn global_constant(&self, expr: &Expr) -> Known {
-        if let ExprKind::Call { args, .. } = &expr.kind {
-            return self.number_of(args, &|e| self.global_constant(e));
-        }
-        let ExprKind::Name(name) = &expr.kind else {
-            return Err(Unknown::Varies(expr.span));
-        };
-        match self.outer_constant(name) {
-            Some(value) => value,
-            None if self.globals().contains_key(name) => Err(Unknown::Varies(expr.span)),
-            // A function's name, or none at all.
-            None => Err(Unknown::Wrong),
-        }
-    }
-
-    /// `number(e)` (S25).
-    fn number_of(&self, args: &[Expr], named: &impl Fn(&Expr) -> Known) -> Known {
-        let [arg] = args else {
-            return Err(Unknown::Wrong);
-        };
-        let number = match known(arg, named)? {
-            Constant::Bool(b) => i128::from(b),
-            Constant::Variant {
-                enumeration,
-                variant,
-            } => {
-                let info = self.result.enums.get(&enumeration);
-                (*info
-                    .and_then(|e| e.variants.get(&variant))
-                    .ok_or(Unknown::Wrong)?)
-                .into()
-            }
-            _ => return Err(Unknown::Wrong),
-        };
-        Ok(Constant::Number(Number::Int(number)))
-    }
-
     /// The value of an expression, already checked, while compiling.
     pub(super) fn known(&self, expr: &Expr) -> Known {
-        known(expr, &|e| {
-            if let ExprKind::Call { args, .. } = &e.kind {
-                return self.number_of(args, &|e| self.known(e));
-            }
-            if let Some(size) = self.array_len(e) {
-                return Ok(Constant::Number(Number::Int(size.into())));
-            }
-            self.named_constant(e)
-        })
+        known(expr, &Checked(self))
     }
 
     /// `a.len`, where `a` is a place: nothing has to run for it (S22).
@@ -198,20 +256,29 @@ impl<'a> Checker<'a> {
         self.result.types.get(&target.id)?.array_len()
     }
 
-    fn named_constant(&self, e: &Expr) -> Known {
-        match self.result.named_binding(e.id) {
-            Some(id) => {
-                let binding = self.result.binding(id);
-                if binding.kind == BindingKind::Const {
-                    // One without a value has an error.
-                    (self.result.constants.get(&id).cloned()).ok_or(Unknown::Wrong)
-                } else {
-                    Err(Unknown::Varies(e.span))
-                }
-            }
-            None if matches!(e.kind, ExprKind::Name(_)) => Err(Unknown::Wrong),
-            None => Err(Unknown::Varies(e.span)),
-        }
+    /// The value of the constant `name` of the file at `span`, for a function there.
+    fn constant_of(&self, name: &str, span: Span) -> Option<Known> {
+        let id = *self.globals[span.file as usize].get(name)?;
+        (self.result.binding(id).kind == BindingKind::Const).then(|| self.value_of(id))
+    }
+
+    /// The value of a constant. One without has an error, or isn't known yet.
+    pub(super) fn value_of(&self, id: BindingId) -> Known {
+        let missing = if self.pending.contains(&id) {
+            Unknown::Needs(id)
+        } else {
+            Unknown::Wrong
+        };
+        self.result.constants.get(&id).cloned().ok_or(missing)
+    }
+
+    pub(super) fn number_of(&self, enumeration: &str, variant: &str) -> Option<i64> {
+        self.result
+            .enums
+            .get(enumeration)?
+            .variants
+            .get(variant)
+            .copied()
     }
 
     /// The length of an array, written at `span`.
@@ -226,7 +293,12 @@ impl<'a> Checker<'a> {
                 span,
             ),
             Ok(other) => {
-                let message = format!("an array length must be a number, found {}", a(&other.ty()));
+                let found = match other {
+                    Constant::Array(_) => "an array".to_owned(),
+                    Constant::Struct { .. } | Constant::Made { .. } => "a struct".to_owned(),
+                    other => a(&other.ty()),
+                };
+                let message = format!("an array length must be a number, found {found}");
                 (message, span)
             }
             Err(Unknown::Varies(span)) => (
@@ -236,7 +308,8 @@ impl<'a> Checker<'a> {
                 span,
             ),
             Err(Unknown::Null(span)) => (NO_RESULT.to_owned(), span),
-            Err(Unknown::Wrong) => return None,
+            Err(Unknown::Fails(span, fault)) => (self.failure(fault), span),
+            Err(Unknown::Wrong | Unknown::Needs(_)) => return None,
         };
         self.error("S21", message, span);
         None
@@ -247,12 +320,172 @@ impl<'a> Checker<'a> {
         if let Some(written) = self.outer_constant(name) {
             return self.length(written, span);
         }
+        if let Some(size) = self.values_of(name, span) {
+            return size;
+        }
         self.error(
             "S21",
             format!("'{name}' isn't a constant: an array length is a number or a constant"),
             span,
         );
         None
+    }
+}
+
+impl Checker<'_> {
+    /// How many values the type `name` has, for an array with an element for each (S49).
+    /// `None` if it names no type with numbers of its own; `Some(None)` is an error.
+    pub(super) fn values_of(&mut self, name: &Str, span: Span) -> Option<Option<u64>> {
+        if self.is_hidden_type(name) {
+            return None;
+        }
+        if let Some(count) = Type::builtin(name).and_then(|t| id_count(&t)) {
+            return Some(Some(count));
+        }
+        let info = self.plain_enum(name)?;
+        let numbers = info.variants.values();
+        let (least, most) = numbers.clone().min().zip(numbers.max())?;
+        if *least < 0 {
+            let message = format!("'{name}' has a variant below 0, which is no index");
+            self.error("S49", message, span);
+            return Some(None);
+        }
+        Some(u64::try_from(*most + 1).ok())
+    }
+
+    /// The enum `name` that the program declares, if its variants hold no values.
+    fn plain_enum(&self, name: &Str) -> Option<&EnumInfo> {
+        let holds = self.result.structs.contains_key(name);
+        let info = self.result.enums.get(name);
+        info.filter(|e| e.node.is_some() && !holds)
+    }
+
+    /// As [`Checker::values_of`], for a name in a constant.
+    fn count_of(&self, name: &Str) -> Known {
+        let count = Type::builtin(name).and_then(|t| id_count(&t));
+        let most = || {
+            let info = self.plain_enum(name)?;
+            u64::try_from(info.variants.values().max()? + 1).ok()
+        };
+        match count.or_else(most) {
+            Some(count) => Ok(Constant::Number(Number::Int(count.into()))),
+            None => Err(Unknown::Wrong),
+        }
+    }
+}
+
+/// What is around the value of a constant, which is run before anything is checked.
+struct Unchecked<'c, 'a>(&'c Checker<'a>);
+
+impl<'a> Names<'a> for Unchecked<'_, 'a> {
+    fn named(&self, expr: &Expr) -> Known {
+        let ExprKind::Name(name) = &expr.kind else {
+            return Err(Unknown::Varies(expr.span));
+        };
+        match self.0.outer_constant(name) {
+            Some(value) => value,
+            None if self.0.globals().contains_key(name) => Err(Unknown::Varies(expr.span)),
+            // A type as a length, a function's name, or none at all.
+            None => self.0.count_of(name),
+        }
+    }
+
+    fn constant(&self, name: &str, span: Span) -> Option<Known> {
+        self.0.constant_of(name, span)
+    }
+
+    fn function(&self, name: &str, span: Span) -> Option<&'a Function> {
+        // In a module, a name without the module's is a built-in one (S30).
+        if span.file > 0 && !name.contains("::") {
+            return None;
+        }
+        let written_out = || {
+            let (owner, name) = name.rsplit_once("::")?;
+            self.0.written_out(owner, name).map(|(_, f)| f)
+        };
+        self.0.bodies.get(name).copied().or_else(written_out)
+    }
+
+    fn runs(&self) -> bool {
+        true
+    }
+
+    fn structure(&self, name: &str) -> Option<&'a Struct> {
+        self.0.declared_structs.get(name).copied()
+    }
+
+    fn number(&self, enumeration: &str, variant: &str) -> Option<i64> {
+        self.0.number_of(enumeration, variant)
+    }
+
+    fn held(&self, enumeration: &str, variant: &str) -> Option<usize> {
+        self.0.held_by(enumeration, variant)
+    }
+}
+
+/// What is around an expression that is checked. Functions run only in constants: what
+/// a program does otherwise with a value it computes is its own choice.
+struct Checked<'c, 'a>(&'c Checker<'a>);
+
+impl<'a> Names<'a> for Checked<'_, 'a> {
+    fn named(&self, expr: &Expr) -> Known {
+        let varies = Err(Unknown::Varies(expr.span));
+        if let Some(size) = self.0.array_len(expr) {
+            return Ok(Constant::Number(Number::Int(size.into())));
+        }
+        match self.0.result.named_binding(expr.id) {
+            Some(id) if self.0.result.binding(id).kind == BindingKind::Const => self.0.value_of(id),
+            Some(_) => varies,
+            None if let ExprKind::Name(name) = &expr.kind => self.0.count_of(name),
+            None => varies,
+        }
+    }
+
+    fn constant(&self, name: &str, span: Span) -> Option<Known> {
+        self.0.constant_of(name, span)
+    }
+
+    fn function(&self, _: &str, _: Span) -> Option<&'a Function> {
+        None
+    }
+
+    fn runs(&self) -> bool {
+        false
+    }
+
+    fn structure(&self, name: &str) -> Option<&'a Struct> {
+        self.0.declared_structs.get(name).copied()
+    }
+
+    fn number(&self, enumeration: &str, variant: &str) -> Option<i64> {
+        self.0.number_of(enumeration, variant)
+    }
+
+    fn held(&self, enumeration: &str, variant: &str) -> Option<usize> {
+        self.0.held_by(enumeration, variant)
+    }
+}
+
+impl Checker<'_> {
+    /// Why a function gives a constant no value.
+    fn failure(&self, fault: Fault) -> String {
+        let mut library = self.program.library.iter();
+        match fault {
+            Fault::Varies(at) => match library.find(|(file, _)| *file == at.file) {
+                Some((_, name)) => format!(
+                    "this call isn't constant: a function that uses the library's '{name}' needs the \
+                 program to run"
+                ),
+                None => format!(
+                    "this call isn't constant: what the function does at {}:{} needs the program to \
+                 run",
+                    at.line, at.column
+                ),
+            },
+            Fault::Endless => "this call doesn't end, or takes too long for a constant".to_owned(),
+            Fault::Stops => "this call isn't constant: it stops the program".to_owned(),
+            Fault::Index => "this index is outside of the array".to_owned(),
+        }
     }
 }
 

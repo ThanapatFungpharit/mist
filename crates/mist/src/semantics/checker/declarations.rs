@@ -1,20 +1,22 @@
 //! Declarations (SEMANTICS.md §1.1, §2.2; GRAMMAR.md D30).
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use super::generics::{ARRAY, Env, variants_of};
 use super::{Checker, Scope, a};
 use crate::numbers::{EXACT_INT, Number};
 use crate::processors::{Allocation, Kind, MOST, number};
 use crate::semantics::analysis::{
     BUILTIN_FUNCTIONS, Binding, BindingId, BindingKind, Default, EnumInfo, FunctionSig, StructInfo,
-    TypeArgument,
+    TAG, TypeArgument,
 };
 use crate::semantics::catalog::{
     BUILTIN_ENUMS, BUILTIN_STRUCTS, function, is_builtin_enum, is_builtin_struct,
-    is_indexed_content, renamed,
+    is_indexed_content, method, renamed,
 };
 use crate::semantics::constants::Constant;
 use crate::semantics::types::Type;
@@ -217,11 +219,12 @@ impl<'a> Checker<'a> {
     }
 
     // A module doesn't see what the program's own file declares (S30). Only that has a
-    // name without a module's before it, but for the library's `Vec`.
+    // name without a module's before it, but for what the library declares.
 
     /// Whether `name`, as it is written here, is a type that this file doesn't see.
     pub(super) fn is_hidden_type(&self, name: &str) -> bool {
-        let is_foreign = self.file > 0 && !name.contains("::") && name != VEC;
+        let is_foreign =
+            self.file > 0 && !name.contains("::") && !self.program.is_library_type(name);
         is_foreign && (self.generic.structs.contains_key(name) || self.is_declared(name))
     }
 
@@ -268,7 +271,9 @@ impl<'a> Checker<'a> {
                 ItemKind::Function(f) => f.name.clone(),
                 ItemKind::Struct(s) => s.name.clone(),
                 ItemKind::Enum(e) => e.name.clone(),
-                ItemKind::Const(c) => file.full(&c.name),
+                ItemKind::Alias(a) => a.name.clone(),
+                ItemKind::Trait(t) => t.name.clone(),
+                ItemKind::Const(c) if c.owner.is_none() => file.full(&c.name),
                 _ => continue,
             };
             if item.exported {
@@ -311,13 +316,34 @@ impl<'a> Checker<'a> {
                         .collect(),
                     node: None,
                     origin: None,
+                    variants: None,
+                    defaults: IndexMap::new(),
                 },
             );
         }
         self.collect_links();
         // Constants need the enums, and the fields of structs the constants.
         let structs = self.collect_types();
+        self.collect_traits();
+        for item in self.program.items() {
+            self.enter_file(item);
+            self.check_bounds(match &item.kind {
+                ItemKind::Function(f) => f.generics.own(),
+                ItemKind::Struct(s) => &s.generics,
+                ItemKind::Enum(e) => e.data.as_ref().map_or(&[], |d| &d.generics),
+                _ => &[],
+            });
+        }
         self.collect_constants();
+        for item in self.program.items() {
+            // A generic one is checked where it is used.
+            if let ItemKind::Alias(a) = &item.kind
+                && a.generics.is_empty()
+            {
+                self.enter_file(item);
+                self.resolve_type(&a.ty, false);
+            }
+        }
         self.collect_fields(structs);
         self.check_struct_cycles();
         self.is_collected = true;
@@ -329,9 +355,20 @@ impl<'a> Checker<'a> {
             if let ItemKind::Function(f) = &item.kind {
                 if f.generics.params.is_empty() {
                     self.signature(item, f);
-                } else if self.is_free(item, &f.name) {
+                } else if !f.is_required && self.is_free(item, &f.name) {
                     self.generic_function(item, f);
                 }
+            }
+        }
+        // A constant may call a function, and the default of a parameter use one.
+        self.check_constants();
+        self.field_defaults();
+        for item in self.program.items() {
+            self.enter_file(item);
+            if let ItemKind::Function(f) = &item.kind
+                && f.generics.params.is_empty()
+            {
+                self.defaults(item, f);
             }
         }
     }
@@ -385,8 +422,13 @@ impl<'a> Checker<'a> {
             span: item.span,
         });
         self.globals[item.span.file as usize].insert(name.clone(), id);
-        let full = self.program.files[item.span.file as usize].full(name);
-        if kind == BindingKind::Const && full != *name {
+        // One of a type has its whole name already (D36).
+        let full = if name.contains("::") {
+            name.clone()
+        } else {
+            self.program.files[item.span.file as usize].full(name)
+        };
+        if kind == BindingKind::Const && full.contains("::") {
             for globals in &mut self.globals {
                 globals.insert(full.clone(), id);
             }
@@ -403,10 +445,12 @@ impl<'a> Checker<'a> {
             let name = match &item.kind {
                 ItemKind::Struct(s) => &s.name,
                 ItemKind::Enum(e) => &e.name,
+                ItemKind::Alias(a) => &a.name,
+                ItemKind::Trait(t) => &t.name,
                 _ => continue,
             };
             let own: &str = name.rsplit("::").next().expect("a name");
-            let is_library = self.program.library == Some(item.span.file);
+            let is_library = self.program.is_library(item.span.file);
             let problem = if own == VEC && !is_library {
                 "is a type of the library"
             } else if is_builtin_enum(own) {
@@ -423,26 +467,32 @@ impl<'a> Checker<'a> {
                 );
                 continue;
             } else {
-                match &item.kind {
-                    ItemKind::Struct(s) if !s.generics.is_empty() => {
-                        self.check_generics(&s.generics);
-                        self.generic.structs.insert(name.clone(), (item, s));
+                let s = match &item.kind {
+                    ItemKind::Trait(_) => None,
+                    ItemKind::Alias(a) => {
+                        self.check_generics(&a.generics);
+                        None
                     }
-                    ItemKind::Struct(s) => {
-                        structs.push((item, s));
-                        self.result.structs.insert(
-                            name.clone(),
-                            StructInfo {
-                                fields: IndexMap::new(),
-                                node: Some(item.id),
-                                origin: None,
-                            },
-                        );
-                    }
+                    ItemKind::Struct(s) => Some(s),
                     ItemKind::Enum(e) => {
                         self.enumeration(item, name, &e.variants);
+                        e.data.as_ref()
                     }
-                    _ => unreachable!("a struct or an enum"),
+                    _ => unreachable!("a type"),
+                };
+                if let Some(s) = s.filter(|s| !s.generics.is_empty()) {
+                    self.check_generics(&s.generics);
+                    self.generic.structs.insert(name.clone(), (item, s));
+                } else if let Some(s) = s {
+                    structs.push((item, s));
+                    let info = StructInfo {
+                        fields: IndexMap::new(),
+                        node: Some(item.id),
+                        origin: None,
+                        variants: variants_of(s),
+                        defaults: IndexMap::new(),
+                    };
+                    self.result.structs.insert(name.clone(), info);
                 }
                 continue;
             };
@@ -451,18 +501,58 @@ impl<'a> Checker<'a> {
         structs
     }
 
-    fn collect_fields(&mut self, structs: Vec<(&Item, &Struct)>) {
+    fn collect_fields(&mut self, structs: Vec<(&'a Item, &'a Struct)>) {
         for (item, s) in structs {
             self.enter_file(item);
             self.result.structs[&s.name].fields = self.declared_fields(s);
+            self.leave_defaults(&s.name, s, self.env.clone());
+        }
+    }
+
+    /// Notes the defaults of a struct's fields, which may use constants: they are checked
+    /// once those are.
+    pub(super) fn leave_defaults(&mut self, own: &Str, s: &'a Struct, env: Rc<Env>) {
+        let names = s.fields.iter().filter(|f| f.default.is_some());
+        let defaults: IndexMap<Str, Default> =
+            names.map(|f| (f.name.clone(), Default::Wrong)).collect();
+        if !defaults.is_empty() {
+            self.result.structs[own].defaults = defaults;
+            self.open_defaults.push_back((own.clone(), s, env));
+        }
+    }
+
+    /// Checks the defaults of fields (S37).
+    pub(super) fn field_defaults(&mut self) {
+        while let Some((own, s, env)) = self.open_defaults.pop_front() {
+            for f in &s.fields {
+                let (Some(default), Some(ty)) = (
+                    &f.default,
+                    self.result.structs[&own].fields.get(&f.name).cloned(),
+                ) else {
+                    continue;
+                };
+                let found = self.within(env.clone(), |checker| {
+                    checker.file = default.span.file as usize;
+                    checker.default_value(default, &ty)
+                });
+                self.result.structs[&own]
+                    .defaults
+                    .insert(f.name.clone(), found);
+            }
         }
     }
 
     pub(super) fn declared_fields(&mut self, s: &Struct) -> IndexMap<Str, Type> {
         let mut fields: IndexMap<Str, Type> = IndexMap::new();
+        if !s.variants.is_empty() {
+            fields.insert(TAG.into(), Type::Enum(s.name.clone()));
+        }
         for f in &s.fields {
             let ty = self.resolve_type(&f.ty, false);
-            if fields.contains_key(&f.name) {
+            // A variant declared twice is reported already.
+            if !s.variants.is_empty() {
+                fields.entry(f.name.clone()).or_insert(ty);
+            } else if fields.contains_key(&f.name) {
                 self.error(
                     "S1",
                     format!(
@@ -523,48 +613,42 @@ impl<'a> Checker<'a> {
         );
     }
 
-    /// `impl` blocks are for the types that the program declares (S26).
+    /// Each `impl` block is for a type that is known (S26, S44).
     fn check_impls(&mut self) {
         for item in self.program.items() {
             let ItemKind::Impl(block) = &item.kind else {
                 continue;
             };
             let name = &block.name;
-            let own: &str = name.rsplit("::").next().expect("a name");
-            if own == VEC {
-                if self.program.library != Some(item.span.file) {
-                    let message = "'Vec' is a type of the library: 'impl' is for the program's own \
-                                   types";
-                    self.error("S26", message, block.name_span);
-                }
-                continue;
-            }
-            let is_generic = self.generic.structs.contains_key(name);
-            if is_generic || self.is_declared(name) {
+            self.enter_file(item);
+            if self.has_impls(name) && !self.is_hidden_type(name) {
                 self.check_impl_generics(name, &block.generics, block.name_span);
-            }
-            let message = if is_generic {
-                continue;
-            } else if self.is_declared(name) {
-                let Some(info) = self.result.enums.get(name) else {
-                    continue;
-                };
-                let functions = block.functions.iter().filter_map(|item| match &item.kind {
+                let functions = block.members.iter().filter_map(|item| match &item.kind {
                     ItemKind::Function(f) => Some((item, f)),
                     _ => None,
                 });
-                let clashes = functions.filter(|(_, f)| info.variants.contains_key(f.own_name()));
-                for (item, f) in clashes.collect::<Vec<_>>() {
-                    let message = format!("'{}' is already a variant", f.name);
-                    self.error("S26", message, item.span);
+                let variants = self.result.enums.get(name).map(|info| &info.variants);
+                let of_game = Type::builtin(name);
+                let clash = |f: &Function| {
+                    if variants.is_some_and(|v| v.contains_key(f.own_name())) {
+                        Some(("S26", format!("'{}' is already a variant", f.name)))
+                    } else if (of_game.as_ref()).is_some_and(|t| method(t, f.own_name()).is_some())
+                    {
+                        let message = format!("'{name}' has a method '{}' already", f.own_name());
+                        Some(("S44", message))
+                    } else {
+                        None
+                    }
+                };
+                let clashes = functions.filter_map(|(item, f)| Some((clash(f)?, item.span)));
+                for ((rule, message), span) in clashes.collect::<Vec<_>>() {
+                    self.error(rule, message, span);
                 }
                 continue;
-            } else if Type::builtin(own).is_some()
-                || own == "Array"
-                || is_builtin_struct(own)
-                || is_builtin_enum(own)
-            {
-                format!("'{own}' is a built-in type: 'impl' is for the program's own types")
+            }
+            let own: &str = name.rsplit("::").next().expect("a name");
+            let message = if self.program.files[self.file].aliases.contains(name) {
+                format!("'{own}' stands for another type: write 'impl' for that")
             } else {
                 format!("unknown type '{own}'")
             };
@@ -572,8 +656,19 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// Whether `impl` blocks can be for the type `name`: one of the program or a built-in
+    /// one (S44).
+    pub(super) fn has_impls(&self, name: &str) -> bool {
+        self.generic.structs.contains_key(name)
+            || self.is_declared(name)
+            || Type::builtin(name).is_some()
+            || *name == *ARRAY
+            || is_builtin_struct(name)
+            || is_builtin_enum(name)
+    }
+
     /// Whether the program declares a struct or an enum `name`.
-    fn is_declared(&self, name: &str) -> bool {
+    pub(super) fn is_declared(&self, name: &str) -> bool {
         let structs = self.result.structs.get(name).map(|s| s.node);
         let node = structs.or_else(|| self.result.enums.get(name).map(|e| e.node));
         node.flatten().is_some()
@@ -581,9 +676,9 @@ impl<'a> Checker<'a> {
 
     pub(super) fn signature(&mut self, item: &Item, f: &'a Function) {
         let mut params: Vec<(Str, Type)> = Vec::new();
-        let mut defaults = Vec::new();
         // The block says it if its type is unknown (S15).
-        let is_lost = f.owner.as_ref().is_some_and(|o| !self.is_declared(o));
+        let is_known = |o: &Str| self.has_impls(o) || o.starts_with("Array<");
+        let is_lost = f.owner.as_ref().is_some_and(|o| !is_known(o));
         for p in &f.params {
             let ty = if is_lost && &*p.name == SELF {
                 Type::Error
@@ -597,38 +692,62 @@ impl<'a> Checker<'a> {
                     p.span,
                 );
             }
-            if let Some(default) = &p.default {
-                defaults.push(self.default_value(default, &ty));
-            } else if !defaults.is_empty() {
-                self.error(
-                    "S27",
-                    format!(
-                        "parameter '{}' needs a default too: it comes after one that has one",
-                        p.name
-                    ),
-                    p.span,
-                );
-                defaults.push(Default::Wrong);
-            }
             params.push((p.name.clone(), ty));
         }
         let returns = match &f.return_type {
+            Some(t) if matches!(t.kind, TypeKind::Function { .. }) => {
+                self.returned_type(item, f, t)
+            }
             Some(t) => self.resolve_type(t, false),
             None => Type::Unit,
         };
+        // Constants may call it before its defaults are checked: how many there are counts.
+        let first = f.params.iter().position(|p| p.default.is_some());
+        let defaults = f.params.len() - first.unwrap_or(f.params.len());
         let name = &f.name;
-        if self.is_free(item, name) {
+        // One in a function has a name of its own even if it may not be called that.
+        let is_free = self.is_free(item, name);
+        let is_inner =
+            (self.program.files[item.span.file as usize].nested.iter()).any(|n| n.full == *name);
+        if is_free || is_inner && !self.result.functions.contains_key(name) {
             self.result.functions.insert(
                 name.clone(),
                 FunctionSig {
                     name: name.clone(),
                     params,
-                    defaults,
+                    defaults: vec![Default::Wrong; defaults],
                     returns,
                     node: Some(item.id),
                     origin: None,
                 },
             );
+        }
+    }
+
+    /// Checks the defaults of a function's parameters (S27).
+    pub(super) fn defaults(&mut self, item: &Item, f: &'a Function) {
+        let own = self.result.functions.get(&f.name);
+        let types: Vec<Type> = match own.filter(|sig| sig.node == Some(item.id)) {
+            Some(sig) => sig.params.iter().map(|(_, ty)| ty.clone()).collect(),
+            None => vec![Type::Error; f.params.len()],
+        };
+        let mut defaults = Vec::new();
+        for (p, ty) in f.params.iter().zip(&types) {
+            if let Some(default) = &p.default {
+                defaults.push(self.default_value(default, ty));
+            } else if !defaults.is_empty() {
+                let message = format!(
+                    "parameter '{}' needs a default too: it comes after one that has one",
+                    p.name
+                );
+                self.error("S27", message, p.span);
+                defaults.push(Default::Wrong);
+            }
+        }
+        if let Some(sig) = self.result.functions.get_mut(&f.name)
+            && sig.node == Some(item.id)
+        {
+            sig.defaults = defaults;
         }
     }
 
@@ -805,7 +924,14 @@ impl<'a> Checker<'a> {
             {
                 return self.named_instance(name, args, t.span);
             }
-            TypeKind::Named { name, args } if !args.is_empty() => {
+            TypeKind::Named { name, args }
+                if !args.is_empty()
+                    && (Type::builtin(name).is_some()
+                        || self.env.args.contains_key(name)
+                        || self.is_trait(name)
+                        || self.result.structs.contains_key(name)
+                        || self.result.enums.contains_key(name)) =>
+            {
                 format!("'{name}' does not take type arguments")
             }
             TypeKind::Named { name, .. } => {
@@ -819,7 +945,15 @@ impl<'a> Checker<'a> {
                 if self.result.enums.contains_key(name) && !is_hidden {
                     return Type::Enum(name.clone());
                 }
-                format!("unknown type '{name}'{}", renamed(name, None))
+                if self.is_trait(name) {
+                    format!(
+                        "'{name}' is a trait, not a type: write 'func f<T: {name}>(x: T)' for any \
+                         type that has it"
+                    )
+                } else {
+                    let why = self.why_no_map(name);
+                    format!("unknown type '{name}'{}{why}", renamed(name, None))
+                }
             }
         };
         let name = match &t.kind {
@@ -893,7 +1027,12 @@ impl<'a> Checker<'a> {
                             found.push((
                                 structs[start].node.expect("a built-in is on no cycle"),
                                 format!(
-                                    "struct '{}' contains itself ({})",
+                                    "{} '{}' contains itself ({})",
+                                    if structs[start].variants.is_some() {
+                                        "enum"
+                                    } else {
+                                        "struct"
+                                    },
                                     name(start),
                                     cycle.join(" -> ")
                                 ),

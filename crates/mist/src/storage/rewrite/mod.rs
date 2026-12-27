@@ -14,6 +14,7 @@ use crate::content::Content;
 use crate::intern::Name;
 use crate::ir::*;
 use crate::mlog::{Cmp, OpKind};
+use crate::semantics::catalog::CONTENT_SENSOR;
 
 /// What rewriting an access may ask of the program.
 struct Context<'a> {
@@ -140,6 +141,71 @@ fn is_always_out_of_range(indices: &[Operand], dims: &[u64]) -> bool {
         Operand::Const(Const::Number(n)) => !(0..i128::from(*size)).contains(&n.trunc()),
         _ => false,
     })
+}
+
+/// Names an element that content selects by that content itself, where the category that
+/// the array is keyed in is the content's own: `lookup item (sensor x @id)` is `x`
+/// (STORAGE.md §5.3). Returns whether anything changed.
+pub(super) fn name_directly(program: &mut Program) -> bool {
+    let mut changed = false;
+    for f in program.functions.values_mut().chain([&mut program.main]) {
+        let ids = sensed_ids(f);
+        let mut content: FxHashMap<ValueId, Operand> = FxHashMap::default();
+        for i in f.instrs() {
+            if let Instr::Mindustry {
+                dests, name, args, ..
+            } = i
+                && *name == "lookup"
+                && let ([d], [Operand::Const(Const::Str(category)), Operand::Value(x)]) =
+                    (&dests[..], &args[..])
+                && let Some((x, own)) = ids.get(x)
+                && own == category
+            {
+                content.insert(*d, *x);
+            }
+        }
+        if content.is_empty() {
+            continue;
+        }
+        for k in 0..f.order.len() {
+            let b = f.order[k];
+            for i in &mut f[b].instrs {
+                if let Instr::Mindustry { name, args, .. } = i
+                    && *name == "sensor"
+                    && let Some(x) = args[0].value().and_then(|v| content.get(&v))
+                {
+                    args[0] = *x;
+                    changed = true;
+                }
+            }
+        }
+    }
+    changed
+}
+
+/// Each value that is the id of an item or a liquid, with that and its category. Those
+/// have an id of their own each; blocks and unit types that `lookup` doesn't know have
+/// that of the first (MINDUSTRY.md §5.3).
+pub(super) fn sensed_ids(f: &Function) -> FxHashMap<ValueId, (Operand, Name)> {
+    let mut ids = FxHashMap::default();
+    for i in f.instrs() {
+        if let Instr::Mindustry {
+            dests, name, args, ..
+        } = i
+            && *name == CONTENT_SENSOR
+            && let ([d], [Operand::Value(x), Operand::Symbol(property, _)]) =
+                (&dests[..], &args[..])
+            && *property == "id"
+        {
+            let category = match f[*x].ty {
+                Scalar::Item => "item",
+                Scalar::Liquid => "liquid",
+                _ => continue,
+            };
+            ids.insert(*d, ((*x).into(), Name::new(category)));
+        }
+    }
+    ids
 }
 
 /// Compares the `lookup` index of content, not the content, with a constant: the

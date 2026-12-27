@@ -4,8 +4,8 @@ use mist::semantics::analysis::{BUILTIN_FUNCTIONS, COPY, Default, FunctionSig, N
 use mist::semantics::catalog::{self, BUILTIN_ENUMS, BUILTIN_STRUCTS, Operation};
 use mist::semantics::constants::Constant;
 use mist::semantics::{Analysis, Type};
-use mist::syntax::ast::{Function, Item, ItemKind, NodeId, Param, Program, SELF, TypeKind};
-use mist::syntax::parser::VEC;
+use mist::syntax::ast::{Function, Item, ItemKind, NodeId, Param, Program, SELF, Trait, TypeKind};
+use mist::syntax::parser::{MAP, OPTION, RANGE, RESULT, VEC};
 use mist::syntax::printer;
 use mist::syntax::tokens::Str;
 
@@ -139,13 +139,18 @@ pub fn function(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
         .map(|(param, default)| written(param) + &default)
         .collect();
     let inline = node.is_some_and(|f| f.inline);
+    let written = node.and_then(|f| f.return_type.as_ref());
+    let returns = match (&sig.returns, written) {
+        (Type::Closure(_), Some(t)) => format!(" -> {}", printer::type_text(t)),
+        (t, _) => arrow(t),
+    };
     Declaration {
         label: format!(
             "{}func {}({}){}",
             if inline { "inline " } else { "" },
             sig.name,
             parameters.join(", "),
-            arrow(&sig.returns)
+            returns
         ),
         parameters,
     }
@@ -154,16 +159,42 @@ pub fn function(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
 /// A default, as it could be written.
 fn value(default: &Default) -> String {
     match default {
-        Default::Constant(Constant::Number(n)) => n.to_string(),
-        Default::Constant(Constant::Bool(b)) => b.to_string(),
-        Default::Constant(Constant::Str(s)) => format!("{s:?}"),
-        Default::Constant(Constant::Content(name)) => format!("@{name}"),
-        Default::Constant(Constant::Variant {
-            enumeration,
-            variant,
-        }) => format!("{enumeration}::{variant}"),
+        Default::Constant(value) => constant(value),
         Default::Null => "null".to_owned(),
         Default::Wrong => "?".to_owned(),
+    }
+}
+
+fn constant(value: &Constant) -> String {
+    let list = |values: &[Constant]| values.iter().map(constant).collect::<Vec<_>>().join(", ");
+    match value {
+        Constant::Number(n) => n.to_string(),
+        Constant::Bool(b) => b.to_string(),
+        Constant::Str(s) => format!("{s:?}"),
+        Constant::Content(name) => format!("@{name}"),
+        Constant::Variant {
+            enumeration,
+            variant,
+        } => format!("{enumeration}::{variant}"),
+        Constant::Array(elements) => format!("[{}]", list(elements)),
+        Constant::Struct { name, fields } if name.is_empty() => {
+            let parts: Vec<String> = fields.iter().map(|(_, x)| constant(x)).collect();
+            format!("({})", parts.join(", "))
+        }
+        Constant::Struct { name, fields } => {
+            let parts = fields.iter().map(|(n, x)| format!("{n}: {}", constant(x)));
+            format!("{name} {{ {} }}", parts.collect::<Vec<_>>().join(", "))
+        }
+        Constant::Made {
+            enumeration,
+            variant,
+            values,
+        } if values.is_empty() => format!("{enumeration}::{variant}"),
+        Constant::Made {
+            enumeration,
+            variant,
+            values,
+        } => format!("{enumeration}::{variant}({})", list(values)),
     }
 }
 
@@ -177,6 +208,15 @@ pub fn is_method(f: &Function) -> bool {
 pub fn method(mut declaration: Declaration) -> Declaration {
     declaration.parameters.remove(0);
     declaration
+}
+
+/// The functions that a trait has, by name.
+pub fn trait_functions(t: &Trait) -> Vec<String> {
+    let functions = t.members.iter().filter_map(|item| match &item.kind {
+        ItemKind::Function(f) => Some(format!("func {}", f.own_name())),
+        _ => None,
+    });
+    functions.collect()
 }
 
 /// The functions that the program declares, but for those whose name is taken.
@@ -241,6 +281,14 @@ pub fn builtin(name: &str, is_called: bool) -> Option<(String, &'static str)> {
         "Array<T, N>".to_owned()
     } else if name == VEC {
         "struct Vec<T, CAP>".to_owned()
+    } else if name == MAP {
+        "struct Map<K, V, CAP>".to_owned()
+    } else if name == OPTION {
+        "enum Option<T> { Some(T), None }".to_owned()
+    } else if name == RESULT {
+        "enum Result<T, E> { Ok(T), Err(E) }".to_owned()
+    } else if name == RANGE {
+        "struct Range { start: number, end: number }".to_owned()
     } else {
         return None;
     };

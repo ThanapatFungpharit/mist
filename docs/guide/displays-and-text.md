@@ -15,6 +15,7 @@ print("Health: ", power, "\n");
 display.print_flush();
 ```
 
+- `print` takes several values, or an f-string, which has values between braces in the text: `print(f"Health: {power}\n")`. Write `{{` and `}}` for a brace. An f-string can only be printed: the processor can't keep a text that it puts together.
 - The buffer holds 400 characters, and a message block shows that many, on up to 24 lines. More is lost without a word, and the compiler warns only where it can count.
 - Flush once, at the end. Text left in the buffer when the program ends stays there for the next pass.
 - `print_char(65)` prints the character with that code, and `print_char(@copper)` the icon of an item, liquid, unit or block.

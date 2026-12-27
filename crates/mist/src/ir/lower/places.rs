@@ -7,7 +7,9 @@ use super::{Lowerer, Slot};
 use crate::intern::Name;
 use crate::ir::nodes::*;
 use crate::mlog::{Cmp, OpKind};
-use crate::semantics::catalog::{EXPOSED_READ, EXPOSED_WRITE};
+use crate::numbers::Number;
+use crate::semantics::catalog::{CONTENT_SENSOR, EXPOSED_READ, EXPOSED_WRITE};
+use crate::semantics::constants::{id_count, id_of};
 use crate::semantics::{BindingId, BindingKind, Resolved};
 use crate::syntax::ast::{Expr, ExprKind, UnaryOp};
 
@@ -21,9 +23,10 @@ pub struct Shared {
 }
 
 /// One leaf of a place.
+#[derive(Clone)]
 pub struct PlaceLeaf {
     /// The fields still to select.
-    path: Path,
+    pub path: Path,
     pub ty: Scalar,
     pub at: Location,
 }
@@ -40,11 +43,13 @@ pub enum Location {
 
 /// A place leaf ready to read or write: the `elem` of a full array index is
 /// made once (I4).
+#[derive(Clone)]
 pub struct Access {
     pub ty: Scalar,
     pub at: AccessTo,
 }
 
+#[derive(Clone)]
 pub enum AccessTo {
     Var(VarId),
     Elem(ValueId),
@@ -114,7 +119,7 @@ impl Lowerer<'_> {
                     None => false,
                 }),
                 ExprKind::Index { target, index } => {
-                    let i = self.scalar(index);
+                    let i = self.index(index);
                     if self.is_vec(target) {
                         let len = self.vec_len(&out);
                         out = vec_items(out);
@@ -144,8 +149,13 @@ impl Lowerer<'_> {
 
     /// How many elements the `Vec` with these leaves has.
     pub(super) fn vec_len(&mut self, places: &[PlaceLeaf]) -> Operand {
-        let len = (places.iter()).find(|p| p.path.enter("len").is_some());
-        let len = len.expect("a Vec has a length");
+        self.number_of(places, "len")
+    }
+
+    /// The field `name`, a number, of the struct with these leaves.
+    pub(super) fn number_of(&mut self, places: &[PlaceLeaf], name: &str) -> Operand {
+        let len = (places.iter()).find(|p| p.path.enter(name).is_some());
+        let len = len.expect("a field of the library");
         let access = self.resolve(vec![PlaceLeaf {
             path: Path::default(),
             ty: len.ty,
@@ -157,16 +167,58 @@ impl Lowerer<'_> {
         }
     }
 
+    /// The number that an index stands for (SEMANTICS.md S49).
+    fn index(&mut self, index: &Expr) -> Operand {
+        let ty = self.scalar_type(index.id);
+        let value = self.scalar(index);
+        let (Some(count), false) = (id_count(self.type_of(index.id)), ty == Scalar::Number) else {
+            return match (ty, value) {
+                (Scalar::Number, _) => value,
+                (_, Operand::Const(Const::Variant { number, .. })) => {
+                    Const::Number(Number::Int(number.into())).into()
+                }
+                _ => self.numbered(value, ty),
+            };
+        };
+        if let Operand::Symbol(name, _) = value {
+            return Operand::number(id_of(name.as_str()).expect("checked content"));
+        }
+        if !self.is_unsafe {
+            // `null` would read as id 0.
+            let (some, none) = (self.b.new_block(), self.b.new_block());
+            self.b
+                .branch(Cmp::NotEqual, value, Operand::null(ty), some, none);
+            self.stop_in(none);
+            self.b.seal(some);
+            self.b.block = Some(some);
+        }
+        let id = self.b.value(Scalar::Number);
+        self.b.f[id].range = Some(Range::integers(0.0, (count - 1) as f64));
+        let property = Operand::Symbol(Name::new("id"), Scalar::Property);
+        self.mindustry(
+            vec![id],
+            CONTENT_SENSOR,
+            vec![value, property],
+            Effect::Pure,
+        );
+        id.into()
+    }
+
+    /// Fills the block `b` with a `stop`.
+    fn stop_in(&mut self, b: BlockId) {
+        self.b.seal(b);
+        self.b.block = Some(b);
+        self.mindustry(vec![], "stop", vec![], Effect::Writes);
+        self.b.terminate(Terminator::Unreachable);
+    }
+
     /// Stops the program unless `i` is below `len`. That it isn't below 0 is up to
     /// the element's own test (IR.md §4.2).
     fn test_index(&mut self, i: Operand, len: Operand) {
         let (inside, outside) = (self.b.new_block(), self.b.new_block());
         self.b.branch(Cmp::LessThan, i, len, inside, outside);
         self.b.seal(inside);
-        self.b.seal(outside);
-        self.b.block = Some(outside);
-        self.mindustry(vec![], "stop", vec![], Effect::Writes);
-        self.b.terminate(Terminator::Unreachable);
+        self.stop_in(outside);
         self.b.block = Some(inside);
     }
 
@@ -215,13 +267,13 @@ impl Lowerer<'_> {
                     }];
                 }
                 if binding.kind == BindingKind::Const {
-                    return vec![PlaceLeaf {
-                        path: Path::default(),
-                        ty: Scalar::of(&binding.ty).expect("a scalar"),
-                        at: Location::Value(constant_operand(self.analysis, id)),
-                    }];
+                    return self.constant_place(id);
                 }
                 self.variable(id)
+            }
+            // A constant of a type (GRAMMAR.md D36).
+            ExprKind::Variant { .. } if let Some(id) = self.analysis.named_binding(expr.id) => {
+                self.constant_place(id)
             }
             ExprKind::Unary {
                 op: UnaryOp::Deref,
@@ -278,9 +330,42 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn read_place(&mut self, expr: &Expr) -> Vec<Arg> {
+        if let Some(value) = self.constant_at(expr)
+            && !value.has_parts()
+        {
+            return vec![Arg::Scalar(constant_operand(self.analysis, &value))];
+        }
         let place = self.place(expr);
         let accesses = self.resolve(place);
-        accesses.iter().map(|a| self.read(a)).collect()
+        let mut items: Vec<Arg> = accesses.iter().map(|a| self.read(a)).collect();
+        // A constant stays what it is: each use of its value is a copy (S21).
+        if self.is_constant(expr) {
+            for item in &mut items {
+                if let Arg::Array(a) = item
+                    && !self.temps.contains(a)
+                {
+                    *a = self.snapshot(*a);
+                }
+            }
+        }
+        items
+    }
+
+    /// The elements of a part of an array, each with what it has in every leaf (S42).
+    pub(super) fn slice(&mut self, target: &Expr, first: u64, count: u64) -> Vec<Vec<Arg>> {
+        let places = self.place(target);
+        let elements = (first..first + count).map(|n| {
+            let mut own = places.clone();
+            for p in &mut own {
+                let Location::Array(_, indices) = &mut p.at else {
+                    unreachable!("only arrays have parts");
+                };
+                indices.push(Operand::number(n));
+            }
+            let accesses = self.resolve(own);
+            accesses.iter().map(|a| self.read(a)).collect()
+        });
+        elements.collect()
     }
 
     pub(super) fn read(&mut self, access: &Access) -> Arg {
@@ -342,6 +427,8 @@ impl Lowerer<'_> {
         match (&access.at, item) {
             (AccessTo::Shared(shared), Arg::Scalar(x)) => self.write_shared(*shared, x),
             (AccessTo::Var(var), Arg::Scalar(x)) => self.b.write(*var, x),
+            // Nothing reads the values of another variant (SEMANTICS.md S33).
+            (AccessTo::Elem(_), Arg::Scalar(Operand::Undef(_))) => {}
             (AccessTo::Elem(elem), Arg::Scalar(value)) => {
                 self.b.emit(Instr::Store { elem: *elem, value });
             }

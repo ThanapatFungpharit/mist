@@ -60,7 +60,7 @@ Array elements are not SSA values. They live in arrays (§4) and are read and wr
 
 - a **constant**: a number, a string, a `bool`, an enum variant, a content or team constant (`@copper`), or one of the built-ins that can't change while the processor runs (`@this`, `@thisx`, `@thisy`, `@ipt`, `@mapw`, `@maph`, `@blockCount`, `@unitCount`, `@itemCount`, `@liquidCount`); the math constants (`@pi`, `@e`, `@degToRad`, `@radToDeg`) are numbers; or
 - an **SSA value**; or
-- `undef`, where a block parameter has an incoming path on which the source assigned nothing. Definite assignment (SEMANTICS S10) guarantees an `undef` is never read.
+- `undef`, where a block parameter has an incoming path on which the source assigned nothing, and for the values of an enum's other variants (SEMANTICS.md S33). Definite assignment (SEMANTICS S10) and patterns guarantee that no result of the program depends on an `undef`. A pass may still compute with one, before the test that rules it out, so a range says nothing about a value made of one.
 
 ---
 
@@ -119,6 +119,7 @@ Optimizations such as load/store elimination (OPTIMIZE.md §4.1) need to know wh
 
 - `copy_array dst[i…], src[j…]` copies every element of a whole array, or of the sub-array selected by leading indices. The leading indices are truncated and checked like an `elem`'s (§4.2): an index out of range stops the program. Lowering emits it for an array assignment or move. The optimizer can remove it by making `dst` and `src` the same object when `src` is dead afterwards, as it is after a move.
 - An array used by value is passed on as the object of the variable it was moved from, without a copy, except where code that runs before the use could change it. Then lowering copies it first: when a later argument, field, element or index assigns that variable, as in `f(v, { v = [7, 8]; 0 })`; when the same call also borrows it `&mut`, as in `f(&mut v, v)`; and when a block gives an array to index or walk, as in `for x in { v } do`.
+- A constant with parts (SEMANTICS.md S21) has its scalars used directly. Its arrays are filled at the start of the entry point, if anything names the constant, and passed to the functions that use it, or that call one which does, as what a closure uses is (S32). An element at a known index is its value.
 - An array literal `[a, b, c]` becomes one `elem` and `store` per element, with constant indices. `[v; N]` does the same with the same value.
 
 ---
@@ -155,7 +156,7 @@ Terminators:
 **Decision I6: calls are abstract, and references are gone.**
 
 - `call f(args)` names the callee and passes scalars and array objects. Call lowering (DOCS §7.3) later turns it into an inlined body, a call by address or a stack call.
-- **A closure is a function** (SEMANTICS.md S32). The variables around it that it uses are extra arguments, after its own, passed like a `&` or `&mut` to them. Each function on the way to its call takes them too, so nothing in the IR knows about closures.
+- **A closure is a function** (SEMANTICS.md S32). The variables around it that it uses are extra arguments, after its own, passed like a `&` or `&mut` to them. Each function on the way to its call takes them too, so nothing in the IR knows about closures. A function that gives a closure (SEMANTICS.md S48) returns the values of its variables that this uses, and its caller holds them in variables of its own.
 - **References don't exist in the IR.** A struct argument is passed field by field. A `&mut` argument is passed in, and its final value comes back as an extra result that the caller writes back to the same place. So `f(&mut a[i])` lowers to:
 
   ```text
@@ -166,6 +167,7 @@ Terminators:
   ```
 
   This is DOCS §7.3's copy-in/copy-out, made explicit. A `&` argument is passed in and nothing comes back; a borrowed temporary value is lowered like an argument passed by value. Inside the callee, a reference parameter is an ordinary value: `*p = v` just defines a new SSA value for `p`.
+- An array result is copied into the caller's array object. An `elem` of that array from before the call names the same element after it, with its new value, so it may move out of a loop around the call.
 - An array passed by reference is passed as the array object itself. Whether its elements are copied into the callee's frame, or the callee works on the caller's storage, is left to call lowering and storage selection, because it depends on where the array lives.
 
 **Exclusivity.** Copy-in/copy-out is only correct because nothing else can observe a borrowed place during the call. The IR relies on these guarantees, which the checker enforces (SEMANTICS S11 and §7.2):
@@ -221,7 +223,8 @@ This section plans how each AST construct is lowered. It follows the checker's `
 | `a and b`, `a or b`   | Branches: `b` runs only when needed. The join block takes the result.       |
 | `if` / `match` value  | Each branch jumps to the join block with its value.                          |
 | Comparison as a value | `op equal …`. As a condition, it becomes the `branch` itself.                |
-| `match`               | A chain of `branch equal` tests, one per pattern, or two tests for a range with two ends, then the arm's condition. A jump table through `@counter` is an optimization for later. The last test is dropped when the match is exhaustive. |
+| `match`               | A chain of `branch equal` tests, one per pattern, or two tests for a range with two ends, then the arm's condition. A jump table through `@counter` is an optimization for later. The last test is dropped when the match is exhaustive. A pattern with parts tests the variant first and then each part, in order. |
+| `E::V(x)`             | The leaves of the enum's struct (SEMANTICS.md S33): the variant's number, `x`, and `undef` for the values of other variants. |
 | `while c do b`        | Header block tests `c`; body jumps back to the header.                       |
 | `repeat b until c`    | Body, then a condition block, which `continue` targets; it branches back to the body while `c` is false. |
 | `for i in a..b`       | `a` and `b` are evaluated **once**, before the loop. A latch block increments the counter and is the `continue` target. |

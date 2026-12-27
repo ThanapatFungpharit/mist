@@ -76,7 +76,7 @@ fn a_processors_declaration_parses() {
         ),
         (
             "export processors { logic: 2 }",
-            "expected 'func', 'struct', 'enum' or 'const' after 'export'",
+            "expected 'func', 'struct', 'enum', 'const', 'type' or 'trait' after 'export'",
         ),
         ("let processors = 1;", "found 'processors'"),
     ];

@@ -1,6 +1,8 @@
 //! The content table: the names `lookup` + `sensor @name` give for each index
 //! of a category, in the target game, v8 (STORAGE.md M5, DOCS §5.5).
 
+use std::sync::LazyLock;
+
 use indexmap::IndexMap;
 
 use crate::intern::Name;
@@ -25,6 +27,9 @@ pub fn load() -> Content {
     }
     content
 }
+
+/// The content table, for what is known of content before storage selection.
+pub static CONTENT: LazyLock<Content> = LazyLock::new(load);
 
 #[cfg(test)]
 mod tests {

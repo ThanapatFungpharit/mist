@@ -58,7 +58,41 @@ print(price(2), " ", price(2, 10), " ", price(2, 10, 3));
 10 20 23
 ```
 
-A default is a constant or `null`. Arguments go by position; there are no named arguments.
+A default is a constant or `null`.
+
+An argument can say which parameter it is for. That tells the reader what a bare `true` means, and lets a call leave out any default, not only the last ones:
+
+```mist
+func aim(x: number, y: number = 0, speed: number = 5, fire: bool = false) {
+    print(x, " ", y, " ", speed, " ", fire, "\n");
+}
+
+aim(3, fire: true);
+aim(speed: 9, x: 1);
+```
+
+```output
+3 0 5 1
+1 0 9 0
+```
+
+Arguments with a name come after those without. Built-in functions take theirs in order only.
+
+## Functions in functions
+
+A helper that only one function needs can stand in it. Nothing else sees it, and it sees none of the variables around it, so give it what it needs:
+
+```mist
+func area(w: number, h: number) -> number {
+    func positive(x: number) -> number { max(x, 0) }
+    positive(w) * positive(h)
+}
+print(area(3, 4), " ", area(-3, 4));
+```
+
+```output
+12 0
+```
 
 ## Tuples
 
@@ -81,7 +115,7 @@ print(pair.0, " ", pair.1);
 7 7
 ```
 
-`_` skips a part: `let (stacks, _) = split(130, 50);`. A tuple has at least two parts. Past two or three, a [struct](structs-and-enums.md) with names is easier to read.
+`_` skips a part: `let (stacks, _) = split(130, 50);`. Without `let`, the parts go to variables that exist already: `(a, b) = (b, a);` swaps two. A tuple has at least two parts. Past two or three, a [struct](structs-and-enums.md) with names is easier to read.
 
 ## Functions that take functions
 
@@ -127,7 +161,41 @@ print(total);
 
 - A closure for a function that returns nothing needs braces and a `;`: `|x| { total += x; }`.
 - `return` inside a closure leaves the closure, not the function around it. Such a closure says its type: `|x| -> number { … }`.
-- Closures aren't values: they can't be kept in a variable, a struct or an array. This is what makes them free: which function is called is known when the program is compiled.
+- Closures can't be in a struct or an array, and an `if` can't choose between two. This is what makes them free: which function is called is known when the program is compiled.
+
+`let` keeps a closure, or a function by its name. Write the types of a closure's parameters, as nothing else says them here:
+
+```mist
+let mut price = 5;
+let cost = |count: number| count * price;
+print(cost(2));
+price = 7;
+print(" ", cost(2));
+```
+
+```output
+10 14
+```
+
+The closure uses `price` as it is when it is called. A variable that holds a function always holds the same one.
+
+A function can also give one. The closure takes the variables that it uses with it, so each call makes one of its own:
+
+```mist
+func counter(step: number) -> func() -> number {
+    let mut n = 0;
+    || { n += step; n }
+}
+
+let ones = counter(1);
+let tens = counter(10);
+ones();
+print(ones(), " ", tens());
+```
+
+```output
+2 10
+```
 
 ## Recursion
 

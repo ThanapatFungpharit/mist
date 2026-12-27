@@ -14,6 +14,7 @@ const SIDES = 4;
 export const UNIT = SIDES / 4;
 
 export struct Point { x: number, y: number }
+impl Point { const CORNERS = [SIDES, UNIT]; const SIDE = SIDES; }
 export enum Kind { Dot, Line }
 struct Hidden { v: number }
 
@@ -76,6 +77,18 @@ fn sources(main: &str) -> Sources {
             "private" => "import main; export func f() -> number { main::hidden() }",
             "nosy" => "import main; export func f() { main::block.print_flush(); }",
             "distant" => "import back; export func f() -> number { main::TWICE }",
+            "names" => {
+                "import shapes; import other; const SIZE = 2; type Own = number; export type Dot = shapes::Point; \
+                 export type Row<T> = Array<T, SIZE>; export func sum(r: &Row<other::Whole>) -> Own { r[0] + r[1] }"
+            }
+            "traits" => {
+                "export trait Shape { func area(&self) -> number; func twice(&self) -> number { doubled(self.area()) } } \
+                 trait Own { } func doubled(x: number) -> number { x * 2 } export struct Dot { r: number } \
+                 impl Shape for Dot { func area(&self) -> number { self.r } } \
+                 impl number { func tripled(self) -> number { self * 3 } } \
+                 export func most<T: Shape>(a: &T, b: &T) -> number { max(a.twice(), b.twice()) }"
+            }
+            "other" => "import main; export type Whole = main::N;",
             "broken" => "func f( {",
             "program" => "link a = message1; print(1); processors { logic: 2 }",
             "wrong" => "export func f() -> number { true }",
@@ -132,6 +145,11 @@ fn a_program_uses_its_modules() {
             "12y",
         ),
         ("import units; print(units::scaled(2));", "20"),
+        // A constant of a type of a module.
+        (
+            "import shapes; func f(i: number) -> number { shapes::Point::CORNERS[i] } const N = shapes::Point::SIDE; print(f(0), f(1), N, match 4 { shapes::Point::SIDE => 1, _ => 2 });",
+            "4141",
+        ),
         // A constant of a module at either end of a range, or both.
         (
             "import shapes; for v in [0, 1, 2] { print(match v { ..shapes::UNIT => \"a\", shapes::UNIT..=shapes::UNIT => \"b\", _ => \"c\" }); }",
@@ -239,7 +257,7 @@ fn a_module_does_not_see_the_program() {
         "leaky.mist:5:22: unknown type 'P'",
         "leaky.mist:6:35: unknown function 'same'",
         "leaky.mist:7:41: unknown name 'helper'",
-        "leaky.mist:8:22: 'Pair' does not take type arguments",
+        "leaky.mist:8:22: unknown type 'Pair'",
         "leaky.mist:9:6: unknown type 'P'",
         "leaky.mist:10:50: 'LIMIT' is not a pattern: use a literal, a constant, an enum variant such as 'LIMIT::Variant', or '_'",
     ];
@@ -307,6 +325,54 @@ fn a_module_imports_the_program() {
         (
             "import distant; export const TWICE = 2; export struct P { x: number } impl P { func new(x: number) -> P { P { x } } func own(&self) -> number { 1 } } export enum Kind { A, B } export struct Pair<T> { a: T, b: T } export func same<T>(x: T) -> T { x } export func doubled(x: number) -> number { x }",
             "distant.mist:1:42: module 'main' isn't imported here: write 'import main;'",
+        ),
+    ];
+    assert_each(&cases, |(source, expected)| {
+        problems(source) == [expected.to_string()]
+    });
+}
+
+/// An alias means the same in every file (GRAMMAR.md D42).
+#[test]
+fn aliases_of_modules() {
+    let main = "import names; export type N = number; const SIZE = 3; \
+                let d = names::Dot::new(3, 4); let r: names::Row<N> = [d.x, 5]; \
+                let e = names::Dot { x: 0, y: 1 }; match e { names::Dot { x, y } => print(x + y) } \
+                print(names::sum(&r), d.far());";
+    // `far` gives 5 * 10 * 1.
+    assert_eq!(printed(main), "1850");
+    let secret = "import names; export type N = number; let x: names::Own = 1; print(x);";
+    assert_eq!(
+        problems(secret),
+        [
+            "main.mist:1:46: 'Own' is private to module 'names': write 'export' before its declaration there"
+        ]
+    );
+    let wrong = "import names; export type N = number; let x: names::Row = 1; print(x);";
+    assert_eq!(
+        problems(wrong),
+        ["main.mist:1:46: 'names::Row<T>' takes 1 type argument(s), but 0 were given"]
+    );
+    let endless = "import names; export type N = M; type M = N; print(1);";
+    let found = problems(endless);
+    assert_eq!(found, ["main.mist:1:15: type 'N' stands for itself"]);
+}
+
+/// A trait of one file for types of another (SEMANTICS.md S43).
+#[test]
+fn traits_of_modules() {
+    let main = "import traits; struct P { x: number } impl traits::Shape for P { func area(&self) -> number { self.x } } \
+                trait Named { func name(&self) -> number; } impl Named for traits::Dot { func name(&self) -> number { 7 } } \
+                let d = traits::Dot { r: 4 }; print(traits::most(&P { x: 1 }, &P { x: 3 }), d.twice(), d.name(), 2.tripled());";
+    assert_eq!(printed(main), "6876");
+    let cases = [
+        (
+            "import traits; struct P { x: number } print(traits::most(&P { x: 1 }, &P { x: 3 }));",
+            "main.mist:1:45: 'traits::most' needs a type with the trait 'traits::Shape' for 'T', and a P has no 'impl traits::Shape'",
+        ),
+        (
+            "import traits; struct P { x: number } impl traits::Own for P { }",
+            "main.mist:1:44: 'Own' is private to module 'traits': write 'export' before its declaration there",
         ),
     ];
     assert_each(&cases, |(source, expected)| {
