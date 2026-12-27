@@ -1420,7 +1420,7 @@ impl Parser {
         Err(self.error(message).about("GRAMMAR.md §5"))
     }
 
-    /// The token after the `)` that closes the `(` at `open`.
+    /// The token after the `)` that closes the `(` that is at `open`.
     fn after_parens(&self, open: usize) -> Option<usize> {
         let mut depth = 0usize;
         let close = self.tokens[open..].iter().position(|t| {
@@ -2210,7 +2210,10 @@ impl Parser {
     /// Whether the `(` here opens a part of a length and not a tuple: nothing in a length
     /// has a comma.
     fn at_length(&self) -> bool {
-        let Some(end) = self.after_parens(self.pos).filter(|_| self.at(K::LParen)) else {
+        if !self.at(K::LParen) {
+            return false;
+        }
+        let Some(end) = self.after_parens(self.pos) else {
             return false;
         };
         let inside = &self.tokens[self.pos..end];

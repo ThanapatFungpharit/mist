@@ -301,6 +301,9 @@ fn constant_arms(f: &Function, program: &Program) -> Vec<ConstantArms> {
         content: &storage.content,
     };
     let of_block = |b: BlockId| {
+        if !dispatches.is_exact(b) {
+            return None;
+        }
         let d = dispatches.find(b, 1)?;
         if d.outside.is_some() || d.offset != 0 || d.content {
             return None;
