@@ -27,6 +27,9 @@ const MAX_LAPS: usize = 1_000;
 const STRAIGHT: usize = 3;
 /// How many operations back a value is worked out.
 const DEPTH: u32 = 24;
+/// How many tests before a block are looked at. In a chain of thousands, all of them for
+/// each would take time for the square of its length.
+const MAX_FACTS: usize = 64;
 /// The least chance of a side: a spread is only a guess.
 const LEAST: f64 = 0.01;
 /// A proven range wider than this says nothing of where its values lie.
@@ -763,7 +766,7 @@ impl<'a> Guesses<'a> {
         }
     }
 
-    /// The tests known to hold in `b`, from the nearest: those of the branches
+    /// The nearest tests known to hold in `b`, from the nearest: those of the branches
     /// that dominate it and lead there by one side only.
     fn facts(&self, b: BlockId) -> impl Iterator<Item = (Cmp, Operand, Operand)> + '_ {
         let mut at = Some(b);
@@ -793,6 +796,7 @@ impl<'a> Guesses<'a> {
                 }
             }
         })
+        .take(MAX_FACTS)
     }
 
     /// The spread of `x` in `b`, narrowed by the tests it passed on the way.

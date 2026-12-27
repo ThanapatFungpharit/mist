@@ -132,9 +132,11 @@ impl Dispatches<'_> {
     }
 
     /// `b`'s test and those after it: each alone in a block reached only from
-    /// another of them.
+    /// another of them. None if their constants lie too far apart for a string.
     fn tests(&self, b: BlockId) -> Option<(ValueId, IndexMap<BlockId, Test>)> {
         let (value, first) = self.test(b, None)?;
+        let is_short = self.has_few_values(value);
+        let (mut least, mut most) = (first.constant, first.constant);
         let mut found = IndexMap::from([(b, first)]);
         let mut work = vec![b];
         while let Some(current) = work.pop() {
@@ -146,6 +148,10 @@ impl Dispatches<'_> {
                     && self.predecessors[s.index()] == [current]
                     && let Some((_, test)) = self.test(s, Some(value))
                 {
+                    (least, most) = (least.min(test.constant), most.max(test.constant));
+                    if !is_short && most - least >= MAX_LENGTH as f64 {
+                        return None;
+                    }
                     found.insert(s, test);
                     work.push(s);
                 }
@@ -170,6 +176,20 @@ impl Dispatches<'_> {
             }
         }
         found
+    }
+
+    /// Whether `b` tests a value for all of which a string has a character. Otherwise a
+    /// dispatch from `b` has an arm `outside`.
+    pub fn is_exact(&self, b: BlockId) -> bool {
+        let tested = self.test(b, None);
+        tested.is_some_and(|(value, _)| self.has_few_values(value))
+    }
+
+    fn has_few_values(&self, value: ValueId) -> bool {
+        match self.bounds(value) {
+            (Some(lo), Some(hi)) => hi.saturating_sub(lo) < MAX_LENGTH,
+            _ => false,
+        }
     }
 
     /// The dispatch that the tests starting at `b` become, if there are
@@ -206,7 +226,7 @@ impl Dispatches<'_> {
         let (lo, hi) = self.bounds(value);
         let (mut start, end, outside) = match (lo, hi) {
             // Every value has a character.
-            (Some(lo), Some(hi)) if hi.saturating_sub(lo) < MAX_LENGTH => (lo, hi, None),
+            (Some(lo), Some(hi)) if self.has_few_values(value) => (lo, hi, None),
             _ => {
                 let mut below = lo.is_none_or(|lo| lo < first);
                 let mut above = hi.is_none_or(|hi| hi > last);

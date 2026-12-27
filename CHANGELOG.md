@@ -100,6 +100,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Fixed
 
+- Long chains of tests, such as a `match` with 2,000 arms or an `and` of 4,000 terms, are compiled or rejected in seconds. They took up to 42, for the square of their length.
 - `mist` and `mist lsp` have room on the stack for the deepest code that the language allows. Constants from functions with many nested blocks that call themselves overflowed it, which ended the compiler or the server (SEMANTICS.md S21).
 - The condition of a `while` runs before each lap, so moving a variable there, as in `while f(a) { … }`, is an error unless the body gives it a new value, and so is giving an immutable variable its value there. Such programs compiled, and could read a value that was gone (SEMANTICS.md S10, S12).
 - `mist lsp` doesn't fail on a trait whose declaration is unfinished.

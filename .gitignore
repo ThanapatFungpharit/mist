@@ -19,3 +19,7 @@ __pycache__/
 
 # Profiler output
 *.prof
+
+# Left over from merges and patches
+*.orig
+*.rej

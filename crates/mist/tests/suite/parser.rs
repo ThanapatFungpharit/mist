@@ -750,6 +750,20 @@ fn statement_and_declaration_errors() {
     assert_rejected(STATEMENT_ERRORS, parse);
 }
 
+/// A `)` where type arguments start closes nothing.
+#[test]
+fn a_parenthesis_that_closes_nothing_in_type_arguments() {
+    for (source, start) in [
+        ("let v: Vec<)", 11),
+        ("func f(a: Array<)", 16),
+        ("let a: Array<number, );", 21),
+    ] {
+        let e = parse(source).unwrap_err();
+        let expected = "expected an identifier for a type, found ')'";
+        assert_eq!((&*e.message, e.span.start), (expected, start), "{source}");
+    }
+}
+
 #[test]
 fn top_level_order_is_preserved() {
     let tree = parse("let a = 1; func f() { } let b = 2;").unwrap();

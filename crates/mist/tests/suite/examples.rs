@@ -1,6 +1,8 @@
 //! The programs in examples/ compile, and run as planned.
 
 use std::cell::RefCell;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use mist::codegen::Output;
@@ -156,4 +158,25 @@ fn math_functions_run_as_mlog_computes_them() {
         "11",
     ];
     assert_eq!(ran.outcome.printed, expected);
+}
+
+/// What tools for merging and patches leave behind isn't a part of the repository.
+#[test]
+fn no_file_is_left_over_from_a_merge() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut folders = ["crates", "examples", "docs"]
+        .map(|f| root.join(f))
+        .to_vec();
+    let mut found = Vec::new();
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|e| e == "orig" || e == "rej") {
+                found.push(path);
+            }
+        }
+    }
+    assert_eq!(found, [""; 0].map(PathBuf::from));
 }
