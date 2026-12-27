@@ -112,16 +112,23 @@ class MistLexer : LexerBase() {
         return SINGLE[c] ?: TokenType.BAD_CHARACTER
     }
 
-    /** Whether the name just read is a word of its own by what follows it (GRAMMAR.md D39, D42, D44). */
+    /** Whether the name just read is a word of its own by what follows it (GRAMMAR.md D39, D46). */
     private fun isWord(): Boolean {
         var after = end
         while (after < limit && isSpace(buffer[after])) after++
         if (after >= limit) return false
         return when (buffer.subSequence(start, end).toString()) {
-            "loop" -> buffer[after] == '{'
-            "type", "trait" -> isIdentStart(buffer[after])
+            "loop", "processors" -> buffer[after] == '{'
+            "type", "trait", "link", "expose", "remote" -> isIdentStart(buffer[after]) && !isKeyword(after)
             else -> false
         }
+    }
+
+    /** Whether the name at [from] is a keyword, as `in` is in `for link in all`. */
+    private fun isKeyword(from: Int): Boolean {
+        var to = from
+        while (to < limit && isIdentPart(buffer[to])) to++
+        return buffer.subSequence(from, to).toString() in MistTokens.KEYWORDS
     }
 
     private fun number() {

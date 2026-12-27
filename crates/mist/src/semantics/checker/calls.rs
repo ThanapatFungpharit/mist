@@ -15,7 +15,9 @@ use crate::semantics::catalog::{
 };
 use crate::semantics::types::Type;
 use crate::source::Span;
-use crate::syntax::ast::{COMPARE, Expr, ExprKind, NodeId, SELF, TypeKind, UnaryOp, member_path};
+use crate::syntax::ast::{
+    COMPARE, Expr, ExprKind, NodeId, SELF, TypeKind, UnaryOp, member_path, shown_name,
+};
 use crate::syntax::tokens::{Str, TokenKind};
 
 /// `x`, `x or y`, `x, y or z`.
@@ -591,7 +593,7 @@ impl<'a> Checker<'a> {
         let is_wrong = at.contains(&usize::MAX);
         let left = params.iter().enumerate();
         let left = left.filter(|(n, (_, optional))| !optional && !at.contains(n));
-        let left: Vec<&Str> = left.map(|(_, (name, _))| *name).collect();
+        let left: Vec<&str> = left.map(|(_, (name, _))| shown_name(name)).collect();
         if !left.is_empty() && !is_wrong {
             let message = format!("{} also needs {}", shown(function), quote_all(&left));
             self.error("S40", message, call.span);

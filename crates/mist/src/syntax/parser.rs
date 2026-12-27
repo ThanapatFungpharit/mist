@@ -16,13 +16,15 @@ use super::aliases::Aliases;
 use super::ast::{
     Alias, AssignOp, BinaryOp, Bind, Block, Closure, Const, Destructure, Enum, Expose, Expr,
     ExprKind, FieldInit, FieldPattern, For, Function, Generic, Generics, If, Impl, Import,
-    Instances, Item, ItemKind, Label, Let, Link, LoopIndex, MatchArm, MatchForm, Names, Nested,
-    NodeId, Param, Path, Pattern, PatternKind, ProcessorEntry, ProcessorValue, Processors, Program,
-    Remote, SELF, SELF_TYPE, Stmt, StmtKind, Struct, StructField, Target, TopLevel, Trait, TypeArg,
-    TypeExpr, TypeKind, UnaryOp, Unmarked, Variant, member_path, value_field,
+    Instances, Item, ItemKind, Label, Length, Let, Link, LoopIndex, MatchArm, MatchForm, NOTHING,
+    Names, Nested, NodeId, Param, Path, Pattern, PatternKind, ProcessorEntry, ProcessorValue,
+    Processors, Program, Remote, SELF, SELF_TYPE, Stmt, StmtKind, Struct, StructField, Target,
+    TopLevel, Trait, TypeArg, TypeExpr, TypeKind, UnaryOp, Unmarked, Variant, member_path, unnamed,
+    value_field,
 };
-use super::lexer::{tokenize, tokenize_file};
+use super::lexer::{DIVIDED, tokenize, tokenize_file};
 use super::printer;
+use super::recovery::syntax_errors;
 use super::tokens::TokenKind as K;
 use super::tokens::{Str, Token, TokenKind, TokenValue};
 use crate::numbers::Number;
@@ -96,6 +98,14 @@ fn binary_op(kind: TokenKind) -> Option<(u8, BinaryOp)> {
     })
 }
 
+/// The level of `*`, `/` and `%`.
+const PRODUCT: u8 = 11;
+
+/// The operators of a length in a type: those of numbers, but for `**` (D27).
+fn length_op(kind: TokenKind) -> Option<(u8, BinaryOp)> {
+    binary_op(kind).filter(|(level, _)| *level >= PRODUCT - 1)
+}
+
 /// The level of prefix `not`, between `and` and the comparisons.
 const NOT_LEVEL: u8 = 4;
 
@@ -125,6 +135,24 @@ const LOOP: &str = "loop";
 const TYPE: &str = "type";
 /// As `type` (D44).
 const TRAIT: &str = "trait";
+/// Words of their own only where they start a declaration (D46).
+const LINK: &str = "link";
+const EXPOSE: &str = "expose";
+const REMOTE: &str = "remote";
+const PROCESSORS: &str = "processors";
+/// The words that start a declaration and are names anywhere else (D46).
+pub const DECLARING: [&str; 6] = [TYPE, TRAIT, LINK, EXPOSE, REMOTE, PROCESSORS];
+
+/// Whether the token `n` is a word that starts a declaration there: one that a name
+/// follows, as two names in a row mean nothing else, or `processors` before a `{`.
+pub fn starts_declaring(tokens: &[Token], n: usize) -> bool {
+    let next = tokens.get(n + 1).map(|t| t.kind);
+    tokens[n].kind == K::Ident
+        && match &*tokens[n].text {
+            PROCESSORS => next == Some(K::LBrace),
+            word => DECLARING.contains(&word) && next == Some(K::Ident),
+        }
+}
 
 fn starts_block_like(kind: TokenKind) -> bool {
     matches!(
@@ -134,18 +162,21 @@ fn starts_block_like(kind: TokenKind) -> bool {
 }
 
 /// Where the docs give the form of a declaration that starts with `kind`.
-fn item_rule(kind: TokenKind) -> Rule {
-    match kind {
-        K::Link => "W1",
-        K::Expose => "W6",
-        K::Remote => "W7",
-        K::Processors => "D30",
+fn item_rule(first: &Token) -> Rule {
+    match first.kind {
         K::Const => "D19",
         K::Impl => "D24",
         K::Import => "D28",
         K::Struct | K::Enum => "GRAMMAR.md §4.2",
         K::Inline | K::Func => "GRAMMAR.md §4.1",
-        K::Ident => "D42",
+        K::Ident => match &*first.text {
+            LINK => "W1",
+            EXPOSE => "W6",
+            REMOTE => "W7",
+            PROCESSORS => "D30",
+            TRAIT => "D44",
+            _ => "D42",
+        },
         _ => "GRAMMAR.md §4",
     }
 }
@@ -164,11 +195,7 @@ fn starts_item(kind: TokenKind) -> bool {
             | K::Enum
             | K::Const
             | K::Impl
-            | K::Link
             | K::Export
-            | K::Expose
-            | K::Remote
-            | K::Processors
             | K::Import
     )
 }
@@ -233,21 +260,23 @@ fn read_files(sources: &mut Sources, aliases: &Arc<Aliases>, is_written: bool) -
             }
             let file = u32::try_from(sources.files().len()).expect("few files");
             let parsed = match sources.load(&module) {
-                Ok(text) => tokenize_file(text, file).and_then(|tokens| {
-                    let base = program.tokens.len();
-                    parse_file(tokens, text, names(&module), program.nodes, base)
-                }),
-                Err(message) => Err(Diagnostic::new("D28", message, span)),
+                Ok(text) => tokenize_file(text, file)
+                    .and_then(|tokens| {
+                        let base = program.tokens.len();
+                        parse_file(tokens, text, names(&module), program.nodes, base)
+                    })
+                    .map_err(|e| syntax_errors(text, e)),
+                Err(message) => Err(vec![Diagnostic::new("D28", message, span)]),
             };
             match parsed {
                 Ok(parsed) => {
                     next.extend(imports(&parsed));
                     program.add(parsed);
                 }
-                Err(e) => {
+                Err(errors) => {
                     let names = names(&module);
                     program.missing.push(module);
-                    program.problems.push(e);
+                    program.problems.extend(errors);
                     // So that files are numbered as `sources` does.
                     program.files.resize(sources.files().len(), names);
                 }
@@ -348,12 +377,11 @@ fn divided(tokens: &[Token], text: &str, e: &Diagnostic) -> Option<Diagnostic> {
     let rest = text.chars().skip(before.span.end);
     let line: String = rest.take_while(|&c| c != '\n').collect();
     let (is_assigned, span) = divisor(before, &line)?;
-    let how = if is_assigned {
-        "a = div_floor(a, b)"
+    let message = if is_assigned {
+        DIVIDED.replace("'div_floor", "'a = div_floor")
     } else {
-        "div_floor(a, b)"
+        DIVIDED.to_owned()
     };
-    let message = format!("'//' starts a comment: to divide and round down, use '{how}'");
     Some(Diagnostic::new("D9", message, span))
 }
 
@@ -686,6 +714,9 @@ struct Parser {
     inner: Vec<Item>,
     /// Whether this is a generic function parsed again: those in it are known already.
     is_instance: bool,
+    /// What the parameters just read take apart, each with the name of what it is given
+    /// (D33).
+    taken: Vec<(Str, Pattern)>,
     /// How many tokens come before this file's in the program's.
     base: usize,
 }
@@ -729,6 +760,7 @@ impl Parser {
             within: None,
             inner: Vec::new(),
             is_instance: false,
+            taken: Vec::new(),
             base: 0,
         }
     }
@@ -822,8 +854,17 @@ impl Parser {
         let kind = |n: usize| self.tokens.get(self.pos + n).map(|t| t.kind);
         self.at(K::Pipe)
             && match kind(1) {
-                Some(K::Pipe) => true,
-                Some(K::Ident) => matches!(kind(2), Some(K::Pipe | K::Comma | K::Colon)),
+                Some(K::Pipe | K::Underscore) => true,
+                Some(K::Ident) => {
+                    matches!(
+                        kind(2),
+                        Some(K::Pipe | K::Comma | K::Colon | K::ColonColon | K::LBrace)
+                    )
+                }
+                // `|(a, b)| a + b`, unlike `| (a + b)`.
+                Some(K::LParen) => self
+                    .after_parens(self.pos + 1)
+                    .is_some_and(|n| matches!(self.tokens[n].kind, K::Pipe | K::Comma | K::Colon)),
                 _ => false,
             }
     }
@@ -972,10 +1013,7 @@ impl Parser {
                 return Err(self.attribute());
             }
             if starts_item(self.tok().kind) || self.at_word() {
-                let rule = match &*self.tok().text {
-                    TRAIT => "D44",
-                    _ => item_rule(self.tok().kind),
-                };
+                let rule = item_rule(self.tok());
                 let item = self.item().map_err(|e| e.within(rule))?;
                 body.push(TopLevel::Item(item));
                 body.extend(self.inner.drain(..).map(TopLevel::Item));
@@ -1091,10 +1129,11 @@ impl Parser {
         let is_alone = !matches!(
             self.tok().kind,
             K::Inline | K::Func | K::Struct | K::Enum | K::Const
-        ) && !self.at_word();
+        ) && !(self.at_word() && matches!(&*self.tok().text, TYPE | TRAIT));
         if exported && is_alone {
             let found = self.tok();
-            let message = if matches!(found.kind, K::Expose | K::Ident) {
+            let is_shared = !self.at_word() || &*found.text == EXPOSE;
+            let message = if found.kind == K::Ident && is_shared {
                 "'export' lets other files use a declaration; a variable that other processors \
                  read and write is declared with 'expose', as in 'expose job: number;'"
                     .to_owned()
@@ -1119,7 +1158,7 @@ impl Parser {
     }
 
     fn item_kind(&mut self) -> Parsed<ItemKind> {
-        if self.eat(K::Link) {
+        if self.eat_word(LINK) {
             let name = self.name("for the link name")?;
             self.expect(K::Eq, "after the link name")?;
             let block = self.block_name()?;
@@ -1129,14 +1168,14 @@ impl Parser {
         if self.eat(K::Import) {
             return self.import().map(ItemKind::Import);
         }
-        if self.eat(K::Expose) {
+        if self.eat_word(EXPOSE) {
             let name = self.name("for the exposed variable's name")?;
             self.expect(K::Colon, "after the exposed variable's name")?;
             let ty = self.ty()?;
             self.expect(K::Semicolon, "after the exposed variable")?;
             return Ok(ItemKind::Expose(Expose { name, ty }));
         }
-        if self.eat(K::Remote) {
+        if self.eat_word(REMOTE) {
             let name = self.name("for the remote processor's name")?;
             self.expect(K::Eq, "after the remote processor's name")?;
             let block = self.block_name()?;
@@ -1149,7 +1188,7 @@ impl Parser {
                 fields,
             }));
         }
-        if self.eat(K::Processors) {
+        if self.eat_word(PROCESSORS) {
             return self.processors().map(ItemKind::Processors);
         }
         if self.eat(K::Impl) {
@@ -1175,9 +1214,17 @@ impl Parser {
         }
     }
 
-    /// Whether an alias or a trait starts here: two names in a row mean nothing else.
+    /// Whether a word starts a declaration here that is a name elsewhere.
     fn at_word(&self) -> bool {
-        self.at(K::Ident) && matches!(&*self.tok().text, TYPE | TRAIT) && self.next_is(K::Ident)
+        starts_declaring(&self.tokens, self.pos)
+    }
+
+    fn eat_word(&mut self, word: &str) -> bool {
+        let found = self.at_word() && *self.tok().text == *word;
+        if found {
+            self.advance();
+        }
+        found
     }
 
     fn trait_(&mut self) -> Parsed<Trait> {
@@ -1297,11 +1344,18 @@ impl Parser {
 
     /// `public`, which other languages have for `export` (SEMANTICS.md S16).
     fn reject_public(&self) -> Parsed<()> {
-        if !self.at(K::Public) {
+        let next = self.tokens.get(self.pos + 1);
+        let is_pub = self.at(K::Ident)
+            && &*self.tok().text == "pub"
+            && next.is_some_and(|t| starts_item(t.kind) || t.kind == K::Ident);
+        if !(self.at(K::Public) || is_pub) {
             return Ok(());
         }
-        let message = "Mist has no 'public': write 'export' before a declaration that other \
-                       files may use; the functions of an exported type are exported with it";
+        let message = format!(
+            "Mist has no {}: write 'export' before a declaration that other files may use; the \
+             functions of an exported type are exported with it",
+            self.tok()
+        );
         Err(self.error(message).about("S16"))
     }
 
@@ -1315,6 +1369,55 @@ impl Parser {
         }
         let message = format!("a function is declared with 'func', not {word}");
         Err(self.error(message).about("GRAMMAR.md §4.1"))
+    }
+
+    /// `use lib::shapes;`, `switch x {` and `do {`, which other languages have for
+    /// something here. Each may still be a name, as `fn` may.
+    fn reject_words(&self) -> Parsed<()> {
+        if !self.at(K::Ident) {
+            return Ok(());
+        }
+        let kind = self.tokens.get(self.pos + 1).map(|t| t.kind);
+        let is_header = || {
+            let next = self.after_parens(self.pos + 1);
+            next.is_some_and(|n| self.tokens[n].kind == K::LBrace)
+        };
+        let (message, rule) = match &*self.tok().text {
+            "use" if kind == Some(K::Ident) => {
+                let path = self.tokens[self.pos + 1..].iter();
+                let path = path
+                    .take_while(|t| matches!(t.kind, K::Ident | K::ColonColon | K::Dot | K::Slash));
+                let names = path.filter(|t| t.kind == K::Ident).map(|t| &*t.text);
+                let path = names.collect::<Vec<_>>().join("/");
+                (format!("Mist has no 'use': write 'import {path};'"), "D28")
+            }
+            "switch"
+                if matches!(kind, Some(K::Ident | K::AtIdent | K::Number | K::Star))
+                    && !self.names.functions.contains(&self.tok().text)
+                    || kind == Some(K::LParen) && is_header() =>
+            {
+                let message =
+                    "Mist has no 'switch': use 'match', as in 'match x { 1 => …, _ => … }'";
+                (message.to_owned(), "GRAMMAR.md §6.7")
+            }
+            "do" if kind == Some(K::LBrace) => {
+                let message =
+                    "Mist has no 'do': use 'repeat { … } until c', which stops when 'c' is true";
+                (message.to_owned(), "GRAMMAR.md §6.6")
+            }
+            _ => return Ok(()),
+        };
+        Err(self.error(message).about(rule))
+    }
+
+    /// `x = 2` where a value is due: right after the `x`.
+    fn reject_assignment(&self) -> Parsed<()> {
+        if assign_op(self.tok().kind).is_none() {
+            return Ok(());
+        }
+        let message = "an assignment is a statement, not a value: put it in a block, as in \
+                       '{ x = 2; }'";
+        Err(self.error(message).about("GRAMMAR.md §5"))
     }
 
     /// The token after the `)` that closes the `(` at `open`.
@@ -1634,6 +1737,11 @@ impl Parser {
         }
         let hidden = generics.len() - written;
         self.expect(K::RParen, "to close the parameter list")?;
+        let taken = std::mem::take(&mut self.taken);
+        if self.at(K::Colon) {
+            let message = "the type of a result follows '->', not ':'";
+            return Err(self.error(message).about("GRAMMAR.md §4.1"));
+        }
         let return_type = if self.eat(K::Arrow) {
             Some(match self.at(K::Func) {
                 true => self.function_type("->").map_err(|e| e.within("D29"))?,
@@ -1654,7 +1762,9 @@ impl Parser {
                 is_unsafe: false,
             }
         } else {
-            self.block(false)?
+            let mut body = self.block(false)?;
+            self.take_apart(&mut body, taken);
+            body
         };
         self.within = around;
         Ok(Function {
@@ -1729,11 +1839,11 @@ impl Parser {
             return Err(self.error(message).about("D24"));
         }
         let id = self.id();
-        let name = self.ident("for the parameter name")?;
+        let start = self.tok().span;
+        let name = self.parameter()?;
         self.expect(K::Colon, "after the parameter name")?;
         let ty = if self.at(K::Func) {
-            self.function_type(&name.text)
-                .map_err(|e| e.within("D29"))?
+            self.function_type(&name).map_err(|e| e.within("D29"))?
         } else {
             self.ty()?
         };
@@ -1748,11 +1858,52 @@ impl Parser {
         };
         Ok(Param {
             id,
-            span: self.span(name.span),
-            name: name.text,
+            span: self.span(start),
+            name,
             ty,
             default,
         })
+    }
+
+    /// The name of a parameter. For a pattern, that is one for what the pattern takes
+    /// apart, which goes to [`Self::taken`].
+    fn parameter(&mut self) -> Parsed<Str> {
+        let (name, pattern) = self.named_value("for the parameter name")?;
+        self.taken.extend(pattern.map(|p| (name.clone(), p)));
+        Ok(name)
+    }
+
+    /// A name, `_`, or a pattern that takes a value apart, with a name for that value
+    /// (D33).
+    fn named_value(&mut self, context: &str) -> Parsed<(Str, Option<Pattern>)> {
+        if self.eat(K::Underscore) {
+            return Ok((NOTHING.into(), None));
+        }
+        let is_path = self.next_is(K::ColonColon) || self.next_is(K::LBrace);
+        if self.at(K::LParen) || self.at(K::Ident) && is_path {
+            let pattern = self.pattern().map_err(|e| e.within("D33"))?;
+            return Ok((unnamed(pattern.id), Some(pattern)));
+        }
+        Ok((self.name(context)?, None))
+    }
+
+    /// Starts `body` with a `let` for each of the patterns, which gives names to the parts of
+    /// a value.
+    fn take_apart(&mut self, body: &mut Block, taken: Vec<(Str, Pattern)>) {
+        let mut lets = Vec::new();
+        for (name, pattern) in taken {
+            let span = pattern.span;
+            let value = self.node(span, ExprKind::Name(name));
+            let kind = StmtKind::Destructure(Box::new(Destructure {
+                pattern,
+                ty: None,
+                value,
+                otherwise: None,
+            }));
+            let id = self.id();
+            lets.push(Stmt { id, span, kind });
+        }
+        body.statements.splice(0..0, lets);
     }
 
     /// `func(A, B) -> C`, the type of the parameter `name`.
@@ -1780,14 +1931,24 @@ impl Parser {
     fn closure(&mut self) -> Parsed<Expr> {
         let start = self.expect(K::Pipe, "")?.span;
         let loops = std::mem::take(&mut self.loops);
+        // Those of a function around, if this is in a default.
+        let around = std::mem::take(&mut self.taken);
         let params = self.comma_list(K::Pipe, Self::closure_param)?;
+        let taken = std::mem::replace(&mut self.taken, around);
         self.expect(K::Pipe, "to close the closure's parameters")?;
-        let (result, body) = if self.eat(K::Arrow) {
+        let (result, mut body) = if self.eat(K::Arrow) {
             let result = self.ty()?;
             (Some(result), self.block(false).map(Self::block_expr)?)
         } else {
             (None, self.bracketed(Self::expr)?)
         };
+        self.reject_assignment()?;
+        if !taken.is_empty() {
+            let mut block = self.block_of(body.span, Vec::new());
+            self.take_apart(&mut block, taken);
+            block.tail = Some(Box::new(body));
+            body = Self::block_expr(block);
+        }
         self.loops = loops;
         let span = self.span(start);
         let body = Box::new(body);
@@ -1801,19 +1962,21 @@ impl Parser {
 
     fn closure_param(&mut self) -> Parsed<Param> {
         let id = self.id();
-        let name = self.ident("for the parameter name")?;
+        let start = self.tok().span;
+        let name = self.parameter()?;
+        let span = self.span(start);
         let ty = if self.eat(K::Colon) {
             self.ty()?
         } else {
             TypeExpr {
-                span: name.span,
+                span,
                 kind: TypeKind::Inferred,
             }
         };
         Ok(Param {
             id,
-            span: self.span(name.span),
-            name: name.text,
+            span: self.span(start),
+            name,
             ty,
             default: None,
         })
@@ -2030,12 +2193,76 @@ impl Parser {
     }
 
     fn type_arg(&mut self) -> Parsed<TypeArg> {
+        if !self.at(K::Number) && !self.at_length() {
+            let ty = self.ty()?;
+            if length_op(self.tok().kind).is_none() {
+                return Ok(TypeArg::Type(ty));
+            }
+            return self.length_after(Length::Name(ty)).map(TypeArg::Length);
+        }
+        Ok(match self.length()? {
+            Length::Number(n) => TypeArg::Size(n),
+            Length::Name(ty) => TypeArg::Type(ty),
+            length => TypeArg::Length(length),
+        })
+    }
+
+    /// Whether the `(` here opens a part of a length and not a tuple: nothing in a length
+    /// has a comma.
+    fn at_length(&self) -> bool {
+        let Some(end) = self.after_parens(self.pos).filter(|_| self.at(K::LParen)) else {
+            return false;
+        };
+        let inside = &self.tokens[self.pos..end];
+        let is_calculated = |t: &Token| t.kind == K::Number || length_op(t.kind).is_some();
+        !inside.iter().any(|t| t.kind == K::Comma)
+            && (inside.iter().any(is_calculated) || length_op(self.tokens[end].kind).is_some())
+    }
+
+    /// `(N + 1) * 2`: only what can't end the type arguments, so no `>` (D27).
+    fn length(&mut self) -> Parsed<Length> {
+        let first = self.length_part()?;
+        self.length_after(first)
+    }
+
+    /// The rest of a length that starts with `first`.
+    fn length_after(&mut self, first: Length) -> Parsed<Length> {
+        let first = self.length_level(first, PRODUCT)?;
+        self.length_level(first, PRODUCT - 1)
+    }
+
+    /// `first` and what the operators of `level` after it join to it.
+    fn length_level(&mut self, first: Length, level: u8) -> Parsed<Length> {
+        let mut rest = Vec::new();
+        while let Some((_, op)) = length_op(self.tok().kind).filter(|(l, _)| *l == level) {
+            self.advance();
+            let part = self.length_part()?;
+            let part = if level < PRODUCT {
+                self.length_level(part, PRODUCT)?
+            } else {
+                part
+            };
+            rest.push((op, part));
+        }
+        Ok(if rest.is_empty() {
+            first
+        } else {
+            Length::Chain(Box::new(first), rest)
+        })
+    }
+
+    fn length_part(&mut self) -> Parsed<Length> {
+        if self.eat(K::LParen) {
+            let inner = self.nested(Self::length)?;
+            self.expect(K::RParen, "to close the parenthesis")?;
+            return Ok(inner);
+        }
         let TokenValue::Number(value) = self.tok().value else {
-            return self.ty().map(TypeArg::Type);
+            return self.ty().map(Length::Name);
         };
         self.advance();
         match value {
-            Number::Int(n) => Ok(TypeArg::Size(n)),
+            Number::Int(n) => Ok(Length::Number(n)),
             Number::Float(_) => Err(self.error("type arguments must be whole numbers")),
         }
     }
@@ -2145,7 +2372,12 @@ impl Parser {
     fn statement(&mut self, allow_tail: bool) -> Parsed<Statement> {
         let start = self.tok().span;
         if self.eat(K::Let) {
-            let is_pattern = self.at(K::LParen)
+            if self.at(K::Mut) && self.next_is(K::LParen) {
+                let message =
+                    "'mut' goes before each name that changes, as in 'let (mut a, b) = …'";
+                return Err(self.error(message).about("D26"));
+            }
+            let is_pattern = matches!(self.tok().kind, K::LParen | K::Underscore)
                 || self.at(K::Ident) && (self.next_is(K::ColonColon) || self.next_is(K::LBrace));
             let kind = if is_pattern {
                 let rule = if self.at(K::LParen) { "D26" } else { "D33" };
@@ -2160,21 +2392,12 @@ impl Parser {
             }
             return self.finish(kind, start);
         }
-        if self.eat(K::Return) {
-            let value = if self.at(K::Semicolon) {
-                None
-            } else {
-                Some(self.expr()?)
-            };
-            return self.finish(StmtKind::Return(value), start);
-        }
-        if self.eat(K::Break) {
-            let kind = self.leaving().map_err(|e| e.within("D39"))?;
+        if self.at_jump() {
+            let kind = self.jump()?;
+            if allow_tail && self.at(K::RBrace) {
+                return Ok(self.stmt(kind, start));
+            }
             return self.finish(kind, start);
-        }
-        if self.eat(K::Continue) {
-            let label = self.jump_label();
-            return self.finish(StmtKind::Continue(label), start);
         }
         // No other statement starts with `name:` (GRAMMAR.md D22).
         if self.at(K::Ident) && self.tokens[self.pos + 1].kind == K::Colon {
@@ -2196,6 +2419,8 @@ impl Parser {
         }
         self.reject_fn()?;
         self.reject_var()?;
+        self.reject_words()?;
+        self.reject_public()?;
         if self.within.is_some()
             && (self.at(K::Func) || self.at(K::Inline) && self.next_is(K::Func))
         {
@@ -2204,7 +2429,6 @@ impl Parser {
         }
         // At the top level, a declaration isn't parsed as a statement.
         if starts_item(self.tok().kind) || self.at_word() {
-            self.reject_public()?;
             let place = if matches!(self.tok().kind, K::Func | K::Inline) {
                 "at the top level or in a function"
             } else {
@@ -2304,6 +2528,47 @@ impl Parser {
         Ok(targets)
     }
 
+    fn at_jump(&self) -> bool {
+        matches!(self.tok().kind, K::Return | K::Break | K::Continue)
+    }
+
+    /// `return x`, `break x` or `continue`, up to where a value ends.
+    fn jump(&mut self) -> Parsed<StmtKind> {
+        match self.advance().kind {
+            K::Return if self.ends_value() => Ok(StmtKind::Return(None)),
+            K::Return => self.expr().map(|value| StmtKind::Return(Some(value))),
+            K::Break => self.leaving().map_err(|e| e.within("D39")),
+            _ => Ok(StmtKind::Continue(self.jump_label())),
+        }
+    }
+
+    /// A jump where a value is due, which never gets one: a block of that one statement
+    /// (D45).
+    #[inline(never)] // as `destructure`
+    fn jump_value(&mut self) -> Parsed<Expr> {
+        let start = self.tok().span;
+        let kind = self.jump()?;
+        let span = self.span(start);
+        let id = self.id();
+        let block = self.block_of(span, vec![Stmt { id, span, kind }]);
+        Ok(Self::block_expr(block))
+    }
+
+    /// Whether what may follow a value is here, and so none is.
+    fn ends_value(&self) -> bool {
+        self.ends_value_at(self.pos)
+    }
+
+    fn ends_value_at(&self, at: usize) -> bool {
+        let kind = self.tokens.get(at).map(|t| t.kind);
+        matches!(
+            kind,
+            None | Some(
+                K::Semicolon | K::Comma | K::RBrace | K::RParen | K::RBracket | K::Else | K::Eof
+            )
+        )
+    }
+
     /// What follows `break`: a name is the label of a loop around, if one has it (D39).
     fn leaving(&mut self) -> Parsed<StmtKind> {
         let mut label = None;
@@ -2311,11 +2576,11 @@ impl Parser {
             let name = &self.tok().text;
             let is_known = self.loops.iter().any(|(l, _)| l.as_ref() == Some(name));
             let takes_value = self.loops.last().is_some_and(|(_, gives)| *gives);
-            if is_known || self.next_is(K::Semicolon) && !takes_value {
+            if is_known || self.ends_value_at(self.pos + 1) && !takes_value {
                 label = self.jump_label();
             }
         }
-        let has_value = !matches!(self.tok().kind, K::Semicolon | K::RBrace);
+        let has_value = !self.ends_value();
         let value = has_value.then(|| self.expr()).transpose()?;
         Ok(StmtKind::Break { label, value })
     }
@@ -2444,6 +2709,10 @@ impl Parser {
     /// operands of prefix operators and `**`, which `operators` and `unary`
     /// count themselves. The precedence levels below are not separate levels.
     fn expr(&mut self) -> Parsed<Expr> {
+        // In a header, nothing would be left to run.
+        if self.at_jump() && !self.no_struct {
+            return self.nested(Self::jump_value);
+        }
         self.nested(Self::operators)
     }
 
@@ -2807,6 +3076,11 @@ impl Parser {
                 let span = self.span(start);
                 Ok(self.node(span, kind))
             }
+            K::Not => {
+                let message = "'not' takes in all of a comparison: put parentheses around it, as in \
+                               'a == (not b)', or write '!'";
+                Err(self.error(message).about("D9"))
+            }
             _ => {
                 let message = format!("expected an expression, found {}", self.tok());
                 Err(self.error(message).about("GRAMMAR.md §6.2"))
@@ -3091,7 +3365,24 @@ impl Parser {
     fn let_header(&mut self) -> Parsed<(Vec<Pattern>, Box<Expr>)> {
         let patterns = self.patterns()?;
         self.expect(K::Eq, "after the pattern")?;
-        Ok((patterns, self.header()?))
+        let value = self.header()?;
+        // No `bool` has parts.
+        let has_parts = |p: &Pattern| {
+            use PatternKind::{Struct, Tuple, Variant};
+            matches!(p.kind, Struct { .. } | Tuple(_) | Variant { .. })
+        };
+        if let ExprKind::Binary { op, .. } = &value.kind
+            && matches!(op, BinaryOp::And | BinaryOp::Or)
+            && patterns.iter().any(has_parts)
+        {
+            let message = format!(
+                "nothing can follow the value of an 'if let' or a 'while let' with '{}': nest an \
+                 'if' in the block, or use a 'match' with a condition",
+                op.text()
+            );
+            return Err(Diagnostic::new("D34", message, value.span));
+        }
+        Ok((patterns, value))
     }
 
     fn arm(&self, patterns: Vec<Pattern>, body: Expr) -> MatchArm {
@@ -3209,10 +3500,13 @@ impl Parser {
     fn for_loop(&mut self) -> Parsed<ExprKind> {
         let label = self.label.take();
         let span = self.tok().span;
-        let mut var = self.name("for the loop variable")?;
+        let (mut var, mut pattern) = self.named_value("for the loop variable")?;
         let mut index = None;
-        if self.eat(K::Comma) {
-            let name = std::mem::replace(&mut var, self.name("for the element")?);
+        if self.at(K::Comma) && pattern.is_none() {
+            self.advance();
+            let element = self.named_value("for the element")?;
+            let name = std::mem::replace(&mut var, element.0);
+            pattern = element.1;
             index = Some(LoopIndex {
                 id: self.id(),
                 name,
@@ -3230,7 +3524,11 @@ impl Parser {
             self.advance();
             step = Some(self.header()?);
         }
-        let body = self.lap(label.as_ref(), false, |p| p.body("after the 'for' header"))?;
+        let mut body = self.lap(label.as_ref(), false, |p| p.body("after the 'for' header"))?;
+        self.take_apart(
+            &mut body,
+            pattern.map(|p| (var.clone(), p)).into_iter().collect(),
+        );
         Ok(ExprKind::For(For {
             label,
             index,
@@ -3261,13 +3559,14 @@ impl Parser {
                     "after the pattern"
                 },
             )?;
-            let is_block = self.at(K::LBrace);
-            let body = if is_block {
+            let is_jump = self.at_jump();
+            let body = if self.at(K::LBrace) {
                 Self::block_expr(self.block(false)?)
             } else {
                 self.expr()?
             };
-            let is_block = matches!(body.kind, ExprKind::Block(_));
+            self.reject_assignment()?;
+            let is_block = matches!(body.kind, ExprKind::Block(_)) && !is_jump;
             arms.push(MatchArm {
                 span: self.span(start),
                 patterns,

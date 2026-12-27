@@ -19,6 +19,7 @@ mod cost;
 mod groups;
 mod layout;
 mod moves;
+mod recursion;
 mod rewrite;
 mod split;
 mod strip;
@@ -133,6 +134,8 @@ pub struct Options {
     /// Whether an arm of such a table may end with the block's branch. The
     /// compiler tries both.
     pub branches: bool,
+    /// A content category that no array is keyed in, for the stack (CALLS.md C6).
+    pub reserved: Option<Name>,
 }
 
 impl Default for Options {
@@ -146,6 +149,7 @@ impl Default for Options {
             strip_mine: true,
             split: 0,
             branches: true,
+            reserved: None,
         }
     }
 }
@@ -189,7 +193,7 @@ pub fn select_storage(program: &mut Program, options: &Options) -> Result<(), St
         split_accesses(program, options);
     }
     let mut shared = Groups::default();
-    calls::rewrite_calls(program, &mut shared)?;
+    calls::rewrite_calls(program, &mut shared);
     let selection = Selection::new(program, options, &table, &mut shared);
     program.storage = Some(selection.select(program)?);
     rewrite::rewrite(program);

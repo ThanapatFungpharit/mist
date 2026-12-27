@@ -157,7 +157,7 @@ impl<'a> Node<'a> {
             },
             Node::Type(t) => match &t.kind {
                 TypeKind::Named { args, .. } => {
-                    out.extend(args.iter().filter_map(type_of));
+                    out.extend(args.iter().flat_map(types_of));
                 }
                 TypeKind::Ref { inner, .. } => out.push(Node::Type(inner)),
                 TypeKind::Tuple(parts) => out.extend(parts.iter().map(Node::Type)),
@@ -170,10 +170,12 @@ impl<'a> Node<'a> {
     }
 }
 
-fn type_of(arg: &TypeArg) -> Option<Node<'_>> {
+/// The type in an argument, or the names in a length.
+fn types_of(arg: &TypeArg) -> Vec<Node<'_>> {
     match arg {
-        TypeArg::Type(t) => Some(Node::Type(t)),
-        TypeArg::Size(_) => None,
+        TypeArg::Type(t) => vec![Node::Type(t)],
+        TypeArg::Size(_) => Vec::new(),
+        TypeArg::Length(length) => length.names().into_iter().map(Node::Type).collect(),
     }
 }
 
@@ -189,7 +191,7 @@ fn expr_children<'a>(expr: &'a Expr, out: &mut Vec<Node<'a>>) {
         | ExprKind::Variant { .. } => {}
         ExprKind::Path(path) => {
             let owner = path.owner.iter().flat_map(|(_, args)| args);
-            out.extend(owner.chain(&path.args).filter_map(type_of));
+            out.extend(owner.chain(&path.args).flat_map(types_of));
         }
         ExprKind::Struct { fields, base, .. } => {
             out.extend(fields.iter().map(Node::FieldInit));

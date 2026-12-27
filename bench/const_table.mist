@@ -5,7 +5,9 @@ func weight(slot: number) -> number {
     weights[slot]
 }
 
-let mut slot = 0;
+// Where it starts is known at run time only: with a constant, the whole loop would run
+// while compiling (OPTIMIZE.md O24).
+let mut slot = floor(@tick % 16);
 let mut total = 0;
 for k in 0..2000 {
     total += weight(slot);

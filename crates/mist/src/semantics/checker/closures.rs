@@ -18,8 +18,8 @@ use crate::semantics::analysis::{
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
-    Closure, Expr, ExprKind, Function, Generic, Item, NodeId, Param, TypeExpr, TypeKind,
-    member_path,
+    Closure, Expr, ExprKind, Function, Generic, Item, NOTHING, NodeId, Param, TypeExpr, TypeKind,
+    member_path, shown_name,
 };
 use crate::syntax::tokens::Str;
 
@@ -616,7 +616,7 @@ impl<'a> Checker<'a> {
         }
         let mut types = Vec::new();
         for (n, p) in params.iter().enumerate() {
-            if params[..n].iter().any(|other| other.name == p.name) {
+            if *p.name != *NOTHING && params[..n].iter().any(|other| other.name == p.name) {
                 let message = format!("parameter '{}' is declared twice", p.name);
                 self.error("S1", message, p.span);
             }
@@ -630,7 +630,7 @@ impl<'a> Checker<'a> {
                 Some(Some(None)) if is_inferred => {
                     let message = format!(
                         "nothing here says what '{0}' is: write its type, as in '|{0}: number|'",
-                        p.name
+                        shown_name(&p.name)
                     );
                     self.error("S32", message, p.span);
                     Type::Error

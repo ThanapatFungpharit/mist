@@ -10,7 +10,7 @@ use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
     Destructure, Expr, ExprKind, FieldPattern, MatchArm, MatchForm, Pattern, PatternKind,
-    member_path,
+    is_unnamed, member_path,
 };
 use crate::syntax::tokens::Str;
 use crate::syntax::walk::{Node, walk};
@@ -367,9 +367,15 @@ impl<'a> Checker<'a> {
         let left = self.left_out(&[what], &Matches::All, &t);
         match (left, &d.otherwise) {
             (Some(left), None) => {
+                // Where a loop or a function names what it is given, there is no `else`.
+                let is_named = matches!(&d.value.kind, ExprKind::Name(name) if is_unnamed(name));
+                let hint = if is_named {
+                    "name the value, and take it apart with 'if let' or 'match'"
+                } else {
+                    "add 'else { … }', which leaves"
+                };
                 let message = format!(
-                    "this pattern doesn't match every value, such as {}: add 'else {{ … }}', which \
-                     leaves",
+                    "this pattern doesn't match every value, such as {}: {hint}",
                     self.shown_value(&left, &t)
                 );
                 self.error("S34", message, d.pattern.span);

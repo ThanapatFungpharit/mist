@@ -10,7 +10,7 @@ use mist::codegen::Output;
 use mist::{Options, compile};
 use rayon::prelude::*;
 
-use crate::testing::{PROGRAMS, programs};
+use crate::testing::{PROGRAMS, at_run_time, programs};
 
 /// The program, its report and its warnings, then the same of each helper.
 fn shown(output: &Output) -> String {
@@ -65,8 +65,11 @@ fn the_output_is_as_recorded() {
         .chain(pair.into_par_iter())
         .map(|(name, source)| (format!("{name}.mlog"), compiled(&name, &source)))
         .collect();
-    let small = PROGRAMS.par_iter();
-    let small = small.map(|source| format!("// {source}\n{}\n", compiled("", source)));
+    let small = PROGRAMS.par_iter().flat_map_iter(|source| {
+        let source = (*source).to_owned();
+        [at_run_time(&source), Some(source)].into_iter().flatten()
+    });
+    let small = small.map(|source| format!("// {source}\n{}\n", compiled("", &source)));
     all.push((
         "small-programs.txt".into(),
         small.collect::<Vec<_>>().concat(),

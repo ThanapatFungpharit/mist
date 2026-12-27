@@ -68,6 +68,7 @@ impl<'a> Emitter<'a> {
 
     pub fn block_code(&mut self, b: BlockId) {
         self.bound = self.bound_at_start[b.index()];
+        self.slot = self.slot_at_start[b.index()];
         let instrs = &self.function.f[b].instrs;
         let is_first = self.name.is_empty() && b == self.function.f.entry();
         let mut n = 0;
@@ -78,6 +79,7 @@ impl<'a> Emitter<'a> {
             if is_first && self.once.contains(&at) {
                 continue;
             }
+            self.undo_before(i);
             if self.layout.loop_fills
                 && matches!(i, Instr::Store { .. })
                 && let Some(end) = self.fill(instrs, at)
@@ -94,6 +96,13 @@ impl<'a> Emitter<'a> {
             self.bound = self.bound_after(i, self.bound);
         }
         self.temporaries = 0;
+        self.undo(|_| true);
+        if self.keeps_slot(b) {
+            let mut after = self.function.f[b].successors();
+            debug_assert!(after.all(|s| self.slot_at_start[s.index()] == self.slot));
+        } else {
+            self.go_to_slot(0);
+        }
         self.terminator(b);
     }
 
