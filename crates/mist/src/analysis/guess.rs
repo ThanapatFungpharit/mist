@@ -766,8 +766,8 @@ impl<'a> Guesses<'a> {
         }
     }
 
-    /// The nearest tests known to hold in `b`, from the nearest: those of the branches
-    /// that dominate it and lead there by one side only.
+    /// The tests known to hold in `b`, the nearest [`MAX_FACTS`] of them, from the nearest:
+    /// those of the branches that dominate it and lead there by one side only.
     fn facts(&self, b: BlockId) -> impl Iterator<Item = (Cmp, Operand, Operand)> + '_ {
         let mut at = Some(b);
         std::iter::from_fn(move || {
