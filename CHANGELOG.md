@@ -100,6 +100,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Fixed
 
+- Programs with a long chain of small integers, such as a loop of 300 laps that is unrolled, compile soon: finding what one read of a string can stand for took time for the cube of its length (OPTIMIZE.md O15). One of 996 lines took 15 seconds, and takes 0.1.
 - `impl X<T>` for a type `X` that isn't declared yet, or has no type parameters, crashed the compiler and the language server where one of its functions was called.
 - A long array no longer takes time and memory for the square of its length: 100,000 elements took 1.5 GB. One with more, counting those of the arrays in it, is an error (SEMANTICS.md §2.2); a length such as `99999999` ended the compiler.
 - A constant whose function copies large arrays could compile for hours: a copy now takes steps by its length (SEMANTICS.md S21).

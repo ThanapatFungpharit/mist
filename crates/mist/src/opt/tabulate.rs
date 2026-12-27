@@ -21,6 +21,8 @@
 //! It runs after storage selection, so loops are unrolled and joins duplicated
 //! (O12, O13) first: they may settle the same work at compile time.
 
+use std::collections::BTreeMap;
+
 use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -93,8 +95,8 @@ fn is_plain(f: &Function, v: ValueId) -> bool {
 /// The operations of one block, and what depends on what.
 struct Cones<'a> {
     f: &'a Function,
-    /// The operation or the string read that defines a value.
-    defs: FxHashMap<ValueId, &'a Instr>,
+    /// The operation or the string read that defines a value, and its place in the block.
+    defs: FxHashMap<ValueId, (usize, &'a Instr)>,
     /// How many times the function uses each value.
     uses: &'a [u32],
 }
@@ -108,83 +110,58 @@ struct Cone {
     values: Vec<ValueId>,
 }
 
-fn used_values(i: &Instr) -> impl Iterator<Item = ValueId> {
-    i.uses().into_iter().filter_map(Operand::value)
-}
-
 impl Cones<'_> {
-    /// What computes `d` from `x` alone, in order.
-    fn between(&self, x: ValueId, d: ValueId) -> Option<Vec<ValueId>> {
-        let mut order = Vec::new();
-        let mut seen = FxHashSet::from_iter([x]);
-        let mut work = vec![(d, false)];
-        while let Some((v, is_done)) = work.pop() {
-            if is_done {
-                order.push(v);
-                continue;
-            }
-            if seen.contains(&v) {
-                continue;
-            }
-            let i = self.defs.get(&v)?;
-            seen.insert(v);
-            work.push((v, true));
-            for a in i.uses() {
-                match a {
-                    Operand::Value(a) => work.push((a, false)),
-                    Operand::Const(Const::Number(_) | Const::Bool(_)) => {}
-                    _ => return None,
+    /// Where reading `d` from a string saves the most operations: the nearest such value.
+    ///
+    /// Goes up the block from `d`, over the operations that it needs. Where they need only
+    /// one value from further up, they depend on nothing else.
+    fn best(&self, d: ValueId) -> Option<Cone> {
+        // The operations passed, the value they need, and how many of them that saves.
+        let mut found: Option<(usize, ValueId, usize)> = None;
+        let mut values = Vec::new();
+        let mut saved = 0;
+        // How often what is saved uses each value.
+        let mut inside: FxHashMap<ValueId, u32> = FxHashMap::default();
+        // The values still needed: of the block, by their place, and from outside of it.
+        let mut needed = BTreeMap::from([(self.defs[&d].0, d)]);
+        let mut outside = None;
+        'up: while let Some((_, v)) = needed.pop_last() {
+            // What something else reads stays.
+            let is_saved = v == d || inside.get(&v) == Some(&self.uses[v.index()]);
+            saved += usize::from(is_saved);
+            values.push(v);
+            for a in self.defs[&v].1.uses() {
+                let a = match a {
+                    Operand::Value(a) => a,
+                    Operand::Const(Const::Number(_) | Const::Bool(_)) => continue,
+                    _ => break 'up,
+                };
+                if is_saved {
+                    *inside.entry(a).or_default() += 1;
+                }
+                if let Some((place, _)) = self.defs.get(&a) {
+                    needed.insert(*place, a);
+                } else if outside.replace(a).is_some_and(|other| other != a) {
+                    break 'up; // two that no string gives
                 }
             }
-        }
-        Some(order)
-    }
-
-    /// How many of a cone's operations nothing else needs.
-    fn saved(&self, values: &[ValueId]) -> usize {
-        let mut inside: FxHashMap<ValueId, u32> = FxHashMap::default();
-        let mut count = 0;
-        for (n, v) in values.iter().enumerate().rev() {
-            let within = inside.get(v).copied().unwrap_or(0);
-            if n + 1 < values.len() && within != self.uses[v.index()] {
-                continue; // something outside reads it: it stays
-            }
-            count += 1;
-            for a in used_values(self.defs[v]) {
-                *inside.entry(a).or_default() += 1;
+            let mut left = needed.values().copied().chain(outside);
+            if let (Some(x), None) = (left.next(), left.next())
+                && saved >= 2
+                && found.is_none_or(|(.., most)| saved > most)
+                && domain(self.f, x).is_some()
+            {
+                found = Some((values.len(), x, saved));
             }
         }
-        count
-    }
-
-    /// Where reading `d` from a string saves the most operations.
-    fn best(&self, d: ValueId) -> Option<Cone> {
-        let mut found: Option<Cone> = None;
-        let mut seen = FxHashSet::default();
-        let mut work: Vec<ValueId> = used_values(self.defs[&d]).collect();
-        while let Some(x) = work.pop() {
-            if !seen.insert(x) {
-                continue;
-            }
-            if let Some(i) = self.defs.get(&x) {
-                work.extend(used_values(i));
-            }
-            if domain(self.f, x).is_none() {
-                continue;
-            }
-            let Some(values) = self.between(x, d) else {
-                continue;
-            };
-            let saved = self.saved(&values);
-            if saved >= 2 && found.as_ref().is_none_or(|best| saved > best.saved) {
-                found = Some(Cone {
-                    saved,
-                    from: x,
-                    values,
-                });
-            }
-        }
-        found
+        let (count, from, saved) = found?;
+        values.truncate(count);
+        values.reverse();
+        Some(Cone {
+            saved,
+            from,
+            values,
+        })
     }
 
     /// Each result of a cone, by the integer, or `None` if a character can't
@@ -216,7 +193,7 @@ impl Cones<'_> {
             _ => Computed::Number(number_of(a).expect("a number or a bool")),
         };
         let is_bool = self.f[v].ty == Scalar::Bool;
-        let result = match self.defs[&v] {
+        let result = match self.defs[&v].1 {
             Instr::TextRead { codes, index, .. } => {
                 let index = value(*index).number().trunc();
                 if index < 0.0 || !is_plain(self.f, v) {
@@ -267,9 +244,9 @@ fn operations(f: &Function, weights: &[f64]) -> Vec<Change> {
     for (b, block) in f.each_block() {
         let cones = Cones {
             f,
-            defs: (block.instrs.iter())
-                .filter_map(|i| match i {
-                    Instr::Op { dest, .. } | Instr::TextRead { dest, .. } => Some((*dest, i)),
+            defs: (block.instrs.iter().enumerate())
+                .filter_map(|(n, i)| match i {
+                    Instr::Op { dest, .. } | Instr::TextRead { dest, .. } => Some((*dest, (n, i))),
                     _ => None,
                 })
                 .collect(),
