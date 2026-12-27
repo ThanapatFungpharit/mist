@@ -76,13 +76,24 @@ A tail call to another function is only marked (§5): code generation passes the
 
 ---
 
+**Decision C11: a function that calls itself in one place becomes two loops** (`calls::linear`), where what follows the call can do without a stack. `if n <= 1 { 1 } else { n * fact(n - 1) }` goes down to the base case, running what comes before the call each time, and then up, running what follows it, until it is back at the call from outside.
+
+- What is needed after the call must come from the parameters: from those that the call passes on unchanged, and those it passes as `p + c` with a constant whole `c`, where going up takes `c` off again. A few operations on them may be computed again, and elements loaded again if the function writes no array: at most two instructions for each value needed, and four. An element reference made before the call, as in `a[n] += 1; f(a, n - 1); a[n] *= 2;`, counts too.
+- **Whole numbers.** A parameter that steps must be whole in every call (C10).
+- **When it is back.** A parameter that steps tells: it has the value it was given. Without one, or where none is whole, a counter goes up on the way down, so nothing need be whole: `1 + depth(n - 1)` works for any `n`.
+- Local arrays keep the stack, as does a call in a loop, one of two calls, and a function on a cycle with another. Array parameters must be passed on in their place.
+- This runs after the first round of inlining, which shows what the calls pass, and another follows: the loops may be inlined where the function is called.
+- Without a stack, nothing limits the depth. **A recursion that never ends goes on forever, as a tail call's does (C3), where it would have stopped on a full stack.**
+
+---
+
 ## 6. The stack
 
 A call **re-enters** when its callee is in the same cycle as the caller: the callee may call the caller again, which writes over the caller's static frame. Calls to functions outside the caller's cycle don't re-enter, and need nothing more than call by address.
 
 **Decision C5: save exactly the values live after a re-entering call, and the return address.**
 
-- Around each re-entering call, `save v1, …` before it pushes the caller's values that are live after the call (not counting the call's results, nor the parameters C9 leaves out), and `restore v1, …` after it pops them back into the same variables. The return address is saved too, unless the call is a tail call. Liveness is the one used for names (STORAGE.md M7), where using an element reference keeps its offset or key live: an element of a memory or keyed array used after the call has its offset or key saved.
+- Around each re-entering call, `save v1, …` before it pushes the caller's values that are live after the call (not counting the call's results, nor the parameters that C9 and C10 leave out), and `restore v1, …` after it pops them back into the same variables. The return address is saved too, unless the call is a tail call. Liveness is the one used for names (STORAGE.md M7), where using an element reference keeps its offset or key live: an element of a memory or keyed array used after the call has its offset or key saved.
 - `save` and `restore` are the only instructions that break SSA: `restore` writes values that are already defined. They are added last, after all optimization, and the optimizer must not run afterwards.
 - Each saved value costs about two instructions per push and per pop (DOCS §7.3).
 - **With a memory stack, return addresses live on it** (CODEGEN.md §4.1). A call to a function that uses the stack pushes its return line and the function returns with `read @counter`, so the return address is never copied into a variable, saved and restored. A `save` still counts it in its slots: the call right after pushes it. The depth proof below then needs one slot more, for the outermost call.
@@ -93,6 +104,13 @@ A call **re-enters** when its callee is in the same cycle as the caller: the cal
 - **Its variable is its own.** The parameter's value lives in its variable only if nothing else writes it. Within a function, naming (STORAGE.md M7) gives a slot to another value once the parameter is dead, so naming **reserves** the slot of each such parameter for the whole function. Other functions of the cycle, and the functions they call, have their own slots already. A parameter whose slot a block parameter shares is left out: reserving it would undo the coalescing that removed a copy on a jump's edge, an instruction that runs every time, while other values just move to another slot for free.
 - `&T` and `&mut T` scalar parameters are copied in (DOCS §7.3), so they are values like any other: a borrowed `&m` passed on as `m` qualifies; a `&mut acc` written before the call passes a new value and doesn't.
 - Each parameter left out saves a push and a pop per re-entering call: about four instructions with a memory stack, eight with a keyed one, and a stack slot per level.
+
+**Decision C10: a parameter that steps by a constant is undone, not saved** (`calls::undo`). `fib(n - 1)` leaves `n - 1` in `n`'s variable, and it is still there when the call returns, if every call of `fib` leaves its parameter as it was given. Adding 1 then gives `n` back: one instruction, where a push and a pop take four, or eight with a keyed stack.
+
+- For a function that is on no cycle with another. Its variable is reserved, as in C9. A call that passes something else for the parameter, neither the parameter nor a step from it, saves it, also where nothing needs it afterwards.
+- **Whole numbers.** `0.1 - 1 + 1` isn't `0.1`, so the parameter must be a whole number in every activation: each call, from outside and from the function itself, passes a number whose range is of whole ones within 2⁵¹, or a step of at most 4,096 from another such parameter (`calls::steps`, a greatest fixed point over the program). Calls that step are taken to stay within 2⁵², as counters are (OPTIMIZE.md O10).
+- **When.** Where the estimate says it runs less than saving. Reserving the variable may cost a copy to a block parameter that shared it, which is counted.
+- **Steps are joined.** The undoing waits until something needs the parameter (`Emitter::shifted`). Another step from it takes the two at once, so between `fib(n - 1)` and `fib(n - 2)` there is one `op sub`. A step that is used after the call, as in `f(n - 1) + f(n - 1)`, is computed again rather than saved, and then costs nothing.
 
 **Decision C6: the stack lives in a memory block given by `--stack`, or in keyed variables.**
 
@@ -170,3 +188,5 @@ The behavior is checked by running the program and its helpers together in the e
 | C7 | Helper processors      | Self-contained functions run on helpers through their variables (`mistcall`, `mista<k>`, `mistr<k>`); helpers started early and waited for late; a helper that stops sets `mistcall` to -1 and the program stops too |
 | C8 | Processor allocation   | `processors { … }` gives the kind of each; the program on `main`, helpers `processor<n>`; functions placed by a greedy search on an estimate of ticks, then moved further only to fit; calls that can't stop scheduled past waits and prints before inlining |
 | C9 | Unchanged parameters   | A parameter that every call in its cycle passes on unchanged, in groups of at most one parameter per function, is never saved; naming reserves its slot |
+| C10 | Undone parameters     | A whole parameter that a function's calls to itself pass as `p + c` gets its value back by taking `c` off after the call, where that runs less than saving it |
+| C11 | Two loops             | A function that calls itself in one place, not a tail call, becomes a loop down and a loop up, if a few operations on its parameters give all that is needed after the call |

@@ -2,10 +2,11 @@
 
 use super::elements::Place;
 use super::{Emitter, STACK, integer};
+use crate::calls::{step_of, stepped};
 use crate::codegen::line::Line;
 use crate::intern::Name;
 use crate::ir::*;
-use crate::mlog::Cmp;
+use crate::mlog::{Cmp, OpKind};
 
 impl Emitter<'_> {
     /// Returns true after a tail call.
@@ -14,15 +15,33 @@ impl Emitter<'_> {
         let number = facts.number(callee);
         let called = &facts.functions[number];
         let mut pairs = Vec::new();
+        let mut steps = Vec::new();
         for (p, a) in called.f.params.iter().zip(args) {
-            if let (Dest::Value(p), Arg::Scalar(a)) = (p, a)
-                && let Some(p) = called.names[p.index()]
+            if let (Dest::Value(value), Arg::Scalar(a)) = (p, a)
+                && let Some(p) = called.names[value.index()]
                 && !matches!(a, Operand::Undef(_))
             {
-                pairs.push((p, self.operand(*a)));
+                // A parameter that this function undoes (CALLS.md C10) steps in place.
+                let is_kept = callee == self.name && called.f.kept_params.contains(value);
+                match stepped(called.f, *a) {
+                    Some((from, by)) if is_kept && from == *value && !tail => {
+                        steps.push((*value, p, by));
+                    }
+                    _ => {
+                        self.undo(|v| *a == v.into());
+                        pairs.push((p, self.operand(*a)));
+                    }
+                }
             }
         }
         self.parallel_copy(pairs);
+        for (value, p, by) in steps {
+            let by = by - self.take_shift(value);
+            if by != 0 {
+                self.step(p, p, by);
+            }
+        }
+        self.shifted.clear();
         let entry = self.function_labels[number];
         let is_reserved = std::mem::take(&mut self.is_return_reserved);
         let is_mine_stacked = facts.stacked.contains(&self.name);
@@ -161,5 +180,59 @@ impl Emitter<'_> {
             self.read(into, target, address);
             self.write_place(item, into);
         }
+        self.shifted.clone_from(&saved.undone);
+    }
+
+    // Parameters undone after a call (CALLS.md C10).
+
+    /// `dest = from + by`.
+    pub fn step(&mut self, dest: Name, from: Name, by: i64) {
+        let kind = if by < 0 { "sub" } else { "add" };
+        self.op(kind, dest, from, integer(by.unsigned_abs()));
+    }
+
+    fn take_shift(&mut self, v: ValueId) -> i64 {
+        let at = self.shifted.iter().position(|(p, _)| *p == v);
+        at.map_or(0, |at| self.shifted.swap_remove(at).1)
+    }
+
+    /// Gives the parameters that `matters` picks their own values again.
+    pub fn undo(&mut self, matters: impl Fn(ValueId) -> bool) {
+        let (now, later) = std::mem::take(&mut self.shifted)
+            .into_iter()
+            .partition::<Vec<_>, _>(|(p, _)| matters(*p));
+        self.shifted = later;
+        for (p, by) in now {
+            if let Some(p) = self.named(p) {
+                self.step(p, p, -by);
+            }
+        }
+    }
+
+    /// The same for what `i` needs. What only takes a constant step from one waits: the
+    /// two steps are one, and the next call may make it a third.
+    pub fn undo_before(&mut self, i: &Instr) {
+        if self.shifted.is_empty() {
+            return;
+        }
+        match i {
+            Instr::Op { kind, args, .. } if self.shifted_step(*kind, args).is_some() => {}
+            Instr::Op { .. } | Instr::Copy { .. } => {
+                let uses = i.uses();
+                self.undo(|p| uses.contains(&p.into()));
+            }
+            Instr::Save { saved, .. } => self.undo(|p| saved.values.contains(&p)),
+            Instr::Call { function, .. } if *function == self.name => {}
+            // An element may be named by one.
+            _ => self.undo(|_| true),
+        }
+    }
+
+    /// For a whole step from a shifted parameter: its variable, and the step from what
+    /// that holds.
+    pub fn shifted_step(&self, kind: OpKind, args: &[Operand]) -> Option<(Name, i64)> {
+        let (p, by) = step_of(kind, args)?;
+        let (_, shift) = self.shifted.iter().find(|(v, _)| *v == p)?;
+        Some((self.named(p)?, by - shift))
     }
 }

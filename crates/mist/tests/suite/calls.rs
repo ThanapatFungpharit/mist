@@ -211,7 +211,9 @@ fn swapped_array_arguments_stay_a_call() {
 fn only_live_values_are_saved() {
     let program = planned(FIB, Some("bank1"));
     let text = print_of(&program, "fib");
-    assert_has(&text, &["[stack]", "save n.0, @ret", "save v2, @ret"]);
+    // `n` is undone (C10).
+    assert_has(&text, &["[stack]", "save @ret", "save v2, @ret"]);
+    assert_has(&text, &["restore @ret, n.0 back from -1"]);
     assert_eq!(count(&text, "save"), 2);
     let expected = Layout::Memory {
         block: Name::new("bank1"),
@@ -247,7 +249,7 @@ fn local_arrays_of_recursive_functions_are_saved() {
             _ => None,
         })
         .collect();
-    assert_eq!(saves, [(1, 1 + 3 + 1)]); // n, the array, the return address
+    assert_eq!(saves, [(1, 3 + 1)]); // the array and the return address: n is undone
     assert_eq!(run_static(&program).printed, ["60"]);
     for f in program.functions.values_mut() {
         for b in f.order.clone() {
@@ -264,7 +266,7 @@ fn local_arrays_of_recursive_functions_are_saved() {
 /// The parameters of a function that keep their variables, by name.
 fn unchanged(program: &Program, name: &'static str) -> Vec<Name> {
     let f = function(program, name);
-    f.unchanged_params.iter().map(|p| f[*p].hint).collect()
+    f.kept_params.iter().map(|p| f[*p].hint).collect()
 }
 
 #[test]
@@ -272,15 +274,20 @@ fn parameters_passed_on_unchanged_are_not_saved() {
     // `m` is live after the call, but every call passes it on as it came (C9).
     let program = planned(
         "func walk(n: number, m: number, limit: number) -> number { if n >= limit \
-         { 0 } else { (walk(n + 1, m, limit) * 3 + n) % m } } \
+         { 0 } else if n % 2 == 0 { (walk(n + 1, m, limit) * 3 + n) % m } \
+         else { (walk(n + 1, m, limit) * 2 + n) % m } } \
          print(walk(0, 1000, 8 * @links));",
         Some("bank1"),
     );
-    assert_eq!(unchanged(&program, "walk"), ["m", "limit"].map(Name::new));
+    // `n` is undone (C10). Two calls, as one would be two loops (C11).
+    assert_eq!(
+        unchanged(&program, "walk"),
+        ["n", "m", "limit"].map(Name::new)
+    );
     let text = print_of(&program, "walk");
-    assert_has(&text, &["save n.0, @ret"]);
-    assert_eq!(count(&text, "save"), 1);
-    assert_eq!(run_static(&program).printed, ["324"]);
+    assert_has(&text, &["save @ret"]);
+    assert_eq!(count(&text, "save"), 2);
+    assert_eq!(run_static(&program).printed, ["585"]);
 }
 
 #[test]
@@ -334,7 +341,8 @@ fn calls_that_dont_recurse_save_nothing() {
 
 #[test]
 fn bounded_recursion_needs_no_overflow_check() {
-    // Each frame saves only the return address. The bound counts depth(n) as n + 1
+    // Each frame saves only the return address; with one call it would be two loops
+    // (C11). The bound counts depth(n) as n + 1
     // frames, one more than it is.
     let cases = [
         ("261", None, false), // 262 slots fit the 262 of `block`
@@ -348,7 +356,8 @@ fn bounded_recursion_needs_no_overflow_check() {
     for (depth, stack, checked) in cases {
         let source = format!(
             "func depth(n: number) -> number {{ if n <= 0 {{ 0 }} else \
-             {{ 1 + depth(n - 1) }} }} print(depth({depth} * min(@links, 1)));"
+             if n % 2 == 0 {{ 1 + depth(n - 1) }} else {{ 2 + depth(n - 1) }} }} \
+             print(depth({depth} * min(@links, 1)));"
         );
         let program = planned(&source, stack);
         let saves = saves_checked(&program);
@@ -378,19 +387,20 @@ fn a_proved_keyed_stack_declares_only_what_it_needs() {
 fn no_bound_when_the_argument_can_grow() {
     let program = planned(
         "func up(n: number) -> number { if n >= 5 { 0 } else \
-         { 1 + up(n + 1) } } print(up(3 * @links));",
+         if n % 2 == 0 { 1 + up(n + 1) } else { 2 + up(n + 1) } } print(up(3 * @links));",
         Some("bank1"),
     );
-    assert_eq!(saves_checked(&program), [true]);
+    assert_eq!(saves_checked(&program), [true, true]);
 }
 
 #[test]
 fn deep_recursion_overflows_and_stops() {
     let source = "func depth(n: number) -> number { if n <= 0 { 0 } else \
-         { 1 + depth(n - 1) } } print(depth(3)); print(depth(300 * @links));";
-    assert_eq!(run(&lowered(source)).printed, ["3", "300"]);
+         if n % 2 == 0 { 1 + depth(n - 1) } else { 2 + depth(n - 1) } } \
+         print(depth(3)); print(depth(300 * @links));";
+    assert_eq!(run(&lowered(source)).printed, ["5", "450"]);
     let after = run_static(&planned(source, None));
-    assert_eq!(after.printed, ["3"]);
+    assert_eq!(after.printed, ["5"]);
     assert_eq!((after.ending, after.overflow), (Ending::Stop, true));
 }
 

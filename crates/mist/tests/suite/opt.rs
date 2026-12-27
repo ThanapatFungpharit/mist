@@ -1181,7 +1181,7 @@ fn what_a_call_prints_stays() {
 /// stack is full.
 #[test]
 fn endless_recursion_on_constants_still_compiles() {
-    let source = "func down(n: number) -> number { if n == 0.5 { 1 } else { 1 + down(n - 1) } } \
+    let source = "func down(n: number) -> number { if n == 0.5 { 1 } else { down(n - 1) + down(n - 1) } } \
                   print(\"a\"); print(down(3));";
     let program = optimized(source);
     assert_has(&print_of(&program, "main"), &["call down(3)"]);

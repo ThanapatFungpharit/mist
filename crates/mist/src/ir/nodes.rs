@@ -492,6 +492,9 @@ pub struct Saved {
     /// Whole arrays local to the function, saved element by element after
     /// `values` (CALLS.md §6).
     pub arrays: Vec<ArrayId>,
+    /// Parameters that aren't saved: after the call the variable of each holds the
+    /// parameter plus this number (CALLS.md C10).
+    pub undone: Vec<(ValueId, i64)>,
 }
 
 impl Saved {
@@ -1030,10 +1033,11 @@ pub struct Function {
     pub inline: bool,
     /// Set by call planning.
     pub strategy: Option<Strategy>,
-    /// Set by call planning: the scalar parameters that every call in the
-    /// function's cycle passes on unchanged, so they are never saved, and
-    /// whose variables naming keeps for them alone (CALLS.md C9).
-    pub unchanged_params: Vec<ValueId>,
+    /// Set by call planning: the scalar parameters whose variables naming keeps
+    /// for them alone, as they hold the parameter's value whenever the function
+    /// calls or returns: those that every call in its cycle passes on unchanged
+    /// (CALLS.md C9), and those that it undoes after its calls (C10).
+    pub kept_params: Vec<ValueId>,
     /// Every value and block made so far, those no longer in use included.
     values: Vec<Value>,
     blocks: Vec<Block>,
@@ -1049,7 +1053,7 @@ impl Function {
             world_effects: false,
             inline: false,
             strategy: None,
-            unchanged_params: Vec::new(),
+            kept_params: Vec::new(),
             values: Vec::new(),
             blocks: Vec::new(),
         }
