@@ -90,6 +90,7 @@ fn sources(main: &str) -> Sources {
             }
             "other" => "import main; export type Whole = main::N;",
             "broken" => "func f( {",
+            "typos" => "let = 1;\nexport const A = 1;\nconst B = ;\n",
             "program" => "link a = message1; print(1); processors { logic: 2 }",
             "wrong" => "export func f() -> number { true }",
             _ => return Err(format!("no module '{module}'")),
@@ -168,8 +169,7 @@ fn a_program_uses_its_modules() {
 fn problems(main: &str) -> Vec<String> {
     let mut sources = sources(main);
     let errors = match compile_files(&mut sources, &mist::Options::default()) {
-        Err(CompileError::Source(errors)) => errors,
-        Err(CompileError::Syntax(e)) => vec![e],
+        Err(CompileError::Source(errors) | CompileError::Syntax(errors)) => errors,
         Err(e) => panic!("{main}: {e}"),
         Ok(_) => Vec::new(),
     };
@@ -198,6 +198,14 @@ fn mistakes_with_modules() {
         (
             "import shapes; shapes::nope();",
             &["main.mist:1:16: unknown function 'shapes::nope'"],
+        ),
+        // Every syntax error of a module.
+        (
+            "import typos; print(typos::A);",
+            &[
+                "typos.mist:1:5: expected an identifier after 'let', found '='",
+                "typos.mist:3:11: expected an expression, found ';'",
+            ],
         ),
         // What isn't imported is unknown, even if another file imports it.
         (

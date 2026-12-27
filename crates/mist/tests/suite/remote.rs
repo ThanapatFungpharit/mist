@@ -78,9 +78,10 @@ fn a_processors_declaration_parses() {
             "export processors { logic: 2 }",
             "expected 'func', 'struct', 'enum', 'const', 'type' or 'trait' after 'export'",
         ),
-        ("let processors = 1;", "found 'processors'"),
     ];
     assert_rejected(&cases, parse);
+    // A name anywhere else (GRAMMAR.md D46).
+    assert!(parse("let processors = 1; print(processors);").is_ok());
 }
 
 /// `#[…]` is kept for attributes of the declaration after it, of which there are none

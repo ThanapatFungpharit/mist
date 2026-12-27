@@ -6,11 +6,13 @@ Eight areas in which a language like Mist could go several ways: what it does in
 
 ## V1. Strings
 
-**Decision.** `str` is an immutable value that copies, like a number (SEMANTICS.md S12). Strings come from literals, `@name` sensing and `read_var` names. `==` and `!=` compare them (S5), and `print` prints them. There is no concatenation, indexing, length or formatting: `"a" + "b"` is an error.
+**Decision.** `str` is an immutable value that copies, like a number (SEMANTICS.md S12). Strings come from literals, `@name` sensing and `read_var` names. `==` and `!=` compare them (S5), and `print` prints them. `print(f"{n} items")` prints a text with values in it (GRAMMAR.md D35, SEMANTICS.md S36). There is no concatenation, indexing or length, and an f-string is no value to keep: `"a" + "b"` is an error.
 
 **Why.** An MLOG string is an immutable object that a variable points to: `set` copies the pointer, so copying is free, and nothing can change one in place. The only way to build text is `print` into the text buffer, which is what concatenation would compile to anyway. Ownership has nothing to track.
 
-**Later.** Formatting could print its parts in turn: `print(f"{n} items")` would become `print n; print " items"`. That needs no run-time strings.
+An f-string needs no run-time strings: its parts are printed in turn, `print n` and `print " items"`.
+
+**Later.** Formats such as a number of digits, `{n:2}`, would have to be calculated, as MLOG prints a number in one way only.
 
 ## V2. Generics and traits
 

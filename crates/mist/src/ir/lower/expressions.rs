@@ -190,7 +190,8 @@ impl<'a> Lowerer<'a> {
         let mut slots = Vec::new();
         for (i, leaf) in self.binding_leaves(binding).iter().enumerate() {
             let hint = leaf.path.hint(name);
-            let item = items.map(|items| items[i]);
+            // A `loop` that never ends gives nothing.
+            let item = items.and_then(|items| items.get(i).copied());
             if !leaf.is_array() {
                 let var = self.b.declare(leaf.ty, hint);
                 if let Some(Arg::Scalar(x)) = item {

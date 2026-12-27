@@ -57,6 +57,9 @@ class MistPluginTest : BasePlatformTestCase() {
         assertEquals(listOf(T.FORMAT, T.IDENTIFIER, T.STRING), kinds("f\"open {n\nof\"a\""))
         assertEquals(listOf(T.IDENTIFIER, TokenType.BAD_CHARACTER), kinds("letter $"))
         assertEquals(listOf(T.KEYWORD, T.LBRACE, T.IDENTIFIER, T.OPERATOR), kinds("loop { loop +"))
+        assertEquals(listOf(T.KEYWORD, T.IDENTIFIER, T.OPERATOR), kinds("link link ="))
+        assertEquals(listOf(T.KEYWORD, T.IDENTIFIER, T.KEYWORD), kinds("for link in"))
+        assertEquals(listOf(T.KEYWORD, T.LBRACE, T.IDENTIFIER, T.OPERATOR), kinds("processors { processors +"))
         assertEquals(listOf(T.KEYWORD, T.IDENTIFIER, T.OPERATOR, T.IDENTIFIER), kinds("type A = type"))
         assertEquals(listOf(T.KEYWORD, T.IDENTIFIER, T.LBRACE, T.IDENTIFIER, T.OPERATOR), kinds("trait A { trait +"))
     }

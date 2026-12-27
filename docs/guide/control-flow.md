@@ -102,6 +102,16 @@ for i, name in names { print(i, "=", name, " "); }
 duo hail lancer 0=duo 1=hail 2=lancer 
 ```
 
+Elements that are tuples or structs can be taken apart right there:
+
+```mist
+for (item, amount) in [(@copper, 40), (@lead, 25)] { print(item, "=", amount, " "); }
+```
+
+```output
+@copper=40 @lead=25 
+```
+
 While a loop goes over an array, the array can't be changed. To change elements, loop over the indices: `for i in 0..a.len { a[i] += 1; }`.
 
 A range can also be kept in a variable. Its type is `Range`, and it knows its `start` and `end`, and what it `contains`:
@@ -197,6 +207,25 @@ error: 'match' is not exhaustive: missing Mode::Retreat
 
 Listing every variant rather than ending with `_` is a good habit: when you add a variant later, the compiler shows you each `match` to update. An arm that can never be taken is an error too.
 
+An arm can also leave, with `return`, `break` or `continue`. Then it needs no value:
+
+```mist
+let mut total = 0;
+for reading in [Option::Some(5), Option::None, Option::Some(7)] {
+    total += match reading {
+        Option::Some(n) => n,
+        Option::None => continue,
+    };
+}
+print(total);
+```
+
+```output
+12
+```
+
+An assignment is no value, so an arm that makes one has a block: `0 => { x = 2; }`.
+
 Patterns nest, and what they name can be used in the condition and the arm:
 
 ```mist
@@ -268,7 +297,7 @@ print(doubled(Option::Some(4)), " ", doubled(Option::None));
 8 0
 ```
 
-A pattern that always fits needs no `else`: `let (x, y) = position;`, `let Point { x, .. } = p;`.
+A pattern that always fits needs no `else`: `let (x, y) = position;`, `let Point { x, .. } = p;`. `let _ = f();` drops a value.
 
 ## Waiting
 

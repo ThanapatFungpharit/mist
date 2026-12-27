@@ -3,7 +3,7 @@
 //! `a + b * c` prints as `(+ a (* b c))`. Intended for tests and debugging.
 
 use super::ast::{
-    Block, Expr, ExprKind, Function, Generic, Item, ItemKind, Label, MatchForm, Pattern,
+    Block, Expr, ExprKind, Function, Generic, Item, ItemKind, Label, Length, MatchForm, Pattern,
     PatternKind, ProcessorEntry, ProcessorValue, Program, Stmt, StmtKind, StructField, Target,
     TopLevel, TypeArg, TypeExpr, TypeKind,
 };
@@ -39,11 +39,29 @@ pub fn type_text(t: &TypeExpr) -> String {
     }
 }
 
+/// `(N + 1) * 2`.
+fn length_text(length: &Length) -> String {
+    let inner = |length: &Length| match length {
+        Length::Chain(..) => format!("({})", length_text(length)),
+        _ => length_text(length),
+    };
+    match length {
+        Length::Number(n) => n.to_string(),
+        Length::Name(name) => type_text(name),
+        Length::Chain(first, rest) => {
+            let rest = rest.iter();
+            let rest = rest.map(|(op, length)| format!(" {} {}", op.text(), inner(length)));
+            inner(first) + &rest.collect::<String>()
+        }
+    }
+}
+
 /// `<number, 8>`, or nothing.
 fn type_args(args: &[TypeArg]) -> String {
     let text = |a: &TypeArg| match a {
         TypeArg::Type(t) => type_text(t),
         TypeArg::Size(n) => n.to_string(),
+        TypeArg::Length(length) => length_text(length),
     };
     let args: Vec<String> = args.iter().map(text).collect();
     if args.is_empty() {

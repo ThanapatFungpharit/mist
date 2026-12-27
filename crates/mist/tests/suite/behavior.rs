@@ -7,8 +7,8 @@ use mist_vm::{Ending, Outcome, interpret};
 
 use crate::testing::{PROGRAMS, at_run_time};
 use crate::{
-    checker, closures, collections, conveniences, docs, enums, flow, lowered, parts, recursion,
-    text, traits,
+    checker, closures, collections, conveniences, docs, enums, flow, forms, lowered, parts,
+    recursion, text, traits,
 };
 
 /// Every program to check behavior on: those here, the example of
@@ -27,7 +27,7 @@ pub fn programs() -> Vec<String> {
     let more = text::PRINTED.iter().chain(parts::PRINTED);
     let more = more.chain(conveniences::PRINTED).chain(traits::PRINTED);
     let more = more.chain(closures::PRINTED).chain(collections::PRINTED);
-    let more = more.chain(recursion::PRINTED);
+    let more = more.chain(recursion::PRINTED).chain(forms::PRINTED);
     all.extend(more.map(|(p, _)| (*p).to_owned()));
     let is_program =
         |source: &String| check_source(source).is_ok_and(|(_, found)| found.errors.is_empty());
