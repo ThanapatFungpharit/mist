@@ -12,6 +12,7 @@ use mist::syntax::printer;
 use mist::syntax::tokens::Str;
 
 use crate::descriptions;
+use crate::document::Document;
 
 /// The type of `sensor(@type)`: a building's or a unit's (MINDUSTRY.md W3).
 pub const SENSED_TYPE: &str = "Block or UnitType";
@@ -65,9 +66,13 @@ pub fn operation_doc(op: &Operation) -> &'static str {
 /// The parameter that stands for any number of further ones.
 pub const MORE: &str = "...";
 
-/// The declaration of a function of the program: of a generic one as it is
-/// written, as its types depend on the call.
-pub fn declaration(analysis: &Analysis, f: &Function) -> Option<Declaration> {
+/// The declaration of a function of the program, which `document` shows: of a generic one
+/// as it is written, as its types depend on the call.
+pub(crate) fn declaration(
+    document: &Document,
+    analysis: &Analysis,
+    f: &Function,
+) -> Option<Declaration> {
     if f.generics.params.is_empty() {
         return Some(function(analysis.functions.get(&f.name)?, Some(f)));
     }
@@ -79,7 +84,7 @@ pub fn declaration(analysis: &Analysis, f: &Function) -> Option<Declaration> {
             _ if &*p.name == SELF => SELF.to_owned(),
             _ => {
                 let default = p.default.as_ref();
-                let default = default.map(|e| format!(" = {}", printer::expr(e)));
+                let default = default.map(|e| format!(" = {}", document.code(e.span)));
                 let default = default.unwrap_or_default();
                 let name = shown_name(&p.name);
                 format!("{name}: {}{default}", printer::type_text(&p.ty))

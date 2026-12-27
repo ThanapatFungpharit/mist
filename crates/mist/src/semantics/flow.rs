@@ -73,6 +73,8 @@ struct Loop {
     node: NodeId,
     /// Bindings declared outside the loop.
     outer: BitSet,
+    /// Whether its condition is what runs, in which a jump is about the loop around.
+    is_in_condition: bool,
     entry: Option<State>,
     breaks: Option<State>,
     continues: Option<State>,
@@ -491,10 +493,11 @@ impl Flow<'_> {
             ExprKind::While {
                 condition, body, ..
             } => {
-                self.expr(condition, false);
                 self.enter_loop(expr.id);
+                self.loop_condition(condition);
+                let tested = self.state.clone();
                 self.block(body, true);
-                self.leave_checked_first();
+                self.leave_checked_first(tested);
             }
             ExprKind::Loop { body, .. } => {
                 self.enter_loop(expr.id);
@@ -515,7 +518,8 @@ impl Flow<'_> {
                 self.viewed.extend(self.viewed_by(expr.id, &node.iterable));
                 self.block(&node.body, true);
                 self.viewed.truncate(outer);
-                self.leave_checked_first();
+                let entry = self.current_loop().entry.clone();
+                self.leave_checked_first(entry);
             }
             ExprKind::Repeat {
                 body, condition, ..
@@ -526,7 +530,7 @@ impl Flow<'_> {
                 // once.
                 let continues = self.current_loop().continues.clone();
                 self.state = join(self.state.take(), continues);
-                self.expr(condition, false);
+                self.loop_condition(condition);
                 let left = self.leave_loop(self.state.clone());
                 self.state = join(self.state.take(), left.breaks);
             }
@@ -721,7 +725,7 @@ impl Flow<'_> {
     fn target(&mut self, jump: &Stmt) -> Option<&mut Loop> {
         match self.analysis.labels.get(&jump.id) {
             Some(node) => self.loops.iter_mut().find(|l| l.node == *node),
-            None => self.loops.last_mut(),
+            None => self.loops.iter_mut().rfind(|l| !l.is_in_condition),
         }
     }
 
@@ -749,10 +753,18 @@ impl Flow<'_> {
         self.loops.push(Loop {
             node,
             outer: self.declared.clone(),
+            is_in_condition: false,
             entry: self.state.clone(),
             breaks: None,
             continues: None,
         });
+    }
+
+    fn loop_condition(&mut self, condition: &Expr) {
+        let own = self.loops.len() - 1;
+        self.loops[own].is_in_condition = true;
+        self.expr(condition, false);
+        self.loops[own].is_in_condition = false;
     }
 
     fn current_loop(&self) -> &Loop {
@@ -787,18 +799,23 @@ impl Flow<'_> {
         left
     }
 
-    /// Leave a `while` or `for`, whose body may run zero times. The loop ends
-    /// at its head, reached from the entry and from the end of every
-    /// iteration, or at a `break`.
-    fn leave_checked_first(&mut self) {
+    /// Leave a `while` or `for`, whose body may run zero times. The loop ends where its
+    /// body would start, reached from the entry, where that state is `tested`, and from the
+    /// end of every iteration, or at a `break`.
+    fn leave_checked_first(&mut self, tested: Option<State>) {
         let continues = self.current_loop().continues.clone();
         let back = join(self.state.take(), continues);
         let left = self.leave_loop(back.clone());
-        let mut head = join(left.entry.clone(), back);
-        if let (Some(head), Some(entry)) = (&mut head, &left.entry) {
+        let mut end = join(tested.clone(), back.clone());
+        if let (Some(end), Some(tested)) = (&mut end, tested) {
             // Assignments in the body may have run, but aren't certain.
-            head.must.intersect_with(&entry.must);
+            end.must = tested.must;
+            if let (Some(entry), Some(back)) = (left.entry, back) {
+                let mut lost = entry.must;
+                lost.subtract(&back.must);
+                end.must.subtract(&lost);
+            }
         }
-        self.state = join(head, left.breaks);
+        self.state = join(end, left.breaks);
     }
 }

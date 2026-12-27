@@ -121,7 +121,7 @@ impl Document {
                 document.declared_function(&member_path(owner, &name.text))
             })
             .find(|(.., f)| names::is_method(f))?;
-        let declaration = names::declaration(&document.checked.as_ref()?.analysis, f)?;
+        let declaration = names::declaration(document, &document.checked.as_ref()?.analysis, f)?;
         let doc = document.comment(item.span);
         let signature = Signature::new(names::method(declaration), active, doc);
         Some(signature.shortened(document))
@@ -146,7 +146,7 @@ impl Document {
         let Some((document, item, f)) = declared else {
             return builtin();
         };
-        let declaration = names::declaration(&document.checked.as_ref()?.analysis, f)?;
+        let declaration = names::declaration(document, &document.checked.as_ref()?.analysis, f)?;
         let doc = document.comment(item.span);
         Some(Signature::new(declaration, active, doc).shortened(document))
     }

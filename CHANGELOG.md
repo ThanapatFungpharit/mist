@@ -100,6 +100,11 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Fixed
 
+- `mist` and `mist lsp` have room on the stack for the deepest code that the language allows. Constants from functions with many nested blocks that call themselves overflowed it, which ended the compiler or the server (SEMANTICS.md S21).
+- The condition of a `while` runs before each lap, so moving a variable there, as in `while f(a) { … }`, is an error unless the body gives it a new value, and so is giving an immutable variable its value there. Such programs compiled, and could read a value that was gone (SEMANTICS.md S10, S12).
+- `mist lsp` doesn't fail on a trait whose declaration is unfinished.
+- `mist lsp` shows the defaults of a generic function's parameters as they are written, `b: number = 1 + 2 * K`, not as `(+ 1 (* 2 K))`.
+- The JetBrains plugin shows the size of a program that has warnings, not a line of the program that has "of" in it.
 - Programs with a long chain of small integers, such as a loop of 300 laps that is unrolled, compile soon: finding what one read of a string can stand for took time for the cube of its length (OPTIMIZE.md O15). One of 996 lines took 15 seconds, and takes 0.1.
 - `impl X<T>` for a type `X` that isn't declared yet, or has no type parameters, crashed the compiler and the language server where one of its functions was called.
 - A long array no longer takes time and memory for the square of its length: 100,000 elements took 1.5 GB. One with more, counting those of the arrays in it, is an error (SEMANTICS.md §2.2); a length such as `99999999` ended the compiler.

@@ -464,7 +464,7 @@ Errors: `f(&mut a, &a)`, `f(&mut a, &mut a)`, `f(&mut p.x, &mut p)`, `f(&mut v[0
 Rules:
 
 - **Use after move** is an error. A binding that is moved on some path, and not reassigned on every path afterwards, counts as moved.
-- **Moves in loops.** Moving a binding declared outside a loop, inside the loop body, is an error unless the body assigns it a new value before the next iteration.
+- **Moves in loops.** Moving a binding declared outside a loop, inside the loop's body or condition, is an error unless the loop assigns it a new value before the next iteration.
 - **No partial moves.** A field or element with a move type can't be moved out: `let q = p.pos;` is an error when `pos` is a struct. Reading copy-type fields and elements is always allowed.
 - **No moves out of references.** `*p`, or a field of `p`, can't be moved out when it has a move type and `p` is a reference parameter.
 - **To keep a value** that would move, pass a copy: `f(copy(&p))` (S24).
