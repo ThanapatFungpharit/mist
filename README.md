@@ -166,7 +166,7 @@ Mist's figures include its array bounds checks, which Mindcode doesn't make and 
 
 ## 🔬 Is it right?
 
-The repository has a reference interpreter and an MLOG emulator that follows the game's own source. The tests compile hundreds of programs, with arrays in every kind of storage, and check that the optimized MLOG does what the program says, with every action in the world. The target is build 160 of the game (v8).
+The repository has a reference interpreter and an MLOG emulator that follows the game's own source. The tests compile hundreds of programs, with arrays in every kind of storage, and check that the optimized MLOG does what the program says, with every action in the world. The target is build 160+ of the game (v8).
 
 ## 🤝 Contributing
 
