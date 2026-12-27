@@ -6,7 +6,7 @@
 
 use indexmap::{IndexMap, IndexSet};
 
-use super::ast::{Alias, Generic, Item, ItemKind, Program, TypeArg, TypeExpr, TypeKind};
+use super::ast::{Alias, Generic, Item, ItemKind, Length, Program, TypeArg, TypeExpr, TypeKind};
 use super::parser::MAX_EXPRESSION_DEPTH;
 use super::tokens::Str;
 use crate::source::{Diagnostic, Span};
@@ -91,7 +91,12 @@ impl Aliases {
             ));
         }
         for (g, arg) in generics.iter().zip(args) {
-            if let (false, TypeArg::Size(n)) = (g.is_const, arg) {
+            let n = match arg {
+                TypeArg::Size(n) => n.to_string(),
+                TypeArg::Length(_) => "a number".to_owned(),
+                TypeArg::Type(_) => continue,
+            };
+            if !g.is_const {
                 let g = &g.name;
                 return wrong(format!("'{g}' of '{name}' stands for a type, not for {n}"));
             }
@@ -120,15 +125,23 @@ pub fn replaced<'g>(
             if let (true, Some(TypeArg::Type(t))) = (args.is_empty(), given(name)) {
                 return t.clone();
             }
-            let args = args.iter().map(|arg| match arg {
-                TypeArg::Type(t) => match &t.kind {
-                    TypeKind::Named { name, args } if args.is_empty() => given(name)
-                        .cloned()
-                        .unwrap_or_else(|| TypeArg::Type(inner(t))),
-                    _ => TypeArg::Type(inner(t)),
-                },
-                TypeArg::Size(n) => TypeArg::Size(*n),
-            });
+            let args =
+                args.iter().map(|arg| match arg {
+                    TypeArg::Type(t) => match &t.kind {
+                        TypeKind::Named { name, args } if args.is_empty() => given(name)
+                            .cloned()
+                            .unwrap_or_else(|| TypeArg::Type(inner(t))),
+                        _ => TypeArg::Type(inner(t)),
+                    },
+                    TypeArg::Size(n) => TypeArg::Size(*n),
+                    TypeArg::Length(length) => TypeArg::Length(length.renamed(&mut |t| {
+                        match &t.kind {
+                            TypeKind::Named { name, args } if args.is_empty() => given(name)
+                                .map_or_else(|| Length::Name(inner(t)), |arg| arg.clone().into()),
+                            _ => Length::Name(inner(t)),
+                        }
+                    })),
+                });
             TypeKind::Named {
                 name: name.clone(),
                 args: args.collect(),
@@ -163,6 +176,21 @@ fn with_inner<'t>(
     }
 }
 
+/// How many parts a length has, `None` if it nests too deeply from `depth` on.
+fn size_of(length: &Length, depth: usize) -> Option<usize> {
+    let Length::Chain(first, rest) = length else {
+        return Some(1);
+    };
+    if depth > MAX_EXPRESSION_DEPTH {
+        return None;
+    }
+    let mut size = size_of(first, depth + 1)?;
+    for (_, part) in rest {
+        size += size_of(part, depth + 1)?;
+    }
+    Some(size)
+}
+
 fn is_too_large(ty: &TypeExpr) -> bool {
     let mut count = 0;
     let mut left = vec![(ty, 1)];
@@ -172,10 +200,20 @@ fn is_too_large(ty: &TypeExpr) -> bool {
             return true;
         }
         match &t.kind {
-            TypeKind::Named { args, .. } => left.extend(args.iter().filter_map(|a| match a {
-                TypeArg::Type(t) => Some((t, depth + 1)),
-                TypeArg::Size(_) => None,
-            })),
+            TypeKind::Named { args, .. } => {
+                for arg in args {
+                    match arg {
+                        TypeArg::Type(t) => left.push((t, depth + 1)),
+                        TypeArg::Size(_) => {}
+                        TypeArg::Length(length) => {
+                            let Some(size) = size_of(length, depth + 1) else {
+                                return true;
+                            };
+                            count += size;
+                        }
+                    }
+                }
+            }
             TypeKind::Ref { inner, .. } => left.push((inner, depth + 1)),
             TypeKind::Tuple(parts) => left.extend(parts.iter().map(|t| (t, depth + 1))),
             _ => {}
@@ -217,6 +255,24 @@ impl<'a> Search<'a> {
         self.problems.entry(name).or_insert(problem);
     }
 
+    /// The type argument `ty`, which may be the name of a constant.
+    fn argument(&mut self, ty: &'a TypeExpr, file: u32, generics: &[Generic]) -> TypeExpr {
+        let mut ty = self.expanded(ty, file, generics);
+        self.name_constant(&mut ty, file, generics);
+        ty
+    }
+
+    /// Gives `ty` the name that it has in the whole program, if it is a constant of `file`.
+    fn name_constant(&self, ty: &mut TypeExpr, file: u32, generics: &[Generic]) {
+        if let TypeKind::Named { name, args } = &mut ty.kind
+            && args.is_empty()
+            && !generics.iter().any(|g| g.name == *name)
+            && self.constants.contains(&(file, &**name))
+        {
+            *name = self.program.files[file as usize].full(name);
+        }
+    }
+
     /// `ty`, written in `file`, without aliases.
     fn expanded(&mut self, ty: &'a TypeExpr, file: u32, generics: &[Generic]) -> TypeExpr {
         let is_open = |name: &str| generics.iter().any(|g| *g.name == *name);
@@ -226,16 +282,14 @@ impl<'a> Search<'a> {
                 for arg in args {
                     own.push(match arg {
                         TypeArg::Size(n) => TypeArg::Size(*n),
-                        TypeArg::Type(t) => {
-                            let mut t = self.expanded(t, file, generics);
-                            if let TypeKind::Named { name, args } = &mut t.kind
-                                && args.is_empty()
-                                && !is_open(name)
-                                && self.constants.contains(&(file, &**name))
-                            {
-                                *name = self.program.files[file as usize].full(name);
-                            }
-                            TypeArg::Type(t)
+                        TypeArg::Type(t) => TypeArg::Type(self.argument(t, file, generics)),
+                        TypeArg::Length(length) => {
+                            // A name in it is a constant, or an enum: no alias to expand.
+                            TypeArg::Length(length.renamed(&mut |t| {
+                                let mut t = t.clone();
+                                self.name_constant(&mut t, file, generics);
+                                Length::Name(t)
+                            }))
                         }
                     });
                 }

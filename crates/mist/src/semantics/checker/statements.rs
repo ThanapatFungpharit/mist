@@ -71,19 +71,19 @@ impl<'a> Checker<'a> {
         match &stmt.kind {
             StmtKind::Let(l) => {
                 self.let_(stmt, l);
-                false
+                l.value.as_ref().is_some_and(|value| self.never_ends(value))
             }
             StmtKind::Destructure(d) => {
                 self.destructure(d);
-                false
+                self.never_ends(&d.value)
             }
             StmtKind::Assign { target, op, value } => {
                 self.assign(stmt, target, *op, value);
-                false
+                self.never_ends(value)
             }
             StmtKind::AssignParts { targets, value } => {
                 self.assign_parts(targets, value);
-                false
+                self.never_ends(value)
             }
             StmtKind::Return(value) => {
                 self.return_(stmt, value.as_ref());
@@ -118,6 +118,11 @@ impl<'a> Checker<'a> {
                 t == Type::Never
             }
         }
+    }
+
+    /// Whether nothing comes after the value `expr`, which is checked.
+    fn never_ends(&self, expr: &Expr) -> bool {
+        self.result.types.get(&expr.id) == Some(&Type::Never)
     }
 
     /// Reports the reference `expr`, of type `t`, used as a value (S11).
@@ -270,6 +275,16 @@ impl<'a> Checker<'a> {
         };
         let mut loops = self.ctx.loops.iter();
         let found = loops.position(|l| l.label.as_ref() == Some(name));
+        // In a loop that has a value, it could be that value.
+        let is_value = matches!(&stmt.kind, StmtKind::Break { value: None, .. })
+            && self.ctx.loops[last].gives.is_some();
+        if found.is_some() && is_value && self.lookup(name).is_some() {
+            let message = format!(
+                "'{name}' is a label and a variable: 'break ({name});' gives the loop the \
+                 variable's value, and another name for the label makes this leave it"
+            );
+            self.error("D22", message, *span);
+        }
         match found {
             Some(n) => {
                 let node = self.ctx.loops[n].node;
@@ -294,7 +309,16 @@ impl<'a> Checker<'a> {
             }
             return;
         };
-        self.hint = gives.and_then(|(hint, given)| hint.clone().or_else(|| settled_by(given)));
+        let hint = gives.and_then(|(hint, given)| hint.clone().or_else(|| settled_by(given)));
+        if let (ExprKind::Name(name), Some(n)) = (&value.kind, target.filter(|_| is_loop))
+            && matches!(&stmt.kind, StmtKind::Break { label: None, .. })
+            && self.is_unknown(name)
+        {
+            let message = format!("unknown name '{name}', and no loop around this has that label");
+            self.error_about(name, "D22", message, value.span);
+            return self.give(n, Type::Error, value.span);
+        }
+        self.hint = hint;
         let t = self.value(value);
         match target {
             Some(n) if is_loop => self.give(n, t, value.span),

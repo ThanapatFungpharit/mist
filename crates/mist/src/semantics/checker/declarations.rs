@@ -22,8 +22,8 @@ use crate::semantics::constants::Constant;
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
-    Function, Import, Item, ItemKind, NodeId, ProcessorEntry, ProcessorValue, SELF, Struct,
-    StructField, TypeArg, TypeExpr, TypeKind, Variant,
+    Function, Import, Item, ItemKind, NOTHING, NodeId, ProcessorEntry, ProcessorValue, SELF,
+    Struct, StructField, TypeArg, TypeExpr, TypeKind, Variant,
 };
 use crate::syntax::parser::VEC;
 use crate::syntax::tokens::Str;
@@ -685,7 +685,7 @@ impl<'a> Checker<'a> {
             } else {
                 self.resolve_type(&p.ty, true)
             };
-            if params.iter().any(|(name, _)| *name == p.name) {
+            if *p.name != *NOTHING && params.iter().any(|(name, _)| *name == p.name) {
                 self.error(
                     "S1",
                     format!("parameter '{}' is declared twice in '{}'", p.name, f.name),
@@ -891,6 +891,10 @@ impl<'a> Checker<'a> {
                     let size = match size {
                         TypeArg::Size(n) => {
                             self.length(Ok(Constant::Number(Number::Int(*n))), t.span)
+                        }
+                        TypeArg::Length(length) => {
+                            let size = self.calculated(length, t.span);
+                            size.and_then(|n| self.length(Ok(Constant::Number(n)), t.span))
                         }
                         TypeArg::Type(named) => match &named.kind {
                             TypeKind::Named { name, args } if args.is_empty() => {

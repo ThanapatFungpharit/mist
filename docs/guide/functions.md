@@ -115,6 +115,17 @@ print(pair.0, " ", pair.1);
 7 7
 ```
 
+A parameter can take a tuple or a struct apart as well. It has a type like any other, and `_` stands for one that isn't used:
+
+```mist
+func length((x, y): (number, number), _: number) -> number { hypot(x, y) }
+print(length((3, 4), 0));
+```
+
+```output
+5
+```
+
 `_` skips a part: `let (stacks, _) = split(130, 50);`. Without `let`, the parts go to variables that exist already: `(a, b) = (b, a);` swaps two. A tuple has at least two parts. Past two or three, a [struct](structs-and-enums.md) with names is easier to read.
 
 ## Functions that take functions
@@ -159,6 +170,7 @@ print(total);
 15
 ```
 
+- Its parameters can be patterns too: `|(x, y)| x + y`, `|_, b| b`.
 - A closure for a function that returns nothing needs braces and a `;`: `|x| { total += x; }`.
 - `return` inside a closure leaves the closure, not the function around it. Such a closure says its type: `|x| -> number { … }`.
 - Closures can't be in a struct or an array, and an `if` can't choose between two. This is what makes them free: which function is called is known when the program is compiled.

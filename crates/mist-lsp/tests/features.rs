@@ -8,6 +8,7 @@ use mist::semantics::types::BUILTIN_TYPES;
 use mist::source::File;
 use mist::syntax::ast::{ExprKind, ItemKind, ProcessorValue};
 use mist::syntax::parse;
+use mist::syntax::parser::DECLARING;
 use mist::syntax::tokens::{KEYWORDS, TokenKind};
 use mist::syntax::walk::{Node, walk};
 use mist_lsp::descriptions::{self, FUNCTIONS, MEMBERS, SNIPPETS, TYPES, VARIABLES};
@@ -1162,7 +1163,10 @@ fn a_named_argument_is_its_parameter() {
 fn a_snippet_is_a_construct() {
     for (keyword, snippet) in SNIPPETS {
         let is_keyword = KEYWORDS.iter().any(|k| k.text() == *keyword);
-        assert!(is_keyword || *keyword == "loop", "{keyword}");
+        assert!(
+            is_keyword || *keyword == "loop" || DECLARING.contains(keyword),
+            "{keyword}"
+        );
         // `${1:name}` is `name`, and `$0` nothing.
         let mut text = String::new();
         let mut rest = *snippet;
@@ -1359,6 +1363,7 @@ fn every_name_in_the_examples_is_told_apart() {
         // for, and the `release` of `ubind` and the `step` of `for`.
         let program = document.program().unwrap();
         let mut allowed = vec!["release", "step"];
+        allowed.extend(DECLARING);
         for item in program.items() {
             match &item.kind {
                 ItemKind::Link(l) => allowed.push(&l.block),
@@ -1562,7 +1567,7 @@ fn closures_complete() {
 fn legible(source: &str) -> String {
     let document = Document::new(source);
     assert!(document.program().is_none(), "{source} parses");
-    assert_eq!(document.problems.len(), 1);
+    assert!(!document.problems.is_empty());
     let mut chars: Vec<char> = source.chars().collect();
     for t in document.semantic_tokens().iter().rev() {
         assert!(document.hover(t.start).is_some());
@@ -1639,6 +1644,62 @@ fn completion_goes_on_beside_a_syntax_error() {
     let document = Document::new(source);
     let signature = document.signature(at(source, "f(\n") + 2).unwrap();
     assert_eq!(signature.label, "func f(n: number)");
+}
+
+#[test]
+fn every_syntax_error_is_a_problem() {
+    let source = "let a = ;\nlet b = 1;\nlet c = );\n";
+    let starts: Vec<usize> = problems(source).iter().map(|p| p.0).collect();
+    assert_eq!(starts, [8, 29]);
+    // Line ends of Windows are two characters.
+    let source = source.replace('\n', "\r\n");
+    let starts: Vec<usize> = problems(&source).iter().map(|p| p.0).collect();
+    assert_eq!(starts, [8, 31]);
+}
+
+/// The value that a pattern takes apart has no name to show (GRAMMAR.md D33).
+#[test]
+fn patterns_where_a_name_is_declared() {
+    let source = "\
+func add((a, b): (number, number), _: number) -> number { a + b }
+for (x, y) in [(1, 2)] { print(x, y); }
+let t = add((1, 2), 3);
+let f = |(p, q): (number, number), _: number| p + q;
+print(f((t, 1), 2));
+";
+    let document = Document::new(source);
+    assert!(document.problems.is_empty(), "{:?}", document.problems);
+    let shown = "func add(_: (number, number), _: number) -> number";
+    let spread = "func add(\n    _: (number, number),\n    _: number\n) -> number";
+    assert_eq!(hover(&document, source, "add((1").0, spread);
+    let signature = document.signature(at(source, "add((1") + 4).unwrap();
+    assert_eq!(signature.label, shown);
+    let hints = document.hints(0, source.len());
+    let labels: Vec<&str> = hints.iter().map(|h| &*h.label).collect();
+    assert!(labels.iter().all(|l| !l.contains('_')), "{labels:?}");
+    let x = at(source, "x, y) in");
+    assert_eq!(document.definition(at(source, "x, y);")), Some((x, x + 1)));
+    let a = at(source, "a, b)");
+    assert_eq!(document.definition(at(source, "a + b")), Some((a, a + 1)));
+    let p = at(source, "p, q)");
+    assert_eq!(document.definition(at(source, "p + q")), Some((p, p + 1)));
+}
+
+/// Words that start a declaration are names anywhere else (GRAMMAR.md D46).
+#[test]
+fn a_word_that_starts_a_declaration_can_be_a_name() {
+    let source = "let link = 1;\nlet remote = link;\nprint(remote);\n";
+    let document = Document::new(source);
+    let link = at(source, "link");
+    assert_eq!(
+        document.definition(at(source, "link;")),
+        Some((link, link + 4))
+    );
+    assert_eq!(document.references(link, true).len(), 2);
+    let renamed = Document::new("let a = 1;\nprint(a);\n").rename(4, "expose");
+    assert!(renamed.is_ok());
+    let has = |name: &str| labels("|\n").iter().any(|l| l == name);
+    assert!(has("link") && has("expose") && has("remote") && has("processors"));
 }
 
 /// Wherever a token is missing from the examples, or the text ends, most names are

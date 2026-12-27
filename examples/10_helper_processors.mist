@@ -68,16 +68,8 @@ func digit_sum_total(n: number) -> number {
     total
 }
 
-print("Primes below ");
-print(limit);
-print(": ");
-print(primes_below(limit));
-print("\nCollatz steps 1..");
-print(limit / 3);
-print(": ");
-print(collatz_total(1, limit / 3));
-print("\ngcd sum: ");
-print(gcd_sum(limit));
-print("\nDigit sums: ");
-print(digit_sum_total(limit - 40));
+print(f"Primes below {limit}: {primes_below(limit)}");
+print(f"\nCollatz steps 1..{limit / 3}: {collatz_total(1, limit / 3)}");
+print(f"\ngcd sum: {gcd_sum(limit)}");
+print(f"\nDigit sums: {digit_sum_total(limit - 40)}");
 display.print_flush();

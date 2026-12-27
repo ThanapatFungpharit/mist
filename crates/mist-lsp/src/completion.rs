@@ -12,18 +12,18 @@ use mist::syntax::ast::{
     Alias, Expr, ExprKind, Function, ItemKind, NodeId, Param, Pattern, PatternKind, Stmt, StmtKind,
     StructField, Trait, TypeKind, member_path,
 };
-use mist::syntax::parser::{MAP, OPTION, RANGE, RESULT, VEC};
+use mist::syntax::parser::{DECLARING, MAP, OPTION, RANGE, RESULT, VEC};
 use mist::syntax::printer;
+use mist::syntax::recovery::{closers, recovered};
 use mist::syntax::tokenize;
 use mist::syntax::tokens::Str;
-use mist::syntax::tokens::{KEYWORDS, Token, TokenKind};
+use mist::syntax::tokens::{KEYWORDS, TokenKind};
 use mist::syntax::walk::{Node, walk};
 use rustc_hash::FxHashMap;
 
 use crate::descriptions;
 use crate::document::{Checked, Document, own};
 use crate::names::{self, SENSED_TYPE};
-use crate::recovery::recovered;
 
 /// Stands for the word being written, so that the source parses.
 const PLACEHOLDER: &str = "mist__completion";
@@ -576,8 +576,8 @@ impl Found {
     fn builtins(&mut self, is_world: bool) {
         // `public` is only there to be refused (SEMANTICS.md S16).
         let words = KEYWORDS.iter().filter(|k| **k != TokenKind::Public);
-        // `loop` is a name as well (GRAMMAR.md D39).
-        for word in words.map(|k| k.text()).chain(["loop"]) {
+        // Some are names as well (GRAMMAR.md D39, D46).
+        for word in words.map(|k| k.text()).chain(["loop"]).chain(DECLARING) {
             self.add(word, CompletionKind::Keyword, "", None::<&str>);
         }
         for t in &BUILTIN_TYPES {
@@ -723,23 +723,4 @@ pub fn word_start(chars: &[char], offset: usize) -> usize {
         .iter()
         .rposition(|&c| c == '-')
         .map_or(start, |n| start + n + 1)
-}
-
-/// The brackets that close those left open in `source`.
-pub(crate) fn closers(source: &str) -> String {
-    use TokenKind::*;
-    let tokens: Vec<Token> = tokenize(source).unwrap_or_default();
-    let mut open = Vec::new();
-    for t in &tokens {
-        match t.kind {
-            LParen => open.push(')'),
-            LBracket | HashLBracket => open.push(']'),
-            LBrace => open.push('}'),
-            RParen | RBracket | RBrace => {
-                open.pop();
-            }
-            _ => {}
-        }
-    }
-    open.into_iter().rev().collect()
 }

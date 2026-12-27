@@ -40,6 +40,10 @@ struct Lexer {
 /// How deep f-strings can be in one another.
 const MAX_FORMATS: usize = 16;
 
+/// What `a // b` is told (D9).
+pub(super) const DIVIDED: &str =
+    "'//' starts a comment: to divide and round down, use 'div_floor(a, b)'";
+
 const UNCLOSED_PART: &str =
     "this '{' isn't closed on its line: write '{{' for a brace in an f-string";
 
@@ -171,6 +175,7 @@ impl Lexer {
     ) -> Result<(), Diagnostic> {
         let mut braces = 1;
         while braces > 0 {
+            let from = self.pos;
             self.skip_trivia()?;
             let start = self.here();
             // A string there that doesn't end began with the quote that ends this one.
@@ -181,6 +186,17 @@ impl Lexer {
                 _ => false,
             };
             if is_open {
+                // `f"{a // b}"`: the rest of the line is a comment.
+                let skipped = &self.source[from..self.pos];
+                if let Some(at) = skipped.windows(2).position(|c| c == ['/', '/'])
+                    && !skipped[..at].contains(&'\n')
+                {
+                    let at = from + at;
+                    let mut error = self.error("D9", DIVIDED, open);
+                    error.span.column += at - open.0;
+                    (error.span.start, error.span.end) = (at, at + 2);
+                    return Err(error);
+                }
                 let mut error = self.error("D35", UNCLOSED_PART, open);
                 error.span.end = open.0 + 1;
                 return Err(error);
@@ -249,6 +265,9 @@ impl Lexer {
             }
         }
         self.advance(1);
+        if c == '#' {
+            return Err(self.error("D1", "a comment starts with '//', not '#'", start));
+        }
         Err(self.error(
             "GRAMMAR.md §1.5",
             format!("unexpected character {}", quoted(&c.to_string())),
