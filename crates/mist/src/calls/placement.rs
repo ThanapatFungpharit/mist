@@ -25,12 +25,14 @@ use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::delay::{Delayed, delay_waits};
+use super::extract::decided;
 use super::inline::size;
 use super::remote::{
-    CALL, JOIN, RUN, Remote, Signal, WAIT, WRITE, called_by, callees, expand_calls,
+    CALL, JOIN, RUN, Remote, Signal, WAIT, WRITE, called_by, callees, expand_calls, is_pure,
 };
 use super::schedule::{Callees, Links, links, movable, scheduled};
 use crate::analysis::calls::CallGraph;
+use crate::analysis::dominators::{Dominators, loops};
 use crate::analysis::frequency::{BlockFrequencies, LOOP_TRIPS};
 use crate::intern::Name;
 use crate::ir::*;
@@ -62,6 +64,9 @@ pub struct Estimator<'a> {
     /// Functions whose calls the schedule moves past waits.
     free: FxHashSet<Name>,
     signals: FxHashMap<Name, Signal>,
+    /// The calls of each function that the compiler would run itself, by their first
+    /// results.
+    early: FxHashMap<Name, FxHashSet<ValueId>>,
     /// All that each function calls, directly or not.
     reach: FxHashMap<Name, FxHashSet<Name>>,
 }
@@ -120,11 +125,47 @@ fn timed_after(f: &Function, delayed: &[Delayed]) -> Vec<BlockId> {
     order
 }
 
+/// The calls in `f` that only calculate, with what is constant once the loops around
+/// them are unrolled: where they stay, the compiler runs them itself (OPTIMIZE.md O12,
+/// O24). By their first results.
+fn run_early(program: &Program, f: &Function) -> FxHashSet<ValueId> {
+    let calls = f.instrs().filter_map(|i| match i {
+        Instr::Call {
+            function,
+            dests,
+            args,
+            ..
+        } if is_pure(program, *function) => Some((dests, args)),
+        _ => None,
+    });
+    let calls: Vec<_> = calls.collect();
+    if calls.is_empty() {
+        return FxHashSet::default();
+    }
+    let dom = Dominators::new(f);
+    let decided = decided(f, &dom, &loops(f, &dom));
+    let is_known = |a: &Arg| match a {
+        Arg::Scalar(Operand::Const(_)) => true,
+        Arg::Scalar(Operand::Value(v)) => decided.contains(v),
+        _ => false,
+    };
+    let known = calls.iter().filter(|(_, args)| args.iter().all(is_known));
+    known
+        .filter_map(|(dests, _)| match dests.first() {
+            Some(Dest::Value(v)) => Some(*v),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The time of an instruction, with each function that the program runs itself taking
 /// `local[function]` (callees are done first; a call within a recursive cycle counts
 /// once, as in `cost`).
-fn time_of(i: &Instr, local: &FxHashMap<Name, f64>) -> f64 {
+fn time_of(i: &Instr, local: &FxHashMap<Name, f64>, early: &FxHashSet<ValueId>) -> f64 {
     match i {
+        Instr::Call { dests, .. } if matches!(dests.first(), Some(Dest::Value(v)) if early.contains(v)) => {
+            0.0
+        }
         Instr::Call { function, args, .. } => {
             call_lines(args) + local.get(function).copied().unwrap_or(0.0)
         }
@@ -151,6 +192,10 @@ impl<'a> Estimator<'a> {
                 .collect(),
             reach: (program.functions.iter())
                 .map(|(name, f)| (*name, callees(program, called_by(f))))
+                .collect(),
+            early: ([(Name::default(), &program.main)].into_iter())
+                .chain(program.functions.iter().map(|(name, f)| (*name, f)))
+                .map(|(name, f)| (name, run_early(program, f)))
                 .collect(),
             graph,
         };
@@ -222,12 +267,14 @@ impl<'a> Estimator<'a> {
             }
             let f = self.function(*name);
             let runs = &self.runs[name];
+            let early = &self.early[name];
+            let time_of = |i: &Instr| time_of(i, &local, early);
             let total = if called_by(f).any(|callee| is_moved(&callee)) {
-                self.with_waits(f, runs, &remotes, &callees, &local, &stretch)
+                self.with_waits(f, runs, &remotes, &callees, &time_of, &stretch)
             } else {
                 let mut total = 0.0;
                 for (b, block) in f.each_block() {
-                    let own = block.instrs.iter().map(|i| time_of(i, &local));
+                    let own = block.instrs.iter().map(&time_of);
                     total += runs[b.index()] * (own.sum::<f64>() + end(block));
                 }
                 total
@@ -246,7 +293,7 @@ impl<'a> Estimator<'a> {
         runs: &[f64],
         remotes: &IndexMap<Name, Remote>,
         callees: &Callees,
-        local: &FxHashMap<Name, f64>,
+        time_of: &dyn Fn(&Instr) -> f64,
         stretch: &dyn Fn(Name) -> f64,
     ) -> f64 {
         let mut f = f.clone();
@@ -279,7 +326,7 @@ impl<'a> Estimator<'a> {
             let block = std::mem::take(&mut f[*b].instrs);
             let instrs = scheduled(block, callees, &links);
             let time =
-                self.block(&instrs, &mut busy, remotes, &links, local, stretch) + end(&f[*b]);
+                self.block(&instrs, &mut busy, remotes, &links, time_of, stretch) + end(&f[*b]);
             busy.values_mut()
                 .for_each(|done| *done = f64::max(0.0, *done - time));
             times[b.index()] = time;
@@ -297,7 +344,7 @@ impl<'a> Estimator<'a> {
         busy: &mut FxHashMap<Name, f64>,
         remotes: &IndexMap<Name, Remote>,
         links: &Links,
-        local: &FxHashMap<Name, f64>,
+        time_of: &dyn Fn(&Instr) -> f64,
         stretch: &dyn Fn(Name) -> f64,
     ) -> f64 {
         let helper_of = |x: &Operand| x.value().and_then(|v| links.get(&v)).copied();
@@ -305,7 +352,7 @@ impl<'a> Estimator<'a> {
         let mut time = 0.0;
         for i in instrs {
             let Instr::Mindustry { name, args, .. } = i else {
-                time += time_of(i, local);
+                time += time_of(i);
                 continue;
             };
             match &args[..] {

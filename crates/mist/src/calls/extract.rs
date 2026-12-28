@@ -1,6 +1,7 @@
 //! Loops outside functions become functions (CALLS.md C14), so that they can run on a
 //! helper, or before a wait, as functions that only calculate do.
 
+use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::remote::{is_own_name, is_pure};
@@ -11,23 +12,24 @@ use crate::ir::*;
 
 /// Makes a function of each loop that touches nothing but scalars, in the program and
 /// in the functions that do more than that: one that doesn't can move as a whole.
-/// Gives their names, `<function>.loop<n>`, which no name in a source can be.
+/// Gives their names, `<function>.loop<n>`, which no name in a source can be. A function
+/// called `main`, as the program itself is here, shares its numbers.
 pub fn extract_loops(program: &mut Program) -> Vec<Name> {
     let pure: FxHashSet<Name> = (program.functions.keys().copied())
         .filter(|name| is_pure(program, *name))
         .collect();
-    let mut made = Vec::new();
+    let mut made: IndexMap<Name, Function> = IndexMap::new();
     for f in program.each_function_mut() {
         if !pure.contains(&f.name) {
-            made.extend(extract_from(f, &pure));
+            extract_from(f, &pure, &mut made);
         }
     }
-    let names = made.iter().map(|f| f.name).collect();
-    (program.functions).extend(made.into_iter().map(|f| (f.name, f)));
+    let names = made.keys().copied().collect();
+    program.functions.extend(made);
     names
 }
 
-fn extract_from(f: &mut Function, pure: &FxHashSet<Name>) -> Vec<Function> {
+fn extract_from(f: &mut Function, pure: &FxHashSet<Name>, made: &mut IndexMap<Name, Function>) {
     let dom = Dominators::new(f);
     let found = loops(f, &dom);
     let decided = decided(f, &dom, &found);
@@ -51,21 +53,23 @@ fn extract_from(f: &mut Function, pure: &FxHashSet<Name>) -> Vec<Function> {
     let place: FxHashMap<BlockId, usize> =
         (f.order.iter().enumerate()).map(|(n, b)| (*b, n)).collect();
     taken.sort_by_key(|l| place[&l.header]);
-    let mut made = Vec::new();
+    let own = f.name;
+    let mut names = (1..).map(|n| Name::new(format!("{own}.loop{n}")));
     for l in taken {
         // The loops before it are calls now.
         let dom = Dominators::new(f);
-        let name = Name::new(format!("{}.loop{}", f.name, made.len() + 1));
+        let name = names
+            .find(|name| !made.contains_key(name))
+            .expect("a number");
         let part = Part::new(f, &dom, &l, pure).expect("as before");
-        made.push(part.function(f, name));
+        made.insert(name, part.function(f, name));
         part.call(f, &dom, name);
     }
-    made
 }
 
 /// The values that are constants once the loops with a constant number of laps are
 /// unrolled: what is calculated from constants and from those loops' own variables.
-fn decided(f: &Function, dom: &Dominators, loops: &[Loop]) -> FxHashSet<ValueId> {
+pub(super) fn decided(f: &Function, dom: &Dominators, loops: &[Loop]) -> FxHashSet<ValueId> {
     // What each value comes from. All are taken for decided, until one that isn't is
     // found among those.
     let mut sources: Vec<(ValueId, Vec<Operand>)> = Vec::new();
