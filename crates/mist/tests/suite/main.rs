@@ -35,6 +35,7 @@ mod storage;
 mod testing;
 mod text;
 mod traits;
+mod trial;
 mod world;
 
 use std::fmt::Debug;

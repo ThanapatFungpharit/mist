@@ -1,7 +1,7 @@
 988 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    637     176.0  fib
-    307      20.0  (entry)
+    637     163.6  fib
+    307      17.8  (entry)
      43            (declarations)
       1            (stop)
   262 keyed names declared

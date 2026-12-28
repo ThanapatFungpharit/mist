@@ -9,6 +9,7 @@ use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
 use crate::analysis::calls::CallGraph;
+use crate::analysis::trial::try_out;
 use crate::calls::placement::{Assignment, Estimator, numbered};
 use crate::calls::remote::{
     Remote, acting, asks_controller, call_remotely, helper, offloadable, started,
@@ -379,6 +380,9 @@ fn with_tables(prepared: &Program, options: &Options) -> Result<Vec<Draft>, Comp
             declare_unreached: options.declare_unreached,
             duplicate: false,
         };
+        if options.speed {
+            made.par_iter_mut().for_each(try_out);
+        }
         let outputs: Vec<Result<Output, CodegenError>> = (made.par_iter())
             .map(|program| generate(program, quick))
             .collect();

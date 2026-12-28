@@ -1,6 +1,6 @@
-197 of 1000 instructions
+202 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    197    6738.3  (entry)
+    202    6739.3  (entry)
 set _v0 @links
 set _v1 0
 set _v2 0
@@ -8,193 +8,198 @@ op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "(\u0022\u001c\u0015\u000e\u0008" _v3
+read @counter "-'!\u001a\u0013\u000d" _v3
+op mul _v0 _v0 1103
+op add _v0 _v0 12345
+op mod _v0 _v0 65536
+op mod _v3 _v0 6
+read @counter "-'!\u001a\u0013\u000d" _v3
 op add _v2 _v2 7
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "NHB;4." _v3
+read @counter "SMG@93" _v3
 op mul _v2 _v2 2
 op mod _v2 _v2 1000003
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "NHB;4." _v3
+read @counter "SMG@93" _v3
 op mod _v3 _v0 5
 op add _v2 _v2 _v3
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "NHB;4." _v3
+read @counter "SMG@93" _v3
 op sub _v2 _v2 2
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "NHB;4." _v3
+read @counter "SMG@93" _v3
 op add _v2 _v2 3
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "NHB;4." _v3
+read @counter "SMG@93" _v3
 op add _v2 _v2 1
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "NHB;4." _v3
+read @counter "SMG@93" _v3
 op add _v2 _v2 7
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "tnhaZT" _v3
+read @counter "ysmf_Y" _v3
 op mul _v2 _v2 2
 op mod _v2 _v2 1000003
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "tnhaZT" _v3
+read @counter "ysmf_Y" _v3
 op mod _v3 _v0 5
 op add _v2 _v2 _v3
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "tnhaZT" _v3
+read @counter "ysmf_Y" _v3
 op sub _v2 _v2 2
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "tnhaZT" _v3
+read @counter "ysmf_Y" _v3
 op add _v2 _v2 3
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "tnhaZT" _v3
+read @counter "ysmf_Y" _v3
 op add _v2 _v2 1
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "tnhaZT" _v3
+read @counter "ysmf_Y" _v3
 op add _v2 _v2 7
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "\u009a\u0094\u008e\u0087\u0080z" _v3
+read @counter "\u009f\u0099\u0093\u008c\u0085\u007f" _v3
 op mul _v2 _v2 2
 op mod _v2 _v2 1000003
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "\u009a\u0094\u008e\u0087\u0080z" _v3
+read @counter "\u009f\u0099\u0093\u008c\u0085\u007f" _v3
 op mod _v3 _v0 5
 op add _v2 _v2 _v3
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "\u009a\u0094\u008e\u0087\u0080z" _v3
+read @counter "\u009f\u0099\u0093\u008c\u0085\u007f" _v3
 op sub _v2 _v2 2
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "\u009a\u0094\u008e\u0087\u0080z" _v3
+read @counter "\u009f\u0099\u0093\u008c\u0085\u007f" _v3
 op add _v2 _v2 3
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "\u009a\u0094\u008e\u0087\u0080z" _v3
+read @counter "\u009f\u0099\u0093\u008c\u0085\u007f" _v3
 op add _v2 _v2 1
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "\u009a\u0094\u008e\u0087\u0080z" _v3
+read @counter "\u009f\u0099\u0093\u008c\u0085\u007f" _v3
 op add _v2 _v2 7
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "\u00c0\u00ba\u00b4\u00ad\u00a6\u00a0" _v3
+read @counter "\u00c5\u00bf\u00b9\u00b2\u00ab\u00a5" _v3
 op mul _v2 _v2 2
 op mod _v2 _v2 1000003
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "\u00c0\u00ba\u00b4\u00ad\u00a6\u00a0" _v3
+read @counter "\u00c5\u00bf\u00b9\u00b2\u00ab\u00a5" _v3
 op mod _v3 _v0 5
 op add _v2 _v2 _v3
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "\u00c0\u00ba\u00b4\u00ad\u00a6\u00a0" _v3
+read @counter "\u00c5\u00bf\u00b9\u00b2\u00ab\u00a5" _v3
 op sub _v2 _v2 2
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "\u00c0\u00ba\u00b4\u00ad\u00a6\u00a0" _v3
+read @counter "\u00c5\u00bf\u00b9\u00b2\u00ab\u00a5" _v3
 op add _v2 _v2 3
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "\u00c0\u00ba\u00b4\u00ad\u00a6\u00a0" _v3
+read @counter "\u00c5\u00bf\u00b9\u00b2\u00ab\u00a5" _v3
 op add _v2 _v2 1
 op mul _v0 _v0 1103
 op add _v0 _v0 12345
 op mod _v0 _v0 65536
 op mod _v3 _v0 6
-read @counter "\u00c0\u00ba\u00b4\u00ad\u00a6\u00a0" _v3
+read @counter "\u00c5\u00bf\u00b9\u00b2\u00ab\u00a5" _v3
 op add _v2 _v2 7
 op add _v1 _v1 5
-jump 3 lessThan _v1 996
+jump 8 lessThan _v1 996
 print _v2
 printflush message1
 end
 op mul _v2 _v2 2
 op mod _v2 _v2 1000003
 op add _v1 _v1 5
-jump 3 lessThan _v1 996
+jump 8 lessThan _v1 996
 print _v2
 printflush message1
 end
 op mod _v3 _v0 5
 op add _v2 _v2 _v3
 op add _v1 _v1 5
-jump 3 lessThan _v1 996
+jump 8 lessThan _v1 996
 print _v2
 printflush message1
 end
 op sub _v2 _v2 2
 op add _v1 _v1 5
-jump 3 lessThan _v1 996
+jump 8 lessThan _v1 996
 print _v2
 printflush message1
 end
 op add _v2 _v2 3
 op add _v1 _v1 5
-jump 3 lessThan _v1 996
+jump 8 lessThan _v1 996
 print _v2
 printflush message1
 end
 op add _v2 _v2 1
 op add _v1 _v1 5
-jump 3 lessThan _v1 996
+jump 8 lessThan _v1 996
 print _v2
 printflush message1

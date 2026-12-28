@@ -20,7 +20,7 @@ use crate::ir::*;
 use crate::mlog::{Cmp, OpKind, Value as Mlog, evaluate};
 
 /// What a count of the world is taken to be, on average: `@links`.
-const COUNT: f64 = 10.0;
+pub const COUNT: f64 = 10.0;
 /// The laps a loop is run for, to see when it ends.
 const MAX_LAPS: usize = 1_000;
 /// The laps after which a test that moves in a straight line is taken to go on.
