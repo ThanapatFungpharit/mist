@@ -13,7 +13,6 @@ use crate::intern::Name;
 use crate::ir::*;
 
 /// A wait that moved, with what follows from it.
-#[expect(dead_code, reason = "for the estimate of placement")]
 pub(super) struct Delayed {
     pub helper: Name,
     pub from: BlockId,
