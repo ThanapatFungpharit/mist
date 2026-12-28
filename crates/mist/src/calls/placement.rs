@@ -10,10 +10,10 @@
 //!   `Kind::ipt` instructions per tick (2, 8 or 25), all of them every tick;
 //! - a helper runs one call at a time: a call to a busy helper starts when the
 //!   helper is done with the last;
-//! - within a block, a remote call starts where the schedule puts it (as early as
-//!   its arguments allow) and the program waits where it needs a result;
-//!   meanwhile both processors run, and a local call to a function that touches
-//!   nothing but its arguments moves before the wait;
+//! - a remote call starts where the schedule puts it (as early in its block as its
+//!   arguments allow) and the program waits where it needs a result, maybe in a
+//!   later block (C13); meanwhile both processors run, and a local call to a
+//!   function that touches nothing but its arguments moves before the wait;
 //! - the program, while it waits, spends its ticks on the wait.
 //!
 //! Instructions are counted per IR instruction, weighed by the static block
@@ -24,9 +24,12 @@
 use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use super::delay::delay_waits;
 use super::inline::size;
-use super::remote::{CALL, JOIN, RUN, Remote, Signal, WAIT, WRITE, protocol, scalar_results};
-use super::schedule::{Callees, links, movable, quiet, scheduled};
+use super::remote::{
+    CALL, JOIN, RUN, Remote, Signal, WAIT, WRITE, called_by, callees, expand_calls,
+};
+use super::schedule::{Callees, Links, links, movable, scheduled};
 use crate::analysis::calls::CallGraph;
 use crate::analysis::frequency::{BlockFrequencies, LOOP_TRIPS};
 use crate::intern::Name;
@@ -55,6 +58,8 @@ pub struct Estimator<'a> {
     /// Functions whose calls the schedule moves past waits.
     free: FxHashSet<Name>,
     signals: FxHashMap<Name, Signal>,
+    /// All that each function calls, directly or not.
+    reach: FxHashMap<Name, FxHashSet<Name>>,
 }
 
 /// Lines an MLOG instruction takes, about: a copy is mostly coalesced away, a link
@@ -90,6 +95,18 @@ fn overhead(f: &Function) -> f64 {
     2.0 + f.params.len() as f64 + f.results.len() as f64 + 1.0
 }
 
+/// The time of an instruction, with each function that the program runs itself taking
+/// `local[function]` (callees are done first; a call within a recursive cycle counts
+/// once, as in `cost`).
+fn time_of(i: &Instr, local: &FxHashMap<Name, f64>) -> f64 {
+    match i {
+        Instr::Call { function, args, .. } => {
+            call_lines(args) + local.get(function).copied().unwrap_or(0.0)
+        }
+        _ => line(i),
+    }
+}
+
 impl<'a> Estimator<'a> {
     pub fn new(program: &'a Program, helpers: &'a [Helper], main: Kind) -> Estimator<'a> {
         let runs = ([(Name::default(), &program.main)].into_iter())
@@ -106,6 +123,9 @@ impl<'a> Estimator<'a> {
             free: movable(program),
             signals: (program.functions.keys())
                 .map(|name| (*name, Signal::of(program, *name)))
+                .collect(),
+            reach: (program.functions.iter())
+                .map(|(name, f)| (*name, callees(program, called_by(f))))
                 .collect(),
             graph,
         };
@@ -156,116 +176,128 @@ impl<'a> Estimator<'a> {
         let mut order: Vec<Name> = assignment.keys().copied().collect();
         order.sort_unstable();
         let remotes = numbered(assignment, self.helpers, &order);
-        let mut local: FxHashMap<Name, f64> = FxHashMap::default();
-        let is_remote =
-            |i: &Instr| matches!(i, Instr::Call { function, .. } if remotes.contains_key(function));
+        let is_moved = |name: &Name| remotes.contains_key(name);
+        let reach = self.reach.iter();
         let callees = Callees {
             free: self.free.clone(),
-            quiet: quiet(self.program, |f| f.instrs().any(is_remote)),
+            quiet: (reach.filter(|(_, own)| !own.iter().any(is_moved)))
+                .map(|(name, _)| *name)
+                .collect(),
         };
+        let mut local: FxHashMap<Name, f64> = FxHashMap::default();
         for name in self.graph.postorder.iter().chain([&Name::default()]) {
-            if remotes.contains_key(name) {
+            if is_moved(name) {
                 continue;
             }
-            let mut total = 0.0;
             let f = self.function(*name);
-            for (b, block) in f.each_block() {
-                let weight = self.runs[name][b.index()];
-                if weight > 0.0 {
-                    total += weight * self.block(f, block, &remotes, &callees, &local);
+            let runs = &self.runs[name];
+            let total = if called_by(f).any(|callee| is_moved(&callee)) {
+                self.with_waits(f, runs, &remotes, &callees, &local)
+            } else {
+                let mut total = 0.0;
+                for (b, block) in f.each_block() {
+                    let own = block.instrs.iter().map(|i| time_of(i, &local));
+                    total += runs[b.index()] * (own.sum::<f64>() + end(block));
                 }
-            }
+                total
+            };
             local.insert(*name, total * self.trips(*name));
         }
         local[&Name::default()] / self.ipt
     }
 
-    /// The block's time in the program's instructions, waits included, with each
-    /// local call taking `local[function]` (callees are done first; a call within a
-    /// recursive cycle counts once, as in `cost`).
-    fn block(
+    /// The time of one run of `f`, which calls helpers, in the program's instructions:
+    /// its blocks, laid out as the schedule will lay them out, with the time spent
+    /// waiting.
+    fn with_waits(
         &self,
         f: &Function,
-        block: &Block,
+        runs: &[f64],
         remotes: &IndexMap<Name, Remote>,
         callees: &Callees,
         local: &FxHashMap<Name, f64>,
     ) -> f64 {
-        let is_remote =
-            |i: &Instr| matches!(i, Instr::Call { function, .. } if remotes.contains_key(function));
-        let call_time = |function: &Name, args: &[Arg]| {
-            call_lines(args) + local.get(function).copied().unwrap_or(0.0)
-        };
-        let mut time = 0.0;
-        if !block.instrs.iter().any(is_remote) {
-            for i in &block.instrs {
-                time += match i {
-                    Instr::Call { function, args, .. } => call_time(function, args),
-                    _ => line(i),
-                };
+        let mut f = f.clone();
+        expand_calls(&mut f, remotes, &self.signals);
+        let links = links(f.instrs());
+        let delayed = delay_waits(&mut f, callees, &links);
+        let mut times = vec![0.0; f.block_count()];
+        // What each helper has left to do at the end of each block.
+        let mut left: Vec<FxHashMap<Name, f64>> = vec![FxHashMap::default(); f.block_count()];
+        let mut total = 0.0;
+        for b in f.postorder(|b| f[b].successors().collect()).iter().rev() {
+            let weight = runs[b.index()];
+            if weight <= 0.0 {
+                continue;
             }
-            return time + end(block);
-        }
-        // Values of the protocol get numbers past the function's own.
-        let mut count = f.value_count();
-        let mut instrs = Vec::new();
-        for i in &block.instrs {
-            match i {
-                Instr::Call {
-                    dests,
-                    function,
-                    args,
-                    ..
-                } if remotes.contains_key(function) => {
-                    let new = |_| {
-                        count += 1;
-                        ValueId::from(count - 1)
-                    };
-                    let results = scalar_results(f, dests);
-                    instrs.extend(protocol(
-                        &results,
-                        args,
-                        remotes[function],
-                        self.signals[function],
-                        new,
-                    ));
+            // A wait that came from an earlier block: the program did what is between
+            // the two while the helper ran.
+            let mut busy = FxHashMap::default();
+            for wait in delayed.iter().filter(|wait| wait.to == *b) {
+                let before = runs[wait.from.index()];
+                let passed = (wait.between.iter()).map(|x| times[x.index()] * runs[x.index()]);
+                let started = left[wait.from.index()].get(&wait.helper);
+                if before > 0.0
+                    && let Some(started) = started
+                {
+                    let now = f64::max(0.0, started - sum(passed) / before);
+                    busy.insert(wait.helper, now);
                 }
-                _ => instrs.push(i.clone()),
             }
+            let block = std::mem::take(&mut f[*b].instrs);
+            let instrs = scheduled(block, callees, &links);
+            let time = self.block(&instrs, &mut busy, remotes, &links, local) + end(&f[*b]);
+            busy.values_mut()
+                .for_each(|done| *done = f64::max(0.0, *done - time));
+            times[b.index()] = time;
+            left[b.index()] = busy;
+            total += weight * time;
         }
-        let links = links(&instrs);
+        total
+    }
+
+    /// The time of a block's `instrs`, waits included. `busy` says when each helper is
+    /// done, counted from the block's start: before it, and then after it.
+    fn block(
+        &self,
+        instrs: &[Instr],
+        busy: &mut FxHashMap<Name, f64>,
+        remotes: &IndexMap<Name, Remote>,
+        links: &Links,
+        local: &FxHashMap<Name, f64>,
+    ) -> f64 {
         let helper_of = |x: &Operand| x.value().and_then(|v| links.get(&v)).copied();
         let is_call = |x: &Operand| matches!(x, Operand::Const(Const::Str(v)) if *v == CALL);
-        let mut busy: FxHashMap<Name, f64> = FxHashMap::default();
-        for i in scheduled(instrs, callees, &links) {
-            match &i {
-                Instr::Mindustry { name, args, .. } => match &args[..] {
-                    _ if *name == "link" => {}
-                    [p, _] if *name == WAIT || *name == JOIN => {
-                        let helper = helper_of(p).expect("a helper");
-                        let done = busy.get(&helper).copied().unwrap_or(0.0);
-                        time = f64::max(time, done) + 2.0;
-                    }
-                    [p, .., Operand::Const(Const::Number(n))]
-                        if (*name == RUN || *name == WRITE && is_call(&args[1]))
-                            && let Some(helper) = helper_of(p) =>
-                    {
-                        time += 1.0;
-                        let number = n.trunc() as usize;
-                        let started = Remote {
-                            processor: helper,
-                            number,
-                        };
-                        let done = busy.entry(helper).or_insert(0.0);
-                        *done = f64::max(time, *done) + self.work(started, remotes);
-                    }
-                    _ => time += line(&i),
-                },
-                Instr::Call { function, args, .. } => time += call_time(function, args),
-                _ => time += line(&i),
+        let mut time = 0.0;
+        for i in instrs {
+            let Instr::Mindustry { name, args, .. } = i else {
+                time += time_of(i, local);
+                continue;
+            };
+            match &args[..] {
+                _ if *name == "link" => {}
+                [p, _] if *name == WAIT || *name == JOIN => {
+                    let helper = helper_of(p).expect("a helper");
+                    let done = busy.get(&helper).copied().unwrap_or(0.0);
+                    time = f64::max(time, done) + 2.0;
+                }
+                [p, .., Operand::Const(Const::Number(n))]
+                    if (*name == RUN || *name == WRITE && is_call(&args[1]))
+                        && let Some(helper) = helper_of(p) =>
+                {
+                    time += 1.0;
+                    let number = n.trunc() as usize;
+                    let started = Remote {
+                        processor: helper,
+                        number,
+                    };
+                    let done = busy.entry(helper).or_insert(0.0);
+                    *done = f64::max(time, *done) + self.work(started, remotes);
+                }
+                _ => time += line(i),
             }
         }
-        time + end(block)
+        time
     }
 
     /// How long a helper takes for a call, in the program's instructions.

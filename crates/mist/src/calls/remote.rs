@@ -86,7 +86,7 @@ pub(super) fn callees(program: &Program, roots: impl IntoIterator<Item = Name>) 
     seen
 }
 
-fn called_by(f: &Function) -> impl Iterator<Item = Name> + '_ {
+pub(super) fn called_by(f: &Function) -> impl Iterator<Item = Name> + '_ {
     f.instrs().filter_map(|i| match i {
         Instr::Call { function, .. } => Some(*function),
         _ => None,
@@ -271,32 +271,11 @@ pub fn started(program: &Program, is_moved: impl Fn(Name) -> bool) -> FxHashSet<
 /// Replaces every call to a function of `remotes` by the protocol, and drops the
 /// functions the program no longer calls.
 pub fn call_remotely(program: &mut Program, remotes: &IndexMap<Name, Remote>) {
-    let signals: IndexMap<Name, Signal> = (remotes.keys())
+    let signals: FxHashMap<Name, Signal> = (remotes.keys())
         .map(|name| (*name, Signal::of(program, *name)))
         .collect();
     for f in program.each_function_mut() {
-        for k in 0..f.order.len() {
-            let b = f.order[k];
-            let mut out = Vec::new();
-            for i in std::mem::take(&mut f[b].instrs) {
-                match &i {
-                    Instr::Call {
-                        dests,
-                        function,
-                        args,
-                        ..
-                    } if remotes.contains_key(function) => {
-                        let results = scalar_results(f, dests);
-                        let new = |value| f.add_value(value);
-                        let remote = remotes[function];
-                        out.extend(protocol(&results, args, remote, signals[function], new));
-                        f.world_effects = true;
-                    }
-                    _ => out.push(i),
-                }
-            }
-            f[b].instrs = out;
-        }
+        expand_calls(f, remotes, &signals);
     }
     let keep = callees(program, called_by(&program.main));
     program.functions.retain(|name, _| keep.contains(name));
@@ -306,6 +285,36 @@ pub fn call_remotely(program: &mut Program, remotes: &IndexMap<Name, Remote>) {
         }
     }
     mark_effects(program);
+}
+
+/// Replaces the calls in `f` to functions of `remotes` by the protocol.
+pub(super) fn expand_calls(
+    f: &mut Function,
+    remotes: &IndexMap<Name, Remote>,
+    signals: &FxHashMap<Name, Signal>,
+) {
+    for k in 0..f.order.len() {
+        let b = f.order[k];
+        let mut out = Vec::new();
+        for i in std::mem::take(&mut f[b].instrs) {
+            match &i {
+                Instr::Call {
+                    dests,
+                    function,
+                    args,
+                    ..
+                } if remotes.contains_key(function) => {
+                    let results = scalar_results(f, dests);
+                    let new = |value| f.add_value(value);
+                    let remote = remotes[function];
+                    out.extend(protocol(&results, args, remote, signals[function], new));
+                    f.world_effects = true;
+                }
+                _ => out.push(i),
+            }
+        }
+        f[b].instrs = out;
+    }
 }
 
 /// Whether running `name` may execute `stop`: an index or a whole-array copy not
@@ -321,7 +330,7 @@ pub(super) fn may_stop(program: &Program, name: Name) -> bool {
 }
 
 /// The values a remote call gives, with their types.
-pub(super) fn scalar_results(f: &Function, dests: &[Dest]) -> Vec<(ValueId, Scalar)> {
+fn scalar_results(f: &Function, dests: &[Dest]) -> Vec<(ValueId, Scalar)> {
     let value = |d: &Dest| match d {
         Dest::Value(v) => (*v, f[*v].ty),
         Dest::Array(_) => unreachable!("an array from a helper"),
@@ -350,7 +359,7 @@ impl Signal {
 /// A call, run on its helper: write the arguments, then the function's number;
 /// wait for the helper to set it back to 0 (or -1 when it stopped, if it may);
 /// read the results. `new` makes a value.
-pub(super) fn protocol(
+fn protocol(
     results: &[(ValueId, Scalar)],
     args: &[Arg],
     remote: Remote,

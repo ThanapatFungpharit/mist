@@ -1115,6 +1115,27 @@ fn a_wait_stays_before_an_early_return() {
     assert!(!wait_crosses(&source));
 }
 
+/// With one helper, the program must take a sixth less time than alone, and print this.
+#[track_caller]
+fn assert_faster(source: &str, printed: &str) {
+    let output = compiled(&format!("{LOGIC2}{source}"));
+    assert_eq!(output.helpers.len(), 1, "{source}");
+    let (together, outcome) = right(source, &output);
+    assert_eq!(outcome.printed.concat(), printed);
+    let alone = ticks(source, Kind::Logic);
+    assert!(together * 6 < alone * 5, "{together} of {alone}: {source}");
+}
+
+/// Placement counts what the program does, in any block, before it waits.
+#[test]
+fn helpers_run_while_the_program_loops_and_branches() {
+    let print = "print(a, \" \", total);";
+    assert_faster(&format!("{COLLATZ}{CALL}{DIGITS}{print}"), "1438 1988");
+    let branch = "if s >= 0 { print(\"on \"); }\n";
+    let source = format!("{COLLATZ}{CALL}{branch}{DIGITS}{print}");
+    assert_faster(&source, "on 1438 1988");
+}
+
 // The connection map (C8).
 
 /// Two functions that are worth a helper each.
