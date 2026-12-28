@@ -5,6 +5,7 @@ use std::fmt::Write;
 use indexmap::IndexMap;
 
 use super::LIMIT;
+use super::connections::Connections;
 use super::post::TEXT_BUFFER;
 use crate::analysis::calls::CallGraph;
 use crate::analysis::dominators::{Dominators, loops};
@@ -52,6 +53,9 @@ pub struct Output {
     pub is_selectable: bool,
     /// The kind of processor this program is for, where it has helpers.
     pub processor: Option<Kind>,
+    /// What to link to that processor, where the program declares helpers, used or
+    /// not.
+    pub connections: Option<Connections>,
     /// With helpers, the estimated ticks per run of the program (C8).
     pub ticks: f64,
 }

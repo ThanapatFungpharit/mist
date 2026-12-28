@@ -398,6 +398,11 @@ impl<'a, 's> Run<'a, 's> {
             if !is_inside {
                 return Err(Stuck);
             }
+            if self.is_followed() && !self.is_at_level(to) {
+                // The run may get stuck in the loop.
+                let own = &self.frames[0];
+                self.may_end(End::At(own.block, own.at));
+            }
             self.has_worked |= !self.is_at_level(to);
             if self.has_run.insert(to.index()) {
                 self.ran.push(to);

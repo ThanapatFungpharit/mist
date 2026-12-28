@@ -249,6 +249,14 @@ fn compile(arguments: &Arguments, path: &Path) -> Result<(), String> {
     if arguments.report {
         eprintln!("{}", output.report());
     }
+    if let Some(connections) = &output.connections {
+        let file = |helper: Option<&str>| {
+            let path = arguments.output.as_ref()?;
+            let path = helper.map_or_else(|| path.clone(), |helper| beside(path, helper));
+            Some(path.display().to_string())
+        };
+        eprint!("{}", connections.shown(file));
+    }
     Ok(())
 }
 
