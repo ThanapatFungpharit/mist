@@ -197,7 +197,7 @@ print "12345"
 // let mut t = (0 * @links); repeat { t += (1 * @links); if t == 2 { continue; } print(t); } until t > 3;
 5 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-      5      44.5  (entry)
+      5      14.9  (entry)
 set _v0 0
 op add _v0 _v0 @links
 jump 4 equal _v0 2
@@ -223,7 +223,7 @@ print "012"
 // let n = (1 * @links); for i in 3..n { print(i); } print((9 * @links));
 26 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     26      22.0  (entry)
+     26      26.5  (entry)
 set _v0 @links
 op sub _v1 _v0 3
 set _v2 3
@@ -266,7 +266,7 @@ print "12310741321000.250.50.75"
 // func f(n: number) { let mut s = (0 * @links); for i in n..=9 step 2 { s += i; } for i in 9..=n step -4 { s = s * 2 + i; } print(s); } f((0 * @links)); f((4 * @links)); f((20 * @links)); f((1.5 * @links)); f(1 / 0);
 135 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    135     308.3  (entry)
+    135     119.0  (entry)
   inlined f: 5 call site(s), 12 IR instructions
 print 207
 op mul _v0 4 @links
@@ -305,7 +305,7 @@ set _v2 9
 set _v1 5
 jump 130 greaterThanEq 5 _v0
 print 9
-jump 104 always
+end
 op add _v2 _v2 _v1
 op add _v1 _v1 2
 jump 38 lessThanEq _v1 9
@@ -407,7 +407,7 @@ print _v2
 // func f(n: number) { let mut s = 0; for i in n..=9 step 2 { s += i; } for i in 9..=n step -4 { s = s * 2 + i; } print(s); } f(0); f(4); f(20); f(1.5); f(1 / 0);
 21 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     21      77.8  (entry)
+     21      45.5  (entry)
   inlined f: 5 call site(s), 12 IR instructions
 print "20795095"
 op div _v0 1 0
@@ -448,7 +448,7 @@ print "01210111220212230317"
 // let mut n = (0 * @links); out: while true { n += (1 * @links); repeat { n += (1 * @links); if n > 9 { break out; } if n % 4 == 0 { continue out; } } until n % 5 == (0 * @links); print(n); } print(n);
 11 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     11      64.5  (entry)
+     11      19.9  (entry)
 set _v0 0
 op add _v0 _v0 @links
 op add _v0 _v0 @links
@@ -565,7 +565,7 @@ print "0000.51"
 92 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
      44            (declarations)
-     38     152.5  fib
+     38     153.3  fib
       9       7.5  (entry)
       1            (stop)
   262 keyed names declared
@@ -885,7 +885,7 @@ print 1
 // let mut x = (1 * @links); while x > 0 { x = x * 2; } print(x + 0); print(x);
 7 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-      7      25.0  (entry)
+      7    1541.5  (entry)
 set _v0 @links
 jump 4 lessThanEq _v0 0
 op mul _v0 _v0 2
@@ -897,7 +897,7 @@ print _v0
 // let mut x = 1; while x > 0 { x = x * 2; } print(x + 0); print(x);
 6 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-      6      21.3  (entry)
+      6    1543.0  (entry)
 set _v0 2
 op mul _v0 _v0 2
 jump 1 greaterThan _v0 0
@@ -906,12 +906,15 @@ print _v1
 print _v0
 
 // let mut i = (0 * @links); while i < 10 { i += (1 * @links); } print(i + 0);
-4 of 1000 instructions
+7 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-      4       3.0  (entry)
-set _v0 0
+      7       3.5  (entry)
+op add _v0 0 @links
+jump 4 lessThan _v0 10
+print _v0
+end
 op add _v0 _v0 @links
-jump 1 lessThan _v0 10
+jump 4 lessThan _v0 10
 print _v0
 
 // let mut i = 0; while i < 10 { i += 1; } print(i + 0);
@@ -1294,7 +1297,7 @@ print "12"
 // let mut a = [(0 * @links); 3]; let mut i = (0 * @links); while i < 3 { a[i] = i * 10; i += (1 * @links); } for x in a { print(x); }
 32 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     32       5.7  (entry)
+     32       5.8  (entry)
 set _a0_1 0
 set _a0_2 0
 set _a0_0 0
@@ -1404,16 +1407,21 @@ jump 0 always
 jump 0 always
 
 // func down(n: number) -> number { if n > 0 { down(n - 1) } else { 0 } } let y = down((1 * @links)); print((1 * @links));
-8 of 1000 instructions
+13 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-      8      10.0  (entry)
+     13      11.0  (entry)
   inlined down: 1 call site(s), 5 IR instructions
 set _v0 @links
-jump 4 lessThanEq _v0 3
-op add _v0 _v0 -4
-jump 2 greaterThan _v0 3
-jump 7 lessThanEq _v0 0
+jump 9 greaterThan _v0 3
+jump 5 greaterThan _v0 0
+print @links
+end
 op sub _v0 _v0 1
+jump 5 greaterThan _v0 0
+print @links
+end
+op add _v0 _v0 -4
+jump 9 greaterThan _v0 3
 jump 5 greaterThan _v0 0
 print @links
 
@@ -1936,7 +1944,7 @@ print "57"
 // func gcd(a: number, b: number) -> number { if b == 0 { a } else { gcd(b, a % b) } } print(gcd((48 * @links), (18 * @links))); print(gcd((17 * @links), (5 * @links)));
 26 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     26      19.0  (entry)
+     26      19.2  (entry)
   inlined gcd: 2 call site(s), 5 IR instructions
 op mul _v0 48 @links
 op mul _v1 18 @links
@@ -1974,7 +1982,7 @@ print "61"
 // func count(n: number, acc: &mut number) { if n > 0 { *acc += n; count(n - 1, acc); } } let mut t = (0 * @links); count((4 * @links), &mut t); print(t);
 27 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     27      93.0  (entry)
+     27     104.0  (entry)
   inlined count: 1 call site(s), 6 IR instructions
 op mul _v0 4 @links
 set _v1 0
@@ -2033,9 +2041,9 @@ print 10
 // func even(n: number) -> bool { if n == 0 { true } else { odd(n - 1) } } func odd(n: number) -> bool { if n == 0 { false } else { even(n - 1) } } print(even((6 * @links))); print(odd((3 * @links))); print(even((3 * @links)));
 51 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     25      17.4  (entry)
-     13      84.4  even
-     13      81.6  odd
+     25      16.2  (entry)
+     13      88.5  even
+     13      86.6  odd
 op mul _v0 6 @links
 set _v1 _v0
 set _ret1 7
@@ -2095,64 +2103,88 @@ set @counter _ret2
 print "110"
 
 // func depth(n: number) -> number { if n <= 0 { 0 } else { 1 + depth(n - 1) } } print(depth((3 * @links))); print(depth((300 * @links)));
-54 of 1000 instructions
+78 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     54    9504.0  (entry)
+     78   10691.8  (entry)
   inlined depth: 2 call site(s), 12 IR instructions
 op mul _v0 3 @links
 set _v1 _v0
-jump 5 lessThanEq _v0 7
-op add _v1 _v1 -8
-jump 3 greaterThan _v1 7
-jump 25 greaterThan _v1 0
+jump 59 greaterThan _v0 7
+jump 21 greaterThan _v0 0
 set _v2 0
-jump 32 equal _v1 _v0
-op sub _v1 _v1 -1
+jump 28 equal _v0 _v0
+op sub _v1 _v0 -1
 set _v2 1
-jump 29 notEqual _v1 _v0
+jump 25 notEqual _v1 _v0
 print 1
 op mul _v0 300 @links
 set _v1 _v0
-jump 38 lessThanEq _v0 15
-op add _v1 _v0 -16
-jump 36 greaterThan _v1 15
-jump 46 greaterThan _v1 0
+jump 49 greaterThan _v0 15
+jump 40 greaterThan _v0 0
 set _v2 0
-jump 53 equal _v1 _v0
-op sub _v1 _v1 -1
+jump 47 equal _v0 _v0
+op sub _v1 _v0 -1
 set _v2 1
-jump 50 notEqual _v1 _v0
+jump 44 notEqual _v1 _v0
 print 1
 end
 op sub _v1 _v1 1
-jump 25 greaterThan _v1 0
+jump 21 greaterThan _v1 0
 set _v2 0
-jump 32 equal _v1 _v0
+jump 28 equal _v1 _v0
 op sub _v1 _v1 -1
 op add _v2 1 _v2
-jump 29 notEqual _v1 _v0
+jump 25 notEqual _v1 _v0
 print _v2
 op mul _v0 300 @links
 set _v1 _v0
-jump 38 lessThanEq _v0 15
+jump 49 greaterThan _v0 15
+jump 40 greaterThan _v0 0
+set _v2 0
+jump 47 equal _v0 _v0
+op sub _v1 _v0 -1
+set _v2 1
+jump 44 notEqual _v1 _v0
+print 1
+end
+op sub _v1 _v1 1
+jump 40 greaterThan _v1 0
+set _v2 0
+jump 47 equal _v1 _v0
+op sub _v1 _v1 -1
+op add _v2 1 _v2
+jump 44 notEqual _v1 _v0
+print _v2
+end
 op add _v1 _v1 -16
-jump 36 greaterThan _v1 15
-jump 46 greaterThan _v1 0
+jump 49 greaterThan _v1 15
+jump 40 greaterThan _v1 0
 set _v2 0
-jump 53 equal _v1 _v0
+jump 47 equal _v1 _v0
 op sub _v1 _v1 -1
 set _v2 1
-jump 50 notEqual _v1 _v0
+jump 44 notEqual _v1 _v0
 print 1
 end
-op sub _v1 _v1 1
-jump 46 greaterThan _v1 0
+op add _v1 _v1 -8
+jump 59 greaterThan _v1 7
+jump 21 greaterThan _v1 0
 set _v2 0
-jump 53 equal _v1 _v0
+jump 28 equal _v1 _v0
 op sub _v1 _v1 -1
-op add _v2 1 _v2
-jump 50 notEqual _v1 _v0
-print _v2
+set _v2 1
+jump 25 notEqual _v1 _v0
+print 1
+op mul _v0 300 @links
+set _v1 _v0
+jump 49 greaterThan _v0 15
+jump 40 greaterThan _v0 0
+set _v2 0
+jump 47 equal _v0 _v0
+op sub _v1 _v0 -1
+set _v2 1
+jump 44 notEqual _v1 _v0
+print 1
 
 // func depth(n: number) -> number { if n <= 0 { 0 } else { 1 + depth(n - 1) } } print(depth(3)); print(depth(300));
 1 of 1000 instructions
@@ -2195,10 +2227,10 @@ print "132541"
 // func get(i: number) -> number { let a = [(10 * @links), (20 * @links), (30 * @links)]; a[i] } func rec(n: number) -> number { if n <= 0 { 0 } else { get(n % 3) + rec(n - 1) } } print(rec((5 * @links)));
 113 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     46     212.5  rec
+     46     381.2  rec
      44            (declarations)
      13       0.0  get
-      9       7.5  (entry)
+      9       6.1  (entry)
       1            (stop)
   content category liquid for keyed arrays
   265 keyed names declared
@@ -2327,9 +2359,9 @@ print 110
 101 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
      44            (declarations)
-     29      64.1  a
-     18      30.3  b
-      9       7.5  (entry)
+     29     109.4  a
+     18      32.7  b
+      9       6.1  (entry)
       1            (stop)
   262 keyed names declared
   stack keyed in content category block, 262 slots
@@ -2444,7 +2476,7 @@ print 12
 // func walk(n: number, m: number, limit: number) -> number { if n >= limit { 0 } else { (walk(n + 1, m, limit) * 3 + n) % m } } print(walk((0 * @links), (1000 * @links), (8 * @links)));
 29 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     29     432.7  (entry)
+     29     478.6  (entry)
   inlined walk: 1 call site(s), 14 IR instructions
 op mul _v0 1000 @links
 op mul _v1 8 @links
@@ -2486,9 +2518,9 @@ print 324
 117 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
      44            (declarations)
-     40      93.1  f
-     21      35.1  g
-     11       9.5  (entry)
+     40     166.0  f
+     21      37.5  g
+     11       8.1  (entry)
       1            (stop)
   262 keyed names declared
   stack keyed in content category block, 262 slots
@@ -2619,9 +2651,9 @@ print 84
 // func h(a: number, b: number, n: number) -> number { if n <= 0 { a * 10 + b } else { h(b, a, n - 1) * 100 + a * 10 + b } } print(h((1 * @links), (2 * @links), (3 * @links)));
 144 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     66     199.8  h
+     66     343.1  h
      43            (declarations)
-     34      20.8  (entry)
+     34      33.0  (entry)
       1            (stop)
   262 keyed names declared
   stack keyed in content category block, 262 slots
@@ -2777,35 +2809,15 @@ draw triangle large-cliff-crusher advanced-launch-pad landing-pad tile-logic-dis
 print 21122112
 
 // func f(n: number, acc: &mut number, m: &number) { if n > 0 { *acc = (*acc * 3 + n) % *m; f(n - 1, acc, m); *acc += *m % 7; } } let mut t = (1 * @links); let m = (1000 * @links); f((5 * @links), &mut t, &m); print(t);
-73 of 1000 instructions
+58 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     73     384.0  (entry)
+     58     414.5  (entry)
   inlined f: 1 call site(s), 16 IR instructions
 set _v0 @links
 op mul _v1 1000 @links
 op mul _v2 5 @links
 set _v3 _v2
-jump 25 greaterThan _v2 9
-jump 13 greaterThan _v2 0
-op mod _v1 _v1 7
-jump 11 equal _v2 _v2
-op sub _v3 _v3 -1
-op add _v0 _v0 _v1
-jump 8 notEqual _v3 _v2
-print _v0
-end
-op mul _v0 _v0 3
-op add _v0 _v0 _v3
-op mod _v0 _v0 _v1
-op sub _v3 _v3 1
-jump 13 greaterThan _v3 0
-op mod _v1 _v1 7
-jump 11 equal _v3 _v2
-op sub _v3 _v3 -1
-op add _v0 _v0 _v1
-jump 8 notEqual _v3 _v2
-print _v0
-end
+jump 46 lessThanEq _v2 9
 op mul _v0 _v0 3
 op add _v0 _v0 _v3
 op mod _v0 _v0 _v1
@@ -2846,13 +2858,18 @@ op mul _v0 _v0 3
 op add _v0 _v0 _v4
 op mod _v0 _v0 _v1
 op add _v3 _v3 -10
-jump 25 greaterThan _v3 9
-jump 13 greaterThan _v3 0
+jump 5 greaterThan _v3 9
+jump 52 lessThanEq _v3 0
+op mul _v0 _v0 3
+op add _v0 _v0 _v3
+op mod _v0 _v0 _v1
+op sub _v3 _v3 1
+jump 47 greaterThan _v3 0
 op mod _v1 _v1 7
-jump 11 equal _v3 _v2
+jump 57 equal _v3 _v2
 op sub _v3 _v3 -1
 op add _v0 _v0 _v1
-jump 8 notEqual _v3 _v2
+jump 54 notEqual _v3 _v2
 print _v0
 
 // func f(n: number, acc: &mut number, m: &number) { if n > 0 { *acc = (*acc * 3 + n) % *m; f(n - 1, acc, m); *acc += *m % 7; } } let mut t = 1; let m = 1000; f(5, &mut t, &m); print(t);
@@ -2864,9 +2881,9 @@ print 820
 // func walk(n: number) -> number { let mut a = [n, n * 2, n * 3]; if n <= 0 { 0 } else { let r = walk(n - 1); a[n % 3] += r; a[0] + a[1] + a[2] } } print(walk((4 * @links)));
 128 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     69     322.5  walk
+     69     550.7  walk
      44            (declarations)
-     14      12.5  (entry)
+     14      11.1  (entry)
       1            (stop)
   content category liquid for keyed arrays
   265 keyed names declared
@@ -3376,7 +3393,7 @@ stop
 // func f() -> number { let mut i = (0 * @links); while i < 10 { print(i * 3); i += (1 * @links); } i } print(f());
 10 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     10       4.0  (entry)
+     10       5.0  (entry)
   inlined f: 1 call site(s), 8 IR instructions
 print 0
 op add _v0 0 @links
@@ -3399,7 +3416,7 @@ print "036912151821242710"
 // func f(c: bool) -> number { let mut i = (0 * @links); while i < 10 { print(i * 3); i += (1 * @links); if c { return i; } } 0 } print(f(true)); print(f(false));
 12 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     12       6.0  (entry)
+     12       7.0  (entry)
   inlined f: 2 call site(s), 9 IR instructions
 print 0
 print @links

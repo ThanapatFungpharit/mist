@@ -196,6 +196,21 @@ fn record(f: &Function, left: Operand, right: Operand, b: BlockId) -> Option<boo
     })
 }
 
+/// The chance of a branch's first side: what trial runs counted, with the guess as one
+/// more time through it, until it has gone each way once: a guess of 100 laps isn't
+/// forgotten for a loop that the runs went through three times.
+fn blend(guess: f64, tried: Tried) -> f64 {
+    // What they know of a test at times, such as on the first lap, isn't typical of it.
+    if tried.ways == [0, 0] || tried.is_vague {
+        return guess;
+    }
+    let [yes, no] = tried.ways.map(f64::from);
+    let rare = guess.min(1.0 - guess);
+    let times = if rare > 0.0 { 1.0 / rare } else { 1.0 };
+    let first = (yes + guess * times) / (yes + no + times);
+    first.clamp(1.0 - MAX_CYCLIC, MAX_CYCLIC)
+}
+
 /// For each block, the chance of going to each successor, and of each edge.
 fn chances(f: &Function, dom: &Dominators, found: &[Loop]) -> (Chances, Vec<[f64; 2]>) {
     // The innermost loop of each block, by its place in `found`.
@@ -274,7 +289,9 @@ fn chances(f: &Function, dom: &Dominators, found: &[Loop]) -> (Chances, Vec<[f64
                 else {
                     unreachable!("two ways without a test");
                 };
-                let first = first(*b, *cmp, *left, *right, then, other);
+                let guess = first(*b, *cmp, *left, *right, then, other);
+                let tried = f.tried.get(b.index()).copied().unwrap_or_default();
+                let first = blend(guess, tried);
                 [first, 1.0 - first]
             }
             _ => [1.0, 0.0],

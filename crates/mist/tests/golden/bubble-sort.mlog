@@ -1,6 +1,6 @@
 972 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    969    1970.5  (entry)
+    969    1937.2  (entry)
   content category block for keyed arrays
   24 keyed names declared
 jump 3 notEqual _decl 0

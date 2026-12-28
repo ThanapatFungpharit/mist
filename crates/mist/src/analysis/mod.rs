@@ -13,5 +13,6 @@ pub mod names;
 pub mod ranges;
 pub mod residues;
 pub mod summary;
+pub mod trial;
 pub mod trips;
 pub mod weights;

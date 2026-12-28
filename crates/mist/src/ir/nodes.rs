@@ -506,6 +506,15 @@ impl Saved {
     }
 }
 
+/// How often a branch went each way in trial runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tried {
+    pub ways: [u32; 2],
+    /// Whether the runs once couldn't tell which way it goes, or came to it by a way that
+    /// they had made up.
+    pub is_vague: bool,
+}
+
 #[derive(Clone, Debug)]
 pub enum Instr {
     Copy {
@@ -1043,6 +1052,8 @@ pub struct Function {
     /// The headers of the loops that have their test at the end of each lap, with a first
     /// one before the loop (OPTIMIZE.md O26).
     pub rotated: Vec<BlockId>,
+    /// What trial runs saw of each block's branch (CODEGEN.md G11), if there were any.
+    pub tried: Vec<Tried>,
     /// Every value and block made so far, those no longer in use included.
     values: Vec<Value>,
     blocks: Vec<Block>,
@@ -1060,6 +1071,7 @@ impl Function {
             strategy: None,
             kept_params: Vec::new(),
             rotated: Vec::new(),
+            tried: Vec::new(),
             values: Vec::new(),
             blocks: Vec::new(),
         }
