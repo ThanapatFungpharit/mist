@@ -26,7 +26,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::inline::size;
 use super::remote::{CALL, JOIN, RUN, Remote, Signal, WAIT, WRITE, protocol, scalar_results};
-use super::schedule::{links, movable, scheduled};
+use super::schedule::{Callees, links, movable, quiet, scheduled};
 use crate::analysis::calls::CallGraph;
 use crate::analysis::frequency::{BlockFrequencies, LOOP_TRIPS};
 use crate::intern::Name;
@@ -157,6 +157,12 @@ impl<'a> Estimator<'a> {
         order.sort_unstable();
         let remotes = numbered(assignment, self.helpers, &order);
         let mut local: FxHashMap<Name, f64> = FxHashMap::default();
+        let is_remote =
+            |i: &Instr| matches!(i, Instr::Call { function, .. } if remotes.contains_key(function));
+        let callees = Callees {
+            free: self.free.clone(),
+            quiet: quiet(self.program, |f| f.instrs().any(is_remote)),
+        };
         for name in self.graph.postorder.iter().chain([&Name::default()]) {
             if remotes.contains_key(name) {
                 continue;
@@ -166,7 +172,7 @@ impl<'a> Estimator<'a> {
             for (b, block) in f.each_block() {
                 let weight = self.runs[name][b.index()];
                 if weight > 0.0 {
-                    total += weight * self.block(f, block, &remotes, &local);
+                    total += weight * self.block(f, block, &remotes, &callees, &local);
                 }
             }
             local.insert(*name, total * self.trips(*name));
@@ -182,6 +188,7 @@ impl<'a> Estimator<'a> {
         f: &Function,
         block: &Block,
         remotes: &IndexMap<Name, Remote>,
+        callees: &Callees,
         local: &FxHashMap<Name, f64>,
     ) -> f64 {
         let is_remote =
@@ -230,7 +237,7 @@ impl<'a> Estimator<'a> {
         let helper_of = |x: &Operand| x.value().and_then(|v| links.get(&v)).copied();
         let is_call = |x: &Operand| matches!(x, Operand::Const(Const::Str(v)) if *v == CALL);
         let mut busy: FxHashMap<Name, f64> = FxHashMap::default();
-        for i in scheduled(instrs, &self.free, &links) {
+        for i in scheduled(instrs, callees, &links) {
             match &i {
                 Instr::Mindustry { name, args, .. } => match &args[..] {
                     _ if *name == "link" => {}

@@ -414,6 +414,14 @@ fn on_helper(source: &str, moved: &[&str]) -> (Outcome, String, String) {
         mist::ir::verify::verify(&program).unwrap();
         generate(&program, DEFAULT)
     };
+    let (main, helper) = with_remote_calls(source, moved);
+    let (main, helper) = (finished(main), finished(helper));
+    let (_, got) = linked(&main, &[("processor1".into(), &helper, Kind::Hyper)]);
+    (got, main.text, helper.text)
+}
+
+/// The program with calls to `moved` on one helper, and the helper's.
+fn with_remote_calls(source: &str, moved: &[&str]) -> (Program, Program) {
     let base = optimized(source);
     let moved: Vec<Name> = moved.iter().map(|name| Name::new(*name)).collect();
     let can_move = [offloadable(&base), acting(&base)].concat();
@@ -428,9 +436,7 @@ fn on_helper(source: &str, moved: &[&str]) -> (Outcome, String, String) {
     });
     let mut main = base.clone();
     call_remotely(&mut main, &remotes.collect());
-    let (main, helper) = (finished(main), finished(helper(base, &moved)));
-    let (_, got) = linked(&main, &[("processor1".into(), &helper, Kind::Hyper)]);
-    (got, main.text, helper.text)
+    (main, helper(base, &moved))
 }
 
 /// A helper binds the unit it is given, and the program's commands before and after
@@ -990,6 +996,123 @@ fn closures_run_on_helpers() {
     assert!(!output.helpers.is_empty());
     let (_, outcome) = right(source, &output);
     assert!(outcome.printed.concat().ends_with(" 50"));
+}
+
+// Waits across blocks (C13).
+
+/// Counts the steps of 3n + 1; on 1 to 59, 1438 of them.
+const COLLATZ: &str = "expose seed: number;
+func collatz(from: number, to: number) -> number {
+    let mut total = 0;
+    for k in from..to {
+        let mut x = k;
+        while x != 1 { x = if x % 2 == 0 { x / 2 } else { 3 * x + 1 }; total += 1; }
+    }
+    total
+}\n";
+/// Adds digits up outside any function; with `s` 0, to 1988.
+const DIGITS: &str = "let mut total = 0;
+for k in 0..(s + 80) {
+    let mut x = k * 7919;
+    while x > 0 { total += x % 10; x = div_floor(x, 10); }
+}\n";
+const CALL: &str = "let s = seed; let a = collatz(s + 1, s + 60);\n";
+
+/// Whether the program, with `collatz` on a helper, waits for it in another block than
+/// the one that starts it. It must print what one processor does.
+#[track_caller]
+fn wait_crosses(source: &str) -> bool {
+    let (mut main, _) = with_remote_calls(source, &["collatz"]);
+    let free = mist::calls::movable(&main);
+    mist::calls::schedule(&mut main, &free);
+    mist::ir::verify::verify(&main).unwrap();
+    let mut crossed = Vec::new();
+    for f in main.each_function() {
+        for (_, block) in f.each_block() {
+            let has = |step: &str| {
+                block
+                    .instrs
+                    .iter()
+                    .any(|i| matches!(i, mist::ir::Instr::Mindustry { name, .. } if *name == step))
+            };
+            if has(mist::calls::remote::WAIT) {
+                crossed.push(!has("Building.write_var"));
+            }
+        }
+    }
+    let [crossed] = crossed[..] else {
+        panic!("one wait: {crossed:?}");
+    };
+    let (outcome, ..) = on_helper(source, &["collatz"]);
+    assert_eq!(outcome.printed.concat(), expected(source).concat());
+    crossed
+}
+
+#[test]
+fn a_wait_crosses_a_loop() {
+    let source = format!("{COLLATZ}{CALL}{DIGITS}print(a, \" \", total);");
+    assert!(wait_crosses(&source));
+    let (outcome, ..) = on_helper(&source, &["collatz"]);
+    assert_eq!(outcome.printed.concat(), "1438 1988");
+}
+
+#[test]
+fn a_wait_crosses_a_branch() {
+    let branch = "if s >= 0 { print(\"on \"); } print(a);";
+    assert!(wait_crosses(&format!("{COLLATZ}{CALL}{branch}")));
+}
+
+#[test]
+fn a_wait_crosses_a_function_that_commands_units() {
+    let source = format!(
+        "{COLLATZ}func go(u: Unit, x: number) {{ for k in 0..(x + 5) {{ u.move(k, x); }} }}
+         {CALL} ubind @poly as u {{ go(u, s); }} print(a);"
+    );
+    assert!(wait_crosses(&source));
+}
+
+/// A helper is ready for the next lap's call only once this lap has waited for it.
+#[test]
+fn a_wait_stays_within_its_lap() {
+    let source = format!(
+        "{COLLATZ}let s = seed; let mut sum = 0;
+         for j in 0..(s + 10) {{
+             let a = collatz(s + 1 + j, s + 12 + j);
+             let mut x = (j + 3) * 791900019;
+             while x > 0 {{ sum += x % 10; x = div_floor(x, 10); }}
+             sum += a;
+         }}
+         print(sum);"
+    );
+    assert!(wait_crosses(&source));
+    let (outcome, ..) = on_helper(&source, &["collatz"]);
+    assert_eq!(outcome.printed.concat(), "1493");
+}
+
+#[test]
+fn a_wait_stays_where_not_every_way_on_can_wait() {
+    for rest in [
+        // A use on one side only, one in a loop, and a value that a join takes.
+        "if s >= 0 { print(a); } print(\"x\");",
+        "for k in 0..(s + 3) { print(a); }",
+        "let mut b = 7; if s >= 0 { b = a; } print(b);",
+    ] {
+        assert!(!wait_crosses(&format!("{COLLATZ}{CALL}{rest}")), "{rest}");
+    }
+}
+
+/// The program could start again, and call a helper that is still busy.
+#[test]
+fn a_wait_stays_before_an_early_return() {
+    let source = format!(
+        "{COLLATZ}func pass(s: number) {{
+             let a = collatz(s + 1, s + 60);
+             if s > 5 {{ print(\"no\"); return; }}
+             print(a);
+         }}
+         pass(seed);"
+    );
+    assert!(!wait_crosses(&source));
 }
 
 // The connection map (C8).
