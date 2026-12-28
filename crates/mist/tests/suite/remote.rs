@@ -931,6 +931,36 @@ fn a_helper_that_stops_stops_the_program() {
     }
 }
 
+/// What the program shows after the call stays after the wait: on one processor, the
+/// stop comes first.
+#[test]
+fn nothing_shows_before_a_helper_that_stops() {
+    let source = "expose seed: number;
+        link display = message1;
+        func risky(n: number, m: number) -> number {
+            let mut data = [3, 1, 4, 1, 5, 9, 2, 6]; let mut t = 0;
+            for k in 0..n { let i = (k * k + m) % 9; t += data[i]; data[(i + 1) % 8] = t % 7; }
+            t
+        }
+        func digits(n: number) -> number {
+            let mut total = 0;
+            for k in 0..n {
+                let mut x = k * 7919;
+                while x > 0 { total += x % 10; x = div_floor(x, 10); }
+            }
+            total
+        }
+        let s = seed; let a = risky(s + 300, s + 1); let b = digits(s + 80);
+        print(\"after\"); display.print_flush(); print(a, b);";
+    let output = compiled(&format!("{LOGIC2}{source}"));
+    assert_eq!(output.helpers.len(), 1);
+    let (_, outcome) = with_helpers(&output);
+    assert_eq!(outcome.ending, Ending::Stop);
+    assert_eq!(outcome.printed.concat(), "");
+    assert!(outcome.log.is_empty(), "{:?}", outcome.log);
+    right(source, &output);
+}
+
 #[test]
 fn a_helper_cannot_be_a_memory_block() {
     let options = Options {

@@ -23,7 +23,7 @@ pub fn schedule(program: &mut Program, free: &FxHashSet<Name>) {
             let b = f.order[k];
             let instrs = &mut f[b].instrs;
             let is_step =
-                |i: &Instr| matches!(role(i, free, &links), Role::Start(_) | Role::Finish(_));
+                |i: &Instr| matches!(role(i, free, &links), Role::Start(_) | Role::Finish { .. });
             if instrs.iter().any(is_step) {
                 *instrs = scheduled(std::mem::take(instrs), free, &links);
             }
@@ -63,8 +63,12 @@ pub(super) fn links<'a>(instrs: impl IntoIterator<Item = &'a Instr>) -> Links {
 enum Role {
     /// A step of starting a remote call.
     Start(Name),
-    /// A step of finishing one.
-    Finish(Name),
+    /// A step of finishing one. The wait for a helper that may stop the program
+    /// `stops`: what the program does to the world stays before or after it.
+    Finish {
+        helper: Name,
+        stops: bool,
+    },
     /// A call, or a step with a helper that isn't known: it may talk to any. So is
     /// each step of a remote call that acts on the world, which nothing may pass.
     Barrier,
@@ -79,27 +83,31 @@ impl Role {
         match self {
             Role::Start(_) => 0,
             Role::Barrier | Role::Free | Role::Other => 1,
-            Role::Finish(_) => 2,
+            Role::Finish { .. } => 2,
         }
     }
 }
 
 fn role(i: &Instr, free: &FxHashSet<Name>, links: &Links) -> Role {
-    let step = |processor: &Operand, step: fn(Name) -> Role| {
+    let step = |processor: &Operand, step: &dyn Fn(Name) -> Role| {
         let helper = processor.value().and_then(|v| links.get(&v));
         helper.map_or(Role::Barrier, |helper| step(*helper))
     };
+    let finish = |stops| move |helper| Role::Finish { helper, stops };
     match i {
         Instr::Call { function, .. } if free.contains(function) => Role::Free,
         Instr::Call { .. } => Role::Barrier,
         Instr::Mindustry { name, .. } if *name == RUN || *name == JOIN => Role::Barrier,
         Instr::Mindustry { name, args, .. } => match &args[..] {
-            [processor, ..] if *name == WAIT => step(processor, Role::Finish),
+            [processor, stops] if *name == WAIT => {
+                let stops = *stops != Operand::Const(Const::Bool(false));
+                step(processor, &finish(stops))
+            }
             [processor, Operand::Const(Const::Str(variable)), ..] if is_protocol(*variable) => {
                 if *name == WRITE {
-                    step(processor, Role::Start)
+                    step(processor, &Role::Start)
                 } else if *name == READ {
-                    step(processor, Role::Finish)
+                    step(processor, &finish(false))
                 } else {
                     Role::Other
                 }
@@ -157,7 +165,8 @@ impl Order {
 /// `instrs` in an order that keeps each value after its definition, every
 /// instruction that touches the world, an array or the stack in its order, and
 /// each helper's steps in their order; among the instructions that may come next,
-/// starts go first and finishes last.
+/// starts go first and finishes last. The wait for a helper that may stop is in order
+/// with the world too: nothing shows that a stop would have kept from happening.
 ///
 /// A call to a function in `free` ([`movable`]) computes only its results, but may
 /// run forever: it stays in order with the world, except for `print` and
@@ -196,9 +205,15 @@ pub(super) fn scheduled(instrs: Vec<Instr>, free: &FxHashSet<Name>, links: &Link
                 barrier = Some(k);
                 order.hard(k);
             }
-            Role::Start(processor) | Role::Finish(processor) => {
-                if let Some(j) = last_on.insert(processor, k).or(barrier) {
+            Role::Start(helper) | Role::Finish { helper, .. } => {
+                if let Some(j) = last_on.insert(helper, k).or(barrier) {
                     order.edge(j, k);
+                }
+                if matches!(roles[k], Role::Finish { stops: true, .. }) {
+                    if let Some(j) = last_ordered {
+                        order.edge(j, k);
+                    }
+                    last_ordered = Some(k);
                 }
             }
             Role::Free => {
