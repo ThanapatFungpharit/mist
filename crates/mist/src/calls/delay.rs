@@ -29,6 +29,9 @@ pub(super) fn delay_waits(f: &mut Function, callees: &Callees, links: &Links) ->
         return moved;
     }
     let ways = Ways::new(f);
+    if ways.has_two_entries(f) {
+        return moved;
+    }
     for b in ways.dom.rpo.clone() {
         // Those that leave this block, with where they go and how many blocks they pass.
         let mut leaving: Vec<(BlockId, usize, Vec<usize>)> = Vec::new();
@@ -165,6 +168,17 @@ impl Ways {
             }
         }
         Ways { dom, place, nests }
+    }
+
+    /// Whether some loop can be entered at two blocks, as threading a branch may leave it
+    /// (OPTIMIZE.md O9). It isn't among the loops found, so a block would look as if it ran
+    /// once.
+    fn has_two_entries(&self, f: &Function) -> bool {
+        self.dom.rpo.iter().any(|b| {
+            let goes_back = |s: BlockId| self.place[s.index()] <= self.place[b.index()];
+            let mut to = f[*b].successors();
+            to.any(|s| goes_back(s) && !self.dom.dominates(s, *b))
+        })
     }
 
     /// The last block that `group` can go to from `b`, with the blocks between them.
