@@ -184,7 +184,7 @@ The helper's program reads its own `mistcall`; when it isn't 0, it reads the arg
 **Decision C13: waits cross blocks.** The wait for a helper, with the reads of its results and what only calculates with them, moves to a later block (`calls::delay`), so the program goes on with loops, branches, prints and unit commands while the helper runs. In `let a = heavy(x); for … { … } print(a);`, it waits after the loop. The block it goes to is the last one where all of this holds:
 
 - **Every way on goes through it,** but for those that end in `stop`, as `if bad { stop(); }` does, or never end. So no way uses the results before the wait, and none starts the helper again, or ends the pass, while it is busy. A `return` between the call and the use keeps the wait before it, as does a use on one side of an `if` only.
-- **It is in the same loops.** A call in a loop is waited for in its own lap, and a result used in a later loop is waited for once, before it.
+- **It is in the same loops.** A call in a loop is waited for in its own lap, and a result used in a later loop is waited for once, before it. In a function where some loop can be entered at two blocks, as branch threading may leave it (OPTIMIZE.md O9), no wait moves.
 - **Nothing on the way needs the wait done:** no use of a result, no step with the same helper, no function that talks to a helper, and no call of a function that acts on a unit from a helper (C7).
 
 What calculates with the results of two helpers, as `a + b` does, goes with the later of the two waits.
