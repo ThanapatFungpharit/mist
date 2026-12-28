@@ -2,7 +2,7 @@
 //! W6, W7), functions run on helper processors (CALLS.md C7) and their placement
 //! by a `processors` declaration (C8, GRAMMAR.md D30).
 
-use mist::calls::remote::{Remote, call_remotely, helper, offloadable};
+use mist::calls::remote::{Remote, acting, call_remotely, helper, offloadable};
 use mist::calls::{plan_calls, prepare_calls};
 use mist::codegen::{LIMIT, Output};
 use mist::intern::Name;
@@ -401,6 +401,130 @@ fn every_kind_of_function_runs_on_a_helper() {
     assert_eq!(expected(source).concat(), "77highH84112018");
 }
 
+/// The program with `moved` on a helper, whatever the placement would choose: what it
+/// did, and the text of both.
+fn on_helper(source: &str, moved: &[&str]) -> (Outcome, String, String) {
+    let finished = |mut program: Program| {
+        let free = mist::calls::movable(&program);
+        mist::calls::schedule(&mut program, &free);
+        prepare_calls(&mut program, false, 0);
+        mist::calls::schedule(&mut program, &rustc_hash::FxHashSet::default());
+        select_storage(&mut program, &storage::Options::default()).unwrap();
+        plan_calls(&mut program, None).unwrap();
+        mist::ir::verify::verify(&program).unwrap();
+        generate(&program, DEFAULT)
+    };
+    let base = optimized(source);
+    let moved: Vec<Name> = moved.iter().map(|name| Name::new(*name)).collect();
+    let can_move = [offloadable(&base), acting(&base)].concat();
+    assert!(
+        moved.iter().all(|name| can_move.contains(name)),
+        "{can_move:?}"
+    );
+    let remotes = moved.iter().enumerate().map(|(k, name)| {
+        let processor = "processor1".into();
+        let number = k + 1;
+        (*name, Remote { processor, number })
+    });
+    let mut main = base.clone();
+    call_remotely(&mut main, &remotes.collect());
+    let (main, helper) = (finished(main), finished(helper(base, &moved)));
+    let (_, got) = linked(&main, &[("processor1".into(), &helper, Kind::Hyper)]);
+    (got, main.text, helper.text)
+}
+
+/// A helper binds the unit it is given, and the program's commands before and after
+/// the call stay before and after it (C7).
+#[test]
+fn a_function_that_commands_a_unit_runs_on_a_helper() {
+    let source = "expose seed: number;
+        func go(other: Unit, u: Unit, x: number) -> number {
+            u.move(x, 7);
+            u.aim_unit(other, true);
+            x * 2
+        }
+        func around(u: Unit, other: Unit, x: number) -> number {
+            u.boost(true);
+            go(other, u, x + 1)
+        }
+        let s = seed;
+        ubind @flare as u {
+            let other = u.radar(UnitFilter::Enemy, UnitFilter::Any, UnitFilter::Any, Pick::Nearest);
+            u.set_flag(1);
+            let a = go(other, u, s + 3);
+            u.set_flag(2);
+            let b = around(u, other, s + 5);
+            u.set_flag(3);
+            print(a, \" \", b);
+        }";
+    let (got, main, helper) = on_helper(source, &["go", "around"]);
+    assert_eq!(got.ending, Ending::End);
+    assert_eq!(got.printed.concat(), "6 12");
+    let log = [
+        "ucontrol flag <flare> 1",
+        "ucontrol move <flare> 3 7",
+        "ucontrol targetp <flare> <uradar <flare>> 1",
+        "ucontrol flag <flare> 2",
+        "ucontrol boost <flare> 1",
+        "ucontrol move <flare> 6 7",
+        "ucontrol targetp <flare> <uradar <flare>> 1",
+        "ucontrol flag <flare> 3",
+    ];
+    let shown = |line: &String| line.trim_end().replace(" 0 0 0", "").replace(" 0", "");
+    assert_eq!(got.log.iter().map(shown).collect::<Vec<_>>(), log);
+    assert!(!main.contains("ucontrol move"), "{main}");
+    assert!(
+        helper.contains("ubind mista") || helper.contains("ubind _"),
+        "{helper}"
+    );
+}
+
+/// A call that acts waits for the calculation that its helper still runs, and nothing
+/// of the program's own passes it.
+#[test]
+fn commands_and_calculations_share_a_helper() {
+    let source = "expose seed: number;
+        func work(x: number) -> number {
+            let mut t = x; for j in 0..40 { t = (t * 13 + j) % 1009; } t
+        }
+        func go(u: Unit, x: number) -> number { u.move(x, 7); x + 1 }
+        let s = seed;
+        ubind @flare as u {
+            let a = work(s + 1);
+            u.set_flag(1);
+            let b = go(u, s + 2);
+            u.set_flag(2);
+            let c = work(s + 3);
+            print(a, \" \", b, \" \", c);
+        }";
+    let (got, ..) = on_helper(source, &["work", "go"]);
+    assert_eq!(got.printed.concat(), expected(source).concat());
+    let first = |line: &String| line.split(' ').nth(1).unwrap().to_owned();
+    assert_eq!(
+        got.log.iter().map(first).collect::<Vec<_>>(),
+        ["flag", "move", "flag"]
+    );
+}
+
+/// One that stops, stops the program, after what it did (C7).
+#[test]
+fn a_command_that_stops_stops_the_program() {
+    let source = "expose seed: number;
+        func go(u: Unit, i: number) -> number {
+            let a = [3, 5, 7, 9];
+            u.set_flag(i);
+            a[i]
+        }
+        let s = seed;
+        ubind @flare as u { print(go(u, s + 2)); print(go(u, s + 9)); u.set_flag(1); }";
+    let (got, ..) = on_helper(source, &["go"]);
+    assert_eq!(
+        (got.printed.concat().as_str(), got.ending),
+        ("7", Ending::Stop)
+    );
+    assert_eq!(got.log.len(), 2, "{:?}", got.log);
+}
+
 // Placement (C8).
 
 #[test]
@@ -411,6 +535,218 @@ fn functions_move_to_helpers_when_the_program_does_not_fit() {
     assert!(output.lines <= LIMIT && !output.helpers.is_empty());
     assert!(output.helpers.iter().all(|(_, own)| own.lines <= LIMIT));
     assert_eq!(right(&source, &output).1.ending, Ending::End);
+}
+
+/// `count` functions that give their unit `length` commands each.
+fn commands(count: usize, length: usize) -> String {
+    let function = |k| {
+        let steps = (0..length).map(|j| format!("u.move(x + {j}, x * {}); ", j + k + 2));
+        let steps: String = steps.collect();
+        format!("func f{k}(u: Unit, x: number) -> number {{ {steps}x + {k} }}\n")
+    };
+    let functions: String = (0..count).map(function).collect();
+    format!("expose seed: number;\n{functions}")
+}
+
+/// Compiles for two hyper processors and runs both, which must do what one would.
+#[track_caller]
+fn acts_right(source: &str) -> Output {
+    let error = compile(source, &Options::default()).err().unwrap();
+    assert_has(&error.to_string(), &["more than the 1000"]);
+    let output = compiled(&format!("processors {{ hyper: 2 }}\n{source}"));
+    let (_, own) = &output.helpers[0];
+    assert!(output.lines <= LIMIT && own.lines <= LIMIT);
+    let options = mist_vm::interpreter::Options {
+        mlog_print: true,
+        ..Default::default()
+    };
+    let one = mist_vm::interpret(&crate::lowered(source), &options);
+    let (_, both) = with_helpers(&output);
+    assert_eq!(both.ending, Ending::End);
+    assert_eq!(both.printed.concat(), one.printed.concat());
+    assert!(both.log.len() > 400 && both.log == one.log);
+    output
+}
+
+/// Where calculations aren't enough, functions that command a unit move too.
+#[test]
+fn unit_code_moves_to_a_helper_when_the_program_does_not_fit() {
+    let calls: String = (0..8)
+        .map(|k| format!("print(f{k}(u, s + {k})); u.set_flag({k}); "))
+        .collect();
+    let source = format!(
+        "{}let s = seed; ubind @flare as u {{ {calls} }}",
+        commands(8, 60)
+    );
+    acts_right(&source);
+}
+
+/// A helper has no code to start a function that only its own functions call.
+#[test]
+fn a_helper_starts_only_what_the_program_calls() {
+    let calls: String = (0..5).map(|k| format!("t += f{k}(u, x + {k}); ")).collect();
+    let sets: String = (0..450)
+        .map(|k| format!("u.set_flag(s * {}); ", k + 2))
+        .collect();
+    let source = format!(
+        "{}func work(x: number) -> number {{
+             let mut t = x; for j in 0..40 {{ t = (t * 13 + j) % 1009; }} t
+         }}
+         func all(u: Unit, x: number) -> number {{
+             let mut t = work(x) + work(x + 1); {calls} t
+         }}
+         let s = seed; ubind @flare as u {{ print(all(u, s)); {sets} }}",
+        commands(5, 60)
+    );
+    let output = acts_right(&source);
+    let starts = |text: &str| text.matches("set mistcall 0").count();
+    assert_eq!(
+        starts(&output.helpers[0].1.text),
+        1,
+        "{}",
+        output.helpers[0].1.text
+    );
+}
+
+/// A helper a little too large gives back the calculations that the program has room
+/// for, and keeps the large function that would fit nowhere else.
+#[test]
+fn a_helper_gives_back_small_functions_first() {
+    let steps: String = (0..40)
+        .map(|j| format!("a = (a * {} + 1) % 1009; ", 3 + j))
+        .collect();
+    let small: String = (0..4)
+        .map(|k| format!("func g{k}(x: number) -> number {{ let mut a = x + {k}; {steps}a }}\n"))
+        .collect();
+    let prints: String = (0..4)
+        .map(|k| format!("print(g{k}(s) + g{k}(s + 1)); "))
+        .collect();
+    let sets: String = (0..200)
+        .map(|k| format!("u.set_flag(s * {}); ", k + 2))
+        .collect();
+    let source = format!(
+        "{}{small}let s = seed; {prints} ubind @flare as u {{ print(f0(u, s)); {sets} }}",
+        commands(1, 300)
+    );
+    let output = acts_right(&source);
+    assert!(output.helpers[0].1.text.contains("ucontrol move"));
+}
+
+/// The game gives a unit to the processor that commanded it last, so a program that
+/// asks for a unit's `@controller` keeps its commands on one.
+#[test]
+fn a_program_that_asks_who_controls_a_unit_keeps_its_commands() {
+    let asks = "expose seed: number;
+        func go(u: Unit, x: number) { u.move(x, 7); }
+        func far(u: Unit, x: number) -> number { u.sensor(@x) + x }
+        let s = seed;
+        ubind @flare as u {
+            go(u, s); print(far(u, s));
+            if u.sensor(@controller) == @this { u.set_flag(0); }
+        }";
+    assert_eq!(acting(&optimized(asks)), [Name::new("far")]);
+    let mut other = acting(&optimized(
+        &asks.replace("u.sensor(@controller) == @this", "s == 0"),
+    ));
+    other.sort_unstable();
+    assert_eq!(other.len(), 2);
+
+    let calls: String = (0..8)
+        .map(|k| format!("print(f{k}(u, s + {k})); "))
+        .collect();
+    let source = format!(
+        "processors {{ hyper: 2 }} {}let s = seed; ubind @flare as u {{
+             {calls} if u.sensor(@controller) == @this {{ u.set_flag(0); }} }}",
+        commands(8, 60)
+    );
+    let error = compile(&source, &Options::default()).err().unwrap();
+    assert_has(&error.to_string(), &["@controller"]);
+}
+
+/// Two functions whose calls each need one part of them: inlined, the program fits,
+/// so nothing that commands a unit moves.
+#[test]
+fn unit_code_stays_where_some_speed_level_fits() {
+    let function = |k: usize| {
+        let part = |p: usize| -> String {
+            let steps = (0..30).map(|j| format!("u.move(x + {}, x * {}); ", j + k, j + 3));
+            format!(
+                "if a * 7 + b == {} {{ {} }} ",
+                p * 8,
+                steps.collect::<String>()
+            )
+        };
+        let parts: String = (0..10).map(part).collect();
+        format!("func f{k}(u: Unit, a: number, b: number, x: number) {{ {parts} }}\n")
+    };
+    let calls: String = (1..4)
+        .map(|n| format!("f0(u, {n}, {n}, s + {n}); f1(u, {n}, {n}, s + {n}); "))
+        .collect();
+    let source = format!(
+        "expose seed: number;\n{}{}let s = seed; ubind @flare as u {{ {calls} }}",
+        function(0),
+        function(1)
+    );
+    let alone = compiled(&source);
+    let output = compiled(&format!("processors {{ hyper: 2 }}\n{source}"));
+    assert!(output.helpers.is_empty());
+    assert_eq!(output.text, alone.text);
+}
+
+/// Every helper is tried, not only the first two.
+#[test]
+fn unit_code_spreads_over_all_helpers() {
+    let calls: String = (0..4)
+        .map(|k| format!("print(f{k}(u, s + {k})); "))
+        .collect();
+    let source = format!(
+        "{}let s = seed; ubind @flare as u {{ {calls} }}",
+        commands(4, 290)
+    );
+    let output = compiled(&format!("processors {{ hyper: 4 }}\n{source}"));
+    assert_eq!(output.helpers.len(), 3);
+}
+
+/// A helper too small for the calculations alone gives one back, for which unit code
+/// makes room.
+#[test]
+fn calculations_come_back_for_unit_code() {
+    let pure = |k: usize| {
+        let steps: String = (0..270)
+            .map(|j| format!("a = (a * {} + {k}) % 1009; ", 3 + j))
+            .collect();
+        format!("func g{k}(x: number) -> number {{ let mut a = x; {steps}a }}\n")
+    };
+    let sets: String = (0..130)
+        .map(|k| format!("u.set_flag(s * {}); ", k + 2))
+        .collect();
+    let source = format!(
+        "{}{}{}let s = seed; print(g0(s)); print(g1(s));
+         ubind @flare as u {{ print(f0(u, s)); {sets} }}",
+        commands(1, 80),
+        pure(0),
+        pure(1)
+    );
+    let output = compiled(&format!("processors {{ hyper: 2 }}\n{source}"));
+    let (_, both) = with_helpers(&output);
+    assert_eq!(both.printed.concat(), expected(&source).concat());
+}
+
+/// The largest function, with all that it calls, is too large for the helper as
+/// well: it comes back, not the calculation there, and what it calls goes.
+#[test]
+fn a_function_too_large_for_the_helper_comes_back() {
+    let calls: String = (0..8).map(|k| format!("t += f{k}(u, x + {k}); ")).collect();
+    let source = format!(
+        "{}func work(x: number) -> number {{
+             let mut t = x; for j in 0..40 {{ t = (t * 13 + j) % 1009; }} t
+         }}
+         func all(u: Unit, x: number) -> number {{ let mut t = 0; {calls} t }}
+         let s = seed; print(work(s));
+         ubind @flare as u {{ print(all(u, s)); u.set_flag(work(s + 1)); }}",
+        commands(8, 60)
+    );
+    acts_right(&source);
 }
 
 #[test]

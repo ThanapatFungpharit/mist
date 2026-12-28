@@ -26,6 +26,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - `let double = |x: number| x * 2;` keeps a closure, or a function by its name, in a variable (SEMANTICS.md S47).
 - Functions can give functions: `func adder(n: number) -> func(number) -> number { |x| x + n }` (SEMANTICS.md S48).
 - Arrays take content and enums as indices, `stock[@copper]`, `names[Mode::Idle]`, and a type as their length: `Array<number, Item>` has an element for each item (SEMANTICS.md S49).
+- Functions that sense, or that command the unit they are given, move to helper processors where a program doesn't fit otherwise, so `processors { hyper: 2 }` helps programs that are mostly unit code (CALLS.md C7, C8).
 - `Map<K, V, CAP>` keeps values by keys of any type that `==` compares: `seen.set(unit, 3)`, `seen.get_or(unit, 0)` (SEMANTICS.md S50).
 - Recursive functions can take, keep and return arrays of their own: `sum(&rest, n - 1)` (STORAGE.md M11, CALLS.md §6). Such programs were rejected.
 - `return`, `break` and `continue` can stand where a value does, such as `Option::None => return 0,` in a `match` (GRAMMAR.md D45). At the end of a block they need no `;`.

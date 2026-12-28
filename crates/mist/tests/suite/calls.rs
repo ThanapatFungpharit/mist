@@ -2,7 +2,7 @@
 
 use indexmap::IndexMap;
 use mist::analysis::calls::CallGraph;
-use mist::calls::remote::{Remote, WAIT, call_remotely, helper, offloadable};
+use mist::calls::remote::{Remote, WAIT, acting, call_remotely, helper, offloadable};
 use mist::calls::{movable, plan_calls, prepare_calls, schedule};
 use mist::intern::Name;
 use mist::ir::*;
@@ -467,6 +467,35 @@ fn a_function_that_touches_the_world_stays() {
          print(marked(6));",
     );
     assert_eq!(offloadable(&program), [Name::new("pure")]);
+}
+
+/// What acts on the unit it is given may move, unless it needs what is its own
+/// processor's: the text buffer, a linked block, `@unit`, the time that `wait` takes.
+#[test]
+fn a_function_that_acts_on_its_unit_may_move() {
+    let program = optimized(
+        "link msg = message1; link cell = cell1;
+         func moves(u: Unit, x: number) -> number { u.move(x, x); x + u.sensor(@x) }
+         func through(x: number, u: Unit) -> number { moves(u, x) + moves(u, x + 1) }
+         func senses(b: Building) -> number { b.sensor(@health) + @tick }
+         func prints(u: Unit) { u.stop(); print(1); }
+         func flushes(u: Unit) { u.stop(); msg.print_flush(); }
+         func reads(u: Unit) -> number { u.stop(); cell.read(0) }
+         func waits(u: Unit) { u.stop(); wait(1); }
+         func random(u: Unit) -> number { u.stop(); rand(4) }
+         func here(u: Unit) -> number { u.stop(); @thisx + @links }
+         func binds() { ubind @mono as m { m.stop(); } }
+         func pure(x: number) -> number { x * 2 }
+         ubind @flare as u {
+             print(moves(u, 1), through(2, u), senses(get_link(0)), pure(@links));
+             prints(u); flushes(u); print(reads(u)); waits(u); print(random(u), here(u));
+         }
+         binds();",
+    );
+    assert_eq!(offloadable(&program), [Name::new("pure")]);
+    let mut found = acting(&program);
+    found.sort_unstable();
+    assert_eq!(found, ["moves", "senses", "through"].map(Name::new));
 }
 
 /// Three functions of 30 steps each, called in turn on `seed`, read once: every
