@@ -40,3 +40,9 @@ What would make this a failure even if it works: output that differs, a bounds c
 - Whether the compiler always keeps the carried program or lets the estimate choose (CODEGEN.md G11).
 
 OPTIMIZE.md gets decision O26.
+
+## Outcome
+
+- 0.5% fewer steps in the mean over the 142 programs, of the 3.0% at most: 8 run fewer (`insertion-sort` 19%, `selection-sort` 18%, `two-sum` 11%), and one more: `coin-change`, 3.3%.
+- Goal 1 and goal 3 hold. **Goal 2 holds for what is found and read, not for every instruction.** Values that can't share a variable take a `set`, and an edge with code of its own may take a jump. Before tail duplication none of the 169 programs measured runs more, but 6 of 77 random loops do, by up to 5%.
+- So the estimate chooses between the program with and without. Always keeping the one with was 0.9946 against 0.9948, but `09_tour` ran 6 instructions more. Generating both takes the compiler 45% longer on the programs of `bench` and `examples`.
