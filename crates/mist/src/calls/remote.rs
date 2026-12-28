@@ -75,7 +75,7 @@ pub struct Remote {
 }
 
 /// `roots` and every function they call, directly or not.
-fn callees(program: &Program, roots: impl IntoIterator<Item = Name>) -> FxHashSet<Name> {
+pub(super) fn callees(program: &Program, roots: impl IntoIterator<Item = Name>) -> FxHashSet<Name> {
     let mut seen = FxHashSet::default();
     let mut work: Vec<Name> = roots.into_iter().collect();
     while let Some(name) = work.pop() {

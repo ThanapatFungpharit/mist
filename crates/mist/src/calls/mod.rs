@@ -6,6 +6,7 @@
 //! [`remote`] and [`placement`] move functions to helper processors (C7, C8).
 
 mod bound;
+mod delay;
 mod frame;
 mod inline;
 mod linear;
