@@ -100,6 +100,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Fixed
 
+- A loop of more than about 25 laps with an `if` in it, whose result nothing uses, crashed the compiler: "no fixed point after 50 rounds" (OPTIMIZE.md §3).
 - `P { … }` for a generic name of a type that has none itself, such as `type P<T> = (T, T);`, is an error. It crashed the compiler, and `mist lsp` showed only an internal error (GRAMMAR.md D42).
 - A constant whose function computes very large or very small numbers, such as `1e200`, is worked out as soon as any other. Each step took 4 milliseconds, so a thousand of them took seconds, and a loop without an end over an hour (SEMANTICS.md S21).
 - A default that needs itself, such as `struct P { a: number = P { }.a }`, is an error. It overflowed the stack, which ended the compiler or the language server (SEMANTICS.md S21).
