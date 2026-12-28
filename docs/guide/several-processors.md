@@ -117,7 +117,18 @@ The compiler moves functions to the other processors, the **helpers**, where tha
 
 - Compile with `-o`: `mist work.mist -o work.mlog` writes the main program to `work.mlog`, and that of the helper to `work.processor1.mlog`. More helpers have a file each.
 - Add `--report` to see which kind of processor each program is for.
-- Paste each file into its own processor, and link the helpers to the main one. The game numbers them in the order you link them, so link `processor1` first, and check that each name is on a block of the kind that you declared: nothing else does.
+- `mist` then shows what to link, from the main processor only. The helpers need no link back, as the main one also reads their results:
+
+  ```text
+  Connections:
+    main (logic)            work.mlog
+    ├─ processor1 (logic)   work.processor1.mlog, runs primes_below
+    └─ message1
+  Link from main only: helpers need no link back.
+  Not needed: processor2
+  ```
+
+- Paste each file into its own processor, and link them in the order shown. The game numbers processors in the order you link them, so one without a program may be listed too, to keep the numbers right. Check that each name is on a block of the kind that you declared: nothing else does.
 - A helper that isn't linked, or doesn't run its program, isn't noticed: its results are then `null`.
 
 What can move, and when it helps:

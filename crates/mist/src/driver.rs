@@ -16,7 +16,7 @@ use crate::calls::remote::{
 use crate::calls::{
     FEW_CALLS, expand, movable, plan_calls, repeat_loops, room_for_calls, schedule,
 };
-use crate::codegen::{self, CodegenError, LIMIT, Output, count_lines, generate};
+use crate::codegen::{self, CodegenError, Connections, LIMIT, Output, count_lines, generate};
 use crate::content::categories;
 use crate::intern::Name;
 use crate::ir::{self, Program};
@@ -714,6 +714,8 @@ fn with_helpers(
                 Err(e) => return Err(e),
             }
         }
+        let connections = Connections::new(&compiled.program, allocation, &jobs);
+        compiled.output.connections = Some(connections);
         compiled.output.processor = Some(*main);
         compiled.output.ticks = estimator.ticks(&assignment);
         return Ok(compiled);

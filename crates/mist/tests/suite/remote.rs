@@ -961,3 +961,146 @@ fn closures_run_on_helpers() {
     let (_, outcome) = right(source, &output);
     assert!(outcome.printed.concat().ends_with(" 50"));
 }
+
+// The connection map (C8).
+
+/// Two functions that are worth a helper each.
+const HEAVY: &str = "func primes(n: number) -> number {
+    let mut count = 0;
+    for k in 2..n {
+        let mut is_prime = true;
+        let mut d = 2;
+        while is_prime and d * d <= k {
+            if k % d == 0 { is_prime = false; }
+            d += 1;
+        }
+        if is_prime { count += 1; }
+    }
+    count
+}
+func chain(limit: number) -> number {
+    let mut best = 0;
+    for start in 1..limit {
+        let mut n = start;
+        let mut steps = 0;
+        while n != 1 {
+            n = if n % 2 == 0 { n / 2 } else { 3 * n + 1 };
+            steps += 1;
+        }
+        best = max(best, steps);
+    }
+    best
+}
+let a = primes(1000 + @links);
+let b = chain(300 + @links);
+print(a, b);
+";
+
+#[track_caller]
+fn assert_connections(source: &str, options: &Options, expected: &str) {
+    let output = compile(source, options).unwrap_or_else(|e| panic!("{source}: {e}"));
+    let map = output.connections.expect("a map");
+    assert_eq!(map.shown(|_| None), expected);
+}
+
+#[test]
+fn the_map_shows_helpers_then_blocks() {
+    let source = format!(
+        "processors {{ main: logic, processor1: logic, processor2: micro }}
+         link late = message10; link early = message2; link lamp = illuminator1;
+         {HEAVY} early.print_flush(); late.print_flush(); lamp.set_enabled(true);"
+    );
+    let expected = "\
+Connections:
+  main (logic)
+  ├─ processor1 (logic)   runs primes
+  ├─ illuminator1
+  ├─ message2
+  └─ message10
+Link from main only: helpers need no link back.
+Not needed: processor2
+";
+    assert_connections(&source, &Options::default(), expected);
+    let output = compiled(&source);
+    let file = |helper: Option<&str>| Some(format!("{}.mlog", helper.unwrap_or("out")));
+    let shown = output.connections.unwrap().shown(file);
+    assert!(
+        shown.contains("\n  main (logic)            out.mlog\n"),
+        "{shown}"
+    );
+    let row = "\n  ├─ processor1 (logic)   processor1.mlog, runs primes\n";
+    assert!(shown.contains(row), "{shown}");
+}
+
+/// The game gives a linked processor the lowest free number (MINDUSTRY.md W1).
+#[test]
+fn the_map_keeps_the_numbers_of_processors() {
+    let idle = format!(
+        "processors {{ main: logic, processor1: micro, processor2: logic, processor3: micro }}
+         {HEAVY}"
+    );
+    let expected = "\
+Connections (link processors in this order):
+  main (logic)
+  ├─ processor1 (micro)   no program; link it to keep the numbering
+  └─ processor2 (logic)   runs primes
+Link from main only: helpers need no link back.
+Not needed: processor3
+";
+    assert_connections(&idle, &Options::default(), expected);
+    let gaps = format!(
+        "processors {{ main: logic, processor2: logic }}
+         remote far = processor500 {{ job: number }}
+         {HEAVY} far.job = 1;"
+    );
+    let expected = "\
+Connections (link processors in this order):
+  main (logic)
+  ├─ processor1                   any processor; link it to keep the numbering
+  ├─ processor2 (logic)           runs primes
+  ├─ processor3 to processor499   any processors; link them to keep the numbering
+  └─ processor500
+Link from main only: helpers need no link back.
+";
+    assert_connections(&gaps, &Options::default(), expected);
+}
+
+#[test]
+fn the_map_says_when_no_helper_is_used() {
+    let source = "processors { logic: 3 } link out = message1; print(1); out.print_flush();";
+    let expected = "\
+Connections:
+  main (logic)
+  └─ message1
+No helper is used: none would make this program faster.
+Not needed: processor1, processor2
+";
+    assert_connections(source, &Options::default(), expected);
+    for alone in ["print(1);", "processors { main: logic } print(1);"] {
+        assert!(compiled(alone).connections.is_none(), "{alone}");
+    }
+}
+
+/// Only the memory that holds something.
+#[test]
+fn the_map_shows_memory() {
+    let source = "processors { logic: 2 }
+         func f(n: number) -> number { if n < 1 { return 0; } f(n - 1) + f(n - 2) + n }
+         let mut a = [0; 200];
+         for i in 0..200 { a[(i * 7 + @time) % 200] = i; }
+         print(a[@tick % 200], f(@links));";
+    let options = Options {
+        memory: vec![Name::new("bank1"), Name::new("bank3")],
+        stack: Some(Name::new("bank2")),
+        ..Options::default()
+    };
+    let expected = "\
+Connections:
+  main (logic)
+  ├─ bank1       memory
+  └─ bank2       memory
+No helper is used: none would make this program faster.
+Not needed: processor1
+";
+    assert_connections(source, &options, expected);
+}
