@@ -24,7 +24,7 @@
 use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::delay::delay_waits;
+use super::delay::{Delayed, delay_waits};
 use super::inline::size;
 use super::remote::{
     CALL, JOIN, RUN, Remote, Signal, WAIT, WRITE, called_by, callees, expand_calls,
@@ -40,6 +40,10 @@ use crate::processors::{Helper, Kind};
 /// How much a move must cut the estimate to be taken: below it, the estimate's
 /// error could make the move a loss.
 const IMPROVEMENT: f64 = 0.02;
+
+/// How many times longer than estimated a loop may take, for its move to a slower
+/// processor to still pay (CALLS.md C14): the estimate guesses how many laps it makes.
+const LONGER: f64 = 4.0;
 
 /// The number of the helper that runs each function placed on one.
 pub type Assignment = IndexMap<Name, usize>;
@@ -93,6 +97,27 @@ fn call_lines(args: &[Arg]) -> f64 {
 /// the results and 0.
 fn overhead(f: &Function) -> f64 {
     2.0 + f.params.len() as f64 + f.results.len() as f64 + 1.0
+}
+
+/// The blocks of `f` in an order where each comes after those it is reached through,
+/// and after all that is between a wait that went to it and its call: of a loop and
+/// what follows it, a reverse postorder may have either first.
+fn timed_after(f: &Function, delayed: &[Delayed]) -> Vec<BlockId> {
+    let mut left = f.postorder(|b| f[b].successors().collect());
+    left.reverse();
+    let mut done: FxHashSet<BlockId> = FxHashSet::default();
+    let mut order = Vec::new();
+    while !left.is_empty() {
+        let is_ready = |b: &BlockId| {
+            let mut waits = delayed.iter().filter(|wait| wait.to == *b);
+            waits.all(|wait| (wait.between.iter().chain([&wait.from])).all(|x| done.contains(x)))
+        };
+        let next = left.iter().position(is_ready).expect("no cycle of waits");
+        let b = left.remove(next);
+        done.insert(b);
+        order.push(b);
+    }
+    order
 }
 
 /// The time of an instruction, with each function that the program runs itself taking
@@ -173,6 +198,12 @@ impl<'a> Estimator<'a> {
 
     /// The estimated ticks of one run with `assignment`.
     pub fn ticks(&self, assignment: &Assignment) -> f64 {
+        self.ticks_if(assignment, None)
+    }
+
+    /// The same if the function `long` takes [`LONGER`].
+    fn ticks_if(&self, assignment: &Assignment, long: Option<Name>) -> f64 {
+        let stretch = |name: Name| if long == Some(name) { LONGER } else { 1.0 };
         let mut order: Vec<Name> = assignment.keys().copied().collect();
         order.sort_unstable();
         let remotes = numbered(assignment, self.helpers, &order);
@@ -192,7 +223,7 @@ impl<'a> Estimator<'a> {
             let f = self.function(*name);
             let runs = &self.runs[name];
             let total = if called_by(f).any(|callee| is_moved(&callee)) {
-                self.with_waits(f, runs, &remotes, &callees, &local)
+                self.with_waits(f, runs, &remotes, &callees, &local, &stretch)
             } else {
                 let mut total = 0.0;
                 for (b, block) in f.each_block() {
@@ -201,7 +232,7 @@ impl<'a> Estimator<'a> {
                 }
                 total
             };
-            local.insert(*name, total * self.trips(*name));
+            local.insert(*name, total * self.trips(*name) * stretch(*name));
         }
         local[&Name::default()] / self.ipt
     }
@@ -216,6 +247,7 @@ impl<'a> Estimator<'a> {
         remotes: &IndexMap<Name, Remote>,
         callees: &Callees,
         local: &FxHashMap<Name, f64>,
+        stretch: &dyn Fn(Name) -> f64,
     ) -> f64 {
         let mut f = f.clone();
         expand_calls(&mut f, remotes, &self.signals);
@@ -225,7 +257,7 @@ impl<'a> Estimator<'a> {
         // What each helper has left to do at the end of each block.
         let mut left: Vec<FxHashMap<Name, f64>> = vec![FxHashMap::default(); f.block_count()];
         let mut total = 0.0;
-        for b in f.postorder(|b| f[b].successors().collect()).iter().rev() {
+        for b in &timed_after(&f, &delayed) {
             let weight = runs[b.index()];
             if weight <= 0.0 {
                 continue;
@@ -246,7 +278,8 @@ impl<'a> Estimator<'a> {
             }
             let block = std::mem::take(&mut f[*b].instrs);
             let instrs = scheduled(block, callees, &links);
-            let time = self.block(&instrs, &mut busy, remotes, &links, local) + end(&f[*b]);
+            let time =
+                self.block(&instrs, &mut busy, remotes, &links, local, stretch) + end(&f[*b]);
             busy.values_mut()
                 .for_each(|done| *done = f64::max(0.0, *done - time));
             times[b.index()] = time;
@@ -265,6 +298,7 @@ impl<'a> Estimator<'a> {
         remotes: &IndexMap<Name, Remote>,
         links: &Links,
         local: &FxHashMap<Name, f64>,
+        stretch: &dyn Fn(Name) -> f64,
     ) -> f64 {
         let helper_of = |x: &Operand| x.value().and_then(|v| links.get(&v)).copied();
         let is_call = |x: &Operand| matches!(x, Operand::Const(Const::Str(v)) if *v == CALL);
@@ -292,7 +326,7 @@ impl<'a> Estimator<'a> {
                         number,
                     };
                     let done = busy.entry(helper).or_insert(0.0);
-                    *done = f64::max(time, *done) + self.work(started, remotes);
+                    *done = f64::max(time, *done) + self.work(started, remotes, stretch);
                 }
                 _ => time += line(i),
             }
@@ -301,14 +335,19 @@ impl<'a> Estimator<'a> {
     }
 
     /// How long a helper takes for a call, in the program's instructions.
-    fn work(&self, started: Remote, remotes: &IndexMap<Name, Remote>) -> f64 {
+    fn work(
+        &self,
+        started: Remote,
+        remotes: &IndexMap<Name, Remote>,
+        stretch: &dyn Fn(Name) -> f64,
+    ) -> f64 {
         let (function, _) = (remotes.iter())
             .find(|(_, remote)| **remote == started)
             .expect("a function placed there");
         let helper = (self.helpers.iter())
             .find(|h| started.processor == *h.name)
             .expect("a helper");
-        let work = self.costs[function] + overhead(self.function(*function));
+        let work = self.costs[function] * stretch(*function) + overhead(self.function(*function));
         work * self.ipt / f64::from(helper.kind.ipt())
     }
 
@@ -316,8 +355,9 @@ impl<'a> Estimator<'a> {
     /// single move (an unplaced function to a helper, or a placed one to another)
     /// that cuts the most ticks, if it cuts at least `IMPROVEMENT`. Of moves that
     /// tie, the one to the helper with the least work wins: spread out, later moves
-    /// can still overlap.
-    pub fn fastest(&self, candidates: &[Name]) -> Assignment {
+    /// can still overlap. One of `loops` goes to a slower processor only if that also
+    /// pays when it takes [`LONGER`].
+    pub fn fastest(&self, candidates: &[Name], loops: &[Name]) -> Assignment {
         let mut assignment = Assignment::new();
         let mut current = self.ticks(&assignment);
         loop {
@@ -325,6 +365,13 @@ impl<'a> Estimator<'a> {
             for name in candidates {
                 for helper in 0..self.helpers.len() {
                     if assignment.get(name) == Some(&helper) {
+                        continue;
+                    }
+                    let is_slower = f64::from(self.helpers[helper].kind.ipt()) < self.ipt;
+                    if is_slower
+                        && loops.contains(name)
+                        && !self.pays_if_long(&assignment, *name, helper)
+                    {
                         continue;
                     }
                     let ticks = self.ticks_with(&assignment, *name, helper);
@@ -343,6 +390,13 @@ impl<'a> Estimator<'a> {
                 _ => return assignment,
             }
         }
+    }
+
+    fn pays_if_long(&self, assignment: &Assignment, name: Name, helper: usize) -> bool {
+        let mut moved = assignment.clone();
+        moved.insert(name, helper);
+        let long = Some(name);
+        self.ticks_if(&moved, long) <= self.ticks_if(assignment, long) * (1.0 - IMPROVEMENT)
     }
 
     fn ticks_with(&self, assignment: &Assignment, name: Name, helper: usize) -> f64 {

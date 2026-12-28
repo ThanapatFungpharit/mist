@@ -85,6 +85,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 ### Changed
 
 - The main processor goes on with loops, branches, prints and unit commands while a helper runs, and waits only where the result is needed. Programs that used no helper for this reason now do: one with a loop after the call takes 987 ticks instead of 1,257 (CALLS.md C13).
+- Loops that only calculate can run on helper processors without a function around them (CALLS.md C14).
 - **Breaking:** `break x;` in a `loop` is an error where `x` is both a label and a variable. It meant the label. Write `break (x);` for the value, or give the label another name (GRAMMAR.md D22, D39).
 - `mist::CompileError::Syntax` holds a list of errors.
 - **Breaking:** `#[parallel(logic = 4)]` is now a declaration, `processors { logic: 4 }`. Processors of several kinds are named, `processors { main: hyper, processor1: logic, processor2: micro }`, so it no longer depends on the order they are linked in which is which, and the main one can be of any kind. The error for the old form gives the line to write. `processors` is a keyword, and `#[…]` is kept for attributes of declarations, as in Rust (GRAMMAR.md D17, D30, CALLS.md C8).

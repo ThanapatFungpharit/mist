@@ -2,12 +2,13 @@
 //! W6, W7), functions run on helper processors (CALLS.md C7) and their placement
 //! by a `processors` declaration (C8, GRAMMAR.md D30).
 
+use mist::calls::placement::{Assignment, Estimator};
 use mist::calls::remote::{Remote, acting, call_remotely, helper, offloadable};
 use mist::calls::{plan_calls, prepare_calls};
 use mist::codegen::{LIMIT, Output};
 use mist::intern::Name;
 use mist::ir::Program;
-use mist::processors::Kind;
+use mist::processors::{Helper, Kind};
 use mist::storage::{self, select_storage};
 use mist::syntax::{parse, printer};
 use mist::{Options, compile};
@@ -1134,6 +1135,169 @@ fn helpers_run_while_the_program_loops_and_branches() {
     let branch = "if s >= 0 { print(\"on \"); }\n";
     let source = format!("{COLLATZ}{CALL}{branch}{DIGITS}{print}");
     assert_faster(&source, "on 1438 1988");
+}
+
+/// What comes between a call and its wait counts whole, a loop's body too.
+#[test]
+fn the_estimate_counts_the_loops_before_a_wait() {
+    let steps = |v: &str, n: usize| format!("{v} = ({v} * 7 + 3) % 1009; ").repeat(n);
+    let source = format!(
+        "expose seed: number;
+         func halves(from: number, n: number) -> number {{
+             let mut t = from; let mut x = n;
+             while x != 0 {{ {} x = div_floor(x, 2); }}
+             t
+         }}
+         let s = seed; let mut a = s; let t = halves(s, s * s + 9);
+         for j in 0..(s + 40) {{ {} print(a); }} print(t);",
+        steps("t", 10),
+        steps("a", 60),
+    );
+    let program = optimized(&source);
+    let name = "processor1".into();
+    let helpers = [Helper {
+        name,
+        kind: Kind::Logic,
+    }];
+    let ticks = |main: Kind, moved: &[(Name, usize)]| {
+        let estimator = Estimator::new(&program, &helpers, main);
+        estimator.ticks(&moved.iter().copied().collect::<Assignment>())
+    };
+    let alone = ticks(Kind::Logic, &[]);
+    let moved = ticks(Kind::Logic, &[(Name::new("halves"), 0)]);
+    // About 10 laps of 30 instructions, at 8 a tick, all done meanwhile.
+    assert!(alone - moved > 25.0, "{moved} of {alone}");
+}
+
+// Loops outside functions (C14).
+
+/// What `collatz(s + 1, s + 60)` does, outside any function.
+const STEPS: &str = "let mut steps = 0;
+for k in (s + 1)..(s + 60) {
+    let mut x = k;
+    while x != 1 { x = if x % 2 == 0 { x / 2 } else { 3 * x + 1 }; steps += 1; }
+}\n";
+
+#[test]
+fn two_loops_outside_functions_run_at_once() {
+    let source =
+        format!("expose seed: number; let s = seed;\n{STEPS}{DIGITS}print(steps, \" \", total);");
+    assert_faster(&source, "1438 1988");
+}
+
+/// A wait can't pass the print of its result, but a loop that only calculates can.
+#[test]
+fn a_loop_runs_before_what_prints_a_result() {
+    let source = format!(
+        "{COLLATZ}let s = seed; print(collatz(s + 1, s + 60), \" \");\n{DIGITS}print(total);"
+    );
+    assert_faster(&source, "1438 1988");
+}
+
+#[test]
+fn only_loops_that_calculate_become_functions() {
+    let start = "expose seed: number; let s = seed; ";
+    for (rest, expected) in [
+        (format!("{DIGITS}print(total);"), &["main.loop1"][..]),
+        // One that is left early, with values of both kinds used after it.
+        (
+            "let mut k = s; let mut big = false;
+             while k < s + 100 { if k * k > s + 50 { big = true; break; } k += 1; }
+             print(k, big);"
+                .to_owned(),
+            &["main.loop1"],
+        ),
+        (
+            format!("{STEPS}print(steps); {DIGITS}print(total);"),
+            &["main.loop1", "main.loop2"],
+        ),
+        ("for k in 0..(s + 9) { print(k); }".to_owned(), &[]),
+        (
+            "let mut t = 0; for k in 0..(s + 9) { t += k * @thisx; } print(t);".to_owned(),
+            &[],
+        ),
+        (
+            "let mut a = [0; 9]; let mut t = 0; for k in 0..9 { a[(k * s) % 9] += k; }
+             for k in 0..(s + 9) { t += a[k % 9]; } print(t);"
+                .to_owned(),
+            &[],
+        ),
+    ] {
+        let mut program = optimized(&format!("{start}{rest}"));
+        let before = mist_vm::check::reference(&program, None);
+        let made = mist::calls::extract_loops(&mut program);
+        assert_eq!(
+            made,
+            expected.iter().map(|x| Name::new(*x)).collect::<Vec<_>>(),
+            "{rest}"
+        );
+        mist::ir::verify::verify(&program).unwrap();
+        assert_eq!(mist_vm::check::reference(&program, None), before, "{rest}");
+        assert!(made.iter().all(|name| offloadable(&program).contains(name)));
+    }
+}
+
+/// Unrolled, the outer loop gives each inner one constants, and the compiler runs them
+/// itself (OPTIMIZE.md O12, O24): on a helper, they would take time.
+#[test]
+fn a_loop_that_unrolling_decides_stays() {
+    let source = "expose seed: number; let s = seed;
+        for j in 0..3 {
+            let mut t = 0;
+            for k in 0..(j % 9 + 24) {
+                let mut x = k * 877;
+                while x > 0 { t += x % 10; x = div_floor(x, 10); }
+            }
+            print(t, s, \" \");
+        }";
+    let mut program = optimized(source);
+    assert!(mist::calls::extract_loops(&mut program).is_empty());
+}
+
+/// How long a loop takes is a guess: on a slower helper, a wrong one costs a lot.
+#[test]
+fn a_loop_moves_to_a_slower_helper_only_if_a_longer_one_would() {
+    // The program calculates and prints meanwhile. How often the first loop halves `x`
+    // isn't known.
+    let steps = |v: &str, n: usize| format!("{v} = ({v} * 7 + 3) % 1009; ").repeat(n);
+    let source = format!(
+        "expose seed: number; let s = seed; let mut a = s; let mut t = s; let mut x = s * s + 9;
+         while x != 0 {{ {} x = div_floor(x, 2); }}
+         for j in 0..(s + 10) {{ {} print(a); }} print(t);",
+        steps("t", 20),
+        steps("a", 60),
+    );
+    let place = |kinds: &str| compiled(&format!("processors {{ {kinds} }}\n{source}"));
+    let slower = place("main: hyper, processor1: logic");
+    assert!(slower.helpers.is_empty(), "{:?}", slower.helpers.len());
+    let faster = place("main: micro, processor1: logic");
+    assert_eq!(faster.helpers.len(), 1);
+}
+
+/// The next loop starts with values that this one passes on: they don't come from it, or
+/// the next one would have to wait for them.
+#[test]
+fn a_loop_gives_only_what_it_calculates() {
+    let source = format!(
+        "expose seed: number; let s = seed; let mut a = s;\n{DIGITS}
+         for j in 0..s {{ a = (a * 7 + 3) % 1009; print(a); }} print(total);"
+    );
+    let mut program = optimized(&source);
+    let before = mist_vm::check::reference(&program, None);
+    let made = mist::calls::extract_loops(&mut program);
+    assert_eq!(program.functions[&made[0]].results.len(), 1);
+    mist::ir::verify::verify(&program).unwrap();
+    assert_eq!(mist_vm::check::reference(&program, None), before);
+}
+
+/// The compiler runs it itself (OPTIMIZE.md O24).
+#[test]
+fn a_loop_done_while_compiling_uses_no_helper() {
+    let source = "let mut t = 0; for k in 0..50 { t += k * k; } print(t);";
+    let output = compiled(&format!("{LOGIC2}{source}"));
+    assert!(output.helpers.is_empty());
+    assert_eq!(output.text, compiled(source).text);
+    assert_eq!(right(source, &output).1.printed.concat(), "40425");
 }
 
 // The connection map (C8).

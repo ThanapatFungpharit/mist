@@ -102,14 +102,16 @@ fn is_self_contained(f: &Function) -> bool {
     !f.world_effects && !touches_world && !names_own(f)
 }
 
-/// Whether `f` names a built-in variable that differs from processor to processor.
+/// Whether `x` is a built-in variable that differs from processor to processor.
+pub(super) fn is_own_name(x: Operand) -> bool {
+    matches!(x, Operand::Symbol(name, _)
+        if ["this", "thisx", "thisy", "ipt"].contains(&name.as_str()))
+}
+
+/// Whether `f` names one of those ([`is_own_name`]).
 fn names_own(f: &Function) -> bool {
     let mut names_own = false;
-    let mut check = |x: Operand| {
-        if let Operand::Symbol(name, _) = x {
-            names_own |= ["this", "thisx", "thisy", "ipt"].contains(&name.as_str());
-        }
-    };
+    let mut check = |x: Operand| names_own |= is_own_name(x);
     for (_, block) in f.each_block() {
         block.instrs.iter().for_each(|i| i.for_each_use(&mut check));
         block.terminator.for_each_use(&mut check);
