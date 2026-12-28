@@ -4,7 +4,7 @@
 
 use std::cmp::Reverse;
 
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::remote::WAIT;
 use super::schedule::{Callees, Links, Role, is_pure_instr, role};
@@ -30,32 +30,43 @@ pub(super) fn delay_waits(f: &mut Function, callees: &Callees, links: &Links) ->
     }
     let ways = Ways::new(f);
     for b in ways.dom.rpo.clone() {
-        // Those that leave this block, with where they go.
-        let mut leaving: Vec<(BlockId, Vec<usize>)> = Vec::new();
+        // Those that leave this block, with where they go and how many blocks they pass.
+        let mut leaving: Vec<(BlockId, usize, Vec<usize>)> = Vec::new();
         for k in 0..f[b].instrs.len() {
             let Some(group) = Group::at(&f[b], k, callees, links) else {
                 continue;
             };
             if let Some((to, between)) = ways.last(f, b, &group, callees, links) {
+                leaving.push((to, between.len(), group.members));
                 moved.push(Delayed {
                     helper: group.helper,
                     from: b,
                     to,
                     between,
                 });
-                leaving.push((to, group.members));
+            }
+        }
+        // What calculates with the results of several goes with the wait that is last: all
+        // ways go through the blocks of the others before.
+        let mut owners: FxHashMap<usize, usize> = FxHashMap::default();
+        for (n, (_, passed, members)) in leaving.iter().enumerate() {
+            for k in members {
+                let owner = owners.entry(*k).or_insert(n);
+                if leaving[*owner].1 <= *passed {
+                    *owner = n;
+                }
             }
         }
         // The last first, as each goes to the front of its block.
-        for (to, members) in leaving.iter().rev() {
-            let group: Vec<Instr> = (members.iter()).map(|k| f[b].instrs[*k].clone()).collect();
+        for (n, (to, _, members)) in leaving.iter().enumerate().rev() {
+            let own = members.iter().filter(|k| owners[*k] == n);
+            let group: Vec<Instr> = own.map(|k| f[b].instrs[*k].clone()).collect();
             f[*to].instrs.splice(0..0, group);
         }
-        let gone: FxHashSet<usize> = leaving.into_iter().flat_map(|(_, own)| own).collect();
         let mut k = 0;
         f[b].instrs.retain(|_| {
             k += 1;
-            !gone.contains(&(k - 1))
+            !owners.contains_key(&(k - 1))
         });
     }
     moved
@@ -170,8 +181,13 @@ impl Ways {
     ) -> Option<(BlockId, Vec<BlockId>)> {
         let mut seen: FxHashSet<BlockId> = FxHashSet::default();
         let mut open: Vec<BlockId> = f[b].successors().filter(|s| seen.insert(*s)).collect();
-        // Loops are finished before what follows them.
-        let rank = |x: &BlockId| (Reverse(self.nests[x.index()].len()), self.place[x.index()]);
+        // What stops the program leads nowhere, and loops are finished before what follows
+        // them.
+        let rank = |x: &BlockId| {
+            let goes_on = !matches!(f[*x].terminator, Terminator::Unreachable);
+            let nest = Reverse(self.nests[x.index()].len());
+            (goes_on, nest, self.place[x.index()])
+        };
         let is_before = |s: BlockId| self.place[s.index()] <= self.place[b.index()];
         if open.iter().any(|s| is_before(*s)) {
             return None;

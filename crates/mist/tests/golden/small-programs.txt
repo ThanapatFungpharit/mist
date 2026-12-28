@@ -765,7 +765,6 @@ print _v2
 1 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
       1       1.0  (entry)
-  inlined fill: 1 call site(s), 8 IR instructions
 print "567"
 
 // func bump(r: &mut number) { *r += (1 * @links); } let mut a = [(1 * @links), (2 * @links)]; let i = (1 * @links); bump(&mut a[i]); bump(&mut a[0]); print(a[0]); print(a[1]);

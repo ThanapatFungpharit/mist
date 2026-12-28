@@ -1017,6 +1017,13 @@ for k in 0..(s + 80) {
     let mut x = k * 7919;
     while x > 0 { total += x % 10; x = div_floor(x, 10); }
 }\n";
+/// The same in a loop that stays with the program, as it may print.
+fn digits_here() -> String {
+    DIGITS.replace(
+        "total += x % 10;",
+        "total += x % 10; if total < 0 { print(\"!\"); }",
+    )
+}
 const CALL: &str = "let s = seed; let a = collatz(s + 1, s + 60);\n";
 
 /// Whether the program, with `collatz` on a helper, waits for it in another block than
@@ -1114,6 +1121,45 @@ fn a_wait_stays_before_an_early_return() {
          pass(seed);"
     );
     assert!(!wait_crosses(&source));
+}
+
+/// A guard that stops the program needs no results, so the wait may pass it.
+#[test]
+fn a_wait_crosses_a_check_that_stops() {
+    let guard = "if s < 0 { print(\"bad\"); stop(); }\n";
+    let source = format!("{COLLATZ}{CALL}{guard}{DIGITS}print(a, \" \", total);");
+    assert!(wait_crosses(&source));
+    assert_faster(&source, "1438 1988");
+    // What it prints before it stops may be a result.
+    let source = format!("{COLLATZ}{CALL}if s >= 0 {{ print(a); stop(); }} print(\"x\");");
+    assert!(!wait_crosses(&source));
+}
+
+/// What calculates with the results of two helpers comes once, after both waits.
+#[test]
+fn two_helpers_results_are_calculated_with_once() {
+    let twice = COLLATZ.replace("expose seed: number;\n", "");
+    let twice = twice
+        .replace("collatz", "twice")
+        .replace("total += 1", "total += 2");
+    for (result, printed) in [
+        ("a + b", "3522"),
+        ("a - b", "-646"),
+        ("max(a, b)", "2084"),
+        ("(a + b) * (a - b)", "-2275212"),
+    ] {
+        let source = format!(
+            "{COLLATZ}{twice}{CALL}let b = twice(s + 2, s + 50); let c = {result};
+             {}print(c, \" \", total);",
+            digits_here()
+        );
+        let output = compiled(&format!("processors {{ logic: 3 }}\n{source}"));
+        assert_eq!(output.helpers.len(), 2, "{result}");
+        let (together, outcome) = right(&source, &output);
+        assert_eq!(outcome.printed.concat(), format!("{printed} 1988"));
+        let alone = ticks(&source, Kind::Logic);
+        assert!(together * 3 < alone * 2, "{together} of {alone}: {result}");
+    }
 }
 
 /// With one helper, the program must take a sixth less time than alone, and print this.
@@ -1235,6 +1281,65 @@ fn only_loops_that_calculate_become_functions() {
         assert_eq!(mist_vm::check::reference(&program, None), before, "{rest}");
         assert!(made.iter().all(|name| offloadable(&program).contains(name)));
     }
+}
+
+/// A function may be called `main`, as the program's own code is in the compiler.
+#[test]
+fn loops_of_a_function_called_main_have_their_own_names() {
+    let digits = |total: &str, from: &str, times: usize, base: usize| {
+        format!(
+            "for k in 0..({from}) {{
+                 let mut x = k * {times};
+                 while x > 0 {{ {total} += x % {base}; x = div_floor(x, {base}); }}
+             }}\n"
+        )
+    };
+    let source = format!(
+        "expose seed: number;
+         func main(n: number) {{
+             let mut t = 0; {} print(t, \" \");
+             let mut u = 0; {} print(u, \" \");
+         }}
+         let s = seed; main(s);
+         let mut v = 0; {} let mut w = 1; {}
+         main(s + 2); print(v, \" \", w);",
+        digits("t", "n + 40", 31, 10),
+        digits("u", "n + 43", 31, 7),
+        digits("v", "s + 80", 7919, 10),
+        digits("w", "s + 70", 7919, 11),
+    );
+    let names = mist::calls::extract_loops(&mut optimized(&source));
+    let distinct: std::collections::BTreeSet<&str> = names.iter().map(|n| &**n).collect();
+    assert_eq!(distinct.len(), 4, "{names:?}");
+    let output = compiled(&format!("processors {{ logic: 3 }}\n{source}"));
+    let (_, outcome) = right(&source, &output);
+    assert_eq!(outcome.printed.concat(), "519 447 537 480 1988 1836");
+}
+
+/// What a call gives is known while compiling once the loop around it is unrolled
+/// (OPTIMIZE.md O12, O24): on a helper, it would take time.
+#[test]
+fn a_call_that_unrolling_decides_stays() {
+    let source = format!(
+        "{COLLATZ}let s = seed;
+         for j in 0..3 {{ let a = collatz(j + 1, j + 100); {} print(a, \" \", total, \" \"); }}",
+        digits_here()
+    );
+    let program = optimized(&source);
+    let name = "processor1".into();
+    let helpers = [Helper {
+        name,
+        kind: Kind::Logic,
+    }];
+    let estimator = Estimator::new(&program, &helpers, Kind::Logic);
+    let placed = estimator.fastest(&[Name::new("collatz")], &[]);
+    assert!(placed.is_empty(), "{placed:?}");
+    // One that takes what isn't known goes.
+    let source = source.replace("j + 100", "j + s + 100");
+    let program = optimized(&source);
+    let estimator = Estimator::new(&program, &helpers, Kind::Logic);
+    let placed = estimator.fastest(&[Name::new("collatz")], &[]);
+    assert_eq!(placed.len(), 1);
 }
 
 /// Unrolled, the outer loop gives each inner one constants, and the compiler runs them
