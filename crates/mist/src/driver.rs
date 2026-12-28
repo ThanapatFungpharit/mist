@@ -14,7 +14,7 @@ use crate::calls::remote::{
     Remote, acting, asks_controller, call_remotely, helper, offloadable, started,
 };
 use crate::calls::{
-    FEW_CALLS, expand, movable, plan_calls, repeat_loops, room_for_calls, schedule,
+    FEW_CALLS, expand, extract_loops, movable, plan_calls, repeat_loops, room_for_calls, schedule,
 };
 use crate::codegen::{self, CodegenError, Connections, LIMIT, Output, count_lines, generate};
 use crate::content::categories;
@@ -505,7 +505,12 @@ fn is_hopeless(base: &Program, options: &Options) -> bool {
 
 /// A program and the functions of it that may go to its helpers.
 struct Parts<'a> {
+    /// The program as it is without helpers.
+    whole: &'a Program,
+    /// The program with its `loops` as functions.
     base: &'a Program,
+    /// The functions made of loops (CALLS.md C14).
+    loops: Vec<Name>,
     helpers: &'a [Helper],
     /// Those that only calculate, then `actors`, each the largest first.
     candidates: Vec<Name>,
@@ -527,15 +532,33 @@ impl Parts<'_> {
             order.retain(|name| started.contains(name));
         }
         let remotes = numbered(assignment, self.helpers, &order);
-        let mut program = self.base.clone();
-        if !remotes.is_empty() {
-            call_remotely(&mut program, &remotes);
-            // Before inlining, a pure call is one instruction and moves past the
-            // waits; inlined, it would be blocks of its own.
-            let free = movable(&program);
-            schedule(&mut program, &free);
+        if remotes.is_empty() {
+            return (self.whole.clone(), remotes);
         }
+        let mut program = self.base.clone();
+        call_remotely(&mut program, &remotes);
+        // Before inlining, a pure call is one instruction and moves past the
+        // waits; inlined, it would be blocks of its own.
+        let free = movable(&program);
+        schedule(&mut program, &free);
+        self.put_back(&mut program);
         (program, remotes)
+    }
+
+    /// The program of a helper that runs `functions`.
+    fn helper(&self, functions: &[Name]) -> Program {
+        let mut program = helper(self.base.clone(), functions);
+        self.put_back(&mut program);
+        program
+    }
+
+    /// Has the loops that `program` runs itself inlined where they were.
+    fn put_back(&self, program: &mut Program) {
+        for name in &self.loops {
+            if let Some(f) = program.functions.get_mut(name) {
+                f.inline = true;
+            }
+        }
     }
 
     /// The functions that helper `h` runs, by their numbers there.
@@ -573,7 +596,7 @@ impl Parts<'_> {
                 continue;
             }
             spared.push(name);
-            if !is_larger(&helper(self.base.clone(), &own), alone, SMALLEST, LIMIT) {
+            if !is_larger(&self.helper(&own), alone, SMALLEST, LIMIT) {
                 return Some(spared);
             }
         }
@@ -606,12 +629,18 @@ fn with_helpers(
             h.name
         )));
     }
+    let whole = base;
+    let mut base = whole.clone();
+    let loops = extract_loops(&mut base);
+    let base = &base;
     let estimator = Estimator::new(base, helpers, *main);
     let candidates = offloadable(base);
-    let mut assignment = estimator.fastest(&candidates);
+    let mut assignment = estimator.fastest(&candidates, &loops);
     let actors = acting(base);
     let parts = Parts {
+        whole,
         base,
+        loops,
         helpers,
         candidates: [candidates, actors.clone()].concat(),
         actors,
@@ -683,7 +712,7 @@ fn with_helpers(
             .filter(|(_, own)| !own.is_empty())
             .collect();
         let results: Vec<Result<Compiled, CompileError>> = (jobs.par_iter())
-            .map(|(_, functions)| fastest(&helper(base.clone(), functions), &alone))
+            .map(|(_, functions)| fastest(&parts.helper(functions), &alone))
             .collect();
         for ((h, functions), result) in jobs.iter().zip(results) {
             match result {

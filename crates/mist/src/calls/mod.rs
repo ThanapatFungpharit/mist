@@ -7,6 +7,7 @@
 
 mod bound;
 mod delay;
+mod extract;
 mod frame;
 mod inline;
 mod linear;
@@ -18,6 +19,7 @@ mod steps;
 mod tail;
 mod undo;
 
+pub use self::extract::extract_loops;
 pub use self::plan::{plan_calls, room_for_calls, stack_users, stacked_returns};
 pub use self::schedule::{movable, schedule};
 pub(crate) use self::steps::{step_of, stepped};
