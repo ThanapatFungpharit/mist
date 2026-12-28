@@ -474,6 +474,45 @@ fn only_an_elem_proven_in_range_is_removed() {
     assert_lacks(&text, &["elem"]);
 }
 
+/// Each `if` of the unrolled loop only decides values that the next one takes, and nothing
+/// takes the last ones: all go at once, however many laps there are.
+#[test]
+fn a_long_chain_of_unused_branches_is_removed() {
+    for laps in [28, 60, 250] {
+        let source = format!(
+            "let mut a = @links; let mut b = 1;
+             for k in 0..{laps} {{
+                 a = (a * 9 + b + k) % 308;
+                 if a % 3 == 0 {{ b += 4; if b > 40 {{ a += 1; }} }} else {{ b = (b * 3) % 44; }}
+             }}
+             print(\"done\");"
+        );
+        let output = mist::compile(&source, &mist::Options::default()).unwrap();
+        assert_eq!(output.text.trim_end(), "print \"done\"", "{laps}");
+    }
+}
+
+/// A branch stays where a way does something, ends the program, or may go on forever.
+#[test]
+fn branches_that_decide_something_stay() {
+    for (body, kept) in [
+        ("if x > 3 { print(1); } print(2);", "print(1)"),
+        ("if x > 3 { stop(); } print(2);", "stop"),
+        ("if x > 3 { return; } print(2);", "return"),
+        ("let mut y = 1; if x > 3 { y = x; } print(y);", "print(y"),
+        ("if x > 3 { let y = a[i]; } print(2);", "elem"),
+        ("let mut y = x; while y > 3 { y = y * 2; } print(2);", "mul"),
+        ("if x > 3 { while true { } } print(2);", "jump"),
+    ] {
+        let text = f(&format!(
+            "func f(x: number, i: number, a: Array<number, 3>) {{ {body} }}"
+        ));
+        assert_has(&text, &["branch", kept]);
+    }
+    let text = f("func f(x: number) { let mut y = 1; if x > 3 { y = x; } print(2); }");
+    assert_lacks(&text, &["branch"]);
+}
+
 // Logical operations (O18).
 
 #[test]
