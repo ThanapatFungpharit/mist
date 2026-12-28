@@ -79,6 +79,8 @@ A better estimate of how often lines run (CODEGEN.md G11) made it 0.807, from 0.
 
 Loops run on constants, ranges that settle branches and one test for several laps (OPTIMIZE.md O21 to O24) made it 0.746, and 21 programs lost. Keeping the blocks of a loop together (CODEGEN.md G4), and computing values in the element they are stored in, reusing operations and wider templates (G10) then made it 0.732, and 12 lose. `n-queens` runs 18% more steps than before, `roman-numerals` 14%, `digit-sum` 7% and `binary-search` 5%: the estimate prefers the new layout there, wrongly.
 
+Reading each element once where a lap before already had it (OPTIMIZE.md O26) makes 8 programs faster and 1 slower, 0.5% fewer steps in the mean over the 142: `insertion-sort` 2,419 steps, from 2,981, `selection-sort` 2,759, from 3,377, `two-sum` 38,485, from 43,050, `shell-sort` 7,489, from 8,128, `item-balancer` 2,622, from 2,806, `merge-sort` 8,228, from 8,677, `bubble-sort` 1,923, from 2,009, and `game-of-life` 14,731, from 14,758. `coin-change` runs 7,560, from 7,320: the estimate chose jump tables for it. The tables below are from before this change.
+
 Mist also has a limit Mindcode doesn't: three arrays of 100 elements don't fit the names `lookup` can give (STORAGE.md M5), so the first version of `bfs-grid`, on a 10 by 10 grid, needed a memory block. The program here is 8 by 8 in both languages.
 
 ## Caveats

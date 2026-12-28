@@ -1040,6 +1040,9 @@ pub struct Function {
     /// calls or returns: those that every call in its cycle passes on unchanged
     /// (CALLS.md C9), and those that it undoes after its calls (C10).
     pub kept_params: Vec<ValueId>,
+    /// The headers of the loops that have their test at the end of each lap, with a first
+    /// one before the loop (OPTIMIZE.md O26).
+    pub rotated: Vec<BlockId>,
     /// Every value and block made so far, those no longer in use included.
     values: Vec<Value>,
     blocks: Vec<Block>,
@@ -1056,6 +1059,7 @@ impl Function {
             inline: false,
             strategy: None,
             kept_params: Vec::new(),
+            rotated: Vec::new(),
             values: Vec::new(),
             blocks: Vec::new(),
         }
@@ -1244,6 +1248,8 @@ pub struct Program {
     pub split: usize,
     /// How many of their tables have arms that end with a branch.
     pub branched: usize,
+    /// Whether elements are reused on other laps and ways (OPTIMIZE.md O26).
+    pub carried: bool,
     /// Set by storage selection. From then on no `elem` is left, and data
     /// moves only through `load`, `store`, `copy_array` and layouts shared
     /// between arrays: a call's array arguments and results are shapes.
@@ -1266,6 +1272,7 @@ impl Program {
             transfers: FxHashSet::default(),
             split: 0,
             branched: 0,
+            carried: false,
             storage: None,
         }
     }
