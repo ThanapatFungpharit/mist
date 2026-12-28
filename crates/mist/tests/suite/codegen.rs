@@ -348,13 +348,15 @@ fn constant_waits_merge() {
 
 /// The sieve's first inner passes, copied at constant indices into a packed
 /// array, read and write the keyed word by name, with no lookup, and set each word
-/// once (G10, STORAGE.md §5.3).
+/// once (G10, STORAGE.md §5.3). What `@links` decides keeps the compiler from
+/// running the sieve itself (OPTIMIZE.md O24).
 #[test]
 fn a_sieve_uses_its_first_words_by_name() {
     let compiled = mist::compile_program(
         "link m = message1; let mut is_composite = [false; 600]; \
          for i in 2..sqrt(600) { if is_composite[i] { continue; } \
-         let mut j = i * i; while j < 600 { is_composite[j] = true; j += i; } } \
+         let mut j = i * i; while j < 600 { is_composite[j] = true; j += i; } \
+         if @links > 5 { break; } } \
          for i in 2..600 { if not is_composite[i] { print(i); print(\" \"); } } \
          m.print_flush();",
         &mist::Options::default(),

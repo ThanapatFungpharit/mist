@@ -1,0 +1,33 @@
+processors { logic: 2 }
+
+// A call to a helper, with a branch and a loop outside any function before the use of
+// its result: the program does those while the helper runs (CALLS.md C13, C14).
+
+expose seed: number;
+
+func collatz_total(from: number, to: number) -> number {
+    let mut total = 0;
+    for k in from..to {
+        let mut x = k;
+        while x != 1 {
+            x = if x % 2 == 0 { x / 2 } else { 3 * x + 1 };
+            total += 1;
+        }
+    }
+    total
+}
+
+let s = seed;
+let steps = collatz_total(s + 1, s + 60);
+if s >= 0 { print("on "); }
+let mut total = 0;
+for k in 0..(s + 80) {
+    let mut x = k * 7919;
+    while x > 0 {
+        total += x % 10;
+        x = div_floor(x, 10);
+    }
+}
+print(steps);
+print(" ");
+print(total);

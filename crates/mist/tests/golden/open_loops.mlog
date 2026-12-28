@@ -1,0 +1,1055 @@
+42 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     42    2538.0  (entry)
+  inlined main.loop1: 1 call site(s), 12 IR instructions
+  runs on a logic processor
+  75.0 ticks per run, estimated (CALLS.md C8)
+processor1 (logic processor):
+  996 of 1000 instructions
+    lines  executed  function (executed: estimated per run, G11)
+      996     501.7  (entry)
+    inlined collatz_total: 1 call site(s), 15 IR instructions
+set _v0 seed
+op add _v1 _v0 1
+op add _v2 _v0 60
+write _v1 processor1 "mista0"
+write _v2 processor1 "mista1"
+write 1 processor1 "mistcall"
+jump 8 lessThan _v0 0
+print "on "
+op add _v0 _v0 80
+set _v1 0
+set _v2 0
+jump 19 lessThan 0 _v0
+read _t0 processor1 "mistcall"
+jump 12 greaterThan _t0 0
+read _v0 processor1 "mistr0"
+print _v0
+print " "
+print _v2
+end
+op mul _v3 _v1 7919
+jump 30 greaterThan _v3 0
+op add _v1 _v1 1
+jump 19 lessThan _v1 _v0
+read _t0 processor1 "mistcall"
+jump 12 greaterThan _t0 0
+read _v0 processor1 "mistr0"
+print _v0
+print " "
+print _v2
+end
+op mod _v4 _v3 10
+op add _v2 _v2 _v4
+op idiv _v3 _v3 10
+jump 30 greaterThan _v3 0
+op add _v1 _v1 1
+jump 19 lessThan _v1 _v0
+read _t0 processor1 "mistcall"
+jump 12 greaterThan _t0 0
+read _v0 processor1 "mistr0"
+print _v0
+print " "
+print _v2
+
+# processor1: a logic processor
+996 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+    996     501.7  (entry)
+  inlined collatz_total: 1 call site(s), 15 IR instructions
+jump 0 equal mistcall 0
+set _v0 mista0
+set _v1 mista1
+set _v2 0
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 4 always
+set mistr0 _v2
+set mistcall 0
+end
+jump 17 notEqual _v3 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 12 always
+op mod _v4 _v3 2
+jump 507 equal _v4 0
+op mul _v3 3 _v3
+op add _v3 _v3 1
+op add _v2 _v2 1
+jump 17 notEqual _v3 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 12 always
+op div _v3 _v3 2
+op add _v2 _v2 1
+jump 17 notEqual _v3 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 9 greaterThanEq _v0 _v1
+set _v3 _v0
+jump 17 notEqual _v0 1
+op add _v0 _v0 1
+jump 4 always
