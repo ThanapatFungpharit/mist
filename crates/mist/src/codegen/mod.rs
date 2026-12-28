@@ -133,6 +133,11 @@ pub fn generate_any(program: &Program, options: Options) -> Result<Output, Codeg
     Ok(kept.expect("a layout"))
 }
 
+/// How many lines `program` takes, whether or not it fits a processor.
+pub fn count_lines(program: &Program, options: Options) -> Result<usize, CodegenError> {
+    generate_any(program, options).map(|output| output.lines)
+}
+
 /// MLOG for `program`, after storage selection and call planning, if it fits a
 /// processor.
 pub fn generate(program: &Program, options: Options) -> Result<Output, CodegenError> {

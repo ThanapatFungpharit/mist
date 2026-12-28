@@ -122,6 +122,8 @@ The compiler moves functions to the other processors, the **helpers**, where tha
 
 What can move, and when it helps:
 
-- Only functions that just calculate: from numbers and other single values to numbers and other single values. One that prints, draws, senses, commands or takes an array stays.
+- Functions that just calculate: from numbers and other single values to numbers and other single values.
+- Where the program doesn't fit otherwise, functions that sense, or that command the unit they are given, as `func flee(u: Unit, x: number)` does. The main processor waits for them, so units get their commands in the same order. This makes a program fit, not run faster.
+- One that prints, draws, waits, uses a linked block, takes an array or has a `ubind` of its own stays. So does every function that commands a unit, where the program reads `@controller`: the game would name the helper there, not `@this`. If a program is still too large, move such code out of the functions that command units, or add a processor.
 - Each function lives on one helper, so two calls of the **same** function never run at the same time. Two different functions can.
 - It pays for heavy work only, as asking a helper takes instructions too. The compiler uses no helper where it estimates that none pays, and `--report` shows it.

@@ -24,7 +24,8 @@
 use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::remote::{CALL, Remote, WAIT, WRITE, protocol, scalar_results};
+use super::inline::size;
+use super::remote::{CALL, JOIN, RUN, Remote, Signal, WAIT, WRITE, protocol, scalar_results};
 use super::schedule::{links, movable, scheduled};
 use crate::analysis::calls::CallGraph;
 use crate::analysis::frequency::{BlockFrequencies, LOOP_TRIPS};
@@ -53,6 +54,7 @@ pub struct Estimator<'a> {
     costs: FxHashMap<Name, f64>,
     /// Functions whose calls the schedule moves past waits.
     free: FxHashSet<Name>,
+    signals: FxHashMap<Name, Signal>,
 }
 
 /// Lines an MLOG instruction takes, about: a copy is mostly coalesced away, a link
@@ -102,6 +104,9 @@ impl<'a> Estimator<'a> {
             runs,
             costs: FxHashMap::default(),
             free: movable(program),
+            signals: (program.functions.keys())
+                .map(|name| (*name, Signal::of(program, *name)))
+                .collect(),
             graph,
         };
         for name in estimator.graph.postorder.clone() {
@@ -210,30 +215,33 @@ impl<'a> Estimator<'a> {
                         ValueId::from(count - 1)
                     };
                     let results = scalar_results(f, dests);
-                    instrs.extend(protocol(&results, args, remotes[function], false, new));
+                    instrs.extend(protocol(
+                        &results,
+                        args,
+                        remotes[function],
+                        self.signals[function],
+                        new,
+                    ));
                 }
                 _ => instrs.push(i.clone()),
             }
         }
         let links = links(&instrs);
         let helper_of = |x: &Operand| x.value().and_then(|v| links.get(&v)).copied();
+        let is_call = |x: &Operand| matches!(x, Operand::Const(Const::Str(v)) if *v == CALL);
         let mut busy: FxHashMap<Name, f64> = FxHashMap::default();
         for i in scheduled(instrs, &self.free, &links) {
             match &i {
                 Instr::Mindustry { name, args, .. } => match &args[..] {
                     _ if *name == "link" => {}
-                    [p, _] if *name == WAIT => {
+                    [p, _] if *name == WAIT || *name == JOIN => {
                         let helper = helper_of(p).expect("a helper");
                         let done = busy.get(&helper).copied().unwrap_or(0.0);
                         time = f64::max(time, done) + 2.0;
                     }
-                    [
-                        p,
-                        Operand::Const(Const::Str(variable)),
-                        Operand::Const(Const::Number(n)),
-                    ] if *name == WRITE
-                        && *variable == CALL
-                        && let Some(helper) = helper_of(p) =>
+                    [p, .., Operand::Const(Const::Number(n))]
+                        if (*name == RUN || *name == WRITE && is_call(&args[1]))
+                            && let Some(helper) = helper_of(p) =>
                     {
                         time += 1.0;
                         let number = n.trunc() as usize;
@@ -304,17 +312,28 @@ impl<'a> Estimator<'a> {
         self.ticks(&moved)
     }
 
-    /// The helper that adds the fewest ticks for `name`, `except` one, if there is
-    /// another.
+    /// The helper that adds the fewest ticks for `name`, of those that `may_take` it, if
+    /// there is one. Of two that tie, the first; or, for a function that acts on a unit
+    /// (`is_acting`), the one that runs the least: such calls never overlap, so helpers
+    /// of a kind always tie, and what matters is room.
     pub fn cheapest_helper(
         &self,
         assignment: &Assignment,
         name: Name,
-        except: Option<usize>,
+        is_acting: bool,
+        may_take: impl Fn(usize) -> bool,
     ) -> Option<usize> {
-        let ticks = |h: &usize| self.ticks_with(assignment, name, *h);
-        let others = (0..self.helpers.len()).filter(|h| Some(*h) != except);
-        others.min_by(|a, b| ticks(a).total_cmp(&ticks(b)))
+        let rank = |h: usize| {
+            let placed = assignment.iter().filter(|(_, to)| **to == h && is_acting);
+            let lines = placed.map(|(name, _)| size(self.function(*name))).sum();
+            (self.ticks_with(assignment, name, h), lines)
+        };
+        let ranked = (0..self.helpers.len()).filter(|h| may_take(*h));
+        let ranked = ranked.map(|h| (h, rank(h)));
+        let best = ranked.min_by(|(_, a): &(usize, (f64, usize)), (_, b)| {
+            a.0.total_cmp(&b.0).then(a.1.cmp(&b.1))
+        });
+        best.map(|(h, _)| h)
     }
 }
 

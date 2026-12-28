@@ -6,7 +6,7 @@ use std::collections::BinaryHeap;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::remote::{READ, WAIT, WRITE, is_protocol, is_pure, may_stop};
+use super::remote::{JOIN, READ, RUN, WAIT, WRITE, is_protocol, is_pure, may_stop};
 use crate::intern::Name;
 use crate::ir::*;
 
@@ -65,7 +65,8 @@ enum Role {
     Start(Name),
     /// A step of finishing one.
     Finish(Name),
-    /// A call, or a step with a helper that isn't known: it may talk to any.
+    /// A call, or a step with a helper that isn't known: it may talk to any. So is
+    /// each step of a remote call that acts on the world, which nothing may pass.
     Barrier,
     /// A call to a `free` function.
     Free,
@@ -91,6 +92,7 @@ fn role(i: &Instr, free: &FxHashSet<Name>, links: &Links) -> Role {
     match i {
         Instr::Call { function, .. } if free.contains(function) => Role::Free,
         Instr::Call { .. } => Role::Barrier,
+        Instr::Mindustry { name, .. } if *name == RUN || *name == JOIN => Role::Barrier,
         Instr::Mindustry { name, args, .. } => match &args[..] {
             [processor, ..] if *name == WAIT => step(processor, Role::Finish),
             [processor, Operand::Const(Const::Str(variable)), ..] if is_protocol(*variable) => {

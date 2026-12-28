@@ -889,7 +889,8 @@ impl Processor for Emulator {
 /// processor in turn, `main` first, runs as many lines as its `ipt`, each from
 /// its own instruction pointer. A `wait` ends a processor's tick until its
 /// time is up. A helper starts over whenever it ends and is idle once it
-/// stops. `steps` bounds the lines `main` runs; `main.ticks` counts the ticks,
+/// stops. What a helper does to the world is added to `main`'s log at the end of the
+/// helper's tick. `steps` bounds the lines `main` runs; `main.ticks` counts the ticks,
 /// the last one included.
 pub fn run_linked(
     main: &mut Emulator,
@@ -947,6 +948,8 @@ pub fn run_linked(
                 fault
             })?;
             *stopped = stop.is_some();
+            let done = helper.borrow_mut().world.take_log();
+            main.world.log.extend(done);
         }
     }
 }
