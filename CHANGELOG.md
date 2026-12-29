@@ -90,6 +90,8 @@ The language is much larger, with enums that hold values, patterns, traits, clos
 - Items, liquids, kinds of unit, blocks and teams can be `null`, as what the game gives for them can: `chest.sensor(@firstItem) == null` (SEMANTICS.md S19).
 - `make install` compiles and installs `mist`, and `make uninstall` removes it.
 - `mist --docs` says under each error where the docs give the rule it is about, and `mist explain S17` prints that rule. An editor shows the rule as the error's code, with a link (SEMANTICS.md S15, LSP.md L2).
+- `MarkerKind::Light` marks with a light, and `locate_building` finds `BlockGroup::Drill` and `BlockGroup::Shield` (MINDUSTRY.md W4, W10).
+- `sensor` takes `@pingText`, `@bulletTime`, `@bulletLifetime`, and, on a world processor, `@cameraX`, `@cameraY`, `@cameraWidth` and `@cameraHeight` (MINDUSTRY.md W3, W10).
 
 ### Changed
 
@@ -112,6 +114,7 @@ The language is much larger, with enums that hold values, patterns, traits, clos
 - **Breaking:** the choice of the game's version, with `--version v8` or `146`, and the content of v7. Mist targets v8, build 160 or later (STORAGE.md M5). `mist --version` now prints the version of `mist`.
 - **Breaking:** `--memory-numbers-only`, for the memory of builds before 160. Memory blocks keep any value (STORAGE.md §8.4).
 - **Breaking:** the build guard, a first line with `@blockCount` that made programs wait on builds before 160. Those builds aren't supported, and programs run an instruction or more less without it (CODEGEN.md G9).
+- **Breaking:** `@command-center`, a retired block that the game has no variable for: it read `null`. `lookup_block` still finds it (MINDUSTRY.md §5.3).
 
 ### Fixed
 

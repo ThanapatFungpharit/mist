@@ -6,7 +6,7 @@ use super::view::View;
 use crate::codegen::line::{
     Code, Comparison, Item, Kind, Label, Line, Test, Weights, is_constant, is_generated, is_number,
 };
-use crate::content::Content;
+use crate::content::{Content, has_constant};
 use crate::intern::Name;
 use crate::mlog::text::EXACT_INTEGER;
 use crate::mlog::{OpKind, Value, evaluate};
@@ -213,6 +213,7 @@ pub fn fold_content(view: &mut View, content: &ContentNames<'_>) -> bool {
                 let index: Option<usize> = index.parse().ok();
                 (names.zip(index))
                     .and_then(|(names, index)| names.get(index))
+                    .filter(|name| has_constant(name))
                     .map(|name| (*dest, Name::new(format!("@{name}"))))
             }
             (Kind::Sensor, [_, dest, from, property]) if *property == "@name" => {

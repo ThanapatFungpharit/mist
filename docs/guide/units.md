@@ -78,7 +78,7 @@ ubind @poly as u {
 
 - The second argument says whether to look for an enemy's building.
 - `building` is `null` for another team's building until the unit is near.
-- `BlockGroup`: `Core`, `Storage`, `Generator`, `Turret`, `Factory`, `Repair`, `Battery`, `Reactor`.
+- `BlockGroup`: `Core`, `Storage`, `Generator`, `Turret`, `Factory`, `Repair`, `Battery`, `Reactor`, `Drill`, `Shield`.
 
 `u.get_block(x, y)` and `u.get_building(x, y)` tell what is at a place near the unit, and `u.radar(…)` finds units, as a [turret's](blocks-and-sensors.md#turrets-and-radar) does.
 

@@ -31,6 +31,12 @@ pub fn load() -> Content {
 /// The content table, for what is known of content before storage selection.
 pub static CONTENT: LazyLock<Content> = LazyLock::new(load);
 
+/// Whether the game has a built-in variable for the content `name`. A retired
+/// block is still found by `lookup`, but `@command-center` reads `null`.
+pub fn has_constant(name: &str) -> bool {
+    name != "command-center"
+}
+
 /// The `lookup` categories, the largest first.
 pub fn categories() -> Vec<Name> {
     let mut found: Vec<Name> = CONTENT.keys().copied().collect();
