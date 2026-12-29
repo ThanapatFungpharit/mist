@@ -3,6 +3,7 @@
 pub mod arrays;
 pub mod calls;
 pub mod conditions;
+pub mod deciding;
 pub mod dispatch;
 pub mod dominators;
 pub mod fold;
