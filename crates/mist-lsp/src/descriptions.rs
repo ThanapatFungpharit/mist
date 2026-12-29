@@ -179,6 +179,8 @@ pub const MEMBERS: Table = &[
     ("BlockGroup.Repair", "Repair points."),
     ("BlockGroup.Battery", "Batteries."),
     ("BlockGroup.Reactor", "Thorium and impact reactors."),
+    ("BlockGroup.Drill", "Drills."),
+    ("BlockGroup.Shield", "Buildings with a shield."),
     ("TextAlign.Center", "The text's middle is at the position."),
     (
         "TextAlign.Top",
@@ -388,6 +390,7 @@ pub const MEMBERS: Table = &[
     ("MarkerKind.Line", "A line."),
     ("MarkerKind.Texture", "An image."),
     ("MarkerKind.Quad", "An image with four free corners."),
+    ("MarkerKind.Light", "A light."),
 ];
 
 /// Functions by name, and methods as `Building.sensor`.
@@ -1168,6 +1171,25 @@ pub const PROPERTIES: Table = &[
     ),
     ("pingX", "X position a unit's player points at, or `null`."),
     ("pingY", "Y position a unit's player points at, or `null`."),
+    ("pingText", "Text of a unit's player's ping, or `null`."),
+    ("bulletTime", "Ticks that a bullet has lived."),
+    ("bulletLifetime", "Ticks that a bullet lives in all."),
+    (
+        "cameraX",
+        "X position of the camera of a unit's player. World processors only.",
+    ),
+    (
+        "cameraY",
+        "Y position of the camera of a unit's player. World processors only.",
+    ),
+    (
+        "cameraWidth",
+        "Width of the view of a unit's player. World processors only.",
+    ),
+    (
+        "cameraHeight",
+        "Height of the view of a unit's player. World processors only.",
+    ),
     (
         "dead",
         "Whether the unit or building is gone. True for `null` too.",
