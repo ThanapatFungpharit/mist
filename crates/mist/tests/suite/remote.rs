@@ -1109,6 +1109,28 @@ fn a_wait_stays_where_not_every_way_on_can_wait() {
     }
 }
 
+/// Where one way to a loop has made its test already, it goes past the test: the loop is
+/// entered at two blocks. A wait that went into it would, on the second lap, read the
+/// result of the loop's own call.
+#[test]
+fn a_wait_stays_before_a_loop_entered_at_two_blocks() {
+    let source = format!(
+        "{COLLATZ}expose laps: number; expose other: number;
+         let s = seed; let u = other; laps = 0;
+         let p = s + 1; let q = s + 60; let r = s + 9; print(r, \" \");
+         let a = collatz(p, q);
+         if u < 3 {{ print(\"B\"); }} else {{ if s > -1 {{ print(\"A\"); }} else {{ stop(); }} }}
+         while s > -1 {{
+             print(a, \" \"); laps += 1;
+             let c = collatz(p, r); print(c, \";\");
+             if laps > 2 {{ break; }}
+         }}
+         stop();"
+    );
+    let (outcome, ..) = on_helper(&source, &["collatz"]);
+    assert_eq!(outcome.printed.concat(), "9 B1438 42;1438 42;1438 42;");
+}
+
 /// The program could start again, and call a helper that is still busy.
 #[test]
 fn a_wait_stays_before_an_early_return() {

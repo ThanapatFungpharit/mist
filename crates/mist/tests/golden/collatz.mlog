@@ -1,6 +1,6 @@
-934 of 1000 instructions
+964 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    934    2972.1  (entry)
+    964    7807.8  (entry)
 op mul _v0 @links 5
 set _v1 1
 set _v2 0
@@ -22,7 +22,7 @@ set _v3 _v1
 set _v4 0
 jump 13 always
 op mod _v5 _v3 2
-jump 477 equal _v5 0
+jump 492 equal _v5 0
 op mul _v3 3 _v3
 op add _v3 _v3 1
 op add _v4 _v4 1
@@ -477,6 +477,21 @@ select _v2 lessThanEq 0 _v2 _v2 0
 op add _v1 _v1 1
 jump 10 greaterThanEq _v1 _v0
 set _v3 _v1
+jump 20 notEqual _v1 1
+select _v2 lessThanEq 0 _v2 _v2 0
+op add _v1 _v1 1
+jump 10 greaterThanEq _v1 _v0
+set _v3 _v1
+jump 20 notEqual _v1 1
+select _v2 lessThanEq 0 _v2 _v2 0
+op add _v1 _v1 1
+jump 10 greaterThanEq _v1 _v0
+set _v3 _v1
+jump 20 notEqual _v1 1
+select _v2 lessThanEq 0 _v2 _v2 0
+op add _v1 _v1 1
+jump 10 greaterThanEq _v1 _v0
+set _v3 _v1
 jump 13 always
 op div _v3 _v3 2
 op add _v4 _v4 1
@@ -486,6 +501,21 @@ op add _v1 _v1 1
 jump 10 greaterThanEq _v1 _v0
 set _v3 _v1
 set _v4 0
+jump 20 notEqual _v1 1
+select _v2 lessThanEq 0 _v2 _v2 0
+op add _v1 _v1 1
+jump 10 greaterThanEq _v1 _v0
+set _v3 _v1
+jump 20 notEqual _v1 1
+select _v2 lessThanEq 0 _v2 _v2 0
+op add _v1 _v1 1
+jump 10 greaterThanEq _v1 _v0
+set _v3 _v1
+jump 20 notEqual _v1 1
+select _v2 lessThanEq 0 _v2 _v2 0
+op add _v1 _v1 1
+jump 10 greaterThanEq _v1 _v0
+set _v3 _v1
 jump 20 notEqual _v1 1
 select _v2 lessThanEq 0 _v2 _v2 0
 op add _v1 _v1 1

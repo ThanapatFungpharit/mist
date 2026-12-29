@@ -310,6 +310,16 @@ A program that only works on constants is so run whole. A benchmark needs a valu
 - **On every way.** Where ways join, a reading is known if all of them have the same one. No reading moves, so none is made that the program wouldn't make.
 - **Not `@itemCapacity`**: a core's grows with the containers next to it, which give the core's, and a unit factory's follows the rules of the map. Nor anything of a `Unit`, which moves. Content is another matter: its `sensor` is `pure` (MINDUSTRY.md W9).
 
+**Decision O26: an element is found and read once where ways and laps share it** (`opt::carry`, `opt::rotate`). In `while lo < hi { let s = a[lo] + a[hi]; … }` each lap moves one of the two indices, so one of the two elements is the one read a lap ago. No single value holds it on every way into the body, so value numbering (§3) and load elimination (§4.1) can't reuse it. Here the ways that have an element's value, or the name it is kept by, pass it to a new parameter of the block, and only the other ways find or read it. Runs once, after storage selection, as only then an element is a name to find (`lookup`, `sensor`) and a `read`.
+
+- **What is the same element.** Two indices are if they are the same expression of the same values, where `i + 1` a lap ago is `i` now if `i` went up by 1. Whole numbers whose sums are exact (within 2⁵³) are added up; any other index is only the same as itself. Over an edge into a block, the block's parameters stand for what the edge passes.
+- **A loop's test is copied to each way back** first, where the loop's header is only a test with at most 4 instructions before it, and has at most 8 ways back. The body is then entered from its test, so nothing is read on the lap that ends the loop. It is kept only where something is reused.
+- **Only for less.** What a way doesn't have, it computes where the block would have, and only where every way on from the block needs it, so no path finds or reads more elements. Each new parameter may cost a `set`, so one is added only where a way that has the element saves more instructions than it adds parameters. An element in a variable of its own, whose index is constant, isn't passed on.
+- **From lap to lap.** Into a loop's body, a lap before must have the element: what only the way into the loop knows, such as the name of `a[0]`, saves something once, and computing the others at the end of each lap takes a jump there. Where a lap passes something on already, that comes along.
+- **Whatever might write the element ends its reuse**: a `store` through an index that may be the same, a copy of the whole array, a call that writes it. After a `store` to a keyed element, its value is what was stored; not in a memory block, which gives back a number for `null`.
+- **Bounds checks stay where they are** (O20), and no read moves before a check or a call: an index out of range stops the program where it did.
+- **The estimate chooses** (CODEGEN.md G11). Passing values on takes `set`s where they can't share a variable, and lines, which jump tables (STORAGE.md M10) and tail duplication (CODEGEN.md G10) might use better. So a program in which something is reused is generated with and without it. Of 77 random loops that reuse an element, 6 run up to 5% more instructions before tail duplication, and all together 4% fewer.
+
 ## 9. Summary of decisions
 
 | #   | Topic                    | Decision                                                                         |
@@ -338,3 +348,4 @@ A program that only works on constants is so run whole. A benchmark needs a valu
 | O23 | Sinking                  | Compute a pure value only on the paths that use it, where that runs less often; in up to 6 places within the budget |
 | O24 | Constant runs            | Run what constants decide while compiling: loops, calls and the arrays they fill, up to 1,000,000 instructions |
 | O25 | Facts of a building     | Sense `@x`, `@y`, `@type`, `@size`, `@maxHealth`, `@liquidCapacity` and `@powerCapacity` once, on ways without a loop, a call or a wait |
+| O26 | Elements across laps    | Pass on the name or value of an element that some ways into a block have, and find or read it only on the others; loop tests copied to each way back for it |

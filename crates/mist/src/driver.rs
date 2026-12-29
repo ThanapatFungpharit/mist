@@ -9,6 +9,7 @@ use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
 use crate::analysis::calls::CallGraph;
+use crate::analysis::trial::try_out;
 use crate::calls::placement::{Assignment, Estimator, numbered};
 use crate::calls::remote::{
     Remote, acting, asks_controller, call_remotely, helper, offloadable, started,
@@ -20,7 +21,7 @@ use crate::codegen::{self, CodegenError, Connections, LIMIT, Output, count_lines
 use crate::content::categories;
 use crate::intern::Name;
 use crate::ir::{self, Program};
-use crate::opt::optimize;
+use crate::opt::{carry, optimize};
 use crate::processors::{Allocation, Helper};
 use crate::semantics::{Analysis, check_files, check_source};
 use crate::source::{Diagnostic, Rule, Sources};
@@ -368,7 +369,10 @@ fn with_tables(prepared: &Program, options: &Options) -> Result<Vec<Draft>, Comp
             // Without a branch in an arm, both are the same program.
             let is_same = made.first().is_some_and(|p| p.branched == 0);
             if !(room > 0 && is_drafted || is_same) {
-                made.push(planned(prepared.clone(), options, room, *branches)?);
+                let plan = |carries| planned(prepared.clone(), options, room, *branches, carries);
+                let carried = plan(options.speed)?;
+                let other = carried.carried.then(|| plan(false)).transpose()?;
+                made.extend([carried].into_iter().chain(other));
             }
         }
         let is_last = made.iter().any(|p| p.split == 0);
@@ -376,6 +380,9 @@ fn with_tables(prepared: &Program, options: &Options) -> Result<Vec<Draft>, Comp
             declare_unreached: options.declare_unreached,
             duplicate: false,
         };
+        if options.speed {
+            made.par_iter_mut().for_each(try_out);
+        }
         let outputs: Vec<Result<Output, CodegenError>> = (made.par_iter())
             .map(|program| generate(program, quick))
             .collect();
@@ -401,12 +408,14 @@ fn with_tables(prepared: &Program, options: &Options) -> Result<Vec<Draft>, Comp
 
 /// `program` with its arrays stored and its calls planned. It may have `split`
 /// instructions with jump tables at array accesses (STORAGE.md §5.9), 0 for no
-/// table; `branches` says whether a table's arms may end with a branch.
+/// table; `branches` says whether a table's arms may end with a branch, and `carries`
+/// whether elements are reused on other laps and ways (OPTIMIZE.md O26).
 fn planned(
     program: Program,
     options: &Options,
     split: usize,
     branches: bool,
+    carries: bool,
 ) -> Result<Program, CompileError> {
     // Whether the stack, if there is one, shares the content categories with arrays.
     let is_keyed = options.stack.is_none() && !CallGraph::new(&program).recursive.is_empty();
@@ -423,6 +432,10 @@ fn planned(
     let placed = |how: &storage::Options| {
         let mut program = program.clone();
         select_storage(&mut program, how)?;
+        if carries && carry(&mut program) {
+            optimize(&mut program);
+            program.carried = true;
+        }
         plan_calls(&mut program, options.stack).map(|()| program)
     };
     let mut best = placed(&how);
@@ -487,7 +500,7 @@ fn is_larger(base: &Program, options: &Options, level: Level, limit: usize) -> b
         declare_unreached: options.declare_unreached,
         duplicate: false,
     };
-    planned(program, options, 0, false)
+    planned(program, options, 0, false, false)
         .is_ok_and(|program| count_lines(&program, how).is_ok_and(|lines| lines > limit))
 }
 
