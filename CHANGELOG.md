@@ -4,6 +4,15 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
+The language is much larger, with enums that hold values, patterns, traits, closures, modules, generics, `Vec` and `Map`, and many programs run fewer instructions. Changes below that can stop a v0.2.0 program from compiling, or an old command from working, are marked **Breaking**. To update a program:
+
+- Take `then` and `do` out of `if`, `while` and `for`.
+- Replace `#[parallel(logic = 4)]` with `processors { logic: 4 }`, and `export x: number;` with `expose x: number;`.
+- Rename your own names that are now keywords or built in: `const`, `impl`, `import`, the functions `copy` and `number`, the type `Vec`, and the other names listed below.
+- Drop `--version` and `--memory-numbers-only` from commands. The game must be v8, build 160 or later.
+
 ### Added
 
 - Variants of an enum can hold values: `enum Shape { Circle(number), Rect(number, number), Empty }`, made as `Shape::Circle(2)`. Such an enum can be generic, and moves like a struct (GRAMMAR.md D32, SEMANTICS.md S33).
@@ -209,6 +218,7 @@ The first release: a compiler from Mist to Mindustry Logic (MLOG), targeting bui
 - Constant strings read with `read`, dispatch with `read @counter`, and control characters surviving the logic editor (STORAGE.md §8.8).
 - `read` and `write` reach another processor's variables by name (MINDUSTRY.md §5.2).
 
-[Unreleased]: https://github.com/ThanapatFungpharit/mist/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ThanapatFungpharit/mist/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/ThanapatFungpharit/mist/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ThanapatFungpharit/mist/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ThanapatFungpharit/mist/releases/tag/v0.1.0
