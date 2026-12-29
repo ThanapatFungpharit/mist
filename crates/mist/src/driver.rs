@@ -4,21 +4,25 @@
 
 use std::fmt;
 
+use indexmap::IndexMap;
 use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
 use crate::analysis::calls::CallGraph;
-use crate::calls::placement::{Estimator, numbered};
-use crate::calls::remote::{call_remotely, helper, offloadable};
-use crate::calls::{
-    FEW_CALLS, expand, movable, plan_calls, repeat_loops, room_for_calls, schedule,
+use crate::analysis::trial::try_out;
+use crate::calls::placement::{Assignment, Estimator, numbered};
+use crate::calls::remote::{
+    Remote, acting, asks_controller, call_remotely, helper, offloadable, started,
 };
-use crate::codegen::{self, CodegenError, Output, generate};
+use crate::calls::{
+    FEW_CALLS, expand, extract_loops, movable, plan_calls, repeat_loops, room_for_calls, schedule,
+};
+use crate::codegen::{self, CodegenError, Connections, LIMIT, Output, count_lines, generate};
 use crate::content::categories;
 use crate::intern::Name;
 use crate::ir::{self, Program};
-use crate::opt::optimize;
-use crate::processors::Allocation;
+use crate::opt::{carry, optimize};
+use crate::processors::{Allocation, Helper};
 use crate::semantics::{Analysis, check_files, check_source};
 use crate::source::{Diagnostic, Rule, Sources};
 use crate::storage::{self, StorageError, Tables, select_storage};
@@ -365,7 +369,10 @@ fn with_tables(prepared: &Program, options: &Options) -> Result<Vec<Draft>, Comp
             // Without a branch in an arm, both are the same program.
             let is_same = made.first().is_some_and(|p| p.branched == 0);
             if !(room > 0 && is_drafted || is_same) {
-                made.push(planned(prepared.clone(), options, room, *branches)?);
+                let plan = |carries| planned(prepared.clone(), options, room, *branches, carries);
+                let carried = plan(options.speed)?;
+                let other = carried.carried.then(|| plan(false)).transpose()?;
+                made.extend([carried].into_iter().chain(other));
             }
         }
         let is_last = made.iter().any(|p| p.split == 0);
@@ -373,6 +380,9 @@ fn with_tables(prepared: &Program, options: &Options) -> Result<Vec<Draft>, Comp
             declare_unreached: options.declare_unreached,
             duplicate: false,
         };
+        if options.speed {
+            made.par_iter_mut().for_each(try_out);
+        }
         let outputs: Vec<Result<Output, CodegenError>> = (made.par_iter())
             .map(|program| generate(program, quick))
             .collect();
@@ -398,12 +408,14 @@ fn with_tables(prepared: &Program, options: &Options) -> Result<Vec<Draft>, Comp
 
 /// `program` with its arrays stored and its calls planned. It may have `split`
 /// instructions with jump tables at array accesses (STORAGE.md §5.9), 0 for no
-/// table; `branches` says whether a table's arms may end with a branch.
+/// table; `branches` says whether a table's arms may end with a branch, and `carries`
+/// whether elements are reused on other laps and ways (OPTIMIZE.md O26).
 fn planned(
     program: Program,
     options: &Options,
     split: usize,
     branches: bool,
+    carries: bool,
 ) -> Result<Program, CompileError> {
     // Whether the stack, if there is one, shares the content categories with arrays.
     let is_keyed = options.stack.is_none() && !CallGraph::new(&program).recursive.is_empty();
@@ -420,6 +432,10 @@ fn planned(
     let placed = |how: &storage::Options| {
         let mut program = program.clone();
         select_storage(&mut program, how)?;
+        if carries && carry(&mut program) {
+            optimize(&mut program);
+            program.carried = true;
+        }
         plan_calls(&mut program, options.stack).map(|()| program)
     };
     let mut best = placed(&how);
@@ -473,10 +489,140 @@ fn best(drafts: Vec<Draft>, options: &Options) -> Result<Compiled, CompileError>
     Ok(best.expect("a draft"))
 }
 
+/// Whether the program for `base` has more than `limit` lines at `level`, without jump
+/// tables and tail duplication. One that can't compile isn't too large.
+fn is_larger(base: &Program, options: &Options, level: Level, limit: usize) -> bool {
+    let mut program = base.clone();
+    let budget = expand(&mut program, level.inline_all, level.budget);
+    repeat_loops(&mut program, budget, false);
+    schedule(&mut program, &FxHashSet::default());
+    let how = codegen::Options {
+        declare_unreached: options.declare_unreached,
+        duplicate: false,
+    };
+    planned(program, options, 0, false, false)
+        .is_ok_and(|program| count_lines(&program, how).is_ok_and(|lines| lines > limit))
+}
+
+/// Whether the program has far too many lines at every speed level. Inlining may save
+/// most of a program, where calls give constants that decide its branches; what
+/// [`fastest`] tries besides may save a little.
+fn is_hopeless(base: &Program, options: &Options) -> bool {
+    let levels = if options.speed {
+        &SPEED_LEVELS[..]
+    } else {
+        &[SMALLEST]
+    };
+    (levels.par_iter()).all(|level| is_larger(base, options, *level, LIMIT * 5 / 4))
+}
+
+/// A program and the functions of it that may go to its helpers.
+struct Parts<'a> {
+    /// The program as it is without helpers.
+    whole: &'a Program,
+    /// The program with its `loops` as functions.
+    base: &'a Program,
+    /// The functions made of loops (CALLS.md C14).
+    loops: Vec<Name>,
+    helpers: &'a [Helper],
+    /// Those that only calculate, then `actors`, each the largest first.
+    candidates: Vec<Name>,
+    /// Those that act on a unit (CALLS.md C7).
+    actors: Vec<Name>,
+}
+
+impl Parts<'_> {
+    fn is_acting(&self, assignment: &Assignment) -> bool {
+        (self.actors.iter()).any(|name| assignment.contains_key(name))
+    }
+
+    /// The main processor's program with functions placed so, and where it calls each.
+    fn main(&self, assignment: &Assignment) -> (Program, IndexMap<Name, Remote>) {
+        let mut order = self.candidates.clone();
+        if self.is_acting(assignment) {
+            // Every line counts, and what acts has taken calculations along.
+            let started = started(self.base, |name| assignment.contains_key(&name));
+            order.retain(|name| started.contains(name));
+        }
+        let remotes = numbered(assignment, self.helpers, &order);
+        if remotes.is_empty() {
+            return (self.whole.clone(), remotes);
+        }
+        let mut program = self.base.clone();
+        call_remotely(&mut program, &remotes);
+        // Before inlining, a pure call is one instruction and moves past the
+        // waits; inlined, it would be blocks of its own.
+        let free = movable(&program);
+        schedule(&mut program, &free);
+        self.put_back(&mut program);
+        (program, remotes)
+    }
+
+    /// The program of a helper that runs `functions`.
+    fn helper(&self, functions: &[Name]) -> Program {
+        let mut program = helper(self.base.clone(), functions);
+        self.put_back(&mut program);
+        program
+    }
+
+    /// Has the loops that `program` runs itself inlined where they were.
+    fn put_back(&self, program: &mut Program) {
+        for name in &self.loops {
+            if let Some(f) = program.functions.get_mut(name) {
+                f.inline = true;
+            }
+        }
+    }
+
+    /// The functions that helper `h` runs, by their numbers there.
+    fn jobs(&self, remotes: &IndexMap<Name, Remote>, h: usize) -> Vec<Name> {
+        let mut own: Vec<(usize, Name)> = (remotes.iter())
+            .filter(|(_, r)| r.processor == *self.helpers[h].name)
+            .map(|(name, r)| (r.number, *name))
+            .collect();
+        own.sort_by_key(|(number, _)| *number);
+        own.into_iter().map(|(_, name)| name).collect()
+    }
+
+    /// Small functions of helper `h`, whose program is too large, that the main
+    /// processor has room for, such that both programs then fit.
+    fn spared(
+        &self,
+        assignment: &Assignment,
+        h: usize,
+        options: &Options,
+        alone: &Options,
+    ) -> Option<Vec<Name>> {
+        let mut left = assignment.clone();
+        let mut spared = Vec::new();
+        let own = self.jobs(&self.main(assignment).1, h);
+        // The smallest first: calling one from afar may take more than it does.
+        let small = self.candidates.iter().rev().filter(|c| own.contains(c));
+        let (acts, calculates): (Vec<Name>, Vec<Name>) =
+            small.partition(|name| self.actors.contains(name));
+        for name in calculates.into_iter().chain(acts) {
+            left.shift_remove(&name);
+            let (main, remotes) = self.main(&left);
+            let own = self.jobs(&remotes, h);
+            if own.is_empty() || is_larger(&main, options, SMALLEST, LIMIT) {
+                left.insert(name, h);
+                continue;
+            }
+            spared.push(name);
+            if !is_larger(&self.helper(&own), alone, SMALLEST, LIMIT) {
+                return Some(spared);
+            }
+        }
+        None
+    }
+}
+
 /// Places functions on the helpers (CALLS.md C8): first every move the tick
 /// estimate takes, then, while the program doesn't fit, the largest function
-/// left, each to the helper where it costs the fewest ticks. A helper that doesn't
-/// fit hands its largest function to another.
+/// left, each to the helper where it costs the fewest ticks: those that only
+/// calculate, then those that act on a unit. A helper that doesn't fit hands its
+/// largest function to another. With no other left to try, and unit code in the program, it
+/// gives back small functions that the program has room for, or else its largest.
 fn with_helpers(
     base: &Program,
     options: &Options,
@@ -496,76 +642,122 @@ fn with_helpers(
             h.name
         )));
     }
+    let whole = base;
+    let mut base = whole.clone();
+    let loops = extract_loops(&mut base);
+    let base = &base;
     let estimator = Estimator::new(base, helpers, *main);
     let candidates = offloadable(base);
-    let mut assignment = estimator.fastest(&candidates);
-    let mut moved: FxHashSet<Name> = FxHashSet::default();
+    let mut assignment = estimator.fastest(&candidates, &loops);
+    let actors = acting(base);
+    let parts = Parts {
+        whole,
+        base,
+        loops,
+        helpers,
+        candidates: [candidates, actors.clone()].concat(),
+        actors,
+    };
+    let (candidates, actors) = (&parts.candidates, &parts.actors);
+    let alone = Options {
+        memory: Vec::new(),
+        stack: None,
+        ..options.clone()
+    };
+    // The helpers that had no room for a function.
+    let mut refused: FxHashSet<(Name, usize)> = FxHashSet::default();
+    // The functions that no helper has room for.
+    let mut back: FxHashSet<Name> = FxHashSet::default();
     'placing: loop {
-        let remotes = numbered(&assignment, helpers, &candidates);
-        let mut program = base.clone();
-        if !remotes.is_empty() {
-            call_remotely(&mut program, &remotes);
-            // Before inlining, a pure call is one instruction and moves past the
-            // waits; inlined, it would be blocks of its own.
-            let free = movable(&program);
-            schedule(&mut program, &free);
+        let is_acting = parts.is_acting(&assignment);
+        let (program, remotes) = parts.main(&assignment);
+        let mut left =
+            (candidates.iter()).filter(|c| !assignment.contains_key(*c) && !back.contains(*c));
+        let next = left.next();
+        // Compiling at every speed level takes long, and unit code may take many
+        // rounds. Before it moves, only what surely doesn't fit is skipped.
+        let is_skipped = || {
+            if is_acting {
+                is_larger(&program, options, SMALLEST, LIMIT)
+            } else {
+                !actors.is_empty() && is_hopeless(&program, options)
+            }
+        };
+        let to_any = |name: Name| {
+            let to = estimator.cheapest_helper(&assignment, name, actors.contains(&name), |_| true);
+            to.expect("a helper")
+        };
+        if let Some(name) = next
+            && is_skipped()
+        {
+            let to = to_any(*name);
+            assignment.insert(*name, to);
+            continue;
         }
         let mut compiled = match fastest(&program, options) {
             Err(CompileError::Codegen(CodegenError::Unfit(e))) => {
-                let mut left = candidates.iter().filter(|c| !assignment.contains_key(*c));
-                let Some(name) = left.next() else {
+                let Some(name) = next else {
                     let why = if candidates.is_empty() {
                         "no function could move to a helper processor: each must touch \
-                         nothing but its scalar arguments"
+                         nothing but its scalar arguments and the unit it is given"
                             .to_owned()
                     } else {
-                        format!("not even with {} function(s) on helpers", candidates.len())
+                        format!("not even with {} function(s) on helpers", assignment.len())
                     };
-                    let message = format!("{e}\n{why} (CALLS.md C8)");
+                    let asks = if asks_controller(base) {
+                        "; functions that command a unit stay, as the program reads \
+                         '@controller', which would be the helper"
+                    } else {
+                        ""
+                    };
+                    let message = format!("{e}\n{why}{asks} (CALLS.md C8)");
                     return Err(CodegenError::Unfit(message).into());
                 };
-                let to = estimator.cheapest_helper(&assignment, *name, None);
-                assignment.insert(*name, to.expect("a helper"));
+                let to = to_any(*name);
+                assignment.insert(*name, to);
                 continue;
             }
             compiled => compiled?,
         };
         // Each helper that runs functions, with those, by their numbers there.
-        let jobs: Vec<(usize, Vec<Name>)> = (helpers.iter().enumerate())
-            .filter_map(|(h, helper)| {
-                let mut own: Vec<(usize, Name)> = (remotes.iter())
-                    .filter(|(_, r)| r.processor == *helper.name)
-                    .map(|(name, r)| (r.number, *name))
-                    .collect();
-                own.sort_by_key(|(number, _)| *number);
-                let own: Vec<Name> = own.into_iter().map(|(_, name)| name).collect();
-                (!own.is_empty()).then_some((h, own))
-            })
+        let jobs: Vec<(usize, Vec<Name>)> = (0..helpers.len())
+            .map(|h| (h, parts.jobs(&remotes, h)))
+            .filter(|(_, own)| !own.is_empty())
             .collect();
-        let alone = Options {
-            memory: Vec::new(),
-            stack: None,
-            ..options.clone()
-        };
         let results: Vec<Result<Compiled, CompileError>> = (jobs.par_iter())
-            .map(|(_, functions)| fastest(&helper(base.clone(), functions), &alone))
+            .map(|(_, functions)| fastest(&parts.helper(functions), &alone))
             .collect();
         for ((h, functions), result) in jobs.iter().zip(results) {
             match result {
                 Ok(own) => (compiled.output.helpers).push((helpers[*h].clone(), own.output)),
                 Err(e) if e.is_unfit() => {
-                    let largest = candidates.iter().find(|c| functions.contains(c));
+                    let mut largest = actors.iter().chain(candidates);
+                    let largest = largest.find(|c| functions.contains(c));
                     let name = *largest.expect("a function of the helper");
-                    let other = estimator.cheapest_helper(&assignment, name, Some(*h));
+                    refused.insert((name, *h));
+                    let is_actor = actors.contains(&name);
+                    let is_open = |to: usize| !refused.contains(&(name, to));
+                    let other = estimator.cheapest_helper(&assignment, name, is_actor, is_open);
                     match other {
-                        Some(other) if moved.insert(name) => assignment.insert(name, other),
-                        _ => return Err(e),
-                    };
+                        Some(other) => {
+                            assignment.insert(name, other);
+                        }
+                        None if !actors.is_empty() => {
+                            let spared = parts.spared(&assignment, *h, options, &alone);
+                            for name in spared.unwrap_or_else(|| vec![name]) {
+                                assignment.shift_remove(&name);
+                                back.insert(name);
+                            }
+                        }
+                        None => return Err(e),
+                    }
                     continue 'placing;
                 }
                 Err(e) => return Err(e),
             }
         }
+        let connections = Connections::new(&compiled.program, allocation, &jobs);
+        compiled.output.connections = Some(connections);
         compiled.output.processor = Some(*main);
         compiled.output.ticks = estimator.ticks(&assignment);
         return Ok(compiled);

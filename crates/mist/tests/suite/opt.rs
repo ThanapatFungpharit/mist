@@ -1161,6 +1161,37 @@ fn folded(source: &str, printed: &str) -> String {
 const FIB: &str = "func fib(n: number) -> number \
                    { if n < 2 { n } else { fib(n - 1) + fib(n - 2) } } ";
 
+/// A sieve is worked out while compiling, though the loop that prints after it isn't.
+#[test]
+fn a_table_is_filled_before_a_loop_that_cannot_run() {
+    let source = "let mut a = [false; 600]; \
+         for i in 2..sqrt(600) { if a[i] { continue; } \
+         let mut j = i * i; while j < 600 { a[j] = true; j += i; } } \
+         for i in 2..600 { if not a[i] { print(i); print(\" \"); } }";
+    let is_prime = |n: &u32| (2..*n).all(|d| !n.is_multiple_of(d));
+    let primes: String = (2..600).filter(is_prime).map(|n| format!("{n} ")).collect();
+    let text = folded(source, &primes);
+    assert!(!text.contains("op or"), "{text}");
+}
+
+/// The loop after the call isn't known, and what the call gave is kept.
+#[test]
+fn a_call_on_constants_runs_before_a_loop_that_cannot() {
+    let source = format!(
+        "expose seed: number; {FIB}let s = seed; let a = fib(15);
+         for k in 0..(s + 3) {{ print(k); }} print(a);"
+    );
+    let mut program = lowered(&source);
+    mist::opt::optimize(&mut program);
+    assert!(
+        !program
+            .main
+            .instrs()
+            .any(|i| matches!(i, Instr::Call { .. }))
+    );
+    assert_eq!(run(&program).printed.concat(), "012610");
+}
+
 #[test]
 fn calls_on_constants_run_while_compiling() {
     let cases = [

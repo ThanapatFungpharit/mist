@@ -26,6 +26,8 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - `let double = |x: number| x * 2;` keeps a closure, or a function by its name, in a variable (SEMANTICS.md S47).
 - Functions can give functions: `func adder(n: number) -> func(number) -> number { |x| x + n }` (SEMANTICS.md S48).
 - Arrays take content and enums as indices, `stock[@copper]`, `names[Mode::Idle]`, and a type as their length: `Array<number, Item>` has an element for each item (SEMANTICS.md S49).
+- Functions that sense, or that command the unit they are given, move to helper processors where a program doesn't fit otherwise, so `processors { hyper: 2 }` helps programs that are mostly unit code (CALLS.md C7, C8).
+- For a program with `processors { … }`, `mist` shows which processors and blocks to link to the main one, in which order, and which file goes where (CALLS.md C8).
 - `Map<K, V, CAP>` keeps values by keys of any type that `==` compares: `seen.set(unit, 3)`, `seen.get_or(unit, 0)` (SEMANTICS.md S50).
 - Recursive functions can take, keep and return arrays of their own: `sum(&rest, n - 1)` (STORAGE.md M11, CALLS.md §6). Such programs were rejected.
 - `return`, `break` and `continue` can stand where a value does, such as `Option::None => return 0,` in a `match` (GRAMMAR.md D45). At the end of a block they need no `;`.
@@ -82,6 +84,8 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Changed
 
+- The main processor goes on with loops, branches, prints and unit commands while a helper runs, and waits only where the result is needed. Programs that used no helper for this reason now do: one with a loop after the call takes 987 ticks instead of 1,257 (CALLS.md C13).
+- Loops that only calculate can run on helper processors without a function around them (CALLS.md C14).
 - **Breaking:** `break x;` in a `loop` is an error where `x` is both a label and a variable. It meant the label. Write `break (x);` for the value, or give the label another name (GRAMMAR.md D22, D39).
 - `mist::CompileError::Syntax` holds a list of errors.
 - **Breaking:** `#[parallel(logic = 4)]` is now a declaration, `processors { logic: 4 }`. Processors of several kinds are named, `processors { main: hyper, processor1: logic, processor2: micro }`, so it no longer depends on the order they are linked in which is which, and the main one can be of any kind. The error for the old form gives the line to write. `processors` is a keyword, and `#[…]` is kept for attributes of declarations, as in Rust (GRAMMAR.md D17, D30, CALLS.md C8).
@@ -89,6 +93,8 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - Everything that constants decide runs while compiling, up to 1,000,000 instructions: loops that fill and read arrays, and calls, recursive ones too. `print(fib(15))` is one instruction, and `examples/08_primes.mist` two, from 45,591 (OPTIMIZE.md O24).
 - Recursion runs fewer instructions. A function that calls itself in one place, such as `n * fact(n - 1)`, becomes two loops without a stack, 3 to 5 times faster and as deep as it likes; one that never ends then goes on forever, where it stopped on a full stack (CALLS.md C11). In others, `n` comes back from `n - 1` instead of from the stack: 8% to 41% fewer instructions where a function calls itself twice or more (C10).
 - What a recursive function keeps on the stack is written once and read once, also across several calls, and the stack pointer moves only to slots that are used: up to 30% fewer instructions in recursions that call themselves twice or more, and never more in the programs measured (CALLS.md C12, CODEGEN.md G18).
+- Loops that go through an array with two indices, or compare neighbours, read each element once where a lap before already had it: `two-sum`, `selection-sort` and `insertion-sort` run 11 to 19% fewer instructions (OPTIMIZE.md O26).
+- The compiler tries each program it may choose for a while, on made-up inputs, to see which of its lines run most. So it chooses better where that depends on what arrays hold: `priority-queue` runs 29% fewer instructions, `vending-machine` 15% and `coin-change` 13%. Programs that mostly read sensors gain little (CODEGEN.md G11).
 - Programs that control units and buildings run fewer instructions: where a building is and what it is are sensed once (OPTIMIZE.md O25), a test that changes nothing goes, as in a `match` on a grade that an `if` chain gave (O9), and the bound unit isn't copied after an `if` or in a loop (MINDUSTRY.md W5).
 - An index that is out of range and calculated from numbers alone, such as `a[2 + 1]` for an array of 3, is an error when the program is compiled, as `a[3]` was (SEMANTICS.md S21).
 
@@ -101,6 +107,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 ### Fixed
 
 - A loop of more than about 25 laps with an `if` in it, whose result nothing uses, crashed the compiler: "no fixed point after 50 rounds" (OPTIMIZE.md §3).
+- Where a helper processor stops the program, nothing that comes after the call shows any more, as on one processor. A `print_flush` could run before the wait for the helper (CALLS.md C7).
 - `P { … }` for a generic name of a type that has none itself, such as `type P<T> = (T, T);`, is an error. It crashed the compiler, and `mist lsp` showed only an internal error (GRAMMAR.md D42).
 - A constant whose function computes very large or very small numbers, such as `1e200`, is worked out as soon as any other. Each step took 4 milliseconds, so a thousand of them took seconds, and a loop without an end over an hour (SEMANTICS.md S21).
 - A default that needs itself, such as `struct P { a: number = P { }.a }`, is an error. It overflowed the stack, which ended the compiler or the language server (SEMANTICS.md S21).

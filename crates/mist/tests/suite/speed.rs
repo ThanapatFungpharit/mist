@@ -354,11 +354,12 @@ fn threads_never_change_the_program() {
 /// The sieve's last unrolled iteration is an `if` with no `else` that falls into
 /// the print loop, which then has two edges in. Each goes to the outer header, so
 /// the loop is split and its `idiv` runs once a word, not once an element
-/// (STORAGE.md §5.6).
+/// (STORAGE.md §5.6). What `@links` decides keeps the compiler from running
+/// the sieve itself (OPTIMIZE.md O24).
 #[test]
 fn strip_mining_splits_a_loop_entered_by_an_unrolled_if() {
     let source = "let mut a = [false; 600]; \
-         for i in 2..sqrt(600) { if a[i] { continue; } \
+         for i in 2..sqrt(600) { if a[i] or @links > 5 { continue; } \
          let mut j = i * i; while j < 600 { a[j] = true; j += i; } } \
          for i in 2..600 { if not a[i] { print(i); print(\" \"); } }";
     let is_prime = |n: &u32| (2..*n).all(|d| !n.is_multiple_of(d));

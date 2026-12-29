@@ -20,7 +20,7 @@ use crate::ir::*;
 use crate::mlog::{Cmp, OpKind, Value as Mlog, evaluate};
 
 /// What a count of the world is taken to be, on average: `@links`.
-const COUNT: f64 = 10.0;
+pub const COUNT: f64 = 10.0;
 /// The laps a loop is run for, to see when it ends.
 const MAX_LAPS: usize = 1_000;
 /// The laps after which a test that moves in a straight line is taken to go on.
@@ -50,6 +50,14 @@ pub struct Leaving {
     pub stays: f64,
 }
 
+/// The test at the end of a loop's laps.
+pub struct Ends {
+    pub blocks: Vec<BlockId>,
+    pub out: BlockId,
+    /// How many times it stays, if that is known.
+    pub laps: Option<f64>,
+}
+
 pub struct Guesses<'a> {
     f: &'a Function,
     dom: &'a Dominators,
@@ -62,17 +70,23 @@ pub struct Guesses<'a> {
     counts: FxHashSet<ValueId>,
     /// The branches known to end a loop, by their block.
     pub leaving: FxHashMap<BlockId, Leaving>,
+    /// The blocks that test whether a loop goes on at the end of a lap, each with where
+    /// they leave to, by the loop's header: the loop has no test at its start.
+    pub ends: FxHashMap<BlockId, Ends>,
     /// Where each counter stands once its loop's test ends it.
     stopped: FxHashMap<ValueId, Range>,
 }
 
-/// A branch that every lap of a loop comes to and that may leave it.
+/// A branch that every lap of a loop comes to and that may leave it, or the copies of
+/// one, of which every lap comes to one (OPTIMIZE.md O26).
 struct Exit {
-    block: BlockId,
-    /// The loop goes on while `left cmp right`.
+    blocks: Vec<BlockId>,
+    /// The loop goes on while `left cmp right`, by block.
     cmp: Cmp,
-    left: Operand,
-    right: Operand,
+    left: Vec<Operand>,
+    right: Vec<Operand>,
+    /// Where it leaves to.
+    out: BlockId,
     /// `left - right` on each lap so far, while both are known.
     gaps: Vec<f64>,
 }
@@ -99,6 +113,7 @@ impl<'a> Guesses<'a> {
             spreads: vec![None; f.value_count()],
             counts: FxHashSet::default(),
             leaving: FxHashMap::default(),
+            ends: FxHashMap::default(),
             stopped: FxHashMap::default(),
         };
         guesses.counts = guesses.counts();
@@ -375,6 +390,15 @@ impl<'a> Guesses<'a> {
             .collect();
         let mut now: Vec<Option<f64>> = starts.iter().map(|r| r.map(middle)).collect();
         let mut exits = self.exits(l);
+        // The test at the end of a lap: from it, the loop goes back to its header.
+        let goes_back = |b: &BlockId| {
+            let mut next = f[*b].successors().filter(|to| l.contains(*to));
+            next.any(|to| to == l.header || f[to].successors().eq([l.header]))
+        };
+        let end = (exits.iter())
+            .filter(|_| f.rotated.contains(&l.header))
+            .find(|e| !e.blocks.contains(&l.header) && e.blocks.iter().all(goes_back))
+            .map(|e| (e.blocks.clone(), e.out));
         // The least and the greatest value of each parameter on the laps run.
         let mut seen: Vec<Option<(f64, f64)>> = now.iter().map(|x| x.map(|x| (x, x))).collect();
         let first = now.clone();
@@ -393,8 +417,8 @@ impl<'a> Guesses<'a> {
                     if is_over {
                         return true;
                     }
-                    let left = self.work_out(e.left, l, &mut known, DEPTH);
-                    let right = self.work_out(e.right, l, &mut known, DEPTH);
+                    let left = self.average(&e.left, l, &mut known, DEPTH);
+                    let right = self.average(&e.right, l, &mut known, DEPTH);
                     match (left, right) {
                         (Some(x), Some(y)) => {
                             e.gaps.push(x - y);
@@ -456,8 +480,13 @@ impl<'a> Guesses<'a> {
                     Some(_) => shared,
                     None => 10.0 * (laps + 1.0),
                 };
-                self.leaving.insert(e.block, Leaving { stays });
+                for b in &e.blocks {
+                    self.leaving.insert(*b, Leaving { stays });
+                }
             }
+        }
+        if let Some((blocks, out)) = end {
+            self.ends.insert(l.header, Ends { blocks, out, laps });
         }
         if laps.is_some() {
             for (n, p) in params.iter().enumerate() {
@@ -514,7 +543,9 @@ impl<'a> Guesses<'a> {
     /// The branches of `l` that every lap comes to and that may leave it. A check
     /// that would stop the program is none: it isn't taken to fail.
     fn exits(&self, l: &Loop) -> Vec<Exit> {
-        let mut found = Vec::new();
+        let mut found: Vec<Exit> = Vec::new();
+        // Those that only some laps come to.
+        let mut partial: Vec<Exit> = Vec::new();
         let inner: Vec<&Loop> = self.loops.iter().filter(|x| x.is_inside(l)).collect();
         for b in &self.dom.rpo {
             let Terminator::Branch {
@@ -530,22 +561,41 @@ impl<'a> Guesses<'a> {
             let stays = l.contains(then.target);
             let is_exit = l.contains(*b) && stays != l.contains(otherwise.target);
             let out = if stays { otherwise } else { then };
-            if matches!(self.f[out.target].terminator, Terminator::Unreachable) {
+            if !is_exit
+                || matches!(self.f[out.target].terminator, Terminator::Unreachable)
+                || inner.iter().any(|x| x.contains(*b))
+            {
                 continue;
             }
-            if is_exit
-                && l.latches.iter().all(|latch| self.dom.dominates(*b, *latch))
-                && !inner.iter().any(|x| x.contains(*b))
-            {
-                found.push(Exit {
-                    block: *b,
-                    cmp: if stays { *cmp } else { cmp.negate() },
-                    left: *left,
-                    right: *right,
-                    gaps: Vec::new(),
-                });
+            let cmp = if stays { *cmp } else { cmp.negate() };
+            let is_whole = l.latches.iter().all(|x| self.dom.dominates(*b, *x));
+            let is_copy = |e: &&mut Exit| !is_whole && e.out == out.target && e.cmp == cmp;
+            if let Some(e) = partial.iter_mut().find(is_copy) {
+                e.blocks.push(*b);
+                e.left.push(*left);
+                e.right.push(*right);
+                continue;
             }
+            let kind = if is_whole { &mut found } else { &mut partial };
+            kind.push(Exit {
+                blocks: vec![*b],
+                cmp,
+                left: vec![*left],
+                right: vec![*right],
+                out: out.target,
+                gaps: Vec::new(),
+            });
         }
+        if !self.f.rotated.contains(&l.header) {
+            return found;
+        }
+        // Copies of one test, if each way back passes just one.
+        let is_passed_once = |e: &Exit, latch: &BlockId| {
+            let passed = e.blocks.iter().filter(|b| self.dom.dominates(**b, *latch));
+            passed.count() == 1
+        };
+        let mut copies = partial.into_iter();
+        found.extend(copies.find(|e| l.latches.iter().all(|latch| is_passed_once(e, latch))));
         found
     }
 

@@ -3,6 +3,7 @@
 //! The program must have been through storage selection and call planning. Its
 //! lines are emitted with labels (`emit`), optimized (`post`), and numbered (G1).
 
+mod connections;
 #[cfg(test)]
 mod conserve;
 mod declare;
@@ -19,6 +20,7 @@ use indexmap::IndexMap;
 use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 
+pub use self::connections::Connections;
 use self::emit::{Emitter, Layout};
 use self::facts::{Facts, FunctionFacts};
 use self::line::{Code, Item, Kind, Label, Line};
@@ -131,6 +133,11 @@ pub fn generate_any(program: &Program, options: Options) -> Result<Output, Codeg
         }
     }
     Ok(kept.expect("a layout"))
+}
+
+/// How many lines `program` takes, whether or not it fits a processor.
+pub fn count_lines(program: &Program, options: Options) -> Result<usize, CodegenError> {
+    generate_any(program, options).map(|output| output.lines)
 }
 
 /// MLOG for `program`, after storage selection and call planning, if it fits a
@@ -347,6 +354,7 @@ fn lay_out(facts: &Facts<'_>, options: Options, attempt: Attempt) -> Result<Outp
         helpers: Vec::new(),
         is_selectable: could_select,
         processor: None,
+        connections: None,
         ticks: 0.0,
     })
 }
