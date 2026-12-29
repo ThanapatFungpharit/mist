@@ -218,6 +218,12 @@ impl World {
         }
     }
 
+    /// What was logged since the last time, for the log of another processor.
+    pub(crate) fn take_log(&mut self) -> Vec<String> {
+        self.waited = None;
+        std::mem::take(&mut self.log)
+    }
+
     /// Logs a `wait`. Waits with nothing logged between them are one wait of
     /// their total, a time of 0 or less counting as 0: merging them changes
     /// the time waited by less than a tick each (CODEGEN.md G10).

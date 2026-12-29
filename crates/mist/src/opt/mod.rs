@@ -1,5 +1,6 @@
 //! IR-to-IR optimization (OPTIMIZE.md; DOCS §8).
 
+mod carry;
 mod counted;
 mod dce;
 mod evaluate;
@@ -12,12 +13,14 @@ mod peephole;
 mod ranges;
 mod reach;
 mod readings;
+mod rotate;
 mod sccp;
 mod simplify;
 mod sink;
 mod tabulate;
 mod unroll;
 
+pub use carry::carry;
 pub use counted::repeat_counted;
 pub use joins::duplicate_joins;
 pub use sink::sink_copies;

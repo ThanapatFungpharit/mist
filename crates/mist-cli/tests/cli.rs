@@ -221,7 +221,8 @@ fn each_helper_has_a_program_of_its_own() {
     let folder = folder("helpers");
     let source = include_str!("../../../examples/10_helper_processors.mist");
     fs::write(folder.join("a.mist"), source).unwrap();
-    assert!(run(&folder, &["a.mist", "-o", "a.mlog"]).0);
+    let (is_ok, out, map) = run(&folder, &["a.mist", "-o", "a.mlog"]);
+    assert!(is_ok && out.is_empty(), "{out}");
     let own = fs::read_to_string(folder.join("a.mlog")).unwrap();
     let mut shown = own.clone();
     for k in 1.. {
@@ -231,9 +232,19 @@ fn each_helper_has_a_program_of_its_own() {
             break;
         };
         shown += &format!("# processor{k}: a logic processor\n{text}");
+        let row = format!("─ processor{k} (logic)   a.processor{k}.mlog, runs ");
+        assert!(map.contains(&row), "{map}");
     }
     assert!(own.contains("processor1"));
-    assert_eq!(run(&folder, &["a.mist"]), (true, shown, String::new()));
+    let start = "Connections (link processors in this order):\n  main (logic)            a.mlog\n";
+    assert!(map.starts_with(start), "{map}");
+    // Without files, the map doesn't name any, and the programs stay as they are.
+    let (is_ok, out, map) = run(&folder, &["a.mist"]);
+    assert!(is_ok && out == shown, "{out}");
+    assert!(
+        map.starts_with("Connections") && !map.contains(".mlog"),
+        "{map}"
+    );
 }
 
 /// Modules are files, by their path from the folder of the program (GRAMMAR.md D28).

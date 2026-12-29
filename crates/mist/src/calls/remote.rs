@@ -13,9 +13,10 @@
 //! §2.2).
 
 use std::cmp::Reverse;
+use std::collections::BTreeSet;
 
 use indexmap::IndexMap;
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::inline::size;
 use crate::analysis::calls::CallGraph;
@@ -24,7 +25,8 @@ use crate::intern::Name;
 use crate::ir::lower::mark_effects;
 use crate::ir::*;
 use crate::mlog::{Cmp, OpKind};
-use crate::semantics::catalog::{EXPOSED_READ, EXPOSED_WRITE};
+use crate::semantics::catalog::{EXPOSED_READ, EXPOSED_WRITE, Operation, Touches, operation};
+use crate::semantics::types::Type;
 
 /// The helper's variable holding the number of the function to run, or 0 when it
 /// is idle.
@@ -35,6 +37,16 @@ pub const CALL: &str = "mistcall";
 /// `jump`, and with `stops` a third that stops the program when the helper
 /// stopped (CALLS.md C7).
 pub const WAIT: &str = "remote.wait";
+
+/// `mindustry remote.run(p, n)` and `mindustry remote.join(p, stops)`: the same two
+/// steps, `mistcall` written and waited for, of a call to a function that acts on a
+/// unit ([`acting`]). The schedule moves nothing past them, so what the function does
+/// happens where the call stands (CALLS.md C7).
+pub const RUN: &str = "remote.run";
+pub const JOIN: &str = "remote.join";
+
+/// Built-in variables that are the same on every processor.
+const SHARED: [&str; 6] = ["time", "tick", "second", "minute", "waveNumber", "waveTime"];
 
 pub(super) const WRITE: &str = "Building.write_var";
 pub(super) const READ: &str = "Building.read_var";
@@ -63,7 +75,7 @@ pub struct Remote {
 }
 
 /// `roots` and every function they call, directly or not.
-fn callees(program: &Program, roots: impl IntoIterator<Item = Name>) -> FxHashSet<Name> {
+pub(super) fn callees(program: &Program, roots: impl IntoIterator<Item = Name>) -> FxHashSet<Name> {
     let mut seen = FxHashSet::default();
     let mut work: Vec<Name> = roots.into_iter().collect();
     while let Some(name) = work.pop() {
@@ -74,7 +86,7 @@ fn callees(program: &Program, roots: impl IntoIterator<Item = Name>) -> FxHashSe
     seen
 }
 
-fn called_by(f: &Function) -> impl Iterator<Item = Name> + '_ {
+pub(super) fn called_by(f: &Function) -> impl Iterator<Item = Name> + '_ {
     f.instrs().filter_map(|i| match i {
         Instr::Call { function, .. } => Some(*function),
         _ => None,
@@ -86,18 +98,126 @@ fn called_by(f: &Function) -> impl Iterator<Item = Name> + '_ {
 /// helper: a linked block, the text buffer (`print`), `@time` and the like (all
 /// `mindustry` operations), or `@this`, `@thisx`, `@thisy` and `@ipt`.
 fn is_self_contained(f: &Function) -> bool {
+    let touches_world = f.instrs().any(|i| matches!(i, Instr::Mindustry { .. }));
+    !f.world_effects && !touches_world && !names_own(f)
+}
+
+/// Whether `x` is a built-in variable that differs from processor to processor.
+pub(super) fn is_own_name(x: Operand) -> bool {
+    matches!(x, Operand::Symbol(name, _)
+        if ["this", "thisx", "thisy", "ipt"].contains(&name.as_str()))
+}
+
+/// Whether `f` names one of those ([`is_own_name`]).
+fn names_own(f: &Function) -> bool {
     let mut names_own = false;
-    let mut check = |x: Operand| {
-        if let Operand::Symbol(name, _) = x {
-            names_own |= ["this", "thisx", "thisy", "ipt"].contains(&name.as_str());
-        }
-    };
+    let mut check = |x: Operand| names_own |= is_own_name(x);
     for (_, block) in f.each_block() {
         block.instrs.iter().for_each(|i| i.for_each_use(&mut check));
         block.terminator.for_each_use(&mut check);
     }
-    let touches_world = f.instrs().any(|i| matches!(i, Instr::Mindustry { .. }));
-    !f.world_effects && !touches_world && !names_own
+    names_own
+}
+
+/// Whether `i` does the same on any processor that has bound the same unit: it
+/// calculates, senses, reads what all processors share, or commands the bound unit
+/// (MINDUSTRY.md W5).
+fn is_anywhere(i: &Instr) -> bool {
+    let Instr::Mindustry { name, args, .. } = i else {
+        return true;
+    };
+    if *name == "builtin" {
+        return matches!(args[..], [Operand::Symbol(x, _)] if SHARED.contains(&x.as_str()));
+    }
+    operation(name).is_some_and(|op| {
+        !op.world
+            && (op.touches == Touches::Nothing
+                || *name == "Building.sensor"
+                || op.receiver == Some(Type::UnitRef) && *name != "Unit.unbind")
+    })
+}
+
+/// The parameters of each function that it commands as its bound unit, itself or
+/// through what it calls, for the functions that do the same on any processor
+/// ([`is_anywhere`]). One that commands a unit that is no parameter isn't there, nor
+/// is what calls it.
+fn commanded(program: &Program) -> FxHashMap<Name, BTreeSet<usize>> {
+    let mut found: FxHashMap<Name, BTreeSet<usize>> = (program.functions.iter())
+        .filter(|(_, f)| f.instrs().all(is_anywhere) && !names_own(f))
+        .map(|(name, _)| (*name, BTreeSet::new()))
+        .collect();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (name, f) in &program.functions {
+            let Some(old) = found.get(name) else {
+                continue;
+            };
+            let new = commands(f, &found);
+            if new.as_ref() != Some(old) {
+                changed = true;
+                match new {
+                    Some(new) => found.insert(*name, new),
+                    None => found.remove(name),
+                };
+            }
+        }
+    }
+    found
+}
+
+/// The parameters that `f` commands, given those of the functions it calls, or `None`
+/// if it can't move.
+fn commands(f: &Function, found: &FxHashMap<Name, BTreeSet<usize>>) -> Option<BTreeSet<usize>> {
+    let position = |x: Operand| {
+        let v = x.value()?;
+        (f.params.iter()).position(|p| matches!(p, Dest::Value(own) if *own == v))
+    };
+    let mut out = BTreeSet::new();
+    for i in f.instrs() {
+        match i {
+            Instr::Mindustry { name, args, .. }
+                if operation(name).is_some_and(Operation::binds) =>
+            {
+                out.insert(position(args[0])?);
+            }
+            Instr::Call { function, args, .. } => {
+                for k in found.get(function)? {
+                    let Arg::Scalar(x) = args[*k] else {
+                        return None;
+                    };
+                    out.insert(position(x)?);
+                }
+            }
+            _ => {}
+        }
+    }
+    Some(out)
+}
+
+/// Whether the program senses `@controller`: the game gives a unit to the processor
+/// that commanded it last, so it would see the helper where it expects `@this`.
+pub fn asks_controller(program: &Program) -> bool {
+    let mut asks = false;
+    for i in program.each_function().flat_map(Function::instrs) {
+        i.for_each_use(|x| asks |= matches!(x, Operand::Symbol(name, _) if name == "controller"));
+    }
+    asks
+}
+
+/// The functions that could run on a helper though they touch the world, largest
+/// first: they take and give scalars only, and act on nothing but the unit they are
+/// given, which the helper binds (CALLS.md C7). None of [`offloadable`] is among them.
+/// Where the program asks who controls a unit, none that commands one is either.
+pub fn acting(program: &Program) -> Vec<Name> {
+    let commanded = commanded(program);
+    let most = usize::from(!asks_controller(program));
+    let is_acting = |name: Name| {
+        is_scalar(&program.functions[&name])
+            && !is_pure(program, name)
+            && (commanded.get(&name)).is_some_and(|units| units.len() <= most)
+    };
+    largest_first(program, is_acting)
 }
 
 /// Whether `f` takes and gives scalars only, which the protocol's variables hold.
@@ -118,9 +238,15 @@ pub(super) fn is_pure(program: &Program, name: Name) -> bool {
 /// frees the most room. Only functions the program calls count, and none marked
 /// `inline`, which asks for it to be inlined.
 pub fn offloadable(program: &Program) -> Vec<Name> {
+    largest_first(program, |name| is_pure(program, name))
+}
+
+/// The functions that the program calls, without those marked `inline`, that
+/// `can_move`, the largest first.
+fn largest_first(program: &Program, can_move: impl Fn(Name) -> bool) -> Vec<Name> {
     let called = callees(program, called_by(&program.main));
     let mut found: Vec<(Reverse<usize>, Name)> = (called.iter())
-        .filter(|name| !program.functions[*name].inline && is_pure(program, **name))
+        .filter(|name| !program.functions[*name].inline && can_move(**name))
         .map(|name| {
             let group = callees(program, [*name]);
             let total = group.iter().map(|g| size(&program.functions[g])).sum();
@@ -131,35 +257,27 @@ pub fn offloadable(program: &Program) -> Vec<Name> {
     found.into_iter().map(|(_, name)| name).collect()
 }
 
+/// The functions that the program still calls once those that `is_moved` run on
+/// helpers: a helper starts no other, though its own functions may call them.
+pub fn started(program: &Program, is_moved: impl Fn(Name) -> bool) -> FxHashSet<Name> {
+    let mut seen = FxHashSet::default();
+    let mut work: Vec<Name> = called_by(&program.main).collect();
+    while let Some(name) = work.pop() {
+        if seen.insert(name) && !is_moved(name) {
+            work.extend(called_by(&program.functions[&name]));
+        }
+    }
+    seen
+}
+
 /// Replaces every call to a function of `remotes` by the protocol, and drops the
 /// functions the program no longer calls.
 pub fn call_remotely(program: &mut Program, remotes: &IndexMap<Name, Remote>) {
-    let stops: IndexMap<Name, bool> = (remotes.keys())
-        .map(|name| (*name, may_stop(program, *name)))
+    let signals: FxHashMap<Name, Signal> = (remotes.keys())
+        .map(|name| (*name, Signal::of(program, *name)))
         .collect();
     for f in program.each_function_mut() {
-        for k in 0..f.order.len() {
-            let b = f.order[k];
-            let mut out = Vec::new();
-            for i in std::mem::take(&mut f[b].instrs) {
-                match &i {
-                    Instr::Call {
-                        dests,
-                        function,
-                        args,
-                        ..
-                    } if remotes.contains_key(function) => {
-                        let results = scalar_results(f, dests);
-                        let new = |value| f.add_value(value);
-                        let remote = remotes[function];
-                        out.extend(protocol(&results, args, remote, stops[function], new));
-                        f.world_effects = true;
-                    }
-                    _ => out.push(i),
-                }
-            }
-            f[b].instrs = out;
-        }
+        expand_calls(f, remotes, &signals);
     }
     let keep = callees(program, called_by(&program.main));
     program.functions.retain(|name, _| keep.contains(name));
@@ -169,6 +287,36 @@ pub fn call_remotely(program: &mut Program, remotes: &IndexMap<Name, Remote>) {
         }
     }
     mark_effects(program);
+}
+
+/// Replaces the calls in `f` to functions of `remotes` by the protocol.
+pub(super) fn expand_calls(
+    f: &mut Function,
+    remotes: &IndexMap<Name, Remote>,
+    signals: &FxHashMap<Name, Signal>,
+) {
+    for k in 0..f.order.len() {
+        let b = f.order[k];
+        let mut out = Vec::new();
+        for i in std::mem::take(&mut f[b].instrs) {
+            match &i {
+                Instr::Call {
+                    dests,
+                    function,
+                    args,
+                    ..
+                } if remotes.contains_key(function) => {
+                    let results = scalar_results(f, dests);
+                    let new = |value| f.add_value(value);
+                    let remote = remotes[function];
+                    out.extend(protocol(&results, args, remote, signals[function], new));
+                    f.world_effects = true;
+                }
+                _ => out.push(i),
+            }
+        }
+        f[b].instrs = out;
+    }
 }
 
 /// Whether running `name` may execute `stop`: an index or a whole-array copy not
@@ -184,7 +332,7 @@ pub(super) fn may_stop(program: &Program, name: Name) -> bool {
 }
 
 /// The values a remote call gives, with their types.
-pub(super) fn scalar_results(f: &Function, dests: &[Dest]) -> Vec<(ValueId, Scalar)> {
+fn scalar_results(f: &Function, dests: &[Dest]) -> Vec<(ValueId, Scalar)> {
     let value = |d: &Dest| match d {
         Dest::Value(v) => (*v, f[*v].ty),
         Dest::Array(_) => unreachable!("an array from a helper"),
@@ -192,14 +340,32 @@ pub(super) fn scalar_results(f: &Function, dests: &[Dest]) -> Vec<(ValueId, Scal
     dests.iter().map(value).collect()
 }
 
+/// How the program and a helper agree on a call.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Signal {
+    /// Whether the helper may stop.
+    pub stops: bool,
+    /// Whether it acts on the world, so that the call keeps its place.
+    pub acts: bool,
+}
+
+impl Signal {
+    pub fn of(program: &Program, name: Name) -> Signal {
+        Signal {
+            stops: may_stop(program, name),
+            acts: !is_pure(program, name),
+        }
+    }
+}
+
 /// A call, run on its helper: write the arguments, then the function's number;
-/// wait for the helper to set it back to 0 (or -1 when it stopped, with `stops`);
+/// wait for the helper to set it back to 0 (or -1 when it stopped, if it may);
 /// read the results. `new` makes a value.
-pub(super) fn protocol(
+fn protocol(
     results: &[(ValueId, Scalar)],
     args: &[Arg],
     remote: Remote,
-    stops: bool,
+    signal: Signal,
     mut new: impl FnMut(Value) -> ValueId,
 ) -> Vec<Instr> {
     let processor = new(Value {
@@ -226,12 +392,16 @@ pub(super) fn protocol(
         };
         out.push(write(argument(k), *x));
     }
-    out.push(write(
-        Name::new(CALL),
-        Operand::number(remote.number as u64),
-    ));
-    let wait = vec![processor.into(), Const::Bool(stops).into()];
-    out.push(operation(vec![], WAIT, wait, Effect::Writes));
+    let number = Operand::number(remote.number as u64);
+    let wait = vec![processor.into(), Const::Bool(signal.stops).into()];
+    if signal.acts {
+        let run = vec![processor.into(), number];
+        out.push(operation(vec![], RUN, run, Effect::Writes));
+        out.push(operation(vec![], JOIN, wait, Effect::Writes));
+    } else {
+        out.push(write(Name::new(CALL), number));
+        out.push(operation(vec![], WAIT, wait, Effect::Writes));
+    }
     for (k, (d, ty)) in results.iter().enumerate() {
         let from = vec![processor.into(), text(result(k))];
         out.extend(read(*d, *ty, &mut new, |d| {
@@ -270,6 +440,8 @@ fn read(
 /// an entry that runs the one asked for, if any, then starts over.
 pub fn helper(mut program: Program, functions: &[Name]) -> Program {
     let keep = callees(&program, functions.iter().copied());
+    let commanded = commanded(&program);
+    let unit = |name: &Name| commanded.get(name)?.first().copied();
     program.functions.retain(|name, _| keep.contains(name));
     let mut main = Function::new(Name::new("main"));
     main.world_effects = true;
@@ -278,7 +450,7 @@ pub fn helper(mut program: Program, functions: &[Name]) -> Program {
         ..Block::default()
     });
     let runs: Vec<BlockId> = (functions.iter())
-        .map(|name| run(&mut main, &program.functions[name], idle))
+        .map(|name| run(&mut main, &program.functions[name], unit(name), idle))
         .collect();
     let state = main.new_value(Scalar::Number);
     let test = |number: usize, then, otherwise| Terminator::Branch {
@@ -315,9 +487,9 @@ pub fn helper(mut program: Program, functions: &[Name]) -> Program {
     }
 }
 
-/// A block of `main` that reads the arguments, calls `f`, writes its results, then
-/// 0 to say they are there, and goes to `idle`.
-fn run(main: &mut Function, f: &Function, idle: BlockId) -> BlockId {
+/// A block of `main` that reads the arguments, binds the one at `unit`, calls `f`,
+/// writes its results, then 0 to say they are there, and goes to `idle`.
+fn run(main: &mut Function, f: &Function, unit: Option<usize>, idle: BlockId) -> BlockId {
     let mut instrs = Vec::new();
     let mut args = Vec::new();
     for (k, p) in f.scalar_params().enumerate() {
@@ -326,6 +498,18 @@ fn run(main: &mut Function, f: &Function, idle: BlockId) -> BlockId {
         let new = |value| main.add_value(value);
         instrs.extend(read(dest, ty, new, |d| read_own(argument(k), d)));
         args.push(Arg::Scalar(dest.into()));
+    }
+    if let Some(k) = unit
+        && let Arg::Scalar(given) = args[k]
+    {
+        let bound = main.new_value(Scalar::Unit);
+        instrs.push(Instr::Mindustry {
+            dests: vec![bound],
+            name: Name::new("ubind"),
+            args: vec![given],
+            effect: Effect::Writes,
+        });
+        args[k] = Arg::Scalar(bound.into());
     }
     let results: Vec<ValueId> = (f.results.iter())
         .map(|shape| match shape {

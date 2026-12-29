@@ -196,6 +196,21 @@ fn record(f: &Function, left: Operand, right: Operand, b: BlockId) -> Option<boo
     })
 }
 
+/// The chance of a branch's first side: what trial runs counted, with the guess as one
+/// more time through it, until it has gone each way once: a guess of 100 laps isn't
+/// forgotten for a loop that the runs went through three times.
+fn blend(guess: f64, tried: Tried) -> f64 {
+    // What they know of a test at times, such as on the first lap, isn't typical of it.
+    if tried.ways == [0, 0] || tried.is_vague {
+        return guess;
+    }
+    let [yes, no] = tried.ways.map(f64::from);
+    let rare = guess.min(1.0 - guess);
+    let times = if rare > 0.0 { 1.0 / rare } else { 1.0 };
+    let first = (yes + guess * times) / (yes + no + times);
+    first.clamp(1.0 - MAX_CYCLIC, MAX_CYCLIC)
+}
+
 /// For each block, the chance of going to each successor, and of each edge.
 fn chances(f: &Function, dom: &Dominators, found: &[Loop]) -> (Chances, Vec<[f64; 2]>) {
     // The innermost loop of each block, by its place in `found`.
@@ -214,7 +229,15 @@ fn chances(f: &Function, dom: &Dominators, found: &[Loop]) -> (Chances, Vec<[f64
         while let Some(k) = around {
             let l = &found[k];
             if l.contains(then) != l.contains(other) {
-                let is_test = b == l.header || l.latches.contains(&b);
+                let is_end = |b: BlockId| {
+                    l.latches.contains(&b)
+                        || (guesses.ends.get(&l.header)).is_some_and(|e| e.blocks.contains(&b))
+                };
+                // Not the header's where the test at the end tells when the loop ends.
+                let is_test = is_end(b)
+                    || b == l.header
+                        && !(f.rotated.contains(&b)
+                            && guesses.leaving.keys().any(|x| *x != b && is_end(*x)));
                 let stay = if let Some(leaving) = guesses.leaving.get(&b) {
                     (leaving.stays / (leaving.stays + 1.0)).min(MAX_CYCLIC)
                 } else if is_test {
@@ -227,6 +250,21 @@ fn chances(f: &Function, dom: &Dominators, found: &[Loop]) -> (Chances, Vec<[f64
                 return if l.contains(then) { stay } else { 1.0 - stay };
             }
             around = (k + 1..found.len()).find(|n| l.is_inside(&found[*n]));
+        }
+        // A first test, before a loop that has it at the end of its laps: it goes in as
+        // often as a loop with the test at its start would.
+        for (into, past, is_then) in [(then, other, true), (other, then, false)] {
+            // What the loop needs may be computed on the way in.
+            let next = match &f[into].terminator {
+                Terminator::Jump(next) if dom.predecessors[into.index()].len() == 1 => next.target,
+                _ => into,
+            };
+            let ends = guesses.ends.get(&into).or_else(|| guesses.ends.get(&next));
+            if let Some(ends) = ends.filter(|ends| ends.out == past && !ends.blocks.contains(&b)) {
+                let laps = ends.laps.map_or(LOOP_TRIPS, |laps| laps + 1.0);
+                let enter = (laps / (laps + 1.0)).min(MAX_CYCLIC);
+                return if is_then { enter } else { 1.0 - enter };
+            }
         }
         // Whatever the values are, those before were as likely to be the best.
         if let Some(is_then) = record(f, left, right, b) {
@@ -251,7 +289,9 @@ fn chances(f: &Function, dom: &Dominators, found: &[Loop]) -> (Chances, Vec<[f64
                 else {
                     unreachable!("two ways without a test");
                 };
-                let first = first(*b, *cmp, *left, *right, then, other);
+                let guess = first(*b, *cmp, *left, *right, then, other);
+                let tried = f.tried.get(b.index()).copied().unwrap_or_default();
+                let first = blend(guess, tried);
                 [first, 1.0 - first]
             }
             _ => [1.0, 0.0],

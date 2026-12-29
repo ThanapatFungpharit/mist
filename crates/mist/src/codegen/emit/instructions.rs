@@ -1,7 +1,7 @@
 //! Instructions and operations of the game (CODEGEN.md G3; MINDUSTRY.md §5).
 
 use super::{Emitter, integer};
-use crate::calls::remote::{CALL, WAIT};
+use crate::calls::remote::{CALL, JOIN, RUN, WAIT};
 use crate::codegen::line::Line;
 use crate::codegen::operations;
 use crate::intern::Name;
@@ -195,7 +195,12 @@ impl Emitter<'_> {
             (SYNC, [Operand::Const(Const::Str(variable))]) => {
                 self.line(["sync".into(), *variable]);
             }
-            (WAIT, [processor, Operand::Const(Const::Bool(stops))]) => {
+            (RUN, [processor, number]) => {
+                let op = operation("Building.write_var").expect("an operation of the catalog");
+                let call = Const::Str(Name::new(CALL)).into();
+                self.operation(op, dests, &[*processor, call, *number]);
+            }
+            (WAIT | JOIN, [processor, Operand::Const(Const::Bool(stops))]) => {
                 self.wait_for(*processor, *stops);
             }
             ("builtin" | "rand" | "lookup" | "sensor" | TEAM_OF | EXPOSED_READ, _) => {

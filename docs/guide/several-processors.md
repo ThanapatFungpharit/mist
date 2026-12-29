@@ -117,11 +117,26 @@ The compiler moves functions to the other processors, the **helpers**, where tha
 
 - Compile with `-o`: `mist work.mist -o work.mlog` writes the main program to `work.mlog`, and that of the helper to `work.processor1.mlog`. More helpers have a file each.
 - Add `--report` to see which kind of processor each program is for.
-- Paste each file into its own processor, and link the helpers to the main one. The game numbers them in the order you link them, so link `processor1` first, and check that each name is on a block of the kind that you declared: nothing else does.
+- `mist` then shows what to link, from the main processor only. The helpers need no link back, as the main one also reads their results:
+
+  ```text
+  Connections:
+    main (logic)            work.mlog
+    ├─ processor1 (logic)   work.processor1.mlog, runs primes_below
+    └─ message1
+  Link from main only: helpers need no link back.
+  Not needed: processor2
+  ```
+
+- Paste each file into its own processor, and link them in the order shown. The game numbers processors in the order you link them, so one without a program may be listed too, to keep the numbers right. Check that each name is on a block of the kind that you declared: nothing else does.
 - A helper that isn't linked, or doesn't run its program, isn't noticed: its results are then `null`.
 
 What can move, and when it helps:
 
-- Only functions that just calculate: from numbers and other single values to numbers and other single values. One that prints, draws, senses, commands or takes an array stays.
+- Functions that just calculate: from numbers and other single values to numbers and other single values.
+- Loops that just calculate, even outside any function. In the list of connections, such a loop is `main.loop1`, the first of the program, or `patrol.loop1`, the first in `patrol`.
+- Where the program doesn't fit otherwise, functions that sense, or that command the unit they are given, as `func flee(u: Unit, x: number)` does. The main processor waits for them, so units get their commands in the same order. This makes a program fit, not run faster.
+- One that prints, draws, waits, uses a linked block, takes an array or has a `ubind` of its own stays. So does every function that commands a unit, where the program reads `@controller`: the game would name the helper there, not `@this`. If a program is still too large, move such code out of the functions that command units, or add a processor.
 - Each function lives on one helper, so two calls of the **same** function never run at the same time. Two different functions can.
+- After a call to a helper, the main processor goes on with what comes next, loops, `if`s and unit commands included, and waits only where the result is needed. So call early, and use the result late. It waits at once where the function may stop the program, as with an index that isn't proved in range, or where the code may `return` before the use. A function that never ends still hangs the program, but only where it waits for the result.
 - It pays for heavy work only, as asking a helper takes instructions too. The compiler uses no helper where it estimates that none pays, and `--report` shows it.
