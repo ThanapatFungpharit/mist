@@ -233,7 +233,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "mist"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "indexmap",
  "mist-vm",
@@ -244,7 +244,7 @@ dependencies = [
 
 [[package]]
 name = "mist-bench"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "mist",
@@ -256,7 +256,7 @@ dependencies = [
 
 [[package]]
 name = "mist-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "mist",
@@ -266,7 +266,7 @@ dependencies = [
 
 [[package]]
 name = "mist-lsp"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "crossbeam-channel",
  "indexmap",
@@ -280,7 +280,7 @@ dependencies = [
 
 [[package]]
 name = "mist-vm"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "mist",
  "rustc-hash",
