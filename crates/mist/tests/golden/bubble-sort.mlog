@@ -1,6 +1,6 @@
-966 of 1000 instructions
+972 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    963    2041.7  (entry)
+    969    1937.2  (entry)
   content category block for keyed arrays
   24 keyed names declared
 jump 3 notEqual _decl 0
@@ -32,570 +32,570 @@ read titanium-wall-large _s0 titanium-wall
 read plastanium-wall _s0 titanium-wall-large
 read plastanium-wall-large _s0 plastanium-wall
 read thorium-wall _s0 plastanium-wall-large
-set _v0 0
-jump 897 lessThan _v0 17
-set _v0 plastanium-wall
-set _v1 plastanium-wall-large
-jump 36 lessThanEq _v0 _v1
-set plastanium-wall _v1
-set plastanium-wall-large _v0
-set _v0 plastanium-wall-large
-set _v1 thorium-wall
-jump 52 greaterThan _v0 _v1
+set _v1 "graphite-press"
 set _v2 graphite-press
 set _v0 1
+set _v3 "multi-press"
 set _v4 multi-press
-jump 55 lessThanEq _v2 _v4
-set graphite-press _v4
-set multi-press _v2
-set _v2 multi-press
-set _v0 2
-set _v4 silicon-smelter
-jump 55 lessThanEq _v2 _v4
-set multi-press _v4
-set silicon-smelter _v2
-jump 867 always
-set plastanium-wall-large _v1
-set thorium-wall _v0
+jump 46 greaterThan _v2 _v4
+set _v1 _v3
+read _v2 @this _v3
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 46 greaterThan _v2 _v4
+jump 35 lessThan _v0 23
 set _v0 0
-jump 867 lessThan _v0 22
+set _v1 "graphite-press"
+jump 66 always
+write _v4 @this _v1
+write _v2 @this _v3
+jump 56 lessThan _v0 23
+set _v1 "graphite-press"
+set _v2 graphite-press
+set _v0 1
+set _v3 "multi-press"
+set _v4 multi-press
+jump 87 greaterThan _v2 _v4
+jump 76 always
+set _v1 _v3
+read _v2 @this _v3
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 46 greaterThan _v2 _v4
+jump 35 lessThan _v0 23
 set _v0 0
-jump 837 lessThan _v0 21
+set _v1 "graphite-press"
+read _v2 @this _v1
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 87 greaterThan _v2 _v4
+jump 76 lessThan _v0 22
 set _v0 0
-jump 813 lessThan _v0 20
+set _v1 "graphite-press"
+jump 103 always
+set _v1 _v3
+read _v2 @this _v3
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 87 greaterThan _v2 _v4
+jump 76 lessThan _v0 22
 set _v0 0
-jump 789 lessThan _v0 19
+set _v1 "graphite-press"
+jump 103 always
+write _v4 @this _v1
+write _v2 @this _v3
+jump 93 lessThan _v0 22
 set _v0 0
-jump 765 lessThan _v0 18
+set _v1 "graphite-press"
+jump 103 always
+set _v1 _v3
+read _v2 @this _v3
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 87 greaterThan _v2 _v4
+jump 76 lessThan _v0 22
 set _v0 0
-jump 741 lessThan _v0 17
+set _v1 "graphite-press"
+read _v2 @this _v1
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 124 greaterThan _v2 _v4
+jump 113 lessThan _v0 21
 set _v0 0
-jump 718 lessThan _v0 16
+set _v1 "graphite-press"
+jump 140 always
+set _v1 _v3
+read _v2 @this _v3
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 124 greaterThan _v2 _v4
+jump 113 lessThan _v0 21
+set _v0 0
+set _v1 "graphite-press"
+jump 140 always
+write _v4 @this _v1
+write _v2 @this _v3
+jump 130 lessThan _v0 21
+set _v0 0
+set _v1 "graphite-press"
+jump 140 always
+set _v1 _v3
+read _v2 @this _v3
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 124 greaterThan _v2 _v4
+jump 113 lessThan _v0 21
+set _v0 0
+set _v1 "graphite-press"
+read _v2 @this _v1
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 161 greaterThan _v2 _v4
+jump 150 lessThan _v0 20
+set _v0 0
+set _v1 "graphite-press"
+jump 177 always
+set _v1 _v3
+read _v2 @this _v3
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 161 greaterThan _v2 _v4
+jump 150 lessThan _v0 20
+set _v0 0
+set _v1 "graphite-press"
+jump 177 always
+write _v4 @this _v1
+write _v2 @this _v3
+jump 167 lessThan _v0 20
+set _v0 0
+set _v1 "graphite-press"
+jump 177 always
+set _v1 _v3
+read _v2 @this _v3
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 161 greaterThan _v2 _v4
+jump 150 lessThan _v0 20
+set _v0 0
+set _v1 "graphite-press"
+read _v2 @this _v1
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 198 greaterThan _v2 _v4
+jump 187 lessThan _v0 19
+set _v0 0
+set _v1 "graphite-press"
+jump 214 always
+set _v1 _v3
+read _v2 @this _v3
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 198 greaterThan _v2 _v4
+jump 187 lessThan _v0 19
+set _v0 0
+set _v1 "graphite-press"
+jump 214 always
+write _v4 @this _v1
+write _v2 @this _v3
+jump 204 lessThan _v0 19
+set _v0 0
+set _v1 "graphite-press"
+jump 214 always
+set _v1 _v3
+read _v2 @this _v3
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 198 greaterThan _v2 _v4
+jump 187 lessThan _v0 19
+set _v0 0
+set _v1 "graphite-press"
+read _v2 @this _v1
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 235 greaterThan _v2 _v4
+jump 224 lessThan _v0 18
+set _v0 0
+set _v1 "graphite-press"
+jump 251 always
+set _v1 _v3
+read _v2 @this _v3
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 235 greaterThan _v2 _v4
+jump 224 lessThan _v0 18
+set _v0 0
+set _v1 "graphite-press"
+jump 251 always
+write _v4 @this _v1
+write _v2 @this _v3
+jump 241 lessThan _v0 18
+set _v0 0
+set _v1 "graphite-press"
+jump 251 always
+set _v1 _v3
+read _v2 @this _v3
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 235 greaterThan _v2 _v4
+jump 224 lessThan _v0 18
+set _v0 0
+set _v1 "graphite-press"
+read _v2 @this _v1
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 272 greaterThan _v2 _v4
+jump 261 lessThan _v0 17
+set _v0 0
+set _v1 "graphite-press"
+jump 293 always
+set _v1 _v3
+read _v2 @this _v3
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 272 greaterThan _v2 _v4
+jump 261 lessThan _v0 17
+set _v0 0
+set _v1 "graphite-press"
+jump 293 always
+write _v4 @this _v1
+write _v2 @this _v3
+jump 283 lessThan _v0 17
+set _v1 "graphite-press"
+set _v2 graphite-press
+set _v0 1
+set _v3 "multi-press"
+set _v4 multi-press
+jump 302 greaterThan _v2 _v4
+set _v1 "multi-press"
+jump 293 always
+set _v1 _v3
+read _v2 @this _v3
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 272 greaterThan _v2 _v4
+jump 261 lessThan _v0 17
+set _v0 0
+set _v1 "graphite-press"
+read _v2 @this _v1
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 302 greaterThan _v2 _v4
+jump 323 greaterThanEq _v0 16
+set _v1 _v3
+jump 293 always
+write _v4 @this _v1
+write _v2 @this _v3
+jump 323 greaterThanEq _v0 16
+set _v1 _v3
+read _v2 @this _v3
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 302 greaterThan _v2 _v4
+jump 323 greaterThanEq _v0 16
+set _v1 _v3
+read _v2 @this _v3
+op add _v0 _v0 1
+lookup block _v3 _v0
+sensor _v3 _v3 @name
+read _v4 @this _v3
+jump 302 greaterThan _v2 _v4
+jump 323 greaterThanEq _v0 16
+set _v1 _v3
+jump 293 always
 set _v0 graphite-press
 set _v1 multi-press
-jump 73 lessThanEq _v0 _v1
+jump 328 lessThanEq _v0 _v1
 set graphite-press _v1
 set multi-press _v0
 set _v0 multi-press
 set _v1 silicon-smelter
-jump 78 lessThanEq _v0 _v1
+jump 333 lessThanEq _v0 _v1
 set multi-press _v1
 set silicon-smelter _v0
 set _v0 silicon-smelter
 set _v1 silicon-crucible
-jump 83 lessThanEq _v0 _v1
+jump 338 lessThanEq _v0 _v1
 set silicon-smelter _v1
 set silicon-crucible _v0
 set _v0 silicon-crucible
 set _v1 kiln
-jump 88 lessThanEq _v0 _v1
+jump 343 lessThanEq _v0 _v1
 set silicon-crucible _v1
 set kiln _v0
 set _v0 kiln
 set _v1 plastanium-compressor
-jump 93 lessThanEq _v0 _v1
+jump 348 lessThanEq _v0 _v1
 set kiln _v1
 set plastanium-compressor _v0
 set _v0 plastanium-compressor
 set _v1 phase-weaver
-jump 98 lessThanEq _v0 _v1
+jump 353 lessThanEq _v0 _v1
 set plastanium-compressor _v1
 set phase-weaver _v0
 set _v0 phase-weaver
 set _v1 cryofluid-mixer
-jump 103 lessThanEq _v0 _v1
+jump 358 lessThanEq _v0 _v1
 set phase-weaver _v1
 set cryofluid-mixer _v0
 set _v0 cryofluid-mixer
 set _v1 pyratite-mixer
-jump 108 lessThanEq _v0 _v1
+jump 363 lessThanEq _v0 _v1
 set cryofluid-mixer _v1
 set pyratite-mixer _v0
 set _v0 pyratite-mixer
 set _v1 blast-mixer
-jump 113 lessThanEq _v0 _v1
+jump 368 lessThanEq _v0 _v1
 set pyratite-mixer _v1
 set blast-mixer _v0
 set _v0 blast-mixer
 set _v1 melter
-jump 118 lessThanEq _v0 _v1
+jump 373 lessThanEq _v0 _v1
 set blast-mixer _v1
 set melter _v0
 set _v0 melter
 set _v1 separator
-jump 123 lessThanEq _v0 _v1
+jump 378 lessThanEq _v0 _v1
 set melter _v1
 set separator _v0
 set _v0 separator
 set _v1 disassembler
-jump 128 lessThanEq _v0 _v1
+jump 383 lessThanEq _v0 _v1
 set separator _v1
 set disassembler _v0
 set _v0 disassembler
 set _v1 spore-press
-jump 133 lessThanEq _v0 _v1
+jump 388 lessThanEq _v0 _v1
 set disassembler _v1
 set spore-press _v0
 set _v0 spore-press
 set _v1 pulverizer
-jump 138 lessThanEq _v0 _v1
+jump 393 lessThanEq _v0 _v1
 set spore-press _v1
 set pulverizer _v0
 set _v0 pulverizer
 set _v1 coal-centrifuge
-jump 143 lessThanEq _v0 _v1
+jump 398 lessThanEq _v0 _v1
 set pulverizer _v1
 set coal-centrifuge _v0
 set _v0 graphite-press
 set _v1 multi-press
-jump 148 lessThanEq _v0 _v1
+jump 403 lessThanEq _v0 _v1
 set graphite-press _v1
 set multi-press _v0
 set _v0 multi-press
 set _v1 silicon-smelter
-jump 153 lessThanEq _v0 _v1
+jump 408 lessThanEq _v0 _v1
 set multi-press _v1
 set silicon-smelter _v0
 set _v0 silicon-smelter
 set _v1 silicon-crucible
-jump 158 lessThanEq _v0 _v1
+jump 413 lessThanEq _v0 _v1
 set silicon-smelter _v1
 set silicon-crucible _v0
 set _v0 silicon-crucible
 set _v1 kiln
-jump 163 lessThanEq _v0 _v1
+jump 418 lessThanEq _v0 _v1
 set silicon-crucible _v1
 set kiln _v0
 set _v0 kiln
 set _v1 plastanium-compressor
-jump 168 lessThanEq _v0 _v1
+jump 423 lessThanEq _v0 _v1
 set kiln _v1
 set plastanium-compressor _v0
 set _v0 plastanium-compressor
 set _v1 phase-weaver
-jump 173 lessThanEq _v0 _v1
+jump 428 lessThanEq _v0 _v1
 set plastanium-compressor _v1
 set phase-weaver _v0
 set _v0 phase-weaver
 set _v1 cryofluid-mixer
-jump 178 lessThanEq _v0 _v1
+jump 433 lessThanEq _v0 _v1
 set phase-weaver _v1
 set cryofluid-mixer _v0
 set _v0 cryofluid-mixer
 set _v1 pyratite-mixer
-jump 183 lessThanEq _v0 _v1
+jump 438 lessThanEq _v0 _v1
 set cryofluid-mixer _v1
 set pyratite-mixer _v0
 set _v0 pyratite-mixer
 set _v1 blast-mixer
-jump 188 lessThanEq _v0 _v1
+jump 443 lessThanEq _v0 _v1
 set pyratite-mixer _v1
 set blast-mixer _v0
 set _v0 blast-mixer
 set _v1 melter
-jump 193 lessThanEq _v0 _v1
+jump 448 lessThanEq _v0 _v1
 set blast-mixer _v1
 set melter _v0
 set _v0 melter
 set _v1 separator
-jump 198 lessThanEq _v0 _v1
+jump 453 lessThanEq _v0 _v1
 set melter _v1
 set separator _v0
 set _v0 separator
 set _v1 disassembler
-jump 203 lessThanEq _v0 _v1
+jump 458 lessThanEq _v0 _v1
 set separator _v1
 set disassembler _v0
 set _v0 disassembler
 set _v1 spore-press
-jump 208 lessThanEq _v0 _v1
+jump 463 lessThanEq _v0 _v1
 set disassembler _v1
 set spore-press _v0
 set _v0 spore-press
 set _v1 pulverizer
-jump 213 lessThanEq _v0 _v1
+jump 468 lessThanEq _v0 _v1
 set spore-press _v1
 set pulverizer _v0
 set _v0 graphite-press
 set _v1 multi-press
-jump 218 lessThanEq _v0 _v1
+jump 473 lessThanEq _v0 _v1
 set graphite-press _v1
 set multi-press _v0
 set _v0 multi-press
 set _v1 silicon-smelter
-jump 223 lessThanEq _v0 _v1
+jump 478 lessThanEq _v0 _v1
 set multi-press _v1
 set silicon-smelter _v0
 set _v0 silicon-smelter
 set _v1 silicon-crucible
-jump 228 lessThanEq _v0 _v1
+jump 483 lessThanEq _v0 _v1
 set silicon-smelter _v1
 set silicon-crucible _v0
 set _v0 silicon-crucible
 set _v1 kiln
-jump 233 lessThanEq _v0 _v1
+jump 488 lessThanEq _v0 _v1
 set silicon-crucible _v1
 set kiln _v0
 set _v0 kiln
 set _v1 plastanium-compressor
-jump 238 lessThanEq _v0 _v1
+jump 493 lessThanEq _v0 _v1
 set kiln _v1
 set plastanium-compressor _v0
 set _v0 plastanium-compressor
 set _v1 phase-weaver
-jump 243 lessThanEq _v0 _v1
+jump 498 lessThanEq _v0 _v1
 set plastanium-compressor _v1
 set phase-weaver _v0
 set _v0 phase-weaver
 set _v1 cryofluid-mixer
-jump 248 lessThanEq _v0 _v1
+jump 503 lessThanEq _v0 _v1
 set phase-weaver _v1
 set cryofluid-mixer _v0
 set _v0 cryofluid-mixer
 set _v1 pyratite-mixer
-jump 253 lessThanEq _v0 _v1
+jump 508 lessThanEq _v0 _v1
 set cryofluid-mixer _v1
 set pyratite-mixer _v0
 set _v0 pyratite-mixer
 set _v1 blast-mixer
-jump 258 lessThanEq _v0 _v1
+jump 513 lessThanEq _v0 _v1
 set pyratite-mixer _v1
 set blast-mixer _v0
 set _v0 blast-mixer
 set _v1 melter
-jump 263 lessThanEq _v0 _v1
+jump 518 lessThanEq _v0 _v1
 set blast-mixer _v1
 set melter _v0
 set _v0 melter
 set _v1 separator
-jump 268 lessThanEq _v0 _v1
+jump 523 lessThanEq _v0 _v1
 set melter _v1
 set separator _v0
 set _v0 separator
 set _v1 disassembler
-jump 273 lessThanEq _v0 _v1
+jump 528 lessThanEq _v0 _v1
 set separator _v1
 set disassembler _v0
 set _v0 disassembler
 set _v1 spore-press
-jump 278 lessThanEq _v0 _v1
+jump 533 lessThanEq _v0 _v1
 set disassembler _v1
 set spore-press _v0
 set _v0 graphite-press
 set _v1 multi-press
-jump 283 lessThanEq _v0 _v1
+jump 538 lessThanEq _v0 _v1
 set graphite-press _v1
 set multi-press _v0
 set _v0 multi-press
 set _v1 silicon-smelter
-jump 288 lessThanEq _v0 _v1
+jump 543 lessThanEq _v0 _v1
 set multi-press _v1
 set silicon-smelter _v0
 set _v0 silicon-smelter
 set _v1 silicon-crucible
-jump 293 lessThanEq _v0 _v1
+jump 548 lessThanEq _v0 _v1
 set silicon-smelter _v1
 set silicon-crucible _v0
 set _v0 silicon-crucible
 set _v1 kiln
-jump 298 lessThanEq _v0 _v1
+jump 553 lessThanEq _v0 _v1
 set silicon-crucible _v1
 set kiln _v0
 set _v0 kiln
 set _v1 plastanium-compressor
-jump 303 lessThanEq _v0 _v1
+jump 558 lessThanEq _v0 _v1
 set kiln _v1
 set plastanium-compressor _v0
 set _v0 plastanium-compressor
 set _v1 phase-weaver
-jump 308 lessThanEq _v0 _v1
+jump 563 lessThanEq _v0 _v1
 set plastanium-compressor _v1
 set phase-weaver _v0
 set _v0 phase-weaver
 set _v1 cryofluid-mixer
-jump 313 lessThanEq _v0 _v1
+jump 568 lessThanEq _v0 _v1
 set phase-weaver _v1
 set cryofluid-mixer _v0
 set _v0 cryofluid-mixer
 set _v1 pyratite-mixer
-jump 318 lessThanEq _v0 _v1
+jump 573 lessThanEq _v0 _v1
 set cryofluid-mixer _v1
 set pyratite-mixer _v0
 set _v0 pyratite-mixer
 set _v1 blast-mixer
-jump 323 lessThanEq _v0 _v1
+jump 578 lessThanEq _v0 _v1
 set pyratite-mixer _v1
 set blast-mixer _v0
 set _v0 blast-mixer
 set _v1 melter
-jump 328 lessThanEq _v0 _v1
+jump 583 lessThanEq _v0 _v1
 set blast-mixer _v1
 set melter _v0
 set _v0 melter
 set _v1 separator
-jump 333 lessThanEq _v0 _v1
+jump 588 lessThanEq _v0 _v1
 set melter _v1
 set separator _v0
 set _v0 separator
 set _v1 disassembler
-jump 338 lessThanEq _v0 _v1
+jump 593 lessThanEq _v0 _v1
 set separator _v1
 set disassembler _v0
-set _v0 graphite-press
-set _v1 multi-press
-jump 343 lessThanEq _v0 _v1
-set graphite-press _v1
-set multi-press _v0
-set _v0 multi-press
-set _v1 silicon-smelter
-jump 348 lessThanEq _v0 _v1
-set multi-press _v1
-set silicon-smelter _v0
-set _v0 silicon-smelter
-set _v1 silicon-crucible
-jump 353 lessThanEq _v0 _v1
-set silicon-smelter _v1
-set silicon-crucible _v0
-set _v0 silicon-crucible
-set _v1 kiln
-jump 358 lessThanEq _v0 _v1
-set silicon-crucible _v1
-set kiln _v0
-set _v0 kiln
-set _v1 plastanium-compressor
-jump 363 lessThanEq _v0 _v1
-set kiln _v1
-set plastanium-compressor _v0
-set _v0 plastanium-compressor
-set _v1 phase-weaver
-jump 368 lessThanEq _v0 _v1
-set plastanium-compressor _v1
-set phase-weaver _v0
-set _v0 phase-weaver
-set _v1 cryofluid-mixer
-jump 373 lessThanEq _v0 _v1
-set phase-weaver _v1
-set cryofluid-mixer _v0
-set _v0 cryofluid-mixer
-set _v1 pyratite-mixer
-jump 378 lessThanEq _v0 _v1
-set cryofluid-mixer _v1
-set pyratite-mixer _v0
-set _v0 pyratite-mixer
-set _v1 blast-mixer
-jump 383 lessThanEq _v0 _v1
-set pyratite-mixer _v1
-set blast-mixer _v0
-set _v0 blast-mixer
-set _v1 melter
-jump 388 lessThanEq _v0 _v1
-set blast-mixer _v1
-set melter _v0
-set _v0 melter
-set _v1 separator
-jump 393 lessThanEq _v0 _v1
-set melter _v1
-set separator _v0
-set _v0 graphite-press
-set _v1 multi-press
-jump 398 lessThanEq _v0 _v1
-set graphite-press _v1
-set multi-press _v0
-set _v0 multi-press
-set _v1 silicon-smelter
-jump 403 lessThanEq _v0 _v1
-set multi-press _v1
-set silicon-smelter _v0
-set _v0 silicon-smelter
-set _v1 silicon-crucible
-jump 408 lessThanEq _v0 _v1
-set silicon-smelter _v1
-set silicon-crucible _v0
-set _v0 silicon-crucible
-set _v1 kiln
-jump 413 lessThanEq _v0 _v1
-set silicon-crucible _v1
-set kiln _v0
-set _v0 kiln
-set _v1 plastanium-compressor
-jump 418 lessThanEq _v0 _v1
-set kiln _v1
-set plastanium-compressor _v0
-set _v0 plastanium-compressor
-set _v1 phase-weaver
-jump 423 lessThanEq _v0 _v1
-set plastanium-compressor _v1
-set phase-weaver _v0
-set _v0 phase-weaver
-set _v1 cryofluid-mixer
-jump 428 lessThanEq _v0 _v1
-set phase-weaver _v1
-set cryofluid-mixer _v0
-set _v0 cryofluid-mixer
-set _v1 pyratite-mixer
-jump 433 lessThanEq _v0 _v1
-set cryofluid-mixer _v1
-set pyratite-mixer _v0
-set _v0 pyratite-mixer
-set _v1 blast-mixer
-jump 438 lessThanEq _v0 _v1
-set pyratite-mixer _v1
-set blast-mixer _v0
-set _v0 blast-mixer
-set _v1 melter
-jump 443 lessThanEq _v0 _v1
-set blast-mixer _v1
-set melter _v0
-set _v0 graphite-press
-set _v1 multi-press
-jump 448 lessThanEq _v0 _v1
-set graphite-press _v1
-set multi-press _v0
-set _v0 multi-press
-set _v1 silicon-smelter
-jump 453 lessThanEq _v0 _v1
-set multi-press _v1
-set silicon-smelter _v0
-set _v0 silicon-smelter
-set _v1 silicon-crucible
-jump 458 lessThanEq _v0 _v1
-set silicon-smelter _v1
-set silicon-crucible _v0
-set _v0 silicon-crucible
-set _v1 kiln
-jump 463 lessThanEq _v0 _v1
-set silicon-crucible _v1
-set kiln _v0
-set _v0 kiln
-set _v1 plastanium-compressor
-jump 468 lessThanEq _v0 _v1
-set kiln _v1
-set plastanium-compressor _v0
-set _v0 plastanium-compressor
-set _v1 phase-weaver
-jump 473 lessThanEq _v0 _v1
-set plastanium-compressor _v1
-set phase-weaver _v0
-set _v0 phase-weaver
-set _v1 cryofluid-mixer
-jump 478 lessThanEq _v0 _v1
-set phase-weaver _v1
-set cryofluid-mixer _v0
-set _v0 cryofluid-mixer
-set _v1 pyratite-mixer
-jump 483 lessThanEq _v0 _v1
-set cryofluid-mixer _v1
-set pyratite-mixer _v0
-set _v0 pyratite-mixer
-set _v1 blast-mixer
-jump 488 lessThanEq _v0 _v1
-set pyratite-mixer _v1
-set blast-mixer _v0
-set _v0 graphite-press
-set _v1 multi-press
-jump 493 lessThanEq _v0 _v1
-set graphite-press _v1
-set multi-press _v0
-set _v0 multi-press
-set _v1 silicon-smelter
-jump 498 lessThanEq _v0 _v1
-set multi-press _v1
-set silicon-smelter _v0
-set _v0 silicon-smelter
-set _v1 silicon-crucible
-jump 503 lessThanEq _v0 _v1
-set silicon-smelter _v1
-set silicon-crucible _v0
-set _v0 silicon-crucible
-set _v1 kiln
-jump 508 lessThanEq _v0 _v1
-set silicon-crucible _v1
-set kiln _v0
-set _v0 kiln
-set _v1 plastanium-compressor
-jump 513 lessThanEq _v0 _v1
-set kiln _v1
-set plastanium-compressor _v0
-set _v0 plastanium-compressor
-set _v1 phase-weaver
-jump 518 lessThanEq _v0 _v1
-set plastanium-compressor _v1
-set phase-weaver _v0
-set _v0 phase-weaver
-set _v1 cryofluid-mixer
-jump 523 lessThanEq _v0 _v1
-set phase-weaver _v1
-set cryofluid-mixer _v0
-set _v0 cryofluid-mixer
-set _v1 pyratite-mixer
-jump 528 lessThanEq _v0 _v1
-set cryofluid-mixer _v1
-set pyratite-mixer _v0
-set _v0 graphite-press
-set _v1 multi-press
-jump 533 lessThanEq _v0 _v1
-set graphite-press _v1
-set multi-press _v0
-set _v0 multi-press
-set _v1 silicon-smelter
-jump 538 lessThanEq _v0 _v1
-set multi-press _v1
-set silicon-smelter _v0
-set _v0 silicon-smelter
-set _v1 silicon-crucible
-jump 543 lessThanEq _v0 _v1
-set silicon-smelter _v1
-set silicon-crucible _v0
-set _v0 silicon-crucible
-set _v1 kiln
-jump 548 lessThanEq _v0 _v1
-set silicon-crucible _v1
-set kiln _v0
-set _v0 kiln
-set _v1 plastanium-compressor
-jump 553 lessThanEq _v0 _v1
-set kiln _v1
-set plastanium-compressor _v0
-set _v0 plastanium-compressor
-set _v1 phase-weaver
-jump 558 lessThanEq _v0 _v1
-set plastanium-compressor _v1
-set phase-weaver _v0
-set _v0 phase-weaver
-set _v1 cryofluid-mixer
-jump 563 lessThanEq _v0 _v1
-set phase-weaver _v1
-set cryofluid-mixer _v0
-set _v0 graphite-press
-set _v1 multi-press
-jump 568 lessThanEq _v0 _v1
-set graphite-press _v1
-set multi-press _v0
-set _v0 multi-press
-set _v1 silicon-smelter
-jump 573 lessThanEq _v0 _v1
-set multi-press _v1
-set silicon-smelter _v0
-set _v0 silicon-smelter
-set _v1 silicon-crucible
-jump 578 lessThanEq _v0 _v1
-set silicon-smelter _v1
-set silicon-crucible _v0
-set _v0 silicon-crucible
-set _v1 kiln
-jump 583 lessThanEq _v0 _v1
-set silicon-crucible _v1
-set kiln _v0
-set _v0 kiln
-set _v1 plastanium-compressor
-jump 588 lessThanEq _v0 _v1
-set kiln _v1
-set plastanium-compressor _v0
-set _v0 plastanium-compressor
-set _v1 phase-weaver
-jump 593 lessThanEq _v0 _v1
-set plastanium-compressor _v1
-set phase-weaver _v0
 set _v0 graphite-press
 set _v1 multi-press
 jump 598 lessThanEq _v0 _v1
@@ -621,54 +621,309 @@ set _v1 plastanium-compressor
 jump 618 lessThanEq _v0 _v1
 set kiln _v1
 set plastanium-compressor _v0
+set _v0 plastanium-compressor
+set _v1 phase-weaver
+jump 623 lessThanEq _v0 _v1
+set plastanium-compressor _v1
+set phase-weaver _v0
+set _v0 phase-weaver
+set _v1 cryofluid-mixer
+jump 628 lessThanEq _v0 _v1
+set phase-weaver _v1
+set cryofluid-mixer _v0
+set _v0 cryofluid-mixer
+set _v1 pyratite-mixer
+jump 633 lessThanEq _v0 _v1
+set cryofluid-mixer _v1
+set pyratite-mixer _v0
+set _v0 pyratite-mixer
+set _v1 blast-mixer
+jump 638 lessThanEq _v0 _v1
+set pyratite-mixer _v1
+set blast-mixer _v0
+set _v0 blast-mixer
+set _v1 melter
+jump 643 lessThanEq _v0 _v1
+set blast-mixer _v1
+set melter _v0
+set _v0 melter
+set _v1 separator
+jump 648 lessThanEq _v0 _v1
+set melter _v1
+set separator _v0
 set _v0 graphite-press
 set _v1 multi-press
-jump 623 lessThanEq _v0 _v1
+jump 653 lessThanEq _v0 _v1
 set graphite-press _v1
 set multi-press _v0
 set _v0 multi-press
 set _v1 silicon-smelter
-jump 628 lessThanEq _v0 _v1
+jump 658 lessThanEq _v0 _v1
 set multi-press _v1
 set silicon-smelter _v0
 set _v0 silicon-smelter
 set _v1 silicon-crucible
-jump 633 lessThanEq _v0 _v1
+jump 663 lessThanEq _v0 _v1
 set silicon-smelter _v1
 set silicon-crucible _v0
 set _v0 silicon-crucible
 set _v1 kiln
-jump 638 lessThanEq _v0 _v1
+jump 668 lessThanEq _v0 _v1
 set silicon-crucible _v1
 set kiln _v0
+set _v0 kiln
+set _v1 plastanium-compressor
+jump 673 lessThanEq _v0 _v1
+set kiln _v1
+set plastanium-compressor _v0
+set _v0 plastanium-compressor
+set _v1 phase-weaver
+jump 678 lessThanEq _v0 _v1
+set plastanium-compressor _v1
+set phase-weaver _v0
+set _v0 phase-weaver
+set _v1 cryofluid-mixer
+jump 683 lessThanEq _v0 _v1
+set phase-weaver _v1
+set cryofluid-mixer _v0
+set _v0 cryofluid-mixer
+set _v1 pyratite-mixer
+jump 688 lessThanEq _v0 _v1
+set cryofluid-mixer _v1
+set pyratite-mixer _v0
+set _v0 pyratite-mixer
+set _v1 blast-mixer
+jump 693 lessThanEq _v0 _v1
+set pyratite-mixer _v1
+set blast-mixer _v0
+set _v0 blast-mixer
+set _v1 melter
+jump 698 lessThanEq _v0 _v1
+set blast-mixer _v1
+set melter _v0
 set _v0 graphite-press
 set _v1 multi-press
-jump 643 lessThanEq _v0 _v1
+jump 703 lessThanEq _v0 _v1
 set graphite-press _v1
 set multi-press _v0
 set _v0 multi-press
 set _v1 silicon-smelter
-jump 648 lessThanEq _v0 _v1
+jump 708 lessThanEq _v0 _v1
 set multi-press _v1
 set silicon-smelter _v0
 set _v0 silicon-smelter
 set _v1 silicon-crucible
-jump 653 lessThanEq _v0 _v1
+jump 713 lessThanEq _v0 _v1
 set silicon-smelter _v1
 set silicon-crucible _v0
+set _v0 silicon-crucible
+set _v1 kiln
+jump 718 lessThanEq _v0 _v1
+set silicon-crucible _v1
+set kiln _v0
+set _v0 kiln
+set _v1 plastanium-compressor
+jump 723 lessThanEq _v0 _v1
+set kiln _v1
+set plastanium-compressor _v0
+set _v0 plastanium-compressor
+set _v1 phase-weaver
+jump 728 lessThanEq _v0 _v1
+set plastanium-compressor _v1
+set phase-weaver _v0
+set _v0 phase-weaver
+set _v1 cryofluid-mixer
+jump 733 lessThanEq _v0 _v1
+set phase-weaver _v1
+set cryofluid-mixer _v0
+set _v0 cryofluid-mixer
+set _v1 pyratite-mixer
+jump 738 lessThanEq _v0 _v1
+set cryofluid-mixer _v1
+set pyratite-mixer _v0
+set _v0 pyratite-mixer
+set _v1 blast-mixer
+jump 743 lessThanEq _v0 _v1
+set pyratite-mixer _v1
+set blast-mixer _v0
 set _v0 graphite-press
 set _v1 multi-press
-jump 658 lessThanEq _v0 _v1
+jump 748 lessThanEq _v0 _v1
 set graphite-press _v1
 set multi-press _v0
 set _v0 multi-press
 set _v1 silicon-smelter
-jump 663 lessThanEq _v0 _v1
+jump 753 lessThanEq _v0 _v1
+set multi-press _v1
+set silicon-smelter _v0
+set _v0 silicon-smelter
+set _v1 silicon-crucible
+jump 758 lessThanEq _v0 _v1
+set silicon-smelter _v1
+set silicon-crucible _v0
+set _v0 silicon-crucible
+set _v1 kiln
+jump 763 lessThanEq _v0 _v1
+set silicon-crucible _v1
+set kiln _v0
+set _v0 kiln
+set _v1 plastanium-compressor
+jump 768 lessThanEq _v0 _v1
+set kiln _v1
+set plastanium-compressor _v0
+set _v0 plastanium-compressor
+set _v1 phase-weaver
+jump 773 lessThanEq _v0 _v1
+set plastanium-compressor _v1
+set phase-weaver _v0
+set _v0 phase-weaver
+set _v1 cryofluid-mixer
+jump 778 lessThanEq _v0 _v1
+set phase-weaver _v1
+set cryofluid-mixer _v0
+set _v0 cryofluid-mixer
+set _v1 pyratite-mixer
+jump 783 lessThanEq _v0 _v1
+set cryofluid-mixer _v1
+set pyratite-mixer _v0
+set _v0 graphite-press
+set _v1 multi-press
+jump 788 lessThanEq _v0 _v1
+set graphite-press _v1
+set multi-press _v0
+set _v0 multi-press
+set _v1 silicon-smelter
+jump 793 lessThanEq _v0 _v1
+set multi-press _v1
+set silicon-smelter _v0
+set _v0 silicon-smelter
+set _v1 silicon-crucible
+jump 798 lessThanEq _v0 _v1
+set silicon-smelter _v1
+set silicon-crucible _v0
+set _v0 silicon-crucible
+set _v1 kiln
+jump 803 lessThanEq _v0 _v1
+set silicon-crucible _v1
+set kiln _v0
+set _v0 kiln
+set _v1 plastanium-compressor
+jump 808 lessThanEq _v0 _v1
+set kiln _v1
+set plastanium-compressor _v0
+set _v0 plastanium-compressor
+set _v1 phase-weaver
+jump 813 lessThanEq _v0 _v1
+set plastanium-compressor _v1
+set phase-weaver _v0
+set _v0 phase-weaver
+set _v1 cryofluid-mixer
+jump 818 lessThanEq _v0 _v1
+set phase-weaver _v1
+set cryofluid-mixer _v0
+set _v0 graphite-press
+set _v1 multi-press
+jump 823 lessThanEq _v0 _v1
+set graphite-press _v1
+set multi-press _v0
+set _v0 multi-press
+set _v1 silicon-smelter
+jump 828 lessThanEq _v0 _v1
+set multi-press _v1
+set silicon-smelter _v0
+set _v0 silicon-smelter
+set _v1 silicon-crucible
+jump 833 lessThanEq _v0 _v1
+set silicon-smelter _v1
+set silicon-crucible _v0
+set _v0 silicon-crucible
+set _v1 kiln
+jump 838 lessThanEq _v0 _v1
+set silicon-crucible _v1
+set kiln _v0
+set _v0 kiln
+set _v1 plastanium-compressor
+jump 843 lessThanEq _v0 _v1
+set kiln _v1
+set plastanium-compressor _v0
+set _v0 plastanium-compressor
+set _v1 phase-weaver
+jump 848 lessThanEq _v0 _v1
+set plastanium-compressor _v1
+set phase-weaver _v0
+set _v0 graphite-press
+set _v1 multi-press
+jump 853 lessThanEq _v0 _v1
+set graphite-press _v1
+set multi-press _v0
+set _v0 multi-press
+set _v1 silicon-smelter
+jump 858 lessThanEq _v0 _v1
+set multi-press _v1
+set silicon-smelter _v0
+set _v0 silicon-smelter
+set _v1 silicon-crucible
+jump 863 lessThanEq _v0 _v1
+set silicon-smelter _v1
+set silicon-crucible _v0
+set _v0 silicon-crucible
+set _v1 kiln
+jump 868 lessThanEq _v0 _v1
+set silicon-crucible _v1
+set kiln _v0
+set _v0 kiln
+set _v1 plastanium-compressor
+jump 873 lessThanEq _v0 _v1
+set kiln _v1
+set plastanium-compressor _v0
+set _v0 graphite-press
+set _v1 multi-press
+jump 878 lessThanEq _v0 _v1
+set graphite-press _v1
+set multi-press _v0
+set _v0 multi-press
+set _v1 silicon-smelter
+jump 883 lessThanEq _v0 _v1
+set multi-press _v1
+set silicon-smelter _v0
+set _v0 silicon-smelter
+set _v1 silicon-crucible
+jump 888 lessThanEq _v0 _v1
+set silicon-smelter _v1
+set silicon-crucible _v0
+set _v0 silicon-crucible
+set _v1 kiln
+jump 893 lessThanEq _v0 _v1
+set silicon-crucible _v1
+set kiln _v0
+set _v0 graphite-press
+set _v1 multi-press
+jump 898 lessThanEq _v0 _v1
+set graphite-press _v1
+set multi-press _v0
+set _v0 multi-press
+set _v1 silicon-smelter
+jump 903 lessThanEq _v0 _v1
+set multi-press _v1
+set silicon-smelter _v0
+set _v0 silicon-smelter
+set _v1 silicon-crucible
+jump 908 lessThanEq _v0 _v1
+set silicon-smelter _v1
+set silicon-crucible _v0
+set _v0 graphite-press
+set _v1 multi-press
+jump 913 lessThanEq _v0 _v1
+set graphite-press _v1
+set multi-press _v0
+set _v0 multi-press
+set _v1 silicon-smelter
+jump 918 lessThanEq _v0 _v1
 set multi-press _v1
 set silicon-smelter _v0
 set _v0 graphite-press
 set _v1 multi-press
-jump 668 lessThanEq _v0 _v1
+jump 923 lessThanEq _v0 _v1
 set graphite-press _v1
 set multi-press _v0
 set _v0 graphite-press
@@ -720,252 +975,3 @@ op mul _v1 thorium-wall 24
 op add _v0 _v0 _v1
 print _v0
 printflush message1
-end
-lookup block _v1 _v0
-sensor _v1 _v1 @name
-read _v2 @this _v1
-op add _v0 _v0 1
-lookup block _v3 _v0
-sensor _v3 _v3 @name
-read _v4 @this _v3
-jump 67 lessThanEq _v2 _v4
-write _v4 @this _v1
-write _v2 @this _v3
-jump 718 lessThan _v0 16
-set _v0 graphite-press
-set _v1 multi-press
-jump 73 lessThanEq _v0 _v1
-set graphite-press _v1
-set multi-press _v0
-set _v0 multi-press
-set _v1 silicon-smelter
-jump 78 lessThanEq _v0 _v1
-set multi-press _v1
-set silicon-smelter _v0
-set _v0 silicon-smelter
-jump 79 always
-lookup block _v1 _v0
-sensor _v1 _v1 @name
-read _v2 @this _v1
-op add _v0 _v0 1
-lookup block _v3 _v0
-sensor _v3 _v3 @name
-read _v4 @this _v3
-jump 65 lessThanEq _v2 _v4
-write _v4 @this _v1
-write _v2 @this _v3
-jump 741 lessThan _v0 17
-set _v2 graphite-press
-set _v0 1
-set _v4 multi-press
-jump 67 lessThanEq _v2 _v4
-set graphite-press _v4
-set multi-press _v2
-set _v2 multi-press
-set _v0 2
-set _v4 silicon-smelter
-jump 67 lessThanEq _v2 _v4
-set multi-press _v4
-set silicon-smelter _v2
-jump 718 always
-lookup block _v1 _v0
-sensor _v1 _v1 @name
-read _v2 @this _v1
-op add _v0 _v0 1
-lookup block _v3 _v0
-sensor _v3 _v3 @name
-read _v4 @this _v3
-jump 63 lessThanEq _v2 _v4
-write _v4 @this _v1
-write _v2 @this _v3
-jump 765 lessThan _v0 18
-set _v2 graphite-press
-set _v0 1
-set _v4 multi-press
-jump 65 lessThanEq _v2 _v4
-set graphite-press _v4
-set multi-press _v2
-set _v2 multi-press
-set _v0 2
-set _v4 silicon-smelter
-jump 65 lessThanEq _v2 _v4
-set multi-press _v4
-set silicon-smelter _v2
-jump 741 always
-lookup block _v1 _v0
-sensor _v1 _v1 @name
-read _v2 @this _v1
-op add _v0 _v0 1
-lookup block _v3 _v0
-sensor _v3 _v3 @name
-read _v4 @this _v3
-jump 61 lessThanEq _v2 _v4
-write _v4 @this _v1
-write _v2 @this _v3
-jump 789 lessThan _v0 19
-set _v2 graphite-press
-set _v0 1
-set _v4 multi-press
-jump 63 lessThanEq _v2 _v4
-set graphite-press _v4
-set multi-press _v2
-set _v2 multi-press
-set _v0 2
-set _v4 silicon-smelter
-jump 63 lessThanEq _v2 _v4
-set multi-press _v4
-set silicon-smelter _v2
-jump 765 always
-lookup block _v1 _v0
-sensor _v1 _v1 @name
-read _v2 @this _v1
-op add _v0 _v0 1
-lookup block _v3 _v0
-sensor _v3 _v3 @name
-read _v4 @this _v3
-jump 59 lessThanEq _v2 _v4
-write _v4 @this _v1
-write _v2 @this _v3
-jump 813 lessThan _v0 20
-set _v2 graphite-press
-set _v0 1
-set _v4 multi-press
-jump 61 lessThanEq _v2 _v4
-set graphite-press _v4
-set multi-press _v2
-set _v2 multi-press
-set _v0 2
-set _v4 silicon-smelter
-jump 61 lessThanEq _v2 _v4
-set multi-press _v4
-set silicon-smelter _v2
-jump 789 always
-lookup block _v1 _v0
-sensor _v1 _v1 @name
-read _v2 @this _v1
-op add _v0 _v0 1
-lookup block _v3 _v0
-sensor _v3 _v3 @name
-read _v4 @this _v3
-jump 57 lessThanEq _v2 _v4
-write _v4 @this _v1
-write _v2 @this _v3
-jump 837 lessThan _v0 21
-set _v2 graphite-press
-set _v0 1
-set _v4 multi-press
-jump 59 lessThanEq _v2 _v4
-set graphite-press _v4
-set multi-press _v2
-set _v2 multi-press
-set _v0 2
-set _v4 silicon-smelter
-jump 59 lessThanEq _v2 _v4
-set multi-press _v4
-set silicon-smelter _v2
-set _v2 silicon-smelter
-set _v0 3
-set _v4 silicon-crucible
-jump 59 lessThanEq _v2 _v4
-set silicon-smelter _v4
-set silicon-crucible _v2
-jump 813 always
-lookup block _v1 _v0
-sensor _v1 _v1 @name
-read _v2 @this _v1
-op add _v0 _v0 1
-lookup block _v3 _v0
-sensor _v3 _v3 @name
-read _v4 @this _v3
-jump 55 lessThanEq _v2 _v4
-write _v4 @this _v1
-write _v2 @this _v3
-jump 867 lessThan _v0 22
-set _v2 graphite-press
-set _v0 1
-set _v4 multi-press
-jump 57 lessThanEq _v2 _v4
-set graphite-press _v4
-set multi-press _v2
-set _v2 multi-press
-set _v0 2
-set _v4 silicon-smelter
-jump 57 lessThanEq _v2 _v4
-set multi-press _v4
-set silicon-smelter _v2
-set _v2 silicon-smelter
-set _v0 3
-set _v4 silicon-crucible
-jump 57 lessThanEq _v2 _v4
-set silicon-smelter _v4
-set silicon-crucible _v2
-jump 837 always
-lookup block _v1 _v0
-sensor _v1 _v1 @name
-read _v2 @this _v1
-op add _v3 _v0 1
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-read _v4 @this _v3
-jump 907 lessThanEq _v2 _v4
-write _v4 @this _v1
-write _v2 @this _v3
-read _v1 @this _v3
-op add _v2 _v0 2
-lookup block _v2 _v2
-sensor _v2 _v2 @name
-read _v4 @this _v2
-jump 915 lessThanEq _v1 _v4
-write _v4 @this _v3
-write _v1 @this _v2
-read _v1 @this _v2
-op add _v3 _v0 3
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-read _v4 @this _v3
-jump 923 lessThanEq _v1 _v4
-write _v4 @this _v2
-write _v1 @this _v3
-read _v1 @this _v3
-op add _v2 _v0 4
-lookup block _v2 _v2
-sensor _v2 _v2 @name
-read _v4 @this _v2
-jump 931 lessThanEq _v1 _v4
-write _v4 @this _v3
-write _v1 @this _v2
-read _v1 @this _v2
-op add _v3 _v0 5
-lookup block _v3 _v3
-sensor _v3 _v3 @name
-read _v4 @this _v3
-jump 939 lessThanEq _v1 _v4
-write _v4 @this _v2
-write _v1 @this _v3
-read _v1 @this _v3
-op add _v2 _v0 6
-lookup block _v2 _v2
-sensor _v2 _v2 @name
-read _v4 @this _v2
-jump 947 lessThanEq _v1 _v4
-write _v4 @this _v3
-write _v1 @this _v2
-read _v1 @this _v2
-op add _v0 _v0 7
-lookup block _v3 _v0
-sensor _v3 _v3 @name
-read _v4 @this _v3
-jump 30 lessThanEq _v1 _v4
-write _v4 @this _v2
-write _v1 @this _v3
-jump 897 lessThan _v0 17
-set _v0 plastanium-wall
-set _v1 plastanium-wall-large
-jump 36 lessThanEq _v0 _v1
-set plastanium-wall _v1
-set plastanium-wall-large _v0
-set _v0 plastanium-wall-large
-set _v1 thorium-wall
-jump 52 greaterThan _v0 _v1
-set _v0 0
-jump 867 always

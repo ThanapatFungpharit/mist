@@ -41,7 +41,6 @@ impl Dominators {
         // predecessors doesn't depend on their order. Deepest first, it climbs
         // from each to the next rather than from each to the top: a join of a
         // long `and` chain has hundreds of predecessors in a row.
-        let entry = post.len() - 1;
         let sorted: Vec<Vec<usize>> = (post.iter())
             .map(|b| {
                 let preds = predecessors[b.index()].iter();
@@ -51,20 +50,7 @@ impl Dominators {
                 places
             })
             .collect();
-        let mut nearest: Vec<Option<usize>> = vec![None; post.len()];
-        nearest[entry] = Some(entry);
-        let mut changed = true;
-        while changed {
-            changed = false;
-            for b in (0..entry).rev() {
-                let done = sorted[b].iter().copied().filter(|p| nearest[*p].is_some());
-                let new = done.reduce(|a, b| intersect(&nearest, a, b));
-                if nearest[b] != new {
-                    nearest[b] = new;
-                    changed = true;
-                }
-            }
-        }
+        let nearest = nearest(&sorted);
 
         let mut parents = vec![None; size];
         let mut children = vec![Vec::new(); size];
@@ -147,6 +133,85 @@ fn intersect(nearest: &[Option<usize>], mut a: usize, mut b: usize) -> usize {
         }
     }
     a
+}
+
+/// The parent of each node in the dominator tree, from the predecessors of each. Nodes
+/// are numbered in postorder, so that the entry, its own parent here, is the last.
+fn nearest(predecessors: &[Vec<usize>]) -> Vec<Option<usize>> {
+    let entry = predecessors.len() - 1;
+    let mut nearest: Vec<Option<usize>> = vec![None; predecessors.len()];
+    nearest[entry] = Some(entry);
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for b in (0..entry).rev() {
+            let done = (predecessors[b].iter().copied()).filter(|p| nearest[*p].is_some());
+            let new = done.reduce(|a, b| intersect(&nearest, a, b));
+            if nearest[b] != new {
+                nearest[b] = new;
+                changed = true;
+            }
+        }
+    }
+    nearest
+}
+
+/// For each block, the first that every way from it to the end of the function comes
+/// through, if there is one: where the ways of a branch meet. Ways that stop the program
+/// don't count, nor do those that never end.
+pub fn joins(f: &Function) -> Vec<Option<BlockId>> {
+    let goes_on = |b: &BlockId| !matches!(f[*b].terminator, Terminator::Unreachable);
+    let next = |b: BlockId| f[b].successors().filter(goes_on);
+    let size = f.block_count();
+    // The same as dominators on the edges turned round, from one end after all blocks.
+    let mut before = vec![Vec::new(); size + 1];
+    for b in f
+        .postorder(|b| next(b).collect())
+        .into_iter()
+        .filter(goes_on)
+    {
+        for s in next(b) {
+            before[s.index()].push(b.index());
+        }
+        if matches!(f[b].terminator, Terminator::Return(_) | Terminator::End) {
+            before[size].push(b.index());
+        }
+    }
+    let mut place = vec![usize::MAX; size + 1];
+    let mut post = Vec::new();
+    let mut seen = vec![false; size + 1];
+    seen[size] = true;
+    let mut path = vec![(size, 0)];
+    while let Some((b, at)) = path.last_mut() {
+        if let Some(p) = before[*b].get(*at) {
+            *at += 1;
+            if !std::mem::replace(&mut seen[*p], true) {
+                path.push((*p, 0));
+            }
+        } else {
+            place[*b] = post.len();
+            post.push(*b);
+            path.pop();
+        }
+    }
+    let after = post.iter().map(|b| {
+        if *b == size {
+            return Vec::new();
+        }
+        let block = BlockId::from(*b);
+        let mut after: Vec<usize> = next(block).map(|s| place[s.index()]).collect();
+        if matches!(f[block].terminator, Terminator::Return(_) | Terminator::End) {
+            after.push(place[size]);
+        }
+        after.retain(|p| *p != usize::MAX);
+        after
+    });
+    let nearest = nearest(&after.collect::<Vec<_>>());
+    let join = |b: usize| {
+        let parent = post[nearest[*place.get(b).filter(|p| **p != usize::MAX)?]?];
+        (parent != size).then(|| BlockId::from(parent))
+    };
+    (0..size).map(join).collect()
 }
 
 /// A natural loop: the blocks of every back edge to `header`.
