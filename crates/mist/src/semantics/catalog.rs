@@ -74,6 +74,8 @@ pub static BUILTIN_ENUMS: LazyLock<Vec<(&'static str, Vec<&'static str>)>> = Laz
                 "Repair",
                 "Battery",
                 "Reactor",
+                "Drill",
+                "Shield",
             ],
         ),
         (
@@ -185,6 +187,7 @@ pub static BUILTIN_ENUMS: LazyLock<Vec<(&'static str, Vec<&'static str>)>> = Laz
                 "Line",
                 "Texture",
                 "Quad",
+                "Light",
             ],
         ),
     ]
@@ -202,7 +205,7 @@ pub fn is_builtin_struct(name: &str) -> bool {
 pub const CONTENT_SENSOR: &str = "Content.sensor";
 
 /// What `sensor` gives for each property (MINDUSTRY.md W3).
-pub const PROPERTIES: [(&str, Type); 64] = {
+pub const PROPERTIES: [(&str, Type); 71] = {
     use Type::{Bool as B, Number as N};
     [
         ("totalItems", N),
@@ -254,6 +257,12 @@ pub const PROPERTIES: [(&str, Type); 64] = {
         ("selectedRotation", N),
         ("pingX", N),
         ("pingY", N),
+        ("bulletTime", N),
+        ("bulletLifetime", N),
+        ("cameraX", N),
+        ("cameraY", N),
+        ("cameraWidth", N),
+        ("cameraHeight", N),
         ("dead", B),
         ("shooting", B),
         ("boosting", B),
@@ -265,6 +274,7 @@ pub const PROPERTIES: [(&str, Type); 64] = {
         ("firstItem", Type::Item),
         ("team", Type::Team),
         ("name", Type::Str),
+        ("pingText", Type::Str),
         ("controller", Type::Building),
         ("building", Type::Building),
         ("breaking", Type::Building),
@@ -821,6 +831,11 @@ pub const SYNC: &str = "sync";
 /// W10).
 pub fn is_world_constant(name: &str) -> bool {
     name == "server" || name.starts_with("client")
+}
+
+/// Whether only a world processor can sense this property (MINDUSTRY.md W10).
+pub fn is_world_property(name: &str) -> bool {
+    name.starts_with("camera")
 }
 
 /// The operation with this IR name.

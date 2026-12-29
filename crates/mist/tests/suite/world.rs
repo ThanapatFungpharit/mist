@@ -791,6 +791,31 @@ fn operations_are_the_instructions_they_name() {
             "print(@mono.sensor(@speed));".to_owned(),
             "sensor _v# @mono @speed",
         ),
+        (
+            unit("u.locate_building(BlockGroup::Drill, false);"),
+            "ulocate building drill 0 @copper _v# _v# _v# _v#",
+        ),
+        (
+            unit("u.locate_building(BlockGroup::Shield, true);"),
+            "ulocate building shield 1 @copper _v# _v# _v# _v#",
+        ),
+        (
+            "processors { main: world } make_marker(MarkerKind::Light, 7, 1, 2);".to_owned(),
+            "makemarker light 7 1 2 true",
+        ),
+        (
+            link("print(b.sensor(@bulletTime), b.sensor(@bulletLifetime));"),
+            "sensor _v# sorter1 @bulletLifetime",
+        ),
+        (
+            unit("print(u.sensor(@pingText));"),
+            "sensor _v# @unit @pingText",
+        ),
+        (
+            "processors { main: world } print(@unit.sensor(@cameraX), @unit.sensor(@cameraHeight));"
+                .to_owned(),
+            "sensor _v# @unit @cameraHeight",
+        ),
         (unit("u.auto_pathfind();"), "ucontrol autoPathfind"),
         (unit("u.clear_item();"), "ucontrol itemDrop @air 0"),
         (unit("u.enter_payload();"), "ucontrol payEnter"),
@@ -1331,4 +1356,54 @@ fn math_constants_are_the_games_floats() {
     }
     let matched = text("print(match @tick { @pi => { 1 } _ => { 2 } });");
     assert!(matched.contains("3.1415927410125732"), "{matched}");
+}
+
+/// Only a world processor senses where a player looks (W10). `command-center`
+/// is a block of the content table with no built-in of its own.
+#[test]
+fn what_the_game_lacks_is_rejected() {
+    assert_errors(&[
+        (
+            "print(@unit.sensor(@cameraX));",
+            "only a world processor has '@cameraX'",
+        ),
+        (
+            "print(@unit.sensor(@cameraY), 0);",
+            "only a world processor has '@cameraY'",
+        ),
+        (
+            "print(@unit.sensor(@cameraWidth));",
+            "only a world processor has '@cameraWidth'",
+        ),
+        (
+            "print(@unit.sensor(@cameraHeight));",
+            "only a world processor has '@cameraHeight'",
+        ),
+        (
+            "print(@command-center);",
+            "unknown constant '@command-center'",
+        ),
+    ]);
+}
+
+/// `lookup` still finds a retired block, but the compiler may not write it as a
+/// constant: the game would read `null`.
+#[test]
+fn a_retired_block_is_never_a_constant() {
+    let place = mist::content::CONTENT[&Name::new("block")]
+        .iter()
+        .position(|name| *name == "command-center")
+        .expect("in the table");
+    let sources = [
+        format!("print(lookup_block({place}));"),
+        format!(
+            "for i in {place}..{} {{ print(lookup_block(i)); }}",
+            place + 1
+        ),
+        format!("print(lookup_block({place}) == null);"),
+    ];
+    for source in sources {
+        let text = text(&source);
+        assert!(!text.contains("@command-center"), "{source}\n{text}");
+    }
 }
