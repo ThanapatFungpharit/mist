@@ -1,5 +1,6 @@
 # Built-in constants by type (SEMANTICS.md S4). Item, Liquid, UnitType and Block follow the
 # v8 content table read in game (STORAGE.md §8.1).
+# `command-center`, a retired block, is in the table but has no built-in.
 
 Item:
   copper lead metaglass graphite sand coal titanium thorium scrap silicon plastanium
@@ -34,7 +35,7 @@ Block:
   laser-drill blast-drill water-extractor cultivator oil-extractor core-shard
   core-foundation core-nucleus vault container unloader duo scatter scorch hail wave lancer
   arc parallax swarmer salvo segment tsunami fuse ripple cyclone foreshadow spectre meltdown
-  command-center ground-factory air-factory naval-factory additive-reconstructor
+  ground-factory air-factory naval-factory additive-reconstructor
   multiplicative-reconstructor exponential-reconstructor tetrative-reconstructor
   repair-point repair-turret payload-conveyor payload-router power-source power-void
   item-source item-void liquid-source liquid-void payload-void payload-source illuminator

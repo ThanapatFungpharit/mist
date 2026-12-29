@@ -10,8 +10,8 @@ use super::units::UnitCall;
 use super::{Checker, a, quote_all};
 use crate::semantics::analysis::{BindingKind, COPY, FunctionSig, NUMBER, Resolved, TypeArgument};
 use crate::semantics::catalog::{
-    CONTENT_TYPES, Operation, SET_PROP, SYNC, content_properties, function, method, property,
-    renamed, settable,
+    CONTENT_TYPES, Operation, SET_PROP, SYNC, content_properties, function, is_world_property,
+    method, property, renamed, settable,
 };
 use crate::semantics::types::Type;
 use crate::source::Span;
@@ -900,6 +900,9 @@ impl<'a> Checker<'a> {
                 _ => property(name).cloned(),
             };
             if let Some(t) = sensed {
+                if is_world_property(name) && !self.result.world {
+                    self.only_world(&format!("@{name}"), arg.span);
+                }
                 self.record(arg.id, Type::Property);
                 return t;
             }
