@@ -169,8 +169,8 @@ fn a_file_or_flag_that_is_not_there_is_an_error() {
 
 #[test]
 fn warnings_and_the_report_go_to_standard_error() {
-    let source = "let n = @tick; let mut i = 0; \
-         while i < n { draw_rect(i, i, 1, 1); i += 1; }";
+    let source = "link s = display1; let n = @tick; let mut i = 0; \
+         draw s as d { while i < n { d.rect(i, i, 1, 1); i += 1; } }";
     let (is_ok, out, shown) = run_on(source, &["-"]);
     assert!(is_ok && out.contains("draw rect"));
     assert!(shown.starts_with("warning: "), "{shown}");
@@ -181,6 +181,14 @@ fn warnings_and_the_report_go_to_standard_error() {
         "{shown}"
     );
     assert!(shown.contains("--> <stdin>:1:9"), "{shown}");
+    // Those of the parser and of the checker, in the order of the source.
+    let source = "let mut n = 1;\nn == 2;\nprint(7 // 2\n + n);\nn + 1;";
+    let (is_ok, out, shown) = run_on(source, &["-"]);
+    assert!(is_ok && out == "print 8\n", "{out}");
+    let places: Vec<&str> = shown.lines().filter(|l| l.contains("-->")).collect();
+    let expected = [" --> <stdin>:2:1", " --> <stdin>:3:9", " --> <stdin>:5:1"];
+    assert_eq!(places, expected, "{shown}");
+    assert!(shown.starts_with("warning: '==' only compares"), "{shown}");
     let (is_ok, out, shown) = run_on("print(1);", &["-", "--report"]);
     assert!(is_ok && out == "print 1\n");
     assert!(shown.starts_with("1 of 1000 instructions\n"), "{shown}");

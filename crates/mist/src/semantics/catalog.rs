@@ -353,30 +353,30 @@ pub fn is_indexed_content(name: &str) -> bool {
 
 /// Math functions and how many numbers each takes: MLOG's `op` of the same
 /// name in most cases; angles in degrees (SEMANTICS.md S18).
-pub const MATH_FUNCTIONS: [(&str, usize); 23] = [
-    ("min", 2),
-    ("max", 2),
-    ("angle", 2),
-    ("hypot", 2),
-    ("div_floor", 2),
-    ("mod_floor", 2),
-    ("angle_diff", 2),
-    ("log_base", 2),
-    ("noise", 2),
-    ("abs", 1),
-    ("floor", 1),
-    ("ceil", 1),
-    ("round", 1),
-    ("sign", 1),
-    ("sqrt", 1),
-    ("sin", 1),
-    ("cos", 1),
-    ("tan", 1),
-    ("asin", 1),
-    ("acos", 1),
-    ("atan", 1),
-    ("log", 1),
-    ("log10", 1),
+pub const MATH_FUNCTIONS: [(&str, &[&str]); 23] = [
+    ("min", &["a", "b"]),
+    ("max", &["a", "b"]),
+    ("angle", &["x", "y"]),
+    ("hypot", &["x", "y"]),
+    ("div_floor", &["a", "b"]),
+    ("mod_floor", &["a", "b"]),
+    ("angle_diff", &["a", "b"]),
+    ("log_base", &["x", "base"]),
+    ("noise", &["x", "y"]),
+    ("abs", &["x"]),
+    ("floor", &["x"]),
+    ("ceil", &["x"]),
+    ("round", &["x"]),
+    ("sign", &["x"]),
+    ("sqrt", &["x"]),
+    ("sin", &["degrees"]),
+    ("cos", &["degrees"]),
+    ("tan", &["degrees"]),
+    ("asin", &["x"]),
+    ("acos", &["x"]),
+    ("atan", &["x"]),
+    ("log", &["x"]),
+    ("log10", &["x"]),
 ];
 
 /// The operation a math function computes.
@@ -389,18 +389,6 @@ pub fn math_operation(name: &str) -> Option<OpKind> {
         "angle_diff" => OpKind::AngleDiff,
         "log_base" => OpKind::LogN,
         _ => OpKind::parse(name).expect("an operation of MLOG"),
-    })
-}
-
-/// Built-ins that are numbers, as the game holds them: Java floats
-/// (`arc.math.Mathf`), widened to doubles (SEMANTICS.md S4).
-pub fn math_constant(name: &str) -> Option<f64> {
-    Some(match name {
-        "pi" => 3.141_592_741_012_573_2,
-        "e" => 2.718_281_745_910_644_5,
-        "degToRad" => 0.017_453_292_384_743_69,
-        "radToDeg" => 57.295_776_367_187_5,
-        _ => return None,
     })
 }
 
@@ -431,8 +419,11 @@ pub struct Operation {
     /// The IR name: `Building.sensor`, `Unit.move`, `ubind`.
     pub name: &'static str,
     pub receiver: Option<Type>,
-    /// Each parameter's name, and the types that it takes.
+    /// Each parameter's name, and the types that it takes: none for a text, which is what
+    /// `print` takes (MINDUSTRY.md W13).
     pub params: Vec<(&'static str, Vec<Type>)>,
+    /// How many of the last can be left out: they are `null` then.
+    pub optional: usize,
     pub returns: Type,
     pub touches: Touches,
     /// Destinations beyond the result, which nothing reads.
@@ -446,9 +437,90 @@ pub struct Operation {
 }
 
 impl Operation {
-    /// Its name in the source.
+    /// Its name in the source, without the module's before it.
     pub fn method(&self) -> &'static str {
         self.name.rsplit('.').next().expect("a name")
+    }
+
+    /// The type that a function is of, such as `Marker` (MINDUSTRY.md W11).
+    pub fn owner(&self) -> Option<&'static str> {
+        let is_function = self.receiver.is_none();
+        let (owner, _) = self.name.split_once('.').filter(|_| is_function)?;
+        Some(owner)
+    }
+
+    /// What a `for` loop over it does (MINDUSTRY.md W14): the operation that counts what
+    /// there is, `None` for `@links`, and the one that gives each by its index.
+    pub fn walk(&self) -> Option<(Option<&'static Operation>, &'static Operation)> {
+        let (count, item) = match self.name {
+            "links" => (None, "get_link"),
+            "units_of" => (Some("count_units_of"), "fetch_unit_of"),
+            "players_of" => (Some("count_players"), "fetch_player"),
+            "cores_of" => (Some("count_cores"), "fetch_core"),
+            "buildings_of" => (Some("count_buildings_of"), "fetch_building_of"),
+            _ if !self.searches() => return None,
+            name if name.starts_with("find_units") => (Some(name), "found_unit"),
+            name => (Some(name), "found_building"),
+        };
+        let known = |name| operation(name).expect("an operation of the table");
+        Some((count.map(known), known(item)))
+    }
+
+    /// Whether it is only for a `for` loop, not a value too.
+    pub fn is_walked_only(&self) -> bool {
+        !self.searches() && self.walk().is_some()
+    }
+
+    /// Whether it fills the processor's one list of what a search found.
+    pub fn searches(&self) -> bool {
+        self.name.starts_with("find_")
+    }
+
+    /// Whether a program can't call it: a block or a loop does.
+    fn is_hidden(&self) -> bool {
+        matches!(self.name, "ubind" | "found_unit" | "found_building")
+    }
+
+    /// Which argument is a text, if one is (MINDUSTRY.md W13).
+    pub fn text(&self) -> Option<usize> {
+        self.params.iter().position(|(_, types)| types.is_empty())
+    }
+
+    /// Whether it takes what was printed.
+    pub fn takes_printed(&self) -> bool {
+        self.text().is_some() || matches!(self.name, "Building.print_flush" | "Marker.set_locale")
+    }
+
+    /// Whether it prints, so that a text may have it as a part (MINDUSTRY.md W13).
+    pub fn prints(&self) -> bool {
+        matches!(self.name, "print_char" | "print_locale")
+    }
+
+    /// Whether its instruction has the receiver first. Drawing goes to the processor's
+    /// one buffer: only sending that names the display (MINDUSTRY.md W12).
+    pub fn has_receiver(&self) -> bool {
+        match self.receiver {
+            Some(Type::Canvas) => self.name == CANVAS_FLUSH,
+            Some(_) => true,
+            None => false,
+        }
+    }
+
+    /// Its name as a program calls it: `Marker::new`, and `move` of a unit.
+    pub fn path(&self) -> String {
+        match self.owner() {
+            Some(owner) => format!("{owner}::{}", self.method()),
+            None => self.method().to_owned(),
+        }
+    }
+
+    /// Its name in a message, on what a receiver of its type is mostly called: `d.print`.
+    pub fn shown(&self) -> String {
+        match self.receiver {
+            Some(Type::Canvas) => format!("d.{}", self.method()),
+            Some(Type::Marker) => format!("m.{}", self.method()),
+            _ => self.path(),
+        }
     }
 
     /// Whether it is a unit method that binds its receiver first
@@ -532,6 +604,7 @@ fn param_types(letter: &str) -> Vec<Type> {
         "kt" => return vec![Type::Block, Type::UnitType],
         "nil" => return vec![Type::Number, Type::Item, Type::Liquid],
         "uB" => return vec![Type::UnitRef, Type::Building],
+        "X" => return Vec::new(),
         "cs" => return content().chain([Type::Str]).collect(),
         "a" => return BUILTIN_TYPES.to_vec(),
         "c" => return content().collect(),
@@ -548,16 +621,19 @@ pub static OPERATIONS: LazyLock<Vec<Operation>> = LazyLock::new(|| {
         receiver: match name.split_once('.') {
             Some(("Building", _)) => Some(Type::Building),
             Some(("Content", _)) => Some(Type::Item),
-            Some(_) => Some(Type::UnitRef),
-            None => None,
+            Some(("Unit", _)) => Some(Type::UnitRef),
+            Some(("Canvas", _)) => Some(Type::Canvas),
+            Some(("Marker", own)) if !matches!(own, "new" | "get") => Some(Type::Marker),
+            _ => None,
         },
         params: params
             .split_whitespace()
             .map(|p| {
                 let (name, letter) = p.split_once(':').expect("name:letter");
-                (name, param_types(letter))
+                (name, param_types(letter.trim_end_matches('?')))
             })
             .collect(),
+        optional: params.matches('?').count(),
         returns,
         touches,
         temps: 0,
@@ -602,8 +678,8 @@ pub static OPERATIONS: LazyLock<Vec<Operation>> = LazyLock::new(|| {
         does("set_map_area", "x:n y:n w:n h:n"),
         does("ban", "content:kt"),
         does("unban", "content:kt"),
-        does("show_message", "kind:M seconds:n"),
-        gives("try_show_message", "kind:M seconds:n", Type::Bool),
+        does("show_message", "kind:M text:X seconds:n"),
+        gives("try_show_message", "kind:M text:X seconds:n", Type::Bool),
         does("print_locale", "name:s"),
         does("pan_camera", "x:n y:n speed:n"),
         does("zoom_camera", "level:n"),
@@ -635,6 +711,10 @@ pub static OPERATIONS: LazyLock<Vec<Operation>> = LazyLock::new(|| {
         starts(reads("count_cores", "team:T", Type::Number)),
         starts(reads("count_buildings", "team:T", Type::Number)),
         starts(reads("count_buildings_of", "team:T block:k", Type::Number)),
+        reads("units_of", "team:T type:t?", Type::Unit),
+        reads("players_of", "team:T", Type::Unit),
+        reads("cores_of", "team:T", Type::Unit),
+        reads("buildings_of", "team:T block:k?", Type::Unit),
         gives("find_units", "team:T x:n y:n radius:n", Type::Number),
         gives("find_units_in", "team:T x:n y:n w:n h:n", Type::Number),
         reads("found_unit", "i:n", Type::UnitRef),
@@ -651,40 +731,40 @@ pub static OPERATIONS: LazyLock<Vec<Operation>> = LazyLock::new(|| {
         does("stop_music", ""),
         does("sync", "variable:a"),
         does("send_to_clients", "channel:s value:a reliable:b"),
-        does("make_marker", "kind:K id:n x:n y:n"),
-        does("remove_marker", "id:n"),
-        does("set_marker_position", "id:n x:n y:n"),
-        does("set_marker_end", "id:n x:n y:n"),
-        does("set_marker_text", "id:n"),
-        does("set_marker_locale", "id:n"),
-        does("set_marker_color", "id:n color:n"),
-        does("set_marker_radius", "id:n radius:n"),
-        does("set_marker_stroke", "id:n width:n"),
-        does("set_marker_outline", "id:n on:b"),
-        does("set_marker_rotation", "id:n angle:n"),
-        does("set_marker_shape", "id:n sides:n fill:b outline:b"),
-        does("set_marker_arc", "id:n start:n end:n"),
-        does("set_marker_font_size", "id:n size:n"),
-        does("set_marker_text_height", "id:n height:n"),
-        does("set_marker_text_align", "id:n align:A"),
-        does("set_marker_line_align", "id:n align:A"),
-        does("set_marker_label", "id:n background:b outline:b"),
-        does("set_marker_texture", "id:n image:cs"),
-        does("set_marker_size", "id:n w:n h:n"),
-        does("set_marker_layer", "id:n layer:n"),
-        does("show_marker", "id:n on:b"),
-        does("show_marker_on_minimap", "id:n on:b"),
-        does("set_marker_light", "id:n on:b"),
-        does("set_marker_autoscale", "id:n on:b"),
-        does("set_quad_position", "id:n corner:n x:n y:n"),
-        does("set_quad_texture", "id:n corner:n u:n v:n"),
-        does("set_quad_color", "id:n corner:n color:n"),
+        gives("Marker.new", "kind:K id:n x:n y:n", Type::Marker),
+        pure("Marker.get", "id:n", Type::Marker),
+        does("Marker.remove", ""),
+        does("Marker.set_position", "x:n y:n"),
+        does("Marker.set_end", "x:n y:n"),
+        does("Marker.set_text", "text:X"),
+        does("Marker.set_locale", "name:s"),
+        does("Marker.set_color", "color:n"),
+        does("Marker.set_radius", "radius:n"),
+        does("Marker.set_stroke", "width:n"),
+        does("Marker.set_outline", "on:b"),
+        does("Marker.set_rotation", "angle:n"),
+        does("Marker.set_shape", "sides:n fill:b outline:b"),
+        does("Marker.set_arc", "start:n end:n"),
+        does("Marker.set_font_size", "size:n"),
+        does("Marker.set_text_height", "height:n"),
+        does("Marker.set_text_align", "align:A"),
+        does("Marker.set_line_align", "align:A"),
+        does("Marker.set_label", "background:b outline:b"),
+        does("Marker.set_texture", "image:cs"),
+        does("Marker.set_size", "w:n h:n"),
+        does("Marker.set_layer", "layer:n"),
+        does("Marker.show", "on:b"),
+        does("Marker.show_on_minimap", "on:b"),
+        does("Marker.set_light", "on:b"),
+        does("Marker.set_autoscale", "on:b"),
+        does("Marker.set_quad_position", "corner:n x:n y:n"),
+        does("Marker.set_quad_texture", "corner:n u:n v:n"),
+        does("Marker.set_quad_color", "corner:n color:n"),
     ];
     let mut operations = vec![
         // Buildings (MINDUSTRY.md §2.1).
         reads("Building.sensor", "p:n", Type::Number),
         does("Building.print_flush", ""),
-        does("Building.draw_flush", ""),
         does("Building.set_enabled", "on:b"),
         does("Building.aim", "x:n y:n fire:b"),
         does("Building.aim_unit", "unit:u fire:b"),
@@ -764,6 +844,7 @@ pub static OPERATIONS: LazyLock<Vec<Operation>> = LazyLock::new(|| {
         // Functions (§2.3).
         gives("ubind", "type:t", Type::UnitRef),
         reads("get_link", "i:n", Type::Building),
+        reads("links", "", Type::Unit),
         does("wait", "seconds:n"),
         does("stop", "").returning(Type::Never),
         does("print_char", "char:nc"),
@@ -774,22 +855,23 @@ pub static OPERATIONS: LazyLock<Vec<Operation>> = LazyLock::new(|| {
         pure("lookup_team", "id:n", Type::Team),
         pure(PACK_COLOR, "r:n g:n b:n a:n", Type::Number),
         pure("unpack_color", "color:n", Type::Struct("Rgba".into())),
-        does("draw_clear", "r:n g:n b:n"),
-        does("draw_color", "r:n g:n b:n a:n"),
-        does("draw_color_packed", "color:n"),
-        does("draw_stroke", "width:n"),
-        does("draw_line", "x:n y:n x2:n y2:n"),
-        does("draw_rect", "x:n y:n w:n h:n"),
-        does("draw_rect_outline", "x:n y:n w:n h:n"),
-        does("draw_poly", "x:n y:n sides:n radius:n angle:n"),
-        does("draw_poly_outline", "x:n y:n sides:n radius:n angle:n"),
-        does("draw_triangle", "x:n y:n x2:n y2:n x3:n y3:n"),
-        does("draw_image", "x:n y:n image:cB size:n angle:n"),
-        does("draw_print", "x:n y:n align:A"),
-        does("draw_translate", "x:n y:n"),
-        does("draw_scale", "x:n y:n"),
-        does("draw_rotate", "angle:n"),
-        does("draw_reset", ""),
+        does("Canvas.clear", "r:n g:n b:n"),
+        does("Canvas.color", "r:n g:n b:n a:n"),
+        does("Canvas.color_packed", "color:n"),
+        does("Canvas.stroke", "width:n"),
+        does("Canvas.line", "x:n y:n x2:n y2:n"),
+        does("Canvas.rect", "x:n y:n w:n h:n"),
+        does("Canvas.rect_outline", "x:n y:n w:n h:n"),
+        does("Canvas.poly", "x:n y:n sides:n radius:n angle:n"),
+        does("Canvas.poly_outline", "x:n y:n sides:n radius:n angle:n"),
+        does("Canvas.triangle", "x:n y:n x2:n y2:n x3:n y3:n"),
+        does("Canvas.image", "x:n y:n image:cB size:n angle:n"),
+        does("Canvas.print", "x:n y:n text:X align:A"),
+        does("Canvas.translate", "x:n y:n"),
+        does("Canvas.scale", "x:n y:n"),
+        does("Canvas.rotate", "angle:n"),
+        does("Canvas.reset", ""),
+        does(CANVAS_FLUSH, ""),
     ];
     operations.extend(world.map(|op| Operation { world: true, ..op }));
     operations
@@ -819,6 +901,10 @@ pub fn settable(receiver: &Type) -> &'static [(&'static str, &'static [Type])] {
         _ => &[],
     }
 }
+
+/// The operation that sends what was drawn to a display, which the end of a `draw` block
+/// does as well (MINDUSTRY.md W12).
+pub const CANVAS_FLUSH: &str = "Canvas.flush";
 
 /// The name of `set_prop`, whose first argument is a property.
 pub const SET_PROP: &str = "set_prop";
@@ -861,16 +947,18 @@ pub fn method(receiver: &Type, name: &str) -> Option<&'static Operation> {
     methods(receiver).find(|op| op.method() == name)
 }
 
-/// Operations called as functions. `ubind` is a block (MINDUSTRY.md W5).
+/// Operations called as functions, those of a type too.
 pub fn functions() -> impl Iterator<Item = &'static Operation> {
     OPERATIONS
         .iter()
-        .filter(|op| op.receiver.is_none() && op.name != "ubind")
+        .filter(|op| op.receiver.is_none() && !op.is_hidden())
 }
 
-/// The operation called as the function `name`.
+/// The operation called as the function `name`, such as `wait` and `Marker::new`.
 pub fn function(name: &str) -> Option<&'static Operation> {
-    operation(name).filter(|op| op.receiver.is_none() && op.name != "ubind")
+    let of_type = name.contains("::").then(|| name.replacen("::", ".", 1));
+    operation(of_type.as_deref().unwrap_or(name))
+        .filter(|op| op.receiver.is_none() && !op.is_hidden())
 }
 
 /// MLOG's keyword for a built-in enum variant: `MaxHealth` is `maxHealth`.
@@ -888,7 +976,9 @@ pub fn keyword(variant: &str) -> Str {
 pub fn renamed(name: &str, receiver: Option<&Type>) -> String {
     let new = match (receiver, name) {
         (Some(Type::Building), "printflush") => "'print_flush'",
-        (Some(Type::Building), "drawflush") => "'draw_flush'",
+        (Some(Type::Building), "drawflush" | "draw_flush") => {
+            "the end of a block 'draw display1 as d { … }', which sends what it draws"
+        }
         (Some(Type::Building), "enable") => "'set_enabled'",
         (Some(Type::Building), "shoot") | (Some(Type::UnitRef), "target") => "'aim'",
         (Some(Type::Building), "shoot_at") | (Some(Type::UnitRef), "target_unit") => "'aim_unit'",
@@ -897,16 +987,51 @@ pub fn renamed(name: &str, receiver: Option<&Type>) -> String {
         (Some(Type::UnitRef), "pay_drop") => "'drop_payload'",
         (Some(Type::UnitRef), "pay_take") => "'take_unit' or 'take_building'",
         (Some(Type::UnitRef), "flag") => "'set_flag'",
+        (None, "found_unit") => "the variable of 'for u in find_units(…) { … }'",
+        (None, "found_building") => "the variable of 'for b in find_buildings(…) { … }'",
         (None, "getlink") => "'get_link'",
-        (None, "draw_line_rect") => "'draw_rect_outline'",
         (None, "idiv") => "'div_floor'",
         (None, "len") => "'hypot'",
         (None, "Target") => "'UnitFilter'",
         (None, "Sort") => "'Pick', which gives the order too",
         (None, "Group") => "'BlockGroup'",
+        (None, "@pi") => "'math::PI'",
+        (None, "@e") => "'math::E'",
+        (None, "@degToRad") => "'math::DEG_TO_RAD'",
+        (None, "@radToDeg") => "'math::RAD_TO_DEG'",
+        (None, name) => match moved(name) {
+            Some(op) if op.receiver == Some(Type::Canvas) => {
+                let name = op.shown();
+                return format!("; it is now '{name}', inside 'draw display1 as d {{ … }}'");
+            }
+            Some(op) if op.receiver == Some(Type::Marker) => {
+                let name = op.shown();
+                return format!("; it is now '{name}', where 'm' is 'Marker::get(id)'");
+            }
+            Some(op) => return format!("; it is now '{}'", op.path()),
+            None => return String::new(),
+        },
         _ => return String::new(),
     };
     format!("; it is now {new}")
+}
+
+/// The operation that was the function `name`: `set_marker_end` and `set_quad_color`, now
+/// of a `Marker` (MINDUSTRY.md W11), and `draw_rect`, now of a `Canvas` (W12).
+fn moved(name: &str) -> Option<&'static Operation> {
+    let new = if let Some(drawn) = name.strip_prefix("draw_") {
+        let is_outline = drawn == "line_rect";
+        format!("Canvas.{}", if is_outline { "rect_outline" } else { drawn })
+    } else if name == "make_marker" {
+        "Marker.new".to_owned()
+    } else if name.contains("_marker") {
+        format!("Marker.{}", name.replacen("_marker", "", 1))
+    } else if name.starts_with("set_quad_") {
+        format!("Marker.{name}")
+    } else {
+        return None;
+    };
+    operation(&new)
 }
 
 #[cfg(test)]
@@ -930,7 +1055,7 @@ mod tests {
     fn constants_have_their_types() {
         assert_eq!(CONSTANTS["copper"], Type::Item);
         assert_eq!(CONSTANTS["unit"], Type::UnitRef);
-        assert_eq!(CONSTANTS["pi"], Type::Number);
+        assert_eq!(CONSTANTS["mapw"], Type::Number);
         assert_eq!(property("name"), Some(&Type::Str));
         assert_eq!(&*keyword("MaxHealth"), "maxHealth");
     }

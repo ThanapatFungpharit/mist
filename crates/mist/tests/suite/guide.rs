@@ -285,8 +285,9 @@ fn the_reference_names_everything_built_in() {
     let language = docs::read("SEMANTICS.md");
     let mut missing = Vec::new();
     for op in OPERATIONS.iter() {
-        // What `ubind` compiles to is no name of the language.
-        if op.method() != "ubind" && !has_word(&game, op.method()) {
+        // What blocks and loops compile to are no names of the language.
+        let is_hidden = ["ubind", "found_unit", "found_building"].contains(&op.name);
+        if !is_hidden && !has_word(&game, op.method()) {
             missing.push(op.name.to_owned());
         }
     }

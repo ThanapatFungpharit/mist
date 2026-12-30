@@ -118,6 +118,36 @@ impl Document {
             };
             found.push(("Remove the type arguments".to_owned(), vec![edit]));
         }
+        if message.starts_with("Mist has no 'inline'") {
+            let next = self.tokens.iter().find(|t| t.span.start > problem.start);
+            let edit = Edit {
+                start: problem.start,
+                end: next.map_or(problem.end, |t| t.span.start),
+                text: String::new(),
+            };
+            found.push(("Remove 'inline'".to_owned(), vec![edit]));
+        }
+        if message.starts_with("'==' only compares") {
+            let is_in = |t: &&Token| (problem.start..problem.end).contains(&t.span.start);
+            // The operands may have one in brackets, but the last one compares.
+            let mut depth = 0;
+            let compares = self.tokens.iter().filter(is_in).rfind(|t| {
+                match t.kind {
+                    TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => depth += 1,
+                    TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace => depth -= 1,
+                    _ => {}
+                }
+                depth == 0 && t.kind == TokenKind::EqEq
+            });
+            found.extend(compares.map(|t| {
+                let edit = Edit {
+                    start: t.span.start,
+                    end: t.span.end,
+                    text: "=".to_owned(),
+                };
+                ("Assign with '='".to_owned(), vec![edit])
+            }));
+        }
         if message.starts_with("'//' starts a comment") {
             found.extend(self.division(problem));
         }
@@ -171,8 +201,31 @@ impl Document {
         {
             found.extend(self.similar(problem, name));
         }
-        found.extend(self.missing_import(problem));
+        let import = self.missing_import(problem);
+        found.extend(import.or_else(|| self.named_import(problem)));
+        found.extend(self.overload(problem));
         found
+    }
+
+    /// The `import` that a message says to write.
+    fn named_import(&self, problem: &Problem) -> Option<Candidate> {
+        let (_, rest) = problem.message.split_once("write 'import ")?;
+        let (module, _) = rest.split_once(';')?;
+        // It may be there with another name.
+        let mut imports = written_imports(&self.tokens).into_iter();
+        if imports.any(|(path, _)| path == module) {
+            return None;
+        }
+        let edit = Edit::insert(self.import_place(), format!("import {module};\n"));
+        Some((format!("Import '{module}'"), vec![edit]))
+    }
+
+    /// `overload` before a function that adds to another (SEMANTICS.md S52).
+    fn overload(&self, problem: &Problem) -> Option<Candidate> {
+        if !problem.message.contains("write 'overload ") {
+            return None;
+        }
+        Some(insert("Make it an overload", problem.start, "overload "))
     }
 
     /// Words of other languages.
@@ -214,8 +267,18 @@ impl Document {
         {
             return vec![write(quoted(new).unwrap_or(new))];
         }
-        if message.ends_with(", found '='") {
+        if message.starts_with("unknown constant ")
+            && let Some((_, new)) = message.split_once("; it is now '")
+        {
+            return vec![write(quoted(new).unwrap_or(new))];
+        }
+        if message.ends_with(", found '=': to compare, write '=='") {
             return vec![write("==")];
+        }
+        if message.contains(" is a variant of '")
+            && let Some((_, new)) = message.rsplit_once(": write '")
+        {
+            return vec![write(quoted(new).unwrap_or(new))];
         }
         let Some(rest) = message.strip_prefix("Mist has no '") else {
             return Vec::new();
@@ -335,6 +398,10 @@ impl Document {
                 (far <= (end - start + 1) / 3).then_some((far + 1, c.label))
             })
             .collect();
+        // One that is in a module or of a type now is no completion here.
+        if let Some(new) = now.and_then(quoted).filter(|new| new.contains("::")) {
+            near.push((0, new.to_owned()));
+        }
         near.sort_by_key(|(far, _)| *far);
         let write = |text: String| {
             let title = format!("Write '{text}'");

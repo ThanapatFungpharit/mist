@@ -74,11 +74,12 @@ const DRAWING: &str = "
     link display = display1;
     let mut x = 0;
     while x < 3 {
-        draw_clear(0, 0, 0);
-        draw_color(255, x * 80, 0, 255);
-        draw_rect(x, x, 10, 10);
-        draw_poly(40, 40, 6, 10, x * 15);
-        display.draw_flush();
+        draw display as d {
+            d.clear(0, 0, 0);
+            d.color(255, x * 80, 0, 255);
+            d.rect(x, x, 10, 10);
+            d.poly(40, 40, 6, 10, x * 15);
+        }
         wait(0.1);
         x += 1;
     }
@@ -170,10 +171,11 @@ const WORLD: &[&str] = &[
     print(@mono.sensor(@flying), @router.sensor(@copper), @router.sensor(@id), @crux.sensor(@id));
     let c = unpack_color(pack_color(rand(1), rand(2), rand(0), 1));
     print(c.r, c.g, c.b, c.a);
-    for i in 0..3 { print("a", i, "b"); print_char(65 + i); draw_print(i, 0, TextAlign::Left); }
-    print_char(@copper);
-    draw_translate(1, 2); draw_rotate(45); draw_image(0, 0, display, 8, 0); draw_reset();
-    display.draw_flush();
+    draw display as d {
+        for i in 0..3 { d.print(i, 0, f"a{i}b{print_char(65 + i)}", TextAlign::Left); }
+        print_char(@copper);
+        d.translate(1, 2); d.rotate(45); d.image(0, 0, display, 8, 0); d.reset();
+    }
     "#,
     // Units: building, payloads and what they do.
     "
@@ -255,12 +257,18 @@ const WORLD_PROCESSOR: &str = r#"processors { main: world }
     print(count_units_of(team, @dagger), fetch_core(team, 0), fetch_core(team, 9) == null, fetch_unit(null, 0) == null);
     let made = spawn_unit(@dagger, 1, 2, 90, team, true);
     if made != null { clear_status(made, @status-wet); }
-    for i in 0..find_units(null, 5, 6, 7) { print(found_unit(i)); }
-    for i in 0..find_buildings(@crux, 5, 6, 7) { found_building(i).set_prop(@totalPower, i); }
+    for u in find_units(null, 5, 6, 7) { print(u); }
+    for i, b in find_buildings(@crux, 5, 6, 7) { b.set_prop(@totalPower, i); }
+    for b in links() { b.set_prop(@health, 3); }
+    for u in units_of(team) { print(u, team); }
+    for u in units_of(@crux, @dagger) { print(u); }
+    for u in players_of(@crux) { print(u); }
+    for c in cores_of(null) { print(c); }
+    for b in buildings_of(team, @router) { print(b); }
     print("a", 1, "b"); print_locale("intro"); print("c", rand(3), "d");
     let mut wait_for: number = 3;
-    let shown = try_show_message(MessageKind::Announce, wait_for);
-    print("x", rand(3), "y"); show_message(MessageKind::Toast, wait_for);
+    let shown = try_show_message(MessageKind::Announce, f"n {rand(3)}", wait_for);
+    show_message(MessageKind::Toast, f"x{rand(3)}y{print_locale("intro")}", wait_for);
     if !shown { print("busy"); }
     if !get_flag("started") { set_flag("started", true); }
     print(get_flag("started"), get_flag("other"));
@@ -270,7 +278,7 @@ const WORLD_PROCESSOR: &str = r#"processors { main: world }
     job = rand(9); sync(job); job += 1; sync(job);
     if get_block(1, 2) != @air { set_block(1, 2, @router, team, 0); }
     if @server or @clientMobile { print(@clientName, @clientUnit.sensor(@health), @clientTeam); }
-    print("p"); set_marker_text(3); print("q");
+    print("p"); let m = Marker::new(MarkerKind::Text, 3, 1, 2); m.set_text(f"q{rand(2)}"); m.set_locale("intro"); print("q");
     if cutscene_active() and hud_shown() { end_cutscene(); }
     "#;
 
@@ -475,7 +483,7 @@ fn a_building_may_be_elsewhere_later() {
     assert_eq!(senses(laps, "x"), 2);
     let message = "processors { main: world }
         link box = vault1;
-        print(box.sensor(@x)); show_message(MessageKind::Toast, 3); print(box.sensor(@x));";
+        print(box.sensor(@x)); show_message(MessageKind::Toast, \"\", 3); print(box.sensor(@x));";
     assert_eq!(senses(message, "x"), 2);
 }
 
@@ -625,11 +633,11 @@ fn world_operations_are_the_instructions_they_name() {
         ("set_map_area(1, 2, 3, 4);", "setrule mapArea 0 1 2 3 4"),
         ("ban(@router);", "setrule ban @router"),
         (
-            "show_message(MessageKind::Toast, 3);",
+            r#"show_message(MessageKind::Toast, "a", 3);"#,
             "message toast 3 @wait",
         ),
         (
-            "print(try_show_message(MessageKind::Notify, 3));",
+            r#"print(try_show_message(MessageKind::Notify, "a", 3));"#,
             "message notify 3 _v#",
         ),
         (r#"print_locale("intro");"#, r#"localeprint "intro""#),
@@ -665,7 +673,31 @@ fn world_operations_are_the_instructions_they_name() {
             "print(find_buildings_in(@crux, 1, 2, 3, 4));",
             "query rect building @crux 1 2 3 4",
         ),
-        ("print(found_unit(1));", "read _v# @queries 1"),
+        (
+            "for u in find_units(null, 1, 2, 3) { print(u); }",
+            "read _v# @queries _v#",
+        ),
+        ("for b in links() { print(b); }", "getlink _v# _v#"),
+        (
+            "for u in units_of(@crux) { print(u); }",
+            "fetch unitCount _v# @crux 0 null",
+        ),
+        (
+            "for u in units_of(@crux, @dagger) { print(u); }",
+            "fetch unit _v# @crux _v# @dagger",
+        ),
+        (
+            "for u in players_of(@crux) { print(u); }",
+            "fetch player _v# @crux _v#",
+        ),
+        (
+            "for c in cores_of(@crux) { print(c); }",
+            "fetch core _v# @crux _v#",
+        ),
+        (
+            "for b in buildings_of(@crux, @router) { print(b); }",
+            "fetch build _v# @crux _v# @router",
+        ),
         (r#"print(get_flag("a"));"#, r#"getflag _v# "a""#),
         (r#"set_flag("a", true);"#, r#"setflag "a" 1"#),
         ("@this.set_prop(@health, 5);", "setprop @health @this 5"),
@@ -689,19 +721,29 @@ fn world_operations_are_the_instructions_they_name() {
             r#"clientdata "a" @copper 1"#,
         ),
         (
-            "make_marker(MarkerKind::ShapeText, 7, 1, 2);",
+            "let m = Marker::new(MarkerKind::ShapeText, 7, 1, 2);",
             "makemarker shapeText 7 1 2 true",
         ),
-        ("set_marker_text(7);", "setmarker flushText 7 false"),
         (
-            "set_marker_text_align(7, TextAlign::TopLeft);",
+            r#"Marker::get(7).set_text("a");"#,
+            "setmarker flushText 7 false",
+        ),
+        (
+            r#"Marker::get(7).set_locale("a");"#,
+            "setmarker flushText 7 true",
+        ),
+        (
+            "Marker::get(7).set_text_align(TextAlign::TopLeft);",
             "setmarker textAlign 7 @topLeft",
         ),
         (
-            "set_marker_texture(7, @router);",
+            "Marker::get(7).set_texture(@router);",
             "setmarker texture 7 false @router",
         ),
-        ("set_quad_position(7, 1, 2, 3);", "setmarker posi 7 1 2 3"),
+        (
+            "Marker::get(7).set_quad_position(1, 2, 3);",
+            "setmarker posi 7 1 2 3",
+        ),
     ];
     for (source, line) in cases {
         let text = text(&format!("processors {{ main: world }} {source}"));
@@ -724,8 +766,9 @@ fn what_a_world_processor_reads_is_printed() {
         expose job: number;
         print(count_cores(@crux), fetch_core(@crux, 1), fetch_core(@crux, 2), fetch_core(null, 1), count_units(null));
         print(get_flag("a")); set_flag("a", true); print(get_flag("a")); set_flag("a", false); print(get_flag("a"));
-        print(find_units(@crux, 1, 2, 3), found_unit(0), found_unit(5));
-        print(try_show_message(MessageKind::Toast, 1), weather_active(@fog));
+        print(find_units(@crux, 1, 2, 3)); for i, u in find_units(null, 1, 2, 3) { print(i, u); }
+        for i, c in cores_of(@crux) { print(i, c); }
+        print(try_show_message(MessageKind::Toast, "hi", 1), weather_active(@fog));
         job = 7; sync(job);"#;
     let outcome = ran_right(&plain(source)).outcome;
     let printed = [
@@ -738,8 +781,15 @@ fn what_a_world_processor_reads_is_printed() {
         "1",
         "0",
         "2",
+        "0",
         "<unit 0>",
-        "null",
+        "1",
+        "<unit 1>",
+        "0",
+        "<core @crux 0>",
+        "1",
+        "<core @crux 1>",
+        "hi",
         "1",
         "1",
     ];
@@ -748,7 +798,9 @@ fn what_a_world_processor_reads_is_printed() {
         "setflag a 1",
         "setflag a 0",
         "query circle unit @crux 1 2 3",
+        "query circle unit null 1 2 3",
         "message toast 1",
+        "printflush null",
         "sync 7",
     ];
     assert_eq!(outcome.log, log);
@@ -760,6 +812,7 @@ fn what_a_world_processor_reads_is_printed() {
 fn operations_are_the_instructions_they_name() {
     let unit = |body: &str| format!("ubind @mega as u {{ {body} }}");
     let link = |body: &str| format!("link b = sorter1; {body}");
+    let canvas = |body: &str| format!("link s = display1; draw s as d {{ {body} }}");
     let cases = [
         (
             link("b.configure(@water);"),
@@ -800,7 +853,7 @@ fn operations_are_the_instructions_they_name() {
             "ulocate building shield 1 @copper _v# _v# _v# _v#",
         ),
         (
-            "processors { main: world } make_marker(MarkerKind::Light, 7, 1, 2);".to_owned(),
+            "processors { main: world } let m = Marker::new(MarkerKind::Light, 7, 1, 2);".to_owned(),
             "makemarker light 7 1 2 true",
         ),
         (
@@ -832,24 +885,24 @@ fn operations_are_the_instructions_they_name() {
             unit("print(u.locate_spawn().x);"),
             "ulocate spawn core true @copper _v# _v# _v# _v#",
         ),
-        ("draw_color_packed(7);".to_owned(), "draw col 7"),
+        (canvas("d.color_packed(7);"), "draw col 7"),
         (
-            "draw_image(1, 2, @copper, 8, 90);".to_owned(),
+            canvas("d.image(1, 2, @copper, 8, 90);"),
             "draw image 1 2 @copper 8 90",
         ),
         (
-            "draw_poly_outline(1, 2, 6, 8, 90);".to_owned(),
+            canvas("d.poly_outline(1, 2, 6, 8, 90);"),
             "draw linePoly 1 2 6 8 90",
         ),
         (
-            "draw_print(1, 2, TextAlign::TopLeft);".to_owned(),
+            canvas("d.print(1, 2, @tick, TextAlign::TopLeft);"),
             "draw print 1 2 @topLeft",
         ),
-        ("draw_translate(1, 2);".to_owned(), "draw translate 1 2"),
-        ("draw_scale(1, 2);".to_owned(), "draw scale 1 2"),
+        (canvas("d.translate(1, 2);"), "draw translate 1 2"),
+        (canvas("d.scale(1, 2);"), "draw scale 1 2"),
         // The game takes the angle from the third operand.
-        ("draw_rotate(45);".to_owned(), "draw rotate 0 0 45"),
-        ("draw_reset();".to_owned(), "draw reset"),
+        (canvas("d.rotate(45);"), "draw rotate 0 0 45"),
+        (canvas("d.reset();"), "draw reset"),
         ("print_char(@copper);".to_owned(), "printchar @copper"),
         (
             "print(lookup_team(@tick));".to_owned(),
@@ -887,11 +940,15 @@ fn operations_are_the_instructions_they_name() {
 /// A constant color is a literal, which costs no instruction.
 #[test]
 fn a_constant_color_is_a_literal() {
-    let source = "const RED = pack_color(1, 0, 0, 1); draw_color_packed(RED); \
-         draw_color_packed(pack_color(0, 0.5, 2, 0));";
+    let source = "link s = display1; const RED = pack_color(1, 0, 0, 1); draw s as d { \
+         d.color_packed(RED); d.color_packed(pack_color(0, 0.5, 2, 0)); }";
     assert_eq!(
         text(source).lines().collect::<Vec<_>>(),
-        ["draw col %ff0000ff", "draw col %007fff00"]
+        [
+            "draw col %ff0000ff",
+            "draw col %007fff00",
+            "drawflush display1"
+        ]
     );
 }
 
@@ -905,7 +962,11 @@ fn drawn_text_is_gone() {
             .unwrap()
             .warnings
     };
-    let drawn = format!("{print} draw_print(1, 1, TextAlign::Left); {print}");
+    let drawn = format!(
+        "link s = display1; link m = message1; draw s as d {{ \
+         d.print(1, 1, \"{}\", TextAlign::Left); }} {print} m.print_flush();",
+        "x".repeat(300)
+    );
     assert_eq!(warnings(&drawn), [""; 0]);
     assert_eq!(warnings(&format!("{print} {print}")).len(), 1);
 }
@@ -1095,11 +1156,559 @@ fn an_old_name_gives_the_new_one() {
             "let t = Target::Any;",
             "unknown enum 'Target'; it is now 'UnitFilter'",
         ),
+        (
+            "print(@pi);",
+            "unknown constant '@pi'; it is now 'math::PI'",
+        ),
+        (
+            "draw_rect(1, 1, 2, 2);",
+            "unknown function 'draw_rect'; it is now 'd.rect', inside 'draw display1 as d { … }'",
+        ),
+        (
+            "set_marker_end(1, 2, 3);",
+            "unknown function 'set_marker_end'; it is now 'm.set_end', where 'm' is 'Marker::get(id)'",
+        ),
+        (
+            "show_marker_on_minimap(1, true);",
+            "unknown function 'show_marker_on_minimap'; it is now 'm.show_on_minimap', where 'm' is \
+             'Marker::get(id)'",
+        ),
+        (
+            "set_quad_color(1, 2, 3);",
+            "unknown function 'set_quad_color'; it is now 'm.set_quad_color', where 'm' is \
+             'Marker::get(id)'",
+        ),
+        ("draw_nothing();", "unknown function 'draw_nothing'"),
+        (
+            "make_marker(MarkerKind::Point, 1, 2, 3);",
+            "unknown function 'make_marker'; it is now 'Marker::new'",
+        ),
+        ("Marker::nothing();", "'Marker' has no function 'nothing'"),
+        (
+            "let m = Marker::get(1);",
+            "only a world processor has 'Marker::get': write 'processors { main: world }'",
+        ),
+        (
+            "print(found_unit(1));",
+            "unknown function 'found_unit'; it is now the variable of 'for u in find_units(…) \
+             { … }'",
+        ),
+        (
+            "print(90 * @degToRad);",
+            "unknown constant '@degToRad'; it is now 'math::DEG_TO_RAD'",
+        ),
     ] {
         assert_eq!(errors(source), [error]);
     }
     let source = "enum Target { A } func len(a: number) -> number { a + 1 } print(len(2));";
     assert_eq!(run(&lowered(source)).printed, ["3"]);
+}
+
+// Drawing (MINDUSTRY.md W12).
+
+/// The MLOG of a `draw` block is what it draws, then the `drawflush`, on every way out.
+#[test]
+fn a_draw_block_flushes_where_it_ends() {
+    let cases = [
+        (
+            "draw s as d { d.clear(1, 2, 3); d.rect(4, 5, 6, 7); } print(1);",
+            "draw clear 1 2 3|draw rect 4 5 6 7|drawflush display1|print 1",
+        ),
+        // A function that is given the canvas, and one with `self`.
+        (
+            "func dot(d: Canvas, x: number) { d.rect(x, x, 1, 1); } draw s as d { dot(d, 8); }",
+            "draw rect 8 8 1 1|drawflush display1",
+        ),
+        (
+            "impl Canvas { func dot(self, x: number) { self.rect(x, x, 1, 1); } } \
+             draw s as d { d.dot(8); }",
+            "draw rect 8 8 1 1|drawflush display1",
+        ),
+        // A closure that draws on what is around it.
+        (
+            "draw s as d { let dot = |x: number| d.rect(x, x, 1, 1); dot(8); }",
+            "draw rect 8 8 1 1|drawflush display1",
+        ),
+        (
+            "draw s as d { d.reset(); d.flush(); d.stroke(2); }",
+            "draw reset|drawflush display1|draw stroke 2|drawflush display1",
+        ),
+        // One after another.
+        (
+            "draw s as d { d.reset(); } draw s2 as d { d.reset(); }",
+            "draw reset|drawflush display1|draw reset|drawflush display2",
+        ),
+        // `draw` is a name anywhere else (GRAMMAR.md D47).
+        (
+            "func draw(x: number) -> number { x + 1 } print(draw(1)); draw s as draw { draw.reset(); }",
+            "print 2|draw reset|drawflush display1",
+        ),
+    ];
+    for (source, expected) in cases {
+        let found = text(&format!("link s = display1; link s2 = display2; {source}"));
+        let found: Vec<&str> = found.lines().collect();
+        assert_eq!(found.join("|"), expected, "{source}");
+    }
+}
+
+/// What the world sees of each run: every way out of the block shows the drawing, once.
+#[test]
+fn every_way_out_of_a_draw_block_flushes() {
+    let cases = [
+        // `return`, and the end.
+        (
+            "func f(n: number) -> number { draw s as d { d.stroke(n); if n > 1 { return n; } \
+             d.reset(); } 0 } print(f(@tick * 0 + 1), f(@tick * 0 + 2));",
+            "draw stroke 1|draw reset|drawflush|draw stroke 2|drawflush",
+        ),
+        // `break` and `continue` out of the block, and inside it.
+        (
+            "for i in 0..4 { draw s as d { d.stroke(i); if i == 1 { continue; } \
+             if i == 2 { break; } d.reset(); } }",
+            "draw stroke 0|draw reset|drawflush|draw stroke 1|drawflush|draw stroke 2|drawflush",
+        ),
+        (
+            "draw s as d { for i in 0..4 { if i == 1 { continue; } if i == 3 { break; } \
+             d.stroke(i); } }",
+            "draw stroke 0|draw stroke 2|drawflush",
+        ),
+        // The value of a `return` may draw.
+        (
+            "func g(d: Canvas) -> number { d.reset(); 5 } \
+             func f() -> number { draw s as d { return g(d); } } print(f());",
+            "draw reset|drawflush",
+        ),
+        // Inside a `ubind` block and around one: the inner block ends first.
+        (
+            "func f(n: number) { ubind @poly as u release { draw s as d { d.stroke(n); \
+             if n > 1 { return; } } u.stop(); } } f(@tick * 0 + 2);",
+            "draw stroke 2|drawflush|ucontrol unbind",
+        ),
+        (
+            "func f(n: number) { draw s as d { ubind @poly as u release { d.stroke(n); \
+             if n > 1 { return; } } d.reset(); } } f(@tick * 0 + 2);",
+            "draw stroke 2|ucontrol unbind|drawflush",
+        ),
+        // `stop()` shows what is drawn first, in a function that is given the canvas too.
+        (
+            "draw s as d { d.stroke(3); if @tick >= 0 { stop(); } d.stroke(4); }",
+            "draw stroke 3|drawflush",
+        ),
+        (
+            "func f(d: Canvas) { d.stroke(5); if @tick >= 0 { stop(); } } draw s as d { f(d); }",
+            "draw stroke 5|drawflush",
+        ),
+        // The program itself has no canvas outside of a block.
+        (
+            "func f(d: Canvas) { d.stroke(5); } draw s as d { f(d); } if @tick >= 0 { stop(); }",
+            "draw stroke 5|drawflush",
+        ),
+        (
+            "draw s as d { let f = || { d.stroke(6); if @tick >= 0 { stop(); } }; f(); }",
+            "draw stroke 6|drawflush",
+        ),
+    ];
+    for (source, expected) in cases {
+        let ran = ran_right(&plain(&format!("link s = display1; {source}")));
+        let seen: Vec<String> = (ran.outcome.log.iter())
+            .map(|line| line.split(['<', '#']).next().unwrap().trim().to_owned())
+            .collect();
+        assert_eq!(seen.join("|"), expected, "{source}");
+    }
+}
+
+#[test]
+fn a_canvas_belongs_to_its_block() {
+    let kept = "a Canvas is there only while its 'draw' block runs: it can be drawn on, or given \
+                to a function that takes a Canvas, but not kept";
+    let given = "function 'f' draws on the canvas it is given, so neither it nor what it calls can \
+                 have a 'draw' block";
+    let within = "'f' has a 'draw' block, itself or through a call, which can't run inside that of \
+                  'd': the processor has one draw buffer";
+    let cases: &[(&str, &[&str])] = &[
+        (
+            "draw s as d { d.reset(); } d.reset();",
+            &["'d' is out of scope: it is drawn on only inside its 'draw' block"],
+        ),
+        ("draw s as d { let e = d; e.reset(); }", &[kept]),
+        ("draw s as d { let e = [d, d]; }", &[kept, kept]),
+        ("draw s as d { let e = (1, d); }", &[kept]),
+        ("draw s as d { let e = Option::Some(d); }", &[kept]),
+        ("draw s as d { print(d); }", &[kept]),
+        ("draw s as d { print(d == d); }", &[kept, kept]),
+        (
+            "func id<T>(x: T) -> T { x } draw s as d { id(d).reset(); }",
+            &[&format!("{kept} (in 'id<Canvas>')")],
+        ),
+        ("func f(d: Canvas) -> Canvas { d }", &[kept]),
+        (
+            "struct P { c: Canvas } draw s as d { let p = P { c: d }; }",
+            &[kept],
+        ),
+        (
+            "let n = 5; draw n as d { d.reset(); }",
+            &["'draw' takes a display, such as display1, not a number"],
+        ),
+        (
+            "draw s as d { d.move(1); }",
+            &["a Canvas has no method 'move'"],
+        ),
+        (
+            "draw s as d { d.rect(1); }",
+            &["'rect' takes 4 argument(s), but 1 were given"],
+        ),
+        (
+            "func f(d: Canvas) { d.reset(); } f(s);",
+            &["expected a Canvas, found a Building"],
+        ),
+        (
+            "s.draw_flush();",
+            &[
+                "a Building has no method 'draw_flush'; it is now the end of a block \
+               'draw display1 as d { … }', which sends what it draws",
+            ],
+        ),
+        (
+            "draw s as d { draw s as e { e.reset(); } }",
+            &[
+                "'d' is already drawn on here: 'draw' blocks can't be nested, as the processor \
+               has one draw buffer",
+            ],
+        ),
+        (
+            "func f() { draw s as e { e.reset(); } } draw s as d { f(); }",
+            &[within],
+        ),
+        (
+            "func g() { draw s as e { e.reset(); } } func f() { g(); } draw s as d { f(); }",
+            &[within],
+        ),
+        (
+            "func f(d: Canvas) { draw s as e { e.reset(); } } draw s as d { f(d); }",
+            &[given],
+        ),
+        (
+            "func g() { draw s as e { e.reset(); } } func f(d: Canvas) { g(); } \
+             draw s as d { f(d); }",
+            &[given],
+        ),
+    ];
+    for (source, expected) in cases {
+        let found = errors(&format!("link s = display1; {source}"));
+        assert_eq!(found, *expected, "{source}");
+    }
+}
+
+/// The end of a block undoes what moved the drawing, only where something may have.
+#[test]
+fn a_draw_block_undoes_its_moves() {
+    let cases = [
+        (
+            "draw s as d { d.translate(1, 2); d.stroke(1); }",
+            "draw translate 1 2|draw stroke 1|draw reset|drawflush display1",
+        ),
+        (
+            "draw s as d { d.rotate(1); d.reset(); d.stroke(1); }",
+            "draw rotate 0 0 1|draw reset|draw stroke 1|drawflush display1",
+        ),
+        // Sending what is drawn doesn't undo it.
+        (
+            "draw s as d { d.scale(2, 2); d.flush(); d.stroke(1); }",
+            "draw scale 2 2|drawflush display1|draw stroke 1|draw reset|drawflush display1",
+        ),
+        // The next block starts afresh.
+        (
+            "draw s as d { d.scale(2, 2); } draw s as d { d.stroke(1); }",
+            "draw scale 2 2|draw reset|drawflush display1|draw stroke 1|drawflush display1",
+        ),
+        // Through functions: one moves, one undoes that.
+        (
+            "func m(d: Canvas) { d.rotate(5); } draw s as d { m(d); }",
+            "draw rotate 0 0 5|draw reset|drawflush display1",
+        ),
+        (
+            "func m(d: Canvas) { d.rotate(5); } func r(d: Canvas) { d.reset(); } \
+             draw s as d { m(d); r(d); }",
+            "draw rotate 0 0 5|draw reset|drawflush display1",
+        ),
+        // What moves it last in a loop is undone after it.
+        (
+            "draw s as d { for i in 0..2 { d.stroke(i); d.rotate(5); } }",
+            "draw stroke 0|draw rotate 0 0 5|set _v0 1|draw stroke _v0|draw rotate 0 0 5|\
+             op add _v0 _v0 1|jump 3 lessThan _v0 2|draw reset|drawflush display1",
+        ),
+    ];
+    for (source, expected) in cases {
+        let found = text(&format!("link s = display1; {source}"));
+        let found: Vec<&str> = found.lines().collect();
+        assert_eq!(found.join("|"), expected, "{source}");
+    }
+    // On only one of the ways here.
+    let source = "link s = display1; draw s as d { if @tick >= 0 { d.rotate(5); } d.stroke(1); }";
+    let log = ran_right(&plain(source)).outcome.log;
+    assert_eq!(log.len(), 4, "{log:?}");
+    assert_eq!(log[2], "draw reset");
+}
+
+// Texts (MINDUSTRY.md W13).
+
+/// A text is printed right before what shows it, once everything it is made of is known.
+#[test]
+fn a_text_is_an_argument() {
+    let cases = [
+        (
+            "draw s as d { d.print(1, 2, f\"{print_char(@copper)} {n}!\", TextAlign::Left); }",
+            "set _v0 @tick|printchar @copper|print \" \"|print _v0|print \"!\"|\
+             draw print 1 2 @left|drawflush display1",
+        ),
+        (
+            "draw s as d { d.print(1, 2, \"a\", TextAlign::Left); }",
+            "print \"a\"|draw print 1 2 @left|drawflush display1",
+        ),
+        (
+            "let m = Marker::new(MarkerKind::Text, 1, 2, 3); m.set_text(5);",
+            "makemarker text 1 2 3 true|print 5|setmarker flushText 1 false",
+        ),
+        (
+            "show_message(MessageKind::Toast, \"a\", 3);",
+            "print \"a\"|message toast 3 @wait",
+        ),
+        // What it couldn't show isn't a part of the next text.
+        (
+            "if try_show_message(MessageKind::Toast, \"a\", 3) { next_wave(); }",
+            "print \"a\"|message toast 3 _v0|printflush null|jump 0 notEqual _v0 1|\
+             spawnwave 0 0 true",
+        ),
+        ("print(print_char(65), \"b\");", "printchar 65|print \"b\""),
+    ];
+    for (source, expected) in cases {
+        let start = "processors { main: world } link s = display1; let n = @tick;";
+        let found = text(&format!("{start} {source}"));
+        let found: Vec<&str> = found.lines().filter(|l| *l != "end").collect();
+        assert_eq!(found.join("|"), expected, "{source}");
+    }
+    // A part that prints is evaluated first, as every other one is (S13).
+    let source = "processors { main: world } func f() -> number { print(\"f\"); 1 } \
+         show_message(MessageKind::Toast, f\"a{f()}b\", 3); print(\"c\");";
+    assert_eq!(ran_right(&plain(source)).outcome.printed.concat(), "fa1bc");
+}
+
+#[test]
+fn a_text_that_may_show_more_is_warned_about() {
+    let warnings = |source: &str| {
+        let start = "processors { main: world } link s = display1; link m = message1;";
+        generate(&plain(&format!("{start} {source}")), DEFAULT).warnings
+    };
+    let shown = "show_message(MessageKind::Toast, \"a\", 3);";
+    let warned = |place: &str, name: &str| {
+        vec![format!(
+            "{place}: '{name}' may show what was printed before it as well: put that in its text, \
+             or show it first (MINDUSTRY.md W13)"
+        )]
+    };
+    let entry = "the entry point";
+    for (source, expected) in [
+        (format!("print(1); {shown}"), warned(entry, "show_message")),
+        // The program starts again, with what is still printed.
+        (format!("{shown} print(1);"), warned(entry, "show_message")),
+        (
+            format!("func f() {{ print(1); }} if @tick > 3 {{ f(); }} {shown}"),
+            warned(entry, "show_message"),
+        ),
+        (
+            format!("func f() {{ {shown} }} print(1); f();"),
+            warned("function 'f'", "show_message"),
+        ),
+        (
+            "print(1); draw s as d { d.print(1, 1, 2, TextAlign::Left); }".to_owned(),
+            warned(entry, "d.print"),
+        ),
+        (format!("print(1); m.print_flush(); {shown}"), vec![]),
+        (
+            format!("{shown} {shown} print(1); m.print_flush();"),
+            vec![],
+        ),
+        (
+            format!("func f() {{ print(1); m.print_flush(); }} f(); {shown}"),
+            vec![],
+        ),
+        ("print(1);".to_owned(), vec![]),
+    ] {
+        assert_eq!(warnings(&source), expected, "{source}");
+    }
+}
+
+// Markers (MINDUSTRY.md W11).
+
+/// A marker is its number: it can be kept anywhere, and takes no instruction.
+#[test]
+fn a_marker_is_its_number() {
+    let world = "processors { main: world }";
+    let kept = "struct Goal { at: Marker, done: bool } \
+         let mut goals = [Goal { at: Marker::get(1), done: false }, \
+                          Goal { at: Marker::new(MarkerKind::Point, 2, 5, 6), done: true }]; \
+         func hide(m: Marker) { m.show(false); } \
+         for g in goals { hide(g.at); } print(goals[1].at == Marker::get(2));";
+    let ran = ran_right(&plain(&format!("{world} {kept}")));
+    assert_eq!(
+        ran.outcome.log,
+        [
+            "makemarker point 2 5 6 1",
+            "setmarker world 1 0",
+            "setmarker world 2 0"
+        ]
+    );
+    let own = "impl Marker { func hide(self) { self.show(false); } } Marker::get(4).hide();";
+    assert_eq!(
+        text(&format!("{world} {own}")).trim_end(),
+        "setmarker world 4 0"
+    );
+    for (source, error) in [
+        ("let m: Marker = 5;", "expected a Marker, found a number"),
+        ("Marker::get(1).set_radius(2, 5);", "takes 1 argument(s)"),
+        (
+            "impl Marker { func new() { } }",
+            "'Marker' has a function 'new' already",
+        ),
+        (
+            "impl Marker { func remove(self) { } }",
+            "'Marker' has a method 'remove' already",
+        ),
+    ] {
+        let found = errors(&format!("{world} {source}"));
+        assert!(
+            found.len() == 1 && found[0].contains(error),
+            "{source}: {found:?}"
+        );
+    }
+}
+
+// Loops over what the game counts (MINDUSTRY.md W14).
+
+#[test]
+fn a_loop_goes_over_what_the_game_counts() {
+    let world = "processors { main: world }";
+    let printed = |source: &str| {
+        let ran = ran_right(&plain(&format!("{world} {source}")));
+        ran.outcome.printed.join(" ")
+    };
+    // The world of the tests has two of each.
+    for (source, expected) in [
+        (
+            "for c in cores_of(@crux) { print(c); }",
+            "<core @crux 0> <core @crux 1>",
+        ),
+        (
+            "for i, u in find_units(null, 1, 2, 3) { print(i, u); }",
+            "0 <unit 0> 1 <unit 1>",
+        ),
+        (
+            "for i, u in find_units(null, 1, 2, 3) { if i == 0 { continue; } print(u); break; }",
+            "<unit 1>",
+        ),
+        // What it is given is read once.
+        (
+            "func t() -> Team { print(\"t\"); @crux } for c in cores_of(t()) { print(c); }",
+            "t <core @crux 0> <core @crux 1>",
+        ),
+        // Those of a team are not one list: they can be inside each other.
+        (
+            "for a in cores_of(@crux) { for i, b in find_units(null, 1, 2, 3) { print(i); } }",
+            "0 1 0 1",
+        ),
+        // One search after another, and the count of one alone.
+        (
+            "for u in find_units(null, 1, 2, 3) { print(u); } print(find_units(null, 1, 2, 3));",
+            "<unit 0> <unit 1> 2",
+        ),
+        // A program's own variables may have these names.
+        (
+            "let links = 4; let units_of = 5; print(links + units_of);",
+            "9",
+        ),
+    ] {
+        assert_eq!(printed(source), expected, "{source}");
+    }
+    let plain_loop = "for i in 0..@links { let b = get_link(i); print(b.sensor(@x)); }";
+    assert_eq!(
+        text("for b in links() { print(b.sensor(@x)); }"),
+        text(plain_loop)
+    );
+}
+
+#[test]
+fn a_search_ends_the_one_before_it() {
+    let world = "processors { main: world }";
+    let find = "find_units(null, 1, 2, 3)";
+    let itself = "this search replaces what the loop around it goes over, as the processor has one \
+                  list of what it found: search before the loop and keep what it needs, or go over \
+                  a team's own with 'units_of' or 'buildings_of'";
+    let called = |name: &str| {
+        format!(
+            "{name} searches, itself or through a call, which replaces what the loop around it \
+             goes over: the processor has one list of what it found"
+        )
+    };
+    for (source, expected) in [
+        (
+            format!("for u in {find} {{ for v in {find} {{ }} }}"),
+            itself.to_owned(),
+        ),
+        (
+            format!("for u in {find} {{ print({find}); }}"),
+            itself.to_owned(),
+        ),
+        (
+            format!(
+                "func n() -> number {{ {find} }} func m() -> number {{ n() }} \
+                     for u in {find} {{ print(m()); }}"
+            ),
+            called("'m'"),
+        ),
+        (
+            "let n = links();".to_owned(),
+            "'links' is what a loop goes over: write 'for x in links() { … }'".to_owned(),
+        ),
+        (
+            "print(cores_of(@crux));".to_owned(),
+            "'cores_of' is what a loop goes over: write 'for x in cores_of(…) { … }'".to_owned(),
+        ),
+        (
+            "for u in units_of(@crux) step 2 { }".to_owned(),
+            "'step' needs a range, such as 'a..b'".to_owned(),
+        ),
+    ] {
+        assert_eq!(errors(&format!("{world} {source}")), [expected], "{source}");
+    }
+    // Once the loop has ended, and in a loop over something else.
+    for source in [
+        format!("for u in {find} {{ }} for u in {find} {{ }}"),
+        format!("for i in 0..2 {{ for u in {find} {{ }} }}"),
+        format!("for c in cores_of(@crux) {{ for u in {find} {{ }} }}"),
+    ] {
+        assert_eq!(errors(&format!("{world} {source}")), [""; 0], "{source}");
+    }
+    assert_eq!(
+        errors("for u in units_of(@crux) { }"),
+        ["only a world processor has 'units_of': write 'processors { main: world }'"]
+    );
+}
+
+/// A canvas that a function is given takes no variable in MLOG.
+#[test]
+fn a_canvas_costs_nothing_to_pass() {
+    let bars = "d.rect(x, 0, 1, x); d.line(x, 1, 2, 3); d.poly(x, 1, 2, 3, 4); ";
+    let source = format!(
+        "link s = display1; func bar(d: Canvas, x: number) {{ {} }} \
+         draw s as d {{ bar(d, @tick); bar(d, @time); }}",
+        bars.repeat(150)
+    );
+    let text = text(&source);
+    assert!(text.lines().count() < 500, "one copy of the function");
+    let sets = text
+        .lines()
+        .filter(|l| l.starts_with("set ") && l.contains("display1"));
+    assert_eq!(sets.count(), 0, "{text}");
 }
 
 // Warnings.
@@ -1110,9 +1719,10 @@ fn full_buffers_are_warned_about() {
     let has = |source: &str, text: &str| warnings(source).iter().any(|w| w.contains(text));
     assert_each(
         &[
-            "let mut i = 0; while i < 9 { draw_rect(i, i, 1, 1); i += 1; }",
-            "func dot(i: number) { draw_rect(i, i, 1, 1); } \
-             let mut i = 0; while i < 9 { dot(i); i += 1; }",
+            "link s = display1; draw s as d { \
+             let mut i = 0; while i < 9 { d.rect(i, i, 1, 1); i += 1; } }",
+            "link s = display1; func dot(d: Canvas, i: number) { d.rect(i, i, 1, 1); } \
+             draw s as d { let mut i = 0; while i < 9 { dot(d, i); i += 1; } }",
         ],
         |source| has(source, "draw buffer"),
     );
@@ -1123,8 +1733,8 @@ fn full_buffers_are_warned_about() {
         )
     };
     assert!(has(&twice(""), "text buffer"));
-    let flushed = "link d = display1; func show() { d.draw_flush(); } \
-         let mut i = 0; while i < 9 { draw_rect(i, i, 1, 1); show(); i += 1; }";
+    let flushed = "link s = display1; func show(d: Canvas) { d.flush(); } \
+         draw s as d { let mut i = 0; while i < 9 { d.rect(i, i, 1, 1); show(d); i += 1; } }";
     for source in [DRAWING, flushed, &twice("m.print_flush();")] {
         assert_eq!(warnings(source), [""; 0]);
     }
@@ -1344,17 +1954,17 @@ fn a_wave_built_in_is_read_each_time() {
 #[test]
 fn math_constants_are_the_games_floats() {
     for (name, number) in [
-        ("@pi", "3.1415927410125732"),
-        ("@e", "2.7182817459106445"),
-        ("@degToRad", "0.01745329238474369"),
-        ("@radToDeg", "57.2957763671875"),
+        ("PI", "3.1415927410125732"),
+        ("E", "2.7182817459106445"),
+        ("DEG_TO_RAD", "0.01745329238474369"),
+        ("RAD_TO_DEG", "57.2957763671875"),
     ] {
         assert_eq!(
-            text(&format!("print({name});")).trim_end(),
+            text(&format!("print(math::{name});")).trim_end(),
             format!("print {number}")
         );
     }
-    let matched = text("print(match @tick { @pi => { 1 } _ => { 2 } });");
+    let matched = text("print(match @tick { math::PI => { 1 } _ => { 2 } });");
     assert!(matched.contains("3.1415927410125732"), "{matched}");
 }
 

@@ -17,5 +17,8 @@ rustc-hash.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+mist-vm.workspace = true
+
 [lints]
 workspace = true

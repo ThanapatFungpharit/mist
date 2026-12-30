@@ -10,17 +10,17 @@
 
 use std::sync::Arc;
 
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 
 use super::aliases::Aliases;
 use super::ast::{
-    Alias, AssignOp, BinaryOp, Bind, Block, Closure, Const, Destructure, Enum, Expose, Expr,
-    ExprKind, FieldInit, FieldPattern, For, Function, Generic, Generics, If, Impl, Import,
-    Instances, Item, ItemKind, Label, Length, Let, Link, LoopIndex, MatchArm, MatchForm, NOTHING,
-    Names, Nested, NodeId, Param, Path, Pattern, PatternKind, ProcessorEntry, ProcessorValue,
-    Processors, Program, Remote, SELF, SELF_TYPE, Stmt, StmtKind, Struct, StructField, Target,
-    TopLevel, Trait, TypeArg, TypeExpr, TypeKind, UnaryOp, Unmarked, Variant, member_path, unnamed,
-    value_field,
+    Alias, AssignOp, BinaryOp, Bind, Block, COMPARE, Closure, Const, Destructure, Draw, Enum,
+    Expose, Expr, ExprKind, FieldInit, FieldPattern, For, Function, Generic, Generics, If, Impl,
+    Import, Instances, Item, ItemKind, Label, Length, Let, Link, LoopIndex, MatchArm, MatchForm,
+    NEGATE, NOTHING, Names, Nested, NodeId, OPERATORS, Param, Path, Pattern, PatternKind,
+    ProcessorEntry, ProcessorValue, Processors, Program, Remote, SELF, SELF_TYPE, Stmt, StmtKind,
+    Struct, StructField, Target, TopLevel, Trait, TypeArg, TypeExpr, TypeKind, UnaryOp, Unmarked,
+    VERSION, Variant, member_path, unnamed, value_field,
 };
 use super::lexer::{DIVIDED, tokenize, tokenize_file};
 use super::printer;
@@ -54,6 +54,78 @@ fn assign_op(kind: TokenKind) -> Option<AssignOp> {
         K::GtGtEq => AssignOp::Shr,
         _ => return None,
     })
+}
+
+/// The error about an operator outside of an `impl` block.
+const OUTSIDE: &str = "an operator belongs to a type: write it in an 'impl' block, as in \
+                       'impl Point { operator +(self, other: Point) -> Point { … } }'";
+
+/// What is wrong with the symbol `kind` where an operator is declared (D49), if it is one
+/// that no type has.
+fn operator_error(kind: TokenKind) -> Option<String> {
+    let text = kind.text();
+    let single = text.trim_end_matches('=');
+    Some(match kind {
+        K::Lt | K::LtEq | K::Gt | K::GtEq => format!(
+            "'<', '<=', '>' and '>=' are one operator: write 'operator {COMPARE}', which gives a \
+             number below, at or above 0"
+        ),
+        K::EqEq | K::BangEq => {
+            format!("'{text}' compares all parts of two values, which no operator changes")
+        }
+        K::And | K::Or | K::Not | K::Bang => format!("'{text}' is only for bools"),
+        K::Amp | K::Pipe | K::Caret | K::Tilde | K::LtLt | K::GtGt => {
+            format!("'{text}' is only for numbers")
+        }
+        K::Eq => "'=' stores a value, which no operator changes".to_owned(),
+        _ if assign_op(kind).is_some() && OPERATORS.contains(&single) => {
+            format!("'{text}' calls '{single}': write 'operator {single}'")
+        }
+        _ if assign_op(kind).is_some() => format!("'{text}' is only for numbers"),
+        _ => return None,
+    })
+}
+
+/// The function's name for the operator at `symbol`, by its parameters (D49): it only
+/// reads its values, and gives one.
+fn operator_name(symbol: &Token, params: &[Param], returns: bool) -> Parsed<Str> {
+    let text = &symbol.text;
+    let error = |message: String, span| Err(Diagnostic::new("D49", message, span));
+    let has_self = params.first().is_some_and(|p| *p.name == *SELF);
+    let name = match params.len() {
+        1 if has_self && **text == *"-" => NEGATE.into(),
+        2 => text.clone(),
+        _ if **text == *"-" => {
+            let message = "'-' goes between two values, as in 'operator -(self, other: …)', or \
+                           before one, as in 'operator -(self)'";
+            return error(message.to_owned(), symbol.span);
+        }
+        _ => {
+            let message = format!(
+                "'{text}' goes between two values: write 'operator {text}(self, other: …)'"
+            );
+            return error(message, symbol.span);
+        }
+    };
+    for p in params {
+        if matches!(p.ty.kind, TypeKind::Ref { mutable: true, .. }) {
+            let name = if *p.name == *SELF { SELF } else { "" };
+            let message = format!("an operator only reads its values: write '&{name}' for '&mut'");
+            return error(message, p.span);
+        }
+        if p.default.is_some() {
+            let message = format!(
+                "an operator has both its values: '{}' needs no default",
+                p.name
+            );
+            return error(message, p.span);
+        }
+    }
+    if !returns {
+        let message = format!("'operator {text}' gives a value: write its type, '-> …'");
+        return error(message, symbol.span);
+    }
+    Ok(name)
 }
 
 /// The type `owner<T, N>` with the names that its `impl` block gives its parameters.
@@ -131,15 +203,31 @@ pub(crate) fn ends_at_brace(word: &str, next: &Token) -> String {
 /// A word of its own only before a block (D39).
 const LOOP: &str = "loop";
 
+/// A word of its own only before the display to draw on (D47).
+const DRAW: &str = "draw";
+
+/// Whether the token `n` starts a `draw` block: a name follows it, as two names in a row
+/// mean nothing else (D47).
+pub fn starts_drawing(tokens: &[Token], n: usize) -> bool {
+    tokens[n].kind == K::Ident
+        && *tokens[n].text == *DRAW
+        && tokens.get(n + 1).is_some_and(|t| t.kind == K::Ident)
+}
+
 /// A word of its own only before a name (D42).
 const TYPE: &str = "type";
 /// As `type` (D44).
 const TRAIT: &str = "trait";
 /// Words of their own only where they start a declaration (D46).
+const INLINE: &str = "inline";
 const LINK: &str = "link";
 const EXPOSE: &str = "expose";
 const REMOTE: &str = "remote";
 const PROCESSORS: &str = "processors";
+/// What a function of an `impl` block that adds to another has before it (D48).
+pub const OVERLOAD: &str = "overload";
+/// What an operator of a type is declared with (D49).
+pub const OPERATOR: &str = "operator";
 /// The words that start a declaration and are names anywhere else (D46).
 pub const DECLARING: [&str; 6] = [TYPE, TRAIT, LINK, EXPOSE, REMOTE, PROCESSORS];
 
@@ -168,7 +256,7 @@ fn item_rule(first: &Token) -> Rule {
         K::Impl => "D24",
         K::Import => "D28",
         K::Struct | K::Enum => "GRAMMAR.md §4.2",
-        K::Inline | K::Func => "GRAMMAR.md §4.1",
+        K::Func => "GRAMMAR.md §4.1",
         K::Ident => match &*first.text {
             LINK => "W1",
             EXPOSE => "W6",
@@ -188,15 +276,7 @@ fn in_statement(e: Diagnostic) -> Diagnostic {
 fn starts_item(kind: TokenKind) -> bool {
     matches!(
         kind,
-        K::Public
-            | K::Inline
-            | K::Func
-            | K::Struct
-            | K::Enum
-            | K::Const
-            | K::Impl
-            | K::Export
-            | K::Import
+        K::Public | K::Func | K::Struct | K::Enum | K::Const | K::Impl | K::Export | K::Import
     )
 }
 
@@ -259,7 +339,16 @@ fn read_files(sources: &mut Sources, aliases: &Arc<Aliases>, is_written: bool) -
                 continue;
             }
             let file = u32::try_from(sources.files().len()).expect("few files");
-            let parsed = match sources.load(&module) {
+            let is_library = module.starts_with(MODULES_FOLDER);
+            let loaded = match library_module(&module) {
+                Some((path, text)) => Ok(sources.add(File::new(path, text))),
+                None if is_library => Err(no_library_module(&module)),
+                None => sources.load(&module),
+            };
+            if loaded.is_ok() && is_library {
+                program.library.push((file, module.clone()));
+            }
+            let parsed = match loaded {
                 Ok(text) => tokenize_file(text, file)
                     .and_then(|tokens| {
                         let base = program.tokens.len();
@@ -292,6 +381,7 @@ fn read_files(sources: &mut Sources, aliases: &Arc<Aliases>, is_written: bool) -
             || name == MAP && types.contains(OPTION);
         let is_used =
             name == RANGE && program.has_ranges || name == OPTION && program.is_library_type(MAP);
+        let is_used = is_used || program.shortened.contains(name);
         if is_own || !(is_used || program.tokens.iter().any(is_named)) {
             continue;
         }
@@ -303,7 +393,119 @@ fn read_files(sources: &mut Sources, aliases: &Arc<Aliases>, is_written: bool) -
         program.add(parsed.expect("the library has no error"));
         program.library.push((file, name.into()));
     }
+    add_number_constants(&mut program, sources);
+    add_math(&mut program, sources);
     Ok(program)
+}
+
+/// Adds the library's constants of `number` to a program that may use one, but for those
+/// that it declares itself (SEMANTICS.md S51).
+fn add_number_constants(program: &mut Program, sources: &mut Sources) {
+    // The type may have another name, or be `Self`, so the constant is enough.
+    let is_named = |pair: &[Token]| {
+        pair[0].kind == K::ColonColon && NUMBER_CONSTANTS.contains(&&*pair[1].text)
+            || &*pair[0].text == "number" && pair[1].kind == K::ColonColon
+    };
+    if !program.tokens.windows(2).any(is_named) {
+        return;
+    }
+    let own: Vec<Str> = (program.items())
+        .filter_map(|item| match &item.kind {
+            ItemKind::Const(c) => Some(c.name.clone()),
+            ItemKind::Function(f) => Some(f.name.clone()),
+            _ => None,
+        })
+        .collect();
+    let file = u32::try_from(sources.files().len()).expect("few files");
+    let text = sources.add(File::new(
+        "<library>/number.mist",
+        include_str!("number.mist"),
+    ));
+    let tokens = tokenize_file(text, file).expect("the library has no error");
+    let base = program.tokens.len();
+    let parsed = parse_file(tokens, text, Names::default(), program.nodes, base);
+    let mut parsed = parsed.expect("the library has no error");
+    for node in &mut parsed.body {
+        if let TopLevel::Item(item) = node
+            && let ItemKind::Impl(block) = &mut item.kind
+        {
+            (block.members)
+                .retain(|m| !matches!(&m.kind, ItemKind::Const(c) if own.contains(&c.name)));
+        }
+    }
+    program.add(parsed);
+    program.library.push((file, "number".into()));
+}
+
+/// Adds the library's module `math` to a program that uses it (SEMANTICS.md S51).
+fn add_math(program: &mut Program, sources: &mut Sources) {
+    let is_used = |(name, _): &(Str, Span)| {
+        let module = name.rsplit_once("::").map(|(module, _)| module);
+        module == Some(MATH_MODULE)
+    };
+    if !program.foreign.iter().any(is_used) {
+        return;
+    }
+    let file = u32::try_from(sources.files().len()).expect("few files");
+    let text = sources.add(File::new("<library>/math.mist", include_str!("math.mist")));
+    let tokens = tokenize_file(text, file).expect("the library has no error");
+    let names = Names {
+        module: MATH_MODULE.into(),
+        ..Names::default()
+    };
+    let parsed = parse_file(tokens, text, names, program.nodes, program.tokens.len());
+    program.add(parsed.expect("the library has no error"));
+    program.library.push((file, MATH_MODULE.into()));
+}
+
+/// The library's constants of `number`, and those of its module `math` (SEMANTICS.md S51).
+pub const NUMBER_CONSTANTS: [&str; 2] = ["HUGE", "MAX_INT"];
+pub const MATH_CONSTANTS: [&str; 4] = ["PI", "E", "DEG_TO_RAD", "RAD_TO_DEG"];
+/// What their paths start with. No file of a program can have such a path.
+pub const LIBRARY_FOLDER: &str = "<library>/";
+pub const MATH_MODULE: &str = "<library>/math";
+pub const MATH: &str = "math";
+
+/// The folder that the library's modules are imported from, and those that there are, each
+/// with its file (SEMANTICS.md S54).
+pub const MODULES_FOLDER: &str = "std/";
+pub const MODULES: [(&str, &str, &str); 1] = [(
+    "vector",
+    "<library>/vector.mist",
+    include_str!("vector.mist"),
+)];
+
+/// The path and the text of a module of the library.
+fn library_module(module: &str) -> Option<(&'static str, &'static str)> {
+    let own = module.strip_prefix(MODULES_FOLDER)?;
+    let (_, path, text) = MODULES.iter().find(|(name, ..)| *name == own)?;
+    Some((path, text))
+}
+
+/// The module of the library with a function `name` for the type `owner` of another file,
+/// such as `position` for `Unit`.
+pub fn library_module_with(owner: &str, name: &str) -> Option<String> {
+    let has = |text: &str| {
+        let program = parse(text).expect("the library has no error");
+        program.items().any(|item| match &item.kind {
+            ItemKind::Function(f) => f.owner.as_deref() == Some(owner) && f.own_name() == name,
+            _ => false,
+        })
+    };
+    let (module, ..) = MODULES.iter().find(|(.., text)| has(text))?;
+    Some(format!("{MODULES_FOLDER}{module}"))
+}
+
+fn no_library_module(module: &str) -> String {
+    let all = MODULES.iter();
+    let all: Vec<String> = all
+        .map(|(name, ..)| format!("'{MODULES_FOLDER}{name}'"))
+        .collect();
+    format!(
+        "the library has no module '{module}', only {}; a folder of your own needs another \
+         name than 'std'",
+        all.join(", ")
+    )
 }
 
 /// The struct of the library with a number of values that changes (SEMANTICS.md S31).
@@ -313,6 +515,28 @@ pub const MAP: &str = "Map";
 /// The enums of the library (SEMANTICS.md S35).
 pub const OPTION: &str = "Option";
 pub const RESULT: &str = "Result";
+/// The variants of those that have short names, each with its enum (D51).
+pub const SHORT: [(&str, &str); 4] = [
+    ("Some", OPTION),
+    ("None", OPTION),
+    ("Ok", RESULT),
+    ("Err", RESULT),
+];
+
+/// What to write for `name`, which prints in other languages.
+pub fn print_hint(name: &str) -> &'static str {
+    match name {
+        "println" => ": write 'print(…)', with \"\\n\" for a new line",
+        _ => ": write 'print(…)'",
+    }
+}
+
+/// The enum of the variant that `name` is short for, unless it is that of something else.
+fn short_owner(name: &str) -> Option<&'static str> {
+    let found = SHORT.iter().find(|(variant, _)| *variant == name);
+    found.map(|(_, enumeration)| *enumeration)
+}
+
 /// The struct of the library that a range is (SEMANTICS.md S41).
 pub const RANGE: &str = "Range";
 
@@ -528,7 +752,9 @@ fn declared(tokens: &[Token], mut names: Names) -> Names {
             }
             K::Struct | K::Enum => &mut names.types,
             K::Func => &mut names.functions,
+            K::Const => &mut names.values,
             K::Ident if matches!(&*token.text, TYPE | TRAIT) => &mut names.types,
+            K::Ident if matches!(&*token.text, LINK | EXPOSE | REMOTE) => &mut names.values,
             K::Import => {
                 if depth == 0
                     && let Some((path, name)) = imported(&tokens[n + 1..])
@@ -545,6 +771,11 @@ fn declared(tokens: &[Token], mut names: Names) -> Names {
         {
             set.insert(name.text.clone());
         }
+    }
+    // The library's module needs no import, unless the name is taken (SEMANTICS.md S51).
+    if !names.types.contains(MATH) {
+        let module = || MATH_MODULE.into();
+        names.imports.entry(MATH.into()).or_insert_with(module);
     }
     names
 }
@@ -621,6 +852,7 @@ impl Program {
         self.unmarked.extend(module.unmarked);
         self.aliased.extend(module.aliased);
         self.has_ranges |= module.has_ranges;
+        self.shortened.extend(module.shortened);
         self.warnings.extend(module.warnings);
         self.tokens.extend(module.tokens);
         self.nodes = module.nodes;
@@ -653,7 +885,7 @@ pub fn instance(
     let outer = &generic.generics.params[..generic.generics.outer];
     parser.open = outer.iter().map(|g| g.name.clone()).collect();
     let owner_name = generic.owner.as_ref().map(|name| (name, outer));
-    let parsed = parser.function(generic.inline, owner_name);
+    let parsed = parser.function(owner_name);
     let mut function = parsed.expect("a function that was parsed before");
     function.name = name;
     function.owner = owner;
@@ -706,6 +938,10 @@ struct Parser {
     aliased: Vec<(Span, Str)>,
     /// What `Self` is in the `impl` block around (D44).
     itself: Option<TypeExpr>,
+    /// What tells the function that comes next from others of its path (SEMANTICS.md S52),
+    /// and how many overloads the file has so far.
+    version: Option<String>,
+    overloads: usize,
     /// How many ranges are values, and not what a loop goes over.
     ranges: usize,
     /// The function whose body the current token is in.
@@ -717,6 +953,12 @@ struct Parser {
     /// What the parameters just read take apart, each with the name of what it is given
     /// (D33).
     taken: Vec<(Str, Pattern)>,
+    /// The variables in scope that have a short name of a variant, which they hide, and
+    /// the enums that such a name stood for a variant of (D51).
+    hiding: Vec<Str>,
+    /// Those of the block just read, which are in scope after the `until` that follows it.
+    hidden: Vec<Str>,
+    shortened: IndexSet<Str>,
     /// How many tokens come before this file's in the program's.
     base: usize,
 }
@@ -756,11 +998,16 @@ impl Parser {
             unmarked: Vec::new(),
             aliased: Vec::new(),
             itself: None,
+            version: None,
+            overloads: 0,
             ranges: 0,
             within: None,
             inner: Vec::new(),
             is_instance: false,
             taken: Vec::new(),
+            hiding: Vec::new(),
+            hidden: Vec::new(),
+            shortened: IndexSet::new(),
             base: 0,
         }
     }
@@ -828,7 +1075,10 @@ impl Parser {
     /// The block after a header, such as the condition of an `if` (D31).
     fn body(&mut self, place: &str) -> Parsed<Block> {
         if !self.at(K::LBrace) {
-            let message = format!("expected '{{' {place}, found {}", self.tok());
+            let mut message = format!("expected '{{' {place}, found {}", self.tok());
+            if self.at(K::Eq) && place.ends_with("condition") {
+                message += ": to compare, write '=='";
+            }
             return Err(self.error(message).about("D31"));
         }
         self.block(false)
@@ -969,7 +1219,10 @@ impl Parser {
     /// `units::Point` where `units` can only be a module.
     fn not_imported(&self, first: &Token) -> Diagnostic {
         let name = &first.text;
-        let message = format!("module '{name}' isn't imported here: write 'import {name};'");
+        let is_library = MODULES.iter().any(|(own, ..)| *own == &**name);
+        let folder = if is_library { MODULES_FOLDER } else { "" };
+        let message =
+            format!("module '{name}' isn't imported here: write 'import {folder}{name};'");
         Diagnostic::new("D28", message, first.span)
     }
 
@@ -1036,6 +1289,7 @@ impl Parser {
             unmarked: std::mem::take(&mut self.unmarked),
             aliased: std::mem::take(&mut self.aliased),
             has_ranges: self.ranges > 0,
+            shortened: std::mem::take(&mut self.shortened),
             warnings: Vec::new(),
             problems: Vec::new(),
             tokens: Vec::new(),
@@ -1126,10 +1380,8 @@ impl Parser {
         self.open.clear();
         self.reject_public()?;
         self.reject_fn()?;
-        let is_alone = !matches!(
-            self.tok().kind,
-            K::Inline | K::Func | K::Struct | K::Enum | K::Const
-        ) && !(self.at_word() && matches!(&*self.tok().text, TYPE | TRAIT));
+        let is_alone = !matches!(self.tok().kind, K::Func | K::Struct | K::Enum | K::Const)
+            && !(self.at_word() && matches!(&*self.tok().text, TYPE | TRAIT));
         if exported && is_alone {
             let found = self.tok();
             let is_shared = !self.at_word() || &*found.text == EXPOSE;
@@ -1194,17 +1446,8 @@ impl Parser {
         if self.eat(K::Impl) {
             return self.implementation().map(ItemKind::Impl);
         }
-        if self.eat(K::Inline) {
-            self.reject_public()?;
-            self.reject_fn()?;
-            if !self.at(K::Func) {
-                let message = format!("expected 'func' after 'inline', found {}", self.tok());
-                return Err(self.error(message));
-            }
-            return self.function(true, None).map(ItemKind::Function);
-        }
         match self.tok().kind {
-            K::Func => self.function(false, None).map(ItemKind::Function),
+            K::Func => self.function(None).map(ItemKind::Function),
             K::Struct => self.structure().map(ItemKind::Struct),
             K::Enum => self.enumeration().map(ItemKind::Enum),
             K::Const => self.constant(None).map(ItemKind::Const),
@@ -1246,14 +1489,16 @@ impl Parser {
             let id = self.id();
             let start = self.tok().span;
             self.reject_public()?;
-            let inline = self.eat(K::Inline);
             self.reject_fn()?;
-            if !self.at(K::Func) {
-                let message = format!("expected 'func' or '}}' in a trait, found {}", self.tok());
+            if !self.at(K::Func) && !self.at_operator() {
+                let message = format!(
+                    "expected 'func', 'operator' or '}}' in a trait, found {}",
+                    self.tok()
+                );
                 return Err(self.error(message));
             }
             self.open = vec![SELF_TYPE.into()];
-            let function = self.function(inline, Some((&name, &itself)))?;
+            let function = self.function(Some((&name, &itself)))?;
             members.push(Item {
                 id,
                 span: self.span(start),
@@ -1359,10 +1604,20 @@ impl Parser {
         Err(self.error(message).about("S16"))
     }
 
-    /// `fn f` and the like, which other languages have for `func f`. Two names in a
-    /// row mean nothing in Mist, so a variable may still be called `fn`.
+    /// `fn f` and the like, which other languages have for `func f`, and `inline`, which
+    /// programs once had. Two names in a row mean nothing in Mist, so a variable may still
+    /// be called `fn`.
     fn reject_fn(&self) -> Parsed<()> {
         let word = self.tok();
+        let is_declared = || {
+            let next = &self.tokens[self.pos + 1];
+            matches!(next.kind, K::Func | K::Export | K::Public | K::Ident)
+        };
+        if self.at(K::Ident) && *word.text == *INLINE && is_declared() {
+            let message = "Mist has no 'inline': leave it out, as the compiler copies a \
+                           function to where it is called wherever that is faster";
+            return Err(self.error(message).about("D7"));
+        }
         let is_word = matches!(&*word.text, "fn" | "fun" | "def" | "function");
         if !(is_word && self.next_is(K::Ident)) {
             return Ok(());
@@ -1400,6 +1655,12 @@ impl Parser {
                     "Mist has no 'switch': use 'match', as in 'match x { 1 => …, _ => … }'";
                 (message.to_owned(), "GRAMMAR.md §6.7")
             }
+            OPERATOR if self.is_operator_declared() => (OUTSIDE.to_owned(), "D49"),
+            OVERLOAD if kind == Some(K::Func) => {
+                let message = "'overload' adds a version to a function of a type: it goes in an \
+                               'impl' block, as in 'impl Unit { overload func move(…) { … } }'";
+                (message.to_owned(), "D48")
+            }
             "do" if kind == Some(K::LBrace) => {
                 let message =
                     "Mist has no 'do': use 'repeat { … } until c', which stops when 'c' is true";
@@ -1410,13 +1671,13 @@ impl Parser {
         Err(self.error(message).about(rule))
     }
 
-    /// `x = 2` where a value is due: right after the `x`.
-    fn reject_assignment(&self) -> Parsed<()> {
+    /// `x = y = 2`: right after the `y`.
+    fn reject_chained(&self) -> Parsed<()> {
         if assign_op(self.tok().kind).is_none() {
             return Ok(());
         }
-        let message = "an assignment is a statement, not a value: put it in a block, as in \
-                       '{ x = 2; }'";
+        let message = "an assignment has no value to assign: write each on its own, as in \
+                       '{ y = 2; x = y; }'";
         Err(self.error(message).about("GRAMMAR.md §5"))
     }
 
@@ -1578,8 +1839,49 @@ impl Parser {
         })
     }
 
+    /// Whether `overload` is a word here: before a function (D48).
+    fn at_overload(&self) -> bool {
+        let next = self.tokens.get(self.pos + 1);
+        self.at(K::Ident)
+            && *self.tok().text == *OVERLOAD
+            && next.is_some_and(|t| t.kind == K::Func || matches!(&*t.text, OPERATOR | INLINE))
+    }
+
+    /// Whether what starts here is `operator +(a: …`, which is no expression.
+    fn is_operator_declared(&self) -> bool {
+        let rest = &self.tokens[self.pos + 1..];
+        let is_symbol = rest.first().is_some_and(|t| OPERATORS.contains(&&*t.text));
+        let kinds = rest.iter().skip(1).take(3).map(|t| t.kind);
+        is_symbol && kinds.eq([K::LParen, K::Ident, K::Colon])
+    }
+
+    /// The symbol after `operator`, or `compare` (D49).
+    fn operator_symbol(&mut self) -> Parsed<Token> {
+        if OPERATORS.contains(&&*self.tok().text) {
+            return Ok(self.advance().clone());
+        }
+        let message = operator_error(self.tok().kind).unwrap_or_else(|| {
+            let all: Vec<String> = OPERATORS.iter().map(|o| format!("'{o}'")).collect();
+            let all = all.join(", ");
+            format!(
+                "expected an operator after '{OPERATOR}', one of {all}, found {}",
+                self.tok()
+            )
+        });
+        Err(self.error(message).about("D49"))
+    }
+
+    /// Whether `operator` is here, which is a word where a function of a type starts (D49).
+    fn at_operator(&self) -> bool {
+        self.at(K::Ident) && *self.tok().text == *OPERATOR
+    }
+
     /// `impl Position { func …  func … }` (D24).
     fn implementation(&mut self) -> Parsed<Impl> {
+        if self.at(K::Lt) {
+            let message = "type parameters go after the type only, as in 'impl Stack<T>'";
+            return Err(self.error(message).about("D27"));
+        }
         let is_path = |t: &&Token| matches!(t.kind, K::Ident | K::ColonColon);
         let after = self.tokens[self.pos..].iter().find(|t| !is_path(t));
         let of = if after.is_some_and(|t| t.kind == K::For) {
@@ -1592,14 +1894,9 @@ impl Parser {
             None
         };
         let mut name = self.ident("for the type whose functions these are")?;
-        // Only the file that declares a type has its functions, but for those of a trait.
-        let full = if of.is_some() {
-            let full = self.type_name(&name)?;
-            name.span = self.span(name.span);
-            full
-        } else {
-            self.own_type(&name.text)
-        };
+        let is_own = self.names.types.contains(&name.text) && !self.at(K::ColonColon);
+        let full = self.type_name(&name)?;
+        name.span = self.span(name.span);
         let generics = self.generics(false)?;
         self.itself = Some(owner_type(&full, &generics, name.span));
         self.expect(K::LBrace, "to open the 'impl' block")?;
@@ -1618,18 +1915,35 @@ impl Parser {
                 });
                 continue;
             }
-            let inline = self.eat(K::Inline);
+            let overload = self.at_overload();
+            if overload && of.is_some() {
+                let message = "a trait's functions are the type's own: 'overload' goes in an \
+                               'impl' block without 'for'";
+                return Err(self.error(message).about("D48"));
+            }
+            if overload {
+                self.advance();
+                self.overloads += 1;
+            }
             self.reject_public()?;
             self.reject_fn()?;
-            if !self.at(K::Func) {
+            if !self.at(K::Func) && !self.at_operator() {
                 let message = format!(
-                    "expected 'func', 'const' or '}}' in an 'impl' block, found {}",
+                    "expected 'func', 'operator', 'const' or '}}' in an 'impl' block, found {}",
                     self.tok()
                 );
                 return Err(self.error(message));
             }
+            // The type may have one of this name, or another file give it one.
+            let file = self.tok().span.file;
+            self.version = if overload {
+                Some(format!("{VERSION}{file}_{}", self.overloads))
+            } else {
+                (!is_own && of.is_none()).then(|| format!("{VERSION}{file}"))
+            };
             self.open.truncate(generics.len());
-            let function = self.function(inline, Some((&full, &generics)))?;
+            let mut function = self.function(Some((&full, &generics)))?;
+            function.overload = overload;
             members.push(Item {
                 id,
                 span: self.span(start),
@@ -1702,16 +2016,30 @@ impl Parser {
 
     /// `owner` is the type whose `impl` block it is in, and that block's names for
     /// what the type leaves open.
-    fn function(&mut self, inline: bool, owner: Option<(&Str, &[Generic])>) -> Parsed<Function> {
+    fn function(&mut self, owner: Option<(&Str, &[Generic])>) -> Parsed<Function> {
         let start = self.pos;
-        self.expect(K::Func, "")?;
-        let name = self.name("for the function name")?;
-        let name = match owner {
-            Some((owner, _)) => member_path(owner, &name),
-            None => match self.names.inner(&name, self.tokens[start].span.start) {
-                Some(full) => full.clone(),
-                None => self.names.full(&name),
-            },
+        // A function sees none of the variables around it.
+        let hiding = std::mem::take(&mut self.hiding);
+        let is_operator = self.at_operator();
+        self.advance();
+        // `func *(…)`
+        let kind = self.tok().kind;
+        if !is_operator
+            && (kind != K::Eq && operator_error(kind).is_some() || OPERATORS.contains(&kind.text()))
+        {
+            let text = kind.text();
+            let message = operator_error(kind).unwrap_or_else(|| {
+                format!("'{text}' is an operator, not a name: write 'operator {text}'")
+            });
+            return Err(self.error(message).about("D49"));
+        }
+        let symbol = match is_operator {
+            true => Some(self.operator_symbol()?),
+            false => None,
+        };
+        let name = match &symbol {
+            Some(symbol) => symbol.text.clone(),
+            None => self.name("for the function name")?,
         };
         let outer = owner.map_or(&[][..], |(_, generics)| generics);
         let mut generics = outer.to_vec();
@@ -1737,6 +2065,20 @@ impl Parser {
         }
         let hidden = generics.len() - written;
         self.expect(K::RParen, "to close the parameter list")?;
+        let name = match &symbol {
+            Some(symbol) => operator_name(symbol, &params, self.at(K::Arrow))?,
+            None => name,
+        };
+        let name = match owner {
+            Some((owner, _)) => {
+                let version = self.version.take().unwrap_or_default();
+                member_path(owner, &(name.to_string() + &version))
+            }
+            None => match self.names.inner(&name, self.tokens[start].span.start) {
+                Some(full) => full.clone(),
+                None => self.names.full(&name),
+            },
+        };
         let taken = std::mem::take(&mut self.taken);
         if self.at(K::Colon) {
             let message = "the type of a result follows '->', not ':'";
@@ -1767,9 +2109,11 @@ impl Parser {
             body
         };
         self.within = around;
+        self.hiding = hiding;
         Ok(Function {
             name,
             owner: owner.map(|(owner, _)| owner.clone()),
+            is_operator,
             generics: Generics {
                 params: generics,
                 outer: outer.len(),
@@ -1779,7 +2123,7 @@ impl Parser {
             params,
             return_type,
             body,
-            inline,
+            overload: false,
             is_required,
         })
     }
@@ -1884,7 +2228,9 @@ impl Parser {
             let pattern = self.pattern().map_err(|e| e.within("D33"))?;
             return Ok((unnamed(pattern.id), Some(pattern)));
         }
-        Ok((self.name(context)?, None))
+        let name = self.name(context)?;
+        self.hide(&name);
+        Ok((name, None))
     }
 
     /// Starts `body` with a `let` for each of the patterns, which gives names to the parts of
@@ -1933,6 +2279,7 @@ impl Parser {
         let loops = std::mem::take(&mut self.loops);
         // Those of a function around, if this is in a default.
         let around = std::mem::take(&mut self.taken);
+        let hiding = self.hiding.len();
         let params = self.comma_list(K::Pipe, Self::closure_param)?;
         let taken = std::mem::replace(&mut self.taken, around);
         self.expect(K::Pipe, "to close the closure's parameters")?;
@@ -1940,9 +2287,9 @@ impl Parser {
             let result = self.ty()?;
             (Some(result), self.block(false).map(Self::block_expr)?)
         } else {
-            (None, self.bracketed(Self::expr)?)
+            (None, self.bracketed(Self::body_value)?)
         };
-        self.reject_assignment()?;
+        self.hiding.truncate(hiding);
         if !taken.is_empty() {
             let mut block = self.block_of(body.span, Vec::new());
             self.take_apart(&mut block, taken);
@@ -2135,6 +2482,15 @@ impl Parser {
             .map_err(|e| e.within("GRAMMAR.md §4.3"))
     }
 
+    /// `[number; 3]` and `number[]`, as other languages write the type of an array.
+    fn reject_array_type(&self) -> Parsed<()> {
+        if !self.at(K::LBracket) {
+            return Ok(());
+        }
+        let message = "the type of an array is 'Array<T, N>', as in 'Array<number, 3>'";
+        Err(self.error(message).about("GRAMMAR.md §4.3"))
+    }
+
     fn type_body(&mut self) -> Parsed<TypeExpr> {
         let start = self.tok().span;
         let kind = if self.eat(K::Amp) {
@@ -2157,6 +2513,7 @@ impl Parser {
                            apply(f: func(number) -> number)'";
             return Err(self.error(message).about("D29"));
         } else {
+            self.reject_array_type()?;
             let name = self.ident("for a type")?;
             let first = name;
             if let Some(itself) = self.itself(&first.text) {
@@ -2165,6 +2522,7 @@ impl Parser {
                 return Ok(TypeExpr { span, kind });
             }
             let name = self.type_name(&first)?;
+            self.reject_array_type()?;
             let at = self.span(start);
             let args = if self.at(K::Lt) {
                 self.type_args()?
@@ -2281,6 +2639,7 @@ impl Parser {
         let id = self.id();
         let open = self.expect(K::LBrace, "to open a block");
         let start = open.map_err(in_statement)?.span;
+        let hiding = self.hiding.len();
         self.declare_inner(start);
         let (statements, tail) = self.bracketed(|p| {
             let mut statements = Vec::new();
@@ -2306,6 +2665,7 @@ impl Parser {
                 .map_err(in_statement)?;
             Ok((statements, tail))
         })?;
+        self.hidden = self.hiding.split_off(hiding);
         Ok(Block {
             id,
             span: self.span(start),
@@ -2313,6 +2673,15 @@ impl Parser {
             tail,
             is_unsafe,
         })
+    }
+
+    /// The functions that the block opened at `start` declares are seen up to `end`.
+    fn end_nested(&mut self, start: usize, end: usize) {
+        for n in &mut self.names.nested {
+            if n.block.start == start {
+                n.block.end = end;
+            }
+        }
     }
 
     /// Notes the functions that the block opened at `open` declares: all of it sees them.
@@ -2351,10 +2720,9 @@ impl Parser {
     fn inner_function(&mut self) -> Parsed<()> {
         let id = self.id();
         let start = self.tok().span;
-        let inline = self.eat(K::Inline);
         let loops = std::mem::take(&mut self.loops);
         let open = std::mem::take(&mut self.open);
-        let function = self.function(inline, None)?;
+        let function = self.function(None)?;
         self.loops = loops;
         self.open = open;
         if !self.is_instance {
@@ -2381,7 +2749,8 @@ impl Parser {
                 return Err(self.error(message).about("D26"));
             }
             let is_pattern = matches!(self.tok().kind, K::LParen | K::Underscore)
-                || self.at(K::Ident) && (self.next_is(K::ColonColon) || self.next_is(K::LBrace));
+                || self.at(K::Ident) && (self.next_is(K::ColonColon) || self.next_is(K::LBrace))
+                || self.next_is(K::LParen) && short_owner(&self.tok().text).is_some();
             let kind = if is_pattern {
                 let rule = if self.at(K::LParen) { "D26" } else { "D33" };
                 StmtKind::Destructure(self.destructure().map_err(|e| e.within(rule))?)
@@ -2424,15 +2793,13 @@ impl Parser {
         self.reject_var()?;
         self.reject_words()?;
         self.reject_public()?;
-        if self.within.is_some()
-            && (self.at(K::Func) || self.at(K::Inline) && self.next_is(K::Func))
-        {
+        if self.within.is_some() && self.at(K::Func) {
             self.inner_function().map_err(|e| e.within("D41"))?;
             return Ok(Statement::Declared);
         }
         // At the top level, a declaration isn't parsed as a statement.
         if starts_item(self.tok().kind) || self.at_word() {
-            let place = if matches!(self.tok().kind, K::Func | K::Inline) {
+            let place = if self.at(K::Func) {
                 "at the top level or in a function"
             } else {
                 "outside of functions and blocks"
@@ -2441,7 +2808,7 @@ impl Parser {
             return Err(self.error(message).about("D6"));
         }
 
-        if starts_block_like(self.tok().kind) || self.at_loop() {
+        if starts_block_like(self.tok().kind) || self.at_loop() || self.at_draw() {
             // A statement that starts with a block-like expression ends at
             // its closing `}` and needs no `;` (GRAMMAR.md §2).
             let word = self.tok().to_string();
@@ -2460,19 +2827,10 @@ impl Parser {
             return Ok(self.stmt(StmtKind::Expr { expr, terminated }, start));
         }
 
-        if self.assigns_parts() {
-            let targets = self.targets().map_err(|e| e.within("D38"))?;
-            self.expect(K::Eq, "")?;
-            let value = self.expr()?;
-            return self.finish(StmtKind::AssignParts { targets, value }, start);
-        }
-        let expr = self.expr()?;
-        if let Some(op) = assign_op(self.tok().kind) {
-            self.advance();
-            let target = assignable(expr)?;
-            let value = self.expr()?;
-            return self.finish(StmtKind::Assign { target, op, value }, start);
-        }
+        let expr = match self.assignment_or_value()? {
+            Ok(assignment) => return self.finish(assignment, start),
+            Err(expr) => expr,
+        };
         if allow_tail && self.at(K::RBrace) {
             return Ok(Statement::Tail(expr));
         }
@@ -2485,6 +2843,39 @@ impl Parser {
         }
         let terminated = true;
         self.finish(StmtKind::Expr { expr, terminated }, start)
+    }
+
+    /// `x = 2` or `(a, b) = (b, a)`, or else the value that is here.
+    fn assignment_or_value(&mut self) -> Parsed<Result<StmtKind, Expr>> {
+        if self.assigns_parts() {
+            let targets = self.targets().map_err(|e| e.within("D38"))?;
+            self.expect(K::Eq, "")?;
+            let value = self.expr()?;
+            return Ok(Ok(StmtKind::AssignParts { targets, value }));
+        }
+        let expr = self.expr()?;
+        let Some(op) = assign_op(self.tok().kind) else {
+            return Ok(Err(expr));
+        };
+        self.advance();
+        let target = assignable(expr)?;
+        let value = self.expr()?;
+        Ok(Ok(StmtKind::Assign { target, op, value }))
+    }
+
+    /// The body of a `match` arm or of a closure: a value, or an assignment, which is a
+    /// block of that one statement (D50).
+    fn body_value(&mut self) -> Parsed<Expr> {
+        let start = self.tok().span;
+        let kind = match self.assignment_or_value()? {
+            Ok(assignment) => assignment,
+            Err(expr) => return Ok(expr),
+        };
+        self.reject_chained()?;
+        let span = self.span(start);
+        let id = self.id();
+        let block = self.block_of(span, vec![Stmt { id, span, kind }]);
+        Ok(Self::block_expr(block))
     }
 
     /// Whether a statement is `(a, b) = …`: whether an `=` follows its brackets (D38).
@@ -2589,6 +2980,10 @@ impl Parser {
     }
 
     /// Whether a `loop { … }` starts here. It is a name in the header of a block (D39).
+    fn at_draw(&self) -> bool {
+        starts_drawing(&self.tokens, self.pos)
+    }
+
     fn at_loop(&self) -> bool {
         self.is_loop(self.pos)
     }
@@ -2672,6 +3067,7 @@ impl Parser {
                 self.span(start),
             ));
         }
+        self.hide(&name);
         Ok(Let {
             name,
             mutable,
@@ -3034,6 +3430,12 @@ impl Parser {
                 self.endless().map_err(|e| e.within("D39"))
             }
             K::Ident if self.at_loop() => self.endless().map_err(|e| e.within("D39")),
+            K::Ident if self.at_draw() => {
+                self.advance();
+                let kind = self.draw().map_err(|e| e.within("W12"))?;
+                let span = self.span(start);
+                Ok(self.node(span, kind))
+            }
             K::Ident => self.path_or_struct(),
             K::LParen => {
                 self.advance();
@@ -3093,6 +3495,22 @@ impl Parser {
 
     fn path_or_struct(&mut self) -> Parsed<Expr> {
         let first = self.advance();
+        if matches!(&*first.text, "print" | "println")
+            && self.at(K::Bang)
+            && self.next_is(K::LParen)
+        {
+            let name = &first.text;
+            let message = format!("Mist has no '{name}!'{}", print_hint(name));
+            return Err(Diagnostic::new("GRAMMAR.md §6.2", message, first.span));
+        }
+        if let Some(enumeration) = self.short_for(&first) {
+            let variant = first.text;
+            let kind = ExprKind::Variant {
+                enumeration,
+                variant,
+            };
+            return Ok(self.node(first.span, kind));
+        }
         let mut name = self.path_name(&first)?;
         let mut args = Vec::new();
         let is_type = self.at(K::ColonColon) || self.at(K::LBrace) && !self.no_struct;
@@ -3152,6 +3570,31 @@ impl Parser {
         }
         let span = self.span(first.span);
         Ok(self.node(span, kind))
+    }
+
+    /// The enum of the variant that the name `first`, just read, is short for: `Option` for
+    /// `Some`. What the program itself calls by that name comes first (D51).
+    fn short_for(&mut self, first: &Token) -> Option<Str> {
+        let name = &first.text;
+        let enumeration = short_owner(name)?;
+        let is_path = self.at(K::ColonColon) || self.at(K::LBrace) && !self.no_struct;
+        let is_own = self.names.functions.contains(name)
+            || self.names.values.contains(name)
+            || self.hiding.contains(name)
+            || self.names.inner(name, first.span.start).is_some();
+        if is_path || is_own {
+            return None;
+        }
+        let enumeration = self.own_type(&enumeration.into());
+        self.shortened.insert(enumeration.clone());
+        Some(enumeration)
+    }
+
+    /// Notes a variable that the program declares: it hides a short name (D51).
+    fn hide(&mut self, name: &Str) {
+        if short_owner(name).is_some() {
+            self.hiding.push(name.clone());
+        }
     }
 
     /// The name that `first` starts, by what follows: a type before `::` or `{`, a
@@ -3284,12 +3727,15 @@ impl Parser {
             K::As,
             "after the unit to bind, as in 'ubind @poly as u { … }'",
         )?;
+        let hiding = self.hiding.len();
         let name = self.name("for the bound unit's name")?;
+        self.hide(&name);
         let release = self.at(K::Ident) && &*self.tok().text == "release";
         if release {
             self.advance();
         }
         let body = self.block(false)?;
+        self.hiding.truncate(hiding);
         let otherwise = if self.eat(K::Else) {
             Some(self.block(false)?)
         } else {
@@ -3301,6 +3747,24 @@ impl Parser {
             body,
             otherwise,
             release,
+        }))
+    }
+
+    fn draw(&mut self) -> Parsed<ExprKind> {
+        let display = self.boxed_expr()?;
+        self.expect(
+            K::As,
+            "after the display to draw on, as in 'draw display1 as d { … }'",
+        )?;
+        let hiding = self.hiding.len();
+        let name = self.name("for what to draw on")?;
+        self.hide(&name);
+        let body = self.block(false)?;
+        self.hiding.truncate(hiding);
+        Ok(ExprKind::Draw(Draw {
+            display,
+            name,
+            body,
         }))
     }
 
@@ -3492,7 +3956,13 @@ impl Parser {
         let label = self.label.take();
         let body = self.lap(label.as_ref(), false, |p| p.block(false))?;
         self.expect(K::Until, "after the 'repeat' body")?;
+        // The condition sees the functions that the body declares, as it does the rest.
+        self.end_nested(body.span.start, usize::MAX);
+        let hiding = self.hiding.len();
+        self.hiding.append(&mut self.hidden);
         let condition = self.boxed_expr()?;
+        self.hiding.truncate(hiding);
+        self.end_nested(body.span.start, condition.span.end);
         Ok(ExprKind::Repeat {
             label,
             body,
@@ -3503,6 +3973,7 @@ impl Parser {
     fn for_loop(&mut self) -> Parsed<ExprKind> {
         let label = self.label.take();
         let span = self.tok().span;
+        let hiding = self.hiding.len();
         let (mut var, mut pattern) = self.named_value("for the loop variable")?;
         let mut index = None;
         if self.at(K::Comma) && pattern.is_none() {
@@ -3528,6 +3999,7 @@ impl Parser {
             step = Some(self.header()?);
         }
         let mut body = self.lap(label.as_ref(), false, |p| p.body("after the 'for' header"))?;
+        self.hiding.truncate(hiding);
         self.take_apart(
             &mut body,
             pattern.map(|p| (var.clone(), p)).into_iter().collect(),
@@ -3562,14 +4034,14 @@ impl Parser {
                     "after the pattern"
                 },
             )?;
-            let is_jump = self.at_jump();
+            // A jump and an assignment are blocks too, but not written as one.
+            let is_opened = self.at(K::LBrace) || self.at(K::Unsafe);
             let body = if self.at(K::LBrace) {
                 Self::block_expr(self.block(false)?)
             } else {
-                self.expr()?
+                self.body_value()?
             };
-            self.reject_assignment()?;
-            let is_block = matches!(body.kind, ExprKind::Block(_)) && !is_jump;
+            let is_block = is_opened && matches!(body.kind, ExprKind::Block(_));
             arms.push(MatchArm {
                 span: self.span(start),
                 patterns,
@@ -3646,6 +4118,11 @@ impl Parser {
         let value = if is_name {
             let first = self.advance();
             let foreign = self.foreign(&first)?;
+            if foreign.is_none()
+                && let Some(enumeration) = self.short_for(&first)
+            {
+                return self.variant_values(enumeration, first.text);
+            }
             if self.eat(K::ColonColon) {
                 let name = foreign.unwrap_or_else(|| self.own_type(&first.text));
                 let name = self.matched_type(name, &first)?;
@@ -3655,6 +4132,10 @@ impl Parser {
                 let name = foreign.unwrap_or_else(|| self.own_type(&first.text));
                 let name = self.matched_type(name, &first)?;
                 return self.struct_pattern(name);
+            }
+            if self.at(K::LParen) {
+                let message = "a variant in a pattern needs its enum, as in 'Shape::Circle(r)'";
+                return Err(Diagnostic::new("D33", message, first.span));
             }
             let name = foreign.unwrap_or(first.text);
             self.node(start, ExprKind::Name(name))
@@ -3677,6 +4158,11 @@ impl Parser {
     /// `Some(p)`, after `Option::` (D33).
     fn variant_pattern(&mut self, enumeration: Str) -> Parsed<PatternKind> {
         let variant = self.name("after '::'")?;
+        self.variant_values(enumeration, variant)
+    }
+
+    /// `(p)`, after `Option::Some`.
+    fn variant_values(&mut self, enumeration: Str, variant: Str) -> Parsed<PatternKind> {
         let values = if self.eat(K::LParen) {
             let values = self.comma_list(K::RParen, Self::pattern)?;
             self.expect(K::RParen, "to close the variant's values")?;

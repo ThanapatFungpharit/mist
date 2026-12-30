@@ -44,8 +44,20 @@ impl Signature {
 }
 
 impl Document {
-    /// The function whose arguments `offset` is among.
+    /// The function whose arguments `offset` is among: the likeliest of its versions.
     pub fn signature(&self, offset: usize) -> Option<Signature> {
+        self.signatures(offset).into_iter().next()
+    }
+
+    /// The versions of the function whose arguments `offset` is among (SEMANTICS.md S52):
+    /// first those with a parameter for the argument there.
+    pub fn signatures(&self, offset: usize) -> Vec<Signature> {
+        let mut found = self.called_at(offset).unwrap_or_default();
+        found.sort_by_key(|s| s.active >= s.parameters.len().max(1));
+        found
+    }
+
+    fn called_at(&self, offset: usize) -> Option<Vec<Signature>> {
         use TokenKind::*;
         let tokens = tokenize(&self.text(0, offset)).ok()?;
         let mut depth = 0;
@@ -61,16 +73,19 @@ impl Document {
                     let before = i.checked_sub(2).map(|k| tokens[k].kind);
                     return match before {
                         Some(Func) => None,
-                        Some(Dot) => self.method_signature(&tokens[i - 1], commas),
+                        Some(Dot) => self.method_signatures(&tokens[i - 1], commas),
                         Some(ColonColon) if i > 2 => {
                             let mut owner = tokens[i - 3].text.clone();
                             if i > 4 && tokens[i - 4].kind == ColonColon {
                                 owner = member_path(&tokens[i - 5].text, &owner);
                             }
                             let path = member_path(&owner, &tokens[i - 1].text);
-                            self.function_signature(&tokens[i - 1], &path, commas)
+                            Some(self.function_signatures(&tokens[i - 1], &path, commas))
                         }
-                        _ => self.function_signature(&tokens[i - 1], &tokens[i - 1].text, commas),
+                        _ => {
+                            let name = &tokens[i - 1];
+                            Some(self.function_signatures(name, &name.text, commas))
+                        }
                     };
                 }
                 // The commas of an array literal, or parentheses around an
@@ -90,70 +105,95 @@ impl Document {
         None
     }
 
-    fn method_signature(&self, name: &Token, active: usize) -> Option<Signature> {
+    fn method_signatures(&self, name: &Token, active: usize) -> Option<Vec<Signature>> {
         let patched = self.patched(name.span.start)?;
         let t = match patched.receiver()? {
             Receiver::Value(t) => t,
-            Receiver::Struct(owner) => return self.own_method(&patched, owner, name, active),
+            Receiver::Struct(owner) => {
+                return Some(self.own_methods(&patched, owner, name, active));
+            }
             Receiver::Remote(_) => return None,
         };
         if let Type::Enum(owner) = t {
-            return self.own_method(&patched, owner, name, active);
+            return Some(self.own_methods(&patched, owner, name, active));
         }
-        let op = catalog::method(t, &name.text)?;
-        let doc = names::operation_doc(op);
-        Some(Signature::new(names::operation(op), active, doc))
+        let mut found = self.own_methods(&patched, &t.to_string(), name, active);
+        found.extend(catalog::method(t, &name.text).map(|op| {
+            let doc = descriptions::of(descriptions::FUNCTIONS, op.name);
+            Signature::new(names::operation(op), active, doc)
+        }));
+        Some(found)
     }
 
-    /// A method of a type that the program declares.
-    fn own_method(
+    /// The methods that the program and its modules give a type.
+    fn own_methods(
         &self,
         patched: &Document,
         owner: &str,
         name: &Token,
         active: usize,
-    ) -> Option<Signature> {
-        let documents = [patched, self.legible()].into_iter();
-        let (document, item, f) = documents
-            .filter_map(|document| {
-                let owner = &owner.into();
-                let owner = document.checked.as_ref()?.analysis.declared_struct(owner);
-                document.declared_function(&member_path(owner, &name.text))
-            })
-            .find(|(.., f)| names::is_method(f))?;
-        let declaration = names::declaration(document, &document.checked.as_ref()?.analysis, f)?;
-        let doc = document.comment(item.span);
-        let signature = Signature::new(names::method(declaration), active, doc);
-        Some(signature.shortened(document))
+    ) -> Vec<Signature> {
+        let mut documents = [patched, self.legible()].into_iter();
+        let found = documents.find_map(|document| {
+            let owner = &owner.into();
+            let owner = document.checked.as_ref()?.analysis.declared_struct(owner);
+            let mut all = document.declared_functions(&member_path(owner, &name.text));
+            all.retain(|(_, f)| names::is_method(f));
+            (!all.is_empty()).then_some((document, all))
+        });
+        let Some((document, all)) = found else {
+            return Vec::new();
+        };
+        let signature = |(item, f)| document.declared_signature(item, f, active, true);
+        all.into_iter().filter_map(signature).collect()
     }
 
-    /// The function `path`, whose name is at `name`.
-    fn function_signature(&self, name: &Token, path: &str, active: usize) -> Option<Signature> {
+    /// The signature of a function that this document's program has.
+    fn declared_signature(
+        &self,
+        item: &Item,
+        f: &Function,
+        active: usize,
+        is_called_on_value: bool,
+    ) -> Option<Signature> {
+        let mut declaration = names::declaration(self, &self.checked.as_ref()?.analysis, f)?;
+        if is_called_on_value {
+            declaration = names::method(declaration);
+        }
+        let doc = self.comment(item.span);
+        Some(Signature::new(declaration, active, doc).shortened(self))
+    }
+
+    /// The functions `path`, whose name is at `name`.
+    fn function_signatures(&self, name: &Token, path: &str, active: usize) -> Vec<Signature> {
         let patched = self.patched(name.span.start);
         // Cut at the call, the source may have lost the function.
         let declared = [patched.as_ref(), Some(self.legible())]
             .into_iter()
             .flatten()
-            .find_map(|document| document.declared_function(&document.full(path)));
+            .map(|document| (document, document.declared_functions(&document.full(path))))
+            .find(|(_, all)| !all.is_empty());
         let builtin = || {
-            let doc = descriptions::of(descriptions::FUNCTIONS, path);
-            let declaration = match BUILTIN_FUNCTIONS.get(path) {
-                Some(sig) => names::function(sig, None),
-                None => names::operation(catalog::function(path)?),
+            let (declaration, name) = if let Some(sig) = BUILTIN_FUNCTIONS.get(path) {
+                (names::function(sig, None), path)
+            } else {
+                let op = catalog::function(&self.legible().full(path))?;
+                (names::operation(op), op.name)
             };
+            let doc = descriptions::of(descriptions::FUNCTIONS, name);
             Some(Signature::new(declaration, active, doc))
         };
-        let Some((document, item, f)) = declared else {
-            return builtin();
+        let Some((document, all)) = declared else {
+            return builtin().into_iter().collect();
         };
-        let declaration = names::declaration(document, &document.checked.as_ref()?.analysis, f)?;
-        let doc = document.comment(item.span);
-        Some(Signature::new(declaration, active, doc).shortened(document))
+        let signature = |(item, f)| document.declared_signature(item, f, active, false);
+        all.into_iter().filter_map(signature).collect()
     }
 
-    fn declared_function(&self, path: &str) -> Option<(&Document, &Item, &Function)> {
-        let Checked { program, analysis } = self.checked.as_ref()?;
-        let (item, f) = names::find(program, analysis, path)?;
-        Some((self, item, f))
+    fn declared_functions(&self, path: &str) -> Vec<(&Item, &Function)> {
+        let Some(Checked { program, analysis }) = &self.checked else {
+            return Vec::new();
+        };
+        names::seen(program, analysis, path)
     }
 }

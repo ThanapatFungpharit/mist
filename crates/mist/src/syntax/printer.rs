@@ -263,6 +263,7 @@ pub fn expr(node: &Expr) -> String {
                 block(&b.body)
             )
         }
+        ExprKind::Draw(d) => format!("(draw {} {} {})", expr(&d.display), d.name, block(&d.body)),
         ExprKind::While {
             label: name,
             condition,
@@ -382,9 +383,10 @@ fn function(f: &Function) -> String {
         })
         .collect();
     format!(
-        "({}func {}{} ({}) {} {})",
-        if f.inline { "inline " } else { "" },
-        f.own_name(),
+        "({}{} {}{} ({}) {} {})",
+        if f.overload { "overload " } else { "" },
+        f.keyword(),
+        f.written_name(),
         generics(f.generics.own()),
         params.join(" "),
         f.return_type

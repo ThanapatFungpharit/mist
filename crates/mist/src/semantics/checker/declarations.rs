@@ -8,6 +8,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::constants::too_large;
 use super::generics::{ARRAY, Env, variants_of};
+use super::overloads::already_has;
 use super::{Checker, Scope, a};
 use crate::numbers::{EXACT_INT, Number};
 use crate::processors::{Allocation, Kind, MOST, number};
@@ -23,10 +24,10 @@ use crate::semantics::constants::{Constant, MAX_ELEMENTS};
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
-    Function, Import, Item, ItemKind, NOTHING, NodeId, ProcessorEntry, ProcessorValue, SELF,
+    Function, Import, Item, ItemKind, NOTHING, NodeId, Param, ProcessorEntry, ProcessorValue, SELF,
     Struct, StructField, TypeArg, TypeExpr, TypeKind, Variant,
 };
-use crate::syntax::parser::VEC;
+use crate::syntax::parser::{LIBRARY_FOLDER, VEC};
 use crate::syntax::tokens::Str;
 
 /// What `processors` calls the one that runs the program.
@@ -209,7 +210,9 @@ impl<'a> Checker<'a> {
 
     /// Whether `name` is a module that this file doesn't import, which is reported.
     pub(super) fn is_not_imported(&mut self, name: &str, span: Span) -> bool {
-        let mut modules = self.program.files.iter().map(|file| &file.module);
+        // Every file imports the library's (S51).
+        let files = self.program.files.iter().map(|file| &file.module);
+        let mut modules = files.filter(|module| !module.starts_with(LIBRARY_FOLDER));
         let found = modules.find(|module| module.rsplit('/').next() == Some(name));
         let Some(module) = found.filter(|_| !name.is_empty()) else {
             return false;
@@ -625,26 +628,10 @@ impl<'a> Checker<'a> {
             self.enter_file(item);
             if self.has_impls(name) && !self.is_hidden_type(name) {
                 self.check_impl_generics(name, &block.generics, block.name_span);
-                let functions = block.members.iter().filter_map(|item| match &item.kind {
-                    ItemKind::Function(f) => Some((item, f)),
-                    _ => None,
-                });
-                let variants = self.result.enums.get(name).map(|info| &info.variants);
-                let of_game = Type::builtin(name);
-                let clash = |f: &Function| {
-                    if variants.is_some_and(|v| v.contains_key(f.own_name())) {
-                        Some(("S26", format!("'{}' is already a variant", f.name)))
-                    } else if (of_game.as_ref()).is_some_and(|t| method(t, f.own_name()).is_some())
-                    {
-                        let message = format!("'{name}' has a method '{}' already", f.own_name());
-                        Some(("S44", message))
-                    } else {
-                        None
+                for item in &block.members {
+                    if let ItemKind::Function(f) = &item.kind {
+                        self.check_member(name, block.of.is_some(), item, f);
                     }
-                };
-                let clashes = functions.filter_map(|(item, f)| Some((clash(f)?, item.span)));
-                for ((rule, message), span) in clashes.collect::<Vec<_>>() {
-                    self.error(rule, message, span);
                 }
                 continue;
             }
@@ -656,6 +643,64 @@ impl<'a> Checker<'a> {
             };
             self.error_about(name, "S26", message, block.name_span);
         }
+    }
+
+    /// Whether the type `name` can have the function `f` that an `impl` block gives it, which
+    /// may be of a trait.
+    fn check_member(&mut self, name: &Str, is_of_trait: bool, item: &Item, f: &Function) {
+        let own = f.own_name();
+        let variants = self.result.enums.get(name).map(|info| &info.variants);
+        if variants.is_some_and(|v| v.contains_key(own)) {
+            let message = format!("'{}' is already a variant", f.name);
+            return self.error("S26", message, item.span);
+        }
+        if f.is_operator
+            && !(is_of_trait && **name == *"number")
+            && !self.check_operator(name, item, f)
+        {
+            return;
+        }
+        if !is_of_trait {
+            return self.check_layer(name, item, f);
+        }
+        let is_method = Type::builtin(name).is_some_and(|t| method(&t, own).is_some());
+        if is_method || function(&f.name).is_some() {
+            let kind = if is_method { "method" } else { "function" };
+            let message = format!("'{name}' has a {kind} '{own}' already");
+            self.error("S44", message, item.span);
+        }
+    }
+
+    /// Whether an operator of the type `name` has that type for a value of its own (S45),
+    /// which is reported if not.
+    fn check_operator(&mut self, name: &Str, item: &Item, f: &Function) -> bool {
+        let symbol = f.written_name();
+        let is_it = |p: &Param| {
+            let t = match &p.ty.kind {
+                TypeKind::Ref { inner, .. } => &inner.kind,
+                kind => kind,
+            };
+            matches!(t, TypeKind::Named { name: own, .. } if **own == **name)
+        };
+        let message = if **name == *"number" {
+            format!(
+                "numbers have the game's operators: write this one in the 'impl' block of the \
+                 other type, 'operator {symbol}(number: number, value: &Self)'"
+            )
+        } else if !f.is_on_right() {
+            return true;
+        } else if is_it(&f.params[0]) {
+            format!("the value on the left is 'self': write 'operator {symbol}(self, other: …)'")
+        } else if !is_it(&f.params[1]) {
+            format!(
+                "one value of an operator has the type '{name}': 'self' on the left, or the \
+                 second one, 'operator {symbol}(other: …, value: &Self)'"
+            )
+        } else {
+            return true;
+        };
+        self.error("S45", message, item.span);
+        false
     }
 
     /// Whether `impl` blocks can be for the type `name`: one of the program or a built-in
@@ -762,12 +807,21 @@ impl<'a> Checker<'a> {
         };
         let own = own.unwrap_or(name);
         let is_builtin = BUILTIN_FUNCTIONS.contains_key(own)
-            || function(own).is_some_and(|op| !op.world || self.result.world);
+            || function(own)
+                .is_some_and(|op| op.owner().is_none() && (!op.world || self.result.world));
         let message = if is_builtin {
             format!("'{own}' is a built-in function")
         } else if self.result.functions.contains_key(name)
             || self.generic.functions.contains_key(name)
         {
+            // A second one that adds to the first needs to say so.
+            if let ItemKind::Function(f) = &item.kind
+                && let Some(owner) = &f.owner
+                && self.layers.can_overload(owner, f)
+            {
+                self.error("S52", already_has(owner, "function", f), item.span);
+                return false;
+            }
             format!("function '{name}' is already declared")
         } else {
             return true;

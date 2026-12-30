@@ -40,7 +40,7 @@ object MistTokens {
     /** The compiler's `KEYWORDS` (crates/mist/src/syntax/tokens.rs); a test compares them. */
     val KEYWORDS = setOf(
         "and", "as", "break", "const", "continue", "else", "enum", "export",
-        "false", "for", "func", "if", "impl", "import", "in", "inline", "let", "match", "mut",
+        "false", "for", "func", "if", "impl", "import", "in", "let", "match", "mut",
         "not", "null", "or", "public", "repeat", "return", "struct", "true", "ubind", "unsafe",
         "until", "while",
     )

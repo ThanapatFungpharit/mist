@@ -88,11 +88,22 @@ fn sources(main: &str) -> Sources {
                  impl number { func tripled(self) -> number { self * 3 } } \
                  export func most<T: Shape>(a: &T, b: &T) -> number { max(a.twice(), b.twice()) }"
             }
+            "math" => "export const PI = 3; export func area(r: number) -> number { PI * r * r }",
+            "lib/math" => "export const PI = 4;",
+            "round" => "export func area(r: number) -> number { math::PI * r * r }",
             "other" => "import main; export type Whole = main::N;",
             "broken" => "func f( {",
             "typos" => "let = 1;\nexport const A = 1;\nconst B = ;\n",
             "program" => "link a = message1; print(1); processors { logic: 2 }",
             "wrong" => "export func f() -> number { true }",
+            // Neither names `Option`, and one has a `Some` of its own (D51).
+            "short" => {
+                "export func half(n: number) -> number { match pick(n) { Some(x) => x, None => 0 } } func pick(n: number) -> Option<number> { if n > 2 { Some(n / 2) } else { None } }"
+            }
+            "bare" => "export func three() -> number { let o = Some(3); o.unwrap() }",
+            "owned" => {
+                "export func Some(x: number) -> number { x * 10 } export func five() -> number { Some(5) }"
+            }
             _ => return Err(format!("no module '{module}'")),
         };
         Ok(File::new(format!("{module}.mist"), text))
@@ -483,4 +494,43 @@ fn modules_in_folders() {
     assert_each(&wrong, |(source, expected)| {
         run(source) == Err(expected.to_string())
     });
+}
+
+/// The library's `math` (SEMANTICS.md S51) is in every file, but for one that imports
+/// another of that name.
+/// The short names of variants are those of each file (GRAMMAR.md D51).
+#[test]
+fn short_names_of_variants_in_modules() {
+    // The library comes with a program of which only a module needs it.
+    assert_eq!(printed("import bare; print(bare::three());"), "3");
+    assert_eq!(
+        printed("import short; print(short::half(8), short::half(1));"),
+        "40"
+    );
+    let source = "import owned; print(owned::Some(2), owned::five(), Some(4).unwrap());";
+    assert_eq!(printed(source), "20504");
+}
+
+#[test]
+fn a_module_named_math() {
+    for (main, wanted) in [
+        (
+            "import round; print(round::area(1), \" \", floor(math::PI));",
+            "3.1415927410125732 3",
+        ),
+        (
+            "import math; print(math::PI, \" \", math::area(2));",
+            "3 12",
+        ),
+        (
+            "import lib/math; import round; print(math::PI, \" \", floor(round::area(1)));",
+            "4 3",
+        ),
+        (
+            "import math as own; print(own::PI, \" \", ceil(math::PI));",
+            "3 4",
+        ),
+    ] {
+        assert_eq!(printed(main), wanted, "{main}");
+    }
 }

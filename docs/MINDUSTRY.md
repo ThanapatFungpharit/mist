@@ -2,7 +2,7 @@
 
 This document specifies what a program can do in the game: linked blocks, sensors, buildings, units, displays, memory, other processors (§2.4) and world processors (§2.5). To learn it by example, start with [Blocks and sensors](guide/blocks-and-sensors.md) in the guide.
 
-Two ideas shape it: **an operation is a method of the type it acts on**, and **linked blocks are declared**. §1 to §4 are the reference, §5 says how it works in the compiler and what it was checked against, and §7 lists the decisions, `W1` to `W10`.
+Two ideas shape it: **an operation is a method of the type it acts on**, and **linked blocks are declared**. §1 to §4 are the reference, §5 says how it works in the compiler and what it was checked against, and §7 lists the decisions, `W1` to `W12`.
 
 ---
 
@@ -31,13 +31,26 @@ Every operation compiles to the MLOG instruction it names, so its cost stays vis
 
 **Decision W8: names say what the operation does.** An operation keeps MLOG's word where that word is clear, but it is written in `snake_case`, starts with its verb, and is not abbreviated: `take_item`, not `itemTake`; `drop_payload`, not `payDrop`. One action has one name on every type (`aim`), a setter says so (`set_enabled`, `set_flag`), and a choice an argument would hide is a separate method (`take_unit`, `take_building`) or an enum (`Pick`). Using a name from before this rule is an error that gives the new one: `a Building has no method 'printflush'; it is now 'print_flush'`.
 
+**Decision W11: a marker is a value.** A world processor puts markers on the map, each with a number that the program chooses. `Marker` is a type of its own for them, and what changes a marker is its method:
+
+```mist
+processors { main: world }
+
+let goal = Marker::new(MarkerKind::ShapeText, 1, 50, 50);
+goal.set_text("Build here");
+goal.set_radius(4);
+```
+
+- `Marker::new` makes the marker, in place of the one that had the number. `Marker::get(1)` is the marker with a number that something made before: another run of the program, another processor or the map.
+- **A `Marker` is that number**, so it takes no instruction of its own. It is a copy type (SEMANTICS.md S12): it can be kept in variables, arrays and structs, and passed on. It is never `null`, and the game says nothing about a number that no marker has.
+- The names from before, such as `set_marker_color` and `make_marker`, are errors that give the new one (W8).
+
 ### 2.1 Buildings (`Building`)
 
 | Method                                   | MLOG                                  | Returns    |
 |------------------------------------------|---------------------------------------|------------|
 | `b.sensor(@p)`                           | `sensor r b @p`                       | §3         |
 | `b.print_flush()`                        | `printflush b`                        | `()`       |
-| `b.draw_flush()`                         | `drawflush b`                         | `()`       |
 | `b.set_enabled(on: bool)`                | `control enabled b on`                | `()`       |
 | `b.aim(x: number, y: number, fire: bool)` | `control shoot b x y fire`           | `()`       |
 | `b.aim_unit(t: Unit, fire: bool)`        | `control shootp b t fire`             | `()`       |
@@ -107,35 +120,17 @@ Every unit method except `sensor`, `payload_unit` and `payload_block` acts on th
 | Function                                 | MLOG                          | Returns |
 |------------------------------------------|-------------------------------|---------|
 | `get_link(i: number)`                    | `getlink r i`                 | `Building` |
+| `for b in links() { … }`                 | `getlink b i` for each (§4.3) |         |
 | `wait(seconds: number)`                  | `wait seconds`                | `()`    |
 | `stop()`                                 | `stop`                        | never   |
 | `print_char(c)`                          | `printchar c`                 | `()`    |
 | `lookup_item(i)`, `lookup_liquid(i)`, `lookup_unit(i)`, `lookup_block(i)`, `lookup_team(i)` | `lookup item r i` and so on | `Item`, `Liquid`, `UnitType`, `Block`, `Team` |
 | `pack_color(r, g, b, a)`                 | `packcolor r r g b a`         | `number` |
 | `unpack_color(color)`                    | `unpackcolor r g b a color`   | `Rgba`  |
-| `draw_clear(r, g, b)`                    | `draw clear r g b`            | `()`    |
-| `draw_color(r, g, b, a)`                 | `draw color r g b a`          | `()`    |
-| `draw_color_packed(color)`               | `draw col color`              | `()`    |
-| `draw_stroke(width)`                     | `draw stroke width`           | `()`    |
-| `draw_line(x, y, x2, y2)`                | `draw line x y x2 y2`         | `()`    |
-| `draw_rect(x, y, w, h)`                  | `draw rect x y w h` (filled)  | `()`    |
-| `draw_rect_outline(x, y, w, h)`          | `draw lineRect x y w h`       | `()`    |
-| `draw_poly(x, y, sides, radius, angle)`  | `draw poly x y sides radius angle` | `()` |
-| `draw_poly_outline(x, y, sides, radius, angle)` | `draw linePoly x y sides radius angle` | `()` |
-| `draw_triangle(x, y, x2, y2, x3, y3)`    | `draw triangle x y x2 y2 x3 y3` | `()`  |
-| `draw_image(x, y, image, size, angle)`   | `draw image x y image size angle` | `()` |
-| `draw_print(x, y, align: TextAlign)`     | `draw print x y @align`       | `()`    |
-| `draw_translate(x, y)`, `draw_scale(x, y)` | `draw translate x y`, `draw scale x y` | `()` |
-| `draw_rotate(angle)`                     | `draw rotate 0 0 angle`       | `()`    |
-| `draw_reset()`                           | `draw reset`                  | `()`    |
 
-Drawing commands go to the processor's one draw buffer, not to a display; `screen.draw_flush()` sends the buffer to a display. So they are functions, not methods of a display. Parameters without a type are `number`s.
+Parameters without a type are `number`s.
 
-- **Pictures.** `draw_image` draws the icon of an `Item`, a `Liquid`, a `UnitType` or a `Block`, or what another display, a `Building`, shows.
-- **Text.** `draw_print` draws the text buffer, what `print` added to it since it was last emptied, and empties it. `TextAlign` says which point of the text is at the position: `Center`, `Top`, `Bottom`, `Left`, `Right`, `TopLeft`, `TopRight`, `BottomLeft` or `BottomRight`. Each character takes one of the draw buffer's 256 commands. A server without a screen draws nothing, and leaves the text in the buffer.
-- **Moving the origin.** `draw_translate`, `draw_scale` and `draw_rotate` change how everything drawn after them is placed, each on top of the ones before, until `draw_reset`. They stay in force on the display from one `draw_flush` to the next.
-
-**Colors.** A color can be one number, as `sensor(@color)` gives and `set_color` and `draw_color_packed` take. `pack_color` makes one of its red, green, blue and opacity, each from 0 to 1 (`draw_color` takes 0 to 255), and `unpack_color` takes it apart, into the predeclared `struct Rgba { r: number, g: number, b: number, a: number }`. Of constants, it is a literal such as `%ff0000ff`, which costs nothing, and it can be the value of a `const`. As a number a color is smaller than 10⁻³⁰⁰, so `==` holds for any two colors: compare what `unpack_color` gives.
+**Colors.** A color can be one number, as `sensor(@color)` gives and `set_color` and a canvas's `color_packed` take. `pack_color` makes one of its red, green, blue and opacity, each from 0 to 1 (a canvas's `color` takes 0 to 255), and `unpack_color` takes it apart, into the predeclared `struct Rgba { r: number, g: number, b: number, a: number }`. Of constants, it is a literal such as `%ff0000ff`, which costs nothing, and it can be the value of a `const`. As a number a color is smaller than 10⁻³⁰⁰, so `==` holds for any two colors: compare what `unpack_color` gives.
 
 **Characters.** `print_char` prints the character with a code, `print_char(65)` an `A`, or the icon of an `Item`, a `Liquid`, a `UnitType` or a `Block`.
 
@@ -188,14 +183,12 @@ if not worker.busy {
 processors { main: world }
 
 // Two daggers for every core that crux has, every 30 seconds.
-for i in 0..count_cores(@crux) {
-    let core = fetch_core(@crux, i);
+for core in cores_of(@crux) {
     for k in 0..2 {
         spawn_unit(@dagger, core.sensor(@x) + k, core.sensor(@y), 90, @crux, true);
     }
 }
-print("Attack!");
-show_message(MessageKind::Announce, 3);
+show_message(MessageKind::Announce, "Attack!", 3);
 wait(30);
 ```
 
@@ -224,8 +217,8 @@ A parameter without a type is a `number`. `r` is the result.
 | `set_map_area(x, y, w, h)` | `setrule mapArea 0 x y w h` | `()` |
 | `ban(content)` | `setrule ban content` | `()` |
 | `unban(content)` | `setrule unban content` | `()` |
-| `show_message(kind: MessageKind, seconds)` | `message kind seconds @wait` | `()` |
-| `try_show_message(kind: MessageKind, seconds)` | `message kind seconds r` | `bool` |
+| `show_message(kind: MessageKind, text, seconds)` | the text (§4.2), `message kind seconds @wait` | `()` |
+| `try_show_message(kind: MessageKind, text, seconds)` | the text, `message kind seconds r`, `printflush null` | `bool` |
 | `print_locale(name: str)` | `localeprint name` | `()` |
 | `pan_camera(x, y, speed)` | `cutscene pan x y speed` | `()` |
 | `zoom_camera(level)` | `cutscene zoom level` | `()` |
@@ -250,12 +243,14 @@ A parameter without a type is a `number`. `r` is the result.
 | `count_cores(team: Team)` | `set r 0`, `fetch coreCount r team` | `number` |
 | `count_buildings(team: Team)` | `set r 0`, `fetch buildCount r team` | `number` |
 | `count_buildings_of(team: Team, block: Block)` | `set r 0`, `fetch buildCount r team 0 block` | `number` |
+| `for u in units_of(team: Team, type: UnitType) { … }` | as `count_units_of` and `fetch_unit_of` (§4.3) | |
+| `for u in players_of(team: Team) { … }` | as `count_players` and `fetch_player` | |
+| `for c in cores_of(team: Team) { … }` | as `count_cores` and `fetch_core` | |
+| `for b in buildings_of(team: Team, block: Block) { … }` | as `count_buildings_of` and `fetch_building_of` | |
 | `find_units(team: Team, x, y, radius)` | `query circle unit team x y radius`, `sensor r @queries @size` | `number` |
 | `find_units_in(team: Team, x, y, w, h)` | `query rect unit team x y w h`, `sensor r @queries @size` | `number` |
-| `found_unit(i)` | `read r @queries i` | `Unit` |
 | `find_buildings(team: Team, x, y, radius)` | `query circle building team x y radius`, `sensor r @queries @size` | `number` |
 | `find_buildings_in(team: Team, x, y, w, h)` | `query rect building team x y w h`, `sensor r @queries @size` | `number` |
-| `found_building(i)` | `read r @queries i` | `Building` |
 | `get_flag(name: str)` | `getflag r name` | `bool` |
 | `set_flag(name: str, on: bool)` | `setflag name on` | `()` |
 | `b.set_prop(@p, v)` | `setprop @p b v` | `()` |
@@ -266,41 +261,42 @@ A parameter without a type is a `number`. `r` is the result.
 | `stop_music()` | `playmusic null true` | `()` |
 | `sync(variable)` | `sync name` | `()` |
 | `send_to_clients(channel: str, value, reliable: bool)` | `clientdata channel value reliable` | `()` |
-| `make_marker(kind: MarkerKind, id, x, y)` | `makemarker kind id x y true` | `()` |
-| `remove_marker(id)` | `setmarker remove id` | `()` |
-| `set_marker_position(id, x, y)` | `setmarker pos id x y` | `()` |
-| `set_marker_end(id, x, y)` | `setmarker endPos id x y` | `()` |
-| `set_marker_text(id)` | `setmarker flushText id false` | `()` |
-| `set_marker_locale(id)` | `setmarker flushText id true` | `()` |
-| `set_marker_color(id, color)` | `setmarker color id color` | `()` |
-| `set_marker_radius(id, radius)` | `setmarker radius id radius` | `()` |
-| `set_marker_stroke(id, width)` | `setmarker stroke id width` | `()` |
-| `set_marker_outline(id, on: bool)` | `setmarker outline id on` | `()` |
-| `set_marker_rotation(id, angle)` | `setmarker rotation id angle` | `()` |
-| `set_marker_shape(id, sides, fill: bool, outline: bool)` | `setmarker shape id sides fill outline` | `()` |
-| `set_marker_arc(id, start, end)` | `setmarker arc id start end` | `()` |
-| `set_marker_font_size(id, size)` | `setmarker fontSize id size` | `()` |
-| `set_marker_text_height(id, height)` | `setmarker textHeight id height` | `()` |
-| `set_marker_text_align(id, align: TextAlign)` | `setmarker textAlign id @align` | `()` |
-| `set_marker_line_align(id, align: TextAlign)` | `setmarker lineAlign id @align` | `()` |
-| `set_marker_label(id, background: bool, outline: bool)` | `setmarker labelFlags id background outline` | `()` |
-| `set_marker_texture(id, image)` | `setmarker texture id false image` | `()` |
-| `set_marker_size(id, w, h)` | `setmarker textureSize id w h` | `()` |
-| `set_marker_layer(id, layer)` | `setmarker drawLayer id layer` | `()` |
-| `show_marker(id, on: bool)` | `setmarker world id on` | `()` |
-| `show_marker_on_minimap(id, on: bool)` | `setmarker minimap id on` | `()` |
-| `set_marker_light(id, on: bool)` | `setmarker light id on` | `()` |
-| `set_marker_autoscale(id, on: bool)` | `setmarker autoscale id on` | `()` |
-| `set_quad_position(id, corner, x, y)` | `setmarker posi id corner x y` | `()` |
-| `set_quad_texture(id, corner, u, v)` | `setmarker uvi id corner u v` | `()` |
-| `set_quad_color(id, corner, color)` | `setmarker colori id corner color` | `()` |
+| `Marker::new(kind: MarkerKind, id, x, y)` | `makemarker kind id x y true` | `Marker` |
+| `Marker::get(id)` | nothing: a marker is its number | `Marker` |
+| `m.remove()` | `setmarker remove id` | `()` |
+| `m.set_position(x, y)` | `setmarker pos id x y` | `()` |
+| `m.set_end(x, y)` | `setmarker endPos id x y` | `()` |
+| `m.set_text(text)` | the text (§4.2), `setmarker flushText id false` | `()` |
+| `m.set_locale(name: str)` | `print name`, `setmarker flushText id true` | `()` |
+| `m.set_color(color)` | `setmarker color id color` | `()` |
+| `m.set_radius(radius)` | `setmarker radius id radius` | `()` |
+| `m.set_stroke(width)` | `setmarker stroke id width` | `()` |
+| `m.set_outline(on: bool)` | `setmarker outline id on` | `()` |
+| `m.set_rotation(angle)` | `setmarker rotation id angle` | `()` |
+| `m.set_shape(sides, fill: bool, outline: bool)` | `setmarker shape id sides fill outline` | `()` |
+| `m.set_arc(start, end)` | `setmarker arc id start end` | `()` |
+| `m.set_font_size(size)` | `setmarker fontSize id size` | `()` |
+| `m.set_text_height(height)` | `setmarker textHeight id height` | `()` |
+| `m.set_text_align(align: TextAlign)` | `setmarker textAlign id @align` | `()` |
+| `m.set_line_align(align: TextAlign)` | `setmarker lineAlign id @align` | `()` |
+| `m.set_label(background: bool, outline: bool)` | `setmarker labelFlags id background outline` | `()` |
+| `m.set_texture(image)` | `setmarker texture id false image` | `()` |
+| `m.set_size(w, h)` | `setmarker textureSize id w h` | `()` |
+| `m.set_layer(layer)` | `setmarker drawLayer id layer` | `()` |
+| `m.show(on: bool)` | `setmarker world id on` | `()` |
+| `m.show_on_minimap(on: bool)` | `setmarker minimap id on` | `()` |
+| `m.set_light(on: bool)` | `setmarker light id on` | `()` |
+| `m.set_autoscale(on: bool)` | `setmarker autoscale id on` | `()` |
+| `m.set_quad_position(corner, x, y)` | `setmarker posi id corner x y` | `()` |
+| `m.set_quad_texture(corner, u, v)` | `setmarker uvi id corner u v` | `()` |
+| `m.set_quad_color(corner, color)` | `setmarker colori id corner color` | `()` |
 
 - **Results.** `fetch` does nothing for a team that is `null`, `spawn` for one that can have no more units, and `cutscene active` on a server without a screen, and each leaves its result as it was. So the result is set first, to `null` or `0`; that line is left out where the team is a constant, such as `@crux`.
 - **Teams, status effects, weather and sounds** are constants: `@crux`, `@status-wet` (`StatusEffect`), `@rain` (`Weather`), `@sfx-shoot` (`Sound`). They are values like items, and can be `null`. `lookup_team(i)` gives a team by its id.
 - **Rules.** `set_rule` takes the rules that are numbers (`WorldRule`: `CurrentWaveTime`, `Wave`, `WaveSpacing`, `EnemyCoreBuildRadius`, `DropZoneRadius`, `UnitCap`, `AmbientLight`, `SolarMultiplier`, `DragMultiplier`, `MusicVolume`), `switch_rule` those that are on or off (`WorldSwitch`: `WaveTimer`, `Waves`, `WaveSending`, `AttackMode`, `Lighting`, `CanGameOver`, `UnitLight`, `PauseDisabled`), and `set_team_rule` those of one team (`TeamRule`: `BuildSpeed`, `UnitHealth`, `UnitBuildSpeed`, `UnitMineSpeed`, `UnitCost`, `UnitDamage`, `BlockHealth`, `BlockDamage`, `RtsMinWeight`, `RtsMinSquad`).
-- **Messages** show what was printed, as `print_flush` does. `show_message` waits until nothing is in the way; `try_show_message` tells whether it showed the text, which stays in the buffer if not.
+- **Messages.** `show_message` waits until nothing is in the way; `try_show_message` tells whether it showed the text. The game would keep a text that it didn't show, for the next message to show as well, so a `printflush null` empties the buffer.
 - **`fetch_unit_of(team, null, i)`**, and the other operations that end in `_of`, count every type.
-- **Finding.** `find_units` and `find_buildings` fill one list, which the next of either empties: `for i in 0..find_units(@crux, x, y, 10) { let u = found_unit(i); … }`. With `null` as the team they find every team's.
+- **Finding.** `for u in find_units(@crux, x, y, 10) { … }` goes over what is found (§4.3), and anywhere else `find_units` gives how many there are. With `null` as the team it finds every team's.
 - **`set_prop`** changes `@health`, `@team`, `@totalPower` or an amount of an item or liquid of a building, and `@health`, `@shield`, `@armor`, `@x`, `@y`, `@velocityX`, `@velocityY`, `@rotation`, `@speed`, `@flag`, `@team`, `@payloadType` or an amount of an item of a unit. It needs no `ubind`: `@payloadType` with a unit type or a block adds one, and `null` drops the last.
 - **`sync(name)`** takes an exposed variable (W6), not a value: the program runs in each player's game, and this gives them all the server's value.
 - **Kinds** are named as in the game, `EffectKind::SmokeSquareBig` for `smokeSquareBig`, and must be written in the call, as those of W4:
@@ -387,11 +383,104 @@ u.move(tx, ty);               // error: 'u' is out of scope
 
 Inside its block, `u` is `@unit` in the generated code: no `set u @unit`, and no `ubind` before a method. A unit argument a function only controls is never read, so its copy is left out too.
 
+### 4.1 Drawing
+
+**Decision W12: drawing is a block.** Drawing instructions fill the processor's one draw buffer, and `drawflush` sends that to a display. Without the flush nothing is shown, and what two parts of a program draw ends up in one picture. So drawing is a block, as binding is:
+
+```
+draw screen as d {            // `screen` is a Building, such as a link
+    d.clear(0, 0, 0);
+    d.rect(10, 10, 60, 40);
+}                             // drawflush screen
+d.rect(0, 0, 1, 1);           // error: 'd' is out of scope
+```
+
+- `drawflush` runs where the body ends, and before every `return`, `break` or `continue` that leaves the block. The display is evaluated once, where the block starts.
+- `stop()` in the block, or in a function that is given the canvas, shows what is drawn before it ends the program. In a function that isn't given the canvas it can't.
+- `d` is a `Canvas`, a built-in type whose methods draw. It is there only while the block runs: it can be drawn on, captured by a closure, or given to a function that takes a `Canvas`, as in `func bar(d: Canvas, x: number)`. Anything else, such as `let e = d;`, an element of an array or a result, is an error.
+- `d.flush()` shows what is drawn so far, for pictures of more than the 256 commands that the buffer holds.
+- There is one buffer, so inside a block nothing may start another: a nested `draw` block, or a call to a function that has one, directly or through a call, is an error. A function that takes a `Canvas` can't have one either. A `ubind` block may be inside a `draw` block, and around one.
+- `impl Canvas { func bar(self, x: number) { … } }` adds shapes of your own (SEMANTICS.md S44).
+- Functions from before, such as `draw_rect` and the method `draw_flush`, are errors that give the new form (W8).
+
+| Method                                           | MLOG                                   |
+|--------------------------------------------------|----------------------------------------|
+| `d.clear(r, g, b)`                               | `draw clear r g b`                     |
+| `d.color(r, g, b, a)`                            | `draw color r g b a`                   |
+| `d.color_packed(color)`                          | `draw col color`                       |
+| `d.stroke(width)`                                | `draw stroke width`                    |
+| `d.line(x, y, x2, y2)`                           | `draw line x y x2 y2`                  |
+| `d.rect(x, y, w, h)`                             | `draw rect x y w h` (filled)           |
+| `d.rect_outline(x, y, w, h)`                     | `draw lineRect x y w h`                |
+| `d.poly(x, y, sides, radius, angle)`             | `draw poly x y sides radius angle`     |
+| `d.poly_outline(x, y, sides, radius, angle)`     | `draw linePoly x y sides radius angle` |
+| `d.triangle(x, y, x2, y2, x3, y3)`               | `draw triangle x y x2 y2 x3 y3`        |
+| `d.image(x, y, image, size, angle)`              | `draw image x y image size angle`      |
+| `d.print(x, y, text, align: TextAlign)`          | the text (§4.2), `draw print x y @align` |
+| `d.translate(x, y)`, `d.scale(x, y)`             | `draw translate x y`, `draw scale x y` |
+| `d.rotate(angle)`                                | `draw rotate 0 0 angle`                |
+| `d.reset()`                                      | `draw reset`                           |
+| `d.flush()`                                      | `drawflush` with the display           |
+
+- **Pictures.** `d.image` draws the icon of an `Item`, a `Liquid`, a `UnitType` or a `Block`, or what another display, a `Building`, shows.
+- **Text.** `d.print` draws a text (§4.2). `TextAlign` says which point of the text is at the position: `Center`, `Top`, `Bottom`, `Left`, `Right`, `TopLeft`, `TopRight`, `BottomLeft` or `BottomRight`. Each character takes one of the draw buffer's 256 commands. A server without a screen draws nothing, and leaves the text in the buffer.
+- **Moving the origin.** `d.translate`, `d.scale` and `d.rotate` change how everything drawn after them is placed, each on top of the ones before, until `d.reset` or the end of the block. The display itself would keep them after a flush, for whoever draws on it next, so the end of a block has a `draw reset` before its `drawflush` where the drawing may be moved. A block that moves nothing, or ends with a `d.reset()` of its own, has none.
+
+In the IR, a canvas is the display, and what draws, `mindustry Canvas.rect`, doesn't name it: only `Canvas.flush` does, which the end of the block is too. So passing a canvas on costs no instruction, and the block is the same MLOG as `draw` and `drawflush` written by hand.
+
+### 4.2 Texts
+
+**Decision W13: what shows a text takes it.** `draw print`, `message` and `setmarker flushText` show what the program printed, whatever that is by then. So the text is an argument of `d.print`, `show_message`, `try_show_message` and `set_text`, and is printed right before the instruction:
+
+```mist
+link screen = display1;
+
+let copper = 40;
+
+draw screen as d {
+    d.print(40, 40, f"{print_char(@copper)} {copper}", TextAlign::Center);
+}
+```
+
+- **A text is what `print` takes**: one value, also of a type that says how it is printed (SEMANTICS.md S53), or an f-string (S36). It is evaluated in its place among the arguments, and printed once all of them are known.
+- **`print_char(…)` and `print_locale(…)` can be a part of a text**, and an argument of `print`: they print in their place, as here the icon. Elsewhere they are functions that print.
+- **A message block is different**: `print` and `b.print_flush()` stay as they are, since a program often puts such a text together over many lines.
+- **What was printed before stays in the buffer**, so the next text would show it too, and the message block that it was for would not. The compiler warns where that may be (§6). It counts what is left when the program ends, as it starts over with the same buffer.
+- Leaving the text out, as before, is an error that gives the parameters.
+
+### 4.3 Loops over what the game counts
+
+**Decision W14: `for` goes over links, a team's own and what a search finds.** The game counts these and gives each by an index. The loop does both:
+
+```mist
+processors { main: world }
+
+for u in find_units(@crux, 50, 50, 10) { apply_status(u, @status-burning, 3); }
+for b in links() { b.set_enabled(true); }
+for i, core in cores_of(@sharded) { print(i, ": ", core.sensor(@x), "\n"); }
+```
+
+| Loop over                                         | Each is      | The same as |
+|---------------------------------------------------|--------------|-------------|
+| `links()`                                         | a `Building` | `0..@links` and `get_link(i)` |
+| `units_of(team)`, `units_of(team, type)`          | a `Unit`     | `0..count_units_of(team, type)` and `fetch_unit_of(team, type, i)` |
+| `players_of(team)`                                | a `Unit`     | `0..count_players(team)` and `fetch_player(team, i)` |
+| `cores_of(team)`                                  | a `Building` | `0..count_cores(team)` and `fetch_core(team, i)` |
+| `buildings_of(team)`, `buildings_of(team, block)` | a `Building` | `0..count_buildings_of(team, block)` and `fetch_building_of(team, block, i)` |
+| `find_units(…)`, `find_units_in(…)`               | a `Unit`     | `query`, then `read u @queries i` |
+| `find_buildings(…)`, `find_buildings_in(…)`       | a `Building` | `query`, then `read b @queries i` |
+
+- **How many there are, and what the loop is given, is read once**, before it. `for i, u in …` gives the index too. There is no `step`.
+- **They may change while the loop runs.** A link or a unit that is gone by then may be `null`, and what comes after it in its team takes its index, so the loop may miss one. What a search found stays in its list, but a unit in it may have died.
+- **The processor has one list of what a search found**, which the next search empties. So in a loop over a search, another one is an error, directly or through a call. Loops over the others can be inside any loop.
+- **Only the searches are values too**, the number of what they found. The others are an error outside of a `for`; `@links` and `count_units` are numbers already.
+- All but `links()` are for world processors (W10).
+
 ---
 
 ## 5. In the compiler
 
-- **Types**: `Property`, the ten enums (W4, W10) and the structs `Spot` and `Rgba` are built in. `Unit` and `Building` values can be `null` at run time; the checker doesn't track it, as MLOG doesn't.
+- **Types**: `Property`, the ten enums (W4, W10), `Canvas` (W12), `Marker` (W11) and the structs `Spot` and `Rgba` are built in. `Unit` and `Building` values can be `null` at run time; the checker doesn't track it, as MLOG doesn't.
 - **IR**: each operation is a `mindustry` instruction named `Building.sensor`, `Unit.move`, `ubind`, …, with the receiver as first operand and the effect from the table: `sensor`, the methods written as one, `read`, `read_var`, `get_link` and a building's `radar` read the world; `lookup_item` and the like, `pack_color`, `unpack_color` and the `sensor` of content are `pure`; the rest write it (§2.2). `stop` ends its block, which is then `unreachable`. A link is `v = mindustry link("message1")`, `pure`. A sensed team id becomes a `Team` with `t = mindustry team(n)`, `pure` (W3). An exposed variable is read with `v = mindustry expose.read("job")` and written with `mindustry expose.write("job", v)` (W6), which read and write the world; a remote processor's with `Building.read_var` and `Building.write_var` on its link, with the type the remote declares (W7).
 - **One table** (`semantics::catalog`) lists every operation with its parameters, result and effect, and how to write its MLOG instruction (`codegen::operations`), with the instruction's full operand list. The checker, lowering, the interpreter and code generation all read it, and the emulator reads the MLOG.
 - **Code generation** writes each template with its operands. A value made by `link` is written as the block name and emits nothing, as an element reference does (CODEGEN.md G3). It is never saved on the stack, since it never changes.
@@ -448,6 +537,7 @@ The tests compare the logs as well as what was printed. Since the two share this
 - **Exposed variables and remotes (W6, W7)**: `expose` and `remote` are keywords. The checker puts exposed variables beside the links, as mutable bindings of kind `expose`, and a remote as a link whose variables it records (`Analysis.exposed`, `Analysis.remotes`); flow analysis treats exposed as always assigned and never moved. A field access on a remote is that variable's type, and a place that can be assigned. Lowering turns an expose or a remote variable into a place read and written by name (`Shared`), never an SSA variable. In code generation, `expose.read` and `expose.write` are `set`s of the variable itself, and the line rewrites leave its writes in place (CODEGEN.md G10). The interpreter keeps exposed in a table of its own, and the world model the other processors' variables.
 - **Warnings** (§6): `Output.warnings`, which the `mist` command prints to stderr.
   - The draw warning follows calls: a loop that calls a function that draws, directly or further down, counts as drawing, and one that calls a function that flushes counts as flushing.
+  - What may still be printed where a text starts (W13), and whether a drawing may be moved where a `draw` block ends (W12), is known once lowering is done (`ir::lower::buffers`): it follows both through every way of the program and its calls. The two instructions that mark these places are gone after it.
   - The text count is per block and starts over at a call, so text split across blocks or printed by a callee isn't counted.
 
 ---
@@ -458,8 +548,9 @@ The tests compare the logs as well as what was printed. Since the two share this
 
 DOCS §6.4 limits buffers the compiler can't always count. Code generation reports a **warning**:
 
-- when a loop draws without a `draw_flush` in the same loop, since the draw buffer holds 256 commands;
-- when constant strings printed between two `print_flush`es in straight-line code exceed 400 characters, the text buffer's size.
+- when a loop draws without a flush in the same loop, a `draw` block's end or `d.flush()` (W12), since the draw buffer holds 256 commands;
+- when constant strings printed between two `print_flush`es in straight-line code exceed 400 characters, the text buffer's size;
+- when a text may show what was printed before it as well (W13).
 
 Unit binding is safe by W5.
 
@@ -470,7 +561,7 @@ Unit binding is safe by W5.
 | #  | Topic          | Decision                                                                      |
 |----|----------------|-------------------------------------------------------------------------------|
 | W1 | Links          | `link name = block1;` at the top level, visible in every function, a constant `Building` |
-| W2 | Operations     | Methods on `Building` and `Unit`; functions for what acts on neither, such as `get_link`, `wait`, drawing, colors and `lookup_item` |
+| W2 | Operations     | Methods on `Building` and `Unit`; functions for what acts on neither, such as `get_link`, `wait`, colors and `lookup_item`; drawing is on a `Canvas` (W12) |
 | W3 | Sensing        | A property constant, which fixes the type, or any content, whose amount it gives; a sensed team's id becomes a `Team` |
 | W4 | Radar, locate  | Built-in enums `UnitFilter`, `Pick`, `BlockGroup` and `TextAlign`, constant arguments; `Pick` is the sort and the order in one |
 | W5 | Unit binding   | `ubind t as u [release] { } [else { }]`; control only on the block's `u` or a function's unit parameter; no binding inside a block |
@@ -479,3 +570,7 @@ Unit binding is safe by W5.
 | W8 | Names          | MLOG's word where clear, in `snake_case`, verb first, unabbreviated; an old name is an error that gives the new one |
 | W9 | Content        | `sensor` on an `Item`, `Liquid`, `UnitType`, `Block` or `Team`: its own properties, which never change; of a `Block` also what it costs |
 | W10 | World processors | `processors { main: world }`; functions for what only they can do, `set_prop` and the `@client…` variables; an error without it |
+| W11 | Markers        | A `Marker`, which is its number: `Marker::new(…)` makes one, `Marker::get(id)` names one, and the rest are its methods |
+| W12 | Drawing        | `draw display as d { }`: `d`, a `Canvas`, has what draws, and the end of the block undoes its moves and is the `drawflush`; it can be passed on but not kept; no block inside another |
+| W13 | Texts          | `d.print`, `show_message`, `try_show_message` and `set_text` take their text, an f-string too; a warning where something printed before would show with it |
+| W14 | Loops          | `for` over `links()`, `units_of(team)` and the like, and what `find_units` finds; no search inside a loop over one |

@@ -1,0 +1,15 @@
+// The library's own file: the module `math` (SEMANTICS.md S51), which needs no `import`. It
+// is read with a program that names it. The numbers are those that the game calculates
+// with, which have 32 bits.
+
+// The circumference of a circle with a diameter of 1.
+export const PI = 3.1415927410125732;
+
+// The base of the natural logarithm, `log`.
+export const E = 2.7182817459106445;
+
+// Multiply degrees by this to get radians.
+export const DEG_TO_RAD = 0.01745329238474369;
+
+// Multiply radians by this to get degrees.
+export const RAD_TO_DEG = 57.2957763671875;

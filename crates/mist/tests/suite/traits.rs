@@ -78,17 +78,17 @@ pub const PRINTED: &[(&str, &str)] = &[
     ),
     // Operators (S45).
     (
-        "struct V { x: number, y: number } impl V { func add(&self, o: &V) -> V { V { x: self.x + o.x, y: self.y + o.y } } \
-         func sub(&self, o: &V) -> V { V { x: self.x - o.x, y: self.y - o.y } } func mul(&self, n: number) -> V { V { x: self.x * n, y: self.y * n } } \
-         func div(&self, n: number) -> V { *self * (1 / n) } func rem(&self, n: number) -> number { self.x % n } func neg(&self) -> V { *self * -1 } \
-         func compare(&self, o: &V) -> number { self.x - o.x } func show(&self) { print(self.x, \",\", self.y, \" \"); } } \
+        "struct V { x: number, y: number } impl V { operator +(&self, o: &V) -> V { V { x: self.x + o.x, y: self.y + o.y } } \
+         operator -(&self, o: &V) -> V { V { x: self.x - o.x, y: self.y - o.y } } operator *(&self, n: number) -> V { V { x: self.x * n, y: self.y * n } } \
+         operator /(&self, n: number) -> V { *self * (1 / n) } operator %(&self, n: number) -> number { self.x % n } operator -(&self) -> V { *self * -1 } \
+         operator compare(&self, o: &V) -> number { self.x - o.x } func show(&self) { print(self.x, \",\", self.y, \" \"); } } \
          let a = V { x: 1, y: 2 }; let b = V { x: 10, y: 20 }; (a + b).show(); (b - a * 2 + V { x: 0, y: 1 }).show(); (-a).show(); (b / 2).show(); print(b % 4, \" \"); \
          print(a < b, a >= b, a + b == V { x: 11, y: 22 }, a + b != b, a + a + a < b); if a + b > b and not (a > b) { print(\"!\"); } a.show(); \
          func total(p: &V, q: &V) -> V { p + q + *p } total(&a, &b).show();",
         "11,22 8,17 -1,-2 5,10 2 truefalsetruetruetrue!1,2 12,24 ",
     ),
     (
-        "struct V { x: number } impl V { func add(&self, o: &V) -> V { V { x: self.x + o.x } } func mul(self, n: number) -> V { V { x: self.x * n } } } \
+        "struct V { x: number } impl V { operator +(&self, o: &V) -> V { V { x: self.x + o.x } } operator *(self, n: number) -> V { V { x: self.x * n } } } \
          let mut vs = [V { x: 1 }, V { x: 2 }, V { x: 3 }]; let mut i = 0; let mut n = 0; \
          vs[{ n += 1; i }] += V { x: 10 }; vs[{ n += 1; 2 }] += vs[1]; let mut v = V { x: 4 }; v *= 5; v += { i = 1; V { x: i } }; vs[i] += v; vs[i] += vs[i]; \
          func grow(v: &mut V) { *v += V { x: 100 }; } grow(&mut v); print(vs[0].x, \" \", vs[1].x, \" \", vs[2].x, \" \", v.x, \" \", n);",
@@ -96,23 +96,32 @@ pub const PRINTED: &[(&str, &str)] = &[
     ),
     // Taken by value, of arrays, and generic.
     (
-        "struct B<const N> { a: Array<number, N> } impl B<N> { func add(self, o: B<N>) -> B<N> { let mut r = self; for i in 0..N { r.a[i] += o.a[i]; } r } } \
-         impl Array<T, N> { func mul(&self, k: T) -> Array<T, N> { let mut r = copy(self); for i in 0..N { r[i] = r[i] * k; } r } } \
+        "struct B<const N> { a: Array<number, N> } impl B<N> { operator +(self, o: B<N>) -> B<N> { let mut r = self; for i in 0..N { r.a[i] += o.a[i]; } r } } \
+         impl Array<T, N> { operator *(&self, k: T) -> Array<T, N> { let mut r = copy(self); for i in 0..N { r[i] = r[i] * k; } r } } \
          func twice<T>(x: T, y: T) -> T { x + y } \
          let mut p = B { a: [1, 2] }; let q = B { a: [10, 20] }; p = p + q; p += B { a: [100, 200] }; print(p.a[0], \" \", p.a[1]); \
          let t = twice(B { a: [1] }, B { a: [2] }); let m = p.a * 2 * 2; print(\" \", t.a[0], \" \", m[1], \" \", p.a[1], \" \", twice(3, 4));",
         "111 222 3 888 222 7",
     ),
     (
-        "trait Ord { func compare(&self, o: &Self) -> number; func least(&self, o: &Self) -> bool { *self <= *o } } \
-         struct D { d: number } impl Ord for D { func compare(&self, o: &D) -> number { self.d - o.d } } enum Rank { Low, High } \
-         impl Rank { func compare(self, o: Rank) -> number { number(self) - number(o) } func neg(self) -> Rank { match self { Rank::Low => Rank::High, _ => Rank::Low } } } \
+        "trait Ord { operator compare(&self, o: &Self) -> number; func least(&self, o: &Self) -> bool { *self <= *o } } \
+         struct D { d: number } impl Ord for D { operator compare(&self, o: &D) -> number { self.d - o.d } } enum Rank { Low, High } \
+         impl Rank { operator compare(self, o: Rank) -> number { number(self) - number(o) } operator -(self) -> Rank { match self { Rank::Low => Rank::High, _ => Rank::Low } } } \
          func top<T: Ord>(a: T, b: T) -> T { if a > b { a } else { b } } print(top(D { d: 3 }, D { d: 7 }).d, D { d: 1 }.least(&D { d: 1 })); \
          let r = Rank::Low; print(r < Rank::High, -r == Rank::High, -(-r) < r); let mut n = 0; while (D { d: n } < D { d: 4 }) { n += 1; } print(n);",
         "7truetruetruefalse4",
     ),
+    // Numbers have the operators that a trait asks for.
     (
-        "struct V { x: number } impl V { func add(&self, o: &V) -> V { V { x: self.x + o.x } } func neg(&self) -> V { V { x: -self.x } } func compare(&self, o: &V) -> number { self.x - o.x } \
+        "trait Sum { operator +(&self, o: &Self) -> Self; operator -(&self) -> Self; func none() -> Self; } struct V { x: number } \
+         impl Sum for V { operator +(&self, o: &V) -> V { V { x: self.x + o.x } } operator -(&self) -> V { V { x: -self.x } } func none() -> V { V { x: 0 } } } \
+         impl Sum for number { func none() -> number { 0 } } \
+         func total<T: Sum, const N>(xs: &Array<T, N>) -> T { let mut t = T::none(); for x in xs { t += x; } -t } \
+         print(total(&[1, 2, 3]), \" \", total(&[V { x: 4 }, V { x: 5 }]).x);",
+        "-6 -9",
+    ),
+    (
+        "struct V { x: number } impl V { operator +(&self, o: &V) -> V { V { x: self.x + o.x } } operator -(&self) -> V { V { x: -self.x } } operator compare(&self, o: &V) -> number { self.x - o.x } \
          func sum(n: number) -> V { let mut s = V { x: 0 }; for i in 0..n { s += V { x: i }; } s } } \
          const A = V { x: 1 } + V { x: 2 } + V { x: 3 }; const B = -A; const C = A > B; const D = V::sum(5); print(A.x, \" \", B.x, \" \", C, \" \", D.x, \" \", (A + D).x);",
         "6 -6 true 10 16",
@@ -206,39 +215,31 @@ fn wrong_traits_are_one_error() {
         ),
         (
             "print((S { x: 1 } + S { x: 2 }).x);",
-            "'+' needs numbers, found a S, which has no method 'add'",
+            "'+' needs numbers, found a S, which has no 'operator +'",
         ),
         (
             "print((-S { x: 1 }).x);",
-            "'-' needs a number, found a S, which has no method 'neg'",
+            "'-' needs a number, found a S, which has no 'operator -'",
         ),
         (
-            "impl S { func add(&self, o: &S) -> S { S { x: 1 } } } print((S { x: 1 } + 2).x);",
-            "expected &S, found &number",
-        ),
-        (
-            "impl S { func add(&mut self, o: number) -> S { S { x: 1 } } } let mut s = S { x: 1 }; print((s + 2).x);",
-            "an operator calls 'S::add', which can't take '&mut'",
-        ),
-        (
-            "impl S { func compare(&self, o: &S) -> bool { true } } let s = S { x: 1 }; print(s < s);",
-            "'S::compare' must give a number, below, at or above 0, to compare with: it gives a bool",
-        ),
-        (
-            "impl S { func mul(&self, o: &S) -> number { 1 } } let mut s = S { x: 1 }; s *= S { x: 1 };",
+            "impl S { operator +(&self, o: &S) -> S { S { x: 1 } } } print((S { x: 1 } + 2).x);",
             "expected a S, found a number",
         ),
         (
-            "impl S { func add(self, o: S) -> S { o } } let s = S { x: 1 }; let t = s + S { x: 1 }; print(s.x, t.x);",
+            "impl S { operator compare(&self, o: &S) -> bool { true } } let s = S { x: 1 }; print(s < s);",
+            "'S::compare' must give a number, below, at or above 0, to compare with: it gives a bool",
+        ),
+        (
+            "impl S { operator *(&self, o: &S) -> number { 1 } } let mut s = S { x: 1 }; s *= S { x: 1 };",
+            "expected a S, found a number",
+        ),
+        (
+            "impl S { operator +(self, o: S) -> S { o } } let s = S { x: 1 }; let t = s + S { x: 1 }; print(s.x, t.x);",
             "'s' is used after it was moved",
         ),
         (
-            "impl S { func add(&self, o: S) -> S { o } } let s = S { x: 1 }; let t = s + s; print(s.x, t.x);",
+            "impl S { operator +(&self, o: S) -> S { o } } let s = S { x: 1 }; let t = s + s; print(s.x, t.x);",
             "'s'",
-        ),
-        (
-            "impl S { func add(&self) -> S { S { x: 1 } } } let s = S { x: 1 }; print((s + s).x);",
-            "'S::add' takes 0 argument(s), but 1 were given",
         ),
         (
             "for x in (S { x: 1 }) { print(x); }",
@@ -267,6 +268,18 @@ fn wrong_traits_are_one_error() {
         (
             "impl number { func inc(&mut self) { *self += 1; } } let x = 3; x.inc();",
             "'x'",
+        ),
+        (
+            "trait Sum { operator +(&self, o: &Self) -> Self; } impl Sum for number { operator +(self, o: number) -> number { 1 } }",
+            "numbers have the game's operators: leave out 'operator +'",
+        ),
+        (
+            "trait Sum { operator +(&self, o: &Self) -> Self; } impl Sum for S { }",
+            "'S' has no 'operator +', which the trait 'Sum' asks for",
+        ),
+        (
+            "trait Not { operator *(&self, o: bool) -> Self; } impl Not for number { operator *(&self, o: bool) -> number { 1 } } print(1 * 2);",
+            "numbers have no other operators than the game's, so no '*' of the trait 'Not'",
         ),
         ("impl Shap for S { }", "unknown trait 'Shap'"),
         ("impl S for S { }", "'S' is a type, not a trait"),
@@ -303,7 +316,7 @@ fn wrong_traits_are_one_error() {
 fn long_chains_of_operators() {
     let chain = " + v".repeat(5000);
     let source = format!(
-        "struct V {{ x: number }} impl V {{ func add(&self, o: &V) -> V {{ V {{ x: self.x + o.x }} }} }} \
+        "struct V {{ x: number }} impl V {{ operator +(&self, o: &V) -> V {{ V {{ x: self.x + o.x }} }} }} \
          const v = V {{ x: 1 }}; const S = v{chain}; let w = v{chain}; print(S.x, \" \", w.x, \" \", v{chain} == w);"
     );
     assert_eq!(run(&lowered(&source)).printed.concat(), "5001 5001 true");

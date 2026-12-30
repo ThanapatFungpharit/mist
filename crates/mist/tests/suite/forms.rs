@@ -137,6 +137,178 @@ pub const PRINTED: &[(&str, &str)] = &[
         "func z<const N>() -> number { N } print(z::<2 * 3>()); const N = 8; let m: Array<number, N / 4>= [1, 2]; print(m[1]);",
         "62",
     ),
+    // An assignment is the whole body of an arm or of a closure (D50).
+    (
+        "let mut s = 0; for i in 0..4 { match i { 1 => s += 10, 2 => s = s * 2, _ => s -= 1 } } print(s);",
+        "17",
+    ),
+    (
+        "let mut a = 1; let mut b = 2; match a { 1 if b > 1 => (a, b) = (b, a), _ => a = 9, } print(a, b);",
+        "21",
+    ),
+    (
+        "struct P { x: number } let mut p = P { x: 1 }; let mut v = [1, 2]; \
+         for i in 0..2 { match i { 0 => p.x *= 5, _ => v[i] = 7 } } print(p.x, v[0], v[1]);",
+        "517",
+    ),
+    (
+        "func each(xs: &Array<number, 3>, f: func(number)) { for x in xs { f(x); } } \
+         let mut t = 0; each(&[1, 2, 3], |x| t += x); print(t);",
+        "6",
+    ),
+    (
+        "func both(f: func(number), n: number) { f(n); f(n + 1); } let mut t = 0; both(|x| t = t * 10 + x, 4); print(t);",
+        "45",
+    ),
+    (
+        "func pair(f: func((number, number))) { f((3, 4)); } let mut t = 1; pair(|(a, b)| t += a * b); print(t);",
+        "13",
+    ),
+    (
+        "let mut n = 1; let double = || n *= 2; double(); double(); print(n);",
+        "4",
+    ),
+    // `until` sees what the body declares (GRAMMAR.md §6.6).
+    (
+        "let mut n = 0; repeat { n += 1; let done = n >= 3; } until done; print(n);",
+        "3",
+    ),
+    (
+        "let mut n = 0; let done = true; repeat { n += 1; let done = n >= 3; } until done; print(n, done);",
+        "3true",
+    ),
+    (
+        "let mut n = 0; repeat { n += 1; let a = [n, n * 2]; } until a[1] >= 6; print(n);",
+        "3",
+    ),
+    (
+        "let mut n = 0; repeat { let done: bool; n += 1; if n < 3 { done = false; continue; } done = true; } until done; print(n);",
+        "3",
+    ),
+    (
+        "let mut n = 0; repeat { let is_done = |x: number| x >= 3; n += 1; } until is_done(n); print(n);",
+        "3",
+    ),
+    (
+        "func f() -> number { let mut n = 0; repeat { func last() -> number { 3 } n += 1; } until n == last(); n } print(f());",
+        "3",
+    ),
+    (
+        "func count() -> number { let mut n = 0; repeat { n += 1; let done = n >= 3; } until done; n } \
+         const N = count(); let a = [0; N]; print(a.len);",
+        "3",
+    ),
+    (
+        "let mut n = 0; let mut t = 0; repeat { n += 1; let mut m = 0; repeat { m += 1; let k = n * m; t += k; } until k >= 4; } until m == 1; print(n, t);",
+        "429",
+    ),
+    // `Some`, `None`, `Ok` and `Err` are short for the variants of `Option` and `Result`
+    // (D51).
+    (
+        "func half(n: number) -> Option<number> { if n % 2 == 0 { Some(n / 2) } else { None } } \
+         print(half(8).unwrap_or(0), half(3).unwrap_or(9));",
+        "49",
+    ),
+    (
+        "func half(n: number) -> Option<number> { if n % 2 == 0 { Some(n / 2) } else { None } } \
+         for n in 3..5 { match half(n) { Some(x) if x > 5 => print(\"big\"), Some(x) => print(x), None => print(\"none\") } }",
+        "none2",
+    ),
+    (
+        "let mut o = Some(3); while let Some(n) = o { print(n); o = if n > 1 { Some(n - 1) } else { None }; } \
+         if let None = o { print(\"end\"); }",
+        "321end",
+    ),
+    (
+        "func f(o: Option<number>) -> number { let Some(x) = o else { return -1; }; x } print(f(Some(4)), f(None));",
+        "4-1",
+    ),
+    (
+        "let o = Some((1, Some(2))); match o { Some((a, Some(b))) => print(a, b), Some((_, None)) | None => print(\"no\") }",
+        "12",
+    ),
+    (
+        "func f(n: number) -> Result<number, str> { if n > 0 { Ok(n) } else { Err(\"low\") } } \
+         for n in 0..2 { match f(n) { Ok(x) => print(x), Err(e) => print(e) } }",
+        "low1",
+    ),
+    (
+        "let mut best: Option<number> = None; print(best == None); best = Some(3); print(best == Some(3), best != None);",
+        "truetruetrue",
+    ),
+    (
+        "const FIRST = Some(3); const NO: Option<number> = None; print(FIRST.unwrap(), NO.is_none());",
+        "3true",
+    ),
+    (
+        "func first<T, const N>(a: &Array<T, N>, n: number) -> Option<T> { if n > 0 { Some(copy(&a[0])) } else { None } } \
+         print(first(&[7, 8], 1).unwrap(), first(&[true], 0).is_none());",
+        "7true",
+    ),
+    // The program's own names come first.
+    (
+        "func Some(x: number) -> number { x + 1 } print(Some(2), Option::Some(2).unwrap());",
+        "32",
+    ),
+    (
+        "print(Ok(2)); func Ok(x: number) -> number { x + 1 } func f() -> number { func Err(x: number) -> number { x * 2 } Err(4) } print(f());",
+        "38",
+    ),
+    (
+        "const None = 3; match 3 { None => print(\"const\"), _ => print(\"other\") } print(None);",
+        "const3",
+    ),
+    (
+        "let None = 5; let Some = |x: number| x * 2; print(None, Some(4));",
+        "58",
+    ),
+    (
+        "func f(None: number, Ok: func(number) -> number) -> number { Ok(None) } print(f(3, |Err| Err + 1));",
+        "4",
+    ),
+    (
+        "for None in 1..3 { print(None); } for None, x in [7, 8] { print(None + x); }",
+        "1279",
+    ),
+    // Only where they are seen: before and after, the short names are there.
+    (
+        "func f(None: number) -> number { None } func g() -> Option<number> { None } \
+         print(f(2), g().is_none()); if true { let None = 4; print(None); } print(g() == None);",
+        "2true4true",
+    ),
+    (
+        "let None = 5; func g() -> Option<number> { None } print(None, g().is_none());",
+        "5true",
+    ),
+    (
+        "struct Some { x: number } enum Err { A, B } let s = Some { x: 1 }; let e = Err::B; print(s.x, e == Err::B, Some(4).unwrap());",
+        "1true4",
+    ),
+    (
+        "enum Slot { Some(number), None } let s = Slot::Some(2); let o = Some(3); \
+         match s { Slot::Some(x) => print(x), Slot::None => () } print(o.unwrap());",
+        "23",
+    ),
+    // They are those of the program's own `Option`, if it has one.
+    (
+        "enum Option<T> { Some(T), None, Later } let o: Option<number> = Some(3); \
+         match o { Some(x) => print(x), None => print(\"none\"), Option::Later => print(\"later\") }",
+        "3",
+    ),
+    // What the body of a `repeat` calls `Some` is that in the condition too (D51, §6.6).
+    (
+        "let mut n = 0; repeat { n += 1; let Some = n; } until Some == 3; print(n, Some(4).unwrap());",
+        "34",
+    ),
+    (
+        "func f() -> number { let mut n = 0; repeat { n += 1; func None(x: number) -> bool { x > 2 } } until None(n); n } print(f());",
+        "3",
+    ),
+    // `inline` is a name like any other (D7).
+    (
+        "struct S { inline: number } func inline(x: number) -> number { x + 1 } let s = S { inline: 2 }; let inline = s.inline; print(inline, inline(4));",
+        "25",
+    ),
     // `link`, `remote`, `expose` and `processors` are names too (D46).
     (
         "let link = 1; let mut remote = 2; remote += link; struct S { expose: number } \
@@ -169,6 +341,56 @@ fn programs_print_what_they_should() {
 #[test]
 fn wrong_uses_are_one_error() {
     let cases: &[(&str, &str)] = &[
+        // Functions don't see the program's variables (SEMANTICS.md S2).
+        (
+            "let mut total = 0; func add(x: number) { total += x; } add(1); print(total);",
+            "unknown name 'total'; a function doesn't see the program's variables: give it \
+             'total' as an argument, or '&mut total' to change it",
+        ),
+        (
+            "func f() -> number { limit } let limit = 3; print(f(), limit);",
+            "unknown name 'limit'; a function doesn't see the program's variables: give it \
+             'limit' as an argument, or make it a 'const'",
+        ),
+        (
+            "let (a, b) = (1, 2); func f() -> number { a } print(f(), b);",
+            "unknown name 'a'; a function doesn't see the program's variables: give it 'a' as \
+             an argument, or make it a 'const'",
+        ),
+        // Variants without their enum (GRAMMAR.md D12).
+        (
+            "enum S { Idle, Busy } let s = S::Idle; match s { Idle => (), S::Busy => () }",
+            "'Idle' is a variant of 'S': write 'S::Idle'",
+        ),
+        (
+            "enum S { Idle, Busy(number) } let s = S::Idle; match s { Idle => (), S::Busy(_) => () }",
+            "'Idle' is a variant of 'S': write 'S::Idle'",
+        ),
+        (
+            "enum S { Idle, Busy } let s = S::Idle; if s == Idle { print(1); }",
+            "unknown name 'Idle'; it is a variant of 'S': write 'S::Idle'",
+        ),
+        (
+            "enum S { Idle, Busy(number) } let s = Busy(3); print(s);",
+            "unknown function 'Busy'; it is a variant of 'S': write 'S::Busy'",
+        ),
+        // `for i, x` has the index first (GRAMMAR.md D13).
+        (
+            "let pairs = [(1, 2), (3, 4)]; for a, b in pairs { print(a + b); }",
+            "'b' is a whole element, and 'a' its index; to take each element apart, write \
+             'for (a, b) in …'; to copy its value, write 'copy(b)'",
+        ),
+        // A value out of a loop that has none (SEMANTICS.md S39).
+        (
+            "let mut n = 0; while true { n += 1; if n > 3 { break n; } }",
+            "only a 'loop' has a value, which 'break' gives: a 'while', a 'repeat' or a 'for' \
+             can end without one",
+        ),
+        (
+            "println(1);",
+            "unknown function 'println': write 'print(…)', with \"\\n\" for a new line",
+        ),
+        ("printf(1);", "unknown function 'printf': write 'print(…)'"),
         // What follows something that never finishes (SEMANTICS.md §3.3).
         (
             "func f() -> number { let v = { return 1; }; 3 } print(f());",
@@ -224,6 +446,26 @@ fn wrong_uses_are_one_error() {
             "this pattern doesn't match every value, such as Option::None: name the value",
         ),
         ("for (a, b) in 0..3 { print(a); }", "number"),
+        // An assignment as a body has the type `()` (D50).
+        (
+            "let mut x = 0; let y = match x { 0 => x = 2, _ => 5 }; print(y);",
+            "'match' arms have different types: '()' and a number",
+        ),
+        // What is wrong with a short name is what is wrong with the whole one (D51).
+        ("let x = Some;", "'Option::Some' holds 1 value(s)"),
+        (
+            "let x: Option<number> = None(3);",
+            "'Option::None' holds no values",
+        ),
+        (
+            "enum Option { A, B } print(Some(1));",
+            "enum 'Option' has no function 'Some'",
+        ),
+        // `until` sees the body's names, and nothing after it does.
+        (
+            "repeat { let done = true; } until done; print(done);",
+            "unknown name 'done'",
+        ),
         // Lengths.
         (
             "const N = 3; let a: Array<number, N / 2> = [0; 1];",
@@ -282,12 +524,62 @@ fn a_label_with_the_name_of_a_variable_is_fine_where_nothing_else_fits() {
 fn syntax_errors_say_what_to_write() {
     let cases: &[(&str, &str)] = &[
         (
-            "let mut x = 0; match x { 0 => x = 2, _ => () }",
-            "an assignment is a statement, not a value: put it in a block, as in '{ x = 2; }'",
+            "enum S { Busy(number) } match S::Busy(1) { Busy(n) => print(n) }",
+            "a variant in a pattern needs its enum, as in 'Shape::Circle(r)'",
         ),
         (
-            "let mut x = 0; match x { 0 => x += 2, _ => () }",
-            "an assignment is a statement, not a value",
+            "enum S { Busy(number), Idle } if let Busy(n) = S::Idle { print(n); }",
+            "a variant in a pattern needs its enum, as in 'Shape::Circle(r)'",
+        ),
+        (
+            "let a = 1; if a = 1 { }",
+            "expected '{' after the 'if' condition, found '=': to compare, write '=='",
+        ),
+        (
+            "let a = 1; while a == 1 and a = 2 { }",
+            "expected '{' after the 'while' condition, found '=': to compare, write '=='",
+        ),
+        (
+            "let a = 1; let b = a > 0 ? 1 : 2;",
+            "Mist has no '? :': write 'if c { a } else { b }'",
+        ),
+        (
+            "let b = f()?;",
+            "Mist has no '?': test the value with 'let Some(x) = o else { … };', or write \
+             'o.unwrap_or(other)'",
+        ),
+        ("let b = f()?.x;", "Mist has no '?': test the value with"),
+        (
+            "let a: [number; 3] = [1, 2, 3];",
+            "the type of an array is 'Array<T, N>', as in 'Array<number, 3>'",
+        ),
+        (
+            "func f(a: &[number]) { }",
+            "the type of an array is 'Array<T, N>', as in 'Array<number, 3>'",
+        ),
+        (
+            "let a: number[] = [1];",
+            "the type of an array is 'Array<T, N>', as in 'Array<number, 3>'",
+        ),
+        (
+            "struct P<T> { x: T } impl<T> P<T> { }",
+            "type parameters go after the type only, as in 'impl Stack<T>'",
+        ),
+        (
+            "println!(\"x\");",
+            "Mist has no 'println!': write 'print(…)', with \"\\n\" for a new line",
+        ),
+        (
+            "let mut x = 0; let mut y = 0; match x { 0 => x = y = 2, _ => () }",
+            "an assignment has no value to assign: write each on its own, as in '{ y = 2; x = y; }'",
+        ),
+        (
+            "let mut x = 0; let mut y = 0; let f = || x = y += 2;",
+            "an assignment has no value to assign",
+        ),
+        (
+            "match 1 { 1 => 2 = 3, _ => () }",
+            "invalid assignment target",
         ),
         (
             "let o = Option::Some(3); if let Option::Some(x) = o and x > 1 { print(x); }",

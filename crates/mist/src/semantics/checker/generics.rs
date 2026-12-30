@@ -10,6 +10,7 @@ use std::rc::Rc;
 use indexmap::IndexMap;
 
 use super::calls::Site;
+use super::overloads::{Target, Way};
 use super::{Checker, Scope, quote_all};
 use crate::numbers::{Number, short_text};
 use crate::semantics::analysis::{
@@ -114,7 +115,7 @@ impl<'a> Checker<'a> {
 
     /// The parameters that a function leaves open: whether each is a number is up
     /// to its type's declaration for those of its `impl` block.
-    fn parameters(&self, f: &Function) -> Vec<Generic> {
+    pub(super) fn parameters(&self, f: &Function) -> Vec<Generic> {
         let mut list = f.generics.params.clone();
         if let Some(owner) = &f.owner
             && **owner == *ARRAY
@@ -340,15 +341,14 @@ impl<'a> Checker<'a> {
             defaults: IndexMap::new(),
         };
         self.result.structs.insert(own.clone(), info);
-        let fields = self.within(env.clone(), |checker| checker.declared_fields(s));
+        let fields = self.within(env.clone(), |checker| {
+            checker.made_once(|checker| checker.declared_fields(s))
+        });
         self.leave_defaults(&own, s, env);
         self.result.structs[&own].fields = fields;
         if self.is_collected && self.contains_itself(&own) {
-            self.error(
-                "SEMANTICS.md §2.2",
-                format!("{} '{own}' contains itself", kind_of(s)),
-                span,
-            );
+            let message = format!("{} '{own}' contains itself", kind_of(s));
+            self.made_once(|checker| checker.error("SEMANTICS.md §2.2", message, span));
         }
         Type::Struct(own)
     }
@@ -359,7 +359,7 @@ impl<'a> Checker<'a> {
         let is_large = self.instances > MAX_INSTANCES || instance.len() > MAX_NAME;
         if is_large && !std::mem::replace(&mut self.is_endless, true) {
             let message = format!("'{name}' is used with ever larger types, or too many of them");
-            self.error("S29", message, span);
+            self.made_once(|checker| checker.error("S29", message, span));
         }
         is_large
     }
@@ -742,6 +742,26 @@ impl<'a> Checker<'a> {
             Some((owner, _)) => self.is_hidden_type(owner),
             None => self.is_hidden_function(name),
         };
+        if let Some((owner, of_owner)) = owner
+            && !is_hidden
+        {
+            let versions = self.versions(owner, None, name);
+            let is_known = !versions.is_empty();
+            let mut generic = versions;
+            generic.retain(|v| matches!(v, Target::Generic(..)));
+            if !generic.is_empty() {
+                let lists = [&of_owner[..], &own_args[..]];
+                return self.path_target(expr, callee, (owner, name), generic, lists, args);
+            }
+            let message = if is_known {
+                format!("'{full}' does not take type arguments")
+            } else {
+                format!("unknown function '{full}'{}", self.import_hint(owner, name))
+            };
+            self.error_about(&full, "S29", message, callee.span);
+            self.check_all(args);
+            return Type::Error;
+        }
         let generic = self.generic.functions.get(&full).filter(|_| !is_hidden);
         let Some(&(item, f)) = generic else {
             let message = if self.result.signature(&full).is_some() && !is_hidden {
@@ -753,33 +773,89 @@ impl<'a> Checker<'a> {
             self.check_all(args);
             return Type::Error;
         };
-        let params = self.parameters(f);
-        let (outer, own) = params[..f.generics.written().len()].split_at(f.generics.outer);
-        let mut found = Arguments::new();
-        let lists = [
-            (outer, owner.as_ref().map_or(&[][..], |(_, args)| args)),
-            (own, own_args),
-        ];
-        for (params, given) in lists {
-            if given.is_empty() {
-                continue;
-            }
-            let Some(given) = self.type_arguments(&full, params, given, callee.span) else {
-                self.check_all(args);
-                return Type::Error;
-            };
-            found.extend(params.iter().map(|g| g.name.clone()).zip(given));
-        }
+        let Some(found) = self.written_arguments(f, [&[], own_args], callee.span) else {
+            self.check_all(args);
+            return Type::Error;
+        };
         self.generic_call(Site::of(expr, callee), (item, f), found, None, args)
     }
 
-    /// The generic method `name` of an array or an instance of a struct, with what that settles.
-    pub(super) fn generic_method(
-        &self,
-        owner: &Type,
-        name: &str,
-    ) -> Option<((&'a Item, &'a Function), Arguments)> {
-        let args = match owner {
+    /// `Stack::<number, 8>::new(…)`: one of the functions `targets` of a type, with the
+    /// arguments written for the type and for the function.
+    fn path_target(
+        &mut self,
+        expr: &'a Expr,
+        callee: &'a Expr,
+        path: (&str, &str),
+        mut targets: Vec<Target<'a>>,
+        written: [&[TypeArg]; 2],
+        args: &'a [Expr],
+    ) -> Type {
+        // Versions may differ in what they leave open.
+        let is_alone = targets.len() == 1;
+        targets.retain_mut(|target| {
+            let Target::Generic((_, f), found) = target else {
+                unreachable!("a generic function");
+            };
+            let given = |c: &mut Self| c.written_arguments(f, written, callee.span);
+            let given = if is_alone {
+                given(self)
+            } else {
+                self.tried_with(given).0
+            };
+            let is_right = given.is_some();
+            found.extend(given.unwrap_or_default());
+            is_right
+        });
+        if targets.is_empty() && !is_alone {
+            let message = format!(
+                "no version of '{}' takes these type arguments",
+                member_path(path.0, path.1)
+            );
+            self.error("S52", message, callee.span);
+        }
+        if targets.is_empty() {
+            self.check_all(args);
+            return Type::Error;
+        }
+        let site = Site::of(expr, callee);
+        match self.chosen(site, path, targets, Way::Path, args) {
+            Some(Target::Generic(f, found)) => self.generic_call(site, f, found, None, args),
+            _ => Type::Error,
+        }
+    }
+
+    /// What the type arguments written for the type of `f` and for `f` settle, or `None`
+    /// with an error.
+    fn written_arguments(
+        &mut self,
+        f: &Function,
+        [of_owner, own_args]: [&[TypeArg]; 2],
+        span: Span,
+    ) -> Option<Arguments> {
+        let params = self.parameters(f);
+        let (outer, own) = params[..f.generics.written().len()].split_at(f.generics.outer);
+        let mut found = Arguments::new();
+        for (params, given) in [(outer, of_owner), (own, own_args)] {
+            if given.is_empty() {
+                continue;
+            }
+            let given = self.type_arguments(&f.name, params, given, span)?;
+            found.extend(params.iter().map(|g| g.name.clone()).zip(given));
+        }
+        Some(found)
+    }
+
+    /// Whether a type has a function `name` here, called as a method or not.
+    pub(super) fn has_function(&self, owner: &Type, name: &str) -> bool {
+        !self
+            .versions(&self.base_name(owner), Some(owner), name)
+            .is_empty()
+    }
+
+    /// What the type parameters of the declaration of `t` stand for in it.
+    pub(super) fn arguments_of(&self, t: &Type) -> Vec<TypeArgument> {
+        match t {
             Type::Array(element, size) => vec![
                 TypeArgument::Type((**element).clone()),
                 TypeArgument::Number((*size).into()),
@@ -789,22 +865,7 @@ impl<'a> Checker<'a> {
                 origin.map_or_else(Vec::new, |o| o.args.clone())
             }
             _ => Vec::new(),
-        };
-        let path = member_path(&self.base_name(owner), name);
-        let Some(&(item, f)) = self.generic.functions.get(&path) else {
-            return self.trait_function(owner, name);
-        };
-        let names = f.generics.params.iter().map(|g| g.name.clone());
-        let found = names.zip(args).collect();
-        Some(((item, f), found))
-    }
-
-    /// Whether a type has a function `name`, called as a method or not.
-    pub(super) fn has_function(&self, owner: &Type, name: &str) -> bool {
-        self.result
-            .functions
-            .contains_key(&member_path(&owner.to_string(), name))
-            || self.generic_method(owner, name).is_some()
+        }
     }
 
     /// A call of a generic function: the arguments `found` so far, and those that
@@ -832,11 +893,14 @@ impl<'a> Checker<'a> {
             (params.get(at[i])).is_some_and(|p| matches!(p.ty.kind, TypeKind::Function { .. }))
         };
         types.resize(args.len(), Type::Error);
+        // An operator has one argument.
+        let mut is_lent = false;
         for (i, arg) in args.iter().enumerate().filter(|(i, _)| !is_function(*i)) {
             let arg = arg.given();
             let declared = params.get(at[i]).map(|p| &p.ty);
             let expected =
                 declared.and_then(|t| self.settled(&f.name, t, &generics, &found, site.span));
+            is_lent |= self.lent == Some(arg.id);
             types[i] = self.argument_type(arg, expected, &mut borrows);
             if let Some(declared) = declared {
                 self.unify(declared, &types[i], &generics, &mut found);
@@ -863,7 +927,11 @@ impl<'a> Checker<'a> {
         let expected = &sig.params[usize::from(receiver.is_some())..];
         for ((arg, t), &n) in args.iter().zip(&types).zip(&at) {
             if let Some((_, expected)) = expected.get(n) {
-                self.check_argument(arg.given(), t, expected);
+                if is_lent {
+                    self.check_operand(arg.given(), t, expected);
+                } else {
+                    self.check_argument(arg.given(), t, expected);
+                }
             }
         }
         if let Some(receiver) = receiver {
@@ -882,7 +950,7 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> Option<FunctionSig> {
         let (outer, own) = args.split_at(f.generics.outer);
-        let own_name = instance_name(f.own_name(), own);
+        let own_name = instance_name(f.path_end(), own);
         let owner = f.owner.as_ref().map(|owner| match outer {
             [TypeArgument::Type(t)] if f.is_of_trait() => t.to_string().into(),
             _ => instance_name(owner, outer),
@@ -922,8 +990,10 @@ impl<'a> Checker<'a> {
             unreachable!("an instance of a function");
         };
         self.within(env.clone(), |checker| {
-            checker.signature(made, own);
-            checker.defaults(made, own);
+            checker.made_once(|checker| {
+                checker.signature(made, own);
+                checker.defaults(made, own);
+            });
         });
         self.queue.push_back((made, env));
         let sig = &mut self.result.functions[&name];
@@ -931,17 +1001,20 @@ impl<'a> Checker<'a> {
         Some(sig.clone())
     }
 
-    /// The method `name` of the type `t`, which has one: an instance of it if it is
-    /// generic. `None` with an error if nothing says which.
+    /// The method `name` of the type `t`, which has one, called without arguments: an
+    /// instance of it if it is generic. `None` with an error if nothing says which.
     pub(super) fn method_of(&mut self, t: &Type, name: &str, span: Span) -> Option<FunctionSig> {
-        let path = member_path(&t.to_string(), name);
-        if let Some(sig) = self.result.functions.get(&path) {
-            return Some(sig.clone());
+        let mut versions = self.versions(&self.base_name(t), Some(t), name);
+        let alone = versions.iter().position(|v| v.parameters() == 1);
+        match versions.swap_remove(alone.unwrap_or(0)) {
+            Target::Program(sig) => Some(sig),
+            Target::Generic((item, f), found) => {
+                let generics = self.parameters(f);
+                let args = self.settle(&f.name, &generics, &found, &[], span)?;
+                self.function_instance(item, f, &generics, args, span)
+            }
+            Target::Game(_) => unreachable!("a function of the program"),
         }
-        let ((item, f), found) = self.generic_method(t, name)?;
-        let generics = self.parameters(f);
-        let args = self.settle(&f.name, &generics, &found, &[], span)?;
-        self.function_instance(item, f, &generics, args, span)
     }
 
     /// Whether `t` is a struct of the library that can't be made of its arguments,

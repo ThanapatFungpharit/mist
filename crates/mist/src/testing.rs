@@ -197,7 +197,7 @@ pub const PROGRAMS: &[&str] = &[
     "func sum(a: &Array<number, 4>, i: number, s: number) -> number { if i >= 4 { s } else { sum(a, i + 1, s + a[i]) } } let a = [1, 2, 3, 4]; print(sum(&a, 0, 0));",
     "func even(n: number) -> bool { if n == 0 { true } else { odd(n - 1) } } func odd(n: number) -> bool { if n == 0 { false } else { even(n - 1) } } print(even(6)); print(odd(3)); print(even(3));",
     "func depth(n: number) -> number { if n <= 0 { 0 } else { 1 + depth(n - 1) } } print(depth(3)); print(depth(300));",
-    "inline func sq(x: number) -> number { x * x } func twice(x: number) -> number { sq(x) + sq(x + 1) } print(twice(2)); print(twice(3)); print(twice(4));",
+    "func sq(x: number) -> number { x * x } func twice(x: number) -> number { sq(x) + sq(x + 1) } print(twice(2)); print(twice(3)); print(twice(4));",
     "func get(i: number) -> number { let a = [10, 20, 30]; a[i] } func rec(n: number) -> number { if n <= 0 { 0 } else { get(n % 3) + rec(n - 1) } } print(rec(5));",
     "func a(n: number) -> number { if n > 0 { 1 + b(n - 1) } else { 0 } } func b(n: number) -> number { 2 + a(n) } print(a(4));",
     // Parameters passed on unchanged through recursion need no save

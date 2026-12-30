@@ -6,6 +6,7 @@ mod checker;
 pub mod constants;
 pub mod evaluate;
 mod flow;
+pub mod layers;
 pub mod types;
 
 pub use analysis::{Analysis, Binding, BindingId, BindingKind, Resolved};

@@ -27,10 +27,10 @@ The entry function is never called, so it is never recursive.
 
 ## 3. Inlining
 
-**Decision C2: inline in two cases, callees first.**
+**Decision C2: inline where it pays, callees first.**
 
-- A function marked `inline` is inlined at every call site. The checker already reports `inline` on a recursive function (SEMANTICS.md).
-- Any other non-recursive function is inlined at every call site when that is no worse in size (DOCS §7.3 step 3). With `B` the size of the body, `p` the argument copies of a call and `k` the number of call sites:
+- A loop that was made a function and stays in the program is inlined again where it was (C14).
+- A non-recursive function of the program is inlined at every call site when that is no worse in size (DOCS §7.3 step 2). With `B` the size of the body, `p` the argument copies of a call and `k` the number of call sites:
 
   $$k \cdot B \leq B + 1 + k \cdot (p + 2)$$
 
@@ -163,7 +163,7 @@ read r processor1 "mistr0"       ; the result
 
 The helper's program reads its own `mistcall`; when it isn't 0, it reads the arguments, runs that function, writes the results to `mistr<k>`, then 0 to `mistcall`, and starts over. With nothing to do it is one line, `jump 0 equal mistcall 0`. The program writes the number after the arguments, and the helper writes 0 after the results, so neither reads a value the other hasn't finished writing: a processor runs its lines one at a time.
 
-- **Which functions.** Besides loops (C14), a function can move when it touches nothing but its arguments, through everything it calls: no `mindustry` operation (no linked block, no `print`, since each processor has its own text buffer, no `@time`, `@unit` or `rand`), no `@this`, `@thisx`, `@thisy` or `@ipt`, which are each processor's own. It must take and return scalars only, which one variable each can hold, `&mut` scalars included (their final values are results, IR.md I6), and not be marked `inline`. Recursion is fine: the helper has its own stack. What it calls goes with it, and stays in the program too if the program calls it.
+- **Which functions.** Besides loops (C14), a function can move when it touches nothing but its arguments, through everything it calls: no `mindustry` operation (no linked block, no `print`, since each processor has its own text buffer, no `@time`, `@unit` or `rand`), no `@this`, `@thisx`, `@thisy` or `@ipt`, which are each processor's own. It must take and return scalars only, which one variable each can hold, `&mut` scalars included (their final values are results, IR.md I6). Recursion is fine: the helper has its own stack. What it calls goes with it, and stays in the program too if the program calls it.
 - **Functions that act on a unit** (`remote::acting`) can move as well. They take and give scalars only, and through everything they call they only calculate, sense units and buildings, read what all processors share (`@time`, `@tick`, `@second`, `@minute`, `@waveNumber`, `@waveTime`), and command the one unit that they are given. The helper binds that unit with `ubind` before it runs the function: the game binds a unit as it does a type, and a unit under logic control goes over to whichever processor commands it, with its state. Printing, drawing, linked blocks, memory, `wait`, `rand`, `@unit`, `@links` and `ubind` keep a function in place. A program that reads `@controller` keeps every function that commands a unit, since the game would answer with the helper where the program expects `@this`. What such a function does must happen where the call stands, so its call is written with steps of its own, `remote.run` and `remote.join`, which the schedule moves nothing past: the program waits, and nothing runs at once.
 - **When.** Calls become remote calls after optimization and before inlining (C1), so constant arguments are already folded into them and the moved functions are never inlined into the program. The helper's program is compiled from the whole source again, keeping the functions it runs, at the fastest speed level that fits.
 - **At once.** In each block, every helper is started as early as its arguments allow and waited for as late as its results allow (`calls::schedule`), in a later block where it can be (C13): a list schedule that keeps each value after its definition, every instruction that touches the world, an array or the stack in its order, each helper's writes, wait and reads in their order, and calls in order with the world (but see C8 for calls that only compute). Nothing passes a call to a function that itself talks to a helper. So helpers run at the same time as each other and as the program: three independent calls on three helpers take about as long as the longest, not the sum.
@@ -208,7 +208,7 @@ The behavior is checked by running the program and its helpers together in the e
 | #  | Topic                  | Decision                                                                     |
 |----|------------------------|------------------------------------------------------------------------------|
 | C1 | Order                  | Inline and turn recursive tail calls into loops before storage selection; plan strategies and the stack after it |
-| C2 | Inlining               | `inline` functions always; others when `k·B ≤ B + 1 + k·(p + 2)`, `B` in IR instructions, `p` scalar arguments only; callees first; never a callee with local arrays into a recursive function |
+| C2 | Inlining               | When `k·B ≤ B + 1 + k·(p + 2)`, `B` in IR instructions, `p` scalar arguments only; callees first; never a callee with local arrays into a recursive function |
 | C3 | Recursive tail calls   | A self-call followed by `return` of its results becomes a loop               |
 | C4 | Strategies             | By address for non-recursive functions, stack for recursive ones; tail calls marked for return-address forwarding; results in shared per-position variables `_r<k>` |
 | C5 | Saving                 | Around each call into the caller's own cycle, save the values live after it (but C9) and the return address; `save`/`restore` added last |

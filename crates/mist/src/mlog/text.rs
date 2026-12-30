@@ -169,13 +169,14 @@ mod tests {
     }
 
     #[test]
-    fn numbers_have_no_exponent() {
+    fn numbers_have_no_exponent_up_to_2_63() {
         let of = |x| number(x).unwrap();
         assert_eq!(
             [of(-0.0), of(3.0), of(-1e15)],
             ["0", "3", "-1000000000000000"]
         );
         assert_eq!([of(0.5), of(1e-7)], ["0.5", "0.0000001"]);
+        assert_eq!([of(9e18), of(-1e19)], ["9000000000000000000", "-1e19"]);
         assert_eq!(number(f64::INFINITY), None);
     }
 }

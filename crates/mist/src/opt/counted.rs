@@ -292,7 +292,7 @@ pub fn repeat_counted(f: &mut Function, budget: usize) -> usize {
 /// Puts `n` copies of `l` before it, in a loop of their own that runs while
 /// `n` more passes are sure.
 fn repeat(f: &mut Function, dom: &Dominators, l: &Loop, counted: &Counted, n: usize) {
-    close(f, l, dom);
+    close(f, l.numbers(), dom);
     let copies = Copies::new(f, l, n);
     let own = copies.originals.len();
     let header = copies.originals.iter().position(|b| *b == l.header);

@@ -239,6 +239,9 @@ fn compile_checked(
         _ => fastest(&base, options),
     }?;
     compiled.warnings = program.warnings;
+    compiled.warnings.extend(analysis.warnings);
+    let place = |w: &Diagnostic| (w.span.file, w.span.start);
+    compiled.warnings.sort_by_key(place);
     Ok(compiled)
 }
 

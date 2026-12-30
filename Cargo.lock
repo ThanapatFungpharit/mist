@@ -273,6 +273,7 @@ dependencies = [
  "lsp-server",
  "lsp-types",
  "mist",
+ "mist-vm",
  "rustc-hash",
  "serde",
  "serde_json",

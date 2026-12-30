@@ -35,7 +35,7 @@ full
 
 ## `while`, `repeat` and `loop`
 
-`while` tests before each lap, `repeat` after it, so its body runs at least once. `repeat` stops when its condition becomes **true**, and ends with `;`.
+`while` tests before each lap, `repeat` after it, so its body runs at least once. `repeat` stops when its condition becomes **true**, and ends with `;`. The condition can use what the body declares.
 
 ```mist
 let mut n = 100;
@@ -211,10 +211,10 @@ An arm can also leave, with `return`, `break` or `continue`. Then it needs no va
 
 ```mist
 let mut total = 0;
-for reading in [Option::Some(5), Option::None, Option::Some(7)] {
+for reading in [Some(5), None, Some(7)] {
     total += match reading {
-        Option::Some(n) => n,
-        Option::None => continue,
+        Some(n) => n,
+        None => continue,
     };
 }
 print(total);
@@ -224,7 +224,7 @@ print(total);
 12
 ```
 
-An assignment is no value, so an arm that makes one has a block: `0 => { x = 2; }`.
+An arm can also be an assignment, `0 => count += 1,`. More than one statement goes in braces: `0 => { count += 1; print(count); }`.
 
 Patterns nest, and what they name can be used in the condition and the arm:
 
@@ -269,11 +269,11 @@ mining @sand
 
 ```mist
 func next(n: number) -> Option<number> {
-    if n > 1 { Option::Some(div_floor(n, 2)) } else { Option::None }
+    if n > 1 { Some(div_floor(n, 2)) } else { None }
 }
 
 let mut n = 20;
-while let Option::Some(half) = next(n) {
+while let Some(half) = next(n) {
     print(half, " ");
     n = half;
 }
@@ -287,10 +287,10 @@ while let Option::Some(half) = next(n) {
 
 ```mist
 func doubled(n: Option<number>) -> number {
-    let Option::Some(value) = n else { return 0; };
+    let Some(value) = n else { return 0; };
     value * 2
 }
-print(doubled(Option::Some(4)), " ", doubled(Option::None));
+print(doubled(Some(4)), " ", doubled(None));
 ```
 
 ```output

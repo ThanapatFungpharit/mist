@@ -118,8 +118,7 @@ impl Health {
 
 // Lists the damaged blocks linked to the processor.
 let mut damaged: Vec<Building, 8> = Vec::new();
-for i in 0..@links {
-    let b = get_link(i);
+for b in links() {
     if Health::of(b) != Health::Good and not damaged.is_full() { damaged.push(b); }
 }
 for b in damaged {

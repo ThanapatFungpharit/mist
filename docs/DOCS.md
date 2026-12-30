@@ -31,7 +31,7 @@ func calculate(x: number) -> number {
     x * 2
 }
 
-inline func clamp01(x: number) -> number {
+func clamp01(x: number) -> number {
     if x < 0 { 0 } else if x > 1 { 1 } else { x }
 }
 ```
@@ -359,7 +359,7 @@ MLOG has no instruction for calls. The only way back to a caller is to write a l
 
 | Strategy        | Used for                                         | Cost                                                                 |
 |-----------------|--------------------------------------------------|----------------------------------------------------------------------|
-| Inline          | `inline` functions, and others while the program fits | The body at every call; nothing for the call itself |
+| Inline          | Functions that aren't recursive, while the program fits | The body at every call; nothing for the call itself |
 | Call by address | Other functions that aren't recursive | The body once; 2 instructions for each call, 1 for each return, and copies of arguments |
 | Stack           | Recursive functions                              | As by address, and saving what is still needed around recursive calls |
 
@@ -367,7 +367,7 @@ MLOG has no instruction for calls. The only way back to a caller is to write a l
 
 The body is substituted at the call site, and parameters are replaced by the argument values. A `return` inside the body becomes a jump to the end of that copy, or disappears if it is already last. Constant arguments can then be folded into the body.
 
-A function marked `inline` is always inlined. It is a compile error to mark a recursive function `inline`.
+A program can't ask for it: the compiler inlines wherever that runs fewer instructions and the program still fits.
 
 #### Call by address
 
@@ -433,15 +433,14 @@ Memory block names (`cell1`, `bank1`) depend on how the processor is linked in t
 
 #### Choosing a strategy
 
-1. Build the call graph and find its cycles. Functions in a cycle use the stack. If one of them is marked `inline`, report an error.
-2. Inline every function marked `inline`.
-3. Inline every remaining non-recursive function where inlining is no worse in both program size and executed instructions. This holds when the function is called from only one place, or when its body is no bigger than the call overhead. For a body of *B* instructions with *p* argument copies, called from *k* places, that means:
+1. Build the call graph and find its cycles. Functions in a cycle use the stack.
+2. Inline every non-recursive function where inlining is no worse in both program size and executed instructions. This holds when the function is called from only one place, or when its body is no bigger than the call overhead. For a body of *B* instructions with *p* argument copies, called from *k* places, that means:
 
    $$
    k \cdot B \leq B + 1 + k \cdot (p + 2)
    $$
 
-4. Compile every other function by return address.
+3. Compile every other function by return address.
 
 These are the rules for the smallest program. As speed is the goal (§8.1), the compiler first inlines every function that isn't recursive, and falls back to them only when no faster program fits (CALLS.md C2).
 

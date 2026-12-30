@@ -1,6 +1,6 @@
-951 of 1000 instructions
+949 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-    951     184.3  (entry)
+    949     169.3  (entry)
   content category block for keyed arrays
   16 keyed names declared
 op mul _v0 @tick 31
@@ -222,7 +222,7 @@ set pyratite-mixer _v9
 set _v1 pyratite-mixer
 jump 368 greaterThan _v1 _v10
 set _v1 "blast-mixer"
-jump 422 always
+jump 418 always
 set kiln silicon-crucible
 jump 227 greaterThan kiln _v7
 set kiln _v7
@@ -269,9 +269,9 @@ set _v1 pyratite-mixer
 jump 368 greaterThan _v1 _v10
 set blast-mixer _v10
 set _v1 blast-mixer
-jump 430 greaterThan _v1 _v11
+jump 426 greaterThan _v1 _v11
 set _v1 "melter"
-jump 483 always
+jump 479 always
 set plastanium-compressor kiln
 jump 276 greaterThan plastanium-compressor _v8
 set plastanium-compressor _v8
@@ -311,7 +311,7 @@ set pyratite-mixer _v9
 set _v1 pyratite-mixer
 jump 368 greaterThan _v1 _v10
 set _v1 "blast-mixer"
-jump 422 always
+jump 418 always
 set pyratite-mixer _v1
 set cryofluid-mixer phase-weaver
 jump 323 greaterThan cryofluid-mixer _v9
@@ -320,33 +320,33 @@ set _v1 pyratite-mixer
 jump 368 greaterThan _v1 _v10
 set blast-mixer _v10
 set _v1 blast-mixer
-jump 430 greaterThan _v1 _v11
+jump 426 greaterThan _v1 _v11
 set melter _v11
 set _v1 melter
-jump 491 greaterThan _v1 _v12
+jump 487 greaterThan _v1 _v12
 set _v1 "separator"
-jump 549 always
+jump 545 always
 set phase-weaver plastanium-compressor
 jump 330 greaterThan phase-weaver _v9
 set phase-weaver _v9
 set _v1 pyratite-mixer
 jump 368 greaterThan _v1 _v10
 set _v1 "blast-mixer"
-jump 422 always
+jump 418 always
 set plastanium-compressor kiln
 jump 337 greaterThan plastanium-compressor _v9
 set plastanium-compressor _v9
 set _v1 pyratite-mixer
 jump 368 greaterThan _v1 _v10
 set _v1 "blast-mixer"
-jump 422 always
+jump 418 always
 set kiln silicon-crucible
 jump 344 greaterThan kiln _v9
 set kiln _v9
 set _v1 pyratite-mixer
 jump 368 greaterThan _v1 _v10
 set _v1 "blast-mixer"
-jump 422 always
+jump 418 always
 set _v1 silicon-smelter
 jump 348 greaterThan _v1 _v9
 set _v1 "silicon-crucible"
@@ -368,559 +368,557 @@ set _v1 pyratite-mixer
 jump 368 greaterThan _v1 _v10
 set blast-mixer _v10
 set _v1 blast-mixer
-jump 430 greaterThan _v1 _v11
+jump 426 greaterThan _v1 _v11
 set _v1 "melter"
-jump 483 always
+jump 479 always
 set blast-mixer _v1
 set pyratite-mixer cryofluid-mixer
-jump 382 greaterThan pyratite-mixer _v10
+jump 376 greaterThan pyratite-mixer _v10
 set pyratite-mixer _v10
 set _v1 blast-mixer
-jump 430 greaterThan _v1 _v11
-set melter _v11
-set _v1 melter
-jump 491 greaterThan _v1 _v12
-set separator _v12
-set _v1 separator
-jump 557 greaterThan _v1 _v13
-set _v1 "disassembler"
-jump 620 always
+jump 426 greaterThan _v1 _v11
+set _v1 "melter"
+jump 479 always
 set cryofluid-mixer phase-weaver
-jump 389 greaterThan cryofluid-mixer _v10
+jump 383 greaterThan cryofluid-mixer _v10
 set cryofluid-mixer _v10
 set _v1 blast-mixer
-jump 430 greaterThan _v1 _v11
+jump 426 greaterThan _v1 _v11
 set _v1 "melter"
-jump 483 always
+jump 479 always
 set phase-weaver plastanium-compressor
-jump 396 greaterThan phase-weaver _v10
+jump 390 greaterThan phase-weaver _v10
 set phase-weaver _v10
 set _v1 blast-mixer
-jump 430 greaterThan _v1 _v11
+jump 426 greaterThan _v1 _v11
 set _v1 "melter"
-jump 483 always
-set _v1 kiln
-jump 400 greaterThan _v1 _v10
-set _v1 "plastanium-compressor"
-jump 422 always
-set plastanium-compressor _v1
+jump 479 always
+set plastanium-compressor kiln
+jump 397 greaterThan plastanium-compressor _v10
+set plastanium-compressor _v10
+set _v1 blast-mixer
+jump 426 greaterThan _v1 _v11
+set _v1 "melter"
+jump 479 always
 set _v1 silicon-crucible
-jump 405 greaterThan _v1 _v10
+jump 401 greaterThan _v1 _v10
 set _v1 "kiln"
-jump 422 always
+jump 418 always
 set kiln _v1
 set _v1 silicon-smelter
-jump 410 greaterThan _v1 _v10
+jump 406 greaterThan _v1 _v10
 set _v1 "silicon-crucible"
-jump 422 always
+jump 418 always
 set silicon-crucible _v1
 set _v1 multi-press
-jump 415 greaterThan _v1 _v10
+jump 411 greaterThan _v1 _v10
 set _v1 "silicon-smelter"
-jump 422 always
+jump 418 always
 set silicon-smelter _v1
 set _v1 graphite-press
-jump 420 greaterThan _v1 _v10
+jump 416 greaterThan _v1 _v10
 set _v1 "multi-press"
-jump 422 always
+jump 418 always
 set multi-press _v1
 set _v1 "graphite-press"
 write _v10 @this _v1
 set _v1 blast-mixer
-jump 430 greaterThan _v1 _v11
+jump 426 greaterThan _v1 _v11
 set melter _v11
 set _v1 melter
-jump 491 greaterThan _v1 _v12
+jump 487 greaterThan _v1 _v12
 set _v1 "separator"
-jump 549 always
+jump 545 always
 set melter _v1
 set blast-mixer pyratite-mixer
-jump 438 greaterThan blast-mixer _v11
+jump 434 greaterThan blast-mixer _v11
 set blast-mixer _v11
 set _v1 melter
-jump 491 greaterThan _v1 _v12
+jump 487 greaterThan _v1 _v12
 set _v1 "separator"
-jump 549 always
+jump 545 always
 set pyratite-mixer cryofluid-mixer
-jump 445 greaterThan pyratite-mixer _v11
+jump 441 greaterThan pyratite-mixer _v11
 set pyratite-mixer _v11
 set _v1 melter
-jump 491 greaterThan _v1 _v12
+jump 487 greaterThan _v1 _v12
 set _v1 "separator"
-jump 549 always
+jump 545 always
 set cryofluid-mixer phase-weaver
-jump 452 greaterThan cryofluid-mixer _v11
+jump 448 greaterThan cryofluid-mixer _v11
 set cryofluid-mixer _v11
 set _v1 melter
-jump 491 greaterThan _v1 _v12
+jump 487 greaterThan _v1 _v12
 set _v1 "separator"
-jump 549 always
+jump 545 always
 set _v1 plastanium-compressor
-jump 456 greaterThan _v1 _v11
+jump 452 greaterThan _v1 _v11
 set _v1 "phase-weaver"
-jump 483 always
+jump 479 always
 set phase-weaver _v1
 set _v1 kiln
-jump 461 greaterThan _v1 _v11
+jump 457 greaterThan _v1 _v11
 set _v1 "plastanium-compressor"
-jump 483 always
+jump 479 always
 set plastanium-compressor _v1
 set _v1 silicon-crucible
-jump 466 greaterThan _v1 _v11
+jump 462 greaterThan _v1 _v11
 set _v1 "kiln"
-jump 483 always
+jump 479 always
 set kiln _v1
 set _v1 silicon-smelter
-jump 471 greaterThan _v1 _v11
+jump 467 greaterThan _v1 _v11
 set _v1 "silicon-crucible"
-jump 483 always
+jump 479 always
 set silicon-crucible _v1
 set _v1 multi-press
-jump 476 greaterThan _v1 _v11
+jump 472 greaterThan _v1 _v11
 set _v1 "silicon-smelter"
-jump 483 always
+jump 479 always
 set silicon-smelter _v1
 set _v1 graphite-press
-jump 481 greaterThan _v1 _v11
+jump 477 greaterThan _v1 _v11
 set _v1 "multi-press"
-jump 483 always
+jump 479 always
 set multi-press _v1
 set _v1 "graphite-press"
 write _v11 @this _v1
 set _v1 melter
-jump 491 greaterThan _v1 _v12
+jump 487 greaterThan _v1 _v12
 set separator _v12
 set _v1 separator
-jump 557 greaterThan _v1 _v13
+jump 553 greaterThan _v1 _v13
 set _v1 "disassembler"
-jump 620 always
+jump 616 always
 set separator _v1
 set melter blast-mixer
-jump 499 greaterThan melter _v12
+jump 495 greaterThan melter _v12
 set melter _v12
 set _v1 separator
-jump 557 greaterThan _v1 _v13
+jump 553 greaterThan _v1 _v13
 set _v1 "disassembler"
-jump 620 always
+jump 616 always
 set blast-mixer pyratite-mixer
-jump 506 greaterThan blast-mixer _v12
+jump 502 greaterThan blast-mixer _v12
 set blast-mixer _v12
 set _v1 separator
-jump 557 greaterThan _v1 _v13
+jump 553 greaterThan _v1 _v13
 set _v1 "disassembler"
-jump 620 always
+jump 616 always
 set pyratite-mixer cryofluid-mixer
-jump 513 greaterThan pyratite-mixer _v12
+jump 509 greaterThan pyratite-mixer _v12
 set pyratite-mixer _v12
 set _v1 separator
-jump 557 greaterThan _v1 _v13
+jump 553 greaterThan _v1 _v13
 set _v1 "disassembler"
-jump 620 always
+jump 616 always
 set _v1 phase-weaver
-jump 517 greaterThan _v1 _v12
+jump 513 greaterThan _v1 _v12
 set _v1 "cryofluid-mixer"
-jump 549 always
+jump 545 always
 set cryofluid-mixer _v1
 set _v1 plastanium-compressor
-jump 522 greaterThan _v1 _v12
+jump 518 greaterThan _v1 _v12
 set _v1 "phase-weaver"
-jump 549 always
+jump 545 always
 set phase-weaver _v1
 set _v1 kiln
-jump 527 greaterThan _v1 _v12
+jump 523 greaterThan _v1 _v12
 set _v1 "plastanium-compressor"
-jump 549 always
+jump 545 always
 set plastanium-compressor _v1
 set _v1 silicon-crucible
-jump 532 greaterThan _v1 _v12
+jump 528 greaterThan _v1 _v12
 set _v1 "kiln"
-jump 549 always
+jump 545 always
 set kiln _v1
 set _v1 silicon-smelter
-jump 537 greaterThan _v1 _v12
+jump 533 greaterThan _v1 _v12
 set _v1 "silicon-crucible"
-jump 549 always
+jump 545 always
 set silicon-crucible _v1
 set _v1 multi-press
-jump 542 greaterThan _v1 _v12
+jump 538 greaterThan _v1 _v12
 set _v1 "silicon-smelter"
-jump 549 always
+jump 545 always
 set silicon-smelter _v1
 set _v1 graphite-press
-jump 547 greaterThan _v1 _v12
+jump 543 greaterThan _v1 _v12
 set _v1 "multi-press"
-jump 549 always
+jump 545 always
 set multi-press _v1
 set _v1 "graphite-press"
 write _v12 @this _v1
 set _v1 separator
-jump 557 greaterThan _v1 _v13
+jump 553 greaterThan _v1 _v13
 set disassembler _v13
 set _v1 disassembler
-jump 628 greaterThan _v1 _v14
+jump 624 greaterThan _v1 _v14
 set _v1 "spore-press"
-jump 696 always
+jump 692 always
 set disassembler _v1
 set separator melter
-jump 565 greaterThan separator _v13
+jump 561 greaterThan separator _v13
 set separator _v13
 set _v1 disassembler
-jump 628 greaterThan _v1 _v14
+jump 624 greaterThan _v1 _v14
 set _v1 "spore-press"
-jump 696 always
+jump 692 always
 set melter blast-mixer
-jump 572 greaterThan melter _v13
+jump 568 greaterThan melter _v13
 set melter _v13
 set _v1 disassembler
-jump 628 greaterThan _v1 _v14
+jump 624 greaterThan _v1 _v14
 set _v1 "spore-press"
-jump 696 always
+jump 692 always
 set blast-mixer pyratite-mixer
-jump 579 greaterThan blast-mixer _v13
+jump 575 greaterThan blast-mixer _v13
 set blast-mixer _v13
 set _v1 disassembler
-jump 628 greaterThan _v1 _v14
+jump 624 greaterThan _v1 _v14
 set _v1 "spore-press"
-jump 696 always
+jump 692 always
 set _v1 cryofluid-mixer
-jump 583 greaterThan _v1 _v13
+jump 579 greaterThan _v1 _v13
 set _v1 "pyratite-mixer"
-jump 620 always
+jump 616 always
 set pyratite-mixer _v1
 set _v1 phase-weaver
-jump 588 greaterThan _v1 _v13
+jump 584 greaterThan _v1 _v13
 set _v1 "cryofluid-mixer"
-jump 620 always
+jump 616 always
 set cryofluid-mixer _v1
 set _v1 plastanium-compressor
-jump 593 greaterThan _v1 _v13
+jump 589 greaterThan _v1 _v13
 set _v1 "phase-weaver"
-jump 620 always
+jump 616 always
 set phase-weaver _v1
 set _v1 kiln
-jump 598 greaterThan _v1 _v13
+jump 594 greaterThan _v1 _v13
 set _v1 "plastanium-compressor"
-jump 620 always
+jump 616 always
 set plastanium-compressor _v1
 set _v1 silicon-crucible
-jump 603 greaterThan _v1 _v13
+jump 599 greaterThan _v1 _v13
 set _v1 "kiln"
-jump 620 always
+jump 616 always
 set kiln _v1
 set _v1 silicon-smelter
-jump 608 greaterThan _v1 _v13
+jump 604 greaterThan _v1 _v13
 set _v1 "silicon-crucible"
-jump 620 always
+jump 616 always
 set silicon-crucible _v1
 set _v1 multi-press
-jump 613 greaterThan _v1 _v13
+jump 609 greaterThan _v1 _v13
 set _v1 "silicon-smelter"
-jump 620 always
+jump 616 always
 set silicon-smelter _v1
 set _v1 graphite-press
-jump 618 greaterThan _v1 _v13
+jump 614 greaterThan _v1 _v13
 set _v1 "multi-press"
-jump 620 always
+jump 616 always
 set multi-press _v1
 set _v1 "graphite-press"
 write _v13 @this _v1
 set _v1 disassembler
-jump 628 greaterThan _v1 _v14
+jump 624 greaterThan _v1 _v14
 set spore-press _v14
 set _v1 spore-press
-jump 704 greaterThan _v1 _v15
+jump 703 greaterThan _v1 _v15
 set _v1 "pulverizer"
-jump 777 always
+jump 782 always
 set spore-press _v1
 set disassembler separator
-jump 636 greaterThan disassembler _v14
+jump 632 greaterThan disassembler _v14
 set disassembler _v14
 set _v1 spore-press
-jump 704 greaterThan _v1 _v15
+jump 703 greaterThan _v1 _v15
 set _v1 "pulverizer"
-jump 777 always
+jump 782 always
 set separator melter
-jump 643 greaterThan separator _v14
+jump 639 greaterThan separator _v14
 set separator _v14
 set _v1 spore-press
-jump 704 greaterThan _v1 _v15
+jump 703 greaterThan _v1 _v15
 set _v1 "pulverizer"
-jump 777 always
+jump 782 always
 set melter blast-mixer
-jump 650 greaterThan melter _v14
+jump 646 greaterThan melter _v14
 set melter _v14
 set _v1 spore-press
-jump 704 greaterThan _v1 _v15
+jump 703 greaterThan _v1 _v15
 set _v1 "pulverizer"
-jump 777 always
+jump 782 always
 set _v1 pyratite-mixer
-jump 654 greaterThan _v1 _v14
+jump 650 greaterThan _v1 _v14
 set _v1 "blast-mixer"
-jump 696 always
+jump 692 always
 set blast-mixer _v1
 set _v1 cryofluid-mixer
-jump 659 greaterThan _v1 _v14
+jump 655 greaterThan _v1 _v14
 set _v1 "pyratite-mixer"
-jump 696 always
+jump 692 always
 set pyratite-mixer _v1
 set _v1 phase-weaver
-jump 664 greaterThan _v1 _v14
+jump 660 greaterThan _v1 _v14
 set _v1 "cryofluid-mixer"
-jump 696 always
+jump 692 always
 set cryofluid-mixer _v1
 set _v1 plastanium-compressor
-jump 669 greaterThan _v1 _v14
+jump 665 greaterThan _v1 _v14
 set _v1 "phase-weaver"
-jump 696 always
+jump 692 always
 set phase-weaver _v1
 set _v1 kiln
-jump 674 greaterThan _v1 _v14
+jump 670 greaterThan _v1 _v14
 set _v1 "plastanium-compressor"
-jump 696 always
+jump 692 always
 set plastanium-compressor _v1
 set _v1 silicon-crucible
-jump 679 greaterThan _v1 _v14
+jump 675 greaterThan _v1 _v14
 set _v1 "kiln"
-jump 696 always
+jump 692 always
 set kiln _v1
 set _v1 silicon-smelter
-jump 684 greaterThan _v1 _v14
+jump 680 greaterThan _v1 _v14
 set _v1 "silicon-crucible"
-jump 696 always
+jump 692 always
 set silicon-crucible _v1
 set _v1 multi-press
-jump 689 greaterThan _v1 _v14
+jump 685 greaterThan _v1 _v14
 set _v1 "silicon-smelter"
-jump 696 always
+jump 692 always
 set silicon-smelter _v1
 set _v1 graphite-press
-jump 694 greaterThan _v1 _v14
+jump 690 greaterThan _v1 _v14
 set _v1 "multi-press"
-jump 696 always
+jump 692 always
 set multi-press _v1
 set _v1 "graphite-press"
 write _v14 @this _v1
 set _v1 spore-press
-jump 704 greaterThan _v1 _v15
+jump 703 greaterThan _v1 _v15
 set pulverizer _v15
 set _v1 pulverizer
-jump 793 greaterThan _v1 _v0
-set _v1 "coal-centrifuge"
-jump 885 always
+jump 790 greaterThan _v1 _v0
+set coal-centrifuge _v0
+set _v0 graphite-press
+jump 873 lessThanEq _v0 50
+set _v1 0
+jump 916 always
 set pulverizer _v1
 set spore-press disassembler
-jump 712 greaterThan spore-press _v15
+jump 714 greaterThan spore-press _v15
 set spore-press _v15
 set _v1 pulverizer
-jump 793 greaterThan _v1 _v0
-set _v1 "coal-centrifuge"
-jump 885 always
+jump 790 greaterThan _v1 _v0
+set coal-centrifuge _v0
+set _v0 graphite-press
+jump 873 lessThanEq _v0 50
+set _v1 0
+jump 916 always
 set disassembler separator
-jump 719 greaterThan disassembler _v15
+jump 724 greaterThan disassembler _v15
 set disassembler _v15
 set _v1 pulverizer
-jump 793 greaterThan _v1 _v0
-set _v1 "coal-centrifuge"
-jump 885 always
+jump 790 greaterThan _v1 _v0
+set coal-centrifuge _v0
+set _v0 graphite-press
+jump 873 lessThanEq _v0 50
+set _v1 0
+jump 916 always
 set separator melter
-jump 726 greaterThan separator _v15
+jump 731 greaterThan separator _v15
 set separator _v15
 set _v1 pulverizer
-jump 793 greaterThan _v1 _v0
+jump 790 greaterThan _v1 _v0
 set _v1 "coal-centrifuge"
-jump 885 always
+jump 868 always
 set _v1 blast-mixer
-jump 730 greaterThan _v1 _v15
+jump 735 greaterThan _v1 _v15
 set _v1 "melter"
-jump 777 always
+jump 782 always
 set melter _v1
 set _v1 pyratite-mixer
-jump 735 greaterThan _v1 _v15
+jump 740 greaterThan _v1 _v15
 set _v1 "blast-mixer"
-jump 777 always
+jump 782 always
 set blast-mixer _v1
 set _v1 cryofluid-mixer
-jump 740 greaterThan _v1 _v15
+jump 745 greaterThan _v1 _v15
 set _v1 "pyratite-mixer"
-jump 777 always
+jump 782 always
 set pyratite-mixer _v1
 set _v1 phase-weaver
-jump 745 greaterThan _v1 _v15
+jump 750 greaterThan _v1 _v15
 set _v1 "cryofluid-mixer"
-jump 777 always
+jump 782 always
 set cryofluid-mixer _v1
 set _v1 plastanium-compressor
-jump 750 greaterThan _v1 _v15
+jump 755 greaterThan _v1 _v15
 set _v1 "phase-weaver"
-jump 777 always
+jump 782 always
 set phase-weaver _v1
 set _v1 kiln
-jump 755 greaterThan _v1 _v15
+jump 760 greaterThan _v1 _v15
 set _v1 "plastanium-compressor"
-jump 777 always
+jump 782 always
 set plastanium-compressor _v1
 set _v1 silicon-crucible
-jump 760 greaterThan _v1 _v15
+jump 765 greaterThan _v1 _v15
 set _v1 "kiln"
-jump 777 always
+jump 782 always
 set kiln _v1
 set _v1 silicon-smelter
-jump 765 greaterThan _v1 _v15
+jump 770 greaterThan _v1 _v15
 set _v1 "silicon-crucible"
-jump 777 always
+jump 782 always
 set silicon-crucible _v1
 set _v1 multi-press
-jump 770 greaterThan _v1 _v15
+jump 775 greaterThan _v1 _v15
 set _v1 "silicon-smelter"
-jump 777 always
+jump 782 always
 set silicon-smelter _v1
 set _v1 graphite-press
-jump 775 greaterThan _v1 _v15
+jump 780 greaterThan _v1 _v15
 set _v1 "multi-press"
-jump 777 always
+jump 782 always
 set multi-press _v1
 set _v1 "graphite-press"
 write _v15 @this _v1
 set _v1 pulverizer
-jump 793 greaterThan _v1 _v0
+jump 790 greaterThan _v1 _v0
 set coal-centrifuge _v0
 set _v0 graphite-press
-select _v1 greaterThan _v0 50 0 -1
-jump 890 greaterThanEq _v1 0
-select _v1 lessThanEq multi-press 50 _v1 1
-jump 892 greaterThanEq _v1 0
-select _v1 lessThanEq silicon-smelter 50 _v1 2
-jump 894 greaterThanEq _v1 0
-select _v1 lessThanEq silicon-crucible 50 _v1 3
-jump 896 greaterThanEq _v1 0
-select _v1 lessThanEq kiln 50 _v1 4
-jump 898 greaterThanEq _v1 0
-jump 897 always
+jump 873 lessThanEq _v0 50
+set _v1 0
+jump 916 always
 set coal-centrifuge _v1
 set pulverizer spore-press
-jump 809 greaterThan pulverizer _v0
+jump 798 greaterThan pulverizer _v0
 set pulverizer _v0
 set _v0 graphite-press
-select _v1 greaterThan _v0 50 0 -1
-jump 890 greaterThanEq _v1 0
-select _v1 lessThanEq multi-press 50 _v1 1
-jump 892 greaterThanEq _v1 0
-select _v1 lessThanEq silicon-smelter 50 _v1 2
-jump 894 greaterThanEq _v1 0
-select _v1 lessThanEq silicon-crucible 50 _v1 3
-jump 896 greaterThanEq _v1 0
-select _v1 lessThanEq kiln 50 _v1 4
-jump 898 greaterThanEq _v1 0
-jump 897 always
+jump 873 lessThanEq _v0 50
+set _v1 0
+jump 916 always
 set spore-press disassembler
-jump 824 greaterThan spore-press _v0
+jump 805 greaterThan spore-press _v0
 set spore-press _v0
 set _v0 graphite-press
-select _v1 greaterThan _v0 50 0 -1
-jump 890 greaterThanEq _v1 0
-select _v1 lessThanEq multi-press 50 _v1 1
-jump 892 greaterThanEq _v1 0
-select _v1 lessThanEq silicon-smelter 50 _v1 2
-jump 894 greaterThanEq _v1 0
-select _v1 lessThanEq silicon-crucible 50 _v1 3
-jump 896 greaterThanEq _v1 0
-select _v1 lessThanEq kiln 50 _v1 4
-jump 898 greaterThanEq _v1 0
-jump 897 always
-set _v1 separator
-jump 828 greaterThan _v1 _v0
-set _v1 "disassembler"
-jump 885 always
-set disassembler _v1
+jump 873 lessThanEq _v0 50
+set _v1 0
+jump 916 always
+set disassembler separator
+jump 812 greaterThan disassembler _v0
+set disassembler _v0
+set _v0 graphite-press
+jump 873 lessThanEq _v0 50
+set _v1 0
+jump 916 always
 set _v1 melter
-jump 833 greaterThan _v1 _v0
+jump 816 greaterThan _v1 _v0
 set _v1 "separator"
-jump 885 always
+jump 868 always
 set separator _v1
 set _v1 blast-mixer
-jump 838 greaterThan _v1 _v0
+jump 821 greaterThan _v1 _v0
 set _v1 "melter"
-jump 885 always
+jump 868 always
 set melter _v1
 set _v1 pyratite-mixer
-jump 843 greaterThan _v1 _v0
+jump 826 greaterThan _v1 _v0
 set _v1 "blast-mixer"
-jump 885 always
+jump 868 always
 set blast-mixer _v1
 set _v1 cryofluid-mixer
-jump 848 greaterThan _v1 _v0
+jump 831 greaterThan _v1 _v0
 set _v1 "pyratite-mixer"
-jump 885 always
+jump 868 always
 set pyratite-mixer _v1
 set _v1 phase-weaver
-jump 853 greaterThan _v1 _v0
+jump 836 greaterThan _v1 _v0
 set _v1 "cryofluid-mixer"
-jump 885 always
+jump 868 always
 set cryofluid-mixer _v1
 set _v1 plastanium-compressor
-jump 858 greaterThan _v1 _v0
+jump 841 greaterThan _v1 _v0
 set _v1 "phase-weaver"
-jump 885 always
+jump 868 always
 set phase-weaver _v1
 set _v1 kiln
-jump 863 greaterThan _v1 _v0
+jump 846 greaterThan _v1 _v0
 set _v1 "plastanium-compressor"
-jump 885 always
+jump 868 always
 set plastanium-compressor _v1
 set _v1 silicon-crucible
-jump 868 greaterThan _v1 _v0
+jump 851 greaterThan _v1 _v0
 set _v1 "kiln"
-jump 885 always
+jump 868 always
 set kiln _v1
 set _v1 silicon-smelter
-jump 873 greaterThan _v1 _v0
+jump 856 greaterThan _v1 _v0
 set _v1 "silicon-crucible"
-jump 885 always
+jump 868 always
 set silicon-crucible _v1
 set _v1 multi-press
-jump 878 greaterThan _v1 _v0
+jump 861 greaterThan _v1 _v0
 set _v1 "silicon-smelter"
-jump 885 always
+jump 868 always
 set silicon-smelter _v1
 set _v1 graphite-press
-jump 883 greaterThan _v1 _v0
+jump 866 greaterThan _v1 _v0
 set _v1 "multi-press"
-jump 885 always
+jump 868 always
 set multi-press _v1
 set _v1 "graphite-press"
 write _v0 @this _v1
 set _v0 graphite-press
-select _v1 greaterThan _v0 50 0 -1
-jump 890 greaterThanEq _v1 0
-select _v1 lessThanEq multi-press 50 _v1 1
-jump 892 greaterThanEq _v1 0
-select _v1 lessThanEq silicon-smelter 50 _v1 2
-jump 894 greaterThanEq _v1 0
-select _v1 lessThanEq silicon-crucible 50 _v1 3
-jump 896 greaterThanEq _v1 0
-select _v1 lessThanEq kiln 50 _v1 4
-jump 898 greaterThanEq _v1 0
-select _v1 lessThanEq plastanium-compressor 50 _v1 5
-jump 900 greaterThanEq _v1 0
-select _v1 lessThanEq phase-weaver 50 _v1 6
-jump 902 greaterThanEq _v1 0
-select _v1 lessThanEq cryofluid-mixer 50 _v1 7
-jump 904 greaterThanEq _v1 0
-select _v1 lessThanEq pyratite-mixer 50 _v1 8
-jump 906 greaterThanEq _v1 0
-select _v1 lessThanEq blast-mixer 50 _v1 9
-jump 908 greaterThanEq _v1 0
-select _v1 lessThanEq melter 50 _v1 10
-jump 910 greaterThanEq _v1 0
-select _v1 lessThanEq separator 50 _v1 11
-jump 912 greaterThanEq _v1 0
-select _v1 lessThanEq disassembler 50 _v1 12
-jump 914 greaterThanEq _v1 0
-select _v1 lessThanEq spore-press 50 _v1 13
-jump 916 greaterThanEq _v1 0
-select _v1 lessThanEq pulverizer 50 _v1 14
-jump 918 greaterThanEq _v1 0
-select _v1 lessThanEq coal-centrifuge 50 _v1 15
+jump 873 lessThanEq _v0 50
+set _v1 0
+jump 916 always
+jump 876 lessThanEq multi-press 50
+set _v1 1
+jump 916 always
+jump 879 lessThanEq silicon-smelter 50
+set _v1 2
+jump 916 always
+jump 882 lessThanEq silicon-crucible 50
+set _v1 3
+jump 916 always
+jump 885 lessThanEq kiln 50
+set _v1 4
+jump 916 always
+jump 888 lessThanEq plastanium-compressor 50
+set _v1 5
+jump 916 always
+jump 891 lessThanEq phase-weaver 50
+set _v1 6
+jump 916 always
+jump 894 lessThanEq cryofluid-mixer 50
+set _v1 7
+jump 916 always
+jump 897 lessThanEq pyratite-mixer 50
+set _v1 8
+jump 916 always
+jump 900 lessThanEq blast-mixer 50
+set _v1 9
+jump 916 always
+jump 903 lessThanEq melter 50
+set _v1 10
+jump 916 always
+jump 906 lessThanEq separator 50
+set _v1 11
+jump 916 always
+jump 909 lessThanEq disassembler 50
+set _v1 12
+jump 916 always
+jump 912 lessThanEq spore-press 50
+set _v1 13
+jump 916 always
+jump 915 lessThanEq pulverizer 50
+set _v1 14
+jump 916 always
+select _v1 greaterThan coal-centrifuge 50 15 -1
 print _v0
 print ","
 print multi-press

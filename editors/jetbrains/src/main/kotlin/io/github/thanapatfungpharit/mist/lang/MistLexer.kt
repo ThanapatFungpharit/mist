@@ -112,23 +112,35 @@ class MistLexer : LexerBase() {
         return SINGLE[c] ?: TokenType.BAD_CHARACTER
     }
 
-    /** Whether the name just read is a word of its own by what follows it (GRAMMAR.md D39, D46). */
+    /** Whether the name just read is a word of its own by what follows it (GRAMMAR.md D39, D46 to D49). */
     private fun isWord(): Boolean {
         var after = end
         while (after < limit && isSpace(buffer[after])) after++
         if (after >= limit) return false
         return when (buffer.subSequence(start, end).toString()) {
             "loop", "processors" -> buffer[after] == '{'
-            "type", "trait", "link", "expose", "remote" -> isIdentStart(buffer[after]) && !isKeyword(after)
+            "overload" -> wordAt(after) in listOf("func", "operator")
+            "operator" -> isOperatorDeclared(after)
+            "type", "trait", "link", "expose", "remote", "draw" -> isIdentStart(buffer[after]) && !isKeyword(after)
             else -> false
         }
     }
 
+    /** Whether an operator that a type can have is at [from], with its parameters, as in `operator +(&self`. */
+    private fun isOperatorDeclared(from: Int): Boolean {
+        var to = from
+        if (wordAt(from) == "compare") to += "compare".length else while (to < limit && buffer[to] in "+-*/%") to++
+        return to > from && to < limit && buffer[to] == '('
+    }
+
     /** Whether the name at [from] is a keyword, as `in` is in `for link in all`. */
-    private fun isKeyword(from: Int): Boolean {
+    private fun isKeyword(from: Int): Boolean = wordAt(from) in MistTokens.KEYWORDS
+
+    /** The name or the keyword at [from]. */
+    private fun wordAt(from: Int): String {
         var to = from
         while (to < limit && isIdentPart(buffer[to])) to++
-        return buffer.subSequence(from, to).toString() in MistTokens.KEYWORDS
+        return buffer.subSequence(from, to).toString()
     }
 
     private fun number() {

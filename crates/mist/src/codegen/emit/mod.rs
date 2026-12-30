@@ -286,16 +286,7 @@ impl<'a> Emitter<'a> {
     }
 
     fn number(&mut self, constant: Number) -> Name {
-        /// The literals of numbers this large, 2^63, don't read back.
-        const LONG: f64 = 9_223_372_036_854_775_808.0;
         let x = constant.to_f64();
-        if !x.is_finite() || x.abs() >= LONG {
-            self.fail(CodegenError::Unfit(format!(
-                "the constant {constant} can't be written as an MLOG number literal \
-                 (CODEGEN.md §2.1)"
-            )));
-            return integer(0);
-        }
         if let Some(text) = number(x) {
             Name::new(text)
         } else {

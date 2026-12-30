@@ -7,6 +7,7 @@
 //! Lowering relies on the checker's [`Analysis`] and only runs on programs
 //! without errors.
 
+mod buffers;
 mod calls;
 mod constants;
 mod equality;
@@ -44,13 +45,13 @@ pub fn lower<'a>(program: &'a ast::Program, analysis: &'a Analysis, is_unsafe: b
         mut_params: Vec::new(),
         returns: Type::Unit,
         loops: Vec::new(),
-        release: None,
+        exits: Vec::new(),
+        canvas: None,
         is_unsafe,
     };
     let mut functions: IndexMap<Name, Function> = IndexMap::new();
     for (_, f) in program.functions() {
-        let mut lowered = lowerer.function(&f.name, &f.params, |l| l.block(&f.body));
-        lowered.inline = f.inline;
+        let lowered = lowerer.function(&f.name, &f.params, |l| l.block(&f.body));
         functions.insert(Name::new(&*f.name), lowered);
     }
     for (name, closure, in_unsafe) in closures(program, analysis) {
@@ -79,6 +80,7 @@ pub fn lower<'a>(program: &'a ast::Program, analysis: &'a Analysis, is_unsafe: b
         allocation: analysis.allocation.clone(),
         ..Program::new(main)
     };
+    buffers::settle(&mut lowered);
     mark_effects(&mut lowered);
     lowered
 }
@@ -176,13 +178,24 @@ struct Lowerer<'a> {
     mut_params: Vec<BindingId>,
     /// What the function being lowered returns.
     returns: Type,
+    /// The canvas that the function takes, if it takes one (MINDUSTRY.md W12).
+    canvas: Option<BindingId>,
     loops: Vec<Loop>,
-    /// The unit a `ubind … release` block unbinds, and the number of loops
-    /// outside it: an exit past the block unbinds too (MINDUSTRY.md W5).
-    release: Option<(ValueId, usize)>,
+    /// What the end of each block around does, innermost last, and the number of loops
+    /// outside it: an exit past the block does it too.
+    exits: Vec<(Exit, usize)>,
     /// Whether what is lowered now is inside an `unsafe` block, or the whole
     /// program counts as one (SEMANTICS.md S20).
     is_unsafe: bool,
+}
+
+/// What a block does wherever it is left.
+#[derive(Clone, Copy)]
+enum Exit {
+    /// Of `ubind … release` (MINDUSTRY.md W5).
+    Unbind(ValueId),
+    /// Of `draw` (W12).
+    Flush(Operand),
 }
 
 impl<'a> Lowerer<'a> {
@@ -333,6 +346,10 @@ impl<'a> Lowerer<'a> {
     ) -> Function {
         self.b = Builder::new(Name::new(name));
         self.mut_params.clear();
+        let captured = self.analysis.captures.get(name).into_iter().flatten();
+        self.canvas = (declared.iter().map(|p| self.analysis.declared[&p.id]))
+            .chain(captured.map(|(&id, _)| id))
+            .find(|id| self.analysis.binding(*id).ty == Type::Canvas);
         let mut params = Vec::new();
         for p in declared {
             let binding = self.analysis.declared[&p.id];
@@ -419,6 +436,7 @@ impl<'a> Lowerer<'a> {
         used: &FxHashSet<BindingId>,
     ) -> Function {
         self.mut_params.clear();
+        self.canvas = None;
         self.b = Builder::new(Name::new("main"));
         self.constant_arrays(used);
         for stmt in statements {

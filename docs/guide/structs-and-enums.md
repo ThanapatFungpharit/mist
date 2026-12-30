@@ -154,18 +154,18 @@ wait
 
 ## A value that may be missing
 
-`Option<T>` is an enum that is always there: `Option::Some(value)` or `Option::None`. Return it where there may be nothing to return, instead of a number such as `-1` that a caller can forget to test:
+`Option<T>` is an enum that is always there. A value of it is `Some(value)` or `None`, which are short for `Option::Some(value)` and `Option::None`. Return it where there may be nothing to return, instead of a number such as `-1` that a caller can forget to test:
 
 ```mist
 func index_of(items: &Array<Item, 3>, wanted: Item) -> Option<number> {
     for i, item in items {
-        if item == wanted { return Option::Some(i); }
+        if item == wanted { return Some(i); }
     }
-    Option::None
+    None
 }
 
 let items = [@copper, @lead, @sand];
-if let Option::Some(i) = index_of(&items, @sand) {
+if let Some(i) = index_of(&items, @sand) {
     print("at ", i, "\n");
 }
 print(index_of(&items, @coal).unwrap_or(-1));
@@ -176,7 +176,7 @@ at 2
 -1
 ```
 
-`Result<T, E>` also says why there is nothing: `Result::Ok(value)` or `Result::Err(why)`.
+`Result<T, E>` also says why there is nothing: `Ok(value)` or `Err(why)`. These four are the only variants that need no enum before them. If your program has a function or a variable called `Some`, that is what `Some` means there.
 
 | Function | What it does |
 |---|---|
@@ -271,19 +271,19 @@ A method costs exactly what a function does. [Built-in types](generics-and-modul
 
 ## Operators
 
-`+`, `-`, `*`, `/`, `%`, `<` and the like work on your types if they have a method for them:
+`operator` says what `+`, `-`, `*`, `/`, `%`, `**` and `<` do with your types:
 
 ```mist
 struct Vector { x: number, y: number }
 
 impl Vector {
-    func add(&self, other: &Vector) -> Vector {
+    operator +(&self, other: &Self) -> Self {
         Vector { x: self.x + other.x, y: self.y + other.y }
     }
-    func mul(&self, by: number) -> Vector {
+    operator *(&self, by: number) -> Self {
         Vector { x: self.x * by, y: self.y * by }
     }
-    func compare(&self, other: &Vector) -> number {
+    operator compare(&self, other: &Self) -> number {
         hypot(self.x, self.y) - hypot(other.x, other.y)
     }
 }
@@ -298,10 +298,50 @@ print(at.x, ",", at.y, " ", step < at);
 10,12 1
 ```
 
-| Operator | Method |
+| You write | The type needs |
 |---|---|
-| `a + b`, `a - b`, `a * b`, `a / b`, `a % b` | `add`, `sub`, `mul`, `div`, `rem` |
-| `-a` | `neg` |
-| `<`, `<=`, `>`, `>=` | `compare`: a number below 0 if `self` comes first, 0 if neither does, above 0 if `other` does |
+| `a + b`, `a += b` | `operator +(&self, other: &Self) -> Self`, and so for `-`, `*`, `/`, `%` and `**` |
+| `-a` | `operator -(&self) -> Self` |
+| `a < b`, `a <= b`, `a > b`, `a >= b` | `operator compare(&self, other: &Self) -> number`: below 0 if `self` comes first, 0 if neither does, above 0 if `other` does |
+| `a == b`, `a != b` | Nothing: they compare all parts |
 
-You write no `&` around an operator. The type on the left decides, so `step * 2` works and `2 * step` doesn't. `==` needs no method: it compares all parts.
+You write no `&` around an operator.
+
+With `self`, your type is on the left, as in `step * 2`. For `2 * step`, write one without `self`, where your type comes second. `overload` says that there is another `*` already:
+
+```mist
+struct Money { cents: number }
+
+impl Money {
+    operator *(&self, by: number) -> Self { Money { cents: self.cents * by } }
+    overload operator *(by: number, m: &Self) -> Self { m * by }
+}
+
+let price = Money { cents: 250 };
+print((price * 2).cents, " ", (2 * price).cents);
+```
+
+```output
+500 500
+```
+
+For places on the map, use the library's [`Vector2`](generics-and-modules.md#the-librarys-modules) instead of writing your own.
+
+## Printing
+
+A type with a method `show` can be printed. `show` prints the parts as it likes:
+
+```mist
+struct Place { x: number, y: number }
+
+impl Place {
+    func show(&self) { print(f"({self.x}, {self.y})"); }
+}
+
+let home = Place { x: 10, y: 20 };
+print(f"home: {home}");
+```
+
+```output
+home: (10, 20)
+```

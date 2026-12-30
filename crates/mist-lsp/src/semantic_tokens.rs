@@ -156,6 +156,7 @@ impl Document {
                 };
                 (kind, 0)
             }
+            Key::Operation(_) => (SemanticKind::Function, library(true)),
             Key::Method(..) => (SemanticKind::Method, library(true)),
             Key::Struct(_) => (SemanticKind::Struct, 0),
             Key::Enum(_) => (SemanticKind::Enum, 0),
@@ -211,6 +212,9 @@ impl Document {
                 }
                 ExprKind::Variant { enumeration, .. } if is_builtin_enum(enumeration) => {
                     name(e.span, enumeration, SemanticKind::Enum)
+                }
+                ExprKind::Variant { enumeration, .. } if Type::builtin(enumeration).is_some() => {
+                    name(e.span, enumeration, SemanticKind::Type)
                 }
                 ExprKind::Constant(_) => {
                     // In `sensor(@health)` it names a property, not a value.

@@ -6,6 +6,7 @@ use super::sccp::lap;
 use crate::analysis::dominators::{Dominators, Loop, loops};
 use crate::analysis::fold::is_constant;
 use crate::analysis::trips::trip_count;
+use crate::bits::BitSet;
 use crate::ir::*;
 
 /// The IR instructions of a loop, each block's terminator among them.
@@ -41,7 +42,7 @@ pub fn unroll(f: &mut Function, budget: usize) -> usize {
             continue;
         }
         let entry = l.entry(f, &dom).expect("a loop with a trip count");
-        close(f, &l, &dom);
+        close(f, l.numbers(), &dom);
         let copies = Copies::new(f, &l, n);
         f.edge_mut(entry).target = copies.header;
         let at = f.order.iter().position(|b| *b == copies.originals[0]);
@@ -90,10 +91,10 @@ impl Copies {
     }
 }
 
-/// The blocks outside `l` where a value defined in it can arrive from more than
-/// one copy of the loop, or along more than one way out of it: the blocks the
-/// loop exits to, and their iterated dominance frontier.
-fn exit_joins(f: &Function, l: &Loop, dom: &Dominators) -> FxHashSet<BlockId> {
+/// The blocks outside of those of `region` where a value defined in it can arrive from
+/// more than one copy of the region, or along more than one way out of it: the blocks
+/// it exits to, and their iterated dominance frontier.
+fn exit_joins(f: &Function, region: &BitSet, dom: &Dominators) -> FxHashSet<BlockId> {
     let mut frontier: Vec<Vec<BlockId>> = vec![Vec::new(); f.block_count()];
     for b in &dom.rpo {
         let predecessors = &dom.predecessors[b.index()];
@@ -108,9 +109,9 @@ fn exit_joins(f: &Function, l: &Loop, dom: &Dominators) -> FxHashSet<BlockId> {
             }
         }
     }
-    let is_outside = |b: &BlockId| !l.contains(*b);
-    let mut work: Vec<BlockId> = (l.blocks())
-        .flat_map(|b| f[b].successors())
+    let is_outside = |b: &BlockId| !region.contains(b.index());
+    let mut work: Vec<BlockId> = (region.iter())
+        .flat_map(|b| f[BlockId::from(b)].successors())
         .filter(is_outside)
         .collect();
     let mut joins = FxHashSet::default();
@@ -122,9 +123,9 @@ fn exit_joins(f: &Function, l: &Loop, dom: &Dominators) -> FxHashSet<BlockId> {
     joins
 }
 
-/// The parameters that carry values out of a loop.
+/// The parameters that carry values out of a region.
 struct Closing<'a> {
-    l: &'a Loop,
+    region: &'a BitSet,
     dom: &'a Dominators,
     joins: FxHashSet<BlockId>,
     /// The parameter that holds each value from each join on.
@@ -135,12 +136,12 @@ struct Closing<'a> {
 
 impl Closing<'_> {
     /// What holds `v` in `b`: the parameter of the nearest join that dominates
-    /// `b`. There is one below `v`'s own block, as every way out of the loop
-    /// starts at a join.
+    /// `b`. There is one below `v`'s own block, as every way out of the
+    /// region starts at a join.
     fn at(&mut self, f: &mut Function, b: BlockId, v: ValueId) -> ValueId {
         let mut x = b;
         while !self.joins.contains(&x) {
-            if self.l.contains(x) {
+            if self.region.contains(x.index()) {
                 return v;
             }
             x = self.dom.parent(x).expect("a join above");
@@ -152,22 +153,22 @@ impl Closing<'_> {
     }
 }
 
-/// Makes every value defined in the loop and used outside it reach its uses
-/// through parameters of the blocks the loop exits to, so that copies of the
-/// loop can each pass their own. Where ways out of the loop join again, as
-/// after a `break` that does something first, the joining block gets a
-/// parameter too. `f` has no unreachable blocks.
-pub(super) fn close(f: &mut Function, l: &Loop, dom: &Dominators) {
+/// Makes every value defined in `region`, a loop or one block, and used outside it
+/// reach its uses through parameters of the blocks it exits to, so that copies of
+/// it can each pass their own. Where ways out of it join again, as after a `break`
+/// that does something first, the joining block gets a parameter too. `f` has no
+/// unreachable blocks.
+pub(super) fn close(f: &mut Function, region: &BitSet, dom: &Dominators) {
     let mut is_inside = vec![false; f.value_count()];
-    for b in l.blocks() {
-        let block = &f[b];
+    for b in region.iter() {
+        let block = &f[BlockId::from(b)];
         let defined = block.instrs.iter().flat_map(Instr::defs);
         for v in defined.chain(block.params.iter().copied()) {
             is_inside[v.index()] = true;
         }
     }
     let mut needs: Vec<(BlockId, Vec<ValueId>)> = Vec::new();
-    for b in dom.rpo.iter().filter(|b| !l.contains(**b)) {
+    for b in dom.rpo.iter().filter(|b| !region.contains(b.index())) {
         let mut used = Vec::new();
         for_each_use(&f[*b], |x| {
             if let Operand::Value(v) = x
@@ -185,9 +186,9 @@ pub(super) fn close(f: &mut Function, l: &Loop, dom: &Dominators) {
         return;
     }
     let mut closing = Closing {
-        l,
+        region,
         dom,
-        joins: exit_joins(f, l, dom),
+        joins: exit_joins(f, region, dom),
         passed: FxHashMap::default(),
         work: Vec::new(),
     };
@@ -368,7 +369,7 @@ pub fn repeat_shifting(f: &mut Function, budget: usize, cycles: bool) -> usize {
             // are the same.
             dom = Dominators::new(f);
         }
-        close(f, l, &dom);
+        close(f, l.numbers(), &dom);
         // The copies go in the loop's back edges.
         let copies = Copies::new(f, l, n);
         for b in &l.latches {

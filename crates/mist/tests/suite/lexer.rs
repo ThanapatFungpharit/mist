@@ -87,7 +87,7 @@ const INVALID: &[(&str, &str)] = &[
     ("@ x", "after '@'"),
     ("a /* b", "unterminated block comment"),
     ("$", "unexpected character"),
-    ("a ? b", "unexpected character"),
+    ("a ? b : c", "Mist has no '? :'"),
     ("é", "unexpected character"),
 ];
 
