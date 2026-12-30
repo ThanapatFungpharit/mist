@@ -131,7 +131,8 @@ pub fn fold(kind: OpKind, args: &[Operand]) -> Option<Const> {
         Mod => folded(x % y),
         EMod => folded((x % y + y) % y),
         Pow => folded(x.powf(y)),
-        Neg => folded(-x),
+        // Exact, however large: `-number::HUGE` is a literal too.
+        Neg => representable(-x).then(|| number(-x)),
         LessThan => Some(Const::Bool(x < y)),
         LessThanEq => Some(Const::Bool(x <= y)),
         GreaterThan => Some(Const::Bool(x > y)),

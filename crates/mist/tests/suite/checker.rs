@@ -1,6 +1,7 @@
 //! The checker (SEMANTICS.md).
 
 use mist::semantics::{Resolved, Type, check_source};
+use mist::source::Diagnostic;
 use mist::syntax::ast::{BinaryOp, ExprKind, StmtKind};
 
 use crate::{assert_each, assert_errors, docs, errors};
@@ -406,15 +407,6 @@ const ERRORS: &[(&str, &str)] = &[
     ("print(());", "cannot print '()'"),
     ("struct P { } print(P { });", "cannot print a P"),
     ("print([1]);", "cannot print an Array<number, 1>"),
-    // Recursion and inline (§4.1).
-    (
-        "inline func f(n: number) -> number { f(n) }",
-        "recursive function 'f' cannot be 'inline'",
-    ),
-    (
-        "inline func a() { b(); } func b() { a(); }",
-        "recursive function 'a' cannot be 'inline' (recursive functions: 'a', 'b')",
-    ),
     // Structs, fields, indexing (§3.6).
     (
         "struct P { x: number } let p = P { };",
@@ -786,7 +778,7 @@ const ERRORS: &[(&str, &str)] = &[
     ),
     (
         "struct P { x: number } impl P { func f() { } } impl P { func f(&self) { } }",
-        "function 'P::f' is already declared",
+        "'P' has a function 'f' already: write 'overload func' to add a version of it",
     ),
     (
         "struct P { x: number, y: number } impl P { func new(x: number) -> P { P { x, y: 0 } } func get(&self) -> number { self.x } func add(&mut self, n: number) { self.x += n; } func take(self) -> P { self } func swap(&mut self, other: &mut P) { let t = self.x; self.x = other.x; other.x = t; } } let p = P::new(1); p.add(1);",
@@ -883,10 +875,6 @@ const ERRORS: &[(&str, &str)] = &[
     ("Nope::f();", "unknown type 'Nope'"),
     ("Unit::f();", "'Unit' has no function 'f'"),
     ("let x = 1; x.f();", "a number has no method 'f'"),
-    (
-        "struct P { x: number } impl P { inline func f(&self) { self.g(); } func g(&self) { self.f(); } }",
-        "recursive function 'P::f' cannot be 'inline'",
-    ),
     (
         "struct J { x: number } impl J { func go(&self, u: Unit) { u.move(self.x, 0); } } J { x: 1 }.go(@unit);",
         "'J::go' controls its unit 'u'",
@@ -1153,7 +1141,7 @@ const ERRORS: &[(&str, &str)] = &[
     ("struct Vec { x: number }", "'Vec' is a type of the library"),
     (
         "impl Vec<T, CAP> { func push() {} }",
-        "function 'Vec::push' is already declared",
+        "'Vec' has a function 'push' already: write 'overload func' to add a version of it",
     ),
     ("func f<Vec>(x: Vec) {}", "'Vec' is a built-in type"),
     ("import Vec;", "'Vec' is a type of the library"),
@@ -1580,7 +1568,7 @@ fn what_operations_take() {
     let valid = [
         "b.configure(@copper); b.configure(b); b.configure(null); b.configure(@poly);",
         "let i: Item = @copper; print(b.sensor(i) + b.sensor(@water) + b.sensor(@poly));",
-        "print_char(65); print_char(@copper); draw_image(0, 0, b, 1, 0);",
+        "print_char(65); print_char(@copper); draw b as d { d.image(0, 0, b, 1, 0); }",
         "print(@copper.sensor(@name), @crux.sensor(@color), @router.sensor(@copper));",
         "func f() -> number { stop() } print(f());",
         "let x: number; if @tick > 1 { x = 1; } else { stop(); } print(x);",
@@ -1619,9 +1607,18 @@ fn what_operations_take() {
             "'sensor' takes a property, such as @id, not an Item",
         ),
         (
-            "let a = TextAlign::Left; draw_print(0, 0, a);",
+            "let a = TextAlign::Left; draw b as d { d.print(0, 0, \"\", a); }",
             "expected a constant TextAlign::… variant",
         ),
+        (
+            "draw b as d { d.print(0, 0, TextAlign::Left); }",
+            "'d.print' takes the text that it shows: d.print(x, y, text, align)",
+        ),
+        (
+            "draw b as d { d.print(0, 0, [1], TextAlign::Left); }",
+            "cannot print an Array<number, 1>",
+        ),
+        ("print(b.print_flush());", "cannot print '()'"),
         ("func stop() { }", "'stop' is a built-in function"),
     ];
     for (source, expected) in cases {
@@ -1675,4 +1672,116 @@ fn an_impl_of_no_generic_type_is_one_error() {
     ] {
         assert_eq!(errors(source), [message], "{source}");
     }
+}
+
+/// The checker's warnings about a program without errors.
+#[track_caller]
+fn warnings(source: &str) -> Vec<String> {
+    let (_, result) = check_source(source).unwrap_or_else(|e| panic!("{source}: {e}"));
+    assert!(result.is_ok(), "{source}: {:?}", result.errors);
+    let shown = |w: Diagnostic| format!("{}: {}", w.span.column, w.message);
+    result.warnings.into_iter().map(shown).collect()
+}
+
+/// A statement whose value nothing uses, and that does nothing else (S55).
+#[test]
+fn statements_that_do_nothing_are_warned_about() {
+    const UNUSED: &str = "nothing uses this value";
+    for (source, expected) in [
+        (
+            "let mut s = 1; if @links > 2 { s == 3; } print(s);",
+            "32: '==' only compares, and nothing uses the result: to assign, write '='",
+        ),
+        (
+            "let mut a = [1]; a[0] == 3; print(a[0]);",
+            "18: '==' only compares, and nothing uses the result: to assign, write '='",
+        ),
+        // What isn't a place can't be assigned to.
+        ("let s = 1; s + 1 == 3;", "12: nothing uses this value"),
+        ("let s = 1; s != 3;", "12: nothing uses this value"),
+        (
+            "let t = 1; t + 1;",
+            "12: nothing uses this value: to change a variable, write '+='",
+        ),
+        (
+            "let t = [1]; t[0] ** 2;",
+            "14: nothing uses this value: to change a variable, write '**='",
+        ),
+        ("let t = 1; 1 + t;", "12: nothing uses this value"),
+        ("let t = 1; -t;", "12: nothing uses this value"),
+        ("let t = 1; t;", "12: nothing uses this value"),
+        ("1;", "1: nothing uses this value"),
+        ("\"use\";", "1: nothing uses this value"),
+        ("@copper;", "1: nothing uses this value"),
+        ("enum E { A, B } E::A;", "17: nothing uses this value"),
+        ("let a = [1, 2]; a[0];", "17: nothing uses this value"),
+        ("let a = [1, 2]; a.len;", "17: nothing uses this value"),
+        ("let a = [1, 2]; a[0..1];", "17: nothing uses this value"),
+        ("(1, 2);", "1: nothing uses this value"),
+        ("[1, 2];", "1: nothing uses this value"),
+        ("0..3;", "1: nothing uses this value"),
+        (
+            "struct P { x: number } P { x: 1 };",
+            "24: nothing uses this value",
+        ),
+        ("Option::Some(3);", "1: nothing uses this value"),
+        // Built-in functions that only calculate, or only read.
+        (
+            "let x = 1.5; floor(x);",
+            "14: nothing uses what 'floor' gives",
+        ),
+        (
+            "let a = [1]; copy(&a);",
+            "14: nothing uses what 'copy' gives",
+        ),
+        ("number(true);", "1: nothing uses what 'number' gives"),
+        (
+            "link c = container1; c.sensor(@copper);",
+            "22: nothing uses what 'sensor' gives",
+        ),
+        // The right side of `and` and `or` may run or not, and here does nothing.
+        (
+            "let a = true; a and a == false;",
+            "15: nothing uses this value",
+        ),
+        // One for a generic function, whatever it is called with.
+        (
+            "func f<T>(x: T) { 1 + 2; } f(1); f(true);",
+            "19: nothing uses this value",
+        ),
+    ] {
+        assert_eq!(warnings(source), [expected], "{source}");
+    }
+    assert!(warnings("1; 2;").iter().all(|w| w.ends_with(UNUSED)));
+    assert_eq!(warnings("1; 2;").len(), 2);
+}
+
+#[test]
+fn statements_that_do_something_are_not_warned_about() {
+    for source in [
+        // It may do anything, and its value is dropped.
+        "func f() -> number { print(1); 2 } f();",
+        "struct P { x: number } impl P { func grow(&mut self) -> number { self.x += 1; self.x } } \
+         let mut p = P { x: 1 }; p.grow();",
+        "let mut v: Vec<number, 4> = Vec::new(); v.push(1); v.pop();",
+        // The right side runs only if the left one holds.
+        "func f() -> bool { print(1); true } let a = @links > 1; a and f(); a or f(); a and not a or f();",
+        // Values that are used.
+        "func f(a: number) -> bool { a == 3 } print(f(1));",
+        "let x = { let y = 1; y + 1 }; print(x);",
+        "print(1);",
+        "wait(1);",
+        "();",
+        "let mut n = 0; match n { 0 => n += 1, _ => () }",
+        "let mut n = 0; if n == 0 { n += 1; } else { n -= 1; };",
+        // An error says it already.
+        "let mut n = 0; loop { n += 1; if n > 3 { break; } }",
+        "ubind @poly as u { u.move(1, 2); }",
+    ] {
+        assert_eq!(warnings(source), [""; 0], "{source}");
+    }
+    // What is wrong isn't warned about too (S15).
+    let (_, result) = check_source("nothing == 3; nothing + 1;").unwrap();
+    assert_eq!(result.errors.len(), 2);
+    assert_eq!(result.warnings, []);
 }

@@ -9,4 +9,4 @@ for i in 0..count_cores(@crux) {
         spawn_unit(@dagger, core.sensor(@x) + k, core.sensor(@y) - k, 90, @crux, true);
     }
 }
-show_message(MessageKind::Announce, 3);
+show_message(MessageKind::Announce, "", 3);

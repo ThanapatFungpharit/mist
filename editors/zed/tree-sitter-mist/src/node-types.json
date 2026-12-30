@@ -32,6 +32,10 @@
         "named": true
       },
       {
+        "type": "draw_expression",
+        "named": true
+      },
+      {
         "type": "field_expression",
         "named": true
       },
@@ -294,6 +298,98 @@
           "named": true
         }
       ]
+    }
+  },
+  {
+    "type": "assignment",
+    "named": true,
+    "fields": {
+      "left": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "_expression",
+            "named": true
+          }
+        ]
+      },
+      "operator": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "%=",
+            "named": false
+          },
+          {
+            "type": "&=",
+            "named": false
+          },
+          {
+            "type": "**=",
+            "named": false
+          },
+          {
+            "type": "*=",
+            "named": false
+          },
+          {
+            "type": "+=",
+            "named": false
+          },
+          {
+            "type": "-=",
+            "named": false
+          },
+          {
+            "type": "/=",
+            "named": false
+          },
+          {
+            "type": "<<=",
+            "named": false
+          },
+          {
+            "type": "=",
+            "named": false
+          },
+          {
+            "type": ">>=",
+            "named": false
+          },
+          {
+            "type": "^=",
+            "named": false
+          },
+          {
+            "type": "|=",
+            "named": false
+          }
+        ]
+      },
+      "right": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "_expression",
+            "named": true
+          },
+          {
+            "type": "break_expression",
+            "named": true
+          },
+          {
+            "type": "continue_expression",
+            "named": true
+          },
+          {
+            "type": "return_expression",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {
@@ -618,6 +714,10 @@
             "named": true
           },
           {
+            "type": "assignment",
+            "named": true
+          },
+          {
             "type": "break_expression",
             "named": true
           },
@@ -769,6 +869,42 @@
           "named": true
         }
       ]
+    }
+  },
+  {
+    "type": "draw_expression",
+    "named": true,
+    "fields": {
+      "body": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "block",
+            "named": true
+          }
+        ]
+      },
+      "display": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "_expression",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {
@@ -1135,6 +1271,10 @@
           {
             "type": "identifier",
             "named": true
+          },
+          {
+            "type": "operator_name",
+            "named": true
           }
         ]
       },
@@ -1184,6 +1324,10 @@
         "types": [
           {
             "type": "identifier",
+            "named": true
+          },
+          {
+            "type": "operator_name",
             "named": true
           }
         ]
@@ -1762,6 +1906,10 @@
             "named": true
           },
           {
+            "type": "assignment",
+            "named": true
+          },
+          {
             "type": "break_expression",
             "named": true
           },
@@ -1931,6 +2079,11 @@
         ]
       }
     }
+  },
+  {
+    "type": "operator_name",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "parameter",
@@ -2984,6 +3137,10 @@
         "required": true,
         "types": [
           {
+            "type": "identifier",
+            "named": true
+          },
+          {
             "type": "scoped_identifier",
             "named": true
           }
@@ -3232,6 +3389,10 @@
     "named": false
   },
   {
+    "type": "compare",
+    "named": false
+  },
+  {
     "type": "const",
     "named": false
   },
@@ -3241,6 +3402,10 @@
   },
   {
     "type": "continue",
+    "named": false
+  },
+  {
+    "type": "draw",
     "named": false
   },
   {
@@ -3304,10 +3469,6 @@
     "named": false
   },
   {
-    "type": "inline",
-    "named": false
-  },
-  {
     "type": "let",
     "named": false
   },
@@ -3345,7 +3506,15 @@
     "named": true
   },
   {
+    "type": "operator",
+    "named": false
+  },
+  {
     "type": "or",
+    "named": false
+  },
+  {
+    "type": "overload",
     "named": false
   },
   {

@@ -171,6 +171,61 @@ fn a_long_run_of_statements_compiles_in_time() {
     assert_has(&error.to_string(), &["more than the 1000"]);
 }
 
+/// What `next` gives is an `Option`, which each way out of it makes with a constant. So
+/// the test of it goes (OPTIMIZE.md O13), and the loop is a counted one like any other.
+#[test]
+fn a_loop_over_next_runs_as_fast_as_one_by_hand() {
+    const COUNT: &str = "struct Count { at: number, end: number } impl Count { \
+         func next(&mut self) -> Option<number> { \
+         if self.at >= self.end { return None; } self.at += 1; Some(self.at) } }";
+    // It leaves as `next` does, so that both are laid out alike.
+    let by_hand = |body: &str| {
+        format!(
+            "let mut t = 0; let mut at = @links; \
+             loop {{ if at >= 200 {{ break; }} at += 1; {body} }} print(t);"
+        )
+    };
+    for (own, hand, printed) in [
+        (
+            format!(
+                "{COUNT} let mut t = 0; for x in (Count {{ at: @links, end: 200 }}) {{ t += x * x % 7; }} print(t);"
+            ),
+            by_hand("t += at * at % 7;"),
+            "400",
+        ),
+        // The value is used in more blocks than one.
+        (
+            format!(
+                "{COUNT} let mut t = 0; let mut c = Count {{ at: @links, end: 200 }}; \
+                     while let Some(x) = c.next() {{ if x % 3 == 0 {{ continue; }} t += x; }} print(t);"
+            ),
+            by_hand("if at % 3 == 0 { continue; } t += at;"),
+            "13466",
+        ),
+        // The count is used after the loop.
+        (
+            format!(
+                "{COUNT} let mut t = 0; let mut c = Count {{ at: @links, end: 200 }}; \
+                     while let Some(x) = c.next() {{ if t > 5000 {{ break; }} t += x; }} print(t, c.at);"
+            ),
+            by_hand("if t > 5000 { break; } t += at;").replace("print(t)", "print(t, at)"),
+            "5049101",
+        ),
+    ] {
+        let steps = |source: &str| {
+            let compiled = compile_program(source, &mist::Options::default()).unwrap();
+            let ran = emulated(&compiled.program, compiled.output, 1);
+            assert_eq!(ran.printed(), printed, "{source}");
+            ran.counts.iter().sum::<u64>()
+        };
+        let (own_steps, hand_steps) = (steps(&own), steps(&hand));
+        assert!(
+            own_steps <= hand_steps,
+            "{own_steps} and {hand_steps}: {own}"
+        );
+    }
+}
+
 /// One test for several copies of a counted loop's body, with what is left over
 /// done by the loop itself (OPTIMIZE.md O21).
 #[test]

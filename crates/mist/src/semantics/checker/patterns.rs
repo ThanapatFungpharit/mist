@@ -172,10 +172,10 @@ impl<'a> Checker<'a> {
             return self.joined_let(&types, form);
         }
         if seen.wildcard.is_none() && !matched.is_lenient() {
-            let missing = if !takes_apart {
+            let missing = if is_wrong {
+                Vec::new() // it may be what the wrong one was for (S15)
+            } else if !takes_apart {
                 self.missing_keys(&seen, &matched)
-            } else if is_wrong {
-                Vec::new()
             } else {
                 self.missing_parts(seen.parts, &matched)
             };
@@ -404,7 +404,7 @@ impl<'a> Checker<'a> {
                 if let Some(bound) = self.name_pattern(pattern, name, *mutable, matched, naming) {
                     return bound;
                 }
-                let (t, value) = self.pattern_value(name)?;
+                let (t, value) = self.pattern_value(name, matched)?;
                 (t, Matches::of(value))
             }
             PatternKind::Tuple(parts) => {
@@ -416,7 +416,7 @@ impl<'a> Checker<'a> {
                 is_open,
             } => return self.struct_pattern(pattern, (name, fields, *is_open), matched, naming),
             PatternKind::Literal(value) => {
-                let (t, value) = self.pattern_value(value)?;
+                let (t, value) = self.pattern_value(value, matched)?;
                 (t, Matches::of(value))
             }
             PatternKind::Range {
@@ -721,7 +721,7 @@ impl<'a> Checker<'a> {
 
     /// The number at an end of a range.
     fn range_end(&mut self, value: &'a Expr) -> Option<f64> {
-        let (t, known) = self.pattern_value(value)?;
+        let (t, known) = self.pattern_value(value, &Type::Number)?;
         if let Constant::Number(n) = known {
             return Some(n.to_f64());
         }
@@ -741,19 +741,32 @@ impl<'a> Checker<'a> {
         Some(value)
     }
 
+    /// The enum that `name` is a variant of: that of the value `matched`, or else one of
+    /// this file.
+    fn matched_variant(&self, name: &str, matched: &Type) -> Option<String> {
+        if let Type::Enum(own) = matched
+            && self.result.enums[own].variants.contains_key(name)
+        {
+            return Some(own.to_string());
+        }
+        self.variant_owner(name).map(str::to_owned)
+    }
+
     /// A literal or a constant in a pattern.
-    fn pattern_value(&mut self, value: &'a Expr) -> Option<(Type, Constant)> {
+    fn pattern_value(&mut self, value: &'a Expr, matched: &Type) -> Option<(Type, Constant)> {
         if let ExprKind::Name(name) = &value.kind {
             let constant = |id| self.result.binding(id).kind == BindingKind::Const;
             if !self.lookup(name).is_some_and(constant) {
-                self.error(
-                    "D14",
-                    format!(
+                let message = match self.matched_variant(name, matched) {
+                    Some(owner) => {
+                        format!("'{name}' is a variant of '{owner}': write '{owner}::{name}'")
+                    }
+                    None => format!(
                         "'{name}' is not a pattern: use a literal, a constant, an enum \
                          variant such as '{name}::Variant', or '_'"
                     ),
-                    value.span,
-                );
+                };
+                self.error("D14", message, value.span);
                 return None;
             }
         }

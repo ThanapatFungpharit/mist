@@ -24,6 +24,7 @@ mod ir;
 mod lexer;
 mod modules;
 mod opt;
+mod overloads;
 mod parser;
 mod parts;
 mod reads;

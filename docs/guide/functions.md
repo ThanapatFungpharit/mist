@@ -34,7 +34,7 @@ print(score(3));
 ```
 
 ```errors
-error: unknown name 'bonus'
+error: unknown name 'bonus'; a function doesn't see the program's variables: give it 'bonus' as an argument, or make it a 'const'
  --> main.mist:2:50
   |
 2 | func score(hits: number) -> number { hits * 10 + bonus }
@@ -162,7 +162,7 @@ func each<const N>(items: &Array<number, N>, do_it: func(number)) {
 }
 
 let mut total = 0;
-each(&[4, 5, 6], |x| { total += x; });
+each(&[4, 5, 6], |x| total += x);
 print(total);
 ```
 
@@ -171,7 +171,7 @@ print(total);
 ```
 
 - Its parameters can be patterns too: `|(x, y)| x + y`, `|_, b| b`.
-- A closure for a function that returns nothing needs braces and a `;`: `|x| { total += x; }`.
+- Its body is one expression or one assignment. More goes in braces: `|x| { print(x); total += x; }`.
 - `return` inside a closure leaves the closure, not the function around it. Such a closure says its type: `|x| -> number { … }`.
 - Closures can't be in a struct or an array, and an `if` can't choose between two. This is what makes them free: which function is called is known when the program is compiled.
 
@@ -245,17 +245,6 @@ print(smaller(&[4, 9, 2, 7], 4, 5));
 
 That copies the array at each call, and keeps it on the stack. Passing the same array on, as in `sort(a, low, middle)`, costs nothing.
 
-## `inline`
+## What a call costs
 
-The compiler copies functions into their callers wherever that makes the program faster and it still fits. So you rarely need the keyword, which forces the copy:
-
-```mist
-inline func square(x: number) -> number { x * x }
-print(square(7));
-```
-
-```output
-49
-```
-
-Split programs into functions for clarity: a function that is used once costs nothing. A recursive function can't be `inline`.
+Mostly nothing: the compiler copies a function into its callers wherever that makes the program faster and it still fits. So split programs into functions for clarity. There is nothing to write for this, and no `inline` as in other languages.

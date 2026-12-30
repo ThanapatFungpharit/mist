@@ -234,6 +234,7 @@ fn expr_children<'a>(expr: &'a Expr, out: &mut Vec<Node<'a>>) {
             out.extend([Node::Expr(&b.target), Node::Block(&b.body)]);
             out.extend(b.otherwise.as_ref().map(Node::Block));
         }
+        ExprKind::Draw(d) => out.extend([Node::Expr(&d.display), Node::Block(&d.body)]),
         ExprKind::While {
             condition, body, ..
         } => {

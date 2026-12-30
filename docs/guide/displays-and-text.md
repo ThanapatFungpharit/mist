@@ -24,7 +24,7 @@ To see what a program does while you write it, print values to a message block. 
 
 ## Drawing
 
-A logic display is 80 by 80 pixels, a large one 176 by 176. The point 0, 0 is at the bottom left.
+Draw in a `draw` block. What you draw on `d` appears on the display where the block ends. A logic display is 80 by 80 pixels, a large one 176 by 176. The point 0, 0 is at the bottom left.
 
 ```mist
 link screen = display1;
@@ -35,50 +35,88 @@ const ITEMS = 4;
 let items = [@copper, @lead, @titanium, @thorium];
 let capacity = vault.sensor(@itemCapacity);
 
-draw_clear(20, 20, 30);
-for i, item in items {
-    let height = 60 * vault.sensor(item) / capacity;
-    draw_color(90, 160, 250, 255);
-    draw_rect(6 + i * 18, 14, 14, height);
-    draw_image(13 + i * 18, 7, item, 10, 0);
+draw screen as d {
+    d.clear(20, 20, 30);
+    for i, item in items {
+        let height = 60 * vault.sensor(item) / capacity;
+        d.color(90, 160, 250, 255);
+        d.rect(6 + i * 18, 14, 14, height);
+        d.image(13 + i * 18, 7, item, 10, 0);
+    }
 }
-screen.draw_flush();
 ```
 
 | | |
 |---|---|
-| `draw_clear(r, g, b)` | fill the display |
-| `draw_color(r, g, b, a)` | the color of what follows, each from 0 to 255 |
-| `draw_stroke(width)`, `draw_line(x, y, x2, y2)` | lines |
-| `draw_rect(x, y, w, h)`, `draw_rect_outline(…)` | |
-| `draw_poly(x, y, sides, radius, angle)`, `draw_poly_outline(…)` | |
-| `draw_triangle(x, y, x2, y2, x3, y3)` | |
-| `draw_image(x, y, image, size, angle)` | the icon of content, or another display's picture |
-| `draw_print(x, y, align)` | the text buffer, as in `draw_print(40, 40, TextAlign::Center)` |
-| `draw_translate(x, y)`, `draw_scale(x, y)`, `draw_rotate(angle)`, `draw_reset()` | move, size and turn what follows |
+| `d.clear(r, g, b)` | fill the display |
+| `d.color(r, g, b, a)` | the color of what follows, each from 0 to 255 |
+| `d.stroke(width)`, `d.line(x, y, x2, y2)` | lines |
+| `d.rect(x, y, w, h)`, `d.rect_outline(…)` | |
+| `d.poly(x, y, sides, radius, angle)`, `d.poly_outline(…)` | |
+| `d.triangle(x, y, x2, y2, x3, y3)` | |
+| `d.image(x, y, image, size, angle)` | the icon of content, or another display's picture |
+| `d.print(x, y, text, align)` | [a text](#text-in-a-drawing), as in `d.print(40, 40, "Hi", TextAlign::Center)` |
+| `d.translate(x, y)`, `d.scale(x, y)`, `d.rotate(angle)`, `d.reset()` | move, size and turn what follows, up to the end of the block |
 
-**The draw buffer holds 256 commands**, and more are dropped. In a loop that draws many things, flush as you go:
+A function that draws takes `d` as a `Canvas`. You can pass it on, but not keep it, and a `draw` block can't be inside another:
 
 ```mist
 link screen = display1;
 
-draw_clear(0, 0, 0);
-draw_color(255, 200, 80, 255);
-for x in 0..80 {
-    for y in 0..80 step 8 {
-        if noise(x / 20, y / 20) > 0 { draw_rect(x, y, 1, 8); }
+func cross(d: Canvas, x: number, y: number) {
+    d.line(x - 5, y, x + 5, y);
+    d.line(x, y - 5, x, y + 5);
+}
+
+draw screen as d {
+    d.clear(0, 0, 0);
+    d.stroke(2);
+    cross(d, 20, 20);
+    cross(d, 60, 60);
+}
+```
+
+**The draw buffer holds 256 commands**, and more are dropped. In a loop that draws many things, call `d.flush()` as you go, which shows what is drawn so far:
+
+```mist
+link screen = display1;
+
+draw screen as d {
+    d.clear(0, 0, 0);
+    d.color(255, 200, 80, 255);
+    for x in 0..80 {
+        for y in 0..80 step 8 {
+            if noise(x / 20, y / 20) > 0 { d.rect(x, y, 1, 8); }
+        }
+        d.flush();
     }
-    screen.draw_flush();
 }
 ```
 
 The compiler warns about a loop that draws without a flush in it. If you know that it draws little, ignore the warning.
 
-`draw_translate`, `draw_scale` and `draw_rotate` add up, and stay in force on the display after a flush: start each picture with `draw_reset()` if you use them.
+`d.translate`, `d.scale` and `d.rotate` add up. The end of the block undoes them, so the next picture starts afresh, and `d.reset()` does so earlier.
+
+## Text in a drawing
+
+`d.print` takes its text: a value, or an f-string. `print_char(…)` can be a part of it, for an icon:
+
+```mist
+link screen = display1;
+link vault = vault1;
+
+draw screen as d {
+    d.clear(20, 20, 30);
+    d.print(40, 50, "Vault", TextAlign::Center);
+    d.print(40, 30, f"{print_char(@copper)} {vault.sensor(@copper)}", TextAlign::Center);
+}
+```
+
+The processor has one text buffer, also for this. So finish a message block with `print_flush()` before you draw a text: what is still in the buffer would show in the drawing. The compiler warns where that may happen.
 
 ## Colors
 
-`draw_color` takes four numbers. A color can also be one number, which `pack_color` makes from parts between 0 and 1. As a constant it costs nothing:
+`d.color` takes four numbers. A color can also be one number, which `pack_color` makes from parts between 0 and 1. As a constant it costs nothing:
 
 ```mist
 link screen = display1;
@@ -86,9 +124,10 @@ link lamp = illuminator1;
 
 const ALERT = pack_color(1, 0.2, 0.1, 1);
 
-draw_color_packed(ALERT);
-draw_rect(0, 0, 80, 80);
-screen.draw_flush();
+draw screen as d {
+    d.color_packed(ALERT);
+    d.rect(0, 0, 80, 80);
+}
 lamp.set_color(ALERT);
 ```
 

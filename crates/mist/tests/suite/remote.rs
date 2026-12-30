@@ -142,7 +142,7 @@ fn shared_variables_check() {
          func f() -> number { job += 1; job + w.job }
          w.done = true; w.job += 2; w.name = \"x\"; print(f());",
         // Only content names are keyed arrays' variables (W6).
-        "expose e: number; expose time: number; e = 2; print(e + @e); print(time);",
+        "expose e: number; expose time: number; e = 2; print(e); print(time + @time);",
     ];
     assert_each(&sources, |source| errors(source).is_empty());
 }

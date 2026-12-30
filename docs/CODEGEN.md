@@ -30,14 +30,15 @@ An element reference (`elemref`) is never an operand of an MLOG instruction: a `
 
 ### 2.1 Number literals
 
-DOCS §5.5 records that a literal MLOG can't parse silently becomes a variable name that reads as `null`. So only two forms are emitted:
+DOCS §5.5 records that a literal MLOG can't parse silently becomes a variable name that reads as `null`. So only three forms are emitted:
 
-- an integer of magnitude at most 2⁵³, written in digits, and
+- an integer of magnitude at most 2⁵³, written in digits,
+- a number of magnitude above 2⁶³ as a whole number and a power of ten, such as `1e300` or `25e18`, and
 - any other finite number in plain decimal notation, no exponent (`0.1`, `2.5`), spelled so that **the game** reads it back as exactly that number (`numbers::spell`).
 
 The game's reader (Arc's `Strings.parseDouble`) is not correctly rounded: it computes `(whole·10^k + dec) / 10^k` with longs and ignores fractional digits past the 18th, so about one in six shortest round-trip decimals reads back one ulp off (`0.9452706955539223` reads as `…224`). `spell` tries the shortest form, then 1 to 40 significant digits, each with the game's reader ported verbatim (`numbers::game_value`, checked against the Java code). Folding never produces a constant with no such spelling (`analysis::fold::number`), and a number literal in the source means what the game reads for it (`literal_value`), so the compiler computes with what the processor holds. The emulator reads literals the same way.
 
-A constant of magnitude 2⁶³ or more (as `1e20` is) is **rejected**, naming the constant: in digits it can't be read as a number (DOCS §5.5's own example, −2⁶³, isn't), and an exponent form is unconfirmed. Folding can produce one; as built, such a program fails to compile with that error, until the in-game test of §9.1 settles which forms MLOG reads. None of the test programs needs one.
+**Large numbers** can't be written in digits: past 2⁶³, those aren't read as a number (DOCS §5.5's own example, −2⁶³, isn't). With an exponent, the game reads the whole number before it and multiplies by `Math.pow(10, exponent)`: `op angle r 1e300 1` and `op len r 1e300 0` gave what they give for that number (`crates/mist-vm/tests/game.rs`). There is no dot, since a fraction before an exponent is not read alike by all versions from build 160 on. The result is rounded twice, so `spell` checks this form too, with more digits if need be. An infinite literal would be read as 0, so a literal of the source that isn't finite is an error (GRAMMAR.md D2). A constant that is computed and has no spelling is rejected, naming it.
 
 ### 2.2 Reserved names
 
@@ -308,7 +309,6 @@ A **wait for a helper processor** (CALLS.md C7), the IR's `remote.wait(p, stops)
 
 ### 9.1 In-game tests
 
-- **Number literals** (§2.1): `set x 1e3`, `set x 100000000000000000000`, `set x 0.0000001`: which read as numbers?
 - **Return addresses**: a `set @counter` to a line number set by `set`: confirm it continues at that line, and `set @counter` past the last line starts the program over.
 
 ### 9.2 As built
@@ -329,7 +329,7 @@ A **wait for a helper processor** (CALLS.md C7), the IR's `remote.wait(p, stops)
 | #  | Topic                 | Decision                                                                     |
 |----|-----------------------|------------------------------------------------------------------------------|
 | G1 | Labels                | Instructions refer to labels, all resolved to line numbers; none emitted     |
-| G2 | Operands              | `bool` as 1/0, enums as index, plain-decimal number literals, large ones rejected |
+| G2 | Operands              | `bool` as 1/0, enums as index, plain-decimal number literals, those past 2⁶³ with an exponent |
 | G3 | Instructions          | A fixed MLOG sequence per IR instruction; `slot`/`address`/`key` emit nothing; a constant string's read checks its index with one jump |
 | G4 | Layout                | Entry function first, only reachable functions, blocks in reverse postorder, also with those of each loop together, fall-through jumps left out, loop tests copied to the bottom when the estimate says that runs fewer instructions; three or more tests of one value become a `read @counter`, the arm for values past the string right after it (confirmed in game) |
 | G5 | Copies                | Parallel copies, cycles broken through a temporary; temporaries per instruction |

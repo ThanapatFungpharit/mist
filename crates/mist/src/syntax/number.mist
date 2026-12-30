@@ -1,0 +1,11 @@
+// The library's own file: the constants of `number` (SEMANTICS.md S51). It is read with a
+// program that names one of them. Those that the program declares itself are left out.
+
+impl number {
+    // Larger than any number that it is compared with. It isn't infinite, which the game
+    // reads as 0, and leaves room to calculate: ten times as much is still a number.
+    const HUGE = 1e300;
+
+    // Every whole number up to this one is exact: past it, `x + 1` may be `x`.
+    const MAX_INT = 9007199254740992;
+}

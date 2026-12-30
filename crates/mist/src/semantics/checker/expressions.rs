@@ -15,10 +15,13 @@ use crate::semantics::constants::{Constant, Unknown, id_count, id_of, index_of};
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
-    BinaryOp, Block, Expr, ExprKind, FieldInit, For, If, Label, NEGATE, NEXT, NOTHING, UnaryOp,
-    member_path, operator_function,
+    BinaryOp, Block, Expr, ExprKind, FieldInit, For, If, ItemKind, Label, NEGATE, NEXT, NOTHING,
+    PatternKind, StmtKind, TopLevel, UnaryOp, member_path, operator_function, unary_function,
 };
-use crate::syntax::parser::{MAP, MAX_EXPRESSION_DEPTH, OPTION, RANGE, VEC};
+use crate::syntax::parser::{
+    MAP, MATH, MATH_CONSTANTS, MATH_MODULE, MAX_EXPRESSION_DEPTH, NUMBER_CONSTANTS, OPTION, RANGE,
+    VEC,
+};
 use crate::syntax::tokens::Str;
 use crate::syntax::walk::{Node, walk};
 
@@ -40,6 +43,12 @@ impl<'a> Checker<'a> {
                            function can only be called, kept with 'let', or given to another \
                            function";
             self.error("S32", message, expr.span);
+            return Type::Error;
+        }
+        if t == Type::Canvas {
+            let message = "a Canvas is there only while its 'draw' block runs: it can be drawn on, \
+                           or given to a function that takes a Canvas, but not kept";
+            self.error("W12", message, expr.span);
             return Type::Error;
         }
         t
@@ -85,18 +94,84 @@ impl<'a> Checker<'a> {
         let is_function = is_declared && !self.is_hidden_function(name);
         let message = if is_function {
             only_called(name)
-        } else if self.ctx.unbound.contains(name) {
-            format!("'{name}' is out of scope: a unit is bound only inside its 'ubind' block")
+        } else if let Some(t) = self.ctx.ended.get(name) {
+            let why = match t {
+                Type::Canvas => "it is drawn on only inside its 'draw' block",
+                _ => "a unit is bound only inside its 'ubind' block",
+            };
+            format!("'{name}' is out of scope: {why}")
         } else {
             let around = if self.is_inner() {
-                "; a function in another sees nothing of the variables around it"
+                "; a function in another sees nothing of the variables around it".to_owned()
             } else {
-                ""
+                self.outside(name).unwrap_or_default()
             };
-            format!("unknown name '{name}'{around}")
+            match name.rsplit_once("::") {
+                Some((MATH_MODULE, own)) => {
+                    let hint = constant_hint(own, &MATH_CONSTANTS);
+                    format!("'{MATH}' has no constant '{own}': {hint}")
+                }
+                _ => format!("unknown name '{name}'{around}"),
+            }
         };
         self.error_about(name, "SEMANTICS.md §1.2", message, expr.span);
         None
+    }
+
+    /// What `name`, which means nothing here, is elsewhere: a variable of the program,
+    /// which functions don't see (S2), or a variant without its enum (GRAMMAR.md D12).
+    fn outside(&self, name: &Str) -> Option<String> {
+        if self.ctx.function.is_some()
+            && self.file == 0
+            && let Some(mutable) = self.program_variable(name)
+        {
+            let give = "; a function doesn't see the program's variables: give it";
+            return Some(match mutable {
+                true => format!("{give} '{name}' as an argument, or '&mut {name}' to change it"),
+                false => format!("{give} '{name}' as an argument, or make it a 'const'"),
+            });
+        }
+        let owner = self.variant_owner(name)?;
+        Some(is_variant(name, owner))
+    }
+
+    /// Whether the variable `name` of the program itself is mutable, if there is one.
+    fn program_variable(&self, name: &Str) -> Option<bool> {
+        self.program.body.iter().find_map(|node| {
+            let TopLevel::Stmt(stmt) = node else {
+                return None;
+            };
+            match &stmt.kind {
+                StmtKind::Let(l) => (l.name == *name).then_some(l.mutable),
+                StmtKind::Destructure(d) => walk(Node::Pattern(&d.pattern)).find_map(|node| {
+                    let Node::Pattern(pattern) = node else {
+                        return None;
+                    };
+                    match &pattern.kind {
+                        PatternKind::Name { name: own, mutable } => match &own.kind {
+                            ExprKind::Name(own) => (own == name).then_some(*mutable),
+                            _ => None,
+                        },
+                        _ => None,
+                    }
+                }),
+                _ => None,
+            }
+        })
+    }
+
+    /// The enum of this file that has the variant `name`.
+    pub(super) fn variant_owner(&self, name: &str) -> Option<&'a str> {
+        let own = self
+            .program
+            .items()
+            .filter(|item| item.span.file as usize == self.file);
+        own.filter_map(|item| match &item.kind {
+            ItemKind::Enum(e) => Some(e),
+            _ => None,
+        })
+        .find(|e| e.variants.iter().any(|v| *v.name == *name))
+        .map(|e| e.name.rsplit("::").next().unwrap_or(&e.name))
     }
 
     /// Whether `name` is that of nothing at all.
@@ -104,7 +179,7 @@ impl<'a> Checker<'a> {
         self.lookup(name).is_none()
             && self.result.signature(name).is_none()
             && !self.generic.functions.contains_key(name)
-            && !self.ctx.unbound.contains(name)
+            && !self.ctx.ended.contains_key(name)
     }
 
     /// Check an expression used as a value of the type `expected`, which the
@@ -229,18 +304,19 @@ impl<'a> Checker<'a> {
             }
             ExprKind::If(i) => self.if_(i, hint),
             ExprKind::Bind(b) => self.bind_unit(expr, b),
+            ExprKind::Draw(d) => self.draw(expr, d),
             ExprKind::While {
                 label,
                 condition,
                 body,
             } => {
                 self.condition(condition);
-                self.loop_body(expr, label.as_ref(), None, body);
+                self.loop_body(expr, label.as_ref(), None, (body, None));
                 Type::Unit
             }
             ExprKind::Loop { label, body } => {
                 let gives = Some((hint, Vec::new()));
-                let given = self.loop_body(expr, label.as_ref(), gives, body);
+                let given = self.loop_body(expr, label.as_ref(), gives, (body, None));
                 // Without a `break` it never ends.
                 match &given[..] {
                     [] => Type::Never,
@@ -253,8 +329,7 @@ impl<'a> Checker<'a> {
                 body,
                 condition,
             } => {
-                self.loop_body(expr, label.as_ref(), None, body);
-                self.condition(condition);
+                self.loop_body(expr, label.as_ref(), None, (body, Some(condition)));
                 Type::Unit
             }
             ExprKind::For(node) => self.for_(expr, node),
@@ -284,7 +359,8 @@ impl<'a> Checker<'a> {
                 let (left, right) = (&name[..at], &name[at + 1..]);
                 format!("; to subtract, put a space before the '-': '@{left} - {right}'")
             });
-            format!("unknown constant '@{name}'{hint}")
+            let now = renamed(&format!("@{name}"), None);
+            format!("unknown constant '@{name}'{hint}{now}")
         };
         self.error("S4", message, span);
         Type::Error
@@ -300,15 +376,23 @@ impl<'a> Checker<'a> {
         let message = match self.result.enums.get(enumeration) {
             _ if self.is_hidden_type(enumeration) => unknown(),
             Some(info) if info.variants.contains_key(variant) => return true,
-            _ if self.result.functions.contains_key(&path)
-                || self.generic.functions.contains_key(&path) =>
-            {
-                only_called(&path)
-            }
+            _ if !self.versions(enumeration, None, variant).is_empty() => only_called(&path),
             None if self.result.structs.contains_key(enumeration) => {
                 format!(
                     "'{enumeration}' is a struct, which has no variants, and no constant '{variant}'"
                 )
+            }
+            None if &**enumeration == "number" => {
+                let hint = constant_hint(variant, &NUMBER_CONSTANTS);
+                format!("'number' has no constant '{variant}': {hint}")
+            }
+            None if Type::builtin(enumeration).is_some() => {
+                format!("'{enumeration}' has no constant '{variant}'")
+            }
+            None if &**enumeration == "Math"
+                && let Some(near) = near_constant(variant) =>
+            {
+                format!("{}: write '{near}'", unknown())
             }
             None => unknown(),
             Some(_) => format!("enum '{enumeration}' has no variant '{variant}'"),
@@ -330,7 +414,8 @@ impl<'a> Checker<'a> {
         node: &Expr,
         label: Option<&Label>,
         gives: Option<Gives>,
-        body: &'a Block,
+        // With the condition of a `repeat`.
+        (body, until): (&'a Block, Option<&'a Expr>),
     ) -> Vec<(Type, Span)> {
         let name = label.map(|l| l.name.clone());
         if let Some(Label { name, span }) = label
@@ -347,7 +432,7 @@ impl<'a> Checker<'a> {
             node: node.id,
             gives,
         });
-        let t = self.block(body, false);
+        let t = self.block_until(body, false, until);
         let left = self.ctx.loops.pop();
         self.expect_with(
             "SEMANTICS.md §3.3",
@@ -638,13 +723,18 @@ impl<'a> Checker<'a> {
             UnaryOp::Neg | UnaryOp::BitNot => Type::Number,
         };
         let t = self.expr(operand);
-        if op == UnaryOp::Neg && self.has_operator(&t, NEGATE) {
-            return self.operator(Site::of(expr, expr), NEGATE, (operand, &t), None);
+        let function = unary_function(op);
+        if let Some(function) = function
+            && let Some(t) = self.operator(Site::of(expr, expr), function, (operand, &t), None)
+        {
+            return t;
         }
         let t = self.as_value(operand, t);
-        if op == UnaryOp::Neg && self.lacks_operator(&t, NEGATE, "'-' needs a number", operand.span)
-        {
-            return Type::Error;
+        if let Some(function) = function {
+            let needs = format!("'{}' needs a number", op.text());
+            if self.lacks_operator(&t, function, &needs, operand.span) || t == Type::Error {
+                return Type::Error;
+            }
         }
         self.expect_with("SEMANTICS.md §3.1", &t, &expected, operand.span, || {
             format!("'{}' needs {}, found {}", op.text(), a(&expected), a(&t))
@@ -665,9 +755,11 @@ impl<'a> Checker<'a> {
         }
         let mut t = self.expr(first);
         for (node, op, left, right) in spine.into_iter().rev() {
-            let called = operator_function(op).filter(|name| self.has_operator(&t, name));
-            t = if let Some(name) = called {
+            let called = operator_function(op).and_then(|name| {
                 self.operator(Site::of(node, node), name, (left, &t), Some(right))
+            });
+            t = if let Some(t) = called {
+                t
             } else {
                 let left_type = self.as_value(left, t);
                 self.binary_node(node, op, (left, left_type), right)
@@ -795,8 +887,9 @@ impl<'a> Checker<'a> {
             }
         };
         if let Some(function) = operator_function(op) {
-            let needs = format!("'{}' needs {needs}", op.text());
-            if self.lacks_operator(&left, function, &needs, left_expr.span) {
+            let sides = [(&left, left_expr.span), (&right, right_expr.span)];
+            // What an operator of a wrong value gives isn't known (S15).
+            if self.lacks_operands((op.text(), needs), function, sides) || left == Type::Error {
                 return Type::Error;
             }
         }
@@ -808,15 +901,65 @@ impl<'a> Checker<'a> {
         result
     }
 
-    /// Whether `t` is a type of the program without the method that an operator on it
-    /// calls, which is reported (S45).
-    fn lacks_operator(&mut self, t: &Type, function: &str, needs: &str, span: Span) -> bool {
-        let is_own = matches!(t, Type::Struct(name) if self.result.structs[name].node.is_some());
+    /// Whether an operator between numbers, written as `symbol`, has a type of the program
+    /// on one of its sides, which is reported (S45): that type has no such operator.
+    pub(super) fn lacks_operands(
+        &mut self,
+        (symbol, needs): (&str, &str),
+        function: &str,
+        [(left, at), (right, right_at)]: [(&Type, Span); 2],
+    ) -> bool {
+        let needs = format!("'{symbol}' needs {needs}");
+        if *left != Type::Number {
+            return self.lacks_operator(left, function, &needs, at);
+        }
+        let is_own =
+            matches!(right, Type::Struct(name) if self.result.structs[name].node.is_some());
         if is_own {
-            let message = format!("{needs}, found {}, which has no method '{function}'", a(t));
-            self.error("S45", message, span);
+            let message = format!(
+                "{needs}, found {}, which has no 'operator {function}' with a number on its left",
+                a(right)
+            );
+            self.lacks_function("S45", message, right_at);
         }
         is_own
+    }
+
+    /// Whether `t` is a type of the program without the operator `function` that goes with
+    /// it, which is reported (S45).
+    fn lacks_operator(&mut self, t: &Type, function: &str, needs: &str, span: Span) -> bool {
+        // What declared them before they had their symbols.
+        let old = match function {
+            "+" => "add",
+            "-" => "sub",
+            "*" => "mul",
+            "/" => "div",
+            "%" => "rem",
+            NEGATE => "neg",
+            name => name,
+        };
+        let symbol = if function == NEGATE { "-" } else { function };
+        let base = self.base_name(t);
+        let hint = if self.versions(&base, Some(t), old).is_empty() {
+            self.import_hint(&base, function)
+        } else {
+            format!(": write 'operator {symbol}' for its 'func {old}'")
+        };
+        let is_own = matches!(t, Type::Struct(name) if self.result.structs[name].node.is_some());
+        if !is_own && hint.is_empty() {
+            return false;
+        }
+        let side = if self.operators(t, function, true).is_empty() {
+            ""
+        } else {
+            " with it on the left"
+        };
+        let found = format!(
+            "found {}, which has no 'operator {symbol}'{side}{hint}",
+            a(t)
+        );
+        self.lacks_function("S45", format!("{needs}, {found}"), span);
+        true
     }
 
     fn equality(&mut self, expr: &Expr, op: BinaryOp, left: &Type, right: &Type) {
@@ -909,6 +1052,7 @@ impl<'a> Checker<'a> {
     fn for_(&mut self, expr: &'a Expr, node: &'a For) -> Type {
         let iterable = &*node.iterable;
         let mut iterated = None;
+        let mut is_search = false;
         let step = node.step.as_deref().map(|s| (s, self.step(expr, s)));
         let ty = if let Some((first, last, _)) = node.range() {
             for side in [first, last] {
@@ -928,8 +1072,17 @@ impl<'a> Checker<'a> {
             }
             Type::Number
         } else {
+            self.walked = Some(iterable.id);
             let t = self.expr(iterable);
-            let next = self.next_of(expr, iterable, &t);
+            let op = self.result.operations.get(&iterable.id);
+            // What the game counts (MINDUSTRY.md W14).
+            let counted = op.and_then(|op| Some((op.searches(), op.walk()?.1.returns.clone())));
+            is_search = counted.as_ref().is_some_and(|(searches, _)| *searches);
+            let is_counted = counted.is_some();
+            let next = match counted {
+                Some((_, item)) => Some(item),
+                None => self.next_of(expr, iterable, &t),
+            };
             let is_range = next.is_none() && self.is_range(t.referent());
             // The ends of a range are read once, before the loop.
             if !is_range && next.is_none() {
@@ -938,14 +1091,14 @@ impl<'a> Checker<'a> {
             if let Some(index) = &node.index {
                 if is_range {
                     self.error("D13", NO_INDEX, index.span);
-                } else if next.is_some() {
+                } else if next.is_some() && !is_counted {
                     let message = "only an array gives the index of each element: count in a \
                                    variable";
                     self.error("S46", message, index.span);
                 }
             }
             if let Some((step, _)) = step
-                && !(t.is_lenient() || is_range)
+                && (is_counted || !(t.is_lenient() || is_range))
             {
                 self.error("S23", "'step' needs a range, such as 'a..b'", step.span);
             }
@@ -962,19 +1115,25 @@ impl<'a> Checker<'a> {
                 node,
                 span,
             };
-            self.declare(node, binding);
+            self.declare(node, binding)
         };
-        declare(&node.var, ty, expr.id, expr.span);
+        let element = declare(&node.var, ty, expr.id, expr.span);
         if let Some(index) = &node.index {
             declare(&index.name, Type::Number, index.id, index.span);
             if index.name == node.var && *node.var != *NOTHING {
                 let message = format!("the index and the element are both named '{}'", node.var);
                 self.error("D13", message, index.span);
             }
+            if *index.name != *NOTHING {
+                self.counted.insert(element, index.name.clone());
+            }
         }
         let outer = self.ctx.iterated.len();
         self.ctx.iterated.extend(iterated);
-        self.loop_body(expr, node.label.as_ref(), None, &node.body);
+        let searching = self.ctx.searching;
+        self.ctx.searching |= is_search;
+        self.loop_body(expr, node.label.as_ref(), None, (&node.body, None));
+        self.ctx.searching = searching;
         self.ctx.iterated.truncate(outer);
         self.scopes.pop();
         Type::Unit
@@ -1162,7 +1321,12 @@ impl<'a> Checker<'a> {
                     self.own_method(link, callee, operand, args, &t)
                 }
                 ExprKind::Call { callee, args } => {
-                    let receiver = self.as_value(operand, t);
+                    let receiver = match t {
+                        Type::Canvas => t,
+                        // The game's take a value, which a reference has (S11).
+                        Type::Ref { inner, .. } => (*inner).clone(),
+                        t => self.as_value(operand, t),
+                    };
                     self.method_call(link, callee, args, &receiver)
                 }
                 ExprKind::Field { name, .. } => match self.remote_field(operand, name, link.span) {
@@ -1188,8 +1352,13 @@ impl<'a> Checker<'a> {
     }
 }
 
+/// The end of an error about `name`, which is a variant of `owner`.
+pub(super) fn is_variant(name: &str, owner: &str) -> String {
+    format!("; it is a variant of '{owner}': write '{owner}::{name}'")
+}
+
 /// Whether the struct of this name is a tuple (S28).
-fn is_tuple(name: &str) -> bool {
+pub(super) fn is_tuple(name: &str) -> bool {
     name.starts_with('(')
 }
 
@@ -1231,4 +1400,21 @@ fn element_of(hint: Option<Type>) -> Option<Type> {
         Type::Array(element, _) => Some((*element).clone()),
         _ => None,
     }
+}
+
+/// What to write instead of the constant `name`, where there are only `all`.
+fn constant_hint(name: &str, all: &[&str]) -> String {
+    match near_constant(name) {
+        Some(near) => format!("write '{near}'"),
+        None => format!("it has '{}'", all.join("', '")),
+    }
+}
+
+/// The library's constant that `name` may be meant for: `math::PI` for `pi` (S51).
+fn near_constant(name: &str) -> Option<String> {
+    let of = |owner: &str, all: &[&str]| {
+        let near = all.iter().find(|n| n.eq_ignore_ascii_case(name))?;
+        Some(format!("{owner}::{near}"))
+    };
+    of("number", &NUMBER_CONSTANTS).or_else(|| of(MATH, &MATH_CONSTANTS))
 }

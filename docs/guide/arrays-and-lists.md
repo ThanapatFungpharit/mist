@@ -164,7 +164,7 @@ ammo.set("duo", 12);
 ammo.set("hail", 5);
 ammo.set("duo", ammo.get_or("duo", 0) + 3);
 
-if let Option::Some(n) = ammo.get("hail") { print("hail: ", n, "\n"); }
+if let Some(n) = ammo.get("hail") { print("hail: ", n, "\n"); }
 ammo.remove("hail");
 for i in 0..ammo.len { print(ammo.key_at(i), ": ", ammo.value_at(i)); }
 ```

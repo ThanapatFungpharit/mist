@@ -10,8 +10,8 @@
 //! the game reads back exactly ([`spell`]); a value no spelling reaches is
 //! not folded to ([`representable`]).
 //!
-//! Only the plain decimal form is modelled: MLOG from Mist never uses an
-//! exponent.
+//! A number past the integers that the game reads in digits is written as a
+//! whole number and a power of ten, `1e300`, which the game multiplies.
 
 use std::cmp::Ordering;
 use std::fmt;
@@ -40,6 +40,17 @@ impl Number {
             #[expect(clippy::cast_precision_loss, reason = "rounds to nearest, as wanted")]
             Number::Int(n) => n as f64,
             Number::Float(x) => x,
+        }
+    }
+
+    /// The number nearest to it that a literal of MLOG gives: itself up to 2^53.
+    pub fn literal(self) -> Number {
+        let x = self.to_f64();
+        let near = nearest_literal(x);
+        if near.to_bits() == x.to_bits() {
+            self
+        } else {
+            Number::Float(near)
         }
     }
 
@@ -381,6 +392,7 @@ pub fn assembler_value(text: &str) -> Option<f64> {
             let power = power.strip_suffix(['f', 'F', '.']).unwrap_or(power);
             let exponent = parse_long(power.as_bytes())?;
             let value = game_value(mantissa)?;
+            // Java's `Math.pow(10, n)`, which gives the double nearest to each power.
             let scale = match exponent {
                 ..-400 => 0.0,
                 309.. => f64::INFINITY,
@@ -406,9 +418,9 @@ fn is_near_a_literal(x: f64) -> bool {
     x.abs() <= LARGEST_LITERAL && (units - units.round()).abs() <= rounding
 }
 
-/// A plain decimal spelling the game reads back as exactly `x`, the shortest
-/// that is found, or `None` if there is none. A packed color is spelled as one,
-/// `%ff0000ff`.
+/// A spelling the game reads back as exactly `x`, the shortest that is found, or
+/// `None` if there is none: plain decimal up to 2^63, and with an exponent past it. A
+/// packed color is spelled as one, `%ff0000ff`.
 pub fn spell(x: f64) -> Option<String> {
     if !x.is_finite() {
         return None;
@@ -416,6 +428,9 @@ pub fn spell(x: f64) -> Option<String> {
     // Decimals that small are hundreds of digits long.
     if let Ok(bits @ 1..) = u32::try_from(x.to_bits()) {
         return Some(format!("%{bits:08x}"));
+    }
+    if x.abs() > LARGEST_LITERAL {
+        return spell_large(x);
     }
     if !is_near_a_literal(x) {
         return None;
@@ -446,6 +461,24 @@ pub fn spell(x: f64) -> Option<String> {
     None
 }
 
+/// [`spell`] for a number too large for digits: `1e300`, `25e18`. Whole digits before
+/// the exponent are read alike by every version of the game since build 160.
+fn spell_large(x: f64) -> Option<String> {
+    let whole = |text: &str| {
+        let (mantissa, power) = text.split_once('e').expect("an exponent");
+        let places = mantissa.split_once('.').map_or(0, |(_, f)| f.len());
+        let power: usize = power.parse().expect("a large number");
+        let power = power.checked_sub(places)?;
+        Some(format!("{}e{power}", mantissa.replace('.', "")))
+    };
+    // The game rounds twice, so more digits than the shortest may be needed.
+    let longer = (0..18).map(|places| format!("{x:.places$e}"));
+    std::iter::once(shortest(x))
+        .chain(longer)
+        .filter_map(|text| whole(&text))
+        .find(|text| same(assembler_value(text), x))
+}
+
 /// Whether some literal makes the game read exactly `x`.
 pub fn representable(x: f64) -> bool {
     spell(x).is_some()
@@ -454,6 +487,9 @@ pub fn representable(x: f64) -> bool {
 /// The number nearest to `x` that a literal gives: `x` itself for most. One
 /// that no literal is near stays as it is.
 pub fn nearest_literal(x: f64) -> f64 {
+    if !x.is_finite() {
+        return x;
+    }
     let (mut above, mut below) = (x, x);
     for _ in 0..16 {
         for near in [above, below] {
@@ -468,10 +504,10 @@ pub fn nearest_literal(x: f64) -> f64 {
 
 /// The value of a Mist number literal with a fraction or an exponent: the
 /// number the game reads for its plain decimal form, so that what the
-/// compiler computes with is what the processor holds. Falls back to the
-/// nearest double when the game can't read the form at all.
+/// compiler computes with is what the processor holds. Where the game can't read
+/// that form, as past 2^63, the double nearest to it that a literal gives.
 pub fn literal_value(text: &str) -> f64 {
-    let nearest = || text.parse().expect("the lexer takes only numbers");
+    let nearest = || nearest_literal(text.parse().expect("the lexer takes only numbers"));
     let (mantissa, power) = text.split_once(['e', 'E']).unwrap_or((text, "0"));
     let Ok(power) = power.parse::<i64>() else {
         return nearest();
@@ -668,23 +704,34 @@ mod tests {
                 assert_eq!(nearest_literal(x), x);
             }
         }
-        for x in [
-            largest.next_up(),
-            1e19,
-            1e200,
-            f64::MAX,
-            1.5e-18,
-            1e-19,
-            1e-300,
-        ] {
+        for x in [1.5e-18, 1e-19, 1e-300, f64::INFINITY] {
             assert!(!representable(x) && !representable(-x), "{x}");
         }
-        assert_eq!(nearest_literal(largest.next_up()), largest);
         assert_eq!(nearest_literal(1e200), 1e200);
         assert_eq!(nearest_literal(-1e-300), -1e-300);
         // A packed color is a very small number.
         assert_eq!(spell(f64::from_bits(0xff)).as_deref(), Some("%000000ff"));
         assert_eq!(spell(-0.0).as_deref(), Some("-0.0"));
+    }
+
+    #[test]
+    fn large_numbers_have_an_exponent() {
+        for (x, text) in [
+            (1e19, "1e19"),
+            (-2.5e19, "-25e18"),
+            (1e200, "1e200"),
+            (1e300, "1e300"),
+        ] {
+            assert_eq!(spell(x).as_deref(), Some(text));
+        }
+        for (n, x) in randoms(7, 2000).into_iter().enumerate() {
+            let x = (x + 1.0) * 10_f64.powi(20 + i32::try_from(n % 288).unwrap());
+            // Whatever a program writes, it gets a number that a literal gives.
+            let held = nearest_literal(x);
+            assert_eq!(assembler_value(&spell(held).unwrap()), Some(held));
+            assert!((held / x - 1.0).abs() < 1e-14, "{x}");
+        }
+        assert!(literal_value("1.7976931348623157e308").is_finite());
     }
 
     #[test]

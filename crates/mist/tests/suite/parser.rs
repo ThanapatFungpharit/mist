@@ -333,6 +333,15 @@ const STATEMENTS: &[(&str, &str)] = &[
         "if c { } while c { } for i in 0..1 { } match x { _ => 1 } { } f();",
         "(expr (if c (block)))\n(expr (while c (block)))\n(expr (for i (.. 0 1) (block)))\n(expr (match x (_ 1)))\n(expr (block))\n(expr (call f))",
     ),
+    // An assignment as a body is a block of that one statement (D50).
+    (
+        "match x { 1 => s += 1, _ => (a, b) = (b, a) }",
+        "(expr (match x (1 (block (+= s 1))) (_ (block (=(tuple a b) (tuple b a))))))",
+    ),
+    (
+        "f(|x| t = x, 1);",
+        "(expr (call f (closure ((x _)) (block (= t x))) 1))",
+    ),
     // They end at their brace: this isn't a subtraction.
     (
         "func f() -> number { if c { } - 1 }",
@@ -361,8 +370,8 @@ const STATEMENTS: &[(&str, &str)] = &[
         "(func get () number (block (tail 42)))",
     ),
     (
-        "inline func id(x: number) -> number { x }",
-        "(inline func id ((x number)) number (block (tail x)))",
+        "func id(x: number) -> number { x }",
+        "(func id ((x number)) number (block (tail x)))",
     ),
     (
         "func inspect(value: &number) { print(*value) }",
@@ -389,8 +398,8 @@ const STATEMENTS: &[(&str, &str)] = &[
     ),
     // `impl` (D24).
     (
-        "impl P { func new() -> P { P { } } inline func f(&self, n: number,) { } func g(&mut self,) { } func h(self) { } }",
-        "(impl P (func new () P (block (tail (struct P)))) (inline func f ((self &P) (n number)) () (block)) (func g ((self &mut P)) () (block)) (func h ((self P)) () (block)))",
+        "impl P { func new() -> P { P { } } func f(&self, n: number,) { } func g(&mut self,) { } func h(self) { } }",
+        "(impl P (func new () P (block (tail (struct P)))) (func f ((self &P) (n number)) () (block)) (func g ((self &mut P)) () (block)) (func h ((self P)) () (block)))",
     ),
     ("impl P { }", "(impl P)"),
     (
@@ -434,10 +443,7 @@ const STATEMENTS: &[(&str, &str)] = &[
         "import shapes; let a: shapes::Point = shapes::Point { x: 1 };",
         "(import shapes)\n(let a : shapes::Point = (struct shapes::Point (x 1)))",
     ),
-    (
-        "export inline func f() {}",
-        "(export (inline func f () () (block)))",
-    ),
+    ("export func f() {}", "(export (func f () () (block)))"),
     (
         "import lib/a/shapes; import ../../common/shapes as other; shapes::f(); let o: other::T = other::T::N;",
         "(import lib/a/shapes)\n(import ../../common/shapes as other)\n(expr (call lib/a/shapes::f))\n(let o : ../../common/shapes::T = ../../common/shapes::T::N)",
@@ -554,7 +560,7 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("func f() { if c { }", "expected '}' to close the block"),
     ("}", "expected an expression"),
     (
-        "inline public func f() { }",
+        "export func f() { } public func g() { }",
         "Mist has no 'public': write 'export'",
     ),
     ("public let x = 1;", "Mist has no 'public': write 'export'"),
@@ -565,10 +571,7 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     // The words of other languages.
     ("fn f() { }", "declared with 'func', not 'fn'"),
     ("export fn f() { }", "declared with 'func', not 'fn'"),
-    (
-        "inline function f() { }",
-        "declared with 'func', not 'function'",
-    ),
+    ("function f() { }", "declared with 'func', not 'function'"),
     ("impl P { def f() { } }", "declared with 'func', not 'def'"),
     ("func f() { fn g() { } }", "declared with 'func', not 'fn'"),
     ("i++;", "Mist has no '++': use '+= 1'"),
@@ -685,7 +688,29 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("const A;", "expected '=' after the constant's name"),
     ("const A = 1", "expected ';' after the constant"),
     ("func f() { const A = 1; }", "outside of functions"),
-    ("inline struct S { }", "expected 'func' after 'inline'"),
+    // The compiler decides what is inlined (D7).
+    ("inline func f() { }", "Mist has no 'inline': leave it out"),
+    ("export inline func f() { }", "Mist has no 'inline'"),
+    ("inline export func f() { }", "Mist has no 'inline'"),
+    ("inline fn f() { }", "Mist has no 'inline'"),
+    (
+        "impl P { inline func f(&self) { } }",
+        "Mist has no 'inline'",
+    ),
+    (
+        "impl P { overload inline func f(&self) { } }",
+        "Mist has no 'inline'",
+    ),
+    (
+        "impl P { inline overload func f(&self) { } }",
+        "Mist has no 'inline'",
+    ),
+    (
+        "impl P { inline operator -(&self) -> P { P { } } }",
+        "Mist has no 'inline'",
+    ),
+    ("trait T { inline func f(&self); }", "Mist has no 'inline'"),
+    ("func f() { inline func g() { } }", "Mist has no 'inline'"),
     ("func f(x) { }", "expected ':'"),
     ("func f() -> { }", "expected an identifier for a type"),
     ("struct S { x }", "expected ':'"),
@@ -721,12 +746,12 @@ const STATEMENT_ERRORS: &[(&str, &str)] = &[
     ("impl P;", "expected '{' to open the 'impl' block"),
     (
         "impl P { x: number }",
-        "expected 'func', 'const' or '}' in an 'impl' block",
+        "expected 'func', 'operator', 'const' or '}' in an 'impl' block",
     ),
     ("impl P { func f()", "expected '{'"),
     (
         "impl P { func f(&self) { }",
-        "expected 'func', 'const' or '}' in an 'impl' block",
+        "expected 'func', 'operator', 'const' or '}' in an 'impl' block",
     ),
     ("public impl P { }", "Mist has no 'public'"),
     ("func f() { impl P { } }", "'impl' starts a declaration"),

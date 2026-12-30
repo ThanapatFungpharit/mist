@@ -41,12 +41,12 @@ A lone `_` is the wildcard token `"_"`, not an identifier.
 ```text
 and       as        break     const     continue  else      enum
 export    false     for       func      if        impl      import
-in        inline    let       match     mut       not       null
-or        public    repeat    return    struct    true      ubind
-unsafe    until     while
+in        let       match     mut       not       null      or
+public    repeat    return    struct    true      ubind     unsafe
+until     while
 ```
 
-**Decision D46: words that are also names.** `link`, `expose`, `remote`, `type` (D42) and `trait` (D44) start a declaration only where a name follows them, and `processors` (D30) only before a `{`. Two names in a row mean nothing else, so each is a name anywhere else: `let link = 1;`. The same goes for `loop` (D39), `step` (D13) and `release` (§5), in their own places.
+**Decision D46: words that are also names.** `link`, `expose`, `remote`, `type` (D42) and `trait` (D44) start a declaration only where a name follows them, and `processors` (D30) only before a `{`. Two names in a row mean nothing else, so each is a name anywhere else: `let link = 1;`. The same goes for `loop` (D39), `draw` (D47), `overload` (D48), `operator` (D49), `step` (D13) and `release` (§5), in their own places.
 
 Type names such as `number`, `bool`, `str`, `Item` and `Array` are **not** keywords. They are ordinary identifiers resolved during name resolution. `public` is reserved only so that using it is an error that names `export` (SEMANTICS.md S16).
 
@@ -66,7 +66,7 @@ escape = '\n' | '\"' | '\\' ;
 (* string_char: any character except '"', '\', newline or carriage return *)
 ```
 
-- **Decision D2: number literals.** Decimal with an optional fraction and exponent, hex `0x`, binary `0b`, and `_` as a digit separator. A literal must start with a digit (`.5` is not a literal), and there is no literal sign: `-1` is unary minus applied to `1`. All number literals have type `number`.
+- **Decision D2: number literals.** Decimal with an optional fraction and exponent, hex `0x`, binary `0b`, and `_` as a digit separator. A literal must start with a digit (`.5` is not a literal), and there is no literal sign: `-1` is unary minus applied to `1`. All number literals have type `number`. One past the largest number, about 1.8e308, is an error.
 - **Decision D35: f-strings.** `f"{n} items"` has parts between braces, each an expression, and stands for the texts and the values in order: `print(f"{n} of {MAX}")` is `print(n, " of ", MAX)` (SEMANTICS.md S36). The `f` stands right before the quote, so a variable `f` is still a name. `{{` and `}}` are the two braces themselves, and the escapes are those of other strings. A part is any expression, with strings and f-strings in it too, but it ends on the line it starts on. A `}` that closes nothing and an empty part, `{}`, are errors. There are no formats, such as `{n:2}`: MLOG prints a number in one way only. In `f"{a // b}"` the rest of the line is a comment (D1), and the error says so.
 
 ```mist
@@ -110,7 +110,7 @@ The lexer always takes the longest operator it can, so `**` is one token and `<=
 **Decision D5: mandatory semicolons, as in Rust.** Every statement ends with `;`, with three exceptions:
 
 1. **A block's final expression** has no `;`. It is the block's value. Adding `;` turns it into a statement, and the block's value becomes `()`.
-2. **An expression statement made of a block-like expression** needs no `;`. Block-like expressions are blocks, `unsafe` blocks, `if`, `match`, `while`, `for`, `loop` and `ubind`. Without `;`, such a statement must have type `()`.
+2. **An expression statement made of a block-like expression** needs no `;`. Block-like expressions are blocks, `unsafe` blocks, `if`, `match`, `while`, `for`, `loop`, `ubind` and `draw`. Without `;`, such a statement must have type `()`.
 3. **A `return`, `break` or `continue` at the end of a block** needs no `;`: `if done { return }`. Nothing comes after it, so it makes no difference.
 
 `repeat … until c` is **not** block-like, because it ends with the expression `c`. As a statement it needs `;`.
@@ -211,7 +211,7 @@ print(1);
 ### 4.1 Functions
 
 ```ebnf
-function = [ "inline" ] "func" IDENT [ generics ]
+function = "func" IDENT [ generics ]
            "(" [ param { "," param } [ "," ] ] ")"
            [ "->" ( type | func_type ) ] block ;
 param    = ( IDENT | "_" | let_pattern ) ":" ( type [ "=" expr ] | func_type ) ;   (* D33 *)
@@ -220,7 +220,7 @@ generics = "<" generic { "," generic } [ "," ] ">" ;
 generic  = "const" IDENT | IDENT [ ":" bounds ] ;   (* bounds: D44 *)
 ```
 
-- **Decision D7: modifier order.** It is fixed: `export inline func`. `fn f()`, `fun f()`, `def f()` and `function f()` are errors that name `func`.
+- **Decision D7: modifier order.** `export` comes before `func`, and in an `impl` block `overload` does (D48). There is no `inline`: the compiler copies a function to where it is called wherever that makes the program faster and it still fits (CALLS.md C2), so forcing it could only make a program larger. `inline func f()` is an error that says to leave it out, and `inline` a name like any other. `fn f()`, `fun f()`, `def f()` and `function f()` are errors that name `func`.
 - An error for `func f(): T` names `->`.
 - A function without `-> T` returns the unit type `()`. Its final expression, if any, must have type `()`.
 - `<T, const N>` after the name leaves types and numbers open (D27, §4.4).
@@ -243,6 +243,19 @@ variant = IDENT [ "=" [ "-" ] NUMBER | "(" type { "," type } [ "," ] ")" ] ;
 
 **Decision D32: values of variants.** A variant may hold values, whose types go in parentheses: `enum Shape { Circle(number), Rect(number, number), Empty }`. `Shape::Circle(2)` makes one and a pattern takes it apart (D33). The values have no names, as those in the pattern say what they are; where there are many, a variant can hold a struct. A variant without values has no `()`. If any variant holds values, none has a number (D23), and the enum may be generic: `enum Option<T> { Some(T), None }`. What such an enum means is up to SEMANTICS.md S33.
 
+**Decision D51: short names of variants.** `Some`, `None`, `Ok` and `Err` are short for `Option::Some`, `Option::None`, `Result::Ok` and `Result::Err` (SEMANTICS.md S35), in expressions and in patterns. No other variant has a short name (D12). What the program itself calls by one of these names comes first: a function, a constant, a `link`, an `expose` or a `remote` of the file, and a variable, a parameter or a function where it is in scope. There, the variant is written with its enum, also in a pattern. A type may have one of these names as well, as only `::` or a `{` follows that. In a file that declares an `Option` of its own, `Some` is a variant of that one.
+
+```mist
+func half(n: number) -> Option<number> {
+    if n % 2 == 0 { Some(n / 2) } else { None }
+}
+
+match half(8) {
+    Some(x) => print(x),
+    None => print("odd"),
+}
+```
+
 **Decision D42: names for types.** `type` gives a type another name:
 
 ```ebnf
@@ -264,10 +277,11 @@ It is only a name: the compiler puts the type in its place, so `Pair` and `(numb
 
 ```ebnf
 impl_block = "impl" [ name "for" ] name [ "<" IDENT { "," IDENT } [ "," ] ">" ] "{" { method | const_decl } "}" ;   (* D36 *)
-method     = [ "inline" ] "func" IDENT [ generics ]
+method     = [ "overload" ] ( "func" IDENT | "operator" operator ) [ generics ]
              "(" [ receiver [ "," ] | [ receiver "," ] param { "," param } [ "," ] ] ")"
              [ "->" ( type | func_type ) ] block ;
 receiver   = [ "&" [ "mut" ] ] "self" ;
+operator   = "+" | "-" | "*" | "/" | "%" | "**" | "compare" ;   (* D49 *)
 ```
 
 ```mist
@@ -286,7 +300,48 @@ p.shift(3);
 print(p.distance(&Position::origin()));
 ```
 
-`self` is what the function is called on. It may only be the first parameter, and is written without a type, which the block already gives: `self`, `&self` or `&mut self`. It isn't a keyword, so anything else may be called `self`. In the block, `Self` is short for the type with what it leaves open, `Stack<T, N>`: `func new() -> Self`, `Self { … }`, `Self::new()`. A type of the program may still be called `Self`. An `impl` block is a declaration, so it goes at the top level only, before or after its type, and a type may have several.
+`self` is what the function is called on. It may only be the first parameter, and is written without a type, which the block already gives: `self`, `&self` or `&mut self`. It isn't a keyword, so anything else may be called `self`. In the block, `Self` is short for the type with what it leaves open, `Stack<T, N>`: `func new() -> Self`, `Self { … }`, `Self::new()`. A type of the program may still be called `Self`. An `impl` block is a declaration, so it goes at the top level only, before or after its type, and a type may have several. Other files may have some too, with the type's name as it is there: `impl vector::Vector2 { … }` (SEMANTICS.md S52).
+
+**Decision D48: `overload`.** A function of a type may have several versions. Each one but the first says so with `overload` before `func`:
+
+```mist
+struct Tank { level: number }
+
+impl Tank {
+    func fill(&mut self) { self.level = 100; }
+    overload func fill(&mut self, to: number) { self.level = to; }
+}
+
+let mut tank = Tank { level: 0 };
+tank.fill(40);
+print(tank.level);
+```
+
+So a name that is taken by mistake is an error, and so is an `overload` of a function that the type lacks, such as a misspelled one. Which version a call takes is up to SEMANTICS.md S52. `overload` is a word only before `func` or `operator` in an `impl` block (D46), and not in one for a trait, whose functions are the type's own.
+
+**Decision D49: `operator`.** In an `impl` block or a trait, `operator` declares what an operator does with values of the type (SEMANTICS.md S45). Its symbol stands where a function has its name:
+
+```mist
+struct Money { cents: number }
+
+impl Money {
+    operator +(&self, other: &Self) -> Self { Money { cents: self.cents + other.cents } }
+    operator -(&self) -> Self { Money { cents: -self.cents } }
+    operator *(&self, by: number) -> Self { Money { cents: self.cents * by } }
+    overload operator *(by: number, m: &Self) -> Self { m * by }
+    operator compare(&self, other: &Self) -> number { self.cents - other.cents }
+}
+
+let price = Money { cents: 250 };
+print((2 * price + -price).cents);
+```
+
+- `+`, `-`, `*`, `/`, `%` and `**` go between two values, so they have two parameters. With one, `operator -(&self)` is the `-` before a value, which is an operator of its own.
+- `<`, `<=`, `>` and `>=` are one operator, whose name is the word `compare`.
+- `+=` and the like have none of their own (D10): `a += b` calls `+`. `==` and `!=` compare all parts (SEMANTICS.md S5), `and`, `or` and `not` are for bools, and the bitwise operators for numbers. An error for each says so.
+- An operator only reads its values, so none is a `&mut`, has both of them, so none has a default, and gives a value.
+- It is called with its symbol only, so a function called `add` or `compare` has nothing to do with it. That an operator is declared as one, and not by a name that it happens to have, keeps a function `add` from giving a type a `+` that nobody meant.
+- `operator` is a word only where a function of a type starts, and after `overload` (D46). Outside of an `impl` block or a trait, declaring one is an error.
 
 ### 4.3 Type expressions
 
@@ -365,7 +420,7 @@ Everything that S21 says holds for them, also in a pattern (`Tank::MAX => …`) 
 
 ```ebnf
 trait_decl = "trait" IDENT "{" { method | signature } "}" ;
-signature  = [ "inline" ] "func" IDENT [ generics ]
+signature  = "func" IDENT [ generics ]
              "(" [ receiver [ "," ] | [ receiver "," ] param { "," param } [ "," ] ] ")"
              [ "->" ( type | func_type ) ] ";" ;
 bounds     = name { "+" name } ;   (* after ":" in generics *)
@@ -423,21 +478,26 @@ assign_op   = "="   | "+=" | "-=" | "*=" | "/=" | "%=" | "**="
 place       = expr ;   (* checked to be a place expression, below *)
 
 block_like_expr = block | if_expr | match_expr | while_expr | for_expr | loop_expr
-                | ubind_expr | unsafe_expr ;
+                | ubind_expr | draw_expr | unsafe_expr ;
 
 unsafe_expr = "unsafe" block ;
 
 ubind_expr = "ubind" expr "as" IDENT [ "release" ] block [ "else" block ] ;
+draw_expr  = "draw" expr "as" IDENT block ;
 ```
 
 - **`ubind`** binds a unit to the processor for its block (MINDUSTRY.md W5). `release` is not a keyword: it means "release" only in that place. The block's value is `()`.
+- **`draw`** draws on a display in its block (MINDUSTRY.md W12). Its value is `()`.
+
+  **Decision D47: `draw` is a word only before a name.** `draw screen as d { … }` starts with two names in a row, which mean nothing else (D46). Anywhere else `draw` is a name, so a program's own `draw(…)` still works. The display is an expression that starts with a name, such as `screens[0]` or `get_link(1)`.
 
 - **Decision D18: `unsafe` blocks.** `unsafe { … }` is a block in which the indices written aren't checked at run time (SEMANTICS.md S20). It is an expression with the block's value, so `let x = unsafe { a[i] };` works. `unsafe` is a keyword, and goes before a block only: a function or a loop can't be `unsafe`, but its body can hold an `unsafe` block.
 - **Block value.** The optional trailing `expr` with no `;` is the block's value. Otherwise the block has type `()`. When a block ends with a block-like expression and no `;`, that expression is the block's value.
 - **`let` without `=`** declares a binding with no value yet (`let x: bool;`). Its type annotation is then required. Reading it before assigning it is an error (SEMANTICS.md S10).
-- **Assignment** is a statement, not an expression, so `a = b = c;` is a syntax error. As the body of a `match` arm or a closure it goes in a block, `=> { x = 2; }`, which the error says. The left side must be a **place**: a variable, a dereference `*e`, a field `e.f` or an index `e[i]`.
+- **Assignment** is a statement, not an expression, so `a = b = c;` is a syntax error. The left side must be a **place**: a variable, a dereference `*e`, a field `e.f` or an index `e[i]`.
 - **Decision D10: compound assignment.** Every arithmetic and bitwise operator has one: `+=`, `**=`, `<<=`, `|=` and so on. `and` and `or` have none. `x += e` means `x = x + e` with `x` evaluated once. There is no `++` or `--`: after an operand, `i++` and `i--;` are errors that name `+= 1` and `-= 1`. `a--b` is `a - (-b)`.
-- **Decision D41: functions in functions.** A block in the body of a function may declare functions of its own, before or after they are used. Only that block sees them, so a helper needs no name that the whole program sees. They are functions like any other: they may be `inline`, generic or recursive, and nothing of what is around them can be used inside, neither variables nor type parameters. For that, give it as an argument, or write a closure (D29). In a function, each has a name of its own, wherever it is, and messages call it `outer::inner`.
+- **Decision D50: an assignment as a body.** The body of a `match` arm or of a closure may be one assignment, without braces: `State::Idle => count += 1,` and `|x| total += x` mean `{ count += 1; }` and `|x| { total += x; }`. So the arm or the closure gives `()`. It is still no value: it can't be an operand, an argument or what another assignment stores, and an arm next to it that gives a value is an error.
+- **Decision D41: functions in functions.** A block in the body of a function may declare functions of its own, before or after they are used. Only that block sees them, so a helper needs no name that the whole program sees. They are functions like any other: they may be generic or recursive, and nothing of what is around them can be used inside, neither variables nor type parameters. For that, give it as an argument, or write a closure (D29). In a function, each has a name of its own, wherever it is, and messages call it `outer::inner`.
 
 ```mist
 func largest_square(values: &Array<number, 4>) -> number {
@@ -463,13 +523,13 @@ let mut b = 2;
 ```mist
 func half_of(n: Option<number>) -> number {
     let x = match n {
-        Option::Some(x) if x > 0 => x,
+        Some(x) if x > 0 => x,
         _ => return 0,
     };
     x / 2
 }
 
-print(half_of(Option::Some(8)), half_of(Option::None));
+print(half_of(Some(8)), half_of(None));
 ```
 
 ---
@@ -515,7 +575,7 @@ Rules where levels interact:
 - **Range.** `..` is lowest, so `0..n - 1` is `0..(n - 1)`.
 
 **Decision D9: operator spelling.**
-- Logical operators are keywords: `and`, `or`, `not`. `!` is another way to write `not`, on the level of the other prefix operators: `!ready`, `!(a < b)`. There is no `&&` or `||`: after an operand, either is an error that names the keyword to use. After an operator, `not` needs parentheses, `a == (not b)`, as it takes in all of a comparison (§6.1); `!` doesn't. That leaves `&` and `|` free, so `&` can be both bitwise AND (infix) and borrow (prefix), and `*` can be both multiplication and dereference. A token's position decides: at the start of an operand it is prefix, after an operand it is infix.
+- Logical operators are keywords: `and`, `or`, `not`. `!` is another way to write `not`, on the level of the other prefix operators: `!ready`, `!(a < b)`. There is no `&&` or `||`: after an operand, either is an error that names the keyword to use. There is no `c ? a : b` or `x?` either: the errors name `if` (§6.5) and `let … else` (D34). After an operator, `not` needs parentheses, `a == (not b)`, as it takes in all of a comparison (§6.1); `!` doesn't. That leaves `&` and `|` free, so `&` can be both bitwise AND (infix) and borrow (prefix), and `*` can be both multiplication and dereference. A token's position decides: at the start of an operand it is prefix, after an operand it is infix.
 - `**` is power. Integer division, which MLOG has as `idiv`, is the intrinsic function `div_floor` rather than an operator (§1.5).
 
 ### 6.2 Expression grammar
@@ -559,6 +619,7 @@ primary = NUMBER | STRING | FORMAT | "true" | "false" | "null" | AT_IDENT
         | for_expr
         | loop_expr
         | ubind_expr
+        | draw_expr
         | unsafe_expr                                           (* §5 *)
         | closure ;
 
@@ -570,7 +631,7 @@ path = name [ "::" IDENT ] ;                                    (* name: §4.3 *
 In prefix position (where `unary` expects an operator), the token `**` means two dereferences: `**p` is `*(*p)`. The lexer produces `**` as one token (§1.5), so the parser splits it there.
 
 - **Calls** are allowed only on a function's name, or that of a parameter that is a function (D29): `f(x)`, `v.f(x)` for a method, or `Position::f(x)` for another function of a type (D24). The parser accepts `postfix call_args` generally, and name resolution rejects calls on anything else. Built-ins such as `print` are called the same way.
-- **Decision D12: enum variants.** They are written `State::Idle`, both in expressions and in patterns. `::` cannot be confused with field access, and module paths are written the same way (D28). The functions of a type are written the same way, `Position::origin()` (D24).
+- **Decision D12: enum variants.** They are written `State::Idle`, both in expressions and in patterns. Four have a short name too (D51). For any other without its enum, `Idle` or `Circle(r)`, the error says that it is missing. `::` cannot be confused with field access, and module paths are written the same way (D28). The functions of a type are written the same way, `Position::origin()` (D24).
 - **Field access and indexing** are `p.x` and `a[i]`.
 - `()` is the unit value.
 - **Decision D26: tuples.** `(a, b)` is a value with several parts, `(number, bool)` its type and `t.0` its first part. A tuple has at least two parts: `(a)` is `a`, and `(a,)` is an error. `INDEX` is a whole number in decimal digits; `t.0.1`, which the lexer reads as `t` `.` `0.1`, is the second part of the first part. `let (a, mut b, _) = t;` names the parts, `_` those that aren't needed: it is a pattern (D33). What a tuple means is up to SEMANTICS.md S28.
@@ -636,8 +697,8 @@ label       = IDENT ":" ;      (* before a loop that starts a statement, §5, or
 ```
 
 - Loops have type `()`, but for `loop` (D39).
-- `repeat … until c` always runs the body at least once. After each run it evaluates `c` and stops when `c` is true. Like a `while` condition, `c` is outside the body's scope, so bindings declared in the body are not visible in it. As a statement it needs `;` (§2).
-- **Decision D13: what `for` iterates.** `for i in a..b` counts from `a` up to but not including `b`, and `a..=b` includes it. `step` after a range says how far to go each time (SEMANTICS.md S23): `for i in 9..=0 step -1`. It is a word of its own only there, and a name anywhere else. `for x in arr` iterates over the elements of an `Array<T, N>`, and `for i, x in arr` counts them too, from 0. Elsewhere, a range is a value (D43). Patterns have ranges of their own (D14). It also goes over a type of the program with a method `next` (SEMANTICS.md S46). A pattern may take each element apart, `for (a, b) in pairs` (D33).
+- `repeat … until c` always runs the body at least once. After each run it evaluates `c` and stops when `c` is true. `c` sees what the body declares, as if it were the body's last line: `repeat { let x = read(); … } until x > 5;`. What a `continue` may have skipped has no value there (SEMANTICS.md S10). As a statement it needs `;` (§2).
+- **Decision D13: what `for` iterates.** `for i in a..b` counts from `a` up to but not including `b`, and `a..=b` includes it. `step` after a range says how far to go each time (SEMANTICS.md S23): `for i in 9..=0 step -1`. It is a word of its own only there, and a name anywhere else. `for x in arr` iterates over the elements of an `Array<T, N>`, and `for i, x in arr` counts them too, from 0. Elsewhere, a range is a value (D43). Patterns have ranges of their own (D14). It also goes over a type of the program with a method `next` (SEMANTICS.md S46), and over what the game counts, as in `for b in links()` (MINDUSTRY.md W14). A pattern may take each element apart, `for (a, b) in pairs` (D33).
 - **Decision D43: ranges and parts of arrays.** `let r = 0..n;` keeps a range, which `for i in r` goes over (SEMANTICS.md S41). Between the brackets of an index, a range takes a part of an array (S42): `a[1..4]`, `a[1..=3]`, `a[..n]` up to `n`, and `a[n..]` from `n` on. It is no place, so nothing can be assigned to it.
 - **Decision D39: `loop`.** `loop { … }` runs its body until a `break`, and `break value;` makes the value that of the loop. A name right after `break` is a label if a loop around has it, and in a `loop` a value otherwise; `break outer value;` has both. Where a label and a variable have the same name, `break x;` in a `loop` is an error: `break (x);` gives the variable's value, and another name for the label leaves that loop. `loop` isn't a keyword: it means a loop only before a `{`, and in the header of an `if`, a loop or a `match`, not even there. So it stays a name for anything else.
 
@@ -666,13 +727,14 @@ rows: for y, row in grid {
 ```ebnf
 match_expr = "match" expr_no_struct "{" [ arms ] "}" ;
 arms       = arm { arm_sep arm } [ "," ] ;
-arm        = pattern { "|" pattern } [ "if" expr ] "=>" ( expr | block ) ;
+arm        = pattern { "|" pattern } [ "if" expr ] "=>" ( expr | assign_stmt | block ) ;   (* D50 *)
 arm_sep    = "," | (* nothing, if the previous arm's body is a block *) ;
 pattern    = "_" | value_pattern | range_pattern | [ "mut" ] IDENT
            | variant_pattern | tuple_pattern | struct_pattern ;
-variant_pattern = name "::" IDENT [ "(" pattern { "," pattern } [ "," ] ")" ] ;
+variant_pattern = ( name "::" IDENT | short_name ) [ "(" pattern { "," pattern } [ "," ] ")" ] ;
+short_name      = "Some" | "None" | "Ok" | "Err" ;   (* unless the program has its own: D51 *)
 tuple_pattern   = "(" pattern "," pattern { "," pattern } [ "," ] ")" ;
-struct_pattern  = name "{" [ field_pattern { "," field_pattern } [ "," ] ] [ ".." ] "}" ;
+struct_pattern  = name "{" { field_pattern "," } [ field_pattern | ".." ] "}" ;
 field_pattern   = IDENT ":" pattern | [ "mut" ] IDENT ;
 value_pattern = [ "-" ] NUMBER | STRING | "true" | "false" | AT_IDENT | name ;
 (* a name alone is that of a constant, or a new one: D33 *)
@@ -701,7 +763,7 @@ let signal = match heat {
 
 **Decision D33: patterns name parts, and take values apart.** As in Rust:
 
-- **A name** matches everything, and names it in the arm: `n => n + 1`, `mut n => …`, `n if n > 10 => …`. If there is a constant of that name, the pattern is the constant. A name that starts with a capital letter and isn't a constant is an error, as it is nearly always a constant that is misspelled or a variant without its enum.
+- **A name** matches everything, and names it in the arm: `n => n + 1`, `mut n => …`, `n if n > 10 => …`. If there is a constant of that name, the pattern is the constant. A name that starts with a capital letter and isn't a constant is an error, as it is nearly always a constant that is misspelled or a variant without its enum. `Some`, `None`, `Ok` and `Err` need none (D51).
 - **`(p, q)`** matches a tuple whose parts match, and **`Shape::Circle(p)`** a variant whose values do (D32).
 - **`Point { x: p, y }`** matches a struct whose fields do. `y` is short for `y: y`, and `..` at the end stands for the fields left out.
 - **They nest**: `(Shape::Circle(0), _)`.
@@ -746,7 +808,7 @@ if let Order::Mine(item) = next(n) {
 - `if let p = x { a } else { b }` is `match x { p => { a } _ => { b } }`, and may go on with `else if` or `else if let`. `p` can be alternatives, `if let 1 | 2 = n`.
 - `while let p = x { a }` evaluates `x` before each lap, and ends when it doesn't match.
 - `let p = x else { b };` names the parts of `x` for the statements after it. `b` runs if `x` doesn't match, and has to leave: with `return`, `break`, `continue` or `stop()`.
-- There is no `and` after a pattern: nest an `if` in it, or use a `match` with a condition. The error for `if let Option::Some(x) = o and x > 1` says so.
+- There is no `and` after a pattern: nest an `if` in it, or use a `match` with a condition. The error for `if let Some(x) = o and x > 1` says so.
 
 ### 6.8 Nesting limit
 
@@ -754,9 +816,9 @@ if let Order::Mine(item) = next(n) {
 
 Each of these opens one level, inside whatever level encloses it:
 
-- **An expression parsed in its own right**, as opposed to an operand of a binary operator. These are a statement's expression, a `let` or assigned value, a `return` value, a parenthesized expression, a call argument, an index, an array element, the value or length of `[e; N]`, a struct field value, the condition of `if`, `while` or `repeat … until`, a `for` iterable, a `match` scrutinee, the condition of a `match` arm, a `match` arm body that is not a block, a `ubind` target, a part of a tuple, the `step` of a `for`, the default of a parameter, and the body of a closure that is not a block.
+- **An expression parsed in its own right**, as opposed to an operand of a binary operator. These are a statement's expression, a `let` or assigned value, a `return` value, a parenthesized expression, a call argument, an index, an array element, the value or length of `[e; N]`, a struct field value, the condition of `if`, `while` or `repeat … until`, a `for` iterable, a `match` scrutinee, the condition of a `match` arm, a `match` arm body that is not a block, a `ubind` target, the display of a `draw`, a part of a tuple, the `step` of a `for`, the default of a parameter, and the body of a closure that is not a block.
 - **A `return`, `break` or `continue`** that stands for a value (D45), besides the value it gives.
-- **A block**, whether it is a function body, a body of `if`, `while`, `for`, `repeat`, `match` or `ubind`, or a block expression or statement.
+- **A block**, whether it is a function body, a body of `if`, `while`, `for`, `repeat`, `match`, `ubind` or `draw`, or a block expression or statement.
 - **Each `else if`.** A chain nests to the right (§6.5).
 - **The operand of a prefix operator** (`-`, `~`, `!`, `*`, `&`, `&mut`, `not`), and **the right operand of `**`**. `**p` in prefix position is two dereferences, so its operand is two levels deeper.
 - **A closure**, besides its body.
@@ -777,11 +839,12 @@ The limit keeps the recursive-descent parser well within a thread's stack: no le
 ### 6.9 Closures
 
 ```ebnf
-closure = "|" [ closure_param { "," closure_param } [ "," ] ] "|" ( expr | "->" type block ) ;
+closure = "|" [ closure_param { "," closure_param } [ "," ] ] "|"
+          ( expr | assign_stmt | "->" type block ) ;   (* D50 *)
 closure_param = ( IDENT | "_" | let_pattern ) [ ":" type ] ;   (* D33 *)
 ```
 
-**Decision D29: closures.** `|x| x * 2` is a function without a name, written where it is given to another function or kept with `let` (SEMANTICS.md S47). Its body goes as far as an expression can, so in a call it ends at the `,` or the `)`. More than an expression goes in a block, `|x| { total += x; }`. The types of its parameters and of its result follow from the function it is given to; where they don't, they are written, `|x: number| -> number { … }`. With `->` the body is a block. `||` in front of a body has no parameters; between two values it is still the error that names `or` (D9).
+**Decision D29: closures.** `|x| x * 2` is a function without a name, written where it is given to another function or kept with `let` (SEMANTICS.md S47). Its body goes as far as an expression can, so in a call it ends at the `,` or the `)`. It may be an assignment, `|x| total += x` (D50). More goes in a block, `|x| { print(x); total += x; }`. The types of its parameters and of its result follow from the function it is given to; where they don't, they are written, `|x: number| -> number { … }`. With `->` the body is a block. `||` in front of a body has no parameters; between two values it is still the error that names `or` (D9).
 
 ```mist
 func each(items: &Array<number, 3>, f: func(number)) {
@@ -789,7 +852,7 @@ func each(items: &Array<number, 3>, f: func(number)) {
 }
 
 let mut total = 0;
-each(&[1, 2, 3], |x| { total += x; });
+each(&[1, 2, 3], |x| total += x);
 each(&[1, 2, 3], |x| print(x));
 ```
 
@@ -815,7 +878,7 @@ enum State {
 
 struct Position { x: number, y: number }
 
-inline func clamp01(x: number) -> number {
+func clamp01(x: number) -> number {
     if x < 0 { 0 } else if x > 1 { 1 } else { x }
 }
 
@@ -857,7 +920,7 @@ for i in 0..4 {
 | D4  | Mindustry constants      | MLOG spelling: `@copper`, `@sharded`, `@time` |
 | D5  | Statement termination    | Mandatory `;`, as in Rust; none after a block's final expression, a block-like statement or a jump that ends a block |
 | D6  | Top-level statements     | Allowed; they form the program entry point. Declarations go there only |
-| D7  | Modifier order           | `export inline func` |
+| D7  | Modifier order           | `export func`; there is no `inline` |
 | D8  | Declaration keywords     | `struct` and `enum` instead of `type`; kind never inferred from the body |
 | D9  | Operator spelling        | `and`/`or`/`not` keywords, and `!` for `not`; `&` `\|` `^` `~` `<<` `>>` bitwise; `**` power; `div_floor` intrinsic |
 | D10 | Compound assignment      | `+=` `-=` `*=` `/=` `%=` `**=` `<<=` `>>=` `&=` `^=` `\|=` provided; no `++` or `--` |
@@ -897,11 +960,16 @@ for i in 0..4 {
 | D44 | Traits                   | `trait Shape { … }` lists functions, `impl Shape for Square { … }` has them, `<T: Shape>` asks for them; `Self` is the type itself |
 | D45 | Jumps as values          | `return`, `break` and `continue` where a whole expression may stand, such as `_ => return 0,` |
 | D46 | Words that are also names | `link`, `expose`, `remote`, `processors`, `type` and `trait` mean something only where they start a declaration |
+| D47 | `draw` blocks | `draw screen as d { … }`; `draw` is a name unless one follows it |
+| D48 | `overload` | `overload func f(…)` in an `impl` block adds a version of a function that the type has already |
+| D49 | `operator` | `operator +(&self, other: &Self) -> Self` in an `impl` block or a trait, also `-`, `*`, `/`, `%` and `**`; `operator compare` for `<` and the like |
+| D50 | An assignment as a body | `State::Idle => count += 1,` and `\|x\| total += x`, without braces; it gives `()` |
+| D51 | Short names of variants | `Some`, `None`, `Ok` and `Err` for those of `Option` and `Result`; what the program calls by these names comes first |
 
 Also settled:
 
 - Statements end with `;`, as in Rust and C (D5).
 - The declaration kind is explicit, never inferred from the body (D8).
 - Every operator has an explicit precedence level and associativity (§6.1). Bitwise operators bind tighter than comparisons: `a & 1 == 0` is `(a & 1) == 0`.
-- `repeat … until c` runs the body at least once, then stops when `c` is true. Body bindings are not visible in `c` (§6.6).
+- `repeat … until c` runs the body at least once, then stops when `c` is true. `c` sees what the body declares (§6.6).
 - MLOG string literals support `\"` and `\\` (D3).

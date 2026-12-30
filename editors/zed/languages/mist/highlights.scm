@@ -24,8 +24,7 @@
   (#any-of? @variable.special
     "@this" "@thisx" "@thisy" "@unit" "@links" "@ipt"
     "@time" "@tick" "@second" "@minute" "@waveNumber" "@waveTime"
-    "@mapw" "@maph" "@blockCount" "@unitCount" "@itemCount" "@liquidCount"
-    "@pi" "@e" "@degToRad" "@radToDeg"))
+    "@mapw" "@maph" "@blockCount" "@unitCount" "@itemCount" "@liquidCount"))
 
 ; Types
 
@@ -33,7 +32,7 @@
 ((type_identifier) @type.builtin
   (#any-of? @type.builtin
     "number" "bool" "str" "Array" "Vec" "Map" "Option" "Result" "Item" "Liquid" "Unit" "UnitType"
-    "Block" "Building" "Team" "StatusEffect" "Weather" "Sound"))
+    "Block" "Building" "Team" "StatusEffect" "Weather" "Sound" "Canvas" "Marker"))
 
 (struct_declaration name: (identifier) @type)
 (enum_declaration name: (identifier) @type)
@@ -78,6 +77,10 @@
 (call_expression function: (generic_path path: (scoped_identifier name: (identifier) @function)))
 (call_expression function: (field_expression field: (field_identifier) @function.method))
 
+; Short names of variants (D51)
+
+((identifier) @variant (#any-of? @variant "Some" "None" "Ok" "Err"))
+
 ; Linked blocks, processors and their kinds
 
 (link_declaration block: (identifier) @constant)
@@ -93,7 +96,7 @@
 
 [
   "as" "break" "const" "continue" "else" "enum" "export" "for"
-  "func" "if" "impl" "import" "in" "inline" "let" "match" "mut"
+  "func" "if" "impl" "import" "in" "let" "match" "mut"
   "release" "repeat" "return" "step" "struct" "ubind" "unsafe"
   "until" "while"
 ] @keyword

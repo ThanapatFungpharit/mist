@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use mist::syntax::ast::{ItemKind, Program, SELF};
+use mist::syntax::ast::{ItemKind, Program, SELF, without_version};
 use mist::syntax::tokenize;
 use mist::syntax::tokens::TokenKind;
 use rustc_hash::FxHashMap;
@@ -44,6 +44,11 @@ impl Document {
         if &*self.text(here.start, here.end) == SELF {
             return Err(RenameError(
                 "'self' is how a method names what it is called on (GRAMMAR.md D24)".to_owned(),
+            ));
+        }
+        if self.index.detail(&here.key).starts_with("operator ") {
+            return Err(RenameError(
+                "an operator has no name to change (GRAMMAR.md D49)".to_owned(),
             ));
         }
         let shared = matches!(here.key, Key::Remote(..))
@@ -98,8 +103,10 @@ impl Document {
         if !is_name {
             return Err(RenameError(format!("'{new}' isn't a name")));
         }
-        let edits: Vec<Edit> = (self.references(offset, true).into_iter())
-            .map(|(start, end)| (start, end, self.written(here, (start, end), new)))
+        let places = self.index.occurrences.iter();
+        let edits: Vec<Edit> = places
+            .filter(|o| is_one_name(&o.key, &here.key))
+            .map(|o| (o.start, o.end, self.written(here, (o.start, o.end), new)))
             .collect();
         let mut renamed = String::new();
         let mut last = 0;
@@ -125,7 +132,7 @@ impl Document {
     /// one of them changes (GRAMMAR.md D21).
     fn written(&self, here: &Occurrence, span: (usize, usize), new: &str) -> String {
         let mut others = self.index.occurrences.iter();
-        if !others.any(|o| (o.start, o.end) == span && o.key != here.key) {
+        if !others.any(|o| (o.start, o.end) == span && !is_one_name(&o.key, &here.key)) {
             return new.to_owned();
         }
         let old = self.text(span.0, span.1);
@@ -141,6 +148,15 @@ impl Document {
 fn is_of(path: &str, owner: &str) -> bool {
     path.strip_prefix(owner)
         .is_some_and(|rest| rest.starts_with("::"))
+}
+
+/// Whether two keys are renamed together: those of the versions of a function, which have
+/// one name (SEMANTICS.md S52).
+fn is_one_name(a: &Key, b: &Key) -> bool {
+    match (a, b) {
+        (Key::Function(a), Key::Function(b)) => without_version(a) == without_version(b),
+        (a, b) => a == b,
+    }
 }
 
 /// Which names stand for the same thing, however they are spelled.

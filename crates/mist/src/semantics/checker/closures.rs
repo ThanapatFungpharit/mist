@@ -9,6 +9,7 @@ use indexmap::{IndexMap, IndexSet};
 
 use super::calls::{Borrow, Site};
 use super::generics::Arguments;
+use super::overloads::Target;
 use super::places::Place;
 use super::{Checker, Context, Enclosing, a};
 use crate::semantics::analysis::{
@@ -321,14 +322,15 @@ impl<'a> Checker<'a> {
             ExprKind::Variant { .. } => {}
             _ => return false,
         }
-        let name = self.function_name(expr).expect("a name");
+        let name = self.function_name(expr, None).expect("a name");
         let is_declared =
             self.result.signature(&name).is_some() || self.generic.functions.contains_key(&name);
         is_declared && !self.is_hidden_function(&name)
     }
 
-    /// The full name of the function that `expr` names, if it names one.
-    fn function_name(&self, expr: &Expr) -> Option<Str> {
+    /// The full name of the function that `expr` names, if it names one. Of the versions
+    /// of a function of a type, it is the topmost that takes what is `expected` (S52).
+    fn function_name(&self, expr: &Expr, expected: Option<&Expected>) -> Option<Str> {
         match &expr.kind {
             ExprKind::Name(name) => {
                 let names = &self.program.files[self.file];
@@ -343,7 +345,23 @@ impl<'a> Checker<'a> {
             ExprKind::Variant {
                 enumeration,
                 variant,
-            } => Some(member_path(enumeration, variant)),
+            } => {
+                let takes = expected.and_then(|e| e.params.as_deref());
+                let versions = self.versions(enumeration, None, variant);
+                let found = versions.iter().find(|v| match (v, takes) {
+                    (Target::Program(sig), Some(takes)) => {
+                        let mut both = sig.params.iter().zip(takes);
+                        sig.params.len() == takes.len()
+                            && both.all(|((_, t), wanted)| wanted.as_ref().is_none_or(|w| w == t))
+                    }
+                    _ => true,
+                });
+                Some(match found.or(versions.first()) {
+                    Some(Target::Program(sig)) => sig.name.clone(),
+                    Some(Target::Generic((_, f), _)) => f.name.clone(),
+                    _ => member_path(enumeration, variant),
+                })
+            }
             _ => None,
         }
     }
@@ -392,7 +410,7 @@ impl<'a> Checker<'a> {
             self.use_function(id, arg.span);
             return self.fitting(given, expected, arg.span);
         }
-        let Some(name) = self.function_name(arg) else {
+        let Some(name) = self.function_name(arg, Some(expected)) else {
             return self.unnamed_function(arg, expected);
         };
         let is_special = matches!(&*name, "print" | COPY | NUMBER);

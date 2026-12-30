@@ -12,6 +12,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use mist::semantics::types::BUILTIN_TYPES;
 use mist::syntax::ast::{
     BinaryOp, Expr, ExprKind, ItemKind, MatchForm, Stmt, StmtKind, Target, TypeKind,
 };
@@ -41,6 +42,7 @@ const KINDS: &[(&str, &str)] = &[
     ("repeat_expression", "repeat"),
     ("loop_expression", "loop"),
     ("ubind_expression", "ubind"),
+    ("draw_expression", "draw"),
     ("function_declaration", "func"),
     ("function_signature", "func"),
     ("generic_type", "generic"),
@@ -76,6 +78,7 @@ fn kind(node: Node<'_>) -> Option<&'static str> {
             ExprKind::Repeat { .. } => "repeat",
             ExprKind::Loop { .. } => "loop",
             ExprKind::Bind(_) => "ubind",
+            ExprKind::Draw(_) => "draw",
             _ => return None,
         },
         Node::Item(item) if matches!(item.kind, ItemKind::Function(_)) => "func",
@@ -358,4 +361,17 @@ fn trees_agree_with_the_compiler() {
         shown.join("\n\n")
     );
     assert!(accepted.len() > 1000, "too few samples: {}", accepted.len());
+}
+
+#[test]
+fn built_in_types_are_colored() {
+    let queries = include_str!("../languages/mist/highlights.scm");
+    let list = queries.split("#any-of? @type.builtin").nth(1).unwrap();
+    let list = list.split("))").next().unwrap();
+    let missing: Vec<String> = BUILTIN_TYPES
+        .iter()
+        .map(|t| format!("{:?}", t.to_string()))
+        .filter(|name| !list.contains(name))
+        .collect();
+    assert!(missing.is_empty(), "not in highlights.scm: {missing:?}");
 }

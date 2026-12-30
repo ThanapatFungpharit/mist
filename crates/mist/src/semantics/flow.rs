@@ -215,6 +215,9 @@ impl Flow<'_> {
             format!(
                 "'{name}' is used after it was moved{hint}; to keep it, move 'copy(&{name})' instead"
             )
+        } else if !binding.declared_without_value {
+            // Only the condition of a `repeat` is reached without its body's `let`s.
+            format!("'{name}' may have no value here: a 'continue' can skip its 'let'")
         } else if state.may.contains(b) {
             format!("variable '{name}' may be unassigned here")
         } else {
@@ -374,6 +377,7 @@ impl Flow<'_> {
     /// Visit an expression. With `consume`, its value is used by value: a
     /// place with a move type is moved (S12).
     fn expr(&mut self, expr: &Expr, consume: bool) {
+        let consume = consume && !self.is_shown(expr);
         match &expr.kind {
             ExprKind::Name(_) => {
                 let read = self.read(expr.id, expr.span);
@@ -464,6 +468,11 @@ impl Flow<'_> {
                     self.block(otherwise, true);
                 }
                 self.state = join(after, self.state.take());
+            }
+            ExprKind::Draw(d) => {
+                self.expr(&d.display, false);
+                self.declare(expr.id, true);
+                self.block(&d.body, true);
             }
             ExprKind::Match {
                 scrutinee, arms, ..
@@ -573,6 +582,14 @@ impl Flow<'_> {
                 self.read_binding(used, span);
             }
         }
+    }
+
+    /// Whether `expr` is a place whose value is printed by a function that borrows it
+    /// (S53).
+    fn is_shown(&self, expr: &Expr) -> bool {
+        let sig = (self.analysis.shows.get(&expr.id)).and_then(|f| self.analysis.signature(f));
+        let is_lent = sig.is_some_and(|s| matches!(s.params[0].1, Type::Ref { .. }));
+        is_lent && expr.is_place()
     }
 
     /// The arguments of a call, but for the receiver of a method.

@@ -3,10 +3,12 @@
 use std::fs;
 use std::path::Path;
 
+use mist::syntax::parser::{MODULES, MODULES_FOLDER};
 use mist::syntax::tokenize;
 use mist::syntax::tokens::{KEYWORDS, Token, TokenKind as K};
 
 use crate::completion::{Completion, CompletionKind};
+use crate::descriptions;
 use crate::document::Document;
 
 impl Document {
@@ -50,6 +52,32 @@ impl Document {
 
     /// The modules and then the folders in `path`, which is empty or ends with a `/`.
     fn modules_in(&self, path: &str) -> Vec<Completion> {
+        if path == MODULES_FOLDER {
+            let doc = |name| {
+                let module = format!("{MODULES_FOLDER}{name}");
+                descriptions::of(descriptions::MODULES, &module)
+            };
+            let all = MODULES.iter();
+            return all
+                .map(|(name, ..)| Completion::new(*name, CompletionKind::Module, "", doc(name)))
+                .collect();
+        }
+        let mut found = self.own_modules_in(path);
+        if path.is_empty() {
+            let name = MODULES_FOLDER.trim_end_matches('/');
+            let doc = "The modules of the library.";
+            found.push(Completion::new(
+                name,
+                CompletionKind::Folder,
+                "library",
+                doc,
+            ));
+        }
+        found
+    }
+
+    /// Those of the folder that the file is in.
+    fn own_modules_in(&self, path: &str) -> Vec<Completion> {
         let Some(own) = self.files.path() else {
             return Vec::new(); // it isn't in a folder yet
         };

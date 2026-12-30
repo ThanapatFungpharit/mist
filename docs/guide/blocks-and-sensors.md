@@ -106,14 +106,13 @@ sorter.configure(scarce);
 
 ## Every linked block
 
-`get_link(i)` gives the link with number `i`, from 0 to `@links - 1`, so a program can go over all of them without knowing their names:
+`for b in links()` goes over all linked blocks, so a program can work with them without knowing their names:
 
 ```mist
 link display = message1;
 
 let mut reactors = 0;
-for i in 0..@links {
-    let b = get_link(i);
+for b in links() {
     if b.sensor(@type) == @thorium-reactor {
         reactors += 1;
         let is_cooled = b.sensor(@cryofluid) > b.sensor(@liquidCapacity) / 2;
@@ -123,6 +122,8 @@ for i in 0..@links {
 print("Reactors: ", reactors);
 display.print_flush();
 ```
+
+`@links` is how many there are, and `get_link(i)` gives the one with number `i`, from 0.
 
 ## Turrets and radar
 

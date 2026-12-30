@@ -229,6 +229,11 @@ impl Loop {
         self.blocks.contains(b.index())
     }
 
+    /// The numbers of its blocks.
+    pub fn numbers(&self) -> &BitSet {
+        &self.blocks
+    }
+
     /// How many blocks it has.
     pub fn len(&self) -> usize {
         self.blocks.len()

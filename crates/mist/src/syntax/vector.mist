@@ -1,0 +1,78 @@
+// The library's own file: the module `std/vector` (SEMANTICS.md S54), for a program that
+// imports it.
+
+// A place on the map, or a way from one place to another, in tiles.
+export struct Vector2 { x: number, y: number }
+
+impl Vector2 {
+    func new(x: number, y: number) -> Self { Self { x, y } }
+
+    // One that points along an angle in degrees: 0 is right, and 90 up.
+    func from_angle(degrees: number, length: number = 1) -> Self {
+        Self { x: cos(degrees) * length, y: sin(degrees) * length }
+    }
+
+    operator +(&self, other: &Self) -> Self { Self { x: self.x + other.x, y: self.y + other.y } }
+    operator -(&self, other: &Self) -> Self { Self { x: self.x - other.x, y: self.y - other.y } }
+    operator *(&self, by: number) -> Self { Self { x: self.x * by, y: self.y * by } }
+    overload operator *(by: number, v: &Self) -> Self { v * by }
+    operator /(&self, by: number) -> Self { Self { x: self.x / by, y: self.y / by } }
+    operator -(&self) -> Self { Self { x: -self.x, y: -self.y } }
+
+    // How long it is.
+    func length(&self) -> number { hypot(self.x, self.y) }
+
+    // How far it is from one place to the other.
+    func distance(&self, to: &Self) -> number { hypot(to.x - self.x, to.y - self.y) }
+
+    // The angle that it points along, in degrees from 0 to 360: 0 is right, and 90 up.
+    func angle(&self) -> number { angle(self.x, self.y) }
+
+    // The same direction with a length of 1. Without a length, it stays as it is.
+    func normalized(&self) -> Self {
+        let length = self.length();
+        if length == 0 { copy(self) } else { self / length }
+    }
+
+    // Turned to the left, by an angle in degrees.
+    func rotated(&self, degrees: number) -> Self {
+        let (c, s) = (cos(degrees), sin(degrees));
+        Self { x: self.x * c - self.y * s, y: self.x * s + self.y * c }
+    }
+
+    // The dot product: 0 if one is at a right angle to the other.
+    func dot(&self, other: &Self) -> number { self.x * other.x + self.y * other.y }
+
+    // The place at a part of the way: `t` is 0 here, and 1 at `to`.
+    func lerp(&self, to: &Self, t: number) -> Self {
+        Self { x: self.x + (to.x - self.x) * t, y: self.y + (to.y - self.y) * t }
+    }
+
+    func show(&self) { print(f"({self.x}, {self.y})"); }
+}
+
+impl Unit {
+    // Where it is.
+    func position(&self) -> Vector2 { Vector2 { x: self.sensor(@x), y: self.sensor(@y) } }
+
+    overload func move(self, to: &Vector2) { self.move(to.x, to.y); }
+    overload func approach(self, to: &Vector2, radius: number) { self.approach(to.x, to.y, radius); }
+    overload func pathfind(self, to: &Vector2) { self.pathfind(to.x, to.y); }
+    overload func aim(self, at: &Vector2, fire: bool) { self.aim(at.x, at.y, fire); }
+    overload func mine(self, at: &Vector2) { self.mine(at.x, at.y); }
+    overload func build(self, at: &Vector2, block: Block, rotation: number) {
+        self.build(at.x, at.y, block, rotation);
+    }
+    overload func deconstruct(self, at: &Vector2) { self.deconstruct(at.x, at.y); }
+    overload func within(self, at: &Vector2, radius: number) -> bool { self.within(at.x, at.y, radius) }
+    overload func get_block(self, at: &Vector2) -> Block { self.get_block(at.x, at.y) }
+    overload func get_building(self, at: &Vector2) -> Building { self.get_building(at.x, at.y) }
+    overload func get_floor(self, at: &Vector2) -> Block { self.get_floor(at.x, at.y) }
+}
+
+impl Building {
+    // Where it is.
+    func position(&self) -> Vector2 { Vector2 { x: self.sensor(@x), y: self.sensor(@y) } }
+
+    overload func aim(self, at: &Vector2, fire: bool) { self.aim(at.x, at.y, fire); }
+}

@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use super::analysis::{COPY, NUMBER};
-use super::catalog::{CONSTANTS, PACK_COLOR, math_constant, math_operation};
+use super::catalog::{CONSTANTS, PACK_COLOR, math_operation};
 use super::constants::{
     Constant, Fault, Known, MAX_ELEMENTS, Unknown, applied, index_of, operator,
 };
@@ -16,9 +16,9 @@ use crate::numbers::{Number, pack_color};
 use crate::source::Span;
 use crate::syntax::ast::{
     AssignOp, BinaryOp, Block, COMPARE, Expr, ExprKind, For, Function, Generic, If, Label, Length,
-    MatchArm, NEGATE, NEXT, Param, Path, Pattern, PatternKind, SELF, Stmt, StmtKind, Struct,
-    Target, TypeArg, TypeExpr, TypeKind, UnaryOp, assign_function, member_path, operator_function,
-    value_field,
+    MatchArm, NEXT, Param, Path, Pattern, PatternKind, SELF, Stmt, StmtKind, Struct, Target,
+    TypeArg, TypeExpr, TypeKind, UnaryOp, assign_function, member_path, operator_function,
+    unary_function, value_field,
 };
 use crate::syntax::parser::{RANGE, VEC};
 use crate::syntax::tokens::Str;
@@ -39,8 +39,9 @@ pub trait Names<'a> {
     /// The value of a constant that a function uses.
     fn constant(&self, name: &str, span: Span) -> Option<Known>;
 
-    /// A function that may be called.
-    fn function(&self, name: &str, span: Span) -> Option<&'a Function>;
+    /// The functions that a call of `name` at `span`, in the body of `inside`, may mean:
+    /// the topmost version first (S52).
+    fn functions(&self, name: &str, span: Span, inside: &str) -> Vec<&'a Function>;
 
     /// Whether functions run here. Elsewhere a call has no value.
     fn runs(&self) -> bool;
@@ -101,6 +102,8 @@ type Open = Vec<(Str, Shown)>;
 
 /// A function that runs.
 struct Frame {
+    /// Its name, or `""` for a default.
+    function: Str,
     variables: Variables,
     open: Open,
 }
@@ -198,15 +201,17 @@ impl<'a> Evaluator<'_, 'a> {
         let mut value = self.chain(first)?;
         for (node, op, right) in spine.into_iter().rev() {
             let span = node.span;
-            if let Some(name) = operator_function(op)
-                && let Some(f) = self.operator(&value, name, span)?
-            {
+            if let Some(name) = operator_function(op) {
+                let kind = operator(op).expect("an operator of numbers");
                 let right = self.value(right.lent())?;
-                let given = vec![Given::value(value), Given::value(right)];
-                value = self.run_with(node, f, given, Written::default())?;
+                let Some(f) = self.operator(name, &value, Some(&right), span)? else {
+                    value = applied(kind, &[value, right], span)?;
+                    continue;
+                };
+                value = self.run_operator(node, f, value, Some(right))?;
                 if name == COMPARE {
                     let zero = Constant::Number(Number::Int(0));
-                    value = applied(operator(op).expect("a comparison"), &[value, zero], span)?;
+                    value = applied(kind, &[value, zero], span)?;
                 }
                 continue;
             }
@@ -379,11 +384,10 @@ impl<'a> Evaluator<'_, 'a> {
                 Constant::Array(Arc::new(own.to_vec()))
             }
             ExprKind::Unit => Constant::unit(),
-            ExprKind::Constant(name) => match (math_constant(name), CONSTANTS.get(&**name)) {
-                (Some(x), _) => Constant::Number(Number::Float(x)),
-                (_, Some(t)) if t.is_named() => Constant::Content(name.clone()),
-                (_, Some(_)) => return varies,
-                (_, None) => return Err(Unknown::Wrong.into()),
+            ExprKind::Constant(name) => match CONSTANTS.get(&**name) {
+                Some(t) if t.is_named() => Constant::Content(name.clone()),
+                Some(_) => return varies,
+                None => return Err(Unknown::Wrong.into()),
             },
             ExprKind::Name(name) => {
                 if let Some(value) = self.variable(name) {
@@ -477,10 +481,10 @@ impl<'a> Evaluator<'_, 'a> {
                     _ => return varies,
                 };
                 let value = self.value(operand)?;
-                if kind == OpKind::Neg
-                    && let Some(f) = self.operator(&value, NEGATE, expr.span)?
+                if let Some(name) = unary_function(*op)
+                    && let Some(f) = self.operator(name, &value, None, expr.span)?
                 {
-                    return self.run_with(expr, f, vec![Given::value(value)], Written::default());
+                    return self.run_operator(expr, f, value, None);
                 }
                 applied(kind, &[value], expr.span)?
             }
@@ -510,7 +514,11 @@ impl<'a> Evaluator<'_, 'a> {
                 body,
                 condition,
             } if !self.calls.is_empty() => {
-                while !self.lap(label.as_ref(), body)? && !self.test(condition)? {}
+                // The condition sees what the body declares.
+                let is_over = |e: &mut Self| {
+                    Ok(e.left_open(label.as_ref(), body)?.is_some() || e.test(condition)?)
+                };
+                while !self.scoped(is_over)? {}
                 Constant::unit()
             }
             ExprKind::Loop { label, body } if !self.calls.is_empty() => loop {
@@ -605,8 +613,9 @@ impl<'a> Evaluator<'_, 'a> {
             ExprKind::Path(path) => (path.name.clone(), [&[], &path.args]),
             _ => return varies,
         };
-        if let Some(f) = self.names.function(&name, callee.span) {
-            return self.run(expr, f, None, args, written);
+        let versions = self.names.functions(&name, callee.span, self.inside());
+        if !versions.is_empty() {
+            return self.run(expr, &versions, None, args, written);
         }
         match (&*name, args) {
             (NUMBER, [arg]) => {
@@ -658,14 +667,20 @@ impl<'a> Evaluator<'_, 'a> {
         let ExprKind::Field { name, .. } = &callee.kind else {
             unreachable!("a method is called on something");
         };
-        match self.function_of(&receiver.value, name, callee.span) {
-            Some(f) => self.run(expr, f, Some(receiver), args, Written::default()),
-            None => Err(Unknown::Varies(expr.span).into()),
+        let versions = self.functions_of(&receiver.value, name, callee.span);
+        if versions.is_empty() {
+            return Err(Unknown::Varies(expr.span).into());
         }
+        self.run(expr, &versions, Some(receiver), args, Written::default())
     }
 
-    /// The function `name` of the type of a value.
-    fn function_of(&self, value: &Constant, name: &str, span: Span) -> Option<&'a Function> {
+    /// The function that runs.
+    fn inside(&self) -> &str {
+        self.calls.last().map_or("", |frame| &frame.function)
+    }
+
+    /// The functions `name` of the type of a value, the topmost version first.
+    fn functions_of(&self, value: &Constant, name: &str, span: Span) -> Vec<&'a Function> {
         let owner = match value {
             Constant::Struct { name, .. } if !name.is_empty() => name,
             Constant::Variant { enumeration, .. } | Constant::Made { enumeration, .. } => {
@@ -675,27 +690,68 @@ impl<'a> Evaluator<'_, 'a> {
             Constant::Bool(_) => "bool",
             Constant::Str(_) => "str",
             Constant::Array(_) => "Array",
-            _ => return None,
+            _ => return Vec::new(),
         };
-        self.names.function(&member_path(owner, name), span)
+        let path = member_path(owner, name);
+        self.names.functions(&path, span, self.inside())
     }
 
-    /// The function that an operator on `value` calls, if it calls one (S45).
-    fn operator(&self, value: &Constant, name: &str, at: Span) -> Found<Option<&'a Function>> {
-        if matches!(value, Constant::Number(_)) {
+    /// The operator of the program's that goes with these values (S45): the topmost of the
+    /// left one's type that takes the right one, or else the other way around. Between
+    /// numbers, there is none.
+    fn operator(
+        &self,
+        name: &str,
+        left: &Constant,
+        right: Option<&Constant>,
+        at: Span,
+    ) -> Found<Option<&'a Function>> {
+        let is_number = |x: &Constant| matches!(x, Constant::Number(_));
+        if is_number(left) && right.is_none_or(is_number) {
             return Ok(None);
         }
         if !self.names.runs() {
             return Err(Unknown::Varies(at).into());
         }
-        Ok(self.function_of(value, name, at))
+        let on = |value: &Constant, is_right: bool| {
+            let mut all = self.functions_of(value, name, at);
+            all.retain(|f| f.is_operator && f.is_on_right() == is_right);
+            all
+        };
+        let own = on(left, false);
+        let takes_right = |f: &&&Function| {
+            right.is_none_or(|right| f.params.get(1).is_some_and(|p| takes(f, p, right)))
+        };
+        if let Some(f) = own.iter().find(takes_right) {
+            return Ok(Some(f));
+        }
+        let others = right.map_or(Vec::new(), |right| on(right, true));
+        let found = others.into_iter().find(|f| takes(f, &f.params[0], left));
+        match found {
+            None if !own.is_empty() => Err(Unknown::Wrong.into()),
+            found => Ok(found),
+        }
     }
 
-    /// Runs the function `f`, called on `receiver`.
-    fn run(
+    /// Runs an operator's function.
+    fn run_operator(
         &mut self,
         expr: &Expr,
         f: &'a Function,
+        left: Constant,
+        right: Option<Constant>,
+    ) -> Found {
+        let mut given = vec![Given::value(left)];
+        given.extend(right.map(Given::value));
+        self.run_with(expr, f, given, Written::default())
+    }
+
+    /// Runs the function that a call means, on `receiver`: the topmost of `versions` that
+    /// takes its arguments (S52).
+    fn run(
+        &mut self,
+        expr: &Expr,
+        versions: &[&'a Function],
         receiver: Option<Given>,
         args: &[Expr],
         written: Written,
@@ -703,21 +759,28 @@ impl<'a> Evaluator<'_, 'a> {
         if self.calls.len() >= DEPTH {
             return Err(Unknown::Fails(expr.span, Fault::Endless).into());
         }
+        let own = usize::from(receiver.is_some());
+        let placed = |f: &&'a Function| Some((*f, places(f, own, args)?));
+        let placed: Vec<(&Function, Vec<usize>)> = versions.iter().filter_map(placed).collect();
+        // Each argument is worked out once, whatever takes it.
+        let mut values = Vec::new();
+        for (n, arg) in args.iter().enumerate() {
+            let is_changed = placed.iter().any(|(f, at)| is_changed(&f.params[at[n]]));
+            values.push(self.given(arg.given().lent(), is_changed)?);
+        }
+        let is_alone = placed.len() == 1;
+        let mut fitting = placed.into_iter().filter(|(f, at)| {
+            let mut both = at.iter().zip(&values);
+            is_alone || both.all(|(&at, given)| takes(f, &f.params[at], &given.value))
+        });
+        let (f, at) = fitting.next().ok_or(Unknown::Wrong)?;
         let mut given = Vec::new();
         given.resize_with(f.params.len(), || None);
-        let own = usize::from(receiver.is_some());
         if let Some(receiver) = receiver {
             *given.get_mut(0).ok_or(Unknown::Wrong)? = Some(receiver);
         }
-        for (n, arg) in args.iter().enumerate() {
-            let at = match arg.parameter() {
-                Some(name) => f.params.iter().position(|p| p.name == *name),
-                None => Some(n + own),
-            };
-            let is_changed = at.and_then(|at| f.params.get(at)).is_some_and(is_changed);
-            let value = self.given(arg.given().lent(), is_changed)?;
-            let place = at.and_then(|at| given.get_mut(at));
-            *place.ok_or(Unknown::Wrong)? = Some(value);
+        for (at, value) in at.into_iter().zip(values) {
+            given[at] = Some(value);
         }
         self.run_with(expr, f, given, written)
     }
@@ -803,7 +866,11 @@ impl<'a> Evaluator<'_, 'a> {
             })?;
             variables.push((p.name.clone(), value));
         }
-        self.calls.push(Frame { variables, open });
+        self.calls.push(Frame {
+            function: f.name.clone(),
+            variables,
+            open,
+        });
         let found = self.block(&f.body);
         let variables = self.calls.pop().expect("the call").variables;
         let value = match found {
@@ -822,6 +889,7 @@ impl<'a> Evaluator<'_, 'a> {
             return Err(Unknown::Fails(default.span, Fault::Endless).into());
         }
         self.calls.push(Frame {
+            function: "".into(),
             variables: Variables::new(),
             open: open.clone(),
         });
@@ -987,15 +1055,18 @@ impl<'a> Evaluator<'_, 'a> {
     // Statements.
 
     fn block(&mut self, block: &Block) -> Found {
-        self.scoped(|e| {
-            for stmt in &block.statements {
-                e.statement(stmt)?;
-            }
-            match &block.tail {
-                Some(tail) => e.value(tail),
-                None => Ok(Constant::unit()),
-            }
-        })
+        self.scoped(|e| e.open_block(block))
+    }
+
+    /// Runs a block, and keeps the variables that it declares.
+    fn open_block(&mut self, block: &Block) -> Found {
+        for stmt in &block.statements {
+            self.statement(stmt)?;
+        }
+        match &block.tail {
+            Some(tail) => self.value(tail),
+            None => Ok(Constant::unit()),
+        }
     }
 
     fn statement(&mut self, stmt: &Stmt) -> Found<()> {
@@ -1028,9 +1099,8 @@ impl<'a> Evaluator<'_, 'a> {
                 let at = self.place(target)?.ok_or(Unknown::Varies(target.span))?;
                 if let Some(name) = assign_function(*op) {
                     let current = self.stored(&at, target.span)?.clone();
-                    if let Some(f) = self.operator(&current, name, stmt.span)? {
-                        let given = vec![Given::value(current), Given::value(value)];
-                        let made = self.run_with(right, f, given, Written::default())?;
+                    if let Some(f) = self.operator(name, &current, Some(&value), stmt.span)? {
+                        let made = self.run_operator(right, f, current, Some(value))?;
                         *self.stored(&at, target.span)? = made;
                         return Ok(());
                     }
@@ -1276,11 +1346,16 @@ impl<'a> Evaluator<'_, 'a> {
 
     /// Runs the body of a loop once. What a `break` gives, if one ends the loop.
     fn left(&mut self, label: Option<&Label>, body: &Block) -> Found<Option<Constant>> {
+        self.scoped(|e| e.left_open(label, body))
+    }
+
+    /// [`Self::left`], and keeps the variables that the body declares.
+    fn left_open(&mut self, label: Option<&Label>, body: &Block) -> Found<Option<Constant>> {
         self.step(body.span)?;
         let is_own = |name: &Option<Str>| {
             name.is_none() || label.is_some_and(|l| Some(&l.name) == name.as_ref())
         };
-        match self.block(body) {
+        match self.open_block(body) {
             Ok(_) => Ok(None),
             Err(Stop::Break(name, value)) if is_own(&name) => Ok(Some(value)),
             Err(Stop::Continue(name)) if is_own(&name) => Ok(None),
@@ -1294,7 +1369,11 @@ impl<'a> Evaluator<'_, 'a> {
             let value = self.value(&node.iterable)?;
             let elements = match value {
                 Constant::Array(elements) => elements,
-                value if let Some(f) = self.function_of(&value, NEXT, node.iterable.span) => {
+                value
+                    if let versions = self.functions_of(&value, NEXT, node.iterable.span)
+                        && let alone = versions.iter().find(|f| f.params.len() == 1)
+                        && let Some(f) = alone.or(versions.first()) =>
+                {
                     return self.for_next(node, f, value);
                 }
                 range @ Constant::Struct { .. } => {
@@ -1438,6 +1517,48 @@ fn inside<'c>(
         };
     }
     Ok(own)
+}
+
+/// The parameters of `f`, after the first `own`, that arguments are for. `None` if it
+/// doesn't take them.
+fn places(f: &Function, own: usize, args: &[Expr]) -> Option<Vec<usize>> {
+    let mut at = Vec::new();
+    for (n, arg) in args.iter().enumerate() {
+        let place = match arg.parameter() {
+            Some(name) => f.params.iter().position(|p| p.name == *name)?,
+            None => n + own,
+        };
+        if !(own..f.params.len()).contains(&place) || at.contains(&place) {
+            return None;
+        }
+        at.push(place);
+    }
+    let mut left = f.params.iter().enumerate().skip(own);
+    let is_whole = left.all(|(n, p)| p.default.is_some() || at.contains(&n));
+    is_whole.then_some(at)
+}
+
+/// Whether the parameter `p` of `f` can be given a value, as far as its type says: the
+/// checker tells the rest.
+fn takes(f: &Function, p: &Param, value: &Constant) -> bool {
+    let t = match &p.ty.kind {
+        TypeKind::Ref { inner, .. } => inner,
+        _ => &p.ty,
+    };
+    let (TypeKind::Named { name, .. }, value) = (&t.kind, value) else {
+        let is_tuple = matches!(value, Constant::Struct { name, .. } if name.is_empty());
+        return is_tuple == matches!(t.kind, TypeKind::Tuple(_));
+    };
+    let own = match value {
+        Constant::Number(_) => "number",
+        Constant::Bool(_) => "bool",
+        Constant::Str(_) => "str",
+        Constant::Array(_) => "Array",
+        Constant::Struct { name, .. } => name,
+        Constant::Variant { enumeration, .. } | Constant::Made { enumeration, .. } => enumeration,
+        Constant::Content(_) => return !matches!(&**name, "number" | "bool" | "str" | "Array"),
+    };
+    f.generics.params.iter().any(|g| g.name == *name) || **name == *own
 }
 
 /// Whether a function may change what it is given for `p`.

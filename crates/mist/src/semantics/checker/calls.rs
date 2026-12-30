@@ -3,7 +3,9 @@
 use std::sync::Arc;
 
 use super::closures::shown;
+use super::expressions::is_variant;
 use super::generics::Arguments;
+use super::overloads::{Target, Way};
 use super::places::Place;
 use super::statements::value_of;
 use super::units::UnitCall;
@@ -13,11 +15,13 @@ use crate::semantics::catalog::{
     CONTENT_TYPES, Operation, SET_PROP, SYNC, content_properties, function, is_world_property,
     method, property, renamed, settable,
 };
+use crate::semantics::layers::is_in;
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
-    COMPARE, Expr, ExprKind, NodeId, SELF, TypeKind, UnaryOp, member_path, shown_name,
+    COMPARE, Expr, ExprKind, NodeId, SELF, SHOW, TypeKind, UnaryOp, member_path, shown_name,
 };
+use crate::syntax::parser::{MATH_MODULE, print_hint};
 use crate::syntax::tokens::{Str, TokenKind};
 
 /// `x`, `x or y`, `x, y or z`.
@@ -26,6 +30,11 @@ fn either(names: &[String]) -> String {
         [start @ .., last] if !start.is_empty() => format!("{} or {last}", start.join(", ")),
         names => names.concat(),
     }
+}
+
+/// Whether the game prints a value of the type `t` as it is (S13).
+fn is_printed(t: &Type) -> bool {
+    *t != Type::Unit && t.is_copy()
 }
 
 const NOT_A_FUNCTION: &str = "only named functions can be called";
@@ -134,7 +143,17 @@ impl<'a> Checker<'a> {
             let message = if variable.is_some() {
                 format!("'{name}' is a variable, not a function")
             } else {
-                format!("unknown function '{name}'{}", renamed(name, None))
+                let hint = match name.rsplit_once("::") {
+                    Some((MATH_MODULE, own)) if self.result.signature(own).is_some() => {
+                        format!(": write '{own}'")
+                    }
+                    _ if matches!(&**name, "println" | "printf") => print_hint(name).to_owned(),
+                    _ => match self.variant_owner(name) {
+                        Some(owner) => is_variant(name, owner),
+                        None => renamed(name, None),
+                    },
+                };
+                format!("unknown function '{name}'{hint}")
             };
             self.error_about(name, "S1", message, callee.span);
             self.check_all(args);
@@ -235,6 +254,8 @@ impl<'a> Checker<'a> {
             },
             callee: name.clone(),
             bound: self.ctx.bound,
+            canvas: self.ctx.canvas,
+            searching: self.ctx.searching,
             args: given,
             span: site.span,
         });
@@ -254,80 +275,95 @@ impl<'a> Checker<'a> {
         };
         let is_given =
             |t| matches!(&callee.kind, ExprKind::Field { name, .. } if self.has_function(t, name));
-        is_own || !t.is_lenient() && is_given(t)
+        let may_have_more = |t| {
+            matches!(&callee.kind, ExprKind::Field { name, .. } if method(t, name).is_some()
+                && self.may_have_more(&self.base_name(t), name))
+        };
+        is_own || !t.is_lenient() && (is_given(t) || may_have_more(t))
     }
 
     // Operators (S45).
 
-    /// Whether an operator on a value of the type `t` calls its function `name`. On
-    /// numbers, an operator is the game's.
-    pub(super) fn has_operator(&self, t: &Type, name: &str) -> bool {
-        let t = t.referent();
-        if t.is_lenient() || *t == Type::Number {
-            return false;
-        }
-        let path = member_path(&t.to_string(), name);
-        match self.result.functions.get(&path) {
-            Some(sig) => sig.params.first().is_some_and(|(name, _)| **name == *SELF),
-            None => (self.generic_method(t, name)).is_some_and(|((_, f), _)| Self::takes_self(f)),
-        }
-    }
-
-    /// The call of the function `name` that an operator on `left`, of the type `t`,
-    /// stands for. A reference parameter borrows its operand by itself.
+    /// The call of the program's operator `name` between `left`, of the type `t`, and
+    /// `right`, or before `left` (S45). `None` if there is none for them. A reference
+    /// parameter borrows its operand by itself.
     pub(super) fn operator(
         &mut self,
         site: Site,
         name: &str,
         (left, t): (&'a Expr, &Type),
         right: Option<&'a Expr>,
-    ) -> Type {
-        let path = member_path(&t.referent().to_string(), name);
-        let args = right.map_or(&[][..], std::slice::from_ref);
-        let sig = self.result.functions.get(&path).cloned();
-        let generic = self.generic_method(t.referent(), name);
-        // What each parameter borrows, if it does: whether to change it.
-        let lent: Vec<Option<bool>> = if let Some(sig) = &sig {
-            let params = sig.params.iter().map(|(_, t)| match t {
-                Type::Ref { mutable, .. } => Some(*mutable),
-                _ => None,
-            });
-            params.collect()
-        } else if let Some(((_, f), _)) = &generic {
-            let params = f.params.iter().map(|p| match &p.ty.kind {
-                TypeKind::Ref { mutable, .. } => Some(*mutable),
-                _ => None,
-            });
-            params.collect()
-        } else {
-            unreachable!("a function of the type");
-        };
-        if lent.contains(&Some(true)) {
-            let message = format!("an operator calls '{path}', which can't take '&mut'");
-            self.error("S45", message, site.span);
-            self.check_all(args);
-            return Type::Error;
+    ) -> Option<Type> {
+        let t = t.referent();
+        if t.is_lenient() {
+            return None;
         }
-        self.hint = None;
-        self.lent = right
-            .filter(|_| lent.get(1) == Some(&Some(false)))
-            .map(|e| e.id);
-        let returns = match (sig, generic) {
-            (Some(sig), _) => self.program_call(site, &sig, Some(left), args),
-            (None, Some((f, found))) => self.generic_call(site, f, found, Some(left), args),
-            (None, None) => unreachable!("a function of the type"),
+        let args = right.map_or(&[][..], std::slice::from_ref);
+        let other = right.and_then(|right| self.right_type(site.id, name, right));
+        let on_right = other
+            .as_ref()
+            .and_then(|other| self.right_operator((t, name, other), site.span));
+        let (owner, target) = if let (Some(target), Some(other)) = (on_right, &other) {
+            (other.clone(), target)
+        } else {
+            let versions = self.operators(t, name, false);
+            if versions.is_empty() {
+                if other.is_some_and(|t| t.is_lenient()) {
+                    // The right side has an error, which is the only one (S15).
+                    self.check_all(args);
+                    return Some(Type::Error);
+                }
+                return None;
+            }
+            self.hint = None;
+            let owner = t.to_string();
+            let found = self.chosen(site, (&owner, name), versions, Way::Operator, args);
+            let Some(target) = found else {
+                return Some(Type::Error);
+            };
+            (t.clone(), target)
         };
+        self.hint = None;
+        let is_lent = match &target {
+            Target::Program(sig) => {
+                let second = sig.params.get(1);
+                second.is_some_and(|(_, t)| matches!(t, Type::Ref { .. }))
+            }
+            Target::Generic((_, f), _) => {
+                let second = f.params.get(1);
+                second.is_some_and(|p| matches!(p.ty.kind, TypeKind::Ref { .. }))
+            }
+            Target::Game(_) => unreachable!("a function of the program"),
+        };
+        self.lent = right.filter(|_| is_lent).map(|e| e.id);
+        let returns = self.called(site, target, Some(left), args);
         self.lent = None;
         if name != COMPARE {
-            return returns;
+            return Some(returns);
         }
+        let path = member_path(&owner.to_string(), name);
         self.expect_with("S45", &returns, &Type::Number, site.span, || {
             format!(
                 "'{path}' must give a number, below, at or above 0, to compare with: it gives {}",
                 a(&returns)
             )
         });
-        Type::Bool
+        Some(Type::Bool)
+    }
+
+    /// A call of a function of the program that is chosen.
+    fn called(
+        &mut self,
+        site: Site,
+        target: Target<'a>,
+        receiver: Option<&'a Expr>,
+        args: &'a [Expr],
+    ) -> Type {
+        match target {
+            Target::Program(sig) => self.program_call(site, &sig, receiver, args),
+            Target::Generic(f, found) => self.generic_call(site, f, found, receiver, args),
+            Target::Game(_) => unreachable!("a function of the program"),
+        }
     }
 
     /// The right side of an operator, borrowed without a `&` (S45).
@@ -407,24 +443,22 @@ impl<'a> Checker<'a> {
             return self.values(expr, (owner, None, name, holds), Some(args), hint);
         }
         let path = member_path(owner, name);
-        if let Some(sig) = self.result.functions.get(&path).cloned() {
-            self.hint = None;
-            return self.program_call(Site::of(expr, callee), &sig, None, args);
-        }
-        let generic = given.and_then(|t| self.generic_method(&t, name));
-        if let Some((generic, found)) = generic {
-            return self.generic_call(Site::of(expr, callee), generic, found, None, args);
-        }
-        let generic = self.generic.functions.get(&path).copied();
-        // One that a trait has for all instances of a generic type.
-        if let Some(generic) = generic.or_else(|| self.written_out(owner, name)) {
-            return self.generic_call(
-                Site::of(expr, callee),
-                generic,
-                Arguments::new(),
-                None,
-                args,
-            );
+        let base = given.as_ref().map_or(owner.clone(), |t| self.base_name(t));
+        let mut versions = self.versions(&base, given.as_ref(), name);
+        versions.extend(function(&path).map(Target::Game));
+        if !versions.is_empty() {
+            let site = Site::of(expr, callee);
+            let hint = self.hint.clone();
+            return match self.chosen(site, (owner, name), versions, Way::Path, args) {
+                Some(Target::Game(op)) => self.operation(expr, args, op, None),
+                Some(target) => {
+                    // What it is for says something about a generic one only.
+                    let is_generic = matches!(target, Target::Generic(..));
+                    self.hint = hint.filter(|_| is_generic);
+                    self.called(site, target, None, args)
+                }
+                None => Type::Error,
+            };
         }
         let message = if self.is_trait(owner) {
             format!("'{owner}' is a trait: call '{name}' on a value, or as a function of its type")
@@ -432,22 +466,28 @@ impl<'a> Checker<'a> {
             if info.variants.contains_key(name) {
                 format!("'{path}' is a variant, not a function")
             } else {
-                format!("enum '{owner}' has no function '{name}'")
+                let hint = self.import_hint(&base, name);
+                format!("enum '{owner}' has no function '{name}'{hint}")
             }
         } else if self.result.structs.contains_key(owner)
             || self.generic.structs.contains_key(owner)
         {
-            format!("struct '{owner}' has no function '{name}'")
+            let hint = self.import_hint(&base, name);
+            format!("struct '{owner}' has no function '{name}'{hint}")
         } else {
             let is_type = Type::builtin(owner).is_some() || &**owner == "Array";
             if is_type {
-                format!("'{owner}' has no function '{name}'")
+                let hint = self.import_hint(&base, name);
+                format!("'{owner}' has no function '{name}'{hint}")
             } else {
                 let why = self.why_no_map(owner);
                 format!("unknown type '{owner}'{}{why}", renamed(owner, None))
             }
         };
-        self.error_about(owner, "S26", message, callee.span);
+        let is_known = given.is_some() || self.generic.structs.contains_key(owner);
+        if !(is_known && self.has_lost_import()) {
+            self.error_about(owner, "S26", message, callee.span);
+        }
         self.check_all(args);
         Type::Error
     }
@@ -465,35 +505,43 @@ impl<'a> Checker<'a> {
         let ExprKind::Field { name, .. } = &callee.kind else {
             unreachable!("a method call's callee is a field access");
         };
-        let owner: &Str = &t.referent().to_string().into();
-        let path = member_path(owner, name);
-        let sig = self.result.functions.get(&path).cloned();
-        let is_method =
-            |sig: &FunctionSig| sig.params.first().is_some_and(|(name, _)| &**name == SELF);
-        if let Some(sig) = sig.as_ref().filter(|sig| is_method(sig)) {
-            return self.program_call(Site::of(expr, callee), sig, Some(receiver), args);
-        }
-        let generic = self.generic_method(t.referent(), name);
-        if let Some((generic, found)) = &generic
-            && Self::takes_self(generic.1)
-        {
-            let (generic, found) = (*generic, found.clone());
-            return self.generic_call(Site::of(expr, callee), generic, found, Some(receiver), args);
+        let t = t.referent();
+        let owner: &Str = &t.to_string().into();
+        let mut versions = self.methods(t, name);
+        let has_any = !versions.is_empty();
+        versions.retain(Target::takes_self);
+        if !versions.is_empty() {
+            let site = Site::of(expr, callee);
+            let hint = self.hint.take();
+            return match self.chosen(site, (owner, name), versions, Way::Method, args) {
+                Some(Target::Game(_)) => self.method_call(expr, callee, args, t),
+                Some(target) => {
+                    self.hint = hint;
+                    self.called(site, target, Some(receiver), args)
+                }
+                None => Type::Error,
+            };
         }
         let structs = &self.result.structs;
-        let message = if sig.is_some() || generic.is_some() {
+        let message = if has_any {
+            let path = member_path(owner, name);
             format!("'{path}' takes no 'self': call it as '{path}(…)'")
         } else if structs
             .get(owner)
             .is_some_and(|s| s.fields.contains_key(name))
         {
-            format!("'{name}' is a field of {}, not a method", a(t.referent()))
+            format!("'{name}' is a field of {}, not a method", a(t))
         } else {
-            format!("{} has no method '{name}'", a(t.referent()))
+            self.no_method(t, name)
         };
-        self.error("S26", message, callee.span);
+        self.lacks_function("S26", message, callee.span);
         self.check_all(args);
         Type::Error
+    }
+
+    fn no_method(&self, t: &Type, name: &str) -> String {
+        let hint = self.import_hint(&self.base_name(t), name);
+        format!("{} has no method '{name}'{hint}", a(t))
     }
 
     /// What a method is called on, as its argument `self`. It is borrowed as the
@@ -689,10 +737,100 @@ impl<'a> Checker<'a> {
             self.expr(operand);
             return;
         }
-        let t = self.value(arg);
-        if !t.is_lenient() && (t == Type::Unit || !t.is_copy()) {
-            self.error("S13", format!("cannot print {}", a(&t)), arg.span);
+        let t = self.expr(arg);
+        let own = self.shown_by(&t, arg.span);
+        if let Some(Some(sig)) = &own {
+            let declared = self.result.declared_function(&sig.name);
+            let is_itself = is_in(&self.body, declared);
+            if is_itself && matches!(&arg.kind, ExprKind::Name(name) if **name == *SELF) {
+                let message = format!("'{SHOW}' would print 'self' with itself, again and again");
+                self.error("S53", message + ": print its parts", arg.span);
+            }
+            return self.show_value(arg, sig);
         }
+        let t = self.as_value(arg, t);
+        // `f"{print_char(@copper)} {n}"`: it prints in its place (MINDUSTRY.md W13).
+        if self
+            .result
+            .operations
+            .get(&arg.id)
+            .is_some_and(|op| op.prints())
+        {
+            return;
+        }
+        if !t.is_lenient() && !is_printed(&t) {
+            let hint = match own {
+                Some(_) => format!(": its '{SHOW}' isn't 'func {SHOW}(&self)', which prints it"),
+                None => match self.import_hint(&self.base_name(&t), SHOW) {
+                    hint if hint.is_empty() && self.is_own_struct(&t) => {
+                        format!(": give it a 'func {SHOW}(&self)' that prints its parts")
+                    }
+                    hint => hint,
+                },
+            };
+            self.error("S13", format!("cannot print {}{hint}", a(&t)), arg.span);
+        }
+    }
+
+    /// Whether the program declares the struct, or the enum with values, `t`.
+    fn is_own_struct(&self, t: &Type) -> bool {
+        let Type::Struct(name) = t else { return false };
+        let is_library = self.program.is_library_type(&self.base_name(t));
+        self.result.structs[name].node.is_some() && !is_library
+    }
+
+    /// The function `show` that prints a value of the type `t`, if that has one here (S53),
+    /// and whether it can: it takes the value alone, and gives nothing.
+    fn shown_by(&mut self, t: &Type, span: Span) -> Option<Option<FunctionSig>> {
+        let is_lent = matches!(t, Type::Ref { .. });
+        let t = t.referent();
+        if t.is_lenient() || matches!(t, Type::Number | Type::Bool | Type::Str) {
+            return None;
+        }
+        if self.versions(&self.base_name(t), Some(t), SHOW).is_empty() {
+            return None;
+        }
+        let sig = self.method_of(t, SHOW, span)?;
+        // In it, what the game prints of the value.
+        let declared = self.result.declared_function(&sig.name);
+        if is_printed(t) && is_in(&self.body, declared) {
+            return None;
+        }
+        let takes = match &sig.params[..] {
+            [(name, takes)] if **name == *SELF => takes,
+            _ => return Some(None),
+        };
+        let is_right = match takes {
+            Type::Ref { mutable, .. } => !mutable,
+            // What a reference refers to stays where it is.
+            t => t.is_copy() || !is_lent,
+        };
+        Some(Some(sig).filter(|sig| is_right && sig.returns == Type::Unit))
+    }
+
+    /// Whether the value of an argument can be printed.
+    pub(super) fn can_print(&mut self, t: &Type, span: Span) -> bool {
+        let is_value = !matches!(t, Type::Ref { .. }) && is_printed(t);
+        is_value || matches!(self.shown_by(t, span), Some(Some(_)))
+    }
+
+    /// The call of the function that prints the value of `arg`, which is checked.
+    fn show_value(&mut self, arg: &'a Expr, sig: &FunctionSig) {
+        self.receiver(arg, &sig.name, &sig.params[0].1, &mut Vec::new());
+        self.result.shows.insert(arg.id, sig.name.clone());
+        self.ctx.calls.insert(sig.name.clone());
+        self.unit_calls.push(UnitCall {
+            caller: match &self.ctx.function {
+                Some(f) => f.name.clone(),
+                None => "".into(),
+            },
+            callee: sig.name.clone(),
+            bound: self.ctx.bound,
+            canvas: self.ctx.canvas,
+            searching: self.ctx.searching,
+            args: vec![self.result.named_binding(arg.id)],
+            span: arg.span,
+        });
     }
 
     // Operations of the game (MINDUSTRY.md §2).
@@ -709,19 +847,18 @@ impl<'a> Checker<'a> {
             unreachable!("a method call's callee is a field access");
         };
         let Some(op) = method(receiver, name) else {
-            if matches!(receiver, Type::Building | Type::UnitRef) {
-                self.error(
-                    "W2",
-                    format!(
-                        "{} has no method '{name}'{}",
-                        a(receiver),
-                        renamed(name, Some(receiver))
-                    ),
-                    callee.span,
-                );
+            if matches!(
+                receiver,
+                Type::Building | Type::UnitRef | Type::Canvas | Type::Marker
+            ) {
+                let message = match renamed(name, Some(receiver)) {
+                    hint if hint.is_empty() => self.no_method(receiver, name),
+                    hint => format!("{} has no method '{name}'{hint}", a(receiver)),
+                };
+                self.lacks_function("W2", message, callee.span);
             } else if !receiver.is_lenient() {
-                let message = format!("{} has no method '{name}'", a(receiver));
-                self.error("S26", message, callee.span);
+                let message = self.no_method(receiver, name);
+                self.lacks_function("S26", message, callee.span);
             }
             for arg in args {
                 // `sensor(@health)` on something else: the property is fine (S15).
@@ -749,9 +886,44 @@ impl<'a> Checker<'a> {
     ) -> Type {
         self.result.operations.insert(expr.id, op);
         if op.world && !self.result.world {
-            self.only_world(op.method(), expr.span);
+            self.only_world(&op.path(), expr.span);
         }
-        self.check_count(op.method(), op.params.len(), args.len(), expr.span);
+        if op.is_walked_only() && self.walked != Some(expr.id) {
+            let given = if op.params.is_empty() { "" } else { "…" };
+            let message = format!(
+                "'{}' is what a loop goes over: write 'for x in {}({given}) {{ … }}'",
+                op.name, op.name
+            );
+            self.error("W14", message, expr.span);
+            self.check_all(args);
+            return Type::Error;
+        }
+        if op.searches() {
+            self.search(expr.span);
+        }
+        if op.text().is_some() && args.len() + 1 == op.params.len() {
+            // As they were before they took their text.
+            let names: Vec<&str> = op.params.iter().map(|(name, _)| *name).collect();
+            let message = format!(
+                "'{}' takes the text that it shows: {}({})",
+                op.shown(),
+                op.shown(),
+                names.join(", ")
+            );
+            self.error("W13", message, expr.span);
+            self.check_all(args);
+            // The text only borrows what it shows, which stays there for the rest (S15).
+            let text = op.text();
+            if let Some(arg) = text.and_then(|at| args.get(at))
+                && let Some(t) = self.result.types.get(&arg.id).cloned()
+                && let Some(Some(sig)) = self.shown_by(&t, arg.span)
+            {
+                self.show_value(arg, &sig);
+            }
+            return op.returns.clone();
+        }
+        let (takes, given) = (op.params.len(), args.len());
+        self.check_counts(&op.path(), takes, op.optional, given, expr.span);
         if op.method() == SET_PROP {
             self.set_property(args, receiver);
             return Type::Unit;
@@ -764,6 +936,10 @@ impl<'a> Checker<'a> {
             return self.sensed(args, receiver);
         }
         for (arg, (_, expected)) in args.iter().zip(&op.params) {
+            if expected.is_empty() {
+                self.printed(arg);
+                continue;
+            }
             // Radar filters and the like are MLOG keywords: constants.
             if let [Type::Enum(name)] = &expected[..]
                 && !matches!(&arg.kind, ExprKind::Variant { enumeration, .. } if enumeration == name)
@@ -961,8 +1137,19 @@ impl<'a> Checker<'a> {
     }
 
     fn argument(&mut self, arg: &'a Expr, expected: &Type, borrows: &mut Vec<Borrow>) {
+        let is_lent = self.lent == Some(arg.id);
         let t = self.argument_type(arg, Some(expected.clone()), borrows);
-        self.check_argument(arg, &t, expected);
+        if is_lent {
+            self.check_operand(arg, &t, expected);
+        } else {
+            self.check_argument(arg, &t, expected);
+        }
+    }
+
+    /// As [`Self::check_argument`], for the right side of an operator, which is borrowed
+    /// without a `&` (S45).
+    pub(super) fn check_operand(&mut self, arg: &Expr, t: &Type, expected: &Type) {
+        self.expect("S45", t.referent(), expected.referent(), arg.span);
     }
 
     /// The type of an argument, which should be `expected` if that is known. What it

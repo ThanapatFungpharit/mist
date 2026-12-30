@@ -18,8 +18,8 @@ Each change sends the whole text, which is parsed and checked again. The
 diagnostics are the checker's errors (SEMANTICS.md S15), or its syntax
 errors. The code of each is the rule it is about,
 such as `S17`, with a link to the docs. Errors that only compiling finds follow
-(L13). What is allowed but hardly meant, such as `7 // 2` before a line that goes on
-(GRAMMAR.md D9), is a warning, in the file that has it.
+(L13). What is allowed but hardly meant is a warning, in the file that has it: `7 // 2`
+before a line that goes on (GRAMMAR.md D9), or `n == 2;` (SEMANTICS.md S55).
 
 A module (GRAMMAR.md D28) is read from the editor if it is open there, or else from
 the disk. The first error in one is reported at its import, with the file and the
@@ -63,7 +63,14 @@ offered after the `.` of a value, and nowhere else.
 The likeliest come first: names of the program before functions, types and
 keywords; after `sensor(@`, the properties. Where nothing follows on the line, a
 keyword such as `while` brings the rest of its construct, for a client that
-takes snippets.
+takes snippets. `release` after `ubind u as v` and `step` after the range of a `for`
+are offered in these places only, and nothing else is, as they are names elsewhere
+(GRAMMAR.md D46).
+
+What is offered on a value is what the file sees of its type (SEMANTICS.md S52): the
+functions that a module adds only where it is imported. A function with several versions
+is one entry, `move (+1 overload)`. Signature help lists them all, first the one that
+the arguments so far fit. An operator isn't offered, as it has no name to call it by.
 
 In an `import`, the path is completed one part at a time, from the disk and from the
 folder that paths start from (L2): the modules there, its folders, and `..` at the
@@ -76,7 +83,8 @@ A rename is applied to a copy of the text and checked. It is refused if the
 errors change or a name would then stand for something else, and while the text
 doesn't parse, as neither can be told. Exposed and remote
 variables can't be renamed, as other processors read them by name
-(MINDUSTRY.md W6, W7), and neither can what is exported (GRAMMAR.md D28). Built-in names and `self` can't either. In `P { x }`, `x` is a field
+(MINDUSTRY.md W6, W7), and neither can what is exported (GRAMMAR.md D28). Built-in names, `self` and operators can't either. The versions of a function
+(SEMANTICS.md S52) have one name, and are renamed together. In `P { x }`, `x` is a field
 and a variable (GRAMMAR.md D21): renaming one of them writes `P { x: new }` or
 `P { new: x }`.
 
@@ -100,7 +108,13 @@ struct Position {
 An empty line between a comment and a declaration parts them, so a file's header
 describes nothing. A comment above a `for` or a `ubind` is about the block, not
 its variable. Built-in names have descriptions of their own, in
-`mist_lsp::descriptions`; a test checks that none is missing.
+`mist_lsp::descriptions`; a test checks that none is missing. Those whose use isn't
+plain from their parameters have an example too, which hover and completion show
+and signature help leaves out. A test compiles and runs each one.
+
+A keyword shows its form and what it does, such as `ubind @poly as u { … }`, and so
+does a word that is one only in its place, such as `loop` or `expose` (GRAMMAR.md
+D46, D47), unless the program has something of that name.
 
 ## L8. Inlay hints
 
@@ -179,7 +193,11 @@ An error may come with edits that solve it (`textDocument/codeAction`):
   the one that the game's older name stands for now;
 - the fields that a struct literal misses, with `0`, `false` or `null`, and the arms
   that a `match` misses, with `{}`;
-- an `import`, if there is such a module.
+- an `import`, if there is such a module, also the library's (SEMANTICS.md S54) that has
+  the function which a type lacks;
+- `overload` before a function that a type has already;
+- `=` for the `==` of a statement that only compares (SEMANTICS.md S55), and nothing
+  for an `inline` (GRAMMAR.md D7).
 
 As a rename is (L6), each is applied to a copy of the text and checked. It is offered
 only if the error is gone and no other is in its place, but for a name that is known

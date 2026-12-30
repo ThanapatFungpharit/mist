@@ -181,7 +181,30 @@ print(-2 ** 2, " ", 1 | 2 == 3, " ", not true or true);
 | `noise(x, y)` | simplex noise, the same for the same `x` and `y` |
 | `rand(n)` | a random number from 0 up to `n` |
 
-`@pi`, `@e`, `@degToRad` and `@radToDeg` are constants.
+Some numbers have names:
+
+| Constants | |
+|---|---|
+| `number::HUGE` | larger than any number you compare it with |
+| `number::MAX_INT` | 9007199254740992: whole numbers up to here are exact |
+| `math::PI`, `math::E` | |
+| `math::DEG_TO_RAD`, `math::RAD_TO_DEG` | multiply an angle by one to convert it |
+
+`number::HUGE` is the start for finding the smallest of some numbers, and `-number::HUGE` for the largest:
+
+```mist
+let mut low = number::HUGE;
+let mut high = -number::HUGE;
+for x in [12, -5, 30] {
+    low = min(low, x);
+    high = max(high, x);
+}
+print(low, " ", high);
+```
+
+```output
+-5 30
+```
 
 ```mist
 print(sin(90), " ", hypot(3, 4), " ", angle(0, 1), " ", angle_diff(350, 10));
