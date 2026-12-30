@@ -1,7 +1,7 @@
 //! Variables that only hold a value until a `set` copies it to another one
 //! (CODEGEN.md G10).
 
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::copies::substituted;
 use super::view::View;
@@ -21,6 +21,8 @@ use crate::intern::Name;
 pub fn compute_in_place(view: &mut View, elements: &FxHashSet<Name>) -> bool {
     let mut changed = false;
     let mut n = 0;
+    // Where each temporary's values are needed, until the lines change.
+    let mut regions = Regions::default();
     while n < view.len() {
         let copy = view.line(n).assignment().filter(|(x, a)| {
             x != a && is_temporary(a) && (is_generated(x) || elements.contains(x))
@@ -29,7 +31,7 @@ pub fn compute_in_place(view: &mut View, elements: &FxHashSet<Name>) -> bool {
         let Some((x, a)) = copy else {
             continue;
         };
-        if let Some(new) = (Merge { view, x, a }).lines(n - 1) {
+        if let Some(new) = (Merge { view, x, a }).lines(n - 1, &mut regions) {
             for (m, line) in new {
                 match line {
                     Some(line) => view.edit(m, line),
@@ -37,6 +39,7 @@ pub fn compute_in_place(view: &mut View, elements: &FxHashSet<Name>) -> bool {
                 }
             }
             view.apply();
+            regions.clear();
             // A line fewer.
             n -= 1;
             changed = true;
@@ -44,6 +47,9 @@ pub fn compute_in_place(view: &mut View, elements: &FxHashSet<Name>) -> bool {
     }
     changed
 }
+
+/// The lines that write a temporary, each with those before which it holds that value.
+type Regions = FxHashMap<Name, Vec<(usize, BitSet)>>;
 
 struct Merge<'v> {
     view: &'v View,
@@ -122,22 +128,30 @@ impl Merge<'_> {
 
     /// What replaces each line that changes for the `set X A` at line `m` to go,
     /// `None` for one that goes, if it can.
-    fn lines(&self, m: usize) -> Option<Vec<(usize, Option<Line>)>> {
+    fn lines(&self, m: usize, regions: &mut Regions) -> Option<Vec<(usize, Option<Line>)>> {
         let view = self.view;
         if view.lines().any(|line| line.maybe.contains(&self.a)) {
             return None;
         }
+        let is_clobbered = |n: usize| {
+            self.writes_x(view.line(n)) && !self.is_copy(n) && view.is_live_after(n, self.a)
+        };
+        // What reads the value after the `set` is among the lines below: most end here.
+        if self.region([m]).iter().any(is_clobbered) {
+            return None;
+        }
         // The lines that give `A` the value copied, with those whose value some
         // line reads as well as one of theirs.
-        let writers = (0..view.len()).filter(|n| view.line(*n).dest == Some(self.a));
-        let mut others: Vec<(usize, BitSet)> = writers
-            .map(|d| (d, self.region(view.successors(d))))
-            .collect();
+        let all = regions.entry(self.a).or_insert_with(|| {
+            let writers = (0..view.len()).filter(|n| view.line(*n).dest == Some(self.a));
+            (writers.map(|d| (d, self.region(view.successors(d))))).collect()
+        });
+        let mut others: Vec<&(usize, BitSet)> = all.iter().collect();
         let mut web: BitSet = [m].into_iter().collect();
         let mut makers: Vec<usize> = Vec::new();
         while let Some(k) = others.iter().position(|(_, own)| !own.is_disjoint(&web)) {
             let (d, own) = others.remove(k);
-            makers.push(d);
+            makers.push(*d);
             own.iter().for_each(|n| {
                 web.insert(n);
             });
@@ -146,9 +160,6 @@ impl Merge<'_> {
         if !self.region([0]).is_disjoint(&web) {
             return None;
         }
-        let is_clobbered = |n: usize| {
-            self.writes_x(view.line(n)) && !self.is_copy(n) && view.is_live_after(n, self.a)
-        };
         if web.iter().any(is_clobbered) || makers.iter().any(|d| self.is_x_needed_after(*d)) {
             return None;
         }

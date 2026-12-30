@@ -99,6 +99,8 @@ struct Cones<'a> {
     defs: FxHashMap<ValueId, (usize, &'a Instr)>,
     /// How many times the function uses each value.
     uses: &'a [u32],
+    /// The values with a small integer somewhere above them.
+    leads: FxHashSet<ValueId>,
 }
 
 /// What computes a value from an integer alone.
@@ -116,6 +118,9 @@ impl Cones<'_> {
     /// Goes up the block from `d`, over the operations that it needs. Where they need only
     /// one value from further up, they depend on nothing else.
     fn best(&self, d: ValueId) -> Option<Cone> {
+        if !self.leads.contains(&d) {
+            return None;
+        }
         // The operations passed, the value they need, and how many of them that saves.
         let mut found: Option<(usize, ValueId, usize)> = None;
         let mut values = Vec::new();
@@ -242,7 +247,21 @@ fn operations(f: &Function, weights: &[f64]) -> Vec<Change> {
     }
     let mut found = Vec::new();
     for (b, block) in f.each_block() {
+        let mut leads: FxHashSet<ValueId> = FxHashSet::default();
+        for i in &block.instrs {
+            if let Instr::Op { dest, .. } | Instr::TextRead { dest, .. } = i {
+                let mut is_led = false;
+                i.for_each_use(|x| {
+                    is_led |=
+                        (x.value()).is_some_and(|v| leads.contains(&v) || domain(f, v).is_some());
+                });
+                if is_led {
+                    leads.insert(*dest);
+                }
+            }
+        }
         let cones = Cones {
+            leads,
             f,
             defs: (block.instrs.iter().enumerate())
                 .filter_map(|(n, i)| match i {

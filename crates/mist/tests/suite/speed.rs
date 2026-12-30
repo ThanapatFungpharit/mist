@@ -13,7 +13,7 @@ use mist_vm::check;
 use rayon::prelude::*;
 
 use crate::codegen::{DEFAULT, FIB, emulated, expected, generate, plain, ran, try_planned};
-use crate::{assert_lacks, behavior, optimized};
+use crate::{assert_has, assert_lacks, behavior, in_time, optimized};
 
 /// The program at the fastest speed level, planned.
 fn fast_with(source: &str, options: &Options) -> Program {
@@ -135,6 +135,40 @@ fn assert_prints(source: &str, printed: &str) {
     let whole = compile_program(&source, &mist::Options::default()).unwrap();
     let ran = emulated(&whole.program, whole.output, 1);
     assert_eq!(ran.printed(), printed, "{source}");
+}
+
+/// The unrolled loop leaves a block with an edge from each lap. The range of `n` there was
+/// widened as in a loop, and moved by one each time it was found (OPTIMIZE.md O10).
+#[test]
+fn ranges_after_an_unrolled_loop_settle() {
+    // The cell holds zeros, so one lap runs.
+    for (laps, test, printed) in [
+        (7, "1 + c > b", "0 6 1"),
+        (100, "1 + c > b", "0 99 1"),
+        (9, "2 + c > b", "0 8 1"),
+        (7, "1 + c < b", ""),
+    ] {
+        let source = format!(
+            "link cell = cell1; let mut a = cell.read(0); let b = cell.read(1);
+             let mut c = 1; let mut w = {laps};
+             while w > 0 and a < 1 {{ w -= 1; a += 1; c -= 1; }}
+             if {test} {{ print(c, \" \", w, \" \", a); }}"
+        );
+        assert_prints(&source, printed);
+    }
+}
+
+/// Each operation once looked through all of those before it (OPTIMIZE.md O15).
+#[test]
+fn a_long_run_of_statements_compiles_in_time() {
+    let lines = "a = a * 3 + 1;\n".repeat(12_000);
+    let source = format!("let mut a = @time;\n{lines}print(a);");
+    let options = mist::Options {
+        speed: false,
+        ..mist::Options::default()
+    };
+    let error = in_time(8, move || mist::compile(&source, &options)).unwrap_err();
+    assert_has(&error.to_string(), &["more than the 1000"]);
 }
 
 /// One test for several copies of a counted loop's body, with what is left over

@@ -49,6 +49,7 @@ use self::interval::{Inverse, derived, meet, reads};
 pub use self::interval::{apply, constant_range, mirrored, narrow, rand_range};
 use super::dominators::{Dominators, loops};
 use crate::bits::BitSet;
+use crate::graph::components;
 use crate::ir::*;
 use crate::mlog::{Cmp, OpKind};
 use crate::numbers::EXACT_INT;
@@ -558,6 +559,9 @@ struct Solver<'a> {
     home: Vec<Option<BlockId>>,
     /// The parameters that count, with the least and the greatest step.
     counters: FxHashMap<ValueId, (f64, f64)>,
+    /// Whether control can come back to each block: only there may a range grow
+    /// without end, however many ways lead to it.
+    is_cyclic: Vec<bool>,
     /// The blocks whose values changed in this sweep and the last one.
     changed_in: BitSet,
     changed_before: BitSet,
@@ -574,7 +578,24 @@ impl<'a> Solver<'a> {
             }
         }
         let counters = counters(f, ranges);
+        let successors: Vec<Vec<usize>> = (0..f.block_count())
+            .map(|b| {
+                f[BlockId::from(b)]
+                    .terminator
+                    .edges()
+                    .map(|e| e.target.index())
+                    .collect()
+            })
+            .collect();
+        let mut is_cyclic = vec![false; f.block_count()];
+        for part in components(&successors) {
+            let is_loop = part.len() > 1 || successors[part[0]].contains(&part[0]);
+            for b in part {
+                is_cyclic[b] = is_loop;
+            }
+        }
         Solver {
+            is_cyclic,
             f,
             thresholds: thresholds(f, &ranges.dom, &counters),
             counters,
@@ -769,6 +790,7 @@ impl<'a> Solver<'a> {
         }
         if let Some(grown) = merged
             && widen
+            && home.is_some_and(|b| self.is_cyclic[b.index()])
             && !home.is_some_and(|b| self.before_changed(b))
         {
             let times = self.grown.entry(v).or_default();
@@ -918,8 +940,11 @@ fn thresholds(
                 // stops at that range's ends. Only the ends themselves, and
                 // only for values computed outside loops, whose ranges no
                 // widening produced: thresholds derived from thresholds would
-                // never settle.
-                found.extend([r.lo, r.hi]);
+                // never settle. An end past [`NEAR`] is where a counter was taken
+                // to stay ([`COUNTED`]), or was worked out from that: with
+                // `n + 1` tested after the loop, `n` would stop one further on
+                // each time the ranges are found.
+                found.extend([r.lo, r.hi].into_iter().filter(|x| x.abs() <= NEAR));
             }
         }
     }
