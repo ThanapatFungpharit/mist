@@ -4,6 +4,11 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Fixed
+
+- The compiler no longer panics with `no fixed point after 50 rounds` on some loops with two conditions whose counters are used after them (OPTIMIZE.md O10).
+- Programs with long straight runs of statements, and those that fill a processor, compile many times faster. Their MLOG is the same.
+
 ## [0.3.0] - 2026-12-29
 
 The language is much larger, with enums that hold values, patterns, traits, closures, modules, generics, `Vec` and `Map`, and many programs run fewer instructions. Changes below that can stop a v0.2.0 program from compiling, or an old command from working, are marked **Breaking**. To update a program:

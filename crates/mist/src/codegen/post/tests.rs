@@ -661,3 +661,38 @@ fn a_template_takes_the_prints_that_fit() {
     assert_eq!(first(Some(3)), 18);
     assert_eq!(first(Some(1)), 18);
 }
+
+/// Where each value of a temporary is needed was found again for every `set` that copies
+/// it: with many of both, as tail duplication leaves them, that took seconds.
+#[test]
+fn copies_of_a_temporary_with_many_writers_are_tried_in_time() {
+    const COUNT: usize = 450;
+    let mut lines = Vec::new();
+    for k in 0..COUNT {
+        lines.push(format!("jump w{k} equal x {k}"));
+    }
+    lines.push("end".to_owned());
+    for k in 0..COUNT {
+        lines.extend([
+            format!("w{k}:"),
+            format!("op add _t0 x {k}"),
+            "jump all always".to_owned(),
+        ]);
+    }
+    lines.push("all:".to_owned());
+    // `_v{k}` changes while `_t0` is still needed, so no `set` can go.
+    for k in 0..COUNT {
+        lines.push(format!("set _v{k} _t0"));
+        lines.push(format!("op add _v{k} _v{k} 1"));
+        lines.push(format!("print _v{k}"));
+    }
+    lines.push("print _t0".to_owned());
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let mut view = View::new(written(&lines).items);
+    let start = std::time::Instant::now();
+    assert!(!coalesce::compute_in_place(
+        &mut view,
+        &FxHashSet::default()
+    ));
+    assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+}
