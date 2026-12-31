@@ -26,6 +26,7 @@ New to Mist? Read [Getting started](guide/getting-started.md), then the tutorial
 
 ### Help
 
+- [Recipes](guide/recipes.md): short programs for common jobs
 - [Performance and limits](guide/performance.md)
 - [Troubleshooting](guide/troubleshooting.md)
 - [The `mist` command](guide/command-line.md)

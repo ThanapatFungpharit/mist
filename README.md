@@ -145,6 +145,7 @@ ubind @poly as u {
 | | |
 |---|---|
 | **Learn** | [Getting started](docs/guide/getting-started.md), then the tutorial, from [language basics](docs/guide/language-basics.md) to [units](docs/guide/units.md) and [world processors](docs/guide/world-processors.md) |
+| **Copy a program** | [Recipes](docs/guide/recipes.md) for common jobs, [`examples/`](examples/README.md) |
 | **Solve a problem** | [Troubleshooting](docs/guide/troubleshooting.md), [Performance and limits](docs/guide/performance.md) |
 | **Set up** | [The `mist` command](docs/guide/command-line.md), [Editors](docs/guide/editors.md) |
 | **Look up** | [Mindustry operations](docs/MINDUSTRY.md), [Semantics](docs/SEMANTICS.md), [Grammar](docs/GRAMMAR.md) |

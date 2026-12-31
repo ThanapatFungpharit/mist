@@ -144,6 +144,7 @@ Add `--docs` to the command to see which rule each error is about, as in `SEMANT
 
 ## Where to go next
 
+- [Recipes](recipes.md) has short programs for common jobs, to copy and change.
 - [Language basics](language-basics.md) starts the tutorial of the language, one page for each subject.
 - [Blocks and sensors](blocks-and-sensors.md) starts the part about the game.
 - [Editors](editors.md) sets up errors, completion and more as you type.

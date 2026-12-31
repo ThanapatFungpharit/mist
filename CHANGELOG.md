@@ -40,6 +40,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - A number literal too large for a number, such as `1e400`, is an error where it is written (GRAMMAR.md D2).
 - Indices worked out from the clock, such as `floor(@time / 500) % 8`, need no bounds check, as `@time`, `@tick`, `@second` and `@minute` are never negative; nor does `floor(x % 8)` need one for the upper end. The benchmarks `const_table` and `histogram` run 14% and 13% fewer instructions (OPTIMIZE.md O10).
 - The compiler tries more versions of a program where one of them ran out of lines (DECISIONS.md V8).
+- The guide has [recipes](docs/guide/recipes.md): short programs for common jobs.
 
 ### Fixed
 
