@@ -38,6 +38,8 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - `for` over a type's own `next`, and `while let` with one, run as fast as the same loop written by hand where the compiler copies `next` into them. One that counts to 200 ran 1,002 instructions and now runs 640 (OPTIMIZE.md O13).
 - `try_show_message` no longer leaves a text that it couldn't show for the next message.
 - A number literal too large for a number, such as `1e400`, is an error where it is written (GRAMMAR.md D2).
+- Indices worked out from the clock, such as `floor(@time / 500) % 8`, need no bounds check, as `@time`, `@tick`, `@second` and `@minute` are never negative; nor does `floor(x % 8)` need one for the upper end. The benchmarks `const_table` and `histogram` run 14% and 13% fewer instructions (OPTIMIZE.md O10).
+- The compiler tries more versions of a program where one of them ran out of lines (DECISIONS.md V8).
 
 ### Fixed
 

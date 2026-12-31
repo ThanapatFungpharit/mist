@@ -1,8 +1,7 @@
-66 of 1000 instructions
+62 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     62   10825.0  (entry)
+     59    9829.0  (entry)
       3            (declarations)
-      1            (stop)
   inlined weight: 1 call site(s), 35 IR instructions
   array weights in a string: 16 constants
 jump 3 notEqual _decl 0
@@ -12,62 +11,58 @@ op mod _v0 @tick 16
 op floor _v0 _v0
 set _v1 0
 read _v3 _s0 _v0
-jump 65 strictEqual _v3 null
 op add _v2 0 _v3
-op add _v0 _v0 5
-jump 37 lessThan _v0 16
-op sub _v0 _v0 16
+op add _v3 _v0 5
+jump 38 lessThan _v3 16
+op add _v3 _v0 -11
+read _v0 _s0 _v3
+op add _v0 _v2 _v0
+op add _v2 _v3 5
+jump 43 lessThan _v2 16
+op add _v2 _v3 -11
+read _v3 _s0 _v2
+op add _v0 _v0 _v3
+op add _v3 _v2 5
+jump 48 lessThan _v3 16
+op add _v3 _v2 -11
+read _v2 _s0 _v3
+op add _v0 _v0 _v2
+op add _v2 _v3 5
+jump 53 lessThan _v2 16
+op add _v2 _v3 -11
+read _v3 _s0 _v2
+op add _v3 _v0 _v3
+op add _v0 _v2 5
+jump 58 lessThan _v0 16
+op add _v0 _v2 -11
+set _v1 5
+set _v2 _v3
 read _v3 _s0 _v0
-jump 65 strictEqual _v3 null
 op add _v2 _v2 _v3
-op add _v0 _v0 5
-jump 43 lessThan _v0 16
-op sub _v0 _v0 16
-read _v3 _s0 _v0
-jump 65 strictEqual _v3 null
-op add _v2 _v2 _v3
-op add _v0 _v0 5
-jump 49 lessThan _v0 16
-op sub _v0 _v0 16
-read _v3 _s0 _v0
-jump 65 strictEqual _v3 null
-op add _v2 _v2 _v3
-op add _v0 _v0 5
-jump 55 lessThan _v0 16
-op sub _v0 _v0 16
-jump 55 always
-read _v3 _s0 _v0
-jump 65 strictEqual _v3 null
-op add _v2 _v2 _v3
-op add _v0 _v0 5
-jump 37 lessThan _v0 16
-op sub _v0 _v0 16
-read _v3 _s0 _v0
-jump 65 strictEqual _v3 null
-op add _v2 _v2 _v3
-op add _v0 _v0 5
-jump 43 lessThan _v0 16
-op sub _v0 _v0 16
-read _v3 _s0 _v0
-jump 65 strictEqual _v3 null
-op add _v2 _v2 _v3
-op add _v0 _v0 5
-jump 49 lessThan _v0 16
-op sub _v0 _v0 16
-read _v3 _s0 _v0
-jump 65 strictEqual _v3 null
-op add _v2 _v2 _v3
-op add _v0 _v0 5
-jump 55 lessThan _v0 16
-op sub _v0 _v0 16
-read _v3 _s0 _v0
-jump 65 strictEqual _v3 null
-op add _v2 _v2 _v3
-op add _v0 _v0 5
-jump 61 lessThan _v0 16
-op sub _v0 _v0 16
+op add _v3 _v0 5
+jump 38 lessThan _v3 16
+op add _v3 _v0 -11
+read _v0 _s0 _v3
+op add _v0 _v2 _v0
+op add _v2 _v3 5
+jump 43 lessThan _v2 16
+op add _v2 _v3 -11
+read _v3 _s0 _v2
+op add _v0 _v0 _v3
+op add _v3 _v2 5
+jump 48 lessThan _v3 16
+op add _v3 _v2 -11
+read _v2 _s0 _v3
+op add _v0 _v0 _v2
+op add _v2 _v3 5
+jump 53 lessThan _v2 16
+op add _v2 _v3 -11
+read _v3 _s0 _v2
+op add _v3 _v0 _v3
+op add _v0 _v2 5
+jump 58 lessThan _v0 16
+op add _v0 _v2 -11
 op add _v1 _v1 5
-jump 31 lessThan _v1 1996
-print _v2
-end
-stop
+set _v2 _v3
+jump 33 lessThan _v1 1996
+print _v3

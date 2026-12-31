@@ -123,6 +123,16 @@ fn corners(f: impl Fn(f64, f64) -> f64, a: Range, b: Range) -> (f64, f64) {
     )
 }
 
+/// The most that a division by `b` can leave, either way of 0: less than `|b|`, which a
+/// remainder never reaches, as it is exact.
+fn most_left(b: Range, integer: bool) -> f64 {
+    if integer {
+        b.magnitude() - 1.0
+    } else {
+        b.magnitude().next_down()
+    }
+}
+
 /// The range of `kind` applied to operands with `args` ranges.
 pub fn apply(kind: OpKind, args: &[Option<Range>]) -> Option<Range> {
     use OpKind::*;
@@ -170,8 +180,7 @@ pub fn apply(kind: OpKind, args: &[Option<Range>]) -> Option<Range> {
             Range::checked(lo.floor(), hi.floor(), true)
         }
         Mod => {
-            // |a % b| ≤ |b| − 1 for integers.
-            let m = b.magnitude() - if integer { 1.0 } else { 0.0 };
+            let m = most_left(b, integer);
             if a.lo >= 0.0 {
                 Range::checked(0.0, a.hi.min(m), integer)
             } else if a.hi <= 0.0 {
@@ -182,7 +191,7 @@ pub fn apply(kind: OpKind, args: &[Option<Range>]) -> Option<Range> {
         }
         // From 0 up to the divisor, whose sign it has.
         EMod => {
-            let most = b.magnitude() - if integer { 1.0 } else { 0.0 };
+            let most = most_left(b, integer);
             if b.lo > 0.0 {
                 Range::checked(0.0, most, integer)
             } else {
@@ -425,6 +434,7 @@ mod tests {
     fn range_rules() {
         use OpKind::*;
         let huge = real(1.0, 1e200);
+        let under = f64::next_down; // a remainder never reaches the divisor
         type Case<'a> = (OpKind, &'a [Option<Range>], Option<Range>);
         let cases: &[Case] = &[
             (Add, &[int(0, 3), int(1, 1)], int(1, 4)),
@@ -435,12 +445,20 @@ mod tests {
             (Div, &[int(1, 2), int(2, 4)], real(0.25, 1.0)),
             (IDiv, &[int(-7, 7), int(2, 2)], int(-4, 3)),
             (Mod, &[int(-7, 7), int(3, 3)], int(-2, 2)),
-            (Mod, &[real(-7.0, 7.0), int(3, 3)], real(-3.0, 3.0)), // 5.5 % 3 = 2.5
+            (
+                Mod,
+                &[real(-7.0, 7.0), int(3, 3)],
+                real(-under(3.0), under(3.0)),
+            ), // 5.5 % 3 = 2.5
             (Mod, &[int(0, 20), int(4, 4)], int(0, 3)),
             (Mod, &[int(0, 2), int(5, 5)], int(0, 2)),
             (EMod, &[int(-7, 7), int(3, 3)], int(0, 2)),
             (EMod, &[int(-7, 7), int(2, 5)], int(0, 4)),
-            (EMod, &[real(-7.0, 7.0), int(-3, -3)], real(-3.0, 0.0)),
+            (
+                EMod,
+                &[real(-7.0, 7.0), int(-3, -3)],
+                real(-under(3.0), 0.0),
+            ),
             (EMod, &[int(0, 7), int(0, 3)], None), // may divide by 0
             (Round, &[real(-1.5, 2.5)], int(-1, 3)),
             (Sign, &[real(0.5, 2.5)], int(1, 1)),
@@ -483,6 +501,7 @@ mod tests {
                 OpKind::Len,
                 OpKind::Sqrt,
                 OpKind::AngleDiff,
+                OpKind::Mod,
                 OpKind::EMod,
                 OpKind::Round,
                 OpKind::Sign,

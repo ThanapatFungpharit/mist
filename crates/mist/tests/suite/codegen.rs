@@ -578,7 +578,7 @@ fn a_loop_at_line_0_keeps_the_final_end() {
 #[test]
 fn bounds_checks_jump_to_one_stop() {
     let ran = ran_right(&planned(
-        "let i = @tick; let mut a = [1, 2, 3]; a[i] = 5; print(a[i + 1]);",
+        "let i = @waveTime; let mut a = [1, 2, 3]; a[i] = 5; print(a[i + 1]);",
         &memory(&["cell1"]),
     ));
     let lines = ran.lines();
@@ -1366,7 +1366,7 @@ fn a_packed_index_is_truncated() {
 #[test]
 fn a_packed_bool_read_in_a_branch_tests_its_bit_with_a_mask() {
     let ran = ran(&planned(
-        "let mut a = [false; 120]; a[floor(@time % 1) + 37] = true; \
+        "let mut a = [false; 120]; a[floor(@waveTime % 1) + 37] = true; \
          if a[37] { print(\"set\"); } else { print(\"clear\"); } \
          if not a[5] { print(\" five clear\"); }",
         &pack(Options::default()),
