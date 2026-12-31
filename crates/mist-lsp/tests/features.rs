@@ -1379,6 +1379,14 @@ found property defaultLibrary
 }
 
 #[test]
+fn types_of_impl_blocks_have_semantic_tokens() {
+    let source = "impl Unit { func same(self) -> Self { self } }";
+    let found = tokens(source);
+    assert!(found.starts_with("Unit type defaultLibrary\n"), "{found}");
+    assert!(found.contains("\nSelf type\n"), "{found}");
+}
+
+#[test]
 fn every_name_in_the_examples_is_told_apart() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     let mut found = 0;
@@ -1395,15 +1403,17 @@ fn every_name_in_the_examples_is_told_apart() {
         assert!(!tokens.is_empty());
         assert!(tokens.windows(2).all(|w| w[0].end <= w[1].start));
         // But for the processors and their kinds, the blocks of links, which
-        // are the game's, the labels of loops, which the protocol has no kind
-        // for, and the `release` of `ubind`, the `step` of `for` and `draw`.
+        // are the game's, the folders of imports, the labels of loops, which
+        // the protocol has no kind for, and the words that are only sometimes
+        // keywords, such as the `release` of `ubind`.
         let program = document.program().unwrap();
-        let mut allowed = vec!["release", "step", "draw"];
+        let mut allowed = vec!["release", "step", "draw", "operator", "overload"];
         allowed.extend(DECLARING);
         for item in program.items() {
             match &item.kind {
                 ItemKind::Link(l) => allowed.push(&l.block),
                 ItemKind::Remote(r) => allowed.push(&r.block),
+                ItemKind::Import(i) => allowed.extend(i.path.rsplit('/').skip(1)),
                 ItemKind::Processors(p) => {
                     for entry in &p.entries {
                         allowed.push(&entry.name);

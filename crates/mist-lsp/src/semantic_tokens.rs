@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use mist::semantics::catalog::{is_builtin_enum, is_builtin_struct};
 use mist::semantics::{Analysis, Type};
 use mist::source::Span;
-use mist::syntax::ast::{ExprKind, PatternKind, TypeKind};
+use mist::syntax::ast::{ExprKind, ItemKind, PatternKind, SELF_TYPE, TypeKind};
 use mist::syntax::walk::{Node, walk};
 
 use crate::document::{Checked, Document};
@@ -115,6 +115,15 @@ impl Document {
                 });
             }
         }
+        // `Self` is the type of its block, unless the program has one of that name.
+        for t in self.tokens().iter().filter(|t| *t.text == *SELF_TYPE) {
+            found.entry(t.span.start).or_insert(SemanticToken {
+                start: t.span.start,
+                end: t.span.end,
+                kind: SemanticKind::Type,
+                modifiers: 0,
+            });
+        }
         found.into_values().collect()
     }
 
@@ -173,21 +182,26 @@ impl Document {
             let found = self.name(span, name).map(|span| (span, kind, 0));
             found.into_iter().collect()
         };
-        match node {
-            Node::Type(t) => {
-                let TypeKind::Named { name: n, .. } = &t.kind else {
-                    return Vec::new();
-                };
-                if is_builtin_struct(n) {
-                    name(t.span, n, SemanticKind::Struct)
-                } else if is_builtin_enum(n) {
-                    name(t.span, n, SemanticKind::Enum)
-                } else if Type::builtin(n).is_some() || &**n == "Array" {
-                    name(t.span, n, SemanticKind::Type)
-                } else {
-                    Vec::new()
-                }
+        let named = |span: Span, n: &str| {
+            if is_builtin_struct(n) {
+                name(span, n, SemanticKind::Struct)
+            } else if is_builtin_enum(n) {
+                name(span, n, SemanticKind::Enum)
+            } else if Type::builtin(n).is_some() || n == "Array" {
+                name(span, n, SemanticKind::Type)
+            } else {
+                Vec::new()
             }
+        };
+        match node {
+            Node::Type(t) => match &t.kind {
+                TypeKind::Named { name: n, .. } => named(t.span, n),
+                _ => Vec::new(),
+            },
+            Node::Item(item) => match &item.kind {
+                ItemKind::Impl(block) => named(block.name_span, &block.name),
+                _ => Vec::new(),
+            },
             Node::Pattern(p) => match &p.kind {
                 PatternKind::Variant { enumeration, .. } if is_builtin_enum(enumeration) => {
                     name(p.span, enumeration, SemanticKind::Enum)
