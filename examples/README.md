@@ -20,6 +20,7 @@ Then paste the MLOG into a processor (**Edit**, **Load from Clipboard**), and li
 | `08_primes.mist` | Sums the primes up to 4999 with an odd-only sieve of Eratosthenes | `message1` |
 | `09_tour.mist` | A tour of nearly every language feature: scores linked buildings, draws a bar chart, sends a poly to the weakest, prints a report | `message1`, `display1`, any buildings |
 | `10_helper_processors.mist` | Four number-theory workloads, one per processor: `processors` moves the heavy functions to helper processors | `message1`, three more processors |
+| `12_vectors.mist` | A poly patrols a square and repairs what is damaged inside: `std/vector`, an operator and an `overload` of `approach` | `message1` |
 
 Settings, such as the item to carry or the area to scan, are at the top of each program.
 

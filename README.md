@@ -43,7 +43,7 @@ Three `print`s became one and a `format`, and the end of the program was copied 
 
 ## ✨ Features
 
-- **A real language.** Structs, enums, methods, `match`, functions, closures, generics, arrays, lists, tuples and modules. All of it is settled while compiling, so abstractions cost nothing by themselves.
+- **A real language.** Structs, enums, methods, `match`, functions, closures, generics, operators and overloads for your own types, arrays, lists, tuples and modules. All of it is settled while compiling, so abstractions cost nothing by themselves.
 - **Mistakes are caught before the game sees them.** Static types, ownership and borrowing in the style of Rust, exhaustive `match`, and checked array indices. The checker reports every mistake at once.
 - **It speaks Mindustry.** Buildings and units are typed values with methods: `b.sensor(@health)` is a `number`, `@firstItem` an `Item`. World processors and communication between processors are covered too.
 - **Speed is the only goal.** The compiler minimizes the instructions *executed*, and spends lines up to the limit of 1,000 to do so.

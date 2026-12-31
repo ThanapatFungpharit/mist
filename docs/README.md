@@ -10,18 +10,19 @@ New to Mist? Read [Getting started](guide/getting-started.md), then the tutorial
 2. [Language basics](guide/language-basics.md): values, variables, operators, text, `null`
 3. [Control flow](guide/control-flow.md): `if`, loops, `match`
 4. [Functions](guide/functions.md): defaults, tuples, closures, recursion
-5. [Structs and enums](guide/structs-and-enums.md): your own types, and methods
+5. [Structs and enums](guide/structs-and-enums.md): your own types, methods and operators
 6. [Arrays and lists](guide/arrays-and-lists.md): `Array`, `Vec`, `Map`, indices
 7. [Ownership](guide/ownership.md): moving, copying, `&` and `&mut`
-8. [Generics and modules](guide/generics-and-modules.md): reusing code
+8. [Generics and modules](guide/generics-and-modules.md): reusing code, versions of a function
+9. [The standard library](guide/library.md): what comes with Mist, `Vector2`
 
 ### The game
 
-9. [Blocks and sensors](guide/blocks-and-sensors.md): links, reading and control, turrets, memory
-10. [Units](guide/units.md): `ubind`, commands, finding things
-11. [Displays and text](guide/displays-and-text.md): message blocks, drawing, colors
-12. [Several processors](guide/several-processors.md): `expose`, `remote`, `processors`
-13. [World processors](guide/world-processors.md): scripting maps
+10. [Blocks and sensors](guide/blocks-and-sensors.md): links, reading and control, turrets, memory
+11. [Units](guide/units.md): `ubind`, commands, finding things
+12. [Displays and text](guide/displays-and-text.md): message blocks, drawing, colors
+13. [Several processors](guide/several-processors.md): `expose`, `remote`, `processors`
+14. [World processors](guide/world-processors.md): scripting maps
 
 ### Help
 

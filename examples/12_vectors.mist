@@ -1,0 +1,64 @@
+// Vectors and overloads.
+//
+// A poly flies along a square around the processor, corner to corner, and
+// heads for damaged buildings inside its area instead. It shows the library's
+// `Vector2` (SEMANTICS.md S54), and how a program adds an operator and a
+// version of a game function of its own (S45, S52).
+
+import std/vector;
+
+link display = message1;
+
+let side = 16;         // length of the square, in tiles
+let lap = 40;          // seconds for a whole lap
+
+// An area of the map: everything within a radius of a place.
+struct Area { center: vector::Vector2, radius: number }
+
+impl Area {
+    func has(&self, at: &vector::Vector2) -> bool {
+        self.center.distance(at) <= self.radius
+    }
+
+    // `area * 2` is an area twice as wide.
+    operator *(&self, by: number) -> Self {
+        Self { center: copy(&self.center), radius: self.radius * by }
+    }
+
+    func show(&self) { print(f"{self.radius} tiles around {self.center}"); }
+}
+
+impl Unit {
+    // Another version of the game's `approach`: up to the edge of an area.
+    overload func approach(self, area: &Area) { self.approach(&area.center, area.radius); }
+}
+
+// Where the patrol is after a part of its lap, from 0 to 1.
+func on_square(center: &vector::Vector2, side: number, part: number) -> vector::Vector2 {
+    let corner = floor(part * 4);
+    let from = vector::Vector2::new(-side / 2, -side / 2).rotated(corner * 90);
+    let to = from.rotated(90);
+    *center + from.lerp(&to, part * 4 - corner)
+}
+
+let post = vector::Vector2::new(@thisx, @thisy);
+let close = Area { center: copy(&post), radius: side };
+let guarded = close * 1.5;
+
+print(f"guarding {guarded}\n");
+ubind @poly as u {
+    let damaged = u.locate_damaged();
+    let spot = vector::Vector2::new(damaged.x, damaged.y);
+    if damaged.found and guarded.has(&spot) {
+        u.approach(&Area { center: copy(&spot), radius: 4 });
+        u.aim(&spot, true);
+        print(f"repairing at {spot}");
+    } else {
+        u.aim(&post, false);
+        u.move(&on_square(&post, side, @time / 1000 / lap % 1));
+        print("on patrol");
+    }
+} else {
+    print("no poly");
+}
+display.print_flush();

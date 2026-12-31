@@ -1,6 +1,6 @@
 # Generics and modules
 
-Reusing code for several types, and across files. Before: [Ownership](ownership.md). Next: [Blocks and sensors](blocks-and-sensors.md).
+Reusing code for several types, and across files. Before: [Ownership](ownership.md). Next: [The standard library](library.md).
 
 ## Generic functions
 
@@ -184,7 +184,38 @@ print(speed.clamped(0, 10), " ", [3, 4, 5].last());
 
 They are for the file that has the `impl` block, and for files that import it.
 
-Write `overload` to add another version of a function that a type has already, here the game's `move`:
+A trait is not a type of its own: an array holds one type, not "anything with an area". For a mix of shapes, use an enum with values.
+
+## Versions of a function
+
+A function of a type can have several versions, which take different arguments. Each one but the first says `overload`:
+
+```mist
+struct Tank { level: number }
+
+impl Tank {
+    func fill(&mut self) { self.level = 100; }
+    overload func fill(&mut self, by: number) { self.level = min(self.level + by, 100); }
+    overload func fill(&mut self, from: &mut Tank) {
+        let moved = min(from.level, 100 - self.level);
+        self.level += moved;
+        from.level -= moved;
+    }
+}
+
+let mut a = Tank { level: 0 };
+let mut b = Tank { level: 0 };
+a.fill(30);
+b.fill();
+a.fill(&mut b);
+print(a.level, " ", b.level);
+```
+
+```output
+100 30
+```
+
+The game's types can get versions too, here of `move`:
 
 ```mist
 struct Place { x: number, y: number }
@@ -200,9 +231,31 @@ ubind @poly as u {
 }
 ```
 
-A call takes the version that its arguments fit. If several do, the last one added wins: first those of the modules, in the order of the `import`s, then those of your file. Inside a version, the function's name means the ones below it, so `self.move(to.x, to.y)` is the game's. Without `overload`, taking a name that is in use is an error, and so is an `overload` of nothing.
+- A call takes the version that its arguments fit. If several do, the last one added wins: first those of the modules, in the order of the `import`s, then those of your file.
+- Inside a version, the function's name means the ones below it, so `self.move(to.x, to.y)` is the game's.
+- Only functions of a type have versions. Two functions outside of `impl` blocks can't share a name.
+- Operators have versions as well: `overload operator *`. See [Operators](structs-and-enums.md#operators).
 
-A trait is not a type of its own: an array holds one type, not "anything with an area". For a mix of shapes, use an enum with values.
+Without `overload`, taking a name that is in use is an error, and so is an `overload` of nothing:
+
+```mist
+struct Tank { level: number }
+
+impl Tank {
+    func fill(&mut self) { self.level = 100; }
+    overload func fil(&mut self, by: number) { self.level += by; }
+}
+```
+
+```errors
+error: 'Tank' has no function 'fil' that this could overload: write 'func' for a new one
+ --> main.mist:5:5
+  |
+5 |     overload func fil(&mut self, by: number) { self.level += by; }
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+```
 
 ## Modules
 
@@ -269,17 +322,4 @@ A module is called by the last part of its path. `as` gives it another name in t
 
 ## The library's modules
 
-What not every program needs is in modules that come with Mist, in the folder `std`. `std/vector` has `Vector2`, a place on the map or a way to one. With the import, units and buildings take one wherever they take `x, y`:
-
-```mist
-import std/vector;
-
-let home = vector::Vector2::new(50, 50);
-
-ubind @poly as u {
-    let away = u.position() - home;
-    if away.length() > 10 { u.move(&(home + away.normalized() * 10)); }
-}
-```
-
-It has `+`, `-`, `*` and `/`, `length`, `distance`, `angle`, `normalized`, `rotated`, `dot` and `lerp`, and it can be printed. A vector costs nothing by itself: `u.move(&home)` is the same instruction as `u.move(50, 50)`. Your editor lists the rest, and [SEMANTICS.md](../SEMANTICS.md) S54 has the table.
+Mist comes with modules of its own, in the folder `std`. `import std/vector;` gives `Vector2`, a place on the map that units and buildings take for `x, y`. [The standard library](library.md) shows what is in it.
