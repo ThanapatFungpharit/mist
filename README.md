@@ -154,14 +154,14 @@ ubind @poly as u {
 
 ## 🚀 How fast is it?
 
-Against [Mindcode](https://github.com/cardillan/mindcode) 3.21.5, on 142 pairs of programs that print the same ([method and full results](research/mindcode-bench/RESULTS.md)):
+Against [Mindcode](https://github.com/cardillan/mindcode) 3.21.8, on 142 pairs of programs that print the same ([method and full results](research/mindcode-bench/RESULTS.md)):
 
 | Instructions executed (geometric mean) | Mist | Mist `--unsafe` |
 |---|---|---|
-| ÷ Mindcode's speed goal | **0.74** | **0.73** |
-| ÷ Mindcode's size goal | **0.58** | **0.57** |
+| ÷ Mindcode's speed goal | **0.68** | **0.67** |
+| ÷ Mindcode's size goal | **0.53** | **0.52** |
 
-Mist's figures include its array bounds checks, which Mindcode doesn't make and `--unsafe` leaves out. With both recursion stacks in a memory bank, Mist runs fewer steps than the better of Mindcode's two goals on 124 programs, the same on 6 and more on 12. The runs were made in emulators, not in the game.
+Mist's figures include its array bounds checks, which Mindcode doesn't make and `--unsafe` leaves out. With both recursion stacks in a memory bank, Mist runs fewer steps than the better of Mindcode's two goals on 128 programs, the same on 5 and more on 9. Two of the programs, `sieve` and `pascal-row`, Mist works out almost entirely while compiling, which lowers its figures. The runs were made in emulators, not in the game.
 
 ## 🔬 Is it right?
 

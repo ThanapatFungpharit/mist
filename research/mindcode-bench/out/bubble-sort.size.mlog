@@ -53,5 +53,5 @@ draw triangle dagger mace fortress scepter reign nova
 draw triangle pulsar quasar vela corvus crawler atrax
 draw triangle spiroct arkyid toxopid flare horizon zenith
 draw triangle antumbra eclipse mono poly mega quad
-print "Compiled by Mindcode 3.21.5 - github.com/cardillan/mindcode"
+print "Compiled by Mindcode 3.21.8 - github.com/cardillan/mindcode"
 
