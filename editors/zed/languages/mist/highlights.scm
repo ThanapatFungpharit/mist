@@ -68,6 +68,7 @@
 
 (function_declaration name: (identifier) @function)
 (function_signature name: (identifier) @function)
+(operator_name "compare" @function)
 (parameter name: (identifier) @variable.parameter)
 (closure_parameter name: (identifier) @variable.parameter)
 (named_argument name: (identifier) @variable.parameter)
@@ -109,6 +110,10 @@
 (expose_declaration "expose" @keyword)
 (remote_declaration "remote" @keyword)
 (processors_declaration "processors" @keyword)
+(function_declaration "overload" @keyword)
+(function_declaration "operator" @keyword)
+(function_signature "operator" @keyword)
+(draw_expression "draw" @keyword)
 
 ["and" "or" "not"] @keyword.operator
 
