@@ -363,6 +363,32 @@ fn trees_agree_with_the_compiler() {
     assert!(accepted.len() > 1000, "too few samples: {}", accepted.len());
 }
 
+/// Each word that the grammar has as a token of its own.
+#[test]
+fn keywords_are_colored() {
+    let queries = include_str!("../languages/mist/highlights.scm");
+    let nodes = include_str!("../tree-sitter-mist/src/node-types.json");
+    let words: BTreeSet<&str> = nodes
+        .split("\"type\": \"")
+        .skip(1)
+        .filter_map(|rest| rest.split_once("\",\n"))
+        .filter(|(_, rest)| rest.trim_start().starts_with("\"named\": false"))
+        .map(|(word, _)| word)
+        .filter(|word| word.chars().all(|c| c.is_ascii_lowercase()))
+        // The nodes of these are colored whole.
+        .filter(|word| !["true", "false", "null", "self"].contains(word))
+        .collect();
+    assert!(
+        words.contains("overload") && words.contains("func"),
+        "{words:?}"
+    );
+    let missing: Vec<&&str> = words
+        .iter()
+        .filter(|word| !queries.contains(&format!("\"{word}\"")))
+        .collect();
+    assert!(missing.is_empty(), "not in highlights.scm: {missing:?}");
+}
+
 #[test]
 fn built_in_types_are_colored() {
     let queries = include_str!("../languages/mist/highlights.scm");
