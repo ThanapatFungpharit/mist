@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use mist::semantics::{Analysis, check};
 use mist::source::{Diagnostic, File, Folder, Rule, Sources, Span};
-use mist::syntax::ast::{Enum, ItemKind, Program};
+use mist::syntax::ast::{Enum, ItemKind, Program, without_version};
 use mist::syntax::lexer::tokenize_file;
+use mist::syntax::parser::OPERATOR;
 use mist::syntax::recovery::{recovered, syntax_errors};
 use mist::syntax::tokens::{Str, Token, TokenKind};
 use mist::syntax::{parse_files, tokenize};
@@ -199,7 +200,8 @@ impl Document {
                 let mut analysis = check(&program);
                 let errors = std::mem::take(&mut analysis.errors);
                 document.problems = document.placed(errors, &program);
-                let own = program.warnings.iter().filter(|w| w.span.file == 0);
+                let warnings = program.warnings.iter().chain(&analysis.warnings);
+                let own = warnings.filter(|w| w.span.file == 0);
                 document.warnings = own
                     .cloned()
                     .map(|w| Problem {
@@ -329,15 +331,26 @@ impl Document {
 
     /// Where `name` is first written in `span`.
     pub(crate) fn name(&self, span: Span, name: &str) -> Option<Span> {
-        let found = self.names(span).find(|t| *t.text == *own(name));
+        let name = without_version(own(name));
+        let found = self.names(span).find(|t| *t.text == *name);
         found.map(|t| t.span)
     }
 
     pub(crate) fn last_name(&self, span: Span, name: &str) -> Option<Span> {
+        let name = without_version(name);
         self.names(span)
             .filter(|t| &*t.text == name)
             .last()
             .map(|t| t.span)
+    }
+
+    /// Where a function's name is, in its declaration: a symbol for an operator's.
+    pub(crate) fn function_name(&self, span: Span) -> Option<Span> {
+        let tokens = &self.file(span).tokens;
+        let at = tokens.partition_point(|t| t.span.start < span.start);
+        let mut rest = tokens[at..].iter();
+        rest.find(|t| t.kind == TokenKind::Func || *t.text == *OPERATOR)?;
+        rest.next().map(|t| t.span)
     }
 
     /// The names of an enum's variants.

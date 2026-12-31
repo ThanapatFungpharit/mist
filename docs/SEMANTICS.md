@@ -32,11 +32,11 @@ Values are lexically scoped (DOCS §5.1):
 - A parameter is visible throughout its function's body.
 - A `for` variable is visible in the loop body.
 - A `let` may **shadow** an earlier binding of the same name, in the same or an outer block. The earlier binding still exists. It just can't be named any more.
-- A `repeat … until c` condition is outside the body's scope (GRAMMAR §6.6).
+- The condition of a `repeat … until c` sees the bindings of the body's block (GRAMMAR §6.6).
 
 ### 1.3 Top-level bindings
 
-**Decision S2: functions cannot see top-level bindings.** Top-level `let`s are local variables of the program's entry point (GRAMMAR D6). Function bodies can't read or write them, so a function sees only its parameters and its own locals. To give a function access to top-level state, pass it by reference: `step(&mut state)`.
+**Decision S2: functions cannot see top-level bindings.** Top-level `let`s are local variables of the program's entry point (GRAMMAR D6). Function bodies can't read or write them, so a function sees only its parameters and its own locals. To give a function access to top-level state, pass it by reference: `step(&mut state)`. The error for the name of one in a function says so.
 
 This keeps every function's inputs and effects visible at the call site, which the borrow rules (§7) depend on.
 
@@ -85,6 +85,8 @@ func cost(kind: number) -> number { COSTS[kind] }
 | `Item`, `Liquid`, `UnitType`, `Block`, `Team` | Content constants (§2.3)                 |
 | `Unit`, `Building` | Units and buildings in the world, or `null` (S19)                    |
 | `StatusEffect`, `Weather`, `Sound` | Constants of world processors (MINDUSTRY.md W10)     |
+| `Canvas`           | What a `draw` block draws on; it can't be kept (MINDUSTRY.md W12)    |
+| `Marker`           | A marker on the map, which is its number (MINDUSTRY.md W11)          |
 | `Array<T, N>`   | `N` elements of `T`                                                    |
 | `&T`, `&mut T`  | References. Allowed only as parameter types (§7)                       |
 | `S` (a struct)  | One value per field                                                    |
@@ -115,9 +117,8 @@ There are no implicit conversions between types. `bool` is not a number, and not
 - Kinds of units, typed `UnitType`, such as `@poly`, and blocks, typed `Block`, such as `@router`.
 - Teams, typed `Team`: `@derelict`, `@sharded`, `@crux`, `@malis`, `@green`, `@blue`.
 - Built-in variables: `@time`, `@tick`, `@second`, `@minute`, `@ipt`, `@links`, `@thisx`, `@thisy`, `@mapw`, `@maph`, `@waveNumber`, `@waveTime`, `@blockCount`, `@unitCount`, `@itemCount`, `@liquidCount` (`number`), `@unit` (`Unit`), `@this` (`Building`).
-- Math constants, typed `number`: `@pi`, `@e`, `@degToRad`, `@radToDeg`. They have the game's values, which are 32-bit floats: `@pi` is 3.1415927410125732. The compiler computes with them like any number literal.
 
-What only world processors use, such as weather and sounds, is there too (MINDUSTRY.md W10). An `@name` that is not in the table is an error.
+What only world processors use, such as weather and sounds, is there too (MINDUSTRY.md W10). An `@name` that is not in the table is an error. The game's `@pi`, `@e`, `@degToRad` and `@radToDeg` are in the module `math` instead (S51), as `math::PI`, and the error for one gives that name.
 
 ---
 
@@ -136,7 +137,7 @@ What only world processors use, such as weather and sounds, is there too (MINDUS
 | `not` `!`                         | `bool`              | `bool`   |
 | `..`                              | `number`, `number`  | `Range` (S41) |
 
-The table is for numbers and bools. On other types, some operators call a method (S45).
+The table is for numbers and bools. On other types, an operator calls what the type declares for it (S45).
 
 **Decision S5: equality.** `==` and `!=` require both operands to have the same type, which must be `number`, `bool`, `str`, an enum, a content type, `Team`, `Unit`, `Building`, `StatusEffect`, `Weather` or `Sound`, or a struct, a tuple, an array or an enum with values that is made of these. Two numbers are equal when they differ by less than 0.000001, as MLOG's `equal` compares them. Two units or buildings are equal when they are the same one, as MLOG's `equal` compares objects. `()`, references and a `Vec` can't be compared, nor what holds one.
 
@@ -144,34 +145,37 @@ Values with parts are equal when all their parts are, and enums with values when
 
 `and` and `or` short-circuit: the right operand is evaluated only when needed.
 
-**Decision S45: operators on other types.** Where the left operand isn't a number, an operator calls a method of its type (S26):
+**Decision S45: operators on other types.** Where an operand isn't a number, an operator calls the function that a type declares for it with `operator` (GRAMMAR.md D49):
 
 | Operator | Calls | Gives |
 |---|---|---|
-| `a + b`, `a - b`, `a * b`, `a / b`, `a % b` | `a.add(b)`, `a.sub(b)`, `a.mul(b)`, `a.div(b)`, `a.rem(b)` | what the method gives |
-| `a < b`, `a <= b`, `a > b`, `a >= b` | `a.compare(b)` | whether that number is below, at most, above or at least 0 |
-| `-a` | `a.neg()` | what the method gives |
+| `a + b`, `a - b`, `a * b`, `a / b`, `a % b`, `a ** b` | `operator +` and so on | what the function gives |
+| `a < b`, `a <= b`, `a > b`, `a >= b` | `operator compare` | whether that number is below, at most, above or at least 0 |
+| `-a` | `operator -` with one parameter | what the function gives |
 
 ```mist
 struct Vector { x: number, y: number }
 
 impl Vector {
-    func add(&self, other: &Vector) -> Vector {
+    operator +(&self, other: &Self) -> Self {
         Vector { x: self.x + other.x, y: self.y + other.y }
     }
-    func mul(&self, by: number) -> Vector { Vector { x: self.x * by, y: self.y * by } }
+    operator *(&self, by: number) -> Self { Vector { x: self.x * by, y: self.y * by } }
+    overload operator *(by: number, v: &Self) -> Self { v * by }
 }
 
 let mut at = Vector { x: 1, y: 2 };
-at += Vector { x: 3, y: 4 } * 2;
+at += 2 * Vector { x: 3, y: 4 };
 print(at.x, " ", at.y);
 ```
 
-- **The type of the left operand decides.** The right one has the type that the method takes, so `v * 2` may work where `2 * v` can't: on a number, an operator is always the game's.
-- **Operands are borrowed without a `&`** where the method takes a reference, also `&self`. One that takes a value moves it, as a call does (S12). A method that takes `&mut` isn't for operators.
-- **`a += b` is `a = a + b`,** and so for `-=`, `*=`, `/=` and `%=`. The place `a` is worked out once, after `b`. The method must give the type of `a`.
-- **`==` and `!=` stay as they are** (S5): they compare all parts, and no method changes that. The other operators are for numbers and bools only.
-- They work in constants too (S21), and cost what the call costs (CALLS.md).
+- **An operator belongs to the type of one of its values.** With `self`, that is the left one. Without, it is the second parameter, the right one, as in `operator *(by: number, v: &Self)` for `2 * v`. The other value may have any type, which the parameter says.
+- **The left type comes first.** `a + b` calls the topmost `+` of `a`'s type, with `self`, that takes `b` (S52). If there is none, it calls the topmost `+` of `b`'s type, without `self`, that takes `a`.
+- **Between numbers, an operator is always the game's.** So an `impl number` block declares none, and numbers have every operator that a trait (S43) asks for between them: their `impl` block leaves it out.
+- **Operands are borrowed without a `&`** where the function takes a reference, also `&self`. One that takes a value moves it, as a call does (S12). The left one is evaluated first, on either type's operator.
+- **`a += b` is `a = a + b`,** and so for the others. The place `a` is worked out once, after `b`. The function must give the type of `a`.
+- **`==` and `!=` stay as they are** (S5): they compare all parts, and no function changes that. `and`, `or` and `not` are for bools only, and the bitwise operators for numbers.
+- **They are functions of the type** (S26), also in modules, with versions (S52), and in constants (S21). They cost what the call costs (CALLS.md).
 
 ### 3.2 Conditions
 
@@ -184,7 +188,14 @@ The conditions of `if`, `while` and `until` must be `bool`.
 - An `if` with `else`, and a `match`, have the type shared by all branches. Every branch must have that type.
 - Loops have type `()`, but for `loop` (S39).
 - A block-like expression used as a statement without `;` must have type `()` (GRAMMAR §2).
-- An expression statement with `;` may have any type. Its value is discarded.
+- An expression statement with `;` may have any type. Its value is discarded, with a warning if that was all it did (S55).
+
+**Decision S55: statements that do nothing.** A statement such as `n == 2;`, `n + 1;` or `floor(n);` is allowed, but nothing uses its value, so there is a warning. That of a comparison says to write `=`, and that of `n + 1;` to write `+=`:
+
+- It is about a statement that is a name, a literal, a field, an element, an operator, a struct literal, a tuple or an array, whatever is calculated for it, and a call of something built in that only gives a value, such as `floor(n)` or `b.sensor(@health)`.
+- A call of a function of the program or of a library has none, also if its result isn't used, as it may do something. So `f();` need not be `let _ = f();`. `ready and start();` has none either, as `start()` may do something.
+- An `if`, a `match`, a loop or a block has none itself, but the statements in it may.
+- There is one for a statement at most, also in a generic function (S29), and none for one with an error in it (S15).
 
 **Diverging code.** `return`, `break` and `continue` never finish normally. Neither does one of them that stands for a value (GRAMMAR.md D45), nor what is given that value: `let x = return 1;` diverges. A block diverges if one of its statements diverges. An `if` with `else`, or a `match`, diverges if all its branches diverge. A diverging block or branch fits any expected type, so `if c { return 0; } else { 1 }` has type `number`. Statements after a diverging statement are unreachable, and that is an error.
 
@@ -333,20 +344,20 @@ struct Halves { from: number }
 
 impl Halves {
     func next(&mut self) -> Option<number> {
-        if self.from < 1 { return Option::None; }
+        if self.from < 1 { return None; }
         self.from /= 2;
-        Option::Some(self.from)
+        Some(self.from)
     }
 }
 
 for x in (Halves { from: 8 }) { print(x, " "); }
 ```
 
-- **The loop calls `next` before each run,** and gives the value to the variable, until it gets `Option::None`. `break`, `continue` and `return` work as in any loop.
-- **The loop takes `e`,** as a `let mut` of its own would (S12), so a reference isn't enough. To go on with the rest afterwards, write `while let Option::Some(x) = e.next() { … }`, which borrows `e` each time.
+- **The loop calls `next` before each run,** and gives the value to the variable, until it gets `None`. `break`, `continue` and `return` work as in any loop.
+- **The loop takes `e`,** as a `let mut` of its own would (S12), so a reference isn't enough. To go on with the rest afterwards, write `while let Some(x) = e.next() { … }`, which borrows `e` each time.
 - **The variable holds the value,** which a run may move, and not a reference as with an array of structs (S17).
-- There is no index, and no `step` (S23). Arrays, a `Vec` and ranges are gone over as before.
-- It costs what the calls cost (CALLS.md).
+- There is no index, and no `step` (S23). Arrays, a `Vec` and ranges are gone over as before, and so is what the game counts, such as `links()` (MINDUSTRY.md W14).
+- It costs what the calls cost (CALLS.md). Where `next` is copied into the loop, the `Option` costs nothing: the loop runs as one written by hand (OPTIMIZE.md O13).
 
 **Decision S42: parts of arrays.** `a[1..4]` is a new array with copies of the elements 1, 2 and 3 of `a`. Its type is `Array<T, 3>`, so both ends must be known when the program is compiled: numbers, constants or the numbers of a generic function. They are whole and within the array, and there is at least one element between them. `a` isn't moved, even if its elements move (S12): each is copied as `copy` does. A `Vec` has no parts, as how many elements it has isn't known.
 
@@ -359,20 +370,20 @@ for x in (Halves { from: 8 }) { print(x, " "); }
 - A reference parameter is passed on: in a method, `self.g()` calls another one on the same value.
 - What it is called on is evaluated before the arguments, as the first of them (§3.5).
 - A function without `self` is called on the type: `P::new(1)`. That is the use of `P::`, so `p.new(1)` is an error.
-- Names are per type: two types may each have a `length`, a method may have the name of a field or of a function outside the block, and those in several blocks of one type must differ. A function of an enum can't have the name of a variant.
+- Names are per type: two types may each have a `length`, a method may have the name of a field or of a function outside the block, and those in several blocks of one type must differ, unless they are versions of one function (S52). A function of an enum can't have the name of a variant.
 
 A method costs what a function with the same parameters does, and is inlined under the same rules (CALLS.md).
 
 **Decision S43: traits.** A trait is a list of functions that a type may have (GRAMMAR.md D44). `impl Shape for Square { … }` says that `Square` has the trait `Shape`, and holds its functions:
 
-- **The functions are the type's own** (S26), called in the same ways: `s.area()`, `Square::area(&s)`. So a type can't have two of one name, also from two traits.
+- **The functions are the type's own** (S26), called in the same ways: `s.area()`, `Square::area(&s)`. So a type can't have two of one name, also from two traits. Every file has them, whatever it imports. An `impl Square` block may add versions (S52).
 - **The block has each function that the trait asks for,** with the same parameters, names included, and the same result, where `Self` stands for the type. It has no others, and no constants: those go in an `impl Square` block. A type has a trait once.
 - **A function with a body** in the trait is one for each type whose block doesn't write it. Like a generic function (S29), it is checked for each type that it is used with, and only then.
 - **A bound,** `<T: Shape + Named>`, on a function, a struct or an enum is checked where it is used: a type that lacks one of the traits is an error there, not in the body. The body may still use what no bound names, as it is checked for each instance. An `impl` block of a generic type is for all its instances, and repeats no bounds.
 - **In a constant** (S21), a trait's function with a body can be called, unless it names `Self`.
 - **A trait isn't a type:** no variable can hold "any `Shape`". Which function a call means is known when the program is compiled, so a trait costs nothing at run time.
 
-**Decision S44: functions of built-in types.** An `impl` block may be for a type that Mist has: `number`, `bool`, `str`, content such as `Item`, `Unit`, `Building`, the enums and structs of the game, the library's `Vec`, `Option`, `Result` and `Range`, and arrays, as `impl Array<T, N>`:
+**Decision S44: functions of built-in types.** An `impl` block may be for a type that Mist has: `number`, `bool`, `str`, content such as `Item`, `Unit`, `Building`, `Canvas`, `Marker`, the enums and structs of the game, the library's `Vec`, `Option`, `Result` and `Range`, and arrays, as `impl Array<T, N>`:
 
 ```mist
 impl number {
@@ -387,13 +398,38 @@ print(5.half(), [7, 8].first());
 ```
 
 - **They are called as any others** (S26): `x.half()`, `number::half(x)`, `Array::<number, 4>::first(&a)`. A trait can be for a built-in type too (S43).
-- **The type's own come first.** A function can't have the name of a method that the game gives the type, such as `sensor` of a `Building` (MINDUSTRY.md §2), or of one that the library declares.
-- **They are the whole program's.** A type has one list of functions, so once a module declares one, every file of the program can call it, and two files can't declare the same.
+- **What the type has already** needs `overload` (S52): a function that the game gives it, such as `sensor` of a `Building` or `new` of a `Marker` (MINDUSTRY.md §2), or one that the library declares. Numbers have no other operators than the game's (S45).
+- **They are for the file** that declares them and those that import it (S52).
 - `null` is no value of its own type, and tuples and references have no `impl` blocks.
 
-### 4.1 Recursion and `inline`
+**Decision S52: versions of a function.** Any file can add functions to any type, also to one of a module or of the game, and versions of those that the type has. So the language stays small, and a library adds what it needs:
 
-The checker builds the call graph and finds its cycles, including mutual recursion. A function that is part of a cycle must not be marked `inline`. The error names every function in the cycle.
+```mist
+struct Place { x: number, y: number }
+
+impl Unit {
+    func hold(self) { self.move(self.sensor(@x), self.sensor(@y)); }
+    overload func move(self, to: &Place) { self.move(to.x, to.y); }
+}
+
+ubind @poly as u {
+    u.move(&Place { x: 10, y: 20 });
+    u.move(30, 40);
+    u.hold();
+}
+```
+
+- **They stack.** At the bottom is what the type has everywhere: what the game or the library gives it, what the file that declares it says, and what its traits give it (S43). On top goes what each imported module adds, in the order of the `import`s, and then what the file itself adds, in the order it is written.
+- **A file sees what it imports itself,** not what its modules import. Without `import std/vector;`, `u.move(&home)` is an error, and a function that only a module has is one that names the `import` to write. The type's constants (GRAMMAR.md D36) are the whole program's.
+- **A call takes the topmost version that takes its arguments**: as many as there are parameters, but for defaults (S27), with their names (S40) and types. So one with the same parameters replaces what is below it, in the files that see it. If none fits, the error says which there are. An argument such as `None`, whose type is open, goes to the topmost version whose parameter gives it one. One with a mistake of its own is the only error, as it leaves open which version is meant.
+- **`overload` needs something below it,** and what has something below it needs `overload` (GRAMMAR.md D48). So a new function of the game or of a library can't change unnoticed what a program calls.
+- **Under its own name, a version sees what is below it.** `self.move(to.x, to.y)` above is the game's, also if a version on top takes two numbers. So a version can't call itself.
+- **A version is a function of its own**: it may be generic or without `self`, and costs what any other does. Which one a call means is known when the program is compiled.
+- Only a type's functions have versions: two functions outside of `impl` blocks can't have one name (S1).
+
+### 4.1 Recursion
+
+Functions may call themselves, also through others. The checker builds the call graph and finds its cycles. How the functions in one are called is up to CALLS.md.
 
 ---
 
@@ -421,6 +457,7 @@ Parameters are immutable bindings: a parameter can't be reassigned, though a `&m
 - An immutable binding declared without a value may be assigned exactly once on each path. Assigning it inside a loop is an error, because the loop could assign it twice.
 - `if`/`else` and `match` assign a binding if every branch assigns it.
 - `while` and `for` bodies may run zero times, so an assignment inside them doesn't count afterwards. A `repeat` body always runs once, so its assignments do count.
+- The condition of a `repeat … until c` runs after the body or after a `continue` in it. So a variable of the body can be read in `c` only if no `continue` comes before its `let` or its assignment.
 - A `loop` ends at a `break` only, so what is assigned before each of them is assigned after it (S39).
 - Arrays follow the same rule (S8): writing one element `a[i] = …` requires `a` to be initialized already, and doesn't initialize it.
 
@@ -458,7 +495,7 @@ Errors: `f(&mut a, &a)`, `f(&mut a, &mut a)`, `f(&mut p.x, &mut p)`, `f(&mut v[0
 ## 8. Ownership and moves
 
 **Decision S12: copy types and move types.**
-- **Copy types** are `number`, `bool`, `str`, `()`, enums without values, content types, `Team`, `Unit`, `Building`, `StatusEffect`, `Weather` and `Sound`. Using one copies it.
+- **Copy types** are `number`, `bool`, `str`, `()`, enums without values, content types, `Team`, `Unit`, `Building`, `Marker`, `StatusEffect`, `Weather` and `Sound`. Using one copies it. A `Canvas` can only be passed on (MINDUSTRY.md W12).
 - **Move types** are structs, with tuples (S28) and `Vec` (S31) among them, enums whose variants hold values (S33), and arrays. Using one by value moves it: passing it as an argument, assigning it, returning it, or using it as a field value in a struct literal. Afterwards the source binding can't be used until it is assigned again (DOCS §4.1).
 
 Rules:
@@ -485,7 +522,26 @@ Rules:
 
 `print` adds its values to the text buffer in order, with nothing between them: `print(name, ": ", count)`. As with any call, every argument is evaluated before the first is printed.
 
-**Decision S36: f-strings are only printed.** `print(f"{n} items")` is `print(n, " items")` (GRAMMAR.md D35): each part has a type that `print` takes, and all are evaluated before the first is printed. An f-string can stand between other arguments, and in the part of another. Anywhere else it is an error, as the processor has no operation that puts a text together, so there is no `str` that it could be.
+**Decision S53: `show` says how a type is printed.** A value of a type with a method `func show(&self)` is printed by calling it:
+
+```mist
+struct Place { x: number, y: number }
+
+impl Place {
+    func show(&self) { print(f"({self.x}, {self.y})"); }
+}
+
+let home = Place { x: 10, y: 20 };
+print(f"home: {home}");
+```
+
+- It goes for whatever takes a text: `print`, f-strings (S36), `d.print`, `show_message` and the like (MINDUSTRY.md W13). It prints in its place among the others, once they all have their values, and shows the value as it was in its turn: `print(p, p.grow(), p)` may print two texts for `p`.
+- **It borrows the value,** which stays where it is, and a reference to one can be printed too. `show` takes `&self`, or `self` if the type is copied, and gives nothing.
+- **A type that `print` takes anyway** may have one, such as an enum, `Item` or `Team`. In that `show`, `print(*self)` is what the game prints. Numbers, bools and texts are always printed by the game.
+- A struct, or an enum with values, has no text of its own: without a `show`, printing it is an error that says so.
+- It is a method like any other: it can be called, be in a trait, and come from a module (S52).
+
+**Decision S36: f-strings are only printed.** `print(f"{n} items")` is `print(n, " items")` (GRAMMAR.md D35): each part has a type that `print` takes, and all are evaluated before the first is printed. An f-string can stand between other arguments, and in the part of another. It can also be the text of what shows one, such as `d.print` (MINDUSTRY.md W13). Anywhere else it is an error, as the processor has no operation that puts a text together, so there is no `str` that it could be.
 
 **Decision S24: `copy(&x)` copies.** It takes a reference to anything and returns what it refers to, so a struct or an array can be kept where using it by value would move it (S12): `store(copy(&p))`. The copy has storage of its own. A parameter that is a reference is passed as it is, `copy(p)`. Copying is written out because it costs an instruction for each number in the value. Only `print`, `copy` and `number` take more than one type.
 
@@ -541,7 +597,7 @@ A result outside the reals, such as `sqrt(-1)`, is `null`. Constant folding comp
 
 ## 11. Diagnostics and implementation notes
 
-**Decision S15: report every error.** After a syntax error, what is wrong is taken out of the text and the rest is read again (LSP.md L11), so the others are reported too: one for a line at most, as a second mostly comes of the first. They end where the meaning of the rest is a guess, as after a brace or a bracket that is missing or one too many. A program with a syntax error isn't checked further. The checker reports all errors it finds, sorted by position, each with a span and a message. An expression whose type can't be determined gets an internal error type. That type is compatible with everything, so one mistake doesn't cascade into many. For the same reason, a value passed where a reference is due, `f(p)` for `f(&p)`, doesn't count as moved (S12). The checker gives no warnings; the few that there are come from code generation (MINDUSTRY.md §6).
+**Decision S15: report every error.** After a syntax error, what is wrong is taken out of the text and the rest is read again (LSP.md L11), so the others are reported too: one for a line at most, as a second mostly comes of the first. They end where the meaning of the rest is a guess, as after a brace or a bracket that is missing or one too many. A program with a syntax error isn't checked further. The checker reports all errors it finds, sorted by position, each with a span and a message. An expression whose type can't be determined gets an internal error type. That type is compatible with everything, so one mistake doesn't cascade into many. A `match` with a wrong pattern isn't also said to miss a value. For the same reason, a value passed where a reference is due, `f(p)` for `f(&p)`, doesn't count as moved (S12). Warnings are few, and never keep a program from compiling: a statement that does nothing (S55), a `//` that was hardly meant as a comment (GRAMMAR.md D9), and what code generation finds (MINDUSTRY.md §6).
 - The command line prints each error as rustc does: `error: message`, then ` --> file:line:column`, then the source line with the span underlined by carets (to the end of its first line), by the width that a terminal gives each character, and closes with `error: aborting due to N previous errors`. It colors them when standard error is a terminal and `NO_COLOR` is unset (`--color` overrides). Errors with no span, such as a program too large for a processor, print the header line alone (`source::Renderer`).
 - Each error names the rule it is about: a decision, such as `S17`, or a section, such as `SEMANTICS.md §3.5` (`source::Rule`). `mist --docs` shows it under the error, and `mist explain S17` prints what the docs say about it, as they were when the compiler was built (`docs`):
 
@@ -638,21 +694,21 @@ for s in shapes { print(s.area()); }
 
 ```mist
 func half(n: number) -> Option<number> {
-    if n % 2 == 0 { Option::Some(n / 2) } else { Option::None }
+    if n % 2 == 0 { Some(n / 2) } else { None }
 }
 
 func fuel(item: Item) -> Result<number, str> {
     match item {
-        @coal => Result::Ok(1),
-        @spore-pod => Result::Ok(1.15),
-        _ => Result::Err("it doesn't burn"),
+        @coal => Ok(1),
+        @spore-pod => Ok(1.15),
+        _ => Err("it doesn't burn"),
     }
 }
 
 print(half(7).unwrap_or(0));
 match fuel(@sand) {
-    Result::Ok(power) => print(power),
-    Result::Err(why) => print(why),
+    Ok(power) => print(power),
+    Err(why) => print(why),
 }
 ```
 
@@ -663,8 +719,8 @@ match fuel(@sand) {
 | `x.unwrap()` | The value of either; without one, the program stops |
 | `x.unwrap_or(other)` | The value of either, or `other` |
 
-- They are declared as `enum Option<T> { Some(T), None }` and `enum Result<T, E> { Ok(T), Err(E) }`. Their variants are written with their type, like all others.
-- Like `Vec`, they are written in Mist (`crates/mist/src/syntax/option.mist` and `result.mist`) and read with a program that names them. Unlike `Vec`, a program can declare an `Option` or a `Result` of its own, which it then gets instead.
+- They are declared as `enum Option<T> { Some(T), None }` and `enum Result<T, E> { Ok(T), Err(E) }`. Their variants may be written without it: `Some(1)` is `Option::Some(1)` (GRAMMAR.md D51).
+- Like `Vec`, they are written in Mist (`crates/mist/src/syntax/option.mist` and `result.mist`) and read with a program that names them or one of their variants. Unlike `Vec`, a program can declare an `Option` or a `Result` of its own, which it then gets instead.
 - A `Unit` or a `Building` that may be missing is `null` already (S19), and needs no `Option`.
 
 **Decision S50: `Map<K, V, CAP>`** keeps up to `CAP` values, each by a key of its own:
@@ -674,7 +730,7 @@ let mut fired: Map<Unit, number, 8> = Map::new();
 ubind @poly as u {
     fired.set(u, fired.get_or(u, 0) + 1);
 }
-if let Option::Some(n) = fired.remove(@unit) { print(n); }
+if let Some(n) = fired.remove(@unit) { print(n); }
 for i in 0..fired.len { print(fired.key_at(i), ": ", fired.value_at(i), "\n"); }
 ```
 
@@ -694,6 +750,53 @@ for i in 0..fired.len { print(fired.key_at(i), ": ", fired.value_at(i), "\n"); }
 - **It costs** a comparison for each entry up to the one with the key: a search in order. For the few entries that fit a processor, working out where a key would be takes more instructions than that.
 - **Its length and its entries stay in step,** as with a `Vec` (S31): `m.len` can't be assigned, the arrays aren't fields that a program can name, `Map { … }` can't be written, and two maps can't be compared.
 - It is written in Mist (`crates/mist/src/syntax/map.mist`) and read with a program that names it. A program can declare a `Map` of its own, which it then gets instead. One with an `Option` of its own has no `Map` of the library, which gives the library's.
+
+**Decision S51: numbers with names.** The library declares the limits of the type `number` as constants of it (GRAMMAR.md D36), and the constants of mathematics in a module, `math` (GRAMMAR.md D28):
+
+| Constant | Value | |
+|----------|-------|-|
+| `number::HUGE` | 1e300 | Larger than any number that it is compared with, as a start for a minimum; `-number::HUGE` for a maximum |
+| `number::MAX_INT` | 9007199254740992 | 2⁵³: every whole number up to it is exact |
+| `math::PI`, `math::E` | 3.1415927410125732, 2.7182817459106445 | |
+| `math::DEG_TO_RAD`, `math::RAD_TO_DEG` | 0.01745329238474369, 57.2957763671875 | What to multiply degrees or radians by |
+
+```mist
+let mut nearest = number::HUGE;
+for b in links() { nearest = min(nearest, b.sensor(@x)); }
+print(nearest, " ", 90 * math::DEG_TO_RAD);
+```
+
+- **`HUGE` is not infinite**: the game reads an infinite literal as 0, and a result that isn't finite is `null`. It is far below the largest number, about 1.8e308, so ten times as much is still a number.
+- **Those of `math` are the game's**, which are 32-bit floats: hence `PI` isn't the nearest number to π.
+- **`math` needs no `import`.** The functions of mathematics, such as `sin`, have no module's name before them (§9).
+- **The program's own come first.** With `impl number { const HUGE = 5; }`, `number::HUGE` is that one. In a file that declares a type `math` or imports a module of that name, `math` is that; `import math as own;` keeps both.
+- They are constants like any other: they can be used in a `const`, a pattern or a default, and the compiler computes with them.
+
+**Decision S54: the library's modules.** What not every program needs is in modules of the library, in the folder `std`: `import std/vector;`. They are written in Mist, and use nothing that a program's own modules couldn't. `std/vector` has places on the map:
+
+| `vector::Vector2` | |
+|---|---|
+| `Vector2::new(x, y)`, `Vector2::from_angle(degrees, length)` | A place, or a way in a direction; the length is 1 if it is left out |
+| `a + b`, `a - b`, `-a`, `a * n`, `n * a`, `a / n` | |
+| `a.length()`, `a.distance(&b)`, `a.angle()`, `a.dot(&b)` | Numbers; angles are in degrees |
+| `a.normalized()`, `a.rotated(degrees)`, `a.lerp(&b, t)` | Vectors; `t` is 0 at `a` and 1 at `b` |
+| `print(a)` | `(3, 4)` (S53) |
+| `u.position()`, `b.position()` | Where a unit or a building is |
+| `u.move(&a)`, `approach`, `pathfind`, `aim`, `mine`, `build`, `deconstruct`, `within`, `get_block`, `get_building`, `get_floor`; `b.aim(&a, fire)` | The game's own (MINDUSTRY.md §2), with a vector for `x, y` |
+
+```mist
+import std/vector;
+
+let home = vector::Vector2::new(50, 50);
+
+ubind @poly as u {
+    if u.position().distance(&home) > 10 { u.move(&home); }
+}
+```
+
+- A vector costs nothing by itself: `u.move(&home)` is the same instruction as `u.move(50, 50)`.
+- `std` is the library's folder, so a program's own can't have that name at the start of a path.
+- A module of the library is read only for a program that imports it. It is `crates/mist/src/syntax/vector.mist`.
 
 **Decision S32: functions as parameters.** A parameter of a type such as `func(number) -> number` takes a function: a closure (GRAMMAR.md D29), the name of a function, or a parameter of the caller's that is one:
 
@@ -805,7 +908,7 @@ print(add3(4), " ", ids(), ids());
 | S33 | Values of variants          | The variant and a variable for each value: moves like a struct, is compared with `==`, and only patterns read it |
 | S34 | Names in patterns           | Variables of their own; naming a part that moves takes the whole value; a `let` matches every value or has an `else` |
 | S35 | `Option<T>`, `Result<T, E>` | Library enums, with `unwrap`, `unwrap_or` and tests; a program may declare its own |
-| S36 | f-strings                   | Only as an argument of `print`, which prints the parts in order |
+| S36 | f-strings                   | Only as an argument of `print`, which prints the parts in order, or as the text of what shows one |
 | S37 | Fields left out             | Those with a default, a constant or `null`; or all others, taken from the value after `..` |
 | S38 | Several places              | The value first, all of it, and then each place from left to right |
 | S39 | Values of loops             | A `loop` has the type of what its `break`s give, and `!` without one; no other loop has a value |
@@ -813,10 +916,15 @@ print(add3(4), " ", ids(), ids());
 | S41 | Ranges as values            | `a..b` is a `Range` of the library, with `start`, `end`, `contains` and `is_empty`; `for` goes over one |
 | S42 | Parts of arrays             | `a[1..4]` copies elements into a shorter array; both ends are constants, and in range |
 | S43 | Traits                      | Functions that a type must have; bounds are checked at the use, and functions with a body are made for each type |
-| S44 | Functions of built-in types | `impl number { … }` and `impl Array<T, N> { … }`, for the whole program, but not over a method of the game |
-| S45 | Operators on other types | `a + b` is `a.add(b)`, `a < b` asks `a.compare(b)`, by the type of the left operand; `==` stays part by part |
-| S46 | `for` over other types | Calls `next(&mut self) -> Option<T>` before each run, until `Option::None`; the loop takes the value |
+| S44 | Functions of built-in types | `impl number { … }` and `impl Array<T, N> { … }`; `overload` over a method of the game |
+| S45 | Operators on other types | `a + b` calls the `operator +` of the left type, or else of the right one, and `a < b` asks `operator compare`; `==` stays part by part |
+| S46 | `for` over other types | Calls `next(&mut self) -> Option<T>` before each run, until `None`; the loop takes the value |
 | S47 | Functions in variables | `let f = \|x: number\| x * 2;` or a function's name; always the same function; it uses the variables around it as they are at the call |
 | S48 | Functions as results | `func adder(n: number) -> func(number) -> number { \|x\| x + n }`; always the same function; each call makes one with variables of its own |
 | S49 | Content and enums as indices | `stock[@copper]`, `names[Mode::Idle]`; a type as a length is how many values it has: `Array<number, Item>` |
 | S50 | `Map<K, V, CAP>` | A library struct with values by keys, searched in order; `get` gives an `Option`; a `set` past the capacity stops |
+| S51 | Numbers with names | `number::HUGE`, `number::MAX_INT`; `math::PI`, `E`, `DEG_TO_RAD`, `RAD_TO_DEG`, without an import; the program's own come first |
+| S52 | Versions of a function | `overload func` adds one to a type's function; a call takes the topmost that fits, among what the file has and imports |
+| S53 | `show` | `func show(&self)` prints a value of the type, in `print`, f-strings and texts |
+| S54 | The library's modules | `import std/vector;` for `Vector2`, which units and buildings then take for `x, y` |
+| S55 | Statements that do nothing | `n == 2;` and `n + 1;` have a warning; a call of a function that may do something has none |

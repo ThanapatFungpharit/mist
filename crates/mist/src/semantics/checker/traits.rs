@@ -33,6 +33,21 @@ fn functions(members: &[Item]) -> impl Iterator<Item = (&Item, &Function)> {
     })
 }
 
+/// Whether numbers have the operator `asked` of a trait from the game (S45).
+fn is_of_numbers(asked: &Function) -> bool {
+    let is_number = |t: &TypeExpr| {
+        let kind = match &t.kind {
+            TypeKind::Ref { inner, .. } => &inner.kind,
+            kind => kind,
+        };
+        matches!(kind, TypeKind::Named { name, .. } if [SELF_TYPE, "number"].contains(&&**name))
+    };
+    let returns = asked.return_type.as_ref();
+    asked.is_operator
+        && asked.params.iter().all(|p| is_number(&p.ty))
+        && returns.is_some_and(is_number)
+}
+
 /// `func area(&self) -> number`, with what is `given` for its type parameters.
 fn signature<'g>(f: &Function, given: &impl Fn(&str) -> Option<&'g TypeArg>) -> String {
     let text = |t: &TypeExpr| type_text(&replaced(t, given, t.span));
@@ -46,8 +61,9 @@ fn signature<'g>(f: &Function, given: &impl Fn(&str) -> Option<&'g TypeArg>) -> 
     let result = f.return_type.as_ref().map(|t| format!(" -> {}", text(t)));
     let params = params.join(", ");
     format!(
-        "func {}({params}){}",
-        f.own_name(),
+        "{} {}({params}){}",
+        f.keyword(),
+        f.written_name(),
         result.unwrap_or_default()
     )
 }
@@ -62,7 +78,10 @@ impl<'a> Checker<'a> {
         let blocks: Vec<(&Item, &Impl)> = blocks.collect();
         let mut taken: IndexSet<(&str, &str)> = blocks
             .iter()
-            .flat_map(|(_, b)| functions(&b.members).map(|(_, f)| (&*b.name, f.own_name())))
+            .flat_map(|(_, b)| functions(&b.members).map(move |(_, f)| (b, f)))
+            // An overload goes on top of it (S52).
+            .filter(|(_, f)| !f.overload)
+            .map(|(b, f)| (&*b.name, f.own_name()))
             .collect();
         let mut seen = IndexSet::new();
         for (item, block) in blocks {
@@ -167,12 +186,31 @@ impl<'a> Checker<'a> {
         let mut missing = Vec::new();
         for (_, asked) in functions(&of.members) {
             let found = functions(&block.members).find(|(_, f)| f.own_name() == asked.own_name());
+            // Numbers have the game's operators (S45).
+            let is_native = *block.name == *"number" && is_of_numbers(asked);
             let Some((item, f)) = found else {
-                if asked.is_required {
-                    missing.push(asked.own_name());
+                if asked.is_required && !is_native {
+                    let name = asked.written_name();
+                    missing.push(match asked.is_operator {
+                        true => format!("operator {name}"),
+                        false => name.to_owned(),
+                    });
                 }
                 continue;
             };
+            if *block.name == *"number" && f.is_operator {
+                let name = f.written_name();
+                let message = if is_native {
+                    format!("numbers have the game's operators: leave out 'operator {name}'")
+                } else {
+                    format!(
+                        "numbers have no other operators than the game's, so no '{name}' of the trait '{}'",
+                        of.name
+                    )
+                };
+                self.error("S45", message, item.span);
+                continue;
+            }
             // Type parameters may have other names.
             let own: Vec<TypeArg> = (f.generics.own().iter())
                 .map(|g| named(&g.name, Vec::new()))
@@ -209,7 +247,11 @@ impl<'a> Checker<'a> {
                     if asked.any(|(_, asked)| asked.own_name() == f.own_name()) {
                         continue;
                     }
-                    format!("the trait '{}' has no function '{}'", of.name, f.own_name())
+                    format!(
+                        "the trait '{}' has no function '{}'",
+                        of.name,
+                        f.written_name()
+                    )
                 }
                 _ => "an 'impl' block of a trait has only functions".to_owned(),
             };
@@ -238,12 +280,7 @@ impl<'a> Checker<'a> {
             let TypeArgument::Type(t) = arg else {
                 continue;
             };
-            let has = |name: &Str| {
-                let base = self.base_name(t);
-                !self.traits.declared.contains_key(name)
-                    || self.traits.made.contains(&(base, name.clone()))
-            };
-            if let Some((name, _)) = g.bounds.iter().find(|(name, _)| !has(name)) {
+            if let Some((name, _)) = (g.bounds.iter()).find(|(name, _)| !self.has_trait(t, name)) {
                 let message = format!(
                     "'{of}' needs a type with the trait '{name}' for '{}', and {} has no \
                      'impl {name}'",
@@ -255,6 +292,12 @@ impl<'a> Checker<'a> {
             }
         }
         true
+    }
+
+    /// Whether `t` has the trait `name`. One that isn't known has an error.
+    pub(super) fn has_trait(&self, t: &Type, name: &Str) -> bool {
+        !self.traits.declared.contains_key(name)
+            || (self.traits.made).contains(&(self.base_name(t), name.clone()))
     }
 
     /// The name of a type as an `impl` block has it, without its type arguments.

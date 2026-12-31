@@ -2192,7 +2192,7 @@ print 1
       1       1.0  (entry)
 print "3300"
 
-// inline func sq(x: number) -> number { x * x } func twice(x: number) -> number { sq(x) + sq(x + 1) } print(twice((2 * @links))); print(twice((3 * @links))); print(twice((4 * @links)));
+// func sq(x: number) -> number { x * x } func twice(x: number) -> number { sq(x) + sq(x + 1) } print(twice((2 * @links))); print(twice((3 * @links))); print(twice((4 * @links)));
 18 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
      18      18.0  (entry)
@@ -2217,7 +2217,7 @@ op mul _v0 _v0 _v0
 op add _v0 _v1 _v0
 print _v0
 
-// inline func sq(x: number) -> number { x * x } func twice(x: number) -> number { sq(x) + sq(x + 1) } print(twice(2)); print(twice(3)); print(twice(4));
+// func sq(x: number) -> number { x * x } func twice(x: number) -> number { sq(x) + sq(x + 1) } print(twice(2)); print(twice(3)); print(twice(4));
 1 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
       1       1.0  (entry)

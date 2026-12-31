@@ -268,6 +268,19 @@ impl Lexer {
         if c == '#' {
             return Err(self.error("D1", "a comment starts with '//', not '#'", start));
         }
+        if c == '?' {
+            // `c ? a : b` goes on with a value, and `x?` doesn't.
+            let next = self.source[self.pos..].iter().find(|c| !c.is_whitespace());
+            let (rule, message) = if next.is_none_or(|c| ";,.)]}?".contains(*c)) {
+                let message = "Mist has no '?': test the value with 'let Some(x) = o else { … };', \
+                               or write 'o.unwrap_or(other)'";
+                ("D34", message)
+            } else {
+                let message = "Mist has no '? :': write 'if c { a } else { b }'";
+                ("GRAMMAR.md §6.5", message)
+            };
+            return Err(self.error(rule, message, start));
+        }
         Err(self.error(
             "GRAMMAR.md §1.5",
             format!("unexpected character {}", quoted(&c.to_string())),
@@ -337,6 +350,10 @@ impl Lexer {
                 whole(&cleaned, 10)
             }
         };
+        if !value.to_f64().is_finite() {
+            let message = "this number is too large: the largest is about 1.8e308";
+            return Err(self.error("D2", message, start));
+        }
         let token = self.token(TokenKind::Number, TokenValue::Number(value), start);
         if self.at(0, is_ident_char) {
             while self.at(0, is_ident_char) {
@@ -426,14 +443,16 @@ impl Lexer {
 /// A whole number. One past 128 bits, which no literal in MLOG could give
 /// either, is the nearest double.
 fn whole(digits: &str, base: u32) -> Number {
-    i128::from_str_radix(digits, base).map_or_else(
-        |_| {
-            Number::Float(digits.chars().fold(0.0, |x, c| {
-                x * f64::from(base) + f64::from(c.to_digit(base).expect("a digit"))
-            }))
-        },
-        Number::Int,
-    )
+    i128::from_str_radix(digits, base)
+        .map_or_else(
+            |_| {
+                Number::Float(digits.chars().fold(0.0, |x, c| {
+                    x * f64::from(base) + f64::from(c.to_digit(base).expect("a digit"))
+                }))
+            },
+            Number::Int,
+        )
+        .literal()
 }
 
 #[cfg(test)]

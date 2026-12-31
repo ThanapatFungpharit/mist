@@ -18,6 +18,34 @@ const SENSOR: &str = "Reads a property, such as `@health`, or the amount held of
 const RADAR: &str = "Finds the units in range that pass all three filters and gives the one `pick` names, or \
  `null` if there is none.";
 
+/// The text for `name`, with its example, if it has one.
+pub fn shown(table: Table, name: &str) -> String {
+    match (of(table, name), of(EXAMPLES, name)) {
+        (text, "") => text.to_owned(),
+        (text, example) => format!("{text}\n\n```mist\n{example}\n```"),
+    }
+}
+
+/// The form of a keyword and what it does. Some are names elsewhere (GRAMMAR.md D46).
+pub fn keyword(word: &str) -> Option<(&'static str, &'static str)> {
+    let mut words = KEYWORDS.iter();
+    let (_, form, text) = words.find(|(w, ..)| *w == word)?;
+    Some((form, text))
+}
+
+/// The modules of the library.
+pub const MODULES: Table = &[
+    (
+        "math",
+        "Constants for calculations, such as `math::PI`. It needs no import.",
+    ),
+    (
+        "std/vector",
+        "`Vector2`, a place on the map or a way to one, with its operators. Units and buildings \
+         take one for a position: `u.move(&home)`.",
+    ),
+];
+
 const AIM: &str = "Aims at a position, in tiles, and shoots while `fire` is true.";
 
 const AIM_UNIT: &str = "Aims at a unit, ahead of its movement, and shoots while `fire` is true.";
@@ -25,7 +53,8 @@ const AIM_UNIT: &str = "Aims at a unit, ahead of its movement, and shoots while 
 pub const TYPES: Table = &[
     (
         "number",
-        "A 64-bit floating-point number, MLOG's only kind of number.",
+        "A number, with or without a fraction. Whole ones are exact up to `number::MAX_INT`, \
+         and `number::HUGE` is larger than any that it is compared with.",
     ),
     ("bool", "`true` or `false`."),
     (
@@ -50,6 +79,17 @@ pub const TYPES: Table = &[
     (
         "Building",
         "A particular building, such as a linked block, or `null`.",
+    ),
+    (
+        "Canvas",
+        "What a `draw` block draws on. A display has 80 by 80 pixels, a large one 176 by 176, and \
+         (0, 0) is at the bottom left. A function that takes a `Canvas` can only be called with \
+         that of a `draw` block.",
+    ),
+    (
+        "Marker",
+        "A marker on the map, which is its number: `Marker::new` makes one, and `Marker::get` \
+         gives the one with a number. Only for world processors.",
     ),
     (
         "Array",
@@ -119,7 +159,7 @@ pub const TYPES: Table = &[
     ("EffectKind", "What `show_effect` shows."),
     (
         "MarkerKind",
-        "What a marker of the map looks like, for `make_marker`.",
+        "What a marker of the map looks like, for `Marker::new`.",
     ),
 ];
 
@@ -418,11 +458,11 @@ pub const FUNCTIONS: Table = &[
     ("max", "The larger of two numbers."),
     (
         "angle",
-        "The direction of the vector (`a`, `b`), in degrees from 0 to 360.",
+        "The direction of the vector (`x`, `y`), in degrees from 0 to 360: 0 is right and 90 up.",
     ),
     (
         "hypot",
-        "The length of the vector (`a`, `b`): the distance between two points, given \
+        "The length of the vector (`x`, `y`): the distance between two points, given \
          their differences in x and y.",
     ),
     (
@@ -437,10 +477,10 @@ pub const FUNCTIONS: Table = &[
         "angle_diff",
         "The angle between two directions, in degrees from 0 to 180.",
     ),
-    ("log_base", "The logarithm of `a` to the base `b`."),
+    ("log_base", "The logarithm of `x` to a base."),
     (
         "noise",
-        "Simplex noise at the point (`a`, `b`), from -1 to 1: near points give near values.",
+        "Simplex noise at the point (`x`, `y`), from -1 to 1: near points give near values.",
     ),
     ("abs", "The number without its sign."),
     ("floor", "The number rounded down."),
@@ -453,19 +493,26 @@ pub const FUNCTIONS: Table = &[
     ("tan", "The tangent of an angle in degrees."),
     ("asin", "The arc sine, in degrees."),
     ("acos", "The arc cosine, in degrees."),
-    ("atan", "The arc tangent, in degrees."),
+    (
+        "atan",
+        "The arc tangent, in degrees from -90 to 90. For the direction of a vector, use `angle`.",
+    ),
     ("log", "The natural logarithm."),
     ("log10", "The base-10 logarithm."),
     (
         "get_link",
         "The building linked to this processor at an index from 0, or `null` past the \
-         last. `@links` is how many there are.",
+         last. `@links` is how many there are, and `for b in links()` goes over them.",
+    ),
+    (
+        "links",
+        "What a `for` loop goes over: the buildings linked to this processor.",
     ),
     ("wait", "Pauses the program for a number of seconds."),
     ("stop", "Stops the program for good: it doesn't start over."),
     (
         "print_char",
-        "Adds the character with a code to the text buffer, or the icon of an item, a liquid, a unit or a block.",
+        "Adds the character with a code to the text buffer, or the icon of an item, a liquid, a unit or a block. It can be a part of a text, as in `f\"{print_char(@copper)} {n}\"`.",
     ),
     (
         "lookup_item",
@@ -496,53 +543,61 @@ pub const FUNCTIONS: Table = &[
         "The parts of a color that is one number, each from 0 to 1.",
     ),
     (
-        "draw_clear",
+        "Canvas.clear",
         "Fills the display with a color, each part from 0 to 255.",
     ),
     (
-        "draw_color",
+        "Canvas.color",
         "Sets the color of what is drawn next, each part from 0 to 255.",
     ),
     (
-        "draw_color_packed",
+        "Canvas.color_packed",
         "Sets the color of what is drawn next, from a number such as `pack_color` gives.",
     ),
-    ("draw_stroke", "Sets the width of the lines drawn next."),
-    ("draw_line", "Draws a line from (`x`, `y`) to (`x2`, `y2`)."),
-    ("draw_rect", "Draws a filled rectangle."),
-    ("draw_rect_outline", "Draws the outline of a rectangle."),
+    ("Canvas.stroke", "Sets the width of the lines drawn next."),
     (
-        "draw_poly",
+        "Canvas.line",
+        "Draws a line from (`x`, `y`) to (`x2`, `y2`).",
+    ),
+    ("Canvas.rect", "Draws a filled rectangle."),
+    ("Canvas.rect_outline", "Draws the outline of a rectangle."),
+    (
+        "Canvas.poly",
         "Draws a filled regular polygon around (`x`, `y`), turned by `angle` degrees.",
     ),
     (
-        "draw_poly_outline",
+        "Canvas.poly_outline",
         "Draws the outline of a regular polygon around (`x`, `y`), turned by `angle` degrees.",
     ),
-    ("draw_triangle", "Draws a filled triangle."),
+    ("Canvas.triangle", "Draws a filled triangle."),
     (
-        "draw_image",
+        "Canvas.image",
         "Draws the icon of content, or what another display shows, around (`x`, `y`), turned by `angle` degrees.",
     ),
     (
-        "draw_print",
+        "Canvas.print",
         "Draws the text buffer at (`x`, `y`) and empties it.",
     ),
     (
-        "draw_translate",
+        "Canvas.translate",
         "Moves the origin of what is drawn next, on top of earlier moves.",
     ),
     (
-        "draw_scale",
+        "Canvas.scale",
         "Scales what is drawn next, on top of earlier scales.",
     ),
     (
-        "draw_rotate",
+        "Canvas.rotate",
         "Turns what is drawn next around the origin by `angle` degrees, on top of earlier turns.",
     ),
     (
-        "draw_reset",
-        "Undoes every `draw_translate`, `draw_scale` and `draw_rotate`.",
+        "Canvas.reset",
+        "Undoes every `translate`, `scale` and `rotate`.",
+    ),
+    (
+        "Canvas.flush",
+        "Shows what is drawn so far, as the end of the `draw` block does. The game drops what goes \
+         past 256 commands: call this in between.",
     ),
     (
         "Content.sensor",
@@ -552,10 +607,6 @@ pub const FUNCTIONS: Table = &[
     (
         "Building.print_flush",
         "Moves the text buffer to this message block and empties the buffer.",
-    ),
-    (
-        "Building.draw_flush",
-        "Sends what was drawn to this display.",
     ),
     ("Building.set_enabled", "Turns the building on or off."),
     ("Building.aim", AIM),
@@ -786,15 +837,15 @@ pub const FUNCTIONS: Table = &[
     ("unban", "Allows a block or a type of unit again."),
     (
         "show_message",
-        "Shows the text buffer to every player, once no other message is in the way, and empties it.",
+        "Shows a text to every player, once no other message is in the way.",
     ),
     (
         "try_show_message",
-        "Shows the text buffer to every player and empties it, unless another message is in the way. Whether it did.",
+        "Shows a text to every player, unless another message is in the way. Whether it did.",
     ),
     (
         "print_locale",
-        "Adds a text of the map's locale bundle to the text buffer, in the player's language.",
+        "Adds a text of the map's locale bundle to the text buffer, in the player's language. It can be a part of a text, as in `f\"{print_locale(NAME)}!\"`.",
     ),
     (
         "pan_camera",
@@ -856,28 +907,33 @@ pub const FUNCTIONS: Table = &[
         "How many buildings of a block a team has.",
     ),
     (
+        "units_of",
+        "What a `for` loop goes over: a team's units, or only those of a type.",
+    ),
+    (
+        "players_of",
+        "What a `for` loop goes over: the units of a team's players.",
+    ),
+    ("cores_of", "What a `for` loop goes over: a team's cores."),
+    (
+        "buildings_of",
+        "What a `for` loop goes over: a team's buildings, or only those of a block.",
+    ),
+    (
         "find_units",
-        "Finds a team's units in a circle, or every team's with `null`, for `found_unit`. How many there are.",
+        "Finds a team's units in a circle, or every team's with `null`. A `for` loop goes over them; elsewhere it gives how many there are.",
     ),
     (
         "find_units_in",
-        "Finds a team's units in a rectangle from its lower left corner, or every team's with `null`, for `found_unit`. How many there are.",
-    ),
-    (
-        "found_unit",
-        "A unit of the last `find_units` by its index from 0, or `null` past the last.",
+        "Finds a team's units in a rectangle from its lower left corner, or every team's with `null`. A `for` loop goes over them; elsewhere it gives how many there are.",
     ),
     (
         "find_buildings",
-        "Finds a team's buildings in a circle, or every team's with `null`, for `found_building`. How many there are.",
+        "Finds a team's buildings in a circle, or every team's with `null`. A `for` loop goes over them; elsewhere it gives how many there are.",
     ),
     (
         "find_buildings_in",
-        "Finds a team's buildings in a rectangle from its lower left corner, or every team's with `null`, for `found_building`. How many there are.",
-    ),
-    (
-        "found_building",
-        "A building of the last `find_buildings` by its index from 0, or `null` past the last.",
+        "Finds a team's buildings in a rectangle from its lower left corner, or every team's with `null`. A `for` loop goes over them; elsewhere it gives how many there are.",
     ),
     (
         "get_flag",
@@ -911,91 +967,92 @@ pub const FUNCTIONS: Table = &[
         "Sends a value to the players' games, for a mod to receive.",
     ),
     (
-        "make_marker",
-        "Makes a marker on the map with a number of its own, in place of the one that had it.",
-    ),
-    ("remove_marker", "Removes a marker."),
-    ("set_marker_position", "Moves a marker."),
-    ("set_marker_end", "Moves the second end of a line marker."),
-    (
-        "set_marker_text",
-        "Makes the text buffer a marker's text and empties it.",
+        "Marker.new",
+        "Makes a marker on the map with the number `id`, in place of the one that had it.",
     ),
     (
-        "set_marker_locale",
-        "Makes a marker's text the one of the map's locale bundle that the text buffer names, and empties the buffer.",
+        "Marker.get",
+        "The marker with the number `id`, which was made before or by another processor.",
+    ),
+    ("Marker.remove", "Removes a marker."),
+    ("Marker.set_position", "Moves a marker."),
+    ("Marker.set_end", "Moves the second end of a line marker."),
+    ("Marker.set_text", "Changes a marker's text."),
+    (
+        "Marker.set_locale",
+        "Makes a marker's text the one of the map's locale bundle that has this name, in each player's language.",
     ),
     (
-        "set_marker_color",
+        "Marker.set_color",
         "Changes a marker's color, packed as by `pack_color`.",
     ),
-    ("set_marker_radius", "Changes a marker's radius."),
+    ("Marker.set_radius", "Changes a marker's radius."),
     (
-        "set_marker_stroke",
+        "Marker.set_stroke",
         "Changes how thick a marker's lines are.",
     ),
     (
-        "set_marker_outline",
+        "Marker.set_outline",
         "Whether a line marker has an outline.",
     ),
-    ("set_marker_rotation", "Turns a marker, in degrees."),
-    ("set_marker_shape", "Changes the polygon of a shape marker."),
+    ("Marker.set_rotation", "Turns a marker, in degrees."),
+    ("Marker.set_shape", "Changes the polygon of a shape marker."),
     (
-        "set_marker_arc",
+        "Marker.set_arc",
         "Draws only part of a shape marker, between two angles.",
     ),
     (
-        "set_marker_font_size",
+        "Marker.set_font_size",
         "Changes the size of a marker's text.",
     ),
     (
-        "set_marker_text_height",
+        "Marker.set_text_height",
         "Changes how far above its position a marker's text is.",
     ),
     (
-        "set_marker_text_align",
+        "Marker.set_text_align",
         "Changes which part of a marker's text is at its position.",
     ),
     (
-        "set_marker_line_align",
+        "Marker.set_line_align",
         "Changes how the lines of a marker's text are aligned.",
     ),
     (
-        "set_marker_label",
+        "Marker.set_label",
         "Whether a marker's text has a background and an outline.",
     ),
     (
-        "set_marker_texture",
+        "Marker.set_texture",
         "Changes the image of a texture or quad marker: content, or a name.",
     ),
-    ("set_marker_size", "Changes the size of a texture marker."),
+    ("Marker.set_size", "Changes the size of a texture marker."),
     (
-        "set_marker_layer",
+        "Marker.set_layer",
         "Changes what a marker is drawn above and below.",
     ),
-    ("show_marker", "Whether a marker is drawn in the world."),
+    ("Marker.show", "Whether a marker is drawn in the world."),
     (
-        "show_marker_on_minimap",
+        "Marker.show_on_minimap",
         "Whether a marker is drawn on the minimap.",
     ),
     (
-        "set_marker_light",
+        "Marker.set_light",
         "Whether a marker gives light, on a map with lighting.",
     ),
     (
-        "set_marker_autoscale",
+        "Marker.set_autoscale",
         "Whether a marker keeps its size on the screen when a player zooms.",
     ),
     (
-        "set_quad_position",
+        "Marker.set_quad_position",
         "Moves a corner, from 0 to 3, of a quad marker.",
     ),
     (
-        "set_quad_texture",
+        "Marker.set_quad_texture",
         "Which point of the image, from 0 to 1, a corner of a quad marker shows.",
     ),
     (
-        "set_quad_color",
+        "Marker.set_quad_color",
         "Changes the color of a corner of a quad marker.",
     ),
 ];
@@ -1023,10 +1080,6 @@ pub const VARIABLES: Table = &[
     ("unitCount", "How many kinds of unit the game has."),
     ("itemCount", "How many kinds of item the game has."),
     ("liquidCount", "How many kinds of liquid the game has."),
-    ("pi", "The constant pi, 3.14159…."),
-    ("e", "The constant e, 2.71828…."),
-    ("degToRad", "Multiply degrees by this to get radians."),
-    ("radToDeg", "Multiply radians by this to get degrees."),
     (
         "clientTeam",
         "The id of the team of the player whose game this is. Only for world processors.",
@@ -1243,9 +1296,491 @@ pub const SNIPPETS: Table = &[
     ("if", "if ${1:condition} {\n    $0\n}"),
     ("loop", "loop {\n    $0\n}"),
     ("match", "match ${1:value} {\n    $0\n}"),
+    ("overload", "overload func ${1:name}(self$2) {\n    $0\n}"),
+    (
+        "operator",
+        "operator ${1:+}(&self, ${2:other}: &Self) -> Self {\n    $0\n}",
+    ),
+    ("release", "release {\n    $0\n}"),
     ("repeat", "repeat {\n    $0\n} until ${1:condition};"),
+    ("step", "step ${1:2} {\n    $0\n}"),
     ("struct", "struct ${1:Name} {\n    $0\n}"),
+    ("draw", "draw ${1:display1} as ${2:d} {\n    $0\n}"),
     ("ubind", "ubind ${1:@poly} as ${2:u} {\n    $0\n}"),
     ("unsafe", "unsafe {\n    $0\n}"),
     ("while", "while ${1:condition} {\n    $0\n}"),
+];
+
+/// How to use some of the functions, methods and types. Each is a whole program, and prints
+/// what a comment after a `print` says; a test runs them.
+pub const EXAMPLES: Table = &[
+    (
+        "print",
+        r#"link message = message1;
+print("Links: ", @links, "\n");
+message.print_flush();"#,
+    ),
+    (
+        "number",
+        r#"enum Mode { Idle, Busy }
+print(number(Mode::Busy)); // 1"#,
+    ),
+    (
+        "copy",
+        r#"let a = [1, 2];
+let mut b = copy(&a);
+b[0] = 5;
+print(a[0]); // 1"#,
+    ),
+    ("rand", r#"let die = floor(rand(6)) + 1; // from 1 to 6"#),
+    ("angle", r#"print(angle(0, 1)); // 90"#),
+    ("hypot", r#"print(hypot(3, 4)); // 5"#),
+    ("angle_diff", r#"print(angle_diff(350, 10)); // 20"#),
+    ("log_base", r#"print(log_base(8, 2)); // 3"#),
+    ("sin", r#"print(sin(90)); // 1"#),
+    (
+        "get_link",
+        r#"let first = get_link(0);
+if first != null { print(first.sensor(@type)); }"#,
+    ),
+    (
+        "links",
+        r#"for b in links() {
+    if b.sensor(@type) == @conveyor { b.set_enabled(true); }
+}"#,
+    ),
+    (
+        "units_of",
+        r#"processors { main: world }
+for u in units_of(@crux, @dagger) {
+    u.set_prop(@health, 100);
+}"#,
+    ),
+    (
+        "find_units",
+        r#"processors { main: world }
+for u in find_units(@crux, 50, 50, 10) {
+    apply_status(u, @status-burning, 3);
+}"#,
+    ),
+    (
+        "find_buildings",
+        r#"processors { main: world }
+for b in find_buildings(@sharded, 50, 50, 10) {
+    b.set_prop(@health, 100);
+}"#,
+    ),
+    (
+        "show_message",
+        r#"processors { main: world }
+show_message(MessageKind::Announce, f"Wave {@waveNumber}", 3);"#,
+    ),
+    (
+        "Marker.new",
+        r#"processors { main: world }
+let goal = Marker::new(MarkerKind::ShapeText, 1, 50, 50);
+goal.set_text("Build here");
+goal.set_radius(4);"#,
+    ),
+    ("wait", r#"wait(0.5); // half a second"#),
+    (
+        "lookup_item",
+        r#"link vault = vault1;
+for i in 0..@itemCount {
+    print(lookup_item(i), " ", vault.sensor(lookup_item(i)), "\n");
+}"#,
+    ),
+    (
+        "pack_color",
+        r#"link illuminator = illuminator1;
+illuminator.set_color(pack_color(1, 0, 0, 1)); // red"#,
+    ),
+    (
+        "unpack_color",
+        r#"link illuminator = illuminator1;
+let color = unpack_color(illuminator.sensor(@color));
+print(color.r);"#,
+    ),
+    (
+        "Canvas.rect",
+        r#"link display = display1;
+draw display as d {
+    d.clear(0, 0, 0);
+    d.color(255, 0, 0, 255);
+    d.rect(10, 10, 60, 40);
+}"#,
+    ),
+    (
+        "Canvas.poly",
+        r#"link display = display1;
+draw display as d {
+    d.poly(40, 40, 6, 30, 0); // a hexagon
+}"#,
+    ),
+    (
+        "Canvas.print",
+        r#"link display = display1;
+draw display as d {
+    d.print(40, 40, f"Links: {@links}", TextAlign::Center);
+}"#,
+    ),
+    (
+        "Canvas.flush",
+        r#"link display = display1;
+draw display as d {
+    for x in 0..80 {
+        for y in 0..80 step 8 { d.rect(x, y, 1, 4); }
+        d.flush();
+    }
+}"#,
+    ),
+    (
+        "Building.sensor",
+        r#"link vault = vault1;
+let copper = vault.sensor(@copper);
+let health = vault.sensor(@health);"#,
+    ),
+    (
+        "Building.print_flush",
+        r#"link message = message1;
+print("Hello");
+message.print_flush();"#,
+    ),
+    (
+        "Building.set_enabled",
+        r#"link conveyor = conveyor1;
+link vault = vault1;
+conveyor.set_enabled(vault.sensor(@copper) < 500);"#,
+    ),
+    (
+        "Building.aim_unit",
+        r#"link ripple = ripple1;
+let enemy = ripple.radar(UnitFilter::Enemy, UnitFilter::Ground, UnitFilter::Any, Pick::Nearest);
+ripple.aim_unit(enemy, enemy != null);"#,
+    ),
+    (
+        "Building.configure",
+        r#"link sorter = sorter1;
+sorter.configure(@titanium);"#,
+    ),
+    (
+        "Building.read",
+        r#"link cell = cell1;
+let runs = cell.read(0);
+cell.write(0, runs + 1);"#,
+    ),
+    (
+        "Building.write",
+        r#"link cell = cell1;
+let runs = cell.read(0);
+cell.write(0, runs + 1);"#,
+    ),
+    (
+        "Building.radar",
+        r#"link ripple = ripple1;
+let enemy = ripple.radar(UnitFilter::Enemy, UnitFilter::Ground, UnitFilter::Any, Pick::Nearest);
+if enemy != null { print(enemy.sensor(@health)); }"#,
+    ),
+    (
+        "Unit.sensor",
+        r#"ubind @poly as u {
+    if u.sensor(@health) < 100 { u.move(@thisx, @thisy); }
+}"#,
+    ),
+    (
+        "Unit.move",
+        r#"ubind @poly as u { u.move(@thisx, @thisy); }"#,
+    ),
+    (
+        "Unit.approach",
+        r#"ubind @poly as u { u.approach(@thisx, @thisy, 5); }"#,
+    ),
+    (
+        "Unit.take_item",
+        r#"link vault = vault1;
+ubind @mega as u {
+    if u.within(vault.sensor(@x), vault.sensor(@y), 5) { u.take_item(vault, @copper, 20); }
+}"#,
+    ),
+    (
+        "Unit.drop_item",
+        r#"link vault = vault1;
+ubind @mega as u {
+    if u.within(vault.sensor(@x), vault.sensor(@y), 5) { u.drop_item(vault, 20); }
+}"#,
+    ),
+    (
+        "Unit.mine",
+        r#"ubind @mono as u {
+    let ore = u.locate_ore(@copper);
+    if ore.found {
+        u.approach(ore.x, ore.y, 2);
+        u.mine(ore.x, ore.y);
+    }
+}"#,
+    ),
+    (
+        "Unit.set_flag",
+        r#"ubind @flare as u {
+    if u.sensor(@flag) == 0 { u.set_flag(7); }
+}"#,
+    ),
+    (
+        "Unit.within",
+        r#"ubind @poly as u {
+    if not u.within(@thisx, @thisy, 5) { u.move(@thisx, @thisy); }
+}"#,
+    ),
+    (
+        "Unit.locate_building",
+        r#"ubind @poly as u {
+    let core = u.locate_building(BlockGroup::Core, false);
+    if core.found { u.move(core.x, core.y); }
+}"#,
+    ),
+    (
+        "Unit.locate_ore",
+        r#"ubind @mono as u {
+    let ore = u.locate_ore(@copper);
+    if ore.found { u.move(ore.x, ore.y); }
+}"#,
+    ),
+    (
+        "Unit.build",
+        r#"ubind @poly as u { u.build(@thisx + 2, @thisy, @router, 0); }"#,
+    ),
+    (
+        "Array",
+        r#"let costs = [5, 7, 11];
+let mut seen: Array<bool, 8> = [false; 8];
+print(costs[1], " ", costs.len); // 7 3"#,
+    ),
+    (
+        "Vec",
+        r#"let mut found: Vec<number, 16> = Vec::new();
+found.push(3);
+print(found[0], " ", found.len); // 3 1"#,
+    ),
+    (
+        "Map",
+        r#"let mut stock: Map<Item, number, 8> = Map::new();
+stock.set(@copper, 5);
+print(stock.get_or(@copper, 0)); // 5"#,
+    ),
+    (
+        "Option",
+        r#"let best = Option::Some(4);
+if let Option::Some(x) = best { print(x); } // 4"#,
+    ),
+    (
+        "Result",
+        r#"func half(x: number) -> Result<number, str> {
+    if x % 2 == 0 { Result::Ok(x / 2) } else { Result::Err("odd") }
+}
+match half(3) {
+    Result::Ok(x) => print(x),
+    Result::Err(why) => print(why), // odd
+}"#,
+    ),
+    ("Range", r#"for i in 0..3 { print(i); } // 012"#),
+    (
+        "Spot",
+        r#"ubind @mono as u {
+    let ore = u.locate_ore(@copper);
+    if ore.found { u.move(ore.x, ore.y); }
+}"#,
+    ),
+];
+
+/// The keywords, the form of each and what it does.
+pub const KEYWORDS: &[(&str, &str, &str)] = &[
+    (
+        "and",
+        "a and b",
+        "True if both are. The right side runs only if the left is true.",
+    ),
+    (
+        "as",
+        "ubind @poly as u { … }",
+        "Names the unit that a `ubind` block binds, or gives an imported module another name.",
+    ),
+    (
+        "break",
+        "break;",
+        "Leaves the loop. `break x;` makes `x` the value of a `loop`, and `break outer;` leaves the loop with that label.",
+    ),
+    (
+        "const",
+        "const NAME = value;",
+        "A value known when the program is compiled, which every function sees. It costs nothing to use.",
+    ),
+    (
+        "continue",
+        "continue;",
+        "Goes on with the next run of the loop.",
+    ),
+    (
+        "else",
+        "if condition { … } else { … }",
+        "What runs otherwise: when the condition is false, a pattern doesn't match, or `ubind` finds no unit.",
+    ),
+    (
+        "enum",
+        "enum Mode { Idle, Busy(number) }",
+        "A type that is one of several variants, which may hold values. `match` tells them apart.",
+    ),
+    (
+        "export",
+        "export func name() { … }",
+        "Lets programs that import this file use the declaration.",
+    ),
+    ("false", "false", "The `bool` that isn't true."),
+    (
+        "for",
+        "for i in 0..10 { … }",
+        "Runs the block for each number of a range, or each element of an array. `0..10` ends at 9, `0..=10` at 10.",
+    ),
+    (
+        "func",
+        "func name(x: number) -> number { … }",
+        "Declares a function. Its last expression without a `;` is the result.",
+    ),
+    (
+        "if",
+        "if condition { … } else { … }",
+        "Runs a block if a `bool` is true. It can be a value: `let x = if a { 1 } else { 2 };`.",
+    ),
+    (
+        "impl",
+        "impl Type { … }",
+        "Gives a type functions and constants: `func size(&self)` is called as `x.size()`.",
+    ),
+    (
+        "import",
+        "import lib/shapes;",
+        "Makes what another file exports available as `shapes::name`.",
+    ),
+    (
+        "in",
+        "for i in 0..10 { … }",
+        "What a `for` goes through: a range, an array, or a type with `next`.",
+    ),
+    (
+        "let",
+        "let x = value;",
+        "Declares a variable. Write `let mut` for one that changes.",
+    ),
+    (
+        "match",
+        "match value { 1 => { … } _ => { … } }",
+        "Runs the arm of the first pattern that fits. The arms must cover every value, and `_` fits any.",
+    ),
+    (
+        "mut",
+        "let mut x = 0;",
+        "Lets a variable change, or, in `&mut x`, a function change it.",
+    ),
+    ("not", "not a", "True if `a` is false."),
+    (
+        "null",
+        "null",
+        "No unit, building or other content. Compare with it: `if u != null { … }`.",
+    ),
+    (
+        "or",
+        "a or b",
+        "True if one of them is. The right side runs only if the left is false.",
+    ),
+    (
+        "repeat",
+        "repeat { … } until condition;",
+        "Runs the block once, then again until the condition is true.",
+    ),
+    (
+        "return",
+        "return value;",
+        "Leaves the function, with its result if it has one.",
+    ),
+    (
+        "struct",
+        "struct Point { x: number, y: number }",
+        "A type with named fields: `Point { x: 1, y: 2 }` makes one.",
+    ),
+    ("true", "true", "The `bool` that isn't false."),
+    (
+        "ubind",
+        "ubind @poly as u { … } else { … }",
+        "Binds the next unit of a type and runs the block, where `u` can be commanded. `else` runs if there is none.",
+    ),
+    (
+        "unsafe",
+        "unsafe { … }",
+        "Leaves out the checks that indices are in range, which is faster. With an index that isn't, anything may happen.",
+    ),
+    (
+        "until",
+        "repeat { … } until condition;",
+        "Ends a `repeat` once the condition is true.",
+    ),
+    (
+        "while",
+        "while condition { … }",
+        "Runs the block as long as the condition is true.",
+    ),
+    (
+        "loop",
+        "loop { … }",
+        "Runs the block again and again, until `break`.",
+    ),
+    (
+        "draw",
+        "draw display1 as d { … }",
+        "Draws on a display: `d` has what can be drawn, and the end of the block shows it.",
+    ),
+    (
+        "operator",
+        "operator +(&self, other: &Self) -> Self { … }",
+        "In an `impl` block, what an operator does with values of the type: `a + b`. Without `self`, the type is on the right.",
+    ),
+    (
+        "overload",
+        "overload func name(self) { … }",
+        "In an `impl` block, another version of a function that the type has already. A call takes the version added last that takes its arguments.",
+    ),
+    ("type", "type Name = number;", "Another name for a type."),
+    (
+        "trait",
+        "trait Shape { func area(&self) -> number; }",
+        "Functions that a type must have, so that generic functions can call them.",
+    ),
+    (
+        "link",
+        "link name = message1;",
+        "Gives a linked block a name of your own.",
+    ),
+    (
+        "expose",
+        "expose name: number;",
+        "A variable that other processors can read and write, through `remote`.",
+    ),
+    (
+        "remote",
+        "remote worker = processor1 { job: number }",
+        "Another processor, with the variables that its program exposes: `worker.job`.",
+    ),
+    (
+        "processors",
+        "processors { main: logic, processor1: logic }",
+        "Which processors the program runs on. With several, the compiler shares out the work.",
+    ),
+    (
+        "step",
+        "for i in 0..10 step 2 { … }",
+        "How much a `for` adds each time. It counts down with a number below 0.",
+    ),
+    (
+        "release",
+        "ubind @poly as u release { … }",
+        "Gives the unit back to the game when the block ends.",
+    ),
 ];

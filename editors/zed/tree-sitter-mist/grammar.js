@@ -30,6 +30,8 @@ module.exports = grammar({
     [$.label, $.struct_literal],
     [$.label, $.named_argument],
     [$._expression, $.loop_expression],
+    // `draw(x)`: only the `as` tells.
+    [$._expression, $.draw_expression],
   ],
 
   rules: {
@@ -56,7 +58,7 @@ module.exports = grammar({
     ),
 
     function_declaration: $ => seq(
-      optional('export'), optional('inline'), 'func',
+      optional('export'), 'func',
       field('name', $.identifier),
       optional(field('type_parameters', $.type_parameters)),
       field('parameters', $.parameters),
@@ -133,10 +135,11 @@ module.exports = grammar({
       optional('export'), 'trait', field('name', alias($.identifier, $.type_identifier)),
       field('body', $.trait_body),
     ),
-    trait_body: $ => seq('{', repeat(choice($.function_signature, $.function_declaration)), '}'),
+    trait_body: $ => seq('{', repeat(choice(
+      $.function_signature, alias($.method, $.function_declaration),
+    )), '}'),
     function_signature: $ => seq(
-      optional('inline'), 'func',
-      field('name', $.identifier),
+      $._function_name,
       optional(field('type_parameters', $.type_parameters)),
       field('parameters', $.parameters),
       optional(seq('->', field('return_type', choice($._type, $.function_type)))),
@@ -151,8 +154,22 @@ module.exports = grammar({
     ),
     // Constants go between the functions (D36).
     method_list: $ => seq(
-      '{', repeat(choice($.function_declaration, $.const_declaration)), '}',
+      '{', repeat(choice(alias($.method, $.function_declaration), $.const_declaration)), '}',
     ),
+    // `overload` is a word only here (D48).
+    method: $ => seq(
+      optional('overload'), $._function_name,
+      optional(field('type_parameters', $.type_parameters)),
+      field('parameters', $.parameters),
+      optional(seq('->', field('return_type', choice($._type, $.function_type)))),
+      field('body', $.block),
+    ),
+    // `operator` is a word only before one that a type can have (D49).
+    _function_name: $ => choice(
+      seq('func', field('name', $.identifier)),
+      seq('operator', field('name', $.operator_name)),
+    ),
+    operator_name: _ => choice('+', '-', '*', '/', '%', '**', 'compare'),
 
     link_declaration: $ => seq(
       'link', field('name', $.identifier),
@@ -252,14 +269,16 @@ module.exports = grammar({
     ),
     label: $ => $.identifier,
 
-    assignment_statement: $ => seq(
+    assignment_statement: $ => seq($._assignment, ';'),
+    _assignment: $ => seq(
       field('left', $._expression),
       field('operator', choice(
         '=', '+=', '-=', '*=', '/=', '%=', '**=', '<<=', '>>=', '&=', '^=', '|=',
       )),
       field('right', $._value),
-      ';',
     ),
+    // The body of an arm or a closure (D50).
+    assignment: $ => prec.right($._assignment),
 
     // A block-like expression that starts a statement ends it (§2).
     expression_statement: $ => choice(
@@ -283,6 +302,7 @@ module.exports = grammar({
       $.for_expression,
       $.loop_expression,
       $.ubind_expression,
+      $.draw_expression,
     ),
 
     _expression: $ => choice(
@@ -291,8 +311,8 @@ module.exports = grammar({
       alias('loop', $.identifier),
       // So is `type` unless one follows (D42).
       alias('type', $.identifier),
-      // And the others that start a declaration (D44, D46).
-      ...['trait', 'link', 'expose', 'remote', 'processors'].map(word => alias(word, $.identifier)),
+      // `draw` too (D47), and the others that start a declaration (D44, D46).
+      ...['draw', 'trait', 'link', 'expose', 'remote', 'processors'].map(word => alias(word, $.identifier)),
       $.scoped_identifier,
       $.generic_path,
       $.constant,
@@ -407,7 +427,7 @@ module.exports = grammar({
     closure_expression: $ => prec.right(seq(
       field('parameters', $.closure_parameters),
       choice(
-        field('body', $._value),
+        field('body', choice($._value, $.assignment)),
         seq('->', field('return_type', $._type), field('body', $.block)),
       ),
     )),
@@ -444,6 +464,11 @@ module.exports = grammar({
       optional(seq('else', field('alternative', $.block))),
     )),
 
+    draw_expression: $ => seq(
+      'draw', field('display', $._expression), 'as', field('name', $.identifier),
+      field('body', $.block),
+    ),
+
     match_expression: $ => seq(
       'match', field('value', $._expression), field('body', $.match_block),
     ),
@@ -454,11 +479,11 @@ module.exports = grammar({
     ),
     match_arm: $ => seq(
       $._arm_head,
-      field('value', choice(seq($._value, ','), prec(1, $.block))),
+      field('value', choice(seq(choice($._value, $.assignment), ','), prec(1, $.block))),
     ),
     last_match_arm: $ => seq(
       $._arm_head,
-      field('value', $._value), optional(','),
+      field('value', choice($._value, $.assignment)), optional(','),
     ),
     _arm_head: $ => seq(
       field('pattern', $._pattern), repeat(seq('|', field('pattern', $._pattern))),
@@ -477,7 +502,10 @@ module.exports = grammar({
     // D33.
     mutable_pattern: $ => seq('mut', field('name', $.identifier)),
     tuple_pattern: $ => seq('(', commaSep1($._pattern), ')'),
-    variant_pattern: $ => seq(field('variant', $.scoped_identifier), '(', commaSep1($._pattern), ')'),
+    // A name alone is a short one, `Some` (D51).
+    variant_pattern: $ => seq(
+      field('variant', choice($.identifier, $.scoped_identifier)), '(', commaSep1($._pattern), ')',
+    ),
     struct_pattern: $ => seq(
       field('type', choice($.identifier, $.scoped_identifier)),
       '{', repeat(seq($.field_pattern, ',')), optional(choice($.field_pattern, '..')), '}',

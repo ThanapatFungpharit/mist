@@ -2,6 +2,7 @@
 
 use super::Leaf;
 use super::Lowerer;
+use super::buffers::TEXT_START;
 use super::expressions::variant_const;
 use super::places::{Access, AccessTo};
 use crate::intern::Name;
@@ -13,8 +14,9 @@ use crate::semantics::catalog::{
     Operation, PACK_COLOR, SET_PROP, SYNC, TEAM_OF, Touches, math_operation,
 };
 use crate::semantics::{Resolved, Type};
-use crate::syntax::ast::{Expr, ExprKind, NodeId, UnaryOp, value_field};
+use crate::syntax::ast::{Expr, ExprKind, NodeId, StmtKind, UnaryOp, value_field};
 use crate::syntax::tokens::Str;
+use crate::syntax::walk::{Node, walk};
 
 /// An argument, before any is copied in.
 enum Evaluated {
@@ -407,17 +409,14 @@ impl Lowerer<'_> {
         if name == COPY {
             return self.copied(&args[0]);
         }
-        let mut parts = Vec::new();
-        args.iter().for_each(|arg| printed_parts(arg, &mut parts));
-        let values: Vec<Operand> = parts.iter().map(|a| self.scalar(a)).collect();
+        if name == "print" {
+            // Once every value is known, as for any other call (S13).
+            let text = self.text(args, &[]);
+            self.print(text);
+            return Vec::new();
+        }
+        let values: Vec<Operand> = args.iter().map(|a| self.scalar(a)).collect();
         let result = match name {
-            "print" => {
-                // Once every value is known, as for any other call (S13).
-                for x in values {
-                    self.mindustry(vec![], "print", vec![x], Effect::Writes);
-                }
-                return Vec::new();
-            }
             "rand" => {
                 // A new number each time: it reads the game's random state, so
                 // it is never merged, moved out of a loop or folded.
@@ -437,13 +436,18 @@ impl Lowerer<'_> {
     /// its receiver first.
     fn operation(&mut self, expr: &Expr, op: &Operation, callee: &Expr, args: &[Expr]) -> Vec<Arg> {
         let mut operands = Vec::new();
-        if op.receiver.is_some() {
+        let mut text = None;
+        if op.has_receiver() {
             let ExprKind::Field { target, .. } = &callee.kind else {
                 unreachable!("a method is called on its receiver");
             };
             operands.push(self.scalar(target));
         }
-        for (arg, (_, ty)) in args.iter().zip(&op.params) {
+        for (n, (arg, (_, ty))) in args.iter().zip(&op.params).enumerate() {
+            if ty.is_empty() {
+                text = Some(self.text(&args[n..=n], &args[n + 1..]));
+                continue;
+            }
             operands.push(match &arg.kind {
                 ExprKind::Name(name) if op.name == SYNC => Const::Str(Name::new(&**name)).into(),
                 ExprKind::Constant(name) if matches!(op.method(), "sensor" | SET_PROP) => {
@@ -457,6 +461,19 @@ impl Lowerer<'_> {
                 }
                 _ => self.scalar(arg),
             });
+        }
+        // What the instruction shows is what was printed (MINDUSTRY.md W13).
+        if let Some(text) = text {
+            self.mindustry(vec![], TEXT_START, vec![], Effect::Writes);
+            self.print(text);
+        }
+        // A marker is its number, which the program chose (W11).
+        if op.returns == Type::Marker {
+            let id = operands[usize::from(op.name == "Marker.new")];
+            if op.name == "Marker.new" {
+                self.mindustry(vec![], op.name, operands, Effect::Writes);
+            }
+            return vec![Arg::Scalar(id)];
         }
         if op.name == PACK_COLOR
             && let [
@@ -476,6 +493,7 @@ impl Lowerer<'_> {
         };
         let returns = self.type_of(expr.id);
         if op.returns == Type::Never {
+            self.show_drawings();
             self.mindustry(vec![], op.name, operands, effect);
             self.b.terminate(Terminator::Unreachable);
             return Vec::new();
@@ -535,11 +553,107 @@ impl Lowerer<'_> {
     }
 }
 
-/// What `print` prints of an argument: an f-string prints each of its parts
-/// (SEMANTICS.md S36).
-fn printed_parts<'e>(arg: &'e Expr, parts: &mut Vec<&'e Expr>) {
-    match &arg.kind {
-        ExprKind::Format(inner) => inner.iter().for_each(|part| printed_parts(part, parts)),
-        _ => parts.push(arg),
+/// A part of a text, whose value is known.
+enum Printed {
+    /// The operation that prints it, and what that is given.
+    Value(&'static str, Operand),
+    /// The function of its type that prints it (SEMANTICS.md S53).
+    Shown(Str, Evaluated),
+}
+
+/// What `args` print, one after the other: an f-string prints each of its parts.
+fn parts<'e>(args: &'e [Expr], all: &mut Vec<&'e Expr>) {
+    for arg in args {
+        match &arg.kind {
+            ExprKind::Format(inner) => parts(inner, all),
+            _ => all.push(arg),
+        }
+    }
+}
+
+impl Lowerer<'_> {
+    /// What `print` prints of its arguments, all evaluated: each part of an f-string
+    /// (SEMANTICS.md S36), and the character of `print_char(…)` (MINDUSTRY.md W13). What
+    /// comes `later` is evaluated before any is printed.
+    fn text(&mut self, args: &[Expr], later: &[Expr]) -> Vec<Printed> {
+        let mut all = Vec::new();
+        parts(args, &mut all);
+        let mut text = Vec::new();
+        for (n, arg) in all.iter().enumerate() {
+            let rest = all[n + 1..].iter().copied().chain(later);
+            text.push(self.text_part(arg, rest));
+        }
+        text
+    }
+
+    fn text_part<'e>(
+        &mut self,
+        arg: &Expr,
+        later: impl Iterator<Item = &'e Expr> + Clone,
+    ) -> Printed {
+        let analysis = self.analysis;
+        if let Some(name) = analysis.shows.get(&arg.id) {
+            let sig = analysis.signature(name).expect("a function");
+            // As it is now, like any other part, also where a later one changes it.
+            let mut items = self.given(arg, sig.params[0].1.referent());
+            for item in &mut items {
+                if let Arg::Array(a) = item
+                    && !self.temps.contains(a)
+                    && later.clone().any(|e| self.may_change(e))
+                {
+                    *a = self.snapshot(*a);
+                }
+            }
+            return Printed::Shown(name.clone(), Evaluated::Items(items));
+        }
+        if let ExprKind::Call { args, .. } = &arg.kind
+            && let Some(op) = analysis.operations.get(&arg.id)
+            && op.prints()
+        {
+            return Printed::Value(op.name, self.scalar(&args[0]));
+        }
+        Printed::Value("print", self.scalar(arg))
+    }
+
+    /// Whether running `expr` may change a variable of this body: it assigns to one, lends
+    /// it to a call that may, or calls a function which uses the variables here.
+    fn may_change(&self, expr: &Expr) -> bool {
+        walk(Node::Expr(expr)).any(|node| match node {
+            Node::Stmt(stmt) => {
+                matches!(
+                    stmt.kind,
+                    StmtKind::Assign { .. } | StmtKind::AssignParts { .. }
+                )
+            }
+            Node::Expr(e) => match &e.kind {
+                ExprKind::Call { callee, .. } => {
+                    let sig = match self.analysis.names.get(&callee.id) {
+                        Some(Resolved::Function(name)) => self.analysis.signature(name),
+                        _ => None,
+                    };
+                    let is_changed =
+                        |t: &Type| matches!(t, Type::Ref { mutable: true, .. } | Type::Closure(_));
+                    self.analysis.given.contains_key(&callee.id)
+                        || sig.is_some_and(|s| s.params.iter().any(|(_, t)| is_changed(t)))
+                }
+                _ => false,
+            },
+            _ => false,
+        })
+    }
+
+    fn print(&mut self, text: Vec<Printed>) {
+        for part in text {
+            if !self.b.is_reachable() {
+                return;
+            }
+            match part {
+                Printed::Value(_, Operand::Const(Const::Str(text))) if text.is_empty() => {}
+                Printed::Value(name, x) => self.mindustry(vec![], name, vec![x], Effect::Writes),
+                Printed::Shown(name, value) => {
+                    self.called(&name, vec![value]);
+                }
+            }
+        }
     }
 }

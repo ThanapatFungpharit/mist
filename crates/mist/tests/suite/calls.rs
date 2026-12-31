@@ -128,9 +128,9 @@ fn the_call_graph_finds_cycles() {
 // Inlining (§3, C2).
 
 /// A function of ten prints, called four times.
-fn large(marker: &str) -> String {
+fn large() -> String {
     let body: String = (0..10).map(|k| format!("print(x + {k}); ")).collect();
-    format!("{marker} func big(x: number) {{ {body} }} big(1); big(2); big(3); big(4);")
+    format!("func big(x: number) {{ {body} }} big(1); big(2); big(3); big(4);")
 }
 
 #[test]
@@ -139,9 +139,13 @@ fn what_is_inlined() {
     assert!(program.functions.is_empty());
     assert_has(&print_of(&program, "main"), &["print(9)"]);
 
-    assert!(is_kept(&prepared(&large("")), "big"));
-    assert!(prepared(&large("inline")).functions.is_empty());
-    let mut program = optimized(&large(""));
+    assert!(is_kept(&prepared(&large()), "big"));
+    // A loop that became a function for a while (C14).
+    let mut program = optimized(&large());
+    program.functions[&Name::new("big")].inline = true;
+    prepare_calls(&mut program, false, 0);
+    assert!(program.functions.is_empty());
+    let mut program = optimized(&large());
     prepare_calls(&mut program, true, 0);
     assert!(program.functions.is_empty());
 
@@ -327,7 +331,7 @@ fn swapped_parameters_are_still_saved() {
 
 #[test]
 fn calls_that_dont_recurse_save_nothing() {
-    let program = planned(&large(""), None);
+    let program = planned(&large(), None);
     let strategy = function(&program, "big").strategy;
     assert_eq!(strategy.unwrap().to_string(), "address");
     assert!(program.stack.is_none());
@@ -461,10 +465,8 @@ fn a_function_that_touches_the_world_stays() {
          func pure(x: number) -> number { x * 2 }
          func outer(x: number) -> number { shown(x) }
          func takes(a: Array<number, 2>) -> number { a[0] }
-         inline func marked(x: number) -> number { x * 3 }
          let a = [1, 2];
-         print(shown(1) + here(2) + flushed(3) + pure(4 * @links) + outer(5) + takes(a));
-         print(marked(6));",
+         print(shown(1) + here(2) + flushed(3) + pure(4 * @links) + outer(5) + takes(a));",
     );
     assert_eq!(offloadable(&program), [Name::new("pure")]);
 }

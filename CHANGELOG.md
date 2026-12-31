@@ -4,6 +4,47 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- `number::HUGE` is larger than any number you compare it with, and `number::MAX_INT` the last whole number up to which all are exact (SEMANTICS.md S51).
+- Editors describe keywords, such as `ubind` and `match`, and show examples of built-in functions, methods and types. The parameters of math functions have names that say what they are, as in `angle(x, y)` and `sin(degrees)` (LSP.md L7).
+- `for b in links()` goes over the linked blocks, and in a world processor `units_of(team)`, `players_of(team)`, `cores_of(team)` and `buildings_of(team)` over a team's own (MINDUSTRY.md W14).
+- `overload func move(self, to: &Place) { … }` in an `impl` block adds a version of a function that a type has already, also one of the game or of a module. A call takes the topmost version that its arguments fit: those of the file, then of its imports (GRAMMAR.md D48, SEMANTICS.md S52).
+- Any file can add functions to any type, also to one of a module: `impl shapes::Rect { … }` (SEMANTICS.md S52).
+- An operator can have its type on the right, for `2 * v`: `operator *(by: number, v: &Self) -> Self { … }`. A type can have `**` too, and traits can ask for operators (GRAMMAR.md D49, SEMANTICS.md S45).
+- `func show(&self)` says how a type is printed, in `print`, f-strings and whatever else takes a text (SEMANTICS.md S53).
+- `import std/vector;` gives `vector::Vector2`, a place on the map with its operators, which `u.move(&home)`, `b.aim(&at, true)` and the like then take for `x, y` (SEMANTICS.md S54).
+- The compiler warns about a statement that does nothing, such as `n == 2;`, where `n = 2;` was meant, or `n + 1;`. Editors offer the `=` (SEMANTICS.md S55).
+- An assignment can be the body of a `match` arm or a closure without braces: `State::Idle => count += 1,` and `|x| total += x` (GRAMMAR.md D50).
+- `Some`, `None`, `Ok` and `Err` are short for `Option::Some` and the others, also in patterns. A function, a constant or a variable of the program with such a name comes first (GRAMMAR.md D51).
+- The condition of a `repeat { … } until c;` can use what its body declares (GRAMMAR.md §6.6).
+- Numbers past 2^63, such as `1e30`, can be used. They were an error (CODEGEN.md §2.1).
+
+### Changed
+
+- **Breaking:** the math constants are in a module that needs no import: `math::PI`, `math::E`, `math::DEG_TO_RAD` and `math::RAD_TO_DEG`, with the same values. The error for `@pi`, `@e`, `@degToRad` and `@radToDeg` gives the new name (SEMANTICS.md S51).
+- **Breaking:** drawing is a block, `draw display1 as d { d.rect(0, 0, 8, 8); }`, which shows the drawing at its end and wherever it is left. `draw_rect` and the others are methods of `d`, a `Canvas`, which can be passed to functions, and `draw_flush` is gone. The errors for the old names show the block (MINDUSTRY.md W12).
+- **Breaking:** `d.print`, `show_message` and `try_show_message` take their text instead of showing what was printed: `d.print(40, 40, f"Items: {n}", TextAlign::Center)` and `show_message(MessageKind::Announce, "Attack!", 3)`. `print_char(…)` and `print_locale(…)` can be a part of a text. The compiler warns where a text may show what was printed before it as well (MINDUSTRY.md W13).
+- **Breaking:** markers are values: `make_marker` is `Marker::new`, which gives a `Marker`, and `set_marker_color` and the others are its methods, as in `m.set_color(color)`. `Marker::get(id)` is the marker with a number. The errors for the old names give the new ones (MINDUSTRY.md W11).
+- **Breaking:** `found_unit(i)` and `found_building(i)` are gone: `for u in find_units(@crux, x, y, 10) { … }` goes over what is found. Another search inside such a loop is an error (MINDUSTRY.md W14).
+- **Breaking:** a type's operators are declared with `operator` and their symbol, `operator +(&self, other: &Self) -> Self`, no longer by methods with the names `add`, `sub`, `mul`, `div`, `rem`, `neg` and `compare`, which are names like any other now. The error for a type that has only the method says what to write (GRAMMAR.md D49).
+- **Breaking:** a type with a method `show(&self)` is printed by it, also an enum, whose number `print` showed before. `print(*self)` in that `show` still does (SEMANTICS.md S53).
+- **Breaking:** functions that a file adds to a type of the game or of another module are for that file and those that import it, not for the whole program (SEMANTICS.md S52).
+- **Breaking:** `Canvas` and `Marker` are built-in types, and `links` a built-in function, as are `units_of`, `players_of`, `cores_of` and `buildings_of` for world processors. A program can't declare its own by these names; variables can have them.
+- **Breaking:** `inline` is gone, as the compiler already copies functions wherever that is faster and fits. Leave it out, as the error says and editors offer to. A function that had it may now also run on a helper processor (GRAMMAR.md D7).
+- **Breaking:** where the body of a `repeat` declares a variable with the name of one outside, the condition after `until` means the one in the body now (GRAMMAR.md §6.6).
+- Errors for common mistakes say what to write: a variable of the program in a function, a variant without its enum, `for a, b in pairs`, `break n;` in a `while`, `if a = 1`, `c ? a : b`, `x?`, `[number; 3]`, `impl<T>` and `println`. Editors offer to correct some of them.
+- The end of a `draw` block undoes `d.translate`, `d.scale` and `d.rotate`, which the display would keep. This costs one instruction, only in blocks that use them (MINDUSTRY.md W12).
+- `for` over a type's own `next`, and `while let` with one, run as fast as the same loop written by hand where the compiler copies `next` into them. One that counts to 200 ran 1,002 instructions and now runs 640 (OPTIMIZE.md O13).
+- `try_show_message` no longer leaves a text that it couldn't show for the next message.
+- A number literal too large for a number, such as `1e400`, is an error where it is written (GRAMMAR.md D2).
+
+### Fixed
+
+- Editors offer `release` after `ubind u as v`, and `step` after the range of a `for` (LSP.md L5).
+- The compiler no longer panics with `no fixed point after 50 rounds` on some loops with two conditions whose counters are used after them (OPTIMIZE.md O10).
+- Programs with long straight runs of statements, and those that fill a processor, compile many times faster. Their MLOG is the same.
+
 ## [0.3.0] - 2026-12-29
 
 The language is much larger, with enums that hold values, patterns, traits, closures, modules, generics, `Vec` and `Map`, and many programs run fewer instructions. Changes below that can stop a v0.2.0 program from compiling, or an old command from working, are marked **Breaking**. To update a program:

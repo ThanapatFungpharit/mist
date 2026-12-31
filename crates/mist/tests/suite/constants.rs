@@ -5,7 +5,7 @@ use mist::Options;
 use mist::driver::compile_program;
 use mist_vm::{Ending, check, emulate};
 
-use crate::{errors, in_time, located_errors};
+use crate::{assert_errors, errors, in_time, located_errors};
 
 /// What the program prints, compiled and run.
 #[track_caller]
@@ -364,4 +364,126 @@ fn numbers_without_a_literal_are_found_soon() {
             "this call isn't constant: what the function does at 1:{at} needs the program to run"
         )]
     );
+}
+
+/// The constants of `number` (SEMANTICS.md S51), and numbers past those that the game
+/// reads in digits (CODEGEN.md §2.1).
+#[test]
+fn huge_numbers_are_numbers() {
+    for (source, wanted) in [
+        (
+            "print(number::HUGE, \" \", number::MAX_INT);",
+            "1.0E300 9007199254740992",
+        ),
+        // The cell holds zeros, which the compiler can't know.
+        (
+            "link c = cell1; let mut low = number::HUGE; let mut high = -number::HUGE;
+             for i in 0..3 { let x = c.read(i) + i * 2; low = min(low, x); high = max(high, x); }
+             print(low, \" \", high);",
+            "0 4",
+        ),
+        (
+            "link c = cell1; let x = c.read(0) + number::HUGE;
+             print(x > 1e18, x == number::HUGE, x * 10 > x, -x < -1e18, x - 1 == x);",
+            "11111",
+        ),
+        (
+            "link c = cell1; print(c.read(0) + 1e30, \" \", c.read(0) - 2.5e19);",
+            "1.0E30 -2.5E19",
+        ),
+        (
+            "link c = cell1; print(c.read(0) + 9223372036854775808);",
+            "9223372036854775807",
+        ),
+        // Wherever a constant can be.
+        (
+            "const FAR = -number::HUGE; const FARS = [number::HUGE, 1];
+             func f(x: number = number::HUGE) -> number { x }
+             print(FAR, \" \", FARS[0] == f(), \" \", match f() { number::HUGE => 1, _ => 2 });",
+            "-1.0E300 1 1",
+        ),
+        (
+            "type Meters = number; print(Meters::MAX_INT);",
+            "9007199254740992",
+        ),
+        // The program's own come first, one by one.
+        (
+            "impl number { const HUGE = 5; } print(number::HUGE, \" \", number::MAX_INT);",
+            "5 9007199254740992",
+        ),
+        (
+            "impl number { func rad(self) -> number { self * math::DEG_TO_RAD } }
+             print(180.rad() == math::PI, \" \", floor(math::E * math::RAD_TO_DEG));",
+            "1 155",
+        ),
+        (
+            "impl number { func top(self) -> number { Self::MAX_INT - self } } print(1.top());",
+            "9007199254740991",
+        ),
+        ("const TURN = 2 * math::PI; print(TURN > 6.28);", "1"),
+        // A name of the program's own is the program's.
+        ("enum math { PI, E } print(math::E == math::PI);", "0"),
+        ("let math = 3; print(math, \" \", floor(math::PI));", "3 3"),
+        ("enum Mode { PI, E } print(Mode::E == Mode::PI);", "0"),
+        (
+            "struct A { x: number } impl A { const HUGE = 7; } print(A::HUGE);",
+            "7",
+        ),
+    ] {
+        assert_eq!(printed(source), wanted, "{source}");
+    }
+}
+
+#[test]
+fn a_huge_number_costs_nothing() {
+    let text = |source: &str| mist::compile(source, &Options::default()).unwrap().text;
+    let source = "link c = cell1; let x = c.read(0); print(max(x, -number::HUGE));";
+    assert_eq!(
+        text(source).trim_end(),
+        "read _v0 cell1 0\nop max _v0 _v0 -1e300\nprint _v0"
+    );
+}
+
+#[test]
+fn numbers_that_are_too_large_or_unknown() {
+    for literal in ["1e400", "2e308", &"9".repeat(400)] {
+        let error = mist::compile(&format!("let x = {literal};"), &Options::default());
+        assert_eq!(
+            error.unwrap_err().to_string(),
+            "1:9: this number is too large: the largest is about 1.8e308"
+        );
+    }
+    assert_errors(&[
+        (
+            "print(number::Huge);",
+            "'number' has no constant 'Huge': write 'number::HUGE'",
+        ),
+        (
+            "print(number::pi);",
+            "'number' has no constant 'pi': write 'math::PI'",
+        ),
+        (
+            "print(math::pi);",
+            "'math' has no constant 'pi': write 'math::PI'",
+        ),
+        (
+            "print(math::TAU);",
+            "'math' has no constant 'TAU': it has 'PI', 'E', 'DEG_TO_RAD', 'RAD_TO_DEG'",
+        ),
+        (
+            "print(number::MIN);",
+            "'number' has no constant 'MIN': it has 'HUGE', 'MAX_INT'",
+        ),
+        (
+            "print(math::sin(90));",
+            "unknown function 'math::sin': write 'sin'",
+        ),
+        ("print(math::nope(90));", "unknown function 'math::nope'"),
+        ("print(bool::MAX);", "'bool' has no constant 'MAX'"),
+        (
+            "print(Math::Huge);",
+            "unknown enum 'Math': write 'number::HUGE'",
+        ),
+        ("print(Math::PI);", "unknown enum 'Math': write 'math::PI'"),
+    ]);
 }

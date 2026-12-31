@@ -39,7 +39,7 @@ use lsp_types::{
 };
 use mist::docs;
 use mist::source::{File, Folder};
-use mist::syntax::parser::written_imports;
+use mist::syntax::parser::{MODULES_FOLDER, written_imports};
 use mist::syntax::tokenize;
 use mist::syntax::tokens::Token;
 use serde_json::{Value, json};
@@ -332,9 +332,10 @@ impl Server {
         let folders = programs.map(|d| d.files.folder.clone()).chain(around);
         let mut best = None;
         for folder in folders {
-            let files = paths
+            let own = paths
                 .iter()
-                .map(|(path, _)| folder.file(&folder.module(path)));
+                .filter(|(path, _)| !path.starts_with(MODULES_FOLDER));
+            let files = own.map(|(path, _)| folder.file(&folder.module(path)));
             let missing = files
                 .filter(|file| !is_open(file) && !file.is_file())
                 .count();
@@ -761,20 +762,25 @@ fn uri_of(path: &Path) -> Option<Uri> {
 }
 
 fn signature_help(document: &Document, offset: usize) -> Option<SignatureHelp> {
-    let found = document.signature(offset)?;
-    let parameters = found.parameters.into_iter().map(|p| ParameterInformation {
-        label: ParameterLabel::Simple(p),
-        documentation: None,
-    });
-    Some(SignatureHelp {
-        signatures: vec![SignatureInformation {
-            label: found.label,
-            documentation: described(found.doc),
+    let found = document.signatures(offset);
+    let active = found.first()?.active;
+    let signatures = found.into_iter().map(|signature| {
+        let parameters = signature.parameters.into_iter();
+        let parameters = parameters.map(|p| ParameterInformation {
+            label: ParameterLabel::Simple(p),
+            documentation: None,
+        });
+        SignatureInformation {
+            label: signature.label,
+            documentation: described(signature.doc),
             parameters: Some(parameters.collect()),
             active_parameter: None,
-        }],
+        }
+    });
+    Some(SignatureHelp {
+        signatures: signatures.collect(),
         active_signature: Some(0),
-        active_parameter: Some(number(found.active)),
+        active_parameter: Some(number(active)),
     })
 }
 

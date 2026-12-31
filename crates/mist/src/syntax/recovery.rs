@@ -2,7 +2,7 @@
 //! every syntax error in it (SEMANTICS.md S15).
 
 use super::lexer::tokenize;
-use super::parser::{parse_files, starts_declaring};
+use super::parser::{parse_files, starts_declaring, starts_drawing};
 use super::tokens::{Token, TokenKind};
 use crate::source::{Diagnostic, File, Sources};
 
@@ -195,6 +195,14 @@ fn mend(chars: &mut Vec<char>, tokens: &[Token], e: &Diagnostic, size: usize) ->
     {
         return Mended::Guess;
     }
+    // In `match a[k {`, the block is read as the fields of a `k { … }`.
+    if e.message.starts_with(lists[0])
+        && let Some(brace) = place.brace
+        && let Some(closing) = left_open(tokens, brace)
+        && put(chars, Some(tokens[brace - 1].span.end), closing)
+    {
+        return Mended::Guess;
+    }
     let count = |kind| tokens.iter().filter(|t| t.kind == kind).count();
     if e.message.starts_with("expected '{'")
         && count(TokenKind::LBrace) < count(TokenKind::RBrace)
@@ -364,6 +372,24 @@ fn header_start(tokens: &[Token], brace: usize) -> Option<usize> {
     None
 }
 
+/// What closes the bracket left open on the line of the `{` at `brace`, if a `match`, an
+/// `if` or a loop starts there before it.
+fn left_open(tokens: &[Token], brace: usize) -> Option<char> {
+    use TokenKind::*;
+    let inner = Place::of(tokens, brace).inner?;
+    let closing = match tokens[inner].kind {
+        LParen => ')',
+        LBracket => ']',
+        _ => return None,
+    };
+    let line = tokens[brace].span.line;
+    let before = tokens[..inner].iter().rev();
+    let is_header = before
+        .take_while(|t| t.span.line == line)
+        .any(|t| matches!(t.kind, If | While | For | Match));
+    is_header.then_some(closing)
+}
+
 /// Whether the token `n` is between the `<` and `>` of a type, as in `Array<number, 8>`.
 fn in_type(tokens: &[Token], n: usize) -> bool {
     use TokenKind::*;
@@ -395,7 +421,7 @@ fn is_declaration(tokens: &[Token], n: usize) -> bool {
     use TokenKind::*;
     matches!(
         tokens[n].kind,
-        Const | Enum | Export | Func | Impl | Import | Inline | Struct
+        Const | Enum | Export | Func | Impl | Import | Struct
     ) || starts_declaring(tokens, n)
 }
 
@@ -408,5 +434,5 @@ fn starts_statement(tokens: &[Token], n: usize) -> bool {
         kind,
         Break | Continue | For | If | Let | Match | Repeat | Return | Ubind | While
     );
-    (begins || is_declaration(tokens, n)) && starts_line(tokens, n)
+    (begins || starts_drawing(tokens, n) || is_declaration(tokens, n)) && starts_line(tokens, n)
 }

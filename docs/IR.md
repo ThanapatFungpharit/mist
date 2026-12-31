@@ -58,7 +58,7 @@ Array elements are not SSA values. They live in arrays (§4) and are read and wr
 
 **Operands.** An instruction operand is either:
 
-- a **constant**: a number, a string, a `bool`, an enum variant, a content or team constant (`@copper`), or one of the built-ins that can't change while the processor runs (`@this`, `@thisx`, `@thisy`, `@ipt`, `@mapw`, `@maph`, `@blockCount`, `@unitCount`, `@itemCount`, `@liquidCount`); the math constants (`@pi`, `@e`, `@degToRad`, `@radToDeg`) are numbers; or
+- a **constant**: a number, a string, a `bool`, an enum variant, a content or team constant (`@copper`), or one of the built-ins that can't change while the processor runs (`@this`, `@thisx`, `@thisy`, `@ipt`, `@mapw`, `@maph`, `@blockCount`, `@unitCount`, `@itemCount`, `@liquidCount`); or
 - an **SSA value**; or
 - `undef`, where a block parameter has an incoming path on which the source assigned nothing, and for the values of an enum's other variants (SEMANTICS.md S33). Definite assignment (SEMANTICS S10) and patterns guarantee that no result of the program depends on an `undef`. A pass may still compute with one, before the test that rules it out, so a range says nothing about a value made of one.
 

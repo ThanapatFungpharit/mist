@@ -589,7 +589,7 @@ fn the_path_of_an_import_completes() {
         let label = |c: &Value| c["label"].as_str().unwrap().to_owned();
         found.as_array().unwrap().iter().map(label).collect()
     };
-    let here = ["areas", "shapes", "lib", ".."];
+    let here = ["areas", "shapes", "lib", "..", "std"];
     assert_eq!(offered("import |", None), here);
     assert_eq!(offered("import sh|;\nprint(1);", None), here);
     assert_eq!(offered("import lib/|", Some("/")), ["deep", "more"]);
@@ -600,6 +600,7 @@ fn the_path_of_an_import_completes() {
     );
     assert_eq!(offered("import ../common/|;", Some("/")), ["units"]);
     assert_eq!(offered("import nowhere/|", Some("/")), [""; 0]);
+    assert_eq!(offered("import std/|", Some("/")), ["vector"]);
     assert_eq!(offered("import shapes |", None), ["as"]);
     assert_eq!(offered("import shapes as |", None), [""; 0]);
     assert_eq!(offered("import ..|", Some(".")), [""; 0]);
@@ -614,17 +615,28 @@ fn the_path_of_an_import_completes() {
 
 /// Without a folder there is nothing to import.
 #[test]
-fn a_file_without_a_folder_has_no_modules() {
+fn a_file_without_a_folder_has_only_the_librarys_modules() {
     let mut s = Session::start();
     s.request("initialize", json!({"capabilities": {}}));
     s.notify("initialized", json!({}));
     let uri = "untitled:Untitled-1";
-    let file = json!({"uri": uri, "languageId": "mist", "version": 1, "text": "import "});
+    let text = "import std/vector;\nprint(vector::Vector2::new(1, 2));\nimport ";
+    let file = json!({"uri": uri, "languageId": "mist", "version": 1, "text": text});
     s.notify("textDocument/didOpen", json!({"textDocument": file}));
-    s.diagnostics();
-    let position = json!({"line": 0, "character": 7});
+    // Only that the last line isn't finished.
+    let problems = s.diagnostics();
+    assert_eq!(problems.as_array().unwrap().len(), 1, "{problems}");
+    assert_eq!(problems[0]["range"]["start"]["line"], 2);
+    let position = json!({"line": 2, "character": 7});
     let at = json!({"textDocument": {"uri": uri}, "position": position});
-    assert_eq!(s.request("textDocument/completion", at), json!([]));
+    let found = s.request("textDocument/completion", at);
+    let labels: Vec<&Value> = found
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| &c["label"])
+        .collect();
+    assert_eq!(labels, ["std"]);
 }
 
 /// The server goes on after a program that takes much of the stack to check, as `mist` does.

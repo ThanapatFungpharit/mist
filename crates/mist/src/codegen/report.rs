@@ -13,6 +13,8 @@ use crate::calls::{FEW_CALLS, room_for_calls};
 use crate::intern::Name;
 use crate::ir::*;
 use crate::processors::{Helper, Kind};
+use crate::semantics::catalog::{CANVAS_FLUSH, Operation, operation};
+use crate::syntax::ast::without_versions;
 
 /// The commands the draw buffer holds (MINDUSTRY.md §6).
 const DRAW_BUFFER: usize = 256;
@@ -105,7 +107,7 @@ impl Output {
                 row(format_args!("  {line}"));
             }
         }
-        out
+        without_versions(&out)
     }
 }
 
@@ -187,11 +189,11 @@ fn reaching(
 /// (MINDUSTRY.md §6).
 pub fn warnings(program: &Program) -> Vec<String> {
     let graph = CallGraph::new(program);
-    let is_draw = |name: &str| name.starts_with("draw_");
-    let is_flush = |name: &str| name == "Building.draw_flush";
+    let is_flush = |name: &str| name == CANVAS_FLUSH;
+    let is_draw = |name: &str| name.starts_with("Canvas.") && !is_flush(name);
     let draws = reaching(program, &graph, is_draw);
     let flushes = reaching(program, &graph, is_flush);
-    let mut out = Vec::new();
+    let mut out = program.notes.clone();
     if let Some(calls) = room_for_calls(program).filter(|calls| *calls < FEW_CALLS) {
         out.push(format!(
             "the stack holds only {calls} call(s) inside each other, and the program stops where \
@@ -222,8 +224,8 @@ pub fn warnings(program: &Program) -> Vec<String> {
         });
         if overflows {
             out.push(format!(
-                "{place}: a loop draws without a draw_flush; the draw buffer holds \
-                 {DRAW_BUFFER} commands"
+                "{place}: a loop draws, and the draw buffer holds {DRAW_BUFFER} commands: if there \
+                 may be more, call 'flush' on the canvas in the loop"
             ));
         }
         for (_, block) in f.each_block() {
@@ -235,7 +237,7 @@ pub fn warnings(program: &Program) -> Vec<String> {
             }
         }
     }
-    out
+    out.iter().map(|text| without_versions(text)).collect()
 }
 
 /// Whether the constant strings a block prints overflow the text buffer.
@@ -244,18 +246,16 @@ fn prints_too_much(block: &Block) -> bool {
     block.instrs.iter().any(|i| {
         match i {
             Instr::Call { .. } => printed = 0,
-            Instr::Mindustry { name, args, .. } => match (name.as_str(), &args[..]) {
-                (
-                    "Building.print_flush"
-                    | "draw_print"
-                    | "show_message"
-                    | "set_marker_text"
-                    | "set_marker_locale",
-                    _,
-                ) => printed = 0,
-                ("print", [Operand::Const(Const::Str(text))]) => printed += text.chars().count(),
-                _ => {}
-            },
+            Instr::Mindustry { name, .. }
+                if operation(name).is_some_and(Operation::takes_printed) =>
+            {
+                printed = 0;
+            }
+            Instr::Mindustry { name, args, .. } if *name == "print" => {
+                if let [Operand::Const(Const::Str(text))] = args[..] {
+                    printed += text.chars().count();
+                }
+            }
             _ => {}
         }
         printed > TEXT_BUFFER

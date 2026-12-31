@@ -1,8 +1,8 @@
 //! Inlining (CALLS.md §3, C2).
 //!
-//! `inline` functions are inlined at every call site, and so is any other
-//! non-recursive function when `k·B ≤ B + 1 + k·(p + 2)` (DOCS §7.3), callees
-//! first. An inlined function that is no longer called is removed.
+//! A non-recursive function is inlined at every call site when
+//! `k·B ≤ B + 1 + k·(p + 2)` (DOCS §7.3), or when the compiler marked it `inline`,
+//! callees first. An inlined function that is no longer called is removed.
 
 use rustc_hash::{FxHashMap, FxHashSet};
 

@@ -7,9 +7,10 @@ use mist::semantics::catalog::{
 use mist::semantics::{Analysis, Binding, BindingId, BindingKind, Resolved, Type};
 use mist::source::Span;
 use mist::syntax::ast::{
-    Expr, ExprKind, Generic, Item, ItemKind, Label, NodeId, PatternKind, Program, StmtKind,
-    StructField, TypeArg, TypeKind,
+    Bind, Draw, Expr, ExprKind, Generic, Item, ItemKind, Label, NodeId, PatternKind, Program,
+    StmtKind, StructField, TypeArg, TypeKind,
 };
+use mist::syntax::parser::{LIBRARY_FOLDER, MODULES_FOLDER};
 use mist::syntax::printer;
 use mist::syntax::tokens::{Str, TokenKind};
 use mist::syntax::walk::{Node, walk};
@@ -39,6 +40,8 @@ pub(crate) enum Key {
     Variant(Str, Str),
     /// Of a built-in type.
     Method(Type, Str),
+    /// A function of one of the game's types, by its operation (MINDUSTRY.md W11).
+    Operation(&'static str),
     /// Of a remote processor.
     Remote(Str, Str),
     /// A loop's, by the loop.
@@ -280,7 +283,7 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// A variable that `node` declares. A comment above a loop or a `ubind`
+    /// A variable that `node` declares. A comment above a loop, a `ubind` or a `draw`
     /// is about the block.
     fn local(&mut self, node: NodeId, span: Span, commented: bool) {
         let Some(&id) = self.analysis.declared.get(&node) else {
@@ -298,6 +301,9 @@ impl<'a> Builder<'a> {
             }
             BindingKind::Param => format!("(parameter) {}: {}", b.name, b.ty),
             BindingKind::For => format!("(loop variable) {}: {}", b.name, b.ty),
+            BindingKind::Bound if b.ty == Type::Canvas => {
+                format!("(drawn on) {}: {}", b.name, b.ty)
+            }
             _ => format!("(bound unit) {}: {}", b.name, b.ty),
         };
         let key = self.value(b);
@@ -414,7 +420,10 @@ impl<'a> Builder<'a> {
                 {
                     let detail = declaration.label;
                     let key = Key::Function(f.name.clone());
-                    self.declare(&f.name, item.span, key, detail);
+                    let span = self.document.function_name(item.span);
+                    let doc = self.document.comment(item.span);
+                    self.describe(span, &key, detail, doc);
+                    self.occurrences(span, key, true);
                 }
             }
             ItemKind::Processors(_) => {}
@@ -517,11 +526,21 @@ impl<'a> Builder<'a> {
 
     /// An imported module, where a name of it is.
     fn module(&mut self, here: Option<Span>, name: &str) {
+        let key = Key::Module(name.into());
+        if let Some(own) = name.strip_prefix(LIBRARY_FOLDER) {
+            let doc = descriptions::of(descriptions::MODULES, own);
+            self.builtin(here, key, own.to_owned(), doc);
+            return;
+        }
         let mut files = self.program.files.iter();
         let Some(file) = files.position(|f| *f.module == *name).filter(|n| *n > 0) else {
             return;
         };
-        let key = Key::Module(name.into());
+        if name.starts_with(MODULES_FOLDER) {
+            let doc = descriptions::of(descriptions::MODULES, name);
+            self.builtin(here, key, format!("import {name};"), doc);
+            return;
+        }
         self.index.foreign.insert(key.clone(), (file, 0, 0));
         self.describe(here, &key, format!("import {name};"), String::new());
         self.add(here, key);
@@ -653,9 +672,12 @@ impl<'a> Builder<'a> {
             | ExprKind::Loop { label, .. } => {
                 self.label(expr.id, label.as_ref());
             }
-            ExprKind::Bind(b) => {
+            ExprKind::Bind(Bind { target, .. })
+            | ExprKind::Draw(Draw {
+                display: target, ..
+            }) => {
                 let after = Span {
-                    start: b.target.span.end,
+                    start: target.span.end,
                     ..expr.span
                 };
                 self.local(expr.id, after, false);
@@ -709,6 +731,17 @@ impl<'a> Builder<'a> {
             }
             ExprKind::Call { callee, args } => {
                 self.named_arguments(callee, args);
+                // `Marker::new(…)` (MINDUSTRY.md W11).
+                if let ExprKind::Variant { .. } = &callee.kind
+                    && let Some(op) = self.analysis.operations.get(&expr.id)
+                {
+                    self.builtin(
+                        self.document.last_name(callee.span, op.method()),
+                        Key::Operation(op.name),
+                        names::operation(op).label,
+                        &names::operation_doc(op),
+                    );
+                }
                 if let ExprKind::Field { target, name } = &callee.kind {
                     self.methods.insert(callee.id);
                     if let Some(Resolved::Function(path)) = self.analysis.names.get(&callee.id) {
@@ -724,7 +757,7 @@ impl<'a> Builder<'a> {
                             self.document.last_name(callee.span, name),
                             Key::Method(receiver, name.clone()),
                             names::operation(op).label,
-                            names::operation_doc(op),
+                            &names::operation_doc(op),
                         );
                     }
                 }
@@ -820,7 +853,11 @@ impl Document {
         {
             let lists = matches!(
                 here.key,
-                Key::Function(_) | Key::Method(..) | Key::Struct(_) | Key::Enum(_)
+                Key::Function(_)
+                    | Key::Method(..)
+                    | Key::Operation(_)
+                    | Key::Struct(_)
+                    | Key::Enum(_)
             );
             return Some(Hover {
                 start: here.start,
@@ -841,10 +878,8 @@ impl Document {
             TokenKind::Ident => {
                 let (code, doc) = {
                     let next = self.tokens.get(at + 1);
-                    names::builtin(
-                        &token.text,
-                        next.is_some_and(|t| t.kind == TokenKind::LParen),
-                    )?
+                    let is_called = next.is_some_and(|t| t.kind == TokenKind::LParen);
+                    names::builtin(&token.text, is_called).or_else(|| keyword(&token.text))?
                 };
                 (names::spread(&code), doc)
             }
@@ -866,23 +901,32 @@ impl Document {
                         let t = catalog::property(name)
                             .map_or(SENSED_TYPE.to_owned(), ToString::to_string);
                         let doc = descriptions::of(descriptions::PROPERTIES, name);
-                        (format!("{}: {t}", token.text), doc)
+                        (format!("{}: {t}", token.text), doc.to_owned())
                     }
                     (t, name) => (
                         self.shortened(&format!("{}: {t}", token.text)),
-                        name.map_or("", |n| descriptions::of(descriptions::VARIABLES, n)),
+                        match name {
+                            Some(n) => descriptions::of(descriptions::VARIABLES, n).to_owned(),
+                            None => keyword(&token.text).map(|(_, doc)| doc).unwrap_or_default(),
+                        },
                     ),
                 }
             }
-            _ => return None,
+            _ => keyword(&token.text)?,
         };
         Some(Hover {
             start: token.span.start,
             end: token.span.end,
             code,
-            doc: doc.to_owned(),
+            doc,
         })
     }
+}
+
+/// The form of a keyword and what it does.
+fn keyword(word: &str) -> Option<(String, String)> {
+    let (form, doc) = descriptions::keyword(word)?;
+    Some((form.to_owned(), doc.to_owned()))
 }
 
 /// Whether a called name is one of the compiler's own functions.

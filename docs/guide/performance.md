@@ -59,7 +59,7 @@ error: the program needs 1560 instructions, more than the 1000 a processor holds
 
 The compiler reports this only after it has tried its smallest version, without any copying for speed. So:
 
-1. Look at the report under the error: which function has the most lines, and is it copied to many places by `inline`?
+1. Look at the report under the error: which function has the most lines?
 2. Replace repeated code by a loop or a function.
 3. Print less text in separate pieces, and draw with loops over data.
 4. Give arrays a memory block.

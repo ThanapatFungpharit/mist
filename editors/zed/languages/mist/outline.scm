@@ -2,7 +2,6 @@
 
 (function_declaration
   "export"? @context
-  "inline"? @context
   "func" @context
   name: (identifier) @name) @item
 
@@ -32,7 +31,6 @@
   name: (type_identifier) @name) @item
 
 (function_signature
-  "inline"? @context
   "func" @context
   name: (identifier) @name) @item
 

@@ -10,6 +10,7 @@ use crate::semantics::constants::{
     Constant, Fault, Known, MAX_ELEMENTS, Unknown, applied, id_count, operator,
 };
 use crate::semantics::evaluate::{Names, known};
+use crate::semantics::layers::Viewer;
 use crate::semantics::types::Type;
 use crate::source::{Rule, Span};
 use crate::syntax::ast::{
@@ -442,16 +443,23 @@ impl<'a> Names<'a> for Unchecked<'_, 'a> {
         self.0.constant_of(name, span)
     }
 
-    fn function(&self, name: &str, span: Span) -> Option<&'a Function> {
+    fn functions(&self, name: &str, span: Span, inside: &str) -> Vec<&'a Function> {
         // In a module, a name without the module's is a built-in one (S30).
         if span.file > 0 && !name.contains("::") {
-            return None;
+            return Vec::new();
         }
-        let written_out = || {
-            let (owner, name) = name.rsplit_once("::")?;
-            self.0.written_out(owner, name).map(|(_, f)| f)
-        };
-        self.0.bodies.get(name).copied().or_else(written_out)
+        let free = self.0.bodies.get(name).filter(|f| f.owner.is_none());
+        let mut found: Vec<&Function> = free.copied().into_iter().collect();
+        if let Some((owner, name)) = name.rsplit_once("::") {
+            let viewer = Viewer {
+                file: span.file as usize,
+                function: inside,
+            };
+            let seen = self.0.layers.seen(owner, name, viewer);
+            found.extend(seen.into_iter().map(|v| v.function));
+            found.extend(self.0.written_out(owner, name).map(|(_, f)| f));
+        }
+        found
     }
 
     fn runs(&self) -> bool {
@@ -493,8 +501,8 @@ impl<'a> Names<'a> for Checked<'_, 'a> {
         self.0.constant_of(name, span)
     }
 
-    fn function(&self, _: &str, _: Span) -> Option<&'a Function> {
-        None
+    fn functions(&self, _: &str, _: Span, _: &str) -> Vec<&'a Function> {
+        Vec::new()
     }
 
     fn runs(&self) -> bool {

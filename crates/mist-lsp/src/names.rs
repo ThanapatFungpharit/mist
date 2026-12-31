@@ -3,9 +3,11 @@
 use mist::semantics::analysis::{BUILTIN_FUNCTIONS, COPY, Default, FunctionSig, NUMBER};
 use mist::semantics::catalog::{self, BUILTIN_ENUMS, BUILTIN_STRUCTS, Operation};
 use mist::semantics::constants::Constant;
+use mist::semantics::layers::{Layers, Viewer};
 use mist::semantics::{Analysis, Type};
 use mist::syntax::ast::{
-    Function, Item, ItemKind, NodeId, Param, Program, SELF, Trait, TypeKind, shown_name,
+    Function, Item, ItemKind, NodeId, Param, Program, SELF, Trait, TypeKind, member_path,
+    shown_name,
 };
 use mist::syntax::parser::{MAP, OPTION, RANGE, RESULT, VEC};
 use mist::syntax::printer;
@@ -44,23 +46,39 @@ pub fn operation(op: &Operation) -> Declaration {
             let names: Vec<String> = types.iter().map(Type::to_string).collect();
             names.join(" | ")
         };
-        let params = op.params.iter();
-        params.map(|(n, t)| format!("{n}: {}", types(t))).collect()
+        let needed = op.params.len() - op.optional;
+        let params = op.params.iter().enumerate();
+        params
+            .map(|(k, (n, t))| match &t[..] {
+                // Whatever `print` takes (MINDUSTRY.md W13).
+                [] => (*n).to_owned(),
+                _ if k >= needed => format!("{n}: {} = null", types(t)),
+                _ => format!("{n}: {}", types(t)),
+            })
+            .collect()
     };
     // `sensor`'s type depends on its argument (MINDUSTRY.md W3).
     let returns = if sensor {
         String::new()
+    } else if op.is_walked_only() {
+        // What a loop over it gives (MINDUSTRY.md W14).
+        let (_, item) = op.walk().expect("what a loop goes over");
+        format!(" -> each {}", item.returns)
     } else {
         arrow(&op.returns)
     };
+    let name = match op.receiver {
+        Some(_) => op.name.to_owned(),
+        None => op.path(),
+    };
     Declaration {
-        label: format!("{}({}){returns}", op.name, parameters.join(", ")),
+        label: format!("{name}({}){returns}", parameters.join(", ")),
         parameters,
     }
 }
 
-pub fn operation_doc(op: &Operation) -> &'static str {
-    descriptions::of(descriptions::FUNCTIONS, op.name)
+pub fn operation_doc(op: &Operation) -> String {
+    descriptions::shown(descriptions::FUNCTIONS, op.name)
 }
 
 /// The parameter that stands for any number of further ones.
@@ -96,14 +114,14 @@ pub(crate) fn declaration(
     let name = match &f.owner {
         Some(owner) => {
             let outer = printer::generics(&f.generics.params[..f.generics.outer]);
-            format!("{owner}{outer}::{}", f.own_name())
+            format!("{owner}{outer}::{}", f.written_name())
         }
         None => f.name.to_string(),
     };
     Some(Declaration {
         label: format!(
-            "{}func {name}{}({}){}",
-            if f.inline { "inline " } else { "" },
+            "{} {name}{}({}){}",
+            f.keyword(),
             printer::generics(f.generics.own()),
             parameters.join(", "),
             returns.map(|t| format!(" -> {t}")).unwrap_or_default()
@@ -146,7 +164,10 @@ pub fn function(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
     let parameters: Vec<String> = (sig.params.iter().zip(defaults))
         .map(|(param, default)| written(param) + &default)
         .collect();
-    let inline = node.is_some_and(|f| f.inline);
+    let name = match node.and_then(|f| Some((f.owner.as_ref()?, f))) {
+        Some((owner, f)) => member_path(owner, f.written_name()),
+        None => sig.name.clone(),
+    };
     let written = node.and_then(|f| f.return_type.as_ref());
     let returns = match (&sig.returns, written) {
         (Type::Closure(_), Some(t)) => format!(" -> {}", printer::type_text(t)),
@@ -154,9 +175,8 @@ pub fn function(sig: &FunctionSig, node: Option<&Function>) -> Declaration {
     };
     Declaration {
         label: format!(
-            "{}func {}({}){}",
-            if inline { "inline " } else { "" },
-            sig.name,
+            "{} {name}({}){}",
+            node.map_or("func", Function::keyword),
             parameters.join(", "),
             returns
         ),
@@ -221,7 +241,7 @@ pub fn method(mut declaration: Declaration) -> Declaration {
 /// The functions that a trait has, by name.
 pub fn trait_functions(t: &Trait) -> Vec<String> {
     let functions = t.members.iter().filter_map(|item| match &item.kind {
-        ItemKind::Function(f) => Some(format!("func {}", f.own_name())),
+        ItemKind::Function(f) => Some(format!("{} {}", f.keyword(), f.written_name())),
         _ => None,
     });
     functions.collect()
@@ -240,6 +260,28 @@ pub fn functions<'a>(
         let sig = analysis.functions.get(&f.name);
         !f.generics.params.is_empty() || sig.is_some_and(|sig| sig.node == Some(item.id))
     })
+}
+
+/// The functions `path` that the program's own file sees, the one added last first
+/// (SEMANTICS.md S52).
+pub fn seen<'a>(
+    program: &'a Program,
+    analysis: &'a Analysis,
+    path: &str,
+) -> Vec<(&'a Item, &'a Function)> {
+    let all = path.rsplit_once("::").map(|(owner, name)| {
+        let viewer = Viewer {
+            file: 0,
+            function: "",
+        };
+        Layers::of(program).seen(owner, name, viewer)
+    });
+    let all = all.unwrap_or_default().into_iter();
+    let all: Vec<_> = all.map(|v| (v.item, v.function)).collect();
+    if all.is_empty() {
+        return find(program, analysis, path).into_iter().collect();
+    }
+    all
 }
 
 /// The function `path`, or the generic one that it is an instance of.
@@ -269,14 +311,16 @@ pub fn fields<N: AsRef<str>>(fields: impl IntoIterator<Item = (N, Type)>) -> Str
 
 /// The Mist that describes a built-in function, type or enum, and what it is
 /// for. `number` is a type, and a function where it is called.
-pub fn builtin(name: &str, is_called: bool) -> Option<(String, &'static str)> {
+pub fn builtin(name: &str, is_called: bool) -> Option<(String, String)> {
     if !is_called && let Some(t) = Type::builtin(name) {
-        return Some((t.to_string(), descriptions::of(descriptions::TYPES, name)));
+        let doc = descriptions::of(descriptions::TYPES, name);
+        return Some((t.to_string(), doc.to_owned()));
     }
-    let doc = match descriptions::of(descriptions::FUNCTIONS, name) {
-        "" => descriptions::of(descriptions::TYPES, name),
-        doc => doc,
+    let table = match descriptions::of(descriptions::FUNCTIONS, name) {
+        "" => descriptions::TYPES,
+        _ => descriptions::FUNCTIONS,
     };
+    let doc = descriptions::shown(table, name);
     let code = if let Some(sig) = BUILTIN_FUNCTIONS.get(name) {
         function(sig, None).label
     } else if let Some(op) = catalog::function(name) {

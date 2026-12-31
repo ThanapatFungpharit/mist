@@ -32,8 +32,8 @@ const FULL = 0xFF;            // hex
 const MASK = 0b1111_0000;     // binary, with a digit separator
 const BARS = 4;
 
-// An `inline` function whose body is an `if`/`else if` expression.
-inline func clamp01(x: number) -> number {
+// A function whose body is an `if`/`else if` expression.
+func clamp01(x: number) -> number {
     if x < 0 { 0 } else if x > 1 { 1 } else { x }
 }
 
@@ -138,8 +138,7 @@ let mut weakest = Reading {
 };
 let mut seen = 0;
 let mut low: Vec<number, 8> = Vec::new();   // up to 8 scores (S31)
-for i in 0..@links {
-    let b = get_link(i);
+for b in links() {
     if b.sensor(@dead) { continue; }
     let max = b.sensor(@maxHealth);
     let fraction: number;
@@ -164,27 +163,28 @@ for i in 0..@links {
 sort(&mut scores);
 
 // ---------------------------------------------------------------------
-// Drawing: a bar chart with the draw functions, then `draw_flush`. A `for`
+// Drawing: a bar chart in a `draw` block, which shows it at its end. A `for`
 // that counts the elements too, in place (S17).
 // Operators: `**`, `%`, bitwise `&`, `|`, `^`, `~`, shifts.
 
 let colors = [@copper, @lead, @titanium, @thorium];   // content constants
-draw_clear(0, 0, 0);
-for k, s in scores {
-    let shade = (FULL & MASK) >> 4 | k << 2 ^ 1;
-    match colors[k] {
-        @copper => draw_color(255, 160, 60, 255),
-        @titanium => draw_color(140, 140, 255, 255),
-        _ => draw_color(shade, shade, ~(-shade - 1), 255),
+draw screen as d {
+    d.clear(0, 0, 0);
+    for k, s in scores {
+        let shade = (FULL & MASK) >> 4 | k << 2 ^ 1;
+        match colors[k] {
+            @copper => d.color(255, 160, 60, 255),
+            @titanium => d.color(140, 140, 255, 255),
+            _ => d.color(shade, shade, ~(-shade - 1), 255),
+        }
+        d.rect(8 + k * 20, 8, 16, s * 0.6);
+        d.rect_outline(8 + k * 20, 8, 16, 60);
     }
-    draw_rect(8 + k * 20, 8, 16, s * 0.6);
-    draw_rect_outline(8 + k * 20, 8, 16, 60);
+    d.stroke(2);
+    d.line(4, 4, 92, 4);
+    d.poly(80, 80, 6, 6, @time / 10 % 360);
+    d.triangle(4, 90, 12, 90, 8, 90 + 2 ** 3);
 }
-draw_stroke(2);
-draw_line(4, 4, 92, 4);
-draw_poly(80, 80, 6, 6, @time / 10 % 360);
-draw_triangle(4, 90, 12, 90, 8, 90 + 2 ** 3);
-screen.draw_flush();
 
 // ---------------------------------------------------------------------
 // Units: `ubind … as u release { } else { }`, a `bool` from `within`,
@@ -233,7 +233,7 @@ let spread = {
 
 // A closure (D29) uses the variables around it, and `let` takes a tuple apart.
 let mut missing = 0;
-each(&low, |score| { missing += 100 - score; });
+each(&low, |score| missing += 100 - score);
 let (lowest, highest) = extremes(&scores);
 
 // ---------------------------------------------------------------------

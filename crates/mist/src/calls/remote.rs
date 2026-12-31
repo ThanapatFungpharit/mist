@@ -235,18 +235,16 @@ pub(super) fn is_pure(program: &Program, name: Name) -> bool {
 
 /// The functions that could run on a helper, with everything they call, largest
 /// first (by IR instructions, theirs and their callees'): moving the largest
-/// frees the most room. Only functions the program calls count, and none marked
-/// `inline`, which asks for it to be inlined.
+/// frees the most room. Only functions the program calls count.
 pub fn offloadable(program: &Program) -> Vec<Name> {
     largest_first(program, |name| is_pure(program, name))
 }
 
-/// The functions that the program calls, without those marked `inline`, that
-/// `can_move`, the largest first.
+/// The functions that the program calls that `can_move`, the largest first.
 fn largest_first(program: &Program, can_move: impl Fn(Name) -> bool) -> Vec<Name> {
     let called = callees(program, called_by(&program.main));
     let mut found: Vec<(Reverse<usize>, Name)> = (called.iter())
-        .filter(|name| !program.functions[*name].inline && can_move(**name))
+        .filter(|name| can_move(**name))
         .map(|name| {
             let group = callees(program, [*name]);
             let total = group.iter().map(|g| size(&program.functions[g])).sum();

@@ -2,14 +2,15 @@
 
 use rustc_hash::FxHashMap;
 
-use super::{Loop, Lowerer, Slot};
+use super::buffers::UNMOVE;
+use super::{Exit, Loop, Lowerer, Slot};
 use crate::intern::Name;
 use crate::ir::lower::places::{Location, PlaceLeaf, vec_items};
 use crate::ir::nodes::*;
 use crate::mlog::{Cmp, OpKind};
 use crate::numbers::{EXACT_INT, Number};
 use crate::semantics::analysis::TAG;
-use crate::semantics::catalog::math_constant;
+use crate::semantics::catalog::{CANVAS_FLUSH, Operation};
 use crate::semantics::constants::operator;
 use crate::semantics::evaluate::compound;
 use crate::semantics::{Analysis, BindingId, BindingKind, Constant, Type};
@@ -108,7 +109,7 @@ impl<'a> Lowerer<'a> {
             }
             StmtKind::Return(value) => {
                 let items = value.as_ref().map(|v| self.expr(v)).unwrap_or_default();
-                self.unbind_on_exit(None);
+                self.leave_blocks(None);
                 self.ret(items);
             }
             StmtKind::AssignParts { targets, value } => {
@@ -129,7 +130,7 @@ impl<'a> Lowerer<'a> {
                     return;
                 }
                 let index = self.jumped(stmt);
-                self.unbind_on_exit(Some(index));
+                self.leave_blocks(Some(index));
                 let (exit, results) = (
                     self.loops[index].break_to,
                     self.loops[index].results.clone(),
@@ -138,7 +139,7 @@ impl<'a> Lowerer<'a> {
             }
             StmtKind::Continue(_) => {
                 let index = self.jumped(stmt);
-                self.unbind_on_exit(Some(index));
+                self.leave_blocks(Some(index));
                 self.b.jump(self.loops[index].continue_to);
             }
             StmtKind::Expr { expr, .. } => {
@@ -405,6 +406,10 @@ impl<'a> Lowerer<'a> {
                 self.while_loop(expr, condition, body);
                 return Vec::new();
             }
+            ExprKind::Draw(node) => {
+                self.draw(expr, node);
+                return Vec::new();
+            }
             ExprKind::Bind(node) => {
                 self.bind_unit(expr, node);
                 return Vec::new();
@@ -425,9 +430,6 @@ impl<'a> Lowerer<'a> {
     }
 
     fn constant(&mut self, expr: &Expr, name: &str) -> Operand {
-        if let Some(x) = math_constant(name) {
-            return Const::Number(Number::Float(x)).into();
-        }
         let ty = self.scalar_type(expr.id);
         let symbol = Operand::Symbol(Name::new(name), ty);
         if is_fixed(Name::new(name), ty) {
@@ -923,10 +925,9 @@ impl<'a> Lowerer<'a> {
     /// The constant that a pattern names.
     fn pattern_value(&self, literal: &Expr) -> Operand {
         match &literal.kind {
-            ExprKind::Constant(name) => match math_constant(name) {
-                Some(x) => Const::Number(Number::Float(x)).into(),
-                None => Operand::Symbol(Name::new(&**name), self.scalar_type(literal.id)),
-            },
+            ExprKind::Constant(name) => {
+                Operand::Symbol(Name::new(&**name), self.scalar_type(literal.id))
+            }
             ExprKind::Number(x) => Const::Number(*x).into(),
             ExprKind::Str(text) => Const::Str(Name::new(&**text)).into(),
             ExprKind::Bool(b) => Const::Bool(*b).into(),
@@ -957,17 +958,56 @@ impl<'a> Lowerer<'a> {
     }
 
     /// Before a jump out of loop `target` (its index in `loops`; `None` for a
-    /// return): unbinds if the jump leaves a `release` block.
-    fn unbind_on_exit(&mut self, target: Option<usize>) {
-        if let Some((unit, outside)) = self.release
-            && target.is_none_or(|t| t < outside)
-        {
-            self.unbind(unit);
+    /// return): what the end of each block that the jump leaves does.
+    fn leave_blocks(&mut self, target: Option<usize>) {
+        for n in (0..self.exits.len()).rev() {
+            let (exit, outside) = self.exits[n];
+            if target.is_none_or(|t| t < outside) {
+                self.leave(exit);
+            }
         }
     }
 
-    fn unbind(&mut self, unit: ValueId) {
-        self.mindustry(vec![], "Unit.unbind", vec![unit.into()], Effect::Writes);
+    fn leave(&mut self, exit: Exit) {
+        let (name, on) = match exit {
+            Exit::Unbind(unit) => ("Unit.unbind", unit.into()),
+            Exit::Flush(display) => {
+                self.mindustry(vec![], UNMOVE, vec![], Effect::Writes);
+                (CANVAS_FLUSH, display)
+            }
+        };
+        self.mindustry(vec![], name, vec![on], Effect::Writes);
+    }
+
+    /// Shows what is drawn before the program stops for good: on the display of the block
+    /// around, or on the canvas that the function is given (MINDUSTRY.md W12).
+    pub(super) fn show_drawings(&mut self) {
+        let flushes = |exit: &(Exit, usize)| matches!(exit.0, Exit::Flush(_));
+        if let Some(&(exit, _)) = self.exits.iter().find(|exit| flushes(exit)) {
+            return self.leave(exit);
+        }
+        if let Some(Slot::Var(display)) = self.canvas.and_then(|id| self.slots[&id].first()) {
+            let display = self.b.read(*display);
+            self.leave(Exit::Flush(display));
+        }
+    }
+
+    /// `body`, and `exit` wherever it is left.
+    fn block_before(&mut self, exit: Option<Exit>, body: &ast::Block) {
+        self.exits.extend(exit.map(|exit| (exit, self.loops.len())));
+        self.block(body);
+        if let Some(exit) = exit {
+            self.exits.pop();
+            self.leave(exit);
+        }
+    }
+
+    /// `draw display as d { body }` (MINDUSTRY.md W12): the canvas is the display.
+    fn draw(&mut self, expr: &Expr, node: &ast::Draw) {
+        let display = self.scalar(&node.display);
+        let binding = self.analysis.declared[&expr.id];
+        self.bind(binding, Some(&[Arg::Scalar(display)]));
+        self.block_before(Some(Exit::Flush(display)), &node.body);
     }
 
     /// `ubind target as u { body } else { otherwise }` (MINDUSTRY.md W5):
@@ -987,14 +1027,7 @@ impl<'a> Lowerer<'a> {
         self.b.seal(otherwise);
         self.b.block = Some(body);
         self.bind(binding, Some(&[Arg::Scalar(unit.into())]));
-        if node.release {
-            self.release = Some((unit, self.loops.len()));
-        }
-        self.block(&node.body);
-        self.release = None;
-        if node.release {
-            self.unbind(unit);
-        }
+        self.block_before(node.release.then_some(Exit::Unbind(unit)), &node.body);
         self.enter_join(join, &[], &[]);
         self.b.block = Some(otherwise);
         if let Some(otherwise) = &node.otherwise {
@@ -1098,14 +1131,16 @@ impl<'a> Lowerer<'a> {
         let counter = self.b.declare(Scalar::Number, name);
         let step = self.analysis.steps.get(&expr.id);
         let step = step.copied().unwrap_or(Number::Int(1));
-        // The places of the array walked, if it isn't a range.
-        let mut walked = None;
+        // What there is at each index, if it isn't a range.
+        let mut walked = Walked::Range;
         let (start, stop, inclusive) = if let Some((first, last, inclusive)) = node.range() {
             let (start, stop) = (self.scalar(first), self.scalar(last));
             match past(start, stop, step).filter(|_| inclusive) {
                 Some(past) => (start, past, false),
                 None => (start, stop, inclusive),
             }
+        } else if let Some(count) = self.counted(&node.iterable, &mut walked) {
+            (Operand::number(0), count, false)
         } else {
             let places = self.place(&node.iterable);
             let iterated = self.type_of(node.iterable.id).referent();
@@ -1116,10 +1151,10 @@ impl<'a> Lowerer<'a> {
             } else {
                 let size = if self.is_vec(&node.iterable) {
                     let len = self.vec_len(&places);
-                    walked = Some(vec_items(places));
+                    walked = Walked::Items(vec_items(places));
                     len
                 } else {
-                    walked = Some(places);
+                    walked = Walked::Items(places);
                     let size = self.type_of(node.iterable.id).referent().array_len();
                     Operand::number(size.expect("only arrays and Vecs are walked"))
                 };
@@ -1151,8 +1186,15 @@ impl<'a> Lowerer<'a> {
             self.bind(binding, Some(&[Arg::Scalar(i)]));
         }
         match walked {
-            None => self.bind(binding, Some(&[Arg::Scalar(i)])),
-            Some(places) => self.bind_element(binding, places, i),
+            Walked::Range => self.bind(binding, Some(&[Arg::Scalar(i)])),
+            Walked::Items(places) => self.bind_element(binding, places, i),
+            Walked::Found(item, mut args) => {
+                args.push(i);
+                let ty = Scalar::of(&item.returns).expect("a unit or a building");
+                let found = self.b.value(ty);
+                self.mindustry(vec![found], item.name, args, Effect::Reads);
+                self.bind(binding, Some(&[Arg::Scalar(found.into())]));
+            }
         }
         self.loop_body(expr, &node.body, latch, (exit, Vec::new()));
         self.b.jump(latch);
@@ -1168,6 +1210,41 @@ impl<'a> Lowerer<'a> {
         self.b.seal(header);
         self.b.seal(exit);
         self.b.block = Some(exit);
+    }
+
+    /// How many there are of what the game counts, if `iterable` is that, and how to get
+    /// each (MINDUSTRY.md W14). What it is given is evaluated once.
+    fn counted(&mut self, iterable: &Expr, walked: &mut Walked) -> Option<Operand> {
+        let ExprKind::Call { args, .. } = &iterable.kind else {
+            return None;
+        };
+        let op = *self.analysis.operations.get(&iterable.id)?;
+        let (count, item) = op.walk()?;
+        let mut args: Vec<Operand> = args.iter().map(|arg| self.scalar(arg)).collect();
+        for (_, types) in &op.params[args.len()..] {
+            let ty = Scalar::of(&types[0]).expect("what an operation takes");
+            args.push(Operand::null(ty));
+        }
+        let n = self.b.value(Scalar::Number);
+        // What a search found is just an index into its list.
+        let given = if op.searches() {
+            Vec::new()
+        } else {
+            args.clone()
+        };
+        *walked = Walked::Found(item, given);
+        if let Some(count) = count {
+            let effect = if op.searches() {
+                Effect::Writes
+            } else {
+                Effect::Reads
+            };
+            self.mindustry(vec![n], count.name, args, effect);
+        } else {
+            let links = Operand::Symbol(Name::new("links"), Scalar::Number);
+            self.mindustry(vec![n], "builtin", vec![links], Effect::Reads);
+        }
+        Some(n.into())
     }
 
     /// Binds the element `i` of an array: a copy of it, or the element itself
@@ -1191,6 +1268,16 @@ impl<'a> Lowerer<'a> {
         }
         self.slots.insert(binding, slots);
     }
+}
+
+/// What a `for` loop goes over.
+enum Walked {
+    Range,
+    /// The places of an array.
+    Items(Vec<PlaceLeaf>),
+    /// What the game counts: the operation that gives each, and what it takes before the
+    /// index.
+    Found(&'static Operation, Vec<Operand>),
 }
 
 /// The end of a range of whole numbers whose last one is included, as one that

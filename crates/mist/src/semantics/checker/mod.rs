@@ -15,6 +15,7 @@ mod coverage;
 mod declarations;
 mod expressions;
 mod generics;
+mod overloads;
 mod patterns;
 mod places;
 mod statements;
@@ -36,6 +37,7 @@ use self::traits::Traits;
 use self::units::UnitCall;
 use super::analysis::{Analysis, Binding, BindingId, BindingKind, Captures};
 use super::flow::check_flow;
+use super::layers::Layers;
 use super::types::Type;
 use crate::graph::components;
 use crate::source::{Diagnostic, Rule, Span};
@@ -57,6 +59,7 @@ pub fn check(program: &Program) -> Analysis {
         unit_calls: Vec::new(),
         unit_bodies: IndexMap::new(),
         hint: None,
+        walked: None,
         lent: None,
         env: Rc::default(),
         generic: Generics::default(),
@@ -81,6 +84,14 @@ pub fn check(program: &Program) -> Analysis {
                 _ => None,
             })
             .collect(),
+        layers: Layers::of(program),
+        body: "".into(),
+        trying: 0,
+        has_tried_error: false,
+        warned: FxHashSet::default(),
+        counted: FxHashMap::default(),
+        chosen: FxHashMap::default(),
+        on_right: FxHashMap::default(),
         bodies: (program.items())
             .filter_map(|item| match &item.kind {
                 ItemKind::Function(f) => Some((&*f.name, f)),
@@ -108,6 +119,7 @@ pub fn check(program: &Program) -> Analysis {
     result
         .errors
         .sort_by(|a, b| (a.span.start, &a.message).cmp(&(b.span.start, &b.message)));
+    result.warnings.sort_by_key(|w| (w.span.file, w.span.start));
     result
 }
 
@@ -168,6 +180,8 @@ struct Checker<'a> {
     unit_calls: Vec<UnitCall>,
     /// The type that the next expression checked should have, if it is known.
     hint: Option<Type>,
+    /// What the loop that is checked goes over (MINDUSTRY.md W14).
+    walked: Option<NodeId>,
     /// The right side of an operator, which is borrowed without a `&` (S45).
     lent: Option<NodeId>,
     /// Each checked body by its function's name, `""` for the entry point.
@@ -208,6 +222,22 @@ struct Checker<'a> {
     declared_structs: FxHashMap<&'a str, &'a Struct>,
     /// Every function, for those that constants call.
     bodies: FxHashMap<&'a str, &'a Function>,
+    /// Which functions of a type each file sees (S52).
+    layers: Layers<'a>,
+    /// The function that is checked, as it is declared, or `""`.
+    body: Str,
+    /// How many checks are around that only find out a type: they report nothing.
+    trying: usize,
+    has_tried_error: bool,
+    /// Where the warnings are.
+    warned: FxHashSet<Span>,
+    /// The elements that a `for i, x in …` names, with the name of the index.
+    counted: FxHashMap<BindingId, Str>,
+    /// Which version of a function a call means, found where that was tried: chains of
+    /// calls would otherwise take twice as long for each. `None` if none fits.
+    chosen: FxHashMap<NodeId, Option<usize>>,
+    /// The same for operators that may belong to the type on the right: that type.
+    on_right: FxHashMap<NodeId, Type>,
 }
 
 /// The function a body belongs to.
@@ -246,8 +276,16 @@ struct Context {
     binds: bool,
     /// Parameters the body controls as its bound unit.
     controls: IndexSet<BindingId>,
-    /// Names of units whose `ubind` block in this body has ended.
-    unbound: IndexSet<Str>,
+    /// What the enclosing `draw` block draws on (MINDUSTRY.md W12).
+    canvas: Option<BindingId>,
+    /// Whether the body has a `draw` block.
+    draws: bool,
+    /// Whether it has a search, and whether a loop over what one found is around
+    /// (MINDUSTRY.md W14).
+    searches: bool,
+    searching: bool,
+    /// Names whose `ubind` or `draw` block in this body has ended, and their types.
+    ended: IndexMap<Str, Type>,
     /// How many method calls the current expression is a receiver or an argument
     /// of, in the chains around it (GRAMMAR.md D16).
     method_depth: usize,
@@ -262,6 +300,10 @@ struct Context {
 impl<'a> Checker<'a> {
     /// Reports an error against the rule the docs give at `rule`.
     fn error(&mut self, rule: Rule, message: impl Into<String>, span: Span) {
+        if self.trying > 0 {
+            self.has_tried_error = true;
+            return;
+        }
         let mut message = message.into();
         if let Some(instance) = &self.env.instance {
             if !self.reported.insert((span, rule)) {
@@ -276,12 +318,27 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// Warns once about what is at `span`, in however many instances it is (S29).
+    fn warn(&mut self, rule: Rule, message: String, span: Span) {
+        if self.trying == 0 && !self.program.is_library(span.file) && self.warned.insert(span) {
+            let warning = Diagnostic::new(rule, message, span);
+            self.result.warnings.push(warning);
+        }
+    }
+
     /// Reports an error about `name`, unless that is of a module that couldn't be
     /// read: only the import is then wrong (S15).
     fn error_about(&mut self, name: &str, rule: Rule, message: impl Into<String>, span: Span) {
         if !self.program.is_missing(name) {
             self.error(rule, message, span);
         }
+    }
+
+    /// Whether a module that this file imports couldn't be read: it may have had what a
+    /// type lacks here (S15, S52).
+    fn has_lost_import(&self) -> bool {
+        let mut imports = self.program.files[self.file].imports.values();
+        !self.program.missing.is_empty() && imports.any(|m| self.program.missing.contains(m))
     }
 
     fn program(&mut self) {
@@ -318,11 +375,15 @@ impl<'a> Checker<'a> {
     // Functions (§4).
 
     fn function(&mut self, item: &'a Item, f: &'a Function) {
-        // A duplicate still has its body checked, without parameters.
-        let (params, returns) = match self.result.functions.get(&f.name) {
-            Some(sig) if sig.node == Some(item.id) => (sig.params.clone(), sig.returns.clone()),
-            _ => (Vec::new(), Type::Unit),
+        // One declared twice has no signature, but its body is checked as well.
+        let own = self.result.functions.get(&f.name);
+        let own = own.filter(|sig| sig.node == Some(item.id));
+        let is_twice = own.is_none();
+        let (params, returns) = match own {
+            Some(sig) => (sig.params.clone(), sig.returns.clone()),
+            None => self.lost_signature(f),
         };
+        self.body = self.result.declared_function(&f.name).clone();
         self.ctx = Context {
             function: Some(Enclosing {
                 name: f.name.clone(),
@@ -367,16 +428,56 @@ impl<'a> Checker<'a> {
                 )
             }
         });
+        self.body = "".into();
+        if is_twice {
+            return;
+        }
         self.call_graph
             .insert(f.name.clone(), std::mem::take(&mut self.ctx.calls));
         self.leave_body(f.name.clone());
+    }
+
+    /// What a function that is declared twice takes and gives, as far as that is known:
+    /// what is wrong with it is reported where it is collected.
+    fn lost_signature(&mut self, f: &'a Function) -> (Vec<(Str, Type)>, Type) {
+        let found = self.tried_with(|c| {
+            let params = f.params.iter();
+            let params = params.map(|p| (p.name.clone(), c.resolve_type(&p.ty, true)));
+            let params = params.collect();
+            let returns = match &f.return_type {
+                Some(t) if matches!(t.kind, TypeKind::Function { .. }) => Type::Error,
+                Some(t) => c.resolve_type(t, false),
+                None => Type::Unit,
+            };
+            (params, returns)
+        });
+        found.0
+    }
+
+    /// What `check` finds, without reporting anything, and whether something is wrong.
+    fn tried_with<T>(&mut self, check: impl FnOnce(&mut Self) -> T) -> (T, bool) {
+        let before = std::mem::replace(&mut self.has_tried_error, false);
+        self.trying += 1;
+        let found = check(self);
+        self.trying -= 1;
+        let has_error = std::mem::replace(&mut self.has_tried_error, before);
+        (found, has_error)
+    }
+
+    /// Declares something that a check may ask for first and any after it finds: what is
+    /// wrong with that is said once, also where the first is only tried.
+    fn made_once<T>(&mut self, make: impl FnOnce(&mut Self) -> T) -> T {
+        let trying = std::mem::take(&mut self.trying);
+        let made = make(self);
+        self.trying = trying;
+        made
     }
 
     fn leave_body(&mut self, name: Str) {
         self.unit_bodies.insert(name, std::mem::take(&mut self.ctx));
     }
 
-    /// Find call-graph cycles; `inline` is an error on them (DOCS.md §7.3).
+    /// Find call-graph cycles: the functions that are recursive (DOCS.md §7.3).
     fn check_recursion(&mut self) {
         let graph: Vec<Vec<usize>> = self
             .call_graph
@@ -388,7 +489,6 @@ impl<'a> Checker<'a> {
                     .collect()
             })
             .collect();
-        let functions = inline_functions(self.program);
         for component in components(&graph) {
             if component.len() == 1 && !graph[component[0]].contains(&component[0]) {
                 continue;
@@ -400,20 +500,6 @@ impl<'a> Checker<'a> {
             // A function that a call gives is one of the others (S48).
             names.retain(|name| self.result.functions.contains_key(name));
             names.sort();
-            let list = quote_all(&names);
-            for name in &names {
-                let node = self.result.functions[name].node;
-                if let Some(&span) = node.and_then(|id| functions.get(&id)) {
-                    self.error(
-                        "SEMANTICS.md §4.1",
-                        format!(
-                            "recursive function '{name}' cannot be 'inline' (recursive \
-                             functions: {list})"
-                        ),
-                        span,
-                    );
-                }
-            }
             self.result.recursive.extend(names);
         }
     }
@@ -502,10 +588,15 @@ impl<'a> Checker<'a> {
     /// Checks the arguments of a call that has an error already (S15).
     fn check_all(&mut self, exprs: &'a [Expr]) {
         for e in exprs.iter().map(Expr::given) {
-            if let ExprKind::Closure(c) = &e.kind {
-                self.closure(e, c, None);
-            } else {
-                self.expr(e);
+            match &e.kind {
+                ExprKind::Closure(c) => {
+                    self.closure(e, c, None);
+                }
+                // It might have been for a parameter that takes a text.
+                ExprKind::Format(_) => self.printed(e),
+                _ => {
+                    self.argument_type(e, None, &mut Vec::new());
+                }
             }
         }
     }
@@ -516,15 +607,6 @@ impl<'a> Checker<'a> {
 fn settled_by(types: &[(Type, Span)]) -> Option<Type> {
     let says = |t: &&Type| !t.is_lenient() && **t != Type::Null;
     types.iter().map(|(t, _)| t).find(says).cloned()
-}
-
-/// The span of each function declared `inline`.
-fn inline_functions(program: &Program) -> FxHashMap<NodeId, Span> {
-    program
-        .functions()
-        .filter(|(_, f)| f.inline)
-        .map(|(item, _)| (item.id, item.span))
-        .collect()
 }
 
 /// `'a', 'b'`.

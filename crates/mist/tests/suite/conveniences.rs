@@ -142,7 +142,7 @@ pub const PRINTED: &[(&str, &str)] = &[
     // Functions in functions.
     (
         "func total(v: &Array<number, 3>) -> number { let mut t = 0; for x in v { t += half(square(x)); } \
-         func square(x: number) -> number { x * x } inline func half(x: number) -> number { x / 2 } t } \
+         func square(x: number) -> number { x * x } func half(x: number) -> number { x / 2 } t } \
          func half(x: number) -> number { x / 20 } print(total(&[2, 4, 6]), half(20));",
         "281",
     ),

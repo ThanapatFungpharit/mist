@@ -56,7 +56,7 @@ print(is_positive(Point { x: 1, y: 2 }));
 ```
 
 ```errors
-error: '>' needs numbers, found a Point, which has no method 'compare' (in 'is_positive<Point>')
+error: '>' needs numbers, found a Point, which has no 'operator compare' (in 'is_positive<Point>')
  --> main.mist:3:37
   |
 3 | func is_positive<T>(a: T) -> bool { a > 0 }
@@ -143,16 +143,16 @@ error: 'double' needs a type with the trait 'Shape' for 'T', and a number has no
   |       ^^^^^^^^^^
 ```
 
-A type with a method `next` can be gone over with `for`, until `next` gives `Option::None`:
+A type with a method `next` can be gone over with `for`, until `next` gives `None`:
 
 ```mist
 struct Countdown { left: number }
 
 impl Countdown {
     func next(&mut self) -> Option<number> {
-        if self.left == 0 { return Option::None; }
+        if self.left == 0 { return None; }
         self.left -= 1;
-        Option::Some(self.left)
+        Some(self.left)
     }
 }
 
@@ -181,6 +181,26 @@ print(speed.clamped(0, 10), " ", [3, 4, 5].last());
 ```output
 10 5
 ```
+
+They are for the file that has the `impl` block, and for files that import it.
+
+Write `overload` to add another version of a function that a type has already, here the game's `move`:
+
+```mist
+struct Place { x: number, y: number }
+
+impl Unit {
+    overload func move(self, to: &Place) { self.move(to.x, to.y); }
+}
+
+let home = Place { x: 10, y: 20 };
+ubind @poly as u {
+    u.move(&home);
+    u.move(30, 40);
+}
+```
+
+A call takes the version that its arguments fit. If several do, the last one added wins: first those of the modules, in the order of the `import`s, then those of your file. Inside a version, the function's name means the ones below it, so `self.move(to.x, to.y)` is the game's. Without `overload`, taking a name that is in use is an error, and so is an `overload` of nothing.
 
 A trait is not a type of its own: an array holds one type, not "anything with an area". For a mix of shapes, use an enum with values.
 
@@ -246,3 +266,20 @@ print(grid::cells(map::SIZE));
 ```
 
 A module is called by the last part of its path. `as` gives it another name in this file, which it needs where two would have the same.
+
+## The library's modules
+
+What not every program needs is in modules that come with Mist, in the folder `std`. `std/vector` has `Vector2`, a place on the map or a way to one. With the import, units and buildings take one wherever they take `x, y`:
+
+```mist
+import std/vector;
+
+let home = vector::Vector2::new(50, 50);
+
+ubind @poly as u {
+    let away = u.position() - home;
+    if away.length() > 10 { u.move(&(home + away.normalized() * 10)); }
+}
+```
+
+It has `+`, `-`, `*` and `/`, `length`, `distance`, `angle`, `normalized`, `rotated`, `dot` and `lerp`, and it can be printed. A vector costs nothing by itself: `u.move(&home)` is the same instruction as `u.move(50, 50)`. Your editor lists the rest, and [SEMANTICS.md](../SEMANTICS.md) S54 has the table.

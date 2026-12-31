@@ -6,18 +6,22 @@ use mist::semantics::catalog::{
     BUILTIN_ENUMS, BUILTIN_STRUCTS, CONSTANTS, PROPERTIES, functions, is_builtin_enum,
     is_builtin_struct, methods,
 };
+use mist::semantics::layers::{Layers, Viewer};
 use mist::semantics::types::BUILTIN_TYPES;
 use mist::semantics::{BindingKind, Type};
 use mist::syntax::ast::{
     Alias, Expr, ExprKind, Function, ItemKind, NodeId, Param, Pattern, PatternKind, Stmt, StmtKind,
     StructField, Trait, TypeKind, member_path,
 };
-use mist::syntax::parser::{DECLARING, MAP, OPTION, RANGE, RESULT, VEC};
+use mist::syntax::parser::{
+    DECLARING, LIBRARY_FOLDER, MAP, MODULES_FOLDER, OPERATOR, OPTION, OVERLOAD, RANGE, RESULT,
+    SHORT, VEC,
+};
 use mist::syntax::printer;
 use mist::syntax::recovery::{closers, recovered};
 use mist::syntax::tokenize;
 use mist::syntax::tokens::Str;
-use mist::syntax::tokens::{KEYWORDS, TokenKind};
+use mist::syntax::tokens::{KEYWORDS, Token, TokenKind};
 use mist::syntax::walk::{Node, walk};
 use rustc_hash::FxHashMap;
 
@@ -105,6 +109,17 @@ impl Document {
                 && before(2).is_some_and(|t| &*t.text == "sensor");
             return constants(sensed);
         }
+        let word = chars[start..].iter().take_while(|&&c| is_word(c)).count();
+        let rest = chars[start + word..].iter().take_while(|&&c| c != '\n');
+        let is_last = rest.copied().all(|c| " \t\r)]};".contains(c));
+        if let Some(word) = word_of_place(&tokens[..tokens.len() - 1]) {
+            let doc = descriptions::keyword(word).map_or("", |(_, text)| text);
+            let mut found = Completion::new(word, CompletionKind::Keyword, "", doc);
+            if is_last {
+                found.snippet = descriptions::of(descriptions::SNIPPETS, word);
+            }
+            return vec![found];
+        }
         let patched = self.patched(start);
         let document = patched.as_ref().unwrap_or(self.legible());
         let mut found = match previous {
@@ -119,9 +134,7 @@ impl Document {
             Some(TokenKind::Dot) => patched.as_ref().map_or(Vec::new(), Document::members),
             _ => {
                 let mut found = document.in_scope(start);
-                let word = chars[start..].iter().take_while(|&&c| is_word(c)).count();
-                let rest = chars[start + word..].iter().take_while(|&&c| c != '\n');
-                if rest.copied().all(|c| " \t\r)]};".contains(c)) {
+                if is_last {
                     // Nothing follows on the line: a keyword may bring its
                     // construct.
                     for c in &mut found {
@@ -220,7 +233,7 @@ impl Document {
                     return self.own_functions(owner, true);
                 }
                 let given = self.own_functions(&t.to_string(), true);
-                return methods(t)
+                let all = methods(t)
                     .map(|op| {
                         Completion::new(
                             op.method(),
@@ -229,8 +242,8 @@ impl Document {
                             names::operation_doc(op),
                         )
                     })
-                    .chain(given)
-                    .collect();
+                    .chain(given);
+                return merged(all);
             }
             Receiver::Struct(name) => {
                 let Some(info) = analysis.structs.get(name) else {
@@ -308,14 +321,25 @@ impl Document {
             let is_theirs = f.owner.as_ref().is_some_and(|of| traits.contains(&of));
             is_theirs && f.is_of_trait() && !has_own(f.own_name())
         };
-        names::functions(program, analysis)
+        // One that a module adds needs its import (SEMANTICS.md S52).
+        let layers = Layers::of(program);
+        let is_seen = |f: &Function| {
+            let viewer = Viewer {
+                file: 0,
+                function: "",
+            };
+            let seen = layers.seen(owner, f.own_name(), viewer);
+            is_from_trait(f) || seen.iter().any(|v| std::ptr::eq(v.function, f))
+        };
+        let all = names::functions(program, analysis)
             .filter(|(_, f)| (is_own(f) || is_from_trait(f)) && names::is_method(f) == methods)
+            .filter(|(_, f)| !f.is_operator && is_seen(f))
             .filter_map(|(item, f)| {
                 let label = names::declaration(self, analysis, f)?.label;
                 let doc = self.comment(item.span);
                 Some(Completion::new(f.own_name(), kind, label, doc))
-            })
-            .collect()
+            });
+        merged(all)
     }
 
     /// The constants of the `impl` blocks of a type (GRAMMAR.md D36).
@@ -395,8 +419,11 @@ impl Document {
 
     fn declared_names(&self, Checked { program, analysis }: &Checked, found: &mut Found) {
         let doc = |node| names::item(program, node).map(|item| self.comment(item.span));
-        for module in program.files[0].imports.keys() {
-            found.add(module, CompletionKind::Module, "", None::<String>);
+        for (name, module) in &program.files[0].imports {
+            let is_library = module.starts_with(MODULES_FOLDER);
+            let library = (module.strip_prefix(LIBRARY_FOLDER)).or(is_library.then_some(module));
+            let doc = library.map(|own| descriptions::of(descriptions::MODULES, own));
+            found.add(name, CompletionKind::Module, "", doc);
         }
         // Those of modules come after the module's name.
         let is_own = |name: &str| !self.shortened(name).contains("::");
@@ -467,7 +494,7 @@ impl Document {
         let mut bind = |node: NodeId, ty: Option<String>| {
             if let Some(&id) = analysis.declared.get(&node) {
                 let b = analysis.binding(id);
-                // Above a loop or a `ubind`, a comment is about the block.
+                // Above a loop, a `ubind` or a `draw`, a comment is about the block.
                 let block = matches!(b.kind, BindingKind::For | BindingKind::Bound);
                 let doc = (!block).then(|| self.comment(b.span));
                 let ty = ty.unwrap_or_else(|| b.ty.to_string());
@@ -496,6 +523,7 @@ impl Document {
                         node.index.iter().for_each(|i| bind(i.id, None));
                     }
                     ExprKind::Bind(b) if covers(Node::Block(&b.body)) => bind(e.id, None),
+                    ExprKind::Draw(d) if covers(Node::Block(&d.body)) => bind(e.id, None),
                     ExprKind::Closure(c) if covers(Node::Expr(&c.body)) => {
                         c.params.iter().for_each(|p| bind(p.id, written(p)));
                     }
@@ -533,6 +561,72 @@ impl Document {
             line[end..].windows(2).any(|pair| pair == ['/', '/'])
         })
     }
+}
+
+/// The versions of a function as one completion, which says how many there are.
+fn merged(all: impl Iterator<Item = Completion>) -> Vec<Completion> {
+    let mut found: IndexMap<String, (Completion, usize)> = IndexMap::new();
+    for one in all {
+        let entry = found.entry(one.label.clone());
+        entry.and_modify(|(_, more)| *more += 1).or_insert((one, 0));
+    }
+    let shown = found.into_values().map(|(mut one, more)| {
+        if more > 0 {
+            let plural = if more == 1 { "" } else { "s" };
+            one.detail += &format!(" (+{more} overload{plural})");
+        }
+        one
+    });
+    shown.collect()
+}
+
+/// The word that means something only after these tokens, and is a name anywhere else
+/// (GRAMMAR.md D46): the `release` of `ubind u as v` and the `step` of `for i in 0..10`.
+fn word_of_place(tokens: &[Token]) -> Option<&'static str> {
+    // What the statement has outside of brackets, from its end.
+    let mut depth = 0;
+    let mut outside = Vec::new();
+    for token in tokens.iter().rev() {
+        let is_block = matches!(token.kind, TokenKind::LBrace | TokenKind::RBrace);
+        match token.kind {
+            TokenKind::Semicolon if depth == 0 => break,
+            _ if is_block && depth == 0 => break,
+            TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => depth += 1,
+            TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace => {
+                if depth == 0 {
+                    break;
+                }
+                depth -= 1;
+            }
+            _ => {}
+        }
+        // A pair of brackets counts as its first one.
+        if depth == 0 {
+            outside.push(token);
+        }
+    }
+    let has = |kind| outside.iter().any(|t| t.kind == kind);
+    if let [name, by, ..] = outside[..]
+        && name.kind == TokenKind::Ident
+        && by.kind == TokenKind::As
+        && has(TokenKind::Ubind)
+    {
+        return Some("release");
+    }
+    let start = outside.iter().position(|t| t.kind == TokenKind::In)?;
+    let is_range = |t: &&Token| matches!(t.kind, TokenKind::DotDot | TokenKind::DotDotEq);
+    let dots = outside[..start].iter().position(is_range)?;
+    let is_new = !outside[..dots].iter().any(|t| *t.text == *"step");
+    // After an operator, the end of the range is still to come.
+    let is_whole = matches!(
+        outside[0].kind,
+        TokenKind::Ident
+            | TokenKind::Number
+            | TokenKind::AtIdent
+            | TokenKind::LParen
+            | TokenKind::LBracket
+    );
+    (has(TokenKind::For) && is_whole && is_new).then_some("step")
 }
 
 /// The nodes of the names in a pattern. Those of constants declare nothing.
@@ -576,9 +670,14 @@ impl Found {
     fn builtins(&mut self, is_world: bool) {
         // `public` is only there to be refused (SEMANTICS.md S16).
         let words = KEYWORDS.iter().filter(|k| **k != TokenKind::Public);
-        // Some are names as well (GRAMMAR.md D39, D46).
-        for word in words.map(|k| k.text()).chain(["loop"]).chain(DECLARING) {
-            self.add(word, CompletionKind::Keyword, "", None::<&str>);
+        // Some are names as well (GRAMMAR.md D39, D46 to D49).
+        for word in words
+            .map(|k| k.text())
+            .chain(["loop", "draw", OVERLOAD, OPERATOR])
+            .chain(DECLARING)
+        {
+            let doc = descriptions::keyword(word).map(|(_, text)| text);
+            self.add(word, CompletionKind::Keyword, "", doc);
         }
         for t in &BUILTIN_TYPES {
             let name = t.to_string();
@@ -591,7 +690,7 @@ impl Found {
             .copied()
             .chain(
                 functions()
-                    .filter(|op| is_world || !op.world)
+                    .filter(|op| op.owner().is_none() && (is_world || !op.world))
                     .map(|op| op.name),
             )
             // `number` is a type too, which is where it is written most.
@@ -619,6 +718,17 @@ impl Found {
             if let Some((code, doc)) = names::builtin(name, true) {
                 self.add(name, kind, code, Some(doc));
             }
+        }
+        // The short names of variants (GRAMMAR.md D51).
+        for (variant, owner) in SHORT {
+            let value = match variant {
+                "None" => "",
+                "Err" => "(E)",
+                _ => "(T)",
+            };
+            let doc = names::builtin(owner, true).map(|(_, doc)| doc);
+            let detail = format!("{owner}::{variant}{value}");
+            self.add(variant, CompletionKind::Variant, detail, doc);
         }
     }
 }
@@ -648,7 +758,15 @@ fn members_of(patched: Option<&Document>, name: &str) -> Vec<Completion> {
     let is_built_in = Type::builtin(name).is_some() || name == "Array";
     let full = document.full(name);
     let name = if is_built_in { name } else { &*full };
-    let mut own = document.own_constants(name);
+    let of_game = functions().filter(|op| op.owner() == Some(name));
+    let mut own: Vec<Completion> = of_game
+        .map(|op| {
+            let label = names::operation(op).label;
+            let doc = names::operation_doc(op);
+            Completion::new(op.method(), CompletionKind::Function, label, doc)
+        })
+        .collect();
+    own.extend(document.own_constants(name));
     own.extend(document.own_functions(name, false));
     let Some(info) = analysis.enums.get(name) else {
         return own;

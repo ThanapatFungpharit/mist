@@ -80,7 +80,8 @@ impl Scalar {
     /// The scalar type that is `ty`, if it is one.
     pub fn of(ty: &Type) -> Option<Scalar> {
         Some(match ty {
-            Type::Number => Scalar::Number,
+            // A marker is its number.
+            Type::Number | Type::Marker => Scalar::Number,
             Type::Bool => Scalar::Bool,
             Type::Str => Scalar::Str,
             Type::Item => Scalar::Item,
@@ -92,7 +93,8 @@ impl Scalar {
             Type::Weather => Scalar::Weather,
             Type::Sound => Scalar::Sound,
             Type::UnitRef | Type::Null => Scalar::Unit,
-            Type::Building => Scalar::Building,
+            // A canvas is the display that it is sent to.
+            Type::Building | Type::Canvas => Scalar::Building,
             Type::Property => Scalar::Property,
             Type::Enum(name) => Scalar::Enum(Name::new(&**name)),
             Type::ElemRef => Scalar::ElemRef,
@@ -1040,7 +1042,7 @@ pub struct Function {
     pub order: Vec<BlockId>,
     /// Whether the body may read or change world state (§6 exclusivity).
     pub world_effects: bool,
-    /// Marked `inline` in the source: always inlined (CALLS.md C2).
+    /// Always inlined: a loop that was a function for a while goes back (CALLS.md C14).
     pub inline: bool,
     /// Set by call planning.
     pub strategy: Option<Strategy>,
@@ -1262,6 +1264,8 @@ pub struct Program {
     pub branched: usize,
     /// Whether elements are reused on other laps and ways (OPTIMIZE.md O26).
     pub carried: bool,
+    /// What lowering found that the user should know (MINDUSTRY.md §6).
+    pub notes: Vec<String>,
     /// Set by storage selection. From then on no `elem` is left, and data
     /// moves only through `load`, `store`, `copy_array` and layouts shared
     /// between arrays: a call's array arguments and results are shapes.
@@ -1278,6 +1282,7 @@ impl Program {
             enums: FxHashMap::default(),
             stack: None,
             links: Vec::new(),
+            notes: Vec::new(),
             inlined: IndexMap::new(),
             allocation: None,
             helper: false,

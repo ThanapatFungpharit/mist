@@ -1,16 +1,21 @@
 //! Statements and blocks (SEMANTICS.md §3.3).
 
 use super::calls::Site;
+use super::expressions::is_tuple;
 use super::{Checker, a, settled_by};
-use crate::semantics::analysis::{Binding, BindingKind};
+use crate::semantics::analysis::{Binding, BindingKind, Resolved};
+use crate::semantics::catalog::Touches;
 use crate::semantics::types::Type;
 use crate::source::Span;
 use crate::syntax::ast::{
-    AssignOp, Block, Expr, ExprKind, Label, Let, Stmt, StmtKind, Target, assign_function,
+    AssignOp, BinaryOp, Block, Expr, ExprKind, Label, Let, Stmt, StmtKind, Target, assign_function,
 };
 use crate::syntax::parser::ends_at_brace;
 use crate::syntax::tokens::TokenKind;
+use crate::syntax::walk::{Node, walk};
 
+const ONLY_LOOP: &str = "only a 'loop' has a value, which 'break' gives: a 'while', a 'repeat' \
+                         or a 'for' can end without one";
 const LOOSE_REFERENCE: &str = "a reference can only be dereferenced or passed to a call";
 
 /// What goes to a place of `(a, b, _) = …` (S38).
@@ -35,6 +40,17 @@ impl<'a> Checker<'a> {
     /// Check a block. `returned` marks a function body, whose tail is the
     /// function's result.
     pub(super) fn block(&mut self, block: &'a Block, returned: bool) -> Type {
+        self.block_until(block, returned, None)
+    }
+
+    /// [`Self::block`], for the body of a `repeat` with the condition `until`, which sees
+    /// what the body declares (GRAMMAR.md §6.6).
+    pub(super) fn block_until(
+        &mut self,
+        block: &'a Block,
+        returned: bool,
+        until: Option<&'a Expr>,
+    ) -> Type {
         // What the block's value should be.
         let hint = self.hint.take();
         self.scopes.push(Default::default());
@@ -61,6 +77,12 @@ impl<'a> Checker<'a> {
         }
         if diverges {
             result = Type::Never;
+        }
+        if let Some(until) = until {
+            // A jump in it is about the loops around.
+            let own = self.ctx.loops.pop();
+            self.condition(until);
+            self.ctx.loops.extend(own);
         }
         self.scopes.pop();
         self.record(block.id, result)
@@ -114,9 +136,89 @@ impl<'a> Checker<'a> {
                 }
                 if matches!(t, Type::Ref { .. }) {
                     self.loose_reference(expr, &t);
+                } else if *terminated && !t.is_lenient() {
+                    self.warn_unused(expr);
                 }
                 t == Type::Never
             }
+        }
+    }
+
+    /// Warns about the statement `expr;`, which is checked, if nothing uses its value and
+    /// it does nothing else (S55).
+    fn warn_unused(&mut self, expr: &Expr) {
+        let Some(message) = self.unused(expr) else {
+            return;
+        };
+        // What has an error isn't warned about too (S15).
+        let is_wrong = walk(Node::Expr(expr)).any(|node| match node {
+            Node::Expr(e) => self.result.types.get(&e.id) == Some(&Type::Error),
+            _ => false,
+        });
+        if !is_wrong {
+            self.warn("S55", message, expr.span);
+        }
+    }
+
+    fn unused(&self, expr: &Expr) -> Option<String> {
+        const UNUSED: &str = "nothing uses this value";
+        Some(match &expr.kind {
+            // What the right side does is done only if the left one says so.
+            ExprKind::Binary {
+                op: BinaryOp::And | BinaryOp::Or,
+                right,
+                ..
+            } => return self.unused(right).map(|_| UNUSED.to_owned()),
+            ExprKind::Binary { op, left, .. } if left.is_place() => match op {
+                BinaryOp::Eq => "'==' only compares, and nothing uses the result: to assign, \
+                                 write '='"
+                    .to_owned(),
+                BinaryOp::Ne
+                | BinaryOp::Lt
+                | BinaryOp::Le
+                | BinaryOp::Gt
+                | BinaryOp::Ge
+                | BinaryOp::Range
+                | BinaryOp::RangeInclusive => UNUSED.to_owned(),
+                op => format!("{UNUSED}: to change a variable, write '{}='", op.text()),
+            },
+            ExprKind::Call { callee, .. } => match self.only_gives(expr, callee)? {
+                "" => UNUSED.to_owned(),
+                name => format!("nothing uses what '{name}' gives"),
+            },
+            ExprKind::Unit
+            | ExprKind::Format(_)
+            | ExprKind::Named { .. }
+            | ExprKind::Block(_)
+            | ExprKind::If(_)
+            | ExprKind::Bind(_)
+            | ExprKind::Draw(_)
+            | ExprKind::While { .. }
+            | ExprKind::Repeat { .. }
+            | ExprKind::Loop { .. }
+            | ExprKind::For(_)
+            | ExprKind::Match { .. } => return None,
+            _ => UNUSED.to_owned(),
+        })
+    }
+
+    /// The name of what `call` calls, if that is built in and only gives a value: `""` for
+    /// a variant. A function of the program may do anything.
+    fn only_gives(&self, call: &Expr, callee: &Expr) -> Option<&str> {
+        if let Some(op) = self.result.operations.get(&call.id) {
+            let gives = op.touches != Touches::Writes && op.returns != Type::Unit;
+            return gives.then(|| op.method());
+        }
+        match self.result.names.get(&callee.id) {
+            Some(Resolved::Function(name)) => {
+                let sig = self.result.signature(name)?;
+                let gives = sig.node.is_none() && sig.returns != Type::Unit;
+                gives.then_some(&**name)
+            }
+            None if !self.result.given.contains_key(&callee.id) => {
+                matches!(callee.kind, ExprKind::Variant { .. } | ExprKind::Path(_)).then_some("")
+            }
+            _ => None,
         }
     }
 
@@ -129,6 +231,18 @@ impl<'a> Checker<'a> {
     pub(super) fn loose_reference(&mut self, expr: &Expr, t: &Type) {
         let message = match (&expr.kind, t) {
             (ExprKind::Name(name), Type::Ref { inner, .. }) => {
+                let index = self.lookup(name).and_then(|id| self.counted.get(&id));
+                let is_tuple = matches!(&**inner, Type::Struct(s) if is_tuple(s));
+                if let Some(index) = index.filter(|_| is_tuple) {
+                    // `for a, b in pairs`, for `for (a, b) in pairs`.
+                    let message = format!(
+                        "'{name}' is a whole element, and '{index}' its index; to take each \
+                         element apart, write 'for ({index}, {name}) in …'{}",
+                        value_of(name, inner)
+                    );
+                    self.error("D13", message, expr.span);
+                    return;
+                }
                 format!("{LOOSE_REFERENCE}{}", value_of(name, inner))
             }
             _ => LOOSE_REFERENCE.to_owned(),
@@ -290,6 +404,9 @@ impl<'a> Checker<'a> {
                 let node = self.ctx.loops[n].node;
                 self.result.labels.insert(stmt.id, node);
             }
+            None if matches!(&stmt.kind, StmtKind::Break { .. }) && self.lookup(name).is_some() => {
+                self.error("S39", ONLY_LOOP, *span);
+            }
             None => self.error(
                 "D22",
                 format!("no loop around this has the label '{name}'"),
@@ -323,9 +440,7 @@ impl<'a> Checker<'a> {
         match target {
             Some(n) if is_loop => self.give(n, t, value.span),
             Some(_) => {
-                let message = "only a 'loop' has a value, which 'break' gives: a 'while', a \
-                               'repeat' or a 'for' can end without one";
-                self.error("S39", message, value.span);
+                self.error("S39", ONLY_LOOP, value.span);
             }
             None => {}
         }
@@ -416,14 +531,14 @@ impl<'a> Checker<'a> {
         if matches!(target_type, Type::Ref { .. }) {
             target_type = Type::Error; // assigning to a reference is already reported
         }
-        let called = assign_function(op).filter(|name| self.has_operator(&target_type, name));
-        if let Some(name) = called {
-            let site = Site {
-                id: stmt.id,
-                callee: stmt.id,
-                span: stmt.span,
-            };
-            let t = self.operator(site, name, (target, &target_type), Some(value));
+        let site = Site {
+            id: stmt.id,
+            callee: stmt.id,
+            span: stmt.span,
+        };
+        let called = assign_function(op)
+            .and_then(|name| self.operator(site, name, (target, &target_type), Some(value)));
+        if let Some(t) = called {
             self.check_not_iterated(target, "assign to", target.span);
             self.expect("S45", &t, &target_type, stmt.span);
             return;
@@ -433,6 +548,12 @@ impl<'a> Checker<'a> {
         if op == AssignOp::Assign {
             self.expect("SEMANTICS.md §5", &value_type, &target_type, value.span);
         } else {
+            let sides = [(&target_type, target.span), (&value_type, value.span)];
+            if assign_function(op)
+                .is_some_and(|f| self.lacks_operands((op.text(), "numbers"), f, sides))
+            {
+                return;
+            }
             self.expect(
                 "SEMANTICS.md §3.1",
                 &target_type,

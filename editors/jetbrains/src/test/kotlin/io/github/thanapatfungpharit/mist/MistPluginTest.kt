@@ -61,6 +61,13 @@ class MistPluginTest : BasePlatformTestCase() {
         assertEquals(listOf(T.KEYWORD, T.IDENTIFIER, T.OPERATOR), kinds("link link ="))
         assertEquals(listOf(T.KEYWORD, T.IDENTIFIER, T.KEYWORD), kinds("for link in"))
         assertEquals(listOf(T.KEYWORD, T.LBRACE, T.IDENTIFIER, T.OPERATOR), kinds("processors { processors +"))
+        assertEquals(listOf(T.KEYWORD, T.IDENTIFIER, T.KEYWORD, T.IDENTIFIER), kinds("draw draw as draw"))
+        assertEquals(listOf(T.KEYWORD, T.KEYWORD, T.IDENTIFIER), kinds("overload func overload"))
+        assertEquals(listOf(T.KEYWORD, T.KEYWORD, T.OPERATOR, T.LPAREN), kinds("overload operator **("))
+        assertEquals(listOf(T.KEYWORD, T.IDENTIFIER, T.LPAREN), kinds("operator compare("))
+        assertEquals(listOf(T.IDENTIFIER, T.OPERATOR, T.NUMBER), kinds("operator + 1"))
+        assertEquals(listOf(T.IDENTIFIER, T.OPERATOR), kinds("overload +"))
+        assertEquals(listOf(T.IDENTIFIER, T.KEYWORD), kinds("inline func"))
         assertEquals(listOf(T.KEYWORD, T.IDENTIFIER, T.OPERATOR, T.IDENTIFIER), kinds("type A = type"))
         assertEquals(listOf(T.KEYWORD, T.IDENTIFIER, T.LBRACE, T.IDENTIFIER, T.OPERATOR), kinds("trait A { trait +"))
     }

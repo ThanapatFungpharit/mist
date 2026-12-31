@@ -66,6 +66,23 @@ const UNASSIGNED: &[(&str, &str)] = &[
         "let mut x: number; if false and { x = 1; true } { } print(x);",
         "'x' may be unassigned here",
     ),
+    // What the body of a `repeat` declares may be skipped on the way to its condition.
+    (
+        "let mut n = 0; repeat { n += 1; if n < 3 { continue; } let done = true; } until done;",
+        "'done' may have no value here: a 'continue' can skip its 'let'",
+    ),
+    (
+        "let mut n = 0; a: repeat { n += 1; for i in 0..n { if i > 1 { continue a; } } let (x, y) = (n, 1); } until x > y;",
+        "'x' may have no value here: a 'continue' can skip its 'let'",
+    ),
+    (
+        "let mut n = 0; repeat { n += 1; let done: bool; if n < 3 { continue; } done = true; } until done;",
+        "'done' may be unassigned here",
+    ),
+    (
+        "struct P { x: number } func take(p: P) { } repeat { let p = P { x: 1 }; take(p); } until p.x == 1;",
+        "'p' is used after it was moved",
+    ),
     // Reads in all their forms.
     ("let mut x: number; x += 1;", "'x' is used before"),
     (

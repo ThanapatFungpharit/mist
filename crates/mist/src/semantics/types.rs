@@ -24,6 +24,10 @@ pub enum Type {
     /// `Unit`: a unit of the game.
     UnitRef,
     Building,
+    /// What a `draw` block draws on (MINDUSTRY.md W12).
+    Canvas,
+    /// A marker on the map, which is its number (MINDUSTRY.md W11).
+    Marker,
     /// The type of `null` alone (SEMANTICS.md S16).
     Null,
     /// The type of `@health` and the other properties `sensor` reads.
@@ -67,6 +71,8 @@ impl fmt::Display for Type {
             Type::Sound => "Sound",
             Type::UnitRef => "Unit",
             Type::Building => "Building",
+            Type::Canvas => "Canvas",
+            Type::Marker => "Marker",
             Type::Null => "null",
             Type::Property => "Property",
             Type::Array(element, size) => return write!(f, "Array<{element}, {size}>"),
@@ -82,7 +88,7 @@ impl fmt::Display for Type {
 }
 
 /// The types with a name of their own in every program.
-pub const BUILTIN_TYPES: [Type; 13] = [
+pub const BUILTIN_TYPES: [Type; 15] = [
     Type::Number,
     Type::Bool,
     Type::Str,
@@ -96,6 +102,8 @@ pub const BUILTIN_TYPES: [Type; 13] = [
     Type::Sound,
     Type::UnitRef,
     Type::Building,
+    Type::Canvas,
+    Type::Marker,
 ];
 
 impl Type {
@@ -132,7 +140,7 @@ impl Type {
 
     /// Types that `==` and `!=` accept (SEMANTICS.md S5).
     pub fn is_equatable(&self) -> bool {
-        self.is_shared() || matches!(self, Type::Enum(_))
+        self.is_shared() || matches!(self, Type::Enum(_) | Type::Marker)
     }
 
     /// Types that hold `null` (SEMANTICS.md S19).

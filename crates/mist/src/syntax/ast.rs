@@ -261,6 +261,7 @@ pub enum ExprKind {
     Block(Block),
     If(If),
     Bind(Bind),
+    Draw(Draw),
     While {
         label: Option<Label>,
         condition: Box<Expr>,
@@ -489,6 +490,15 @@ pub struct Bind {
     pub release: bool,
 }
 
+/// `draw display as name { body }`: what the body draws on `name` is sent to the
+/// display where the block ends (MINDUSTRY.md W12).
+#[derive(Debug)]
+pub struct Draw {
+    pub display: Box<Expr>,
+    pub name: Str,
+    pub body: Block,
+}
+
 // Patterns (GRAMMAR.md §6.7).
 
 #[derive(Debug)]
@@ -713,14 +723,35 @@ pub struct Function {
     pub name: Str,
     /// The type whose `impl` block it is in.
     pub owner: Option<Str>,
+    /// Whether an operator calls it: it is declared with `operator` (GRAMMAR.md D49).
+    pub is_operator: bool,
     pub generics: Generics,
     pub params: Vec<Param>,
     /// `None` when no `-> T` is written: the function returns `()`.
     pub return_type: Option<TypeExpr>,
     /// Empty for one that a trait only asks for.
     pub body: Block,
-    pub inline: bool,
+    /// Whether it is written as an `overload` of one that the type has (SEMANTICS.md S52).
+    pub overload: bool,
     pub is_required: bool,
+}
+
+/// What starts the end of the name of a function that isn't the only one of its path: a
+/// version of it, or one that another file adds to the type (SEMANTICS.md S52). Digits
+/// and `_` follow. No program can write it.
+pub const VERSION: char = '‡';
+
+/// `name` as it is written, without what tells the versions of a function apart.
+pub fn without_version(name: &str) -> &str {
+    name.split_once(VERSION).map_or(name, |(name, _)| name)
+}
+
+/// `text` with the names in it as they are written, without what tells versions apart.
+pub fn without_versions(text: &str) -> String {
+    let mut parts = text.split(VERSION);
+    let first = parts.next().unwrap_or_default().to_owned();
+    let is_mark = |c: char| c.is_ascii_digit() || c == '_';
+    parts.fold(first, |text, part| text + part.trim_start_matches(is_mark))
 }
 
 impl Function {
@@ -731,6 +762,30 @@ impl Function {
 
     /// The name as it is declared, without its type's.
     pub fn own_name(&self) -> &str {
+        without_version(self.path_end())
+    }
+
+    /// Its name as it is declared, without its type's: `-` for either kind.
+    pub fn written_name(&self) -> &str {
+        match self.own_name() {
+            NEGATE => "-",
+            name => name,
+        }
+    }
+
+    /// Whether it is an operator with its type on the right, as in `2 * v`
+    /// (SEMANTICS.md S45).
+    pub fn is_on_right(&self) -> bool {
+        self.is_operator && self.params.first().is_none_or(|p| *p.name != *SELF)
+    }
+
+    /// What it is declared with: `operator` for one, and otherwise `func`.
+    pub fn keyword(&self) -> &'static str {
+        if self.is_operator { "operator" } else { "func" }
+    }
+
+    /// The end of its path, without its type's: with what tells it from other versions.
+    pub fn path_end(&self) -> &str {
         match &self.owner {
             Some(owner) => &self.name[owner.len() + "::".len()..],
             None => &self.name,
@@ -1005,6 +1060,8 @@ pub struct Program {
     pub aliased: Vec<(Span, Str)>,
     /// Whether a range is a value somewhere (D43).
     pub has_ranges: bool,
+    /// The enums that `Some`, `None`, `Ok` and `Err` stand for a variant of (D51).
+    pub shortened: IndexSet<Str>,
     /// What is allowed, but hardly what was meant.
     pub warnings: Vec<Diagnostic>,
     /// The tokens of every file, for the instances of generic functions.
@@ -1025,6 +1082,8 @@ pub struct Names {
     pub module: Str,
     pub types: IndexSet<Str>,
     pub functions: IndexSet<Str>,
+    /// Its constants, and what it links, exposes and reaches on other processors.
+    pub values: IndexSet<Str>,
     /// The modules that it imports, by what it calls them.
     pub imports: IndexMap<Str, Str>,
     /// The functions declared inside others, those of outer blocks first (D41).
@@ -1063,7 +1122,7 @@ impl Names {
     }
 
     /// `text`, for a reader of this file: with the names of the program as they are
-    /// written there.
+    /// written there, and without what tells versions of a function apart.
     pub fn shortened(&self, text: &str) -> String {
         let own = (!self.module.is_empty()).then(|| (format!("{}::", self.module), String::new()));
         let imports = self.imports.iter();
@@ -1081,6 +1140,10 @@ impl Names {
                 out += name;
                 rest = &rest[full.len()..];
                 before = Some(':');
+            } else if c == VERSION {
+                let end = |c: char| !(c.is_ascii_digit() || c == '_');
+                rest = &rest[c.len_utf8()..];
+                rest = &rest[rest.find(end).unwrap_or(rest.len())..];
             } else {
                 out.push(c);
                 rest = &rest[c.len_utf8()..];
@@ -1165,17 +1228,29 @@ fn with_members<'a>(items: impl Iterator<Item = &'a Item>) -> impl Iterator<Item
     })
 }
 
+/// The operators that a type can have, as they are declared (GRAMMAR.md D49).
+pub const OPERATORS: [&str; 7] = ["+", "-", "*", "/", "%", "**", COMPARE];
+
 /// The function of a type that an operator between its values calls (SEMANTICS.md S45).
 pub fn operator_function(op: BinaryOp) -> Option<&'static str> {
     Some(match op {
-        BinaryOp::Add => "add",
-        BinaryOp::Sub => "sub",
-        BinaryOp::Mul => "mul",
-        BinaryOp::Div => "div",
-        BinaryOp::Mod => "rem",
+        BinaryOp::Add => "+",
+        BinaryOp::Sub => "-",
+        BinaryOp::Mul => "*",
+        BinaryOp::Div => "/",
+        BinaryOp::Mod => "%",
         BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge => COMPARE,
+        BinaryOp::Pow => "**",
         _ => return None,
     })
+}
+
+/// As [`operator_function`], for `-x`.
+pub fn unary_function(op: UnaryOp) -> Option<&'static str> {
+    match op {
+        UnaryOp::Neg => Some(NEGATE),
+        _ => None,
+    }
 }
 
 /// As [`operator_function`], for `+=` and the like.
@@ -1186,13 +1261,21 @@ pub fn assign_function(op: AssignOp) -> Option<&'static str> {
         AssignOp::Mul => BinaryOp::Mul,
         AssignOp::Div => BinaryOp::Div,
         AssignOp::Mod => BinaryOp::Mod,
-        _ => return None,
+        AssignOp::Pow => BinaryOp::Pow,
+        AssignOp::BitAnd => BinaryOp::BitAnd,
+        AssignOp::BitOr => BinaryOp::BitOr,
+        AssignOp::BitXor => BinaryOp::BitXor,
+        AssignOp::Shl => BinaryOp::Shl,
+        AssignOp::Shr => BinaryOp::Shr,
+        AssignOp::Assign => return None,
     })
 }
 
 /// The function that `<`, `<=`, `>` and `>=` call. It gives a number below, at or above 0.
 pub const COMPARE: &str = "compare";
-/// The function that `-x` calls.
-pub const NEGATE: &str = "neg";
+/// The function that `-x` calls. `operator -` declares it, as it does that of `a - b`.
+pub const NEGATE: &str = "unary -";
+/// The function that prints a value where a text is made (SEMANTICS.md S53).
+pub const SHOW: &str = "show";
 /// The function that `for` calls for each value (SEMANTICS.md S46).
 pub const NEXT: &str = "next";

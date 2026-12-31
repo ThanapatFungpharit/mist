@@ -26,7 +26,8 @@ pub enum BindingKind {
     Let,
     Param,
     For,
-    /// The unit a `ubind` block binds (MINDUSTRY.md W5).
+    /// The unit a `ubind` block binds (MINDUSTRY.md W5), or what a `draw` block draws
+    /// on (W12).
     Bound,
     Link,
     Remote,
@@ -198,6 +199,8 @@ pub struct Obtained {
 pub struct Analysis {
     /// In the order of the source.
     pub errors: Vec<Diagnostic>,
+    /// What is no error, but surely a mistake (SEMANTICS.md S55), in the same order.
+    pub warnings: Vec<Diagnostic>,
     /// The type of every checked expression.
     pub types: FxHashMap<NodeId, Type>,
     /// What each name (and each call's callee) refers to.
@@ -231,6 +234,9 @@ pub struct Analysis {
     /// The value of each constant (SEMANTICS.md S21), and of each number that a
     /// type parameter stands for (S29).
     pub constants: IndexMap<BindingId, Constant>,
+    /// The function that prints a value, for each printed one whose type has its own
+    /// (S53).
+    pub shows: FxHashMap<NodeId, Str>,
     /// The variant that an expression makes, with the values it holds (S33).
     pub made: FxHashMap<NodeId, Str>,
     /// The first element of each part of an array (S42).
@@ -314,6 +320,7 @@ impl Analysis {
             copy(&mut self.operations, old, new);
             copy(&mut self.steps, old, new);
             copy(&mut self.made, old, new);
+            copy(&mut self.shows, old, new);
         }
     }
 
@@ -401,9 +408,6 @@ pub static BUILTIN_FUNCTIONS: LazyLock<IndexMap<&'static str, FunctionSig>> = La
         builtin("rand", &["max"], Type::Number, Type::Number),
     ]
     .into_iter()
-    .chain(MATH_FUNCTIONS.map(|(name, arity)| {
-        let params: &[&str] = if arity == 2 { &["a", "b"] } else { &["x"] };
-        builtin(name, params, Type::Number, Type::Number)
-    }))
+    .chain(MATH_FUNCTIONS.map(|(name, params)| builtin(name, params, Type::Number, Type::Number)))
     .collect()
 });

@@ -8,7 +8,7 @@ link post = vault1;
 expose job: number;
 remote w = processor2 { job: number, done: bool, }
 enum State { Idle, Running }
-export inline func f(s: &mut State, a: Array<Array<number, 2>, 3>) -> () { }
+export func f(s: &mut State, a: Array<Array<number, 2>, 3>) -> () { }
 
 --------------------------------------------------------------------------------
 
@@ -816,7 +816,7 @@ aim(1, fire: true, x: loop { break 2; });
 Functions in functions
 ================================================================================
 
-func f() { inline func g<T>(x: T) { } g(1); }
+func f() { func g<T>(x: T) { } g(1); }
 
 --------------------------------------------------------------------------------
 
@@ -1172,3 +1172,173 @@ processors = 2;
   (assignment_statement
     (identifier)
     (number)))
+
+================================================================================
+Drawing: draw is a word before a name only
+================================================================================
+
+draw screens[0] as d { d.reset(); }
+let draw = 1;
+draw(draw);
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (draw_expression
+      (index_expression
+        (identifier)
+        (number))
+      (identifier)
+      (block
+        (expression_statement
+          (call_expression
+            (field_expression
+              (identifier)
+              (field_identifier))
+            (arguments))))))
+  (let_statement
+    (identifier)
+    (number))
+  (expression_statement
+    (call_expression
+      (identifier)
+      (arguments
+        (identifier)))))
+
+================================================================================
+Overloads and operators by their symbols
+================================================================================
+
+impl V {
+  overload operator *(by: &Self, v: number) -> V { v * by }
+  overload func half(self) { }
+  operator compare(&self) -> V { operator(compare) }
+}
+let operator = 1;
+operator += 2;
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (impl_block
+    (type_identifier)
+    (method_list
+      (function_declaration
+        (operator_name)
+        (parameters
+          (parameter
+            (identifier)
+            (reference_type
+              (type_identifier)))
+          (parameter
+            (identifier)
+            (type_identifier)))
+        (type_identifier)
+        (block
+          (binary_expression
+            (identifier)
+            (identifier))))
+      (function_declaration
+        (identifier)
+        (parameters
+          (self_parameter
+            (self)))
+        (block))
+      (function_declaration
+        (operator_name)
+        (parameters
+          (self_parameter
+            (self)))
+        (type_identifier)
+        (block
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier)))))))
+  (let_statement
+    (identifier)
+    (number))
+  (assignment_statement
+    (identifier)
+    (number)))
+
+================================================================================
+Assignments as bodies
+================================================================================
+
+match s { A => n += 1, B => (a, _) = t, _ => n = 0 }
+each(v, |x| total += x);
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (expression_statement
+    (match_expression
+      (identifier)
+      (match_block
+        (match_arm
+          (identifier)
+          (assignment
+            (identifier)
+            (number)))
+        (match_arm
+          (identifier)
+          (assignment
+            (tuple_expression
+              (identifier)
+              (wildcard))
+            (identifier)))
+        (match_arm
+          (wildcard)
+          (assignment
+            (identifier)
+            (number))))))
+  (expression_statement
+    (call_expression
+      (identifier)
+      (arguments
+        (identifier)
+        (closure_expression
+          (closure_parameters
+            (closure_parameter
+              (identifier)))
+          (assignment
+            (identifier)
+            (identifier)))))))
+
+================================================================================
+Short names of variants
+================================================================================
+
+let Some(x) = o else { return; };
+match r { Ok(n) => Some(n), Err(_) => None }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_statement
+    (variant_pattern
+      (identifier)
+      (identifier))
+    (identifier)
+    (block
+      (expression_statement
+        (return_expression))))
+  (expression_statement
+    (match_expression
+      (identifier)
+      (match_block
+        (match_arm
+          (variant_pattern
+            (identifier)
+            (identifier))
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier))))
+        (match_arm
+          (variant_pattern
+            (identifier)
+            (wildcard))
+          (identifier))))))

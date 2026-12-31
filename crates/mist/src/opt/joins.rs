@@ -1,6 +1,8 @@
 //! Duplicating joins that receive constants (OPTIMIZE.md O13).
 
+use super::unroll::close;
 use crate::analysis::dominators::Dominators;
+use crate::analysis::fold::fold;
 use crate::ir::*;
 
 /// The largest join block copied into a predecessor.
@@ -10,8 +12,9 @@ const MAX_SIZE: usize = 24;
 /// constant that the block computes with: the copy then folds, and an array
 /// index that becomes a constant selects its element statically. Only a block
 /// whose values are used in the block itself or passed on by its terminator is
-/// copied, so the copies keep SSA form; never a loop header. Returns the IR
-/// instructions added, 0 when nothing was done.
+/// copied, so the copies keep SSA form, or one that only branches, whose values
+/// are passed on first; never a loop header. Returns the IR instructions added, 0
+/// when nothing was done.
 pub fn duplicate_joins(f: &mut Function, budget: usize) -> usize {
     let dom = Dominators::new(f);
     let mut is_used_elsewhere: Option<Vec<bool>> = None;
@@ -38,7 +41,11 @@ pub fn duplicate_joins(f: &mut Function, budget: usize) -> usize {
         };
         let is_used_elsewhere = is_used_elsewhere.get_or_insert_with(|| used_elsewhere(f));
         if defined(block).any(|v| is_used_elsewhere[v.index()]) {
-            continue;
+            // A copy that is only a jump then is worth it: what `next` gives is tested so.
+            if !is_settled(block, f.edge(edge)) {
+                continue;
+            }
+            close(f, &[b.index()].into_iter().collect(), &dom);
         }
         let copy = f.clone_blocks(&[*b])[0];
         f.edge_mut(edge).target = copy;
@@ -47,6 +54,21 @@ pub fn duplicate_joins(f: &mut Function, budget: usize) -> usize {
         return cost;
     }
     0
+}
+
+/// Whether `block` only branches, and the constants that `edge` passes decide where.
+fn is_settled(block: &Block, edge: &Edge) -> bool {
+    let Terminator::Branch {
+        cmp, left, right, ..
+    } = &block.terminator
+    else {
+        return false;
+    };
+    let passed = |x: &Operand| {
+        let own = block.params.iter().position(|p| *x == Operand::Value(*p));
+        own.map_or(*x, |k| edge.args[k])
+    };
+    block.instrs.is_empty() && fold(cmp.op(), &[passed(left), passed(right)]).is_some()
 }
 
 /// The values that a block defines.

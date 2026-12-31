@@ -55,7 +55,6 @@ tokens! {
         Impl = "impl",
         Import = "import",
         In = "in",
-        Inline = "inline",
         Let = "let",
         Match = "match",
         Mut = "mut",

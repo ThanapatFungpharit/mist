@@ -733,10 +733,13 @@ fn constant_keyed_arrays_are_initialized_on_the_first_run_only() {
 // Limits.
 
 #[test]
-fn large_constants_are_rejected() {
-    let program = plain("let x = @tick; print(x * 100000000000000000000);");
-    let error = codegen::generate(&program, DEFAULT).unwrap_err();
-    assert_has(&error.to_string(), &["can't be written as an MLOG number"]);
+fn large_constants_have_an_exponent() {
+    let output = generate(
+        &plain("let x = @tick; print(x * 100000000000000000000 - 2.5e30);"),
+        DEFAULT,
+    );
+    // Without a dot, which versions of the game read differently before an exponent.
+    assert_has(&output.text, &["1e20", "25e29"]);
 }
 
 #[test]
