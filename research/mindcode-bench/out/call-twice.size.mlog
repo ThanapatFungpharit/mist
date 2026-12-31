@@ -25,5 +25,5 @@ op add :score:k :score:k 1
 jump 20 lessThan :score:k 6
 set :score*retval :score:t
 set @counter :score*retaddr
-print "Compiled by Mindcode 3.21.5 - github.com/cardillan/mindcode"
+print "Compiled by Mindcode 3.21.8 - github.com/cardillan/mindcode"
 
