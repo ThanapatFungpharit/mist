@@ -39,12 +39,16 @@ fn checks(source: &str) -> Vec<String> {
     checks_in(&text_of(source))
 }
 
-/// The run of the compiled program with `@time` as given.
+/// The run of the compiled program with `@waveTime` as given, a number of which the
+/// compiler knows nothing, and `@time` too.
 #[track_caller]
 fn behaves_with(source: &str, time: f64, options: &Options) -> Outcome {
     let compiled = compile_program(source, options).unwrap_or_else(|e| panic!("{source}: {e}"));
     let options = emulator::Options {
-        builtins: [("time".into(), Value::Number(time))].into_iter().collect(),
+        builtins: ["waveTime", "time"]
+            .map(|name| (name.into(), Value::Number(time)))
+            .into_iter()
+            .collect(),
         ..check::options(&compiled.program, &compiled.output)
     };
     Emulator::new(&compiled.output.text, options)
@@ -79,7 +83,7 @@ fn spaced(numbers: &[f64]) -> String {
 
 // unsafe blocks (GRAMMAR.md D18, SEMANTICS.md S20).
 
-const UNKNOWN: &str = "let mut a = [10, 20, 30]; let i = @time; ";
+const UNKNOWN: &str = "let mut a = [10, 20, 30]; let i = @waveTime; ";
 
 /// A program after [`UNKNOWN`].
 fn unknown(rest: &str) -> String {
@@ -162,9 +166,9 @@ func peaks<const N>(a: &Array<number, N>) -> number {
     for i in 1..N - 1 { if a[i] > a[i - 1] and a[i] > a[i + 1] { n += 1; } }
     n
 }
-let mut a = [@time]; let mut b = [4, @time]; let mut c = [1, @time, -3];
+let mut a = [@waveTime]; let mut b = [4, @waveTime]; let mut c = [1, @waveTime, -3];
 ";
-    let calls = "print(at(&mut a, @time), \" \", at(&mut b, @time), \" \", at(&mut c, @time), \" \", peaks(&a), peaks(&b), peaks(&c));";
+    let calls = "print(at(&mut a, @waveTime), \" \", at(&mut b, @waveTime), \" \", at(&mut c, @waveTime), \" \", peaks(&a), peaks(&b), peaks(&c));";
     let source = format!("{functions}{calls}");
     for options in [Options::default(), slow()] {
         let run = behaves_with(&source, 7.0, &options);
@@ -185,7 +189,7 @@ fn unsafe_is_a_keyword_before_a_block_only() {
 #[test]
 fn an_unsafe_sub_array_is_copied_without_checks() {
     let source = "func last(r: &Array<number, 2>) -> number { r[1] } \
-         let mut m = [[1, 2], [3, 4]]; let i = @time; m[@links % 2][0] = 9; ";
+         let mut m = [[1, 2], [3, 4]]; let i = @waveTime; m[@links % 2][0] = 9; ";
     assert_eq!(
         printed(&format!("{source}print(unsafe {{ last(&m[i]) }});"), 1.0),
         "4"
@@ -340,7 +344,7 @@ fn checks_of_the_same_index_dont_both_go() {
 /// once crashed range analysis.
 #[test]
 fn a_function_of_one_value_bounds_itself() {
-    let source = "let mut a = [0; 9]; let w = @time * 0.5; let x = floor(w); \
+    let source = "let mut a = [0; 9]; let w = @waveTime * 0.5; let x = floor(w); \
          if x <= 4 { if abs(w) < 3 { a[w] = 1; } } print(a[x % 9]);";
     assert_eq!(printed(source, 5.0), "1");
 }
@@ -358,7 +362,7 @@ fn optimizing_twice_keeps_the_checks_left() {
 fn tally(n: usize) -> String {
     format!(
         "let mut a = [0; {n}]; for k in 0..{n} {{ a[k] = k * k % 7; }} \
-         let mut i = @time; let mut t = 0; \
+         let mut i = @waveTime; let mut t = 0; \
          while t < 200 {{ a[i] += t; i = (i * 5 + 3) % {n}; t += 1; }} \
          for k in 0..{n} {{ print(a[k]); print(\" \"); }}"
     )
@@ -384,7 +388,7 @@ fn a_table_updates_the_right_element() {
 
 #[test]
 fn a_table_stops_out_of_range() {
-    let branching = "let mut a = [4; 12]; let mut i = @time; let mut s = 0; let mut t = 0; \
+    let branching = "let mut a = [4; 12]; let mut i = @waveTime; let mut s = 0; let mut t = 0; \
          while t < 50 { if a[i] > t { s += 1; } a[(t * 5) % 12] = t; \
          i = (i * 5 + 3) % 12; t += 1; } print(s);";
     for source in [&tally(12), branching] {
@@ -398,7 +402,7 @@ fn a_table_stops_out_of_range() {
 /// (IR.md §4.2)
 #[test]
 fn a_table_truncates_a_small_negative_index_to_zero() {
-    let source = "let mut a = [5; 12]; let i = @time; let mut t = 0; \
+    let source = "let mut a = [5; 12]; let i = @waveTime; let mut t = 0; \
          while t < 50 { a[i] += t; t += 1; } print(a[0]);";
     assert_eq!(printed(source, -0.5), "1230");
     assert_eq!(printed(source, 0.0), "1230");
@@ -406,8 +410,8 @@ fn a_table_truncates_a_small_negative_index_to_zero() {
 
 #[test]
 fn a_table_truncates_the_index_and_nothing_else() {
-    let source = "let mut a = [4; 5]; let w = @time * 0.5; \
-         for q in 0..5 { a[q] = (q * 7 + @time) % 11; } a[w] += w; print(a[2]);";
+    let source = "let mut a = [4; 5]; let w = @waveTime * 0.5; \
+         for q in 0..5 { a[q] = (q * 7 + @waveTime) % 11; } a[w] += w; print(a[2]);";
     assert_eq!(printed(source, 5.0), "10.5"); // (2 * 7 + 5) % 11 + 2.5
 }
 
@@ -415,7 +419,7 @@ fn a_table_truncates_the_index_and_nothing_else() {
 #[test]
 fn the_index_of_a_table_may_come_out_of_another() {
     let source = "let mut a = [0; 12]; let mut b = [0; 12]; \
-         for k in 0..12 { b[k] = k; } let i = @time; let mut t = 0; \
+         for k in 0..12 { b[k] = k; } let i = @waveTime; let mut t = 0; \
          while t < i * 10 { let x = t * 3 + i; a[(x + 1) % 12] += 1; \
          let j = a[(x + 1) % 12]; if t % 2 == 0 { b[j] += t; } t += 1; } \
          for k in 0..12 { print(b[k]); print(\" \"); }";
@@ -445,7 +449,7 @@ fn a_table_makes_the_program_faster() {
 fn the_arms_of_a_table_test_the_element() {
     for n in [3, 6, 10] {
         let source = format!(
-            "let mut a = [0; {n}]; for k in 0..{n} {{ a[k] = (k * 37 + @time) % 23; }} \
+            "let mut a = [0; {n}]; for k in 0..{n} {{ a[k] = (k * 37 + @waveTime) % 23; }} \
              let mut t = 0; while t < 40 {{ let mut most = 0; let mut least = 0; \
              for k in 1..{n} {{ if a[k] > a[most] {{ most = k; }} \
              if a[k] < a[least] {{ least = k; }} }} \
@@ -475,7 +479,7 @@ fn the_arms_of_a_table_test_the_element() {
 #[test]
 fn the_arms_of_a_table_branch_to_different_blocks() {
     let source = "let mut a = [0; 12]; for k in 0..12 { a[k] = k * 5 % 12; } \
-         let mut i = @time; let mut s = 0; let mut t = 0; while t < 60 { \
+         let mut i = @waveTime; let mut s = 0; let mut t = 0; while t < 60 { \
          if a[i] > 6 { a[i] -= 3; s += i; } else { a[i] += 2; s -= t; } \
          i = (i * 5 + 3) % 12; t += 1; } print(s); print(\" \"); \
          for k in 0..12 { print(a[k]); print(\" \"); }";
@@ -499,7 +503,7 @@ fn the_arms_of_a_table_branch_to_different_blocks() {
 // select (CODEGEN.md G17).
 
 fn looping(body: &str) -> String {
-    format!("let mut s = 0; for i in 0..floor(@time) * 9 {{ {body} }} print(s);")
+    format!("let mut s = 0; for i in 0..floor(@waveTime) * 9 {{ {body} }} print(s);")
 }
 
 #[test]
@@ -528,10 +532,10 @@ fn select_chooses_a_value() {
 
 #[test]
 fn select_replaces_only_arms_that_set_variables() {
-    let straight = text_of("let x = @time; let y = if x > 3 { 1 } else { x }; print(y);");
+    let straight = text_of("let x = @waveTime; let y = if x > 3 { 1 } else { x }; print(y);");
     assert_eq!(
         straight,
-        "set _v0 @time\nselect _v0 lessThanEq _v0 3 _v0 1\nprint _v0\n"
+        "set _v0 @waveTime\nselect _v0 lessThanEq _v0 3 _v0 1\nprint _v0\n"
     );
     // Arms that do more than set variables keep their jump.
     let arms = text_of(&looping("if i > 4 { print(i); s = i; }"));
@@ -546,7 +550,7 @@ fn both_ways_the_same_value_is_a_set() {
         let mut key = [-1; 8];
         let mut used = [0; 8];
         let mut hits = 0;
-        let mut x = floor(@time);
+        let mut x = floor(@waveTime);
         for t in 1..400 {
             x = (x * 1103 + 12345) % 65536;
             let k = x % 14;
@@ -573,7 +577,7 @@ fn both_ways_the_same_value_is_a_set() {
 }
 
 // Random programs: the unoptimized IR in the interpreter and the compiled MLOG print
-// and stop alike. `@time` is 1 in both, hidden from the optimizer.
+// and stop alike. `@waveTime` is 1 in both, hidden from the optimizer.
 
 const NAMES: [&str; 3] = ["u", "v", "w"];
 
@@ -605,7 +609,7 @@ fn random_program(seed: u64) -> String {
     let k = r.choose(&[1, 2, 3, 5, 8]);
     let mut out = format!(
         "let mut a = [1; {}]; let mut b = [2; 12]; let mut s = 0; \
-         let mut u = @time * {k}; let mut v = u - 2; let mut w = u * 0.5; ",
+         let mut u = @waveTime * {k}; let mut v = u - 2; let mut w = u * 0.5; ",
         r.choose(&[3, 6, 9])
     );
     for _ in 0..4 + r.below(5) {
@@ -649,4 +653,34 @@ fn random_indices_stop_where_they_should() {
         })
         .collect();
     assert_eq!(endings.into_iter().collect::<Vec<_>>(), ["End", "Stop"]);
+}
+
+/// The game's clock only counts up from 0 (OPTIMIZE.md O10), so what is worked out from
+/// it needs no check for a negative index.
+#[test]
+fn the_clock_is_never_negative() {
+    for clock in ["@time", "@tick", "@second", "@minute"] {
+        let source = format!(
+            "let mut a = [0; 16]; let mut slot = floor({clock} % 16);
+             for k in 0..100 {{
+                 a[slot] += k;
+                 slot += 5;
+                 if slot >= 16 {{ slot -= 16; }}
+             }}
+             let mut s = 0; for x in a {{ s += x; }} print(s);"
+        );
+        assert_eq!(checks(&source), Vec::<String>::new(), "{clock}");
+    }
+    let source = "let mut a = [0; 16]; let mut slot = floor(@time % 16);
+        for k in 0..100 { a[slot] += k; slot += 5; if slot >= 16 { slot -= 16; } }
+        for x in a { print(x, \" \"); }";
+    for time in [0.0, 7.9, 1_234_567.5] {
+        let mut expected = [0; 16];
+        let start = (time % 16.0) as usize;
+        for k in 0..100 {
+            expected[(start + 5 * k) % 16] += k;
+        }
+        let expected: String = expected.iter().map(|x| format!("{x} ")).collect();
+        assert_eq!(printed(source, time), expected, "{time}");
+    }
 }
