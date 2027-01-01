@@ -17,6 +17,12 @@ __pycache__/
 # The Mindcode comparison's output for pairs/ (run.py makes it again)
 /research/mindcode-bench/out/pairs/
 
+# What Mindcode says while it compiles (the scripts in research/ make it again)
+/research/**/*.log
+
+# Working notes of coding agents: plans and drafts. What is decided goes in docs/.
+/docs/superpowers/
+
 # Profiler output
 *.prof
 

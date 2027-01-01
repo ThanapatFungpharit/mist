@@ -6,7 +6,7 @@ Everything below was measured. Mindcode's side is the output of Mindcode 3.21.5 
 
 To run Mindcode's output, the harness adds `select`, text dispatch (`read @counter "…" i`) and `format` to the emulator. To model build 160, it also lets memory keep objects.
 
-Every printed result was checked: 1,548,136 for the sum of primes up to 5000, and 669 primes. The harness and programs are in `research/array-gap/` (untracked). Nothing in `src/` changed.
+Every printed result was checked: 1,548,136 for the sum of primes up to 5000, and 669 primes. The harness and programs are in `research/array-gap/`. Nothing in `src/` changed.
 
 ---
 
