@@ -135,6 +135,7 @@ for i, item in queue { print(i, ":", item, " "); }
 | `v.swap_remove(i)` | take one, and put the last in its place: faster, where the order doesn't matter |
 | `v.index_of(x)`, `v.contains(x)` | where `x` is first, or -1; whether it is there |
 | `v.clear()`, `v.is_empty()`, `v.is_full()`, `v.capacity()` | |
+| `v.retain(…)`, `v.index_where(…)`, `v.count(…)`, `v.sort_by(…)` | [find, count, sort and take out](#find-count-sort-and-take-out) |
 | `v[i]`, `v.len`, `for x in v` | as for an array |
 
 **What stops the program:** `push` or `insert` on a full list, `pop` or `last` on an empty one, and an index that isn't below `v.len`. Test first:
@@ -153,6 +154,42 @@ for x in recent { print(x, " "); }
 ```
 
 A new `Vec` needs its type, as `Vec::new()` alone doesn't say what it is for.
+
+## Find, count, sort and take out
+
+These take a [closure](functions.md#functions-that-take-functions), a small function that is called for each element. All but `retain` are for arrays too.
+
+```mist
+struct Need { item: Item, amount: number, wanted: number }
+
+let mut needs: Vec<Need, 8> = Vec::new();
+needs.push(Need { item: @copper, amount: 700, wanted: 800 });
+needs.push(Need { item: @lead, amount: 600, wanted: 600 });
+needs.push(Need { item: @silicon, amount: 90, wanted: 900 });
+
+needs.retain(|n| n.amount < n.wanted);
+needs.sort_by(|n| n.amount / n.wanted);
+for n in needs { print(n.item, " "); }
+
+let at = needs.index_where(|n| n.item == @copper);
+if at >= 0 { needs[at].amount += 50; }
+print(needs.count(|n| n.amount > 700));
+```
+
+```output
+@silicon @copper 1
+```
+
+| | |
+|---|---|
+| `v.retain(\|x\| …)` | keep the elements for which this is true, in their order |
+| `v.index_where(\|x\| …)` | where the first such element is, or -1 |
+| `v.count(\|x\| …)` | how many there are |
+| `v.sort_by(\|x\| …)` | sort by this number, the lowest first; with a `-` before it, the highest first |
+
+The closure gets a reference, so a list of plain numbers needs a `*`: `v.count(|x| *x > 5)`.
+
+On all but very short lists, `retain` is also much faster than `remove` in a loop, which moves the rest of the list each time. It goes over the whole list, though: where your program has a loop over the list anyway, taking elements out in that loop, with `swap_remove` if the order doesn't matter, saves a pass. `sort_by` is made for short lists: twice the elements take up to four times as long.
 
 ## Values by keys: `Map`
 

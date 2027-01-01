@@ -6,7 +6,7 @@
 
 use indexmap::{IndexMap, IndexSet};
 
-use super::generics::{ARRAY, Arguments};
+use super::generics::Arguments;
 use super::{Checker, a, quote_all};
 use crate::semantics::analysis::TypeArgument;
 use crate::semantics::types::Type;
@@ -15,6 +15,7 @@ use crate::syntax::aliases::replaced;
 use crate::syntax::ast::{
     Function, Generic, Impl, Item, ItemKind, SELF, SELF_TYPE, Trait, TypeArg, TypeExpr, TypeKind,
 };
+use crate::syntax::parser::ARRAY;
 use crate::syntax::printer::type_text;
 use crate::syntax::tokens::Str;
 

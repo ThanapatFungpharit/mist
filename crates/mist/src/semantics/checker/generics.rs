@@ -23,7 +23,7 @@ use crate::syntax::ast::{
     Expr, FieldInit, Function, Generic, Item, ItemKind, Path, SELF, Struct, TypeArg, TypeExpr,
     TypeKind, member_path, value_field,
 };
-use crate::syntax::parser::{VEC, instance};
+use crate::syntax::parser::{ARRAY, VEC, instance};
 use crate::syntax::tokens::Str;
 use crate::syntax::walk::{Node, walk};
 
@@ -31,7 +31,6 @@ use crate::syntax::walk::{Node, walk};
 /// would never end.
 const MAX_INSTANCES: usize = 1000;
 /// The only built-in type with type parameters (S44).
-pub(super) const ARRAY: &str = "Array";
 /// The longest name of an instance, for the same reason.
 const MAX_NAME: usize = 1000;
 
