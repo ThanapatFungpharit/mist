@@ -8,7 +8,7 @@ repository = "https://github.com/ThanapatFungpharit/mist"
 
 [grammars.mist]
 repository = "https://github.com/ThanapatFungpharit/mist"
-rev = "fa5361bc7f1de3e074a87c50a5b6f6bb441608b2"
+rev = "40b2a245ce8059cd4527a525fd0d894ffbcd3c2d"
 path = "editors/zed/tree-sitter-mist"
 
 [language_servers.mist]
