@@ -955,14 +955,17 @@ fn thresholds(
     found
 }
 
-/// Ranges of built-in variables that are facts of the game (OPTIMIZE.md O10):
-/// counts it keeps as Java ints (`LogicBlock`), never negative, never
-/// fractional, never null.
+/// Ranges of built-in variables that are facts of the game (OPTIMIZE.md O10), never
+/// null: counts it keeps as Java ints (`LogicBlock`), never negative or fractional, and
+/// its clock (`GlobalVars`), which starts at 0 and only counts up. The clock is taken to
+/// stay within [`COUNTED`], as counters are: in milliseconds, over 100,000 years.
 fn builtin_range(x: Operand) -> Option<Range> {
-    match x {
-        Operand::Symbol(name, _) if name == "links" || name == "ipt" => {
-            Some(Range::integers(0.0, 2_147_483_647.0))
-        }
+    let Operand::Symbol(name, _) = x else {
+        return None;
+    };
+    match name.as_str() {
+        "links" | "ipt" => Some(Range::integers(0.0, 2_147_483_647.0)),
+        "time" | "tick" | "second" | "minute" => Range::checked(0.0, COUNTED, false),
         _ => None,
     }
 }

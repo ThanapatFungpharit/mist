@@ -2,7 +2,6 @@
 
 use indexmap::IndexMap;
 
-use super::generics::ARRAY;
 use super::{Checker, Context, a, quote_all};
 use crate::numbers::Number;
 use crate::semantics::analysis::{BindingId, BindingKind, Default, EnumInfo};
@@ -16,6 +15,7 @@ use crate::source::{Rule, Span};
 use crate::syntax::ast::{
     Const, Expr, ExprKind, Function, Item, ItemKind, Length, Struct, TypeKind, member_path,
 };
+use crate::syntax::parser::ARRAY;
 use crate::syntax::printer;
 use crate::syntax::tokens::Str;
 use crate::syntax::walk::{Node, walk};

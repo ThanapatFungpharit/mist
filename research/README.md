@@ -12,10 +12,10 @@ Investigations behind the optimizer and storage designs. Nothing here is importe
 
 - `array-gap/`: supporting files for ARRAY-GAP.md. `probes/` has Mist programs, `asm/` hand-written MLOG, and `tools/` an assembler for it.
 - `storage-choice/`: storage-strategy benchmarks: Mist's results (`results*.md`), Mindcode's (`mindcode_bench.py`, `mindcode_results.md`), and `FINDINGS.md`. `mindcode/` holds the Mindcode sources and output.
-- `mindcode-bench/`: 142 paired programs, Mist and Mist `--unsafe` against Mindcode 3.21.5 (`run.py`, `programs.py`, `pairs/`, `RESULTS.md`).
+- `mindcode-bench/`: 142 paired programs, Mist and Mist `--unsafe` against Mindcode 3.21.8 (`run.py`, `programs.py`, `pairs/`, `RESULTS.md`).
 
 ## Reference
 
 - [`LExecutor.java`](https://github.com/Anuken/Mindustry/blob/v160.8/core/src/mindustry/logic/LExecutor.java): the game's logic executor (build 160.8), cited by MINDUSTRY.md and the emulator's decisions. It is linked rather than copied here: Mindustry is GPL-3.0.
 
-All of these expect a Mindcode 3.21.5 checkout in `mindcode/` at the repository root, which git ignores.
+All of these expect a Mindcode checkout in `mindcode/` at the repository root, which git ignores: 3.21.8 for `mindcode-bench/`, 3.21.5 for the older ones. Clone it with `--recurse-submodules`: without its `mimex` data the jar builds, but fails on every program.

@@ -1,0 +1,38 @@
+// The library's own file: the functions of arrays (SEMANTICS.md S56). It is read with a
+// program that has the name of one of them.
+
+impl Array<T, N> {
+    // Where the first element is that passes a test, or -1.
+    func index_where(&self, test: func(&T) -> bool) -> number {
+        let mut found = -1;
+        for i in 0..N {
+            if unsafe { test(&self[i]) } { found = i; break; }
+        }
+        found
+    }
+
+    // How many elements pass a test.
+    func count(&self, test: func(&T) -> bool) -> number {
+        let mut passed = 0;
+        for i in 0..N {
+            if unsafe { test(&self[i]) } { passed += 1; }
+        }
+        passed
+    }
+
+    // Sorts by a number that each element has, the lowest first. Those with the same one
+    // keep their order. It is made for short arrays: twice the elements take up to four
+    // times as long.
+    func sort_by(&mut self, key: func(&T) -> number) {
+        for i in 1..N {
+            let item = unsafe { copy(&self[i]) };
+            let own = key(&item);
+            let mut at = i;
+            while at > 0 and unsafe { key(&self[at - 1]) } > own {
+                unsafe { self[at] = copy(&self[at - 1]); }
+                at -= 1;
+            }
+            unsafe { self[at] = item; }
+        }
+    }
+}

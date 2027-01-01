@@ -14,6 +14,8 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - An operator can have its type on the right, for `2 * v`: `operator *(by: number, v: &Self) -> Self { … }`. A type can have `**` too, and traits can ask for operators (GRAMMAR.md D49, SEMANTICS.md S45).
 - `func show(&self)` says how a type is printed, in `print`, f-strings and whatever else takes a text (SEMANTICS.md S53).
 - `import std/vector;` gives `vector::Vector2`, a place on the map with its operators, which `u.move(&home)`, `b.aim(&at, true)` and the like then take for `x, y` (SEMANTICS.md S54).
+- `v.retain(|x| …)` keeps the elements of a `Vec` that pass a test. `v.index_where(|x| …)`, `v.count(|x| …)` and `v.sort_by(|x| …)` find, count and sort, in arrays too (SEMANTICS.md S56).
+- `x.clamp(low, high)` and `x.rescale(low, high, to_low, to_high)` for numbers (SEMANTICS.md S56).
 - The compiler warns about a statement that does nothing, such as `n == 2;`, where `n = 2;` was meant, or `n + 1;`. Editors offer the `=` (SEMANTICS.md S55).
 - An assignment can be the body of a `match` arm or a closure without braces: `State::Idle => count += 1,` and `|x| total += x` (GRAMMAR.md D50).
 - `Some`, `None`, `Ok` and `Err` are short for `Option::Some` and the others, also in patterns. A function, a constant or a variable of the program with such a name comes first (GRAMMAR.md D51).
@@ -22,6 +24,7 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 
 ### Changed
 
+- **Breaking:** a program that gives a `Vec` its own `retain`, `index_where`, `count` or `sort_by`, an array one of the last three, or a `number` its own `clamp` or `rescale` in an `impl` block writes `overload func` now, as the error says. In the `impl` block of a trait, the function needs another name (SEMANTICS.md S52, S56).
 - **Breaking:** the math constants are in a module that needs no import: `math::PI`, `math::E`, `math::DEG_TO_RAD` and `math::RAD_TO_DEG`, with the same values. The error for `@pi`, `@e`, `@degToRad` and `@radToDeg` gives the new name (SEMANTICS.md S51).
 - **Breaking:** drawing is a block, `draw display1 as d { d.rect(0, 0, 8, 8); }`, which shows the drawing at its end and wherever it is left. `draw_rect` and the others are methods of `d`, a `Canvas`, which can be passed to functions, and `draw_flush` is gone. The errors for the old names show the block (MINDUSTRY.md W12).
 - **Breaking:** `d.print`, `show_message` and `try_show_message` take their text instead of showing what was printed: `d.print(40, 40, f"Items: {n}", TextAlign::Center)` and `show_message(MessageKind::Announce, "Attack!", 3)`. `print_char(…)` and `print_locale(…)` can be a part of a text. The compiler warns where a text may show what was printed before it as well (MINDUSTRY.md W13).
@@ -38,9 +41,13 @@ All notable changes to Mist are recorded here. The format follows [Keep a Change
 - `for` over a type's own `next`, and `while let` with one, run as fast as the same loop written by hand where the compiler copies `next` into them. One that counts to 200 ran 1,002 instructions and now runs 640 (OPTIMIZE.md O13).
 - `try_show_message` no longer leaves a text that it couldn't show for the next message.
 - A number literal too large for a number, such as `1e400`, is an error where it is written (GRAMMAR.md D2).
+- Indices worked out from the clock, such as `floor(@time / 500) % 8`, need no bounds check, as `@time`, `@tick`, `@second` and `@minute` are never negative; nor does `floor(x % 8)` need one for the upper end. The benchmarks `const_table` and `histogram` run 14% and 13% fewer instructions (OPTIMIZE.md O10).
+- The compiler tries more versions of a program where one of them ran out of lines (DECISIONS.md V8).
+- The guide has [recipes](docs/guide/recipes.md): short programs for common jobs.
 
 ### Fixed
 
+- A trait that gives a `Vec` a function that it has already, such as `capacity`, gets an error at that function. It had no position, and said to write `overload`, which a trait's function can't have (SEMANTICS.md S43).
 - Editors offer `release` after `ubind u as v`, and `step` after the range of a `for` (LSP.md L5).
 - The compiler no longer panics with `no fixed point after 50 rounds` on some loops with two conditions whose counters are used after them (OPTIMIZE.md O10).
 - Programs with long straight runs of statements, and those that fill a processor, compile many times faster. Their MLOG is the same.

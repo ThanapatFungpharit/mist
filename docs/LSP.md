@@ -140,7 +140,7 @@ variants and types. Keywords, literals, comments and operators are left to the
 editor's grammar. The modifiers are `declaration`, `readonly` for what can't be
 assigned, and `defaultLibrary` for built-in names. A `@` name is a `property`
 where it names one, as in `sensor(@health)`, and else a `variable`. The label of a
-loop has no token, as the protocol has no kind for it.
+loop has no token, as the protocol has no kind for it. `Self` is a `type`.
 
 As with other names (L4), there are neither hints nor tokens for what doesn't
 parse.

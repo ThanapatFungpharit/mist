@@ -30,7 +30,7 @@ use crate::document::{Checked, Document, own};
 use crate::names::{self, SENSED_TYPE};
 
 /// Stands for the word being written, so that the source parses.
-const PLACEHOLDER: &str = "mist__completion";
+const PLACEHOLDER: &str = mist::syntax::parser::TYPING;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompletionKind {

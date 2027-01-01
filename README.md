@@ -43,7 +43,7 @@ Three `print`s became one and a `format`, and the end of the program was copied 
 
 ## ✨ Features
 
-- **A real language.** Structs, enums, methods, `match`, functions, closures, generics, arrays, lists, tuples and modules. All of it is settled while compiling, so abstractions cost nothing by themselves.
+- **A real language.** Structs, enums, methods, `match`, functions, closures, generics, operators and overloads for your own types, arrays, lists, tuples and modules. All of it is settled while compiling, so abstractions cost nothing by themselves.
 - **Mistakes are caught before the game sees them.** Static types, ownership and borrowing in the style of Rust, exhaustive `match`, and checked array indices. The checker reports every mistake at once.
 - **It speaks Mindustry.** Buildings and units are typed values with methods: `b.sensor(@health)` is a `number`, `@firstItem` an `Item`. World processors and communication between processors are covered too.
 - **Speed is the only goal.** The compiler minimizes the instructions *executed*, and spends lines up to the limit of 1,000 to do so.
@@ -145,6 +145,7 @@ ubind @poly as u {
 | | |
 |---|---|
 | **Learn** | [Getting started](docs/guide/getting-started.md), then the tutorial, from [language basics](docs/guide/language-basics.md) to [units](docs/guide/units.md) and [world processors](docs/guide/world-processors.md) |
+| **Copy a program** | [Recipes](docs/guide/recipes.md) for common jobs, [`examples/`](examples/README.md) |
 | **Solve a problem** | [Troubleshooting](docs/guide/troubleshooting.md), [Performance and limits](docs/guide/performance.md) |
 | **Set up** | [The `mist` command](docs/guide/command-line.md), [Editors](docs/guide/editors.md) |
 | **Look up** | [Mindustry operations](docs/MINDUSTRY.md), [Semantics](docs/SEMANTICS.md), [Grammar](docs/GRAMMAR.md) |
@@ -154,14 +155,14 @@ ubind @poly as u {
 
 ## 🚀 How fast is it?
 
-Against [Mindcode](https://github.com/cardillan/mindcode) 3.21.5, on 142 pairs of programs that print the same ([method and full results](research/mindcode-bench/RESULTS.md)):
+Against [Mindcode](https://github.com/cardillan/mindcode) 3.21.8, on 142 pairs of programs that print the same ([method and full results](research/mindcode-bench/RESULTS.md)):
 
 | Instructions executed (geometric mean) | Mist | Mist `--unsafe` |
 |---|---|---|
-| ÷ Mindcode's speed goal | **0.74** | **0.73** |
-| ÷ Mindcode's size goal | **0.58** | **0.57** |
+| ÷ Mindcode's speed goal | **0.68** | **0.67** |
+| ÷ Mindcode's size goal | **0.53** | **0.52** |
 
-Mist's figures include its array bounds checks, which Mindcode doesn't make and `--unsafe` leaves out. With both recursion stacks in a memory bank, Mist runs fewer steps than the better of Mindcode's two goals on 124 programs, the same on 6 and more on 12. The runs were made in emulators, not in the game.
+Mist's figures include its array bounds checks, which Mindcode doesn't make and `--unsafe` leaves out. With both recursion stacks in a memory bank, Mist runs fewer steps than the better of Mindcode's two goals on 128 programs, the same on 5 and more on 9. Two of the programs, `sieve` and `pascal-row`, Mist works out almost entirely while compiling, which lowers its figures. The runs were made in emulators, not in the game.
 
 ## 🔬 Is it right?
 

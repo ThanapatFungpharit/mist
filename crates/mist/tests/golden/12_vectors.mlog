@@ -1,0 +1,72 @@
+54 of 1000 instructions
+  lines  executed  function (executed: estimated per run, G11)
+     54      30.7  (entry)
+  inlined Area::has: 1 call site(s), 7 IR instructions
+  inlined Area::show: 1 call site(s), 10 IR instructions
+  inlined Unit::aim: 2 call site(s), 2 IR instructions
+  inlined Unit::approach: 1 call site(s), 4 IR instructions
+  inlined Unit::approach: 1 call site(s), 2 IR instructions
+  inlined Unit::move: 1 call site(s), 2 IR instructions
+  inlined on_square: 1 call site(s), 39 IR instructions
+  inlined std/vector::Vector2::*: 1 call site(s), 3 IR instructions
+  inlined std/vector::Vector2::+: 1 call site(s), 3 IR instructions
+  inlined std/vector::Vector2::/: 1 call site(s), 3 IR instructions
+  inlined std/vector::Vector2::distance: 1 call site(s), 4 IR instructions
+  inlined std/vector::Vector2::length: 1 call site(s), 2 IR instructions
+  inlined std/vector::Vector2::lerp: 1 call site(s), 7 IR instructions
+  inlined std/vector::Vector2::rotated: 2 call site(s), 9 IR instructions
+  inlined std/vector::Vector2::show: 2 call site(s), 6 IR instructions
+print "guarding 24 tiles around ({0}, {0})\n"
+format @thisx
+format @thisy
+ubind @poly
+jump 52 equal @unit null
+ulocate damaged core true @copper _v2 _v3 _v1 _v4
+jump 11 notEqual _v1 1
+op sub _v1 _v2 @thisx
+op sub _v4 _v3 @thisy
+op len _v1 _v1 _v4
+jump 45 lessThanEq _v1 24
+ucontrol target @thisx @thisy 0
+op div _v1 @time 1000
+op div _v1 _v1 40
+op mod _v1 _v1 1
+op mul _v1 _v1 4
+op floor _v2 _v1
+op mul _v3 _v2 90
+op cos _v4 _v3
+op sin _v3 _v3
+op mul _v4 -8 _v4
+op mul _v3 -8 _v3
+op sub _v5 _v4 _v3
+op add _v3 _v3 _v4
+op cos _v4 90
+op sin _v6 90
+op mul _v7 _v5 _v4
+op mul _v8 _v3 _v6
+op sub _v7 _v7 _v8
+op mul _v6 _v5 _v6
+op mul _v4 _v3 _v4
+op add _v4 _v6 _v4
+op sub _v1 _v1 _v2
+op sub _v2 _v7 _v5
+op mul _v2 _v2 _v1
+op add _v2 _v5 _v2
+op sub _v4 _v4 _v3
+op mul _v1 _v4 _v1
+op add _v1 _v3 _v1
+op add _v2 @thisx _v2
+op add _v1 @thisy _v1
+ucontrol move _v2 _v1
+print "on patrol"
+printflush message1
+end
+ucontrol approach _v2 _v3 4
+ucontrol target _v2 _v3 1
+print "repairing at ({0}, {0})"
+format _v2
+format _v3
+printflush message1
+end
+print "no poly"
+printflush message1

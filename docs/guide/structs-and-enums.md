@@ -325,7 +325,27 @@ print((price * 2).cents, " ", (2 * price).cents);
 500 500
 ```
 
-For places on the map, use the library's [`Vector2`](generics-and-modules.md#the-librarys-modules) instead of writing your own.
+The type of the other side can differ as well. Here a `Span` times a number is longer, and times a `Span` is an area:
+
+```mist
+struct Area { tiles: number }
+struct Span { tiles: number }
+
+impl Span {
+    operator *(&self, by: number) -> Span { Span { tiles: self.tiles * by } }
+    overload operator *(&self, other: &Span) -> Area { Area { tiles: self.tiles * other.tiles } }
+}
+
+let width = Span { tiles: 3 };
+let height = width * 2;
+print(height.tiles, " ", (width * height).tiles);
+```
+
+```output
+6 18
+```
+
+Functions can have [versions](generics-and-modules.md#versions-of-a-function) too. For places on the map, use the library's [`Vector2`](library.md#vectors) instead of writing your own.
 
 ## Printing
 

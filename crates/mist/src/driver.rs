@@ -275,12 +275,13 @@ fn fastest(base: &Program, options: &Options) -> Result<Compiled, CompileError> 
     let mut later = outcomes.split_off(n + 1);
     let first = outcomes.pop().expect("a level")?;
     let mut seen: FxHashSet<String> = first.iter().map(printed).collect();
-    let chosen = best(first, options)?;
-    if chosen.output.lines < FULL {
+    let (chosen, is_full) = best(first, options)?;
+    if !is_full {
         return Ok(chosen);
     }
-    // Lines are short: a level that unrolls less may leave room for something
-    // that saves more. The next ones that give another program are finished too,
+    // Lines are short, for the program chosen or for one it was better than: a level
+    // that unrolls less may leave room for something that saves more. The next ones
+    // that give another program are finished too,
     // and the estimate chooses among those that also fill the processor: against
     // a short program it compares guesses about loops.
     if later.is_empty() {
@@ -475,13 +476,14 @@ fn finish(draft: Draft, options: &Options) -> Result<Compiled, CompileError> {
     })
 }
 
-/// The best of `drafts`, finished. Arms that end with a branch take lines from
+/// The best of `drafts`, finished, and whether any of them fills the processor. Arms that end with a branch take lines from
 /// tail duplication, and a program without them may keep a `select` they lose.
-fn best(drafts: Vec<Draft>, options: &Options) -> Result<Compiled, CompileError> {
+fn best(drafts: Vec<Draft>, options: &Options) -> Result<(Compiled, bool), CompileError> {
     let finished: Vec<Result<Compiled, CompileError>> = (drafts.into_par_iter())
         .map(|draft| finish(draft, options))
         .collect();
     let finished = finished.into_iter().collect::<Result<Vec<_>, _>>()?;
+    let is_full = finished.iter().any(|x| x.output.lines >= FULL);
     let rank = |x: &Compiled| {
         let share = if x.program.branched > 0 { CLEARLY } else { 1.0 };
         x.output.estimate / share
@@ -489,7 +491,7 @@ fn best(drafts: Vec<Draft>, options: &Options) -> Result<Compiled, CompileError>
     let best = finished
         .into_iter()
         .min_by(|a, b| rank(a).total_cmp(&rank(b)));
-    Ok(best.expect("a draft"))
+    Ok((best.expect("a draft"), is_full))
 }
 
 /// Whether the program for `base` has more than `limit` lines at `level`, without jump

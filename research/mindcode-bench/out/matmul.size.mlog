@@ -57,5 +57,5 @@ draw triangle vela corvus crawler atrax spiroct arkyid
 draw triangle toxopid flare graphite-press multi-press silicon-smelter silicon-crucible
 draw triangle kiln plastanium-compressor phase-weaver cryofluid-mixer pyratite-mixer blast-mixer
 draw triangle melter separator disassembler spore-press pulverizer coal-centrifuge
-print "Compiled by Mindcode 3.21.5 - github.com/cardillan/mindcode"
+print "Compiled by Mindcode 3.21.8 - github.com/cardillan/mindcode"
 

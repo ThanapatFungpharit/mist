@@ -3024,9 +3024,9 @@ draw triangle landing-pad tile-logic-display large-canvas target-dummy 0 0
 print 60
 
 // let i = @tick; let mut m = [[(1 * @links), (2 * @links)], [(3 * @links), (4 * @links)], [(5 * @links), (6 * @links)]]; m[i + 1] = [(7 * @links), (8 * @links)]; print(m[2][0] + m[i][1]); m[i - 1] = [(9 * @links), i]; print(m[0][1] + m[0][0]);
-58 of 1000 instructions
+56 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     57      57.0  (entry)
+     55      55.0  (entry)
       1            (stop)
   content category block for keyed arrays
   content category item for keyed arrays
@@ -3048,8 +3048,7 @@ set plastanium-compressor _a2_1
 op mul dagger 7 @links
 op mul mace 8 @links
 op add _v1 _v0 1
-jump 57 lessThanEq _v1 -1
-jump 57 greaterThanEq _v1 3
+jump 55 greaterThanEq _v1 3
 op or _t1 _v1 0
 op add _t0 0 _t1
 op mul _t0 _t0 2
@@ -3062,7 +3061,6 @@ sensor _t3 _t3 @name
 write dagger @this _t2
 write mace @this _t3
 set _v1 kiln
-jump 57 lessThanEq _v0 -1
 op or _v2 _v0 0
 op mul _v2 _v2 2
 op add _v2 _v2 1
@@ -3074,7 +3072,7 @@ print _v1
 op mul copper 9 @links
 set lead _v0
 op sub _v0 _v0 1
-jump 57 lessThanEq _v0 -1
+jump 55 lessThanEq _v0 -1
 op or _t1 _v0 0
 op add _t0 0 _t1
 op mul _t0 _t0 2
@@ -3092,9 +3090,9 @@ end
 stop
 
 // let i = @tick; let mut m = [[1, 2], [3, 4], [5, 6]]; m[i + 1] = [7, 8]; print(m[2][0] + m[i][1]); m[i - 1] = [9, i]; print(m[0][1] + m[0][0]);
-54 of 1000 instructions
+52 of 1000 instructions
   lines  executed  function (executed: estimated per run, G11)
-     49      49.0  (entry)
+     47      47.0  (entry)
       1            (stop)
   content category block for keyed arrays
   content category item for keyed arrays
@@ -3112,8 +3110,7 @@ set silicon-crucible 4
 set kiln 5
 set plastanium-compressor 6
 op add _v1 _v0 1
-jump 53 lessThanEq _v1 -1
-jump 53 greaterThanEq _v1 3
+jump 51 greaterThanEq _v1 3
 op or _t1 _v1 0
 op add _t0 0 _t1
 op mul _t0 _t0 2
@@ -3126,7 +3123,6 @@ sensor _t3 _t3 @name
 write dagger @this _t2
 write mace @this _t3
 set _v1 kiln
-jump 53 lessThanEq _v0 -1
 op or _v2 _v0 0
 op mul _v2 _v2 2
 op add _v2 _v2 1
@@ -3138,7 +3134,7 @@ print _v1
 set copper 9
 set lead _v0
 op sub _v0 _v0 1
-jump 53 lessThanEq _v0 -1
+jump 51 lessThanEq _v0 -1
 op or _t1 _v0 0
 op add _t0 0 _t1
 op mul _t0 _t0 2

@@ -393,20 +393,54 @@ fn read_files(sources: &mut Sources, aliases: &Arc<Aliases>, is_written: bool) -
         program.add(parsed.expect("the library has no error"));
         program.library.push((file, name.into()));
     }
-    add_number_constants(&mut program, sources);
+    add_array_functions(&mut program, sources);
+    add_number(&mut program, sources);
     add_math(&mut program, sources);
     Ok(program)
 }
 
-/// Adds the library's constants of `number` to a program that may use one, but for those
-/// that it declares itself (SEMANTICS.md S51).
-fn add_number_constants(program: &mut Program, sources: &mut Sources) {
+/// Whether a program may have a function of `owner`, one of the library's `names`: it has
+/// one of its own, which needs `overload` (SEMANTICS.md S52), or calls one.
+fn has_function_of(program: &Program, owner: &str, names: &[&str]) -> bool {
+    let is_called = |pair: &[Token]| {
+        let name = &&*pair[1].text;
+        matches!(pair[0].kind, K::Dot | K::ColonColon) && (names.contains(name) || *name == TYPING)
+    };
+    let is_own = |item: &Item| match &item.kind {
+        ItemKind::Function(f) => f.owner.as_deref() == Some(owner) && names.contains(&f.own_name()),
+        _ => false,
+    };
+    program.tokens.windows(2).any(is_called) || program.items().any(is_own)
+}
+
+/// Adds the library's functions of arrays to a program that may use one (SEMANTICS.md S56).
+fn add_array_functions(program: &mut Program, sources: &mut Sources) {
+    if !has_function_of(program, ARRAY, &ARRAY_FUNCTIONS) {
+        return;
+    }
+    let file = u32::try_from(sources.files().len()).expect("few files");
+    let text = sources.add(File::new(
+        "<library>/array.mist",
+        include_str!("array.mist"),
+    ));
+    let tokens = tokenize_file(text, file).expect("the library has no error");
+    let base = program.tokens.len();
+    let parsed = parse_file(tokens, text, Names::default(), program.nodes, base);
+    program.add(parsed.expect("the library has no error"));
+    program.library.push((file, ARRAY.into()));
+}
+
+/// Adds the library's constants and functions of `number` to a program that may use one,
+/// but for the constants that it declares itself (SEMANTICS.md S51, S56).
+fn add_number(program: &mut Program, sources: &mut Sources) {
     // The type may have another name, or be `Self`, so the constant is enough.
     let is_named = |pair: &[Token]| {
         pair[0].kind == K::ColonColon && NUMBER_CONSTANTS.contains(&&*pair[1].text)
             || &*pair[0].text == "number" && pair[1].kind == K::ColonColon
     };
-    if !program.tokens.windows(2).any(is_named) {
+    let is_used = program.tokens.windows(2).any(is_named)
+        || has_function_of(program, "number", &NUMBER_FUNCTIONS);
+    if !is_used {
         return;
     }
     let own: Vec<Str> = (program.items())
@@ -460,6 +494,11 @@ fn add_math(program: &mut Program, sources: &mut Sources) {
 
 /// The library's constants of `number`, and those of its module `math` (SEMANTICS.md S51).
 pub const NUMBER_CONSTANTS: [&str; 2] = ["HUGE", "MAX_INT"];
+/// The library's functions of `number` and of arrays (SEMANTICS.md S56).
+pub const NUMBER_FUNCTIONS: [&str; 2] = ["clamp", "rescale"];
+pub const ARRAY_FUNCTIONS: [&str; 3] = ["index_where", "count", "sort_by"];
+/// The name that an editor puts where one is being typed, which may become any (LSP.md).
+pub const TYPING: &str = "mist__completion";
 pub const MATH_CONSTANTS: [&str; 4] = ["PI", "E", "DEG_TO_RAD", "RAD_TO_DEG"];
 /// What their paths start with. No file of a program can have such a path.
 pub const LIBRARY_FOLDER: &str = "<library>/";
@@ -508,6 +547,8 @@ fn no_library_module(module: &str) -> String {
     )
 }
 
+/// The type of arrays, which an `impl` block gives functions (SEMANTICS.md S44).
+pub const ARRAY: &str = "Array";
 /// The struct of the library with a number of values that changes (SEMANTICS.md S31).
 pub const VEC: &str = "Vec";
 /// The struct of the library that keeps values by keys (SEMANTICS.md S50).

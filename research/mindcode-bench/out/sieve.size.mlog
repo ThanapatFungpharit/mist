@@ -72,5 +72,5 @@ draw triangle surge-smelter surge-crucible overflow-duct large-plasma-bore cyano
 draw triangle electric-heater slag-incinerator phase-synthesizer sublimate reinforced-container reinforced-vault
 draw triangle atmospheric-concentrator unit-cargo-loader unit-cargo-unload-point chemical-combustion-chamber pyrolysis-generator regen-projector
 draw triangle titan small-deconstructor 0 0 0 0
-print "Compiled by Mindcode 3.21.5 - github.com/cardillan/mindcode"
+print "Compiled by Mindcode 3.21.8 - github.com/cardillan/mindcode"
 

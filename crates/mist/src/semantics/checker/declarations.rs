@@ -7,7 +7,7 @@ use indexmap::IndexMap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::constants::too_large;
-use super::generics::{ARRAY, Env, variants_of};
+use super::generics::{Env, variants_of};
 use super::overloads::already_has;
 use super::{Checker, Scope, a};
 use crate::numbers::{EXACT_INT, Number};
@@ -27,7 +27,7 @@ use crate::syntax::ast::{
     Function, Import, Item, ItemKind, NOTHING, NodeId, Param, ProcessorEntry, ProcessorValue, SELF,
     Struct, StructField, TypeArg, TypeExpr, TypeKind, Variant,
 };
-use crate::syntax::parser::{LIBRARY_FOLDER, VEC};
+use crate::syntax::parser::{ARRAY, LIBRARY_FOLDER, VEC};
 use crate::syntax::tokens::Str;
 
 /// What `processors` calls the one that runs the program.
@@ -819,6 +819,9 @@ impl<'a> Checker<'a> {
                 && let Some(owner) = &f.owner
                 && self.layers.can_overload(owner, f)
             {
+                if self.is_of_trait_below(owner, item, f) {
+                    return false;
+                }
                 self.error("S52", already_has(owner, "function", f), item.span);
                 return false;
             }
