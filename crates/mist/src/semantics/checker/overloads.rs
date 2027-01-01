@@ -201,11 +201,30 @@ impl<'a> Checker<'a> {
                 format!("'{name}' has no {kind} '{shown}' that this could overload{hint}")
             }
         } else if !f.overload && is_there {
+            if self.is_of_trait_below(name, item, f) {
+                return;
+            }
             already_has(name, if of_game { "method" } else { "function" }, f)
         } else {
             return;
         };
         self.error("S52", message, item.span);
+    }
+
+    /// Whether `f`, which the library gives the type `owner`, has the name of a function
+    /// that a trait gives it, which is reported there: the library is read last, and a
+    /// trait's function can't be an overload (S43).
+    pub(super) fn is_of_trait_below(&mut self, owner: &str, item: &Item, f: &Function) -> bool {
+        let own = f.own_name();
+        let of_trait = self.layers.of_trait(owner, own);
+        let of_trait = of_trait.filter(|_| self.program.is_library(item.span.file));
+        if let Some(span) = of_trait {
+            let message = format!(
+                "'{owner}' has a function '{own}' already: give the one of the trait another name"
+            );
+            self.error("S43", message, span);
+        }
+        of_trait.is_some()
     }
 
     /// A module of the program that has a function `name` for the type `owner`, which this

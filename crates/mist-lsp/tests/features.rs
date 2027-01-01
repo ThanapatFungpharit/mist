@@ -227,7 +227,10 @@ fn the_length_of_an_array() {
     let source = "let a = [1, 2];\nprint(a.len);";
     let hover = Document::new(source).hover(at(source, "len")).unwrap();
     assert_eq!(hover.code, "(field) Array.len: number");
-    assert_eq!(labels("let a = [1, 2];\nprint(a.|"), ["len"]);
+    assert_eq!(
+        labels("let a = [1, 2];\nprint(a.|"),
+        ["len", "index_where", "count", "sort_by"]
+    );
 }
 
 #[test]
@@ -459,6 +462,31 @@ fn the_library_is_described() {
     assert!(functions.contains(&"from".to_owned()), "{functions:?}");
     let signature = labels(&format!("{source}for x in v {{ x| }}"));
     assert!(signature.contains(&"x".to_owned()), "{signature:?}");
+}
+
+/// The library's functions of `Vec`, arrays and numbers (SEMANTICS.md S56), also before the
+/// program has the name of one.
+#[test]
+fn functions_with_a_test_are_offered() {
+    let source = "let mut v: Vec<number, 4> = Vec::new();\nlet mut a = [3, 1];\nlet n = 5;\n";
+    for (of, names) in [
+        ("v", &["retain", "index_where", "count", "sort_by"][..]),
+        ("a", &["index_where", "count", "sort_by"]),
+        ("n", &["clamp", "rescale"]),
+    ] {
+        let found = labels(&format!("{source}{of}.|"));
+        for name in names {
+            assert!(found.iter().any(|l| l == name), "{of}.{name}: {found:?}");
+        }
+    }
+    let source = format!("{source}a.sort_by(|x| *x);\nprint(n.clamp(0, 3));\n");
+    let document = Document::new(&source);
+    assert_eq!(document.problems, []);
+    let (_, doc) = hover(&document, &source, "sort_by");
+    assert!(doc.starts_with("Sorts by a number"), "{doc}");
+    let (_, doc) = hover(&document, &source, "clamp");
+    assert!(doc.starts_with("The number, but at least"), "{doc}");
+    assert!(document.rename(at(&source, "clamp"), "other").is_err());
 }
 
 /// `Map` (SEMANTICS.md S50), but not one of the program's own.
@@ -1119,10 +1147,13 @@ fn functions_of_built_in_types() {
                   impl Array<T, N> { func first(&self) -> T { self[0] } }\nlet n = 4;\nlet a = [1, 2];\nprint(n.half(), a.first());\n";
     let document = Document::new(source);
     assert_eq!(document.problems, []);
-    assert_eq!(labels(&source.replace("n.half()", "n.|")), ["half"]);
+    assert_eq!(
+        labels(&source.replace("n.half()", "n.|")),
+        ["half", "clamp", "rescale"]
+    );
     assert_eq!(
         labels(&source.replace("a.first()", "a.|")),
-        ["len", "first"]
+        ["len", "first", "index_where", "count", "sort_by"]
     );
     assert_eq!(
         labels(&source.replace("n.half()", "number::|")),

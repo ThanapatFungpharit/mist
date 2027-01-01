@@ -91,4 +91,55 @@ impl Vec<T, CAP> {
     }
 
     func contains(&self, item: T) -> bool { self.index_of(item) >= 0 }
+
+    // Where the first element is that passes a test, or -1.
+    func index_where(&self, test: func(&T) -> bool) -> number {
+        let mut found = -1;
+        for i in 0..self.len {
+            if unsafe { test(&self.items[i]) } { found = i; break; }
+        }
+        found
+    }
+
+    // How many elements pass a test.
+    func count(&self, test: func(&T) -> bool) -> number {
+        let mut passed = 0;
+        for i in 0..self.len {
+            if unsafe { test(&self.items[i]) } { passed += 1; }
+        }
+        passed
+    }
+
+    // Keeps the elements that pass a test, in their order, and takes the others away.
+    func retain(&mut self, test: func(&T) -> bool) {
+        for first in 0..self.len {
+            if unsafe { test(&self.items[first]) } { continue; }
+            // Nothing is written before the first that goes: mostly, none does.
+            let mut kept = first;
+            for i in first + 1..self.len {
+                if unsafe { test(&self.items[i]) } {
+                    unsafe { self.items[kept] = copy(&self.items[i]); }
+                    kept += 1;
+                }
+            }
+            self.len = kept;
+            return;
+        }
+    }
+
+    // Sorts by a number that each element has, the lowest first. Those with the same one
+    // keep their order. It is made for short lists: twice the elements take up to four
+    // times as long.
+    func sort_by(&mut self, key: func(&T) -> number) {
+        for i in 1..self.len {
+            let item = unsafe { copy(&self.items[i]) };
+            let own = key(&item);
+            let mut at = i;
+            while at > 0 and unsafe { key(&self.items[at - 1]) } > own {
+                unsafe { self.items[at] = copy(&self.items[at - 1]); }
+                at -= 1;
+            }
+            unsafe { self.items[at] = item; }
+        }
+    }
 }

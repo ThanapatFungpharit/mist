@@ -376,7 +376,7 @@ A method costs what a function with the same parameters does, and is inlined und
 
 **Decision S43: traits.** A trait is a list of functions that a type may have (GRAMMAR.md D44). `impl Shape for Square { … }` says that `Square` has the trait `Shape`, and holds its functions:
 
-- **The functions are the type's own** (S26), called in the same ways: `s.area()`, `Square::area(&s)`. So a type can't have two of one name, also from two traits. Every file has them, whatever it imports. An `impl Square` block may add versions (S52).
+- **The functions are the type's own** (S26), called in the same ways: `s.area()`, `Square::area(&s)`. So a type can't have two of one name, also from two traits. Where the library has one already, such as `count` of a `Vec` (S56), the error says to give the trait's another name. Every file has them, whatever it imports. An `impl Square` block may add versions (S52).
 - **The block has each function that the trait asks for,** with the same parameters, names included, and the same result, where `Self` stands for the type. It has no others, and no constants: those go in an `impl Square` block. A type has a trait once.
 - **A function with a body** in the trait is one for each type whose block doesn't write it. Like a generic function (S29), it is checked for each type that it is used with, and only then.
 - **A bound,** `<T: Shape + Named>`, on a function, a struct or an enum is checked where it is used: a type that lacks one of the traits is an error there, not in the body. The body may still use what no bound names, as it is checked for each instance. An `impl` block of a generic type is for all its instances, and repeats no bounds.
@@ -398,7 +398,7 @@ print(5.half(), [7, 8].first());
 ```
 
 - **They are called as any others** (S26): `x.half()`, `number::half(x)`, `Array::<number, 4>::first(&a)`. A trait can be for a built-in type too (S43).
-- **What the type has already** needs `overload` (S52): a function that the game gives it, such as `sensor` of a `Building` or `new` of a `Marker` (MINDUSTRY.md §2), or one that the library declares. Numbers have no other operators than the game's (S45).
+- **What the type has already** needs `overload` (S52): a function that the game gives it, such as `sensor` of a `Building` or `new` of a `Marker` (MINDUSTRY.md §2), or one that the library declares, such as `clamp` of a `number` (S56). Numbers have no other operators than the game's (S45).
 - **They are for the file** that declares them and those that import it (S52).
 - `null` is no value of its own type, and tuples and references have no `impl` blocks.
 
@@ -656,6 +656,7 @@ let last = queue.pop();
 | `v.insert(i, x)`, `v.remove(i)` | Add and take one at an index, and move those after it |
 | `v.swap_remove(i)` | Take one, and put the last in its place |
 | `v.index_of(x)`, `v.contains(x)` | Where an element is first, or -1; whether there is one. For types that `==` compares |
+| `v.retain(test)`, `v.index_where(test)`, `v.count(test)`, `v.sort_by(key)` | With a function for each element (S56) |
 | `v.clear()`, `v.is_empty()`, `v.is_full()`, `v.capacity()` | Take all elements away; whether there is none, or no room for one more; `CAP` |
 
 - `v[i]` is a place, like an array's element, and `v.len` the number of elements. The index is tested against `v.len`, so that an element that isn't in use can't be reached: like an index past the end of an array it stops the program, and so do `push` on a full one and `pop` and `last` on an empty one. In an `unsafe` block (S20) `v[i]` isn't tested.
@@ -798,6 +799,35 @@ ubind @poly as u {
 - `std` is the library's folder, so a program's own can't have that name at the start of a path.
 - A module of the library is read only for a program that imports it. It is `crates/mist/src/syntax/vector.mist`.
 
+**Decision S56: functions with a test or a key.** A `Vec` and an array have functions that take a function for their elements (S32), and a `number` has two of its own:
+
+```mist
+struct Job { id: number, due: number }
+
+let mut jobs: Vec<Job, 8> = Vec::new();
+for i in 0..6 { jobs.push(Job { id: i, due: (i * 5) % 7 }); }
+jobs.retain(|j| j.due != 0);
+jobs.sort_by(|j| j.due);
+let at = jobs.index_where(|j| j.id == 4);
+if at >= 0 { jobs[at].due = 9; }
+print(jobs.count(|j| j.due > 3), " ", 12.clamp(0, 10), " ", 5.rescale(0, 10, 0, 100));
+```
+
+| Function | On | Gives |
+|---|---|---|
+| `v.retain(test)` | `Vec` | Keeps the elements that pass, in their order |
+| `v.index_where(test)` | `Vec`, arrays | Where the first that passes is, or -1, as `index_of` does |
+| `v.count(test)` | `Vec`, arrays | How many pass |
+| `v.sort_by(key)` | `Vec`, arrays | Sorts by a number, the lowest first. Equal ones keep their order |
+| `x.clamp(low, high)` | `number` | `x`, but at least `low` and at most `high` |
+| `x.rescale(low, high, to_low, to_high)` | `number` | Where `x` is on the scale from `to_low` to `to_high`, if it is on the one from `low` to `high`. It isn't clamped. If `low` is `high`, `to_low` |
+
+- **A test is a `func(&T) -> bool`, and a key a `func(&T) -> number`.** They get a reference, so that elements that move work too: a number is read with `*x`.
+- **They are always there,** as `push` is, and like it follow S52: a program that gives a `Vec` a `count` of its own writes `overload`.
+- **`index_where` gives a place, not a copy,** so that the element can be changed: `jobs[at].due = 9`.
+- **`sort_by` is an insertion sort**: it compares each element with those before it, up to the one that it goes after. That is fast for short lists, and for those that are nearly sorted. Twice the elements take up to four times as long. The key is calculated at each comparison.
+- They are written in Mist, in `vec.mist`, `array.mist` and `number.mist` of `crates/mist/src/syntax`. The last two are read only with a program that has one of the names.
+
 **Decision S32: functions as parameters.** A parameter of a type such as `func(number) -> number` takes a function: a closure (GRAMMAR.md D29), the name of a function, or a parameter of the caller's that is one:
 
 ```mist
@@ -928,3 +958,4 @@ print(add3(4), " ", ids(), ids());
 | S53 | `show` | `func show(&self)` prints a value of the type, in `print`, f-strings and texts |
 | S54 | The library's modules | `import std/vector;` for `Vector2`, which units and buildings then take for `x, y` |
 | S55 | Statements that do nothing | `n == 2;` and `n + 1;` have a warning; a call of a function that may do something has none |
+| S56 | Functions with a test or a key | `retain`, `index_where`, `count` and `sort_by` of a `Vec`, the last three also of arrays; `clamp` and `rescale` of a `number` |

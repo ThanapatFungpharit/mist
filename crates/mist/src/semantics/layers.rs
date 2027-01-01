@@ -4,6 +4,7 @@
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use crate::source::Span;
 use crate::syntax::ast::{Function, Item, ItemKind, Program, member_path};
 use crate::syntax::tokens::Str;
 
@@ -54,7 +55,10 @@ impl<'a> Layers<'a> {
             let ItemKind::Impl(own) = &block.kind else {
                 continue;
             };
-            let is_home = homes.get(&*own.name) == Some(&block.span.file);
+            // The library's file for a built-in type, such as `number`, is as its home.
+            let mut library = program.library.iter();
+            let is_home = homes.get(&*own.name) == Some(&block.span.file)
+                || library.any(|(file, of)| *file == block.span.file && *of == own.name);
             for item in &own.members {
                 let ItemKind::Function(function) = &item.kind else {
                     continue;
@@ -115,6 +119,13 @@ impl<'a> Layers<'a> {
         let all = self.versions.get(&member_path(owner, function.own_name()));
         let mut all = all.into_iter().flatten();
         all.any(|v| std::ptr::eq(v.function, function) && !v.is_of_trait)
+    }
+
+    /// Where a function `name` of the type `owner` is in the `impl` block of a trait.
+    pub fn of_trait(&self, owner: &str, name: &str) -> Option<Span> {
+        let all = self.versions.get(&member_path(owner, name));
+        let version = all.into_iter().flatten().find(|v| v.is_of_trait)?;
+        Some(version.item.span)
     }
 
     /// Whether some type has the operator `name` with that type on its right (S45).

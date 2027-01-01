@@ -22,6 +22,7 @@ mod golden;
 mod guide;
 mod ir;
 mod lexer;
+mod lists;
 mod modules;
 mod opt;
 mod overloads;

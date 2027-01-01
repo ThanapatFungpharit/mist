@@ -1,5 +1,6 @@
-// The library's own file: the constants of `number` (SEMANTICS.md S51). It is read with a
-// program that names one of them. Those that the program declares itself are left out.
+// The library's own file: the constants (SEMANTICS.md S51) and functions (S56) of `number`.
+// It is read with a program that has the name of one of them. The constants that the
+// program declares itself are left out.
 
 impl number {
     // Larger than any number that it is compared with. It isn't infinite, which the game
@@ -8,4 +9,15 @@ impl number {
 
     // Every whole number up to this one is exact: past it, `x + 1` may be `x`.
     const MAX_INT = 9007199254740992;
+
+    // The number, but at least `low` and at most `high`.
+    func clamp(self, low: number, high: number) -> number { min(max(self, low), high) }
+
+    // Where the number is on the scale from `to_low` to `to_high`, if it is on the one from
+    // `low` to `high`. Past the end of one scale it is past the end of the other.
+    func rescale(
+        self, low: number, high: number, to_low: number, to_high: number,
+    ) -> number {
+        to_low + (self - low) * (to_high - to_low) / (high - low)
+    }
 }

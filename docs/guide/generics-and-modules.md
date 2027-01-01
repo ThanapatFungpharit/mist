@@ -167,19 +167,19 @@ Built-in types can have traits and functions of their own too:
 
 ```mist
 impl number {
-    func clamped(self, low: number, high: number) -> number { max(low, min(high, self)) }
+    func to_percent(self, whole: number) -> number { floor(100 * self / whole) }
 }
 
 impl Array<T, N> {
     func last(&self) -> T { self[N - 1] }
 }
 
-let speed = 12;
-print(speed.clamped(0, 10), " ", [3, 4, 5].last());
+let health = 115;
+print(health.to_percent(460), " ", [3, 4, 5].last());
 ```
 
 ```output
-10 5
+25 5
 ```
 
 They are for the file that has the `impl` block, and for files that import it.

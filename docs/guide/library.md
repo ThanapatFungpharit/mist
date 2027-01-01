@@ -2,7 +2,7 @@
 
 What comes with Mist. Before: [Generics and modules](generics-and-modules.md). Next: [Blocks and sensors](blocks-and-sensors.md).
 
-Most of it is always there, without an `import`: functions such as `max`, `floor` and `print`, the types [`Vec` and `Map`](arrays-and-lists.md), and the constants of `math` and `number`. [SEMANTICS.md](../SEMANTICS.md) lists them all.
+Most of it is always there, without an `import`: functions such as `max`, `floor` and `print`, the types [`Vec` and `Map`](arrays-and-lists.md), and the constants of `math` and `number`. Lists and arrays can [find, count and sort](arrays-and-lists.md#find-count-sort-and-take-out). [SEMANTICS.md](../SEMANTICS.md) lists them all.
 
 ```mist
 print(max(3, 7), " ", floor(math::PI * 100), " ", hypot(3, 4));
@@ -10,6 +10,17 @@ print(max(3, 7), " ", floor(math::PI * 100), " ", hypot(3, 4));
 
 ```output
 7 314 5
+```
+
+A number has two functions of its own. `x.clamp(low, high)` keeps it between two others, and `x.rescale(low, high, to_low, to_high)` moves it from one scale to another, such as a health of 0 to 460 to a bar of 0 to 80 pixels:
+
+```mist
+let health = 115;
+print(health.rescale(0, 460, 0, 80), " ", 130.clamp(0, 100), " ", (-5).clamp(0, 100));
+```
+
+```output
+20 100 0
 ```
 
 What not every program needs is in modules of the folder `std`, which you import. There is one so far, `std/vector`.
